@@ -1,0 +1,106 @@
+# EHOS vision
+
+## Purpose
+
+Make business capabilities composable, governable and observable.
+
+EHOS is a platform for turning business processes into production applications—with explicit rules, controlled access, and a traceable history of every action. It helps companies automate their back office while retaining control over business decisions and exceptions.
+
+EHOS uses domain-driven design to describe the business explicitly: its language, responsibilities, rules, operations and events. Each bounded context owns its meaning, rules and authoritative data. EHOS makes event-driven cooperation a built-in product capability. A business change in one application can update the information and workflows used by other teams without manual transfer. Companies can build shared views across applications and connect new capabilities to relevant business history and ongoing changes. Each domain remains responsible for its own rules and authoritative data.
+
+The initial customer is a company building an internal operating system across several teams and systems. EHOS provides a shared foundation for that system. The company defines the standards its software must comply with. EHOS provides mechanisms to express and enforce those requirements through the contracts that govern its business components.
+
+## Users and jobs
+
+| User | Job | Evidence of value |
+| --- | --- | --- |
+| Business operator | Complete a cross-team workflow and resolve exceptions | Completion rate, time to completion, manual interventions |
+| Domain owner | Define business language, rules, responsibilities and expected outcomes | Applications reflect the agreed business model; outcomes can be checked against expectations |
+| App developer | Turn domain definitions into applications that cooperate through explicit contracts | Time from agreed definitions to a working application; reuse of platform capabilities |
+| Platform operator | Understand health, failures and dependencies | Context graph, correlated execution history, recovery evidence |
+| Enterprise administrator | Define required standards and access policies, and configure their enforcement | Requirements are reflected in contracts and controls; violations and exceptions are visible |
+| Agent builder | Let agents act within defined authority | Authorized tool execution, evaluated task quality, attributed cost |
+
+## Product promise
+
+Companies can build business components around their own processes and combine them into an internal operating system. Each component declares what it does, the rules it enforces and how it cooperates with other components. Shared contracts keep these capabilities governable and observable as the system evolves.
+
+Installing an app introduces declared capabilities, ownership and policies. Enterprise administrators approve installation and configure access and policies. Platform operators manage deployment, configuration, health and dependencies through the console. Business operators use the app’s capabilities through frontend or CLI clients, inspect outcomes and resolve exceptions.
+
+Apps share cooperation rules; they do not surrender their domain models to a universal business schema. A shared knowledge index carries provenance and permissions and never silently becomes the authority for a domain fact.
+
+## Platform principles
+
+1. Business outcomes define success. Completing a technical action does not, by itself, demonstrate business value.
+2. Domain-driven design provides the semantic model for encoding business language, processes, rules and responsibilities. This model guides the implementation of components, events and contracts.
+3. Each bounded context owns its meaning, rules and authoritative data. The platform maintains an overview of the operating model and the relationships between its components.
+4. Components cooperate through explicit contracts. Changes must account for the business processes and components that depend on them.
+5. Shared platform services provide common capabilities, including identity management, context management and a model gateway.
+6. Applications built from semantic domain models can be reused across deployments while preserving their explicit contracts and domain meaning.
+7. The company defines its policies and compliance requirements. The platform provides mechanisms to express and enforce them through contracts.
+8. People, applications and AI agents use the same governed operations, within their assigned authority.
+9. Actions, decisions and outcomes are traceable, so responsible people can understand what happened and why.
+10. Automation operates within explicit boundaries. Defined exceptions require a human decision.
+11. Common contracts remain open and independently implementable.
+
+## Platform capabilities
+
+EHOS combines a semantic model of the business, reusable applications and shared platform services.
+
+| Capability | Purpose |
+| --- | --- |
+| Domain and process modeling | Encode business language, rules, responsibilities and processes using domain-driven design. Use this semantic model to define components, events and contracts. |
+| Operating model and change consistency | Maintain an overview of business components, processes and their relationships. Identify how proposed changes affect existing contracts and dependent processes. |
+| Application development and reuse | Provide tools to transform codified semantic domain and process models into application code, including scaffolding and declared contracts. Make clear which behavior comes from the model and which requires developer implementation. Package and reuse applications across deployments. |
+| Application interfaces | Provide a frontend scaffold and CLI access to application capabilities. Both interfaces consume the same declared contracts and enforce the same identity, permissions and business rules, supporting interactive work and scripted automation. |
+| Governed execution and events | Execute operations through explicit contracts and coordinate components through reliable business events, with recovery and visible exceptions. |
+| Identity, policy and compliance | Manage identities, permissions and approvals. Provide mechanisms to enforce company-defined policies and compliance requirements. |
+| Context management | Make relevant business context available to authorized users, applications and agents, preserving its source, freshness and domain ownership. |
+| Model and integration gateways | Provide controlled access to AI models and external systems through shared interfaces, with usage visibility and access policies. |
+| Application deployment and lifecycle | Install, configure, update and retire applications while accounting for their dependencies and existing business data. |
+| Operations and traceability | Show installed capabilities, process outcomes, execution history and exceptions so responsible people can understand and manage the system. |
+
+Business applications implement domain-specific capabilities on this foundation. People, applications and AI agents interact with them through the same governed contracts.
+
+The console provides application management for enterprise administrators and platform operators. Application frontend and CLI clients provide a coherent capability-based experience for business operators.
+
+See the [requirements](REQUIREMENTS.md) for the product priorities and initial validation examples.
+
+## v1 experience
+
+A company starts with one back-office process. A domain owner and developer describe its business language, rules, responsibilities and interactions with other parts of the company. These definitions become explicit contracts for building or adapting an application.
+
+The application is validated against those contracts and the company’s configured requirements before deployment. People, applications and authorized agents use its governed operations. Business events coordinate work between components, while a traceable history makes outcomes and exceptions visible.
+
+The company can add further components and connect more processes on the same foundation, building its internal operating system incrementally.
+
+## Scope and non-goals
+
+EHOS supports modeling business domains and processes, building and deploying applications from those models, and coordinating business components through explicit contracts and events. The platform maintains an overview of the operating model and provides shared services for identity, context, model access, governance and traceability.
+
+Companies can begin with one back-office process and expand their internal operating system incrementally. Applications can be reused across deployments, with configuration and validation against each company’s requirements.
+
+Initial non-goals:
+
+- A universal business model that replaces each domain’s language and rules.
+- A full visual workflow designer or fully autonomous application generation.
+- Automatic certification of applications or the company’s operating model.
+- Unrestricted execution of untrusted code or agents acting outside governed contracts.
+- A public marketplace with commercial settlement.
+
+## Success measures
+
+Establish a baseline for each pilot and agree on targets with the company. Evaluate the capabilities EHOS enables through:
+
+- Time from an agreed business process and its rules to a working production application.
+- Time to assess and implement changes, and confidence that business processes remain consistent.
+- Effort to add or change a business component and connect it to existing capabilities.
+- Reduction in manual work and time to complete the selected process.
+- Ability to enforce company-defined rules, access policies and compliance requirements through contracts.
+- Time to understand an outcome or exception, trace the actions behind it and identify the responsible component.
+
+## Open-source and commercial boundary
+
+Proposed direction: open contracts, SDK, reference runtime, conformance tests, baseline authorization and observability, and example apps. Enterprise differentiation can include fleet management, supported identity integrations, policy administration at scale, deployment automation, long-term support and operational commitments.
+
+Do not create a second incompatible architecture. Enterprise modules use the same versioned contracts. Licensing, pricing, trademark and redistribution terms remain explicit founder decisions; no license is selected by this specification.
