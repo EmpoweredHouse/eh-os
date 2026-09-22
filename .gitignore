@@ -52,3 +52,6 @@ erl_crash.dump
 *~
 /.idea/
 /.vscode/
+
+# Obsidian workspace and editor state
+.obsidian/
