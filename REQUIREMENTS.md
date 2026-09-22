@@ -1,6 +1,6 @@
 # EHOS requirements
 
-These requirements describe the product we want to validate. For the first pilot, select one business process and agree on expected outcomes with the users named in [vision.md](vision.md#users-and-jobs). Product evals describe what users should be able to accomplish; concrete scenarios and targets are defined for the pilot. They are not measured results or a complete technical acceptance suite.
+These requirements describe the product we want to validate. For the first pilot, select one business process and agree on expected outcomes with the users named in [vision.md](VISION.md#users-and-jobs). Product evals describe what users should be able to accomplish; concrete scenarios and targets are defined for the pilot. They are not measured results or a complete technical acceptance suite.
 
 Requirement IDs (`REQ-01`) and product eval IDs (`PE-01`) are stable: do not renumber or reuse them. Other documents can link to `requirements.md#req-01` or `requirements.md#pe-01`.
 

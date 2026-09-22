@@ -1,0 +1,757 @@
+# EHOS decisions and open work
+
+How the platform works is in [ARCHITECTURE.md](ARCHITECTURE.md). This file is the record behind it
+and the list of what is still missing. Nobody reads it start to finish — you arrive at a `D-xx`,
+`G-xx` or `C-x` from somewhere else, read that entry, and leave.
+
+| Looking for | Section |
+| --- | --- |
+| Why a choice was made, and what it beat | [Decisions](#decisions) |
+| What could turn out to be untrue | [Bets](#bets) |
+| What we are careful not to claim | [Non-claims](#non-claims) |
+| What is unresolved, and what it blocks | [Known gaps](#known-gaps) |
+| Numbers the design assumes, and which are unset | [Sizing](#sizing) |
+| Which requirement is covered by what | [Traceability](#traceability) |
+| Company-wide rules: the idea, and why it left the core | [Company-wide rules and compliance](#company-wide-rules-and-compliance) |
+
+---
+
+## Bets
+
+Five things could be untrue. Each would be fatal in a different way; this is the list to argue with.
+
+1. **A real process owner reads examples and corrects them.** If examples end up written by
+   developers alone, the contract is a test suite with a signature on it and the product has no
+   authority behind it. Measurable from the first workshop: thirty examples and zero corrections
+   means nobody read them.
+2. **The declared-versus-observed difference is signal, not noise.** If the first report opens on
+   fifty false positives, nobody opens the second one. Partially measured on the prototype at low
+   volume, unproven at a client's volume.
+3. **The contract can stay thin because generation has a second input.** [D-11](#d-11) and
+   [D-15](#d-15) assume that a command's name, process, emitted events and permitted principals are
+   enough for capabilities and conformance, while shapes and screens are generated from workshop
+   material instead. If that material proves too thin or too stale, the pressure returns to declare
+   parameter types in the contract, and the contract grows into an interface definition language with
+   worse tooling. The early warning is writing the same form by hand three times.
+4. **A certification body will accept an inherited claim.** [D-09](#d-09) carries the lead commercial
+   argument, and its second step assumes an application can inherit compliance from a certified
+   environment. Nobody on the team knows whether that is true, and the staging exists so that a no
+   does not take the whole promise with it. Falsifiable cheaply, by asking one professional, and that
+   conversation should happen before the claim is made to a client.
+5. **One bounded process generalises.** If the process abstraction is wrong, with processes that nest
+   or one event belonging to two, every contract written afterwards compounds the cost.
+
+## Non-claims
+
+Each of these has been read into a version of this proposal at some point.
+
+- **Nothing about the quality of generated code.** The premise is that it is of unknown quality.
+- **No runtime isolation between modules.** A shared runtime is not a security boundary; module
+  boundaries are a compile-time modularity mechanism.
+- **No compliance certification.** The platform reports which obligations are enforced and which are
+  not. It does not certify a company's operating model or its applications.
+- **No universal business model.** Applications share cooperation rules, not a shared schema.
+- **No moat from domain-driven design or event-driven architecture.** Both are commodity. The
+  contract and the conformance comparison are the parts that are not.
+- **No queryable cross-application history.** Integration events carry what a consumer needs to
+  react; history comes from the owning application's API.
+- **Nothing here authorises** a distributed runtime, a marketplace, a sandbox for untrusted code, or
+  autonomous application generation.
+
+## Known gaps
+
+Verified gaps, not aspirations. Each blocks something named, and each needs a decision before the
+milestone that depends on it. None is resolved by this document. `G-16` through `G-20` were opened by
+building the structural model in [Blocks](ARCHITECTURE.md#where-the-pieces-physically-are): they are places where a block, a store or an enforcement point
+is required by something already decided and does not exist.
+
+| # | Gap | Blocks | Needed by |
+| --- | --- | --- | --- |
+| <a id="g-1"></a>G-1 | **Egress control.** Nothing constrains where a workload's outbound traffic can go. A call to another application is governed, because it arrives at a declared command and carries an identity. A call to anything outside the platform is not, because the far end is not ours. That makes the model and integration gateways in [Seams](ARCHITECTURE.md#what-must-stay-replaceable) conventions rather than controls, and makes the granted capability set a description of what an application asked for rather than of what it can reach. The allowlist is derivable rather than hand-written: the `external` dependencies a contract declares, plus the capabilities granted to it. Enforcement belongs in the network layer, because enforcement inside an application is bypassed by that same application. | [REQ-01](REQUIREMENTS.md#req-01), [REQ-07](REQUIREMENTS.md#req-07) | First workload that calls anything outside the platform |
+| <a id="g-2"></a>G-2 | **Identity propagation.** No mechanism defines how a runtime identity reaches a target operation and is verified there. | [REQ-01](REQUIREMENTS.md#req-01), [REQ-09](REQUIREMENTS.md#req-09) | Governed-operations milestone |
+| <a id="g-3"></a>G-3 | **End-user delegation.** Acting on behalf of a named person across an application boundary is named in the vision and designed nowhere. [ARCHITECTURE.md §2.4](ARCHITECTURE.md#25-how-it-is-reached) closes the two cases that are decided — a caller is authenticated, never self-asserted, and `--identity` selects among identities the caller already holds — which leaves this one exactly where it was: when one principal legitimately acts for another, nothing says how that is authorised, nor that the record must name both of them. It is reached from a second direction by a frontend that serves several applications on behalf of a logged-in person ([D-22](#d-22)). | [REQ-01](REQUIREMENTS.md#req-01), [REQ-08](REQUIREMENTS.md#req-08) | Two-application milestone |
+| <a id="g-4"></a>~~[G-4](#g-4)~~ | ~~Capability taxonomy.~~ Closed by [D-15](#d-15): capabilities are derived from declared commands, and namespace ownership is a check on the declaration. Kept so the number is not reused. | — | — |
+| <a id="g-5"></a>G-5 | **Migration risk at production volume.** [D-16](#d-16) gives migrations a place in the lifecycle and an ephemeral environment to fail in. It does not de-risk the migration itself: seeded data is not production data. Expand/contract is the mitigation and is currently a convention, not a check. | [REQ-04](REQUIREMENTS.md#req-04), [REQ-11](REQUIREMENTS.md#req-11) | Environments milestone |
+| <a id="g-6"></a>~~[G-6](#g-6)~~ | ~~Retention and rebuild.~~ Closed by [D-03](#d-03): the stream is not a data product, history comes from the owner's API, and there is no rebuild-from-the-beginning promise to bound. What remains is whether [REQ-13](REQUIREMENTS.md#req-13) had a user need behind it at all, which is a founder question, not a gap. | — | — |
+| <a id="g-7"></a>G-7 | **Stalled-process detection.** Detecting a process that never started is harder than detecting drift in what did run, and is the mechanism the product exists for. Not built in the prototype. | [REQ-02](REQUIREMENTS.md#req-02), [REQ-04](REQUIREMENTS.md#req-04) | Contract-and-evidence milestone |
+| <a id="g-8"></a>G-8 | **Console conventions, terminology and the shared design system.** [REQ-14](REQUIREMENTS.md#req-14) binds the console to a sibling product's conventions, and [D-22](#d-22) makes a shared design system the mechanism that keeps application frontends consistent. Neither exists in this repository. Three parts with different urgency: terminology sets now, in CLI output, error messages and documentation; the design system is needed by the first generated frontend; visual design of the console can wait for its milestone. | [REQ-14](REQUIREMENTS.md#req-14), [REQ-08](REQUIREMENTS.md#req-08) | Terminology: M0. Design system: first frontend. Console design: console milestone |
+| <a id="g-9"></a>G-9 | **Query authorization.** [D-15](#d-15) deliberately leaves row-, tenant- and field-level read authorization to the application, and the platform offers it no mechanism, no convention and no test. This is the surface where data actually leaks. | [REQ-01](REQUIREMENTS.md#req-01), [REQ-08](REQUIREMENTS.md#req-08) | Governed-operations milestone |
+| <a id="g-10"></a>G-10 | **Semantic conflict detection ([C-5](#c-5)).** Two contexts claiming the same business fact cannot be detected by diffing specifications. Candidate pairs can be surfaced; deciding is a modelling judgement. No mechanism proposed. | [REQ-03](REQUIREMENTS.md#req-03), [REQ-04](REQUIREMENTS.md#req-04) | Two-application milestone |
+| <a id="g-11"></a>G-11 | **Workshop material has no verifier.** [D-11](#d-11) makes it the second input to generation, but nothing checks it against reality. It goes stale, and generation quality then degrades with no signal. The conformance layer still catches behavioural drift, so this is a slow cost rather than a failure, but the material has to be refreshed at each workshop rather than appended to. | [REQ-12](REQUIREMENTS.md#req-12) | Second workshop with the same client |
+| <a id="g-12"></a>G-12 | **Report semantics are versioned only by accident.** The conformance report is a calculation, and what counts as drift has already been corrected several times in the prototype. Two clients on two engine versions can get different answers to the same question, and the report is evidence for an auditor. The report must carry the engine version that computed it beside the contract version it evaluated. | [REQ-04](REQUIREMENTS.md#req-04), [REQ-07](REQUIREMENTS.md#req-07) | Before a second client runs a different engine version |
+| <a id="g-13"></a>G-13 | **Outward authentication.** EHOS is an extension of a client's existing landscape, not a standalone system: it has to authenticate to their SCADA, ERP or line-of-business systems, per integration and often per site. Nothing in the architecture covers the direction outward; every identity decision so far governs traffic coming in. | [REQ-09](REQUIREMENTS.md#req-09), [REQ-01](REQUIREMENTS.md#req-01) | First integration with a client system |
+| <a id="g-14"></a>G-14 | **Where the event log lives, and who may read which events.** The prototype keeps events in the application's own database. If they move to a shared log so that history is queryable across applications, read access has to be governed per event: an event carrying an amount cannot be readable by an application that may not see amounts. Keeping them application-local avoids that but leaves cross-application history with no home. | [REQ-03](REQUIREMENTS.md#req-03), [REQ-13](REQUIREMENTS.md#req-13) | Two-application milestone |
+| <a id="g-15"></a>G-15 | **Organization rules have no mechanism.** [D-21](#d-21) states that every contract inherits the company's standards. Nothing says what that is — a declaration, an admission check, or a generated addition to each contract — and no prior work covers it, including the research repository. This is why the topic was removed from the core document; the reasoning and the part worth building first are in [Company-wide rules and compliance](#company-wide-rules-and-compliance). | [REQ-07](REQUIREMENTS.md#req-07) | Before certification is promised |
+| <a id="g-16"></a>G-16 | **Subscription authorization has no enforcement point in v1.** [Security model](ARCHITECTURE.md#44-where-a-permission-actually-stops-something) places it at the stream, which presumes a transport with an access model — a broker's accounts and subject permissions. [D-03](#d-03) puts a transactional outbox and an in-process relay in v1 and a durable broker behind a seam, so in v1 there is no stream to enforce at. Either the relay enforces it, or the subscription surface is ungoverned until the broker arrives, and the second is a claim that must not be made to a client. | [REQ-03](REQUIREMENTS.md#req-03), [REQ-01](REQUIREMENTS.md#req-01) | Two-application milestone |
+| <a id="g-17"></a>G-17 | **An approval has no store.** [ARCHITECTURE.md §4](ARCHITECTURE.md#55-how-a-change-reaches-production) places the approval at promotion, after a named role has opened the link and watched the candidate run, which answers *when* and *by whom*. What is still missing is where the fact "this role approved this contract version and this artifact digest, on this date" is written, and how it is audited afterwards. The whole product claim, that the deployed system still does what the company *agreed*, rests on that record. A git commit is not it: a merge records a developer's judgement about code, and this needs a business role's judgement about meaning. | [REQ-02](REQUIREMENTS.md#req-02), [REQ-07](REQUIREMENTS.md#req-07) | M1, with the first approved contract |
+| <a id="g-18"></a>G-18 | **Where conformance is computed, and where its results live.** The engine runs inside the client runtime as a library ([Blocks](ARCHITECTURE.md#where-the-pieces-physically-are)). Three consequences are undesigned: the engine version is an application's dependency version, so two applications in one installation can evaluate drift differently; upgrading the engine requires redeploying client applications; and a company-level report ([D-20](#d-20)) must reconcile results computed by several engine versions. The alternative — an engine in EHOS — requires log data to cross the boundary, which P-3 and [Blocks](ARCHITECTURE.md#where-the-pieces-physically-are) currently forbid. | [REQ-04](REQUIREMENTS.md#req-04), [REQ-02](REQUIREMENTS.md#req-02) | Before a second application reports conformance |
+| <a id="g-19"></a>G-19 | **Ingress has a responsibility but no mechanism.** [ARCHITECTURE.md §5](ARCHITECTURE.md#57-how-the-platform-itself-is-operated) assigns EHOS the job: it decides which workloads are reachable from outside and at what address. Nothing says what enforces it — a gateway as a network component, a reverse proxy configured from the registry, or per-workload exposure — nor how a caller's identity travels to the command entry point and is verified there. [ROADMAP.md](ROADMAP.md) excludes a gateway from v1 while stating that everything so excluded is in the target model, which it is not. This is the component [G-2](#g-2) refers to, so the two are answered together or neither is. | [REQ-01](REQUIREMENTS.md#req-01), [REQ-08](REQUIREMENTS.md#req-08) | Governed-operations milestone |
+| <a id="g-20"></a>G-20 | **Nothing converges desired state with actual state.** P-9 and [D-14](#d-14) promise that workloads keep running when the governance plane is down, and that only changes to desired state stop. That promise only means something if some block continuously compares what should be running with what is, and acts on the difference — including after the governance plane returns. No block owns that loop, and what a workload must be given at deployment time to survive without it has never been enumerated. [ARCHITECTURE.md §6.4](ARCHITECTURE.md#64-when-something-breaks) now states the two properties a workload needs in order to survive the outage — credentials verified locally against a held key, and grants delivered at start rather than looked up per call — which turns this gap from "unenumerated" into "named and unbuilt". Nothing yet delivers them, reconciles afterwards, or defines how long a stale grant may be honoured. | [REQ-01](REQUIREMENTS.md#req-01), [REQ-11](REQUIREMENTS.md#req-11) | First deployment the team does not watch |
+
+## Sizing
+
+Most of the simplicity in this architecture is justified by the size of the problem: one shared
+PostgreSQL, an in-process relay, no archive tier, one modular governance application. If the envelope
+is wrong, those choices become shortcuts, so the numbers belong here rather than inside the
+reasoning of individual decisions.
+
+| Attribute | Working assumption | Confidence |
+| --- | --- | --- |
+| Business transaction volume | Back-office scale: thousands of business events a month, hundreds of employees | Stated in [D-03](#d-03) as the basis for having no queryable event history. **Unconfirmed against a pilot** |
+| Applications per installation | Tens; thirty to forty is the number the frontend discussion assumed | **Unconfirmed** |
+| Processes per application | A product like a CRM is on the order of fifty processes | Stated in [D-22](#d-22). **Unconfirmed** |
+| Environments live at once | One production plus a small number of permanent and ephemeral ones | **Unset** |
+| Event log growth and retention | The application decides; evidence must outlive the question being asked of it | **Unset** — no number, and it determines whether a single schema holds |
+| Conformance evaluation cadence and latency | Unknown: on demand, scheduled, or continuous | **Unset** — and it decides where the engine can live ([G-18](#g-18)) |
+| Deployment duration, including a verification round | **Unset** | It bounds how often a team can ship |
+| Recovery objectives for the governance plane | Outage degrades to read-only running (P-9); no RTO or RPO agreed | **Unset** — owed before a client production deployment |
+| Report freshness a process owner will accept | **Unset** | This is a product question and it constrains the evidence plane |
+
+Each unset row is a question for the first pilot. [Traceability](#traceability) marks the requirement it puts at risk.
+
+## Traceability
+
+Every requirement, where it is addressed, and how confident we are. "Design only" means no
+implementation and no proven mechanism anywhere in the prior work.
+
+| Req | Addressed by | Confidence |
+| --- | --- | --- |
+| [REQ-01](REQUIREMENTS.md#req-01) Secure foundation | [Blocks](ARCHITECTURE.md#where-the-pieces-physically-are), [Security model](ARCHITECTURE.md#44-where-a-permission-actually-stops-something), [D-07](#d-07), [D-10](#d-10), [D-15](#d-15) | Partial — [G-1](#g-1), [G-2](#g-2), [G-3](#g-3), [G-9](#g-9), [G-19](#g-19), [G-20](#g-20) open |
+| [REQ-02](REQUIREMENTS.md#req-02) Semantic model and development | [Blocks](ARCHITECTURE.md#where-the-pieces-physically-are), [ARCHITECTURE.md [State and ownership](ARCHITECTURE.md#where-the-state-lives)](ARCHITECTURE.md#62-declared-against-observed), [D-01](#d-01), [D-05](#d-05), [D-06](#d-06), [D-11](#d-11), [D-17](#d-17), [D-18](#d-18) | Strong on mechanism — prototype evidence; weak on custody: [G-17](#g-17) and [G-18](#g-18) |
+| [REQ-03](REQUIREMENTS.md#req-03) Application cooperation | [Further runtime views](ARCHITECTURE.md).2, [D-02](#d-02), [D-03](#d-03), [D-16](#d-16) | Strong — worked example exists; [G-10](#g-10), [G-16](#g-16) open |
+| [REQ-04](REQUIREMENTS.md#req-04) Application consistency | [Further runtime views](ARCHITECTURE.md), [Lifecycles](ARCHITECTURE.md#the-four-things-with-a-lifecycle), [D-01](#d-01), [D-05](#d-05), [D-13](#d-13), [D-16](#d-16) | Partial — C-1…C-4 mechanical, [C-5](#c-5) unsolved, process-level impact analysis unbuilt |
+| [REQ-05](REQUIREMENTS.md#req-05) Reusable models and code | [D-11](#d-11), [D-19](#d-19) | Reframed — reference processes to fork, not configurable subsystems; sequenced last |
+| [REQ-06](REQUIREMENTS.md#req-06) Event-driven consistency | [Further runtime views](ARCHITECTURE.md).1, [Further runtime views](ARCHITECTURE.md).2, [D-03](#d-03), [D-04](#d-04) | Strong — mechanism proven, not at scale |
+| [REQ-07](REQUIREMENTS.md#req-07) Policies and compliance | [Company-wide rules and compliance](#company-wide-rules-and-compliance), [D-09](#d-09), [D-10](#d-10), [D-21](#d-21) | Weakest area in the plan, and no longer claimed in the core document — [G-15](#g-15) unbuilt, bet 4 untested. What is demonstrable today is the uncovered list; the rest is an open direction |
+| [REQ-08](REQUIREMENTS.md#req-08) Frontend and CLI parity | [Experience](ARCHITECTURE.md#where-the-pieces-physically-are), [D-12](#d-12), [D-22](#d-22) | Partial — parity follows from one generated client; the client itself is unbuilt |
+| [REQ-09](REQUIREMENTS.md#req-09) Shared platform components | [Seams](ARCHITECTURE.md#what-must-stay-replaceable) | Partial — one seam proven; [G-13](#g-13) open |
+| [REQ-10](REQUIREMENTS.md#req-10) Design decisions | [Decisions](#decisions), and per-decision records | Strong |
+| [REQ-11](REQUIREMENTS.md#req-11) Environments | [Further runtime views](ARCHITECTURE.md), [Lifecycles](ARCHITECTURE.md#the-four-things-with-a-lifecycle), [D-08](#d-08), [D-14](#d-14) | Partial — [G-5](#g-5), [G-20](#g-20) open; tenancy removed from the platform |
+| [REQ-12](REQUIREMENTS.md#req-12) Developer experience | [D-01](#d-01), [D-11](#d-11) | Partial — generation partly proven; the local development model is **proposed**, and [D-20](#d-20) makes it a delivery requirement rather than a convenience |
+| [REQ-13](REQUIREMENTS.md#req-13) Streams and shared views | [D-03](#d-03) | Challenged — no user job in VISION requires stream history; see [ALIGNMENT.md §A-03](ALIGNMENT.md#a-03--where-the-event-log-lives-and-what-it-is-for) |
+| [REQ-14](REQUIREMENTS.md#req-14) Console UX | [Experience](ARCHITECTURE.md#where-the-pieces-physically-are), [D-12](#d-12), [D-22](#d-22) | Weak — [G-8](#g-8); the shared design system is a dependency and does not exist in this repository |
+
+[Sizing](#sizing) has no row in this table and cuts across every one of them. Each unset number there is a risk
+to whichever requirement depends on the choice that number would have justified.
+
+---
+
+## Company-wide rules and compliance
+
+**Status: open direction, removed from the core document.** This was a section of
+[ARCHITECTURE.md](ARCHITECTURE.md) and was taken out of it, because a core architecture document
+should describe what is designed. This is not, and it should not be promised to a client in its
+current state.
+
+### What the idea is
+
+Most rules belong to one business process and live in its contract. Some are said to belong to the
+company and to no process in particular: a payment above a threshold needs a second approval,
+personal data never travels inside a fact, an outgoing customer message is reviewed before it leaves.
+The proposal ([D-21](#d-21)) is that a company declares such a rule once, and it attaches to every
+contract rather than being restated in each — so that changing the standard is one change rather than
+forty, with no way to miss one.
+
+Beside it sits the compliance reading ([D-09](#d-09)): an obligation from a regulation or an audit
+is not enforceable as written, and does nothing until it is bound to a control that actually refuses
+an action. An administrator binds from a fixed catalogue rather than authoring rules in a policy
+language. What comes back is two lists — what is enforced, and what is not.
+
+### Why it was taken out of the core
+
+**Its own motivating examples mostly dissolve.** A payment threshold is a rule of whatever process
+pays, and if two processes pay, it goes in two contracts rather than forty. Dropping personal data
+from a fact already has a mechanism in [Security model](ARCHITECTURE.md#44-where-a-permission-actually-stops-something) and needs nothing new.
+Reviewing an outgoing message is a rule of whatever sends messages.
+
+**The mechanism does not exist.** [G-15](#g-15): nothing says whether a company rule is a
+declaration, an admission check or a generated addition to each contract, and no prior work covers
+it, including the research repository.
+
+**It rests on an untested commercial bet.** [D-09](#d-09) step 2 assumes a certification body will
+accept a claim inherited from an environment, and nobody on the team knows whether that is true.
+
+### What survives, and is worth building
+
+One thing, and it needs no new machinery. The platform already has places where something is actually
+refused: the capability check at a command entry point, a step only a human may perform, an assertion
+with a deadline, a field dropped from a fact, a grant scoped to one environment, admission at
+deployment. An obligation either binds to one of those or it does not.
+
+That produces the uncovered list: the obligations nothing enforces. It is demonstrable today, it
+needs no `D-21` mechanism, and it is the difference between "we are compliant" and "here is what we
+enforce and here is what we do not". If any part of this area is built first, it is that.
+
+## Decisions
+
+[ARCHITECTURE.md](ARCHITECTURE.md) says what the system is. Each entry here says what was committed
+to, what it beat, and what it costs, so somebody who disagrees with a piece of the architecture can
+find the argument that put it there rather than reopening the question. Numbers never change, which
+is why a comment in the code can point at `D-07` and stop ([REQ-10](REQUIREMENTS.md#req-10)).
+
+Seven of them, `D-15` through `D-21`, require the contract language to grow something it does not
+have today. They are written as decisions rather than requests because the contract is a proposal
+under validation, not a fixed dependency.
+
+| #             | Group       | In one line                                                        |
+| ------------- | ----------- | ------------------------------------------------------------------ |
+| [D-01](#d-01) | Contract    | The contract covers commands and facts, not queries                |
+| [D-02](#d-02) | Contract    | Four levels; the team boundary is not the deployment boundary      |
+| [D-03](#d-03) | Contract    | Two event logs: the application's own, and the platform stream                                       |
+| [D-04](#d-04) | Contract    | At-least-once delivery; idempotency is a contract property         |
+| [D-05](#d-05) | Evidence    | Declared versus observed is the product                            |
+| [D-06](#d-06) | Evidence    | Four verification moments, each a different question               |
+| [D-07](#d-07) | Governance  | Five principal types, one authorization path                       |
+| [D-08](#d-08) | Governance  | One installation per company; no tenants                           |
+| [D-09](#d-09) | Governance  | A certified environment, and we never certify ourselves            |
+| [D-10](#d-10) | Governance  | Requested versus granted permissions                               |
+| [D-11](#d-11) | Building    | Layered generation; generated and hand-written code kept apart     |
+| [D-12](#d-12) | Building    | One generated client; CLI, MCP and frontend consume it             |
+| [D-13](#d-13) | Evidence    | No answer is never reported as a negative answer                   |
+| [D-14](#d-14) | Building    | EHOS built by using it; the data plane survives the control plane  |
+| [D-15](#d-15) | Contract    | The command is a declaration; the capability derives from it       |
+| [D-16](#d-16) | Composition | Two-stage verification, in an ephemeral environment                |
+| [D-17](#d-17) | Evidence    | The contract is the approved artifact; every other view renders it |
+| [D-18](#d-18) | Governance  | A process names an owner; who enforces a rule is derived           |
+| [D-19](#d-19) | Contract    | Three kinds of workload; only one needs a contract                 |
+| [D-20](#d-20) | Building    | Two editions; the line is cross-application consistency            |
+| [D-21](#d-21) | Governance  | Organization rules that every contract inherits                    |
+| [D-22](#d-22) | Building    | A frontend is a declared workload; its unit is the product         |
+
+The groups below run Contract, Evidence, Governance, Building and running, Composition; numbers are
+in the order they were taken, not in group order, because they never change once assigned.
+
+### A. Contract
+
+<a id="d-01"></a>**D-01 · The contract covers commands and facts. It does not cover queries.** The business contract
+is code in the application repository, edited by developers, approved by the process owner,
+versioned like any other code. It declares what changes things and what happened: commands, events,
+processes, rules, assertions, dependencies. It says nothing about reads.
+
+| Surface | Declared in the contract | Interface comes from | What a conflict check can assert |
+| --- | --- | --- | --- |
+| Events | yes | generated from the contract | declaration against consumers, an agreement-level check |
+| Commands | yes | generated from the contract | declaration against callers and capabilities |
+| Queries | no | extracted from the running server | structural only: route collisions, and routes no contract declares |
+
+*Why:* A read changes nothing, creates no fact and carries no rule for a process owner to approve.
+`invoice.added.v1` and `GET /invoices` are not two views of one thing, and a contract language
+stretched to cover reads becomes an API description language with worse tooling.
+*Consequence:* the interface story is deliberately asymmetric. Event and command specifications are
+declarations of what was agreed. The query part of OpenAPI is an observation of what the code
+exposes. Both are useful and they answer different questions, which [D-16](#d-16) keeps separate.
+*Consequence:* an endpoint that changes state and is not a declared command is a contract violation,
+not a documentation gap, and the composition check reports it as one.
+→ [REQ-02](REQUIREMENTS.md#req-02), [REQ-04](REQUIREMENTS.md#req-04),
+[REQ-12](REQUIREMENTS.md#req-12)
+
+<a id="d-02"></a>**D-02 · Four levels, and the team boundary is not the deployment boundary.**
+
+| # | Level | Owns |
+| --- | --- | --- |
+| 1 | Deployment unit | One artifact, one container, one runtime, one schema, one database user |
+| 2 | Ownership unit | What one team owns. May differ from level 1: one deployment unit may carry two teams' domains |
+| 3 | Process | One OTP application, one contract, its own tables |
+| 4 | Module | Implementation detail inside a process |
+
+- **The data boundary is the deployment unit, not the process.** One schema and one database user
+  per project. Schema-per-process would protect against another process of the *same team*, which is
+  not a threat, at the cost of a connection pool per process, which is a real operational burden.
+- **Table ownership is a convention, not a database rule.** One schema and one user mean the
+  database allows any process to read any table in the project. That is the price of avoiding a
+  connection pool per process. Enforcement is partial and lives above the database: `boundary`
+  refuses a reference to another process's schema module, which is the idiomatic path and the one
+  generated code takes. A query naming a table as a string is invisible to it, and raw SQL is
+  invisible to everything. The `prepare_query/3` hook sees every table in a query structurally,
+  string names included, and would close the middle case. Not built, and the retrofit is one
+  callback.
+- **A call to a sibling process must not join the caller's transaction**, even when both run in the
+  same runtime. In one BEAM with one Repo, joining it is the default. A default that couples two
+  processes transactionally turns the later split into a semantic change, outbox or saga, rather
+  than a data move, and it does so exactly when the split is needed.
+- **What ownership buys, conditionally:** if the convention held, separating a process means moving
+  tables rather than untangling them. Whether it held is a claim to verify at split time, not an
+  assumption to rely on.
+- **No cross-schema access, ever.** Another process's data is reached through its governed entry
+  point, where authorization runs. Whether that entry point is reached by a function call or over
+  HTTP depends on whether the two are in the same deployment unit, and the calling code must not know
+  which. The generated client hides the transport, so moving a process into its own deployment unit
+  later is a configuration change rather than a rewrite.
+- **The container is the deployment unit, not the process.** One container holds the whole project
+  and every OTP application inside it, so calls between processes stay function calls inside one
+  BEAM, with no serialization, no network latency and no partial failure to handle. Processes of one
+  project belong to one team, and the operating-system memory isolation a container per process
+  would add protects that team from itself. Where isolation does become necessary, the split
+  triggers below apply: the deployment unit divides in two, each half keeping its own container.
+- **Erlang distribution does not cross a deployment unit.** Two deployment units on one host are two
+  BEAMs, and distribution between them would put every process of one inside the other's reach:
+  `:rpc` arrives past HTTP, past identity and past any capability check. Each node gets its own
+  cookie, and nothing in the platform enables distribution between deployment units. Inside one
+  deployment unit the question does not arise, because there is one node.
+- **For an auditor the control is the database role, not the container.** Neither NIS2 nor ISO 13485
+  prescribes topology; both ask for a control that can be demonstrated. A `GRANT` can be
+  demonstrated; a code-review convention cannot. *Confirm with whoever runs the audit before this is
+  promised to a client.*
+
+*Why:* A state change and its event have to commit in one transaction, which is why the processes of
+one project share a runtime. A shared runtime needs stated split triggers, or the dependency graph
+and the failure domain quietly become everyone's problem.
+*Split triggers.* A deployment unit divides when one of three things happens, and not before: a
+dependency conflict between two teams' libraries, release cadence starting to hurt, or an audit
+requirement for provable isolation.
+*Consequence:* inside a project, isolation between processes is a convention enforced only on the
+idiomatic path, not a database-enforced control. Acceptable while a project is one team's; it is the
+third split trigger when it stops being. A later upgrade path exists without splitting: one
+connection pool with `SET ROLE` per transaction.
+*Consequence:* "bounded context" and "deployment unit" are different things, and the product
+language must follow. → [REQ-03](REQUIREMENTS.md#req-03), [REQ-04](REQUIREMENTS.md#req-04),
+[REQ-07](REQUIREMENTS.md#req-07)
+
+<a id="d-03"></a>**D-03 · Two event logs, in two places, doing two different jobs.**
+
+| | Domain log | Integration stream |
+| --- | --- | --- |
+| Owned by | the application | the platform |
+| Lives in | the application's own schema | EHOS |
+| Written | in the same transaction as the state change | after that commit, by a relay reading the outbox |
+| Holds | every fact the process produces | only the subset other applications were promised |
+| Governed by | the process contract | its own contract, permissions and retention |
+| Read for | conformance, which reads nothing else | one application reacting to another |
+
+An event reaches the stream through a transactional outbox: it is written to an outbox table inside
+the same transaction as the state change, and a relay publishes it afterwards. That is how a commit
+and a publication stay consistent without a distributed transaction.
+
+*What one integration event carries.* Enough for the consumer to do its normal work without calling
+back. An event carrying only an identifier leaves the consumer stuck whenever the producer is down,
+which is the autonomy asynchrony was bought for. An event carrying the producer's whole state makes
+the consumer depend on the producer's internals. Enough for the normal reaction, and no more.
+
+*Why conformance reads the domain log and not the stream:* a broker expires messages. If the evidence
+lives on the broker, "was the invoice that was due in March ever issued?" stops having an answer once
+March has scrolled off. How long the evidence survives has to be the application's decision.
+
+*Why only a subset reaches the stream:* every published event is something another team can subscribe
+to, and therefore an interface that cannot change without breaking them. Publishing all twenty-nine
+internal facts of a process publishes twenty-nine interfaces nobody agreed to.
+
+*Consequence:* tracing one business process across two applications needs an identifier present in
+both logs, so correlation identifiers exist from the first commit. They cannot be added later,
+because the events already written will not have them.
+
+*Consequence:* historical and current data come from the owner's API, not from replaying the stream.
+There is no archive tier, no queryable history and no promise to rebuild a view from the beginning.
+At back-office volume, meaning thousands of visits a month and hundreds of employees, a query to the
+owner is fast enough; queryable event history is a data-warehouse product rather than this one.
+→ [REQ-03](REQUIREMENTS.md#req-03), [REQ-13](REQUIREMENTS.md#req-13)
+
+<a id="d-04"></a>**D-04 · At-least-once delivery; idempotency is a contract property.** Outbox, stream, inbox, all
+at-least-once. The contract declares which payload fields make two occurrences the same fact; the
+key must include what distinguishes facts, not only what groups them.
+*Why:* No transport delivers exactly-once. Declaring which fields make two occurrences the same fact
+puts the problem in one reviewed place instead of silently in every handler. →
+[REQ-06](REQUIREMENTS.md#req-06)
+
+<a id="d-15"></a>**D-15 · The command is a declaration, and the capability is derived from it.** A command declares
+its name, the process it belongs to, the events it may emit, and which principal types may issue it.
+The capability that governs it is a function of that declaration: `sales.win_opportunity` is derived
+from `command :win_opportunity` in the Sales contract, never authored as a separate string in a
+separate list. An application may declare commands only under its own namespace.
+*Why:* A separately edited catalogue of permission names drifts from the commands the moment one is
+renamed, and nothing catches it, which is the exact failure this product exists to detect.
+*Consequence:* this closes [G-4](#g-4). Capability naming, granularity and namespace
+ownership stop being an open design question and become properties of a declaration.
+*Consequence:* three permission surfaces exist and only two of them are the contract's. Command
+authorization is declared here. Subscription authorization belongs to the integration contract
+between applications, not to a process contract. Query authorization (row-level, tenant-level,
+field-level) stays with the application, because it is about the shape of data rather than about the
+agreement. That third surface is where data leaks live, and the platform currently offers it nothing
+([G-9](#g-9)).
+*Consequence:* the declaration has three consumers, not one. The SDK, and through it the CLI and
+MCP, are generated from the same declaration the capability is derived from ([D-12](#d-12)).
+*Consequence:* the denial test is generated. Calling a command without its capability must be
+refused, and that is mechanical. The granularity of a command is not checkable and is not checked;
+it is a workshop judgement, the same class as whether something should be an event.
+*Consequence:* authorization attaches to the command, never to the event. A fact cannot be
+authorized, because it already happened. Preventing the fact means refusing the command; limiting
+who sees it means the subscription surface and `retain` ([Security model](ARCHITECTURE.md#44-where-a-permission-actually-stops-something)).
+*Requires:* a declaration the prototype does not have today. → [REQ-01](REQUIREMENTS.md#req-01),
+[REQ-02](REQUIREMENTS.md#req-02), [REQ-04](REQUIREMENTS.md#req-04)
+
+<a id="d-19"></a>**D-19 · Three kinds of workload, and only one of them needs a contract.**
+
+|  | Deployed by EHOS | Contract in PNS | Gets from EHOS |
+| --- | --- | --- | --- |
+| Business application | yes | required | everything, plus conformance |
+| Utility service — a converter, OCR, mail delivery, an application's frontend ([D-22](#d-22)) | yes | none | identity, deployment, environments, secrets, observability, egress |
+| External system — e.g. a peer product consuming platform data | no | none | a registered identity and grants, like any other client |
+
+A utility produces no business fact, so there is nothing for a process owner to agree to and nothing
+to assert on. It still participates in conformance from the other side: whoever calls it declares it
+as an `external` dependency in their own contract, named after the business fact rather than the
+vendor, and a caller's run is marked *suspended* rather than *in breach* when that dependency was
+unavailable.
+*Why:* A contract exists so that a process owner can agree to something. Where no business fact is
+produced there is nothing to agree to, and demanding a contract anyway would make a PDF converter a
+governance artifact and block any workload written in another language.
+*The rule that separates them, and resists abuse:* publishing an integration event requires a
+contract. Serving requests does not. A workload that starts emitting business facts has stopped
+being a utility, and admission says so.
+*Consequence:* the utility category is multi-language from day one with no additional work. EHOS runs
+a Python or Go service without PNS being ported. A business application in another language is a
+different and much larger question that does not have to be answered to run the converter.
+*Consequence:* a reference catalogue is a catalogue of processes, not of applications. Individual
+processes resemble each other between companies; their combination almost never does. A reference is
+forked and reworked, a few hundred lines of contract with the compiler pointing at whatever stopped
+fitting, and it is deliberately incomplete, because a reference good enough to keep unexamined
+produces the generic software this product exists to be an alternative to. After a fork there is no
+upstream. → [REQ-05](REQUIREMENTS.md#req-05), [REQ-09](REQUIREMENTS.md#req-09)
+
+### B. Evidence
+
+<a id="d-05"></a>**D-05 · Declared versus observed is the product; the platform never inspects generated code.**
+Interface checks answer whether the surface matches the contract. Conformance answers whether the
+behaviour did. Neither reads the implementation.
+*Why:* A unit test cannot see an invoice that was never issued, because nothing failed. Neither can
+static analysis of the code that should have issued it.
+*Consequence:* verification happens from inside the system, not by probing it from outside. A rule
+states itself by example in the same event vocabulary the log records, so the specification and the
+assertion are one artifact rather than two that drift.
+→ [REQ-02](REQUIREMENTS.md#req-02), [REQ-04](REQUIREMENTS.md#req-04)
+
+<a id="d-06"></a>**D-06 · Four verification moments, each answering a different question.**
+
+| Moment | Question | Substrate | Fails what |
+| --- | --- | --- | --- |
+| Approval | Is this what we agreed? | Contract, read as a graph or a brief | The workshop, before anything is built |
+| Compile | Does the code contradict the agreement? | Contract and code together | The build |
+| Composition | Can these surfaces coexist? | Generated specifications across contracts | The deployment |
+| Runtime | Did the agreed things happen? | Event log | Nothing; it reports |
+
+*Why:* Approval is a verification moment, not a ceremony: it is the only gate where a human who
+understands the business can catch a contract that is coherent, compiling and wrong. Composition is
+a separate moment because a contract can be internally correct and still be incompatible with one
+already in force.
+*Consequence:* only the runtime moment is not a gate. A conformance breach is a finding for a named
+person, never a red build. The moment it fails a build, people shape the log to keep the build green.
+→ [REQ-02](REQUIREMENTS.md#req-02), [TESTING.md](TESTING.md)
+
+<a id="d-17"></a>**D-17 · The approved artifact is the contract. Every other view is a read-only rendering.** The
+graph a stakeholder reads, the brief they take to a meeting and the generated specifications are
+renderings of one artifact, regenerated from it and never edited. Approval attaches to a contract
+version. Correcting something means correcting the contract and regenerating.
+*Why:* A picture adjusted before a meeting is a second editable representation of the agreement: the
+drift this product exists to detect, reproduced in the artifact the client signs.
+*Consequence:* the rendering must be good enough to be read by someone who will not read code. That
+is a product requirement on the renderer, not an excuse to let the picture diverge.
+→ [REQ-02](REQUIREMENTS.md#req-02), [PE-02](REQUIREMENTS.md#pe-02)
+
+<a id="d-13"></a>**D-13 · No answer is never reported as a negative answer.** A process with zero runs, work still
+queued, a path never attempted and a path attempted-and-failing are four distinct states and are
+never collapsed. Unverified is a state the console shows, not a silence.
+*Why:* False positives train people to stop opening the report. Three of these four states were
+discovered only by building it; they are not theoretical.
+→ [REQ-04](REQUIREMENTS.md#req-04), [PE-04](REQUIREMENTS.md#pe-04)
+
+### C. Governance
+
+<a id="d-07"></a>**D-07 · Five principal types, one authorization path.** Human, agent, application runtime identity,
+deployment identity, and a delegated end user. An agent holds its own credential and its own grants.
+Every principal reaches an operation through the same authorization decision.
+*Why:* An agent on a shared service account, or one impersonating a person, leaves no answerable
+question about who did what, and [PE-01](REQUIREMENTS.md#pe-01) requires demonstrating a *denied*
+agent action.
+*Consequence:* an agent's grants may never exceed its owner's. Without that rule, creating an agent
+is a privilege-escalation path.
+*Consequence:* because commands are declared ([D-15](#d-15)), an agent's possible actions are
+a finite, enumerable list that can be printed and approved by a process owner. A system without
+declared commands cannot produce that list.
+*Consequence:* the safety mechanism for agents is the conformance layer, not the permission layer.
+Permissions answer whether an action was allowed; they cannot catch an agent that did seven permitted
+things and left the process broken. A trace assertion can, and does not care whether the actor was a
+person.
+*Not an agent:* something that does what it was told on a schedule. That is a command issued by the
+application, and it needs no agent identity. An agent is something that decides what to do.
+*Deferred:* acting on behalf of a named person ([G-3](#g-3)). In v1 an agent acts in its
+own name, and the whole agent surface is built to the minimum that
+[PE-01](REQUIREMENTS.md#pe-01) requires. → [REQ-01](REQUIREMENTS.md#req-01),
+[PE-01](REQUIREMENTS.md#pe-01)
+
+<a id="d-08"></a>**D-08 · One installation per company, one control plane, two database instances, no tenants.**
+
+- **One installation serves one organization.** Each company stands up its own EHOS. There is no
+  multi-company deployment and no hosting model, which closes a question the research repository
+  left open across twenty-two iterations.
+- **The platform has no notion of tenant.** If an application needs row-level separation for its own
+  customers, that is the application's implementation decision and nothing in the platform (secrets,
+  transport, registry) knows about it.
+- **Environments are objects inside one control plane**, not separate installations: one hard
+  production plus environments created on demand and destroyed. One console shows everything.
+- **Production data services are physically separate from non-production ones.** Two instances, not
+  one and not N.
+
+*Why:* The threat is not access, which roles handle. It is resources. Environments are created by a
+developer or CI with one command and without review; a migration, an unindexed report, three
+environments for three pull requests, or a bulk import then compete with the client's production
+system for connections, CPU and disk. None of that is malicious, and a database role prevents none
+of it.
+*Why:* One control plane rather than one per environment, because three control planes are three
+upgrades and no view across them.
+*Consequence:* the schema name is project × environment, and production sits on a different server
+from everything else. → [REQ-11](REQUIREMENTS.md#req-11)
+
+<a id="d-09"></a>**D-09 · The ambition is a certified environment that applications inherit from. The mechanism
+underneath is evidence, and we never certify ourselves.**
+
+Instead of every company certifying every application separately, the environment is certified once
+and applications running inside it are shown to meet the same standard, because rules that force the
+required behaviour are attached to the contract at the point where code is produced. This is now the
+lead commercial argument, and NIS2 is part of it rather than excluded from it.
+
+*Staged, because nobody knows yet whether the second step is reachable:*
+
+| Step | Claim | Risk |
+| --- | --- | --- |
+| 1 | The platform makes certification easier for an application running on it: the evidence an auditor asks for is produced as a by-product | Low. This is what the contract and the conformance report already do |
+| 2 | An application inherits from a certified bundle | Unknown. Nobody in the team knows whether a certification body will accept an inherited claim |
+
+If step 2 turns out to be unreachable, step 1 still sells. Structuring it this way is what keeps the
+promise recoverable.
+
+*Why:* A certificate is issued by a certification body, not by us. The platform produces the
+evidence: this obligation is bound to these controls, and here is proof they ran. "We are compliant"
+is a claim; "we hold a certificate covering this and this" is a document, and only the second is
+sellable to a regulated buyer.
+*Consequence:* an administrator binds obligations to controls from a fixed, small catalogue; they do
+not author new rules. A policy engine with a rule language is a separate product and is not in v1.
+*Consequence:* the uncovered list is a deliverable, not an omission, and it becomes more important
+once certification is the claim, because it is what bounds the claim.
+*Blocked on:* a conversation with someone who certifies professionally, about what must be met, what
+can be inherited from an environment, and what stays with the application regardless. This is cheap,
+it is first, and no promise should be made to a client before it happens.
+→ [REQ-07](REQUIREMENTS.md#req-07)
+
+<a id="d-10"></a>**D-10 · Requested versus granted, scoped to application × environment × capability.** An
+application declares the capabilities it needs; the platform decides whether to grant them. A change
+that expands the requested set blocks deployment until approved by whoever the environment's policy
+names.
+*Why:* This makes a change that expands trust an explicit security event rather than a diff nobody
+read. → [REQ-01](REQUIREMENTS.md#req-01), [REQ-04](REQUIREMENTS.md#req-04),
+[REQ-07](REQUIREMENTS.md#req-07)
+
+<a id="d-18"></a>**D-18 · A process names an accountable owner. Who enforces a rule is derived, not declared.**
+Every process names the role accountable for it: a role, never a person's name, because names go
+stale and a report addressed to someone who left is a report nobody reads. That is the addressee
+when conformance says a rule was breached.
+
+[REQ-02](REQUIREMENTS.md#req-02) also requires the model to identify which rules the platform
+enforces, which the application code implements, and which a person decides. That classification is
+not a field. It follows from which construct was used:
+
+| Construct | Enforced by | A breach means | Goes to |
+| --- | --- | --- | --- |
+| A rule with a decision function | Application code | An implementation defect | The developer |
+| An assertion with a deadline | The platform | The platform failed to watch, or the work never happened | Us, then the process owner |
+| A command only a human principal may issue | A person | The process failed; the code was correct | The process owner |
+
+*Why:* A field saying who enforces a rule can contradict the construct that actually enforces it,
+and then the report routes a developer's defect to a process owner as a question about their
+process. That failure mode has already been met once, in the distinction between *never attempted*
+and *attempted and failing*; the answer then was to derive rather than declare, and it is the answer
+here.
+*Consequence:* the third row depends on commands declaring which principal types may issue them,
+which is [D-15](#d-15). Without that declaration the classification is not derivable and the
+key comes back.
+*Consequence:* responsibility *between* contexts, meaning which context owns a business fact, is not
+in a process contract at all. It is a relationship between contracts and belongs to the composition
+layer ([D-16](#d-16)). → [REQ-02](REQUIREMENTS.md#req-02),
+[REQ-04](REQUIREMENTS.md#req-04)
+
+<a id="d-21"></a>**D-21 · An organization imposes rules that every contract inherits.** A company decides a standard
+once (a payment above a threshold needs a second approval, every outgoing message is reviewed, a
+personal-data field must be dropped from any event) and that rule is pulled into every contract
+rather than restated in each. Contracts remain the property of their process owners; organization
+rules are a layer above them, owned by whoever is accountable for the standard.
+*Why:* A standard restated in each contract means a change to the standard is a change to forty
+contracts, and nobody can tell which ones were missed.
+*Consequence:* a contract now has two sources of obligation, and the report has to distinguish them.
+A breach of a process rule goes to the process owner; a breach of an organization rule goes to
+whoever set the standard. That is the same routing argument as [D-18](#d-18).
+*Consequence:* this is what makes [D-09](#d-09)'s certification ambition mechanically
+possible. An environment can only be certified if the behaviour it guarantees is attached to every
+contract in it, not hoped for.
+*Unbuilt and undesigned.* No prior work covers it, the prototype has no equivalent, and the shape it
+takes (a declaration, a check, or a generated addition to each contract) is open.
+→ [REQ-07](REQUIREMENTS.md#req-07), [REQ-01](REQUIREMENTS.md#req-01)
+
+### D. Building and running
+
+<a id="d-11"></a>**D-11 · Generation is layered; only decision functions are stochastic; generated and hand-written
+code are physically separated.** The contract is reviewed by a human, the one mandatory gate.
+Structure is deterministic. A decision function goes to a model one at a time, each with its
+approved example already present as a test. Migrations are append-only.
+*Why:* A stochastic step with no acceptance criterion is ordinary code generation with extra steps,
+so every model call carries its approved example as a test. Generated code becomes a fork the moment
+someone edits it, so it is never regenerated in place.
+*Generation is not the product; it is what makes the contract worth writing.* If writing a contract
+saved nobody any work, nobody would write one, and then there would be no conformance either.
+Generation buys adoption of the contract; the contract buys conformance; conformance is the product.
+The corollary is that the generator stays small deliberately: generate exactly enough that the
+contract pays for itself, and no more.
+*Consequence:* generation has two inputs, not one. The contract carries invariants, error paths and
+what conformance asserts on. Workshop material in the repository carries vocabulary, examples and
+shapes. What must be deterministic is only what the contract asserts on; a generated form may come
+out differently on two runs and nothing is worse for it, because no assertion depends on its shape.
+That is why commands need not declare parameter types, and why [D-15](#d-15) can stay thin.
+*Consequence:* workshop material is documentation nothing verifies. It can go stale, and when it
+does, generation quality degrades silently ([G-11](#g-11)).
+→ [REQ-12](REQUIREMENTS.md#req-12), [REQ-02](REQUIREMENTS.md#req-02)
+
+<a id="d-12"></a>**D-12 · One generated client; the CLI, MCP and the frontend are three consumers of it, and none is
+privileged.** Because commands are declared ([D-15](#d-15)), the client of an application is
+generated from its contract rather than written three times. The CLI wraps that SDK, MCP wraps the
+same SDK, and the application's frontend calls it like any other consumer. All three reach the same
+authorization decision, and any of them may be replaced by something a client wrote.
+*Why:* A console with a privileged private API becomes a second security model nobody reviews.
+*Why:* An application's commands belong on the command line on the same footing as on its screens,
+because a callable command is what lets a customer drive the process from their own systems.
+*Consequence:* [REQ-08](REQUIREMENTS.md#req-08) and [PE-08](REQUIREMENTS.md#pe-08) stand as written.
+Parity between the frontend and the CLI is not a target the team hits by hand; it falls out of one
+generated client, which is what makes the requirement affordable. What `PE-08` should add is that no
+surface has a back door.
+*Consequence:* the reason for the programmable surface is commercial, not ergonomic. A company can
+outsource a process to a supplier and drive it from its own systems only if the supplier's commands
+are callable; a frontend alone does not make a product part of someone else's infrastructure.
+*Consequence:* the frontend shell composing navigation across applications has nothing to compose
+until there are two, so it is not a v1 surface. An application's own screens belong to the
+application. → [REQ-08](REQUIREMENTS.md#req-08), [REQ-14](REQUIREMENTS.md#req-14)
+
+<a id="d-22"></a>**D-22 · A frontend is a declared workload, and its unit is the product, not the process.** Screens
+over the headless core are in scope, not a later nice-to-have: every application needs them and
+somebody builds them either way. A frontend is registered in the console like any other workload, in
+the utility category of [D-19](#d-19) — deployed by EHOS, no contract of its own, because it
+produces no business fact. It calls the generated clients of the applications it serves
+([D-12](#d-12)), and it may call several of them.
+
+- **One frontend per product, not per process.** A CRM is on the order of fifty processes. Fifty
+  micro-frontends to cover one CRM is the wrong unit; the frontend follows the deployment unit and
+  the thing the client bought.
+- **Consistency comes from a shared design system pulled in as a library**, kept in its own project,
+  not from a rule that every team should look the same. That is the mechanism that has already worked
+  once inside the group.
+- **The EHOS shell owns what belongs to the user rather than to an application:** notifications,
+  settings, navigation across applications. That is why it is a shell and not only a menu, and it is
+  still not a v1 surface, because it composes nothing until there are two applications.
+
+*Why:* An API that returns half of what a view needs leaves the same work undone in every project,
+and Enterprise buyers ask for the screens.
+*Sequencing:* one application with its own frontend first. Composition across thirty or forty
+applications is a later question and answering it now would be answering ahead of the evidence.
+*Deferred:* the network and authorization layer in front of a frontend that reaches several
+applications on behalf of a logged-in person. That is [G-3](#g-3), end-user delegation,
+reached from a new direction.
+→ [REQ-08](REQUIREMENTS.md#req-08), [REQ-12](REQUIREMENTS.md#req-12),
+[REQ-14](REQUIREMENTS.md#req-14)
+
+<a id="d-14"></a>**D-14 · EHOS is built by using it, and the data plane survives the control plane.** The platform's
+own governance runs as an application on the platform as soon as that is possible. Independently:
+running applications, their data and their in-flight work keep working when the control plane is
+unavailable; only changes to desired state stop.
+*Why:* In a self-hosted deployment the control plane may be a single machine, and its outage must
+not be an outage of every client application.
+→ [REQ-01](REQUIREMENTS.md#req-01), [REQ-11](REQUIREMENTS.md#req-11)
+
+<a id="d-20"></a>**D-20 · Two editions, and the line runs through cross-application consistency.** Community is open
+and complete for one application: contract, generated structure, event log, conformance, report.
+Enterprise is a fork of Community and holds what an organization needs rather than what one team
+needs: consistency across applications, impact analysis of a change, many repositories, SSO/SAML.
+*Why:* The business is a product business. Revenue from services around a fully open engine is a
+different company.
+
+|  | Community | Enterprise |
+| --- | --- | --- |
+| Contract, event log, single-application conformance and report | ✓ |  |
+| Outbox, relay, inbox: the plumbing two applications need to cooperate | ✓ |  |
+| Registry of what exists: applications, identities, grants, deployments | ✓ |  |
+| Reasoning across registry entries: specification diff, conflict classes, impact analysis, conformance seen across applications |  | ✓ |
+| SSO/SAML, many repositories |  | ✓ |
+
+The free edition is the trial, and its job is to be good enough that someone wants the paid one. So
+adding a second application must not be made difficult; that would block the only conversion event
+there is. What requires Enterprise is keeping two applications consistent, which is a different thing
+and is genuinely hard without a registry. The split is confirmed as binding from the first commit
+rather than a later packaging exercise, because a registry written without it cannot be divided
+afterwards without a rewrite.
+
+Three things the line implies:
+
+- **The plumbing is free; the assurance is paid.** The naive split puts anything involving two
+  applications above the line. Two applications must be able to cooperate on Community. What
+  Community cannot tell you is whether their contracts still fit together, and that question only
+  becomes urgent once they do cooperate.
+- **The registry is split down the middle, not assigned to one side.** Deploying anything requires a
+  registry, so it is Community. What is Enterprise is reasoning across its entries. That is the
+  hardest part of the rule to hold, because it runs through a single component.
+- **Community has to expose the seams Enterprise plugs into, even where Community never uses them.**
+  Enterprise is a fork of Community, and a fork that has to restructure what it forked stops being a
+  fork within a year. The registry must surface what cross-application analysis needs from the first
+  commit, whether or not anything in Community reads it.
+
+*Consequence:* an Enterprise customer receives the source, because a platform a company builds its
+processes on cannot be a vendor lock. Releasing source is not the same as open source: Enterprise
+needs a licence permitting use and modification while forbidding redistribution, which Apache 2.0
+does not do. Leakage of Enterprise source is a contractual risk, not a technical one, and is
+addressed as such.
+*Consequence:* installation and onboarding must be performable by someone outside the team, because
+delivery goes through a partner network. That is a far stronger requirement on documentation and
+tooling than a deployment done by the people who wrote it, where anything unclear can be asked about.
+→ [REQ-05](REQUIREMENTS.md#req-05), [REQ-09](REQUIREMENTS.md#req-09)
+
+### E. Composition
+
+<a id="d-16"></a>**D-16 · Verification runs in two stages: everything in an ephemeral environment, nothing at the
+target.** Generating a query interface requires a running server, and running a server requires
+migrations. Doing that on the target environment means a failed check leaves a migrated database
+behind the old running version. So it does not happen there.
+
+| Stage | Where | What runs | Produces |
+| --- | --- | --- | --- |
+| Build | A throwaway environment created for this candidate | Boot, migrate, generate and extract specifications, contract tests with real writes, composition checks against every contract already in force | A verified status and the specification digests |
+| Deploy | The target environment | Artifact digest matches the verified one, the running instance reports the same specification digests, readiness is green, migrations, activation | An active deployment |
+
+*Why:* A candidate exercised against production bindings can write production data, and a candidate
+that fails after migrating has made the deployment harder to reverse than it was before.
+*Consequence:* the target environment never runs an unverified candidate, and migrations have one
+unambiguous place in the lifecycle: after verification, before activation.
+*How the deploy-stage check works.* A running application serves its own generated specifications at
+an endpoint, so EHOS can ask an instance what it believes it exposes and compare that with the digest
+recorded at build. The endpoint is verification, not the source of truth: the versioned specification
+comes from the deployment package, which is what lets EHOS run composition checks before a workload
+starts rather than discovering the contract after it boots. An instance whose endpoint disagrees with
+its recorded digest is not activated.
+*Consequence:* the ephemeral environment does not de-risk the migration itself. A migration that
+passes on a seeded database can fail or take hours on production volume, because the difference is
+the data. The mitigation is expand/contract, meaning migrations that leave the old and new code both
+able to run against the schema, and that is a rule on how migrations are written rather than
+something an environment can provide.
+*Consequence:* the candidate needs its dependencies. Default is a mock generated from the depended-on
+contract; a verified artifact of the real dependency is the deliberate upgrade; a remote environment
+is never a silent default. → [REQ-04](REQUIREMENTS.md#req-04), [REQ-11](REQUIREMENTS.md#req-11)
+
+**What "conflict" means.** The composition check needs a closed list or it is intuition. Five
+classes, in increasing order of how hard they are to detect:
+
+| # | Class | Example | Detectable from |
+| --- | --- | --- | --- |
+| <a id="c-1"></a>C-1 | Name collision | Two contracts declare the same event name or the same route | Declarations alone |
+| <a id="c-2"></a>C-2 | Namespace violation | Delivery declares a command or event under `payroll.` | Declarations plus application identity |
+| <a id="c-3"></a>C-3 | Schema incompatibility | A producer stops emitting a field a declared consumer reads | Specification diff against consumers in force |
+| <a id="c-4"></a>C-4 | Version skew | A `v1` consumer remains while only `v2` is produced | Specification diff plus active deployments |
+| <a id="c-5"></a>C-5 | Duplicate ownership of a business fact | Two contexts both emit "invoice issued", each meaning something different | Not mechanically; see [G-10](#g-10) |
+
+[C-1](#c-1) and [C-2](#c-2) are compile or admission checks and are cheap. [C-3](#c-3) and [C-4](#c-4) need the dependency graph and
+are the reason contracts are registered centrally at all. [C-5](#c-5) is semantic and is not solvable by
+diffing specifications: two contexts can legitimately both care about invoices, and telling a genuine
+conflict from a legitimate translation is a modelling judgement. The platform's honest role there is
+to surface the candidate pairs and let a human decide, which is the same line [D-06](#d-06) draws around
+approval.
