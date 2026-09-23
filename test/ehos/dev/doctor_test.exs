@@ -27,21 +27,24 @@ defmodule Ehos.Dev.DoctorTest do
     "helm" => {"v4.3.0+gbec5b06\n", 0}
   }
 
-  defp stub_programs(overrides \\ %{}) do
-    outputs = Map.merge(@outputs, overrides)
-    stub(CommandRunnerMock, :run, fn program, _args -> Map.fetch!(outputs, program) end)
-  end
+  describe "run/1 asks Docker" do
+    test "for the server version, which fails when the daemon does not answer" do
+      test_pid = self()
 
-  defp run_doctor(opts \\ []) do
-    Doctor.run(
-      Keyword.merge(
-        [runner: CommandRunnerMock, tool_versions: @tool_versions, runtime: @runtime],
-        opts
-      )
-    )
-  end
+      stub(CommandRunnerMock, :run, fn
+        "docker", args ->
+          send(test_pid, {:docker_args, args})
+          {"28.0.4\n", 0}
 
-  defp failures(checks), do: for({:error, name, message} <- checks, do: {name, message})
+        program, _args ->
+          Map.fetch!(@outputs, program)
+      end)
+
+      run_doctor()
+
+      assert_received {:docker_args, ["version", "--format", "{{.Server.Version}}"]}
+    end
+  end
 
   describe "run/1 on a ready machine" do
     test "passes every check, Docker first and then each pinned tool in file order" do
@@ -134,4 +137,20 @@ defmodule Ehos.Dev.DoctorTest do
       assert Doctor.parse_tool_versions(contents) == [{"erlang", "28.5"}, {"helm", "4.3.0"}]
     end
   end
+
+  defp stub_programs(overrides \\ %{}) do
+    outputs = Map.merge(@outputs, overrides)
+    stub(CommandRunnerMock, :run, fn program, _args -> Map.fetch!(outputs, program) end)
+  end
+
+  defp run_doctor(opts \\ []) do
+    Doctor.run(
+      Keyword.merge(
+        [runner: CommandRunnerMock, tool_versions: @tool_versions, runtime: @runtime],
+        opts
+      )
+    )
+  end
+
+  defp failures(checks), do: for({:error, name, message} <- checks, do: {name, message})
 end

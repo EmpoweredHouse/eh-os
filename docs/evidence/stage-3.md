@@ -31,7 +31,7 @@ Every quality gate has to have been seen to fail once on a deliberate violation
 
 | Gate | Violation used | Failing run | Result |
 | --- | --- | --- | --- |
-| `mix ehos.doctor` | Docker stopped | by hand | unrun |
+| `mix ehos.doctor` | Docker daemon unreachable (`DOCKER_HOST` pointed at a missing socket, so other projects' containers kept running) | by hand, on the commit that adds this row | pass: exits 1 with "Docker is installed but not running". The first attempt, on `6b04966`, passed wrongly because `docker info --format` exits 0 without a daemon; fixed by asking `docker version` |
 
 ## Deviations
 
