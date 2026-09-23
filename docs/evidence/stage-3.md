@@ -19,8 +19,8 @@ From [TESTING.md, "What closes each stage"](../TESTING.md#what-closes-each-stage
 
 | Check | Result | Build | Notes |
 | --- | --- | --- | --- |
-| CI green from a clean checkout, building the image by digest | unrun | — | |
-| D-26: each role starts alone from the real image | pass locally; CI pending | `3e0e3cf` | Local run of the image (`ehos:local`, read-only root, tmpfs /tmp): migrate ok; governance ready/live/page 200, health 404 on the public port, listens on 4000 and 4001 only; operator runs and listens on nothing (the one socket seen was Docker's DNS on 127.0.0.11); no role in production refuses to start. The CI `image` job asserts the same |
+| CI green from a clean checkout, building the image by digest | pass | `14070b3` | Run 35901325846 built, tested, scanned and published the image; digest above |
+| D-26: each role starts alone from the real image | pass | `3e0e3cf` | Local run of the image (`ehos:local`, read-only root, tmpfs /tmp): migrate ok; governance ready/live/page 200, health 404 on the public port, listens on 4000 and 4001 only; operator runs and listens on nothing (the one socket seen was Docker's DNS on 127.0.0.11); no role in production refuses to start. The CI `image` job asserts the same, green on PR #6 and on `main` at `14070b3` |
 | D-26: the governance plane's service account is refused a pod, a secret and a network policy | unrun | — | |
 | One command brings up a local cluster with EHOS reachable in a browser | unrun | — | |
 
@@ -42,6 +42,8 @@ Every quality gate has to have been seen to fail once on a deliberate violation
 | lychee | a link to a missing file and to a missing anchor | local, on `2c8241d` | pass: exit 2, both reported |
 | markdownlint-cli2 | a heading without surrounding blank lines | local, on `2c8241d` | pass: both findings reported |
 | boundary: operator isolated | `Ehos.Operator` calling `Ehos.Repo` | local, on `d3a9867` | pass: exit 1, "references from Ehos.Operator to Ehos are not allowed" |
+| API-server validation of EHOS objects | an `EhosDeployment` image referenced by tag; an `EhosEnvironment` of type `staging` | k3s v1.36.4 in k3d, on `89d44be` | pass: both rejected with the schema's message |
+| `mix ehos.gen.crds --check` | a hand-edited manifest; a manifest no kind produces | `test/mix/tasks/ehos.gen.crds_test.exs`, on `89d44be` | pass: both reported |
 
 ## CI runs
 
@@ -54,12 +56,13 @@ equivalent commits on `main` (same trees). Later pull requests are merged with a
 | `9d44886` | The same steps on a fresh local clone (`MIX_ENV=test`: `mix deps.get`, `mix format --check-formatted`, `mix compile --warnings-as-errors`, `mix test`) | pass: 19 passed (1 doctest, 18 tests) |
 | `9d44886` | actionlint over `.github/workflows` | pass |
 | `7649d71` | GitHub Actions, PR #2, after billing was fixed ([run 35873083748](https://github.com/EmpoweredHouse/eh-os/actions/runs/35873083748)) | pass. Its `xref: [exclude: ...]` deprecation annotations come from dependencies' `mix.exs` files, not from EHOS |
-
-| (this PR) | GitHub Actions, PR #3 ([run 35876988541](https://github.com/EmpoweredHouse/eh-os/actions/runs/35876988541)) | pass: Check, Docs and Workflows jobs |
+| `33c17fe` | GitHub Actions, PR #3 ([run 35876988541](https://github.com/EmpoweredHouse/eh-os/actions/runs/35876988541)) | pass: Check, Docs and Workflows jobs |
 | throwaway | GitHub Actions, draft PR #4 with an unformatted file ([run 35877008268](https://github.com/EmpoweredHouse/eh-os/actions/runs/35877008268)) | pass: the Check job failed in `mix check` on "not formatted"; the PR was closed unmerged |
-
 | `3e0e3cf` | Trivy over the local image | pass: 0 high or critical (Debian 13.7) |
 | `3e0e3cf` | hadolint | pass, with DL3008 and DL3059 ignored for the reasons in `.hadolint.yaml` |
+| `14070b3` (merge of PR #6) | GitHub Actions on `main` ([run 35901325846](https://github.com/EmpoweredHouse/eh-os/actions/runs/35901325846)) | pass: all jobs, including the image smoke test of both roles; published `ghcr.io/empoweredhouse/ehos@sha256:1b8c2c92ca234852ffdb0ae01b0939bdd177d134d83456a61bc76203cb239d44` (tags `main`, `sha-14070b3…`) |
+| `89d44be` | The operator role run locally against k3s v1.36.4 (k3d) | pass: CRDs applied server-side; an `EhosEnvironment` got `observedGeneration` 1 and `Ready=False/NotImplemented`; one `Observed` event; lease `ehos-operator` in `ehos-system` (it was in `default` before the fix in this commit) |
+| `882afc5` | GitHub Actions, PR #7 ([run 35904265315](https://github.com/EmpoweredHouse/eh-os/actions/runs/35904265315)) | pass: Check, Docs, Workflows and Image jobs; the image smoke test asserts the operator refuses to start without a cluster |
 
 ## Deviations
 
@@ -77,3 +80,11 @@ Any threshold changed, any check skipped, and who decided, goes here.
   opposite: health is not reachable through the Ingress. Decided while implementing step 4.
 - **`RELEASE_DISTRIBUTION=none` landed in step 4, not step 3**, because the release files are
   generated in step 4.
+- **CRD manifests are not validated by kubeconform**: its schema repository has no schema for the
+  `CustomResourceDefinition` object itself (latest schemas are for Kubernetes 1.34). The manifests
+  are validated by a real k3s API server instead, which is stronger; kubeconform remains for the
+  chart's other objects and for EHOS object instances (step 6).
+- **The image smoke test no longer checks that the operator listens on nothing.** From step 5 the
+  operator connects to Kubernetes and, in a plain container, refuses to start (asserted instead,
+  with its message). The check moves to the cluster tests in step 9. The earlier result stands for
+  the build it was taken on (`14070b3`).

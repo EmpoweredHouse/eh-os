@@ -18,6 +18,11 @@ config :ehos, Ehos.Repo,
   # Migration output is logged through the same JSON formatter as everything else.
   start_apps_before_migration: [:logger_json]
 
+# bonny names the operator's leader-election lease after the operator and places it in this
+# namespace; in the cluster, BONNY_POD_NAMESPACE (from the pod) takes precedence. The operator's
+# Role covers only ehos-system, so the lease must be there, not in bonny's default namespace.
+config :bonny, operator_name: "ehos-operator", namespace: "ehos-system"
+
 # The internal listener for the cluster's probes (EhosWeb.Health).
 config :ehos, EhosWeb.Health, server: true, port: 4001
 

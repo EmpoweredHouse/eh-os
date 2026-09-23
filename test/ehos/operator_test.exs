@@ -9,4 +9,10 @@ defmodule Ehos.OperatorTest do
     assert Process.alive?(pid)
     assert Supervisor.which_children(pid) == []
   end
+
+  test "the leader-election lease lives in ehos-system, where the operator's Role applies" do
+    # Verified against a k3s cluster: without this, bonny puts the lease in `default`.
+    assert Bonny.Config.namespace() == "ehos-system"
+    assert Bonny.Config.name() == "ehos-operator"
+  end
 end

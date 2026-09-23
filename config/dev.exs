@@ -87,3 +87,8 @@ config :phoenix_live_view,
 
 # Disable swoosh api client as it is only required for production adapters.
 config :swoosh, :api_client, false
+
+# `EHOS_ROLE=operator mix run --no-halt` runs the operator against the local cluster that
+# `mix ehos.cluster up` creates.
+config :ehos, Ehos.Operator,
+  conn: {:kubeconfig, System.get_env("KUBECONFIG", "~/.kube/config"), "k3d-ehos"}
