@@ -10,13 +10,15 @@ defmodule Ehos.Release do
 
   require Logger
 
-  alias Ecto.Adapters.SQL
+  alias Ehos.Health.Database
 
   @app :ehos
 
   # How long migrations wait for a database that does not answer yet: a new CloudNativePG cluster
-  # takes a minute or two to accept connections (D-29).
-  @wait_attempts 90
+  # takes a minute or two to accept connections (D-29). Each attempt takes at most @wait_check ms
+  # plus @wait_interval ms, so the wait is at most 60 * 3 s = three minutes.
+  @wait_attempts 60
+  @wait_check 1_000
   @wait_interval 2_000
 
   @doc """
@@ -37,7 +39,15 @@ defmodule Ehos.Release do
   end
 
   defp migrate_when_ready(repo) do
-    :ok = await(fn -> answers(repo) end, @wait_attempts, @wait_interval)
+    # Bounded as a whole: a query's own timeout does not cover the wait for a connection, which
+    # with no database took about four seconds per attempt, not one.
+    :ok =
+      await(
+        fn -> Database.check("SELECT 1", @wait_check, repo) end,
+        @wait_attempts,
+        @wait_interval
+      )
+
     Ecto.Migrator.run(repo, :up, all: true)
   end
 
@@ -51,19 +61,12 @@ defmodule Ehos.Release do
         :ok
 
       {:error, reason} when attempts > 1 ->
-        Logger.info("waiting for the database: #{reason}")
+        Logger.info("waiting, not ready yet: #{reason}")
         Process.sleep(interval)
         await(check, attempts - 1, interval)
 
       {:error, reason} ->
-        raise "the database did not answer in time: #{reason}"
-    end
-  end
-
-  defp answers(repo) do
-    case SQL.query(repo, "SELECT 1", [], timeout: 1_000) do
-      {:ok, _result} -> :ok
-      {:error, error} -> {:error, Exception.message(error)}
+        raise "gave up waiting: #{reason}"
     end
   end
 

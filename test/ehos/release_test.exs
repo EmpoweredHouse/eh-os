@@ -34,8 +34,8 @@ defmodule Ehos.ReleaseTest do
     end
 
     test "gives up after the last attempt, with the last reason" do
-      assert_raise RuntimeError, "the database did not answer in time: connection refused", fn ->
-        Release.await(fn -> {:error, "connection refused"} end, 3, 0)
+      assert_raise RuntimeError, "gave up waiting: database: connection refused", fn ->
+        Release.await(fn -> {:error, "database: connection refused"} end, 3, 0)
       end
     end
   end
