@@ -15,10 +15,13 @@ defmodule Mix.Tasks.Ehos.Doctor do
   """
 
   use Mix.Task
+  use Boundary, classify_to: Ehos.Dev
+
+  alias Ehos.Dev.Doctor
 
   @impl Mix.Task
   def run(_args) do
-    checks = Ehos.Dev.Doctor.run()
+    checks = Doctor.run()
 
     Enum.each(checks, fn
       {:ok, _name, message} -> Mix.shell().info([:green, "ok   ", :reset, message])

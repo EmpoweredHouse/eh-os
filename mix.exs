@@ -10,8 +10,12 @@ defmodule Ehos.MixProject do
       start_permanent: Mix.env() == :prod,
       aliases: aliases(),
       deps: deps(),
-      compilers: [:phoenix_live_view] ++ Mix.compilers(),
-      listeners: [Phoenix.CodeReloader]
+      # Boundary turns module dependencies into compile warnings, and `--warnings-as-errors`
+      # turns them into failures; without it `use Boundary` is only documentation.
+      compilers: [:boundary, :phoenix_live_view] ++ Mix.compilers(),
+      listeners: [Phoenix.CodeReloader],
+      dialyzer: dialyzer(),
+      test_coverage: test_coverage()
     ]
   end
 
@@ -27,7 +31,24 @@ defmodule Ehos.MixProject do
 
   def cli do
     [
-      preferred_envs: [precommit: :test]
+      preferred_envs: [check: :test, precommit: :test]
+    ]
+  end
+
+  defp dialyzer do
+    [
+      plt_local_path: "priv/plts",
+      plt_add_apps: [:mix, :ex_unit],
+      flags: [:error_handling, :extra_return, :missing_return, :unmatched_returns]
+    ]
+  end
+
+  # The threshold is a floor that must not fall (CONTRIBUTING.md), raised as code gets tests.
+  # Test-support modules are not product code.
+  defp test_coverage do
+    [
+      summary: [threshold: 49],
+      ignore_modules: [Ehos.DataCase, EhosWeb.ConnCase]
     ]
   end
 
@@ -49,6 +70,11 @@ defmodule Ehos.MixProject do
       {:phoenix_live_view, "~> 1.1.0"},
       {:lazy_html, ">= 0.1.0", only: :test},
       {:mox, "~> 1.2", only: :test},
+      {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
+      {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
+      {:sobelow, "~> 0.14", only: [:dev, :test], runtime: false},
+      {:mix_audit, "~> 2.1", only: [:dev, :test], runtime: false},
+      {:boundary, "~> 0.11", runtime: false},
       {:phoenix_live_dashboard, "~> 0.8.3"},
       {:esbuild, "~> 0.10", runtime: Mix.env() == :dev},
       {:tailwind, "~> 0.3", runtime: Mix.env() == :dev},
@@ -96,7 +122,21 @@ defmodule Ehos.MixProject do
         "esbuild ehos --minify",
         "phx.digest"
       ],
-      precommit: ["compile --warning-as-errors", "deps.unlock --unused", "format", "test"]
+      # What CI runs. It changes nothing, so a failure means the code is wrong, not the machine.
+      check: [
+        "format --check-formatted",
+        "deps.unlock --check-unused",
+        "compile --force --warnings-as-errors",
+        "credo --strict",
+        "sobelow --config",
+        "deps.audit",
+        # Hex's own tasks are not loaded inside an alias, so this one runs as a separate command.
+        "cmd mix hex.audit",
+        "dialyzer",
+        "test --cover --warnings-as-errors"
+      ],
+      # What a developer runs before pushing: format, then everything CI checks.
+      precommit: ["format", "check"]
     ]
   end
 end

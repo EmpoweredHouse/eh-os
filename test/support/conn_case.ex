@@ -16,6 +16,8 @@ defmodule EhosWeb.ConnCase do
   """
 
   use ExUnit.CaseTemplate
+  # Test support may reach into anything it sets up for a test.
+  use Boundary, top_level?: true, check: [out: false]
 
   using do
     quote do

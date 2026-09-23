@@ -122,6 +122,8 @@ defmodule Ehos.Dev.Doctor do
      "#{tool} #{pinned} is pinned but #{actual} runs. Run `asdf install` in this directory"}
   end
 
+  # The path is built from the running VM's own root directory, never from input.
+  # sobelow_skip ["Traversal.FileModule"]
   defp current_runtime do
     otp_release = to_string(:erlang.system_info(:otp_release))
     otp_version_file = Path.join([:code.root_dir(), "releases", otp_release, "OTP_VERSION"])

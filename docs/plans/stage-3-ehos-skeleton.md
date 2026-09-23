@@ -31,6 +31,11 @@ ehos.doctor` with tests, `mix setup` running it, minimal CI, README Getting star
 - Port 5433 is ehos-contract's database; EHOS uses 5434. A foreign Docker volume `ehos_pgdata`
   exists on the author's machine, which is why the compose project is named `eh-os`.
 - Run a command and check its own exit code: `out=$(mix test 2>&1); rc=$?`.
+- `mix check` runs in the test environment, so it cannot see prod-only warnings (a dev-only
+  function once compiled unused in prod). Step 4's image build must compile with
+  `--warnings-as-errors`.
+- Merge pull requests with a merge commit, not a rebase: evidence cites commit SHAs, and a rebase
+  rewrites them (step 1's citations were rewritten this way).
 
 
 ## Context
