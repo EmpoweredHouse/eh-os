@@ -105,6 +105,18 @@ defmodule Ehos.Dev.Cluster do
   defp invalid!(field, expected),
     do: raise(ArgumentError, "#{@config_file}: `#{field}` must be #{expected}")
 
+  @doc "The cluster `#{@config_file}` describes."
+  @spec read_config() :: t()
+  def read_config, do: parse_config(File.read!(@config_file))
+
+  @doc "The host name the console answers on through the cluster's ingress."
+  @spec host() :: String.t()
+  def host, do: @host
+
+  @doc "The kubeconfig context k3d gives the cluster."
+  @spec context(t()) :: String.t()
+  def context(cluster), do: "k3d-" <> cluster.name
+
   @doc "The address EHOS answers on once `up/1` or `deploy/1` has finished."
   @spec url(t()) :: String.t()
   def url(%__MODULE__{http_port: port}), do: "http://#{@host}:#{port}"
@@ -316,8 +328,6 @@ defmodule Ehos.Dev.Cluster do
 
   defp exists?(cluster, runner),
     do: match?({_, 0}, runner.run("k3d", ["cluster", "get", cluster.name]))
-
-  defp context(cluster), do: "k3d-" <> cluster.name
 
   defp run(runner, program, args) do
     case runner.run(program, args) do

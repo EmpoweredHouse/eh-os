@@ -13,19 +13,22 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 5 · Cluster API and operator | done (PR #7), D-28 accepted | CI run 35904265315; verified on k3s 1.36 |
 | 6 · Chart: workloads and access | done (PR #8) | CI run 35918582035; chart checks seen to fail on `fdcaf0a` |
 | 7 · Chart: governance database | done (PR #9), D-29 accepted | helm-unittest; end to end in step 8 |
-| 8 · One command for a local cluster | in progress, branch `stage-3/08-local-cluster` | local `up`/`down` on `7258833`; CI `Cluster` job green before the rebase |
-| 9 · Cluster tests | not started | — |
+| 8 · One command for a local cluster | done (PR #10) | CI run 35926641087, all five jobs including `Cluster` |
+| 9 · Cluster tests | PR #15 open, CI green | CI run 35930038648 (14 cluster tests); red on a Role mutation in run 35930091609 (PR #16) |
 | 10 · Close the stage | not started | — |
 
-**Current:** step 8 on branch `stage-3/08-local-cluster`. PR #9 (step 7) merged as `85595b8`.
-Delivered: `deploy/k3d/ehos.yaml`, `Ehos.Dev.Cluster` + `mix ehos.cluster up|deploy|status|down`
-(ports 8080 and 5111 checked before creating; every helm/kubectl call names `k3d-ehos`; name and
-ports read from the k3d file with `yaml_elixir`), the CI `Cluster` job, `docs/DEVELOPMENT.md`.
-Verified locally on `7258833`, rebased onto `main` after #11 and #12 (2 min from nothing; page 200, health 404 through the Ingress; TLS 1.3 to CloudNativePG). Reviewed with `/code-review high`: five findings fixed, one skipped (see the PR).
+**Current:** step 9 in PR #15 (`stage-3/09-cluster-tests`, on `959340a`, which merged PR #14:
+readiness and `bin/migrate` bounded as a whole). Reviewed with `/code-review high`; its findings
+about tests that could stay green on a broken cluster are fixed in `7be9f4e` and `50af932`. CI's
+`Cluster` job runs the 14 tests (run 35930038648) and failed on a removed operator Role rule in
+the throwaway draft PR #16 (run 35930091609, closed). Delivered in step 9: `Ehos.ClusterCase` and
+`test/cluster` (governance refusals as real `--as` requests with `--dry-run=server`, operator
+listens on nothing and owns status, ingress serves the page and not health), run in CI's
+`Cluster` job with the compose PostgreSQL.
 
-**Next:** open the step 8 pull request, check its `Cluster` job by job, merge; then step 9 (cluster
-tests tagged `:cluster`, run by the `Cluster` job with `mix test --only cluster`; the test alias
-needs the compose PostgreSQL, so that job has to start it too).
+**Next:** merge PR #15 (the user's yes first), then step 10 on a new branch. PR #13 (the user's)
+also edits ARCHITECTURE.md and this plan: agree with the user how step 10's §5.8 table and the
+plan's removal meet it.
 
 **Notes for the next session:**
 
@@ -43,6 +46,14 @@ needs the compose PostgreSQL, so that job has to start it too).
   `--warnings-as-errors`.
 - Ask the user before every push, pull request and merge: in this session they withdrew the standing
   permission and asked to be asked each time.
+- Before opening a pull request: the `pre-pr-review` skill, then `mix ehos.review record` in its
+  own command (the hook checks the mark before the command runs, and matches the words of the
+  pull-request command anywhere in a command, even inside a string). `record` refuses with an
+  untracked file in the tree; the author keeps an untracked `docs/ARCHITECTURE_EXPLAINED.md` from
+  another branch, so move it aside for `record` and put it back. Stage files by name, never
+  `git add -A`.
+- `kubectl auth can-i verb resource/status` reads `status` as an object's name; use
+  `--subresource=status`.
 - Chart tools: `helm unittest` needs the plugin from `mix ehos.chart.setup`; `helm` via asdf's shim
   fails outside the repository ("No version is set"), so run it from the repository root.
 - Merge pull requests with a merge commit, not a rebase: evidence cites commit SHAs, and a rebase

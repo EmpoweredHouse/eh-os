@@ -279,8 +279,14 @@ jobs:
       - name: Bring up the cluster
         run: mix ehos.cluster up
 
-      - name: The page answers through the ingress
-        run: curl --fail --silent --show-error --max-time 10 http://ehos.localhost:8080/ > /dev/null
+      # The test alias creates the test database first, so the suite needs PostgreSQL even when
+      # it runs only the cluster tests.
+      - name: Start PostgreSQL
+        run: docker compose up --detach --wait
+
+      # D-26's role checks and the rest of Stage 3's cluster checks (test/cluster).
+      - name: Cluster tests
+        run: mix test --only cluster
 
       - name: Show the cluster's state
         if: failure()
