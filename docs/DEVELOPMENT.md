@@ -80,6 +80,6 @@ ingress, then `mix ehos.cluster down`.
 | `helm` says "No version is set for command helm" | asdf's shim resolves versions from `.tool-versions`; run commands from the repository root |
 | `helm unittest` is unknown | Run `mix ehos.chart.setup` |
 | `helm install` times out waiting | `mix ehos.cluster status`, then `kubectl --context k3d-ehos -n ehos-system describe pod <pod>` |
-| The governance pod stays in `Init` | Its `migrate` init container retries until the database is ready; `kubectl --context k3d-ehos -n ehos-system logs <pod> -c migrate` shows why it fails |
+| The governance pod stays in `Init` | Its `migrate` init container waits up to three minutes for the database, logging why, then fails and is restarted by the kubelet; `kubectl --context k3d-ehos -n ehos-system logs <pod> -c migrate` shows the reason |
 | `ehos.localhost` does not resolve | Browsers and curl resolve `*.localhost` to this machine; other tools may not. Use `http://127.0.0.1:8080` with a `Host: ehos.localhost` header |
 | Anything else | `mix ehos.cluster down`, then `mix ehos.cluster up` |
