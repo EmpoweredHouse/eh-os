@@ -18,7 +18,7 @@ defmodule Ehos.Role do
   @doc """
   Returns the role named by the value of `EHOS_ROLE`, for the given configuration environment.
 
-  In production the variable is required, because guessing a role for a workload in a cluster would
+  In production the variable is required (an empty value counts as unset), because guessing a role for a workload in a cluster would
   hide a misconfigured deployment. Elsewhere an unset variable means `:governance`, the role a
   developer works in.
 
@@ -31,6 +31,9 @@ defmodule Ehos.Role do
   Raises `ArgumentError` with the accepted values when the value is unknown, or unset in production.
   """
   @spec from_env(String.t() | nil, atom()) :: t()
+  # An empty value, as `EHOS_ROLE=` in a manifest produces, is the same as no value.
+  def from_env("", config_env), do: from_env(nil, config_env)
+
   def from_env(nil, :prod) do
     raise ArgumentError, "EHOS_ROLE must be set in production to one of: #{accepted()}"
   end
