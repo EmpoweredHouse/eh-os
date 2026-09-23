@@ -223,7 +223,7 @@ under validation, not a fixed dependency.
 | [D-26](adr/0026-one-image-two-roles.md) | Building | Governance plane and operator: one image, two roles |
 | [D-27](adr/0027-local-toolchain-and-cluster.md) | Building | asdf for tool versions, k3d locally, Mix as the only entry point |
 | [D-28](adr/0028-cluster-api.md) | Building | EHOS's cluster objects: group, kinds, placement, who writes what |
-| [D-29](adr/0029-distribution-chart.md) | Building | The distribution chart: CRDs as templates, CloudNativePG as a prerequisite, migrations in an init container (proposed) |
+| [D-29](adr/0029-distribution-chart.md) | Building | The distribution chart: CRDs as templates, CloudNativePG as a prerequisite, migrations in an init container |
 
 From `D-24` onwards every decision is one file in [adr/](adr/README.md), in the MADR format; this
 table lists them so the sequence stays in one place.
