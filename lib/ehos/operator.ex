@@ -35,8 +35,10 @@ defmodule Ehos.Operator do
   @doc """
   The processes the tree starts for `config`, the keyword list described above.
 
-  Connecting happens here, so a node that cannot reach its cluster refuses to start and says
-  through what it tried, rather than starting a manager that fails later.
+  The connection is built here, from the pod's service account or a kubeconfig file, so a node
+  without those credentials refuses to start and says through what it tried. Nothing here
+  contacts the API server: a cluster that cannot be reached shows up later, when the manager
+  starts watching.
   """
   @spec children(keyword()) :: [{module(), keyword()}]
   def children(config) do
