@@ -7,7 +7,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | Step | State | Evidence |
 | --- | --- | --- |
 | 1 · Plan, toolchain, Phoenix skeleton, CI | done (PR #2) | CI run 35873083748; doctor check |
-| 2 · Quality gates | done, PR open | gates seen to fail, locally |
+| 2 · Quality gates | done (PR #3) | gates seen to fail locally and in CI |
 | 3 · Two roles | not started | — |
 | 4 · Health, logging, release, image | not started | — |
 | 5 · Cluster API and operator | not started | — |
@@ -17,15 +17,15 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 9 · Cluster tests | not started | — |
 | 10 · Close the stage | not started | — |
 
-**Current:** step 2 complete on branch `stage-3/02-quality-gates`, pull request open. Delivered:
+**Current:** step 2 merged through pull request #3 (CI green; a throwaway PR showed CI failing on
+unformatted code). Delivered:
 `mix check` / `mix precommit` (format, unused deps, compile, boundary, credo, sobelow, mix_audit,
 hex.audit, dialyzer, tests with a 49% coverage floor), CSP on the browser pipeline, CI jobs `check`,
 `docs` (markdownlint, lychee) and `workflows` (actionlint, zizmor), Renovate config, PR template,
 SECURITY.md, CODEOWNERS, CONTRIBUTING updates. Every gate seen to fail locally (evidence).
 
-**Next:** confirm one gate fails in GitHub Actions on a throwaway branch, merge step 2 (merge
-commit), then step 3 (two roles) on `stage-3/03-two-roles`. Renovate needs its GitHub App installed
-on the organization by the user.
+**Next:** step 3 (two roles) on `stage-3/03-two-roles`. Renovate needs its GitHub App installed on
+the organization by the user.
 
 **Notes for the next session:**
 
