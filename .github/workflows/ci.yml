@@ -36,12 +36,19 @@ jobs:
         with:
           asdf_version: 0.19.0
 
+      # An asdf plugin is shell code that runs here, so each is pinned to a commit, like the actions.
       - name: Install the chart tools
         run: |
-          for tool in helm kubeconform helm-docs; do
-            asdf plugin add "$tool"
+          set -euo pipefail
+          while read -r tool url commit; do
+            asdf plugin add "$tool" "$url"
+            asdf plugin update "$tool" "$commit"
             asdf install "$tool"
-          done
+          done <<'PLUGINS'
+          helm https://github.com/Antiarchitect/asdf-helm 3a6dcbba19ca2a7c4bd7c43eb0e2a35736e6bce7
+          kubeconform https://github.com/lirlia/asdf-kubeconform 24d773f4ca38f1db1126693d2a504ad198b003f5
+          helm-docs https://github.com/sudermanjr/asdf-helm-docs 2fbb98fd2684d431011980a4cc4f3c9ffb1e870b
+          PLUGINS
 
       # The same PostgreSQL developers run, started from the same file.
       - name: Start PostgreSQL
