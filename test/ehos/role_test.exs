@@ -20,12 +20,16 @@ defmodule Ehos.RoleTest do
       assert Role.from_env(nil, :test) == :governance
     end
 
-    test "refuses to guess a role in production" do
-      assert_raise ArgumentError,
-                   ~r/must be set in production to one of: governance, operator/,
-                   fn ->
-                     Role.from_env(nil, :prod)
-                   end
+    test "refuses to guess a role in production, whether the variable is unset or empty" do
+      for value <- [nil, ""] do
+        assert_raise ArgumentError,
+                     ~r/must be set in production to one of: governance, operator/,
+                     fn -> Role.from_env(value, :prod) end
+      end
+    end
+
+    test "treats an empty value as unset outside production" do
+      assert Role.from_env("", :dev) == :governance
     end
 
     test "refuses an unknown role and names the accepted ones" do

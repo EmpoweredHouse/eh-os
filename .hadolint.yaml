@@ -1,0 +1,9 @@
+# Dockerfile lint (CI `image` job).
+failure-threshold: warning
+ignored:
+  # Pinning apt package versions: the base image is pinned by digest, and Debian removes superseded
+  # package versions from its mirrors, so pinned versions break the build at every security update.
+  - DL3008
+  # Consecutive RUN instructions are deliberate: dependencies, assets and the application are
+  # separate layers so a code change does not rebuild the dependencies.
+  - DL3059

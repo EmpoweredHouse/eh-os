@@ -16,5 +16,10 @@ config :swoosh, local: false
 # Do not print debug messages in production
 config :logger, level: :info
 
+# One JSON object per line in the Elastic Common Schema, which log collectors read without parsing
+# rules and in which a trace ID becomes one more field once telemetry arrives.
+config :logger, :default_handler,
+  formatter: {LoggerJSON.Formatters.Elastic, metadata: [:request_id]}
+
 # Runtime production configuration, including reading
 # of environment variables, is done on config/runtime.exs.

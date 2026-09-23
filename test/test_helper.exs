@@ -1,4 +1,5 @@
 Mox.defmock(Ehos.Dev.CommandRunnerMock, for: Ehos.Dev.CommandRunner)
+Mox.defmock(Ehos.HealthMock, for: Ehos.Health)
 
 # :cluster tests need a running local cluster and run with `mix test --only cluster`.
 # :known_defect tests assert correct behaviour the code does not have yet; they stay visible and
