@@ -44,6 +44,9 @@ Every quality gate has to have been seen to fail once on a deliberate violation
 | boundary: operator isolated | `Ehos.Operator` calling `Ehos.Repo` | local, on `d3a9867` | pass: exit 1, "references from Ehos.Operator to Ehos are not allowed" |
 | API-server validation of EHOS objects | an `EhosDeployment` image referenced by tag; an `EhosEnvironment` of type `staging` | k3s v1.36.4 in k3d, on `89d44be` | pass: both rejected with the schema's message |
 | `mix ehos.gen.crds --check` | a hand-edited manifest; a manifest no kind produces | `test/mix/tasks/ehos.gen.crds_test.exs`, on `89d44be` | pass: both reported |
+| helm-unittest (chart tests) | `secrets` added to the governance Role; the health port added to the governance Service; a `pods` rule and a container port added to the operator | local, on `fdcaf0a` | pass: 4 of 25 tests failed, one per violation, each naming what it found |
+| kubeconform | an unknown field in the operator's pod spec | `mix ehos.chart.check`, local, on `fdcaf0a` | pass: "additional properties 'bogusField' not allowed" against the Kubernetes 1.36.4 schema; `helm lint` passed the same chart, which is why both run |
+| helm-docs drift check | a changed value description in `values.yaml` | `mix ehos.chart.check`, local, on `fdcaf0a` | pass: "README.md is out of date" |
 
 ## CI runs
 
@@ -80,10 +83,12 @@ Any threshold changed, any check skipped, and who decided, goes here.
   opposite: health is not reachable through the Ingress. Decided while implementing step 4.
 - **`RELEASE_DISTRIBUTION=none` landed in step 4, not step 3**, because the release files are
   generated in step 4.
-- **CRD manifests are not validated by kubeconform**: its schema repository has no schema for the
-  `CustomResourceDefinition` object itself (latest schemas are for Kubernetes 1.34). The manifests
-  are validated by a real k3s API server instead, which is stronger; kubeconform remains for the
-  chart's other objects and for EHOS object instances (step 6).
+- **CRD manifests are not validated by kubeconform**: its schema repository has schemas for
+  Kubernetes 1.36.4 but none for the `CustomResourceDefinition` object itself, so
+  `mix ehos.chart.check` skips that one kind. The manifests are validated by a real k3s API server
+  instead, which is stronger; kubeconform validates every other object the chart renders. The chart
+  renders no EHOS object instances yet, so no schemas are generated from our CRDs for it; that
+  waits for the first chart or test that ships one.
 - **The image smoke test no longer checks that the operator listens on nothing.** From step 5 the
   operator connects to Kubernetes and, in a plain container, refuses to start (asserted instead,
   with its message). The check moves to the cluster tests in step 9. The earlier result stands for

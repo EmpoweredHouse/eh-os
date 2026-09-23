@@ -1,0 +1,179 @@
+{{- /*
+The governance plane: the console and the API (D-23, D-26). It is the most exposed component, so it
+may write EHOS objects in ehos-system and nothing else (ARCHITECTURE.md §5.8).
+*/ -}}
+{{- $name := include "ehos.name" (dict "context" . "component" "governance") -}}
+{{- $namespace := include "ehos.namespace" . -}}
+{{- $host := required "governance.host is required: the public host name of the console" .Values.governance.host -}}
+{{- $database := required "governance.database.secretName is required: the secret with the governance database's URL" .Values.governance.database.secretName -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: governance
+# It does not call the Kubernetes API yet (Stage 5), so it carries no token.
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: governance
+rules:
+  # EHOS objects, and nothing else: no pods, no secrets, no network policies, no namespaces. Their
+  # status belongs to the operator (D-28), so the governance plane reads it but cannot write it.
+  - apiGroups: ["ehos.empowered.house"]
+    resources: ["ehosenvironments", "ehosapplications", "ehosdeployments"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: governance
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ $namespace }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: governance
+spec:
+  replicas: {{ .Values.governance.replicas }}
+  selector:
+    matchLabels:
+      {{- include "ehos.selectorLabels" (dict "context" . "component" "governance") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ehos.labels" . | nindent 8 }}
+        app.kubernetes.io/component: governance
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "ehos.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: governance
+          image: {{ include "ehos.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: EHOS_ROLE
+              value: governance
+            - name: PHX_HOST
+              value: {{ $host | quote }}
+            - name: PORT
+              value: "4000"
+            - name: HEALTH_PORT
+              value: "4001"
+            - name: POOL_SIZE
+              value: {{ .Values.governance.database.poolSize | quote }}
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $database }}
+                  key: {{ .Values.governance.database.secretKey }}
+            - name: SECRET_KEY_BASE
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.governance.secretKeyBase.existingSecret | default (printf "%s-secret-key-base" $name) }}
+                  key: secret-key-base
+          ports:
+            - name: http
+              containerPort: 4000
+            # The probes' own listener. It is in the pod spec only: neither the Service nor the
+            # Ingress carries it, so health is never reachable from outside (ARCHITECTURE.md §2.5).
+            - name: health
+              containerPort: 4001
+          startupProbe:
+            httpGet:
+              path: /health/live
+              port: health
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: health
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: health
+          resources:
+            {{- toYaml .Values.governance.resources | nindent 12 }}
+          securityContext:
+            {{- include "ehos.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        # The release writes only under /tmp (rel/env.sh.eex); the root filesystem is read-only.
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: governance
+spec:
+  selector:
+    {{- include "ehos.selectorLabels" (dict "context" . "component" "governance") | nindent 4 }}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+{{- if .Values.governance.ingress.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: governance
+  {{- with .Values.governance.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  ingressClassName: {{ .Values.governance.ingress.className }}
+  rules:
+    - host: {{ $host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $name }}
+                port:
+                  name: http
+{{- end }}

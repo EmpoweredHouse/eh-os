@@ -1,0 +1,213 @@
+defmodule Ehos.Dev.Chart do
+  @moduledoc """
+  Checks the distribution chart in `deploy/charts/ehos` with the standard Helm tools (D-27):
+
+    * `helm lint`, strictly;
+    * `helm unittest`, the chart's own tests in `tests/`;
+    * `kubeconform`, which validates every rendered object against the schemas of the pinned
+      Kubernetes version. It has no schema for `CustomResourceDefinition` objects, so those are
+      skipped here; the API server validates them when the chart is installed;
+    * `helm-docs`, whose generated `README.md` must match the committed one.
+
+  helm-unittest is a Helm plugin, which asdf cannot pin, so its version is pinned here and
+  `setup/1` installs it.
+  """
+
+  alias Ehos.Dev.CommandRunner
+
+  @typedoc "The outcome of one check, with a sentence a developer can act on."
+  @type check :: {:ok | :error, name :: String.t(), message :: String.t()}
+
+  @chart "deploy/charts/ehos"
+  @kubernetes_version "1.36.4"
+  @unittest_source "https://github.com/helm-unittest/helm-unittest"
+  @unittest_version "1.1.2"
+
+  # The chart refuses to render without these; any valid value will do outside a cluster.
+  @render_args [
+    "--namespace",
+    "ehos-system",
+    "--set",
+    "image.digest=sha256:" <> String.duplicate("0", 64),
+    "--set",
+    "governance.host=ehos.example.com",
+    "--set",
+    "governance.database.secretName=governance-db"
+  ]
+
+  @doc """
+  Runs every check and returns their outcomes in a stable order.
+
+  A check that needs a tool which is missing fails with how to install it; the other checks still
+  run.
+
+  ## Options
+
+    * `:runner` — the `Ehos.Dev.CommandRunner` to use. Defaults to running real programs.
+    * `:chart` — the chart directory. Defaults to `#{@chart}`.
+  """
+  @spec check(keyword()) :: [check()]
+  def check(opts \\ []) do
+    runner = Keyword.get(opts, :runner, CommandRunner.System)
+    chart = Keyword.get(opts, :chart, @chart)
+
+    [
+      lint(runner, chart),
+      unittest(runner, chart),
+      validate(runner, chart),
+      docs(runner, chart)
+    ]
+  end
+
+  @doc """
+  Installs the pinned helm-unittest plugin, replacing any other version of it.
+
+  Returns `{:ok, message}` or `{:error, message}`. Same options as `check/1`.
+  """
+  @spec setup(keyword()) :: {:ok | :error, String.t()}
+  def setup(opts \\ []) do
+    runner = Keyword.get(opts, :runner, CommandRunner.System)
+
+    case unittest_plugin(runner) do
+      :pinned ->
+        {:ok, "helm-unittest #{@unittest_version} is installed"}
+
+      :missing ->
+        install_unittest(runner)
+
+      {:other, _version} ->
+        runner.run("helm", ["plugin", "uninstall", "unittest"])
+        install_unittest(runner)
+
+      {:error, message} ->
+        {:error, message}
+    end
+  end
+
+  defp install_unittest(runner) do
+    # The plugin is not signed, which Helm 4 refuses unless told otherwise; the version is pinned.
+    args = [
+      "plugin",
+      "install",
+      @unittest_source,
+      "--version",
+      "v" <> @unittest_version,
+      "--verify=false"
+    ]
+
+    case runner.run("helm", args) do
+      {_output, 0} -> {:ok, "installed helm-unittest #{@unittest_version}"}
+      {:error, :not_found} -> {:error, missing("helm")}
+      {output, _status} -> {:error, "installing helm-unittest failed:\n" <> output}
+    end
+  end
+
+  defp lint(runner, chart) do
+    runner.run("helm", ["lint", chart, "--strict" | @render_args])
+    |> outcome("lint", "helm", "helm lint passes")
+  end
+
+  defp unittest(runner, chart) do
+    case unittest_plugin(runner) do
+      :pinned ->
+        runner.run("helm", ["unittest", chart])
+        |> outcome("unittest", "helm", "the chart's tests pass")
+
+      {:error, message} ->
+        {:error, "unittest", message}
+
+      _missing_or_other ->
+        {:error, "unittest",
+         "helm-unittest #{@unittest_version} is not installed. Run `mix ehos.chart.setup`"}
+    end
+  end
+
+  defp validate(runner, chart) do
+    with_tmp_dir(fn dir ->
+      case runner.run("helm", ["template", "ehos", chart, "--output-dir", dir | @render_args]) do
+        {_output, 0} ->
+          runner.run("kubeconform", [
+            "-strict",
+            "-summary",
+            "-kubernetes-version",
+            @kubernetes_version,
+            "-skip",
+            "CustomResourceDefinition",
+            dir
+          ])
+          |> outcome(
+            "kubeconform",
+            "kubeconform",
+            "every object is valid for Kubernetes #{@kubernetes_version}"
+          )
+
+        result ->
+          outcome(result, "kubeconform", "helm", "")
+      end
+    end)
+  end
+
+  # The paths are the chart directory in this repository and a fresh temporary directory, never
+  # input from a request; this module runs only in `mix ehos.chart.*`.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp docs(runner, chart) do
+    # helm-docs writes in place, so it runs on a copy and the copy's README is compared.
+    with_tmp_dir(fn dir ->
+      copy = Path.join(dir, "ehos")
+      _copied = File.cp_r!(chart, copy)
+
+      case runner.run("helm-docs", ["--chart-search-root", copy]) do
+        {_output, 0} -> compare_readme(chart, copy)
+        result -> outcome(result, "docs", "helm-docs", "")
+      end
+    end)
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp compare_readme(chart, copy) do
+    if File.read(Path.join(copy, "README.md")) == File.read(Path.join(chart, "README.md")) do
+      {:ok, "docs", "README.md matches values.yaml"}
+    else
+      {:error, "docs",
+       "#{chart}/README.md is out of date. Run `helm-docs --chart-search-root #{chart}` and commit it"}
+    end
+  end
+
+  defp unittest_plugin(runner) do
+    case runner.run("helm", ["plugin", "list"]) do
+      {output, 0} ->
+        case Regex.run(~r/^unittest\s+(\S+)/m, output, capture: :all_but_first) do
+          [@unittest_version] -> :pinned
+          [version] -> {:other, version}
+          nil -> :missing
+        end
+
+      {:error, :not_found} ->
+        {:error, missing("helm")}
+
+      {output, _status} ->
+        {:error, "`helm plugin list` failed:\n" <> output}
+    end
+  end
+
+  # The outcome of the check `name`, which ran `tool`.
+  defp outcome({_output, 0}, name, _tool, message), do: {:ok, name, message}
+  defp outcome({:error, :not_found}, name, tool, _message), do: {:error, name, missing(tool)}
+
+  defp outcome({output, _status}, name, tool, _message),
+    do: {:error, name, "`#{tool}` failed:\n" <> output}
+
+  defp missing(tool), do: "`#{tool}` is not installed. Run `asdf install` in this directory"
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp with_tmp_dir(fun) do
+    dir = Path.join(System.tmp_dir!(), "ehos-chart-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(dir)
+
+    try do
+      fun.(dir)
+    after
+      File.rm_rf!(dir)
+    end
+  end
+end

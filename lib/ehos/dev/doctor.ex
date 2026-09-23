@@ -16,7 +16,9 @@ defmodule Ehos.Dev.Doctor do
   @version_commands %{
     "kubectl" => {["version", "--client"], "Client Version: v"},
     "k3d" => {["version"], "k3d version v"},
-    "helm" => {["version", "--short"], "v"}
+    "helm" => {["version", "--short"], "v"},
+    "kubeconform" => {["-v"], "v"},
+    "helm-docs" => {["--version"], "helm-docs version "}
   }
 
   @doc """
