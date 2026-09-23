@@ -1,0 +1,13 @@
+apiVersion: v2
+name: ehos
+description: >-
+  The EHOS distribution: the definitions of EHOS's cluster objects, the governance plane and the
+  operator.
+type: application
+# The chart and the application are released together; both follow mix.exs.
+version: 0.1.0
+appVersion: 0.1.0
+kubeVersion: ">=1.33.0-0"
+home: https://github.com/EmpoweredHouse/eh-os
+sources:
+  - https://github.com/EmpoweredHouse/eh-os

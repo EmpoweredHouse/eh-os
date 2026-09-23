@@ -9,7 +9,18 @@
     "helpers:pinGitHubActionDigests",
   ],
   // Mix, GitHub Actions, Docker and asdf's .tool-versions are detected by default.
-  enabledManagers: ["mix", "github-actions", "dockerfile", "docker-compose", "asdf"],
+  enabledManagers: ["mix", "github-actions", "dockerfile", "docker-compose", "asdf", "custom.regex"],
+  customManagers: [
+    {
+      // helm-unittest is a Helm plugin, which asdf cannot pin; Ehos.Dev.Chart pins it.
+      customType: "regex",
+      managerFilePatterns: ["/^lib/ehos/dev/chart\\.ex$/"],
+      matchStrings: ['@unittest_version "(?<currentValue>[^"]+)"'],
+      depNameTemplate: "helm-unittest/helm-unittest",
+      datasourceTemplate: "github-releases",
+      extractVersionTemplate: "^v(?<version>.+)$",
+    },
+  ],
   labels: ["dependencies"],
   schedule: ["before 6am on monday"],
   timezone: "Europe/Warsaw",

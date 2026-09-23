@@ -6,5 +6,8 @@ defmodule Ehos.Dev do
   EHOS, so tooling can change without touching the product.
   """
 
-  use Boundary, top_level?: true, deps: [], exports: [CommandRunner, CommandRunner.System, Doctor]
+  use Boundary,
+    top_level?: true,
+    deps: [],
+    exports: [Chart, CommandRunner, CommandRunner.System, Doctor]
 end

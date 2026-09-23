@@ -80,8 +80,10 @@ written.
 ## The two commands
 
 `mix check` is exactly what CI runs, and it changes nothing: formatting check, unused locked
-dependencies, compilation with warnings as errors, `credo --strict`, `sobelow`, `mix deps.audit`,
-`mix hex.audit`, dialyzer, and the test suite with its coverage floor. `mix precommit` formats the
+dependencies, compilation with warnings as errors, the CRD drift check, the chart checks
+(`mix ehos.chart.check`: `helm lint`, helm-unittest, kubeconform and the helm-docs drift check),
+`credo --strict`, `sobelow`, `mix deps.audit`, `mix hex.audit`, dialyzer, and the test suite with
+its coverage floor. `mix precommit` formats the
 code and then runs `mix check`; it passes locally before a pull request is opened.
 
 CI also lints the Markdown (`markdownlint-cli2`), checks every link and anchor in it (`lychee`), and

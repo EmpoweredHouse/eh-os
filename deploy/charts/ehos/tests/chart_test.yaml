@@ -1,0 +1,65 @@
+suite: the whole chart
+templates:
+  - templates/crds.yaml
+  - templates/governance.yaml
+  - templates/governance-secret.yaml
+  - templates/operator.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+  governance.database.secretName: governance-db
+tests:
+  # D-28: every EHOS object lives in ehos-system.
+  - it: refuses to install outside ehos-system
+    release:
+      namespace: default
+    template: templates/operator.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: EHOS must be installed in the namespace ehos-system, not default (D-28)
+
+  - it: refuses an image without a digest
+    set:
+      image.digest: ""
+    template: templates/operator.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: image.digest is required
+
+  - it: refuses a tag in place of a digest
+    set:
+      image.digest: "0.1.0"
+    template: templates/operator.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: image.digest must be sha256
+
+  - it: installs the three definitions, kept on uninstall
+    template: templates/crds.yaml
+    asserts:
+      - hasDocuments:
+          count: 3
+      - isKind:
+          of: CustomResourceDefinition
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+
+  - it: installs no definitions when they are disabled
+    set:
+      crds.enabled: false
+    template: templates/crds.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: generates the signing key only when no existing secret is named
+    set:
+      governance.secretKeyBase.existingSecret: my-key
+    template: templates/governance-secret.yaml
+    asserts:
+      - hasDocuments:
+          count: 0

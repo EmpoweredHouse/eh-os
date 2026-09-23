@@ -16,6 +16,8 @@ defmodule Ehos.Dev.DoctorTest do
   kubectl 1.36.4
   k3d 5.9.0
   helm 4.3.0
+  kubeconform 0.8.0
+  helm-docs 1.14.2
   """
 
   @runtime %{erlang: "28.5.0.7", elixir: "1.20.4"}
@@ -24,7 +26,9 @@ defmodule Ehos.Dev.DoctorTest do
     "docker" => {"28.0.4\n", 0},
     "kubectl" => {"Client Version: v1.36.4\nKustomize Version: v5.8.1\n", 0},
     "k3d" => {"k3d version v5.9.0\nk3s version v1.35.5-k3s1 (default)\n", 0},
-    "helm" => {"v4.3.0+gbec5b06\n", 0}
+    "helm" => {"v4.3.0+gbec5b06\n", 0},
+    "kubeconform" => {"v0.8.0\n", 0},
+    "helm-docs" => {"helm-docs version 1.14.2\n", 0}
   }
 
   describe "run/1 asks Docker" do
@@ -52,7 +56,9 @@ defmodule Ehos.Dev.DoctorTest do
 
       checks = run_doctor()
 
-      assert Enum.map(checks, &elem(&1, 1)) == ~w(docker erlang elixir kubectl k3d helm)
+      assert Enum.map(checks, &elem(&1, 1)) ==
+               ~w(docker erlang elixir kubectl k3d helm kubeconform helm-docs)
+
       assert failures(checks) == []
     end
   end

@@ -47,7 +47,7 @@ defmodule Ehos.MixProject do
   # Test-support modules are not product code.
   defp test_coverage do
     [
-      summary: [threshold: 56],
+      summary: [threshold: 59],
       ignore_modules: [Ehos.DataCase, EhosWeb.ConnCase]
     ]
   end
@@ -109,6 +109,7 @@ defmodule Ehos.MixProject do
       setup: [
         "deps.get",
         "ehos.doctor",
+        "ehos.chart.setup",
         "cmd docker compose up --detach --wait",
         "ecto.setup",
         "assets.setup",
@@ -130,6 +131,7 @@ defmodule Ehos.MixProject do
         "deps.unlock --check-unused",
         "compile --force --warnings-as-errors",
         "ehos.gen.crds --check",
+        "ehos.chart.check",
         "credo --strict",
         "sobelow --config",
         "deps.audit",

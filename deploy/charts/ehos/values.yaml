@@ -1,0 +1,64 @@
+# The EHOS image. Both roles run the same image (D-26); it is always referenced by digest, never
+# by tag, so an installation runs exactly the build that was verified (ARCHITECTURE.md §5.5).
+image:
+  # -- Registry and repository of the EHOS image.
+  repository: ghcr.io/empoweredhouse/ehos
+  # -- Digest of the image to run (`sha256:…`). Required.
+  digest: ""
+  # -- Pull policy. A digest never changes, so the image is pulled once per node.
+  pullPolicy: IfNotPresent
+
+# -- Secrets for pulling the image, as `[{name: …}]`. The GHCR package is private until the
+# project is opened.
+imagePullSecrets: []
+
+crds:
+  # -- Install the definitions of EHOS's cluster objects. They are kept when the release is
+  # uninstalled, because deleting a definition deletes every object of its kind (D-29).
+  enabled: true
+
+governance:
+  # -- Number of governance plane replicas.
+  replicas: 1
+  # -- The public host name of the console. Required; also the host the application generates URLs
+  # for.
+  host: ""
+  secretKeyBase:
+    # -- An existing secret holding the key that signs sessions, under `secret-key-base`. When
+    # empty, the chart creates one and keeps its value across upgrades.
+    existingSecret: ""
+  database:
+    # -- The secret holding the governance database's connection URL.
+    secretName: ""
+    # -- The key of the URL in that secret.
+    secretKey: uri
+    # -- Connections in the pool, per replica.
+    poolSize: 10
+  ingress:
+    # -- Expose the console through an Ingress. Health endpoints are never exposed: they are served
+    # on an internal port the Service does not carry (ARCHITECTURE.md §2.5).
+    enabled: true
+    # -- Ingress class. k3s bundles Traefik.
+    className: traefik
+    # -- Annotations for the Ingress.
+    annotations: {}
+  # -- Requests and limits of the governance plane container.
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi
+
+operator:
+  # -- Number of operator replicas. Only the leader acts; the others wait on the lease.
+  replicas: 1
+  # -- Requests and limits of the operator container.
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi

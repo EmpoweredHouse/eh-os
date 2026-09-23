@@ -1,0 +1,63 @@
+{{/*
+Every EHOS object lives in ehos-system (D-28): the operator watches only that namespace and the
+governance plane's Role covers only it. Installing anywhere else would give a release that runs
+and does nothing, so it is refused.
+*/}}
+{{- define "ehos.namespace" -}}
+{{- if ne .Release.Namespace "ehos-system" -}}
+{{- fail (printf "EHOS must be installed in the namespace ehos-system, not %s (D-28)" .Release.Namespace) -}}
+{{- end -}}
+{{- .Release.Namespace -}}
+{{- end -}}
+
+{{/* Labels every object of the chart carries. */}}
+{{- define "ehos.labels" -}}
+helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
+app.kubernetes.io/name: ehos
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+app.kubernetes.io/part-of: ehos
+{{- end -}}
+
+{{/* Selector labels of one component: governance or operator. */}}
+{{- define "ehos.selectorLabels" -}}
+app.kubernetes.io/name: ehos
+app.kubernetes.io/instance: {{ .context.Release.Name }}
+app.kubernetes.io/component: {{ .component }}
+{{- end -}}
+
+{{/* The name of one component's objects. */}}
+{{- define "ehos.name" -}}
+{{- printf "%s-%s" .context.Release.Name .component | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
+{{/* The image, by digest only (ARCHITECTURE.md §5.5). */}}
+{{- define "ehos.image" -}}
+{{- $digest := required "image.digest is required: EHOS runs an image by digest, never by tag" .Values.image.digest -}}
+{{- if not (regexMatch "^sha256:[a-f0-9]{64}$" $digest) -}}
+{{- fail (printf "image.digest must be sha256:<64 hex digits>, not %q" $digest) -}}
+{{- end -}}
+{{- printf "%s@%s" .Values.image.repository $digest -}}
+{{- end -}}
+
+{{/*
+The pod settings both roles share: a non-root user, no service account token unless asked for,
+and the image's own user and group (65534, see the Dockerfile).
+*/}}
+{{- define "ehos.podSecurityContext" -}}
+runAsNonRoot: true
+runAsUser: 65534
+runAsGroup: 65534
+fsGroup: 65534
+seccompProfile:
+  type: RuntimeDefault
+{{- end -}}
+
+{{/* The container settings both roles share: a read-only root, nothing to escalate to. */}}
+{{- define "ehos.containerSecurityContext" -}}
+allowPrivilegeEscalation: false
+readOnlyRootFilesystem: true
+capabilities:
+  drop: ["ALL"]
+{{- end -}}

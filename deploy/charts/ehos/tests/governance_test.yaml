@@ -1,0 +1,169 @@
+suite: governance plane
+templates:
+  - templates/governance.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+  governance.database.secretName: governance-db
+tests:
+  # D-26 and ARCHITECTURE.md §5.8: the governance plane may write EHOS objects and nothing else.
+  - it: grants only EHOS objects, never pods, secrets, network policies or namespaces
+    documentSelector:
+      path: kind
+      value: Role
+    asserts:
+      - lengthEqual:
+          path: rules
+          count: 1
+      - equal:
+          path: rules[0].apiGroups
+          value: ["ehos.empowered.house"]
+      - equal:
+          path: rules[0].resources
+          value: ["ehosenvironments", "ehosapplications", "ehosdeployments"]
+
+  - it: cannot write the status the operator owns
+    documentSelector:
+      path: kind
+      value: Role
+    asserts:
+      - notContains:
+          path: rules[0].resources
+          content: ehosenvironments/status
+
+  - it: carries no service account token
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+
+  - it: runs the image by digest
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/empoweredhouse/ehos@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+  - it: runs as a non-root user on a read-only root filesystem, with every capability dropped
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir: {}
+
+  - it: probes health on the internal port
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet
+          value:
+            path: /health/ready
+            port: health
+      - contains:
+          path: spec.template.spec.containers[0].ports
+          content:
+            name: health
+            containerPort: 4001
+
+  # ARCHITECTURE.md §2.5: health endpoints are never reachable from outside.
+  - it: does not carry the health port in the Service
+    documentSelector:
+      path: kind
+      value: Service
+    asserts:
+      - equal:
+          path: spec.ports
+          value:
+            - name: http
+              port: 80
+              targetPort: http
+
+  - it: routes only the console's port through the Ingress
+    documentSelector:
+      path: kind
+      value: Ingress
+    asserts:
+      - equal:
+          path: spec.rules[0].host
+          value: ehos.example.com
+      - equal:
+          path: spec.rules[0].http.paths[0].backend.service.port.name
+          value: http
+
+  - it: reads the database URL and the signing key from secrets
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_URL
+            valueFrom:
+              secretKeyRef:
+                name: governance-db
+                key: uri
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SECRET_KEY_BASE
+            valueFrom:
+              secretKeyRef:
+                name: ehos-governance-secret-key-base
+                key: secret-key-base
+
+  - it: uses an existing signing key secret when one is named
+    set:
+      governance.secretKeyBase.existingSecret: my-key
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SECRET_KEY_BASE
+            valueFrom:
+              secretKeyRef:
+                name: my-key
+                key: secret-key-base
+
+  - it: has no Ingress when it is disabled
+    set:
+      governance.ingress.enabled: false
+    asserts:
+      - containsDocument:
+          kind: Ingress
+          apiVersion: networking.k8s.io/v1
+        not: true
+
+  - it: requires the console's host name
+    set:
+      governance.host: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: governance.host is required
