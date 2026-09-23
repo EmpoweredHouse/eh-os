@@ -7,7 +7,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | Step | State | Evidence |
 | --- | --- | --- |
 | 1 · Plan, toolchain, Phoenix skeleton, CI | done (PR #2) | CI run 35873083748; doctor check |
-| 2 · Quality gates | not started | — |
+| 2 · Quality gates | done, PR open | gates seen to fail, locally |
 | 3 · Two roles | not started | — |
 | 4 · Health, logging, release, image | not started | — |
 | 5 · Cluster API and operator | not started | — |
@@ -17,12 +17,15 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 9 · Cluster tests | not started | — |
 | 10 · Close the stage | not started | — |
 
-**Current:** step 1 complete on branch `stage-3/01-toolchain-skeleton`, merged through pull request #2
-with CI green. Delivered: plan and evidence record, `.tool-versions`, D-27, compose PostgreSQL 18
-on port 5434, the generated Phoenix app (landing page replaced), AGENTS.md/CLAUDE.md, `mix
-ehos.doctor` with tests, `mix setup` running it, minimal CI, README Getting started.
+**Current:** step 2 complete on branch `stage-3/02-quality-gates`, pull request open. Delivered:
+`mix check` / `mix precommit` (format, unused deps, compile, boundary, credo, sobelow, mix_audit,
+hex.audit, dialyzer, tests with a 49% coverage floor), CSP on the browser pipeline, CI jobs `check`,
+`docs` (markdownlint, lychee) and `workflows` (actionlint, zizmor), Renovate config, PR template,
+SECURITY.md, CODEOWNERS, CONTRIBUTING updates. Every gate seen to fail locally (evidence).
 
-**Next:** step 2 (quality gates) on `stage-3/02-quality-gates`.
+**Next:** confirm one gate fails in GitHub Actions on a throwaway branch, merge step 2 (merge
+commit), then step 3 (two roles) on `stage-3/03-two-roles`. Renovate needs its GitHub App installed
+on the organization by the user.
 
 **Notes for the next session:**
 

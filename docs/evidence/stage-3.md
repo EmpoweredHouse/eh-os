@@ -32,6 +32,15 @@ Every quality gate has to have been seen to fail once on a deliberate violation
 | Gate | Violation used | Failing run | Result |
 | --- | --- | --- | --- |
 | `mix ehos.doctor` | Docker daemon unreachable (`DOCKER_HOST` pointed at a missing socket, so other projects' containers kept running) | by hand, on the commit that adds this row | pass: exits 1 with "Docker is installed but not running". The first attempt, on `fe7e37d` (rewritten from `6b04966`), passed wrongly because `docker info --format` exits 0 without a daemon; fixed by asking `docker version` |
+| `mix format --check-formatted` | a badly formatted function | local, on `2c8241d` | pass: exit 1 |
+| `mix compile --warnings-as-errors` | an unused variable | local, on `2c8241d` | pass: exit 1 |
+| boundary (as a compiler) | `Ehos.Dev` calling `Ehos.Repo` | local, on `2c8241d` | pass: exit 1, "forbidden reference to Ehos.Repo" |
+| `mix credo --strict` | `IO.inspect/1` left in code | local, on `2c8241d` | pass: exit 16 |
+| `mix sobelow --config` | a controller reading a file named by a request parameter | local, on `2c8241d` | pass: exit 1 |
+| `mix dialyzer` | a function whose `@spec` says atom and which returns a string | local, on `2c8241d` | pass: exit 2 |
+| coverage floor (`mix test --cover`) | a 400-function module with no tests | local, on `2c8241d` | pass: exit 3 |
+| lychee | a link to a missing file and to a missing anchor | local, on `2c8241d` | pass: exit 2, both reported |
+| markdownlint-cli2 | a heading without surrounding blank lines | local, on `2c8241d` | pass: both findings reported |
 
 ## CI runs
 
