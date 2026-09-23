@@ -171,7 +171,10 @@ jobs:
 
           # Without a cluster the operator refuses to start, naming what it tried.
           if docker run --name operator "${run[@]}" -e EHOS_ROLE=operator ehos:ci; then exit 1; fi
-          docker logs operator 2>&1 | grep -q "cannot connect to Kubernetes through the pod's service account"
+          # Through a file: `grep -q` stops at the first match, and under pipefail the SIGPIPE it leaves
+          # `docker logs` with (exit 141) failed the step whenever the logs were long enough.
+          docker logs operator >operator.log 2>&1
+          grep -q "cannot connect to Kubernetes through the pod's service account" operator.log
 
           # Production refuses to guess a role.
           if docker run --rm ehos:ci; then exit 1; fi
