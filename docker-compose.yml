@@ -1,0 +1,25 @@
+# PostgreSQL for the fast development loop and the test suite (D-27).
+# The local cluster runs its own database through CloudNativePG; this one never goes near it.
+name: eh-os
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ehos
+      POSTGRES_PASSWORD: ehos
+      POSTGRES_DB: ehos_dev
+    ports:
+      # 5434 on the host: 5432 is often a local PostgreSQL and 5433 is ehos-contract's.
+      - "5434:5432"
+    volumes:
+      # PostgreSQL 18 images keep data under a versioned directory inside /var/lib/postgresql.
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ehos -d ehos_dev"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  pgdata:
