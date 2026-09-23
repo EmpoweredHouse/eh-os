@@ -61,12 +61,12 @@ defmodule Ehos.Release do
         :ok
 
       {:error, reason} when attempts > 1 ->
-        Logger.info("waiting for the database: #{reason}")
+        Logger.info("waiting, not ready yet: #{reason}")
         Process.sleep(interval)
         await(check, attempts - 1, interval)
 
       {:error, reason} ->
-        raise "the database did not answer in time: #{reason}"
+        raise "gave up waiting: #{reason}"
     end
   end
 
