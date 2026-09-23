@@ -57,19 +57,52 @@ defmodule Ehos.Dev.Cluster do
   def parse_config(contents) do
     config = YamlElixir.read_from_string!(contents)
 
-    [http_port] =
-      for %{"port" => mapping, "nodeFilters" => filters} <- config["ports"],
-          "loadbalancer" in filters,
-          [host, "80"] <- [String.split(mapping, ":")],
-          do: String.to_integer(host)
-
     %__MODULE__{
-      name: get_in(config, ["metadata", "name"]),
-      http_port: http_port,
-      registry: get_in(config, ["registries", "create", "name"]),
-      registry_port: String.to_integer(get_in(config, ["registries", "create", "hostPort"]))
+      name: string!(config, ["metadata", "name"]),
+      http_port: http_port!(config),
+      registry: string!(config, ["registries", "create", "name"]),
+      registry_port: port!(config, ["registries", "create", "hostPort"])
     }
   end
+
+  # A mistake in the file is reported with the field it is in, not as a MatchError.
+  defp http_port!(config) do
+    mappings =
+      for %{"port" => mapping, "nodeFilters" => filters} <- List.wrap(config["ports"]),
+          "loadbalancer" in List.wrap(filters),
+          [host, "80"] <- [String.split(to_string(mapping), ":")],
+          do: host
+
+    case mappings do
+      [host] -> port!(host, "ports")
+      _none_or_several -> invalid!("ports", "one load balancer mapping of a host port to 80")
+    end
+  end
+
+  defp string!(config, path) do
+    case get_in(config, path) do
+      value when is_binary(value) and value != "" -> value
+      _other -> invalid!(Enum.join(path, "."), "a name")
+    end
+  end
+
+  defp port!(config, path) when is_list(path),
+    do: port!(get_in(config, path), Enum.join(path, "."))
+
+  defp port!(port, _field) when is_integer(port) and port in 1..65_535, do: port
+
+  defp port!(port, field) when is_binary(port) do
+    case Integer.parse(port) do
+      {number, ""} -> port!(number, field)
+      _other -> invalid!(field, "a port number")
+    end
+  end
+
+  defp port!(_port, field), do: invalid!(field, "a port number")
+
+  @spec invalid!(String.t(), String.t()) :: no_return()
+  defp invalid!(field, expected),
+    do: raise(ArgumentError, "#{@config_file}: `#{field}` must be #{expected}")
 
   @doc "The address EHOS answers on once `up/1` or `deploy/1` has finished."
   @spec url(t()) :: String.t()

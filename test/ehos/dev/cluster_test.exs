@@ -33,6 +33,35 @@ defmodule Ehos.Dev.ClusterTest do
     end
   end
 
+  describe "parse_config/1 on a mistaken file" do
+    @valid """
+    metadata: {name: ehos}
+    ports: [{port: "8080:80", nodeFilters: [loadbalancer]}]
+    registries: {create: {name: reg, hostPort: "5111"}}
+    """
+
+    test "accepts a port written as a number" do
+      config = String.replace(@valid, ~s("5111"), "5111")
+
+      assert %Cluster{registry_port: 5111} = Cluster.parse_config(config)
+    end
+
+    test "names the field that is wrong" do
+      for {from, to, field} <- [
+            {~s("8080:80"), ~s("8080:443"), "`ports`"},
+            {~s("5111"), ~s("fifty"), "`registries.create.hostPort`"},
+            {"name: ehos", "name: ''", "`metadata.name`"}
+          ] do
+        error =
+          assert_raise ArgumentError, fn ->
+            Cluster.parse_config(String.replace(@valid, from, to))
+          end
+
+        assert error.message =~ "deploy/k3d/ehos.yaml: " <> field
+      end
+    end
+  end
+
   describe "up/1 on a machine without the cluster" do
     test "creates it, installs CloudNativePG, then builds, pushes and installs EHOS" do
       calls = record_calls(exists: false)
