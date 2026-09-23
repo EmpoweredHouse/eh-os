@@ -1,0 +1,18 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(gh pr create*)",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && mix ehos.review gate",
+            "timeout": 120,
+            "statusMessage": "Checking that this change was reviewed"
+          }
+        ]
+      }
+    ]
+  }
+}

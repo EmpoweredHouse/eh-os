@@ -23,6 +23,8 @@ built to be read, reviewed and eventually opened by people who were not in the r
 - Mix is the only entry point: aliases and `mix ehos.*` tasks. No Makefile, no shell scripts.
 - Commit after every finished piece of work, verify each step, and update the plan's status section
   before the session ends.
+- Before `gh pr create`, review the change with the `pre-pr-review` skill and record it with
+  `mix ehos.review record`; a hook refuses to open the pull request otherwise.
 - Check a command's own exit code: `out=$(mix test 2>&1); rc=$?; echo "$out" | tail; echo $rc`, not
   `mix test | tail`, which reports `tail`'s.
 

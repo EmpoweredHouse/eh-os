@@ -95,6 +95,10 @@ checks the workflows (`actionlint`, `zizmor`).
   for a reader ("Describe how EHOS is delivered"), with a body explaining why when it is not obvious.
 - One logical change per pull request. The description says what changed, why, how it was tested
   and which decision or requirement it serves (`D-xx`, `REQ-xx`, `FM-xx`).
+- The author reviews the change before opening the pull request: `/code-review` over
+  `origin/main..HEAD`, every finding fixed or answered, then `mix ehos.review record`
+  (`.claude/skills/pre-pr-review`). In Claude Code a hook refuses `gh pr create` until the
+  checked-out commit is recorded as reviewed.
 - `main` is always releasable. Work happens on branches.
 - Pull requests are merged with a merge commit, never rebased or squashed on merge: evidence records
   cite commits, and rewriting them breaks the citation.
