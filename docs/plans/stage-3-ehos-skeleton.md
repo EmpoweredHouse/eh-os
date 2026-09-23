@@ -14,20 +14,21 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 6 · Chart: workloads and access | done (PR #8) | CI run 35918582035; chart checks seen to fail on `fdcaf0a` |
 | 7 · Chart: governance database | done (PR #9), D-29 accepted | helm-unittest; end to end in step 8 |
 | 8 · One command for a local cluster | done (PR #10) | CI run 35926641087, all five jobs including `Cluster` |
-| 9 · Cluster tests | in progress, branch `stage-3/09-cluster-tests` | 14 tests green locally on `7be9f4e`; seen to fail on Role, token and socket mutations |
+| 9 · Cluster tests | PR #15 open, CI green | CI run 35930038648 (14 cluster tests); red on a Role mutation in run 35930091609 (PR #16) |
 | 10 · Close the stage | not started | — |
 
-**Current:** step 9 on branch `stage-3/09-cluster-tests`, rebased onto `959340a` (PR #14 merged:
-readiness and `bin/migrate` bounded as a whole) and reviewed with `/code-review high`; the review's
-four findings about tests that could stay green on a broken cluster are fixed in `7be9f4e`.
-Delivered in step 9: `Ehos.ClusterCase` and
+**Current:** step 9 in PR #15 (`stage-3/09-cluster-tests`, on `959340a`, which merged PR #14:
+readiness and `bin/migrate` bounded as a whole). Reviewed with `/code-review high`; its findings
+about tests that could stay green on a broken cluster are fixed in `7be9f4e` and `50af932`. CI's
+`Cluster` job runs the 14 tests (run 35930038648) and failed on a removed operator Role rule in
+the throwaway draft PR #16 (run 35930091609, closed). Delivered in step 9: `Ehos.ClusterCase` and
 `test/cluster` (governance refusals as real `--as` requests with `--dry-run=server`, operator
 listens on nothing and owns status, ingress serves the page and not health), run in CI's
 `Cluster` job with the compose PostgreSQL.
 
-**Next:** open step 9's pull request (the user's yes first), see the `Cluster` job run the
-tests, and record in evidence a CI run where a Role mutation turns them red (a throwaway pull
-request, as #4 was for step 2, if the user agrees); then step 10.
+**Next:** merge PR #15 (the user's yes first), then step 10 on a new branch. PR #13 (the user's)
+also edits ARCHITECTURE.md and this plan: agree with the user how step 10's §5.8 table and the
+plan's removal meet it.
 
 **Notes for the next session:**
 
