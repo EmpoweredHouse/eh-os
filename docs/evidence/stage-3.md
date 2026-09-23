@@ -56,16 +56,13 @@ equivalent commits on `main` (same trees). Later pull requests are merged with a
 | `9d44886` | The same steps on a fresh local clone (`MIX_ENV=test`: `mix deps.get`, `mix format --check-formatted`, `mix compile --warnings-as-errors`, `mix test`) | pass: 19 passed (1 doctest, 18 tests) |
 | `9d44886` | actionlint over `.github/workflows` | pass |
 | `7649d71` | GitHub Actions, PR #2, after billing was fixed ([run 35873083748](https://github.com/EmpoweredHouse/eh-os/actions/runs/35873083748)) | pass. Its `xref: [exclude: ...]` deprecation annotations come from dependencies' `mix.exs` files, not from EHOS |
-
-| (this PR) | GitHub Actions, PR #3 ([run 35876988541](https://github.com/EmpoweredHouse/eh-os/actions/runs/35876988541)) | pass: Check, Docs and Workflows jobs |
+| `33c17fe` | GitHub Actions, PR #3 ([run 35876988541](https://github.com/EmpoweredHouse/eh-os/actions/runs/35876988541)) | pass: Check, Docs and Workflows jobs |
 | throwaway | GitHub Actions, draft PR #4 with an unformatted file ([run 35877008268](https://github.com/EmpoweredHouse/eh-os/actions/runs/35877008268)) | pass: the Check job failed in `mix check` on "not formatted"; the PR was closed unmerged |
-
 | `3e0e3cf` | Trivy over the local image | pass: 0 high or critical (Debian 13.7) |
 | `3e0e3cf` | hadolint | pass, with DL3008 and DL3059 ignored for the reasons in `.hadolint.yaml` |
-
 | `14070b3` (merge of PR #6) | GitHub Actions on `main` ([run 35901325846](https://github.com/EmpoweredHouse/eh-os/actions/runs/35901325846)) | pass: all jobs, including the image smoke test of both roles; published `ghcr.io/empoweredhouse/ehos@sha256:1b8c2c92ca234852ffdb0ae01b0939bdd177d134d83456a61bc76203cb239d44` (tags `main`, `sha-14070b3…`) |
-
 | `89d44be` | The operator role run locally against k3s v1.36.4 (k3d) | pass: CRDs applied server-side; an `EhosEnvironment` got `observedGeneration` 1 and `Ready=False/NotImplemented`; one `Observed` event; lease `ehos-operator` in `ehos-system` (it was in `default` before the fix in this commit) |
+| `882afc5` | GitHub Actions, PR #7 ([run 35904265315](https://github.com/EmpoweredHouse/eh-os/actions/runs/35904265315)) | pass: Check, Docs, Workflows and Image jobs; the image smoke test asserts the operator refuses to start without a cluster |
 
 ## Deviations
 
