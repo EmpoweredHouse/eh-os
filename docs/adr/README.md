@@ -22,3 +22,4 @@ skill in `.claude/skills/`, which holds the template.
 | [D-25](0025-one-repository-for-specification-and-code.md) | The specification and the code of EHOS live in one repository | accepted |
 | [D-26](0026-one-image-two-roles.md) | The governance plane and the operator ship as one image with two roles | accepted |
 | [D-27](0027-local-toolchain-and-cluster.md) | Tools are pinned with asdf, the local cluster is k3d, and Mix is the only entry point | accepted |
+| [D-28](0028-cluster-api.md) | EHOS's cluster objects: group `ehos.empowered.house`, prefixed kinds, all in `ehos-system` | proposed |

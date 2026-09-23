@@ -222,6 +222,7 @@ under validation, not a fixed dependency.
 | [D-25](adr/0025-one-repository-for-specification-and-code.md) | Building | Specification and code in one repository |
 | [D-26](adr/0026-one-image-two-roles.md) | Building | Governance plane and operator: one image, two roles |
 | [D-27](adr/0027-local-toolchain-and-cluster.md) | Building | asdf for tool versions, k3d locally, Mix as the only entry point |
+| [D-28](adr/0028-cluster-api.md) | Building | EHOS's cluster objects: group, kinds, placement, who writes what (proposed) |
 
 From `D-24` onwards every decision is one file in [adr/](adr/README.md), in the MADR format; this
 table lists them so the sequence stays in one place.
