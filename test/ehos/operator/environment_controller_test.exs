@@ -43,6 +43,13 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     assert event.reason == "Observed"
   end
 
+  test "keeps the status current on periodic reconciliation, without publishing an event" do
+    result = run(:reconcile, environment(5, %{"observedGeneration" => 5}))
+
+    assert [%{"reason" => "NotImplemented"}] = status(result)["conditions"]
+    assert events(result) == []
+  end
+
   test "does nothing for a generation it has already observed" do
     result = run(:modify, environment(2, %{"observedGeneration" => 2}))
 

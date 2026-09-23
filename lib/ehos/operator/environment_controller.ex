@@ -42,8 +42,19 @@ defmodule Ehos.Operator.EnvironmentController do
         end
       )
     end)
-    |> Axn.success_event(reason: "Observed", message: "The operator has seen this environment.")
+    |> announce(action)
   end
 
   def handle_event(%Axn{action: :delete} = axn, _opts), do: axn
+
+  # An event marks a change the operator has seen. Periodic reconciliation changes nothing, and an
+  # event for every pass would bury the ones that matter.
+  defp announce(axn, :reconcile), do: axn
+
+  defp announce(axn, _action),
+    do:
+      Axn.success_event(axn,
+        reason: "Observed",
+        message: "The operator has seen this environment."
+      )
 end
