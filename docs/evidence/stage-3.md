@@ -22,7 +22,7 @@ From [TESTING.md, "What closes each stage"](../TESTING.md#what-closes-each-stage
 | CI green from a clean checkout, building the image by digest | pass | `14070b3` | Run 35901325846 built, tested, scanned and published the image; digest above |
 | D-26: each role starts alone from the real image | pass | `3e0e3cf` | Local run of the image (`ehos:local`, read-only root, tmpfs /tmp): migrate ok; governance ready/live/page 200, health 404 on the public port, listens on 4000 and 4001 only; operator runs and listens on nothing (the one socket seen was Docker's DNS on 127.0.0.11); no role in production refuses to start. The CI `image` job asserts the same, green on PR #6 and on `main` at `14070b3` |
 | D-26: the governance plane's service account is refused a pod, a secret and a network policy | unrun | — | |
-| One command brings up a local cluster with EHOS reachable in a browser | unrun | — | |
+| One command brings up a local cluster with EHOS reachable in a browser | pass (local) | `eefc187` | `mix ehos.cluster up` from no cluster, on Docker Desktop (arm64): 2 min 6 s; image `sha256:c1742088…51bd`; the page at `http://ehos.localhost:8080` answered 200 and loaded in a browser; `/health/ready` and `/health/live` answered 404 through the Ingress. `mix ehos.cluster down` left no container, volume, network or kubeconfig context. CI's `Cluster` job runs the same command: pending |
 
 ## Gates seen to fail
 
@@ -66,6 +66,8 @@ equivalent commits on `main` (same trees). Later pull requests are merged with a
 | `14070b3` (merge of PR #6) | GitHub Actions on `main` ([run 35901325846](https://github.com/EmpoweredHouse/eh-os/actions/runs/35901325846)) | pass: all jobs, including the image smoke test of both roles; published `ghcr.io/empoweredhouse/ehos@sha256:1b8c2c92ca234852ffdb0ae01b0939bdd177d134d83456a61bc76203cb239d44` (tags `main`, `sha-14070b3…`) |
 | `89d44be` | The operator role run locally against k3s v1.36.4 (k3d) | pass: CRDs applied server-side; an `EhosEnvironment` got `observedGeneration` 1 and `Ready=False/NotImplemented`; one `Observed` event; lease `ehos-operator` in `ehos-system` (it was in `default` before the fix in this commit) |
 | `882afc5` | GitHub Actions, PR #7 ([run 35904265315](https://github.com/EmpoweredHouse/eh-os/actions/runs/35904265315)) | pass: Check, Docs, Workflows and Image jobs; the image smoke test asserts the operator refuses to start without a cluster |
+| `749750c`…`85595b8` (PRs #7–#9) | GitHub Actions: runs [35916515548](https://github.com/EmpoweredHouse/eh-os/actions/runs/35916515548), [35918582035](https://github.com/EmpoweredHouse/eh-os/actions/runs/35918582035), [35919624042](https://github.com/EmpoweredHouse/eh-os/actions/runs/35919624042) | pass: Check (with the chart checks from PR #8 on), Docs, Workflows and Image jobs on each PR's head |
+| `85595b8` (tree of step 7) | The chart installed by hand on k3s v1.36.4 (k3d), CloudNativePG 0.29.1 | pass: the `migrate` init container failed three times while the database started, then completed; all pods ready; the operator held its lease with the chart's Role and set `observedGeneration` 1 on an `EhosEnvironment` |
 
 ## Deviations
 
@@ -93,3 +95,7 @@ Any threshold changed, any check skipped, and who decided, goes here.
   operator connects to Kubernetes and, in a plain container, refuses to start (asserted instead,
   with its message). The check moves to the cluster tests in step 9. The earlier result stands for
   the build it was taken on (`14070b3`).
+- **The CI `Cluster` job installs k3d with asdf**, from `.tool-versions`, not "from its pinned
+  release with a checksum" as the plan said: the same version and the same installer developers
+  use, and one pin instead of two. Whether the asdf plugin verifies a checksum is the plugin's
+  business, not ours; recorded here so it is a known trust point.
