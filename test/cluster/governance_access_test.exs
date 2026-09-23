@@ -52,8 +52,9 @@ defmodule Ehos.Cluster.GovernanceAccessTest do
 
     # D-28: the operator owns status.
     test "writing the status of EHOS objects", %{governance: governance} do
-      for verb <- ["patch", "update"] do
-        refute can_i?(governance, verb, "ehosenvironments", namespace(), subresource: "status")
+      for resource <- ehos_resources(), verb <- ["patch", "update"] do
+        refute can_i?(governance, verb, resource, namespace(), subresource: "status"),
+               "the governance plane may #{verb} #{resource}/status"
       end
     end
   end
@@ -82,9 +83,20 @@ defmodule Ehos.Cluster.GovernanceAccessTest do
 
     assert pods != []
 
-    for pod <- pods, container <- pod["spec"]["containers"] do
-      mounts = Enum.map(container["volumeMounts"] || [], & &1["mountPath"])
-      refute "/var/run/secrets/kubernetes.io/serviceaccount" in mounts
+    for pod <- pods do
+      # The token reaches a container only through a projected volume, whoever mounts it.
+      token_volumes =
+        for volume <- pod["spec"]["volumes"] || [],
+            source <- get_in(volume, ["projected", "sources"]) || [],
+            Map.has_key?(source, "serviceAccountToken"),
+            do: volume["name"]
+
+      assert token_volumes == []
+
+      for container <- pod["spec"]["containers"] ++ (pod["spec"]["initContainers"] || []) do
+        mounts = Enum.map(container["volumeMounts"] || [], & &1["mountPath"])
+        refute "/var/run/secrets/kubernetes.io/serviceaccount" in mounts
+      end
     end
   end
 end

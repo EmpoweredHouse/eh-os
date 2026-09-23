@@ -6,25 +6,19 @@ defmodule Ehos.Cluster.OperatorTest do
 
   @tag evidence: "D-26"
   test "nothing listens in the operator's pod" do
-    sockets =
-      kubectl!([
-        "-n",
-        namespace(),
-        "exec",
-        "deploy/ehos-operator",
-        "--",
-        "cat",
-        "/proc/net/tcp",
-        "/proc/net/tcp6"
-      ])
+    # Column 4 is the state; 0A is a listening TCP socket.
+    tcp =
+      for [_slot, local, _remote, "0A" | _rest] <- sockets(["tcp", "tcp6"]), do: local
 
-    # Column 4 is the state; 0A is LISTEN.
-    listening =
-      for line <- String.split(sockets, "\n"),
-          [_slot, local, _remote, "0A" | _rest] <- [String.split(line)],
+    # A UDP socket bound with no peer (remote port 0) receives from anyone. A connected one, such
+    # as a DNS lookup's, has a peer and answers only it.
+    udp =
+      for [_slot, local, remote | _rest] <- sockets(["udp", "udp6"]),
+          String.ends_with?(remote, ":0000"),
           do: local
 
-    assert listening == []
+    assert tcp == []
+    assert udp == []
   end
 
   @tag evidence: "D-26"
@@ -42,7 +36,10 @@ defmodule Ehos.Cluster.OperatorTest do
   test "the operator may write the status of EHOS objects" do
     operator = service_account("operator")
 
-    assert can_i?(operator, "patch", "ehosenvironments", namespace(), subresource: "status")
+    for resource <- ehos_resources() do
+      assert can_i?(operator, "patch", resource, namespace(), subresource: "status"),
+             "the operator may not patch #{resource}/status"
+    end
   end
 
   @tag evidence: "D-28"
@@ -65,15 +62,32 @@ defmodule Ehos.Cluster.OperatorTest do
              status["conditions"]
   end
 
-  # Polls the object's status once a second until the operator has written it.
-  defp await_status(name, attempts) do
-    status =
-      kubectl!(["-n", namespace(), "get", "ehosenvironment", name, "-o", "jsonpath={.status}"])
+  # The socket table rows of the operator's pod, from /proc/net/<protocol>, split into columns.
+  defp sockets(protocols) do
+    paths = for protocol <- protocols, do: "/proc/net/" <> protocol
 
-    cond do
-      status != "" -> Jason.decode!(status)
-      attempts > 1 -> Process.sleep(1_000) && await_status(name, attempts - 1)
-      true -> flunk("the operator wrote no status on #{name} within 30 s")
-    end
+    kubectl!(["-n", namespace(), "exec", "deploy/ehos-operator", "--", "cat" | paths])
+    |> String.split("\n", trim: true)
+    |> Enum.map(&String.split/1)
+  end
+
+  # Polls the object's status once a second, up to `seconds` times, until the operator writes it.
+  defp await_status(name, seconds) do
+    Enum.find_value(1..seconds, fn attempt ->
+      if attempt > 1, do: Process.sleep(1_000)
+
+      case kubectl!([
+             "-n",
+             namespace(),
+             "get",
+             "ehosenvironment",
+             name,
+             "-o",
+             "jsonpath={.status}"
+           ]) do
+        "" -> nil
+        status -> Jason.decode!(status)
+      end
+    end) || flunk("the operator wrote no status on #{name} within #{seconds} s")
   end
 end

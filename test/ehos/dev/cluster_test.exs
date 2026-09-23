@@ -12,9 +12,9 @@ defmodule Ehos.Dev.ClusterTest do
 
   @digest "sha256:" <> String.duplicate("ab", 32)
 
-  describe "parse_config/1 on deploy/k3d/ehos.yaml" do
+  describe "deploy/k3d/ehos.yaml" do
     test "reads the name, the ingress port and the registry the cluster is created with" do
-      cluster = Cluster.parse_config(File.read!("deploy/k3d/ehos.yaml"))
+      cluster = Cluster.read_config()
 
       assert cluster == %Cluster{
                name: "ehos",
@@ -24,6 +24,8 @@ defmodule Ehos.Dev.ClusterTest do
              }
 
       assert Cluster.url(cluster) == "http://ehos.localhost:8080"
+      assert Cluster.context(cluster) == "k3d-ehos"
+      assert Cluster.host() == "ehos.localhost"
     end
 
     test "pins the k3s image to the Kubernetes version the chart is validated against" do

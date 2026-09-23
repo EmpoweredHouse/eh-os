@@ -26,11 +26,15 @@ defmodule Ehos.ClusterCase do
 
   @doc "The cluster the tests run against, as `deploy/k3d/ehos.yaml` describes it."
   @spec cluster() :: Cluster.t()
-  def cluster, do: Cluster.parse_config(File.read!("deploy/k3d/ehos.yaml"))
+  def cluster, do: Cluster.read_config()
 
   @doc "The namespace EHOS is installed in."
   @spec namespace() :: String.t()
   def namespace, do: Ehos.Cluster.namespace()
+
+  @doc "The resource name of every EHOS kind, as RBAC rules name it."
+  @spec ehos_resources() :: [String.t()]
+  def ehos_resources, do: for(crd <- Ehos.Cluster.manifests(), do: crd.spec.names.plural)
 
   @doc "The Kubernetes user a service account of the EHOS release acts as."
   @spec service_account(String.t()) :: String.t()
@@ -41,7 +45,9 @@ defmodule Ehos.ClusterCase do
   """
   @spec kubectl([String.t()]) :: {String.t(), non_neg_integer()}
   def kubectl(args) do
-    System.cmd("kubectl", ["--context", "k3d-" <> cluster().name | args], stderr_to_stdout: true)
+    System.cmd("kubectl", ["--context", Cluster.context(cluster()) | args],
+      stderr_to_stdout: true
+    )
   end
 
   @doc "Runs `kubectl` and returns its output, failing the test when it fails."
@@ -59,7 +65,10 @@ defmodule Ehos.ClusterCase do
   @doc """
   Asks the API server to create `manifest` in `namespace` as `user`, without creating it.
 
-  Returns `:allowed`, `{:forbidden, message}`, or `{:error, output}` for any other failure.
+  Returns `:allowed`, `{:forbidden, message}` when authorization refuses `user`, or
+  `{:error, output}` for any other failure. An admission controller's rejection (PodSecurity, a
+  quota) also says "is forbidden", but only after authorization has allowed the request, so it is
+  an error here, not a refusal.
   """
   @spec create_as(String.t(), String.t(), map(), Path.t()) ::
           :allowed | {:forbidden, String.t()} | {:error, String.t()}
@@ -68,7 +77,7 @@ defmodule Ehos.ClusterCase do
     File.write!(path, Jason.encode!(manifest))
 
     kubectl(["--as", user, "-n", namespace, "create", "--dry-run=server", "-f", path])
-    |> authorization()
+    |> authorization(user)
   end
 
   @doc """
@@ -102,15 +111,17 @@ defmodule Ehos.ClusterCase do
   @spec get(String.t()) :: Req.Response.t()
   def get(path) do
     Req.get!("http://127.0.0.1:#{cluster().http_port}#{path}",
-      headers: [host: "ehos.localhost"],
+      headers: [host: Cluster.host()],
       retry: false,
       receive_timeout: 5_000
     )
   end
 
-  defp authorization({_output, 0}), do: :allowed
+  defp authorization({_output, 0}, _user), do: :allowed
 
-  defp authorization({output, _status}) do
-    if output =~ "is forbidden", do: {:forbidden, output}, else: {:error, output}
+  defp authorization({output, _status}, user) do
+    if output =~ ~s(User "#{user}" cannot create resource),
+      do: {:forbidden, output},
+      else: {:error, output}
   end
 end
