@@ -9,22 +9,23 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 1 · Plan, toolchain, Phoenix skeleton, CI | done (PR #2) | CI run 35873083748; doctor check |
 | 2 · Quality gates | done (PR #3) | gates seen to fail locally and in CI |
 | 3 · Two roles | done (PR #5) | CI run 35898814635; tests tagged D-26; boundary breach fails |
-| 4 · Health, logging, release, image | done, PR to open | image smoke test local; CI pending |
-| 5 · Cluster API and operator | not started | — |
+| 4 · Health, logging, release, image | done (PR #6) | CI run 35901325846; image published by digest |
+| 5 · Cluster API and operator | done, PR to open, D-28 proposed | verified on k3s 1.36 |
 | 6 · Chart: workloads and access | not started | — |
 | 7 · Chart: governance database | not started | — |
 | 8 · One command for a local cluster | not started | — |
 | 9 · Cluster tests | not started | — |
 | 10 · Close the stage | not started | — |
 
-**Current:** step 4 on branch `stage-3/04-release-image` (`3e0e3cf`), pull request to open.
-Delivered: health probes on internal port 4001 (`EhosWeb.Health`, `Ehos.Health`), JSON logs (ECS),
-release and Dockerfile from `phx.gen.release` (digest-pinned bases, numeric non-root user,
-`RELEASE_DISTRIBUTION=none`, `/tmp` for a read-only root), advisory migration lock, CI `image` job
-(hadolint, smoke test of both roles, Trivy, GHCR push on main with SBOM and provenance).
+**Current:** step 5 on branch `stage-3/05-cluster-api` (`89d44be`), pull request to open. D-28 is
+**proposed**: its PR must not merge until the user accepts it. Delivered: `Ehos.Cluster` (three
+CRDs, v1alpha1, generated YAML in `deploy/charts/ehos/files/crds`, `mix ehos.gen.crds --check` in
+`mix check`), `Ehos.Operator.Manager` + `EnvironmentController` (observes only) +
+`Ehos.Operator.Condition`, connection config per environment, bonny lease config. Verified on a
+throwaway k3d cluster (deleted afterwards).
 
-**Next:** open and merge the step 4 pull request; after merge, confirm the first push to GHCR and
-record the digest. Then step 5 (cluster API and operator).
+**Next:** open the step 5 PR, ask the user to accept D-28, merge; then step 6 (chart: workloads and
+access). In the chart, set `BONNY_POD_NAMESPACE` and `BONNY_POD_NAME` from the downward API.
 
 **Notes for the next session:**
 

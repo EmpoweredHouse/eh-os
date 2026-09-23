@@ -42,6 +42,8 @@ Every quality gate has to have been seen to fail once on a deliberate violation
 | lychee | a link to a missing file and to a missing anchor | local, on `2c8241d` | pass: exit 2, both reported |
 | markdownlint-cli2 | a heading without surrounding blank lines | local, on `2c8241d` | pass: both findings reported |
 | boundary: operator isolated | `Ehos.Operator` calling `Ehos.Repo` | local, on `d3a9867` | pass: exit 1, "references from Ehos.Operator to Ehos are not allowed" |
+| API-server validation of EHOS objects | an `EhosDeployment` image referenced by tag; an `EhosEnvironment` of type `staging` | k3s v1.36.4 in k3d, on `89d44be` | pass: both rejected with the schema's message |
+| `mix ehos.gen.crds --check` | a hand-edited manifest; a manifest no kind produces | `test/mix/tasks/ehos.gen.crds_test.exs`, on `89d44be` | pass: both reported |
 
 ## CI runs
 
@@ -63,6 +65,8 @@ equivalent commits on `main` (same trees). Later pull requests are merged with a
 
 | `14070b3` (merge of PR #6) | GitHub Actions on `main` ([run 35901325846](https://github.com/EmpoweredHouse/eh-os/actions/runs/35901325846)) | pass: all jobs, including the image smoke test of both roles; published `ghcr.io/empoweredhouse/ehos@sha256:1b8c2c92ca234852ffdb0ae01b0939bdd177d134d83456a61bc76203cb239d44` (tags `main`, `sha-14070b3…`) |
 
+| `89d44be` | The operator role run locally against k3s v1.36.4 (k3d) | pass: CRDs applied server-side; an `EhosEnvironment` got `observedGeneration` 1 and `Ready=False/NotImplemented`; one `Observed` event; lease `ehos-operator` in `ehos-system` (it was in `default` before the fix in this commit) |
+
 ## Deviations
 
 Any threshold changed, any check skipped, and who decided, goes here.
@@ -79,3 +83,7 @@ Any threshold changed, any check skipped, and who decided, goes here.
   opposite: health is not reachable through the Ingress. Decided while implementing step 4.
 - **`RELEASE_DISTRIBUTION=none` landed in step 4, not step 3**, because the release files are
   generated in step 4.
+- **CRD manifests are not validated by kubeconform**: its schema repository has no schema for the
+  `CustomResourceDefinition` object itself (latest schemas are for Kubernetes 1.34). The manifests
+  are validated by a real k3s API server instead, which is stronger; kubeconform remains for the
+  chart's other objects and for EHOS object instances (step 6).
