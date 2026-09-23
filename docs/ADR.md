@@ -218,6 +218,12 @@ under validation, not a fixed dependency.
 | [D-21](#d-21) | Governance  | Organization rules that every contract inherits                    |
 | [D-22](#d-22) | Building    | A frontend is a declared workload; its unit is the product         |
 | [D-23](#d-23) | Building    | Kubernetes runs the workloads; EHOS is an operator on it           |
+| [D-24](adr/0024-identity-issued-by-ehos.md) | Governance | EHOS signs people in and issues the credentials applications verify locally |
+| [D-25](adr/0025-one-repository-for-specification-and-code.md) | Building | Specification and code in one repository |
+| [D-26](adr/0026-one-image-two-roles.md) | Building | Governance plane and operator: one image, two roles |
+
+From `D-24` onwards every decision is one file in [adr/](adr/README.md), in the MADR format; this
+table lists them so the sequence stays in one place.
 
 The groups below run Contract, Evidence, Governance, Building and running, Composition; numbers are
 in the order they were taken, not in group order, because they never change once assigned.

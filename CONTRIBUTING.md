@@ -1,0 +1,95 @@
+# Contributing to EHOS
+
+EHOS will be read and judged by technical people who were not in the room when it was built. Every
+rule below exists so that they can trust what they read: the code, the tests and the reasons behind
+both. The rules apply equally to people and to agents.
+
+## Language
+
+Everything in this repository is in English: code, identifiers, comments, commit messages, pull
+requests, documentation and decision records.
+
+## Where things are
+
+| Path | What |
+| --- | --- |
+| `lib/`, `test/`, `config/` | The EHOS application (from Stage 3 of the [roadmap](docs/ROADMAP.md)) |
+| `docs/` | The specification: vision, requirements, architecture, testing, roadmap |
+| `docs/ADR.md` | Decisions `D-01`–`D-23`, known gaps, bets and sizing |
+| `docs/adr/` | Every decision from `D-24` onwards, one file each |
+
+The specification is the source of truth ([BUILDING.md](docs/BUILDING.md)). A change in behaviour
+updates the document that describes it in the same pull request.
+
+## Decisions
+
+Write a decision record in [docs/adr/](docs/adr/README.md) before merging code that depends on the
+decision, when either is true:
+
+- reversing it later would cost more than a day, or
+- a reasonable engineer could have chosen differently.
+
+Typical cases: choosing a library that becomes part of the public surface or the security model, a
+data model other components rely on, a protocol or wire format, a deviation from
+[ARCHITECTURE.md](docs/ARCHITECTURE.md), or a deliberate trade-off against a requirement. Record the
+options that were really considered and the bad consequences as well as the good. Code that
+implements a decision cites it (`# D-24: tokens are verified locally`) where the reason is not
+obvious from the code.
+
+The procedure and the template are in the `write-adr` skill (`.claude/skills/write-adr/`); agents
+use it, and people can follow the same file.
+
+## Code
+
+- Follow the [Elixir style guide](https://github.com/christopheradams/elixir_style_guide) as
+  enforced by `mix format` and `credo --strict`. Formatting is not discussed in review.
+- Compile with warnings as errors. A warning is a failure, not a note.
+- Module boundaries are declared with the `boundary` library and checked at compile time.
+- Every public module has a `@moduledoc`; every public function has a `@doc` and a `@spec`.
+  Internal modules say `@moduledoc false` deliberately.
+- Dialyzer runs in CI and its warnings fail the build.
+- Prefer the standard, community-proven library for a job over our own code, and our own code over
+  an obscure library. A new runtime dependency is justified in the pull request; one that shapes the
+  architecture gets a decision record.
+- Security checks (`sobelow`, `mix deps.audit`, `mix hex.audit`) run in CI.
+
+## Tests
+
+[TESTING.md](docs/TESTING.md) says what has to be proven and why; this section says how tests are
+written.
+
+- Tests describe behaviour, not implementation. A test name reads as a statement of what the system
+  does.
+- A test that proves a property or failure mode from TESTING.md is tagged with its ID, for example
+  `@tag evidence: "FM-16"`, so an evidence record can be produced from the suite.
+- Tests run against a real PostgreSQL through the Ecto SQL sandbox, and are `async: true` unless
+  they cannot be.
+- Mocks exist only at boundaries we own a behaviour for, using `Mox`. We do not mock what we do not
+  own; we wrap it in a behaviour first.
+- LiveView screens are tested with `Phoenix.LiveViewTest`.
+- Invariants are tested with properties (`StreamData`) where examples would miss cases.
+- Coverage is measured on every run and must not fall. It is a floor, not a goal: a line executed
+  by a test that asserts nothing is not covered.
+- A flaky test is a failing test.
+
+## The one command
+
+`mix precommit` runs everything CI runs: formatting check, compilation with warnings as errors,
+`credo --strict`, dialyzer, security checks and the test suite with coverage. It passes locally
+before a pull request is opened.
+
+## Commits and pull requests
+
+- Commit messages follow the existing history: a short imperative sentence that says what changes
+  for a reader ("Describe how EHOS is delivered"), with a body explaining why when it is not obvious.
+- One logical change per pull request. The description says what changed, why, how it was tested
+  and which decision or requirement it serves (`D-xx`, `REQ-xx`, `FM-xx`).
+- `main` is always releasable. Work happens on branches.
+
+## Versions and releases
+
+- Versions follow [Semantic Versioning](https://semver.org/).
+- User-visible changes are recorded in `CHANGELOG.md` in the
+  [Keep a Changelog](https://keepachangelog.com/) format.
+- Elixir and Erlang versions are pinned in `.tool-versions` and in CI, and dependencies are locked in
+  `mix.lock`.

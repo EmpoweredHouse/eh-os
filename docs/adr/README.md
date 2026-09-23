@@ -1,0 +1,23 @@
+# Architecture decision records
+
+Every decision from `D-24` onwards is one file here, in the [MADR](https://adr.github.io/madr/)
+format. Decisions `D-01` to `D-23` predate this directory and live in [ADR.md](../ADR.md), together
+with the gaps, bets and sizing assumptions they refer to.
+
+How to read them:
+
+- **The number continues the `D-xx` sequence**: `0024-…` is `D-24`, and code and pull requests cite
+  it that way. Numbers are never reused, including for rejected or superseded decisions.
+- **Status** is `proposed`, `accepted`, `rejected`, `deprecated`, or `superseded by D-xx`. Code that
+  depends on a proposed decision waits for it to be accepted.
+- **An accepted record is never rewritten.** When a decision changes, a new record supersedes it and
+  the old one points forward, so the reasons we changed our minds stay readable.
+
+When to write one is in [CONTRIBUTING.md](../../CONTRIBUTING.md#decisions); how is the `write-adr`
+skill in `.claude/skills/`, which holds the template.
+
+| # | Decision | Status |
+| --- | --- | --- |
+| [D-24](0024-identity-issued-by-ehos.md) | EHOS signs people in and issues the credentials applications verify locally | accepted |
+| [D-25](0025-one-repository-for-specification-and-code.md) | The specification and the code of EHOS live in one repository | accepted |
+| [D-26](0026-one-image-two-roles.md) | The governance plane and the operator ship as one image with two roles | accepted |

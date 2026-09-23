@@ -324,9 +324,12 @@ its evidence record.
 | --- | --- |
 | 1 · Prove the engine | B.2 complete, except DR-07 recorded as unrun · catalogue authored by someone other than the engine's author · false-alarm rate on a realistic log · P-1, P-8 · FM-01, FM-10 · A.3 compile gates · CI green from a clean build |
 | 2 · Reshape for integration | A test that creates an empty project from a clean checkout, adds the engine as a dependency, declares one contract and gets a report, with nothing copied by hand · P-2 · correlation across an application boundary (P-8) |
-| 3 · Identity and shared services | FM-16 to FM-21 · P-6 for one environment · FM-24 |
-| 4 · `ehosctl` | P-4 for CLI and API · the `ehos.yaml` corpus in A.3 · a refusal through the CLI leaves the same record as through the API (FM-21) |
-| 5 · Environments | FM-22 to FM-28 · P-6 across environments · P-3 across workloads |
+| 3 · EHOS skeleton | CI green from a clean checkout, building the image by digest · the D-26 role checks: each role starts alone, and the governance plane's service account is refused a pod, a secret and a network policy |
+| 4 · Identity and the console | FM-16, FM-19, FM-21 · P-6 for one environment · a credential accepted with a grant and refused without, while the governance plane is stopped |
+| 5 · The first deployment | P-7 for one application · FM-11 · FM-28 · the deployed workload runs the recorded digest |
+| 6 · Application template | The Stage 2 empty-project test, run from the template · P-2 |
+| 7 · `ehosctl` | P-4 for CLI and API · the `ehos.yaml` corpus in A.3 · a refusal through the CLI leaves the same record as through the API (FM-21) |
+| 8 · Environments and promotion | FM-22 to FM-28 · P-6 across environments · P-3 across workloads · FM-24 |
 | Second application | FM-01 to FM-09 in full · the second Delivery implementation · C-1 to C-4 in A.3 · [PE-03](REQUIREMENTS.md#pe-03), [PE-06](REQUIREMENTS.md#pe-06) · bet 5 |
 | Safe change | DR-07 · C-5 surfaced, not failed · [PE-04](REQUIREMENTS.md#pe-04) including what the platform cannot check |
 | Running without us | P-7 · FM-11 to FM-15 · FM-20 with an agreed bound |

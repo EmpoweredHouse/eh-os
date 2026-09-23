@@ -329,7 +329,7 @@ These change the architecture and belong to the founder.
 
 ## Repository housekeeping
 
-Small, non-blocking, noted so they do not get lost: [README.md](README.md) links to
+Small, non-blocking, noted so they do not get lost: [README.md](../README.md) links to
 `architecture.md`, `roadmap.md` and `vision.md` in lowercase while the files are uppercase, which
 breaks on case-sensitive filesystems, and links to `codex-prompt.md`, which does not exist in this
 checkout.

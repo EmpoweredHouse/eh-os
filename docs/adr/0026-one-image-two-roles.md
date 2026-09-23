@@ -1,0 +1,91 @@
+---
+status: accepted
+date: 2026-09-23
+decision-makers: [Emil]
+---
+
+# D-26 · The governance plane and the operator ship as one image with two roles
+
+## Context and problem statement
+
+[D-23](../ADR.md#d-23) splits EHOS on the cluster into a governance plane, which serves the console,
+the API and agents and may write only EHOS's own cluster objects, and an operator, which opens no
+port and holds the narrow permissions that turn those objects into namespaces, workloads and network
+rules. The research settled the operator's language: Elixir, on the `bonny` and `k8s` libraries,
+with the object definitions as the public contract between the two halves.
+
+What is not settled is how the two halves are built and shipped: one project or two, one release or
+two, one image or two.
+
+## Decision drivers
+
+1. The security boundary of [D-23](../ADR.md#d-23) holds: the component facing the world cannot
+   touch infrastructure.
+2. One EHOS version pins one set of digests ([ARCHITECTURE.md §5.8](../ARCHITECTURE.md#58-where-it-physically-runs)),
+   so fewer artifacts is simpler to version, sign and promote.
+3. The two halves share the definitions of the cluster objects and must not drift apart.
+4. The operator can be replaced later, so the coupling between the halves is the object definitions
+   and nothing else.
+
+## Considered options
+
+1. Two repositories, two images.
+2. One umbrella project with two applications and two releases, one image each.
+3. One Mix project and one image, with the role chosen when the workload starts.
+
+## Decision outcome
+
+Chosen option: **"One project, one image, the role chosen at start"**, because the security
+boundary is enforced by the cluster rather than by which code is present in the image, and one
+artifact is the simplest thing to pin, promote and test.
+
+- The release starts either the governance supervision tree or the operator supervision tree, never
+  both, selected by one environment variable.
+- The distribution runs them as two workloads with **different service accounts**: the governance
+  plane's may write only EHOS objects; the operator's holds the narrow permissions in managed
+  namespaces. That is where [D-23](../ADR.md#d-23)'s boundary is enforced.
+- Module boundaries between the halves are checked at compile time with the `boundary` library, as
+  in `ehos-contract`. The operator does not call governance modules and the reverse; both depend on
+  the object definitions.
+- Local development may start both roles in one node for convenience; nothing in production does.
+
+### Consequences
+
+- Good, because one digest per EHOS version covers both halves.
+- Good, because the object definitions are one module used by both sides, so they cannot disagree.
+- Bad, because the governance image contains operator code, and the reverse. It cannot use it
+  without the cluster permissions its service account lacks, so this costs image size, not security.
+- Bad, because an operator rewritten in another language would become a second image. That is the
+  replacement path [D-23](../ADR.md#d-23) anticipates, and the object definitions are what make it cheap.
+
+### Confirmation
+
+- A test starts the release in each role and asserts the other role's supervision tree is absent.
+- A cluster test uses the governance plane's service account to create a pod, a secret and a network
+  policy, and asserts each is refused by the cluster.
+- The compile gate fails on a call across the boundary.
+
+## Pros and cons of the options
+
+### Two repositories
+
+- Good, because the separation is maximal.
+- Bad, because the object definitions are duplicated or become a third package, and every change to
+  them is a coordinated release across repositories before anything exists to coordinate.
+
+### Umbrella with two releases
+
+- Good, because each image carries only its own code.
+- Bad, because two artifacts per version for a benefit that is size, not security.
+- Neutral: this remains the fallback if image size or start-up time ever matters.
+
+### One project, one image, two roles
+
+- Good, because it is the simplest build, version and test story.
+- Bad, because the boundary depends on correct service accounts in the distribution, which is why
+  the cluster test above exists.
+
+## More information
+
+Revisit if the operator is rewritten outside Elixir, or if the combined image grows enough to matter
+on a small on-premises server.

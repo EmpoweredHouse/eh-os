@@ -1,0 +1,223 @@
+# Roadmap
+
+**Status: Stage 3 starting.** Stages are ordered by what each one needs from the one before, not by
+a calendar. A stage ends when its "done when" is true and there is evidence for it, per
+[TESTING.md](TESTING.md). A stage that takes longer than hoped is information, not failure.
+
+This plan serves [ARCHITECTURE.md](ARCHITECTURE.md). Why things are shaped the way they are is in
+[ADR.md](ADR.md) and [adr/](adr/README.md); this file only says what gets built when.
+
+## Where we start
+
+We do not start from zero. `ehos-contract` (formerly `pns_prototype`) is a working conformance
+engine: the contract language with its compile gates, the event log written in the same transaction
+as the state change, the conformance report as data with the engine version on it, specifications
+with digests, declared commands, a dashboard, and a package that can be published. It carries four
+contracts, three of them from a real engagement. It is a library: a client's application adds it as
+a Mix dependency.
+
+It is built, but it is not proven. Its own tests check what its author expected, and the first
+end-to-end demo on seeded data found two defects that hundreds of tests had not. It has never run on
+a real client's log, and no process owner has corrected its examples yet.
+
+EHOS, the platform around it, does not exist at all, and that is now what blocks the engine: an
+application built on it has nowhere to run.
+
+## Why the order changed
+
+The first version of this plan finished the engine, then built an application template, and only
+then started EHOS. Two things changed that. Most of the engine's reshaping for integration is done
+(Stage 2 below), so waiting on it no longer buys much. And a template built before anything has
+been deployed would guess what deployment needs. So EHOS starts now, with the thinnest path that
+takes one application from an image to a running workload a person can sign in to, and the template
+is extracted from that path once it has been walked.
+
+Stages 1 and 2 continue in the `ehos-contract` repository alongside. Stage 1 still has to close
+before a report shown to a pilot is trusted.
+
+## Three things from the first commit
+
+These cannot be added later across repositories that already have data in them, so they exist from
+the start of every stage:
+
+- a correlation identifier that follows one piece of business work across applications,
+- an event log that is only ever appended to,
+- a clear split between generated code and code written by hand.
+
+---
+
+## Stage 1 · Prove the engine
+
+*In `ehos-contract`, in parallel.*
+
+**What it is for.** To know that when the report says "broken in 1 of 40 runs", that is true, and
+when it says "all fine", that is true too.
+
+- Hard tests of the engine, written against the behaviour the architecture promises rather than
+  against what the code happens to do: every conformance outcome, every failure mode, old runs judged
+  by the rule in force at the time, a dependency that was down, work still waiting.
+- Tests that try to break it: malformed logs, volume, clock edges, contracts that change mid-period.
+- Run it on a realistic log and count false alarms. A report that opens on noise is not read twice.
+- Push what is unpushed and get CI green from a clean build.
+
+**Done when** someone who did not write the engine can trust its report, and we can say what its
+false-alarm rate is on a realistic log.
+
+**Not yet:** new features in the engine.
+
+## Stage 2 · Reshape the engine so it can be integrated
+
+*In `ehos-contract`, mostly done.*
+
+**What it is for.** To turn a standalone prototype into a library that lives inside a client's
+application and talks to EHOS through clear, stable edges.
+
+Done: the engine is separated from the example applications; conformance, specifications with their
+digests and declared commands are exposed as data; the provisional login is replaced by a resolver
+the host implements.
+
+Remaining:
+
+- Correlation across the application boundary, not only inside one application: an identifier
+  arriving with a request is the one the facts carry.
+- An OpenAPI document for the declared commands, beside the AsyncAPI one.
+- Where the prototype and the architecture disagree, the architecture wins.
+
+**Done when** the engine is a dependency with a documented surface, and nothing in it assumes the
+example applications it grew up next to.
+
+---
+
+## Stage 3 · EHOS skeleton
+
+**What it is for.** To have EHOS exist as something that builds, tests and runs on the kind of
+cluster it will run on in production, before any feature is added to it. → [D-25](adr/0025-one-repository-for-specification-and-code.md)
+
+- The EHOS application in this repository: its own database, its own lifecycle, separate from any
+  client's application.
+- One image, started either as the governance plane or as the operator. → [D-26](adr/0026-one-image-two-roles.md)
+- A local cluster running k3s, so a developer works against the same runtime as production.
+- The first cut of the EHOS distribution: the definitions of EHOS's cluster objects, both roles with
+  their own service accounts, and a database.
+- CI from the first commit: formatting, compilation with warnings as errors, static analysis,
+  security checks, the test suite with coverage, and the image built by digest.
+
+**Done when** one command brings up a local cluster with EHOS installed from its distribution and
+reachable in a browser, and CI builds the image from a clean checkout.
+
+**Not yet:** any feature.
+
+## Stage 4 · Identity and the console
+
+**What it is for.** To answer "who is asking?", which almost everything later starts with.
+→ [D-24](adr/0024-identity-issued-by-ehos.md)
+
+- **People** sign in to the console.
+- **Identities.** A person holds one or more identities (themselves, and roles they operate under)
+  and chooses which to act as. Agents and applications have identity records of their own and never
+  sign in.
+- **Grants** scoped to application × environment × capability, where the capabilities come from the
+  commands an application declares, never typed in by hand ([D-15](ADR.md#d-15)).
+- **Credentials an application verifies locally.** Short-lived signed tokens and published keys, and
+  a small library that `ehos-contract`'s resolver plugs into, so an application checks a caller
+  without asking EHOS on every request.
+- **Audit** of every decision, refusals as carefully as grants.
+- **The console:** sign-in, people and identities, applications and their capabilities, grants, the
+  audit record.
+
+**Done when** a person can sign in, choose an identity and receive a credential, and an application
+built on `ehos-contract` accepts it when a grant exists and refuses it when not, while EHOS is
+stopped, with both outcomes in the audit record.
+
+**Not yet:** SSO with a client's identity provider, MFA, deployment identities for CI, agents acting
+on anyone's behalf.
+
+## Stage 5 · The first deployment
+
+**What it is for.** To run a real application somewhere real, started by EHOS rather than by hand.
+
+- **The first client application:** a small application in its own repository, as a client's would
+  be, with `ehos-contract` as a dependency, one contract, a Docker image built by its CI and an
+  `ehos.yaml` saying what it needs.
+- **Environment, application and deployment** as records in EHOS, written as cluster objects by the
+  governance plane and realised by the operator: a namespace with a quota and default-deny network
+  rules; a workload pinned to the image digest, with readiness checks from `ehos.yaml`; a stable
+  address; a database schema and user handed over as a binding.
+- **Status reported back** from the operator to the console.
+- Production only. Ephemeral environments come in Stage 8.
+
+**Done when** someone creates the production environment in the console, deploys the application by
+digest, signs in to it at the address EHOS gave it, and the application keeps serving when the
+governance plane is stopped. A pod that is killed comes back, and a manual change made with
+`kubectl` is undone.
+
+**Not yet:** promotion, secrets beyond what a binding needs, exposure outside the installation
+beyond the local cluster.
+
+## Stage 6 · Application template
+
+**What it is for.** To give every future client application the same starting point, extracted from
+the one that has now been deployed rather than guessed before it.
+
+- A template project with the engine as a dependency and one example contract, producing a report
+  out of the box.
+- The generated/hand-written split and the process boundaries already laid out, so a new process is
+  added in the right place by default.
+- CI in the template: the contract gates, the tests and the formatting check run on every change,
+  and an image built by digest.
+- `ehos.yaml` read and validated by EHOS.
+
+**Done when** someone outside the team can create a new application from the template, add a
+contract, see CI pass and deploy it through EHOS, without asking us.
+
+## Stage 7 · `ehosctl`
+
+**What it is for.** To give developers and operators one way in from the terminal, through the same
+API and the same authorization as the console.
+
+- `login`, `identities`, and calling a declared command of an application.
+- `verify`: the project checks itself against its own contract.
+- The words the CLI prints are the product's words from now on: terminology is set here, not in a
+  console later.
+
+**Done when** a developer can sign in, see their identities and call a command on a running
+application from the terminal, and a refusal is recorded as carefully as a success.
+
+## Stage 8 · Environments and promotion
+
+**What it is for.** To try a change without touching production.
+
+- Ephemeral environments with an expiry, each with its own data, credentials and space for facts.
+- Secrets held by name and scope, never by value in a repository.
+- A candidate starts in an ephemeral environment and comes back as a link. Production is reached by
+  promoting that same artifact, with the process owner's approval recorded.
+
+**Done when** a developer can create an environment with one command, try a change there and promote
+it, and nothing in the test environment could have reached production.
+
+---
+
+## After that, in rough order
+
+Less certain, and each will be planned properly when the stage before it is done.
+
+- **A second application.** Facts crossing between applications, delivered at least once and
+  accepted once. This is the first real test of whether the contract language generalises.
+- **Safe change.** Before deploying, see what a change breaks in applications that depend on it,
+  and approve any widening of permissions separately. This is also where EHOS can tell the engine
+  which processes should have started, so that "nothing ever happened" becomes detectable.
+- **Running without us.** Applications keep working when EHOS is down. A partner can install and
+  onboard a client without us on the call.
+- **Only when a pilot asks for it:** agents with their own grants, sign-in through a client's identity
+  provider, the compliance list of what is and is not enforced, reusing a process at a second company.
+
+## What would make us stop and rethink
+
+- A process owner corrects none of the examples in a workshop: the contract has no authority behind it.
+- The first report on a real log is mostly false alarms: the core signal does not hold.
+- The engine cannot be integrated without the platform reading the client's database: the boundary
+  between them is wrong.
+- An application cannot verify a caller without asking EHOS on every request: the identity design
+  in [D-24](adr/0024-identity-issued-by-ehos.md) does not hold.
+- A second application cannot be expressed without extending the contract language twice.
+- A partner cannot install EHOS without us: the delivery model does not work.

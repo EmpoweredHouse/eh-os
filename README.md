@@ -2,9 +2,9 @@
 
 Software your company owns, can change safely, and can verify against the business intent it approved.
 
-[Vision](VISION.md) · [Architecture](ARCHITECTURE.md) · [Detail](ADR.md) · [Building EHOS](BUILDING.md) · [Roadmap](ROADMAP.md) · [Requirements](REQUIREMENTS.md)
+[Vision](docs/VISION.md) · [Architecture](docs/ARCHITECTURE.md) · [Detail](docs/ADR.md) · [Building EHOS](docs/BUILDING.md) · [Roadmap](docs/ROADMAP.md) · [Requirements](docs/REQUIREMENTS.md)
 
-![EHOS platform overview: people, agents and API clients use governed operations across domain apps, backed by evidence, knowledge, provider gateways and durable business memory.](assets/ehos-platform-overview.png)
+![EHOS platform overview: people, agents and API clients use governed operations across domain apps, backed by evidence, knowledge, provider gateways and durable business memory.](.github/assets/ehos-platform-overview.png)
 
 > **Status: specification stage.** This repository contains the product vision, architecture, requirements and acceptance design. This checkout contains no runnable platform. The capabilities below describe the intended product; all completion gates in this specification remain **not run**.
 
@@ -49,11 +49,11 @@ Before a material change, the technical owner and process owner need to understa
 
 ## Start here
 
-**Understand the product:** read the [vision](VISION.md), then the [reference workflow](examples/bounded-contexts.md).
+**Understand the product:** read the [vision](docs/VISION.md), then the [reference workflow](docs/examples/bounded-contexts.md).
 
-**Review the design:** read the [architecture](ARCHITECTURE.md), then [the detail](ADR.md) and the [requirements](REQUIREMENTS.md).
+**Review the design:** read the [architecture](docs/ARCHITECTURE.md), then [the detail](docs/ADR.md) and the [requirements](docs/REQUIREMENTS.md).
 
-**Begin implementation:** read [Building EHOS](BUILDING.md) and the [roadmap](ROADMAP.md). Open this checkout in your development environment and follow applicable `AGENTS.md` instructions. Start at M0: inspect the repository, record decisions, pin dependencies and establish the evidence harness.
+**Begin implementation:** read [Building EHOS](docs/BUILDING.md) and the [roadmap](docs/ROADMAP.md). The rules for code, tests and decision records are in [CONTRIBUTING.md](CONTRIBUTING.md); decisions from `D-24` on are in [docs/adr/](docs/adr/README.md).
 
 Setup, run and test commands will be documented when implementation makes them reproducible. Example APIs and package names in the specifications are proposed interfaces.
 
@@ -67,4 +67,4 @@ Each milestone should end with working behavior and evidence tied to the tested 
 
 The proposed open-source scope includes contracts, SDK, reference runtime, conformance tests, baseline authorization and observability, and example applications. Enterprise modules would use those same versioned contracts.
 
-No license has been selected. Licensing, pricing, trademark and redistribution terms remain founder decisions; see the [open-source and commercial boundary](VISION.md#open-source-and-commercial-boundary).
+No license has been selected. Licensing, pricing, trademark and redistribution terms remain founder decisions; see the [open-source and commercial boundary](docs/VISION.md#open-source-and-commercial-boundary).

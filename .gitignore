@@ -55,3 +55,6 @@ erl_crash.dump
 
 # Obsidian workspace and editor state
 .obsidian/
+
+# Claude Code local settings
+/.claude/settings.local.json
