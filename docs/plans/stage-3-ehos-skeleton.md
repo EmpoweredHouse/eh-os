@@ -10,21 +10,22 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 2 · Quality gates | done (PR #3) | gates seen to fail locally and in CI |
 | 3 · Two roles | done (PR #5) | CI run 35898814635; tests tagged D-26; boundary breach fails |
 | 4 · Health, logging, release, image | done (PR #6) | CI run 35901325846; image published by digest |
-| 5 · Cluster API and operator | done, PR to open, D-28 proposed | verified on k3s 1.36 |
+| 5 · Cluster API and operator | done, PR #7 open, D-28 proposed | CI run 35903853816; verified on k3s 1.36 |
 | 6 · Chart: workloads and access | not started | — |
 | 7 · Chart: governance database | not started | — |
 | 8 · One command for a local cluster | not started | — |
 | 9 · Cluster tests | not started | — |
 | 10 · Close the stage | not started | — |
 
-**Current:** step 5 on branch `stage-3/05-cluster-api` (`89d44be`), pull request to open. D-28 is
-**proposed**: its PR must not merge until the user accepts it. Delivered: `Ehos.Cluster` (three
+**Current:** step 5 on branch `stage-3/05-cluster-api` (`89d44be`), pull request #7 open with CI
+green (run 35903853816). D-28 is **proposed**: the PR must not merge until the user accepts it. Delivered: `Ehos.Cluster` (three
 CRDs, v1alpha1, generated YAML in `deploy/charts/ehos/files/crds`, `mix ehos.gen.crds --check` in
 `mix check`), `Ehos.Operator.Manager` + `EnvironmentController` (observes only) +
 `Ehos.Operator.Condition`, connection config per environment, bonny lease config. Verified on a
 throwaway k3d cluster (deleted afterwards).
 
-**Next:** open the step 5 PR, ask the user to accept D-28, merge; then step 6 (chart: workloads and
+**Next:** once the user accepts D-28, set its status to `accepted` (ADR file, `docs/adr/README.md`,
+`docs/ADR.md`) and merge PR #7 with a merge commit; then step 6 (chart: workloads and
 access). In the chart, set `BONNY_POD_NAMESPACE` and `BONNY_POD_NAME` from the downward API.
 
 **Notes for the next session:**
@@ -33,7 +34,8 @@ access). In the chart, set `BONNY_POD_NAMESPACE` and `BONNY_POD_NAME` from the d
 - The user wants frequent commits and verification after each step; record it here.
 - Port 5433 is ehos-contract's database; EHOS uses 5434. A foreign Docker volume `ehos_pgdata`
   exists on the author's machine, which is why the compose project is named `eh-os`.
-- Run a command and check its own exit code: `out=$(mix test 2>&1); rc=$?`.
+- Run a command and check its own exit code: `out=$(mix test 2>&1); rc=$?`. Gate every commit on
+  `mix check` passing (`mix check && git commit …`), never on a command after it.
 - If `git push` over SSH fails with "Permission denied (publickey)" (the agent lost its key),
   push over HTTPS for that command: `git -c credential.helper= -c 'credential.helper=!gh auth
   git-credential' push https://github.com/EmpoweredHouse/eh-os.git <branch>`.
