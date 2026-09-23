@@ -169,6 +169,9 @@ jobs:
           # Production refuses to guess a role.
           if docker run --rm ehos:ci; then exit 1; fi
 
+          # The user that runs the release cannot change it, even without a read-only filesystem.
+          if docker run --rm --entrypoint sh ehos:ci -c 'touch /app/bin/ehos'; then exit 1; fi
+
       - name: Show the logs of both roles
         if: always()
         run: |
