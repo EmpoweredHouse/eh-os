@@ -46,7 +46,8 @@ defmodule Ehos.Operator do
     do: ok!(K8s.Conn.from_service_account(), "the pod's service account (is it in a cluster?)")
 
   defp connect!({:kubeconfig, path, context}),
-    do: ok!(K8s.Conn.from_file(Path.expand(path), context: context), "#{path}, context #{context}")
+    do:
+      ok!(K8s.Conn.from_file(Path.expand(path), context: context), "#{path}, context #{context}")
 
   defp ok!({:ok, conn}, _source), do: conn
 
