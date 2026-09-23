@@ -13,7 +13,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 5 · Cluster API and operator | done (PR #7), D-28 accepted | CI run 35904265315; verified on k3s 1.36 |
 | 6 · Chart: workloads and access | done (PR #8) | CI run 35918582035; chart checks seen to fail on `fdcaf0a` |
 | 7 · Chart: governance database | done (PR #9), D-29 accepted | helm-unittest; end to end in step 8 |
-| 8 · One command for a local cluster | in progress, branch `stage-3/08-local-cluster` | local `up`/`down` on `eefc187`; CI pending |
+| 8 · One command for a local cluster | in progress, branch `stage-3/08-local-cluster` | local `up`/`down` on `7258833`; CI `Cluster` job green before the rebase |
 | 9 · Cluster tests | not started | — |
 | 10 · Close the stage | not started | — |
 
@@ -21,7 +21,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 Delivered: `deploy/k3d/ehos.yaml`, `Ehos.Dev.Cluster` + `mix ehos.cluster up|deploy|status|down`
 (ports 8080 and 5111 checked before creating; every helm/kubectl call names `k3d-ehos`; name and
 ports read from the k3d file with `yaml_elixir`), the CI `Cluster` job, `docs/DEVELOPMENT.md`.
-Verified locally on `eefc187` (2 min from nothing; page 200, health 404 through the Ingress).
+Verified locally on `7258833`, rebased onto `main` after #11 and #12 (2 min from nothing; page 200, health 404 through the Ingress; TLS 1.3 to CloudNativePG). Reviewed with `/code-review high`: five findings fixed, one skipped (see the PR).
 
 **Next:** open the step 8 pull request, check its `Cluster` job by job, merge; then step 9 (cluster
 tests tagged `:cluster`, run by the `Cluster` job with `mix test --only cluster`; the test alias
