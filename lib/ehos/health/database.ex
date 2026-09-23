@@ -17,7 +17,9 @@ defmodule Ehos.Health.Database do
   def ready, do: check("SELECT 1", @timeout)
 
   @doc false
-  # The check itself, apart so a test can make the database slower than the timeout.
+  # The check itself, apart so a test can make the database slower than the timeout. Its callers
+  # pass literal queries: ready/0 above and that test; nothing here is reachable from a request.
+  # sobelow_skip ["SQL.Query"]
   @spec check(String.t(), timeout()) :: :ok | {:error, String.t()}
   def check(query, timeout) do
     case SQL.query(Ehos.Repo, query, [], timeout: timeout) do
