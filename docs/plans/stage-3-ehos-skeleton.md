@@ -11,23 +11,22 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 3 · Two roles | done (PR #5) | CI run 35898814635; tests tagged D-26; boundary breach fails |
 | 4 · Health, logging, release, image | done (PR #6) | CI run 35901325846; image published by digest |
 | 5 · Cluster API and operator | done (PR #7), D-28 accepted | CI run 35904265315; verified on k3s 1.36 |
-| 6 · Chart: workloads and access | in progress, branch `stage-3/06-chart-workloads` | chart checks seen to fail on `fdcaf0a` |
-| 7 · Chart: governance database | not started | — |
+| 6 · Chart: workloads and access | done (PR #8) | CI run 35918582035; chart checks seen to fail on `fdcaf0a` |
+| 7 · Chart: governance database | in progress, branch `stage-3/07-chart-database`, D-29 proposed | helm-unittest; end to end in step 8 |
 | 8 · One command for a local cluster | not started | — |
 | 9 · Cluster tests | not started | — |
 | 10 · Close the stage | not started | — |
 
-**Current:** step 6 on branch `stage-3/06-chart-workloads`. PR #7 merged as `749750c`. Delivered:
-`deploy/charts/ehos` (CRDs from `files/crds` as templates behind `crds.enabled`; governance
-Deployment, Service, Ingress, ServiceAccount without a token, Role over EHOS objects; operator
-Deployment without ports, ServiceAccount, Role; signing-key Secret kept across upgrades by
-`lookup`), `mix ehos.chart.check` in `mix check`, `mix ehos.chart.setup` in `mix setup`,
-kubeconform and helm-docs in `.tool-versions`. The chart requires `governance.database.secretName`
-until step 7 wires CloudNativePG's app secret into it.
+**Current:** step 7 on branch `stage-3/07-chart-database`. PR #8 (step 6) merged as `4b1a6ba`.
+Delivered: D-29 (**proposed**: the PR must not merge until the user accepts it); a CloudNativePG
+`Cluster` in the chart (`governance.database.cloudnativepg`, PostgreSQL 18.6 by digest), whose
+`<cluster>-app` secret supplies `DATABASE_URL` (Ecto ignores the URL's scheme, so `postgresql://`
+works); `bin/migrate` as an init container with the server's settings (`_governance_env.tpl`);
+kubeconform validating the `Cluster` against the CRDs catalog pinned to one commit.
 
-**Next:** open the PR for step 6 and merge it once CI is green; then step 7 (CloudNativePG
-`Cluster`, `DATABASE_URL` from its app secret — check that Ecto accepts its `postgresql://` URI —,
-`bin/migrate` as an init container with the advisory lock, D-29).
+**Next:** once the user accepts D-29, set it `accepted` (ADR file, `docs/adr/README.md`,
+`docs/ADR.md`) and merge; then step 8 (`deploy/k3d/ehos.yaml`, `mix ehos.cluster`, CI cluster job,
+`docs/DEVELOPMENT.md`), which is where the chart first runs on a cluster.
 
 **Notes for the next session:**
 
