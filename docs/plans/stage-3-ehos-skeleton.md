@@ -11,21 +11,23 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 3 · Two roles | done (PR #5) | CI run 35898814635; tests tagged D-26; boundary breach fails |
 | 4 · Health, logging, release, image | done (PR #6) | CI run 35901325846; image published by digest |
 | 5 · Cluster API and operator | done (PR #7), D-28 accepted | CI run 35904265315; verified on k3s 1.36 |
-| 6 · Chart: workloads and access | not started | — |
+| 6 · Chart: workloads and access | in progress, branch `stage-3/06-chart-workloads` | chart checks seen to fail on `fdcaf0a` |
 | 7 · Chart: governance database | not started | — |
 | 8 · One command for a local cluster | not started | — |
 | 9 · Cluster tests | not started | — |
 | 10 · Close the stage | not started | — |
 
-**Current:** step 5 on branch `stage-3/05-cluster-api`, pull request #7 with CI green on `882afc5`
-(run 35904265315). D-28 **accepted** by the user on 2026-09-23. Delivered: `Ehos.Cluster` (three
-CRDs, v1alpha1, generated YAML in `deploy/charts/ehos/files/crds`, `mix ehos.gen.crds --check` in
-`mix check`), `Ehos.Operator.Manager` + `EnvironmentController` (observes only) +
-`Ehos.Operator.Condition`, connection config per environment, bonny lease config. Verified on a
-throwaway k3d cluster (deleted afterwards).
+**Current:** step 6 on branch `stage-3/06-chart-workloads`. PR #7 merged as `749750c`. Delivered:
+`deploy/charts/ehos` (CRDs from `files/crds` as templates behind `crds.enabled`; governance
+Deployment, Service, Ingress, ServiceAccount without a token, Role over EHOS objects; operator
+Deployment without ports, ServiceAccount, Role; signing-key Secret kept across upgrades by
+`lookup`), `mix ehos.chart.check` in `mix check`, `mix ehos.chart.setup` in `mix setup`,
+kubeconform and helm-docs in `.tool-versions`. The chart requires `governance.database.secretName`
+until step 7 wires CloudNativePG's app secret into it.
 
-**Next:** merge PR #7 with a merge commit; then step 6 (chart: workloads and access). In the
-chart, set `BONNY_POD_NAMESPACE` and `BONNY_POD_NAME` from the downward API.
+**Next:** open the PR for step 6 and merge it once CI is green; then step 7 (CloudNativePG
+`Cluster`, `DATABASE_URL` from its app secret — check that Ecto accepts its `postgresql://` URI —,
+`bin/migrate` as an init container with the advisory lock, D-29).
 
 **Notes for the next session:**
 
@@ -41,6 +43,10 @@ chart, set `BONNY_POD_NAMESPACE` and `BONNY_POD_NAME` from the downward API.
 - `mix check` runs in the test environment, so it cannot see prod-only warnings (a dev-only
   function once compiled unused in prod). Step 4's image build must compile with
   `--warnings-as-errors`.
+- Ask the user before every push, pull request and merge: in this session they withdrew the standing
+  permission and asked to be asked each time.
+- Chart tools: `helm unittest` needs the plugin from `mix ehos.chart.setup`; `helm` via asdf's shim
+  fails outside the repository ("No version is set"), so run it from the repository root.
 - Merge pull requests with a merge commit, not a rebase: evidence cites commit SHAs, and a rebase
   rewrites them (step 1's citations were rewritten this way).
 
