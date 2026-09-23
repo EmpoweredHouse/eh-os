@@ -1,4 +1,30 @@
-This is a web application written using the Phoenix web framework.
+# EHOS
+
+EHOS is a governed platform for company-owned applications: a Phoenix application that is both the
+governance plane (console and API) and, started in another role, the Kubernetes operator. It is
+built to be read, reviewed and eventually opened by people who were not in the room.
+
+## Start here
+
+| Question | Where the answer is |
+| --- | --- |
+| What is being built right now, and what is the next step? | The current plan in `docs/plans/` — read its **Status / handoff** first |
+| What is EHOS and why? | `docs/VISION.md`, `docs/ARCHITECTURE.md` |
+| Why was something decided? | `docs/adr/README.md` (D-24 on), `docs/ADR.md` (D-01–D-23) |
+| What counts as proof? | `docs/TESTING.md`, and the stage's record in `docs/evidence/` |
+| How must code, tests and commits look? | `CONTRIBUTING.md` — binding for agents as well as people |
+
+## Rules that are easy to break
+
+- Everything is in English: code, comments, docs, commit messages.
+- A decision that is costly to reverse, or that a reasonable engineer could make differently, gets a
+  record first — use the `write-adr` skill. Never mark a record `accepted` without the user.
+- Prefer a standard, community-proven library or tool to writing one; say why when you don't.
+- Mix is the only entry point: aliases and `mix ehos.*` tasks. No Makefile, no shell scripts.
+- Commit after every finished piece of work, verify each step, and update the plan's status section
+  before the session ends.
+- Check a command's own exit code: `out=$(mix test 2>&1); rc=$?; echo "$out" | tail; echo $rc`, not
+  `mix test | tail`, which reports `tail`'s.
 
 ## Project guidelines
 
