@@ -107,15 +107,27 @@ defmodule Ehos.ClusterCase do
     }
   end
 
-  @doc "A GET through the cluster's ingress, with the console's host name."
+  @doc """
+  A GET through the cluster's ingress, with the console's host name.
+
+  A gateway error (502, 503, 504) or a failed connection is retried, five times a second apart:
+  just after a rollout the ingress can still route to a pod that has gone.
+  """
   @spec get(String.t()) :: Req.Response.t()
   def get(path) do
     Req.get!("http://127.0.0.1:#{cluster().http_port}#{path}",
       headers: [host: Cluster.host()],
-      retry: false,
+      retry: &gateway_error?/2,
+      retry_delay: 1_000,
+      max_retries: 5,
+      retry_log_level: false,
       receive_timeout: 5_000
     )
   end
+
+  defp gateway_error?(_request, %Req.Response{status: status}), do: status in 502..504
+  defp gateway_error?(_request, %Req.TransportError{}), do: true
+  defp gateway_error?(_request, _exception), do: false
 
   defp authorization({_output, 0}, _user), do: :allowed
 
