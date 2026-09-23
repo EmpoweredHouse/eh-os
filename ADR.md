@@ -740,6 +740,11 @@ With delivery through partners ([D-20](#d-20)) that is the largest cost here, an
 confirmed with the first partner before it is promised.
 *Consequence:* Kubernetes is a detail of the runtime provider. `ehos.yaml` never names a cluster
 concept, `kubectl` is break-glass, and manual changes in managed namespaces are overwritten.
+*Consequence:* EHOS ships as one versioned distribution — object definitions, governance plane,
+operator, telemetry collector, admission, data services, entry point — pinned by digest per EHOS
+version. Client applications are never part of it; they arrive through EHOS, so upgrading the
+platform and deploying an application are independent. Platform components are ordinary workloads,
+and the collector is a shared service rather than a sidecar of the governance plane.
 *Consequence:* the gaps are not closed by this entry. Each proposed mechanism has limits named in
 §5.8 — rules by domain name need a network layer supporting them, and workload tokens identify
 workloads, not a person acting through one ([G-3](#g-3)).

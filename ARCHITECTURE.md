@@ -881,6 +881,49 @@ or a managed one, a bundled entry point or the cloud's load balancer, local toke
 workload identity. That is the second axis in [What must stay replaceable](#what-must-stay-replaceable)
 — configuring an implementation, not swapping it.
 
+**How EHOS is delivered: three layers, three lifecycles.**
+
+```mermaid
+flowchart TB
+    L0["0 · The cluster<br/>installed once per server"]
+    L1["1 · The EHOS distribution<br/>installed once, upgraded by EHOS version"]
+    L2["2 · The client's applications<br/>arrive through EHOS, every day"]
+    L0 --> L1 --> L2
+```
+
+The distribution is one versioned package. It holds everything the platform needs before the first
+application exists: the definitions of EHOS's cluster objects, the governance plane, the operator,
+the telemetry collector, admission and permission rules, the data services with their production and
+non-production instances, certificates and the entry point, and the production environment, which
+is created once at onboarding. A version of EHOS pins the digest of every component in it, so
+"EHOS 1.4" always means the same set of software, and an installation without a route to the
+internet receives the same package with its images alongside.
+
+What varies between installations is configuration of the installation, not of any application: the
+domain, the registry, where telemetry is sent, the identity provider, and which optional components
+are on — a durable broker when a pilot needs one, for instance.
+
+**The client's applications never become part of that package.** Payroll and Delivery reach the
+cluster through EHOS — verified, approved, written as a deployment object, realised by the
+operator — and their teams never see the distribution or its configuration. This is what keeps the
+two lifecycles independent: upgrading EHOS replaces its own components while every application keeps
+running, because their objects are in the cluster and the new operator takes them over; deploying an
+application never involves whoever looks after the platform.
+
+**Platform components are workloads like any other.** EHOS is one product and several workloads in
+its own namespace. The telemetry collector is one of them, deliberately not a sidecar of the
+governance plane: a sidecar serves the one pod it lives in, and the collector serves every workload
+in the installation. Tied to the governance plane it would also fail with it, at exactly the moment
+telemetry is most needed (§6.4). The operator gives each workload the collector's address and the
+attributes that tie its telemetry to an application, a deployment and an environment (§5.4); where
+the collector sends it is a binding of the installation, not a choice any workload makes. Because
+export is asynchronous, a collector outage loses telemetry and nothing else.
+
+Installing the distribution is a package installation at first. Later only a minimal bootstrap need
+be installed that way — the object definitions and the operator — with the operator managing the
+rest of the platform the way it manages client applications, which is where [D-14](ADR.md#d-14)
+points: EHOS built by using it.
+
 **What it costs.** Whoever installs and maintains a client's EHOS has to be able to look after a
 cluster, and with delivery through partners ([D-20](ADR.md#d-20)) that is the largest cost of this
 choice. k3s itself uses memory a small on-premises server notices. And Kubernetes knows nothing about
