@@ -9,5 +9,5 @@ defmodule Ehos.Dev do
   use Boundary,
     top_level?: true,
     deps: [],
-    exports: [Chart, CommandRunner, CommandRunner.System, Doctor]
+    exports: [Chart, CommandRunner, CommandRunner.System, Doctor, Review]
 end

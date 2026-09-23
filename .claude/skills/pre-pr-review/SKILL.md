@@ -1,0 +1,90 @@
+---
+name: pre-pr-review
+description: Review your own EHOS change with /code-review, fix what it finds and record the review, before opening a pull request or pushing new commits to one. Use whenever you are about to run `gh pr create`, when a hook refuses `gh pr create` because HEAD has not been reviewed, and when the user asks to review a change before it is sent. Not for reviewing someone else's pull request.
+---
+
+# Reviewing a change before its pull request
+
+Every EHOS pull request is reviewed by its author before it is opened: run `/code-review`, fix
+what it finds, prove it, record it. A Claude Code hook (`.claude/settings.json`) enforces the last
+step: `gh pr create` is refused until `mix ehos.review record` has marked `HEAD` as reviewed, and
+any new commit, amend or rebase clears the mark.
+
+Skip the review only for a change to documentation alone, and say so in the pull request. The
+hook still asks for the mark: record it once you have checked the change is documentation only.
+
+## Steps
+
+1. **Commit everything.** The review reads committed history, and the mark covers one commit.
+2. **Rebase onto the current `origin/main`** (`git fetch && git rebase origin/main`), so the
+   review covers only this change.
+3. **Review the exact range:** `/code-review high origin/main..HEAD`.
+4. **Settle every finding** as one of:
+   - **fixed**: a real problem. Fix it in its own commit, with a message stating the failure
+     scenario, and add a test that fails on the old code. Check that it does, for example by
+     reverting the fix and running the test.
+   - **no change needed**: the finding is wrong. Write down why in one sentence.
+   - **skipped**: real but out of scope. Say so in the pull request, with why.
+
+   Then report the outcomes with ReportFindings (`fixed` / `no_change_needed` / `skipped`).
+5. **Pass `mix precommit`**, checking its own exit code:
+   `out=$(mix precommit 2>&1); rc=$?; echo "$out" | tail -30; echo $rc`. Raise the coverage floor
+   in `mix.exs` to the new measured value, rounded down. Never lower it.
+6. **Verify for real** anything the unit tests cannot see: build the image, run the command,
+   render the chart, bring up the cluster. Note what you ran and what you saw.
+7. **Record the review:** `mix ehos.review record`. It refuses while changes are uncommitted.
+8. **Open the pull request.** Its "How it was tested" section says what you ran. Add a "Review"
+   section listing what the review found and what happened to each finding.
+
+After review comments or a failed CI run, fix, commit, and go through steps 3–7 again for the new
+commits before pushing them. The hook guards only `gh pr create`, not later pushes: this part is
+yours to keep.
+
+## What reviews of this repository keep finding
+
+Look for these on purpose; each one has already happened here.
+
+**Elixir and OTP**
+
+- Behaviours have a real `@callback`, `@impl true` on implementations, and Mox mocks built `for:`
+  the behaviour. Choose the implementation one way per concern (an option or app env) and keep
+  it consistent.
+- No I/O hidden in `init/1` where tests cannot reach it. Extract a pure function (like
+  `Ehos.Application.children/1` or `Ehos.Operator.children/1`) and test it, error paths included.
+- Anything that binds a port follows the endpoint's switch (`Phoenix.Endpoint.server?/2`), so
+  `mix run` and `iex -S mix` never take ports.
+- Every call to an external system (database, Kubernetes API) has an explicit timeout, sized
+  against whoever waits for it: probes, init containers.
+- Release tasks (`Ehos.Release`) run only in the governance role, and wait for what they need
+  with a bounded retry rather than crash-looping.
+- A constant that has a function is not repeated: the namespace is `Ehos.Cluster.namespace/0`.
+- Documentation says what the code does. A moduledoc that claims to follow something must match
+  its semantics.
+- credo and sobelow are not silenced without a comment saying why the finding is a false
+  positive.
+
+**bonny and Kubernetes**
+
+- Status writes survive an object deleted mid-reconcile (`ApplyStatus` with `safe_mode: true`).
+- Conditions keep their place in the list: unchanged input gives an unchanged status.
+
+**Image and chart**
+
+- Files in the image belong to root; the runtime user (65534) writes only under `/tmp`.
+- Probes state their `timeoutSeconds`, longer than the application's own timeout.
+- Values that must stay stable (the signing key) do not rely on `lookup` alone: its branch is
+  tested with helm-unittest's `kubernetesProvider`, and the chart says what GitOps renderers need.
+- Database connections use TLS, verified against a CA (`DATABASE_CA_CERT_FILE`). From
+  CloudNativePG's `<cluster>-ca` secret, mount only `ca.crt`, never the private key beside it.
+- A required value is checked in one helper, not in several templates.
+
+**CI and tooling**
+
+- Everything CI runs is pinned: actions by SHA, asdf plugins by commit (`asdf plugin add <name>
+  <url>`, then `asdf plugin update <name> <sha>`), never a bare `asdf plugin add <name>`.
+- `mix check` fails only when the code is wrong, never because of the network or the machine:
+  cache what it downloads (kubeconform's schemas live in `_build/kubeconform-cache`).
+- `Ehos.Dev.*` never ignores a command's result: every failure is reported with the tool's
+  output.
+
+Add to this list when a review finds a new kind of problem.
