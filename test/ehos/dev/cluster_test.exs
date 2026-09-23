@@ -44,6 +44,7 @@ defmodule Ehos.Dev.ClusterTest do
                {"k3d", ["cluster", "get", "ehos"]},
                {"k3d", ["cluster", "create", "--config", "deploy/k3d/ehos.yaml"]},
                {"helm", ["upgrade", "--install", "cnpg", "cloudnative-pg" | cnpg]},
+               {"k3d", ["cluster", "get", "ehos"]},
                {"docker", ["build", "--tag", "localhost:5111/ehos:dev", "."]},
                {"docker", ["push", "localhost:5111/ehos:dev"]},
                {"helm", ["package", "deploy/charts/ehos", "--destination", _dir]},
@@ -91,6 +92,15 @@ defmodule Ehos.Dev.ClusterTest do
   end
 
   describe "deploy/1" do
+    test "refuses before building when there is no cluster" do
+      calls = record_calls(exists: false)
+
+      assert {:error, "There is no cluster ehos. Run `mix ehos.cluster up`"} =
+               Cluster.deploy(runner: CommandRunnerMock)
+
+      refute Enum.any?(calls.(), &match?({"docker", _}, &1))
+    end
+
     test "fails when docker push reports no digest" do
       record_calls(exists: true, push_output: "pushed\n")
 
@@ -99,7 +109,10 @@ defmodule Ehos.Dev.ClusterTest do
     end
 
     test "says how to find a missing tool" do
-      stub(CommandRunnerMock, :run, fn _program, _args -> {:error, :not_found} end)
+      stub(CommandRunnerMock, :run, fn
+        "k3d", _args -> {"", 0}
+        _program, _args -> {:error, :not_found}
+      end)
 
       assert {:error, "`docker` is not installed. Run `mix ehos.doctor` to see what is missing"} =
                Cluster.deploy(runner: CommandRunnerMock)
@@ -157,23 +170,31 @@ defmodule Ehos.Dev.ClusterTest do
 
   # Stubs every program with success and returns a function listing the calls made, in order.
   #
-  #   * `:exists` — whether `k3d cluster get` finds the cluster;
+  #   * `:exists` — whether `k3d cluster get` finds the cluster, until `k3d cluster create` runs;
   #   * `:fail` — `{program, first argument}` of a call that fails with "boom";
   #   * `:push_output` — what `docker push` prints (by default, a digest).
   defp record_calls(opts) do
-    {:ok, agent} = Agent.start_link(fn -> [] end)
+    {:ok, agent} = Agent.start_link(fn -> %{calls: [], exists: opts[:exists]} end)
     fail = Keyword.get(opts, :fail)
     push_output = Keyword.get(opts, :push_output, "dev: digest: #{@digest} size: 856\n")
 
     stub(CommandRunnerMock, :run, fn program, args ->
-      Agent.update(agent, &[{program, args} | &1])
+      state = Agent.get_and_update(agent, &{&1, %{&1 | calls: [{program, args} | &1.calls]}})
 
-      if fail == {program, hd(args)},
-        do: {"boom\n", 1},
-        else: answer(program, args, opts[:exists], push_output)
+      cond do
+        fail == {program, hd(args)} ->
+          {"boom\n", 1}
+
+        match?({"k3d", ["cluster", "create" | _]}, {program, args}) ->
+          Agent.update(agent, &%{&1 | exists: true})
+          {"", 0}
+
+        true ->
+          answer(program, args, state.exists, push_output)
+      end
     end)
 
-    fn -> agent |> Agent.get(& &1) |> Enum.reverse() end
+    fn -> agent |> Agent.get(& &1.calls) |> Enum.reverse() end
   end
 
   defp answer("k3d", ["cluster", "get" | _], exists?, _push),

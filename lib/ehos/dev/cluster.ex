@@ -106,7 +106,8 @@ defmodule Ehos.Dev.Cluster do
   def deploy(opts \\ []) do
     {cluster, runner, progress} = setup(opts)
 
-    with {:ok, digest} <- build_and_push(cluster, runner, progress),
+    with :ok <- require_cluster(cluster, runner),
+         {:ok, digest} <- build_and_push(cluster, runner, progress),
          :ok <- install_ehos(cluster, runner, progress, digest) do
       {:ok, "EHOS is running at #{url(cluster)} (image #{digest})"}
     end
@@ -270,6 +271,13 @@ defmodule Ehos.Dev.Cluster do
       result ->
         failure("helm", result)
     end
+  end
+
+  # Checked before building, which takes minutes, rather than discovered when the push fails.
+  defp require_cluster(cluster, runner) do
+    if exists?(cluster, runner),
+      do: :ok,
+      else: {:error, "There is no cluster #{cluster.name}. Run `mix ehos.cluster up`"}
   end
 
   defp exists?(cluster, runner),
