@@ -15,6 +15,7 @@ defmodule Ehos.Dev.Chart do
   """
 
   alias Ehos.Dev.CommandRunner
+  alias Ehos.Dev.TmpDir
 
   @typedoc "The outcome of one check, with a sentence a developer can act on."
   @type check :: {:ok | :error, name :: String.t(), message :: String.t()}
@@ -139,7 +140,7 @@ defmodule Ehos.Dev.Chart do
   defp validate(runner, chart, schema_cache) do
     File.mkdir_p!(schema_cache)
 
-    with_tmp_dir(fn dir ->
+    TmpDir.with_tmp_dir("ehos-chart", fn dir ->
       case runner.run("helm", ["template", "ehos", chart, "--output-dir", dir | @render_args]) do
         {_output, 0} ->
           runner.run("kubeconform", [
@@ -174,7 +175,7 @@ defmodule Ehos.Dev.Chart do
   # sobelow_skip ["Traversal.FileModule"]
   defp docs(runner, chart) do
     # helm-docs writes in place, so it runs on a copy and the copy's README is compared.
-    with_tmp_dir(fn dir ->
+    TmpDir.with_tmp_dir("ehos-chart", fn dir ->
       copy = Path.join(dir, "ehos")
       _copied = File.cp_r!(chart, copy)
 
@@ -220,16 +221,4 @@ defmodule Ehos.Dev.Chart do
     do: {:error, name, "`#{tool}` failed:\n" <> output}
 
   defp missing(tool), do: "`#{tool}` is not installed. Run `asdf install` in this directory"
-
-  # sobelow_skip ["Traversal.FileModule"]
-  defp with_tmp_dir(fun) do
-    dir = Path.join(System.tmp_dir!(), "ehos-chart-#{System.unique_integer([:positive])}")
-    File.mkdir_p!(dir)
-
-    try do
-      fun.(dir)
-    after
-      File.rm_rf!(dir)
-    end
-  end
 end

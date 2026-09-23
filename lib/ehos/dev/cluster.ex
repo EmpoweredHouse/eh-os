@@ -18,6 +18,7 @@ defmodule Ehos.Dev.Cluster do
   """
 
   alias Ehos.Dev.CommandRunner
+  alias Ehos.Dev.TmpDir
 
   @config_file "deploy/k3d/ehos.yaml"
   @chart "deploy/charts/ehos"
@@ -264,7 +265,7 @@ defmodule Ehos.Dev.Cluster do
   end
 
   defp install_ehos(cluster, runner, progress, digest) do
-    with_tmp_dir(fn dir ->
+    TmpDir.with_tmp_dir("ehos-cluster", fn dir ->
       # Installed from the packaged chart, as a distribution is, not from the source directory.
       with {:ok, package} <- package(runner, dir) do
         progress.("Installing EHOS and waiting until it is ready")
@@ -330,17 +331,4 @@ defmodule Ehos.Dev.Cluster do
 
   defp failure(program, {output, status}),
     do: {:error, "`#{program}` failed with exit status #{status}:\n" <> output}
-
-  # The directory is a fresh temporary one, never input from a request.
-  # sobelow_skip ["Traversal.FileModule"]
-  defp with_tmp_dir(fun) do
-    dir = Path.join(System.tmp_dir!(), "ehos-cluster-#{System.unique_integer([:positive])}")
-    File.mkdir_p!(dir)
-
-    try do
-      fun.(dir)
-    after
-      File.rm_rf!(dir)
-    end
-  end
 end
