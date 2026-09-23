@@ -27,10 +27,6 @@ rules:
   - apiGroups: ["ehos.empowered.house"]
     resources: ["ehosenvironments", "ehosapplications", "ehosdeployments"]
     verbs: ["get", "list", "watch"]
-  # It owns their status (D-28).
-  - apiGroups: ["ehos.empowered.house"]
-    resources: ["ehosenvironments/status", "ehosapplications/status", "ehosdeployments/status"]
-    verbs: ["get", "patch", "update"]
   # Leader election: only one replica acts at a time.
   - apiGroups: ["coordination.k8s.io"]
     resources: ["leases"]
