@@ -1,0 +1,28 @@
+# The local cluster `mix ehos.cluster up` creates (D-27): one k3s server, pinned to the Kubernetes
+# version EHOS is validated against, with a registry the build is pushed to and the ingress on
+# http://ehos.localhost:8080.
+apiVersion: k3d.io/v1alpha5
+kind: Simple
+metadata:
+  name: ehos
+servers: 1
+agents: 0
+image: rancher/k3s:v1.36.4-k3s1
+ports:
+  # Traefik, bundled with k3s, behind k3d's load balancer.
+  - port: 8080:80
+    nodeFilters:
+      - loadbalancer
+registries:
+  # Pushed to from this machine as localhost:5111, pulled by the cluster as
+  # k3d-ehos-registry.localhost:5111. Deleted with the cluster.
+  create:
+    name: k3d-ehos-registry.localhost
+    host: "127.0.0.1"
+    hostPort: "5111"
+options:
+  k3d:
+    wait: true
+  kubeconfig:
+    updateDefaultKubeconfig: true
+    switchCurrentContext: false

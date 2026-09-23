@@ -171,7 +171,10 @@ jobs:
 
           # Without a cluster the operator refuses to start, naming what it tried.
           if docker run --name operator "${run[@]}" -e EHOS_ROLE=operator ehos:ci; then exit 1; fi
-          docker logs operator 2>&1 | grep -q "cannot connect to Kubernetes through the pod's service account"
+          # Through a file: `grep -q` stops at the first match, and under pipefail the SIGPIPE it leaves
+          # `docker logs` with (exit 141) failed the step whenever the logs were long enough.
+          docker logs operator >operator.log 2>&1
+          grep -q "cannot connect to Kubernetes through the pod's service account" operator.log
 
           # Production refuses to guess a role.
           if docker run --rm ehos:ci; then exit 1; fi
@@ -228,3 +231,67 @@ jobs:
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
         run: echo "Published \`ghcr.io/empoweredhouse/ehos@${DIGEST}\`" >> "$GITHUB_STEP_SUMMARY"
+
+  # ROADMAP Stage 3's "done when": one command brings up a local cluster with EHOS installed from
+  # its distribution and reachable in a browser. This job runs exactly that command.
+  cluster:
+    name: Cluster
+    runs-on: ubuntu-24.04
+    env:
+      MIX_ENV: test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        id: beam
+        with:
+          version-file: .tool-versions
+          version-type: strict
+
+      # k3d, Helm and kubectl at the versions in .tool-versions, as developers run them (D-27).
+      - uses: asdf-vm/actions/setup@b7bcd026f18772e44fe1026d729e1611cc435d47 # v4.0.1
+        with:
+          asdf_version: 0.19.0
+
+      # Plugins pinned to commits, like the Check job's.
+      - name: Install the cluster tools
+        run: |
+          set -euo pipefail
+          while read -r tool url commit; do
+            asdf plugin add "$tool" "$url"
+            asdf plugin update "$tool" "$commit"
+            asdf install "$tool"
+          done <<'PLUGINS'
+          k3d https://github.com/spencergilbert/asdf-k3d 57d85e49f6aaff81e6e69ccb28aca49f2d4957a1
+          helm https://github.com/Antiarchitect/asdf-helm 3a6dcbba19ca2a7c4bd7c43eb0e2a35736e6bce7
+          kubectl https://github.com/asdf-community/asdf-kubectl 95b2e20e381b10dba52b4f66bea94fa2ee083f43
+          PLUGINS
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: deps
+          key: deps-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock') }}
+
+      - run: mix deps.get
+
+      - name: Bring up the cluster
+        run: mix ehos.cluster up
+
+      - name: The page answers through the ingress
+        run: curl --fail --silent --show-error --max-time 10 http://ehos.localhost:8080/ > /dev/null
+
+      - name: Show the cluster's state
+        if: failure()
+        run: |
+          kubectl --context k3d-ehos get all,cluster.postgresql.cnpg.io -A || true
+          kubectl --context k3d-ehos -n ehos-system describe pods || true
+          kubectl --context k3d-ehos -n ehos-system logs deploy/ehos-governance --all-containers || true
+          kubectl --context k3d-ehos -n ehos-system logs deploy/ehos-operator || true
+
+      - name: Tear it down, leaving nothing
+        run: |
+          mix ehos.cluster down
+          test -z "$(docker ps --all --quiet --filter name=k3d-ehos)"
+          if kubectl config get-contexts k3d-ehos; then exit 1; fi

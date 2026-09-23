@@ -48,7 +48,7 @@ defmodule Ehos.MixProject do
   # Test-support modules are not product code.
   defp test_coverage do
     [
-      summary: [threshold: 64],
+      summary: [threshold: 68],
       ignore_modules: [Ehos.DataCase, EhosWeb.ConnCase]
     ]
   end
@@ -95,7 +95,9 @@ defmodule Ehos.MixProject do
       {:bandit, "~> 1.5"},
       {:logger_json, "~> 7.0"},
       {:bonny, "~> 1.5"},
-      {:k8s, "~> 2.8"}
+      {:k8s, "~> 2.8"},
+      # Reads deploy/k3d/ehos.yaml in `mix ehos.cluster`; already a dependency of k8s.
+      {:yaml_elixir, "~> 2.12"}
     ]
   end
 
