@@ -17,5 +17,7 @@
     "MD060": false
   },
   "globs": ["**/*.md"],
-  "ignores": ["deps/**", "_build/**", "node_modules/**", "cover/**", "AGENTS.md", "CLAUDE.md"]
+  "ignores": ["deps/**", "_build/**", "node_modules/**", "cover/**", "AGENTS.md", "CLAUDE.md",
+    // Rendered inside a pull request, where sections start at level two.
+    ".github/pull_request_template.md"]
 }

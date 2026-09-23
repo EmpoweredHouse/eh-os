@@ -48,9 +48,14 @@ use it, and people can follow the same file.
 - Every public module has a `@moduledoc`; every public function has a `@doc` and a `@spec`.
   Internal modules say `@moduledoc false` deliberately.
 - Dialyzer runs in CI and its warnings fail the build.
-- Prefer the standard, community-proven library for a job over our own code, and our own code over
-  an obscure library. A new runtime dependency is justified in the pull request; one that shapes the
-  architecture gets a decision record.
+- Use the standard, community-proven library or tool for a job instead of writing one. Look for it
+  first (hex.pm, the Elixir forum, the tool's own documentation) and check its current version and
+  maintenance rather than relying on memory. Anything hand-rolled says in the pull request why no
+  existing library fits. A new runtime dependency is justified in the pull request; one that shapes
+  the architecture gets a decision record.
+- Mix is the only entry point to the project's workflows: aliases such as `mix setup`, and tasks
+  under the `ehos.` prefix, written in Elixir and tested like the rest of the code. No Makefile, no
+  shell scripts ([D-27](docs/adr/0027-local-toolchain-and-cluster.md)).
 - Security checks (`sobelow`, `mix deps.audit`, `mix hex.audit`) run in CI.
 
 ## Tests
@@ -72,11 +77,15 @@ written.
   by a test that asserts nothing is not covered.
 - A flaky test is a failing test.
 
-## The one command
+## The two commands
 
-`mix precommit` runs everything CI runs: formatting check, compilation with warnings as errors,
-`credo --strict`, dialyzer, security checks and the test suite with coverage. It passes locally
-before a pull request is opened.
+`mix check` is exactly what CI runs, and it changes nothing: formatting check, unused locked
+dependencies, compilation with warnings as errors, `credo --strict`, `sobelow`, `mix deps.audit`,
+`mix hex.audit`, dialyzer, and the test suite with its coverage floor. `mix precommit` formats the
+code and then runs `mix check`; it passes locally before a pull request is opened.
+
+CI also lints the Markdown (`markdownlint-cli2`), checks every link and anchor in it (`lychee`), and
+checks the workflows (`actionlint`, `zizmor`).
 
 ## Commits and pull requests
 
@@ -85,6 +94,8 @@ before a pull request is opened.
 - One logical change per pull request. The description says what changed, why, how it was tested
   and which decision or requirement it serves (`D-xx`, `REQ-xx`, `FM-xx`).
 - `main` is always releasable. Work happens on branches.
+- Pull requests are merged with a merge commit, never rebased or squashed on merge: evidence records
+  cite commits, and rewriting them breaks the citation.
 
 ## Versions and releases
 
