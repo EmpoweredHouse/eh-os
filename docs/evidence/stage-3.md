@@ -87,3 +87,7 @@ Any threshold changed, any check skipped, and who decided, goes here.
   `CustomResourceDefinition` object itself (latest schemas are for Kubernetes 1.34). The manifests
   are validated by a real k3s API server instead, which is stronger; kubeconform remains for the
   chart's other objects and for EHOS object instances (step 6).
+- **The image smoke test no longer checks that the operator listens on nothing.** From step 5 the
+  operator connects to Kubernetes and, in a plain container, refuses to start (asserted instead,
+  with its message). The check moves to the cluster tests in step 9. The earlier result stands for
+  the build it was taken on (`14070b3`).
