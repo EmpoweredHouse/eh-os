@@ -18,6 +18,28 @@ defmodule Ehos.ReleaseTest do
     end
   end
 
+  describe "await/3" do
+    test "returns as soon as the database answers" do
+      {:ok, calls} = Agent.start_link(fn -> 0 end)
+
+      check = fn ->
+        case Agent.get_and_update(calls, &{&1 + 1, &1 + 1}) do
+          3 -> :ok
+          _earlier -> {:error, "connection refused"}
+        end
+      end
+
+      assert Release.await(check, 5, 0) == :ok
+      assert Agent.get(calls, & &1) == 3
+    end
+
+    test "gives up after the last attempt, with the last reason" do
+      assert_raise RuntimeError, "the database did not answer in time: connection refused", fn ->
+        Release.await(fn -> {:error, "connection refused"} end, 3, 0)
+      end
+    end
+  end
+
   test "rollbacks refuse to run outside the governance role" do
     assert_raise RuntimeError, ~r/governance role/, fn ->
       Release.rollback(Ehos.Repo, 0)
