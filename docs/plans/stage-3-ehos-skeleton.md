@@ -8,7 +8,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | --- | --- | --- |
 | 1 · Plan, toolchain, Phoenix skeleton, CI | done (PR #2) | CI run 35873083748; doctor check |
 | 2 · Quality gates | done (PR #3) | gates seen to fail locally and in CI |
-| 3 · Two roles | not started | — |
+| 3 · Two roles | done, PR to open | tests tagged D-26; boundary breach fails |
 | 4 · Health, logging, release, image | not started | — |
 | 5 · Cluster API and operator | not started | — |
 | 6 · Chart: workloads and access | not started | — |
@@ -17,15 +17,13 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 9 · Cluster tests | not started | — |
 | 10 · Close the stage | not started | — |
 
-**Current:** step 2 merged through pull request #3 (CI green; a throwaway PR showed CI failing on
-unformatted code). Delivered:
-`mix check` / `mix precommit` (format, unused deps, compile, boundary, credo, sobelow, mix_audit,
-hex.audit, dialyzer, tests with a 49% coverage floor), CSP on the browser pipeline, CI jobs `check`,
-`docs` (markdownlint, lychee) and `workflows` (actionlint, zizmor), Renovate config, PR template,
-SECURITY.md, CODEOWNERS, CONTRIBUTING updates. Every gate seen to fail locally (evidence).
+**Current:** step 3 on branch `stage-3/03-two-roles` (`d3a9867`), pull request to open. `Ehos.Role`,
+role-based children in `Ehos.Application`, `Ehos.Operator` (empty top-level boundary), runtime.exs
+requires DB/secret settings only for governance, dns_cluster removed, coverage floor 50%.
+`RELEASE_DISTRIBUTION=none` moves to step 4, where the release files are generated.
 
-**Next:** step 3 (two roles) on `stage-3/03-two-roles`. Renovate needs its GitHub App installed on
-the organization by the user.
+**Next:** open and merge the step 3 pull request, then step 4 (health, logging, release, image).
+Renovate needs its GitHub App installed on the organization by the user.
 
 **Notes for the next session:**
 

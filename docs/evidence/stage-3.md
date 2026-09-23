@@ -20,7 +20,7 @@ From [TESTING.md, "What closes each stage"](../TESTING.md#what-closes-each-stage
 | Check | Result | Build | Notes |
 | --- | --- | --- | --- |
 | CI green from a clean checkout, building the image by digest | unrun | — | |
-| D-26: each role starts alone from the real image | unrun | — | |
+| D-26: each role starts alone from the real image | partial | `d3a9867` | In the dev VM: `EHOS_ROLE=operator` starts only `Ehos.Operator` (no Repo, no endpoint); an unknown role stops boot with the accepted values; tests tagged `evidence: "D-26"`. The real image comes in step 4 |
 | D-26: the governance plane's service account is refused a pod, a secret and a network policy | unrun | — | |
 | One command brings up a local cluster with EHOS reachable in a browser | unrun | — | |
 
@@ -41,6 +41,7 @@ Every quality gate has to have been seen to fail once on a deliberate violation
 | coverage floor (`mix test --cover`) | a 400-function module with no tests | local, on `2c8241d` | pass: exit 3 |
 | lychee | a link to a missing file and to a missing anchor | local, on `2c8241d` | pass: exit 2, both reported |
 | markdownlint-cli2 | a heading without surrounding blank lines | local, on `2c8241d` | pass: both findings reported |
+| boundary: operator isolated | `Ehos.Operator` calling `Ehos.Repo` | local, on `d3a9867` | pass: exit 1, "references from Ehos.Operator to Ehos are not allowed" |
 
 ## CI runs
 
