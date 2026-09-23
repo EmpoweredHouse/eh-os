@@ -1,0 +1,23 @@
+{
+  // Markdown lint for the specification and project docs. Loose on purpose: it catches broken
+  // structure, not style the documents deliberately use.
+  "config": {
+    "default": true,
+    // Lines are wrapped by hand at about 100 characters; tables and links run longer.
+    "MD013": false,
+    // Anchors such as <a id="d-07"></a> are how decisions are linked.
+    "MD033": false,
+    // Repeated headings are fine in different sections ("Consequences" in every ADR).
+    "MD024": { "siblings_only": true },
+    // Emphasised lines such as **Status: …** are not meant as headings.
+    "MD036": false,
+    // ARCHITECTURE.md uses a top-level heading for each of its six parts.
+    "MD025": false,
+    // Table pipe alignment is cosmetic and fought by every editor.
+    "MD060": false
+  },
+  "globs": ["**/*.md"],
+  "ignores": ["deps/**", "_build/**", "node_modules/**", "cover/**", "AGENTS.md", "CLAUDE.md",
+    // Rendered inside a pull request, where sections start at level two.
+    ".github/pull_request_template.md"]
+}

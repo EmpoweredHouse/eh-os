@@ -3,6 +3,8 @@ defmodule Mix.Tasks.Ehos.DoctorTest do
   # replace the Mix shell.
   use ExUnit.Case, async: false
 
+  alias Mix.Tasks.Ehos.Doctor
+
   setup do
     Mix.shell(Mix.Shell.Process)
     on_exit(fn -> Mix.shell(Mix.Shell.IO) end)
@@ -12,7 +14,7 @@ defmodule Mix.Tasks.Ehos.DoctorTest do
     # Whether each check passes depends on the machine, so only the reporting is asserted here;
     # the checks themselves are covered by Ehos.Dev.DoctorTest.
     try do
-      Mix.Tasks.Ehos.Doctor.run([])
+      Doctor.run([])
     rescue
       error in Mix.Error -> assert error.message =~ "checks failed"
     end

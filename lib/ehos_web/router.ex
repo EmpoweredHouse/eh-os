@@ -7,7 +7,12 @@ defmodule EhosWeb.Router do
     plug :fetch_live_flash
     plug :put_root_layout, html: {EhosWeb.Layouts, :root}
     plug :protect_from_forgery
-    plug :put_secure_browser_headers
+    # Only the application's own origin may supply scripts, styles, connections and frames.
+    plug :put_secure_browser_headers, %{
+      "content-security-policy" =>
+        "default-src 'self'; img-src 'self' data:; object-src 'none'; " <>
+          "base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    }
   end
 
   pipeline :api do
@@ -34,11 +39,20 @@ defmodule EhosWeb.Router do
     # as long as you are also using SSL (which you should anyway).
     import Phoenix.LiveDashboard.Router
 
+    # LiveDashboard renders inline scripts, which the browser pipeline's policy forbids. These
+    # routes exist only in development, so the policy is lifted for them alone.
+    pipeline :dev_tools do
+      plug :drop_content_security_policy
+    end
+
     scope "/dev" do
-      pipe_through :browser
+      pipe_through [:browser, :dev_tools]
 
       live_dashboard "/dashboard", metrics: EhosWeb.Telemetry
       forward "/mailbox", Plug.Swoosh.MailboxPreview
     end
+
+    defp drop_content_security_policy(conn, _opts),
+      do: delete_resp_header(conn, "content-security-policy")
   end
 end

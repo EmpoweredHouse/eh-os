@@ -1,0 +1,18 @@
+# Sobelow configuration, read by `mix sobelow --config` (part of `mix check`).
+[
+  verbose: false,
+  private: false,
+  # Fail on findings of every confidence level.
+  exit: "low",
+  format: "txt",
+  out: "",
+  threshold: "low",
+  # Honour `# sobelow_skip` comments; each one explains why it is safe.
+  skip: true,
+  router: "",
+  # Config.HTTPS: TLS terminates at the cluster's ingress in front of EHOS (ARCHITECTURE.md §5.8);
+  # revisit if EHOS ever serves traffic directly.
+  ignore: ["Config.HTTPS"],
+  ignore_files: [],
+  version: false
+]

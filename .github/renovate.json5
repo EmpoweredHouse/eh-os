@@ -1,0 +1,25 @@
+{
+  // Dependency updates as pull requests, reviewed like any other change.
+  // Renovate rather than Dependabot because it also updates .tool-versions (asdf) and, later,
+  // the pinned k3s image and Helm chart versions.
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: [
+    "config:recommended",
+    // Actions stay pinned by commit, with the version in a comment.
+    "helpers:pinGitHubActionDigests",
+  ],
+  // Mix, GitHub Actions, Docker and asdf's .tool-versions are detected by default.
+  enabledManagers: ["mix", "github-actions", "dockerfile", "docker-compose", "asdf"],
+  labels: ["dependencies"],
+  schedule: ["before 6am on monday"],
+  timezone: "Europe/Warsaw",
+  // Patch updates of development-only tools are grouped to keep review cheap.
+  packageRules: [
+    {
+      matchManagers: ["mix"],
+      matchDepTypes: ["dev"],
+      matchUpdateTypes: ["patch"],
+      groupName: "development tools (patch)",
+    },
+  ],
+}

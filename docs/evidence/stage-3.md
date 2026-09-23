@@ -31,16 +31,31 @@ Every quality gate has to have been seen to fail once on a deliberate violation
 
 | Gate | Violation used | Failing run | Result |
 | --- | --- | --- | --- |
-| `mix ehos.doctor` | Docker daemon unreachable (`DOCKER_HOST` pointed at a missing socket, so other projects' containers kept running) | by hand, on the commit that adds this row | pass: exits 1 with "Docker is installed but not running". The first attempt, on `6b04966`, passed wrongly because `docker info --format` exits 0 without a daemon; fixed by asking `docker version` |
+| `mix ehos.doctor` | Docker daemon unreachable (`DOCKER_HOST` pointed at a missing socket, so other projects' containers kept running) | by hand, on the commit that adds this row | pass: exits 1 with "Docker is installed but not running". The first attempt, on `fe7e37d` (rewritten from `6b04966`), passed wrongly because `docker info --format` exits 0 without a daemon; fixed by asking `docker version` |
+| `mix format --check-formatted` | a badly formatted function | local, on `2c8241d` | pass: exit 1 |
+| `mix compile --warnings-as-errors` | an unused variable | local, on `2c8241d` | pass: exit 1 |
+| boundary (as a compiler) | `Ehos.Dev` calling `Ehos.Repo` | local, on `2c8241d` | pass: exit 1, "forbidden reference to Ehos.Repo" |
+| `mix credo --strict` | `IO.inspect/1` left in code | local, on `2c8241d` | pass: exit 16 |
+| `mix sobelow --config` | a controller reading a file named by a request parameter | local, on `2c8241d` | pass: exit 1 |
+| `mix dialyzer` | a function whose `@spec` says atom and which returns a string | local, on `2c8241d` | pass: exit 2 |
+| coverage floor (`mix test --cover`) | a 400-function module with no tests | local, on `2c8241d` | pass: exit 3 |
+| lychee | a link to a missing file and to a missing anchor | local, on `2c8241d` | pass: exit 2, both reported |
+| markdownlint-cli2 | a heading without surrounding blank lines | local, on `2c8241d` | pass: both findings reported |
 
 ## CI runs
 
+Pull request #2 was merged by rebase, which rewrote its commits; the builds below are cited by the
+equivalent commits on `main` (same trees). Later pull requests are merged with a merge commit.
+
 | Build | Where | Result |
 | --- | --- | --- |
-| `dd539f4` | GitHub Actions, PR #2 | not started: GitHub refused to run the job because of the organization's billing ("recent account payments have failed or your spending limit needs to be increased") |
-| `dd539f4` | The same steps on a fresh local clone (`MIX_ENV=test`: `mix deps.get`, `mix format --check-formatted`, `mix compile --warnings-as-errors`, `mix test`) | pass: 19 passed (1 doctest, 18 tests) |
-| `dd539f4` | actionlint over `.github/workflows` | pass |
-| `ee165c9` | GitHub Actions, PR #2, after billing was fixed ([run 35873083748](https://github.com/EmpoweredHouse/eh-os/actions/runs/35873083748)) | pass. Its `xref: [exclude: ...]` deprecation annotations come from dependencies' `mix.exs` files, not from EHOS |
+| `9d44886` | GitHub Actions, PR #2 | not started: GitHub refused to run the job because of the organization's billing ("recent account payments have failed or your spending limit needs to be increased") |
+| `9d44886` | The same steps on a fresh local clone (`MIX_ENV=test`: `mix deps.get`, `mix format --check-formatted`, `mix compile --warnings-as-errors`, `mix test`) | pass: 19 passed (1 doctest, 18 tests) |
+| `9d44886` | actionlint over `.github/workflows` | pass |
+| `7649d71` | GitHub Actions, PR #2, after billing was fixed ([run 35873083748](https://github.com/EmpoweredHouse/eh-os/actions/runs/35873083748)) | pass. Its `xref: [exclude: ...]` deprecation annotations come from dependencies' `mix.exs` files, not from EHOS |
+
+| (this PR) | GitHub Actions, PR #3 ([run 35876988541](https://github.com/EmpoweredHouse/eh-os/actions/runs/35876988541)) | pass: Check, Docs and Workflows jobs |
+| throwaway | GitHub Actions, draft PR #4 with an unformatted file ([run 35877008268](https://github.com/EmpoweredHouse/eh-os/actions/runs/35877008268)) | pass: the Check job failed in `mix check` on "not formatted"; the PR was closed unmerged |
 
 ## Deviations
 

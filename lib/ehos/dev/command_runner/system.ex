@@ -5,6 +5,9 @@ defmodule Ehos.Dev.CommandRunner.System do
 
   @behaviour Ehos.Dev.CommandRunner
 
+  # Running programs is this module's purpose. Callers are EHOS's own Mix tasks, which pass fixed
+  # program names; nothing here is reachable from a request.
+  # sobelow_skip ["CI.System"]
   @impl true
   def run(program, args) do
     case System.find_executable(program) do

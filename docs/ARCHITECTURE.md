@@ -301,7 +301,7 @@ only the platform reads.
 
 Its declared commands are also callable directly:
 
-```
+```bash
 ehosctl login                                   # establishes who you are
 ehosctl identities                              # the identities you hold
 ehosctl app sales win_opportunity --identity <id> <payload>
@@ -1143,7 +1143,6 @@ the vendor, so that a conformance check can distinguish "we broke the rule" from
 depend on was down" (P-12). And swapping an implementation is separate from configuring one: these
 are two axes, and collapsing them is what makes a platform impossible to move between a laptop,
 on-premises and cloud. → [REQ-09](REQUIREMENTS.md#req-09)
-
 
 ## What holds across all six areas
 

@@ -17,7 +17,9 @@ defmodule EhosWeb do
   those modules here.
   """
 
-  def static_paths, do: ~w(assets fonts images favicon.ico robots.txt)
+  use Boundary, deps: [Ehos], exports: [Endpoint, Telemetry]
+
+  def static_paths, do: ~w(assets fonts images js favicon.ico robots.txt)
 
   def router do
     quote do
@@ -88,8 +90,8 @@ defmodule EhosWeb do
       import EhosWeb.CoreComponents
 
       # Common modules used in templates
-      alias Phoenix.LiveView.JS
       alias EhosWeb.Layouts
+      alias Phoenix.LiveView.JS
 
       # Routes generation with the ~p sigil
       unquote(verified_routes())
