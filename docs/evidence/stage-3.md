@@ -20,7 +20,7 @@ From [TESTING.md, "What closes each stage"](../TESTING.md#what-closes-each-stage
 | Check | Result | Build | Notes |
 | --- | --- | --- | --- |
 | CI green from a clean checkout, building the image by digest | unrun | — | |
-| D-26: each role starts alone from the real image | partial | `d3a9867` | In the dev VM: `EHOS_ROLE=operator` starts only `Ehos.Operator` (no Repo, no endpoint); an unknown role stops boot with the accepted values; tests tagged `evidence: "D-26"`. The real image comes in step 4 |
+| D-26: each role starts alone from the real image | pass locally; CI pending | `3e0e3cf` | Local run of the image (`ehos:local`, read-only root, tmpfs /tmp): migrate ok; governance ready/live/page 200, health 404 on the public port, listens on 4000 and 4001 only; operator runs and listens on nothing (the one socket seen was Docker's DNS on 127.0.0.11); no role in production refuses to start. The CI `image` job asserts the same |
 | D-26: the governance plane's service account is refused a pod, a secret and a network policy | unrun | — | |
 | One command brings up a local cluster with EHOS reachable in a browser | unrun | — | |
 
@@ -58,6 +58,9 @@ equivalent commits on `main` (same trees). Later pull requests are merged with a
 | (this PR) | GitHub Actions, PR #3 ([run 35876988541](https://github.com/EmpoweredHouse/eh-os/actions/runs/35876988541)) | pass: Check, Docs and Workflows jobs |
 | throwaway | GitHub Actions, draft PR #4 with an unformatted file ([run 35877008268](https://github.com/EmpoweredHouse/eh-os/actions/runs/35877008268)) | pass: the Check job failed in `mix check` on "not formatted"; the PR was closed unmerged |
 
+| `3e0e3cf` | Trivy over the local image | pass: 0 high or critical (Debian 13.7) |
+| `3e0e3cf` | hadolint | pass, with DL3008 and DL3059 ignored for the reasons in `.hadolint.yaml` |
+
 ## Deviations
 
 Any threshold changed, any check skipped, and who decided, goes here.
@@ -68,3 +71,9 @@ Any threshold changed, any check skipped, and who decided, goes here.
   implementing step 1.
 - **Compose PostgreSQL is on host port 5434, not 5433**, because ehos-contract's database uses
   5433 and both projects should run side by side.
+- **Health probes are served on a separate internal port (4001)**, not on the public endpoint:
+  ARCHITECTURE.md §2.5 says health endpoints are never reachable from outside, which the plan's
+  step 9 check ("`/health/ready` 200 through the Ingress") contradicted. Step 9 asserts the
+  opposite: health is not reachable through the Ingress. Decided while implementing step 4.
+- **`RELEASE_DISTRIBUTION=none` landed in step 4, not step 3**, because the release files are
+  generated in step 4.

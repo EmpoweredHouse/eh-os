@@ -9,7 +9,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 1 · Plan, toolchain, Phoenix skeleton, CI | done (PR #2) | CI run 35873083748; doctor check |
 | 2 · Quality gates | done (PR #3) | gates seen to fail locally and in CI |
 | 3 · Two roles | done (PR #5) | CI run 35898814635; tests tagged D-26; boundary breach fails |
-| 4 · Health, logging, release, image | not started | — |
+| 4 · Health, logging, release, image | done, PR to open | image smoke test local; CI pending |
 | 5 · Cluster API and operator | not started | — |
 | 6 · Chart: workloads and access | not started | — |
 | 7 · Chart: governance database | not started | — |
@@ -17,13 +17,14 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 9 · Cluster tests | not started | — |
 | 10 · Close the stage | not started | — |
 
-**Current:** step 3 on branch `stage-3/03-two-roles` (`d3a9867`), pull request to open. `Ehos.Role`,
-role-based children in `Ehos.Application`, `Ehos.Operator` (empty top-level boundary), runtime.exs
-requires DB/secret settings only for governance, dns_cluster removed, coverage floor 50%.
-`RELEASE_DISTRIBUTION=none` moves to step 4, where the release files are generated.
+**Current:** step 4 on branch `stage-3/04-release-image` (`3e0e3cf`), pull request to open.
+Delivered: health probes on internal port 4001 (`EhosWeb.Health`, `Ehos.Health`), JSON logs (ECS),
+release and Dockerfile from `phx.gen.release` (digest-pinned bases, numeric non-root user,
+`RELEASE_DISTRIBUTION=none`, `/tmp` for a read-only root), advisory migration lock, CI `image` job
+(hadolint, smoke test of both roles, Trivy, GHCR push on main with SBOM and provenance).
 
-**Next:** open and merge the step 3 pull request, then step 4 (health, logging, release, image).
-Renovate needs its GitHub App installed on the organization by the user.
+**Next:** open and merge the step 4 pull request; after merge, confirm the first push to GHCR and
+record the digest. Then step 5 (cluster API and operator).
 
 **Notes for the next session:**
 
@@ -32,6 +33,9 @@ Renovate needs its GitHub App installed on the organization by the user.
 - Port 5433 is ehos-contract's database; EHOS uses 5434. A foreign Docker volume `ehos_pgdata`
   exists on the author's machine, which is why the compose project is named `eh-os`.
 - Run a command and check its own exit code: `out=$(mix test 2>&1); rc=$?`.
+- If `git push` over SSH fails with "Permission denied (publickey)" (the agent lost its key),
+  push over HTTPS for that command: `git -c credential.helper= -c 'credential.helper=!gh auth
+  git-credential' push https://github.com/EmpoweredHouse/eh-os.git <branch>`.
 - `mix check` runs in the test environment, so it cannot see prod-only warnings (a dev-only
   function once compiled unused in prod). Step 4's image build must compile with
   `--warnings-as-errors`.
@@ -231,7 +235,8 @@ Each step: what it delivers · how it is verified (automated unless stated) · w
   - it is allowed EHOS objects in `ehos-system`;
   - nothing listens in the operator pod, and it has no Service;
   - an applied `EhosEnvironment` receives `status.observedGeneration` from the operator;
-  - governance `/health/ready` answers 200 through the Ingress.
+  - the page answers 200 through the Ingress and `/health/ready` does not (health is served on
+    an internal port only, ARCHITECTURE.md §2.5).
 - **Verify:** job green; removing one Role rule turns it red once, with the run linked in evidence.
 
 ### 10 · Close the stage
