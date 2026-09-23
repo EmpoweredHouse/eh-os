@@ -1,0 +1,14 @@
+# Link checking for the Markdown docs (CI `docs` job).
+exclude = [
+  # Local development addresses exist only on a developer's machine.
+  "^https?://localhost",
+  "^https?://[a-z0-9.-]+\\.localhost",
+  # Illustrative hosts in the specification.
+  "^https?://registry\\.example\\.com",
+  # This repository is private until it is opened; anonymous requests to it return 404.
+  "^https://github\\.com/EmpoweredHouse/eh-os",
+]
+exclude_path = ["(^|/)(deps|_build|cover|node_modules)/"]
+include_fragments = "anchor-only"
+max_retries = 3
+accept = ["200..=299", "429"]

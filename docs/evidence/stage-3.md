@@ -31,16 +31,19 @@ Every quality gate has to have been seen to fail once on a deliberate violation
 
 | Gate | Violation used | Failing run | Result |
 | --- | --- | --- | --- |
-| `mix ehos.doctor` | Docker daemon unreachable (`DOCKER_HOST` pointed at a missing socket, so other projects' containers kept running) | by hand, on the commit that adds this row | pass: exits 1 with "Docker is installed but not running". The first attempt, on `6b04966`, passed wrongly because `docker info --format` exits 0 without a daemon; fixed by asking `docker version` |
+| `mix ehos.doctor` | Docker daemon unreachable (`DOCKER_HOST` pointed at a missing socket, so other projects' containers kept running) | by hand, on the commit that adds this row | pass: exits 1 with "Docker is installed but not running". The first attempt, on `fe7e37d` (rewritten from `6b04966`), passed wrongly because `docker info --format` exits 0 without a daemon; fixed by asking `docker version` |
 
 ## CI runs
 
+Pull request #2 was merged by rebase, which rewrote its commits; the builds below are cited by the
+equivalent commits on `main` (same trees). Later pull requests are merged with a merge commit.
+
 | Build | Where | Result |
 | --- | --- | --- |
-| `dd539f4` | GitHub Actions, PR #2 | not started: GitHub refused to run the job because of the organization's billing ("recent account payments have failed or your spending limit needs to be increased") |
-| `dd539f4` | The same steps on a fresh local clone (`MIX_ENV=test`: `mix deps.get`, `mix format --check-formatted`, `mix compile --warnings-as-errors`, `mix test`) | pass: 19 passed (1 doctest, 18 tests) |
-| `dd539f4` | actionlint over `.github/workflows` | pass |
-| `ee165c9` | GitHub Actions, PR #2, after billing was fixed ([run 35873083748](https://github.com/EmpoweredHouse/eh-os/actions/runs/35873083748)) | pass. Its `xref: [exclude: ...]` deprecation annotations come from dependencies' `mix.exs` files, not from EHOS |
+| `9d44886` | GitHub Actions, PR #2 | not started: GitHub refused to run the job because of the organization's billing ("recent account payments have failed or your spending limit needs to be increased") |
+| `9d44886` | The same steps on a fresh local clone (`MIX_ENV=test`: `mix deps.get`, `mix format --check-formatted`, `mix compile --warnings-as-errors`, `mix test`) | pass: 19 passed (1 doctest, 18 tests) |
+| `9d44886` | actionlint over `.github/workflows` | pass |
+| `7649d71` | GitHub Actions, PR #2, after billing was fixed ([run 35873083748](https://github.com/EmpoweredHouse/eh-os/actions/runs/35873083748)) | pass. Its `xref: [exclude: ...]` deprecation annotations come from dependencies' `mix.exs` files, not from EHOS |
 
 ## Deviations
 

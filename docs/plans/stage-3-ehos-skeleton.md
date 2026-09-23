@@ -37,7 +37,6 @@ ehos.doctor` with tests, `mix setup` running it, minimal CI, README Getting star
 - Merge pull requests with a merge commit, not a rebase: evidence cites commit SHAs, and a rebase
   rewrites them (step 1's citations were rewritten this way).
 
-
 ## Context
 
 EHOS (the governance platform around the `ehos-contract` library) does not exist yet, and an
@@ -93,6 +92,7 @@ skill frontmatter conventions.
 Each step: what it delivers · how it is verified (automated unless stated) · which docs change.
 
 ### 1 · Plan, toolchain and the Phoenix skeleton, with CI from the first commit — D-27
+
 - Commit this plan to `docs/plans/stage-3-ehos-skeleton.md`, and a `docs/evidence/stage-3.md`
   skeleton following TESTING.md "Evidence".
 - `.tool-versions` (erlang, elixir, kubectl, k3d, helm); `docker-compose.yml` with Postgres 17 and a
@@ -116,6 +116,7 @@ Each step: what it delivers · how it is verified (automated unless stated) · w
   (behaviour + Mox); doctor failing with Docker stopped checked by hand and recorded in evidence.
 
 ### 2 · Quality gates, each enforced in CI as it lands
+
 - credo (`.credo.exs`, strict), dialyxir (PLTs in `priv/plts`, CI cache keyed on OTP + Elixir +
   `mix.lock`), sobelow, mix_audit, `mix hex.audit`, `mix deps.unlock --check-unused`,
   boundary 0.11 as a compiler, `test_coverage: [summary: [threshold: …]]` (built in, no excoveralls).
@@ -131,6 +132,7 @@ Each step: what it delivers · how it is verified (automated unless stated) · w
   whose red CI runs are linked from the evidence record.
 
 ### 3 · Two roles — D-26
+
 - Boundaries: `Ehos.Cluster` (cluster object definitions, shared), `Ehos.Governance` and `EhosWeb`
   (governance plane), `Ehos.Operator`. Governance and operator never depend on each other.
 - `EHOS_ROLE` read in `config/runtime.exs` (`governance` | `operator`). `Ehos.Application` builds its
@@ -141,6 +143,7 @@ Each step: what it delivers · how it is verified (automated unless stated) · w
   The "each role starts alone" check against the real image is in step 5.
 
 ### 4 · Health, logging, release and image
+
 - `/health/live` and `/health/ready` (ready pings the Repo, nothing more), with tests.
 - Prod logs as JSON via `logger_json` in ECS format (Elixir has no built-in JSON log formatter), so
   trace correlation later is a field, not a migration.
@@ -155,6 +158,7 @@ Each step: what it delivers · how it is verified (automated unless stated) · w
   its governance tree is absent. This is D-26's "each role starts alone".
 
 ### 5 · Cluster API and the operator — D-28
+
 - Smoke build of bonny and k8s on the pinned toolchain first.
 - Three CRDs in API group **`ehos.empowered.house`** (a subdomain of the company's own domain, as
   Kubernetes requires), version `v1alpha1`, kinds prefixed like Cilium's and Traefik's
@@ -175,6 +179,7 @@ Each step: what it delivers · how it is verified (automated unless stated) · w
 - **Verify:** `Bonny.Axn.Test` tests for the controller; the drift check fails on a hand-edited CRD.
 
 ### 6 · Distribution chart: workloads and access — D-29 (part 1)
+
 - `deploy/charts/ehos` (Helm 4). CRDs in `templates/` behind `crds.enabled` with
   `helm.sh/resource-policy: keep`, as cert-manager and CloudNativePG do, because Helm never upgrades
   anything in `crds/` and a `v1alpha1` schema will change.
@@ -192,6 +197,7 @@ Each step: what it delivers · how it is verified (automated unless stated) · w
   Kubernetes 1.36 with schemas generated from our CRDs and the CRDs catalog, no ignored schemas.
 
 ### 7 · Distribution chart: the governance database — D-29 (part 2)
+
 - A CloudNativePG `Cluster` for the governance database; its generated app secret supplies
   `DATABASE_URL`; `bin/migrate` as an init container, with `migration_lock: :pg_advisory_lock` so
   later replicas do not race. The CloudNativePG operator is a documented prerequisite release, not
@@ -202,6 +208,7 @@ Each step: what it delivers · how it is verified (automated unless stated) · w
 - **Verify:** helm-unittest for the secret wiring and the init container; end to end in step 8.
 
 ### 8 · One command for a local cluster, tested in CI
+
 - `deploy/k3d/ehos.yaml` (k3d config: pinned k3s image, one server, a k3d registry, `8080:80` on the
   load balancer).
 - `mix ehos.cluster up | deploy | down | status`, Elixir over `k3d`, `docker`, `helm` and `kubectl`
@@ -215,6 +222,7 @@ Each step: what it delivers · how it is verified (automated unless stated) · w
 - **Verify:** task logic unit-tested with the stubbed runner; CI job green; `down` leaves nothing.
 
 ### 9 · Cluster tests
+
 - ExUnit tests tagged `:cluster`, run by the CI `cluster` job with `mix test --only cluster`:
   - the governance service account is **refused** creating pods, secrets, network policies and
     namespaces, and refused EHOS objects outside `ehos-system` — real requests impersonating the
@@ -226,11 +234,13 @@ Each step: what it delivers · how it is verified (automated unless stated) · w
 - **Verify:** job green; removing one Role rule turns it red once, with the run linked in evidence.
 
 ### 10 · Close the stage
+
 - `docs/evidence/stage-3.md` filled: build, digest, gates and tests by ID (listed from
   `@tag evidence:`), deviations. ARCHITECTURE §5.8 table gets the real names; ROADMAP status moves to
   Stage 4; `CHANGELOG.md` `0.1.0`; the plan file removed; handoff for Stage 4.
 
 ## Deliberately later
+
 cosign signing and the admission policy that checks it (promotion stage) · kube-linter/Polaris ·
 pre-commit hooks (`mix precommit` is the contract) · labels, OpenSSF Scorecard · OTel collector ·
 TLS/cert-manager · namespaces and workloads created by the operator (Stage 5) · licence and DCO
@@ -238,6 +248,7 @@ TLS/cert-manager · namespaces and workloads created by the operator (Stage 5) �
 beyond first real use.
 
 ## Verification, end to end
+
 From a fresh clone: `asdf install` → `mix setup` → `mix check` green → `mix ehos.cluster up` →
 `http://ehos.localhost:8080` loads → `mix test --only cluster` green → `mix ehos.cluster down`.
 On the final PR, CI's `check`, `docs`, `image` and `cluster` jobs are green, and the evidence record
