@@ -47,6 +47,7 @@ To see EHOS installed from its distribution chart, on the Kubernetes version it 
 mix ehos.cluster up        # create the cluster, install CloudNativePG, build and install EHOS
 mix ehos.cluster deploy    # after a change: rebuild the image and upgrade the release
 mix ehos.cluster status    # EHOS's pods
+mix test --only cluster    # the cluster tests, against the running cluster
 mix ehos.cluster down      # delete the cluster and everything in it
 ```
 
@@ -68,8 +69,14 @@ What it does, in order:
 Every `helm` and `kubectl` command it runs names the context `k3d-ehos`, so it never acts on
 another cluster, whatever the current context is.
 
-CI's `Cluster` job runs the same `mix ehos.cluster up`, then checks the page answers through the
-ingress, then `mix ehos.cluster down`.
+The cluster tests (`test/cluster`, tagged `:cluster`, excluded from `mix test`) check what only a
+real API server can: that the governance plane's service account is refused pods, secrets,
+network policies, namespaces and EHOS objects outside `ehos-system` (real requests made as that
+account with `--dry-run=server`), that the operator opens no port and owns status, and that the
+console answers through the ingress while health endpoints do not.
+
+CI's `Cluster` job runs the same `mix ehos.cluster up`, then `mix test --only cluster`, then
+`mix ehos.cluster down`.
 
 ## Troubleshooting
 
