@@ -1,257 +1,375 @@
 # Testing and evidence
 
-**Status: proposed, not run.** No check described here has been executed against an EHOS build. Every
-status in this document reads *not run* until a milestone produces evidence tied to a tested build.
+**Status: proposed, not run.** Nothing described here has been executed against an EHOS build. Every
+result reads *not run* until a stage produces evidence tied to a tested build.
 
-This document defines how we know something works: what is checked automatically, what is checked
-with users, what counts as evidence, and what a milestone gate means. It serves
-[REQ-10](REQUIREMENTS.md#req-10) and is the operational half of
-[ADR.md D-05, D-06 and D-13](ADR.md#decisions).
+This document says how we know EHOS works. It answers three questions, each with a different kind of
+evidence, and says what counts as evidence, where each check runs and what closes each stage of the
+[roadmap](ROADMAP.md).
 
-Every `D-xx`, `G-xx` and `C-x` below links to its entry in
-[ARCHITECTURE.md](ADR.md#decisions).
+It does not define the checks EHOS offers to a client's project — compile gates, generated denial
+tests, composition checks, the conformance report. Those are the product, and they are specified in
+[ARCHITECTURE.md](ARCHITECTURE.md) and [D-06](ADR.md#d-06). This document says how we prove that
+those checks do what the architecture says they do.
 
-## 1. The rule this document exists to enforce
+## The rule
 
-> A capability is not delivered because code exists. It is delivered when a named person completed a
-> named job through a supported interface, and the evidence is attached to the build that did it.
+> A capability is not delivered because code exists. It is delivered when it was tried against the
+> case it claims to handle, and the result is attached to the build that did it.
 
-Two consequences:
+- **Failed, blocked and unrun stay visible.** A check that could not run did not pass. Every
+  evidence record lists all three.
+- **Thresholds are set before the run and never lowered to make it pass.** A wrong target is changed
+  deliberately, in writing, with the reason and the name of whoever decided, and not at the moment it
+  fails. This applies to agents as much as to people: a change that edits an expected value to turn a
+  test green is a change to the target and is reviewed as one.
 
-- **Failed, blocked and unrun stay visible.** A check that could not run is not a check that passed.
-  A milestone report lists all three.
-- **Thresholds are not lowered to make a build pass.** If a target is wrong, it is changed
-  deliberately, in writing, with the reason, and not at the moment it fails.
+---
 
-## 2. Six layers
+## Three questions
 
-Each layer answers a question the others cannot. A gap in one is not covered by strength in another.
-They are listed in the order they run.
-
-| # | Layer | Question | Runs | Fails the build |
+| | Question | Proven by | Runs | Automated |
 | --- | --- | --- | --- | --- |
-| T0 | Approval | Is this what we agreed? | Before implementation, with the process owner | Gates the work |
-| T1 | Contract gates | Does the declared agreement hold together, and does the code contradict it? | Compile time and CI | Yes |
-| T2 | Unit and property tests | Does this piece work, and which piece is broken? | CI | Yes |
-| T3 | Integration and failure-mode tests | Do two applications cooperate correctly when things go wrong? | CI, against real Postgres and real transport | Yes |
-| T4 | Composition checks | Can these surfaces coexist with everything already in force? | Build time, in an ephemeral environment | Blocks the deployment |
-| T5 | Conformance on the event log | Is the running system still doing what was agreed? | Continuously, in every environment | No, it reports |
-| T6 | Product evals | Can a named user complete a named job? | Per milestone, with real users | Gates the milestone |
+| **A** | Does EHOS keep the promises the architecture makes? | Tests that try to break each promise | Locally and in CI, on every change | Yes |
+| **B** | Does the conformance report tell the truth? | Drift injected into a known application, and a realistic log | CI, plus a measured run per stage | Mostly |
+| **C** | Does anyone need it? | Product evals with real users, and the bets | At a pilot | No |
 
-T5 is the only layer that does not gate anything, deliberately. It reports on a running system, and a
-conformance breach is a finding for a named person rather than a red CI job. The moment it becomes a
-build gate, people start shaping the log to keep the build green.
+A strong answer to one question is not an answer to another. A green CI says nothing about C. A
+successful product eval on a platform that fails A is a demo, not evidence. And B is the question the
+product exists for, which makes it the easiest to leave for last: the prototype built everything
+around the report before it built the part of the report that matters most ([G-7](ADR.md#g-7)).
 
-### T0 · Approval
+---
 
-The one mandatory human gate, and the only place a contract that is coherent, compiling and *wrong*
-gets caught. The process owner reads a rendering of the contract, a graph of the declared process or
-a brief, and either corrects it or approves it.
+## The reference system
 
-Two rules make this a check rather than a signature. The rendering is read-only
-([D-17](ADR.md#d-17)): a correction goes into the contract and the rendering is
-regenerated, never the other way round, because a hand-adjusted picture is a second editable
-representation of the agreement. And approval attaches to a contract version, so what was approved
-stays identifiable after the contract changes.
+All three questions are asked of the same fixture, so a result in one can be compared with a result
+in another.
 
-The measurable output of this gate is not an approval. It is the number of corrections: thirty
-examples and zero corrections means nobody read them, and the product's authority rests on nothing
-([bet 1](ADR.md#bets)).
+- **Sales and Delivery** from [examples/bounded-contexts.md](examples/bounded-contexts.md), each a
+  separate workload with its own contract, schema, event log and credentials.
+- **A second, contract-compatible Delivery**, selected by configuration, to prove that nothing in
+  the platform assumes the first one. It is a fixture, not a product.
+- **Principals of every kind** from [§4.1](ARCHITECTURE.md#41-who-can-act): a sales operator, a
+  delivery lead, a read-only observer, a narrowly scoped integration principal, an agent with its
+  owner, a deployment identity.
+- **Seeded cases**: one qualified opportunity per environment, one unsupported-currency case, and the
+  drift catalogue in [B.2](#b2-the-drift-catalogue).
 
-### T1 · Contract gates
+Until a second application exists (roadmap Stage 1–2), the engine's suites run against the
+prototype's own contracts, three of which come from a real engagement.
 
-The contract is read at compile time, and code that contradicts it does not compile. The gate
-includes: a rule with no example, an event with no process, a process with no run identity, a
-declaration nothing references, competing handlers for one fact, a backward edge in the event graph,
-and documentation generated from the contract that has drifted from it.
+Three rules for the fixture:
 
-Three gates follow from decisions in this architecture and do not exist in the prototype yet: a
-command declared outside its application's namespace (conflict class [C-2](ADR.md#c-2)), a process with no
-accountable owner ([D-18](ADR.md#d-18)), and a generated denial test per command,
-where issuing it without its capability must be refused. The denial test is mechanical and therefore
-generated. The granularity of a command is a workshop judgement and is deliberately not checked, for
-the same reason the harness has no opinion about whether something should be an event.
+- **Nothing of ours is mocked in A or B.** A real PostgreSQL, the real relay, the real engine. Every
+  failure worth testing is a failure at a seam between an application and something it does not
+  control, and a mock of that seam tests the mock.
+- **A mock generated from a contract ([§5.3](ARCHITECTURE.md#53-which-other-applications-are-in-an-environment))
+  proves shape, not behaviour.** A test that passes only against the mock is recorded as such.
+- **The fixture has no tenants.** [D-08](ADR.md#d-08) removed them; where the example speaks of
+  tenant A and tenant B, the fixture uses two environments.
 
-One further gate follows from [D-20](ADR.md#d-20): Community must build and pass its
-own suite in isolation, with no Enterprise code present. The edition line is binding from the first
-commit, and a line nobody checks is not a line. The check is cheap and belongs in CI from the start;
-without it, the first accidental dependency from Community on Enterprise code is discovered when
-someone tries to ship the free edition.
+---
 
-Two properties matter more than the specific list. Knowledge is pushed as far up the ladder as it
-goes, from compiler error to CI check to generator default to written guidance. And the harness stays
-out of modelling judgement: whether something should be an event, or whether a module should split,
-is a workshop decision. A linter with opinions about judgement calls gets disabled within a month,
-and takes the checks that were right with it.
+## A. Promises
 
-### T2 · Unit and property tests
+### A.1 The nine properties
 
-Generated from the contract where the contract knows the answer: every `example` becomes an
-executable test of the rule it pins, and every structural declaration becomes a test of the
-structure. Hand-written where it does not: the business behaviour a developer implemented.
+[ARCHITECTURE.md](ARCHITECTURE.md#what-holds-across-all-six-areas) ends with nine properties that
+any component breaking is wrong however well it works. Each has a test whose job is to break it.
+A property with no such test is a claim.
 
-The split matters for [REQ-12](REQUIREMENTS.md#req-12), which requires a developer to see which tests
-came from the model and which they owe.
+| # | Property | How we try to break it |
+| --- | --- | --- |
+| P-1 | State change and fact written together or not at all | Kill the process at every statement between the first write and the commit. After restart, either the state, the fact and the outbox row all exist, or none does |
+| P-2 | Nothing declared twice | From a clean checkout, regenerate every derived artifact — capabilities, specifications, renderings, client — and diff against what is committed; any difference fails. Hand-edit a generated file; the build fails |
+| P-3 | No application reads another's data | Inside one workload, a module querying a sibling's tables does not compile. Across workloads, the application's own database credentials attempt a read of another schema and are refused by the database. A sibling call does not join the caller's transaction: roll the caller back, the sibling's committed command stays ([§2.4](ARCHITECTURE.md#24-how-the-pieces-inside-it-talk)) |
+| P-4 | Every surface reaches the same authorization decision | Enumerate every entry point of the running application — routes, CLI commands, MCP tools, the frontend's client calls — from the running server, not from the source. Each maps to a declared command or query. The same forbidden command issued through each surface produces the same refusal and the same audit record |
+| P-5 | The platform never inspects application code | The EHOS submission interface accepts only artifact, contracts, `ehos.yaml` and evidence; a submission carrying anything else is rejected. EHOS has no dependency on any client source |
+| P-6 | Asking is not having; a grant belongs to one environment | A capability requested in `ehos.yaml` and not granted is refused at the call. A grant in staging is refused in production. A release that asks for more than the last one stays waiting for approval |
+| P-7 | EHOS configures the path and is not on it | Stop the governance plane. Drive a full Sales → Delivery run to completion. Deploying, granting and creating environments are refused with a clear message. See also [A.2, outages](#outages) |
+| P-8 | Correlation from the first commit | For one run, every fact in both logs carries the same correlation identifier and the causation of the command that produced it. A fact without one cannot be written |
+| P-9 | An unanswered question is never a negative answer | The drift catalogue, [B.2](#b2-the-drift-catalogue) |
 
-### T3 · Integration and failure-mode tests
+### A.2 Failure modes
 
-[examples/bounded-contexts.md](examples/bounded-contexts.md) is the acceptance specification for this
-layer, not an illustration. Its failure table is the required suite; each row is a test that must
-exist before the two-application milestone can close:
+Each row is a test that must exist before the stage that needs it can close. IDs are stable so that
+an evidence record can cite them.
 
-| Failure | Asserted behaviour |
+#### Between applications
+
+From [examples/bounded-contexts.md](examples/bounded-contexts.md#failure-behavior), where the table is
+the specification rather than an illustration.
+
+| ID | Failure | Asserted behaviour |
+| --- | --- | --- |
+| FM-01 | Crash before the producing commit | No state change, no fact, retry permitted |
+| FM-02 | Crash after commit, before relay | The queued fact survives restart and is delivered |
+| FM-03 | Crash during the consuming transaction | No partial state, no orphan receipt |
+| FM-04 | Crash after commit, before acknowledgement | Redelivery returns the prior outcome; exactly one result remains |
+| FM-05 | Business rejection (unsupported currency) | Durable rejection, no infinite retry, an operator can investigate |
+| FM-06 | Permission revoked while queued | Execution refused or held; no domain effect |
+| FM-07 | Same fact identifier, different payload | Conflict raised; altered content never silently accepted |
+| FM-08 | New fact identifier for an already accepted fact | The declared business key prevents a second result |
+| FM-09 | Unsupported schema version | Quarantined with a reason; never discarded, never guessed |
+| FM-10 | Telemetry collector unavailable | Domain work completes; the event log and outbox are intact |
+
+#### Outages
+
+From [§6.4](ARCHITECTURE.md#64-when-something-breaks). Every row has the same shape: what was already
+agreed and recorded keeps standing, only what needs a decision stops.
+
+| ID | Failure | Asserted behaviour |
+| --- | --- | --- |
+| FM-11 | Governance plane down | Applications serve; credentials verified locally; nothing new deployed, granted or created |
+| FM-12 | Governance plane returns | Desired and actual state reconcile. **Not designed** ([G-20](ADR.md#g-20)); recorded as blocked, not skipped |
+| FM-13 | The stream is down | Producers commit normally; facts wait; consumers catch up with none lost or duplicated |
+| FM-14 | A declared external system is down | The run is suspended, not reported as a breach ([DR-08](#b2-the-drift-catalogue)) |
+| FM-15 | One consumer down | Other consumers continue; its work waits and is delivered when it returns |
+
+#### Authority
+
+From [§2.5](ARCHITECTURE.md#25-how-it-is-reached) and [Part 4](ARCHITECTURE.md#part-4--authority).
+
+| ID | Attempt | Asserted behaviour |
+| --- | --- | --- |
+| FM-16 | `--identity` naming an identity the caller does not hold | Refused and recorded, like a missing capability |
+| FM-17 | A deployment credential used as a runtime credential, and the reverse | Refused |
+| FM-18 | An agent granted more than its owner holds | The grant is refused when created, not when used |
+| FM-19 | An expired or foreign-signed credential while the governance plane is down | Refused locally |
+| FM-20 | A grant revoked while the workload runs | Stops taking effect within the stated bound. **The bound is unset** ([G-20](ADR.md#g-20)); the test measures and reports it until one is agreed |
+| FM-21 | Any refusal | Leaves an audit record with principal, command, contract version and outcome |
+
+#### Environments and promotion
+
+From [Part 5](ARCHITECTURE.md#part-5--operation).
+
+| ID | Attempt | Asserted behaviour |
+| --- | --- | --- |
+| FM-22 | An ephemeral workload publishes to or subscribes on production's stream | Refused by the transport, not by convention |
+| FM-23 | An ephemeral environment resolves a secret name production also uses | Gets its own value, never production's |
+| FM-24 | Any principal, including one with every permission, reads a secret back through the console, CLI or API | Sees configured, version and last rotation; never the value |
+| FM-25 | A secret is rotated while a workload is pinned to the previous version | The pinned workload keeps running |
+| FM-26 | A rebuilt artifact with the same version and a different digest is promoted | Refused; promotion moves a digest, not a version |
+| FM-27 | A candidate that passed against Sales v2 is promoted where a reader still depends on Sales v1 | The collision check runs again at promotion and blocks it |
+| FM-28 | A workload asks for a kind of infrastructure the environment cannot bind | Deployment refused, not discovered broken at boot |
+
+### A.3 Testing the checkers
+
+Every check EHOS gives a client's project must have been seen to fail. For each one, the repository
+keeps a known-bad input and the exact failure it must produce.
+
+| Check | Known-bad input |
 | --- | --- |
-| Crash before the producing commit | No state change, no event, retry permitted |
-| Crash after commit, before relay | Pending outbox event survives restart and is delivered |
-| Crash during the consuming transaction | No partial state, no orphan receipt |
-| Crash after commit, before acknowledgement | Redelivery returns the prior outcome; exactly one result remains |
-| Business rejection (unsupported currency) | Durable rejection, no infinite retry, operator can investigate |
-| Permission revoked while queued | Execution denied or blocked; no domain effect |
-| Same event id, different payload | Conflict raised; altered content never silently accepted |
-| New event id for an already accepted fact | Business key prevents a second result |
-| Unsupported schema version | Quarantine with a reason; never discarded, never guessed |
-| Telemetry exporter unavailable | Domain work completes; durable evidence survives |
+| Compile gates | A rule with no example · an event with no process · a process with no run identity · a process with no accountable owner ([D-18](ADR.md#d-18)) · a command declared outside its application's namespace ([C-2](ADR.md#c-2)) · competing handlers for one fact · a backward edge in the event graph · generated documentation that drifted from the contract |
+| Generated denial tests | A command whose authorization check was removed by hand: its generated denial test fails |
+| Composition, [C-1](ADR.md#c-1)–[C-4](ADR.md#c-4) | One pair of contracts per class, each of which must block a deployment |
+| Composition, [C-5](ADR.md#c-5) | Two contexts claiming the same business fact: surfaced as a candidate pair for a person, **never** reported as a failure |
+| Requested versus granted | A release that asks for one more capability than its predecessor |
+| `ehos.yaml` | A hostname, a connection string, a secret value, a claim of a grant: each rejected with a message naming the line |
+| Edition line ([D-20](ADR.md#d-20)) | A Community build with an Enterprise import: fails in isolation |
 
-Two rules for this layer. It runs against real infrastructure, a real database and a real transport,
-because every failure in that table is a failure of the seam between the application and something it
-does not control. And it includes a second, contract-compatible implementation of one consumer,
-selected by configuration, to prove no hardcoded assumption about the consumer leaked into the
-platform. That replacement is a fixture, not a product.
+Two rules. A new check lands together with its bad input; a check that has none is not counted as a
+check in any evidence record. And there is no bad input for a modelling judgement — whether
+something should be an event, or whether a module should split. The harness stays out of those,
+because a checker with opinions about judgement gets disabled, and takes the right checks with it.
 
-### T4 · Composition checks
+---
 
-Runs in an ephemeral environment created for the candidate ([D-16](ADR.md#d-16)):
-boot, migrate, generate the event and command specifications from the contract, extract the query
-interface from the running server, then check the result against every contract already in force. The
-five conflict classes and what each is detectable from are in
-[ADR.md, decisions group E](ADR.md#decisions).
+## B. Detection
 
-Three properties of this layer are easy to lose:
+The report makes claims about a running process. We can only test those claims where we know the
+truth, so we create the truth: take a correct application, change it in a known way, and check that
+the report says exactly what was changed, to exactly the right person.
 
-- **It runs nowhere near the target environment.** A candidate exercised against production bindings
-  can write production data, and a candidate that fails after migrating has made the deployment
-  harder to reverse than it was before.
-- **What it produces is a digest, not a verdict that decays.** The deployment then checks that the
-  artifact and the running instance report the same digests. "Verified" refers to a specific
-  artifact, never to a version number.
-- **[C-5](ADR.md#c-5) is not a check.** Two contexts claiming the same business fact is surfaced as a candidate
-  pair for a human. Reporting it as a failure would be wrong often enough to get the whole layer
-  ignored.
+This is bet 2 in [ADR.md](ADR.md#bets) measured before a client is involved, and P-9 in executable
+form. It is also the demonstration of the product: make a plausible change, deploy it, show the
+report catching it.
 
-What this layer does not prove is that the migration will behave the same on production volume. That
-risk belongs to expand/contract discipline, and today that discipline is a convention rather than a
-check ([G-5](ADR.md#g-5)).
+### B.1 What a correct report distinguishes
 
-### T5 · Conformance on the event log
+The six outcomes from [§6.2](ARCHITECTURE.md#62-declared-against-observed), each with the person
+[§6.3](ARCHITECTURE.md#63-who-gets-told) says it goes to.
 
-The product's own output, checked against itself. Four questions, and not a fifth:
+| Outcome | Goes to |
+| --- | --- |
+| Happened as agreed | No finding |
+| Agreed, never attempted | Developer, when code decides the step; process owner, when only a person may perform it |
+| Attempted, and failing | Developer |
+| Happening, never agreed | Developer, with a contract change as one possible resolution for the owner to approve |
+| Nothing has run at all | Process owner, as a question, never as a pass |
+| Work is still waiting | Operator; not a breach |
 
-1. Which declared paths were never exercised in this period?
-2. Which transitions occurred that were never declared?
-3. Which assertions are being violated, and how often?
-4. Which contract version is deployed, and since when?
+[D-13](ADR.md#d-13) still names four states. The architecture has six, and the tests use six.
 
-The correctness criterion for this layer is not that it finds things. It is that no answer is never
-reported as a negative answer ([D-13](ADR.md#d-13)). Four states are distinct and are
-tested as distinct: a process with zero runs, work still queued, a path never attempted, and a path
-attempted and failing. Collapsing any pair of them produces a report that sends a developer's defect
-to a process owner as a question about their process, and the report loses its credibility.
+### B.2 The drift catalogue
 
-The false-positive rate is itself a measured quantity, reported per milestone. Bet 2 in
-[ADR.md, bets](ADR.md#bets) fails on this number.
+Each case starts from the clean reference application and changes one thing.
 
-### T6 · Product evals
+| ID | Injected change | Expected report |
+| --- | --- | --- |
+| DR-01 | None; every declared path exercised | Every path happened as agreed, zero findings. The false-alarm baseline |
+| DR-02 | A declared step removed from the code (the invoice is never issued) | Agreed, never attempted · developer |
+| DR-03 | A declared step raises on every run | Attempted, and failing · developer |
+| DR-04 | A transition the contract does not declare added in code | Happening, never agreed · developer |
+| DR-05 | A step only a person may perform is not performed | Agreed, never attempted · process owner |
+| DR-06 | No run in the period | Nothing has run at all, not "fine" |
+| DR-07 | A process that should have started and did not | **Not detectable until EHOS tells the engine what should have started** ([G-7](ADR.md#g-7), roadmap "Safe change"). Recorded as unrun, with that reason |
+| DR-08 | A declared external dependency unavailable during runs | Suspended, not in breach |
+| DR-09 | A consumer stopped, work queued | Work is still waiting · operator |
+| DR-10 | An assertion broken in 1 run of 40 | Violation reported with its frequency, 1 of 40 |
+| DR-11 | The contract changes mid-period, removing a path | Runs before the change judged by the old version, runs after by the new; behaviour legitimate in March is not drift for March |
+| DR-12 | Malformed entries, out-of-order timestamps, clock skew across the boundary | Reported as unverifiable for the affected runs, never folded into pass or fail |
+| DR-13 | Any case above | The report names the contract version it evaluated and the engine version that computed it ([G-12](ADR.md#g-12)) |
 
-The fourteen product evals in [REQUIREMENTS.md](REQUIREMENTS.md) are the milestone gates. They are
-not automated and are not a substitute for T0–T5.
+### B.3 What is measured
 
-**Protocol for running one.** Before: name the user and their role from
-[VISION.md](VISION.md#users-and-jobs), a real person in that role rather than a team member playing
-it where the eval names a business user; write the task in the user's words, not the system's; record
-the baseline. During: no interventions, no hints, no fixing the environment mid-run; record every
-point where the user stopped, asked, or did something other than what the design expected. After:
-record time to completion, whether the job was completed unaided, what was confusing, what evidence
-the platform produced, and what the eval did not cover.
+- **Classification.** Every case lands in its expected outcome with its expected recipient. A case
+  in the wrong outcome is a failed test, and this suite fails the build. The rule that conformance
+  never blocks anything applies to a client's findings, not to our tests of the engine that produces
+  them.
+- **False alarms on DR-01**: zero, or the build fails.
+- **False alarms on a realistic log**: measured, not asserted. Each one is classified by cause and
+  reported with the evidence record, against a threshold written down before the run. Stage 1 uses
+  the prototype's real-engagement contracts with a realistic log; later stages use the pilot's.
+- **Volume.** The catalogue is rerun at realistic volume, and the evaluation time recorded. No target
+  exists yet, because cadence and volume are unset in [Sizing](ADR.md#sizing).
 
-**A product eval reports what was not verified.** A run that demonstrates only the happy path says so.
-[PE-04](REQUIREMENTS.md#pe-04) makes this explicit for consistency checking: distinguishing verified
-consistency from checks the platform cannot perform is part of the deliverable, and the same standard
+**The catalogue is written by someone who did not write the engine.** The prototype's tests checked
+what its author expected, and the first end-to-end demo on seeded data found two defects that
+hundreds of those tests had not. A catalogue written by the engine's author inherits the same blind
+spots.
+
+---
+
+## C. Value
+
+### C.1 Product evals
+
+The product evals in [REQUIREMENTS.md](REQUIREMENTS.md) close stages when a pilot exists. They are
+not automated and do not replace A or B.
+
+**Before:** name the user and their role from [VISION.md](VISION.md#users-and-jobs). Where the eval
+names a business user, that is a real person in the role, not a team member playing it. Write the
+task in the user's words, not the system's. Record the baseline.
+
+**During:** no hints, no interventions, no fixing the environment mid-run. Record every point where
+the user stopped, asked, or did something other than what the design expected.
+
+**After:** time to completion, whether the job was completed unaided, what confused them, what
+evidence the platform produced, and what the run did not cover.
+
+**An eval reports what it did not verify.** A run that demonstrated only the happy path says so.
+[PE-04](REQUIREMENTS.md#pe-04) makes this explicit for consistency checking, and the same standard
 applies to every eval.
 
-## 3. Evidence
+### C.2 The bets
 
-Each milestone produces an evidence record in the repository containing:
+Four of the five bets in [ADR.md](ADR.md#bets) are measured here. The fourth, whether a
+certification body accepts an inherited claim, is a conversation rather than a test.
+
+| Bet | Measure | When |
+| --- | --- | --- |
+| 1 · A process owner reads and corrects examples | Corrections per workshop, at approval. Thirty examples and zero corrections means nobody read them | Every workshop |
+| 2 · Declared versus observed is signal | False alarms on a real log, classified by cause | First real log, then continuously |
+| 3 · The contract can stay thin | Forms and shapes written by hand more than once, which generation should have produced | Every application |
+| 5 · One bounded process generalises | Extensions to the contract language needed to express the second application | Second application |
+
+One more measure matters more than any of these and cannot be taken at a gate: **the number of times
+the contract caught a change that silently broke the process.** Somebody edits code months later,
+tests are green, monitoring is green, and the report says the process is broken. It accumulates
+slowly, and it is the honest evidence that the product is worth what it costs.
+
+---
+
+## Where it runs
+
+| Where | What | Notes |
+| --- | --- | --- |
+| Locally | A.1, A.2 except environment rows, A.3, B.2 | One command, the same one CI runs. People and agents building EHOS run the same thing |
+| CI, every change | Everything above | Real PostgreSQL, real relay. A flaky test is a failing test; a quarantined test is reported as blocked, not omitted |
+| Ephemeral environment | FM-22 to FM-28, composition checks | Created for the run, destroyed after; never production bindings |
+| Realistic log | B.3 false-alarm rate, volume | Once per stage, with the threshold set beforehand |
+| Pilot | C | With the named users |
+
+No test reaches a network outside the fixture. A test that needs the internet is testing the
+internet.
+
+---
+
+## Evidence
+
+Each stage produces an evidence record in the repository:
 
 | Item | Detail |
 | --- | --- |
-| Build identity | Commit, and the artifact identity if one was produced |
-| Contract versions | Which contracts were in force, and since when |
-| T1–T4 results | Pass, fail, blocked, unrun, with the unrun ones named and explained |
-| T5 output | The conformance report for the period, and the measured false-positive rate |
-| T6 results | Which product evals ran, with whom, what was learned, what was not verified |
+| Build identity | Commit, and the artifact digest if one was produced |
+| Versions | Contract versions in force, engine version |
+| A results | P-1–P-9, FM-xx and the A.3 corpus by ID: pass, fail, blocked, unrun, each unrun one explained |
+| B results | The drift catalogue by ID, the false-alarm rate on the realistic log with its causes, the threshold it was measured against |
+| C results | Which product evals ran, with whom, what was learned, what was not verified; bet measures |
 | Deviations | Any threshold changed, with the reason and who decided |
 
-Evidence is cited by build, never by date. "It worked in the demo" is not evidence; "PE-03 completed
-unaided by a business operator on build `abc1234`, contract version `d4e5f6a`" is.
+Evidence is cited by build, never by date. "It worked in the demo" is not evidence. "DR-01 to DR-13
+pass on build `abc1234`, engine `0.4.1`, false-alarm rate 2 of 310 on the Stage 1 log" is.
 
-### Measurement does not stop when a milestone closes
+---
 
-Two of the measures that matter most cannot be taken at a milestone gate, because the product's value
-appears at change time rather than at build time. Someone changes code six months later, deploys,
-tests are green, monitoring is green, and the contract says the process is broken. Nothing about that
-is observable on the day the application first runs.
+## What closes each stage
 
-| Measure | When | What it tells us |
+Stages are from [ROADMAP.md](ROADMAP.md). A stage closes when its "done when" holds and these are in
+its evidence record.
+
+| Stage | Required |
+| --- | --- |
+| 1 · Prove the engine | B.2 complete, except DR-07 recorded as unrun · catalogue authored by someone other than the engine's author · false-alarm rate on a realistic log · P-1, P-8 · FM-01, FM-10 · A.3 compile gates · CI green from a clean build |
+| 2 · Reshape for integration | A test that creates an empty project from a clean checkout, adds the engine as a dependency, declares one contract and gets a report, with nothing copied by hand · P-2 · correlation across an application boundary (P-8) |
+| 3 · Identity and shared services | FM-16 to FM-21 · P-6 for one environment · FM-24 |
+| 4 · `ehosctl` | P-4 for CLI and API · the `ehos.yaml` corpus in A.3 · a refusal through the CLI leaves the same record as through the API (FM-21) |
+| 5 · Environments | FM-22 to FM-28 · P-6 across environments · P-3 across workloads |
+| Second application | FM-01 to FM-09 in full · the second Delivery implementation · C-1 to C-4 in A.3 · [PE-03](REQUIREMENTS.md#pe-03), [PE-06](REQUIREMENTS.md#pe-06) · bet 5 |
+| Safe change | DR-07 · C-5 surfaced, not failed · [PE-04](REQUIREMENTS.md#pe-04) including what the platform cannot check |
+| Running without us | P-7 · FM-11 to FM-15 · FM-20 with an agreed bound |
+| Pilot | C.1 for the evals the pilot's jobs require · C.2 · the false-alarm rate on the pilot's log |
+
+## Requirements
+
+Where each requirement is proven. Traceability to the design is in [ADR.md](ADR.md#traceability).
+
+| Req | A and B | C |
 | --- | --- | --- |
-| Share of the application the developer did not have to write | at the M1 gate | whether generation buys adoption of the contract |
-| Corrections the process owner made to the examples | at the T0 gate, per workshop | bet 1, whether anyone actually read them |
-| Times the contract caught a change that silently broke the process | continuously, from M1 onward | the product itself |
-| False-positive rate of the conformance report | continuously, from M1 onward | bet 2 |
+| [REQ-01](REQUIREMENTS.md#req-01) | P-4, P-6, P-7 · FM-16–FM-21 | [PE-01](REQUIREMENTS.md#pe-01) |
+| [REQ-02](REQUIREMENTS.md#req-02) | A.3 compile gates · B.2 | [PE-02](REQUIREMENTS.md#pe-02) · bet 1 |
+| [REQ-03](REQUIREMENTS.md#req-03) | FM-01–FM-09 · P-3 | [PE-03](REQUIREMENTS.md#pe-03) |
+| [REQ-04](REQUIREMENTS.md#req-04) | A.3 composition · FM-27 · DR-11 | [PE-04](REQUIREMENTS.md#pe-04) |
+| [REQ-05](REQUIREMENTS.md#req-05) | — | [PE-05](REQUIREMENTS.md#pe-05), when a second company exists |
+| [REQ-06](REQUIREMENTS.md#req-06) | FM-04, FM-07, FM-08 | [PE-06](REQUIREMENTS.md#pe-06) |
+| [REQ-07](REQUIREMENTS.md#req-07) | — | [PE-07](REQUIREMENTS.md#pe-07), when a pilot asks for it ([G-15](ADR.md#g-15)) |
+| [REQ-08](REQUIREMENTS.md#req-08) | P-4 | [PE-08](REQUIREMENTS.md#pe-08) |
+| [REQ-09](REQUIREMENTS.md#req-09) | Each seam exercised by a second implementation · FM-20 | [PE-09](REQUIREMENTS.md#pe-09) |
+| [REQ-10](REQUIREMENTS.md#req-10) | — | [PE-10](REQUIREMENTS.md#pe-10) |
+| [REQ-11](REQUIREMENTS.md#req-11) | FM-22–FM-28 | [PE-11](REQUIREMENTS.md#pe-11) |
+| [REQ-12](REQUIREMENTS.md#req-12) | P-2 · the Stage 2 empty-project test | [PE-12](REQUIREMENTS.md#pe-12) · bet 3 |
+| [REQ-13](REQUIREMENTS.md#req-13) | — | Not tested. [D-03](ADR.md#d-03) removed the stream as a data product; the requirement needs a user need before a test |
+| [REQ-14](REQUIREMENTS.md#req-14) | P-4 for the console | [PE-14](REQUIREMENTS.md#pe-14), blocked on [G-8](ADR.md#g-8) |
 
-The third row is the one to protect. It accumulates slowly, it is the honest evidence that the product
-is worth what it costs, and it is also the demo: take the pilot application, make a plausible change,
-deploy it, show the report catching it. Five minutes.
+## What we deliberately do not test yet
 
-## 4. Per-requirement approach
+Named so that their absence is a decision.
 
-Which layers prove which requirement, and where the honest weaknesses are. Status is *not run*
-throughout; the column records the largest known obstacle rather than a schedule.
-
-| Req | Automated (T1–T5) | User (T6) | Largest obstacle |
-| --- | --- | --- | --- |
-| [REQ-01](REQUIREMENTS.md#req-01) | Generated denial test per command; agent-principal denial; audit record on permit and deny | [PE-01](REQUIREMENTS.md#pe-01) | [G-1](ADR.md#g-1), [G-2](ADR.md#g-2), [G-9](ADR.md#g-9) unresolved. A passing eval would overstate the guarantee, and [G-9](ADR.md#g-9) is where reads leak |
-| [REQ-02](REQUIREMENTS.md#req-02) | T1 gates; examples as tests; T5 conformance; responsibility classification derived, not declared | [PE-02](REQUIREMENTS.md#pe-02) | Bet 1, measured at T0 as corrections per workshop rather than as an approval |
-| [REQ-03](REQUIREMENTS.md#req-03) | T3 full failure table; T4 conflict classes [C-1](ADR.md#c-1)…[C-4](ADR.md#c-4) | [PE-03](REQUIREMENTS.md#pe-03) | Needs two real applications, not one split in two; [C-5](ADR.md#c-5) is not a check ([G-10](ADR.md#g-10)) |
-| [REQ-04](REQUIREMENTS.md#req-04) | T4 composition checks; contract diff against dependents; impact analysis | [PE-04](REQUIREMENTS.md#pe-04) | Impact analysis unbuilt; [C-5](ADR.md#c-5) and the limits of checking must be reported, not implied |
-| [REQ-05](REQUIREMENTS.md#req-05) | Install of an adapted subsystem in a clean instance | [PE-05](REQUIREMENTS.md#pe-05) | Unfalsifiable before a second company exists |
-| [REQ-06](REQUIREMENTS.md#req-06) | T3 duplicate-delivery and retry rows | [PE-06](REQUIREMENTS.md#pe-06) | Proven at prototype volume only |
-| [REQ-07](REQUIREMENTS.md#req-07) | One obligation bound to check, control and query from a fixed catalogue; uncovered list generated | [PE-07](REQUIREMENTS.md#pe-07) | No mechanism exists yet in any prior work. The mapping of ISO 13485 clauses onto controls needs confirming with an auditor, not with us |
-| [REQ-08](REQUIREMENTS.md#req-08) | The same job driven through the frontend and the CLI, both over the generated client; plus an assertion that no surface has a back door | [PE-08](REQUIREMENTS.md#pe-08) | The generated client is unbuilt. Until it exists, parity is hand-maintained and the eval measures the team's discipline rather than the platform |
-| [REQ-09](REQUIREMENTS.md#req-09) | Each seam exercised by a second implementation | [PE-09](REQUIREMENTS.md#pe-09) | A seam with one implementation is unproven by definition |
-| [REQ-10](REQUIREMENTS.md#req-10) | Decision records present and linked from code | [PE-10](REQUIREMENTS.md#pe-10) | Tested by someone who was not in the room: a genuine test, easily faked |
-| [REQ-11](REQUIREMENTS.md#req-11) | Instance creation, isolation assertions, teardown; ephemeral environment as the T4 substrate | [PE-11](REQUIREMENTS.md#pe-11) | [G-5](ADR.md#g-5), migration behaviour at production volume, which no environment reproduces |
-| [REQ-12](REQUIREMENTS.md#req-12) | Generated versus hand-written split is machine-visible | [PE-12](REQUIREMENTS.md#pe-12) | Measured as effort, which needs a baseline nobody has |
-| [REQ-13](REQUIREMENTS.md#req-13) | — | [PE-13](REQUIREMENTS.md#pe-13) | Unpassable as written and possibly unwanted. There is no stream-as-data-product to rebuild from ([D-03](ADR.md#d-03)); the requirement needs a user need behind it before a test is designed |
-| [REQ-14](REQUIREMENTS.md#req-14) | Console uses platform identity and permissions; an application frontend runs as a declared workload over the generated client ([D-22](ADR.md#d-22)) | [PE-14](REQUIREMENTS.md#pe-14) | [G-8](ADR.md#g-8). The shared design system is now a dependency of the first frontend, not only of the console, and it does not exist here |
-
-## 5. What we deliberately do not test yet
-
-Named so their absence is a decision rather than an oversight.
-
-- **Performance and capacity.** No throughput, latency or concurrency targets exist, because no pilot
-  volume is known. This must change before the first production deployment, not before the first
-  milestone.
-- **Runtime isolation between modules.** Not tested because it is not claimed
-  ([ADR.md, non-claims](ADR.md#non-claims)).
-- **Adversarial security testing.** Meaningless before [G-1](ADR.md#g-1), [G-2](ADR.md#g-2) and [G-3](ADR.md#g-3) are designed; a penetration
-  test against a system with a known unguarded path measures nothing.
-- **Upgrade and rollback of the platform itself.** Distinct from application rollback, and owed
-  before anything is installed at a client.
-- **Query authorization.** Row-, tenant- and field-level read authorization is the application's, and
-  the platform provides no mechanism to test against ([G-9](ADR.md#g-9)). This is
-  the largest untested surface in the plan, and it is untested because it is undesigned.
-- **Freshness of workshop material.** It is the second input to generation
-  ([D-11](ADR.md#d-11)) and nothing verifies it, so it goes stale and generation
-  quality degrades with no signal ([G-11](ADR.md#g-11)). The only mitigation
-  available today is procedural: refresh the material at each workshop rather than appending to it.
-- **Quality of generated code.** Out of scope by premise, not by omission.
+- **Performance and capacity.** No volume is known, so no target exists. Owed before the first
+  production deployment, not before Stage 1.
+- **Query authorization.** Row- and field-level read access is the application's, and the platform
+  offers nothing to test against ([G-9](ADR.md#g-9)). This is the largest untested surface in the
+  plan, and it is untested because it is undesigned.
+- **Adversarial security testing.** A penetration test against a system with a known unguarded path
+  ([G-1](ADR.md#g-1), [G-19](ADR.md#g-19)) measures nothing.
+- **Runtime isolation between modules** in one workload. Not tested because it is not claimed
+  ([non-claims](ADR.md#non-claims)).
+- **Migration behaviour at production volume.** No environment reproduces it; expand/contract is a
+  convention, not a check ([G-5](ADR.md#g-5)).
+- **Upgrade and rollback of the platform itself.** Distinct from an application's, and owed before
+  anything is installed at a client.
+- **Freshness of workshop material.** Nothing verifies it ([G-11](ADR.md#g-11)); it is refreshed at
+  each workshop rather than appended to.
+- **Quality of generated code.** Out of scope by premise.
