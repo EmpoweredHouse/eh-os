@@ -33,14 +33,7 @@ defmodule Ehos.Operator.EnvironmentController do
 
     axn
     |> Axn.update_status(fn status ->
-      Map.update(
-        status,
-        "conditions",
-        [Map.put(ready, "lastTransitionTime", now)],
-        fn conditions ->
-          Condition.put(conditions, ready, now)
-        end
-      )
+      Map.put(status, "conditions", Condition.put(Map.get(status, "conditions", []), ready, now))
     end)
     |> announce(action)
   end
