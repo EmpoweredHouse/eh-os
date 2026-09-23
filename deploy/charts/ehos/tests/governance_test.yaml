@@ -88,6 +88,15 @@ tests:
             name: health
             containerPort: 4001
 
+  - it: gives readiness a timeout longer than the readiness check's own
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.timeoutSeconds
+          value: 1
+
   # ARCHITECTURE.md §2.5: health endpoints are never reachable from outside.
   - it: does not carry the health port in the Service
     documentSelector:
@@ -223,6 +232,8 @@ tests:
                 secretKeyRef:
                   name: ehos-governance-db-app
                   key: uri
+            - name: DATABASE_CA_CERT_FILE
+              value: /etc/ehos/database-ca/ca.crt
             - name: SECRET_KEY_BASE
               valueFrom:
                 secretKeyRef:
@@ -239,4 +250,72 @@ tests:
     asserts:
       - lengthEqual:
           path: spec.template.spec.containers[0].env
-          count: 7
+          count: 8
+
+  - it: verifies the database with CloudNativePG's CA, mounting only its certificate
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: database-ca
+            secret:
+              secretName: ehos-governance-db-ca
+              items:
+                - key: ca.crt
+                  path: ca.crt
+      - contains:
+          path: spec.template.spec.initContainers[0].volumeMounts
+          content:
+            name: database-ca
+            mountPath: /etc/ehos/database-ca
+            readOnly: true
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: database-ca
+            mountPath: /etc/ehos/database-ca
+            readOnly: true
+
+  - it: verifies an external database with the CA secret the installer names
+    set:
+      governance.database.cloudnativepg.enabled: false
+      governance.database.secretName: my-database
+      governance.database.caSecretName: my-database-ca
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: database-ca
+            secret:
+              secretName: my-database-ca
+              items:
+                - key: ca.crt
+                  path: ca.crt
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_CA_CERT_FILE
+            value: /etc/ehos/database-ca/ca.crt
+
+  - it: connects to an external database without a named CA unencrypted, as told
+    set:
+      governance.database.cloudnativepg.enabled: false
+      governance.database.secretName: my-database
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_CA_CERT_FILE
+            value: /etc/ehos/database-ca/ca.crt
+      - lengthEqual:
+          path: spec.template.spec.volumes
+          count: 1

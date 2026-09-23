@@ -28,7 +28,6 @@ config :ehos, Ehos.Mailer, adapter: Swoosh.Adapters.Test
 config :swoosh, :api_client, false
 
 # Tests call the health plug directly, and Ehos.HealthMock stands in for the readiness check.
-config :ehos, EhosWeb.Health, server: false
 config :ehos, :health, Ehos.HealthMock
 
 # Tests exercise the operator's controllers directly; no manager talks to a cluster.

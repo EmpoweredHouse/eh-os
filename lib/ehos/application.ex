@@ -33,13 +33,13 @@ defmodule Ehos.Application do
 
   def children(:operator), do: [Ehos.Operator]
 
-  # The probes' own listener, on an internal port (see EhosWeb.Health). Off in tests, which call
-  # the plug directly.
+  # The probes' own listener, on an internal port (see EhosWeb.Health). It listens exactly when the
+  # endpoint does (PHX_SERVER, `mix phx.server`), so a node that serves nothing - `mix run`,
+  # `iex -S mix`, the test suite - does not take the port from one that does.
   defp health_server do
-    config = Application.fetch_env!(:ehos, EhosWeb.Health)
-
-    if Keyword.fetch!(config, :server) do
-      [{Bandit, plug: EhosWeb.Health, port: Keyword.fetch!(config, :port)}]
+    if Phoenix.Endpoint.server?(:ehos, EhosWeb.Endpoint) do
+      port = :ehos |> Application.fetch_env!(EhosWeb.Health) |> Keyword.fetch!(:port)
+      [{Bandit, plug: EhosWeb.Health, port: port}]
     else
       []
     end

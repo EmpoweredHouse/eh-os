@@ -20,6 +20,8 @@ defmodule Ehos.Dev.Chart do
   @type check :: {:ok | :error, name :: String.t(), message :: String.t()}
 
   @chart "deploy/charts/ehos"
+  # kubeconform downloads schemas on demand; kept here, a run needs the network only for new ones.
+  @schema_cache "_build/kubeconform-cache"
   @kubernetes_version "1.36.4"
   @unittest_source "https://github.com/helm-unittest/helm-unittest"
   @unittest_version "1.1.2"
@@ -48,16 +50,19 @@ defmodule Ehos.Dev.Chart do
 
     * `:runner` — the `Ehos.Dev.CommandRunner` to use. Defaults to running real programs.
     * `:chart` — the chart directory. Defaults to `#{@chart}`.
+    * `:schema_cache` — where kubeconform keeps the schemas it downloads. Defaults to
+      `#{@schema_cache}`.
   """
   @spec check(keyword()) :: [check()]
   def check(opts \\ []) do
     runner = Keyword.get(opts, :runner, CommandRunner.System)
     chart = Keyword.get(opts, :chart, @chart)
+    schema_cache = Keyword.get(opts, :schema_cache, @schema_cache)
 
     [
       lint(runner, chart),
       unittest(runner, chart),
-      validate(runner, chart),
+      validate(runner, chart, schema_cache),
       docs(runner, chart)
     ]
   end
@@ -78,9 +83,14 @@ defmodule Ehos.Dev.Chart do
       :missing ->
         install_unittest(runner)
 
-      {:other, _version} ->
-        runner.run("helm", ["plugin", "uninstall", "unittest"])
-        install_unittest(runner)
+      {:other, version} ->
+        case runner.run("helm", ["plugin", "uninstall", "unittest"]) do
+          {_output, 0} ->
+            install_unittest(runner)
+
+          {output, _status} ->
+            {:error, "uninstalling helm-unittest #{version} failed:\n" <> output}
+        end
 
       {:error, message} ->
         {:error, message}
@@ -125,7 +135,10 @@ defmodule Ehos.Dev.Chart do
     end
   end
 
-  defp validate(runner, chart) do
+  # sobelow_skip ["Traversal.FileModule"]
+  defp validate(runner, chart, schema_cache) do
+    File.mkdir_p!(schema_cache)
+
     with_tmp_dir(fn dir ->
       case runner.run("helm", ["template", "ehos", chart, "--output-dir", dir | @render_args]) do
         {_output, 0} ->
@@ -140,6 +153,8 @@ defmodule Ehos.Dev.Chart do
             @crds_catalog <> "/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json",
             "-skip",
             "CustomResourceDefinition",
+            "-cache",
+            schema_cache,
             dir
           ])
           |> outcome(

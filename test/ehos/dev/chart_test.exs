@@ -27,7 +27,7 @@ defmodule Ehos.Dev.ChartTest do
     } do
       stub_tools()
 
-      checks = Chart.check(runner: CommandRunnerMock, chart: chart)
+      checks = check(chart)
 
       assert Enum.map(checks, &elem(&1, 1)) == ~w(lint unittest kubeconform docs)
       assert failures(checks) == []
@@ -36,7 +36,7 @@ defmodule Ehos.Dev.ChartTest do
     test "lints strictly, in ehos-system, with every required value set", %{chart: chart} do
       stub_tools(%{["lint" | :_] => &send_args/1})
 
-      Chart.check(runner: CommandRunnerMock, chart: chart)
+      check(chart)
 
       assert_received {:args, ["lint", ^chart, "--strict", "--namespace", "ehos-system" | set]}
       assert "image.digest=sha256:" <> digest = Enum.at(set, 1)
@@ -55,13 +55,14 @@ defmodule Ehos.Dev.ChartTest do
         end
       })
 
-      Chart.check(runner: CommandRunnerMock, chart: chart)
+      check(chart)
 
       assert_received {:kubeconform, args}
       assert ["-strict", "-summary", "-kubernetes-version", "1.36.4" | rest] = args
       assert ["-schema-location", "default", "-schema-location", catalog | rest] = rest
       assert catalog =~ ~r"^https://raw.githubusercontent.com/datreeio/CRDs-catalog/[0-9a-f]{40}/"
-      assert ["-skip", "CustomResourceDefinition", _rendered_dir] = rest
+      assert ["-skip", "CustomResourceDefinition", "-cache", cache, _rendered_dir] = rest
+      assert File.dir?(cache)
     end
   end
 
@@ -69,7 +70,7 @@ defmodule Ehos.Dev.ChartTest do
     test "a failing lint with helm's own output", %{chart: chart} do
       stub_tools(%{["lint" | :_] => fn _args -> {"[ERROR] templates/: bad\n", 1} end})
 
-      assert [{"lint", message}] = failures(Chart.check(runner: CommandRunnerMock, chart: chart))
+      assert [{"lint", message}] = failures(check(chart))
       assert message =~ "`helm` failed"
       assert message =~ "[ERROR] templates/: bad"
     end
@@ -78,7 +79,7 @@ defmodule Ehos.Dev.ChartTest do
       stub_tools(%{["plugin", "list"] => fn _args -> {"NAME\tVERSION\n", 0} end})
 
       assert [{"unittest", message}] =
-               failures(Chart.check(runner: CommandRunnerMock, chart: chart))
+               failures(check(chart))
 
       assert message =~ "helm-unittest 1.1.2 is not installed. Run `mix ehos.chart.setup`"
     end
@@ -87,7 +88,7 @@ defmodule Ehos.Dev.ChartTest do
       stub_tools(%{["plugin", "list"] => fn _args -> {"unittest\t1.0.3\tcli/v1\n", 0} end})
 
       assert [{"unittest", message}] =
-               failures(Chart.check(runner: CommandRunnerMock, chart: chart))
+               failures(check(chart))
 
       assert message =~ "helm-unittest 1.1.2 is not installed"
     end
@@ -96,7 +97,7 @@ defmodule Ehos.Dev.ChartTest do
       stub_tools(%{kubeconform: fn _args -> {"Deployment is invalid: bogusField\n", 1} end})
 
       assert [{"kubeconform", message}] =
-               failures(Chart.check(runner: CommandRunnerMock, chart: chart))
+               failures(check(chart))
 
       assert message =~ "bogusField"
     end
@@ -108,7 +109,7 @@ defmodule Ehos.Dev.ChartTest do
       })
 
       assert [{"kubeconform", message}] =
-               failures(Chart.check(runner: CommandRunnerMock, chart: chart))
+               failures(check(chart))
 
       assert message =~ "`helm` failed"
       assert message =~ "image.digest is required"
@@ -118,7 +119,7 @@ defmodule Ehos.Dev.ChartTest do
       stub_tools(%{kubeconform: fn _args -> {:error, :not_found} end})
 
       assert [{"kubeconform", message}] =
-               failures(Chart.check(runner: CommandRunnerMock, chart: chart))
+               failures(check(chart))
 
       assert message == "`kubeconform` is not installed. Run `asdf install` in this directory"
     end
@@ -126,14 +127,14 @@ defmodule Ehos.Dev.ChartTest do
     test "a README that differs from what helm-docs generates", %{chart: chart} do
       stub_tools(%{docs: "# The EHOS chart\n\n| a new value |\n"})
 
-      assert [{"docs", message}] = failures(Chart.check(runner: CommandRunnerMock, chart: chart))
+      assert [{"docs", message}] = failures(check(chart))
       assert message =~ "README.md is out of date"
     end
 
     test "that the committed README is left alone", %{chart: chart} do
       stub_tools(%{docs: "# Something else\n"})
 
-      Chart.check(runner: CommandRunnerMock, chart: chart)
+      check(chart)
 
       assert File.read!(Path.join(chart, "README.md")) == @readme
     end
@@ -172,6 +173,18 @@ defmodule Ehos.Dev.ChartTest do
       |> expect(:run, fn "helm", ["plugin", "install" | _] -> {"", 0} end)
 
       assert {:ok, _message} = Chart.setup(runner: CommandRunnerMock)
+    end
+
+    test "reports a failed uninstall of another version instead of installing over it" do
+      CommandRunnerMock
+      |> expect(:run, fn "helm", ["plugin", "list"] -> {"unittest\t1.0.3\n", 0} end)
+      |> expect(:run, fn "helm", ["plugin", "uninstall", "unittest"] ->
+        {"permission denied\n", 1}
+      end)
+
+      assert {:error, message} = Chart.setup(runner: CommandRunnerMock)
+      assert message =~ "uninstalling helm-unittest 1.0.3 failed"
+      assert message =~ "permission denied"
     end
 
     test "reports a failed installation with helm's output" do
@@ -225,6 +238,15 @@ defmodule Ehos.Dev.ChartTest do
   defp send_args(args) do
     send(self(), {:args, args})
     {"", 0}
+  end
+
+  # Checks `chart` with the mocked tools, keeping kubeconform's cache beside it.
+  defp check(chart) do
+    Chart.check(
+      runner: CommandRunnerMock,
+      chart: chart,
+      schema_cache: Path.join(Path.dirname(chart), "schemas")
+    )
   end
 
   defp failures(checks), do: for({:error, name, message} <- checks, do: {name, message})

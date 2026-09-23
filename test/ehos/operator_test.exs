@@ -3,6 +3,25 @@ defmodule Ehos.OperatorTest do
 
   @moduletag evidence: "D-26"
 
+  @kubeconfig """
+  apiVersion: v1
+  kind: Config
+  clusters:
+    - name: local
+      cluster:
+        server: https://127.0.0.1:6443
+  users:
+    - name: developer
+      user:
+        token: not-a-real-token
+  contexts:
+    - name: local
+      context:
+        cluster: local
+        user: developer
+  current-context: local
+  """
+
   test "the operator tree starts on its own, without the governance plane's processes" do
     pid = start_supervised!({Ehos.Operator, []})
 
@@ -12,7 +31,56 @@ defmodule Ehos.OperatorTest do
 
   test "the leader-election lease lives in ehos-system, where the operator's Role applies" do
     # Verified against a k3s cluster: without this, bonny puts the lease in `default`.
-    assert Bonny.Config.namespace() == "ehos-system"
+    assert Bonny.Config.namespace() == Ehos.Cluster.namespace()
     assert Bonny.Config.name() == "ehos-operator"
+  end
+
+  describe "children/1" do
+    @describetag :tmp_dir
+
+    test "starts no manager when told not to" do
+      assert Ehos.Operator.children(manager: false) == []
+    end
+
+    test "starts the manager connected through a kubeconfig, watching ehos-system", %{
+      tmp_dir: dir
+    } do
+      path = kubeconfig(dir)
+
+      assert [{Ehos.Operator.Manager, opts}] =
+               Ehos.Operator.children(conn: {:kubeconfig, path, "local"})
+
+      assert %K8s.Conn{url: "https://127.0.0.1:6443"} = opts[:conn]
+      assert opts[:watch_namespace] == Ehos.Cluster.namespace()
+    end
+
+    test "watches the namespace it is configured with", %{tmp_dir: dir} do
+      config = [conn: {:kubeconfig, kubeconfig(dir), "local"}, watch_namespace: "elsewhere"]
+
+      assert [{Ehos.Operator.Manager, opts}] = Ehos.Operator.children(config)
+      assert opts[:watch_namespace] == "elsewhere"
+    end
+
+    test "refuses to start, naming the kubeconfig, when it cannot connect", %{tmp_dir: dir} do
+      path = Path.join(dir, "missing")
+
+      assert_raise RuntimeError,
+                   ~r/cannot connect to Kubernetes through .*missing, context local/,
+                   fn ->
+                     Ehos.Operator.children(conn: {:kubeconfig, path, "local"})
+                   end
+    end
+
+    test "refuses to start outside a cluster when told to use the pod's service account" do
+      assert_raise RuntimeError, ~r/through the pod's service account/, fn ->
+        Ehos.Operator.children(conn: :service_account)
+      end
+    end
+  end
+
+  defp kubeconfig(dir) do
+    path = Path.join(dir, "kubeconfig")
+    File.write!(path, @kubeconfig)
+    path
   end
 end

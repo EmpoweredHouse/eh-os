@@ -5,7 +5,8 @@ defmodule Ehos.MixProject do
     [
       app: :ehos,
       version: "0.1.0",
-      elixir: "~> 1.15",
+      # The version CI tests and .tool-versions pins; `listeners` needs 1.18 at least.
+      elixir: "~> 1.20",
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,
       aliases: aliases(),
@@ -47,7 +48,7 @@ defmodule Ehos.MixProject do
   # Test-support modules are not product code.
   defp test_coverage do
     [
-      summary: [threshold: 59],
+      summary: [threshold: 63],
       ignore_modules: [Ehos.DataCase, EhosWeb.ConnCase]
     ]
   end

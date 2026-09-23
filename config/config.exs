@@ -23,8 +23,9 @@ config :ehos, Ehos.Repo,
 # Role covers only ehos-system, so the lease must be there, not in bonny's default namespace.
 config :bonny, operator_name: "ehos-operator", namespace: "ehos-system"
 
-# The internal listener for the cluster's probes (EhosWeb.Health).
-config :ehos, EhosWeb.Health, server: true, port: 4001
+# The internal listener for the cluster's probes (EhosWeb.Health). It runs whenever the endpoint
+# does.
+config :ehos, EhosWeb.Health, port: 4001
 
 # Configures the endpoint
 config :ehos, EhosWeb.Endpoint,

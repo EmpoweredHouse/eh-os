@@ -4,20 +4,67 @@ defmodule Ehos.Release do
 
       $ bin/migrate                                    # what the cluster runs before start
       $ bin/ehos eval "Ehos.Release.rollback(Ehos.Repo, 20260923000000)"
+
+  Both run in the governance role (`EHOS_ROLE=governance`), the only one with a database (D-26).
   """
+
+  require Logger
+
+  alias Ecto.Adapters.SQL
 
   @app :ehos
 
-  @doc "Runs every pending migration for every repository."
+  # How long migrations wait for a database that does not answer yet: a new CloudNativePG cluster
+  # takes a minute or two to accept connections (D-29).
+  @wait_attempts 90
+  @wait_interval 2_000
+
+  @doc """
+  Runs every pending migration for every repository.
+
+  It first waits, for up to three minutes, until the database answers, so an init container that
+  starts beside a new database waits for it instead of crashing into the kubelet's back-off.
+  """
   @spec migrate() :: :ok
   def migrate do
     :ok = load_app()
 
     for repo <- repos() do
-      {:ok, _, _} = Ecto.Migrator.with_repo(repo, &Ecto.Migrator.run(&1, :up, all: true))
+      {:ok, _, _} = Ecto.Migrator.with_repo(repo, &migrate_when_ready/1)
     end
 
     :ok
+  end
+
+  defp migrate_when_ready(repo) do
+    :ok = await(fn -> answers(repo) end, @wait_attempts, @wait_interval)
+    Ecto.Migrator.run(repo, :up, all: true)
+  end
+
+  @doc false
+  # Calls `check` until it returns :ok, up to `attempts` times `interval` ms apart; raises with
+  # the last reason when it never does.
+  @spec await((-> :ok | {:error, String.t()}), pos_integer(), non_neg_integer()) :: :ok
+  def await(check, attempts, interval) do
+    case check.() do
+      :ok ->
+        :ok
+
+      {:error, reason} when attempts > 1 ->
+        Logger.info("waiting for the database: #{reason}")
+        Process.sleep(interval)
+        await(check, attempts - 1, interval)
+
+      {:error, reason} ->
+        raise "the database did not answer in time: #{reason}"
+    end
+  end
+
+  defp answers(repo) do
+    case SQL.query(repo, "SELECT 1", [], timeout: 1_000) do
+      {:ok, _result} -> :ok
+      {:error, error} -> {:error, Exception.message(error)}
+    end
   end
 
   @doc "Rolls `repo` back to, and including, migration `version`."
@@ -36,6 +83,20 @@ defmodule Ehos.Release do
   defp load_app do
     # Many platforms require SSL when connecting to the database.
     {:ok, _started} = Application.ensure_all_started(:ssl)
-    Application.ensure_loaded(@app)
+    :ok = Application.ensure_loaded(@app)
+    governance!()
+  end
+
+  # In any other role runtime.exs configures no database, and the repository would try a default
+  # one and fail with an error about the connection rather than the role.
+  defp governance! do
+    case Application.fetch_env!(@app, :role) do
+      :governance ->
+        :ok
+
+      role ->
+        raise "database tasks run in the governance role, but this node runs as #{role}; " <>
+                "set EHOS_ROLE=governance"
+    end
   end
 end

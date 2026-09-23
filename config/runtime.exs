@@ -29,7 +29,7 @@ if config_env() == :prod and role == :operator do
   # In the cluster the operator acts as its own service account, in the namespace the pod runs in.
   config :ehos, Ehos.Operator,
     conn: :service_account,
-    watch_namespace: System.get_env("BONNY_POD_NAMESPACE") || "ehos-system"
+    watch_namespace: System.get_env("BONNY_POD_NAMESPACE", Ehos.Cluster.namespace())
 end
 
 if port = System.get_env("HEALTH_PORT") do
@@ -46,8 +46,16 @@ if config_env() == :prod and role == :governance do
 
   maybe_ipv6 = if System.get_env("ECTO_IPV6") in ~w(true 1), do: [:inet6], else: []
 
+  # With a CA certificate (the chart mounts CloudNativePG's), the connection is encrypted and the
+  # server's certificate and host name are verified against it; Postgrex's defaults do the rest.
+  ssl =
+    case System.get_env("DATABASE_CA_CERT_FILE") do
+      nil -> false
+      ca_cert_file -> [cacertfile: ca_cert_file]
+    end
+
   config :ehos, Ehos.Repo,
-    # ssl: true,
+    ssl: ssl,
     url: database_url,
     pool_size: String.to_integer(System.get_env("POOL_SIZE") || "10"),
     # For machines with several cores, consider starting multiple pools of `pool_size`

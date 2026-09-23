@@ -39,4 +39,22 @@ defmodule Ehos.Operator.ConditionTest do
     assert Enum.map(conditions, & &1["type"]) == ["Synced", "Ready"]
     assert hd(conditions) == synced
   end
+
+  test "updates a condition where it stands, so an unchanged status stays unchanged" do
+    synced = %{
+      "type" => "Synced",
+      "status" => "True",
+      "reason" => "Done",
+      "lastTransitionTime" => @earlier
+    }
+
+    conditions = Condition.put([synced], ready("False", "Waiting"), @earlier)
+
+    assert Condition.put(conditions, ready("False", "Waiting"), @later) == conditions
+
+    assert conditions |> Condition.put(synced, @later) |> Enum.map(& &1["type"]) == [
+             "Synced",
+             "Ready"
+           ]
+  end
 end

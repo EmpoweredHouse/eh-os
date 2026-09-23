@@ -92,13 +92,13 @@ ENV LANGUAGE=en_US:en
 ENV LC_ALL=en_US.UTF-8
 
 WORKDIR "/app"
-RUN chown 65534:0 /app
 
 # set runner ENV
 ENV MIX_ENV="prod"
 
-# Only copy the final release from the build stage
-COPY --from=builder --chown=65534:0 /app/_build/${MIX_ENV}/rel/ehos ./
+# Only copy the final release from the build stage. It stays owned by root, so the user that runs
+# it can read its code but not change it; the release writes only under /tmp (rel/env.sh.eex).
+COPY --from=builder /app/_build/${MIX_ENV}/rel/ehos ./
 
 # A numeric user (nobody), so Kubernetes can verify runAsNonRoot.
 USER 65534:65534
