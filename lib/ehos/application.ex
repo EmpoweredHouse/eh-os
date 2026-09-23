@@ -28,10 +28,22 @@ defmodule Ehos.Application do
       Ehos.Repo,
       {Phoenix.PubSub, name: Ehos.PubSub},
       EhosWeb.Endpoint
-    ]
+    ] ++ health_server()
   end
 
   def children(:operator), do: [Ehos.Operator]
+
+  # The probes' own listener, on an internal port (see EhosWeb.Health). Off in tests, which call
+  # the plug directly.
+  defp health_server do
+    config = Application.fetch_env!(:ehos, EhosWeb.Health)
+
+    if Keyword.fetch!(config, :server) do
+      [{Bandit, plug: EhosWeb.Health, port: Keyword.fetch!(config, :port)}]
+    else
+      []
+    end
+  end
 
   # Tells Phoenix to update the endpoint configuration whenever the application is updated.
   @impl true

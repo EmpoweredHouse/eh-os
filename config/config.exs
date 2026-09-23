@@ -11,6 +11,13 @@ config :ehos,
   ecto_repos: [Ehos.Repo],
   generators: [timestamp_type: :utc_datetime, binary_id: true]
 
+# Migrations take a PostgreSQL advisory lock rather than locking the migrations table, so replicas
+# starting together wait for each other instead of racing (D-29).
+config :ehos, Ehos.Repo, migration_lock: :pg_advisory_lock
+
+# The internal listener for the cluster's probes (EhosWeb.Health).
+config :ehos, EhosWeb.Health, server: true, port: 4001
+
 # Configures the endpoint
 config :ehos, EhosWeb.Endpoint,
   url: [host: "localhost"],

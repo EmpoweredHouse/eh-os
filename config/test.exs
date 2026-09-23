@@ -27,6 +27,10 @@ config :ehos, Ehos.Mailer, adapter: Swoosh.Adapters.Test
 # Disable swoosh api client as it is only required for production adapters
 config :swoosh, :api_client, false
 
+# Tests call the health plug directly, and Ehos.HealthMock stands in for the readiness check.
+config :ehos, EhosWeb.Health, server: false
+config :ehos, :health, Ehos.HealthMock
+
 # Print only warnings and errors during test
 config :logger, level: :warning
 

@@ -8,7 +8,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | --- | --- | --- |
 | 1 · Plan, toolchain, Phoenix skeleton, CI | done (PR #2) | CI run 35873083748; doctor check |
 | 2 · Quality gates | done (PR #3) | gates seen to fail locally and in CI |
-| 3 · Two roles | done, PR to open | tests tagged D-26; boundary breach fails |
+| 3 · Two roles | done (PR #5) | CI run 35898814635; tests tagged D-26; boundary breach fails |
 | 4 · Health, logging, release, image | not started | — |
 | 5 · Cluster API and operator | not started | — |
 | 6 · Chart: workloads and access | not started | — |

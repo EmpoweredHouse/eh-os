@@ -25,6 +25,10 @@ end
 role = Ehos.Role.from_env(System.get_env("EHOS_ROLE"), config_env())
 config :ehos, :role, role
 
+if port = System.get_env("HEALTH_PORT") do
+  config :ehos, EhosWeb.Health, port: String.to_integer(port)
+end
+
 if config_env() == :prod and role == :governance do
   database_url =
     System.get_env("DATABASE_URL") ||
