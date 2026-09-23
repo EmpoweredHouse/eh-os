@@ -51,6 +51,10 @@ defmodule Ehos.Operator.ConditionTest do
     conditions = Condition.put([synced], ready("False", "Waiting"), @earlier)
 
     assert Condition.put(conditions, ready("False", "Waiting"), @later) == conditions
-    assert conditions |> Condition.put(synced, @later) |> Enum.map(& &1["type"]) == ["Synced", "Ready"]
+
+    assert conditions |> Condition.put(synced, @later) |> Enum.map(& &1["type"]) == [
+             "Synced",
+             "Ready"
+           ]
   end
 end

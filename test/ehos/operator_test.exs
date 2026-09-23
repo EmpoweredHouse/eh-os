@@ -64,9 +64,11 @@ defmodule Ehos.OperatorTest do
     test "refuses to start, naming the kubeconfig, when it cannot connect", %{tmp_dir: dir} do
       path = Path.join(dir, "missing")
 
-      assert_raise RuntimeError, ~r/cannot connect to Kubernetes through .*missing, context local/, fn ->
-        Ehos.Operator.children(conn: {:kubeconfig, path, "local"})
-      end
+      assert_raise RuntimeError,
+                   ~r/cannot connect to Kubernetes through .*missing, context local/,
+                   fn ->
+                     Ehos.Operator.children(conn: {:kubeconfig, path, "local"})
+                   end
     end
 
     test "refuses to start outside a cluster when told to use the pod's service account" do
