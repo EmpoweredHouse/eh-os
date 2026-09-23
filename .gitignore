@@ -36,6 +36,16 @@ erl_crash.dump
 
 # Ignore automatically installed asset build tools.
 /assets/node_modules/
+
+# Erlang build artifacts, including dependencies built with rebar3.
+*.beam
+*.o
+.eunit
+.rebar3
+_checkouts/
+rebar3.crashdump
+
+# Editor language servers.
 /.lexical/
 /.elixir_ls/
 /.elixir-tools/
@@ -46,15 +56,34 @@ erl_crash.dump
 .env.*
 !.env.example
 
-# Editor and OS files.
-.DS_Store
+# Claude Code local settings.
+/.claude/settings.local.json
+
+# Editors.
 *.swp
 *~
 /.idea/
 /.vscode/
 
-# Obsidian workspace and editor state
+# Obsidian workspace and editor state.
 .obsidian/
 
-# Claude Code local settings
-/.claude/settings.local.json
+# macOS.
+.DS_Store
+.AppleDouble
+.LSOverride
+Icon
+._*
+.DocumentRevisions-V100
+.fseventsd
+.Spotlight-V100
+.TemporaryItems
+.Trashes
+.VolumeIcon.icns
+.com.apple.timemachine.donotpresent
+.AppleDB
+.AppleDesktop
+Network Trash Folder
+Temporary Items
+.apdisk
+*.icloud
