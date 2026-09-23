@@ -17,8 +17,9 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 9 · Cluster tests | not started | — |
 | 10 · Close the stage | not started | — |
 
-**Current:** step 1 complete on branch `stage-3/01-toolchain-skeleton`, pull request open; waiting
-for CI to confirm. Delivered: plan and evidence record, `.tool-versions`, D-27, compose PostgreSQL 18
+**Current:** step 1 complete on branch `stage-3/01-toolchain-skeleton`, pull request #2 open. GitHub
+Actions did not start (organization billing); the CI steps pass on a fresh local clone, recorded in
+evidence. Delivered: plan and evidence record, `.tool-versions`, D-27, compose PostgreSQL 18
 on port 5434, the generated Phoenix app (landing page replaced), AGENTS.md/CLAUDE.md, `mix
 ehos.doctor` with tests, `mix setup` running it, minimal CI, README Getting started.
 

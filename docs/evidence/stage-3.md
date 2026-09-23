@@ -33,6 +33,14 @@ Every quality gate has to have been seen to fail once on a deliberate violation
 | --- | --- | --- | --- |
 | `mix ehos.doctor` | Docker daemon unreachable (`DOCKER_HOST` pointed at a missing socket, so other projects' containers kept running) | by hand, on the commit that adds this row | pass: exits 1 with "Docker is installed but not running". The first attempt, on `6b04966`, passed wrongly because `docker info --format` exits 0 without a daemon; fixed by asking `docker version` |
 
+## CI runs
+
+| Build | Where | Result |
+| --- | --- | --- |
+| `dd539f4` | GitHub Actions, PR #2 | not started: GitHub refused to run the job because of the organization's billing ("recent account payments have failed or your spending limit needs to be increased") |
+| `dd539f4` | The same steps on a fresh local clone (`MIX_ENV=test`: `mix deps.get`, `mix format --check-formatted`, `mix compile --warnings-as-errors`, `mix test`) | pass: 19 passed (1 doctest, 18 tests) |
+| `dd539f4` | actionlint over `.github/workflows` | pass |
+
 ## Deviations
 
 Any threshold changed, any check skipped, and who decided, goes here.
