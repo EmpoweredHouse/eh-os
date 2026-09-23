@@ -20,7 +20,12 @@ if System.get_env("PHX_SERVER") do
   config :ehos, EhosWeb.Endpoint, server: true
 end
 
-if config_env() == :prod do
+# D-26: one image, two roles. The operator needs neither a database nor an endpoint, so the
+# settings for those are only read, and only required, in the governance role.
+role = Ehos.Role.from_env(System.get_env("EHOS_ROLE"), config_env())
+config :ehos, :role, role
+
+if config_env() == :prod and role == :governance do
   database_url =
     System.get_env("DATABASE_URL") ||
       raise """
@@ -52,8 +57,6 @@ if config_env() == :prod do
 
   host = System.get_env("PHX_HOST") || "example.com"
   port = String.to_integer(System.get_env("PORT") || "4000")
-
-  config :ehos, :dns_cluster_query, System.get_env("DNS_CLUSTER_QUERY")
 
   config :ehos, EhosWeb.Endpoint,
     url: [host: host, port: 443, scheme: "https"],
