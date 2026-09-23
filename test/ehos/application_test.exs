@@ -26,6 +26,17 @@ defmodule Ehos.ApplicationTest do
     end
   end
 
+  # The chart's terminationGracePeriodSeconds (30) covers its preStop pause (5) and this.
+  test "on shutdown the endpoint drains open requests for 15 seconds, before the database stops" do
+    http = Elixir.Application.fetch_env!(:ehos, EhosWeb.Endpoint)[:http]
+    assert get_in(http, [:thousand_island_options, :shutdown_timeout]) == 15_000
+
+    children = modules(Application.children(:governance))
+
+    assert Enum.find_index(children, &(&1 == Ehos.Repo)) <
+             Enum.find_index(children, &(&1 == EhosWeb.Endpoint))
+  end
+
   test "the test suite runs the governance role" do
     assert Elixir.Application.fetch_env!(:ehos, :role) == :governance
   end

@@ -72,6 +72,9 @@ Look for these on purpose; each one has already happened here.
 
 - Files in the image belong to root; the runtime user (65534) writes only under `/tmp`.
 - Probes state their `timeoutSeconds`, longer than the application's own timeout.
+- A pod behind the Ingress pauses in `preStop` (the kubelet's `sleep` action) before SIGTERM, and
+  `terminationGracePeriodSeconds` covers that pause plus the endpoint's drain timeout; without
+  the pause, requests reach the old pod after it has stopped, and a rollout answers 502.
 - Values that must stay stable (the signing key) do not rely on `lookup` alone: its branch is
   tested with helm-unittest's `kubernetesProvider`, and the chart says what GitOps renderers need.
 - Database connections use TLS, verified against a CA (`DATABASE_CA_CERT_FILE`). From
