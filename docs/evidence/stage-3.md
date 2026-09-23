@@ -21,7 +21,7 @@ From [TESTING.md, "What closes each stage"](../TESTING.md#what-closes-each-stage
 | --- | --- | --- | --- |
 | CI green from a clean checkout, building the image by digest | pass | `14070b3` | Run 35901325846 built, tested, scanned and published the image; digest above |
 | D-26: each role starts alone from the real image | pass | `3e0e3cf` | Local run of the image (`ehos:local`, read-only root, tmpfs /tmp): migrate ok; governance ready/live/page 200, health 404 on the public port, listens on 4000 and 4001 only; operator runs and listens on nothing (the one socket seen was Docker's DNS on 127.0.0.11); no role in production refuses to start. The CI `image` job asserts the same, green on PR #6 and on `main` at `14070b3` |
-| D-26: the governance plane's service account is refused a pod, a secret and a network policy | unrun | — | |
+| D-26: the governance plane's service account is refused a pod, a secret and a network policy | pass (local) | `82b6461` | `mix test --only cluster` against `mix ehos.cluster up` on k3s v1.36.4: 14 tests pass (`test/cluster`). Real requests made as `system:serviceaccount:ehos-system:ehos-governance` with `--dry-run=server` are refused a pod, a secret, a network policy, a namespace and an `EhosEnvironment` in `default`; it may create one in `ehos-system`; it may not patch or update status. CI's `Cluster` job runs the same tests: pending |
 | One command brings up a local cluster with EHOS reachable in a browser | pass (local and CI) | `7258833` | `mix ehos.cluster up` from no cluster, on Docker Desktop (arm64): 1 min 56 s; image `sha256:f02f1226…68ce`; the page at `http://ehos.localhost:8080` answered 200 (it loaded in a browser on the pre-rebase build `eefc187`, since rewritten to `ea68dce`); `/health/ready` answered 404 through the Ingress. The governance plane's connections to the CloudNativePG database are TLS 1.3, verified against the CA CloudNativePG issued; `migrate` waited for the database without a restart. `mix ehos.cluster down` left no container, volume, network or kubeconfig context. CI's `Cluster` job runs the same command (run 35921446449, green, on the pre-rebase `2c63d31`) |
 
 ## Gates seen to fail
@@ -47,6 +47,7 @@ Every quality gate has to have been seen to fail once on a deliberate violation
 | helm-unittest (chart tests) | `secrets` added to the governance Role; the health port added to the governance Service; a `pods` rule and a container port added to the operator | local, on `fdcaf0a` | pass: 4 of 25 tests failed, one per violation, each naming what it found |
 | kubeconform | an unknown field in the operator's pod spec | `mix ehos.chart.check`, local, on `fdcaf0a` | pass: "additional properties 'bogusField' not allowed" against the Kubernetes 1.36.4 schema; `helm lint` passed the same chart, which is why both run |
 | helm-docs drift check | a changed value description in `values.yaml` | `mix ehos.chart.check`, local, on `fdcaf0a` | pass: "README.md is out of date" |
+| Cluster tests (RBAC) | on the live cluster, the operator's status rule removed and `secrets` added to the governance Role | local, on `82b6461` | pass: 3 of 14 failed (the operator may write status; the governance plane is refused a secret; an `EhosEnvironment` receives its observed generation); all 14 passed again once the Roles were restored |
 
 ## CI runs
 
