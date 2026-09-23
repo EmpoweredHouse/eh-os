@@ -141,6 +141,10 @@ jobs:
 
           docker run --rm "${run[@]}" "${db[@]}" -e EHOS_ROLE=governance ehos:ci /app/bin/migrate
 
+          # Migrations belong to the governance role; in any other they refuse and say why.
+          if docker run --rm "${run[@]}" "${db[@]}" -e EHOS_ROLE=operator ehos:ci /app/bin/migrate >migrate.log 2>&1; then exit 1; fi
+          grep -q "set EHOS_ROLE=governance" migrate.log
+
           docker run -d --name governance "${run[@]}" "${db[@]}" -e EHOS_ROLE=governance -p 4000:4000 -p 4001:4001 ehos:ci
 
           for _ in $(seq 1 30); do curl -sf localhost:4001/health/ready && break; sleep 1; done

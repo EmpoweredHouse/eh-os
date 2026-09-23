@@ -4,6 +4,8 @@ defmodule Ehos.Release do
 
       $ bin/migrate                                    # what the cluster runs before start
       $ bin/ehos eval "Ehos.Release.rollback(Ehos.Repo, 20260923000000)"
+
+  Both run in the governance role (`EHOS_ROLE=governance`), the only one with a database (D-26).
   """
 
   @app :ehos
@@ -36,6 +38,20 @@ defmodule Ehos.Release do
   defp load_app do
     # Many platforms require SSL when connecting to the database.
     {:ok, _started} = Application.ensure_all_started(:ssl)
-    Application.ensure_loaded(@app)
+    :ok = Application.ensure_loaded(@app)
+    governance!()
+  end
+
+  # In any other role runtime.exs configures no database, and the repository would try a default
+  # one and fail with an error about the connection rather than the role.
+  defp governance! do
+    case Application.fetch_env!(@app, :role) do
+      :governance ->
+        :ok
+
+      role ->
+        raise "database tasks run in the governance role, but this node runs as #{role}; " <>
+                "set EHOS_ROLE=governance"
+    end
   end
 end
