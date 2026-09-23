@@ -47,7 +47,7 @@ defmodule Ehos.MixProject do
   # Test-support modules are not product code.
   defp test_coverage do
     [
-      summary: [threshold: 51],
+      summary: [threshold: 56],
       ignore_modules: [Ehos.DataCase, EhosWeb.ConnCase]
     ]
   end
@@ -92,7 +92,9 @@ defmodule Ehos.MixProject do
       {:gettext, "~> 0.26"},
       {:jason, "~> 1.2"},
       {:bandit, "~> 1.5"},
-      {:logger_json, "~> 7.0"}
+      {:logger_json, "~> 7.0"},
+      {:bonny, "~> 1.5"},
+      {:k8s, "~> 2.8"}
     ]
   end
 
@@ -127,6 +129,7 @@ defmodule Ehos.MixProject do
         "format --check-formatted",
         "deps.unlock --check-unused",
         "compile --force --warnings-as-errors",
+        "ehos.gen.crds --check",
         "credo --strict",
         "sobelow --config",
         "deps.audit",

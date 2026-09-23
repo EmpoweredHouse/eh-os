@@ -19,8 +19,8 @@ From [TESTING.md, "What closes each stage"](../TESTING.md#what-closes-each-stage
 
 | Check | Result | Build | Notes |
 | --- | --- | --- | --- |
-| CI green from a clean checkout, building the image by digest | unrun | — | |
-| D-26: each role starts alone from the real image | pass locally; CI pending | `3e0e3cf` | Local run of the image (`ehos:local`, read-only root, tmpfs /tmp): migrate ok; governance ready/live/page 200, health 404 on the public port, listens on 4000 and 4001 only; operator runs and listens on nothing (the one socket seen was Docker's DNS on 127.0.0.11); no role in production refuses to start. The CI `image` job asserts the same |
+| CI green from a clean checkout, building the image by digest | pass | `14070b3` | Run 35901325846 built, tested, scanned and published the image; digest above |
+| D-26: each role starts alone from the real image | pass | `3e0e3cf` | Local run of the image (`ehos:local`, read-only root, tmpfs /tmp): migrate ok; governance ready/live/page 200, health 404 on the public port, listens on 4000 and 4001 only; operator runs and listens on nothing (the one socket seen was Docker's DNS on 127.0.0.11); no role in production refuses to start. The CI `image` job asserts the same, green on PR #6 and on `main` at `14070b3` |
 | D-26: the governance plane's service account is refused a pod, a secret and a network policy | unrun | — | |
 | One command brings up a local cluster with EHOS reachable in a browser | unrun | — | |
 
@@ -60,6 +60,8 @@ equivalent commits on `main` (same trees). Later pull requests are merged with a
 
 | `3e0e3cf` | Trivy over the local image | pass: 0 high or critical (Debian 13.7) |
 | `3e0e3cf` | hadolint | pass, with DL3008 and DL3059 ignored for the reasons in `.hadolint.yaml` |
+
+| `14070b3` (merge of PR #6) | GitHub Actions on `main` ([run 35901325846](https://github.com/EmpoweredHouse/eh-os/actions/runs/35901325846)) | pass: all jobs, including the image smoke test of both roles; published `ghcr.io/empoweredhouse/ehos@sha256:1b8c2c92ca234852ffdb0ae01b0939bdd177d134d83456a61bc76203cb239d44` (tags `main`, `sha-14070b3…`) |
 
 ## Deviations
 

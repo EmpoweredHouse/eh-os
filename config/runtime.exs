@@ -25,6 +25,13 @@ end
 role = Ehos.Role.from_env(System.get_env("EHOS_ROLE"), config_env())
 config :ehos, :role, role
 
+if config_env() == :prod and role == :operator do
+  # In the cluster the operator acts as its own service account, in the namespace the pod runs in.
+  config :ehos, Ehos.Operator,
+    conn: :service_account,
+    watch_namespace: System.get_env("POD_NAMESPACE") || "ehos-system"
+end
+
 if port = System.get_env("HEALTH_PORT") do
   config :ehos, EhosWeb.Health, port: String.to_integer(port)
 end

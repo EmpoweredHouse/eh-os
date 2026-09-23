@@ -31,6 +31,9 @@ config :swoosh, :api_client, false
 config :ehos, EhosWeb.Health, server: false
 config :ehos, :health, Ehos.HealthMock
 
+# Tests exercise the operator's controllers directly; no manager talks to a cluster.
+config :ehos, Ehos.Operator, manager: false
+
 # Print only warnings and errors during test
 config :logger, level: :warning
 

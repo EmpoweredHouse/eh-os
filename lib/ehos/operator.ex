@@ -4,12 +4,18 @@ defmodule Ehos.Operator do
   resources (D-23, D-26).
 
   It holds no database connection and serves no HTTP. It shares nothing with the governance plane
-  but the definitions of the cluster objects, and it may not call into the rest of EHOS: the
-  boundary below makes that a compile error. Its controllers arrive with the cluster API in Stage 3,
-  step 5; until then the tree starts empty, which is enough to prove the role starts alone.
+  but the definitions of the cluster objects (`Ehos.Cluster`), and it may not call into the rest of
+  EHOS: the boundary below makes that a compile error.
+
+  The tree runs `Ehos.Operator.Manager` against the cluster configured under
+  `config :ehos, Ehos.Operator`:
+
+    * `conn: :service_account` — the pod's own service account, in the cluster;
+    * `conn: {:kubeconfig, path, context}` — a kubeconfig file, in development;
+    * `manager: false` — no manager at all, in tests that only need the tree.
   """
 
-  use Boundary, top_level?: true, deps: []
+  use Boundary, top_level?: true, deps: [Ehos.Cluster]
   use Supervisor
 
   @doc "Starts the operator's supervision tree."
@@ -20,6 +26,27 @@ defmodule Ehos.Operator do
 
   @impl true
   def init(_opts) do
-    Supervisor.init([], strategy: :one_for_one)
+    config = Application.get_env(:ehos, __MODULE__, [])
+
+    children =
+      if Keyword.get(config, :manager, true) do
+        [
+          {Ehos.Operator.Manager,
+           conn: connect!(Keyword.fetch!(config, :conn)),
+           watch_namespace: Keyword.get(config, :watch_namespace, Ehos.Cluster.namespace())}
+        ]
+      else
+        []
+      end
+
+    Supervisor.init(children, strategy: :one_for_one)
   end
+
+  defp connect!(:service_account), do: ok!(K8s.Conn.from_service_account())
+
+  defp connect!({:kubeconfig, path, context}),
+    do: ok!(K8s.Conn.from_file(Path.expand(path), context: context))
+
+  defp ok!({:ok, conn}), do: conn
+  defp ok!({:error, reason}), do: raise("cannot connect to Kubernetes: #{inspect(reason)}")
 end
