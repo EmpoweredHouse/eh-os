@@ -7,7 +7,6 @@ release:
 set:
   image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   governance.host: ehos.example.com
-  governance.database.secretName: governance-db
 tests:
   # D-26 and ARCHITECTURE.md §5.8: the governance plane may write EHOS objects and nothing else.
   - it: grants only EHOS objects, never pods, secrets, network policies or namespaces
@@ -114,7 +113,8 @@ tests:
           path: spec.rules[0].http.paths[0].backend.service.port.name
           value: http
 
-  - it: reads the database URL and the signing key from secrets
+  # D-29: CloudNativePG generates `<cluster>-app` with the application user's URL.
+  - it: reads the database URL from the secret CloudNativePG generates, and the signing key
     documentSelector:
       path: kind
       value: Deployment
@@ -125,7 +125,7 @@ tests:
             name: DATABASE_URL
             valueFrom:
               secretKeyRef:
-                name: governance-db
+                name: ehos-governance-db-app
                 key: uri
       - contains:
           path: spec.template.spec.containers[0].env
@@ -167,3 +167,76 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: governance.host is required
+
+  - it: reads the database URL from a named secret when CloudNativePG is off
+    set:
+      governance.database.cloudnativepg.enabled: false
+      governance.database.secretName: external-db
+      governance.database.secretKey: url
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_URL
+            valueFrom:
+              secretKeyRef:
+                name: external-db
+                key: url
+
+  - it: requires a database secret when CloudNativePG is off
+    set:
+      governance.database.cloudnativepg.enabled: false
+    asserts:
+      - failedTemplate:
+          errorPattern: governance.database.secretName is required
+
+  # D-29: migrations in an init container, with the server's own image and settings.
+  - it: migrates before the server starts, with the same image and settings
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].command
+          value: ["/app/bin/migrate"]
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: ghcr.io/empoweredhouse/ehos@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      - equal:
+          path: spec.template.spec.initContainers[0].env
+          value:
+            - name: EHOS_ROLE
+              value: governance
+            - name: PHX_HOST
+              value: ehos.example.com
+            - name: PORT
+              value: "4000"
+            - name: HEALTH_PORT
+              value: "4001"
+            - name: POOL_SIZE
+              value: "10"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: ehos-governance-db-app
+                  key: uri
+            - name: SECRET_KEY_BASE
+              valueFrom:
+                secretKeyRef:
+                  name: ehos-governance-secret-key-base
+                  key: secret-key-base
+      - equal:
+          path: spec.template.spec.initContainers[0].securityContext.readOnlyRootFilesystem
+          value: true
+
+  - it: gives the server the same settings as its migrations
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.containers[0].env
+          count: 7

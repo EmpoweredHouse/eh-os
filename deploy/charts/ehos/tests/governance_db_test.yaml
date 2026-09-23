@@ -1,0 +1,55 @@
+suite: governance database
+templates:
+  - templates/governance-db.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+tests:
+  # D-29: a CloudNativePG Cluster; the operator itself is a prerequisite release.
+  - it: creates a CloudNativePG Cluster whose app secret the governance plane reads
+    asserts:
+      - isKind:
+          of: Cluster
+      - isAPIVersion:
+          of: postgresql.cnpg.io/v1
+      - equal:
+          path: metadata.name
+          value: ehos-governance-db
+      - equal:
+          path: spec.bootstrap.initdb
+          value:
+            database: ehos
+            owner: ehos
+
+  - it: runs PostgreSQL from an image pinned by digest
+    asserts:
+      - matchRegex:
+          path: spec.imageName
+          pattern: "^ghcr.io/cloudnative-pg/postgresql:18[^@]*@sha256:[a-f0-9]{64}$"
+
+  - it: uses the cluster's default storage class unless one is named
+    asserts:
+      - notExists:
+          path: spec.storage.storageClass
+      - equal:
+          path: spec.storage.size
+          value: 1Gi
+
+  - it: uses a named storage class
+    set:
+      governance.database.cloudnativepg.storageClass: fast
+    asserts:
+      - equal:
+          path: spec.storage.storageClass
+          value: fast
+
+  - it: creates no Cluster when CloudNativePG is off
+    set:
+      governance.database.cloudnativepg.enabled: false
+      governance.database.secretName: external-db
+    asserts:
+      - hasDocuments:
+          count: 0

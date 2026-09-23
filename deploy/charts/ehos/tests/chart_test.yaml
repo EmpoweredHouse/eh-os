@@ -3,6 +3,7 @@ templates:
   - templates/crds.yaml
   - templates/governance.yaml
   - templates/governance-secret.yaml
+  - templates/governance-db.yaml
   - templates/operator.yaml
 release:
   name: ehos
@@ -10,7 +11,6 @@ release:
 set:
   image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   governance.host: ehos.example.com
-  governance.database.secretName: governance-db
 tests:
   # D-28: every EHOS object lives in ehos-system.
   - it: refuses to install outside ehos-system

@@ -5,8 +5,9 @@ defmodule Ehos.Dev.Chart do
     * `helm lint`, strictly;
     * `helm unittest`, the chart's own tests in `tests/`;
     * `kubeconform`, which validates every rendered object against the schemas of the pinned
-      Kubernetes version. It has no schema for `CustomResourceDefinition` objects, so those are
-      skipped here; the API server validates them when the chart is installed;
+      Kubernetes version, and other operators' kinds against the CRDs catalog. It has no schema
+      for `CustomResourceDefinition` objects, so those are skipped here; the API server validates
+      them when the chart is installed;
     * `helm-docs`, whose generated `README.md` must match the committed one.
 
   helm-unittest is a Helm plugin, which asdf cannot pin, so its version is pinned here and
@@ -30,10 +31,12 @@ defmodule Ehos.Dev.Chart do
     "--set",
     "image.digest=sha256:" <> String.duplicate("0", 64),
     "--set",
-    "governance.host=ehos.example.com",
-    "--set",
-    "governance.database.secretName=governance-db"
+    "governance.host=ehos.example.com"
   ]
+
+  # Kubernetes' own schemas, then the community catalog for other operators' kinds (the
+  # CloudNativePG Cluster), pinned to one commit so validation does not change under us.
+  @crds_catalog "https://raw.githubusercontent.com/datreeio/CRDs-catalog/ad3b08c5045129d7bb1eeffd8e61719b2c8dd1e2"
 
   @doc """
   Runs every check and returns their outcomes in a stable order.
@@ -131,6 +134,10 @@ defmodule Ehos.Dev.Chart do
             "-summary",
             "-kubernetes-version",
             @kubernetes_version,
+            "-schema-location",
+            "default",
+            "-schema-location",
+            @crds_catalog <> "/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json",
             "-skip",
             "CustomResourceDefinition",
             dir

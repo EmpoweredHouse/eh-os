@@ -42,10 +42,10 @@ defmodule Ehos.Dev.ChartTest do
       assert "image.digest=sha256:" <> digest = Enum.at(set, 1)
       assert String.length(digest) == 64
       assert "governance.host=ehos.example.com" in set
-      assert "governance.database.secretName=governance-db" in set
     end
 
-    test "validates against Kubernetes 1.36.4 and skips only the CRD objects", %{chart: chart} do
+    test "validates against Kubernetes 1.36.4 and the pinned CRDs catalog, skipping only CRD objects",
+         %{chart: chart} do
       test_pid = self()
 
       stub_tools(%{
@@ -59,6 +59,8 @@ defmodule Ehos.Dev.ChartTest do
 
       assert_received {:kubeconform, args}
       assert ["-strict", "-summary", "-kubernetes-version", "1.36.4" | rest] = args
+      assert ["-schema-location", "default", "-schema-location", catalog | rest] = rest
+      assert catalog =~ ~r"^https://raw.githubusercontent.com/datreeio/CRDs-catalog/[0-9a-f]{40}/"
       assert ["-skip", "CustomResourceDefinition", _rendered_dir] = rest
     end
   end

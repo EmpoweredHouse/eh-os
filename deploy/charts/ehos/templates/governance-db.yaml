@@ -1,0 +1,31 @@
+{{- /*
+The governance database: a CloudNativePG Cluster, whose operator is a prerequisite release (D-29).
+CloudNativePG creates the database and its owner, and a secret `<cluster>-app` holding the
+connection URL the governance plane reads.
+*/ -}}
+{{- with .Values.governance.database.cloudnativepg }}
+{{- if .enabled }}
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ include "ehos.databaseCluster" $ }}
+  namespace: {{ include "ehos.namespace" $ }}
+  labels:
+    {{- include "ehos.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: governance-db
+spec:
+  instances: {{ .instances }}
+  imageName: {{ .imageName }}
+  bootstrap:
+    initdb:
+      database: ehos
+      owner: ehos
+  storage:
+    size: {{ .storageSize }}
+    {{- with .storageClass }}
+    storageClass: {{ . }}
+    {{- end }}
+  resources:
+    {{- toYaml .resources | nindent 4 }}
+{{- end }}
+{{- end }}
