@@ -62,6 +62,11 @@ capabilities:
   drop: ["ALL"]
 {{- end -}}
 
+{{/* The console's public host name, which the chart cannot run without. */}}
+{{- define "ehos.host" -}}
+{{- required "governance.host is required: the public host name of the console" .Values.governance.host -}}
+{{- end -}}
+
 {{/* The name of the CloudNativePG Cluster that holds the governance database. */}}
 {{- define "ehos.databaseCluster" -}}
 {{- include "ehos.name" (dict "context" . "component" "governance-db") -}}
@@ -78,5 +83,20 @@ key: uri
 {{- else -}}
 name: {{ required "governance.database.secretName is required when governance.database.cloudnativepg.enabled is false: the secret with the governance database's URL" .Values.governance.database.secretName }}
 key: {{ .Values.governance.database.secretKey }}
+{{- end -}}
+{{- end -}}
+
+{{/*
+The secret and key holding the CA certificate the governance plane verifies its database with:
+the CA CloudNativePG creates for the Cluster (`<cluster>-ca`), or one the installer names. Empty
+when there is none, and then the connection is not encrypted.
+*/}}
+{{- define "ehos.databaseCa" -}}
+{{- if .Values.governance.database.cloudnativepg.enabled -}}
+name: {{ printf "%s-ca" (include "ehos.databaseCluster" .) }}
+key: ca.crt
+{{- else if .Values.governance.database.caSecretName -}}
+name: {{ .Values.governance.database.caSecretName }}
+key: {{ .Values.governance.database.caSecretKey }}
 {{- end -}}
 {{- end -}}

@@ -25,7 +25,9 @@ governance:
   host: ""
   secretKeyBase:
     # -- An existing secret holding the key that signs sessions, under `secret-key-base`. When
-    # empty, the chart creates one and keeps its value across upgrades.
+    # empty, the chart creates one and keeps its value across upgrades and reinstalls. Tools that
+    # render the chart without reading the cluster (`helm template`, Argo CD) cannot keep it and
+    # would generate a new key on every render: name a secret here when deploying with them.
     existingSecret: ""
   database:
     cloudnativepg:
@@ -52,6 +54,12 @@ governance:
     secretName: ""
     # -- With `cloudnativepg.enabled` false: the key of the URL in that secret.
     secretKey: uri
+    # -- With `cloudnativepg.enabled` false: a secret holding the CA certificate to verify the
+    # database's TLS certificate with. Empty means the connection is not encrypted. With
+    # CloudNativePG the chart uses the CA CloudNativePG creates.
+    caSecretName: ""
+    # -- With `cloudnativepg.enabled` false: the key of the CA certificate in that secret.
+    caSecretKey: ca.crt
     # -- Connections in the pool, per replica.
     poolSize: 10
   ingress:

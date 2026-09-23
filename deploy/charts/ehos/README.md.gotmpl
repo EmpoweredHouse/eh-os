@@ -27,8 +27,16 @@ helm install ehos deploy/charts/ehos --namespace ehos-system --create-namespace 
   --set governance.host=ehos.example.com
 ```
 
-To use a database that already exists, set `governance.database.cloudnativepg.enabled=false` and
-name the secret holding its URL in `governance.database.secretName`.
+The governance plane connects to its CloudNativePG database over TLS and verifies the server's
+certificate against the CA CloudNativePG creates. To use a database that already exists, set
+`governance.database.cloudnativepg.enabled=false`, name the secret holding its URL in
+`governance.database.secretName`, and name the secret holding its CA certificate in
+`governance.database.caSecretName`; without one, that connection is not encrypted.
+
+The key that signs sessions is generated on first install and read back from the cluster on every
+upgrade. Tools that render the chart without the cluster, such as `helm template` or Argo CD,
+cannot read it back and would generate a new one on each render, logging everyone out: with them,
+create the secret yourself and name it in `governance.secretKeyBase.existingSecret`.
 
 ## What it installs
 

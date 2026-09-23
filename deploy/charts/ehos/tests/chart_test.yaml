@@ -63,3 +63,35 @@ tests:
     asserts:
       - hasDocuments:
           count: 0
+
+  - it: keeps the generated signing key when the release is uninstalled
+    template: templates/governance-secret.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+      - matchRegex:
+          path: data["secret-key-base"]
+          pattern: ^[A-Za-z0-9+/=]{88}$
+
+  - it: reuses the signing key already in the cluster, so an upgrade keeps sessions
+    template: templates/governance-secret.yaml
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-governance-secret-key-base
+            namespace: ehos-system
+          data:
+            secret-key-base: a2VwdC1mcm9tLWJlZm9yZQ==
+    asserts:
+      - equal:
+          path: data["secret-key-base"]
+          value: a2VwdC1mcm9tLWJlZm9yZQ==

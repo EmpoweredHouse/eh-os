@@ -4,7 +4,7 @@
 - name: EHOS_ROLE
   value: governance
 - name: PHX_HOST
-  value: {{ required "governance.host is required: the public host name of the console" .Values.governance.host | quote }}
+  value: {{ include "ehos.host" . | quote }}
 - name: PORT
   value: "4000"
 - name: HEALTH_PORT
@@ -15,6 +15,10 @@
   valueFrom:
     secretKeyRef:
       {{- include "ehos.databaseUrl" . | nindent 6 }}
+{{- if include "ehos.databaseCa" . }}
+- name: DATABASE_CA_CERT_FILE
+  value: /etc/ehos/database-ca/ca.crt
+{{- end }}
 - name: SECRET_KEY_BASE
   valueFrom:
     secretKeyRef:

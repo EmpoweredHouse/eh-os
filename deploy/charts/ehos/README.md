@@ -27,8 +27,16 @@ helm install ehos deploy/charts/ehos --namespace ehos-system --create-namespace 
   --set governance.host=ehos.example.com
 ```
 
-To use a database that already exists, set `governance.database.cloudnativepg.enabled=false` and
-name the secret holding its URL in `governance.database.secretName`.
+The governance plane connects to its CloudNativePG database over TLS and verifies the server's
+certificate against the CA CloudNativePG creates. To use a database that already exists, set
+`governance.database.cloudnativepg.enabled=false`, name the secret holding its URL in
+`governance.database.secretName`, and name the secret holding its CA certificate in
+`governance.database.caSecretName`; without one, that connection is not encrypted.
+
+The key that signs sessions is generated on first install and read back from the cluster on every
+upgrade. Tools that render the chart without the cluster, such as `helm template` or Argo CD,
+cannot read it back and would generate a new one on each render, logging everyone out: with them,
+create the secret yourself and name it in `governance.secretKeyBase.existingSecret`.
 
 ## What it installs
 
@@ -51,6 +59,8 @@ Kubernetes: `>=1.33.0-0`
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | crds.enabled | bool | `true` | Install the definitions of EHOS's cluster objects. They are kept when the release is uninstalled, because deleting a definition deletes every object of its kind (D-29). |
+| governance.database.caSecretKey | string | `"ca.crt"` | With `cloudnativepg.enabled` false: the key of the CA certificate in that secret. |
+| governance.database.caSecretName | string | `""` | With `cloudnativepg.enabled` false: a secret holding the CA certificate to verify the database's TLS certificate with. Empty means the connection is not encrypted. With CloudNativePG the chart uses the CA CloudNativePG creates. |
 | governance.database.cloudnativepg.enabled | bool | `true` | Create the governance database as a CloudNativePG `Cluster` and connect through the secret CloudNativePG generates for it. The CloudNativePG operator must already be installed: it is a prerequisite release, not part of this chart (D-29). |
 | governance.database.cloudnativepg.imageName | string | `"ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb"` | The PostgreSQL image, by digest: CloudNativePG 1.30.1's default, PostgreSQL 18.6. |
 | governance.database.cloudnativepg.instances | int | `1` | PostgreSQL instances. More than one adds standbys that CloudNativePG fails over to. |
@@ -66,7 +76,7 @@ Kubernetes: `>=1.33.0-0`
 | governance.ingress.enabled | bool | `true` | Expose the console through an Ingress. Health endpoints are never exposed: they are served on an internal port the Service does not carry (ARCHITECTURE.md §2.5). |
 | governance.replicas | int | `1` | Number of governance plane replicas. |
 | governance.resources | object | `{"limits":{"cpu":"1","memory":"512Mi"},"requests":{"cpu":"100m","memory":"256Mi"}}` | Requests and limits of the governance plane container. |
-| governance.secretKeyBase.existingSecret | string | `""` | An existing secret holding the key that signs sessions, under `secret-key-base`. When empty, the chart creates one and keeps its value across upgrades. |
+| governance.secretKeyBase.existingSecret | string | `""` | An existing secret holding the key that signs sessions, under `secret-key-base`. When empty, the chart creates one and keeps its value across upgrades and reinstalls. Tools that render the chart without reading the cluster (`helm template`, Argo CD) cannot keep it and would generate a new key on every render: name a secret here when deploying with them. |
 | image.digest | string | `""` | Digest of the image to run (`sha256:…`). Required. |
 | image.pullPolicy | string | `"IfNotPresent"` | Pull policy. A digest never changes, so the image is pulled once per node. |
 | image.repository | string | `"ghcr.io/empoweredhouse/ehos"` | Registry and repository of the EHOS image. |

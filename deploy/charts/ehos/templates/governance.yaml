@@ -4,7 +4,8 @@ may write EHOS objects in ehos-system and nothing else (ARCHITECTURE.md §5.8).
 */ -}}
 {{- $name := include "ehos.name" (dict "context" . "component" "governance") -}}
 {{- $namespace := include "ehos.namespace" . -}}
-{{- $host := required "governance.host is required: the public host name of the console" .Values.governance.host -}}
+{{- $host := include "ehos.host" . -}}
+{{- $databaseCa := include "ehos.databaseCa" . | fromYaml -}}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -92,6 +93,11 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            {{- if $databaseCa }}
+            - name: database-ca
+              mountPath: /etc/ehos/database-ca
+              readOnly: true
+            {{- end }}
       containers:
         - name: governance
           image: {{ include "ehos.image" . }}
@@ -119,6 +125,9 @@ spec:
             httpGet:
               path: /health/ready
               port: health
+            # Ehos.Health.Database gives up after 800 ms, inside this, so a failing check answers 503
+            # with its reason instead of timing out.
+            timeoutSeconds: 1
           resources:
             {{- toYaml .Values.governance.resources | nindent 12 }}
           securityContext:
@@ -126,10 +135,24 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            {{- if $databaseCa }}
+            - name: database-ca
+              mountPath: /etc/ehos/database-ca
+              readOnly: true
+            {{- end }}
       volumes:
         # The release writes only under /tmp (rel/env.sh.eex); the root filesystem is read-only.
         - name: tmp
           emptyDir: {}
+        {{- with $databaseCa }}
+        # Only the CA's certificate: CloudNativePG's secret also holds the CA's private key.
+        - name: database-ca
+          secret:
+            secretName: {{ .name }}
+            items:
+              - key: {{ .key }}
+                path: ca.crt
+        {{- end }}
 ---
 apiVersion: v1
 kind: Service
