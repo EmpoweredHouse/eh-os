@@ -5,7 +5,6 @@ may write EHOS objects in ehos-system and nothing else (ARCHITECTURE.md §5.8).
 {{- $name := include "ehos.name" (dict "context" . "component" "governance") -}}
 {{- $namespace := include "ehos.namespace" . -}}
 {{- $host := required "governance.host is required: the public host name of the console" .Values.governance.host -}}
-{{- $database := required "governance.database.secretName is required: the secret with the governance database's URL" .Values.governance.database.secretName -}}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -76,31 +75,29 @@ spec:
       {{- end }}
       securityContext:
         {{- include "ehos.podSecurityContext" . | nindent 8 }}
+      # D-29: migrations run before the server starts, with the same image and settings. Until the
+      # database accepts connections this fails, and the kubelet retries it with back-off; the
+      # advisory lock (config/config.exs) lets replicas that start together migrate once.
+      initContainers:
+        - name: migrate
+          image: {{ include "ehos.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/app/bin/migrate"]
+          env:
+            {{- include "ehos.governanceEnv" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.governance.resources | nindent 12 }}
+          securityContext:
+            {{- include "ehos.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
       containers:
         - name: governance
           image: {{ include "ehos.image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
-            - name: EHOS_ROLE
-              value: governance
-            - name: PHX_HOST
-              value: {{ $host | quote }}
-            - name: PORT
-              value: "4000"
-            - name: HEALTH_PORT
-              value: "4001"
-            - name: POOL_SIZE
-              value: {{ .Values.governance.database.poolSize | quote }}
-            - name: DATABASE_URL
-              valueFrom:
-                secretKeyRef:
-                  name: {{ $database }}
-                  key: {{ .Values.governance.database.secretKey }}
-            - name: SECRET_KEY_BASE
-              valueFrom:
-                secretKeyRef:
-                  name: {{ .Values.governance.secretKeyBase.existingSecret | default (printf "%s-secret-key-base" $name) }}
-                  key: secret-key-base
+            {{- include "ehos.governanceEnv" . | nindent 12 }}
           ports:
             - name: http
               containerPort: 4000

@@ -61,3 +61,22 @@ readOnlyRootFilesystem: true
 capabilities:
   drop: ["ALL"]
 {{- end -}}
+
+{{/* The name of the CloudNativePG Cluster that holds the governance database. */}}
+{{- define "ehos.databaseCluster" -}}
+{{- include "ehos.name" (dict "context" . "component" "governance-db") -}}
+{{- end -}}
+
+{{/*
+Where the governance plane finds its database URL: the secret CloudNativePG generates for the
+Cluster's application user (`<cluster>-app`, key `uri`), or a secret the installer names (D-29).
+*/}}
+{{- define "ehos.databaseUrl" -}}
+{{- if .Values.governance.database.cloudnativepg.enabled -}}
+name: {{ printf "%s-app" (include "ehos.databaseCluster" .) }}
+key: uri
+{{- else -}}
+name: {{ required "governance.database.secretName is required when governance.database.cloudnativepg.enabled is false: the secret with the governance database's URL" .Values.governance.database.secretName }}
+key: {{ .Values.governance.database.secretKey }}
+{{- end -}}
+{{- end -}}

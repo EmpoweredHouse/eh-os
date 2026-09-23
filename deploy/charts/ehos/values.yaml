@@ -28,9 +28,29 @@ governance:
     # empty, the chart creates one and keeps its value across upgrades.
     existingSecret: ""
   database:
-    # -- The secret holding the governance database's connection URL.
+    cloudnativepg:
+      # -- Create the governance database as a CloudNativePG `Cluster` and connect through the
+      # secret CloudNativePG generates for it. The CloudNativePG operator must already be installed:
+      # it is a prerequisite release, not part of this chart (D-29).
+      enabled: true
+      # -- PostgreSQL instances. More than one adds standbys that CloudNativePG fails over to.
+      instances: 1
+      # -- The PostgreSQL image, by digest: CloudNativePG 1.30.1's default, PostgreSQL 18.6.
+      imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb
+      # -- Size of each instance's volume.
+      storageSize: 1Gi
+      # -- Storage class of the volumes. Empty means the cluster's default.
+      storageClass: ""
+      # -- Requests and limits of each PostgreSQL instance.
+      resources:
+        requests:
+          cpu: 100m
+          memory: 256Mi
+        limits:
+          memory: 512Mi
+    # -- With `cloudnativepg.enabled` false: the secret holding the database's connection URL.
     secretName: ""
-    # -- The key of the URL in that secret.
+    # -- With `cloudnativepg.enabled` false: the key of the URL in that secret.
     secretKey: uri
     # -- Connections in the pool, per replica.
     poolSize: 10

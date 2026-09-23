@@ -9,20 +9,33 @@ fails when it is out of date.
 
 ## Installing
 
+EHOS needs the CloudNativePG operator, installed first as its own release (D-29): the chart creates
+a CloudNativePG `Cluster` for the governance database, which only an installed operator can
+define.
+
+```bash
+helm install cnpg cloudnative-pg --repo https://cloudnative-pg.github.io/charts --version 0.29.1 \
+  --namespace cnpg-system --create-namespace --wait
+```
+
 EHOS is installed in the namespace `ehos-system`, where every EHOS object lives (D-28); the chart
 refuses any other. The image is referenced by digest, never by tag.
 
 ```bash
-helm install ehos deploy/charts/ehos --namespace ehos-system --create-namespace \
+helm install ehos deploy/charts/ehos --namespace ehos-system --create-namespace --wait \
   --set image.digest=sha256:<digest> \
-  --set governance.host=ehos.example.com \
-  --set governance.database.secretName=<secret with the database URL>
+  --set governance.host=ehos.example.com
 ```
+
+To use a database that already exists, set `governance.database.cloudnativepg.enabled=false` and
+name the secret holding its URL in `governance.database.secretName`.
 
 ## What it installs
 
 - The definitions of EHOS's cluster objects, kept when the release is uninstalled.
-- The governance plane: a Deployment, a Service and an Ingress for the console. Its service account
+- The governance database, as a CloudNativePG `Cluster`.
+- The governance plane: a Deployment, a Service and an Ingress for the console. Migrations run in
+  an init container before the server starts. Its service account
   may write EHOS objects in `ehos-system` and nothing else, and carries no token until it calls the
   Kubernetes API. Health endpoints are served on an internal port that neither the Service nor the
   Ingress carries.
