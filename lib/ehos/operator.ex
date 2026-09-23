@@ -26,20 +26,29 @@ defmodule Ehos.Operator do
 
   @impl true
   def init(_opts) do
-    config = Application.get_env(:ehos, __MODULE__, [])
+    :ehos
+    |> Application.get_env(__MODULE__, [])
+    |> children()
+    |> Supervisor.init(strategy: :one_for_one)
+  end
 
-    children =
-      if Keyword.get(config, :manager, true) do
-        [
-          {Ehos.Operator.Manager,
-           conn: connect!(Keyword.fetch!(config, :conn)),
-           watch_namespace: Keyword.get(config, :watch_namespace, Ehos.Cluster.namespace())}
-        ]
-      else
-        []
-      end
+  @doc """
+  The processes the tree starts for `config`, the keyword list described above.
 
-    Supervisor.init(children, strategy: :one_for_one)
+  Connecting happens here, so a node that cannot reach its cluster refuses to start and says
+  through what it tried, rather than starting a manager that fails later.
+  """
+  @spec children(keyword()) :: [{module(), keyword()}]
+  def children(config) do
+    if Keyword.get(config, :manager, true) do
+      [
+        {Ehos.Operator.Manager,
+         conn: connect!(Keyword.fetch!(config, :conn)),
+         watch_namespace: Keyword.get(config, :watch_namespace, Ehos.Cluster.namespace())}
+      ]
+    else
+      []
+    end
   end
 
   defp connect!(:service_account),
