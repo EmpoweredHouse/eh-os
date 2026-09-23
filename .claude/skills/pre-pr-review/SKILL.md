@@ -37,7 +37,8 @@ hook still asks for the mark: record it once you have checked the change is docu
    section listing what the review found and what happened to each finding.
 
 After review comments or a failed CI run, fix, commit, and go through steps 3–7 again for the new
-commits before pushing them.
+commits before pushing them. The hook guards only `gh pr create`, not later pushes: this part is
+yours to keep.
 
 ## What reviews of this repository keep finding
 

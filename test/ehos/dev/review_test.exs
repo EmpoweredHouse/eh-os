@@ -74,21 +74,81 @@ defmodule Ehos.Dev.ReviewTest do
         "tool_input" => %{"command" => ~s(cd "/work trees/wt"; gh pr create --fill)}
       }
 
-      assert Review.hook_dir(input) == "/work trees/wt"
+      assert Review.hook_dir(input) == {:ok, "/work trees/wt"}
     end
 
     test "follows a single-quoted `cd`, relative to the session's directory" do
       input = %{"cwd" => "/repo", "tool_input" => %{"command" => "cd '../wt' && gh pr create"}}
 
-      assert Review.hook_dir(input) == "/wt"
+      assert Review.hook_dir(input) == {:ok, "/wt"}
     end
 
-    test "ignores a `cd` that is not the first thing the command does" do
-      input = %{"cwd" => "/repo", "tool_input" => %{"command" => "gh pr create && cd /elsewhere"}}
+    test "refuses a command that changes directory in a way it cannot follow" do
+      for command <- [
+            "(cd ../wt && gh pr create)",
+            "pushd ../wt && gh pr create",
+            "cd ../wt && cd sub && gh pr create",
+            "git -C ../wt push && gh pr create"
+          ] do
+        assert {:error, message} =
+                 Review.hook_dir(%{"cwd" => "/repo", "tool_input" => %{"command" => command}}),
+               command
 
-      assert Review.hook_dir(input) == "/repo"
+        assert message =~ "cannot tell which working tree"
+      end
     end
   end
+
+  describe "gate/2" do
+    test "lets through a command that opens no pull request, without asking git", %{repo: repo} do
+      assert Review.gate(hook(repo, "git status")) == :ok
+    end
+
+    test "refuses to open a pull request from an unreviewed commit", %{repo: repo} do
+      assert {:error, message} = Review.gate(hook(repo, "gh pr create --fill"))
+      assert message =~ "has not been reviewed"
+    end
+
+    test "opens one from a reviewed commit, following a leading cd", %{repo: repo} do
+      {:ok, _message} = Review.record(dir: repo)
+
+      assert Review.gate(hook("/somewhere/else", "cd #{repo} && gh pr create --fill")) == :ok
+    end
+
+    test "refuses what it cannot read rather than letting it through" do
+      assert {:error, _message} = Review.gate("not json")
+      assert {:error, _message} = Review.gate(~s([1, 2]))
+      assert {:error, _message} = Review.gate(~s({"tool_input": {"command": "gh pr create"}}))
+    end
+  end
+
+  test "removes marks older than 90 days when it records a new one", %{repo: repo} do
+    {:ok, _message} = Review.record(dir: repo)
+
+    marks =
+      Path.join(
+        git!(repo, ["rev-parse", "--path-format=absolute", "--git-common-dir"]),
+        "ehos-review"
+      )
+
+    stale = Path.join(marks, String.duplicate("0", 40))
+    File.write!(stale, "")
+    File.touch!(stale, System.os_time(:second) - 91 * 86_400)
+    commit!(repo, "next")
+
+    {:ok, _message} = Review.record(dir: repo)
+
+    refute File.exists?(stale)
+    assert length(File.ls!(marks)) == 2
+  end
+
+  defp hook(cwd, command),
+    do:
+      Jason.encode!(%{
+        "cwd" => cwd,
+        "tool_name" => "Bash",
+        "tool_input" => %{"command" => command}
+      })
 
   defp commit!(repo, message) do
     File.write!(Path.join(repo, "file.txt"), message)

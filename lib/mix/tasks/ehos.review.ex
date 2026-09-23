@@ -8,9 +8,10 @@ defmodule Mix.Tasks.Ehos.Review do
       $ mix ehos.review check    # fails when HEAD is not marked as reviewed
       $ mix ehos.review gate     # the same check, as a Claude Code PreToolUse hook
 
-  `gate` reads the hook's input from standard input, checks the working tree the command runs in,
-  and exits with status 2, which makes Claude Code refuse the command and show why. The hook in
-  `.claude/settings.json` runs it before `gh pr create`.
+  `gate` reads the hook's input from standard input and, for a command that opens a pull request,
+  checks the working tree it runs in (`Ehos.Dev.Review.gate/2`). It exits with status 2, which
+  makes Claude Code refuse the command and show why. The hook in `.claude/settings.json` runs it
+  for Bash commands that mention `gh pr create`.
 
   See `Ehos.Dev.Review` for how a review is recorded, and the `pre-pr-review` skill in
   `.claude/skills/` for the review itself.
@@ -37,9 +38,7 @@ defmodule Mix.Tasks.Ehos.Review do
   end
 
   def run(["gate"]) do
-    dir = :stdio |> IO.read(:eof) |> Jason.decode!() |> Review.hook_dir()
-
-    case Review.check(dir: dir) do
+    case :stdio |> IO.read(:eof) |> to_string() |> Review.gate() do
       :ok ->
         :ok
 

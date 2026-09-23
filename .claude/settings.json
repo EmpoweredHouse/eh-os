@@ -6,8 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "if": "Bash(gh pr create*)",
-            "command": "cd \"$CLAUDE_PROJECT_DIR\" && mix ehos.review gate",
+            "command": "input=$(cat); case \"$input\" in *'gh pr create'*) ;; *) exit 0 ;; esac; cd \"$CLAUDE_PROJECT_DIR\" && printf '%s' \"$input\" | mix ehos.review gate; rc=$?; if [ \"$rc\" -eq 0 ] || [ \"$rc\" -eq 2 ]; then exit \"$rc\"; fi; echo 'The review gate (mix ehos.review gate) failed to run, so the pull request is refused. Fix the error above and try again.' >&2; exit 2",
             "timeout": 120,
             "statusMessage": "Checking that this change was reviewed"
           }

@@ -48,7 +48,7 @@ defmodule Ehos.MixProject do
   # Test-support modules are not product code.
   defp test_coverage do
     [
-      summary: [threshold: 63],
+      summary: [threshold: 64],
       ignore_modules: [Ehos.DataCase, EhosWeb.ConnCase]
     ]
   end

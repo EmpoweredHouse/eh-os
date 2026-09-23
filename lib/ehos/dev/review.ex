@@ -16,6 +16,9 @@ defmodule Ehos.Dev.Review do
   alias Ehos.Dev.CommandRunner
 
   @marks "ehos-review"
+  # Marks older than this are removed when a new one is recorded: their commits were long since
+  # sent, amended or rebased away.
+  @mark_lifetime_days 90
 
   @doc """
   Marks the commit checked out in `:dir` (default: the current directory) as reviewed.
@@ -37,6 +40,7 @@ defmodule Ehos.Dev.Review do
          {:ok, commit} <- git(runner, dir, ["rev-parse", "HEAD"]),
          {:ok, path} <- mark(runner, dir, commit) do
       File.mkdir_p!(Path.dirname(path))
+      :ok = prune(Path.dirname(path))
       File.write!(path, "")
       {:ok, "#{short(commit)} is marked as reviewed"}
     end
@@ -66,27 +70,88 @@ defmodule Ehos.Dev.Review do
   end
 
   @doc """
-  The working tree a Claude Code `PreToolUse` hook's command runs in, from the hook's input.
+  Decides a Claude Code `PreToolUse` hook for a Bash command, given the hook's JSON input.
 
-  That is the session's `cwd`, unless the command starts by changing into another directory, as
-  `cd ../worktree && gh pr create` does.
+  A command that does not open a pull request passes. One that does passes only when the working
+  tree it runs in has its `HEAD` marked as reviewed. Anything the gate cannot understand is refused
+  rather than let through: the hook exists to stop unreviewed pull requests, not to guess.
+
+  Same options as `record/1`, except `:dir`, which comes from the input.
+  """
+  @spec gate(String.t(), keyword()) :: :ok | {:error, String.t()}
+  def gate(json, opts \\ []) do
+    with {:ok, input} <- decode(json),
+         {:ok, command} <- command(input) do
+      if command =~ "gh pr create", do: check_hook_dir(input, opts), else: :ok
+    end
+  end
+
+  defp check_hook_dir(input, opts) do
+    with {:ok, dir} <- hook_dir(input), do: check(Keyword.put(opts, :dir, dir))
+  end
+
+  @doc """
+  The working tree a hook's command runs in: the session's `cwd`, or the directory the command
+  first changes into, as in `cd ../worktree && gh pr create`.
+
+  A command that changes directory in any other way is refused, because the gate would check the
+  wrong tree.
 
       iex> Ehos.Dev.Review.hook_dir(%{"cwd" => "/repo", "tool_input" => %{"command" => "gh pr create"}})
-      "/repo"
+      {:ok, "/repo"}
 
       iex> Ehos.Dev.Review.hook_dir(%{"cwd" => "/repo", "tool_input" => %{"command" => "cd ../wt && gh pr create"}})
-      "/wt"
+      {:ok, "/wt"}
   """
-  @spec hook_dir(map()) :: String.t()
-  def hook_dir(%{"cwd" => cwd} = input) do
-    command = get_in(input, ["tool_input", "command"]) || ""
+  @spec hook_dir(map()) :: {:ok, String.t()} | {:error, String.t()}
+  def hook_dir(%{"cwd" => cwd, "tool_input" => %{"command" => command}})
+      when is_binary(cwd) and is_binary(command) do
+    {dir, rest} =
+      case Regex.run(
+             ~r/^\s*cd\s+(?:--\s+)?(?:"([^"]+)"|'([^']+)'|([^\s;&]+))\s*(?:&&|;)(.*)$/s,
+             command,
+             capture: :all_but_first
+           ) do
+        nil ->
+          {cwd, command}
 
-    case Regex.run(~r/^\s*cd\s+(?:"([^"]+)"|'([^']+)'|([^\s;&]+))\s*(?:&&|;)/, command,
-           capture: :all_but_first
-         ) do
-      nil -> cwd
-      groups -> groups |> Enum.find(&(&1 != "")) |> Path.expand(cwd)
+        groups ->
+          {groups |> Enum.take(3) |> Enum.find(&(&1 != "")) |> Path.expand(cwd),
+           List.last(groups)}
+      end
+
+    if rest =~ ~r/(^|[\s;&|(])(cd|pushd)\s|\s-C\s/ do
+      {:error,
+       "cannot tell which working tree this command opens a pull request from; " <>
+         "run it as `cd <worktree> && gh pr create ...`"}
+    else
+      {:ok, dir}
     end
+  end
+
+  def hook_dir(_input), do: {:error, "the hook's input has no `cwd` or command"}
+
+  defp decode(json) do
+    case Jason.decode(json) do
+      {:ok, input} when is_map(input) -> {:ok, input}
+      _other -> {:error, "the hook's input is not a JSON object"}
+    end
+  end
+
+  defp command(%{"tool_input" => %{"command" => command}}) when is_binary(command),
+    do: {:ok, command}
+
+  defp command(_input), do: {:error, "the hook's input has no command"}
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp prune(marks) do
+    cutoff = System.os_time(:second) - @mark_lifetime_days * 86_400
+
+    marks
+    |> File.ls!()
+    |> Enum.map(&Path.join(marks, &1))
+    |> Enum.filter(&(File.stat!(&1, time: :posix).mtime < cutoff))
+    |> Enum.each(&File.rm!/1)
   end
 
   defp options(opts) do

@@ -98,7 +98,8 @@ checks the workflows (`actionlint`, `zizmor`).
 - The author reviews the change before opening the pull request: `/code-review` over
   `origin/main..HEAD`, every finding fixed or answered, then `mix ehos.review record`
   (`.claude/skills/pre-pr-review`). In Claude Code a hook refuses `gh pr create` until the
-  checked-out commit is recorded as reviewed.
+  checked-out commit is recorded as reviewed; commits pushed to an open pull request are reviewed
+  the same way, though no hook checks them.
 - `main` is always releasable. Work happens on branches.
 - Pull requests are merged with a merge commit, never rebased or squashed on merge: evidence records
   cite commits, and rewriting them breaks the citation.
