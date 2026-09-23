@@ -78,6 +78,13 @@ Look for these on purpose; each one has already happened here.
   CloudNativePG's `<cluster>-ca` secret, mount only `ca.crt`, never the private key beside it.
 - A required value is checked in one helper, not in several templates.
 
+**Tests against a cluster**
+
+- A test that expects a refusal matches the refusal's own cause (`User "…" cannot create
+  resource`), not a word other failures share: an admission rejection also says "is forbidden".
+- A claim about every X checks every X: every EHOS kind, init containers as well as containers,
+  UDP as well as TCP. Prove it with a mutation on the live cluster that only the new check sees.
+
 **CI and tooling**
 
 - Everything CI runs is pinned: actions by SHA, asdf plugins by commit (`asdf plugin add <name>
