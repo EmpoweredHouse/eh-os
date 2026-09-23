@@ -1,0 +1,305 @@
+defmodule Ehos.Dev.Cluster do
+  @moduledoc """
+  A local Kubernetes cluster with EHOS installed from its distribution chart (D-27).
+
+  The cluster is k3d's, described by `deploy/k3d/ehos.yaml`: its name, the port the ingress is
+  published on and the registry the image is pushed to are read from that file, so there is one
+  place to change them. Everything runs through `Ehos.Dev.CommandRunner`, and every `helm` and
+  `kubectl` call names the cluster's context, so no other cluster is ever touched.
+
+    * `up/1` creates the cluster (after checking its ports are free), installs the CloudNativePG
+      operator EHOS needs (D-29), then deploys;
+    * `deploy/1` builds the image, pushes it to the cluster's registry, and installs the packaged
+      chart with that image's digest, waiting until everything is ready;
+    * `down/1` deletes the cluster and its registry;
+    * `status/1` shows EHOS's pods.
+
+  Each returns `{:ok, message}` or `{:error, message}`, where the message says what to do next.
+  """
+
+  alias Ehos.Dev.CommandRunner
+
+  @config_file "deploy/k3d/ehos.yaml"
+  @chart "deploy/charts/ehos"
+  @host "ehos.localhost"
+  @namespace "ehos-system"
+
+  # D-29: CloudNativePG is a prerequisite release, pinned here.
+  @cnpg_repo "https://cloudnative-pg.github.io/charts"
+  @cnpg_version "0.29.1"
+
+  @enforce_keys [:name, :http_port, :registry, :registry_port]
+  defstruct @enforce_keys
+
+  @typedoc "What `deploy/k3d/ehos.yaml` says about the cluster."
+  @type t :: %__MODULE__{
+          name: String.t(),
+          http_port: pos_integer(),
+          registry: String.t(),
+          registry_port: pos_integer()
+        }
+
+  @typedoc "The outcome of a command, with a sentence a developer can act on."
+  @type result :: {:ok | :error, String.t()}
+
+  @doc """
+  Reads a k3d configuration: the cluster's name, the host port of the load balancer's HTTP
+  mapping, and the registry it creates.
+
+      iex> Ehos.Dev.Cluster.parse_config(\"""
+      ...> metadata: {name: ehos}
+      ...> ports: [{port: "8080:80", nodeFilters: [loadbalancer]}]
+      ...> registries: {create: {name: k3d-ehos-registry.localhost, hostPort: "5111"}}
+      ...> \""")
+      %Ehos.Dev.Cluster{name: "ehos", http_port: 8080, registry: "k3d-ehos-registry.localhost", registry_port: 5111}
+  """
+  @spec parse_config(String.t()) :: t()
+  def parse_config(contents) do
+    config = YamlElixir.read_from_string!(contents)
+
+    [http_port] =
+      for %{"port" => mapping, "nodeFilters" => filters} <- config["ports"],
+          "loadbalancer" in filters,
+          [host, "80"] <- [String.split(mapping, ":")],
+          do: String.to_integer(host)
+
+    %__MODULE__{
+      name: get_in(config, ["metadata", "name"]),
+      http_port: http_port,
+      registry: get_in(config, ["registries", "create", "name"]),
+      registry_port: String.to_integer(get_in(config, ["registries", "create", "hostPort"]))
+    }
+  end
+
+  @doc "The address EHOS answers on once `up/1` or `deploy/1` has finished."
+  @spec url(t()) :: String.t()
+  def url(%__MODULE__{http_port: port}), do: "http://#{@host}:#{port}"
+
+  @doc """
+  Creates the cluster unless it exists, installs CloudNativePG, and deploys EHOS.
+
+  ## Options
+
+    * `:runner` — the `Ehos.Dev.CommandRunner` to use. Defaults to running real programs.
+    * `:config` — the contents of the k3d configuration. Defaults to reading `#{@config_file}`.
+    * `:port_free?` — a function telling whether a TCP port on this machine is free. Defaults to
+      `port_free?/1`.
+    * `:progress` — a function called with a line describing each step before it runs.
+  """
+  @spec up(keyword()) :: result()
+  def up(opts \\ []) do
+    {cluster, runner, progress} = setup(opts)
+    port_free? = Keyword.get(opts, :port_free?, &port_free?/1)
+
+    with :ok <- create(cluster, runner, progress, port_free?),
+         :ok <- install_cloudnativepg(cluster, runner, progress) do
+      deploy(opts)
+    end
+  end
+
+  @doc """
+  Builds the image, pushes it to the cluster's registry, and installs or upgrades EHOS with it.
+
+  Same options as `up/1`.
+  """
+  @spec deploy(keyword()) :: result()
+  def deploy(opts \\ []) do
+    {cluster, runner, progress} = setup(opts)
+
+    with {:ok, digest} <- build_and_push(cluster, runner, progress),
+         :ok <- install_ehos(cluster, runner, progress, digest) do
+      {:ok, "EHOS is running at #{url(cluster)} (image #{digest})"}
+    end
+  end
+
+  @doc "Deletes the cluster and its registry. Same options as `up/1`."
+  @spec down(keyword()) :: result()
+  def down(opts \\ []) do
+    {cluster, runner, progress} = setup(opts)
+    progress.("Deleting the cluster #{cluster.name}")
+
+    with :ok <- run(runner, "k3d", ["cluster", "delete", "--config", @config_file]) do
+      {:ok, "The cluster #{cluster.name} and its registry are deleted"}
+    end
+  end
+
+  @doc "Shows EHOS's pods, or says that there is no cluster. Same options as `up/1`."
+  @spec status(keyword()) :: result()
+  def status(opts \\ []) do
+    {cluster, runner, _progress} = setup(opts)
+
+    if exists?(cluster, runner) do
+      case runner.run("kubectl", ["--context", context(cluster), "get", "pods", "-n", @namespace]) do
+        {output, 0} -> {:ok, "#{url(cluster)}\n" <> output}
+        result -> failure("kubectl", result)
+      end
+    else
+      {:ok, "There is no cluster #{cluster.name}. Run `mix ehos.cluster up`"}
+    end
+  end
+
+  @doc """
+  Whether nothing on this machine listens on TCP `port`, on any address.
+
+  The cluster publishes its ports on every address, so a listener anywhere would make k3d fail
+  later and less clearly.
+  """
+  @spec port_free?(:inet.port_number()) :: boolean()
+  def port_free?(port) do
+    case :gen_tcp.listen(port, ip: {0, 0, 0, 0}, reuseaddr: false) do
+      {:ok, socket} ->
+        :ok = :gen_tcp.close(socket)
+        true
+
+      {:error, _reason} ->
+        false
+    end
+  end
+
+  defp setup(opts) do
+    cluster =
+      opts
+      |> Keyword.get_lazy(:config, fn -> File.read!(@config_file) end)
+      |> parse_config()
+
+    runner = Keyword.get(opts, :runner, CommandRunner.System)
+    progress = Keyword.get(opts, :progress, fn _line -> :ok end)
+    {cluster, runner, progress}
+  end
+
+  defp create(cluster, runner, progress, port_free?) do
+    if exists?(cluster, runner) do
+      progress.("The cluster #{cluster.name} exists; keeping it")
+      :ok
+    else
+      case Enum.reject([cluster.http_port, cluster.registry_port], port_free?) do
+        [] ->
+          progress.("Creating the cluster #{cluster.name} (#{@config_file})")
+          run(runner, "k3d", ["cluster", "create", "--config", @config_file])
+
+        [taken | _] ->
+          {:error,
+           "Port #{taken} is in use, and the cluster needs it (#{@config_file}). " <>
+             "Stop whatever listens on it, then run this again"}
+      end
+    end
+  end
+
+  defp install_cloudnativepg(cluster, runner, progress) do
+    progress.("Installing CloudNativePG (chart #{@cnpg_version})")
+
+    run(runner, "helm", [
+      "upgrade",
+      "--install",
+      "cnpg",
+      "cloudnative-pg",
+      "--repo",
+      @cnpg_repo,
+      "--version",
+      @cnpg_version,
+      "--namespace",
+      "cnpg-system",
+      "--create-namespace",
+      "--wait",
+      "--kube-context",
+      context(cluster)
+    ])
+  end
+
+  defp build_and_push(cluster, runner, progress) do
+    # Pushed through the registry's port on this machine; the cluster pulls it by the registry's
+    # own name (deploy/k3d/ehos.yaml).
+    tag = "localhost:#{cluster.registry_port}/ehos:dev"
+    progress.("Building the image #{tag}")
+
+    with :ok <- run(runner, "docker", ["build", "--tag", tag, "."]) do
+      progress.("Pushing it to the cluster's registry")
+
+      case runner.run("docker", ["push", tag]) do
+        {output, 0} -> digest(output)
+        result -> failure("docker", result)
+      end
+    end
+  end
+
+  defp digest(push_output) do
+    case Regex.run(~r/digest: (sha256:[0-9a-f]{64})/, push_output, capture: :all_but_first) do
+      [digest] -> {:ok, digest}
+      nil -> {:error, "`docker push` did not report a digest:\n" <> push_output}
+    end
+  end
+
+  defp install_ehos(cluster, runner, progress, digest) do
+    with_tmp_dir(fn dir ->
+      # Installed from the packaged chart, as a distribution is, not from the source directory.
+      with {:ok, package} <- package(runner, dir) do
+        progress.("Installing EHOS and waiting until it is ready")
+
+        run(runner, "helm", [
+          "upgrade",
+          "--install",
+          "ehos",
+          package,
+          "--namespace",
+          @namespace,
+          "--create-namespace",
+          "--wait",
+          "--timeout",
+          "10m",
+          "--kube-context",
+          context(cluster),
+          "--set",
+          "image.repository=#{cluster.registry}:#{cluster.registry_port}/ehos",
+          "--set",
+          "image.digest=#{digest}",
+          "--set",
+          "governance.host=#{@host}"
+        ])
+      end
+    end)
+  end
+
+  defp package(runner, dir) do
+    case runner.run("helm", ["package", @chart, "--destination", dir]) do
+      {output, 0} ->
+        case Regex.run(~r/saved it to: (\S+\.tgz)/, output, capture: :all_but_first) do
+          [path] -> {:ok, path}
+          nil -> {:error, "`helm package` did not say where it saved the chart:\n" <> output}
+        end
+
+      result ->
+        failure("helm", result)
+    end
+  end
+
+  defp exists?(cluster, runner),
+    do: match?({_, 0}, runner.run("k3d", ["cluster", "get", cluster.name]))
+
+  defp context(cluster), do: "k3d-" <> cluster.name
+
+  defp run(runner, program, args) do
+    case runner.run(program, args) do
+      {_output, 0} -> :ok
+      result -> failure(program, result)
+    end
+  end
+
+  defp failure(program, {:error, :not_found}),
+    do: {:error, "`#{program}` is not installed. Run `mix ehos.doctor` to see what is missing"}
+
+  defp failure(program, {output, status}),
+    do: {:error, "`#{program}` failed with exit status #{status}:\n" <> output}
+
+  # The directory is a fresh temporary one, never input from a request.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp with_tmp_dir(fun) do
+    dir = Path.join(System.tmp_dir!(), "ehos-cluster-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(dir)
+
+    try do
+      fun.(dir)
+    after
+      File.rm_rf!(dir)
+    end
+  end
+end

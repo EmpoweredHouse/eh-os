@@ -95,7 +95,9 @@ defmodule Ehos.MixProject do
       {:bandit, "~> 1.5"},
       {:logger_json, "~> 7.0"},
       {:bonny, "~> 1.5"},
-      {:k8s, "~> 2.8"}
+      {:k8s, "~> 2.8"},
+      # Reads deploy/k3d/ehos.yaml in `mix ehos.cluster`; already a dependency of k8s.
+      {:yaml_elixir, "~> 2.12"}
     ]
   end
 
