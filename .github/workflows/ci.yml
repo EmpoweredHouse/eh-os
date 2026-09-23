@@ -252,12 +252,19 @@ jobs:
         with:
           asdf_version: 0.19.0
 
+      # Plugins pinned to commits, like the Check job's.
       - name: Install the cluster tools
         run: |
-          for tool in k3d helm kubectl; do
-            asdf plugin add "$tool"
+          set -euo pipefail
+          while read -r tool url commit; do
+            asdf plugin add "$tool" "$url"
+            asdf plugin update "$tool" "$commit"
             asdf install "$tool"
-          done
+          done <<'PLUGINS'
+          k3d https://github.com/spencergilbert/asdf-k3d 57d85e49f6aaff81e6e69ccb28aca49f2d4957a1
+          helm https://github.com/Antiarchitect/asdf-helm 3a6dcbba19ca2a7c4bd7c43eb0e2a35736e6bce7
+          kubectl https://github.com/asdf-community/asdf-kubectl 95b2e20e381b10dba52b4f66bea94fa2ee083f43
+          PLUGINS
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
