@@ -40,6 +40,7 @@ Every quality gate has to have been seen to fail once on a deliberate violation
 | `dd539f4` | GitHub Actions, PR #2 | not started: GitHub refused to run the job because of the organization's billing ("recent account payments have failed or your spending limit needs to be increased") |
 | `dd539f4` | The same steps on a fresh local clone (`MIX_ENV=test`: `mix deps.get`, `mix format --check-formatted`, `mix compile --warnings-as-errors`, `mix test`) | pass: 19 passed (1 doctest, 18 tests) |
 | `dd539f4` | actionlint over `.github/workflows` | pass |
+| `ee165c9` | GitHub Actions, PR #2, after billing was fixed ([run 35873083748](https://github.com/EmpoweredHouse/eh-os/actions/runs/35873083748)) | pass. Its `xref: [exclude: ...]` deprecation annotations come from dependencies' `mix.exs` files, not from EHOS |
 
 ## Deviations
 
