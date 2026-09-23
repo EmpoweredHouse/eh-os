@@ -80,3 +80,119 @@ jobs:
       - uses: zizmorcore/zizmor-action@cc914d7f3750a2d13d75c7f184a1060aa0e9d482 # v0.6.4
         with:
           advanced-security: false
+
+  image:
+    name: Image
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      # Publishing to GHCR, which only happens on main.
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: Dockerfile
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build the image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: ehos:ci
+          cache-from: type=gha
+
+      - name: Start PostgreSQL
+        run: |
+          docker compose up --detach --wait
+          docker compose exec -T postgres createdb -U ehos ehos_image
+
+      # D-26: each role starts alone from the real image, as the cluster will run it: read-only root
+      # filesystem, a writable /tmp, and the settings only that role needs.
+      - name: Each role starts alone
+        run: |
+          set -euo pipefail
+          net=eh-os_default
+          db=(-e DATABASE_URL=ecto://ehos:ehos@postgres/ehos_image -e "SECRET_KEY_BASE=$(openssl rand -base64 48 | tr -d '\n')" -e PHX_HOST=localhost)
+          run=(--network "$net" --read-only --tmpfs /tmp)
+
+          docker run --rm "${run[@]}" "${db[@]}" -e EHOS_ROLE=governance ehos:ci /app/bin/migrate
+
+          docker run -d --name governance "${run[@]}" "${db[@]}" -e EHOS_ROLE=governance -p 4000:4000 -p 4001:4001 ehos:ci
+          docker run -d --name operator "${run[@]}" -e EHOS_ROLE=operator ehos:ci
+
+          for _ in $(seq 1 30); do curl -sf localhost:4001/health/ready && break; sleep 1; done
+          status() { curl -s -o /dev/null -w '%{http_code}' "$1"; }
+          test "$(status localhost:4001/health/ready)" = 200
+          test "$(status localhost:4001/health/live)" = 200
+          test "$(status localhost:4000/)" = 200
+          # Health endpoints are never served on the public endpoint (ARCHITECTURE.md §2.5).
+          test "$(status localhost:4000/health/ready)" = 404
+
+          # TCP sockets in LISTEN state, ignoring Docker's embedded DNS on 127.0.0.11.
+          listening() {
+            docker exec "$1" sh -c 'cat /proc/net/tcp /proc/net/tcp6' |
+              awk '$4 == "0A" && $2 !~ /^0B00007F:/ { print $2 }' | wc -l
+          }
+          sleep 3
+          test "$(docker inspect -f '{{.State.Running}}' operator)" = true
+          test "$(listening operator)" -eq 0   # the operator opens no port at all
+          test "$(listening governance)" -eq 2 # the endpoint and the probes, nothing else
+
+          # Production refuses to guess a role.
+          if docker run --rm ehos:ci; then exit 1; fi
+
+      - name: Show the logs of both roles
+        if: always()
+        run: |
+          docker logs governance || true
+          docker logs operator || true
+
+      - name: Scan for vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ehos:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - id: meta
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/empoweredhouse/ehos
+          tags: |
+            type=sha,format=long
+            type=raw,value=main
+
+      - if: steps.meta.outcome == 'success'
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The image is published with an SBOM and build provenance, and identified by its digest,
+      # which is what later stages record and promote (ARCHITECTURE.md §5.5).
+      - id: push
+        if: steps.meta.outcome == 'success'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          sbom: true
+          provenance: mode=max
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - if: steps.push.outcome == 'success'
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: echo "Published \`ghcr.io/empoweredhouse/ehos@${DIGEST}\`" >> "$GITHUB_STEP_SUMMARY"
