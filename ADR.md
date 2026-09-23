@@ -217,6 +217,7 @@ under validation, not a fixed dependency.
 | [D-20](#d-20) | Building    | Two editions; the line is cross-application consistency            |
 | [D-21](#d-21) | Governance  | Organization rules that every contract inherits                    |
 | [D-22](#d-22) | Building    | A frontend is a declared workload; its unit is the product         |
+| [D-23](#d-23) | Building    | Kubernetes runs the workloads; EHOS is an operator on it           |
 
 The groups below run Contract, Evidence, Governance, Building and running, Composition; numbers are
 in the order they were taken, not in group order, because they never change once assigned.
@@ -636,6 +637,12 @@ produces no business fact. It calls the generated clients of the applications it
 - **One frontend per product, not per process.** A CRM is on the order of fifty processes. Fifty
   micro-frontends to cover one CRM is the wrong unit; the frontend follows the deployment unit and
   the thing the client bought.
+- **Inside the application, or beside it.** A frontend that serves only the application it ships
+  with may live inside that application's workload, as a second endpoint in the same runtime — the
+  usual case for a server-rendered interface, and the one [ARCHITECTURE.md §2.5](ARCHITECTURE.md#25-how-it-is-reached)
+  describes. It becomes a workload of its own, in the utility category, once it serves several
+  applications. Either way it declares what it serves, and exposure is EHOS's decision. The
+  separate case is the one that reaches [G-3](#g-3).
 - **Consistency comes from a shared design system pulled in as a library**, kept in its own project,
   not from a rule that every team should look the same. That is the mechanism that has already worked
   once inside the group.
@@ -706,6 +713,38 @@ addressed as such.
 delivery goes through a partner network. That is a far stronger requirement on documentation and
 tooling than a deployment done by the people who wrote it, where anything unclear can be asked about.
 → [REQ-05](REQUIREMENTS.md#req-05), [REQ-09](REQUIREMENTS.md#req-09)
+
+<a id="d-23"></a>**D-23 · Kubernetes runs the workloads, k3s on-premises and a managed cluster in a cloud; EHOS is
+an operator on it, and the governance plane holds no infrastructure permission.** *Status: proposed.*
+EHOS defines three kinds of cluster object — environment, application, deployment. The governance
+plane writes only those; an operator with narrow permissions, in managed namespaces only, turns them
+into namespaces, workloads, addresses, network rules, secrets and entry points; admission refuses
+anything privileged or from outside the allowed registry. How it looks is in
+[ARCHITECTURE.md §5.8](ARCHITECTURE.md#58-where-it-physically-runs).
+*Alternatives considered.* **Docker inside the EHOS container** — needs a privileged container,
+which is root on the host by another name, and every EHOS restart takes the client's applications
+down with it, breaking [D-14](#d-14). **EHOS beside the applications with the Docker socket
+mounted** — whoever holds the socket is root on the host, and the component holding it would be the
+one serving the console, the API and agents. **A small EHOS agent on each host driving Docker** —
+sound, and the research repository's direction, but it means writing reconciliation, restarts,
+rolling updates, health checks, addressing, network isolation and ingress ourselves, and a cloud
+would still need a second, unrelated provider.
+*Why:* the loop that converges desired with actual state is the core of Kubernetes, so
+[G-20](#g-20) gets a mechanism rather than a block to build, and the data plane keeps running while
+anything above it is down, as [D-14](#d-14) requires. Existing mechanisms give proposed answers to
+[G-19](#g-19) (entry-point routes generated from the registry), [G-1](#g-1) (egress rules derived
+from declared dependencies) and [G-2](#g-2) (audience-bound workload tokens verified locally). One
+provider covers on-premises and cloud, differing only in bindings.
+*Consequence:* whoever installs and maintains an installation must be able to look after a cluster.
+With delivery through partners ([D-20](#d-20)) that is the largest cost here, and it has to be
+confirmed with the first partner before it is promised.
+*Consequence:* Kubernetes is a detail of the runtime provider. `ehos.yaml` never names a cluster
+concept, `kubectl` is break-glass, and manual changes in managed namespaces are overwritten.
+*Consequence:* the gaps are not closed by this entry. Each proposed mechanism has limits named in
+§5.8 — rules by domain name need a network layer supporting them, and workload tokens identify
+workloads, not a person acting through one ([G-3](#g-3)).
+→ [REQ-01](REQUIREMENTS.md#req-01), [REQ-09](REQUIREMENTS.md#req-09),
+[REQ-11](REQUIREMENTS.md#req-11)
 
 ### E. Composition
 

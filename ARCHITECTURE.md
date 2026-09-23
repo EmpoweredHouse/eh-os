@@ -5,7 +5,7 @@ opens with what it is for and then goes into how it works. Read in order, it is 
 read one part, it is that part.
 
 Why each choice was made, what it beat, and what is still unresolved are in [ADR.md](ADR.md):
-decisions `D-01`–`D-22`, gaps `G-01`–`G-20`, the bets that could prove untrue and the requirement
+decisions `D-01`–`D-23`, gaps `G-01`–`G-20`, the bets that could prove untrue and the requirement
 coverage. Per-component specifications become `VISION_<component>.md` documents, per
 [BUILDING.md](BUILDING.md).
 
@@ -49,7 +49,7 @@ does *not* mean, is in [ADR.md](ARCHITECTURE.md#the-words-it-uses).
 | Word | What it means here |
 | --- | --- |
 | **Contract** | The business agreement, expressed as code in the application's repository, generated from the workshop material, corrected and approved by the process owner, versioned. Not an OpenAPI file — those are generated from it. |
-| **`ehos.yaml`** | The file in a workload's repository saying what it needs from the platform in order to run: data, secrets, capabilities, what it publishes. Declares intent, never a grant and never a hostname. Not called a manifest, because OCI already uses that word for something else in this same pipeline. |
+| **`ehos.yaml`** | The file in a workload's repository saying what it needs from the platform in order to run: data, secrets, capabilities, what it publishes, what it serves. Declares intent, never a grant and never a hostname. Not called a manifest, because OCI already uses that word for something else in this same pipeline. |
 | **Command** | An intention to change something. Declared in the contract, because a command is where a rule is decided and where a fact is born. |
 | **Query** | A request for current state. Not in the contract: it changes nothing and creates no fact. |
 | **Fact** (event) | Something that already happened, recorded in the application's own log in the same transaction that changed the state. |
@@ -64,7 +64,9 @@ does *not* mean, is in [ADR.md](ARCHITECTURE.md#the-words-it-uses).
 ### Where the pieces physically are
 
 EHOS runs *beside* the client's applications, not underneath them. They are independent workloads
-with their own repositories, releases and data, and EHOS never reads their databases.
+with their own repositories, releases and data, and EHOS never reads their databases. "Beside" is
+about data and traffic, not about who starts them: EHOS decides what runs, and the cluster it runs
+on starts it (§5.8).
 
 ```mermaid
 flowchart TB
@@ -183,7 +185,9 @@ there is nothing for a process owner to agree to and no contract to write. It ca
 language.
 
 **A frontend** is a workload too, deployed like the others. One per product rather than per process:
-a CRM is fifty processes, and fifty micro-frontends is the wrong unit.
+a CRM is fifty processes, and fifty micro-frontends is the wrong unit. A frontend that serves only
+the application it ships with may live inside that application's workload, as its own endpoint; it
+becomes a workload of its own when it serves several applications. → [D-22](ADR.md#d-22)
 
 The rule that keeps the categories honest: publishing a business fact requires a contract. Serving
 requests does not. A utility that starts emitting facts has stopped being a utility.
@@ -259,7 +263,43 @@ the company. Confusing the two is how an internal note ends up as an interface s
 ## 2.5 How it is reached
 
 An application exposes its own API and, usually, its own frontend. Both live at addresses EHOS
-assigned; a team does not arrange its own. Its declared commands are also callable directly:
+assigned; a team does not arrange its own.
+
+**Only what opens a port is reachable at all.** One workload holds several processes in one runtime,
+and they reach each other by function call (§2.4), so most of them never listen on the network and
+there is nothing to close. What listens is whatever starts a server — typically one endpoint for the
+API and one for the frontend.
+
+```mermaid
+flowchart LR
+    subgraph W["One workload: Payroll · one runtime"]
+        direction TB
+        CORE["Processes<br/>no port"]
+        API["API endpoint"]
+        WEB["Frontend endpoint"]
+        API --> CORE
+        WEB --> CORE
+    end
+    OUT["People and systems<br/>outside"] -->|"only if EHOS exposes it"| WEB
+    OUT -->|"only if EHOS exposes it"| API
+    DEL["Delivery"] -->|"only with a grant"| API
+```
+
+Reachability is decided in four layers, and only the first two belong to the team:
+
+| Layer | Decided by | Decides |
+| --- | --- | --- |
+| The code | The developer | Which endpoints start, on which port. The port comes from the environment, not the code |
+| `ehos.yaml` | The developer | What the workload serves and which of it is meant to be public (§5.1). Intent, not a decision |
+| Address inside the installation | EHOS | A stable name per served port, handed to dependants as a binding |
+| Exposure and callers | EHOS | Whether a port is reachable from outside and under which domain; which workloads may connect to it, derived from grants |
+
+Asking to be public is not being public, for the same reason asking for a permission is not having
+it (§4.2). Two things are never reachable from outside: the runtime's own clustering port, because
+distribution never crosses a workload ([D-02](ADR.md#d-02)), and health and metrics endpoints, which
+only the platform reads.
+
+Its declared commands are also callable directly:
 
 ```
 ehosctl login                                   # establishes who you are
@@ -504,11 +544,28 @@ needs:
 
 publishes:
   - delivery.engagement_started.v1
+
+serves:
+  - name: api
+    port: 4000
+    public: false        # reachable by granted workloads only
+  - name: web
+    port: 4001
+    public: true         # asks to be exposed; EHOS decides whether and where
+health:
+  ready: /health/ready
+  live: /health/live
 ```
 
 Notice what is absent: no host, no vendor, no connection string, no password, and no claim that any
 of it has been granted. That is the principle in one line — **the developer declares intent, EHOS
 decides policy, the runtime makes it so.**
+
+`serves` is what makes a workload reachable at all: each entry becomes an address inside the
+installation, and `public` is a request to be exposed outside it, which EHOS may refuse (§2.5). A
+port the workload opens but does not declare gets no address. `health` is what the runtime checks
+before a workload receives traffic, and what verification waits on before activation
+([D-16](ADR.md#d-16)).
 
 **`ehos.yaml` is a public file in the repository, so it names a secret and never carries one.** EHOS
 holds the name, the scope and a reference to wherever the value actually lives — a secret manager, a
@@ -663,6 +720,39 @@ changing.
 
 ## 5.5 How a change reaches production
 
+**Where the artifact comes from.** A workload reaches a server as a container image: built, pushed to
+a registry, pulled by the machine that runs it. Three details decide whether that chain can be
+trusted.
+
+**CI builds it, not a laptop.** An image built on a developer's machine depends on whatever that
+machine had, and nobody can say afterwards who made it. CI builds from one commit and submits as the
+deployment identity (§2.5), so every image in production traces back to a commit and a principal. A
+local build is for working, not for shipping.
+
+**The registry is private.** An image is the client's code. It goes to a registry the client
+controls or trusts — a cloud registry, or one on the client's own premises when the servers have no
+route to the internet — and the cluster holds the credential to pull from it. Which registry is an
+environment's binding, not something the workload names.
+
+**It is pulled by digest, never by tag.** A tag like `1.7` or `latest` can be moved to point at
+different contents; a digest is the fingerprint of the contents and cannot. EHOS records the digest
+when the candidate is verified, and everything after that — the trial, the approval, the activation
+in production — refers to that digest, so what runs in production is byte for byte what was tried.
+
+```mermaid
+flowchart LR
+    COMMIT["A commit"] --> CI["CI builds<br/>as the deployment identity"]
+    CI --> REG[("Private registry<br/>payroll@sha256:…")]
+    CI --> E["EHOS records<br/>the digest"]
+    E --> EPH["Ephemeral environment<br/>pulls that digest"]
+    EPH --> APR{"Approved"}
+    APR --> PROD["Production<br/>pulls the same digest"]
+    REG -.-> EPH
+    REG -.-> PROD
+```
+
+The whole path, from submission to production:
+
 ```mermaid
 sequenceDiagram
     participant DEV as Developer
@@ -724,6 +814,78 @@ agent reaches the same decision a person does.
 One installation holds many projects and many processes, and most are not reachable from outside at
 all. EHOS decides which workloads are exposed and at what address, so "where does Sales live" is a
 platform answer rather than something each team arranges for itself.
+
+## 5.8 Where it physically runs
+
+Everything above says what EHOS decides. Something still has to start containers, give them
+addresses, keep them alive and stop them talking to what they may not reach. EHOS does not do that
+itself: it runs on Kubernetes — k3s on a client's own servers, a managed cluster in a cloud — and
+acts as an operator on it. → [D-23](ADR.md#d-23)
+
+**The idea Kubernetes brings is desired state.** Nobody tells it "start this container on that
+machine". It is told what the world should look like — this application, this version, this many
+copies, reachable under this name — and it compares that with what is running, over and over, and
+removes the difference. A crashed copy is replaced, a failed machine's work moves elsewhere, a new
+version replaces the old one copy by copy, and a manual change is undone on the next pass. Repair
+is not a command anyone issues; it is what converging on the target looks like.
+
+**EHOS speaks business, the cluster speaks infrastructure, and an operator translates.** Kubernetes
+can be taught new kinds of object, and EHOS teaches it three: an environment, an application and a
+deployment. The governance plane writes those and nothing else. The operator reads them and
+produces the cluster's own objects, and the cluster runs them.
+
+```mermaid
+flowchart LR
+    GOV["Governance plane<br/>writes: environment ·<br/>application · deployment"] --> OBJ[("EHOS objects<br/>in the cluster")]
+    OBJ --> OP["Operator<br/>translates"]
+    OP --> K["Namespaces · workloads · addresses ·<br/>network rules · secrets · entry points"]
+    K --> RUN["The cluster runs them<br/>and keeps them running"]
+    RUN -. actual state .-> OP
+    OP -. reports .-> GOV
+```
+
+| EHOS concept | What the operator makes of it |
+| --- | --- |
+| Environment | A namespace, with a resource quota. An ephemeral one carries its expiry and is removed when it runs out |
+| Workload | A workload with a fixed number of copies, pinned to the verified digest, with readiness checks ([D-16](ADR.md#d-16)) |
+| Its address | A stable in-cluster name, handed to dependants as a binding. No workload knows it runs on Kubernetes |
+| Isolation between environments | Network rules that deny everything by default and allow traffic only inside the environment |
+| A grant to call another application | A network rule allowing exactly that caller to reach exactly that callee |
+| Exposure to the outside ([G-19](ADR.md#g-19)) | An entry-point route generated from the registry, with its certificate |
+| Outbound traffic ([G-1](ADR.md#g-1)) | Egress rules derived from the declared external dependencies. Rules by domain name need a network layer that supports them |
+| Runtime identity ([G-2](ADR.md#g-2)) | A short-lived, audience-bound workload token that the callee verifies locally against the cluster's published keys (§6.4) |
+| Secrets | A secret in the environment's namespace, filled from the configured backend. EHOS keeps the name, scope and reference (§5.1) |
+| A database need | A schema and a user on the production or the non-production instance ([D-08](ADR.md#d-08)), injected as a binding |
+
+**The part facing the world never touches infrastructure.** The governance plane serves the console,
+the API and agents, which makes it the most exposed component in the system, so it may write EHOS
+objects and nothing else — no containers, no secrets, no network. The operator holds the narrow
+cluster permissions, only in namespaces EHOS manages, and opens no port. Admission is the last line
+and holds even against a faulty operator: only images from the allowed registry, nothing
+privileged, nothing mounted from the host. A compromised console can at worst write a wrong desired
+state, which is recorded; it cannot reach the machine.
+
+**It keeps the promise of §6.4 without extra work.** The cluster keeps running what it was last told
+to run when the governance plane, the operator or even the cluster's own control plane is down. Only
+changes stop. The loop that compares desired with actual state, which [G-20](ADR.md#g-20) found no
+block owning, is the thing Kubernetes is.
+
+**Kubernetes stays a detail of the runtime provider.** A developer writes `ehos.yaml` and never a
+Kubernetes manifest. The day cluster concepts leak into `ehos.yaml`, the same workload stops running
+unchanged on a laptop, on-premises and in a cloud. `kubectl` is break-glass access, and a manual
+change inside a namespace EHOS manages is overwritten on the operator's next pass.
+
+**On-premises and cloud differ only in bindings.** The operator, its objects, admission and network
+rules are the same everywhere. What changes is what satisfies a need: a database run in the cluster
+or a managed one, a bundled entry point or the cloud's load balancer, local token keys or the cloud's
+workload identity. That is the second axis in [What must stay replaceable](#what-must-stay-replaceable)
+— configuring an implementation, not swapping it.
+
+**What it costs.** Whoever installs and maintains a client's EHOS has to be able to look after a
+cluster, and with delivery through partners ([D-20](ADR.md#d-20)) that is the largest cost of this
+choice. k3s itself uses memory a small on-premises server notices. And Kubernetes knows nothing about
+meaning: contracts, approvals, conformance and grants remain EHOS's job, and migrations remain the
+application's.
 
 ---
 
@@ -926,7 +1088,7 @@ guess, so each names how it will be proven (P-11).
 | Seam | v1 reference | Proven by |
 | --- | --- | --- |
 | Identity provider | Local token minting | A second implementation behind the same protocol before the pilot goes live |
-| Runtime provider | Docker | Contract exercised by a test provider; container and cloud providers later |
+| Runtime provider | k3s, with EHOS as an operator ([§5.8](#58-where-it-physically-runs)) | The same operator on a managed cloud cluster, differing only in bindings |
 | Data service provider | Shared PostgreSQL, schema per application × environment | An external, platform-unmanaged database bound to an application |
 | Secret backend | File-backed, environment-scoped | Interface exercised by a second backend |
 | Event transport | Transactional outbox plus an in-process relay | A durable broker behind the same publish/subscribe contract |
