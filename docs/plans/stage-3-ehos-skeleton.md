@@ -6,7 +6,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 
 | Step | State | Evidence |
 | --- | --- | --- |
-| 1 · Plan, toolchain, Phoenix skeleton, CI | in progress | — |
+| 1 · Plan, toolchain, Phoenix skeleton, CI | done, PR open | doctor check in evidence |
 | 2 · Quality gates | not started | — |
 | 3 · Two roles | not started | — |
 | 4 · Health, logging, release, image | not started | — |
@@ -17,15 +17,20 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 9 · Cluster tests | not started | — |
 | 10 · Close the stage | not started | — |
 
-**Current:** step 1. `.tool-versions` written; kubectl, k3d and helm installed through asdf; Erlang
-28.5.0.7 building.
+**Current:** step 1 complete on branch `stage-3/01-toolchain-skeleton`, pull request open; waiting
+for CI to confirm. Delivered: plan and evidence record, `.tool-versions`, D-27, compose PostgreSQL 18
+on port 5434, the generated Phoenix app (landing page replaced), AGENTS.md/CLAUDE.md, `mix
+ehos.doctor` with tests, `mix setup` running it, minimal CI, README Getting started.
 
-**Next:** generate the Phoenix project, `mix ehos.doctor`, compose Postgres, minimal CI, D-27.
+**Next:** merge step 1 once CI is green, then step 2 (quality gates) on `stage-3/02-quality-gates`.
 
 **Notes for the next session:**
 
 - Branch per step, named `stage-3/NN-short-name`, merged to `main` by pull request.
 - The user wants frequent commits and verification after each step; record it here.
+- Port 5433 is ehos-contract's database; EHOS uses 5434. A foreign Docker volume `ehos_pgdata`
+  exists on the author's machine, which is why the compose project is named `eh-os`.
+- Run a command and check its own exit code: `out=$(mix test 2>&1); rc=$?`.
 
 
 ## Context

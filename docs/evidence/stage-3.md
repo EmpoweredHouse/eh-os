@@ -35,4 +35,11 @@ Every quality gate has to have been seen to fail once on a deliberate violation
 
 ## Deviations
 
-None yet. Any threshold changed, any check skipped, and who decided, goes here.
+Any threshold changed, any check skipped, and who decided, goes here.
+
+- **`mix ehos.doctor` does not check ports** (the plan said 5433 and 8080). The compose port is
+  already reported clearly by `docker compose up` when taken, and 8080 matters only to
+  `mix ehos.cluster`, which checks it itself (step 8). Fewer checks, nothing lost. Decided while
+  implementing step 1.
+- **Compose PostgreSQL is on host port 5434, not 5433**, because ehos-contract's database uses
+  5433 and both projects should run side by side.
