@@ -857,6 +857,16 @@ flowchart LR
 | Secrets | A secret in the environment's namespace, filled from the configured backend. EHOS keeps the name, scope and reference (§5.1) |
 | A database need | A schema and a user on the production or the non-production instance ([D-08](ADR.md#d-08)), injected as a binding |
 
+What exists in EHOS 0.1.0 has these names in the cluster, for a release named `ehos`. The operator makes nothing from the
+objects yet; it reports that it saw them.
+
+| In this document | In the cluster |
+| --- | --- |
+| The environment, application and deployment objects | `EhosEnvironment`, `EhosApplication`, `EhosDeployment`, version `v1alpha1` in API group `ehos.empowered.house`, all in namespace `ehos-system` ([D-28](adr/0028-cluster-api.md)) |
+| The governance plane | Deployment and service account `ehos-governance`. Its Role allows EHOS objects in `ehos-system` and nothing else, not their status, and its pods carry no service account token ([D-26](adr/0026-one-image-two-roles.md)) |
+| The operator | Deployment, service account and Role `ehos-operator`. It reads EHOS objects, writes their status, holds a leader-election lease and records events. It opens no port |
+| EHOS's own database | The CloudNativePG cluster `ehos-governance-db`, reached over TLS verified against its CA ([D-29](adr/0029-distribution-chart.md)) |
+
 **The part facing the world never touches infrastructure.** The governance plane serves the console,
 the API and agents, which makes it the most exposed component in the system, so it may write EHOS
 objects and nothing else — no containers, no secrets, no network. The operator holds the narrow

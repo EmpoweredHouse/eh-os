@@ -1,7 +1,7 @@
 # Roadmap
 
-**Status: Stage 3 starting.** Stages are ordered by what each one needs from the one before, not by
-a calendar. A stage ends when its "done when" is true and there is evidence for it, per
+**Status: Stage 4 starting.** Stage 3 closed with EHOS 0.1.0 ([evidence](evidence/stage-3.md)).
+Stages are ordered by what each one needs from the one before, not by a calendar. A stage ends when its "done when" is true and there is evidence for it, per
 [TESTING.md](TESTING.md). A stage that takes longer than hoped is information, not failure.
 
 This plan serves [ARCHITECTURE.md](ARCHITECTURE.md). Why things are shaped the way they are is in

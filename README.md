@@ -6,7 +6,7 @@ Software your company owns, can change safely, and can verify against the busine
 
 ![EHOS platform overview: people, agents and API clients use governed operations across domain apps, backed by evidence, knowledge, provider gateways and durable business memory.](.github/assets/ehos-platform-overview.png)
 
-> **Status: Stage 3 of the [roadmap](docs/ROADMAP.md), the EHOS skeleton.** The application builds, tests and runs locally; it has no product features yet. The capabilities below describe the intended product, and the completion gates in the specification remain **not run** until a stage produces evidence for them.
+> **Status: EHOS 0.1.0, the skeleton from Stage 3 of the [roadmap](docs/ROADMAP.md); Stage 4 (identity and the console) is next.** The application builds, tests and runs on a local k3s cluster; it has no product features yet. The capabilities below describe the intended product, and the completion gates in the specification remain **not run** until a stage produces evidence for them.
 
 ## What is EHOS?
 
