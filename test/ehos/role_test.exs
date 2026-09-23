@@ -1,0 +1,37 @@
+defmodule Ehos.RoleTest do
+  use ExUnit.Case, async: true
+
+  alias Ehos.Role
+
+  doctest Role
+
+  @moduletag evidence: "D-26"
+
+  describe "from_env/2" do
+    test "reads each role by name, in any environment" do
+      for env <- [:dev, :test, :prod] do
+        assert Role.from_env("governance", env) == :governance
+        assert Role.from_env("operator", env) == :operator
+      end
+    end
+
+    test "defaults to the governance role outside production" do
+      assert Role.from_env(nil, :dev) == :governance
+      assert Role.from_env(nil, :test) == :governance
+    end
+
+    test "refuses to guess a role in production" do
+      assert_raise ArgumentError,
+                   ~r/must be set in production to one of: governance, operator/,
+                   fn ->
+                     Role.from_env(nil, :prod)
+                   end
+    end
+
+    test "refuses an unknown role and names the accepted ones" do
+      assert_raise ArgumentError, ~r/one of: governance, operator; got "both"/, fn ->
+        Role.from_env("both", :dev)
+      end
+    end
+  end
+end

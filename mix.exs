@@ -47,7 +47,7 @@ defmodule Ehos.MixProject do
   # Test-support modules are not product code.
   defp test_coverage do
     [
-      summary: [threshold: 49],
+      summary: [threshold: 50],
       ignore_modules: [Ehos.DataCase, EhosWeb.ConnCase]
     ]
   end
@@ -91,7 +91,6 @@ defmodule Ehos.MixProject do
       {:telemetry_poller, "~> 1.0"},
       {:gettext, "~> 0.26"},
       {:jason, "~> 1.2"},
-      {:dns_cluster, "~> 0.2.0"},
       {:bandit, "~> 1.5"}
     ]
   end

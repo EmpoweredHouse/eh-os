@@ -4,5 +4,5 @@ defmodule Ehos do
   interface that exposes them.
   """
 
-  use Boundary, deps: [], exports: [Mailer, Repo]
+  use Boundary, deps: [], exports: [Mailer, Repo, Role]
 end

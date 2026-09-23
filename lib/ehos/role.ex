@@ -1,0 +1,51 @@
+defmodule Ehos.Role do
+  @moduledoc """
+  The role an EHOS node runs in (D-26).
+
+  One image runs either as the **governance plane** — the console, the API and the database behind
+  them — or as the **operator**, which realises EHOS's cluster objects and opens no port. A node
+  never runs both: the separation between them is enforced by the cluster through different
+  service accounts, and it only means something if each process holds just one of them.
+
+  The role comes from the `EHOS_ROLE` environment variable, read in `config/runtime.exs`.
+  """
+
+  @typedoc "What a node runs as."
+  @type t :: :governance | :operator
+
+  @roles %{"governance" => :governance, "operator" => :operator}
+
+  @doc """
+  Returns the role named by the value of `EHOS_ROLE`, for the given configuration environment.
+
+  In production the variable is required, because guessing a role for a workload in a cluster would
+  hide a misconfigured deployment. Elsewhere an unset variable means `:governance`, the role a
+  developer works in.
+
+      iex> Ehos.Role.from_env("operator", :prod)
+      :operator
+
+      iex> Ehos.Role.from_env(nil, :dev)
+      :governance
+
+  Raises `ArgumentError` with the accepted values when the value is unknown, or unset in production.
+  """
+  @spec from_env(String.t() | nil, atom()) :: t()
+  def from_env(nil, :prod) do
+    raise ArgumentError, "EHOS_ROLE must be set in production to one of: #{accepted()}"
+  end
+
+  def from_env(nil, _config_env), do: :governance
+
+  def from_env(value, _config_env) do
+    case Map.fetch(@roles, value) do
+      {:ok, role} ->
+        role
+
+      :error ->
+        raise ArgumentError, "EHOS_ROLE must be one of: #{accepted()}; got #{inspect(value)}"
+    end
+  end
+
+  defp accepted, do: @roles |> Map.keys() |> Enum.sort() |> Enum.join(", ")
+end
