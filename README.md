@@ -6,7 +6,7 @@ Software your company owns, can change safely, and can verify against the busine
 
 ![EHOS platform overview: people, agents and API clients use governed operations across domain apps, backed by evidence, knowledge, provider gateways and durable business memory.](.github/assets/ehos-platform-overview.png)
 
-> **Status: specification stage.** This repository contains the product vision, architecture, requirements and acceptance design. This checkout contains no runnable platform. The capabilities below describe the intended product; all completion gates in this specification remain **not run**.
+> **Status: Stage 3 of the [roadmap](docs/ROADMAP.md), the EHOS skeleton.** The application builds, tests and runs locally; it has no product features yet. The capabilities below describe the intended product, and the completion gates in the specification remain **not run** until a stage produces evidence for them.
 
 ## What is EHOS?
 
@@ -46,6 +46,23 @@ A system can remain healthy while a required part of a process never runs. EHOS 
 ### Give responsible owners evidence for safe change
 
 Before a material change, the technical owner and process owner need to understand its impact and authorize it. After deployment, they need evidence that the intended behavior occurred. The product direction connects intent, contracts, tests, approvals, deployments and runtime evidence, with explicit authority and a reviewed way to stop or reverse a change. This responsibility remains regardless of which person, partner or AI tool wrote the code.
+
+## Getting started
+
+You need [Docker](https://docs.docker.com/get-started/get-docker/) (Docker Desktop, OrbStack or Colima) and [asdf](https://asdf-vm.com/guide/getting-started.html). Every other tool, and its exact version, comes from `.tool-versions`.
+
+```bash
+asdf plugin add erlang
+asdf plugin add elixir
+asdf plugin add kubectl
+asdf plugin add k3d
+asdf plugin add helm
+asdf install
+mix setup
+mix phx.server
+```
+
+`mix setup` checks the machine first (`mix ehos.doctor`), starts PostgreSQL from `docker-compose.yml`, and prepares the database and assets. EHOS then runs at [localhost:4000](http://localhost:4000). `mix test` runs the suite. How code, tests and decisions are expected to look is in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Start here
 

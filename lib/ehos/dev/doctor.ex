@@ -61,7 +61,8 @@ defmodule Ehos.Dev.Doctor do
   end
 
   defp check_docker(runner) do
-    case runner.run("docker", ["info", "--format", "{{.ServerVersion}}"]) do
+    # `docker version` fails when the daemon does not answer; `docker info --format` exits 0.
+    case runner.run("docker", ["version", "--format", "{{.Server.Version}}"]) do
       {version, 0} ->
         {:ok, "docker", "Docker #{String.trim(version)} is running"}
 
