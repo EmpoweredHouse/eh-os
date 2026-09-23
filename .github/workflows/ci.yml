@@ -113,7 +113,9 @@ jobs:
           docker compose exec -T postgres createdb -U ehos ehos_image
 
       # D-26: each role starts alone from the real image, as the cluster will run it: read-only root
-      # filesystem, a writable /tmp, and the settings only that role needs.
+      # filesystem, a writable /tmp, and the settings only that role needs. The operator needs a
+      # cluster, so here it must refuse to start and say why; that it listens on nothing is checked
+      # in the cluster (Stage 3, step 9).
       - name: Each role starts alone
         run: |
           set -euo pipefail
@@ -124,7 +126,6 @@ jobs:
           docker run --rm "${run[@]}" "${db[@]}" -e EHOS_ROLE=governance ehos:ci /app/bin/migrate
 
           docker run -d --name governance "${run[@]}" "${db[@]}" -e EHOS_ROLE=governance -p 4000:4000 -p 4001:4001 ehos:ci
-          docker run -d --name operator "${run[@]}" -e EHOS_ROLE=operator ehos:ci
 
           for _ in $(seq 1 30); do curl -sf localhost:4001/health/ready && break; sleep 1; done
           status() { curl -s -o /dev/null -w '%{http_code}' "$1"; }
@@ -139,10 +140,11 @@ jobs:
             docker exec "$1" sh -c 'cat /proc/net/tcp /proc/net/tcp6' |
               awk '$4 == "0A" && $2 !~ /^0B00007F:/ { print $2 }' | wc -l
           }
-          sleep 3
-          test "$(docker inspect -f '{{.State.Running}}' operator)" = true
-          test "$(listening operator)" -eq 0   # the operator opens no port at all
           test "$(listening governance)" -eq 2 # the endpoint and the probes, nothing else
+
+          # Without a cluster the operator refuses to start, naming what it tried.
+          if docker run --name operator "${run[@]}" -e EHOS_ROLE=operator ehos:ci; then exit 1; fi
+          docker logs operator 2>&1 | grep -q "cannot connect to Kubernetes through the pod's service account"
 
           # Production refuses to guess a role.
           if docker run --rm ehos:ci; then exit 1; fi

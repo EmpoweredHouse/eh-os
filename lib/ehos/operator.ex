@@ -42,11 +42,14 @@ defmodule Ehos.Operator do
     Supervisor.init(children, strategy: :one_for_one)
   end
 
-  defp connect!(:service_account), do: ok!(K8s.Conn.from_service_account())
+  defp connect!(:service_account),
+    do: ok!(K8s.Conn.from_service_account(), "the pod's service account (is it in a cluster?)")
 
   defp connect!({:kubeconfig, path, context}),
-    do: ok!(K8s.Conn.from_file(Path.expand(path), context: context))
+    do: ok!(K8s.Conn.from_file(Path.expand(path), context: context), "#{path}, context #{context}")
 
-  defp ok!({:ok, conn}), do: conn
-  defp ok!({:error, reason}), do: raise("cannot connect to Kubernetes: #{inspect(reason)}")
+  defp ok!({:ok, conn}, _source), do: conn
+
+  defp ok!({:error, reason}, source),
+    do: raise("cannot connect to Kubernetes through #{source}: #{inspect(reason)}")
 end
