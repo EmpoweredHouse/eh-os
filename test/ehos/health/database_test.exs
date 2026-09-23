@@ -24,15 +24,18 @@ defmodule Ehos.Health.DatabaseTest do
 
     test_pid = self()
 
+    # Inside a transaction the connection is checked out before :busy is sent.
     busy =
       Task.async(fn ->
         Ehos.Repo.put_dynamic_repo(pool)
-        send(test_pid, :busy)
-        Ehos.Repo.query!("SELECT pg_sleep(2)")
+
+        Ehos.Repo.transaction(fn ->
+          send(test_pid, :busy)
+          Process.sleep(2_000)
+        end)
       end)
 
-    assert_receive :busy
-    Process.sleep(100)
+    assert_receive :busy, 5_000
     Ehos.Repo.put_dynamic_repo(pool)
 
     {elapsed, result} = :timer.tc(fn -> Database.check("SELECT 1", 200) end, :millisecond)
