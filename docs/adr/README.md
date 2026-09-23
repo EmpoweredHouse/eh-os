@@ -21,3 +21,4 @@ skill in `.claude/skills/`, which holds the template.
 | [D-24](0024-identity-issued-by-ehos.md) | EHOS signs people in and issues the credentials applications verify locally | accepted |
 | [D-25](0025-one-repository-for-specification-and-code.md) | The specification and the code of EHOS live in one repository | accepted |
 | [D-26](0026-one-image-two-roles.md) | The governance plane and the operator ship as one image with two roles | accepted |
+| [D-27](0027-local-toolchain-and-cluster.md) | Tools are pinned with asdf, the local cluster is k3d, and Mix is the only entry point | accepted |
