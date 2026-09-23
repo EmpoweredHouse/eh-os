@@ -12,4 +12,33 @@ defmodule Ehos.Health.DatabaseTest do
   test "a database slower than the timeout makes it not ready, with the reason" do
     assert {:error, "database: " <> _reason} = Database.check("SELECT pg_sleep(1)", 50)
   end
+
+  # The limit must cover the wait for a connection, not only the query: when the pool has no free
+  # connection (database restarting, every connection busy), a check that waited in the queue
+  # would outlast the kubelet's probe and fail without a reason. The sandbox has its own pool, so
+  # this runs against the pool production uses, with one connection kept busy.
+  @tag :capture_log
+  test "gives up in time while waiting for a busy connection, with the reason" do
+    {:ok, pool} =
+      Ehos.Repo.start_link(name: nil, pool: DBConnection.ConnectionPool, pool_size: 1)
+
+    test_pid = self()
+
+    busy =
+      Task.async(fn ->
+        Ehos.Repo.put_dynamic_repo(pool)
+        send(test_pid, :busy)
+        Ehos.Repo.query!("SELECT pg_sleep(2)")
+      end)
+
+    assert_receive :busy
+    Process.sleep(100)
+    Ehos.Repo.put_dynamic_repo(pool)
+
+    {elapsed, result} = :timer.tc(fn -> Database.check("SELECT 1", 200) end, :millisecond)
+
+    assert {:error, "database: " <> _reason} = result
+    assert elapsed < 600
+    Task.await(busy, 5_000)
+  end
 end
