@@ -7,11 +7,13 @@ defmodule Ehos.Operator.Manager do
   through a leader-election lease in the operator's namespace.
   """
 
-  use Bonny.Operator, default_watch_namespace: "ehos-system"
+  use Bonny.Operator, default_watch_namespace: Ehos.Cluster.namespace()
 
   step(Bonny.Pluggable.Logger, level: :info)
   step(:delegate_to_controller)
-  step(Bonny.Pluggable.ApplyStatus)
+  # An object deleted while it is being reconciled has no status left to write: safe mode logs the
+  # NotFound and carries on, where the default would crash the pipeline.
+  step(Bonny.Pluggable.ApplyStatus, safe_mode: true)
   step(Bonny.Pluggable.ApplyDescendants)
 
   @impl Bonny.Operator
