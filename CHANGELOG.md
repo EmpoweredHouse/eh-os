@@ -25,6 +25,18 @@ break what the one before it offered.
   mailed.
 - A migration that creates the `people` and `people_tokens` tables and the PostgreSQL `citext`
   extension. `bin/migrate` runs it before the governance plane starts.
+- Principals, role bindings and the platform's own capabilities and roles (D-31, D-37). Every
+  person is a principal that shares their id; a migration gives one to everyone invited before it.
+  The capabilities under `ehos.` and the roles `ehos.administrator`,
+  `ehos.application_administrator` and `ehos.platform_operator` are code, and every console page
+  names the capability it needs.
+- The first person the release command invites becomes `ehos.administrator` of the whole platform,
+  and the command says so. Once someone is, it only invites (D-37).
+- Environments, `production` or `ephemeral`, created with
+  `bin/ehos eval 'Ehos.Release.create_environment("production", "production")'`, or
+  `mix ehos.environment.create NAME --type TYPE` from source. They are rows in the governance
+  database; writing them to the cluster comes in Stage 5.
+- `/people` in the console: everyone invited, for those who hold `ehos.people.manage`.
 
 ### Changed
 

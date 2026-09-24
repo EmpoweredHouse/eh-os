@@ -9,7 +9,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 0 · Decisions D-31–D-34 and this plan | done (PR #22), D-31–D-34 accepted | review findings fixed in `49ce8ea` |
 | 1 · Sign-in and the first person | merged (#23), D-35 accepted | 241 tests, coverage 84.35%; on k3d an invited person signed in through the printed link |
 | 1b · Mail over SMTP | merged (#24), D-36 accepted | 255 tests, coverage 84.97%; release image against mailpit: plain delivered, untrusted STARTTLS and implicit TLS refused |
-| 2 · Principals, environments and the platform catalogue | not started | — |
+| 2 · Principals, environments and the platform catalogue | on `stage-4/02-principals`, D-37 accepted | 292 tests, coverage 87.04%; on k3d ada kept her id through the migration, became administrator by invitation and saw `/people`; grace was refused |
 | 3 · Application manifests and their versions | not started | — |
 | 4 · Role bindings in the console | not started | — |
 | 5 · The audit record | not started | — |
@@ -18,20 +18,36 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 8 · The closing test | not started | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** step 2, principals, environments and the platform catalogue
-([D-31](../adr/0031-roles-and-the-union-credential.md)). Not started.
+**Current:** step 2 is done on `stage-4/02-principals`, in its pull request.
 
-- Steps 1 and 1b are merged: sign-in by invitation only
-  (#23, [D-35](../adr/0035-people-join-by-invitation.md)) and mail over verified SMTP
-  (#24, [D-36](../adr/0036-mail-over-verified-smtp.md)). `CHANGELOG.md` records both under
-  Unreleased.
-- Not verified by anyone: sending through a server whose certificate the image trusts.
+- [D-37](../adr/0037-principals-share-one-key.md), accepted: every principal is a row in
+  `principals`, and a person's id is their principal's. Role bindings refer to principals.
+- `Ehos.Authority` holds the catalogue and the platform roles, and `allowed?/3` decides. Every
+  binding is at the whole platform until step 3 adds applications.
+- The release invitation makes the first person `ehos.administrator` when nobody is, under an
+  advisory lock.
+- Environments are rows, created with `Ehos.Release.create_environment/2` or
+  `mix ehos.environment.create`.
+- `EhosWeb.Authorize` puts a console page behind a capability, checked against the catalogue at
+  compile time. `/people` is the first page, read-only.
+- Verified on k3d with this branch's image: the migration kept ada's id, the release invitation
+  made her administrator and only invited grace, `Prod` was refused as an environment name, ada
+  saw `/people` and grace was sent away with the capability named. `mix test --only cluster`
+  passed 14.
 
 **Next:**
 
-1. Step 2. The first person is bound to `ehos.administrator` there, because bindings do not exist
-   before it.
-2. Step 5 records every invitation, including those made by `Ehos.Release.invite/1`.
+1. The user merges step 2's pull request.
+2. Step 3. It adds the scope's columns to `role_bindings` (application, and application with
+   environment) and narrows `Ehos.Authority`'s query to scopes that contain the one asked about.
+3. Carried into later steps by step 2:
+   - step 4 adds the `agents` table (D-37: its id is its principal's, and `owner_id` names a
+     person) with FM-18, and refuses to remove the last `ehos.administrator` binding of the
+     platform;
+   - step 5 records every invitation, including those made by `Ehos.Release.invite/1`, and the
+     binding it makes; it also adds the test that every Stage 4 capability is claimed by an action,
+     since by then each one has its action;
+   - Stage 5 writes environments to the cluster as `EhosEnvironment` objects.
 
 **Notes for the next session:**
 
