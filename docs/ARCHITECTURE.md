@@ -1,17 +1,35 @@
 # EHOS architecture
 
-**Status: proposed, not built.** This is the shape of the platform, organised as six areas. Each area
-opens with what it is for and then goes into how it works. Read in order, it is the whole system;
-read one part, it is that part.
+**Status: the target design, with the skeleton built.** This document says how the platform is
+shaped: what the parts are, what each owns, where the boundaries lie, how the parts interact, and
+which properties hold everywhere. It does not argue for the shape. Why each choice was made, what it
+beat and what it costs is in [ADR.md](ADR.md) (`D-01`–`D-23`) and [adr/](adr/README.md) (`D-24`
+on), together with the gaps `G-xx` this document points at where they fall. When this document and a
+decision record disagree, one of them is corrected in the open: a stale section is rewritten, a
+changed mind gets a new record. Neither is left to drift.
 
-Why each choice was made, what it beat, and what is still unresolved are in [ADR.md](ADR.md):
-decisions `D-01`–`D-23`, gaps `G-01`–`G-20`, the bets that could prove untrue and the requirement
-coverage. Per-component specifications become `VISION_<component>.md` documents, per
+What exists as of September 2026, when roadmap Stage 3 closed as EHOS 0.1.0
+([evidence/stage-3.md](evidence/stage-3.md), [CHANGELOG.md](../CHANGELOG.md)): one Phoenix
+application that starts as the governance plane or as the operator
+([D-26](adr/0026-one-image-two-roles.md)); the three cluster objects
+([D-28](adr/0028-cluster-api.md)); an operator that watches them and reports status and realises
+nothing yet; the distribution chart with the governance database
+([D-29](adr/0029-distribution-chart.md)); an image built by CI and published by digest; one command
+that brings all of it up on a local cluster, and cluster tests that prove the governance plane's
+refusals. Nothing an application would use exists yet: identity is Stage 4, the first deployment
+Stage 5, the CLI Stage 7, environments and promotion Stage 8 ([ROADMAP.md](ROADMAP.md)). Each part
+below opens with what is still open in it, and the tables in
+[§4.4](#44-where-a-permission-actually-stops-something), [§5.8](#58-where-it-physically-runs) and
+[Where the state lives](#where-the-state-lives) say what is built.
+
+The document is organised as six areas along one line, from what was agreed to whether it is still
+true. Read in order, it is the whole system; read one part, it is that part. After the six parts
+come the things that cut across all of them: where state lives, what has a lifecycle, what must stay
+replaceable, and the properties no component may break. Where something is easier to show than to
+state, it is shown with Sales and Delivery, the repository's reference contexts from
+[examples/bounded-contexts.md](examples/bounded-contexts.md). Every rule here is written to survive
+deleting the example. Per-component specifications become `VISION_<component>.md` documents, per
 [BUILDING.md](BUILDING.md).
-
-Where something is easier to show than to state, it is shown with Sales and Delivery, the repository's
-reference contexts from [examples/bounded-contexts.md](examples/bounded-contexts.md). Every rule here
-is written to survive deleting the example.
 
 ---
 
@@ -19,14 +37,15 @@ is written to survive deleting the example.
 
 A company's software drifts away from what the business agreed it should do, and nothing fails when
 it happens. An invoice that should have been issued is not issued. No exception is raised, no
-dashboard turns red, and the code that should have run simply never ran. Tests tell you a module
-works. Monitoring tells you the server is up. Neither answers this:
+dashboard turns red, because there is no error for code that never ran. Tests say a module works.
+Monitoring says the server is up. Neither answers the question this platform is shaped around:
 
 > Does the deployed software still do what the company agreed it should do?
 
-Answering it needs three things: the agreement has to be an artifact with an owner and a version,
-what actually happened has to be recorded in the same words the agreement uses, and the two have to
-be compared, with the difference reaching someone who can act on it.
+Answering it needs three things. The agreement has to be an artifact with an owner and a version.
+What actually happened has to be recorded in the same words the agreement uses. And the two have to
+be compared, with the difference reaching someone who can act on it. Everything in this document sits
+in one of six places along that line.
 
 ```mermaid
 flowchart LR
@@ -38,18 +57,15 @@ flowchart LR
     F -. corrections .-> A
 ```
 
-The line runs from what was agreed to whether it is still true, and then back. Everything in this
-document sits in one of those six places.
-
 ### The words it uses
 
-Twelve words carry the whole document. The full normative glossary, with what each term explicitly
-does *not* mean, is in [ADR.md](ARCHITECTURE.md#the-words-it-uses).
+This table is the normative glossary. When another document in this repository uses one of these
+words, it means this.
 
 | Word | What it means here |
 | --- | --- |
-| **Contract** | The business agreement, expressed as code in the application's repository, generated from the workshop material, corrected and approved by the process owner, versioned. Not an OpenAPI file — those are generated from it. |
-| **`ehos.yaml`** | The file in a workload's repository saying what it needs from the platform in order to run: data, secrets, capabilities, what it publishes, what it serves. Declares intent, never a grant and never a hostname. Not called a manifest, because OCI already uses that word for something else in this same pipeline. |
+| **Contract** | The business agreement, expressed as code in the application's repository, generated from the workshop material, corrected and approved by the process owner, versioned. Not an OpenAPI file; those are generated from it. |
+| **`ehos.yaml`** | The file in a workload's repository saying what it needs from the platform in order to run: data, secrets, capabilities, what it publishes, what it serves. Declares intent, never a grant and never a hostname. Not called a manifest, because OCI already uses that word in this same pipeline. |
 | **Command** | An intention to change something. Declared in the contract, because a command is where a rule is decided and where a fact is born. |
 | **Query** | A request for current state. Not in the contract: it changes nothing and creates no fact. |
 | **Fact** (event) | Something that already happened, recorded in the application's own log in the same transaction that changed the state. |
@@ -59,6 +75,8 @@ does *not* mean, is in [ADR.md](ARCHITECTURE.md#the-words-it-uses).
 | **Process** | One business process, with one contract and one accountable role. Several can live inside one workload. |
 | **Workload** | Anything EHOS deploys: a business application, a utility service, or a frontend. Only the first has a contract. |
 | **Environment** | A separate instance of the platform with its own data, credentials and policies. |
+| **Governance plane** | The EHOS role that serves the console, the API and agents, holds the governance database, signs people in, and writes EHOS's cluster objects. It holds no permission over infrastructure. |
+| **Operator** | The EHOS role that reads those objects and produces the cluster's own: namespaces, workloads, addresses, network rules, secrets. It opens no port. |
 | **Conformance** | The comparison of what the contract declared against what the log observed. **Drift** is the difference: behaviour that was never declared, or declared behaviour that stopped. |
 
 ### Where the pieces physically are
@@ -72,34 +90,60 @@ on starts it (§5.8).
 flowchart TB
     subgraph proj["The client's project — their code, their data"]
         OTP["One process per business process<br/>contract · own tables · own event log"]
-        PNS["A library inside it:<br/>reads the contract, writes the log, compares them"]
+        PNS["ehos-contract, a library inside it:<br/>compiles the contract, writes the log,<br/>compares them, verifies callers"]
         OTP --- PNS
     end
 
-    subgraph ehos["EHOS — a separate system with its own lifecycle"]
-        GOV["Decides:<br/>what exists · who may act · what should run"]
-        EXEC["Carries:<br/>facts between applications · data · secrets"]
-        EXP["Shows:<br/>console · CLI · API · agents"]
+    subgraph ehos["EHOS — one image, two roles, in ehos-system"]
+        GOV["Governance plane<br/>console · API · agents · identity ·<br/>registry · grants · desired state"]
+        OP["Operator<br/>turns desired state into<br/>cluster objects, reports status"]
+        GOV -->|"EhosEnvironment · EhosApplication ·<br/>EhosDeployment"| OP
     end
 
-    proj -->|"artifact + contracts + evidence"| ehos
-    ehos -->|"identity · data · secrets · configuration"| proj
+    subgraph shared["Shared services, bound per environment"]
+        ST["Stream"]
+        DS["Data services"]
+        SEC["Secret backend"]
+        TEL["Telemetry collector"]
+    end
+
+    K["Kubernetes: runs everything and keeps it running"]
+
+    proj -->|"artifact + contracts + ehos.yaml + evidence"| GOV
+    GOV -->|"identity · bindings · grants"| proj
+    OP --> K
+    proj --- shared
+    ehos --- shared
 ```
+
+Six blocks. The first two are the client's, the next two are EHOS proper and never share a process
+([D-26](adr/0026-one-image-two-roles.md)), and the last two are what both stand on.
+
+| Block | Runs as | Responsible for | Holds |
+| --- | --- | --- | --- |
+| A client application | Its own workload: one container, one runtime | Business work under its contract; recording facts; authorizing its own commands | Its tables, event log, outbox, inbox and receipts, in its own schema |
+| `ehos-contract` | A library inside each application | Compiling the contract, writing the log in the state-changing transaction, producing the conformance report, verifying callers' credentials locally | Nothing of its own |
+| Governance plane | One EHOS workload in `ehos-system` | Console, API and MCP; the registry of contracts and deployments; people, identities and grants; issuing credentials; writing desired state | The governance database (PostgreSQL) |
+| Operator | One EHOS workload in `ehos-system`; several copies may run, but a lease lets one act at a time | Translating EHOS objects into the cluster's, reporting actual state back | Nothing; the cluster's objects are the state |
+| Shared services | EHOS workloads, or services bound from outside | The stream, data services, the secret backend, the telemetry collector | Each its own; see [Where the state lives](#where-the-state-lives) |
+| Kubernetes | Underneath all of it | Starting, addressing, isolating and restarting workloads; converging actual state on desired state | Actual state |
 
 ---
 
 # Part 1 · The agreement
 
 **What this area is for.** To turn how a company actually works into an artifact that a machine can
-check and a person can approve. Everything downstream — the code, the permissions, the evidence —
-comes out of this one thing.
+check and a person can approve. The code, the permissions and the evidence all come out of this one
+thing.
+
+**Open in this part:** where an approval of a contract version is stored ([G-17](ADR.md#g-17)).
 
 ## 1.1 Where the contract comes from
 
 Almost nothing here is written by hand. A workshop is held with the people who do the work, and what
-it produces — transcripts, examples, the rules somebody says out loud — is kept in the repository as
+it produces, transcripts, examples, the rules somebody says out loud, is kept in the repository as
 material. The contract is generated from that material. The application is generated from the
-contract and the same material.
+contract and the same material ([D-11](ADR.md#d-11)).
 
 ```mermaid
 flowchart LR
@@ -110,31 +154,32 @@ flowchart LR
     C --> CODE
 ```
 
-The human job is correcting and approving, not authoring. That review is the only mandatory gate in
-the pipeline, and the one place where somebody who understands the business can catch a contract that
-is coherent, compiles, and is wrong. A workshop that produces thirty examples and zero corrections
-has told you nobody read them.
+The human job is correcting and approving. That review is the only mandatory gate in the pipeline,
+and the one place where somebody who understands the business can catch a contract that is
+coherent, compiles, and is wrong ([D-06](ADR.md#d-06)). A workshop that produces thirty examples and
+zero corrections has told you nobody read them.
 
 ## 1.2 What the contract declares
 
-It covers what changes things and what happened, and nothing else.
+It covers what changes things and what happened, and nothing else ([D-01](ADR.md#d-01)).
 
-**Commands** — every way this process can be asked to change something. A command is where a rule is
-decided and where a fact is born, which is why it is the unit the agreement is written in.
+**Commands.** Every way this process can be asked to change something, and which kinds of principal
+may issue each ([D-15](ADR.md#d-15)).
 
-**Facts** — what this process produces when it does change something, in past tense, in the
-business's own words.
+**Facts.** What this process produces when it does change something, in past tense, in the
+business's own words. For each published fact, which fields make two arrivals the same occurrence
+([D-04](ADR.md#d-04)).
 
-**Rules, exceptions and expected outcomes** — including the ones that would otherwise live only in
-conversations: what must be true before a step is allowed, what happens when it is not, and who
-decides.
+**Rules, exceptions and expected outcomes.** What must be true before a step is allowed, what happens
+when it is not, and who decides. Each rule states itself by example, in the same vocabulary the log
+records.
 
-**Dependencies** — what this process needs from other processes and from systems outside the company,
+**Dependencies.** What this process needs from other processes and from systems outside the company,
 each named after the business fact it provides rather than after the vendor.
 
-Queries are deliberately absent. A read changes nothing, creates no fact, and carries no rule for
-anyone to approve, so stretching the contract to cover reads would turn it into an interface
-description language with worse tooling.
+**The accountable role.** A role, never a person's name ([D-18](ADR.md#d-18)).
+
+Queries are absent. A read changes nothing, creates no fact and carries no rule for anyone to approve.
 
 ## 1.3 What comes out of it
 
@@ -147,35 +192,33 @@ flowchart LR
     C --> G5["The graph and the brief<br/>a stakeholder reads"]
 ```
 
-Generation is layered rather than one big prompt. Structure comes out the same way every time. The
+Generation is layered ([D-11](ADR.md#d-11)). Structure comes out the same way every time. The
 decisions that need judgement are generated one at a time, each carrying the example approved for it
-as its own test. Nothing is edited in place afterwards, because a hand-patched file can no longer be
-regenerated and quietly becomes the only copy that is true.
+as its own test. Generated and hand-written code are kept apart, and a generated file is never
+edited in place: regenerating from a clean checkout must reproduce what is committed (P-2 in
+[TESTING.md](TESTING.md#a1-the-nine-properties)).
 
-Everything in that picture is a rendering of one artifact. The picture a stakeholder is shown is not
-a drawing somebody tidied before the meeting — it is regenerated from the contract, which is why it
-cannot flatter it.
+Everything in that picture is a rendering of one artifact ([D-17](ADR.md#d-17)). The graph a
+stakeholder is shown is regenerated from the contract, never adjusted by hand.
 
-## 1.4 Why it is worth the trouble
-
-If everything is generated, the first version could have been produced without a contract at all. The
-contract earns its keep on the second iteration: it lets you come back later and ask whether what is
-running still matches what was agreed, and tell a legitimate change from a drift. Generated code
-cannot answer that about itself.
-
-Generation is what gets the contract written. The contract is what gets you the evidence.
+The contract earns its keep on the second iteration: it is what lets the platform ask whether what
+is running still matches what was agreed, and tell a legitimate change from a drift
+([D-05](ADR.md#d-05)). Generated code cannot answer that about itself.
 
 ---
 
 # Part 2 · The application
 
 **What this area is for.** To be the place where business work actually happens, owning its own
-meaning, its own rules and its own data — and to produce, as a by-product of doing that work, the
+meaning, its own rules and its own data, and to produce, as a by-product of doing that work, the
 record that Part 6 reads.
+
+**Open in this part:** one principal acting for another across an application boundary
+([G-3](ADR.md#g-3)); how exposure to the outside is enforced ([G-19](ADR.md#g-19)).
 
 ## 2.1 What a workload is
 
-Three kinds, and only one of them carries an agreement.
+Three kinds, and only one of them carries an agreement ([D-19](ADR.md#d-19)).
 
 **A business application** implements one or more business processes. It has a contract, it produces
 facts, and it owns authoritative data.
@@ -184,22 +227,23 @@ facts, and it owns authoritative data.
 there is nothing for a process owner to agree to and no contract to write. It can be written in any
 language.
 
-**A frontend** is a workload too, deployed like the others. One per product rather than per process:
-a CRM is fifty processes, and fifty micro-frontends is the wrong unit. A frontend that serves only
-the application it ships with may live inside that application's workload, as its own endpoint; it
-becomes a workload of its own when it serves several applications. → [D-22](ADR.md#d-22)
+**A frontend** is a workload too, deployed like the others, one per product rather than per process
+([D-22](ADR.md#d-22)). A frontend that serves only the application it ships with may live inside
+that application's workload, as its own endpoint; it becomes a workload of its own when it serves
+several applications.
 
 The rule that keeps the categories honest: publishing a business fact requires a contract. Serving
 requests does not. A utility that starts emitting facts has stopped being a utility.
 
 ## 2.2 What it owns, and what it must not touch
 
-An application owns its tables, its event log and its outgoing queue, inside its own compartment of
-the database with its own credentials. No application reads another's data directly — it asks,
-through a governed entry point, where authorization runs.
+An application owns its tables, its event log and its outgoing queue, in its own schema with its own
+database user, one of each per workload ([D-02](ADR.md#d-02)). No application reads another's data
+directly. It asks, through a governed entry point, where authorization runs.
 
-That rule is not about mistrust between teams. It is what keeps a later split cheap: when a process
-has to move into its own deployment, moving it is a data move rather than an untangling.
+Inside one workload, the processes share that schema and that user. Table ownership between them is
+a convention, enforced at compile time by the `boundary` library refusing a reference to a sibling's
+schema module, and not by the database ([D-02](ADR.md#d-02) says what that does and does not catch).
 
 ## 2.3 How a command runs
 
@@ -211,28 +255,27 @@ sequenceDiagram
     participant DB as Its own database
 
     U->>S: intent
-    S->>A: command + who is asking + correlation id
-    A->>A: may this principal issue this command?
+    S->>A: command + credential + correlation id
+    A->>A: verify the credential locally and decide whether this principal may issue this command
     A->>DB: change the state
     A->>DB: record the fact, same transaction
     A->>DB: queue it for other applications, same transaction
     A-->>U: a receipt of this application's decision
 ```
 
-The state change and the fact are written together or not at all. That single property is what makes
-the log evidence rather than logging: if the state changed, the fact exists, and no crash can leave
-one without the other.
+The state change, the fact and the outbox row are written together or not at all (P-1). The outbox
+is a table in the same database where facts wait to be published to other applications (§3.2). If
+the state changed, the fact exists, and no crash can leave one without the other.
 
-The receipt is this application's decision, not a promise that anyone downstream accepted it.
-
-A refusal is recorded as carefully as a success. "This agent asked to do this and was not allowed" is
-evidence, not an absence.
+The receipt is this application's decision, not a promise that anyone downstream accepted it. A
+refusal is recorded as carefully as a success: who asked, for what, under which contract version,
+and the outcome ([FM-21](TESTING.md#authority)).
 
 ## 2.4 How the pieces inside it talk
 
-One workload usually holds several processes — Intake and Engagement both live inside Delivery, one
+One workload usually holds several processes. Intake and Engagement both live inside Delivery: one
 artifact, one runtime, one deployment. They are together because they belong to one team and change
-together, not because they are one thing.
+together, not because they are one thing ([D-02](ADR.md#d-02)).
 
 ```mermaid
 flowchart LR
@@ -244,31 +287,31 @@ flowchart LR
     end
 ```
 
-**A sibling is reached the same way a stranger is.** Engagement does not read Intake's tables; it
-issues a command or a query at Intake's own entry point, where the authorization check runs. Inside
-one runtime that is a function call and costs nothing, but it is the same call the generated client
-would make over the network — which is why moving Intake into its own image later is a
-configuration change rather than a rewrite.
+**A sibling is reached the same way a stranger is.** Engagement issues a command or a query at
+Intake's own entry point, where the authorization check runs. Inside one runtime that is a function
+call; across workloads it is the same call made by the generated client over the network
+([D-12](ADR.md#d-12)). The calling code does not know which, so moving Intake into its own image
+later is a configuration change.
 
-**And that call does not join the caller's transaction.** In one runtime sharing one database
-connection, joining it is what happens by default, and it is the expensive mistake. Two processes
-that commit together are coupled in a way no diagram shows, and splitting them later stops being a
-data move and becomes a redesign — exactly when the split is needed and least affordable.
+**That call does not join the caller's transaction.** In one runtime sharing one database
+connection, joining it is the default, and the default is refused: rolling the caller back leaves
+the sibling's committed command in place (P-3).
 
 **Not everything that happens inside needs to leave.** A process records its own facts as it works;
-most of them concern nobody else. Telling another process in the same runtime that something happened
-is cheap and immediate, and it is a different mechanism from publishing a durable fact to the rest of
-the company. Confusing the two is how an internal note ends up as an interface somebody depends on.
+most concern nobody else. Notifying another process in the same runtime is a different mechanism
+from publishing a durable fact to the rest of the company (§3.2), and only the second is an
+interface.
 
 ## 2.5 How it is reached
 
 An application exposes its own API and, usually, its own frontend. Both live at addresses EHOS
 assigned; a team does not arrange its own.
 
-**Only what opens a port is reachable at all.** One workload holds several processes in one runtime,
-and they reach each other by function call (§2.4), so most of them never listen on the network and
-there is nothing to close. What listens is whatever starts a server — typically one endpoint for the
-API and one for the frontend.
+### What listens
+
+Only what opens a port is reachable at all. Processes inside a workload reach each other by function
+call (§2.4), so most never listen on the network. What listens is whatever starts a server, typically
+one endpoint for the API and one for the frontend.
 
 ```mermaid
 flowchart LR
@@ -285,7 +328,9 @@ flowchart LR
     DEL["Delivery"] -->|"only with a grant"| API
 ```
 
-Reachability is decided in four layers, and only the first two belong to the team:
+### Who decides reachability
+
+Four layers, and only the first two belong to the team:
 
 | Layer | Decided by | Decides |
 | --- | --- | --- |
@@ -296,10 +341,16 @@ Reachability is decided in four layers, and only the first two belong to the tea
 
 Asking to be public is not being public, for the same reason asking for a permission is not having
 it (§4.2). Two things are never reachable from outside: the runtime's own clustering port, because
-distribution never crosses a workload ([D-02](ADR.md#d-02)), and health and metrics endpoints, which
-only the platform reads.
+distribution never crosses a workload ([D-02](ADR.md#d-02)), and the health and metrics endpoints,
+which only the platform reads. EHOS's own health endpoints already follow this: they are served on a
+port the Service and the Ingress do not carry, so the probes reach them and nothing else does.
 
-Its declared commands are also callable directly:
+How EHOS enforces the fourth layer is not yet a mechanism ([G-19](ADR.md#g-19)). §5.8 proposes an
+entry-point route generated from the registry; nothing enforces it today.
+
+### Calling a command from the terminal
+
+Declared commands are also callable directly, from Stage 7 on:
 
 ```bash
 ehosctl login                                   # establishes who you are
@@ -307,24 +358,28 @@ ehosctl identities                              # the identities you hold
 ehosctl app sales win_opportunity --identity <id> <payload>
 ```
 
-This reaches the same command a screen would issue, with the same authorization behind it. That is
-what lets a company hand a process to a supplier and still drive it from its own systems. A frontend
-alone cannot do that.
+This reaches the same command a screen would issue, with the same authorization behind it, because
+the CLI, the MCP server and the frontend all consume the one generated client ([D-12](ADR.md#d-12)).
+That is what lets a company hand a process to a supplier and still drive it from its own systems.
 
-**Who is calling is established by signing in, never by a flag.** `ehosctl login` gets a short-lived
-credential, and every later call carries it. A parameter that asserted an identity would be
-impersonation with extra steps: anyone who can type could claim to be anyone, and the record of who
-did what — which is the thing this whole platform is built to produce — would be worth nothing.
+### Who is calling
 
-**The flag selects, it does not assert.** A person can hold more than one identity: themselves, and a
+Identity is established by signing in, never by a flag. `ehosctl login` obtains a short-lived
+credential from EHOS, and every later call carries it; §4.1 says what the credential is and how an
+application checks it without asking EHOS. A parameter that asserted an identity would let anyone
+who can type claim to be anyone.
+
+The flag selects, it does not assert. A person can hold more than one identity: themselves, and a
 role they operate under. `ehosctl identities` lists the ones they already hold, and `--identity`
-picks which to act as for this call. Naming one you do not hold is refused, exactly as calling a
-command you have no capability for is refused.
+picks which to act as for this call. Naming one you do not hold is refused and recorded, exactly as
+calling a command you have no capability for is ([FM-16](TESTING.md#authority)).
 
-**Machines never sign in.** CI authenticates as its own deployment identity, and a running
-application acts as itself. The same command issued from a laptop, from a pipeline and from a
-customer's own system carries three different principals by construction rather than by
-configuration — which is why the record can say which of them did it.
+Machines never sign in. CI authenticates as its own deployment identity, and a running application
+acts as itself. Neither credential is designed yet: [D-23](ADR.md#d-23) proposes projected
+service-account tokens for runtime identity ([G-2](ADR.md#g-2)), and deployment identity has no
+record. What is fixed is that the same command issued from a laptop, from a pipeline and from a
+customer's own system carries three different principals by construction, so the record can say
+which of them did it.
 
 ---
 
@@ -333,10 +388,13 @@ configuration — which is why the record can say which of them did it.
 **What this area is for.** To let several applications make one company's operating system, without
 any of them becoming the owner of everybody else's meaning.
 
+**Open in this part:** who may subscribe to what has no enforcement point until a broker exists
+([G-16](ADR.md#g-16)); duplicate ownership of a business fact is surfaced, not decided
+([G-10](ADR.md#g-10)).
+
 ## 3.1 Three ways things talk
 
-Everything that crosses a boundary in this system is one of three things, and each has its own
-transport for a reason.
+Everything that crosses a boundary is one of three things, each with its own transport.
 
 ```mermaid
 flowchart LR
@@ -349,74 +407,69 @@ Commands and queries go straight to the application that owns the thing, because
 recipient and expect an answer. Facts go onto the stream, because the publisher should not have to
 know who cares. A fact says something changed; if you need the current state, you ask the owner.
 
-Getting this wrong in either direction is the usual way an event-driven system goes bad. Turn
-everything into a fact and nothing has an owner or an answer. Turn everything into a call and every
-application knows about every other one.
-
 ## 3.2 How a fact crosses a boundary
 
 ```mermaid
 sequenceDiagram
     participant P as Sales
-    participant Q as Queued in Sales' database
+    participant Q as Outbox in Sales' database
     participant ST as The stream
     participant D as Delivery
 
     P->>Q: written with the state change
-    Q->>ST: published afterwards
+    Q->>ST: published afterwards, by a relay
     ST->>D: delivered, possibly more than once
-    D->>D: seen this one before?
+    D->>D: seen this one before? (inbox)
     D->>D: its own rules decide whether to accept
 ```
 
-Only a deliberately chosen subset of facts crosses. What an application records internally is its own
-business; what it publishes is an interface someone else can depend on, and publishing all
-twenty-nine internal facts of a process publishes twenty-nine interfaces nobody agreed to.
+Two logs, two jobs ([D-03](ADR.md#d-03)). The application's own log holds every fact the process
+produces and is what conformance reads. The stream holds only the subset other applications were
+promised, and is what one application reacting to another reads. Only that subset crosses, because
+every published fact is an interface someone can depend on.
 
-A published fact carries enough for the receiver to react without calling back, and no more. An
-identifier alone leaves the receiver stuck whenever the sender is down, which is the independence
-asynchrony was bought for. The sender's entire internal state is the opposite failure: now the
-receiver depends on the sender's internals.
+On the receiving side, an inbox is a table of facts already processed, so a fact that arrives a
+second time is recognised and does nothing.
 
-What crosses is a copy of something that already happened, never a request. Delivery cannot refuse
-a fact or send it back; it can only decide what to do about it, under its own rules.
+A published fact carries enough for the receiver to react without calling back, and no more. What
+crosses is a copy of something that already happened, never a request. Delivery cannot refuse a fact
+or send it back; it can only decide what to do about it, under its own rules.
 
 ## 3.3 What carries the facts
 
-The stream is a durable broker, and each of those words is doing work.
+The target is a durable broker. **In v1 the stream is the transactional outbox plus an in-process
+relay**, and the broker sits behind a seam ([D-03](ADR.md#d-03), [seams](#what-must-stay-replaceable)).
+Everything below is what an application is written against in both cases.
 
-**Durable**, because a consumer that was down for an hour has to receive what it missed rather than
-discover a hole. Subscriptions are long-lived and remember their position, so restarting a consumer
-resumes it instead of resetting it.
+**Durable.** A consumer that was down for an hour receives what it missed. Subscriptions are
+long-lived and remember their position, so restarting a consumer resumes it.
 
-**A broker**, because the publisher must not know who is listening. Sales publishes that an
-opportunity was won; whether that matters to Delivery, to Reporting, to both or to nothing new next
-quarter is not Sales' business, and adding a fourth listener is not a change to Sales.
+**A broker.** The publisher does not know who is listening. Adding a fourth listener to
+`sales.opportunity_won.v1` is not a change to Sales.
 
-Three properties follow, and they are what an application has to be written against.
-
-**A fact arrives at least once.** No transport does exactly-once honestly, so it can arrive twice.
-The contract declares which fields make two arrivals the same occurrence, which puts the problem in
-one reviewed place instead of silently in every handler.
+**A fact arrives at least once** ([D-04](ADR.md#d-04)). It can arrive twice, so the contract
+declares which fields make two arrivals the same occurrence, and the consumer's inbox makes the
+second a no-op ([FM-04](TESTING.md#between-applications), [FM-08](TESTING.md#between-applications)).
 
 **Order is per thing, not global.** Facts about one invoice arrive in order; facts about different
-invoices have no relationship worth relying on. A process that genuinely depends on sequence says so
-as allowed transitions between states, rather than hoping a queue is well behaved.
+invoices have no relationship worth relying on. A process that depends on sequence says so as
+allowed transitions between states.
 
-**Isolation is per environment.** A test environment has its own space on the stream, its own
-credentials and its own subscriptions. A workload in an ephemeral environment cannot subscribe to
-production facts or publish into them, which is the mechanism behind the promise in §5.3 rather than
-a naming convention everyone is asked to respect.
+**Isolation is per environment.** Each environment has its own space on the stream, its own
+credentials and its own subscriptions, so a workload in an ephemeral environment cannot subscribe to
+production facts or publish into them ([FM-22](TESTING.md#environments-and-promotion)). This is the
+mechanism behind §5.3.
 
-Retention is a policy, not an archive. The stream holds facts long enough for consumers to catch up
-and for an operator to look at what happened. Historical and current data come from the application
-that owns them.
+**Retention is a policy, not an archive.** The stream holds facts long enough for consumers to catch
+up and for an operator to look. Historical and current data come from the application that owns
+them.
 
 ## 3.4 Dependencies and versions
 
 Every dependency is declared and every deployment is recorded, so the platform knows the shape of the
 system without anyone drawing it: who publishes what, who reads it, and which versions are live
-where.
+where. The dependency graph is derived from those two sources and recomputed, never maintained by
+hand.
 
 A breaking change is not forbidden, it is made visible. Two versions of a fact can be published side
 by side while the applications that read it migrate, and the old one is withdrawn when nobody reads
@@ -424,24 +477,19 @@ it any more.
 
 ## 3.5 What collides, and when it is caught
 
-Five kinds of collision, in increasing order of how hard they are to see.
+Five classes ([C-1](ADR.md#c-1) to [C-5](ADR.md#c-5)), in increasing order of how hard they are to
+see:
 
-**Two applications claim the same name** for a fact or a route. Caught from the declarations alone.
+| Collision | Detectable from | Blocks |
+| --- | --- | --- |
+| Two applications claim the same name for a fact or a route | Declarations alone | Deployment |
+| An application declares something in another's namespace | Declarations plus who is asking | Deployment |
+| A sender stops emitting a field a declared reader uses | The dependency graph | Deployment |
+| A reader is still on the old version while only the new one is produced | The graph plus what is actually deployed | Deployment |
+| Two contexts both claim to own the same business fact, meaning different things by it | Not mechanically; the platform surfaces the pair and a person decides | Nothing ([G-10](ADR.md#g-10)) |
 
-**An application declares something in another's namespace.** Caught from the declarations plus who
-is asking.
-
-**A sender stops emitting a field a declared reader uses.** Needs the dependency graph.
-
-**A reader is still on the old version** while only the new one is produced. Needs the graph plus what
-is actually deployed.
-
-**Two contexts both claim to own the same business fact**, meaning different things by it. This one
-cannot be decided mechanically — two teams can legitimately both care about invoices — so the
-platform surfaces the pair and a person decides.
-
-The first four block a deployment. Catching them is the reason contracts are registered centrally at
-all.
+Catching the first four is the reason contracts are registered centrally at all. The check runs at
+verification and again at promotion, because what is in force differs between environments (§5.5).
 
 ---
 
@@ -449,6 +497,11 @@ all.
 
 **What this area is for.** So that people, systems and agents can all act on the same operations,
 every action is one the company chose to allow, and all of it can be accounted for afterwards.
+
+**Open in this part:** runtime identity of a workload ([G-2](ADR.md#g-2)); a person acting through
+an application across a boundary ([G-3](ADR.md#g-3)); the path by which a revoked grant reaches a
+running workload, and how long a stale grant may be honoured ([G-20](ADR.md#g-20),
+[FM-20](TESTING.md#authority)); subscription authorization in v1 ([G-16](ADR.md#g-16)).
 
 ## 4.1 Who can act
 
@@ -471,62 +524,89 @@ flowchart LR
     DEC --> ACT["Allowed, or refused —<br/>both recorded"]
 ```
 
-They are deliberately separate identities. A deployment credential must never become a runtime
-credential: an application that gets compromised should not thereby be able to deploy a new version
-of itself.
+Five kinds, one authorization path ([D-07](ADR.md#d-07)). They are deliberately separate
+identities: a deployment credential must never be usable as a runtime credential, or an application
+that gets compromised could deploy a new version of itself ([FM-17](TESTING.md#authority)).
+
+**EHOS is the issuer** ([D-24](adr/0024-identity-issued-by-ehos.md)). People sign in to EHOS.
+Identities are records a person holds: themselves, and roles they operate under. A credential is a
+short-lived token signed with an asymmetric key, carrying a key identifier so keys rotate, with the
+chosen identity as its subject and one application in one environment as its audience. EHOS publishes
+its public keys at a well-known address, and an application verifies a token against them locally,
+through a small library `ehos-contract`'s resolver plugs into, so no request waits on EHOS. A
+client's own identity provider, when it arrives, sits upstream of EHOS's sign-in and changes nothing
+about tokens. Agents and applications have identity records of their own and never sign in.
 
 ## 4.2 Capabilities and grants
 
-A capability is never written by hand. It comes from a declared command, which means the list of
-everything an application could possibly do is finite, enumerable, and can be printed for a process
-owner to approve. A system without declared commands cannot produce that list at all.
+A capability is never written by hand. It comes from a declared command ([D-15](ADR.md#d-15)), so
+the list of everything an application could do is finite, enumerable, and can be printed for a
+process owner to approve.
 
-An application declares what it needs; the platform decides whether to grant it, and does so per
-environment — permission on staging is not permission on production. A release that asks for more
-than the last one waits until somebody approves the difference, which turns an expansion of trust
-into a decision rather than a diff nobody read.
+An application declares what it needs; the platform decides whether to grant it, per environment
+([D-10](ADR.md#d-10)). Permission on staging is not permission on production. A release that asks
+for more than the last one waits until somebody approves the difference ([FM-06](TESTING.md#between-applications),
+P-6).
 
 ## 4.3 Agents
 
 An agent is a principal like any other: its own credential, its own grants, and those may never
-exceed its owner's. Without that rule, creating an agent is a way to escalate privilege.
+exceed its owner's. The excess is refused when the grant is created, not when it is used
+([FM-18](TESTING.md#authority)).
 
-Permissions are not what keeps an agent safe. They answer whether an action was allowed, and cannot
-catch an agent that did seven permitted things and left the process broken. That is Part 6's job, and
-it does not care whether the actor was a person.
+Permissions answer whether an action was allowed. They cannot catch an agent that did seven
+permitted things and left the process broken; that is Part 6's job, and it does not care whether the
+actor was a person.
 
 Something that does what it was told on a schedule is not an agent. That is a command the application
 issues, and it needs no identity of its own. An agent is something that decides what to do.
 
 ## 4.4 Where a permission actually stops something
 
-A grant is a decision recorded in one place and enforced in several: at the command entry point, at
-the stream, in the database role, in the scope of a secret, and at admission when a workload is
-deployed. A grant that cannot be turned into a refusal somewhere is a catalogue entry, not a control.
+A grant is a decision recorded in one place and enforced in several. A grant that cannot be turned
+into a refusal somewhere is a catalogue entry, not a control. The table lists every place a refusal
+happens, and whether that place exists yet.
 
-A fact is never authorized — it already happened. Preventing it means refusing the command.
+| Enforcement point | Refuses | State |
+| --- | --- | --- |
+| The command entry point, inside the application | A command from a principal without the capability | Designed; Stage 4 |
+| The stream | A subscription without a grant | **No enforcement point in v1** ([G-16](ADR.md#g-16)) |
+| The database role | A read of another schema | Designed; Stage 5 |
+| The scope of a secret | A workload resolving a name it has no binding for | Designed; Stage 8 |
+| Admission, when a workload is deployed | An image from outside the allowed registry, a tag instead of a digest, anything privileged | Digest pinning is enforced by the API server today ([D-28](adr/0028-cluster-api.md)); the rest is Stage 5 |
+| The network | A caller reaching a callee without a grant | Designed; Stage 5 |
+
+Admission is the cluster's gate: a check every object passes before it is stored, so a refused
+object never existed. A digest is the fingerprint of an image's exact contents; a tag is a movable
+name for one.
+
+A fact is never authorized: it already happened. Preventing it means refusing the command.
 Controlling who sees it means the subscription, or dropping the field from the fact altogether.
 
 **The workload is the trust boundary**: its own artifact, its own runtime, its own credentials, its
-own compartment of the database. Boundaries between processes *inside* one workload are a modularity
-mechanism the compiler enforces, not a security one. Code sharing a runtime is one trust domain, and
-nothing here pretends otherwise — which is why the categories in §2.1 matter and why a split has
-triggers rather than being cosmetic.
+own schema and user. Boundaries between processes *inside* one workload are a modularity mechanism
+the compiler enforces, not a security one. Code sharing a runtime is one trust domain, which is why
+the categories in §2.1 matter and why a split has triggers ([D-02](ADR.md#d-02)).
 
 ---
 
 # Part 5 · Operation
 
 **What this area is for.** To get a workload running somewhere real, with what it needs, without
-anyone handing it a production password — and then to change it, move it and end it without
+anyone handing it a production password, and then to change it, move it and end it without
 surprises.
+
+**Open in this part:** egress control ([G-1](ADR.md#g-1)); the mechanism behind exposure
+([G-19](ADR.md#g-19)); reconciliation after the governance plane returns
+([G-20](ADR.md#g-20), [FM-12](TESTING.md#outages)); authenticating outward to a client's own
+systems ([G-13](ADR.md#g-13)).
 
 ## 5.1 What a workload asks for
 
 Every workload carries an `ehos.yaml`: a short declaration of what it needs in order to run. It is
 the second declaration in the system and answers a different question than the contract. The contract
 is the business agreement and belongs to the process owner. `ehos.yaml` is runtime intent and belongs
-to whoever builds the workload.
+to whoever builds the workload. EHOS reads and validates it from Stage 6.
 
 ```yaml
 # ehos.yaml
@@ -558,8 +638,8 @@ health:
 ```
 
 Notice what is absent: no host, no vendor, no connection string, no password, and no claim that any
-of it has been granted. That is the principle in one line — **the developer declares intent, EHOS
-decides policy, the runtime makes it so.**
+of it has been granted. **The developer declares intent, EHOS decides policy, the runtime makes it
+so.**
 
 `serves` is what makes a workload reachable at all: each entry becomes an address inside the
 installation, and `public` is a request to be exposed outside it, which EHOS may refuse (§2.5). A
@@ -567,29 +647,27 @@ port the workload opens but does not declare gets no address. `health` is what t
 before a workload receives traffic, and what verification waits on before activation
 ([D-16](ADR.md#d-16)).
 
-**`ehos.yaml` is a public file in the repository, so it names a secret and never carries one.** EHOS
-holds the name, the scope and a reference to wherever the value actually lives — a secret manager, a
-vault, an encrypted store on the client's own hardware. It does not hold the value, and neither does
-the image. Before a workload starts, EHOS resolves the names it is entitled to and hands the values
-to the runtime, and a workload receives only those it has both a binding and a permission for.
+**Secrets are named here and never carried here.** `ehos.yaml` is a public file. EHOS holds the
+name, the scope and a reference to wherever the value lives: a secret manager, a vault, an encrypted
+store on the client's own hardware. Neither EHOS nor the image holds the value. Before a workload
+starts, EHOS resolves the names it is entitled to and hands the values to the runtime; a workload
+receives only those it has both a binding and a permission for.
 
 A secret is scoped by organization, environment, application and name, so production's
-`smtp_password` and staging's are two different secrets that merely share a spelling. That is what
-stops a test environment ever holding a live credential. Pinning a version makes rotation an explicit
-change to `ehos.yaml`, which travels the normal path and can be rolled back, rather than a value
-that silently becomes something else underneath a running application.
-
-Rotating a secret creates a new version rather than overwriting the old one, so a workload pinned to
-the previous version keeps running while the change is rolled out. And **the console is not a
-password viewer**: after a value is set, a person with every permission in the system sees that the
-secret is configured, which version is current and when it was last rotated — not the value. Reading
-a credential back out is a different and much rarer need than setting one, and treating them as the
-same operation is how a secret store becomes a shared password list with extra steps.
+`smtp_password` and staging's are two different secrets that share a spelling
+([FM-23](TESTING.md#environments-and-promotion)). Rotating one creates a new version rather than
+overwriting the old, so a workload pinned to the previous version keeps running while the change is
+rolled out ([FM-25](TESTING.md#environments-and-promotion)); pinning makes rotation an explicit change
+to `ehos.yaml` that travels the normal path. After a value is set, no principal, with any
+permission, reads it back through the console, the CLI or the API. They see that it is configured,
+which version is current and when it was last rotated ([FM-24](TESTING.md#environments-and-promotion)).
 
 ## 5.2 Environments, and what satisfies a need
 
 An environment is a whole separate instance of the platform, not a flag: its own data, its own
-credentials, its own policies.
+credentials, its own policies. In the cluster it is an `EhosEnvironment` object whose type is
+`production` or `ephemeral` ([D-28](adr/0028-cluster-api.md)); a long-lived non-production type is
+added to the schema when a stage needs it, not before.
 
 ```mermaid
 flowchart TB
@@ -612,15 +690,16 @@ flowchart TB
 The same code runs on a laptop, on-premises and in a data centre because none of the answers are in
 the code. A shared database here, the client's own server there, a mock in a throwaway environment.
 
-Production is separated by resources, not only by permissions. A developer creates an environment
-with one command and no review, and a migration or a bulk import in it would otherwise compete with
-the company's real work for the same machine.
+Production is separated by resources, not only by permissions ([D-08](ADR.md#d-08)): its data
+services run on their own instance, because a developer creates an environment with one command and
+no review, and a bulk import there must not compete with the company's real work for the same
+machine.
 
 ## 5.3 Which other applications are in an environment
 
 Sales and Delivery are connected, so an environment holding a Delivery candidate has to hold some
 Sales too. An environment is a **set of versions**, not a pointer to anything. It says which Sales it
-has, one of three ways.
+has, one of three ways ([D-16](ADR.md#d-16)).
 
 ```mermaid
 flowchart LR
@@ -632,34 +711,32 @@ flowchart LR
 ```
 
 **A mock** is the fast default. It is generated from Sales' contract, so it has the right shapes and
-the right facts, and it needs no data and no Sales team. It will also cheerfully accept something the
-real Sales would refuse, because a contract describes the shape of an exchange and not the whole of
-somebody's business rules. Good for building, not for believing.
+the right facts, and it needs no data and no Sales team. It will also accept something the real Sales
+would refuse, because a contract describes the shape of an exchange and not the whole of somebody's
+business rules. Good for building, not for believing.
 
 **The real artifact** is the deliberate upgrade: run the Sales image that production is running,
-inside this environment, with this environment's own data. You get real behaviour and stay isolated.
-This is the usual choice for an environment somebody is about to promote out of.
+inside this environment, with this environment's own data. This is the usual choice for an
+environment somebody is about to promote out of.
 
 **A pointer to another environment** is for debugging a specific integration, and it is never silent.
 Pointing at production is never a default, and never acceptable for anything that writes.
 
-That last rule is stronger than it looks, because these systems are joined by facts and not only by
-calls. A Sales candidate that published `sales.opportunity_won.v1` into the production stream would
+That last rule is enforced, not requested. These systems are joined by facts and not only by calls,
+and a Sales candidate that published `sales.opportunity_won.v1` into the production stream would
 start a real engagement and send real email to a real customer. So every environment gets its own
-stream namespace, its own identities and its own bindings: a test cannot reach the real one even by
-accident. The same three choices apply on a developer's laptop, which is just another environment
-with a local provider.
+stream namespace, its own identities and its own bindings (§3.3), and a test cannot reach the real
+one even by accident. A developer's laptop is another environment with a local provider.
 
 **The version set is also what a check means.** A Delivery candidate that passed against Sales `v2`
-has proved nothing about production, where Sales may still be publishing `v1` alongside it. That is
-why the collision check runs again at promotion rather than being inherited from the environment the
-candidate was tried in.
+has proved nothing about production, where Sales may still be publishing `v1` alongside it. The
+collision check therefore runs again at promotion ([FM-27](TESTING.md#environments-and-promotion)).
 
 ## 5.4 What the platform already provides
 
 A team building Sales should be working on how the company sells, not on a user directory, a message
-queue and a tracing pipeline. EHOS runs those once and every workload uses them. Three kinds, and they are used
-in three different ways.
+queue and a tracing pipeline. EHOS runs those once and every workload uses them, in three different
+ways.
 
 ```mermaid
 flowchart TB
@@ -694,50 +771,45 @@ flowchart TB
 ```
 
 **Infrastructure is asked for by kind and bound per environment.** `ehos.yaml` says a database, a
-cache, somewhere to put files. It never says which server, which vendor or which region, and what
-satisfies it is an environment's decision (§5.2). Nothing here is business-specific, and a provider
-that cannot supply a kind a workload asks for means the deployment is refused rather than discovered
-broken at boot.
+cache, somewhere to put files. It never says which server, which vendor or which region; what
+satisfies it is an environment's decision (§5.2). A provider that cannot supply a kind a workload
+asks for means the deployment is refused rather than discovered broken at boot
+([FM-28](TESTING.md#environments-and-promotion)).
 
-**Platform capabilities are used through a grant, like anything else.** Identity is the clearest win:
-an application does not build its own login, its own user directory or its own service accounts — it
-asks the platform who is calling and what they are. The secret manager is the second: one place that
-holds every credential in the company, scoped so that a name means a different secret in every
-environment (§5.1). The stream, access to models and access to external systems work the same way.
-Using any of these is a capability an application requests and an administrator grants, so revoking
-it actually stops the application using it, rather than being a note in a policy document.
+**Platform capabilities are used through a grant, like anything else.** An application does not
+build its own login, user directory or service accounts; it asks the platform who is calling
+(§4.1). The secret manager, the stream, access to models and access to external systems work the
+same way: a capability the application requests and an administrator grants, so revoking it stops
+the application using it.
 
 **Telemetry is joined rather than called.** EHOS runs a collector and every workload emits to it over
 an open standard, with the platform injecting the attributes that tie a trace to an application, a
-deployment and an environment. The point of a standard here is that no workload needs an EHOS
-library to take part: a service written in Go or Python participates in the same picture as an
-Elixir one.
+deployment and an environment. No workload needs an EHOS library to take part; a service written in
+Go or Python participates in the same picture as an Elixir one.
 
-Underneath all three is the same rule as everywhere else in this part: **a shared service is bound,
-never hardcoded.** That is what lets the same workload run against a container on somebody's laptop,
-a client's own server on-premises and a managed service in a data centre, without a line of it
-changing.
+Underneath all three: **a shared service is bound, never hardcoded.** That is what lets the same
+workload run against a container on somebody's laptop, a client's own server and a managed service in
+a data centre without a line of it changing.
 
 ## 5.5 How a change reaches production
 
-**Where the artifact comes from.** A workload reaches a server as a container image: built, pushed to
-a registry, pulled by the machine that runs it. Three details decide whether that chain can be
-trusted.
+A workload reaches a server as a container image: built, pushed to a registry, pulled by the machine
+that runs it. Three properties of that chain hold.
 
-**CI builds it, not a laptop.** An image built on a developer's machine depends on whatever that
-machine had, and nobody can say afterwards who made it. CI builds from one commit and submits as the
-deployment identity (§2.5), so every image in production traces back to a commit and a principal. A
-local build is for working, not for shipping.
+**CI builds it, not a laptop.** CI builds from one commit and submits as the deployment identity
+(§2.5), so every image in production traces back to a commit and a principal. EHOS's own image is
+built this way today.
 
-**The registry is private.** An image is the client's code. It goes to a registry the client
-controls or trusts — a cloud registry, or one on the client's own premises when the servers have no
-route to the internet — and the cluster holds the credential to pull from it. Which registry is an
-environment's binding, not something the workload names.
+**The registry is private.** An image goes to a registry the client controls or trusts, a cloud
+registry or one on the client's own premises when the servers have no route to the internet, and the
+cluster holds the credential to pull from it. Which registry is an environment's binding, not
+something the workload names.
 
-**It is pulled by digest, never by tag.** A tag like `1.7` or `latest` can be moved to point at
-different contents; a digest is the fingerprint of the contents and cannot. EHOS records the digest
-when the candidate is verified, and everything after that — the trial, the approval, the activation
-in production — refers to that digest, so what runs in production is byte for byte what was tried.
+**It is pulled by digest, never by tag.** A tag can be moved to point at different contents; a digest
+cannot. EHOS records the digest when the candidate is verified, and the trial, the approval and the
+activation all refer to it. The cluster's API server rejects an `EhosDeployment` whose image is not
+pinned by digest before any EHOS code sees it ([D-28](adr/0028-cluster-api.md)), and promotion moves
+a digest, not a version ([FM-26](TESTING.md#environments-and-promotion)).
 
 ```mermaid
 flowchart LR
@@ -751,7 +823,7 @@ flowchart LR
     REG -.-> PROD
 ```
 
-The whole path, from submission to production:
+The whole path, from submission to production ([D-16](ADR.md#d-16)):
 
 ```mermaid
 sequenceDiagram
@@ -763,135 +835,168 @@ sequenceDiagram
 
     DEV->>CLI: ehosctl verify
     CLI->>CLI: compile · generate · check against its own contract
-    CLI->>E: result + artifact + contracts + ehos.yaml
+    CLI->>E: result + artifact digest + contracts + ehos.yaml
     E->>E: does it ask for more than it may have?
-    E->>E: does it collide with anything already running?
+    E->>E: does it collide with anything already in force?
     E->>EPH: start it, with a time limit
+    EPH-->>E: the running instance reports its specification digests
     EPH-->>DEV: a link to the running application
     DEV->>E: it works — promote it
-    E->>E: the accountable role approves this version
+    E->>E: the accountable role approves this contract version
     E->>PROD: activate the same artifact, by digest
 ```
 
-The work splits in two, and neither half can do the other's job. **The project checks itself**: one
-command compiles the code, generates the interfaces and asks whether the project is coherent with its
-own contract. **The platform checks it against everything else**: whether it asks for more authority
-than it may have, whether its surfaces collide with anything already in force, and whether the
-running instance really serves the interfaces that were submitted for it. That last check is why the
-project's own verdict does not have to be trusted.
+Verification is in two stages, and neither can do the other's job. **The project checks itself**:
+one command compiles the code, generates the interfaces and asks whether the project is coherent with
+its own contract. **The platform checks it against everything else**: whether it asks for more
+authority than it may have, whether its surfaces collide with anything already in force (§3.5), and
+whether the running instance serves the interfaces that were submitted for it. The last check works
+because a running application serves its own generated specifications at an endpoint, and EHOS
+compares what the instance reports with the digest recorded at build. An instance that disagrees is
+not activated.
 
 Nothing is ever verified in production. A candidate starts in an ephemeral environment with a short
-life, and EHOS hands back a link, so trying it and verifying it are the same event.
+life, and EHOS hands back a link, so trying it and verifying it are the same event. Migrations run
+after verification and before activation, in the target environment, and are written so that the old
+and the new code both run against the schema during the change (expand first, contract later), since
+a migration that passed on seeded data can still fail on production volume.
 
-**Production is reached by promotion, not by deployment.** The artifact that was tried is moved into
-production by its digest, byte for byte the same one. Promotion is where the accountable role
-approves the changed agreement, having watched it run, and where an expanded set of permissions gets
-its separate approval. The collision check runs again, because what is in force differs between
-environments.
+**Production is reached by promotion, not by deployment.** Promotion is where the accountable role
+approves the changed contract version, having watched it run, and where an expanded set of
+permissions gets its separate approval. The collision check runs again. Where the approval is stored
+is open ([G-17](ADR.md#g-17)).
+
+In the cluster, a deployment is an `EhosDeployment` naming an application, an environment and an
+image digest; the governance plane writes its spec and the operator writes its status
+([D-28](adr/0028-cluster-api.md)).
 
 ## 5.6 Changing it, and ending it
 
 A new version travels the same path as the first one. The old version is not deleted: it is what
-tells legitimate history apart from drift, so a run from March is still judged against the agreement
-that was in force in March.
+tells legitimate history apart from drift, so a run from March is still judged against the contract
+version that was in force in March.
 
 Ending an application is a decision with consequences the platform can show: who still depends on it,
 what work is in flight, and what data has to outlive it. The record of what happened stays readable
 after the software that produced it is gone.
 
-Taking an application to another company is a fork, not a configuration. The model and the code are
-pulled, reworked for that company's language and rules, and installed. Deliberately not a switchboard
-of options: a reference complete enough to run unexamined produces exactly the generic software this
-platform exists to be an alternative to.
+Taking an application to another company is a fork, not a configuration ([D-20](ADR.md#d-20)). The
+model and the code are pulled, reworked for that company's language and rules, and installed.
 
 ## 5.7 How the platform itself is operated
 
 `ehosctl` is to EHOS what `gcloud` is to a cloud, and the console does the same things through a
 browser. Both go through the EHOS API, which is also open to a customer's own systems and to agents
 through MCP. None of them has a private path: whatever the console can do, the CLI can do, and an
-agent reaches the same decision a person does.
+agent reaches the same decision a person does (P-4).
 
-One installation holds many projects and many processes, and most are not reachable from outside at
-all. EHOS decides which workloads are exposed and at what address, so "where does Sales live" is a
-platform answer rather than something each team arranges for itself.
+One installation holds one company ([D-08](ADR.md#d-08)), many projects and many processes, and
+most are not reachable from outside at all. EHOS decides which workloads are exposed and at what
+address, so "where does Sales live" is a platform answer rather than something each team arranges
+for itself.
 
 ## 5.8 Where it physically runs
 
 Everything above says what EHOS decides. Something still has to start containers, give them
-addresses, keep them alive and stop them talking to what they may not reach. EHOS does not do that
-itself: it runs on Kubernetes — k3s on a client's own servers, a managed cluster in a cloud — and
-acts as an operator on it. → [D-23](ADR.md#d-23)
+addresses, keep them alive and stop them talking to what they may not reach. EHOS runs on
+Kubernetes, k3s on a client's own servers or a managed cluster in a cloud, and acts as an operator
+on it ([D-23](ADR.md#d-23)). Locally and in CI the cluster is k3d running the pinned k3s image
+([D-27](adr/0027-local-toolchain-and-cluster.md)).
 
-**The idea Kubernetes brings is desired state.** Nobody tells it "start this container on that
-machine". It is told what the world should look like — this application, this version, this many
-copies, reachable under this name — and it compares that with what is running, over and over, and
-removes the difference. A crashed copy is replaced, a failed machine's work moves elsewhere, a new
-version replaces the old one copy by copy, and a manual change is undone on the next pass. Repair
-is not a command anyone issues; it is what converging on the target looks like.
+### The cluster's one idea
 
-**EHOS speaks business, the cluster speaks infrastructure, and an operator translates.** Kubernetes
-can be taught new kinds of object, and EHOS teaches it three: an environment, an application and a
-deployment. The governance plane writes those and nothing else. The operator reads them and
-produces the cluster's own objects, and the cluster runs them.
+Kubernetes converges on desired state. It is told what the world should look like and removes the
+difference between that and what is running, over and over. A crashed copy is replaced, a failed
+machine's work moves elsewhere, a new version replaces the old one copy by copy, and a manual change
+is undone on the next pass. This loop is the mechanism behind [G-20](ADR.md#g-20); what is still open
+there is what a workload must be given at start to survive without the governance plane, and how the
+two reconcile when it returns.
+
+### EHOS's three objects
+
+Kubernetes lets a program teach it new kinds of object. EHOS teaches it three, in API group
+`ehos.empowered.house`, version `v1alpha1`, all kept in one namespace, `ehos-system`, and all in the
+`ehos` category so `kubectl get ehos` lists them ([D-28](adr/0028-cluster-api.md)). A namespace is
+the cluster's unit of separation: its own names, quotas and network rules.
+
+| Object | Spec, written by the governance plane | Status, written by the operator |
+| --- | --- | --- |
+| `EhosEnvironment` | `type`: `production` or `ephemeral` | `observedGeneration`; conditions |
+| `EhosApplication` | `displayName` | `observedGeneration`; conditions |
+| `EhosDeployment` | `application`, `environment`, `image` (digest required by the schema) | `observedGeneration`; conditions |
+
+Spec and status are separate permissions, so intent and observation cannot be confused. Conditions
+follow the Kubernetes convention: `type`, `status` of `True`, `False` or `Unknown`, `reason`,
+`message`, `lastTransitionTime`. Fields are added when a stage needs them, never in advance. The
+definitions live in code (`Ehos.Cluster`) and the YAML the distribution installs is generated from
+them; CI fails when the two differ.
 
 ```mermaid
 flowchart LR
-    GOV["Governance plane<br/>writes: environment ·<br/>application · deployment"] --> OBJ[("EHOS objects<br/>in the cluster")]
+    GOV["Governance plane<br/>writes spec: EhosEnvironment ·<br/>EhosApplication · EhosDeployment"] --> OBJ[("EHOS objects<br/>in ehos-system")]
     OBJ --> OP["Operator<br/>translates"]
     OP --> K["Namespaces · workloads · addresses ·<br/>network rules · secrets · entry points"]
     K --> RUN["The cluster runs them<br/>and keeps them running"]
     RUN -. actual state .-> OP
-    OP -. reports .-> GOV
+    OP -. writes status .-> OBJ
+    OBJ -. reads status .-> GOV
 ```
 
-| EHOS concept | What the operator makes of it |
-| --- | --- |
-| Environment | A namespace, with a resource quota. An ephemeral one carries its expiry and is removed when it runs out |
-| Workload | A workload with a fixed number of copies, pinned to the verified digest, with readiness checks ([D-16](ADR.md#d-16)) |
-| Its address | A stable in-cluster name, handed to dependants as a binding. No workload knows it runs on Kubernetes |
-| Isolation between environments | Network rules that deny everything by default and allow traffic only inside the environment |
-| A grant to call another application | A network rule allowing exactly that caller to reach exactly that callee |
-| Exposure to the outside ([G-19](ADR.md#g-19)) | An entry-point route generated from the registry, with its certificate |
-| Outbound traffic ([G-1](ADR.md#g-1)) | Egress rules derived from the declared external dependencies. Rules by domain name need a network layer that supports them |
-| Runtime identity ([G-2](ADR.md#g-2)) | A short-lived, audience-bound workload token that the callee verifies locally against the cluster's published keys (§6.4) |
-| Secrets | A secret in the environment's namespace, filled from the configured backend. EHOS keeps the name, scope and reference (§5.1) |
-| A database need | A schema and a user on the production or the non-production instance ([D-08](ADR.md#d-08)), injected as a binding |
+### What the operator makes of each concept
 
-What exists in EHOS 0.1.0 has these names in the cluster, for a release named `ehos`. The operator
+| EHOS concept | What the operator makes of it | State |
+| --- | --- | --- |
+| Environment | A namespace, with a resource quota. An ephemeral one carries its expiry and is removed when it runs out | Observed only; realised in Stage 5 |
+| Workload | A workload with a fixed number of copies, pinned to the verified digest, with readiness checks from `ehos.yaml` ([D-16](ADR.md#d-16)) | Stage 5 |
+| Its address | A stable in-cluster name, handed to dependants as a binding. No workload knows it runs on Kubernetes | Stage 5 |
+| Isolation between environments | Network rules that deny everything by default and allow traffic only inside the environment | Stage 5 |
+| A grant to call another application | A network rule allowing exactly that caller to reach exactly that callee | Stage 5 |
+| Exposure to the outside | An entry-point route generated from the registry, with its certificate | Proposed ([G-19](ADR.md#g-19)) |
+| Outbound traffic | Egress rules derived from the declared external dependencies. Rules by domain name need a network layer that supports them | Proposed ([G-1](ADR.md#g-1)) |
+| Runtime identity | A short-lived, audience-bound workload token that the callee verifies locally against the cluster's published keys | Proposed ([G-2](ADR.md#g-2)) |
+| Secrets | A secret in the environment's namespace, filled from the configured backend. EHOS keeps the name, scope and reference (§5.1) | Stage 8 |
+| A database need | A schema and a user on the production or the non-production instance ([D-08](ADR.md#d-08)), injected as a binding | Stage 5 |
+
+### One image, two roles
+
+The governance plane and the operator are one Mix project and one image
+([D-26](adr/0026-one-image-two-roles.md)). The release starts one supervision tree or the other,
+chosen by the `EHOS_ROLE` variable, never both; in production the variable is required. The
+distribution runs them as two workloads with different service accounts, the identities a workload
+has inside the cluster, and that is where the boundary is enforced: the governance plane's account
+may write EHOS objects in `ehos-system` and nothing else, not their status, and not pods, secrets,
+network policies or namespaces anywhere; the operator's holds the narrow permissions in the
+namespaces it manages. Inside the code, the `boundary` library refuses a call from one role's modules
+into the other's at compile time; both depend only on the object definitions.
+
+In EHOS 0.1.0 these have the following names in the cluster, for a release named `ehos`. The operator
 makes nothing from the objects yet; it reports that it saw them.
 
 | In this document | In the cluster |
 | --- | --- |
 | The environment, application and deployment objects | `EhosEnvironment`, `EhosApplication`, `EhosDeployment`, version `v1alpha1` in API group `ehos.empowered.house`, all in namespace `ehos-system` ([D-28](adr/0028-cluster-api.md)) |
-| The governance plane | Deployment and service account `ehos-governance`. Its Role allows EHOS objects in `ehos-system` and nothing else, not their status, and its pods carry no service account token ([D-26](adr/0026-one-image-two-roles.md)) |
+| The governance plane | Deployment and service account `ehos-governance`. Its Role allows EHOS objects in `ehos-system` and nothing else, not their status. Its pods carry no service account token at all, since nothing writes yet ([D-26](adr/0026-one-image-two-roles.md)) |
 | The operator | Deployment, service account and Role `ehos-operator`. It reads EHOS objects, writes their status, holds a leader-election lease and records events. It opens no port |
 | EHOS's own database | The CloudNativePG cluster `ehos-governance-db`, reached over TLS verified against its CA ([D-29](adr/0029-distribution-chart.md)) |
 
 **The part facing the world never touches infrastructure.** The governance plane serves the console,
 the API and agents, which makes it the most exposed component in the system, so it may write EHOS
-objects and nothing else — no containers, no secrets, no network. The operator holds the narrow
-cluster permissions, only in namespaces EHOS manages, and opens no port. Admission is the last line
-and holds even against a faulty operator: only images from the allowed registry, nothing
-privileged, nothing mounted from the host. A compromised console can at worst write a wrong desired
-state, which is recorded; it cannot reach the machine.
-
-**It keeps the promise of §6.4 without extra work.** The cluster keeps running what it was last told
-to run when the governance plane, the operator or even the cluster's own control plane is down. Only
-changes stop. The loop that compares desired with actual state, which [G-20](ADR.md#g-20) found no
-block owning, is the thing Kubernetes is.
+objects and nothing else. The operator opens no port. Admission is the last line and holds even
+against a faulty operator: only images from the allowed registry, nothing privileged, nothing
+mounted from the host. A compromised console can at worst write a wrong desired state, which is
+recorded; it cannot reach the machine.
 
 **Kubernetes stays a detail of the runtime provider.** A developer writes `ehos.yaml` and never a
-Kubernetes manifest. The day cluster concepts leak into `ehos.yaml`, the same workload stops running
-unchanged on a laptop, on-premises and in a cloud. `kubectl` is break-glass access, and a manual
-change inside a namespace EHOS manages is overwritten on the operator's next pass.
+Kubernetes manifest. `kubectl` is break-glass access, and a manual change inside a namespace EHOS
+manages is overwritten on the operator's next pass. On-premises and cloud differ only in bindings: a
+database run in the cluster or a managed one, a bundled entry point or the cloud's load balancer,
+local token keys or the cloud's workload identity. That is the second axis in
+[What must stay replaceable](#what-must-stay-replaceable), configuring an implementation rather than
+swapping it.
 
-**On-premises and cloud differ only in bindings.** The operator, its objects, admission and network
-rules are the same everywhere. What changes is what satisfies a need: a database run in the cluster
-or a managed one, a bundled entry point or the cloud's load balancer, local token keys or the cloud's
-workload identity. That is the second axis in [What must stay replaceable](#what-must-stay-replaceable)
-— configuring an implementation, not swapping it.
+### How EHOS is delivered
 
-**How EHOS is delivered: three layers, three lifecycles.**
+Three layers, three lifecycles:
 
 ```mermaid
 flowchart TB
@@ -901,44 +1006,48 @@ flowchart TB
     L0 --> L1 --> L2
 ```
 
-The distribution is one versioned package. It holds everything the platform needs before the first
-application exists: the definitions of EHOS's cluster objects, the governance plane, the operator,
-the telemetry collector, admission and permission rules, the data services with their production and
-non-production instances, certificates and the entry point, and the production environment, which
-is created once at onboarding. A version of EHOS pins the digest of every component in it, so
-"EHOS 1.4" always means the same set of software, and an installation without a route to the
-internet receives the same package with its images alongside.
+The distribution is one versioned package, today the Helm chart in `deploy/charts/ehos`
+([D-29](adr/0029-distribution-chart.md)). It holds what the platform needs before the first
+application exists, and grows into the full list as stages add components:
+
+| Component | In the chart today | Later |
+| --- | --- | --- |
+| Definitions of the three EHOS objects | Yes, as templates kept on uninstall, so deleting the release never deletes every object of its kind | |
+| Governance plane | Yes: a Deployment, with its Service, an Ingress for the console (Traefik on k3s) and a generated session key | |
+| Governance database | Yes: a CloudNativePG `Cluster`, PostgreSQL by digest, or a secret naming an external database. Migrations run in an init container of the governance pod, serialised by a database lock | |
+| Operator | Yes: a Deployment with a leader lease; only the leader acts | |
+| Telemetry collector, admission rules, the stream, data services for applications, certificates, the production environment | No | Stages 5 and after |
+
+CloudNativePG itself is a prerequisite release, not part of the chart, because Helm resolves every
+kind in a release against the API server before creating anything, and because a client may already
+run it. Installing EHOS is therefore two steps, which `mix ehos.cluster up` performs locally. A
+version of EHOS pins the digest of every component in it, so "EHOS 1.4" always means the same set of
+software, and an installation without a route to the internet receives the same package with its
+images alongside.
 
 What varies between installations is configuration of the installation, not of any application: the
-domain, the registry, where telemetry is sent, the identity provider, and which optional components
-are on — a durable broker when a pilot needs one, for instance.
+console's host, the image registry, the database, where telemetry is sent, the identity provider,
+and which optional components are on.
 
-**The client's applications never become part of that package.** Payroll and Delivery reach the
-cluster through EHOS — verified, approved, written as a deployment object, realised by the
-operator — and their teams never see the distribution or its configuration. This is what keeps the
-two lifecycles independent: upgrading EHOS replaces its own components while every application keeps
-running, because their objects are in the cluster and the new operator takes them over; deploying an
-application never involves whoever looks after the platform.
+**The client's applications never become part of that package.** They reach the cluster through
+EHOS, verified, approved, written as an `EhosDeployment` and realised by the operator, and their
+teams never see the distribution or its configuration. Upgrading EHOS replaces its own components
+while every application keeps running, because their objects are in the cluster and the new
+operator takes them over. Deploying an application never involves whoever looks after the platform.
 
-**Platform components are workloads like any other.** EHOS is one product and several workloads in
-its own namespace. The telemetry collector is one of them, deliberately not a sidecar of the
-governance plane: a sidecar serves the one pod it lives in, and the collector serves every workload
-in the installation. Tied to the governance plane it would also fail with it, at exactly the moment
-telemetry is most needed (§6.4). The operator gives each workload the collector's address and the
-attributes that tie its telemetry to an application, a deployment and an environment (§5.4); where
-the collector sends it is a binding of the installation, not a choice any workload makes. Because
-export is asynchronous, a collector outage loses telemetry and nothing else.
+**Platform components are workloads like any other.** The telemetry collector, when it arrives, is
+one of them and not a sidecar of the governance plane: a sidecar serves the one pod it lives in, and
+the collector serves every workload in the installation, including while the governance plane is
+down (§6.4). The operator gives each workload the collector's address and the attributes that tie
+its telemetry to an application, a deployment and an environment; where the collector sends it is a
+binding of the installation. Because export is asynchronous, a collector outage loses telemetry and
+nothing else ([FM-10](TESTING.md#between-applications)).
 
 Installing the distribution is a package installation at first. Later only a minimal bootstrap need
-be installed that way — the object definitions and the operator — with the operator managing the
-rest of the platform the way it manages client applications, which is where [D-14](ADR.md#d-14)
-points: EHOS built by using it.
-
-**What it costs.** Whoever installs and maintains a client's EHOS has to be able to look after a
-cluster, and with delivery through partners ([D-20](ADR.md#d-20)) that is the largest cost of this
-choice. k3s itself uses memory a small on-premises server notices. And Kubernetes knows nothing about
-meaning: contracts, approvals, conformance and grants remain EHOS's job, and migrations remain the
-application's.
+be installed that way, the object definitions and the operator, with the operator managing the rest
+of the platform the way it manages client applications ([D-14](ADR.md#d-14)). The costs of running on
+Kubernetes at all, chiefly that whoever maintains an installation must be able to look after a
+cluster, are recorded with the decision ([D-23](ADR.md#d-23)).
 
 ---
 
@@ -947,21 +1056,38 @@ application's.
 **What this area is for.** To answer the question the whole platform exists for, and to put the
 answer in front of the person who can do something about it.
 
+**Open in this part:** where conformance is computed across an installation and where its results
+live ([G-18](ADR.md#g-18)); a result must carry the engine version and the contract version
+([G-12](ADR.md#g-12)); where an approval is stored ([G-17](ADR.md#g-17)).
+
 ## 6.1 What gets recorded
 
 Every fact a process produces goes into the application's own log, written in the transaction that
 changed the state, in the same words the contract uses. It stays as long as the business needs it to,
 because "was the invoice that was due in March ever issued?" has to keep having an answer long after
-March.
+March ([D-03](ADR.md#d-03)).
 
 Every governed action leaves a separate record: who asked, what they asked for, under which contract
-version, and whether it was allowed. Refusals included.
+version, and whether it was allowed. Refusals included. For actions on the platform itself this
+record is in the governance database; for commands on an application it is in the application's own
+schema.
 
 One correlation identifier follows a single piece of business work across every application that
 touched it. It exists from the first commit and cannot be added later, because the facts already
-written will not have it.
+written will not have it (P-8). A fact carries the correlation of the work it belongs to and the
+causation of the command that produced it.
 
 ## 6.2 Declared against observed
+
+Verification happens at four moments, each asking a different question ([D-06](ADR.md#d-06)). The
+first three are gates (§1.1, §5.5). The fourth is this part, and it is not.
+
+| Moment | Question | Reads | Fails what |
+| --- | --- | --- | --- |
+| Approval | Is this what we agreed? | The contract, as a graph or a brief | The workshop |
+| Compile | Does the code contradict the agreement? | Contract and code | The build |
+| Composition | Can these surfaces coexist? | Generated specifications across contracts | The deployment |
+| Runtime | Did the agreed things happen? | The event log | Nothing; it reports |
 
 ```mermaid
 flowchart LR
@@ -976,45 +1102,57 @@ flowchart LR
     CMP --> R6["Work is still waiting"]
 ```
 
-Six outcomes, and collapsing any of them into "fine" or "broken" is how the report stops being read.
-"Nothing has run yet" is not "it ran and was fine". "Work is still waiting" is not "the step was
-skipped". The three that look alike from a distance — never attempted, attempted and failing, and
-still queued — need three different people to do three different things.
+**How the comparison is made.** The conformance engine is `ehos-contract`, the library inside the
+application ([Where the pieces physically are](#where-the-pieces-physically-are)). It reads the
+contract version in force and the application's own log, nothing else, and produces a report as
+data. The report carries the engine version and the contract version it was computed against, so two
+reports can be compared and a finding can be traced to the rule that produced it. What is not yet
+designed is the rest of the path: when the engine runs, where a report is stored, and how reports
+from several applications, possibly computed by different engine versions, become one company-level
+picture ([G-18](ADR.md#g-18)). Moving the engine into EHOS would require log data to cross the
+boundary, which P-3 forbids, so the answer is not that.
+
+Six outcomes, and collapsing any of them into "fine" or "broken" is how the report stops being read
+([D-13](ADR.md#d-13), P-9). "Nothing has run yet" is not "it ran and was fine". "Work is still
+waiting" is not "the step was skipped". The three that look alike from a distance, never attempted,
+attempted and failing, and still queued, need three different people to do three different things.
+The full list of what is told apart is the drift catalogue in
+[TESTING.md](TESTING.md#b2-the-drift-catalogue).
 
 The comparison reads the application's own log and nothing else. The stream keeps facts long enough
-for consumers to catch up, which is a different job and a much shorter horizon — evidence that
-expires on somebody else's retention policy is not evidence.
+for consumers to catch up, which is a different job and a much shorter horizon. Evidence that expires
+on somebody else's retention policy is not evidence.
 
 ## 6.3 Who gets told
 
-Who receives a finding follows from how the rule was written, not from a field someone filled in.
+Who receives a finding follows from how the rule was written, not from a field someone filled in
+([D-18](ADR.md#d-18)):
 
-A rule the code decides produces a **developer's defect**. A step only a human may perform produces a
-**process failure**, and that goes to the process owner. A process names an accountable role rather
-than a person, because a report addressed to someone who left is a report nobody reads.
+| The rule is | Enforced by | A breach means | Goes to |
+| --- | --- | --- | --- |
+| A decision function in the code | The application | A developer's defect | The developer |
+| An assertion with a deadline | The platform | The platform failed to watch, or the work never happened | The platform operator, then the process owner |
+| A command only a human principal may issue | A person | The process failed; the code was correct | The process owner |
 
-This is the one check in the system that never blocks anything. A conformance breach is a finding,
-never a failed build — the moment it fails a build, people start shaping the log to keep the build
-green, and the evidence stops being evidence.
+A process names an accountable role rather than a person, because a report addressed to someone who
+left is a report nobody reads.
+
+This is the one check in the system that never blocks anything. A conformance breach is a finding
+for a named role, never a failed build ([D-06](ADR.md#d-06)).
 
 ## 6.4 When something breaks
 
-**EHOS configures the path. It is not on it.** It decides what is exposed, at what address, with
-which credentials and which grants — and then a call from a person, or from one application to
-another, goes straight to the application that serves it. Putting a proxy in the middle would make
-every business operation in the company depend on a control plane that, in a self-hosted
-installation, may be a single machine.
+**EHOS configures the path. It is not on it** (P-7, [D-14](ADR.md#d-14)). It decides what is
+exposed, at what address, with which credentials and which grants, and then a call from a person, or
+from one application to another, goes straight to the application that serves it. There is no proxy
+in the middle.
 
-That is not a preference, it is what makes the rest possible. The authorization decision already
-happens at the command entry point, inside the application. A fact is already written into the
-application's own database in the same transaction as the state change. Neither needs anything from
-EHOS at the moment it happens.
-
-Two things have to be true for that to hold, and they are requirements on every workload rather than
-nice properties: a caller's credential is **verified locally**, against a key the workload already
-holds, instead of by asking EHOS about every request — and the grants a workload enforces are
-**delivered to it when it starts**, not looked up per call. The cost is paid honestly: a revoked
-grant takes effect when the credential expires or the workload is told, not instantly.
+Two properties of every workload make that possible. A caller's credential is **verified locally**,
+against the keys EHOS publishes, which the application fetches and caches (§4.1,
+[FM-19](TESTING.md#authority)). And the grants a workload enforces are **delivered to it when it
+starts**, not looked up per call. The cost is paid openly: a revoked grant takes effect when the
+token expires or the workload is told, not instantly, and the bound on that delay is unset
+([G-20](ADR.md#g-20), [FM-20](TESTING.md#authority)).
 
 ```mermaid
 flowchart TB
@@ -1024,21 +1162,30 @@ flowchart TB
     D["One consumer is down"] --> D1["Everyone else continues.<br/>Its work waits for it."]
 ```
 
-Every row has the same shape: what was already agreed and already recorded keeps standing, and only
-what needs a decision stops. That is what separates a platform outage from a business outage.
+Each row is a test in [TESTING.md](TESTING.md#outages) ([FM-11](TESTING.md#outages) to
+[FM-15](TESTING.md#outages)). Every row has the same shape: what was already agreed and already
+recorded keeps standing, and only what needs a decision stops. That is what separates a platform
+outage from a business outage.
 
-The first row says *the governance plane* rather than *EHOS*, and the distinction is the whole point.
-EHOS also operates things that genuinely are on the path — the stream, the data services, the secret
-service — and those have their own failure behaviour, which is the rest of this picture. "EHOS is
-down" is not one event.
+The first row says *the governance plane* rather than *EHOS* on purpose. EHOS also operates things
+that are on the path, the stream, the data services and the secret backend, and those have their own
+failure behaviour, which is the rest of this picture. "EHOS is down" is not one event.
 
-The third row matters most in practice. "We broke the rule" and "the system we depend on was down"
-look identical in a log and are completely different findings — which is why every external
-dependency is declared, and named after the business fact it provides rather than the vendor.
+The third row is why every external dependency is declared and named after the business fact it
+provides rather than the vendor: "we broke the rule" and "the system we depend on was down" look
+identical in a log and are different findings.
+
+The cluster keeps the first row without extra work: it keeps running what it was last told to run
+when the governance plane, the operator or even its own control plane is down (§5.8). What happens
+when the governance plane returns is not designed ([FM-12](TESTING.md#outages)).
 
 ---
 
----
+# Across the six areas
+
+Four things do not belong to any one part because every part touches them: where state lives, what
+has a lifecycle, what must stay replaceable, and the rules and properties the whole system is held
+to.
 
 ## Where the state lives
 
@@ -1047,26 +1194,26 @@ holds business data, and neither reads the other's store directly.
 
 | State | Owner | Lives in | Retention | Notes |
 | --- | --- | --- | --- | --- |
-| Contract versions and their declared surfaces | Process owner; registered by the platform | Application repository; registry holds the version in force | Every version that was ever in force | The approved artifact ([D-17](ADR.md#d-17)) |
+| Contract versions and their declared surfaces | Process owner; registered by the platform | Application repository; the registry holds the version in force | Every version that was ever in force | The approved artifact ([D-17](ADR.md#d-17)) |
 | Approvals of a contract version | **Open** ([G-17](ADR.md#g-17)) | — | Must outlive the version | The authority claim depends on this |
 | Specification digests, artifact digests | Governance | Governance database, per deployment | Life of the deployment record | Binds a running artifact to a verified surface |
 | Dependency graph | Governance | Derived from declarations and active deployments | Recomputed | Enterprise reasons across it ([D-20](ADR.md#d-20)) |
-| Desired state, deployments, verification results | Governance | Governance database | Full history, for audit | Status machine in [Lifecycles](#the-four-things-with-a-lifecycle) |
-| Principals, credentials, grants | Governance | Governance database | Grants outlive deployments | Scoped application × environment × capability |
-| Audit records | Governance | Governance database | Longest retention in the system | Permitted *and* denied ([Security model](#44-where-a-permission-actually-stops-something)) |
-| Business tables | The owning process | Its own schema, one database user per project | The business decides | No cross-schema access (P-3) |
-| Domain event log | The owning process | Same schema, same transaction | The application decides, because the question "was the March invoice ever issued?" must stay answerable | Conformance reads this and nothing else |
-| Outbox rows | The owning process | Same schema | Until published, then prunable | P-2 |
+| Desired state, deployments, verification results | Governance | Governance database, mirrored to the cluster as EHOS objects | Full history, for audit | Status machine in [Lifecycles](#the-four-things-with-a-lifecycle) |
+| People, identities, grants, signing keys | Governance | Governance database | Grants outlive deployments | Scoped application × environment × capability ([D-24](adr/0024-identity-issued-by-ehos.md)) |
+| Audit records of platform actions | Governance | Governance database | Longest retention in the system | Permitted *and* denied ([§4.4](#44-where-a-permission-actually-stops-something)) |
+| Actual state of the cluster | The operator reports it; the cluster holds it | EHOS objects' `status`; the cluster's own objects | Current | Never written by the governance plane ([D-28](adr/0028-cluster-api.md)) |
+| Business tables | The owning process | Its own schema, one database user per workload | The business decides | No cross-schema access (P-3) |
+| Domain event log | The owning process | Same schema, same transaction | The application decides, because "was the March invoice ever issued?" must stay answerable | Conformance reads this and nothing else |
+| Outbox rows | The owning process | Same schema | Until published, then prunable | [D-03](ADR.md#d-03) |
 | Inbox / processed events | The consuming process | Its own schema | Long enough to make a redelivery a no-op | [D-04](ADR.md#d-04) |
-| Command receipts | The owning process | Its own schema | Long enough for the caller's retry window | Idempotency of commands |
+| Command receipts and audit of commands | The owning process | Its own schema | Long enough for the caller's retry window; audit as long as the log | Idempotency of commands; [FM-21](TESTING.md#authority) |
 | Conformance results and reports | **Open** ([G-18](ADR.md#g-18)) | — | Evidence for an auditor, so long | Must carry engine version *and* contract version ([G-12](ADR.md#g-12)) |
 | Secret values | The backend, never EHOS | The configured backend | Rotation policy | EHOS stores metadata, scope and a reference |
 | Telemetry | Platform operator | Collector | Operational, short | Correlated to a deployment |
 
-**Correlation.** One business process spanning two applications is traceable only if an identifier is
-present in both logs, so correlation identifiers exist from the first commit and cannot be added
-later (P-7). A fact carries the correlation of the work it belongs to and the causation of the
-command that produced it.
+The governance database is PostgreSQL, run in the cluster by CloudNativePG or supplied externally
+([D-29](adr/0029-distribution-chart.md)). It is EHOS's own store and is distinct from the data
+services bound to applications (§5.4).
 
 **Redaction is a mechanism, not a hope.** A field marked for dropping is transformed once, before
 anything else, so the log, the handlers and any queued job arguments all hold the same redacted
@@ -1093,15 +1240,15 @@ stateDiagram-v2
 ```
 
 Approval comes after the trial, not before it, so the person approving has been able to watch the
-thing run ([ARCHITECTURE.md §4](ARCHITECTURE.md#55-how-a-change-reaches-production)). It attaches to a version, and correcting something means correcting the contract
+thing run (§5.5). It attaches to a version, and correcting something means correcting the contract
 and regenerating every rendering of it ([D-17](ADR.md#d-17)). A contract version is what separates
 legitimate historical behaviour from drift, so superseded versions are never deleted.
 
 The commit records who changed the contract and what the diff was. The approval records that a named
 role agreed to the change, and it is a different fact with a different author: a merge is a
 developer's judgement about code, and this product's claim rests on a business role's judgement about
-meaning. Where that second fact is stored is still **open** ([G-17](ADR.md#g-17)), but [ARCHITECTURE.md §4](ARCHITECTURE.md#55-how-a-change-reaches-production) now says when
-it is created.
+meaning. §5.5 says when the approval is created. Where it is stored is **open**
+([G-17](ADR.md#g-17)).
 
 ### Deployment
 
@@ -1110,15 +1257,18 @@ it is created.
 stops at `trialled` and expires there.
 
 Each state is a distinct answer to "what is running, and what was checked", and a failed verification
-has to be tellable from a failed activation. Two of the states earn their place from [ARCHITECTURE.md §4](ARCHITECTURE.md#55-how-a-change-reaches-production):
-`verified` is what puts a candidate on the list of things that could be promoted, and `approved` is
-where the accountable role's signature attaches. The same artifact digest carries through all of
-them, which is what makes promotion a state change rather than a second build.
+has to be tellable from a failed activation. `verified` is what puts a candidate on the list of
+things that could be promoted, and `approved` is where the accountable role's signature attaches. The
+same artifact digest carries through all of them, which is what makes promotion a state change rather
+than a second build. When the governance plane activates a deployment it writes it to the cluster as
+an `EhosDeployment`, and `active` is confirmed by the operator's status, not assumed.
 
 ### Environment
 
 `requested → provisioned → active → expired → destroyed`. Production never expires; an ephemeral
-environment carries a time limit and is removed when it runs out.
+environment carries a time limit and is removed when it runs out. In the cluster the environment is
+an `EhosEnvironment`, and `provisioned` means the operator has reported its namespace, quota and
+network rules in place.
 
 Who may create which type is policy rather than code. Production is created once, during onboarding.
 A permanent non-production environment is created by an application administrator. An ephemeral one
@@ -1128,42 +1278,68 @@ is created by any developer or by CI, with no review at all, and that is why the
 ### Grant
 
 A grant is created by approval, scoped to application × environment × capability, and is not a global
-property of an application ([D-10](ADR.md#d-10)). Revocation must take effect on retrieval, not only at the
-next deployment: [PE-09](REQUIREMENTS.md#pe-09) requires demonstrating that revoked access prevents
-further retrieval. The path by which a revocation reaches a running workload is not designed.
+property of an application ([D-10](ADR.md#d-10)). Revocation must take effect on retrieval, not only
+at the next deployment ([PE-09](REQUIREMENTS.md#pe-09)). A revocation reaches a running workload
+when its token expires or when the workload is told; the second path, and the bound on the first,
+are not designed ([G-20](ADR.md#g-20)).
 
 ## What must stay replaceable
 
 What must be replaceable without touching the contract or the evidence plane. Each ships exactly one
 reference implementation in v1 and a behaviour contract; a seam with no second implementation is a
-guess, so each names how it will be proven (P-11).
+guess, so each names how it will be proven.
 
 | Seam | v1 reference | Proven by |
 | --- | --- | --- |
-| Identity provider | Local token minting | A second implementation behind the same protocol before the pilot goes live |
-| Runtime provider | k3s, with EHOS as an operator ([§5.8](#58-where-it-physically-runs)) | The same operator on a managed cloud cluster, differing only in bindings |
-| Data service provider | Shared PostgreSQL, schema per application × environment | An external, platform-unmanaged database bound to an application |
+| Identity provider | EHOS issues tokens itself; people sign in to EHOS ([D-24](adr/0024-identity-issued-by-ehos.md)) | A client's identity provider upstream of EHOS's sign-in, with tokens unchanged, before the pilot goes live |
+| Runtime provider | k3s, with EHOS as an operator (§5.8); k3d locally | The same operator on a managed cloud cluster, differing only in bindings |
+| Data service provider | Shared PostgreSQL, schema per application × environment; the governance database on CloudNativePG | An external, platform-unmanaged database bound to an application, and an external governance database |
 | Secret backend | File-backed, environment-scoped | Interface exercised by a second backend |
-| Event transport | Transactional outbox plus an in-process relay | A durable broker behind the same publish/subscribe contract |
+| Event transport | Transactional outbox plus an in-process relay ([D-03](ADR.md#d-03)) | A durable broker behind the same publish/subscribe contract |
 | Model gateway | One provider | A second provider under the same usage and access policy |
 | Integration gateway | Direct adapter | Contract named after the business fact, never the vendor |
 
 Two seam rules apply outside the table. An adapter is named after the business fact rather than
 the vendor, so that a conformance check can distinguish "we broke the rule" from "the system we
-depend on was down" (P-12). And swapping an implementation is separate from configuring one: these
+depend on was down" (§6.4). And swapping an implementation is separate from configuring one: these
 are two axes, and collapsing them is what makes a platform impossible to move between a laptop,
-on-premises and cloud. → [REQ-09](REQUIREMENTS.md#req-09)
+on-premises and cloud ([REQ-09](REQUIREMENTS.md#req-09)).
+
+## Rules, and where each is enforced
+
+The nine properties in the next section are what every component must keep. These are the narrower
+rules the document states along the way, each with the mechanism that turns it into a refusal and the
+test that proves it. A rule with no row here is a convention, and the document should not call it a
+rule.
+
+| Rule | Enforced by | Test |
+| --- | --- | --- |
+| Nothing is verified in production | Verification runs in a throwaway environment created for the candidate, and `activating` is reachable only from `approved` ([D-16](ADR.md#d-16)) | [TESTING.md](TESTING.md) A.2 |
+| An image is pulled by digest, never by tag | The `EhosDeployment` schema, validated by the API server ([D-28](adr/0028-cluster-api.md)) | `test/cluster`, [evidence/stage-3.md](evidence/stage-3.md) |
+| Promotion moves a digest, not a version | The governance plane compares digests at promotion | [FM-26](TESTING.md#environments-and-promotion) |
+| A test environment cannot reach production's facts | Per-environment stream namespace and credentials, refused by the transport | [FM-22](TESTING.md#environments-and-promotion) |
+| A test environment never holds a live credential | Secret scope includes the environment | [FM-23](TESTING.md#environments-and-promotion) |
+| No principal reads a secret value back | The API has no operation that returns a value | [FM-24](TESTING.md#environments-and-promotion) |
+| A conformance breach never fails a build | The runtime moment produces a report, and no gate consumes it ([D-06](ADR.md#d-06)) | By construction; TESTING.md B |
+| An identity is chosen, never asserted | The token's subject is set by EHOS at sign-in; `--identity` selects among held identities | [FM-16](TESTING.md#authority) |
+| A deployment credential is not a runtime credential | Separate principal kinds; audience-bound tokens | [FM-17](TESTING.md#authority) |
+| An agent never holds more than its owner | The grant is refused at creation | [FM-18](TESTING.md#authority) |
+| The governance plane touches no infrastructure | Its service account may write EHOS objects in `ehos-system` and nothing else ([D-26](adr/0026-one-image-two-roles.md)) | `test/cluster/governance_access_test.exs`, [evidence/stage-3.md](evidence/stage-3.md) |
+| The operator opens no port | Its release starts no endpoint; verified from the image and in the cluster | `test/cluster/operator_test.exs`, [evidence/stage-3.md](evidence/stage-3.md) |
+| Health endpoints are never public | Served on a port the Service and Ingress do not carry | [evidence/stage-3.md](evidence/stage-3.md) |
+| A manual change in a managed namespace does not persist | The operator's reconciliation loop | Stage 5 |
 
 ## What holds across all six areas
 
 Nine properties. Everything else is implementation, and any component that breaks one of these is
-wrong however well it works.
+wrong however well it works. Each has a test whose job is to break it
+([TESTING.md A.1](TESTING.md#a1-the-nine-properties)).
 
 1. A state change and the fact it produces are written together, or neither is.
 2. Nothing is declared twice. Capabilities, interfaces, diagrams and permissions are all derived from
    the contract, so there is no second copy to drift.
 3. No application reads another's data directly. It asks, through a governed entry point.
-4. Every surface — console, CLI, agent, frontend, a client's own script — reaches the same
+4. Every surface, console, CLI, agent, frontend, a client's own script, reaches the same
    authorization decision. There is no back door.
 5. The platform never inspects application code. Only declarations, interfaces and the log.
 6. Asking for a permission is not having it, and every grant is specific to one environment.
@@ -1177,11 +1353,14 @@ wrong however well it works.
 
 | You want | Read |
 | --- | --- |
-| Why a choice was made, and what it beat | [ADR.md](ADR.md#decisions) |
+| Why a choice was made, and what it beat | [ADR.md](ADR.md#decisions) for `D-01`–`D-23`, [adr/](adr/README.md) from `D-24` |
 | What is still undecided, and what it blocks | [ADR.md](ADR.md#known-gaps) |
 | What could turn out to be untrue | [ADR.md](ADR.md#bets) |
 | The product, its users and their jobs | [VISION.md](VISION.md) |
 | What must be true to deliver it | [REQUIREMENTS.md](REQUIREMENTS.md) |
-| How each requirement gets proven | [TESTING.md](TESTING.md) |
-| What gets built, in what order | [ROADMAP.md](ROADMAP.md) |
+| How each requirement and property gets proven | [TESTING.md](TESTING.md) |
+| What gets built, in what order | [ROADMAP.md](ROADMAP.md), and the open stage's plan under `docs/plans/` while a stage is running |
+| How to run EHOS on this machine | [DEVELOPMENT.md](DEVELOPMENT.md) |
+| What each version added | [CHANGELOG.md](../CHANGELOG.md) |
+| What has been proven so far | [evidence/](evidence/) |
 | A worked two-application example | [examples/bounded-contexts.md](examples/bounded-contexts.md) |
