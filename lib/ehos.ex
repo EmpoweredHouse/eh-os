@@ -4,5 +4,7 @@ defmodule Ehos do
   interface that exposes them.
   """
 
-  use Boundary, deps: [], exports: [Health, Mailer, Repo, Role]
+  use Boundary,
+    deps: [],
+    exports: [Accounts, Accounts.Person, Accounts.Scope, Health, Mailer, Repo, Role]
 end

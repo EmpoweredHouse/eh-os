@@ -7,6 +7,19 @@
 # General application configuration
 import Config
 
+config :ehos, :scopes,
+  person: [
+    default: true,
+    module: Ehos.Accounts.Scope,
+    assign_key: :current_scope,
+    access_path: [:person, :id],
+    schema_key: :person_id,
+    schema_type: :binary_id,
+    schema_table: :people,
+    test_data_fixture: Ehos.AccountsFixtures,
+    test_setup_helper: :register_and_log_in_person
+  ]
+
 config :ehos,
   ecto_repos: [Ehos.Repo],
   generators: [timestamp_type: :utc_datetime, binary_id: true]
