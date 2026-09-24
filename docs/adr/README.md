@@ -28,3 +28,4 @@ skill in `.claude/skills/`, which holds the template.
 | [D-31](0031-roles-and-the-union-credential.md) | Authority is granted by binding roles to principals, and a credential carries the union of what they grant | proposed |
 | [D-32](0032-application-manifest.md) | An application tells EHOS what it offers in a manifest generated from its contracts, and each environment runs one version of it | proposed |
 | [D-33](0033-credential-format-and-keys.md) | A credential is a ten-minute Ed25519-signed JWT carrying its capabilities, signed with keys the chart keeps in a Secret | proposed |
+| [D-34](0034-verifier-in-ehos-contract.md) | Applications verify credentials and authorize commands with a package of `ehos-contract`, which keeps the last keys it saw in the application's own database | proposed |

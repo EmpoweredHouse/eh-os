@@ -122,8 +122,9 @@ reachable in a browser, and CI builds the image from a clean checkout.
 - **Grants** scoped to application × environment × capability, where the capabilities come from the
   commands an application declares, never typed in by hand ([D-15](ADR.md#d-15)).
 - **Credentials an application verifies locally.** Short-lived signed tokens and published keys, and
-  a small library that `ehos-contract`'s resolver plugs into, so an application checks a caller
-  without asking EHOS on every request.
+  a package of `ehos-contract` that verifies the credential and authorizes the command, so an
+  application checks a caller without asking EHOS on every request
+  ([D-33](adr/0033-credential-format-and-keys.md), [D-34](adr/0034-verifier-in-ehos-contract.md)).
 - **Audit** of every decision, refusals as carefully as grants.
 - **The console:** sign-in, people, applications with their capabilities and roles, role bindings,
   the audit record.

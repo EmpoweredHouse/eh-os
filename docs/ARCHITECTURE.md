@@ -541,7 +541,7 @@ same way, with platform capabilities and roles of its own. A credential is a sho
 with an asymmetric key, carrying a key identifier so keys rotate, with the principal as its subject,
 one application in one environment as its audience, and the union of the capabilities bound there. EHOS publishes
 its public keys at a well-known address, and an application verifies a token against them locally,
-through a small library `ehos-contract`'s resolver plugs into, so no request waits on EHOS. A
+through a package of `ehos-contract` that also authorizes each command and records the decision in the application's own schema ([D-34](adr/0034-verifier-in-ehos-contract.md)), so no request waits on EHOS. A
 client's own identity provider, when it arrives, sits upstream of EHOS's sign-in and changes nothing
 about tokens. Agents and applications have identity records of their own and never sign in.
 

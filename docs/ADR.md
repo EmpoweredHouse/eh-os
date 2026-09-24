@@ -228,6 +228,7 @@ under validation, not a fixed dependency.
 | [D-31](adr/0031-roles-and-the-union-credential.md) | Governance | Roles bound to principals; a credential carries the union. Partly supersedes D-24 |
 | [D-32](adr/0032-application-manifest.md) | Governance | The application manifest: capabilities and roles generated from the contracts, one version in force per environment |
 | [D-33](adr/0033-credential-format-and-keys.md) | Governance | Ten-minute Ed25519 JWTs carrying their capabilities; keys in a chart-made Secret |
+| [D-34](adr/0034-verifier-in-ehos-contract.md) | Governance | `eh_os_contract_auth`: local verification, command authorization, keys kept in the application's database |
 
 From `D-24` onwards every decision is one file in [adr/](adr/README.md), in the MADR format; this
 table lists them so the sequence stays in one place.
