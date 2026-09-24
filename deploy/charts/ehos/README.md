@@ -9,7 +9,7 @@ fails when it is out of date.
 
 ## Installing
 
-EHOS needs the CloudNativePG operator, installed first as its own release (D-29): the chart creates
+EHOS needs the CloudNativePG operator, installed first as its own release (D-30): the chart creates
 a CloudNativePG `Cluster` for the governance database, which only an installed operator can
 define.
 
@@ -30,8 +30,13 @@ helm install ehos deploy/charts/ehos --namespace ehos-system --create-namespace 
 The governance plane connects to its CloudNativePG database over TLS and verifies the server's
 certificate against the CA CloudNativePG creates. To use a database that already exists, set
 `governance.database.cloudnativepg.enabled=false`, name the secret holding its URL in
-`governance.database.secretName`, and name the secret holding its CA certificate in
-`governance.database.caSecretName`; without one, that connection is not encrypted.
+`governance.database.secretName`. That connection is encrypted too (D-30): its certificate is
+verified against the CA certificate in the secret named by `governance.database.caSecretName` or,
+without one, against the public CAs the image trusts, which covers a managed database whose
+certificate chains to one, such as Neon's. A database whose certificate comes from its provider's
+own CA, as with Amazon RDS, Cloud SQL or Supabase, needs that CA in `caSecretName`. A server
+without TLS is refused unless `governance.database.tls=false`, which sends the password and the
+governance data unencrypted.
 
 The key that signs sessions is generated on first install and read back from the cluster on every
 upgrade. Tools that render the chart without the cluster, such as `helm template` or Argo CD,
@@ -58,10 +63,10 @@ Kubernetes: `>=1.33.0-0`
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| crds.enabled | bool | `true` | Install the definitions of EHOS's cluster objects. They are kept when the release is uninstalled, because deleting a definition deletes every object of its kind (D-29). |
+| crds.enabled | bool | `true` | Install the definitions of EHOS's cluster objects. They are kept when the release is uninstalled, because deleting a definition deletes every object of its kind (D-30). |
 | governance.database.caSecretKey | string | `"ca.crt"` | With `cloudnativepg.enabled` false: the key of the CA certificate in that secret. |
-| governance.database.caSecretName | string | `""` | With `cloudnativepg.enabled` false: a secret holding the CA certificate to verify the database's TLS certificate with. Empty means the connection is not encrypted. With CloudNativePG the chart uses the CA CloudNativePG creates. |
-| governance.database.cloudnativepg.enabled | bool | `true` | Create the governance database as a CloudNativePG `Cluster` and connect through the secret CloudNativePG generates for it. The CloudNativePG operator must already be installed: it is a prerequisite release, not part of this chart (D-29). |
+| governance.database.caSecretName | string | `""` | With `cloudnativepg.enabled` false: a secret holding the CA certificate to verify the database's TLS certificate with. Empty means the image's trust store of public CAs. With CloudNativePG the chart uses the CA CloudNativePG creates. |
+| governance.database.cloudnativepg.enabled | bool | `true` | Create the governance database as a CloudNativePG `Cluster` and connect through the secret CloudNativePG generates for it. The CloudNativePG operator must already be installed: it is a prerequisite release, not part of this chart (D-30). |
 | governance.database.cloudnativepg.imageName | string | `"ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb"` | The PostgreSQL image, by digest: CloudNativePG 1.30.1's default, PostgreSQL 18.6. |
 | governance.database.cloudnativepg.instances | int | `1` | PostgreSQL instances. More than one adds standbys that CloudNativePG fails over to. |
 | governance.database.cloudnativepg.resources | object | `{"limits":{"memory":"512Mi"},"requests":{"cpu":"100m","memory":"256Mi"}}` | Requests and limits of each PostgreSQL instance. |
@@ -70,6 +75,7 @@ Kubernetes: `>=1.33.0-0`
 | governance.database.poolSize | int | `10` | Connections in the pool, per replica. |
 | governance.database.secretKey | string | `"uri"` | With `cloudnativepg.enabled` false: the key of the URL in that secret. |
 | governance.database.secretName | string | `""` | With `cloudnativepg.enabled` false: the secret holding the database's connection URL. |
+| governance.database.tls | bool | `true` | With `cloudnativepg.enabled` false: encrypt the connection and verify the database's certificate. `false` sends the password and the governance data unencrypted; it is refused with CloudNativePG or together with `caSecretName` (D-30). |
 | governance.host | string | `""` | The public host name of the console. Required; also the host the application generates URLs for. |
 | governance.ingress.annotations | object | `{}` | Annotations for the Ingress. |
 | governance.ingress.className | string | `"traefik"` | Ingress class. k3s bundles Traefik. |

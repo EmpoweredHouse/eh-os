@@ -8,7 +8,7 @@ defmodule Ehos.Dev.Cluster do
   `kubectl` call names the cluster's context, so no other cluster is ever touched.
 
     * `up/1` creates the cluster (after checking its ports are free), installs the CloudNativePG
-      operator EHOS needs (D-29), then deploys;
+      operator EHOS needs (D-30), then deploys;
     * `deploy/1` builds the image, pushes it to the cluster's registry, and installs the packaged
       chart with that image's digest, waiting until everything is ready;
     * `down/1` deletes the cluster and its registry;
@@ -25,7 +25,7 @@ defmodule Ehos.Dev.Cluster do
   @host "ehos.localhost"
   @namespace "ehos-system"
 
-  # D-29: CloudNativePG is a prerequisite release, pinned here.
+  # D-30: CloudNativePG is a prerequisite release, pinned here.
   @cnpg_repo "https://cloudnative-pg.github.io/charts"
   @cnpg_version "0.29.1"
 

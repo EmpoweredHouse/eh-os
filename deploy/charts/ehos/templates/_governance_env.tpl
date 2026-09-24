@@ -19,6 +19,10 @@
 - name: DATABASE_CA_CERT_FILE
   value: /etc/ehos/database-ca/ca.crt
 {{- end }}
+{{- if include "ehos.databaseTlsDisabled" . }}
+- name: DATABASE_TLS
+  value: disable
+{{- end }}
 - name: SECRET_KEY_BASE
   valueFrom:
     secretKeyRef:

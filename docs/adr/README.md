@@ -23,4 +23,5 @@ skill in `.claude/skills/`, which holds the template.
 | [D-26](0026-one-image-two-roles.md) | The governance plane and the operator ship as one image with two roles | accepted |
 | [D-27](0027-local-toolchain-and-cluster.md) | Tools are pinned with asdf, the local cluster is k3d, and Mix is the only entry point | accepted |
 | [D-28](0028-cluster-api.md) | EHOS's cluster objects: group `ehos.empowered.house`, prefixed kinds, all in `ehos-system` | accepted |
-| [D-29](0029-distribution-chart.md) | The distribution chart installs CRDs as templates, expects CloudNativePG, and migrates in an init container | accepted |
+| [D-29](0029-distribution-chart.md) | The distribution chart installs CRDs as templates, expects CloudNativePG, and migrates in an init container | superseded by D-30 |
+| [D-30](0030-distribution-chart-waits-and-encrypts.md) | The distribution chart installs CRDs as templates, expects CloudNativePG, migrates once the database answers, and reaches it encrypted unless told otherwise | accepted |

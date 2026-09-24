@@ -1,7 +1,7 @@
 {{- /*
 The definitions of EHOS's cluster objects, generated from Ehos.Cluster by `mix ehos.gen.crds`.
 They are templates rather than files in crds/ because Helm never upgrades what is in crds/, and a
-v1alpha1 schema will change; each carries helm.sh/resource-policy: keep (D-29).
+v1alpha1 schema will change; each carries helm.sh/resource-policy: keep (D-30).
 */ -}}
 {{- if .Values.crds.enabled }}
 {{- range $path, $_ := .Files.Glob "files/crds/*.yaml" }}

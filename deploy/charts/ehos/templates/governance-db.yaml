@@ -1,5 +1,5 @@
 {{- /*
-The governance database: a CloudNativePG Cluster, whose operator is a prerequisite release (D-29).
+The governance database: a CloudNativePG Cluster, whose operator is a prerequisite release (D-30).
 CloudNativePG creates the database and its owner, and a secret `<cluster>-app` holding the
 connection URL the governance plane reads.
 */ -}}

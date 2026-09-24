@@ -14,7 +14,7 @@ imagePullSecrets: []
 
 crds:
   # -- Install the definitions of EHOS's cluster objects. They are kept when the release is
-  # uninstalled, because deleting a definition deletes every object of its kind (D-29).
+  # uninstalled, because deleting a definition deletes every object of its kind (D-30).
   enabled: true
 
 governance:
@@ -33,7 +33,7 @@ governance:
     cloudnativepg:
       # -- Create the governance database as a CloudNativePG `Cluster` and connect through the
       # secret CloudNativePG generates for it. The CloudNativePG operator must already be installed:
-      # it is a prerequisite release, not part of this chart (D-29).
+      # it is a prerequisite release, not part of this chart (D-30).
       enabled: true
       # -- PostgreSQL instances. More than one adds standbys that CloudNativePG fails over to.
       instances: 1
@@ -55,11 +55,15 @@ governance:
     # -- With `cloudnativepg.enabled` false: the key of the URL in that secret.
     secretKey: uri
     # -- With `cloudnativepg.enabled` false: a secret holding the CA certificate to verify the
-    # database's TLS certificate with. Empty means the connection is not encrypted. With
+    # database's TLS certificate with. Empty means the image's trust store of public CAs. With
     # CloudNativePG the chart uses the CA CloudNativePG creates.
     caSecretName: ""
     # -- With `cloudnativepg.enabled` false: the key of the CA certificate in that secret.
     caSecretKey: ca.crt
+    # -- With `cloudnativepg.enabled` false: encrypt the connection and verify the database's
+    # certificate. `false` sends the password and the governance data unencrypted; it is refused
+    # with CloudNativePG or together with `caSecretName` (D-30).
+    tls: true
     # -- Connections in the pool, per replica.
     poolSize: 10
   ingress:

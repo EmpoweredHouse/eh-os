@@ -14,11 +14,11 @@ application that starts as the governance plane or as the operator
 ([D-26](adr/0026-one-image-two-roles.md)); the three cluster objects
 ([D-28](adr/0028-cluster-api.md)); an operator that watches them and reports status and realises
 nothing yet; the distribution chart with the governance database
-([D-29](adr/0029-distribution-chart.md)); an image built by CI and published by digest; one command
-that brings all of it up on a local cluster, and cluster tests that prove the governance plane's
-refusals. Nothing an application would use exists yet: identity is Stage 4, the first deployment
-Stage 5, the CLI Stage 7, environments and promotion Stage 8 ([ROADMAP.md](ROADMAP.md)). Each part
-below opens with what is still open in it, and the tables in
+([D-30](adr/0030-distribution-chart-waits-and-encrypts.md)); an image built by CI and published by
+digest; one command that brings all of it up on a local cluster, and cluster tests that prove the
+governance plane's refusals. Nothing an application would use exists yet: identity is Stage 4, the
+first deployment Stage 5, the CLI Stage 7, environments and promotion Stage 8
+([ROADMAP.md](ROADMAP.md)). Each part below opens with what is still open in it, and the tables in
 [§4.4](#44-where-a-permission-actually-stops-something), [§5.8](#58-where-it-physically-runs) and
 [Where the state lives](#where-the-state-lives) say what is built.
 
@@ -977,7 +977,7 @@ makes nothing from the objects yet; it reports that it saw them.
 | The environment, application and deployment objects | `EhosEnvironment`, `EhosApplication`, `EhosDeployment`, version `v1alpha1` in API group `ehos.empowered.house`, all in namespace `ehos-system` ([D-28](adr/0028-cluster-api.md)) |
 | The governance plane | Deployment and service account `ehos-governance`. Its Role allows EHOS objects in `ehos-system` and nothing else, not their status. Its pods carry no service account token at all, since nothing writes yet ([D-26](adr/0026-one-image-two-roles.md)) |
 | The operator | Deployment, service account and Role `ehos-operator`. It reads EHOS objects, writes their status, holds a leader-election lease and records events. It opens no port |
-| EHOS's own database | The CloudNativePG cluster `ehos-governance-db`, reached over TLS verified against its CA ([D-29](adr/0029-distribution-chart.md)) |
+| EHOS's own database | The CloudNativePG cluster `ehos-governance-db`, reached over TLS verified against its CA ([D-30](adr/0030-distribution-chart-waits-and-encrypts.md)) |
 
 **The part facing the world never touches infrastructure.** The governance plane serves the console,
 the API and agents, which makes it the most exposed component in the system, so it may write EHOS
@@ -1007,8 +1007,8 @@ flowchart TB
 ```
 
 The distribution is one versioned package, today the Helm chart in `deploy/charts/ehos`
-([D-29](adr/0029-distribution-chart.md)). It holds what the platform needs before the first
-application exists, and grows into the full list as stages add components:
+([D-30](adr/0030-distribution-chart-waits-and-encrypts.md)). It holds what the platform needs
+before the first application exists, and grows into the full list as stages add components:
 
 | Component | In the chart today | Later |
 | --- | --- | --- |
@@ -1211,9 +1211,10 @@ holds business data, and neither reads the other's store directly.
 | Secret values | The backend, never EHOS | The configured backend | Rotation policy | EHOS stores metadata, scope and a reference |
 | Telemetry | Platform operator | Collector | Operational, short | Correlated to a deployment |
 
-The governance database is PostgreSQL, run in the cluster by CloudNativePG or supplied externally
-([D-29](adr/0029-distribution-chart.md)). It is EHOS's own store and is distinct from the data
-services bound to applications (§5.4).
+The governance database is PostgreSQL, run in the cluster by CloudNativePG or supplied externally,
+and reached only over TLS with its certificate verified unless the installer turns that off for an
+external one ([D-30](adr/0030-distribution-chart-waits-and-encrypts.md)). It is EHOS's own store
+and is distinct from the data services bound to applications (§5.4).
 
 **Redaction is a mechanism, not a hope.** A field marked for dropping is transformed once, before
 anything else, so the log, the handlers and any queued job arguments all hold the same redacted

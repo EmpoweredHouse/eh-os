@@ -74,7 +74,7 @@ capabilities:
 
 {{/*
 Where the governance plane finds its database URL: the secret CloudNativePG generates for the
-Cluster's application user (`<cluster>-app`, key `uri`), or a secret the installer names (D-29).
+Cluster's application user (`<cluster>-app`, key `uri`), or a secret the installer names (D-30).
 */}}
 {{- define "ehos.databaseUrl" -}}
 {{- if .Values.governance.database.cloudnativepg.enabled -}}
@@ -89,7 +89,7 @@ key: {{ .Values.governance.database.secretKey }}
 {{/*
 The secret and key holding the CA certificate the governance plane verifies its database with:
 the CA CloudNativePG creates for the Cluster (`<cluster>-ca`), or one the installer names. Empty
-when there is none, and then the connection is not encrypted.
+when there is none, and then the image's trust store is used (D-30).
 */}}
 {{- define "ehos.databaseCa" -}}
 {{- if .Values.governance.database.cloudnativepg.enabled -}}
@@ -98,5 +98,24 @@ key: ca.crt
 {{- else if .Values.governance.database.caSecretName -}}
 name: {{ .Values.governance.database.caSecretName }}
 key: {{ .Values.governance.database.caSecretKey }}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Whether the governance plane reaches its database unencrypted: only when the installer turns TLS
+off for an external database without a CA of its own (D-30). Anything else that turns it off
+asks for two contradictory things, and the chart refuses rather than pick one. Only an explicit
+`false` turns it off: a missing value, as `helm upgrade --reuse-values` from 0.1.0 leaves, keeps
+TLS on rather than failing open.
+*/}}
+{{- define "ehos.databaseTlsDisabled" -}}
+{{- $database := .Values.governance.database -}}
+{{- if and (kindIs "bool" $database.tls) (not $database.tls) -}}
+{{- if $database.cloudnativepg.enabled -}}
+{{- fail "governance.database.tls=false applies only to an external database: CloudNativePG's is always reached over TLS (D-30)" -}}
+{{- else if $database.caSecretName -}}
+{{- fail "governance.database.tls=false contradicts governance.database.caSecretName; unset one (D-30)" -}}
+{{- end -}}
+true
 {{- end -}}
 {{- end -}}

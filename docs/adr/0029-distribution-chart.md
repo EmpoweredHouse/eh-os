@@ -1,10 +1,12 @@
 ---
-status: accepted
+status: superseded by D-30
 date: 2026-09-23
 decision-makers: [Emil]
 ---
 
 # D-29 · The distribution chart installs CRDs as templates, expects CloudNativePG, and migrates in an init container
+
+Superseded by [D-30](0030-distribution-chart-waits-and-encrypts.md).
 
 ## Context and problem statement
 

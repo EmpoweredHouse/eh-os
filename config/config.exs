@@ -12,7 +12,7 @@ config :ehos,
   generators: [timestamp_type: :utc_datetime, binary_id: true]
 
 # Migrations take a PostgreSQL advisory lock rather than locking the migrations table, so replicas
-# starting together wait for each other instead of racing (D-29).
+# starting together wait for each other instead of racing (D-30).
 config :ehos, Ehos.Repo,
   migration_lock: :pg_advisory_lock,
   # Migration output is logged through the same JSON formatter as everything else.

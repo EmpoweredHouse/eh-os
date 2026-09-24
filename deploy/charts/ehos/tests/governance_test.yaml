@@ -137,7 +137,7 @@ tests:
           path: spec.rules[0].http.paths[0].backend.service.port.name
           value: http
 
-  # D-29: CloudNativePG generates `<cluster>-app` with the application user's URL.
+  # D-30: CloudNativePG generates `<cluster>-app` with the application user's URL.
   - it: reads the database URL from the secret CloudNativePG generates, and the signing key
     documentSelector:
       path: kind
@@ -217,7 +217,7 @@ tests:
       - failedTemplate:
           errorPattern: governance.database.secretName is required
 
-  # D-29: migrations in an init container, with the server's own image and settings.
+  # D-30: migrations in an init container, with the server's own image and settings.
   - it: migrates before the server starts, with the same image and settings
     documentSelector:
       path: kind
@@ -318,7 +318,9 @@ tests:
             name: DATABASE_CA_CERT_FILE
             value: /etc/ehos/database-ca/ca.crt
 
-  - it: connects to an external database without a named CA unencrypted, as told
+  # D-30: without a CA of its own, an external database is verified against the image's trust
+  # store; the settings carry no CA file and no opt-out.
+  - it: verifies an external database without a named CA against the system's trust store
     set:
       governance.database.cloudnativepg.enabled: false
       governance.database.secretName: my-database
@@ -331,6 +333,78 @@ tests:
           content:
             name: DATABASE_CA_CERT_FILE
             value: /etc/ehos/database-ca/ca.crt
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_TLS
+            value: disable
       - lengthEqual:
           path: spec.template.spec.volumes
           count: 1
+
+  - it: connects to an external database unencrypted only when TLS is turned off
+    set:
+      governance.database.cloudnativepg.enabled: false
+      governance.database.secretName: my-database
+      governance.database.tls: false
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: DATABASE_TLS
+            value: disable
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_TLS
+            value: disable
+
+  # `helm upgrade --reuse-values` from 0.1.0 keeps values without `tls`: a missing value is not
+  # an opt-out.
+  - it: keeps TLS on for an external database when the tls value is missing
+    set:
+      governance.database.cloudnativepg.enabled: false
+      governance.database.secretName: my-database
+      governance.database.tls: null
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_TLS
+            value: disable
+
+  - it: keeps TLS on for CloudNativePG's database when the tls value is missing
+    set:
+      governance.database.tls: null
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_TLS
+            value: disable
+
+  - it: refuses to turn TLS off for CloudNativePG's database
+    set:
+      governance.database.tls: false
+    asserts:
+      - failedTemplate:
+          errorPattern: applies only to an external database
+
+  - it: refuses to turn TLS off and name a CA at once
+    set:
+      governance.database.cloudnativepg.enabled: false
+      governance.database.secretName: my-database
+      governance.database.caSecretName: my-database-ca
+      governance.database.tls: false
+    asserts:
+      - failedTemplate:
+          errorPattern: contradicts governance.database.caSecretName

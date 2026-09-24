@@ -7,6 +7,17 @@ break what the one before it offered.
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** the governance plane reaches an external database only over TLS with the server's
+  certificate verified, against the CA in `governance.database.caSecretName` or, without one, the
+  public CAs the image trusts (D-30). A database without TLS is refused unless
+  `governance.database.tls=false`. In 0.1.0, leaving out `caSecretName` connected unencrypted.
+  Outside the chart, `DATABASE_TLS=disable` does the same, and any other value but `verify` is
+  refused.
+- D-30 supersedes D-29: the same chart, with `bin/migrate`'s bounded wait for the database and the
+  encryption above recorded as decided.
+
 ## [0.1.0] - 2026-09-24
 
 The skeleton from Stage 3 of the [roadmap](docs/ROADMAP.md). EHOS builds, tests, and runs on the

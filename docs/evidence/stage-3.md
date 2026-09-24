@@ -100,10 +100,13 @@ Any threshold changed, any check skipped, and who decided, goes here.
 
 - **D-29 no longer matches `bin/migrate`.** D-29 (accepted) says the kubelet's back-off is the only
   wait for the database. Since PR #11, `bin/migrate` waits with a bounded retry of its own. Only
-  the user may amend an accepted record. Open, carried to Stage 4.
+  the user may amend an accepted record. Carried to Stage 4, and closed there by
+  [D-30](../adr/0030-distribution-chart-waits-and-encrypts.md), which supersedes D-29.
 - **An external database without `governance.database.caSecretName` is reached unencrypted.** PR
   #11 documented this as intended. Whether to fail closed instead is the user's decision, and
-  possibly a line in D-29. Open, carried to Stage 4.
+  possibly a line in D-29. Carried to Stage 4, where the user decided to fail closed:
+  [D-30](../adr/0030-distribution-chart-waits-and-encrypts.md) verifies against the image's trust
+  store without a CA, and only `governance.database.tls=false` connects unencrypted.
 - **Rollouts dropped requests, fixed in PR #18.** Just after a rollout of the governance plane,
   Traefik still routed some requests to the pod that was stopping (a 502 and a timeout, seen while
   testing step 9). PR #18 added a 5-second `preStop` pause and an explicit 30-second grace period,
