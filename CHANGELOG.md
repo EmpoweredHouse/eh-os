@@ -30,6 +30,9 @@ and on which build, is [docs/evidence/stage-3.md](docs/evidence/stage-3.md).
   service accounts and Roles, an Ingress for the console only, and a CloudNativePG database for the
   governance plane with TLS verified against its CA (D-29). The governance plane may write EHOS
   objects and nothing else, and carries no service account token.
+- A rollout of the governance plane loses no request: its pod pauses for 5 seconds before it stops,
+  so the Ingress stops routing to it first, and then drains open requests for up to 15 seconds,
+  inside a 30-second grace period.
 - `mix ehos.cluster up | deploy | status | down`: one command for a local k3d cluster on k3s 1.36
   with EHOS installed from its chart and reachable at `http://ehos.localhost:8080` (D-27).
 - CI on every pull request: formatting, compilation with warnings as errors, credo, dialyzer,
