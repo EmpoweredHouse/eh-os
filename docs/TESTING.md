@@ -1,7 +1,8 @@
 # Testing and evidence
 
-**Status: proposed, not run.** Nothing described here has been executed against an EHOS build. Every
-result reads *not run* until a stage produces evidence tied to a tested build.
+**Status: proposed, run for Stage 3 only.** Stage 3's checks have run against EHOS builds, recorded
+in [evidence/stage-3.md](evidence/stage-3.md). Every other result reads *not run* until a stage
+produces evidence tied to a tested build.
 
 This document says how we know EHOS works. It answers three questions, each with a different kind of
 evidence, and says what counts as evidence, where each check runs and what closes each stage of the

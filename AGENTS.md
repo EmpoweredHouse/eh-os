@@ -8,7 +8,7 @@ built to be read, reviewed and eventually opened by people who were not in the r
 
 | Question | Where the answer is |
 | --- | --- |
-| What is being built right now, and what is the next step? | The current plan in `docs/plans/` — read its **Status / handoff** first |
+| What is being built right now, and what is the next step? | The current plan in `docs/plans/` — read its **Status / handoff** first. Between stages there is none: the status line of `docs/ROADMAP.md` names the next stage, whose first step is to write its plan |
 | What is EHOS and why? | `docs/VISION.md`, `docs/ARCHITECTURE.md` |
 | Why was something decided? | `docs/adr/README.md` (D-24 on), `docs/ADR.md` (D-01–D-23) |
 | What counts as proof? | `docs/TESTING.md`, and the stage's record in `docs/evidence/` |
