@@ -30,3 +30,4 @@ skill in `.claude/skills/`, which holds the template.
 | [D-33](0033-credential-format-and-keys.md) | A credential is a ten-minute Ed25519-signed JWT carrying its capabilities, signed with keys the chart keeps in a Secret | accepted |
 | [D-34](0034-verifier-in-ehos-contract.md) | Applications verify credentials and authorize commands with a package of `ehos-contract`, which keeps the last keys it saw in the application's own database | accepted |
 | [D-35](0035-people-join-by-invitation.md) | People join EHOS by invitation only; the generated public registration is removed | accepted |
+| [D-36](0036-mail-over-verified-smtp.md) | EHOS sends mail over SMTP with verified TLS, and without SMTP it says it sends none | accepted |

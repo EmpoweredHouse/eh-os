@@ -63,6 +63,10 @@ config :ehos, EhosWeb.Endpoint,
 # at the `config/runtime.exs`.
 config :ehos, Ehos.Mailer, adapter: Swoosh.Adapters.Local
 
+# Whether mail is sent, and from which address. Development and tests send (to the local mailbox and
+# to the test adapter); production sends only when SMTP is configured (config/runtime.exs, D-36).
+config :ehos, :mail, enabled: true, from: "ehos@localhost"
+
 # Configure esbuild (the version is required)
 config :esbuild,
   version: "0.25.4",

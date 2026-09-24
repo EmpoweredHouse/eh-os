@@ -7,7 +7,8 @@ Updated at the end of every session. A new session starts here, then reads the s
 | Step | State | Evidence |
 | --- | --- | --- |
 | 0 · Decisions D-31–D-34 and this plan | done (PR #22), D-31–D-34 accepted | review findings fixed in `49ce8ea` |
-| 1 · Sign-in and the first person | done on `stage-4/01-sign-in`, D-35 accepted; SMTP open | 240 tests, coverage 84.28%; on k3d an invited person signed in through the printed link |
+| 1 · Sign-in and the first person | PR #23, D-35 accepted | 241 tests, coverage 84.35%; on k3d an invited person signed in through the printed link |
+| 1b · Mail over SMTP | done on `stage-4/01b-smtp`, D-36 accepted | 253 tests, coverage 84.83%; release image against mailpit: plain delivered, untrusted STARTTLS refused |
 | 2 · Principals, environments and the platform catalogue | not started | — |
 | 3 · Application manifests and their versions | not started | — |
 | 4 · Role bindings in the console | not started | — |
@@ -17,25 +18,22 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 8 · The closing test | not started | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** step 1 is done on `stage-4/01-sign-in`, which is based on #22's branch. When #22 is
-merged its diff narrows to step 1 alone.
+**Current:** steps 1 and 1b are done.
 
-- `phx.gen.auth` is generated, kept as generated.
-- Public registration is removed ([D-35](../adr/0035-people-join-by-invitation.md)).
-- `Ehos.Release.invite/1` prints a sign-in link.
-- Links are generated on the real public address (`governance.url.*`).
+- Step 1 is in PR #23 (`stage-4/01-sign-in`). #22, the decisions, is merged.
+- Step 1b, mail over SMTP ([D-36](../adr/0036-mail-over-verified-smtp.md)), is on
+  `stage-4/01b-smtp`, based on step 1's branch.
+  - Verified TLS is the default. The chart's `governance.mail.*` configures it.
+  - Without SMTP, the console says it sends no email instead of promising it.
+  - The sender is configured, not `contact@example.com`.
+  - Verified with the release image against mailpit: plain SMTP (`tls: false`) delivered, and
+    STARTTLS with a self-signed certificate was refused (`selfsigned_peer`), with nothing
+    delivered. Not verified: a server with a certificate the image trusts.
 
 **Next:**
 
-1. The user merges #22, then gives a yes for step 1's pull request.
-2. **Open from step 1: mail in production.** The prod mailer is `Swoosh.Adapters.Local` with its
-   storage off, so mail such as "email me a link" on the login page is dropped silently.
-   Invitations work without mail. SMTP through chart values (a `gen_smtp` dependency, a Secret for
-   the password) is a small step of its own, to do before anyone relies on the login page's link.
-   The same step replaces the generated sender, `contact@example.com`, with a configured address.
-   Until then, the login page's "you will receive instructions" is untrue in production (found by
-   step 1's review).
-3. Step 2. The first person is bound to `ehos.administrator` there, because bindings do not exist
+1. The user merges #23, then 1b's pull request.
+2. Step 2. The first person is bound to `ehos.administrator` there, because bindings do not exist
    before it.
 
 **Notes for the next session:**

@@ -391,6 +391,14 @@ defmodule Ehos.AccountsTest do
       assert person_token.sent_to == person.email
       assert person_token.context == "login"
     end
+
+    # D-36: the sender is configured, not the generated contact@example.com.
+    test "comes from the configured sender", %{person: person} do
+      {:ok, email} = Accounts.deliver_login_instructions(person, &"http://ehos.test/#{&1}")
+
+      assert email.from == {"EHOS", "ehos@localhost"}
+      assert email.from == Ehos.Mailer.from()
+    end
   end
 
   describe "inspect/2 for the Person module" do

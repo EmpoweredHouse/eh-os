@@ -14,7 +14,7 @@ defmodule Ehos.Accounts.PersonNotifier do
     email =
       new()
       |> to(recipient)
-      |> from({"Ehos", "contact@example.com"})
+      |> from(Mailer.from())
       |> subject(subject)
       |> text_body(body)
 

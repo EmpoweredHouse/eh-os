@@ -80,6 +80,13 @@ Kubernetes: `>=1.33.0-0`
 | governance.ingress.annotations | object | `{}` | Annotations for the Ingress. |
 | governance.ingress.className | string | `"traefik"` | Ingress class. k3s bundles Traefik. |
 | governance.ingress.enabled | bool | `true` | Expose the console through an Ingress. Health endpoints are never exposed: they are served on an internal port the Service does not carry (ARCHITECTURE.md §2.5). |
+| governance.mail.from | string | `""` | The address EHOS sends mail from. Required when `smtp.host` is set. |
+| governance.mail.smtp.host | string | `""` | The SMTP server EHOS sends mail through (D-36). Empty: EHOS sends no mail, and the console says so where it would have mailed; people are then invited with the release command. |
+| governance.mail.smtp.password.secretKey | string | `"password"` | The key of the password within that secret. |
+| governance.mail.smtp.password.secretName | string | `""` | The secret holding the SMTP password. |
+| governance.mail.smtp.port | int | `587` | 587 for STARTTLS. 465 means TLS from the first byte. |
+| governance.mail.smtp.tls | bool | `true` | TLS, verified against the image's trust store and the server's name. `false` sends mail and passwords unencrypted, for a local test server only. A missing value means `true`. |
+| governance.mail.smtp.username | string | `""` | The user to authenticate as. Empty: no authentication. |
 | governance.replicas | int | `1` | Number of governance plane replicas. |
 | governance.resources | object | `{"limits":{"cpu":"1","memory":"512Mi"},"requests":{"cpu":"100m","memory":"256Mi"}}` | Requests and limits of the governance plane container. |
 | governance.secretKeyBase.existingSecret | string | `""` | An existing secret holding the key that signs sessions, under `secret-key-base`. When empty, the chart creates one and keeps its value across upgrades and reinstalls. Tools that render the chart without reading the cluster (`helm template`, Argo CD) cannot keep it and would generate a new key on every render: name a secret here when deploying with them. |

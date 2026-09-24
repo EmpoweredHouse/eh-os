@@ -34,4 +34,29 @@
     secretKeyRef:
       name: {{ .Values.governance.secretKeyBase.existingSecret | default (printf "%s-secret-key-base" $name) }}
       key: secret-key-base
+{{- /* D-36: mail only when an SMTP server is named; `mail` is missing under --reuse-values. */}}
+{{- $mail := .Values.governance.mail | default dict }}
+{{- $smtp := $mail.smtp | default dict }}
+{{- if $smtp.host }}
+- name: SMTP_HOST
+  value: {{ $smtp.host | quote }}
+- name: SMTP_PORT
+  value: {{ $smtp.port | default 587 | quote }}
+- name: SMTP_TLS
+  value: {{ include "ehos.smtpTls" . | quote }}
+- name: MAIL_FROM
+  value: {{ required "governance.mail.from is required when governance.mail.smtp.host is set: the address EHOS sends mail from" $mail.from | quote }}
+{{- with $smtp.username }}
+- name: SMTP_USERNAME
+  value: {{ . | quote }}
+{{- end }}
+{{- $password := $smtp.password | default dict }}
+{{- with $password.secretName }}
+- name: SMTP_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ . }}
+      key: {{ $password.secretKey | default "password" }}
+{{- end }}
+{{- end }}
 {{- end -}}
