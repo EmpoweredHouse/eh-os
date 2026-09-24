@@ -18,7 +18,7 @@ services:
     healthcheck:
       # Over TCP, not the socket: on a new volume the entrypoint first runs a temporary server that
       # listens only on the socket, then stops it and starts the real one. A socket check passes
-      # against the temporary server, and `createdb` in CI then fell into the gap between the two.
+      # against the temporary server, and whatever connects next can fall into the gap.
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ehos -d ehos_dev"]
       interval: 2s
       timeout: 5s
