@@ -66,7 +66,7 @@ words, it means this.
 | --- | --- |
 | **Contract** | The business agreement, expressed as code in the application's repository, generated from the workshop material, corrected and approved by the process owner, versioned. Not an OpenAPI file; those are generated from it. |
 | **`ehos.yaml`** | The file in a workload's repository saying what it needs from the platform in order to run: data, secrets, capabilities, what it publishes, what it serves. Declares intent, never a grant and never a hostname. Not called a manifest: an OCI image manifest and the application manifest already use that word in this same pipeline. |
-| **Application manifest** | The document an application submits to say what it *offers*: its capabilities and its roles, generated from its contracts, never edited by hand. Each environment runs one version of it ([D-32](adr/0032-application-manifest.md)). |
+| **Application manifest** | The document an application submits to say what it *offers*: its capabilities and its roles, generated from its contracts, never edited by hand. Each environment runs one version of it ([D-32](adr/0032-application-manifest.md)). Its schema is [manifest.md](manifest.md) ([D-38](adr/0038-manifest-schema-and-digest.md)). |
 | **Command** | An intention to change something. Declared in the contract, because a command is where a rule is decided and where a fact is born. |
 | **Query** | A request for current state. Not in the contract: it changes nothing and creates no fact. |
 | **Fact** (event) | Something that already happened, recorded in the application's own log in the same transaction that changed the state. |

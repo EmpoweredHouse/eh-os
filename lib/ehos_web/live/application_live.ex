@@ -78,7 +78,9 @@ defmodule EhosWeb.ApplicationLive do
       </section>
 
       <.table id="versions" rows={@versions} row_id={&"version-#{&1.id}"}>
-        <:col :let={version} label="Version">{version.digest}</:col>
+        <:col :let={version} label="Version">
+          <span class="font-mono text-xs break-all">{version.digest}</span>
+        </:col>
         <:col :let={version} label="Submitted">{version.inserted_at}</:col>
         <:col :let={version} label="Roles">{roles(version)}</:col>
       </.table>
