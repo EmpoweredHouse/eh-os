@@ -406,6 +406,137 @@ tests:
             name: PHX_URL_PORT
             value: "443"
 
+  # D-36: mail only when an SMTP server is named.
+  - it: sends no mail when no SMTP server is named
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SMTP_HOST
+          any: true
+
+  - it: sends mail over verified STARTTLS, authenticated with the named secret
+    set:
+      governance.mail.from: ehos@example.com
+      governance.mail.smtp.host: mail.example.com
+      governance.mail.smtp.username: ehos
+      governance.mail.smtp.password.secretName: smtp
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SMTP_HOST
+            value: mail.example.com
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SMTP_PORT
+            value: "587"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SMTP_TLS
+            value: starttls
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MAIL_FROM
+            value: ehos@example.com
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SMTP_USERNAME
+            value: ehos
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SMTP_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: smtp
+                key: password
+
+  - it: uses TLS from the first byte on port 465
+    set:
+      governance.mail.from: ehos@example.com
+      governance.mail.smtp.host: mail.example.com
+      governance.mail.smtp.port: 465
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SMTP_TLS
+            value: implicit
+
+  - it: sends mail unencrypted only when TLS is turned off
+    set:
+      governance.mail.from: ehos@example.com
+      governance.mail.smtp.host: mailpit
+      governance.mail.smtp.port: 1025
+      governance.mail.smtp.tls: false
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SMTP_TLS
+            value: disable
+
+  - it: keeps mail encrypted when the tls value is missing
+    set:
+      governance.mail.from: ehos@example.com
+      governance.mail.smtp.host: mail.example.com
+      governance.mail.smtp.tls: null
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SMTP_TLS
+            value: starttls
+
+  - it: sends no mail when the mail value is missing
+    set:
+      governance.mail: null
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SMTP_HOST
+          any: true
+
+  - it: refuses a password without the user it belongs to
+    set:
+      governance.mail.from: ehos@example.com
+      governance.mail.smtp.host: mail.example.com
+      governance.mail.smtp.password.secretName: smtp
+    asserts:
+      - failedTemplate:
+          errorPattern: password.secretName is set without governance.mail.smtp.username
+
+  - it: requires a sender when an SMTP server is named
+    set:
+      governance.mail.smtp.host: mail.example.com
+    asserts:
+      - failedTemplate:
+          errorPattern: governance.mail.from is required
+
   - it: keeps TLS on for an external database when the tls value is missing
     set:
       governance.database.cloudnativepg.enabled: false

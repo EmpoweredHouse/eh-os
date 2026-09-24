@@ -2,6 +2,7 @@ defmodule EhosWeb.PersonLive.Login do
   use EhosWeb, :live_view
 
   alias Ehos.Accounts
+  alias Ehos.Mailer
 
   @impl true
   def render(assigns) do
@@ -108,25 +109,37 @@ defmodule EhosWeb.PersonLive.Login do
     {:noreply, assign(socket, :trigger_submit, true)}
   end
 
+  # D-36: an installation without SMTP says it cannot mail, rather than promising a link that never
+  # comes. Neither answer discloses whether the address belongs to anyone.
   def handle_event("submit_magic", %{"person" => %{"email" => email}}, socket) do
-    _ =
-      if person = Accounts.get_person_by_email(email) do
-        Accounts.deliver_login_instructions(
-          person,
-          &url(~p"/people/log-in/#{&1}")
-        )
-      end
+    if Mailer.enabled?() do
+      _ =
+        if person = Accounts.get_person_by_email(email) do
+          Accounts.deliver_login_instructions(
+            person,
+            &url(~p"/people/log-in/#{&1}")
+          )
+        end
 
-    info =
-      "If your email is in our system, you will receive instructions for logging in shortly."
+      info =
+        "If your email is in our system, you will receive instructions for logging in shortly."
 
-    {:noreply,
-     socket
-     |> put_flash(:info, info)
-     |> push_navigate(to: ~p"/people/log-in")}
+      {:noreply,
+       socket
+       |> put_flash(:info, info)
+       |> push_navigate(to: ~p"/people/log-in")}
+    else
+      {:noreply, put_flash(socket, :error, no_mail_message())}
+    end
   end
 
+  defp no_mail_message,
+    do: "This installation does not send email. Ask an administrator for a sign-in link."
+
+  # Production keeps the Local adapter when SMTP is off; the hint about the development mailbox is
+  # only true where mail is actually being stored there.
   defp local_mail_adapter? do
-    Application.get_env(:ehos, Ehos.Mailer)[:adapter] == Swoosh.Adapters.Local
+    Application.get_env(:ehos, Ehos.Mailer)[:adapter] == Swoosh.Adapters.Local and
+      Mailer.enabled?()
   end
 end

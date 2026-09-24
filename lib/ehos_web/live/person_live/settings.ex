@@ -4,6 +4,7 @@ defmodule EhosWeb.PersonLive.Settings do
   on_mount {EhosWeb.PersonAuth, :require_sudo_mode}
 
   alias Ehos.Accounts
+  alias Ehos.Mailer
 
   @impl true
   def render(assigns) do
@@ -16,6 +17,10 @@ defmodule EhosWeb.PersonLive.Settings do
         </.header>
       </div>
 
+      <p :if={not @mail_enabled?} id="email_change_needs_mail" class="text-sm">
+        This installation does not send email, so the address cannot be changed here.
+      </p>
+
       <.form for={@email_form} id="email_form" phx-submit="update_email" phx-change="validate_email">
         <.input
           field={@email_form[:email]}
@@ -25,7 +30,9 @@ defmodule EhosWeb.PersonLive.Settings do
           spellcheck="false"
           required
         />
-        <.button variant="primary" phx-disable-with="Changing...">Change Email</.button>
+        <.button variant="primary" phx-disable-with="Changing..." disabled={not @mail_enabled?}>
+          Change Email
+        </.button>
       </.form>
 
       <div class="divider" />
@@ -94,6 +101,7 @@ defmodule EhosWeb.PersonLive.Settings do
       |> assign(:email_form, to_form(email_changeset))
       |> assign(:password_form, to_form(password_changeset))
       |> assign(:trigger_submit, false)
+      |> assign(:mail_enabled?, Mailer.enabled?())
 
     {:ok, socket}
   end
@@ -111,26 +119,11 @@ defmodule EhosWeb.PersonLive.Settings do
     {:noreply, assign(socket, email_form: email_form)}
   end
 
+  # D-36: an email change is confirmed by mail, so without mail it cannot be made.
   def handle_event("update_email", params, socket) do
-    %{"person" => person_params} = params
-    person = socket.assigns.current_scope.person
-    true = Accounts.sudo_mode?(person)
-
-    case Accounts.change_person_email(person, person_params) do
-      %{valid?: true} = changeset ->
-        _ =
-          Accounts.deliver_person_update_email_instructions(
-            Ecto.Changeset.apply_action!(changeset, :insert),
-            person.email,
-            &url(~p"/people/settings/confirm-email/#{&1}")
-          )
-
-        info = "A link to confirm your email change has been sent to the new address."
-        {:noreply, socket |> put_flash(:info, info)}
-
-      changeset ->
-        {:noreply, assign(socket, :email_form, to_form(changeset, action: :insert))}
-    end
+    if Mailer.enabled?(),
+      do: update_email(params, socket),
+      else: {:noreply, put_flash(socket, :error, no_mail_message())}
   end
 
   def handle_event("validate_password", params, socket) do
@@ -156,6 +149,31 @@ defmodule EhosWeb.PersonLive.Settings do
 
       changeset ->
         {:noreply, assign(socket, password_form: to_form(changeset, action: :insert))}
+    end
+  end
+
+  defp no_mail_message,
+    do: "This installation does not send email, so the address cannot be changed here."
+
+  defp update_email(params, socket) do
+    %{"person" => person_params} = params
+    person = socket.assigns.current_scope.person
+    true = Accounts.sudo_mode?(person)
+
+    case Accounts.change_person_email(person, person_params) do
+      %{valid?: true} = changeset ->
+        _ =
+          Accounts.deliver_person_update_email_instructions(
+            Ecto.Changeset.apply_action!(changeset, :insert),
+            person.email,
+            &url(~p"/people/settings/confirm-email/#{&1}")
+          )
+
+        info = "A link to confirm your email change has been sent to the new address."
+        {:noreply, socket |> put_flash(:info, info)}
+
+      changeset ->
+        {:noreply, assign(socket, :email_form, to_form(changeset, action: :insert))}
     end
   end
 end

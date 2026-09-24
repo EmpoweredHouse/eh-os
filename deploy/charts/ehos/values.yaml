@@ -29,6 +29,26 @@ governance:
     scheme: https
     # -- The port of the console's public address. A missing value means 443.
     port: 443
+  mail:
+    # -- The address EHOS sends mail from. Required when `smtp.host` is set.
+    from: ""
+    smtp:
+      # -- The SMTP server EHOS sends mail through (D-36). Empty: EHOS sends no mail, and the
+      # console says so where it would have mailed; people are then invited with the release
+      # command.
+      host: ""
+      # -- 587 for STARTTLS. 465 means TLS from the first byte.
+      port: 587
+      # -- TLS, verified against the image's trust store and the server's name. `false` sends mail
+      # and passwords unencrypted, for a local test server only. A missing value means `true`.
+      tls: true
+      # -- The user to authenticate as. Empty: no authentication.
+      username: ""
+      password:
+        # -- The secret holding the SMTP password.
+        secretName: ""
+        # -- The key of the password within that secret.
+        secretKey: password
   secretKeyBase:
     # -- An existing secret holding the key that signs sessions, under `secret-key-base`. When
     # empty, the chart creates one and keeps its value across upgrades and reinstalls. Tools that

@@ -230,6 +230,7 @@ under validation, not a fixed dependency.
 | [D-33](adr/0033-credential-format-and-keys.md) | Governance | Ten-minute Ed25519 JWTs carrying their capabilities; keys in a chart-made Secret |
 | [D-34](adr/0034-verifier-in-ehos-contract.md) | Governance | `eh_os_contract_auth`: local verification, command authorization, keys kept in the application's database |
 | [D-35](adr/0035-people-join-by-invitation.md) | Governance | Invitation only; the generated registration page is removed |
+| [D-36](adr/0036-mail-over-verified-smtp.md) | Building | Mail over SMTP with verified TLS; without SMTP the console says it sends none |
 
 From `D-24` onwards every decision is one file in [adr/](adr/README.md), in the MADR format; this
 table lists them so the sequence stays in one place.

@@ -102,6 +102,22 @@ key: {{ .Values.governance.database.caSecretKey }}
 {{- end -}}
 
 {{/*
+How the governance plane encrypts mail (D-36): `disable` only for an explicit `tls: false`,
+`implicit` on port 465, and verified STARTTLS otherwise. A missing value, as `helm upgrade
+--reuse-values` from an earlier release leaves, keeps TLS on rather than failing open (D-30).
+*/}}
+{{- define "ehos.smtpTls" -}}
+{{- $smtp := dig "mail" "smtp" dict .Values.governance -}}
+{{- if and (kindIs "bool" $smtp.tls) (not $smtp.tls) -}}
+disable
+{{- else if eq (toString ($smtp.port | default 587)) "465" -}}
+implicit
+{{- else -}}
+starttls
+{{- end -}}
+{{- end -}}
+
+{{/*
 Whether the governance plane reaches its database unencrypted: only when the installer turns TLS
 off for an external database without a CA of its own (D-30). Anything else that turns it off
 asks for two contradictory things, and the chart refuses rather than pick one. Only an explicit
