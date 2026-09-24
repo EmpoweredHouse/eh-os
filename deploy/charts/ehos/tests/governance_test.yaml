@@ -236,6 +236,10 @@ tests:
               value: governance
             - name: PHX_HOST
               value: ehos.example.com
+            - name: PHX_URL_SCHEME
+              value: https
+            - name: PHX_URL_PORT
+              value: "443"
             - name: PORT
               value: "4000"
             - name: HEALTH_PORT
@@ -265,7 +269,7 @@ tests:
     asserts:
       - lengthEqual:
           path: spec.template.spec.containers[0].env
-          count: 8
+          count: 10
 
   - it: verifies the database with CloudNativePG's CA, mounting only its certificate
     documentSelector:
@@ -364,6 +368,44 @@ tests:
 
   # `helm upgrade --reuse-values` from 0.1.0 keeps values without `tls`: a missing value is not
   # an opt-out.
+  - it: generates links on the public address the installer names
+    set:
+      governance.url.scheme: http
+      governance.url.port: 8080
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PHX_URL_SCHEME
+            value: http
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PHX_URL_PORT
+            value: "8080"
+
+  # D-30: `helm upgrade --reuse-values` from 0.1.0 leaves the value missing.
+  - it: generates links on https and port 443 when the url value is missing
+    set:
+      governance.url: null
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PHX_URL_SCHEME
+            value: https
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PHX_URL_PORT
+            value: "443"
+
   - it: keeps TLS on for an external database when the tls value is missing
     set:
       governance.database.cloudnativepg.enabled: false

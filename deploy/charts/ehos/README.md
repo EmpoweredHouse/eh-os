@@ -83,6 +83,8 @@ Kubernetes: `>=1.33.0-0`
 | governance.replicas | int | `1` | Number of governance plane replicas. |
 | governance.resources | object | `{"limits":{"cpu":"1","memory":"512Mi"},"requests":{"cpu":"100m","memory":"256Mi"}}` | Requests and limits of the governance plane container. |
 | governance.secretKeyBase.existingSecret | string | `""` | An existing secret holding the key that signs sessions, under `secret-key-base`. When empty, the chart creates one and keeps its value across upgrades and reinstalls. Tools that render the chart without reading the cluster (`helm template`, Argo CD) cannot keep it and would generate a new key on every render: name a secret here when deploying with them. |
+| governance.url.port | int | `443` | The port of the console's public address. A missing value means 443. |
+| governance.url.scheme | string | `"https"` | The scheme of the console's public address, in links the application sends (sign-in mail, invitations). A missing value means `https`. |
 | image.digest | string | `""` | Digest of the image to run (`sha256:…`). Required. |
 | image.pullPolicy | string | `"IfNotPresent"` | Pull policy. A digest never changes, so the image is pulled once per node. |
 | image.repository | string | `"ghcr.io/empoweredhouse/ehos"` | Registry and repository of the EHOS image. |

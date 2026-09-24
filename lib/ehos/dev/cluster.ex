@@ -300,7 +300,13 @@ defmodule Ehos.Dev.Cluster do
           "--set",
           "image.digest=#{digest}",
           "--set",
-          "governance.host=#{@host}"
+          "governance.host=#{@host}",
+          # Links the console sends point where the cluster serves it: plain HTTP on the load
+          # balancer's port, not the chart's default of HTTPS on 443.
+          "--set",
+          "governance.url.scheme=http",
+          "--set",
+          "governance.url.port=#{cluster.http_port}"
         ])
       end
     end)
