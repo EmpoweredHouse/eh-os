@@ -1,0 +1,348 @@
+defmodule Ehos.ApplicationsTest do
+  use Ehos.DataCase, async: true
+
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications
+  alias Ehos.Applications.{Application, Manifest, ManifestVersion}
+
+  @moduletag evidence: "D-32"
+
+  setup do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    %{administrator: administrator, scope: Scope.for_person(administrator)}
+  end
+
+  defp submit(scope, document), do: Applications.submit_manifest(scope, Jason.encode!(document))
+
+  describe "submit_manifest/2" do
+    test "the first submission creates the application and its first version", %{scope: scope} do
+      assert {:ok, version, :created} = submit(scope, manifest_fixture())
+
+      application = Applications.get_application_by_name("taxvision")
+      assert version.application_id == application.id
+      assert version.submitted_by_id == scope.person.id
+      assert version.digest =~ ~r/^sha256:[0-9a-f]{64}$/
+      assert ManifestVersion.document(version)["application"] == "taxvision"
+    end
+
+    @tag evidence: "D-38"
+    test "submitting the same document twice creates one version", %{scope: scope} do
+      {:ok, first, :created} = submit(scope, manifest_fixture())
+      reordered = Map.update!(manifest_fixture(), "capabilities", &Enum.reverse/1)
+
+      assert {:ok, second, :known} = submit(scope, reordered)
+      assert second.id == first.id
+      assert Repo.aggregate(ManifestVersion, :count) == 1
+      assert Repo.aggregate(Application, :count) == 1
+    end
+
+    test "a changed document is a new version of the same application", %{scope: scope} do
+      {:ok, first, :created} = submit(scope, manifest_fixture())
+      relabelled = put_in(manifest_fixture(), ["roles", Access.at(0), "label"], "Accountant")
+
+      assert {:ok, second, :created} = submit(scope, relabelled)
+      assert second.application_id == first.application_id
+      refute second.digest == first.digest
+
+      application = Applications.get_application_by_name("taxvision")
+
+      assert Enum.map(Applications.list_versions(application), & &1.id) |> Enum.sort() ==
+               Enum.sort([first.id, second.id])
+    end
+
+    test "a refused document creates nothing, and says why", %{scope: scope} do
+      document =
+        put_in(manifest_fixture(), ["capabilities", Access.at(0), "name"], "x.open_month")
+
+      assert {:error, [_ | _] = messages} = submit(scope, document)
+      assert Enum.any?(messages, &(&1 =~ "capabilities[0].name"))
+      assert Repo.aggregate(Application, :count) == 0
+    end
+
+    @tag evidence: "D-31"
+    test "creating an application needs ehos.application.register at the whole platform" do
+      operator = person_fixture()
+      bind_role(operator, "ehos.platform_operator")
+
+      assert {:error, :forbidden} = submit(Scope.for_person(operator), manifest_fixture())
+      assert {:error, :forbidden} = submit(nil, manifest_fixture())
+      assert Repo.aggregate(Application, :count) == 0
+    end
+
+    @tag evidence: "D-31"
+    test "a new version needs it for that application, and it does not reach another", %{
+      scope: scope
+    } do
+      {:ok, _, :created} = submit(scope, manifest_fixture())
+      {:ok, _, :created} = submit(scope, other_application())
+      taxvision = Applications.get_application_by_name("taxvision")
+
+      owner = person_fixture()
+      bind_role(owner, "ehos.application_administrator", {:application, taxvision.id})
+      owner_scope = Scope.for_person(owner)
+
+      relabelled = put_in(manifest_fixture(), ["roles", Access.at(0), "label"], "Accountant")
+      assert {:ok, _, :created} = submit(owner_scope, relabelled)
+
+      grown = put_in(other_application(), ["roles", Access.at(0), "label"], "Payroll")
+      assert {:error, :forbidden} = submit(owner_scope, grown)
+
+      assert {:error, :forbidden} = submit(owner_scope, rename(manifest_fixture(), "ledger"))
+    end
+  end
+
+  describe "activate/3 and version_in_force/2" do
+    test "a version is in force in the environment it is activated in, and nowhere else (P-6)",
+         %{scope: scope} do
+      version = submit_manifest!(scope.person)
+      application = Applications.get_application_by_name("taxvision")
+      staging = environment_fixture()
+      production = environment_fixture(%{type: "production"})
+
+      assert Applications.version_in_force(application, staging) == nil
+
+      assert {:ok, in_force} = Applications.activate(scope, version, staging)
+      assert in_force.activated_by_id == scope.person.id
+
+      assert Applications.version_in_force(application, staging).id == version.id
+      assert Applications.version_in_force(application, production) == nil
+    end
+
+    test "activating another version replaces the one in force", %{scope: scope} do
+      first = submit_manifest!(scope.person)
+
+      second =
+        submit_manifest!(
+          scope.person,
+          put_in(manifest_fixture(), ["roles", Access.at(0), "label"], "Accountant")
+        )
+
+      application = Applications.get_application_by_name("taxvision")
+      environment = environment_fixture()
+
+      {:ok, _} = Applications.activate(scope, first, environment)
+      {:ok, _} = Applications.activate(scope, second, environment)
+
+      assert Applications.version_in_force(application, environment).id == second.id
+    end
+
+    @tag evidence: "D-31"
+    test "activating needs ehos.application.register for the application in that environment", %{
+      scope: scope
+    } do
+      version = submit_manifest!(scope.person)
+      staging = environment_fixture()
+      production = environment_fixture()
+
+      releaser = person_fixture()
+
+      bind_role(
+        releaser,
+        "ehos.application_administrator",
+        {:application, version.application_id, staging.id}
+      )
+
+      releaser_scope = Scope.for_person(releaser)
+
+      assert {:ok, _} = Applications.activate(releaser_scope, version, staging)
+      assert {:error, :forbidden} = Applications.activate(releaser_scope, version, production)
+      assert {:error, :forbidden} = Applications.activate(nil, version, production)
+    end
+  end
+
+  describe "activate/4 with replacing:" do
+    test "activates only over the version the caller saw in force", %{scope: scope} do
+      first = submit_manifest!(scope.person)
+
+      second =
+        submit_manifest!(
+          scope.person,
+          put_in(manifest_fixture(), ["roles", Access.at(0), "label"], "Accountant")
+        )
+
+      application = Applications.get_application_by_name("taxvision")
+      environment = environment_fixture()
+
+      assert {:ok, _} = Applications.activate(scope, first, environment, replacing: nil)
+
+      assert {:error, :changed} =
+               Applications.activate(scope, second, environment, replacing: nil)
+
+      assert Applications.version_in_force(application, environment).id == first.id
+
+      assert {:ok, _} = Applications.activate(scope, second, environment, replacing: first.id)
+      assert Applications.version_in_force(application, environment).id == second.id
+    end
+  end
+
+  describe "review/4 and overview/2" do
+    test "compare against what is in force now, and name nothing that does not exist", %{
+      scope: scope
+    } do
+      version = submit_manifest!(scope.person)
+      application = Applications.get_application_by_name("taxvision")
+      environment = environment_fixture()
+
+      assert {:ok, %{in_force: nil, diff: %{roles_added: ["taxvision.accountant"]}}} =
+               Applications.review(scope, application, version.id, environment.id)
+
+      {:ok, _} = Applications.activate(scope, version, environment)
+
+      assert {:ok, %{in_force: %{id: in_force_id}, diff: %{roles_added: []}}} =
+               Applications.review(scope, application, version.id, environment.id)
+
+      assert in_force_id == version.id
+
+      assert {:error, :not_found} =
+               Applications.review(scope, application, Ecto.UUID.generate(), environment.id)
+
+      assert {:error, :not_found} = Applications.review(scope, application, version.id, "staging")
+
+      assert {:ok, %{versions: [%{roles: ["taxvision.accountant"]}], environments: [row]}} =
+               Applications.overview(scope, application)
+
+      assert row.in_force.id == version.id
+    end
+
+    @tag evidence: "D-31"
+    test "need ehos.application.register for the application", %{scope: scope} do
+      version = submit_manifest!(scope.person)
+      application = Applications.get_application_by_name("taxvision")
+      stranger = Scope.for_person(person_fixture())
+
+      assert {:error, :forbidden} = Applications.overview(stranger, application)
+
+      assert {:error, :forbidden} =
+               Applications.review(stranger, application, version.id, environment_fixture().id)
+    end
+  end
+
+  describe "get_version/2" do
+    test "finds a version of the application only", %{scope: scope} do
+      version = submit_manifest!(scope.person)
+      other = submit_manifest!(scope.person, other_application())
+      taxvision = Applications.get_application_by_name("taxvision")
+
+      assert Applications.get_version(taxvision, version.id).id == version.id
+      assert Applications.get_version(taxvision, other.id) == nil
+      assert Applications.get_version(taxvision, "not-a-uuid") == nil
+    end
+  end
+
+  describe "list_applications/1" do
+    @describetag evidence: "D-31"
+
+    test "lists every application for a holder at the whole platform, and refuses others", %{
+      scope: scope
+    } do
+      submit_manifest!(scope.person)
+      submit_manifest!(scope.person, other_application())
+
+      assert {:ok, applications} = Applications.list_applications(scope)
+      assert Enum.map(applications, & &1.name) == ["payroll", "taxvision"]
+
+      assert {:error, :forbidden} =
+               Applications.list_applications(Scope.for_person(person_fixture()))
+    end
+  end
+
+  describe "diff/2" do
+    test "against nothing in force, everything is added" do
+      document = manifest_fixture()
+
+      assert %{
+               capabilities_added: ["taxvision.open_month", "taxvision.retrigger_verification"],
+               roles_added: ["taxvision.accountant"],
+               capabilities_removed: [],
+               roles_removed: [],
+               roles_grown: [],
+               roles_shrunk: []
+             } = Applications.diff(nil, canonical(document))
+    end
+
+    test "names the roles that grew, with what they gained, and the ones that shrank" do
+      before =
+        manifest_fixture()
+        |> put_in(["roles", Access.at(0), "capabilities"], ["taxvision.open_month"])
+        |> Map.update!("roles", fn roles ->
+          roles ++
+            [
+              %{
+                "name" => "taxvision.verifier",
+                "label" => "Weryfikator",
+                "capabilities" => ["taxvision.open_month", "taxvision.retrigger_verification"]
+              }
+            ]
+        end)
+
+      after_ =
+        manifest_fixture()
+        |> Map.update!("roles", fn roles ->
+          roles ++
+            [
+              %{
+                "name" => "taxvision.verifier",
+                "label" => "Weryfikator",
+                "capabilities" => ["taxvision.retrigger_verification"]
+              }
+            ]
+        end)
+
+      assert %{
+               roles_grown: [{"taxvision.accountant", ["taxvision.retrigger_verification"]}],
+               roles_shrunk: [{"taxvision.verifier", ["taxvision.open_month"]}],
+               roles_added: [],
+               roles_removed: [],
+               capabilities_added: [],
+               capabilities_removed: []
+             } = Applications.diff(canonical(before), canonical(after_))
+    end
+
+    test "names capabilities and roles that were removed" do
+      smaller =
+        manifest_fixture()
+        |> Map.update!("capabilities", &Enum.take(&1, 1))
+        |> put_in(["roles", Access.at(0)], %{
+          "name" => "taxvision.opener",
+          "label" => "Otwierająca",
+          "capabilities" => ["taxvision.open_month"]
+        })
+
+      assert %{
+               capabilities_removed: ["taxvision.retrigger_verification"],
+               roles_removed: ["taxvision.accountant"],
+               roles_added: ["taxvision.opener"]
+             } = Applications.diff(canonical(manifest_fixture()), canonical(smaller))
+    end
+  end
+
+  defp canonical(document) do
+    {:ok, parsed} = document |> Jason.encode!() |> Manifest.parse()
+    Jason.decode!(parsed.canonical)
+  end
+
+  defp other_application, do: rename(manifest_fixture(), "payroll")
+
+  # The same commands and roles under another application's namespace.
+  defp rename(document, name) do
+    document
+    |> Map.put("application", name)
+    |> Map.update!("capabilities", fn capabilities ->
+      Enum.map(capabilities, &%{&1 | "name" => "#{name}.#{&1["command"]}"})
+    end)
+    |> Map.update!("roles", fn roles ->
+      Enum.map(roles, fn role ->
+        %{
+          role
+          | "name" => String.replace(role["name"], "taxvision.", "#{name}."),
+            "capabilities" =>
+              Enum.map(role["capabilities"], &String.replace(&1, "taxvision.", "#{name}."))
+        }
+      end)
+    end)
+  end
+end

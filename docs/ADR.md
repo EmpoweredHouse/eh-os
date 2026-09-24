@@ -232,6 +232,7 @@ under validation, not a fixed dependency.
 | [D-35](adr/0035-people-join-by-invitation.md) | Governance | Invitation only; the generated registration page is removed |
 | [D-36](adr/0036-mail-over-verified-smtp.md) | Building | Mail over SMTP with verified TLS; without SMTP the console says it sends none |
 | [D-37](adr/0037-principals-share-one-key.md) | Building | Every principal is a row in `principals` whose key its person or agent shares; the release invitation makes the first administrator |
+| [D-38](adr/0038-manifest-schema-and-digest.md) | Building | The application manifest is strict JSON; its digest is the SHA-256 of its RFC 8785 form with its lists of declarations sorted |
 
 From `D-24` onwards every decision is one file in [adr/](adr/README.md), in the MADR format; this
 table lists them so the sequence stays in one place.

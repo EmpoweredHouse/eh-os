@@ -41,6 +41,14 @@ defmodule Ehos.EnvironmentsTest do
              })
   end
 
+  test "an environment is found by its id, and an id that is not a UUID finds nothing" do
+    environment = environment_fixture()
+
+    assert Environments.get_environment(environment.id).name == environment.name
+    assert Environments.get_environment(Ecto.UUID.generate()) == nil
+    assert Environments.get_environment("production") == nil
+  end
+
   test "two environments cannot share a name" do
     environment = environment_fixture()
 

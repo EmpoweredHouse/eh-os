@@ -1,0 +1,111 @@
+defmodule EhosWeb.ApplicationsLiveTest do
+  use EhosWeb.ConnCase, async: true
+
+  import Phoenix.LiveViewTest
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+
+  alias Ehos.Applications
+
+  @moduletag evidence: "D-32"
+
+  setup %{conn: conn} do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    %{conn: log_in_person(conn, administrator), administrator: administrator}
+  end
+
+  defp upload(view, document) do
+    view
+    |> file_input("#manifest-upload", :manifest, [
+      %{name: "manifest.json", content: document, type: "application/json"}
+    ])
+    |> render_upload("manifest.json")
+
+    view |> form("#manifest-upload") |> render_submit()
+  end
+
+  test "an uploaded manifest creates the application, and the page moves to it", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/applications")
+
+    upload(view, Jason.encode!(manifest_fixture()))
+
+    assert assert_redirect(view, "/applications/taxvision")["info"] =~ "Recorded sha256:"
+    assert Applications.get_application_by_name("taxvision")
+  end
+
+  test "the same manifest uploaded again changes nothing, and says so", %{
+    conn: conn,
+    administrator: administrator
+  } do
+    submit_manifest!(administrator)
+    {:ok, view, _html} = live(conn, ~p"/applications")
+
+    assert has_element?(view, "#applications a", "taxvision")
+
+    upload(view, Jason.encode!(manifest_fixture()))
+
+    assert assert_redirect(view, "/applications/taxvision")["info"] =~ "nothing changed"
+  end
+
+  test "a refused manifest lists every reason and creates nothing", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/applications")
+    document = manifest_fixture() |> Map.put("application", "ehos") |> Map.put("approved", true)
+
+    upload(view, Jason.encode!(document))
+
+    assert has_element?(
+             view,
+             "#manifest-refusals li",
+             "application: is the platform's own namespace"
+           )
+
+    assert has_element?(view, "#manifest-refusals li", ~s("approved" is not a field))
+    assert Applications.get_application_by_name("ehos") == nil
+  end
+
+  test "a file that is not JSON, or is too large, is refused before it is read", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/applications")
+
+    view
+    |> file_input("#manifest-upload", :manifest, [
+      %{name: "manifest.txt", content: "{}", type: "text/plain"}
+    ])
+    |> render_upload("manifest.txt")
+
+    assert render(view) =~ "A manifest is a .json file."
+
+    {:ok, view, _html} = live(conn, ~p"/applications")
+
+    view
+    |> file_input("#manifest-upload", :manifest, [
+      %{
+        name: "manifest.json",
+        content: String.duplicate(" ", Applications.max_manifest_bytes() + 1),
+        type: "application/json"
+      }
+    ])
+    |> render_upload("manifest.json")
+
+    assert render(view) =~ "The manifest is larger than 1 MiB."
+  end
+
+  test "submitting without a file asks for one", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/applications")
+
+    view |> form("#manifest-upload") |> render_submit()
+
+    assert has_element?(view, "#manifest-refusals li", "Choose a manifest to upload.")
+  end
+
+  @tag evidence: "D-31"
+  test "someone without ehos.application.register at the platform is sent away" do
+    operator = person_fixture()
+    bind_role(operator, "ehos.platform_operator")
+
+    assert {:error, {:redirect, %{to: "/", flash: flash}}} =
+             build_conn() |> log_in_person(operator) |> live(~p"/applications")
+
+    assert flash["error"] =~ "ehos.application.register"
+  end
+end

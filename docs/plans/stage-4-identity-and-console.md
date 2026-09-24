@@ -10,7 +10,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 1 · Sign-in and the first person | merged (#23), D-35 accepted | 241 tests, coverage 84.35%; on k3d an invited person signed in through the printed link |
 | 1b · Mail over SMTP | merged (#24), D-36 accepted | 255 tests, coverage 84.97%; release image against mailpit: plain delivered, untrusted STARTTLS and implicit TLS refused |
 | 2 · Principals, environments and the platform catalogue | on `stage-4/02-principals`, D-37 accepted | 294 tests, coverage 87.08%; on k3d ada kept her id through the migration, became administrator by invitation and saw `/people`; grace was refused |
-| 3 · Application manifests and their versions | not started | — |
+| 3 · Application manifests and their versions | on `stage-4/03-manifests`, D-38 accepted | 346 tests, coverage 89.30%; on k3d the release image gave the fixture its pinned digest, a second submission changed nothing, and a growth was named before activation |
 | 4 · Role bindings in the console | not started | — |
 | 5 · The audit record | not started | — |
 | 6 · Signing keys, JWKS and issuance | not started | — |
@@ -18,37 +18,52 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 8 · The closing test | not started | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** step 2 is done on `stage-4/02-principals`, in its pull request.
+**Current:** step 3 is done on `stage-4/03-manifests`, in its pull request.
 
-- [D-37](../adr/0037-principals-share-one-key.md), accepted: every principal is a row in
-  `principals`, and a person's id is their principal's. Role bindings refer to principals.
-- `Ehos.Authority` holds the catalogue and the platform roles, and `allowed?/3` decides. Every
-  binding is at the whole platform until step 3 adds applications.
-- The release invitation makes the first person `ehos.administrator` when nobody is, under an
-  advisory lock.
-- Environments are rows, created with `Ehos.Release.create_environment/2` or
-  `mix ehos.environment.create`.
-- `EhosWeb.Authorize` puts a console page behind a capability, checked against the catalogue at
-  compile time. `/people` is the first page, read-only.
-- Verified on k3d with this branch's image: the migration kept ada's id, the release invitation
-  made her administrator and only invited grace, `Prod` was refused as an environment name, ada
-  saw `/people` and grace was sent away with the capability named. `mix test --only cluster`
-  passed 14.
+- [D-38](../adr/0038-manifest-schema-and-digest.md), accepted: the manifest's schema is strict, and
+  its digest is the SHA-256 of its RFC 8785 form with its lists of declarations sorted. The schema
+  is published in [manifest.md](../manifest.md), whose example a test validates.
+- `Ehos.Applications`:
+  - a submission creates the application or adds a version, and the same digest twice creates
+    nothing;
+  - `ehos.application.register` is checked at the platform for a new application, and for the
+    application otherwise;
+  - activation is per environment, and `diff/2` names the roles that grow.
+- Role bindings have their scope columns. `allowed?/3` holds a binding only inside its scope, the
+  first-administrator check counts only a platform binding, and the database refuses an
+  application's role bound anywhere but in one environment.
+- The console has `/applications` (list and upload) and `/applications/NAME` (versions, in force per
+  environment, review and activate).
+- The hand-written fixture is `taxvision` from `ehos-contract`'s sandbox, at
+  `test/support/fixtures/manifests/taxvision.json`, with the digest pinned in a test.
+- Verified on k3d with this branch's image:
+  - the release image computed the pinned digest;
+  - a second submission was `known`;
+  - grace was refused;
+  - in the browser, ada activated a version in staging only, and was told that
+    `taxvision.accountant` would gain `taxvision.retrigger_verification` before re-activating the
+    wider version.
 
 **Next:**
 
-1. The user merges step 2's pull request.
-2. Step 3. It adds the scope's columns to `role_bindings` (application, and application with
-   environment) and narrows `Ehos.Authority`'s query to scopes that contain the one asked about.
-   `bind_first_administrator/1` must then count only an `ehos.administrator` binding at the whole
-   platform (found by step 2's review).
-3. Carried into later steps by step 2:
-   - step 4 adds the `agents` table (D-37: its id is its principal's, and `owner_id` names a
-     person) with FM-18, and refuses to remove the last `ehos.administrator` binding of the
-     platform;
+1. The user merges step 3's pull request.
+2. Step 4. Besides the plan's screens, bindings and refusals:
+   - the `agents` table with FM-18 (D-37);
+   - refusing to remove the last platform `ehos.administrator` binding;
+   - an application administrator bound in one environment cannot open `/applications/NAME` yet,
+     because the page checks the application scope. Step 4's screens decide what they see;
+   - an application role is bound against the version in force in that environment, and a binding
+     whose role that version no longer has is marked (D-32);
+   - the binding code checks that an application role's namespace is its binding's application.
+     The database only checks that such a role has an environment, since a check constraint cannot
+     read `applications.name` (found by step 3's review).
+3. Carried into later steps:
    - step 5 records every invitation, including those made by `Ehos.Release.invite/1`, and the
-     binding it makes; it also adds the test that every Stage 4 capability is claimed by an action,
-     since by then each one has its action;
+     binding it makes. It records activations with their diff, which is where D-32's "a role's
+     growth is recorded" test is written. It also adds the test that every Stage 4 capability is
+     claimed by an action;
+   - step 6 adds `POST /api/applications/manifests`, which calls `Ehos.Applications.submit_manifest/2`
+     with a credential whose audience is `ehos`;
    - Stage 5 writes environments to the cluster as `EhosEnvironment` objects.
 
 **Notes for the next session:**

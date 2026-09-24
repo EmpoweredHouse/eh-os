@@ -33,7 +33,9 @@ defmodule EhosWeb.AuthorizeTest do
   test "a page mounted without a signed-in scope is refused, not crashed" do
     socket = %Phoenix.LiveView.Socket{assigns: %{__changed__: %{}, flash: %{}}}
 
-    assert {:halt, socket} = EhosWeb.Authorize.on_mount("ehos.people.manage", %{}, %{}, socket)
+    assert {:halt, socket} =
+             EhosWeb.Authorize.on_mount({"ehos.people.manage", :platform}, %{}, %{}, socket)
+
     assert socket.redirected == {:redirect, %{to: "/", status: 302}}
     assert socket.assigns.flash["error"] =~ "ehos.people.manage"
   end

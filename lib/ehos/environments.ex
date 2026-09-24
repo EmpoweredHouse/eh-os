@@ -28,6 +28,15 @@ defmodule Ehos.Environments do
     Repo.all(from e in Environment, order_by: e.name)
   end
 
+  @doc "Gets the environment with this id, or nil, also when the id is not a UUID."
+  @spec get_environment(String.t()) :: Environment.t() | nil
+  def get_environment(id) when is_binary(id) do
+    case Ecto.UUID.cast(id) do
+      {:ok, id} -> Repo.get(Environment, id)
+      :error -> nil
+    end
+  end
+
   @doc "Gets the environment with this name, or nil."
   @spec get_environment_by_name(String.t()) :: Environment.t() | nil
   def get_environment_by_name(name) when is_binary(name) do

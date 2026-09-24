@@ -37,6 +37,17 @@ break what the one before it offered.
   `mix ehos.environment.create NAME --type TYPE` from source. They are rows in the governance
   database; writing them to the cluster comes in Stage 5.
 - `/people` in the console: everyone invited, for those who hold `ehos.people.manage`.
+- Application manifests, `ehos.manifest/v1` (D-32, D-38), with the schema in
+  `docs/manifest.md`. A manifest uploaded at `/applications` creates its application or adds a
+  version; the same authority uploaded again, in any order or formatting, changes nothing.
+  Every reason a document is refused is listed, each naming its field.
+- A version's digest is `sha256:` over the RFC 8785 form of the validated manifest, with its lists
+  of declarations sorted (D-38). EHOS computes it and never takes one from the document.
+- `/applications/NAME` activates a version in an environment, showing first what changes: the
+  capabilities and roles added and removed, and who gains what when a role grows.
+- Role bindings have a scope: the whole platform, one application, or one application in one
+  environment, and a binding holds only inside its scope. An application's role is bound only in
+  one environment (P-6).
 
 ### Changed
 
