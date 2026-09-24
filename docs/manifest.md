@@ -1,0 +1,110 @@
+# The application manifest, `ehos.manifest/v1`
+
+An application tells EHOS what it offers in an application manifest: its capabilities, which are
+its declared commands, and the roles made of them ([D-32](adr/0032-application-manifest.md)).
+People are given roles, never capabilities one by one ([D-31](adr/0031-roles-and-the-union-credential.md)).
+This page is the schema a generator writes against, and what EHOS checks. The rules for the
+digest are in [D-38](adr/0038-manifest-schema-and-digest.md).
+
+`ehos-contract` is meant to generate the manifest from an application's contracts at build. Until
+it does, a manifest written by hand against this page is equally valid: EHOS validates the
+document, not who wrote it.
+
+## Submitting one
+
+In Stage 4 a manifest is uploaded in the console, at **Applications**. Uploading it needs
+`ehos.application.register`: at the whole platform for an application EHOS does not know yet,
+which the upload creates, and for the application when it exists. A document whose digest the
+application already has creates nothing.
+
+A version is kept forever, and is in force in no environment until someone with
+`ehos.application.register` in that environment activates it. The console shows first what the
+activation changes: capabilities and roles added and removed, and roles whose capabilities grew.
+A role that grew gives everyone bound to it more than they had.
+
+## The document
+
+A JSON object of at most 1 MiB. Every field below is the whole list: any other field, at any level,
+is refused, and the refusal names it.
+
+| Field | Required | What it holds |
+| --- | --- | --- |
+| `schema` | yes | `"ehos.manifest/v1"` |
+| `application` | yes | The application's name and namespace: a DNS label that starts with a letter, at most 63 characters. `ehos` is the platform's own and is refused |
+| `capabilities` | yes | At least one capability, below |
+| `roles` | yes | At least one role, below |
+| `engine` | no | The generator that wrote the document: `name` and `version`, both strings |
+| `contracts` | no | The contracts it was generated from: each with `name`, `version` and `digest`, all strings, names unique |
+
+A **capability**:
+
+| Field | Required | What it holds |
+| --- | --- | --- |
+| `name` | yes | `<application>.<command>`: the namespace, a dot, and `command` |
+| `command` | yes | The declared command: lowercase letters, digits and underscores, starting with a letter |
+| `label` | yes | What a person reads before binding a role that holds it |
+| `process` | no | The process the command belongs to |
+| `principals` | yes | The kinds of principal that may issue it, at least one, each a lowercase identifier, none twice |
+
+A **role**:
+
+| Field | Required | What it holds |
+| --- | --- | --- |
+| `name` | yes | `<application>.<name>`, the part after the dot in lowercase letters, digits and underscores |
+| `label` | yes | What a person reads when they bind it |
+| `capabilities` | yes | At least one name of a capability declared in the same document, none twice |
+
+No two capabilities, roles or contracts share a name.
+
+## The digest
+
+EHOS computes a version's digest itself and never takes one from the document
+([D-38](adr/0038-manifest-schema-and-digest.md)):
+
+1. Validate the document.
+2. Leave out an optional field that is missing, `null` or an empty list.
+3. Sort `capabilities`, `roles` and `contracts` by `name`, and sort the strings in each role's
+   `capabilities` and each capability's `principals`.
+4. Serialise the result with [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785).
+5. The digest is `sha256:` followed by the lowercase hex SHA-256 of those bytes.
+
+The same authority in another order or formatting is therefore one version, and any change to a
+name, a label or a role's capabilities is a new one.
+
+## Example
+
+The manifest of `taxvision`, the application in `ehos-contract`'s sandbox, written by hand. Its
+labels are the commands' own, in the language of the process owner. EHOS's tests read this block
+and validate it.
+
+```json
+{
+  "schema": "ehos.manifest/v1",
+  "application": "taxvision",
+  "capabilities": [
+    {
+      "name": "taxvision.open_month",
+      "command": "open_month",
+      "label": "Otwarcie miesiąca księgowego",
+      "process": "accounting_month",
+      "principals": ["human"]
+    },
+    {
+      "name": "taxvision.retrigger_verification",
+      "command": "retrigger_verification",
+      "label": "Ponowienie weryfikacji rejestrowej",
+      "process": "accounting_month",
+      "principals": ["human"]
+    }
+  ],
+  "roles": [
+    {
+      "name": "taxvision.accountant",
+      "label": "Księgowa",
+      "capabilities": ["taxvision.open_month", "taxvision.retrigger_verification"]
+    }
+  ]
+}
+```
+
+Its digest is `sha256:44724a0ab510fd27cfea9a20386ab729e9fb0c0733feb53bacdd93c66460af38`.

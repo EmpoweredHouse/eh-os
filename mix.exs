@@ -95,6 +95,8 @@ defmodule Ehos.MixProject do
       {:telemetry_poller, "~> 1.0"},
       {:gettext, "~> 0.26"},
       {:jason, "~> 1.2"},
+      # D-38: the canonical form of an application manifest (RFC 8785).
+      {:jcs, "~> 0.2.0"},
       {:bandit, "~> 1.5"},
       {:logger_json, "~> 7.0"},
       {:bonny, "~> 1.5"},
