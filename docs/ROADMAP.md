@@ -114,8 +114,10 @@ reachable in a browser, and CI builds the image from a clean checkout.
 → [D-24](adr/0024-identity-issued-by-ehos.md)
 
 - **People** sign in to the console.
-- **Identities.** A person holds one or more identities (themselves, and roles they operate under)
-  and chooses which to act as. Agents and applications have identity records of their own and never
+- **Roles and bindings.** A role is a named set of an application's capabilities, shipped by the
+  application; a binding gives it to a person in one application and one environment, and a
+  credential carries the union ([D-31](adr/0031-roles-and-the-union-credential.md)). EHOS governs its
+  own actions the same way. Agents and applications have identity records of their own and never
   sign in.
 - **Grants** scoped to application × environment × capability, where the capabilities come from the
   commands an application declares, never typed in by hand ([D-15](ADR.md#d-15)).
@@ -123,10 +125,10 @@ reachable in a browser, and CI builds the image from a clean checkout.
   a small library that `ehos-contract`'s resolver plugs into, so an application checks a caller
   without asking EHOS on every request.
 - **Audit** of every decision, refusals as carefully as grants.
-- **The console:** sign-in, people and identities, applications and their capabilities, grants, the
-  audit record.
+- **The console:** sign-in, people, applications with their capabilities and roles, role bindings,
+  the audit record.
 
-**Done when** a person can sign in, choose an identity and receive a credential, and an application
+**Done when** a person can sign in and receive a credential, and an application
 built on `ehos-contract` accepts it when a grant exists and refuses it when not, while EHOS is
 stopped, with both outcomes in the audit record.
 
@@ -176,12 +178,12 @@ contract, see CI pass and deploy it through EHOS, without asking us.
 **What it is for.** To give developers and operators one way in from the terminal, through the same
 API and the same authorization as the console.
 
-- `login`, `identities`, and calling a declared command of an application.
+- `login`, `roles`, and calling a declared command of an application.
 - `verify`: the project checks itself against its own contract.
 - The words the CLI prints are the product's words from now on: terminology is set here, not in a
   console later.
 
-**Done when** a developer can sign in, see their identities and call a command on a running
+**Done when** a developer can sign in, see their roles and call a command on a running
 application from the terminal, and a refusal is recorded as carefully as a success.
 
 ## Stage 8 · Environments and promotion

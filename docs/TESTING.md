@@ -134,7 +134,7 @@ From [§2.5](ARCHITECTURE.md#25-how-it-is-reached) and [Part 4](ARCHITECTURE.md#
 
 | ID | Attempt | Asserted behaviour |
 | --- | --- | --- |
-| FM-16 | `--identity` naming an identity the caller does not hold | Refused and recorded, like a missing capability |
+| FM-16 | A credential asked for a principal the caller is not, or for an application × environment where the caller holds no role ([D-31](adr/0031-roles-and-the-union-credential.md)) | Refused at issuance and recorded, like a missing capability |
 | FM-17 | A deployment credential used as a runtime credential, and the reverse | Refused |
 | FM-18 | An agent granted more than its owner holds | The grant is refused when created, not when used |
 | FM-19 | An expired or foreign-signed credential while the governance plane is down | Refused locally |

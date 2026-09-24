@@ -6,6 +6,8 @@ decision-makers: [Emil]
 
 # D-24 · EHOS signs people in and issues the credentials applications verify locally
 
+Partly superseded by [D-31](0031-roles-and-the-union-credential.md): identities a person holds and chooses are replaced by roles bound to principals.
+
 ## Context and problem statement
 
 Almost every later part of EHOS starts with "who is asking?" ([ROADMAP.md](../ROADMAP.md), the

@@ -1,0 +1,196 @@
+---
+status: proposed
+date: 2026-09-24
+decision-makers: [Emil]
+---
+
+# D-31 · Authority is granted by binding roles to principals, and a credential carries the union of what they grant
+
+Partly supersedes [D-24](0024-identity-issued-by-ehos.md): its "identities a person holds and
+chooses which to act as" is replaced. Everything else in D-24 stands. EHOS remains the issuer,
+people sign in with `phx.gen.auth`, tokens are short-lived and verified locally, and every decision
+is audited.
+
+## Context and problem statement
+
+Stage 4 has to answer "who may do what" before a single screen of the console can be built
+([ROADMAP.md, Stage 4](../ROADMAP.md#stage-4--identity-and-the-console)). Two parts are fixed:
+
+- a capability is derived from a declared command, never typed in ([D-15](../ADR.md#d-15));
+- a grant belongs to one application in one environment ([D-10](../ADR.md#d-10), P-6).
+
+What the architecture does not say is how a capability reaches a *person*. The one mechanism it
+names is identities. A person holds several, "themselves, and roles they operate under", and picks
+one per call with `--identity` ([ARCHITECTURE.md, Who is calling](../ARCHITECTURE.md#who-is-calling),
+[D-24](0024-identity-issued-by-ehos.md), [FM-16](../TESTING.md#authority)). That makes a role a
+shared account that several people sign in as. It is closer to a shared service account than to the
+access models the people administering EHOS already know. It also leaves the shape of a grant to a
+person unstated: capability by capability, or in sets.
+
+A second, smaller gap is how EHOS governs *itself*. Registering an application, binding roles,
+deploying and approving production are actions too. They need the same "who may" answer, and some
+of them (deploy, approve) only arrive in Stage 5 and later. If the model for them is invented in
+Stage 5, it will be invented twice.
+
+## Decision drivers
+
+1. One authorization path for every principal and every action, platform and application alike
+   ([D-07](../ADR.md#d-07)).
+2. Nothing typed in by hand that could drift from the commands ([D-15](../ADR.md#d-15)).
+3. A model an administrator recognises without reading this repository.
+4. A credential an application can check locally, with nothing to choose or look up per call
+   ([§6.4](../ARCHITECTURE.md#64-when-something-breaks)).
+5. Stage 5 adds actions, not a second model.
+
+## Considered options
+
+1. **Identities as roles** (the current specification). A role is an identity several people hold.
+   A person picks one per call, and a credential's subject is the identity picked.
+2. **Roles bound to principals, one role assumed per session.** Roles are sets of capabilities and
+   bindings give them to people. At sign-in or per call the person assumes one role, in the manner
+   of AWS `AssumeRole`, and the credential carries that role's capabilities only.
+3. **Roles bound to principals, the credential carries the union.** As option 2, but the credential
+   for one application × environment carries every capability of every role bound to the principal
+   there. Nothing is chosen.
+
+A separate question was settled inside option 3: **who defines roles**. The alternatives were
+roles authored by EHOS administrators in the console, roles declared by the application only, and
+both.
+
+## Decision outcome
+
+Chosen option: **"Roles bound to principals, the credential carries the union"**, because it is
+the model administrators know from Kubernetes RBAC, cloud IAM and most SaaS products. It keeps a
+credential free of anything chosen per call, and it gives the platform's own actions the same shape
+as an application's.
+
+The model:
+
+- **Capability.** Derived from a declared command, unchanged ([D-15](../ADR.md#d-15)). It is named
+  `<application>.<command>`, for example `sales.win_opportunity`.
+- **Role.** A named set of capabilities belonging to one application, for example `sales.accountant`
+  = `sales.win_opportunity`, `sales.close_settlement`.
+- **Role binding.** Principal × role × scope, created and removed by a person, and audited. For an
+  application role the scope is always one application in one environment (P-6). For a platform
+  role it is the whole platform, one application, or one application in one environment.
+- **The union.** A credential for one application × environment carries the capabilities of every
+  role bound to its principal in that scope, computed when the credential is issued. Its subject is
+  the principal who signed in. There is no `--identity` and nothing to pick.
+- **Application roles come only from the application's manifest** ([D-32](0032-application-manifest.md)).
+  EHOS administrators bind them and do not author them. Custom roles in the console are deferred
+  until someone needs one the application does not ship.
+- **EHOS is an application of itself.** It declares a platform catalogue of capabilities under
+  `ehos.` and platform roles made of them, in its own code, versioned with it. The first catalogue:
+
+  | Capability | What it allows | Acts from |
+  | --- | --- | --- |
+  | `ehos.people.manage` | Invite, disable and re-enable people | Stage 4 |
+  | `ehos.role_binding.manage` | Bind and unbind roles within the binder's scope | Stage 4 |
+  | `ehos.application.register` | Submit an application manifest | Stage 4 |
+  | `ehos.audit.read` | Read the audit record within scope | Stage 4 |
+  | `ehos.application.deploy` | Deploy a release to an environment | Stage 5 |
+  | `ehos.environment.manage` | Create and remove environments | Stage 5 |
+  | `ehos.release.approve` | Approve a permission expansion or a promotion | Stage 8 |
+
+  | Platform role | Capabilities |
+  | --- | --- |
+  | `ehos.administrator` | All of the above |
+  | `ehos.application_administrator` | `role_binding.manage`, `application.register`, `application.deploy`, `audit.read`, meant to be scoped to one application |
+  | `ehos.platform_operator` | `environment.manage`, `application.deploy`, `audit.read` |
+
+  A capability whose action has not been built yet can be bound, and the console shows the stage
+  that brings it. A binding made in Stage 4 therefore still means the same thing in Stage 5.
+- **No escalation through binding.** A binding is refused unless the binder holds
+  `ehos.role_binding.manage` over a scope that contains the binding's scope. An agent's bindings may
+  never add up to more than its owner's ([FM-18](../TESTING.md#authority)). Both refusals are
+  recorded.
+- **The first person** is made `ehos.administrator` of the whole platform by a release command run
+  inside the governance plane's container, not through the console. The plan for Stage 4 says how.
+- **Groups** of people, bound as one principal, are deferred. The binding's principal is where they
+  would go.
+
+Principals other than people are not changed by this record. An agent is bound like a person. An
+application's runtime identity and a deployment identity still get their capabilities the way
+[D-10](../ADR.md#d-10) says, requested and approved. Their credentials are not designed yet
+([G-2](../ADR.md#g-2)).
+
+### Consequences
+
+- Good, because a role is a named set that an administrator can read, and a binding is one line in
+  an audit record: who, what role, where, granted by whom.
+- Good, because the platform's own actions are checked by the same code as an application's
+  commands. Stage 5 adds `ehos.application.deploy` behind a check that already exists.
+- Good, because a credential is a plain list for one audience. The application checks membership
+  and nothing else.
+- Good, because roles live next to the commands they name, in the application. A renamed command
+  breaks the role at compile time, not in production.
+- Bad, because the union is least privilege per application × environment, not per call. A person
+  who is both `sales.viewer` and `sales.accountant` cannot act as only the first. Mitigated by the
+  scope being narrow already, and by option 2 remaining open as a later addition for a sensitive
+  role, recorded when it is needed.
+- Bad, because an application that ships no roles cannot be used by anyone but its manifest's
+  author until it does. That is intended, but it is friction. Mitigated by the manifest's schema
+  asking for at least one role.
+- Bad, because the change reaches into accepted text: D-24, ARCHITECTURE §2.5 and §4.1, the
+  glossary, G-3 and FM-16. It is made in the same change as this record.
+- Neutral: D-24 keeps its `accepted` status with a pointer here rather than becoming `superseded`.
+  Most of it stands, and marking the whole record superseded would send a reader looking for
+  replacements of decisions that were not replaced. This is a deliberate deviation from the
+  `write-adr` rule, which has only a whole-record supersession.
+
+### Confirmation
+
+- [FM-16](../TESTING.md#authority), reworded by this record: a credential asked for a principal the
+  caller is not, or for an application × environment where the caller holds no role, is refused at
+  issuance and recorded.
+- [FM-18](../TESTING.md#authority): an agent bound beyond its owner is refused when bound.
+- [P-6](../TESTING.md#a1-the-nine-properties) for one environment: a role bound in one environment does not
+  appear in a credential for another.
+- A binding outside the binder's scope is refused and recorded. This test is written in Stage 4.
+- A test that every capability of every platform role exists in the platform catalogue, so a role
+  cannot name a capability that is not there.
+
+## Pros and cons of the options
+
+### Identities as roles
+
+- Good, because it is already written down, and it gives "who did it" a precise answer: this person,
+  acting as this role.
+- Bad, because a role that people sign in as is a shared account. Its grants are the role's, so
+  "what can Emil do" needs a join across every identity he holds.
+- Bad, because an administrator has to learn a model that no tool they use has.
+- Bad, because the platform's own actions would need either the same identities or a second model.
+
+### One role assumed per session
+
+- Good, because it is least privilege per session, and FM-16 keeps its current wording.
+- Good, because it is proven, as AWS `AssumeRole`.
+- Bad, because every call or session carries a choice, and the choice has to be surfaced in the
+  console, the CLI and every generated client ([D-12](../ADR.md#d-12)).
+- Bad, because the benefit is small while scopes are already one application × environment.
+
+### The union
+
+- Good, because nothing is chosen, so there is nothing to get wrong per call.
+- Good, because it is what most administrators expect.
+- Bad, because a person always acts with everything they hold in that scope.
+
+### Who defines roles: console, application, or both
+
+- Console only: rejected, because a role is a statement about which commands belong together, which
+  is the application's knowledge, and a role typed into a console drifts from the commands exactly
+  as D-15 warns.
+- Application only (chosen): the role ships and versions with the commands.
+- Both: deferred, not rejected. It becomes necessary when a company needs a split the application
+  author did not foresee.
+
+## More information
+
+- Research: `ehos-knowledge/security/identity-model.md` (the kinds of identity, and a person's
+  platform rights such as "grant permissions, deploy staging, approve production") and
+  `ehos-knowledge/security/environment-scoped-permissions.md` (application × environment ×
+  capability, and approvers per environment).
+- The manifest that carries application roles: [D-32](0032-application-manifest.md). The credential
+  that carries the union: [D-33](0033-credential-format-and-keys.md).
+- Revisit when a sensitive role needs per-session selection (option 2 as an addition), or when a
+  company needs roles its applications do not ship.
