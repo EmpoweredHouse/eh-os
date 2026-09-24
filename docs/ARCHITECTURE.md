@@ -857,8 +857,8 @@ flowchart LR
 | Secrets | A secret in the environment's namespace, filled from the configured backend. EHOS keeps the name, scope and reference (§5.1) |
 | A database need | A schema and a user on the production or the non-production instance ([D-08](ADR.md#d-08)), injected as a binding |
 
-What exists in EHOS 0.1.0 has these names in the cluster, for a release named `ehos`. The operator makes nothing from the
-objects yet; it reports that it saw them.
+What exists in EHOS 0.1.0 has these names in the cluster, for a release named `ehos`. The operator
+makes nothing from the objects yet; it reports that it saw them.
 
 | In this document | In the cluster |
 | --- | --- |

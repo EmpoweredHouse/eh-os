@@ -3,15 +3,17 @@
 The record that closes Stage 3, per [TESTING.md](../TESTING.md#evidence). It is filled in while the
 stage runs, not at the end. Every result cites a build, never a date.
 
-**Status: closed** on `1fc43e2`, the merge of PR #15, as EHOS 0.1.0. Step 10's pull request
-changed documentation only.
+**Status: closed** on `d9413ab`, the merge of PR #17, as EHOS 0.1.0. It is `1fc43e2`, the merge
+of PR #15, plus PR #18 (the governance pod keeps serving through a rollout) and step 10's
+documentation. The later pull request that points this record at `d9413ab` changed documentation,
+comments and one test, nothing that ships.
 
 ## Build identity
 
 | Item | Value |
 | --- | --- |
-| Commit | `1fc43e2` (merge of PR #15 into `main`) |
-| Image digest | `ghcr.io/empoweredhouse/ehos@sha256:1f2569d1a4afb125c576889c96cbe1fc9753ae52b5d2dd1c820a30aec6a670f5` (tags `main`, `sha-1fc43e2…`), built and published by [run 35931484340](https://github.com/EmpoweredHouse/eh-os/actions/runs/35931484340) |
+| Commit | `d9413ab` (merge of PR #17 into `main`) |
+| Image digest | `ghcr.io/empoweredhouse/ehos@sha256:abfd370fb53f58a4a767b8416c86318ff6be5ecf744a6910e932fc94d641441d` (tags `main`, `sha-d9413ab…`), built and published by [run 35956375887](https://github.com/EmpoweredHouse/eh-os/actions/runs/35956375887) |
 | Toolchain | See `.tool-versions` at that commit |
 
 ## Required to close the stage
@@ -20,7 +22,7 @@ From [TESTING.md, "What closes each stage"](../TESTING.md#what-closes-each-stage
 
 | Check | Result | Build | Notes |
 | --- | --- | --- | --- |
-| CI green from a clean checkout, building the image by digest | pass | `1fc43e2` | [Run 35931484340](https://github.com/EmpoweredHouse/eh-os/actions/runs/35931484340) on `main`: Check, Docs, Workflows, Image and Cluster; it built, tested, scanned and published the image by the digest above, and the Cluster job installed EHOS on k3s and passed the 14 cluster tests. First seen on `14070b3` (run 35901325846) |
+| CI green from a clean checkout, building the image by digest | pass | `d9413ab` | [Run 35956375887](https://github.com/EmpoweredHouse/eh-os/actions/runs/35956375887) on `main`: Check, Docs, Workflows, Image and Cluster; it built, tested, scanned and published the image by the digest above, and the Cluster job installed EHOS on k3s and passed the 14 cluster tests. First seen on `14070b3` (run 35901325846); also green on `1fc43e2` ([run 35931484340](https://github.com/EmpoweredHouse/eh-os/actions/runs/35931484340), image `sha256:1f2569d1…0f5`) |
 | D-26: each role starts alone from the real image | pass | `3e0e3cf` | Local run of the image (`ehos:local`, read-only root, tmpfs /tmp): migrate ok; governance ready/live/page 200, health 404 on the public port, listens on 4000 and 4001 only; operator runs and listens on nothing (the one socket seen was Docker's DNS on 127.0.0.11); no role in production refuses to start. The CI `image` job asserts the same, green on PR #6 and on `main` at `14070b3` |
 | D-26: the governance plane's service account is refused a pod, a secret and a network policy | pass (local and CI) | `50af932` | `mix test --only cluster` against `mix ehos.cluster up` on k3s v1.36.4: 14 tests pass (`test/cluster`). Real requests made as `system:serviceaccount:ehos-system:ehos-governance` with `--dry-run=server` are refused a pod, a secret, a network policy, a namespace and an `EhosEnvironment` in `default`, and only an RBAC refusal counts, not an admission rejection; it may create one in `ehos-system`; it may not patch or update the status of any EHOS kind; no service account token reaches any of its containers, init containers included. First green on `12fa561`, before the review's fixes. CI's `Cluster` job ran the same 14 tests on `50af932` after `mix ehos.cluster up`: all passed ([run 35930038648](https://github.com/EmpoweredHouse/eh-os/actions/runs/35930038648), PR #15), and failed on a Role mutation (below) |
 | One command brings up a local cluster with EHOS reachable in a browser | pass (local and CI) | `7258833` | `mix ehos.cluster up` from no cluster, on Docker Desktop (arm64): 1 min 56 s; image `sha256:f02f1226…68ce`; the page at `http://ehos.localhost:8080` answered 200 (it loaded in a browser on the pre-rebase build `eefc187`, since rewritten to `ea68dce`); `/health/ready` answered 404 through the Ingress. The governance plane's connections to the CloudNativePG database are TLS 1.3, verified against the CA CloudNativePG issued; `migrate` waited for the database without a restart. `mix ehos.cluster down` left no container, volume, network or kubeconfig context. CI's `Cluster` job runs the same command (run 35921446449, green, on the pre-rebase `2c63d31`) |
@@ -29,8 +31,8 @@ From [TESTING.md, "What closes each stage"](../TESTING.md#what-closes-each-stage
 
 Tests carry `@tag evidence: "<ID>"`. Each list below is what `mix test --only evidence:<ID>`
 selects, and `test/cluster` with the same filter for the cluster tests. All of them passed on
-`1fc43e2`: the unit tests in the Check job and the cluster tests in the Cluster job of run
-35931484340.
+`d9413ab`: the unit tests in the Check job and the cluster tests in the Cluster job of run
+35956375887, and again locally, with the same counts.
 
 | ID | Unit tests | Cluster tests | Files |
 | --- | --- | --- | --- |
@@ -88,6 +90,9 @@ equivalent commits on `main` (same trees). Later pull requests are merged with a
 | `749750c`…`85595b8` (PRs #7–#9) | GitHub Actions: runs [35916515548](https://github.com/EmpoweredHouse/eh-os/actions/runs/35916515548), [35918582035](https://github.com/EmpoweredHouse/eh-os/actions/runs/35918582035), [35919624042](https://github.com/EmpoweredHouse/eh-os/actions/runs/35919624042) | pass: Check (with the chart checks from PR #8 on), Docs, Workflows and Image jobs on each PR's head |
 | `85595b8` (tree of step 7) | The chart installed by hand on k3s v1.36.4 (k3d), CloudNativePG 0.29.1 | pass: the `migrate` init container failed three times while the database started, then completed; all pods ready; the operator held its lease with the chart's Role and set `observedGeneration` 1 on an `EhosEnvironment` |
 | `50af932` | GitHub Actions, PR #15 ([run 35930038648](https://github.com/EmpoweredHouse/eh-os/actions/runs/35930038648)) | pass: Check, Docs, Workflows, Image and Cluster; the `Cluster` job ran `mix test --only cluster` (14 passed, 122 excluded) against `mix ehos.cluster up` |
+| `08cd725` | GitHub Actions, PR #18 | pass: Check, Docs, Workflows, Image and Cluster |
+| `d9413ab` (merge of PR #17) | GitHub Actions on `main` ([run 35956375887](https://github.com/EmpoweredHouse/eh-os/actions/runs/35956375887)) | pass: all five jobs; the `Cluster` job ran 14 passed, 123 excluded; published the image in Build identity |
+| `d9413ab` | `mix ehos.cluster deploy` on k3s v1.36.4 (k3d), then `kubectl rollout restart deploy/ehos-governance` while `curl` requested `http://ehos.localhost:8080/` in a loop | pass: the pod spec has `preStop` `sleep` 5 and `terminationGracePeriodSeconds` 30. Three rollouts, 13,806 requests, none answered other than 200; the last kept the loop going until 30 s after `rollout status` returned. A fourth, whose `rollout status` returned only after the 90-second loop had stopped, is not counted (it also saw only 200s). Before PR #18, the same kind of loop saw 43 failures (502s and a timeout) right after a rollout (PR #18's description). `mix test --only cluster`: 14 passed |
 
 ## Deviations
 
@@ -99,10 +104,12 @@ Any threshold changed, any check skipped, and who decided, goes here.
 - **An external database without `governance.database.caSecretName` is reached unencrypted.** PR
   #11 documented this as intended. Whether to fail closed instead is the user's decision, and
   possibly a line in D-29. Open, carried to Stage 4.
-- **Rollouts drop requests.** Just after a rollout of the governance plane, Traefik still routed
-  some requests to the pod that was stopping (a 502 and a timeout, seen while testing step 9). The
-  chart has no `preStop` hook or grace period. The cluster tests retry gateway errors, so they
-  hold; the fix is separate work.
+- **Rollouts dropped requests, fixed in PR #18.** Just after a rollout of the governance plane,
+  Traefik still routed some requests to the pod that was stopping (a 502 and a timeout, seen while
+  testing step 9). PR #18 added a 5-second `preStop` pause and an explicit 30-second grace period,
+  covering the endpoint's 15-second drain; the rollout check on `d9413ab` (CI runs, above) lost no
+  request. The cluster tests still retry gateway errors, now only against Traefik's lag after an
+  install or an Ingress change.
 
 - **`mix ehos.doctor` does not check ports** (the plan said 5433 and 8080). The compose port is
   already reported clearly by `docker compose up` when taken, and 8080 matters only to
