@@ -521,6 +521,15 @@ tests:
             name: SMTP_HOST
           any: true
 
+  - it: refuses a password without the user it belongs to
+    set:
+      governance.mail.from: ehos@example.com
+      governance.mail.smtp.host: mail.example.com
+      governance.mail.smtp.password.secretName: smtp
+    asserts:
+      - failedTemplate:
+          errorPattern: password.secretName is set without governance.mail.smtp.username
+
   - it: requires a sender when an SMTP server is named
     set:
       governance.mail.smtp.host: mail.example.com

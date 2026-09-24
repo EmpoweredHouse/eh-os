@@ -66,6 +66,10 @@ chose each of the three in conversation.
   - an address change in settings is refused, since it is confirmed by mail;
   - the development-mailbox hint shows only where mail is stored there.
 - Every message comes from `MAIL_FROM` (`Ehos.Mailer.from/0`), in development `ehos@localhost`.
+- A message the relay refuses, or cannot be delivered, is logged with the reason and without the
+  recipient. The pages that send it discard the result, as generated, so the log is where a broken
+  relay shows.
+- A password without a user is refused, at boot and by the chart, instead of being ignored.
 
 ### Consequences
 
@@ -90,7 +94,9 @@ chose each of the three in conversation.
   - verified implicit TLS on 465;
   - plaintext only when set;
   - authentication with a username;
-  - refusal of unknown values, with the reason.
+  - refusal of unknown values, and of a password without a user, with the reason.
+- `test/ehos/accounts/person_notifier_test.exs`: a message the relay refuses is logged with the
+  reason and without the recipient.
 - `test/ehos_web/live/person_live/without_mail_test.exs`: without mail, the login page says so for
   known and unknown addresses alike, and sends nothing. The settings page refuses an address
   change.

@@ -60,6 +60,11 @@ defmodule Ehos.Mailer.SMTPTest do
     assert config[:password] == "secret"
   end
 
+  test "refuses a password without the user it belongs to" do
+    assert {:error, "SMTP_PASSWORD is set without SMTP_USERNAME: name the user it belongs to"} =
+             SMTP.from_env(Map.put(@base, "SMTP_PASSWORD", "secret"))
+  end
+
   test "refuses settings it does not understand, and names them" do
     assert {:error, "SMTP_TLS must be one of disable, implicit, starttls, got \"require\""} =
              SMTP.from_env(Map.put(@base, "SMTP_TLS", "require"))

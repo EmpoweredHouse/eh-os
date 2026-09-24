@@ -6,6 +6,8 @@ defmodule Ehos.Accounts.PersonNotifier do
 
   import Swoosh.Email
 
+  require Logger
+
   alias Ehos.Accounts.Person
   alias Ehos.Mailer
 
@@ -18,8 +20,15 @@ defmodule Ehos.Accounts.PersonNotifier do
       |> subject(subject)
       |> text_body(body)
 
-    with {:ok, _metadata} <- Mailer.deliver(email) do
-      {:ok, email}
+    case Mailer.deliver(email) do
+      {:ok, _metadata} ->
+        {:ok, email}
+
+      # D-36: the pages that send this discard the result, as generated, so a relay that refuses
+      # or cannot be reached would otherwise leave no trace. The recipient is not logged.
+      {:error, reason} = error ->
+        Logger.error("could not send #{inspect(subject)}: #{inspect(reason, limit: 5)}")
+        error
     end
   end
 

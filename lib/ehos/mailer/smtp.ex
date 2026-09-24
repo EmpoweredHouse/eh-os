@@ -38,11 +38,12 @@ defmodule Ehos.Mailer.SMTP do
   defp configure(host, env) do
     with {:ok, from} <- required(env, "MAIL_FROM", "the address EHOS sends mail from"),
          {:ok, port} <- port(env),
-         {:ok, tls} <- tls(env) do
+         {:ok, tls} <- tls(env),
+         {:ok, auth} <- authentication(env) do
       config =
         [adapter: Swoosh.Adapters.SMTP, relay: host, port: port, retries: 1, no_mx_lookups: true]
         |> Keyword.merge(encryption(tls, host))
-        |> Keyword.merge(authentication(env))
+        |> Keyword.merge(auth)
 
       {:ok, config, from}
     end
@@ -69,9 +70,15 @@ defmodule Ehos.Mailer.SMTP do
   end
 
   defp authentication(env) do
-    case present(env, "SMTP_USERNAME") do
-      nil -> [auth: :never]
-      username -> [auth: :always, username: username, password: Map.get(env, "SMTP_PASSWORD", "")]
+    case {present(env, "SMTP_USERNAME"), present(env, "SMTP_PASSWORD")} do
+      {nil, nil} ->
+        {:ok, [auth: :never]}
+
+      {nil, _password} ->
+        {:error, "SMTP_PASSWORD is set without SMTP_USERNAME: name the user it belongs to"}
+
+      {username, password} ->
+        {:ok, [auth: :always, username: username, password: password || ""]}
     end
   end
 

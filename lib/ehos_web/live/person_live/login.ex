@@ -133,8 +133,7 @@ defmodule EhosWeb.PersonLive.Login do
     end
   end
 
-  @doc false
-  def no_mail_message,
+  defp no_mail_message,
     do: "This installation does not send email. Ask an administrator for a sign-in link."
 
   # Production keeps the Local adapter when SMTP is off; the hint about the development mailbox is

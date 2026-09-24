@@ -58,6 +58,9 @@ defmodule EhosWeb.PersonLive.WithoutMailTest do
       forget_sent_email()
       {:ok, lv, _html} = live(conn, ~p"/people/settings")
 
+      assert has_element?(lv, "#email_change_needs_mail")
+      assert has_element?(lv, "#email_form button[disabled]")
+
       html =
         lv
         |> form("#email_form", person: %{email: unique_person_email()})

@@ -17,6 +17,10 @@ defmodule EhosWeb.PersonLive.Settings do
         </.header>
       </div>
 
+      <p :if={not @mail_enabled?} id="email_change_needs_mail" class="text-sm">
+        This installation does not send email, so the address cannot be changed here.
+      </p>
+
       <.form for={@email_form} id="email_form" phx-submit="update_email" phx-change="validate_email">
         <.input
           field={@email_form[:email]}
@@ -26,7 +30,9 @@ defmodule EhosWeb.PersonLive.Settings do
           spellcheck="false"
           required
         />
-        <.button variant="primary" phx-disable-with="Changing...">Change Email</.button>
+        <.button variant="primary" phx-disable-with="Changing..." disabled={not @mail_enabled?}>
+          Change Email
+        </.button>
       </.form>
 
       <div class="divider" />
@@ -95,6 +101,7 @@ defmodule EhosWeb.PersonLive.Settings do
       |> assign(:email_form, to_form(email_changeset))
       |> assign(:password_form, to_form(password_changeset))
       |> assign(:trigger_submit, false)
+      |> assign(:mail_enabled?, Mailer.enabled?())
 
     {:ok, socket}
   end

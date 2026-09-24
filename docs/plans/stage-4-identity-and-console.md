@@ -8,7 +8,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | --- | --- | --- |
 | 0 · Decisions D-31–D-34 and this plan | done (PR #22), D-31–D-34 accepted | review findings fixed in `49ce8ea` |
 | 1 · Sign-in and the first person | PR #23, D-35 accepted | 241 tests, coverage 84.35%; on k3d an invited person signed in through the printed link |
-| 1b · Mail over SMTP | done on `stage-4/01b-smtp`, D-36 accepted | 253 tests, coverage 84.83%; release image against mailpit: plain delivered, untrusted STARTTLS refused |
+| 1b · Mail over SMTP | done on `stage-4/01b-smtp`, D-36 accepted | 255 tests, coverage 84.97%; release image against mailpit: plain delivered, untrusted STARTTLS and implicit TLS refused |
 | 2 · Principals, environments and the platform catalogue | not started | — |
 | 3 · Application manifests and their versions | not started | — |
 | 4 · Role bindings in the console | not started | — |
@@ -26,9 +26,12 @@ Updated at the end of every session. A new session starts here, then reads the s
   - Verified TLS is the default. The chart's `governance.mail.*` configures it.
   - Without SMTP, the console says it sends no email instead of promising it.
   - The sender is configured, not `contact@example.com`.
-  - Verified with the release image against mailpit: plain SMTP (`tls: false`) delivered, and
-    STARTTLS with a self-signed certificate was refused (`selfsigned_peer`), with nothing
-    delivered. Not verified: a server with a certificate the image trusts.
+  - Verified with the release image against mailpit:
+    - plain SMTP (`tls: false`) delivered;
+    - STARTTLS and implicit TLS with a self-signed certificate were both refused
+      (`selfsigned_peer`), with nothing delivered, and the refusal logged.
+
+    Not verified: a server with a certificate the image trusts.
 
 **Next:**
 
