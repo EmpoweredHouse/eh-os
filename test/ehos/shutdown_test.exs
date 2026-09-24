@@ -10,10 +10,7 @@ defmodule Ehos.ShutdownTest do
     children =
       :governance
       |> Ehos.Application.children()
-      |> Enum.map(fn
-        {module, _} -> module
-        module -> module
-      end)
+      |> Enum.map(&Supervisor.child_spec(&1, []).id)
       |> Enum.filter(&(&1 in [Ehos.Repo, EhosWeb.Endpoint]))
 
     assert children == [Ehos.Repo, EhosWeb.Endpoint]

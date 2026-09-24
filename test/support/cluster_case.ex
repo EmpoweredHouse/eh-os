@@ -111,7 +111,7 @@ defmodule Ehos.ClusterCase do
   A GET through the cluster's ingress, with the console's host name.
 
   A gateway error (502, 503, 504) or a failed connection is retried, five times a second apart:
-  just after a rollout the ingress can still route to a pod that has gone.
+  just after an install or an Ingress change, Traefik takes a few seconds to route to the pod.
   """
   @spec get(String.t()) :: Req.Response.t()
   def get(path) do

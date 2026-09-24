@@ -79,9 +79,10 @@ spec:
       # Stated rather than left to the default: it bounds the preStop pause below plus the
       # endpoint's connection draining (config/config.exs), 5 + 15 seconds.
       terminationGracePeriodSeconds: 30
-      # D-29: migrations run before the server starts, with the same image and settings. Until the
-      # database accepts connections this fails, and the kubelet retries it with back-off; the
-      # advisory lock (config/config.exs) lets replicas that start together migrate once.
+      # D-29: migrations run before the server starts, with the same image and settings. bin/migrate
+      # waits up to three minutes for the database (lib/ehos/release.ex), then fails, and the
+      # kubelet retries it with back-off; the advisory lock (config/config.exs) lets replicas that
+      # start together migrate once.
       initContainers:
         - name: migrate
           image: {{ include "ehos.image" . }}
