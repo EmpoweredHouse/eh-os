@@ -5,6 +5,12 @@
   value: governance
 - name: PHX_HOST
   value: {{ include "ehos.host" . | quote }}
+{{- /* D-30: `helm upgrade --reuse-values` from 0.1.0 leaves `url` missing; that means https:443. */}}
+{{- $url := .Values.governance.url | default dict }}
+- name: PHX_URL_SCHEME
+  value: {{ $url.scheme | default "https" | quote }}
+- name: PHX_URL_PORT
+  value: {{ $url.port | default 443 | quote }}
 - name: PORT
   value: "4000"
 - name: HEALTH_PORT

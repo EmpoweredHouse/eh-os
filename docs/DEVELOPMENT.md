@@ -29,6 +29,7 @@ PostgreSQL.
 ```bash
 docker compose up --detach --wait    # if it is not running
 mix phx.server                       # http://localhost:4000
+mix ehos.invite you@example.com      # an account, and a link that signs you in once (D-35)
 mix test                             # the suite, against the same PostgreSQL
 mix precommit                        # format, then everything CI checks
 ```

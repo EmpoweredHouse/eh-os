@@ -29,3 +29,4 @@ skill in `.claude/skills/`, which holds the template.
 | [D-32](0032-application-manifest.md) | An application tells EHOS what it offers in a manifest generated from its contracts, and each environment runs one version of it | accepted |
 | [D-33](0033-credential-format-and-keys.md) | A credential is a ten-minute Ed25519-signed JWT carrying its capabilities, signed with keys the chart keeps in a Secret | accepted |
 | [D-34](0034-verifier-in-ehos-contract.md) | Applications verify credentials and authorize commands with a package of `ehos-contract`, which keeps the last keys it saw in the application's own database | accepted |
+| [D-35](0035-people-join-by-invitation.md) | People join EHOS by invitation only; the generated public registration is removed | accepted |

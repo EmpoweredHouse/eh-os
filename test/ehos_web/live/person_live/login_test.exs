@@ -1,0 +1,107 @@
+defmodule EhosWeb.PersonLive.LoginTest do
+  use EhosWeb.ConnCase, async: true
+
+  import Phoenix.LiveViewTest
+  import Ehos.AccountsFixtures
+
+  describe "login page" do
+    test "renders login page", %{conn: conn} do
+      {:ok, _lv, html} = live(conn, ~p"/people/log-in")
+
+      assert html =~ "Log in"
+      assert html =~ "created by invitation"
+      assert html =~ "Log in with email"
+    end
+  end
+
+  describe "person login - magic link" do
+    test "sends magic link email when person exists", %{conn: conn} do
+      person = person_fixture()
+
+      {:ok, lv, _html} = live(conn, ~p"/people/log-in")
+
+      {:ok, _lv, html} =
+        form(lv, "#login_form_magic", person: %{email: person.email})
+        |> render_submit()
+        |> follow_redirect(conn, ~p"/people/log-in")
+
+      assert html =~ "If your email is in our system"
+
+      assert Ehos.Repo.get_by!(Ehos.Accounts.PersonToken, person_id: person.id).context ==
+               "login"
+    end
+
+    test "does not disclose if person is registered", %{conn: conn} do
+      {:ok, lv, _html} = live(conn, ~p"/people/log-in")
+
+      {:ok, _lv, html} =
+        form(lv, "#login_form_magic", person: %{email: "idonotexist@example.com"})
+        |> render_submit()
+        |> follow_redirect(conn, ~p"/people/log-in")
+
+      assert html =~ "If your email is in our system"
+    end
+  end
+
+  describe "person login - password" do
+    test "redirects if person logs in with valid credentials", %{conn: conn} do
+      person = person_fixture() |> set_password()
+
+      {:ok, lv, _html} = live(conn, ~p"/people/log-in")
+
+      form =
+        form(lv, "#login_form_password",
+          person: %{email: person.email, password: valid_person_password(), remember_me: true}
+        )
+
+      conn = submit_form(form, conn)
+
+      assert redirected_to(conn) == ~p"/"
+    end
+
+    test "redirects to login page with a flash error if credentials are invalid", %{
+      conn: conn
+    } do
+      {:ok, lv, _html} = live(conn, ~p"/people/log-in")
+
+      form =
+        form(lv, "#login_form_password", person: %{email: "test@email.com", password: "123456"})
+
+      render_submit(form, %{user: %{remember_me: true}})
+
+      conn = follow_trigger_action(form, conn)
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) == "Invalid email or password"
+      assert redirected_to(conn) == ~p"/people/log-in"
+    end
+  end
+
+  describe "registration (D-35)" do
+    test "there is no public registration page", %{conn: conn} do
+      assert conn |> get("/people/register") |> response(404)
+    end
+
+    test "the login page links to no sign-up", %{conn: conn} do
+      {:ok, lv, _html} = live(conn, ~p"/people/log-in")
+
+      refute has_element?(lv, "a[href='/people/register']")
+    end
+  end
+
+  describe "re-authentication (sudo mode)" do
+    setup %{conn: conn} do
+      person = person_fixture()
+      %{person: person, conn: log_in_person(conn, person)}
+    end
+
+    test "shows login page with email filled in", %{conn: conn, person: person} do
+      {:ok, _lv, html} = live(conn, ~p"/people/log-in")
+
+      assert html =~ "You need to reauthenticate"
+      refute html =~ "Register"
+      assert html =~ "Log in with email"
+
+      assert html =~
+               ~s(<input type="email" name="person[email]" id="login_form_magic_email" value="#{person.email}")
+    end
+  end
+end

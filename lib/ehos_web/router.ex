@@ -1,6 +1,8 @@
 defmodule EhosWeb.Router do
   use EhosWeb, :router
 
+  import EhosWeb.PersonAuth
+
   pipeline :browser do
     plug :accepts, ["html"]
     plug :fetch_session
@@ -13,6 +15,8 @@ defmodule EhosWeb.Router do
         "default-src 'self'; img-src 'self' data:; object-src 'none'; " <>
           "base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
     }
+
+    plug :fetch_current_scope_for_person
   end
 
   pipeline :api do
@@ -54,5 +58,32 @@ defmodule EhosWeb.Router do
 
     defp drop_content_security_policy(conn, _opts),
       do: delete_resp_header(conn, "content-security-policy")
+  end
+
+  ## Authentication routes
+
+  scope "/", EhosWeb do
+    pipe_through [:browser, :require_authenticated_person]
+
+    live_session :require_authenticated_person,
+      on_mount: [{EhosWeb.PersonAuth, :require_authenticated}] do
+      live "/people/settings", PersonLive.Settings, :edit
+      live "/people/settings/confirm-email/:token", PersonLive.Settings, :confirm_email
+    end
+
+    post "/people/update-password", PersonSessionController, :update_password
+  end
+
+  scope "/", EhosWeb do
+    pipe_through [:browser]
+
+    live_session :current_person,
+      on_mount: [{EhosWeb.PersonAuth, :mount_current_scope}] do
+      live "/people/log-in", PersonLive.Login, :new
+      live "/people/log-in/:token", PersonLive.Confirmation, :new
+    end
+
+    post "/people/log-in", PersonSessionController, :create
+    delete "/people/log-out", PersonSessionController, :delete
   end
 end

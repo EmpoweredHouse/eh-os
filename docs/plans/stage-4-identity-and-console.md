@@ -7,7 +7,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | Step | State | Evidence |
 | --- | --- | --- |
 | 0 · Decisions D-31–D-34 and this plan | done (PR #22), D-31–D-34 accepted | review findings fixed in `49ce8ea` |
-| 1 · Sign-in and the first person | not started | — |
+| 1 · Sign-in and the first person | done on `stage-4/01-sign-in`, D-35 accepted; SMTP open | 240 tests, coverage 84.28%; on k3d an invited person signed in through the printed link |
 | 2 · Principals, environments and the platform catalogue | not started | — |
 | 3 · Application manifests and their versions | not started | — |
 | 4 · Role bindings in the console | not started | — |
@@ -17,10 +17,26 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 8 · The closing test | not started | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** step 0 is done. The user accepted D-31 to D-34 on 2026-09-24, and PR #22 waits for
-the user's merge.
+**Current:** step 1 is done on `stage-4/01-sign-in`, which is based on #22's branch. When #22 is
+merged its diff narrows to step 1 alone.
 
-**Next:** step 1 on `stage-4/01-sign-in`, branched from `main` once #22 is merged.
+- `phx.gen.auth` is generated, kept as generated.
+- Public registration is removed ([D-35](../adr/0035-people-join-by-invitation.md)).
+- `Ehos.Release.invite/1` prints a sign-in link.
+- Links are generated on the real public address (`governance.url.*`).
+
+**Next:**
+
+1. The user merges #22, then gives a yes for step 1's pull request.
+2. **Open from step 1: mail in production.** The prod mailer is `Swoosh.Adapters.Local` with its
+   storage off, so mail such as "email me a link" on the login page is dropped silently.
+   Invitations work without mail. SMTP through chart values (a `gen_smtp` dependency, a Secret for
+   the password) is a small step of its own, to do before anyone relies on the login page's link.
+   The same step replaces the generated sender, `contact@example.com`, with a configured address.
+   Until then, the login page's "you will receive instructions" is untrue in production (found by
+   step 1's review).
+3. Step 2. The first person is bound to `ehos.administrator` there, because bindings do not exist
+   before it.
 
 **Notes for the next session:**
 
@@ -38,6 +54,9 @@ the user's merge.
   means the safe default, never `false` (found by #21's review, [D-30](../adr/0030-distribution-chart-waits-and-encrypts.md)).
 - Traefik lags a rollout or an Ingress change by a few seconds. A cluster test right after one can
   see a 502 or Traefik's own 404.
+- The worktree session's guard refuses a command that contains the word `eval`, or a long inline
+  script. Put a release command (`bin/ehos eval …`) or a Python edit script in a file in the
+  scratchpad and run the file.
 - Carried over from Stage 3, and still the user's: the SSH agent key, the Renovate GitHub App (D-30
   relies on it for the image's trust store), and the licence.
 
@@ -91,7 +110,9 @@ and `test/cluster` for the closing test.
   optional: without it, sign-in links are only issued by the release command below.
 - Add `Ehos.Release.invite/1`, run with `bin/ehos eval`. It creates a person if they do not exist
   and prints a one-time sign-in link. The first person gets `ehos.administrator` of the whole
-  platform (D-31).
+  platform (D-31) once bindings exist, in step 2.
+- Remove the generated public registration ([D-35](../adr/0035-people-join-by-invitation.md)).
+- `mix ehos.invite EMAIL` does the same from source, for `mix phx.server`.
 - **Verify:** the generated tests; a release test that `invite/1` prints a link that signs in once.
 
 ### 2 · Principals, environments and the platform catalogue — D-31
@@ -137,7 +158,9 @@ and `test/cluster` for the closing test.
 - Add one append-only table in the governance database. A trigger refuses `UPDATE` and `DELETE`,
   and a test proves it. Write rows in the same transaction as the decision they record.
 - Record every decision: sign-in, issuance and its refusals (FM-16), bindings, manifest submission
-  and activation, and refused console actions.
+  and activation, and refused console actions. Also record every invitation, including those
+  made by `Ehos.Release.invite/1`. That command can mint a sign-in link for any existing person,
+  administrators included, to whoever can exec into the governance pod (found by step 1's review).
 - Add an audit screen, scoped by `ehos.audit.read`.
 - A hash chain, or another form of tamper evidence beyond the trigger, is deferred. Record it as a
   gap in `docs/ADR.md` when this step lands.

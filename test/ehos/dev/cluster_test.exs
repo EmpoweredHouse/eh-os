@@ -94,6 +94,8 @@ defmodule Ehos.Dev.ClusterTest do
       assert "image.repository=k3d-ehos-registry.localhost:5111/ehos" in ehos
       assert "image.digest=#{@digest}" in ehos
       assert "governance.host=ehos.localhost" in ehos
+      assert "governance.url.scheme=http" in ehos
+      assert "governance.url.port=8080" in ehos
     end
 
     test "refuses to start when a port the cluster needs is taken, and says which" do

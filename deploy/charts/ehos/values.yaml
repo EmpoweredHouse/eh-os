@@ -23,6 +23,12 @@ governance:
   # -- The public host name of the console. Required; also the host the application generates URLs
   # for.
   host: ""
+  url:
+    # -- The scheme of the console's public address, in links the application sends (sign-in mail,
+    # invitations). A missing value means `https`.
+    scheme: https
+    # -- The port of the console's public address. A missing value means 443.
+    port: 443
   secretKeyBase:
     # -- An existing secret holding the key that signs sessions, under `secret-key-base`. When
     # empty, the chart creates one and keeps its value across upgrades and reinstalls. Tools that

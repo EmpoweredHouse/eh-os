@@ -48,7 +48,7 @@ defmodule Ehos.MixProject do
   # Test-support modules are not product code.
   defp test_coverage do
     [
-      summary: [threshold: 69],
+      summary: [threshold: 84],
       ignore_modules: [Ehos.ClusterCase, Ehos.DataCase, EhosWeb.ConnCase]
     ]
   end
@@ -62,6 +62,7 @@ defmodule Ehos.MixProject do
   # Type `mix help deps` for examples and options.
   defp deps do
     [
+      {:bcrypt_elixir, "~> 3.0"},
       {:phoenix, "~> 1.8.0"},
       {:phoenix_ecto, "~> 4.5"},
       {:ecto_sql, "~> 3.13"},
