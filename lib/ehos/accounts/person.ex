@@ -4,7 +4,8 @@ defmodule Ehos.Accounts.Person do
 
   @type t :: %__MODULE__{}
 
-  @primary_key {:id, :binary_id, autogenerate: true}
+  # D-37: the id is the person's principal's id, set by Ehos.Accounts when both are inserted.
+  @primary_key {:id, :binary_id, autogenerate: false}
   @foreign_key_type :binary_id
   schema "people" do
     field :email, :string

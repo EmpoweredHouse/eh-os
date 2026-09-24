@@ -11,6 +11,8 @@ defmodule Ehos.Release do
   require Logger
 
   alias Ehos.Accounts
+  alias Ehos.Authority
+  alias Ehos.Environments
   alias Ehos.Health.Database
 
   @app :ehos
@@ -79,6 +81,9 @@ defmodule Ehos.Release do
   This is how the first person gets into a new installation: nothing is mailed, so EHOS needs no
   mail server to be installed. The link expires with the magic-link lifetime, 15 minutes; after
   that, run the command again.
+
+  When nobody is administrator of the platform yet, the person invited becomes it (D-37), and the
+  command says so. Once someone is, the command only invites.
   """
   @spec invite(String.t()) :: :ok
   def invite(email) do
@@ -91,13 +96,60 @@ defmodule Ehos.Release do
   # Invites `email` and prints the sign-in link; raises with the reasons when the address is refused.
   @spec print_invitation(String.t()) :: :ok
   def print_invitation(email) do
-    case Accounts.invite_person(email) do
-      {:ok, person, token} ->
+    # One transaction: a person is never made administrator without the link that lets them in.
+    result =
+      Ehos.Repo.transact(fn ->
+        with {:ok, person, token} <- Accounts.invite_person(email),
+             {:ok, administrator} <- Authority.bind_first_administrator(person) do
+          {:ok, {person, token, administrator}}
+        end
+      end)
+
+    case result do
+      {:ok, {person, token, administrator}} ->
         IO.puts("Invited #{person.email}. This link signs them in once, within 15 minutes:")
         IO.puts(sign_in_url(token))
 
+        if administrator == :bound do
+          IO.puts("Nobody was administrator yet: #{person.email} is ehos.administrator now.")
+        end
+
+        :ok
+
       {:error, changeset} ->
         raise ArgumentError, "cannot invite #{inspect(email)}: #{inspect(errors(changeset))}"
+    end
+  end
+
+  @doc """
+  Creates an environment, `production` or `ephemeral`, and prints it.
+
+      $ bin/ehos eval 'Ehos.Release.create_environment("production", "production")'
+
+  In Stage 4 this is how environments are made. Creating them in the console, and writing them to
+  the cluster, come in Stage 5.
+  """
+  @spec create_environment(String.t(), String.t()) :: :ok
+  def create_environment(name, type) do
+    :ok = load_app()
+
+    {:ok, :ok, _} =
+      Ecto.Migrator.with_repo(Ehos.Repo, fn _repo -> print_environment(name, type) end)
+
+    :ok
+  end
+
+  @doc false
+  # Creates the environment and prints it; raises with the reasons when it is refused.
+  @spec print_environment(String.t(), String.t()) :: :ok
+  def print_environment(name, type) do
+    case Environments.create_environment(%{name: name, type: type}) do
+      {:ok, environment} ->
+        IO.puts("Created the #{environment.type} environment #{environment.name}.")
+
+      {:error, changeset} ->
+        raise ArgumentError,
+              "cannot create environment #{inspect(name)}: #{inspect(errors(changeset))}"
     end
   end
 
