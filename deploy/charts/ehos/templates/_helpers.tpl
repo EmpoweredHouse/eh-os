@@ -104,11 +104,13 @@ key: {{ .Values.governance.database.caSecretKey }}
 {{/*
 Whether the governance plane reaches its database unencrypted: only when the installer turns TLS
 off for an external database without a CA of its own (D-30). Anything else that turns it off
-asks for two contradictory things, and the chart refuses rather than pick one.
+asks for two contradictory things, and the chart refuses rather than pick one. Only an explicit
+`false` turns it off: a missing value, as `helm upgrade --reuse-values` from 0.1.0 leaves, keeps
+TLS on rather than failing open.
 */}}
 {{- define "ehos.databaseTlsDisabled" -}}
 {{- $database := .Values.governance.database -}}
-{{- if not $database.tls -}}
+{{- if and (kindIs "bool" $database.tls) (not $database.tls) -}}
 {{- if $database.cloudnativepg.enabled -}}
 {{- fail "governance.database.tls=false applies only to an external database: CloudNativePG's is always reached over TLS (D-30)" -}}
 {{- else if $database.caSecretName -}}

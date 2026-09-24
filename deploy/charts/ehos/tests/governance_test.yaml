@@ -362,6 +362,36 @@ tests:
             name: DATABASE_TLS
             value: disable
 
+  # `helm upgrade --reuse-values` from 0.1.0 keeps values without `tls`: a missing value is not
+  # an opt-out.
+  - it: keeps TLS on for an external database when the tls value is missing
+    set:
+      governance.database.cloudnativepg.enabled: false
+      governance.database.secretName: my-database
+      governance.database.tls: null
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_TLS
+            value: disable
+
+  - it: keeps TLS on for CloudNativePG's database when the tls value is missing
+    set:
+      governance.database.tls: null
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_TLS
+            value: disable
+
   - it: refuses to turn TLS off for CloudNativePG's database
     set:
       governance.database.tls: false
