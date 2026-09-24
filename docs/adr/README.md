@@ -32,3 +32,4 @@ skill in `.claude/skills/`, which holds the template.
 | [D-35](0035-people-join-by-invitation.md) | People join EHOS by invitation only; the generated public registration is removed | accepted |
 | [D-36](0036-mail-over-verified-smtp.md) | EHOS sends mail over SMTP with verified TLS, and without SMTP it says it sends none | accepted |
 | [D-37](0037-principals-share-one-key.md) | Every principal is one row in `principals`, whose key its person or agent shares, and the release command that invites the first person makes them administrator | accepted |
+| [D-38](0038-manifest-schema-and-digest.md) | An application manifest is strict JSON whose digest is the SHA-256 of its RFC 8785 form, with its lists of declarations sorted | proposed |
