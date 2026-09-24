@@ -31,4 +31,4 @@ skill in `.claude/skills/`, which holds the template.
 | [D-34](0034-verifier-in-ehos-contract.md) | Applications verify credentials and authorize commands with a package of `ehos-contract`, which keeps the last keys it saw in the application's own database | accepted |
 | [D-35](0035-people-join-by-invitation.md) | People join EHOS by invitation only; the generated public registration is removed | accepted |
 | [D-36](0036-mail-over-verified-smtp.md) | EHOS sends mail over SMTP with verified TLS, and without SMTP it says it sends none | accepted |
-| [D-37](0037-principals-share-one-key.md) | Every principal is one row in `principals`, whose key its person or agent shares, and the release command that invites the first person makes them administrator | proposed |
+| [D-37](0037-principals-share-one-key.md) | Every principal is one row in `principals`, whose key its person or agent shares, and the release command that invites the first person makes them administrator | accepted |

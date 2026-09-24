@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-09-24
-decision-makers: []
+decision-makers: [Emil]
 ---
 
 # D-37 · Every principal is one row in `principals`, whose key its person or agent shares, and the release command that invites the first person makes them administrator
