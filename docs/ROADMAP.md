@@ -1,6 +1,6 @@
 # Roadmap
 
-**Status: Stage 4 starting.** Stage 3 closed with EHOS 0.1.0 ([evidence](evidence/stage-3.md)).
+**Status: Stage 4 in progress: decisions D-31–D-34 proposed, the [plan](plans/stage-4-identity-and-console.md) written.** Stage 3 closed with EHOS 0.1.0 ([evidence](evidence/stage-3.md)).
 Stages are ordered by what each one needs from the one before, not by a calendar. A stage ends when
 its "done when" is true and there is evidence for it, per [TESTING.md](TESTING.md). A stage that
 takes longer than hoped is information, not failure.

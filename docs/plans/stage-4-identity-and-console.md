@@ -1,0 +1,204 @@
+# Stage 4 · Identity and the console — implementation plan
+
+## Status / handoff
+
+Updated at the end of every session. A new session starts here, then reads the step it is on.
+
+| Step | State | Evidence |
+| --- | --- | --- |
+| 0 · Decisions D-31–D-34 and this plan | written, all four `proposed` | branch `stage-4/identity-decisions` |
+| 1 · Sign-in and the first person | not started | — |
+| 2 · Principals, environments and the platform catalogue | not started | — |
+| 3 · Application manifests and their versions | not started | — |
+| 4 · Role bindings in the console | not started | — |
+| 5 · The audit record | not started | — |
+| 6 · Signing keys, JWKS and issuance | not started | — |
+| 7 · `ehos-contract`: roles, manifest task, verifier | not started | — |
+| 8 · The closing test | not started | — |
+| 9 · Close the stage | not started | — |
+
+**Current:** step 0. The four records are written and waiting for the user.
+
+**Next:** the user reads D-31 to D-34 and accepts, amends or rejects each. Code waits until the
+records it depends on are accepted. Steps 1 and 5 depend only on D-24, which is accepted, and may
+start first if the user agrees.
+
+**Notes for the next session:**
+
+- Branch per step, named `stage-4/NN-short-name`, merged to `main` by pull request with a merge
+  commit, never a rebase: evidence cites SHAs.
+- Ask the user before every push, pull request, merge, tag and throwaway branch. The user allows
+  creating and deleting the local k3d cluster `ehos`.
+- Gate every commit on `mix check`, and check a command's own exit code:
+  `out=$(mix check 2>&1); rc=$?; echo "$out" | tail; echo $rc`.
+- Before a pull request, run the `pre-pr-review` skill, then `mix ehos.review record` as a command
+  of its own. The `gh pr create` hook matches those words anywhere in a command, so keep the two
+  apart, and write PR bodies to a file with the Write tool.
+- Stage files by name. `git rm` stages the removal at once.
+- A Helm value added after 0.1.0 is missing under `helm upgrade --reuse-values`. A missing value
+  means the safe default, never `false` (found by #21's review, [D-30](../adr/0030-distribution-chart-waits-and-encrypts.md)).
+- Traefik lags a rollout or an Ingress change by a few seconds. A cluster test right after one can
+  see a 502 or Traefik's own 404.
+- Carried over from Stage 3, and still the user's: the SSH agent key, the Renovate GitHub App (D-30
+  relies on it for the image's trust store), and the licence.
+
+## Context
+
+ROADMAP Stage 4 answers "who is asking?":
+
+> **Done when** a person can sign in and receive a credential, and an application built on
+> `ehos-contract` accepts it when a grant exists and refuses it when not, while EHOS is stopped,
+> with both outcomes in the audit record.
+
+It closes on [FM-16, FM-19, FM-21 and P-6 for one environment](../TESTING.md#what-closes-each-stage).
+
+Decisions it builds on:
+
+- [D-24](../adr/0024-identity-issued-by-ehos.md), accepted: EHOS is the issuer, sign-in is
+  `phx.gen.auth`, credentials are verified locally, and every decision is audited.
+- [D-31](../adr/0031-roles-and-the-union-credential.md): roles are sets of capabilities shipped by
+  the application and bound to principals, and a credential carries the union. EHOS declares its
+  own platform capabilities and roles the same way.
+- [D-32](../adr/0032-application-manifest.md): the application manifest, with one version in force
+  per environment. It may be written by hand until `ehos-contract` generates it.
+- [D-33](../adr/0033-credential-format-and-keys.md): ten-minute Ed25519 JWTs with `cap`, and keys in
+  a Secret the chart creates.
+- [D-34](../adr/0034-verifier-in-ehos-contract.md): `eh_os_contract_auth` verifies, authorizes and
+  records in the application, and keeps the last keys in the application's database.
+
+EHOS has no authentication, schemas or migrations yet. Everything below is new.
+
+## Verified versions (hex.pm, 2026-09-24)
+
+phoenix 1.8.14 (`phx.gen.auth` ships with it) · jose 1.11.12 · joken 2.7.0 · joken_jwks 1.8.0 (read
+and not used, D-34) · Helm 4.3.0's `genPrivateKey "ed25519"`, checked with `helm template`. Exact
+versions are re-checked when each is added.
+
+## Reused, not written
+
+`mix phx.gen.auth` (magic link, optional password, sessions, the generated tests) · Swoosh with the
+local mailbox in dev · Joken and JOSE for signing and verifying · Helm `lookup` and `genPrivateKey`,
+as in `governance-secret.yaml` · Ecto migrations for the append-only trigger · the Oban-style
+migrations in `EhOsContract.Migrations` for the application-side audit table · `Ehos.ClusterCase`
+and `test/cluster` for the closing test.
+
+## Steps
+
+### 1 · Sign-in and the first person — D-24
+
+- Run `mix phx.gen.auth Accounts Person people --live` and keep it as generated. Review its diff as
+  generated code, and record any change.
+- In dev, mail goes to the local mailbox. In prod, SMTP is configured through chart values. It is
+  optional: without it, sign-in links are only issued by the release command below.
+- Add `Ehos.Release.invite/1`, run with `bin/ehos eval`. It creates a person if they do not exist
+  and prints a one-time sign-in link. The first person gets `ehos.administrator` of the whole
+  platform (D-31).
+- **Verify:** the generated tests; a release test that `invite/1` prints a link that signs in once.
+
+### 2 · Principals, environments and the platform catalogue — D-31
+
+- The `Principal` kinds are person and agent. Workloads and deployments come later (G-2).
+- Environments are rows in the governance database. Stage 4 creates them through the release
+  command or chart values. Creating them in the console is `ehos.environment.manage`, from Stage 5.
+- The platform catalogue and platform roles are code in `Ehos.Authority`. There is one
+  `Ehos.Authority.allowed?/3` (principal, capability, scope), and every console action goes through
+  it.
+- **Verify:** every platform role's capabilities are in the catalogue; a console action without the
+  capability is refused and recorded (after step 5 lands).
+
+### 3 · Application manifests and their versions — D-32
+
+- Publish the manifest schema in `docs/`. Validate submissions with an Ecto embedded schema.
+- Add `POST /api/applications/manifests`, and a console upload that calls the same function.
+- Versions are keyed by the SHA-256 of the canonical form. Add an activation per environment, with
+  a diff shown first.
+- Add a hand-written fixture manifest for the step 8 test application.
+- **Verify:** the four D-32 tests (undeclared capability, foreign namespace, idempotent submission,
+  growth recorded).
+
+### 4 · Role bindings in the console — D-31
+
+- Screens:
+  - people (invite, disable);
+  - applications with their versions, capabilities and roles;
+  - bindings (bind, unbind, marked when the role is gone);
+  - "my roles".
+- Refuse escalation: a binding outside the binder's scope, and an agent beyond its owner (FM-18).
+- **Verify:** LiveView tests by element ID; the escalation refusals; P-6 (a binding in one
+  environment is absent from another).
+
+### 5 · The audit record — D-24, FM-21
+
+- Add one append-only table in the governance database. A trigger refuses `UPDATE` and `DELETE`,
+  and a test proves it. Write rows in the same transaction as the decision they record.
+- Record every decision: sign-in, issuance and its refusals (FM-16), bindings, manifest submission
+  and activation, and refused console actions.
+- Add an audit screen, scoped by `ehos.audit.read`.
+- A hash chain, or another form of tamper evidence beyond the trigger, is deferred. Record it as a
+  gap in `docs/ADR.md` when this step lands.
+- **Verify:** a refusal of each kind leaves a row; `UPDATE` on the table fails.
+
+### 6 · Signing keys, JWKS and issuance — D-33
+
+- Chart:
+  - `governance.signingKeys.existingSecret`;
+  - the generated `current.pem`, kept with `lookup`;
+  - mounted read-only into the governance plane only;
+  - README documents the rotation.
+- `GET /.well-known/jwks.json` publishes every key; `kid` is the RFC 7638 thumbprint.
+- Issuance in the console: pick an application × environment and receive a credential. It is
+  refused and recorded for an audience where the caller holds no role (FM-16).
+- **Verify:** helm-unittest for the Secret cases; the JWKS during a rotation; the FM-16 refusal.
+
+### 7 · `ehos-contract`: roles, manifest task, verifier — D-32, D-34
+
+This happens in the `ehos-contract` repository, with its own pull requests. It may slip without
+blocking steps 1–6; until it lands, the test application carries the hand-written manifest.
+
+- `role` in the contract language, a capability-name function, and `mix eh_os_contract.manifest`.
+- The `eh_os_contract_auth` package: `verify/2`, `authorize/3`, a Plug, the key fetcher and cache,
+  and its migration.
+- **Verify:** the package tests listed in D-34; a manifest generated for the sandbox equals the
+  hand-written fixture.
+
+### 8 · The closing test — FM-16, FM-19, FM-21, P-6
+
+- A test application built on `ehos-contract` with `eh_os_contract_auth` runs beside EHOS on k3d.
+  **To decide when this step starts:** the `ehos-contract` sandbox, or a minimal application under
+  `test/support` with `ehos-contract` as a test-only dependency.
+- The test runs these steps:
+  1. obtain two credentials, one with the capability and one without;
+  2. scale the governance plane to zero;
+  3. check that the first is accepted and the second refused, and that both rows are in the
+     application's audit;
+  4. restart the application and check that the results are the same;
+  5. check that an expired and a foreign-signed credential are refused.
+- **Verify:** `mix test --only cluster` locally and in CI's `Cluster` job.
+
+### 9 · Close the stage
+
+- Write the evidence record `docs/evidence/stage-4.md`, citing CI runs and SHAs.
+- Update ROADMAP's status line, README's status line and the CHANGELOG.
+- Tag after the user's yes.
+
+## Deliberately later
+
+MFA, SSO or an upstream identity provider (D-24) · deployment and runtime identities (G-2, D-23) ·
+acting on behalf of another person (G-3) · custom roles in the console and groups of people (D-31) ·
+approval gating of a permission expansion (D-10, G-17) · automated key rotation (D-33) · tamper
+evidence beyond the append-only trigger · `ehosctl` (Stage 7).
+
+## Verification, end to end
+
+From a fresh clone:
+
+1. `mix setup`, then `mix check` green.
+2. `mix ehos.cluster up`.
+3. `bin/ehos eval` invite in the governance pod, then sign in at `http://ehos.localhost:8080`.
+4. Upload the test application's manifest and activate it in one environment.
+5. Bind a role, then issue a credential.
+6. `mix test --only cluster` green, including step 8.
+7. `mix ehos.cluster down`.
+
+CI's Check, Docs, Workflows, Image and Cluster jobs are green on the final pull request, and the
+evidence record cites that build.
