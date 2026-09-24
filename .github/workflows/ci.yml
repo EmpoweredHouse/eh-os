@@ -189,9 +189,10 @@ jobs:
           # The user that runs the release cannot change it, even without a read-only filesystem.
           if docker run --rm --entrypoint sh ehos:ci -c 'touch /app/bin/ehos'; then exit 1; fi
 
-      - name: Show the logs of both roles
+      - name: Show the logs of every container started
         if: always()
         run: |
+          docker logs plaintext || true
           docker logs governance || true
           docker logs operator || true
 
