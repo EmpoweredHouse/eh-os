@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-09-25
-decision-makers: []
+decision-makers: [Emil]
 ---
 
 # D-38 · An application manifest is strict JSON whose digest is the SHA-256 of its RFC 8785 form, with its lists of declarations sorted
