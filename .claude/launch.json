@@ -2,11 +2,19 @@
   "version": "0.0.1",
   "configurations": [
     {
+      // The governance plane from source, as in docs/DEVELOPMENT.md. deps.get first, so a new
+      // worktree starts without a manual step; it does nothing when mix.lock is satisfied.
       "name": "ehos",
       "runtimeExecutable": "mix",
-      "runtimeArgs": ["phx.server"],
+      "runtimeArgs": ["do", "deps.get", "+", "phx.server"],
       "port": 4000,
-      "autoPort": true
+      // Another checkout may hold 4000; the preview then passes a free port in PORT.
+      "autoPort": true,
+      "env": {
+        // The probes' listener (EhosWeb.Health) would otherwise take 4001 in every checkout, and
+        // the second one to start would fail. Port 0 lets the system pick a free one.
+        "HEALTH_PORT": "0"
+      }
     }
   ]
 }

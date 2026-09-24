@@ -36,6 +36,12 @@ mix test                             # the suite, against the same PostgreSQL
 mix precommit                        # format, then everything CI checks
 ```
 
+In the Claude desktop app, the preview starts the same server from `.claude/launch.json`: it runs
+`mix deps.get` first, so a new worktree needs no manual step, and gives each checkout its own
+ports: a free one in `PORT` when 4000 is taken, and `HEALTH_PORT=0` so the probes' listener does
+not collide on 4001. Every checkout shares the compose database, so a branch's migrations apply
+to it for all of them; the page Phoenix shows for pending migrations runs them.
+
 The operator can run the same way, against the local cluster below:
 
 ```bash
