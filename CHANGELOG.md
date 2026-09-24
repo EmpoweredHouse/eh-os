@@ -41,3 +41,6 @@ and on which build, is [docs/evidence/stage-3.md](docs/evidence/stage-3.md).
   scanned and smoke-tested in both roles, and cluster tests against a real k3s API server.
 - `mix ehos.doctor` for the local toolchain and `mix ehos.review` for the pre-pull-request review
   mark.
+
+[Unreleased]: https://github.com/EmpoweredHouse/eh-os/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/EmpoweredHouse/eh-os/releases/tag/v0.1.0
