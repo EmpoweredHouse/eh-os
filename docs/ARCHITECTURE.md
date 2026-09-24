@@ -1157,10 +1157,11 @@ in the middle.
 
 Two properties of every workload make that possible. A caller's credential is **verified locally**,
 against the keys EHOS publishes, which the application fetches and caches (§4.1,
-[FM-19](TESTING.md#authority)). And the grants a workload enforces are **delivered to it when it
-starts**, not looked up per call. The cost is paid openly: a revoked grant takes effect when the
-token expires or the workload is told, not instantly, and the bound on that delay is unset
-([G-20](ADR.md#g-20), [FM-20](TESTING.md#authority)).
+[FM-19](TESTING.md#authority)). And the capabilities a caller holds **travel in its credential**,
+not looked up per call ([D-33](adr/0033-credential-format-and-keys.md)). The cost is paid openly: a
+removed binding takes effect when the credential expires, not instantly. For a person that is at
+most ten minutes. For a workload's own grants the bound is unset, because its credential is not
+designed yet ([G-20](ADR.md#g-20), [FM-20](TESTING.md#authority)).
 
 ```mermaid
 flowchart TB
@@ -1207,7 +1208,8 @@ holds business data, and neither reads the other's store directly.
 | Specification digests, artifact digests | Governance | Governance database, per deployment | Life of the deployment record | Binds a running artifact to a verified surface |
 | Dependency graph | Governance | Derived from declarations and active deployments | Recomputed | Enterprise reasons across it ([D-20](ADR.md#d-20)) |
 | Desired state, deployments, verification results | Governance | Governance database, mirrored to the cluster as EHOS objects | Full history, for audit | Status machine in [Lifecycles](#the-four-things-with-a-lifecycle) |
-| People, role bindings, signing keys | Governance | Governance database | Bindings outlive deployments | Scoped application × environment ([D-24](adr/0024-identity-issued-by-ehos.md), [D-31](adr/0031-roles-and-the-union-credential.md)) |
+| People, role bindings | Governance | Governance database | Bindings outlive deployments | Scoped application × environment ([D-24](adr/0024-identity-issued-by-ehos.md), [D-31](adr/0031-roles-and-the-union-credential.md)) |
+| Signing keys | Governance | A Kubernetes Secret mounted into the governance plane, never the database | Rotated by hand, the previous key kept for one credential lifetime | [D-33](adr/0033-credential-format-and-keys.md) |
 | Audit records of platform actions | Governance | Governance database | Longest retention in the system | Permitted *and* denied ([§4.4](#44-where-a-permission-actually-stops-something)) |
 | Actual state of the cluster | The operator reports it; the cluster holds it | EHOS objects' `status`; the cluster's own objects | Current | Never written by the governance plane ([D-28](adr/0028-cluster-api.md)) |
 | Business tables | The owning process | Its own schema, one database user per workload | The business decides | No cross-schema access (P-3) |

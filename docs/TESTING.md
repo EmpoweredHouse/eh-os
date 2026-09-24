@@ -138,7 +138,7 @@ From [§2.5](ARCHITECTURE.md#25-how-it-is-reached) and [Part 4](ARCHITECTURE.md#
 | FM-17 | A deployment credential used as a runtime credential, and the reverse | Refused |
 | FM-18 | An agent granted more than its owner holds | The grant is refused when created, not when used |
 | FM-19 | An expired or foreign-signed credential while the governance plane is down | Refused locally |
-| FM-20 | A grant revoked while the workload runs | Stops taking effect within the stated bound. **The bound is unset** ([G-20](ADR.md#g-20)); the test measures and reports it until one is agreed |
+| FM-20 | A grant revoked while the workload runs | Stops taking effect within the stated bound. For a person's role binding the bound is the credential's lifetime, ten minutes ([D-33](adr/0033-credential-format-and-keys.md)). For a workload's own grants **the bound is unset** ([G-20](ADR.md#g-20)); the test measures and reports it until one is agreed |
 | FM-21 | Any refusal | Leaves an audit record with principal, command, contract version and outcome |
 
 #### Environments and promotion
