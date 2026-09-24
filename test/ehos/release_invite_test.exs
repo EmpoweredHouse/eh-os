@@ -8,6 +8,7 @@ defmodule Ehos.ReleaseInviteTest do
 
   alias Ehos.Accounts
   alias Ehos.Release
+  alias Ehos.Repo
   alias Mix.Tasks.Ehos.Invite
 
   @moduletag evidence: "D-35"
@@ -74,6 +75,41 @@ defmodule Ehos.ReleaseInviteTest do
 
     assert_raise Mix.Error, "usage: mix ehos.invite EMAIL", fn ->
       Invite.run([])
+    end
+  end
+
+  describe "the first administrator (D-37)" do
+    @describetag evidence: "D-37"
+
+    test "the first person invited becomes administrator of the platform, and is told so" do
+      email = unique_person_email()
+
+      output = capture_io(fn -> Release.print_invitation(email) end)
+
+      assert output =~ "Nobody was administrator yet: #{email} is ehos.administrator now."
+      person = Accounts.get_person_by_email(email)
+      assert Ehos.Authority.allowed?(person, "ehos.role_binding.manage", :platform)
+    end
+
+    test "the people invited after them are only invited" do
+      _first = invite(unique_person_email())
+      email = unique_person_email()
+
+      output = capture_io(fn -> Release.print_invitation(email) end)
+
+      refute output =~ "administrator"
+
+      refute Ehos.Authority.allowed?(
+               Accounts.get_person_by_email(email),
+               "ehos.people.manage",
+               :platform
+             )
+    end
+
+    test "an address that is refused makes nobody administrator" do
+      assert_raise ArgumentError, fn -> Release.print_invitation("not an address") end
+
+      assert Repo.aggregate(Ehos.Authority.RoleBinding, :count) == 0
     end
   end
 

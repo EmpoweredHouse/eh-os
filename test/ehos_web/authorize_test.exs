@@ -1,0 +1,53 @@
+defmodule EhosWeb.AuthorizeTest do
+  use ExUnit.Case, async: true
+
+  @moduletag evidence: "D-31"
+
+  # The pages that need no capability: signing in, and a person's own account.
+  @no_capability [
+    EhosWeb.PersonLive.Login,
+    EhosWeb.PersonLive.Confirmation,
+    EhosWeb.PersonLive.Settings
+  ]
+
+  test "every console page names a capability from the catalogue, in every live_session" do
+    pages =
+      for %{metadata: %{phoenix_live_view: {view, _action, _opts, _live_session}}} <-
+            Phoenix.Router.routes(EhosWeb.Router),
+          view not in @no_capability,
+          uniq: true,
+          do: view
+
+    assert pages != []
+
+    for view <- pages do
+      Code.ensure_loaded!(view)
+
+      assert function_exported?(view, :__capability__, 0),
+             "#{inspect(view)} names no capability: add `use EhosWeb.Authorize, \"ehos...\"`"
+
+      assert Ehos.Authority.capability!(view.__capability__())
+    end
+  end
+
+  test "a page mounted without a signed-in scope is refused, not crashed" do
+    socket = %Phoenix.LiveView.Socket{assigns: %{__changed__: %{}, flash: %{}}}
+
+    assert {:halt, socket} = EhosWeb.Authorize.on_mount("ehos.people.manage", %{}, %{}, socket)
+    assert socket.redirected == {:redirect, %{to: "/", status: 302}}
+    assert socket.assigns.flash["error"] =~ "ehos.people.manage"
+  end
+
+  test "a page that names a capability outside the catalogue does not compile" do
+    assert_raise ArgumentError, ~r/"ehos.people.delete" is not in the platform catalogue/, fn ->
+      Code.compile_quoted(
+        quote do
+          defmodule EhosWeb.AuthorizeTest.Unknown do
+            use Phoenix.LiveView
+            use EhosWeb.Authorize, "ehos.people.delete"
+          end
+        end
+      )
+    end
+  end
+end

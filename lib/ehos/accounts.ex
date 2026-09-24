@@ -6,7 +6,7 @@ defmodule Ehos.Accounts do
   import Ecto.Query, warn: false
   alias Ehos.Repo
 
-  alias Ehos.Accounts.{Person, PersonNotifier, PersonToken}
+  alias Ehos.Accounts.{Person, PersonNotifier, PersonToken, Principal, Scope}
 
   ## Database getters
 
@@ -60,6 +60,19 @@ defmodule Ehos.Accounts do
   """
   def get_person!(id), do: Repo.get!(Person, id)
 
+  @doc """
+  Lists every person, invited or joined, in the order of their email, for a caller who holds
+  `ehos.people.manage` (D-31).
+  """
+  @spec list_people(Scope.t() | nil) :: {:ok, [Person.t()]} | {:error, :forbidden}
+  def list_people(scope) do
+    if Ehos.Authority.allowed?(scope && scope.person, "ehos.people.manage", :platform) do
+      {:ok, Repo.all(from p in Person, order_by: p.email)}
+    else
+      {:error, :forbidden}
+    end
+  end
+
   ## Person registration
 
   @doc """
@@ -75,9 +88,16 @@ defmodule Ehos.Accounts do
 
   """
   def register_person(attrs) do
-    %Person{}
-    |> Person.email_changeset(attrs)
-    |> Repo.insert()
+    changeset = Person.email_changeset(%Person{}, attrs)
+
+    # D-37: a person is inserted with their principal, and shares its id.
+    Repo.transact(fn ->
+      principal = Repo.insert!(%Principal{kind: :person})
+
+      changeset
+      |> Ecto.Changeset.put_change(:id, principal.id)
+      |> Repo.insert()
+    end)
   end
 
   @doc """

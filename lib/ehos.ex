@@ -6,5 +6,16 @@ defmodule Ehos do
 
   use Boundary,
     deps: [],
-    exports: [Accounts, Accounts.Person, Accounts.Scope, Health, Mailer, Repo, Role]
+    exports: [
+      Accounts,
+      Accounts.Person,
+      Accounts.Principal,
+      Accounts.Scope,
+      Authority,
+      Environments,
+      Health,
+      Mailer,
+      Repo,
+      Role
+    ]
 end
