@@ -60,7 +60,7 @@ What it does, in order:
    `rancher/k3s:v1.36.4-k3s1`, Traefik published on port 8080, and a registry on port 5111. It
    checks both ports are free first. An existing cluster is kept.
 2. Installs the CloudNativePG operator, a prerequisite release
-   ([D-29](adr/0029-distribution-chart.md)).
+   ([D-30](adr/0030-distribution-chart-waits-and-encrypts.md)).
 3. Builds the image from the working tree, pushes it to the cluster's registry, and reads its
    digest.
 4. Packages the chart in `deploy/charts/ehos` and installs it into `ehos-system` with that digest,

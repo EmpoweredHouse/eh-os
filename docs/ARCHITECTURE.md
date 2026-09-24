@@ -977,7 +977,7 @@ makes nothing from the objects yet; it reports that it saw them.
 | The environment, application and deployment objects | `EhosEnvironment`, `EhosApplication`, `EhosDeployment`, version `v1alpha1` in API group `ehos.empowered.house`, all in namespace `ehos-system` ([D-28](adr/0028-cluster-api.md)) |
 | The governance plane | Deployment and service account `ehos-governance`. Its Role allows EHOS objects in `ehos-system` and nothing else, not their status. Its pods carry no service account token at all, since nothing writes yet ([D-26](adr/0026-one-image-two-roles.md)) |
 | The operator | Deployment, service account and Role `ehos-operator`. It reads EHOS objects, writes their status, holds a leader-election lease and records events. It opens no port |
-| EHOS's own database | The CloudNativePG cluster `ehos-governance-db`, reached over TLS verified against its CA ([D-29](adr/0029-distribution-chart.md)) |
+| EHOS's own database | The CloudNativePG cluster `ehos-governance-db`, reached over TLS verified against its CA ([D-30](adr/0030-distribution-chart-waits-and-encrypts.md)) |
 
 **The part facing the world never touches infrastructure.** The governance plane serves the console,
 the API and agents, which makes it the most exposed component in the system, so it may write EHOS

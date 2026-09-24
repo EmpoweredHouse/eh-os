@@ -46,7 +46,7 @@ defmodule Ehos.Cluster do
   The manifest of each custom resource definition, as the distribution installs it.
 
   Every definition is labelled as part of EHOS and kept by Helm when the chart is uninstalled:
-  deleting a definition deletes every object of its kind (D-29).
+  deleting a definition deletes every object of its kind (D-30).
   """
   @spec manifests() :: [map()]
   def manifests do

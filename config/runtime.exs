@@ -46,13 +46,13 @@ if config_env() == :prod and role == :governance do
 
   maybe_ipv6 = if System.get_env("ECTO_IPV6") in ~w(true 1), do: [:inet6], else: []
 
-  # With a CA certificate (the chart mounts CloudNativePG's), the connection is encrypted and the
-  # server's certificate and host name are verified against it; Postgrex's defaults do the rest.
+  # D-30: encrypted and verified, against the given CA or the system's trust store, unless
+  # DATABASE_TLS=disable.
   ssl =
-    case System.get_env("DATABASE_CA_CERT_FILE") do
-      nil -> false
-      ca_cert_file -> [cacertfile: ca_cert_file]
-    end
+    Ehos.Repo.TLS.from_env(
+      System.get_env("DATABASE_TLS"),
+      System.get_env("DATABASE_CA_CERT_FILE")
+    )
 
   config :ehos, Ehos.Repo,
     ssl: ssl,

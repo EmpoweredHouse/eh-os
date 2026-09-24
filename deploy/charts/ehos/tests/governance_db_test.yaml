@@ -8,7 +8,7 @@ set:
   image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   governance.host: ehos.example.com
 tests:
-  # D-29: a CloudNativePG Cluster; the operator itself is a prerequisite release.
+  # D-30: a CloudNativePG Cluster; the operator itself is a prerequisite release.
   - it: creates a CloudNativePG Cluster whose app secret the governance plane reads
     asserts:
       - isKind:

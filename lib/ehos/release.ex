@@ -15,7 +15,7 @@ defmodule Ehos.Release do
   @app :ehos
 
   # How long migrations wait for a database that does not answer yet: a new CloudNativePG cluster
-  # takes a minute or two to accept connections (D-29). Each attempt takes at most @wait_check ms
+  # takes a minute or two to accept connections (D-30). Each attempt takes at most @wait_check ms
   # plus @wait_interval ms, so the wait is at most 60 * 3 s = three minutes.
   @wait_attempts 60
   @wait_check 1_000
