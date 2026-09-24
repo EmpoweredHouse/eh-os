@@ -3,7 +3,7 @@
   "configurations": [
     {
       // The governance plane from source, as in docs/DEVELOPMENT.md. deps.get first, so a new
-      // worktree starts without a manual step; it does nothing when mix.lock is satisfied.
+      // worktree starts without a manual step; it fetches nothing when mix.lock is satisfied.
       "name": "ehos",
       "runtimeExecutable": "mix",
       "runtimeArgs": ["do", "deps.get", "+", "phx.server"],
