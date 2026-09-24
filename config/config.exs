@@ -31,6 +31,9 @@ config :ehos, EhosWeb.Health, port: 4001
 config :ehos, EhosWeb.Endpoint,
   url: [host: "localhost"],
   adapter: Bandit.PhoenixAdapter,
+  # On shutdown the endpoint stops accepting and gives open requests this long to finish. Bandit's
+  # default, stated because the chart's grace period (terminationGracePeriodSeconds) is sized on it.
+  http: [thousand_island_options: [shutdown_timeout: 15_000]],
   render_errors: [
     formats: [html: EhosWeb.ErrorHTML, json: EhosWeb.ErrorJSON],
     layout: false
