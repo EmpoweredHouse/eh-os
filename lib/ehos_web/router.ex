@@ -69,6 +69,9 @@ defmodule EhosWeb.Router do
       on_mount: [{EhosWeb.PersonAuth, :require_authenticated}] do
       live "/people/settings", PersonLive.Settings, :edit
       live "/people/settings/confirm-email/:token", PersonLive.Settings, :confirm_email
+
+      # Console pages: each names the capability it needs (EhosWeb.Authorize, D-31).
+      live "/people", PeopleLive, :index
     end
 
     post "/people/update-password", PersonSessionController, :update_password
