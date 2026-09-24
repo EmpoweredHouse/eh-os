@@ -32,6 +32,9 @@ merged its diff narrows to step 1 alone.
    storage off, so mail such as "email me a link" on the login page is dropped silently.
    Invitations work without mail. SMTP through chart values (a `gen_smtp` dependency, a Secret for
    the password) is a small step of its own, to do before anyone relies on the login page's link.
+   The same step replaces the generated sender, `contact@example.com`, with a configured address.
+   Until then, the login page's "you will receive instructions" is untrue in production (found by
+   step 1's review).
 3. Step 2. The first person is bound to `ehos.administrator` there, because bindings do not exist
    before it.
 
@@ -109,6 +112,7 @@ and `test/cluster` for the closing test.
   and prints a one-time sign-in link. The first person gets `ehos.administrator` of the whole
   platform (D-31) once bindings exist, in step 2.
 - Remove the generated public registration ([D-35](../adr/0035-people-join-by-invitation.md)).
+- `mix ehos.invite EMAIL` does the same from source, for `mix phx.server`.
 - **Verify:** the generated tests; a release test that `invite/1` prints a link that signs in once.
 
 ### 2 · Principals, environments and the platform catalogue — D-31
@@ -154,7 +158,9 @@ and `test/cluster` for the closing test.
 - Add one append-only table in the governance database. A trigger refuses `UPDATE` and `DELETE`,
   and a test proves it. Write rows in the same transaction as the decision they record.
 - Record every decision: sign-in, issuance and its refusals (FM-16), bindings, manifest submission
-  and activation, and refused console actions.
+  and activation, and refused console actions. Also record every invitation, including those
+  made by `Ehos.Release.invite/1`. That command can mint a sign-in link for any existing person,
+  administrators included, to whoever can exec into the governance pod (found by step 1's review).
 - Add an audit screen, scoped by `ehos.audit.read`.
 - A hash chain, or another form of tamper evidence beyond the trigger, is deferred. Record it as a
   gap in `docs/ADR.md` when this step lands.

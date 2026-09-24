@@ -101,16 +101,20 @@ defmodule Ehos.Release do
     end
   end
 
-  # The console's public address, from the endpoint's `url` setting. The path is the generated
-  # magic-link route (`live "/people/log-in/:token"` in EhosWeb.Router); the release cannot use
-  # verified routes, because the Ehos boundary does not depend on EhosWeb.
+  # The console's public address, built as Phoenix builds the endpoint's own URL: `url` settings
+  # first, then the HTTP listener's port when `url` names none (dev and test). The endpoint may not
+  # be running here, and the Ehos boundary does not depend on EhosWeb, so neither `Endpoint.url/0`
+  # nor verified routes are available. The path is the generated magic-link route
+  # (`live "/people/log-in/:token"` in EhosWeb.Router); a test compares the whole link with
+  # `EhosWeb.Endpoint.url/0` and follows it through the router.
   defp sign_in_url(token) do
-    url = Application.fetch_env!(@app, EhosWeb.Endpoint)[:url]
+    endpoint = Application.fetch_env!(@app, EhosWeb.Endpoint)
+    url = Keyword.get(endpoint, :url, [])
 
     URI.to_string(%URI{
       scheme: Keyword.get(url, :scheme, "http"),
-      host: Keyword.fetch!(url, :host),
-      port: Keyword.get(url, :port),
+      host: Keyword.get(url, :host, "localhost"),
+      port: Keyword.get(url, :port) || get_in(endpoint, [:http, :port]),
       path: "/people/log-in/#{token}"
     })
   end

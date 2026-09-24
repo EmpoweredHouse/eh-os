@@ -8,6 +8,7 @@ defmodule Ehos.ReleaseInviteTest do
 
   alias Ehos.Accounts
   alias Ehos.Release
+  alias Mix.Tasks.Ehos.Invite
 
   @moduletag evidence: "D-35"
 
@@ -30,7 +31,8 @@ defmodule Ehos.ReleaseInviteTest do
   test "prints a link on the console's address that opens the confirmation page", %{conn: conn} do
     link = invite(unique_person_email())
 
-    assert link.host == "localhost"
+    # The same scheme, host and port Phoenix builds for the endpoint itself.
+    assert %{link | path: nil} |> URI.to_string() == EhosWeb.Endpoint.url()
     {:ok, _lv, html} = live(conn, link.path)
     assert html =~ "Confirm and stay logged in"
   end
@@ -60,6 +62,19 @@ defmodule Ehos.ReleaseInviteTest do
 
     assert output =~ "Invited #{email}."
     assert Accounts.get_person_by_email(email)
+  end
+
+  test "mix ehos.invite invites from source, and says how to call it" do
+    email = unique_person_email()
+
+    output = capture_io(fn -> Invite.run([email]) end)
+
+    assert output =~ "http://localhost:4002/people/log-in/"
+    assert Accounts.get_person_by_email(email)
+
+    assert_raise Mix.Error, "usage: mix ehos.invite EMAIL", fn ->
+      Invite.run([])
+    end
   end
 
   test "an address that is not one is refused with the reason" do
