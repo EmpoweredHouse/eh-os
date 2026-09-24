@@ -6,7 +6,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 
 | Step | State | Evidence |
 | --- | --- | --- |
-| 0 · Decisions D-31–D-34 and this plan | written, all four `proposed` | branch `stage-4/identity-decisions` |
+| 0 · Decisions D-31–D-34 and this plan | done (PR #22), D-31–D-34 accepted | review findings fixed in `49ce8ea` |
 | 1 · Sign-in and the first person | not started | — |
 | 2 · Principals, environments and the platform catalogue | not started | — |
 | 3 · Application manifests and their versions | not started | — |
@@ -17,11 +17,10 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 8 · The closing test | not started | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** step 0. The four records are written and waiting for the user.
+**Current:** step 0 is done. The user accepted D-31 to D-34 on 2026-09-24, and PR #22 waits for
+the user's merge.
 
-**Next:** the user reads D-31 to D-34 and accepts, amends or rejects each. Code waits until the
-records it depends on are accepted. Steps 1 and 5 depend only on D-24, which is accepted, and may
-start first if the user agrees.
+**Next:** step 1 on `stage-4/01-sign-in`, branched from `main` once #22 is merged.
 
 **Notes for the next session:**
 
