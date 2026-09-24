@@ -7,6 +7,25 @@ break what the one before it offered.
 
 ## [Unreleased]
 
+### Added
+
+- Sign-in to the console with a one-time link mailed to the person, or with an optional password,
+  from `phx.gen.auth` (D-24). People join only by invitation: there is no public registration
+  (D-35).
+- `Ehos.Release.invite/1`, run as `bin/ehos eval 'Ehos.Release.invite("ada@example.com")'` in the
+  governance plane, invites a person and prints a link that signs them in once, within 15 minutes.
+  This is how the first person gets into a new installation, with or without a mail server.
+  `mix ehos.invite EMAIL` does the same for the console run from source.
+- Chart values `governance.url.scheme` and `governance.url.port`: the console's public address in
+  the links EHOS sends. A missing value means `https` and 443. The local cluster sets `http` and
+  8080.
+- Chart values `governance.mail.*`: mail over SMTP, with TLS verified against the image's trust
+  store and the server's name unless `governance.mail.smtp.tls=false` (D-36). Without
+  `governance.mail.smtp.host`, EHOS sends no mail, and the console says so where it would have
+  mailed.
+- A migration that creates the `people` and `people_tokens` tables and the PostgreSQL `citext`
+  extension. `bin/migrate` runs it before the governance plane starts.
+
 ### Changed
 
 - **Breaking:** the governance plane reaches an external database only over TLS with the server's
