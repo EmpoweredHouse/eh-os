@@ -38,9 +38,9 @@ defmodule EhosWeb.ApplicationLiveTest do
   } do
     {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
 
-    assert has_element?(view, "#environment-#{environment.id}", "none")
-    assert has_element?(view, "#version-#{version.id}", version.digest)
-    assert has_element?(view, "#version-#{version.id}", "taxvision.accountant")
+    assert has_element?(view, "#environments-#{environment.id}", "none")
+    assert has_element?(view, "#versions-#{version.id}", version.digest)
+    assert has_element?(view, "#versions-#{version.id}", "taxvision.accountant")
   end
 
   test "activating shows what changes first, and then puts the version in force", %{
@@ -62,7 +62,7 @@ defmodule EhosWeb.ApplicationLiveTest do
 
     assert has_element?(
              view,
-             "#environment-#{environment.id}",
+             "#environments-#{environment.id}",
              String.slice(version.digest, 0, 19)
            )
   end
@@ -103,6 +103,35 @@ defmodule EhosWeb.ApplicationLiveTest do
 
     view |> element("#cancel-activation") |> render_click()
     refute has_element?(view, "#activation-review")
+  end
+
+  test "an activation that another one overtook is refused, and asks for a new review", %{
+    conn: conn,
+    scope: scope,
+    version: version,
+    environment: environment,
+    application: application
+  } do
+    {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
+    review(view, version, environment)
+
+    relabelled = put_in(manifest_fixture(), ["roles", Access.at(0), "label"], "Accountant")
+    other = submit_manifest!(scope.person, relabelled)
+    {:ok, _} = Applications.activate(scope, other, environment)
+
+    view |> element("#confirm-activation") |> render_click()
+
+    assert render(view) =~ "changed after the review. Review again."
+    assert Applications.version_in_force(application, environment).id == other.id
+    refute has_element?(view, "#activation-review")
+  end
+
+  test "a review without a version is refused", %{conn: conn, environment: environment} do
+    {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
+
+    render_submit(view, "review", %{"environment_id" => environment.id})
+
+    assert render(view) =~ "That version or environment does not exist."
   end
 
   test "a version or environment that is not the application's is refused", %{

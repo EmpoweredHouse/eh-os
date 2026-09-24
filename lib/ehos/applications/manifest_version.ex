@@ -20,7 +20,7 @@ defmodule Ehos.Applications.ManifestVersion do
     field :canonical, :string
     belongs_to :submitted_by, Principal
 
-    timestamps(type: :utc_datetime, updated_at: false)
+    timestamps(type: :utc_datetime_usec, updated_at: false)
   end
 
   @doc "The version's manifest, in its canonical form with string keys."

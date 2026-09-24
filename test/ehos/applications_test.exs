@@ -154,6 +154,73 @@ defmodule Ehos.ApplicationsTest do
     end
   end
 
+  describe "activate/4 with replacing:" do
+    test "activates only over the version the caller saw in force", %{scope: scope} do
+      first = submit_manifest!(scope.person)
+
+      second =
+        submit_manifest!(
+          scope.person,
+          put_in(manifest_fixture(), ["roles", Access.at(0), "label"], "Accountant")
+        )
+
+      application = Applications.get_application_by_name("taxvision")
+      environment = environment_fixture()
+
+      assert {:ok, _} = Applications.activate(scope, first, environment, replacing: nil)
+
+      assert {:error, :changed} =
+               Applications.activate(scope, second, environment, replacing: nil)
+
+      assert Applications.version_in_force(application, environment).id == first.id
+
+      assert {:ok, _} = Applications.activate(scope, second, environment, replacing: first.id)
+      assert Applications.version_in_force(application, environment).id == second.id
+    end
+  end
+
+  describe "review/4 and overview/2" do
+    test "compare against what is in force now, and name nothing that does not exist", %{
+      scope: scope
+    } do
+      version = submit_manifest!(scope.person)
+      application = Applications.get_application_by_name("taxvision")
+      environment = environment_fixture()
+
+      assert {:ok, %{in_force: nil, diff: %{roles_added: ["taxvision.accountant"]}}} =
+               Applications.review(scope, application, version.id, environment.id)
+
+      {:ok, _} = Applications.activate(scope, version, environment)
+
+      assert {:ok, %{in_force: %{id: in_force_id}, diff: %{roles_added: []}}} =
+               Applications.review(scope, application, version.id, environment.id)
+
+      assert in_force_id == version.id
+
+      assert {:error, :not_found} =
+               Applications.review(scope, application, Ecto.UUID.generate(), environment.id)
+
+      assert {:error, :not_found} = Applications.review(scope, application, version.id, "staging")
+
+      assert {:ok, %{versions: [%{roles: ["taxvision.accountant"]}], environments: [row]}} =
+               Applications.overview(scope, application)
+
+      assert row.in_force.id == version.id
+    end
+
+    @tag evidence: "D-31"
+    test "need ehos.application.register for the application", %{scope: scope} do
+      version = submit_manifest!(scope.person)
+      application = Applications.get_application_by_name("taxvision")
+      stranger = Scope.for_person(person_fixture())
+
+      assert {:error, :forbidden} = Applications.overview(stranger, application)
+
+      assert {:error, :forbidden} =
+               Applications.review(stranger, application, version.id, environment_fixture().id)
+    end
+  end
+
   describe "get_version/2" do
     test "finds a version of the application only", %{scope: scope} do
       version = submit_manifest!(scope.person)

@@ -10,7 +10,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 1 · Sign-in and the first person | merged (#23), D-35 accepted | 241 tests, coverage 84.35%; on k3d an invited person signed in through the printed link |
 | 1b · Mail over SMTP | merged (#24), D-36 accepted | 255 tests, coverage 84.97%; release image against mailpit: plain delivered, untrusted STARTTLS and implicit TLS refused |
 | 2 · Principals, environments and the platform catalogue | on `stage-4/02-principals`, D-37 accepted | 294 tests, coverage 87.08%; on k3d ada kept her id through the migration, became administrator by invitation and saw `/people`; grace was refused |
-| 3 · Application manifests and their versions | on `stage-4/03-manifests`, D-38 accepted | 341 tests, coverage 89.42%; on k3d the release image gave the fixture its pinned digest, a second submission changed nothing, and a growth was named before activation |
+| 3 · Application manifests and their versions | on `stage-4/03-manifests`, D-38 accepted | 346 tests, coverage 89.30%; on k3d the release image gave the fixture its pinned digest, a second submission changed nothing, and a growth was named before activation |
 | 4 · Role bindings in the console | not started | — |
 | 5 · The audit record | not started | — |
 | 6 · Signing keys, JWKS and issuance | not started | — |
@@ -53,7 +53,10 @@ Updated at the end of every session. A new session starts here, then reads the s
    - an application administrator bound in one environment cannot open `/applications/NAME` yet,
      because the page checks the application scope. Step 4's screens decide what they see;
    - an application role is bound against the version in force in that environment, and a binding
-     whose role that version no longer has is marked (D-32).
+     whose role that version no longer has is marked (D-32);
+   - the binding code checks that an application role's namespace is its binding's application.
+     The database only checks that such a role has an environment, since a check constraint cannot
+     read `applications.name` (found by step 3's review).
 3. Carried into later steps:
    - step 5 records every invitation, including those made by `Ehos.Release.invite/1`, and the
      binding it makes. It records activations with their diff, which is where D-32's "a role's

@@ -25,7 +25,8 @@ defmodule Ehos.Repo.Migrations.CreateApplicationsAndScopeRoleBindings do
       add :submitted_by_id, references(:principals, type: :binary_id, on_delete: :restrict),
         null: false
 
-      timestamps(type: :utc_datetime, updated_at: false)
+      # Microseconds, so the order of versions is the order they arrived in.
+      timestamps(type: :utc_datetime_usec, updated_at: false)
     end
 
     create unique_index(:manifest_versions, [:application_id, :digest])

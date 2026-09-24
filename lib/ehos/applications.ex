@@ -85,27 +85,129 @@ defmodule Ehos.Applications do
   @doc """
   Makes `version` the one in force in `environment`, for someone who holds
   `ehos.application.register` for its application in that environment.
+
+  With `replacing:` it activates only if the version in force there is still that one (its id, or
+  nil for none), so a person who reviewed a difference activates exactly what they were shown;
+  otherwise it returns `{:error, :changed}`. Without it, whatever is in force is replaced.
   """
-  @spec activate(Scope.t() | nil, ManifestVersion.t(), Environment.t()) ::
-          {:ok, VersionInForce.t()} | {:error, :forbidden}
-  def activate(scope, %ManifestVersion{} = version, %Environment{} = environment) do
-    with :ok <-
-           authorize(scope, {:application, version.application_id, environment.id}) do
-      now = DateTime.utc_now(:second)
+  @spec activate(Scope.t() | nil, ManifestVersion.t(), Environment.t(), keyword()) ::
+          {:ok, VersionInForce.t()} | {:error, :forbidden | :changed}
+  def activate(scope, %ManifestVersion{} = version, %Environment{} = environment, opts \\ []) do
+    with :ok <- authorize(scope, {:application, version.application_id, environment.id}) do
+      Repo.transact(fn -> activate_locked(scope.person, version, environment, opts) end)
+    end
+  end
+
+  defp activate_locked(person, version, environment, opts) do
+    # Activations of one application are serialised, so what is in force cannot change between
+    # the check below and the write.
+    Repo.one!(from a in Application, where: a.id == ^version.application_id, lock: "FOR UPDATE")
+    current = in_force_id(version.application_id, environment.id)
+
+    if Keyword.has_key?(opts, :replacing) and opts[:replacing] != current do
+      {:error, :changed}
+    else
+      {:ok, put_in_force(person, version, environment)}
+    end
+  end
+
+  defp in_force_id(application_id, environment_id) do
+    Repo.one(
+      from f in VersionInForce,
+        where: f.application_id == ^application_id and f.environment_id == ^environment_id,
+        select: f.manifest_version_id
+    )
+  end
+
+  defp put_in_force(person, version, environment) do
+    Repo.insert!(
+      %VersionInForce{
+        application_id: version.application_id,
+        environment_id: environment.id,
+        manifest_version_id: version.id,
+        activated_by_id: person.id,
+        activated_at: DateTime.utc_now(:second)
+      },
+      on_conflict: {:replace, [:manifest_version_id, :activated_by_id, :activated_at]},
+      conflict_target: [:application_id, :environment_id],
+      returning: true
+    )
+  end
+
+  @doc """
+  What the application's page shows, for someone who holds `ehos.application.register` for it:
+  its versions, newest first, each with its roles' names, and every environment with the version
+  in force there, or nil.
+  """
+  @spec overview(Scope.t() | nil, Application.t()) ::
+          {:ok,
+           %{
+             versions: [%{id: Ecto.UUID.t(), version: ManifestVersion.t(), roles: [String.t()]}],
+             environments: [
+               %{
+                 id: Ecto.UUID.t(),
+                 environment: Environment.t(),
+                 in_force: ManifestVersion.t() | nil
+               }
+             ]
+           }}
+          | {:error, :forbidden}
+  def overview(scope, %Application{id: application_id} = application) do
+    with :ok <- authorize(scope, {:application, application_id}) do
+      in_force =
+        Repo.all(
+          from f in VersionInForce,
+            where: f.application_id == ^application_id,
+            preload: :manifest_version
+        )
+        |> Map.new(&{&1.environment_id, &1.manifest_version})
+
+      versions =
+        for version <- list_versions(application) do
+          roles = version |> ManifestVersion.document() |> Map.fetch!("roles")
+          %{id: version.id, version: version, roles: Enum.map(roles, & &1["name"])}
+        end
+
+      environments =
+        for environment <- Repo.all(from e in Environment, order_by: e.name) do
+          %{id: environment.id, environment: environment, in_force: in_force[environment.id]}
+        end
+
+      {:ok, %{versions: versions, environments: environments}}
+    end
+  end
+
+  @doc """
+  What activating one of the application's versions in an environment would change, against the
+  version in force there now, for someone who holds `ehos.application.register` for the
+  application. The ids come from the console, so either may name nothing.
+  """
+  @spec review(Scope.t() | nil, Application.t(), String.t(), String.t()) ::
+          {:ok,
+           %{
+             version: ManifestVersion.t(),
+             environment: Environment.t(),
+             in_force: ManifestVersion.t() | nil,
+             diff: map()
+           }}
+          | {:error, :forbidden | :not_found}
+  def review(scope, %Application{} = application, version_id, environment_id) do
+    with :ok <- authorize(scope, {:application, application.id}),
+         %ManifestVersion{} = version <- get_version(application, version_id),
+         %Environment{} = environment <- Ehos.Environments.get_environment(environment_id) do
+      in_force = version_in_force(application, environment)
 
       {:ok,
-       Repo.insert!(
-         %VersionInForce{
-           application_id: version.application_id,
-           environment_id: environment.id,
-           manifest_version_id: version.id,
-           activated_by_id: scope.person.id,
-           activated_at: now
-         },
-         on_conflict: {:replace, [:manifest_version_id, :activated_by_id, :activated_at]},
-         conflict_target: [:application_id, :environment_id],
-         returning: true
-       )}
+       %{
+         version: version,
+         environment: environment,
+         in_force: in_force,
+         diff:
+           diff(in_force && ManifestVersion.document(in_force), ManifestVersion.document(version))
+       }}
+    else
+      nil -> {:error, :not_found}
+      {:error, :forbidden} -> {:error, :forbidden}
     end
   end
 
@@ -138,7 +240,7 @@ defmodule Ehos.Applications do
     Repo.all(
       from v in ManifestVersion,
         where: v.application_id == ^id,
-        order_by: [desc: v.inserted_at, desc: v.digest]
+        order_by: [desc: v.inserted_at, desc: v.id]
     )
   end
 

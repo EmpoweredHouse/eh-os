@@ -3,8 +3,10 @@ defmodule EhosWeb.ApplicationLive do
   One application: its manifest versions, the version in force in each environment, and the
   activation of a version in an environment (D-32).
 
-  Activating shows first what it changes against the version in force there. A role that grows
-  gives everyone bound to it more than they had, and the page says so before anything is changed.
+  Activating shows first what it changes against the version in force there now. A role that
+  grows gives everyone bound to it more than they had, and the page says so before anything is
+  changed. If another activation lands in between, the activation is refused and the page asks for
+  a new review, so what is activated is what was shown.
   """
 
   use EhosWeb, :live_view
@@ -12,7 +14,6 @@ defmodule EhosWeb.ApplicationLive do
 
   alias Ehos.Applications
   alias Ehos.Applications.ManifestVersion
-  alias Ehos.Environments
 
   @impl true
   def render(assigns) do
@@ -23,27 +24,23 @@ defmodule EhosWeb.ApplicationLive do
         <:subtitle>Its manifest versions, and which one is in force in each environment.</:subtitle>
       </.header>
 
-      <.table id="environments" rows={@environments} row_id={&"environment-#{&1.id}"}>
-        <:col :let={environment} label="Environment">{environment.name} ({environment.type})</:col>
-        <:col :let={environment} label="In force">
-          {digest_or_none(@in_force[environment.id])}
+      <.table id="environments" rows={@streams.environments}>
+        <:col :let={{_id, row}} label="Environment">
+          {row.environment.name} ({row.environment.type})
         </:col>
-        <:col :let={environment} label="Activate">
-          <.form
-            for={@activation_form}
-            id={"review-#{environment.id}"}
-            phx-submit="review"
-          >
-            <input type="hidden" name="environment_id" value={environment.id} />
+        <:col :let={{_id, row}} label="In force">{digest_or_none(row.in_force)}</:col>
+        <:col :let={{_id, row}} label="Activate">
+          <.form for={@activation_form} id={"review-#{row.id}"} phx-submit="review">
+            <input type="hidden" name="environment_id" value={row.id} />
             <select name="version_id" class="select select-sm" aria-label="Version">
-              <option :for={version <- @versions} value={version.id}>{short(version)}</option>
+              <option :for={{label, id} <- @version_options} value={id}>{label}</option>
             </select>
-            <.button id={"review-button-#{environment.id}"}>Review</.button>
+            <.button id={"review-button-#{row.id}"}>Review</.button>
           </.form>
         </:col>
       </.table>
 
-      <p :if={@environments == []} id="no-environments" class="text-sm">
+      <p :if={not @environments?} id="no-environments" class="text-sm">
         There are no environments yet. Create one with Ehos.Release.create_environment/2.
       </p>
 
@@ -60,6 +57,7 @@ defmodule EhosWeb.ApplicationLive do
         </p>
 
         <.list>
+          <:item title="In force now">{digest_or_none(@pending.in_force)}</:item>
           <:item title="Capabilities added">{none_or(@pending.diff.capabilities_added)}</:item>
           <:item title="Capabilities removed">{none_or(@pending.diff.capabilities_removed)}</:item>
           <:item title="Roles added">{none_or(@pending.diff.roles_added)}</:item>
@@ -77,12 +75,12 @@ defmodule EhosWeb.ApplicationLive do
         <.button id="cancel-activation" phx-click="cancel">Cancel</.button>
       </section>
 
-      <.table id="versions" rows={@versions} row_id={&"version-#{&1.id}"}>
-        <:col :let={version} label="Version">
-          <span class="font-mono text-xs break-all">{version.digest}</span>
+      <.table id="versions" rows={@streams.versions}>
+        <:col :let={{_id, row}} label="Version">
+          <span class="font-mono text-xs break-all">{row.version.digest}</span>
         </:col>
-        <:col :let={version} label="Submitted">{version.inserted_at}</:col>
-        <:col :let={version} label="Roles">{roles(version)}</:col>
+        <:col :let={{_id, row}} label="Submitted">{row.version.inserted_at}</:col>
+        <:col :let={{_id, row}} label="Roles">{Enum.join(row.roles, ", ")}</:col>
       </.table>
     </Layouts.app>
     """
@@ -97,17 +95,17 @@ defmodule EhosWeb.ApplicationLive do
      |> load()}
   end
 
+  # EhosWeb.Authorize has let only a holder of ehos.application.register for this application this
+  # far, which is what the overview asks for.
   defp load(socket) do
-    application = socket.assigns.application
-    environments = Environments.list_environments()
-
-    in_force =
-      Map.new(environments, &{&1.id, Applications.version_in_force(application, &1)})
+    {:ok, overview} =
+      Applications.overview(socket.assigns.current_scope, socket.assigns.application)
 
     socket
-    |> assign(:versions, Applications.list_versions(application))
-    |> assign(:environments, environments)
-    |> assign(:in_force, in_force)
+    |> assign(:version_options, Enum.map(overview.versions, &{short(&1.version), &1.id}))
+    |> assign(:environments?, overview.environments != [])
+    |> stream(:versions, overview.versions, reset: true)
+    |> stream(:environments, overview.environments, reset: true)
   end
 
   @impl true
@@ -115,26 +113,18 @@ defmodule EhosWeb.ApplicationLive do
         "review",
         %{"version_id" => version_id, "environment_id" => environment_id},
         socket
-      ) do
-    application = socket.assigns.application
+      )
+      when is_binary(version_id) and is_binary(environment_id) do
+    %{current_scope: scope, application: application} = socket.assigns
 
-    with %ManifestVersion{} = version <- Applications.get_version(application, version_id),
-         %Environments.Environment{} = environment <-
-           Environments.get_environment(environment_id) do
-      from = socket.assigns.in_force[environment.id]
-
-      diff =
-        Applications.diff(
-          from && ManifestVersion.document(from),
-          ManifestVersion.document(version)
-        )
-
-      {:noreply,
-       assign(socket, :pending, %{version: version, environment: environment, diff: diff})}
-    else
-      nil -> {:noreply, put_flash(socket, :error, "That version or environment does not exist.")}
+    case Applications.review(scope, application, version_id, environment_id) do
+      {:ok, pending} -> {:noreply, assign(socket, :pending, pending)}
+      {:error, :not_found} -> {:noreply, not_found(socket)}
+      {:error, :forbidden} -> {:noreply, forbidden(socket, "review")}
     end
   end
+
+  def handle_event("review", _params, socket), do: {:noreply, not_found(socket)}
 
   def handle_event("cancel", _params, socket), do: {:noreply, assign(socket, :pending, nil)}
 
@@ -142,9 +132,12 @@ defmodule EhosWeb.ApplicationLive do
     do: {:noreply, socket}
 
   def handle_event("activate", _params, socket) do
-    %{version: version, environment: environment} = socket.assigns.pending
+    %{version: version, environment: environment, in_force: in_force} = socket.assigns.pending
+    replacing = in_force && in_force.id
 
-    case Applications.activate(socket.assigns.current_scope, version, environment) do
+    case Applications.activate(socket.assigns.current_scope, version, environment,
+           replacing: replacing
+         ) do
       {:ok, _in_force} ->
         {:noreply,
          socket
@@ -152,15 +145,31 @@ defmodule EhosWeb.ApplicationLive do
          |> assign(:pending, nil)
          |> load()}
 
-      {:error, :forbidden} ->
+      {:error, :changed} ->
         {:noreply,
          socket
          |> put_flash(
            :error,
-           "Activating in #{environment.name} needs ehos.application.register there."
+           "The version in force in #{environment.name} changed after the review. Review again."
          )
-         |> assign(:pending, nil)}
+         |> assign(:pending, nil)
+         |> load()}
+
+      {:error, :forbidden} ->
+        {:noreply, forbidden(socket, "activate in #{environment.name}")}
     end
+  end
+
+  defp not_found(socket) do
+    socket
+    |> put_flash(:error, "That version or environment does not exist.")
+    |> assign(:pending, nil)
+  end
+
+  defp forbidden(socket, action) do
+    socket
+    |> put_flash(:error, "To #{action} needs ehos.application.register there.")
+    |> assign(:pending, nil)
   end
 
   defp short(%ManifestVersion{digest: "sha256:" <> hex}),
@@ -171,11 +180,4 @@ defmodule EhosWeb.ApplicationLive do
 
   defp none_or([]), do: "none"
   defp none_or(names), do: Enum.join(names, ", ")
-
-  defp roles(version) do
-    version
-    |> ManifestVersion.document()
-    |> Map.fetch!("roles")
-    |> Enum.map_join(", ", & &1["name"])
-  end
 end
