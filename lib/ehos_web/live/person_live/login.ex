@@ -12,14 +12,11 @@ defmodule EhosWeb.PersonLive.Login do
           <.header>
             <p>Log in</p>
             <:subtitle>
+              <%!-- D-35: people join by invitation, so there is no sign-up link. --%>
               <%= if @current_scope do %>
                 You need to reauthenticate to perform sensitive actions on your account.
               <% else %>
-                Don't have an account? <.link
-                  navigate={~p"/people/register"}
-                  class="font-semibold text-brand hover:underline"
-                  phx-no-format
-                >Sign up</.link> for an account now.
+                EHOS accounts are created by invitation.
               <% end %>
             </:subtitle>
           </.header>

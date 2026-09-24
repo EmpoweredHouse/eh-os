@@ -40,6 +40,12 @@ defmodule Ehos.ReleaseTest do
     end
   end
 
+  test "invitations refuse to run outside the governance role" do
+    assert_raise RuntimeError, ~r/governance role/, fn ->
+      Release.invite("ada@example.com")
+    end
+  end
+
   test "rollbacks refuse to run outside the governance role" do
     assert_raise RuntimeError, ~r/governance role/, fn ->
       Release.rollback(Ehos.Repo, 0)

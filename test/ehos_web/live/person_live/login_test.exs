@@ -9,7 +9,7 @@ defmodule EhosWeb.PersonLive.LoginTest do
       {:ok, _lv, html} = live(conn, ~p"/people/log-in")
 
       assert html =~ "Log in"
-      assert html =~ "Sign up"
+      assert html =~ "created by invitation"
       assert html =~ "Log in with email"
     end
   end
@@ -75,17 +75,15 @@ defmodule EhosWeb.PersonLive.LoginTest do
     end
   end
 
-  describe "login navigation" do
-    test "redirects to registration page when the Register button is clicked", %{conn: conn} do
+  describe "registration (D-35)" do
+    test "there is no public registration page", %{conn: conn} do
+      assert conn |> get("/people/register") |> response(404)
+    end
+
+    test "the login page links to no sign-up", %{conn: conn} do
       {:ok, lv, _html} = live(conn, ~p"/people/log-in")
 
-      {:ok, _login_live, login_html} =
-        lv
-        |> element("main a", "Sign up")
-        |> render_click()
-        |> follow_redirect(conn, ~p"/people/register")
-
-      assert login_html =~ "Register"
+      refute has_element?(lv, "a[href='/people/register']")
     end
   end
 

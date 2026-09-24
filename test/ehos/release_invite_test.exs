@@ -1,0 +1,70 @@
+defmodule Ehos.ReleaseInviteTest do
+  # The printed link is followed through the router, so this is a connection test.
+  use EhosWeb.ConnCase, async: true
+
+  import ExUnit.CaptureIO
+  import Phoenix.LiveViewTest
+  import Ehos.AccountsFixtures
+
+  alias Ehos.Accounts
+  alias Ehos.Release
+
+  @moduletag evidence: "D-35"
+
+  defp invite(email) do
+    output = capture_io(fn -> assert Release.print_invitation(email) == :ok end)
+    [link] = Regex.run(~r{http\S+}, output)
+    URI.parse(link)
+  end
+
+  test "creates the person unconfirmed and without a password" do
+    email = unique_person_email()
+
+    _link = invite(email)
+
+    person = Accounts.get_person_by_email(email)
+    assert person.confirmed_at == nil
+    assert person.hashed_password == nil
+  end
+
+  test "prints a link on the console's address that opens the confirmation page", %{conn: conn} do
+    link = invite(unique_person_email())
+
+    assert link.host == "localhost"
+    {:ok, _lv, html} = live(conn, link.path)
+    assert html =~ "Confirm and stay logged in"
+  end
+
+  test "the link signs the person in once, and confirms them" do
+    email = unique_person_email()
+    "/people/log-in/" <> token = invite(email).path
+
+    assert {:ok, {person, _expired}} = Accounts.login_person_by_magic_link(token)
+    assert person.email == email
+    assert person.confirmed_at != nil
+    assert {:error, :not_found} = Accounts.login_person_by_magic_link(token)
+  end
+
+  test "inviting someone who exists already sends them a new link and creates nobody" do
+    person = person_fixture()
+
+    "/people/log-in/" <> token = invite(person.email).path
+
+    assert Accounts.get_person_by_magic_link_token(token).id == person.id
+  end
+
+  test "the release command invites through the repository it starts, or the one running" do
+    email = unique_person_email()
+
+    output = capture_io(fn -> assert Release.invite(email) == :ok end)
+
+    assert output =~ "Invited #{email}."
+    assert Accounts.get_person_by_email(email)
+  end
+
+  test "an address that is not one is refused with the reason" do
+    assert_raise ArgumentError, ~r/cannot invite "not an address".*must have the @ sign/, fn ->
+      Release.print_invitation("not an address")
+    end
+  end
+end

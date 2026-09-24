@@ -80,6 +80,27 @@ defmodule Ehos.Accounts do
     |> Repo.insert()
   end
 
+  @doc """
+  Invites a person by email (D-35): registers them, unconfirmed and without a password, unless they
+  exist already, and returns a magic-link token that signs them in once, within the magic-link
+  lifetime. Signing in with it confirms them, as it does after the generated registration.
+  """
+  @spec invite_person(String.t()) :: {:ok, Person.t(), String.t()} | {:error, Ecto.Changeset.t()}
+  def invite_person(email) when is_binary(email) do
+    with {:ok, person} <- fetch_or_register_person(email) do
+      {encoded_token, person_token} = PersonToken.build_email_token(person, "login")
+      Repo.insert!(person_token)
+      {:ok, person, encoded_token}
+    end
+  end
+
+  defp fetch_or_register_person(email) do
+    case get_person_by_email(email) do
+      %Person{} = person -> {:ok, person}
+      nil -> register_person(%{email: email})
+    end
+  end
+
   ## Settings
 
   @doc """

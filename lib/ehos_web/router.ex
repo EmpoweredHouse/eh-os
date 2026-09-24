@@ -79,7 +79,6 @@ defmodule EhosWeb.Router do
 
     live_session :current_person,
       on_mount: [{EhosWeb.PersonAuth, :mount_current_scope}] do
-      live "/people/register", PersonLive.Registration, :new
       live "/people/log-in", PersonLive.Login, :new
       live "/people/log-in/:token", PersonLive.Confirmation, :new
     end

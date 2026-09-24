@@ -10,6 +10,7 @@ defmodule Ehos.Release do
 
   require Logger
 
+  alias Ehos.Accounts
   alias Ehos.Health.Database
 
   @app :ehos
@@ -68,6 +69,54 @@ defmodule Ehos.Release do
       {:error, reason} ->
         raise "gave up waiting: #{reason}"
     end
+  end
+
+  @doc """
+  Invites a person and prints a link that signs them in once (D-35).
+
+      $ bin/ehos eval 'Ehos.Release.invite("ada@example.com")'
+
+  This is how the first person gets into a new installation: nothing is mailed, so EHOS needs no
+  mail server to be installed. The link expires with the magic-link lifetime, 15 minutes; after
+  that, run the command again.
+  """
+  @spec invite(String.t()) :: :ok
+  def invite(email) do
+    :ok = load_app()
+    {:ok, :ok, _} = Ecto.Migrator.with_repo(Ehos.Repo, fn _repo -> print_invitation(email) end)
+    :ok
+  end
+
+  @doc false
+  # Invites `email` and prints the sign-in link; raises with the reasons when the address is refused.
+  @spec print_invitation(String.t()) :: :ok
+  def print_invitation(email) do
+    case Accounts.invite_person(email) do
+      {:ok, person, token} ->
+        IO.puts("Invited #{person.email}. This link signs them in once, within 15 minutes:")
+        IO.puts(sign_in_url(token))
+
+      {:error, changeset} ->
+        raise ArgumentError, "cannot invite #{inspect(email)}: #{inspect(errors(changeset))}"
+    end
+  end
+
+  # The console's public address, from the endpoint's `url` setting. The path is the generated
+  # magic-link route (`live "/people/log-in/:token"` in EhosWeb.Router); the release cannot use
+  # verified routes, because the Ehos boundary does not depend on EhosWeb.
+  defp sign_in_url(token) do
+    url = Application.fetch_env!(@app, EhosWeb.Endpoint)[:url]
+
+    URI.to_string(%URI{
+      scheme: Keyword.get(url, :scheme, "http"),
+      host: Keyword.fetch!(url, :host),
+      port: Keyword.get(url, :port),
+      path: "/people/log-in/#{token}"
+    })
+  end
+
+  defp errors(changeset) do
+    Ecto.Changeset.traverse_errors(changeset, fn {message, _opts} -> message end)
   end
 
   @doc "Rolls `repo` back to, and including, migration `version`."
