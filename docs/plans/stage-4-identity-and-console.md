@@ -7,8 +7,8 @@ Updated at the end of every session. A new session starts here, then reads the s
 | Step | State | Evidence |
 | --- | --- | --- |
 | 0 · Decisions D-31–D-34 and this plan | done (PR #22), D-31–D-34 accepted | review findings fixed in `49ce8ea` |
-| 1 · Sign-in and the first person | PR #23, D-35 accepted | 241 tests, coverage 84.35%; on k3d an invited person signed in through the printed link |
-| 1b · Mail over SMTP | done on `stage-4/01b-smtp`, D-36 accepted | 255 tests, coverage 84.97%; release image against mailpit: plain delivered, untrusted STARTTLS and implicit TLS refused |
+| 1 · Sign-in and the first person | merged (#23), D-35 accepted | 241 tests, coverage 84.35%; on k3d an invited person signed in through the printed link |
+| 1b · Mail over SMTP | merged (#24), D-36 accepted | 255 tests, coverage 84.97%; release image against mailpit: plain delivered, untrusted STARTTLS and implicit TLS refused |
 | 2 · Principals, environments and the platform catalogue | not started | — |
 | 3 · Application manifests and their versions | not started | — |
 | 4 · Role bindings in the console | not started | — |
@@ -18,33 +18,28 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 8 · The closing test | not started | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** steps 1 and 1b are done.
+**Current:** step 2, principals, environments and the platform catalogue
+([D-31](../adr/0031-roles-and-the-union-credential.md)). Not started.
 
-- Step 1 is in PR #23 (`stage-4/01-sign-in`). #22, the decisions, is merged.
-- Step 1b, mail over SMTP ([D-36](../adr/0036-mail-over-verified-smtp.md)), is on
-  `stage-4/01b-smtp`, based on step 1's branch.
-  - Verified TLS is the default. The chart's `governance.mail.*` configures it.
-  - Without SMTP, the console says it sends no email instead of promising it.
-  - The sender is configured, not `contact@example.com`.
-  - Verified with the release image against mailpit:
-    - plain SMTP (`tls: false`) delivered;
-    - STARTTLS and implicit TLS with a self-signed certificate were both refused
-      (`selfsigned_peer`), with nothing delivered, and the refusal logged.
-
-    Not verified: a server with a certificate the image trusts.
+- Steps 1 and 1b are merged: sign-in by invitation only
+  (#23, [D-35](../adr/0035-people-join-by-invitation.md)) and mail over verified SMTP
+  (#24, [D-36](../adr/0036-mail-over-verified-smtp.md)). `CHANGELOG.md` records both under
+  Unreleased.
+- Not verified by anyone: sending through a server whose certificate the image trusts.
 
 **Next:**
 
-1. The user merges #23, then 1b's pull request.
-2. Step 2. The first person is bound to `ehos.administrator` there, because bindings do not exist
+1. Step 2. The first person is bound to `ehos.administrator` there, because bindings do not exist
    before it.
+2. Step 5 records every invitation, including those made by `Ehos.Release.invite/1`.
 
 **Notes for the next session:**
 
 - Branch per step, named `stage-4/NN-short-name`, merged to `main` by pull request with a merge
   commit, never a rebase: evidence cites SHAs.
-- Ask the user before every push, pull request, merge, tag and throwaway branch. The user allows
-  creating and deleting the local k3d cluster `ehos`.
+- Once the pre-PR review is recorded, push the branch and open the pull request without asking
+  (the user's standing permission). Ask before every merge, tag, auto-merge and throwaway branch.
+  The user allows creating and deleting the local k3d cluster `ehos`.
 - Gate every commit on `mix check`, and check a command's own exit code:
   `out=$(mix check 2>&1); rc=$?; echo "$out" | tail; echo $rc`.
 - Before a pull request, run the `pre-pr-review` skill, then `mix ehos.review record` as a command
