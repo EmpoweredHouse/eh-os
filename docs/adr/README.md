@@ -26,3 +26,4 @@ skill in `.claude/skills/`, which holds the template.
 | [D-29](0029-distribution-chart.md) | The distribution chart installs CRDs as templates, expects CloudNativePG, and migrates in an init container | superseded by D-30 |
 | [D-30](0030-distribution-chart-waits-and-encrypts.md) | The distribution chart installs CRDs as templates, expects CloudNativePG, migrates once the database answers, and reaches it encrypted unless told otherwise | accepted |
 | [D-31](0031-roles-and-the-union-credential.md) | Authority is granted by binding roles to principals, and a credential carries the union of what they grant | proposed |
+| [D-32](0032-application-manifest.md) | An application tells EHOS what it offers in a manifest generated from its contracts, and each environment runs one version of it | proposed |

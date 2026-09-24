@@ -226,6 +226,7 @@ under validation, not a fixed dependency.
 | [D-29](adr/0029-distribution-chart.md) | Building | Superseded by D-30. The distribution chart: CRDs as templates, CloudNativePG as a prerequisite, migrations in an init container |
 | [D-30](adr/0030-distribution-chart-waits-and-encrypts.md) | Building | Supersedes D-29: the same chart, migrations that wait for the database, and TLS unless turned off |
 | [D-31](adr/0031-roles-and-the-union-credential.md) | Governance | Roles bound to principals; a credential carries the union. Partly supersedes D-24 |
+| [D-32](adr/0032-application-manifest.md) | Governance | The application manifest: capabilities and roles generated from the contracts, one version in force per environment |
 
 From `D-24` onwards every decision is one file in [adr/](adr/README.md), in the MADR format; this
 table lists them so the sequence stays in one place.
