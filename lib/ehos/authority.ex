@@ -79,6 +79,11 @@ defmodule Ehos.Authority do
     ]
   }
 
+  # The roles that grant each capability, for allowed?/3.
+  @roles_granting Map.new(@capability_names, fn capability ->
+                    {capability, for({role, caps} <- @roles, capability in caps, do: role)}
+                  end)
+
   @administrator "ehos.administrator"
 
   # An arbitrary key for PostgreSQL's advisory lock: "EHOS" in ASCII.
@@ -120,8 +125,8 @@ defmodule Ehos.Authority do
 
     case principal do
       nil -> false
-      %Person{id: id} -> bound?(id, roles_granting(capability))
-      %Principal{id: id} -> bound?(id, roles_granting(capability))
+      %Person{id: id} -> bound?(id, Map.fetch!(@roles_granting, capability))
+      %Principal{id: id} -> bound?(id, Map.fetch!(@roles_granting, capability))
     end
   end
 
@@ -131,10 +136,6 @@ defmodule Ehos.Authority do
     Repo.exists?(
       from b in RoleBinding, where: b.principal_id == ^principal_id and b.role in ^roles
     )
-  end
-
-  defp roles_granting(capability) do
-    for {role, capabilities} <- @roles, capability in capabilities, do: role
   end
 
   defp scope!(:platform), do: :ok
@@ -159,6 +160,8 @@ defmodule Ehos.Authority do
     Repo.transact(fn ->
       _ = Repo.query!("SELECT pg_advisory_xact_lock($1)", [@first_administrator_lock])
 
+      # Every binding is at the whole platform until step 3; from then on, only a binding at the
+      # whole platform counts here.
       if Repo.exists?(from b in RoleBinding, where: b.role == @administrator) do
         {:ok, :administrator_exists}
       else

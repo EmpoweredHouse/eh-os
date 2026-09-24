@@ -9,7 +9,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 0 · Decisions D-31–D-34 and this plan | done (PR #22), D-31–D-34 accepted | review findings fixed in `49ce8ea` |
 | 1 · Sign-in and the first person | merged (#23), D-35 accepted | 241 tests, coverage 84.35%; on k3d an invited person signed in through the printed link |
 | 1b · Mail over SMTP | merged (#24), D-36 accepted | 255 tests, coverage 84.97%; release image against mailpit: plain delivered, untrusted STARTTLS and implicit TLS refused |
-| 2 · Principals, environments and the platform catalogue | on `stage-4/02-principals`, D-37 accepted | 292 tests, coverage 87.04%; on k3d ada kept her id through the migration, became administrator by invitation and saw `/people`; grace was refused |
+| 2 · Principals, environments and the platform catalogue | on `stage-4/02-principals`, D-37 accepted | 294 tests, coverage 87.08%; on k3d ada kept her id through the migration, became administrator by invitation and saw `/people`; grace was refused |
 | 3 · Application manifests and their versions | not started | — |
 | 4 · Role bindings in the console | not started | — |
 | 5 · The audit record | not started | — |
@@ -40,6 +40,8 @@ Updated at the end of every session. A new session starts here, then reads the s
 1. The user merges step 2's pull request.
 2. Step 3. It adds the scope's columns to `role_bindings` (application, and application with
    environment) and narrows `Ehos.Authority`'s query to scopes that contain the one asked about.
+   `bind_first_administrator/1` must then count only an `ehos.administrator` binding at the whole
+   platform (found by step 2's review).
 3. Carried into later steps by step 2:
    - step 4 adds the `agents` table (D-37: its id is its principal's, and `owner_id` names a
      person) with FM-18, and refuses to remove the last `ehos.administrator` binding of the

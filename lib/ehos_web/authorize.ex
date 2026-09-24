@@ -34,7 +34,12 @@ defmodule EhosWeb.Authorize do
 
   @doc false
   def on_mount(capability, _params, _session, socket) do
-    person = socket.assigns.current_scope && socket.assigns.current_scope.person
+    # A page outside a live_session that mounts the scope has none, and is refused.
+    person =
+      case socket.assigns do
+        %{current_scope: %{person: person}} -> person
+        _ -> nil
+      end
 
     if Authority.allowed?(person, capability, :platform) do
       {:cont, socket}

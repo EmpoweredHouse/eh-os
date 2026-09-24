@@ -3,18 +3,18 @@ defmodule EhosWeb.AuthorizeTest do
 
   @moduletag evidence: "D-31"
 
-  # Pages every signed-in person may open: their own account.
-  @own_account [EhosWeb.PersonLive.Settings]
+  # The pages that need no capability: signing in, and a person's own account.
+  @no_capability [
+    EhosWeb.PersonLive.Login,
+    EhosWeb.PersonLive.Confirmation,
+    EhosWeb.PersonLive.Settings
+  ]
 
-  test "every console page for signed-in people names a capability from the catalogue" do
+  test "every console page names a capability from the catalogue, in every live_session" do
     pages =
-      for %{
-            metadata: %{
-              phoenix_live_view: {view, _action, _opts, %{name: :require_authenticated_person}}
-            }
-          } <-
+      for %{metadata: %{phoenix_live_view: {view, _action, _opts, _live_session}}} <-
             Phoenix.Router.routes(EhosWeb.Router),
-          view not in @own_account,
+          view not in @no_capability,
           uniq: true,
           do: view
 
@@ -28,6 +28,14 @@ defmodule EhosWeb.AuthorizeTest do
 
       assert Ehos.Authority.capability!(view.__capability__())
     end
+  end
+
+  test "a page mounted without a signed-in scope is refused, not crashed" do
+    socket = %Phoenix.LiveView.Socket{assigns: %{__changed__: %{}, flash: %{}}}
+
+    assert {:halt, socket} = EhosWeb.Authorize.on_mount("ehos.people.manage", %{}, %{}, socket)
+    assert socket.redirected == {:redirect, %{to: "/", status: 302}}
+    assert socket.assigns.flash["error"] =~ "ehos.people.manage"
   end
 
   test "a page that names a capability outside the catalogue does not compile" do

@@ -30,6 +30,8 @@ defmodule EhosWeb.PeopleLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    {:ok, stream(socket, :people, Accounts.list_people())}
+    # EhosWeb.Authorize has let only a holder of ehos.people.manage this far.
+    {:ok, people} = Accounts.list_people(socket.assigns.current_scope)
+    {:ok, stream(socket, :people, people)}
   end
 end

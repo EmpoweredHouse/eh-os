@@ -4,7 +4,7 @@ defmodule Ehos.AccountsTest do
   alias Ehos.Accounts
 
   import Ehos.AccountsFixtures
-  alias Ehos.Accounts.{Person, PersonToken}
+  alias Ehos.Accounts.{Person, PersonToken, Scope}
 
   describe "get_person_by_email/1" do
     test "does not return the person if the email does not exist" do
@@ -404,6 +404,22 @@ defmodule Ehos.AccountsTest do
   describe "inspect/2 for the Person module" do
     test "does not include password" do
       refute inspect(%Person{password: "123456"}) =~ "password: \"123456\""
+    end
+  end
+
+  describe "list_people/1" do
+    @describetag evidence: "D-31"
+
+    test "lists everyone for a holder of ehos.people.manage, and refuses anyone else" do
+      administrator = person_fixture()
+      Ehos.AuthorityFixtures.bind_role(administrator, "ehos.administrator")
+      invited = unconfirmed_person_fixture()
+
+      assert {:ok, people} = Accounts.list_people(Scope.for_person(administrator))
+      assert Enum.map(people, & &1.id) |> Enum.sort() == Enum.sort([administrator.id, invited.id])
+
+      assert {:error, :forbidden} = Accounts.list_people(Scope.for_person(invited))
+      assert {:error, :forbidden} = Accounts.list_people(nil)
     end
   end
 end

@@ -45,7 +45,8 @@ defmodule Ehos.AuthorityFirstAdministratorTest do
       Task.async(fn -> unboxed(fn -> Authority.bind_first_administrator(second) end) end)
 
     # Without the lock it would see no administrator (the first is not committed) and bind one.
-    assert Task.yield(second_call, 300) == nil
+    # It is shown waiting on the lock, not merely slow: PostgreSQL lists its ungranted request.
+    await_waiting_on_lock(second_call, 50)
 
     send(holder.pid, :commit)
     assert {:ok, :committed} = Task.await(holder)
@@ -58,6 +59,22 @@ defmodule Ehos.AuthorityFirstAdministratorTest do
   end
 
   defp unboxed(fun), do: Sandbox.unboxed_run(Repo, fun)
+
+  defp await_waiting_on_lock(_call, 0), do: flunk("the second call never waited for the lock")
+
+  defp await_waiting_on_lock(call, attempts) do
+    if result = Task.yield(call, 0), do: flunk("the second call did not wait: #{inspect(result)}")
+
+    %{rows: [[waiting]]} =
+      unboxed(fn ->
+        Repo.query!("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted")
+      end)
+
+    if waiting == 0 do
+      Process.sleep(100)
+      await_waiting_on_lock(call, attempts - 1)
+    end
+  end
 
   defp register do
     {:ok, person} =

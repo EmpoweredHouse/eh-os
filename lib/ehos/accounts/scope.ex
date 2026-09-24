@@ -18,6 +18,8 @@ defmodule Ehos.Accounts.Scope do
 
   alias Ehos.Accounts.Person
 
+  @type t :: %__MODULE__{person: Person.t() | nil}
+
   defstruct person: nil
 
   @doc """

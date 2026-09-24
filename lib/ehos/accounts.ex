@@ -6,7 +6,7 @@ defmodule Ehos.Accounts do
   import Ecto.Query, warn: false
   alias Ehos.Repo
 
-  alias Ehos.Accounts.{Person, PersonNotifier, PersonToken, Principal}
+  alias Ehos.Accounts.{Person, PersonNotifier, PersonToken, Principal, Scope}
 
   ## Database getters
 
@@ -61,11 +61,16 @@ defmodule Ehos.Accounts do
   def get_person!(id), do: Repo.get!(Person, id)
 
   @doc """
-  Lists every person, invited or joined, in the order of their email.
+  Lists every person, invited or joined, in the order of their email, for a caller who holds
+  `ehos.people.manage` (D-31).
   """
-  @spec list_people() :: [Person.t()]
-  def list_people do
-    Repo.all(from p in Person, order_by: p.email)
+  @spec list_people(Scope.t() | nil) :: {:ok, [Person.t()]} | {:error, :forbidden}
+  def list_people(scope) do
+    if Ehos.Authority.allowed?(scope && scope.person, "ehos.people.manage", :platform) do
+      {:ok, Repo.all(from p in Person, order_by: p.email)}
+    else
+      {:error, :forbidden}
+    end
   end
 
   ## Person registration

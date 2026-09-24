@@ -1,6 +1,7 @@
 defmodule Ehos.Repo.PrincipalsMigrationTest do
-  # Rolls a migration back and forward inside the test's transaction. The DDL locks the tables it
-  # touches until the transaction ends, so no other test may run beside it.
+  # Rolls migrations back to before this one and forward again, inside the test's transaction.
+  # The DDL locks the tables it touches until the transaction ends, so no other test may run beside
+  # it.
   use Ehos.DataCase, async: false
 
   alias Ehos.Accounts
@@ -43,7 +44,8 @@ defmodule Ehos.Repo.PrincipalsMigrationTest do
     Ecto.Migrator.run(Repo, :down, to: @version, log: false, migration_lock: false)
   end
 
+  # Every migration, not only this one: the schemas the test then uses match the latest.
   defp migrate(:up) do
-    Ecto.Migrator.run(Repo, :up, to: @version, log: false, migration_lock: false)
+    Ecto.Migrator.run(Repo, :up, all: true, log: false, migration_lock: false)
   end
 end

@@ -30,7 +30,7 @@ defmodule Ehos.Environments.Environment do
     |> cast(attrs, [:name, :type])
     |> validate_required([:name, :type])
     |> validate_length(:name, max: 63)
-    |> validate_format(:name, ~r/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/,
+    |> validate_format(:name, ~r/\A[a-z0-9]([-a-z0-9]*[a-z0-9])?\z/,
       message:
         "must be lowercase letters, digits and dashes, starting and ending with a letter or digit"
     )
