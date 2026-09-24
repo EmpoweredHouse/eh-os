@@ -375,8 +375,8 @@ who can type claim to be anyone.
 Nothing is chosen per call either. The credential for one application in one environment carries
 every capability of every role bound to the caller there, and its subject is the person who signed
 in ([D-31](adr/0031-roles-and-the-union-credential.md)). `ehosctl roles` shows what that is. Asking
-for a credential as somebody else, or for an application and environment where the caller holds no
-role, is refused and recorded, exactly as calling a command without the capability is
+for a credential for an application and environment where no role bound to the caller grants
+anything, or on behalf of an agent the caller does not own, is refused and recorded, exactly as calling a command without the capability is
 ([FM-16](TESTING.md#authority)).
 
 Machines never sign in. CI authenticates as its own deployment identity, and a running application
@@ -1210,6 +1210,7 @@ holds business data, and neither reads the other's store directly.
 | Desired state, deployments, verification results | Governance | Governance database, mirrored to the cluster as EHOS objects | Full history, for audit | Status machine in [Lifecycles](#the-four-things-with-a-lifecycle) |
 | People, role bindings | Governance | Governance database | Bindings outlive deployments | Scoped application × environment ([D-24](adr/0024-identity-issued-by-ehos.md), [D-31](adr/0031-roles-and-the-union-credential.md)) |
 | Signing keys | Governance | A Kubernetes Secret mounted into the governance plane, never the database | Rotated by hand, the previous key kept for one credential lifetime | [D-33](adr/0033-credential-format-and-keys.md) |
+| Application manifests and the version in force per environment | Governance | Governance database | Every version, for audit | [D-32](adr/0032-application-manifest.md) |
 | Audit records of platform actions | Governance | Governance database | Longest retention in the system | Permitted *and* denied ([§4.4](#44-where-a-permission-actually-stops-something)) |
 | Actual state of the cluster | The operator reports it; the cluster holds it | EHOS objects' `status`; the cluster's own objects | Current | Never written by the governance plane ([D-28](adr/0028-cluster-api.md)) |
 | Business tables | The owning process | Its own schema, one database user per workload | The business decides | No cross-schema access (P-3) |
@@ -1217,6 +1218,7 @@ holds business data, and neither reads the other's store directly.
 | Outbox rows | The owning process | Same schema | Until published, then prunable | [D-03](ADR.md#d-03) |
 | Inbox / processed events | The consuming process | Its own schema | Long enough to make a redelivery a no-op | [D-04](ADR.md#d-04) |
 | Command receipts and audit of commands | The owning process | Its own schema | Long enough for the caller's retry window; audit as long as the log | Idempotency of commands; [FM-21](TESTING.md#authority) |
+| The last key set EHOS published | The application, through `eh_os_contract_auth` | Its own schema | Until replaced by the next successful fetch | [D-34](adr/0034-verifier-in-ehos-contract.md) |
 | Conformance results and reports | **Open** ([G-18](ADR.md#g-18)) | — | Evidence for an auditor, so long | Must carry engine version *and* contract version ([G-12](ADR.md#g-12)) |
 | Secret values | The backend, never EHOS | The configured backend | Rotation policy | EHOS stores metadata, scope and a reference |
 | Telemetry | Platform operator | Collector | Operational, short | Correlated to a deployment |

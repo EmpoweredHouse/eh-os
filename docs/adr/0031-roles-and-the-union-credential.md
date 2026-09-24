@@ -7,9 +7,10 @@ decision-makers: [Emil]
 # D-31 · Authority is granted by binding roles to principals, and a credential carries the union of what they grant
 
 Partly supersedes [D-24](0024-identity-issued-by-ehos.md): its "identities a person holds and
-chooses which to act as" is replaced. Everything else in D-24 stands. EHOS remains the issuer,
-people sign in with `phx.gen.auth`, tokens are short-lived and verified locally, and every decision
-is audited.
+chooses which to act as" is replaced. [D-33](0033-credential-format-and-keys.md) and
+[D-34](0034-verifier-in-ehos-contract.md) settle two details D-24 left open. The rest of D-24
+stands: EHOS remains the issuer, people sign in with `phx.gen.auth`, tokens are short-lived and
+verified locally, and every decision is audited.
 
 ## Context and problem statement
 
@@ -79,8 +80,11 @@ The model:
 - **Application roles come only from the application's manifest** ([D-32](0032-application-manifest.md)).
   EHOS administrators bind them and do not author them. Custom roles in the console are deferred
   until someone needs one the application does not ship.
-- **EHOS is an application of itself.** It declares a platform catalogue of capabilities under
-  `ehos.` and platform roles made of them, in its own code, versioned with it. The first catalogue:
+- **EHOS governs itself with the same model.** It declares a platform catalogue of capabilities
+  under `ehos.` and platform roles made of them, in its own code, versioned with it. This is not
+  D-15's derivation, since EHOS has no contract. The protection against drift comes instead from
+  each console and API action naming its capability from the catalogue, and a test that fails on
+  an action without one or a capability that no action or later stage claims. The first catalogue:
 
   | Capability | What it allows | Acts from |
   | --- | --- | --- |
@@ -101,13 +105,22 @@ The model:
   A capability whose action has not been built yet can be bound, and the console shows the stage
   that brings it. A binding made in Stage 4 therefore still means the same thing in Stage 5.
 - **No escalation through binding.** A binding is refused unless the binder holds
-  `ehos.role_binding.manage` over a scope that contains the binding's scope. An agent's bindings may
-  never add up to more than its owner's ([FM-18](../TESTING.md#authority)). Both refusals are
-  recorded.
+  `ehos.role_binding.manage` over a scope that contains the binding's scope **and** holds, in that
+  scope, every capability the role grants. This is Kubernetes RBAC's escalation rule. Without it,
+  an application administrator could bind `ehos.administrator` to themselves at their application.
+  An agent's bindings may never add up to more than its owner's ([FM-18](../TESTING.md#authority)).
+  All of these refusals are recorded.
 - **The first person** is made `ehos.administrator` of the whole platform by a release command run
   inside the governance plane's container, not through the console. The plan for Stage 4 says how.
 - **Groups** of people, bound as one principal, are deferred. The binding's principal is where they
   would go.
+
+**Platform capabilities never travel in an application's credential.** A credential for
+`<application>/<environment>` carries that application's capabilities only. A call to EHOS's own
+API carries a credential whose audience is `ehos` ([D-33](0033-credential-format-and-keys.md)). It
+proves who is calling, and EHOS checks what they may do against the bindings in its own database at
+the time of the call, because EHOS is up whenever it is being called. Platform scopes (one
+application, the whole platform) therefore need no encoding in a token.
 
 Principals other than people are not changed by this record. An agent is bound like a person. An
 application's runtime identity and a deployment identity still get their capabilities the way
@@ -118,8 +131,9 @@ application's runtime identity and a deployment identity still get their capabil
 
 - Good, because a role is a named set that an administrator can read, and a binding is one line in
   an audit record: who, what role, where, granted by whom.
-- Good, because the platform's own actions are checked by the same code as an application's
-  commands. Stage 5 adds `ehos.application.deploy` behind a check that already exists.
+- Good, because the platform's own actions follow the same model as an application's commands:
+  capabilities, roles, scoped bindings. Stage 5 adds `ehos.application.deploy` behind a check that
+  already exists. The check is EHOS's own, against its database, not the package applications use.
 - Good, because a credential is a plain list for one audience. The application checks membership
   and nothing else.
 - Good, because roles live next to the commands they name, in the application. A renamed command
@@ -132,7 +146,8 @@ application's runtime identity and a deployment identity still get their capabil
   author until it does. That is intended, but it is friction. Mitigated by the manifest's schema
   asking for at least one role.
 - Bad, because the change reaches into accepted text: D-24, ARCHITECTURE §2.5 and §4.1, the
-  glossary, G-3 and FM-16. It is made in the same change as this record.
+  glossary, G-3 and FM-16. It is made in the same pull request as this record, which is not merged
+  until the record is accepted. If the record is rejected, those edits are reverted with it.
 - Neutral: D-24 keeps its `accepted` status with a pointer here rather than becoming `superseded`.
   Most of it stands, and marking the whole record superseded would send a reader looking for
   replacements of decisions that were not replaced. This is a deliberate deviation from the
@@ -140,13 +155,17 @@ application's runtime identity and a deployment identity still get their capabil
 
 ### Confirmation
 
-- [FM-16](../TESTING.md#authority), reworded by this record: a credential asked for a principal the
-  caller is not, or for an application × environment where the caller holds no role, is refused at
-  issuance and recorded.
+- [FM-16](../TESTING.md#authority), reworded by this record: a credential asked for an application
+  × environment where no role bound to the caller grants a capability, or on behalf of an agent the
+  caller does not own, is refused at issuance and recorded. Stage 4 tests the first clause. Agents
+  have records in Stage 4 but no credentials, so the second clause is tested when agent credentials
+  are designed. Stage 4's issuance takes no subject: it always issues for the signed-in person.
 - [FM-18](../TESTING.md#authority): an agent bound beyond its owner is refused when bound.
-- [P-6](../TESTING.md#a1-the-nine-properties) for one environment: a role bound in one environment does not
-  appear in a credential for another.
-- A binding outside the binder's scope is refused and recorded. This test is written in Stage 4.
+- [P-6](../TESTING.md#a1-the-nine-properties) for one environment: a capability that no binding
+  grants is refused at the call. That a binding in staging is refused in production is P-6 across
+  environments, which is Stage 8's.
+- A binding outside the binder's scope, and a binding of a role whose capabilities the binder does
+  not hold, are both refused and recorded. These tests are written in Stage 4.
 - A test that every capability of every platform role exists in the platform catalogue, so a role
   cannot name a capability that is not there.
 

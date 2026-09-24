@@ -70,25 +70,32 @@ list lookup. A Secret keeps the private key out of the database and out of backu
 - Claims:
   - `iss`: EHOS's public URL;
   - `sub`: the principal's identifier;
-  - `aud`: `<application>/<environment>`, exactly one;
+  - `aud`: `<application>/<environment>`, exactly one, or `ehos` for a call to EHOS's own API. An
+    `ehos` credential proves who is calling. EHOS authorizes the call against its database
+    ([D-31](0031-roles-and-the-union-credential.md)), so its `cap` is empty;
   - `iat`, `exp`, `jti`;
-  - `cap`: the capabilities bound to `sub` for `aud` when it was issued
-    ([D-31](0031-roles-and-the-union-credential.md)), sorted.
+  - `cap`: the capabilities that roles bound to `sub` grant for `aud` when it was issued
+    ([D-31](0031-roles-and-the-union-credential.md)), sorted. For an application audience this is
+    never a platform capability.
 - **Lifetime: ten minutes.** This is the bound for people: a binding removed now stops working
   within ten minutes, and a new one works from the next credential. Nothing is refreshed in place.
   A person asks for a new credential. In Stage 4 that happens in the console, and from Stage 7
   through `ehosctl`, which mints one from a sign-in session.
-- **Issuance is a decision and is audited.** A credential asked for a principal the caller is not,
-  or for an audience where the caller holds no role, is refused and recorded
-  ([FM-16](../TESTING.md#authority)). EHOS never issues a credential with an empty `cap`.
+- **Issuance is a decision and is audited.** A credential asked for an audience where no role bound
+  to the caller grants a capability, or on behalf of an agent the caller does not own, is refused
+  and recorded ([FM-16](../TESTING.md#authority)). EHOS never issues an application credential with an empty
+  `cap`. That includes a person whose only binding is to a role that the version in force no longer
+  has. The recorded reason is "no capability granted", with the bindings that were considered.
 
 **The keys.**
 
 - The Secret holds `current.pem` and, during a rotation, `previous.pem`. When
   `governance.signingKeys.existingSecret` is empty or missing, the chart creates the Secret with
-  `genPrivateKey "ed25519"` and keeps it across upgrades with `lookup`. This follows the pattern the
-  chart already uses for `secretKeyBase`, including the warning that `helm template` and Argo CD
-  cannot keep it.
+  `genPrivateKey "ed25519"` and keeps it across upgrades with `lookup`, copying back every key the
+  existing Secret holds, `previous.pem` included, so an upgrade in the middle of a rotation does not
+  undo it. This follows the pattern the chart already uses for `secretKeyBase`, including the
+  warning that `helm template` and Argo CD cannot keep it. A helm-unittest `kubernetesProvider`
+  case covers the `lookup` branch.
 - The Secret is mounted read-only into the governance plane. The operator never sees it.
 - `GET /.well-known/jwks.json` publishes the public half of every key present. EHOS signs with
   `current.pem`.

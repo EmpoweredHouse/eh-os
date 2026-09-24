@@ -93,9 +93,13 @@ row and returns before any handler runs, so no fact reaches the log.
 **The seam is a call, not a gate.** The host calls `authorize/3` at its entry point, as the sandbox
 calls `entitled?` today. The engine does not refuse an `emit` that was never authorized. That would
 mean every job and backfill carries a credential, which [D-07](../ADR.md#d-07) and the
-`system_actor` exist to avoid. Coverage comes from a generated test per declared command, which
-proves that a call without the capability is refused. That test is already planned as a compile gate
-in `eh-os-contract`, `PLAN.md`, under "Nowe bramki kompilacji" ("new compile gates").
+`system_actor` exist to avoid. The engine cannot generate a test that drives a host's entry point
+it does not know. `eh-os-contract`'s `PLAN.md` plans a generated denial test per command under
+"Nowe bramki kompilacji" ("new compile gates"), and that plan assumed a gate this record does not
+build. Coverage comes instead from a test helper in the package. The host maps every declared
+command to a function that calls its entry point. The helper calls each one with a credential that
+lacks the capability and asserts a refusal and its row. A declared command with no mapping fails the
+helper, so a new command cannot be added unchecked.
 
 `EhOsContract.Web.Resolver` stays as it is, the dashboard's own decision. D-24's sentence about the
 resolver is corrected here: the seam is `authorize/3`.
@@ -124,7 +128,8 @@ resolver is corrected here: the seam is `authorize/3`.
 - Bad, because we own a small JWKS cache instead of using `joken_jwks`. Mitigated by keeping it to
   fetch, parse with Joken, store and serve, and by testing each branch above.
 - Bad, because a host that forgets to call `authorize/3` is unprotected. The mitigation is the
-  generated denial test. Until it exists, this is a convention.
+  test helper, which fails on any declared command the host has not mapped. It proves that an entry
+  point refuses, not that every path into the domain passes through one.
 - Bad, because the application's database now holds a copy of EHOS's public keys. They are public,
   so this is a freshness concern, not a secrecy one. The five-minute refresh handles freshness.
 - Bad, because a new package means a third version to release together.

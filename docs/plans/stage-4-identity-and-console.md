@@ -109,7 +109,9 @@ and `test/cluster` for the closing test.
 ### 3 · Application manifests and their versions — D-32
 
 - Publish the manifest schema in `docs/`. Validate submissions with an Ecto embedded schema.
-- Add `POST /api/applications/manifests`, and a console upload that calls the same function.
+- Add `POST /api/applications/manifests`, and a console upload that calls the same function. The
+  API takes a credential with audience `ehos` and authorizes against the database (D-31, D-33).
+  Until step 6 issues credentials, only the console upload exists.
 - Versions are keyed by the SHA-256 of the canonical form. Add an activation per environment, with
   a diff shown first.
 - Add a hand-written fixture manifest for the step 8 test application.
@@ -123,9 +125,13 @@ and `test/cluster` for the closing test.
   - applications with their versions, capabilities and roles;
   - bindings (bind, unbind, marked when the role is gone);
   - "my roles".
-- Refuse escalation: a binding outside the binder's scope, and an agent beyond its owner (FM-18).
-- **Verify:** LiveView tests by element ID; the escalation refusals; P-6 (a binding in one
-  environment is absent from another).
+- Refuse escalation:
+  - a binding outside the binder's scope;
+  - a role whose capabilities the binder does not hold in that scope;
+  - an agent beyond its owner (FM-18).
+- **Verify:** LiveView tests by element ID; the escalation refusals, including an application
+  administrator trying to bind `ehos.administrator`; a unit test that a binding in one environment
+  is absent from another (P-6 across environments proper is Stage 8).
 
 ### 5 · The audit record — D-24, FM-21
 
@@ -147,7 +153,7 @@ and `test/cluster` for the closing test.
   - README documents the rotation.
 - `GET /.well-known/jwks.json` publishes every key; `kid` is the RFC 7638 thumbprint.
 - Issuance in the console: pick an application × environment and receive a credential. It is
-  refused and recorded for an audience where the caller holds no role (FM-16).
+  refused and recorded for an audience where no role bound to the caller grants a capability (FM-16).
 - **Verify:** helm-unittest for the Secret cases; the JWKS during a rotation; the FM-16 refusal.
 
 ### 7 · `ehos-contract`: roles, manifest task, verifier — D-32, D-34
@@ -157,7 +163,8 @@ blocking steps 1–6; until it lands, the test application carries the hand-writ
 
 - `role` in the contract language, a capability-name function, and `mix eh_os_contract.manifest`.
 - The `eh_os_contract_auth` package: `verify/2`, `authorize/3`, a Plug, the key fetcher and cache,
-  and its migration.
+  its migration, and the test helper that fails on a declared command the host has not mapped to an
+  entry point (D-34).
 - **Verify:** the package tests listed in D-34; a manifest generated for the sandbox equals the
   hand-written fixture.
 

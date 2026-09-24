@@ -16,8 +16,10 @@ Nothing in the pipeline carries them today:
   it *offers* ([ARCHITECTURE.md §5.1](../ARCHITECTURE.md#51-what-a-workload-asks-for));
 - `ehos-contract` exports an AsyncAPI document per contract, with each command's name, label,
   process and principals and a digest of the document. It has no roles, no application namespace
-  and no function that names a capability. `EhOsContract.Command.permits?/3`, the last thing that
-  derived one, was removed on 2026-09-23 (`eh-os-contract`, `packages/eh_os_contract/CHANGELOG.md`);
+  and no function that names a capability. The last one, `permits?/3`, is gone from the engine's
+  code. Its CHANGELOG records the removal under the module's old name, `PNS.Command.permits?/3`,
+  in the same release whose "Added" section still describes it (`eh-os-contract`,
+  `packages/eh_os_contract/CHANGELOG.md`);
 - EHOS may not read an application's code (P-5).
 
 The same document has to serve Stage 4, where nothing is deployed yet, and Stage 5, where a
@@ -70,7 +72,8 @@ whole purpose is authority. It also does not wait for the generator to exist.
 
 - A capability's name is `<application>.<command>`, and the application's name is its namespace
   ([D-15](../ADR.md#d-15), [C-2](../ADR.md#c-2)).
-- A role names only capabilities in the same manifest, and a manifest has at least one role.
+- A role names at least one capability, only capabilities in the same manifest, and a manifest
+  has at least one role.
 - The document's digest is the SHA-256 of its canonical form. EHOS computes it and never trusts one
   it is sent.
 
@@ -131,8 +134,10 @@ enough to stay apart from both, and the glossary now says so.
 
 - [P-5](../TESTING.md#a1-the-nine-properties), extended by this record: a submission is limited to
   the artifact, contracts, the application manifest, `ehos.yaml` and evidence.
-- [P-6](../TESTING.md#a1-the-nine-properties) for one environment: a version active in one
-  environment changes nothing in another.
+- [P-6](../TESTING.md#a1-the-nine-properties) for one environment: a capability in no active
+  version is in no credential. That a version active in one environment changes nothing in another
+  is P-6 across environments, which belongs to Stage 8. A unit test of it is cheap, and is written
+  in Stage 4 anyway.
 - Tests written in Stage 4:
   - a manifest whose role names a capability it does not declare is rejected;
   - a capability outside the application's namespace is rejected ([C-2](../ADR.md#c-2));

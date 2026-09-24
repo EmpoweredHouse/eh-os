@@ -693,7 +693,7 @@ different company.
 | --- | --- | --- |
 | Contract, event log, single-application conformance and report | ✓ |  |
 | Outbox, relay, inbox: the plumbing two applications need to cooperate | ✓ |  |
-| Registry of what exists: applications, identities, grants, deployments | ✓ |  |
+| Registry of what exists: applications and their manifests, people, role bindings, deployments | ✓ |  |
 | Reasoning across registry entries: specification diff, conflict classes, impact analysis, conformance seen across applications |  | ✓ |
 | SSO/SAML, many repositories |  | ✓ |
 
