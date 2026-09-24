@@ -1,0 +1,149 @@
+defmodule EhosWeb.ApplicationLiveTest do
+  use EhosWeb.ConnCase, async: true
+
+  import Phoenix.LiveViewTest
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications
+
+  @moduletag evidence: "D-32"
+
+  setup %{conn: conn} do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    version = submit_manifest!(administrator)
+    environment = environment_fixture(%{name: "staging"})
+
+    %{
+      conn: log_in_person(conn, administrator),
+      scope: Scope.for_person(administrator),
+      version: version,
+      environment: environment,
+      application: Applications.get_application_by_name("taxvision")
+    }
+  end
+
+  defp review(view, version, environment) do
+    view
+    |> form("#review-#{environment.id}", %{version_id: version.id})
+    |> render_submit(%{environment_id: environment.id})
+  end
+
+  test "shows each environment with nothing in force, and the versions", %{
+    conn: conn,
+    version: version,
+    environment: environment
+  } do
+    {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
+
+    assert has_element?(view, "#environment-#{environment.id}", "none")
+    assert has_element?(view, "#version-#{version.id}", version.digest)
+    assert has_element?(view, "#version-#{version.id}", "taxvision.accountant")
+  end
+
+  test "activating shows what changes first, and then puts the version in force", %{
+    conn: conn,
+    version: version,
+    environment: environment,
+    application: application
+  } do
+    {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
+
+    review(view, version, environment)
+    assert has_element?(view, "#activation-review", "taxvision.accountant")
+    assert Applications.version_in_force(application, environment) == nil
+
+    view |> element("#confirm-activation") |> render_click()
+
+    assert Applications.version_in_force(application, environment).id == version.id
+    refute has_element?(view, "#activation-review")
+
+    assert has_element?(
+             view,
+             "#environment-#{environment.id}",
+             String.slice(version.digest, 0, 19)
+           )
+  end
+
+  test "a version that grows a role says who gains what before it is activated", %{
+    conn: conn,
+    scope: scope,
+    environment: environment
+  } do
+    grown =
+      manifest_fixture()
+      |> update_in(["roles"], fn roles ->
+        roles ++
+          [
+            %{
+              "name" => "taxvision.opener",
+              "label" => "Otwierająca",
+              "capabilities" => ["taxvision.open_month"]
+            }
+          ]
+      end)
+
+    smaller =
+      put_in(manifest_fixture(), ["roles", Access.at(0), "capabilities"], ["taxvision.open_month"])
+
+    narrow = submit_manifest!(scope.person, smaller)
+    {:ok, _} = Applications.activate(scope, narrow, environment)
+    wide = submit_manifest!(scope.person, grown)
+
+    {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
+    review(view, wide, environment)
+
+    assert has_element?(
+             view,
+             "#roles-grown",
+             "taxvision.accountant gains taxvision.retrigger_verification"
+           )
+
+    view |> element("#cancel-activation") |> render_click()
+    refute has_element?(view, "#activation-review")
+  end
+
+  test "a version or environment that is not the application's is refused", %{
+    conn: conn,
+    environment: environment
+  } do
+    {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
+
+    view
+    |> form("#review-#{environment.id}")
+    |> render_submit(%{version_id: Ecto.UUID.generate(), environment_id: environment.id})
+
+    assert render(view) =~ "That version or environment does not exist."
+  end
+
+  @tag evidence: "D-31"
+  test "an administrator of another application is sent away", %{application: application} do
+    other = person_fixture()
+    payroll = Ehos.Repo.insert!(%Applications.Application{name: "payroll"})
+    bind_role(other, "ehos.application_administrator", {:application, payroll.id})
+
+    assert {:error, {:redirect, %{to: "/"}}} =
+             build_conn() |> log_in_person(other) |> live(~p"/applications/#{application.name}")
+
+    assert {:ok, _view, _html} =
+             build_conn() |> log_in_person(other) |> live(~p"/applications/payroll")
+  end
+
+  test "an application that does not exist is named only to someone who could see it", %{
+    conn: conn
+  } do
+    assert {:error, {:redirect, %{to: "/applications", flash: flash}}} =
+             live(conn, ~p"/applications/nothing")
+
+    assert flash["error"] == "No application is named nothing."
+
+    stranger = person_fixture()
+
+    assert {:error, {:redirect, %{to: "/", flash: flash}}} =
+             build_conn() |> log_in_person(stranger) |> live(~p"/applications/nothing")
+
+    assert flash["error"] =~ "ehos.application.register"
+  end
+end

@@ -1,0 +1,111 @@
+defmodule EhosWeb.ApplicationsLive do
+  @moduledoc """
+  The applications EHOS governs, and the upload of an application manifest (D-32). An upload
+  creates the application when it is new, or adds a version; the same document twice changes
+  nothing.
+  """
+
+  use EhosWeb, :live_view
+  use EhosWeb.Authorize, "ehos.application.register"
+
+  alias Ehos.Applications
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <Layouts.app flash={@flash} current_scope={@current_scope}>
+      <.header>
+        Applications
+        <:subtitle>
+          An application exists from its first manifest on. See docs/manifest.md for the schema.
+        </:subtitle>
+      </.header>
+
+      <.table id="applications" rows={@streams.applications}>
+        <:col :let={{_id, application}} label="Name">
+          <.link navigate={~p"/applications/#{application.name}"}>{application.name}</.link>
+        </:col>
+      </.table>
+
+      <.form for={@upload_form} id="manifest-upload" phx-change="validate" phx-submit="upload">
+        <label for={@uploads.manifest.ref} class="label">Application manifest (JSON)</label>
+        <.live_file_input upload={@uploads.manifest} class="file-input" />
+        <%= for entry <- @uploads.manifest.entries, error <- upload_errors(@uploads.manifest, entry) do %>
+          <p class="text-error text-sm">{upload_error(error)}</p>
+        <% end %>
+        <.button variant="primary" phx-disable-with="Uploading..." id="upload-manifest">
+          Upload
+        </.button>
+      </.form>
+
+      <ul :if={@refusals != []} id="manifest-refusals" class="text-error text-sm list-disc pl-6">
+        <li :for={refusal <- @refusals}>{refusal}</li>
+      </ul>
+    </Layouts.app>
+    """
+  end
+
+  @impl true
+  def mount(_params, _session, socket) do
+    # EhosWeb.Authorize has let only a holder of ehos.application.register this far.
+    {:ok, applications} = Applications.list_applications(socket.assigns.current_scope)
+
+    {:ok,
+     socket
+     |> assign(:refusals, [])
+     |> assign(:upload_form, to_form(%{}))
+     |> stream(:applications, applications)
+     |> allow_upload(:manifest,
+       accept: ~w(.json),
+       max_entries: 1,
+       max_file_size: Applications.max_manifest_bytes()
+     )}
+  end
+
+  @impl true
+  def handle_event("validate", _params, socket), do: {:noreply, socket}
+
+  # `path` is the temporary file LiveView wrote the upload to, never a path from the client, so
+  # Sobelow's traversal warning does not apply.
+  # sobelow_skip ["Traversal.FileModule"]
+  def handle_event("upload", _params, socket) do
+    documents =
+      consume_uploaded_entries(socket, :manifest, fn %{path: path}, _entry ->
+        {:ok, File.read!(path)}
+      end)
+
+    case documents do
+      [] -> {:noreply, assign(socket, :refusals, ["Choose a manifest to upload."])}
+      [document] -> submit(socket, document)
+    end
+  end
+
+  defp submit(socket, document) do
+    case Applications.submit_manifest(socket.assigns.current_scope, document) do
+      {:ok, %{application: application} = version, outcome} ->
+        message =
+          case outcome do
+            :created -> "Recorded #{version.digest} of #{application.name}."
+            :known -> "#{application.name} already has #{version.digest}; nothing changed."
+          end
+
+        {:noreply,
+         socket
+         |> put_flash(:info, message)
+         |> push_navigate(to: ~p"/applications/#{application.name}")}
+
+      {:error, :forbidden} ->
+        {:noreply,
+         assign(socket, :refusals, [
+           "Registering this application needs ehos.application.register for it."
+         ])}
+
+      {:error, refusals} ->
+        {:noreply, assign(socket, :refusals, refusals)}
+    end
+  end
+
+  defp upload_error(:too_large), do: "The manifest is larger than 1 MiB."
+  defp upload_error(:not_accepted), do: "A manifest is a .json file."
+  defp upload_error(:too_many_files), do: "Upload one manifest at a time."
+end

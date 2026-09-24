@@ -72,6 +72,8 @@ defmodule EhosWeb.Router do
 
       # Console pages: each names the capability it needs (EhosWeb.Authorize, D-31).
       live "/people", PeopleLive, :index
+      live "/applications", ApplicationsLive, :index
+      live "/applications/:name", ApplicationLive, :show
     end
 
     post "/people/update-password", PersonSessionController, :update_password
