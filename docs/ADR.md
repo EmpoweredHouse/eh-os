@@ -231,6 +231,7 @@ under validation, not a fixed dependency.
 | [D-34](adr/0034-verifier-in-ehos-contract.md) | Governance | `eh_os_contract_auth`: local verification, command authorization, keys kept in the application's database |
 | [D-35](adr/0035-people-join-by-invitation.md) | Governance | Invitation only; the generated registration page is removed |
 | [D-36](adr/0036-mail-over-verified-smtp.md) | Building | Mail over SMTP with verified TLS; without SMTP the console says it sends none |
+| [D-37](adr/0037-principals-share-one-key.md) | Building | Every principal is a row in `principals` whose key its person or agent shares; the release invitation makes the first administrator |
 
 From `D-24` onwards every decision is one file in [adr/](adr/README.md), in the MADR format; this
 table lists them so the sequence stays in one place.
