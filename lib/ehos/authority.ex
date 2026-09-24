@@ -13,8 +13,7 @@ defmodule Ehos.Authority do
       {:application, application_id}
       {:application, application_id, environment_id}
 
-  A binding at a scope holds at every scope inside it. Until applications exist (step 3), every
-  binding is at the whole platform.
+  A binding at a scope holds at every scope inside it.
   """
 
   import Ecto.Query, warn: false
@@ -121,31 +120,46 @@ defmodule Ehos.Authority do
   @spec allowed?(Person.t() | Principal.t() | nil, capability(), scope()) :: boolean()
   def allowed?(principal, capability, scope) do
     capability = capability!(capability)
-    scope!(scope)
+    containing = containing(scope)
 
     case principal do
       nil -> false
-      %Person{id: id} -> bound?(id, Map.fetch!(@roles_granting, capability))
-      %Principal{id: id} -> bound?(id, Map.fetch!(@roles_granting, capability))
+      %Person{id: id} -> bound?(id, Map.fetch!(@roles_granting, capability), containing)
+      %Principal{id: id} -> bound?(id, Map.fetch!(@roles_granting, capability), containing)
     end
   end
 
-  # Every binding is at the whole platform until step 3 adds the scope's columns, and the platform
-  # contains every scope, so the scope does not narrow the query yet.
-  defp bound?(principal_id, roles) do
+  defp bound?(principal_id, roles, containing) do
     Repo.exists?(
-      from b in RoleBinding, where: b.principal_id == ^principal_id and b.role in ^roles
+      from b in RoleBinding,
+        where: b.principal_id == ^principal_id and b.role in ^roles,
+        where: ^containing
     )
   end
 
-  defp scope!(:platform), do: :ok
-  defp scope!({:application, application_id}) when is_binary(application_id), do: :ok
+  # The bindings whose scope contains `scope`: the whole platform always; the application for the
+  # application and its environments; the environment for itself.
+  defp containing(:platform), do: dynamic([b], is_nil(b.application_id))
 
-  defp scope!({:application, application_id, environment_id})
-       when is_binary(application_id) and is_binary(environment_id),
-       do: :ok
+  defp containing({:application, application_id}) when is_binary(application_id) do
+    dynamic(
+      [b],
+      is_nil(b.application_id) or
+        (b.application_id == ^application_id and is_nil(b.environment_id))
+    )
+  end
 
-  defp scope!(scope), do: raise(ArgumentError, "not a scope: #{inspect(scope)}")
+  defp containing({:application, application_id, environment_id})
+       when is_binary(application_id) and is_binary(environment_id) do
+    dynamic(
+      [b],
+      is_nil(b.application_id) or
+        (b.application_id == ^application_id and
+           (is_nil(b.environment_id) or b.environment_id == ^environment_id))
+    )
+  end
+
+  defp containing(scope), do: raise(ArgumentError, "not a scope: #{inspect(scope)}")
 
   @doc """
   Makes `person` administrator of the whole platform, when nobody is (D-37).
@@ -160,9 +174,11 @@ defmodule Ehos.Authority do
     Repo.transact(fn ->
       _ = Repo.query!("SELECT pg_advisory_xact_lock($1)", [@first_administrator_lock])
 
-      # Every binding is at the whole platform until step 3; from then on, only a binding at the
-      # whole platform counts here.
-      if Repo.exists?(from b in RoleBinding, where: b.role == @administrator) do
+      # Only an administrator of the whole platform counts: one bound at an application does not
+      # administer the platform.
+      if Repo.exists?(
+           from b in RoleBinding, where: b.role == @administrator and is_nil(b.application_id)
+         ) do
         {:ok, :administrator_exists}
       else
         Repo.insert!(%RoleBinding{principal_id: person_id, role: @administrator})

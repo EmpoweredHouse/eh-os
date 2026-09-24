@@ -1,0 +1,204 @@
+defmodule Ehos.Applications do
+  @moduledoc """
+  The applications EHOS governs, the versions of their manifests, and which version is in force in
+  each environment (D-32, D-38).
+
+  A manifest is submitted by someone who holds `ehos.application.register`: at the whole platform
+  for an application that does not exist yet, which the first submission creates, and for the
+  application for a later one. A version is activated in an environment by someone who holds it
+  there. The console shows the difference from the version in force before it activates
+  (`diff/2`); recording it, and gating a growth on approval, come later (step 5, D-10).
+  """
+
+  import Ecto.Query, warn: false
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications.{Application, Manifest, ManifestVersion, VersionInForce}
+  alias Ehos.Authority
+  alias Ehos.Environments.Environment
+  alias Ehos.Repo
+
+  @register "ehos.application.register"
+
+  @doc "The largest manifest accepted, in bytes (D-38)."
+  @spec max_manifest_bytes() :: pos_integer()
+  def max_manifest_bytes, do: Manifest.max_bytes()
+
+  @doc """
+  Submits a manifest (D-32).
+
+  Returns the version, with its application, and whether it is new. A document whose digest the
+  application already has creates nothing, and returns the version that has it.
+  """
+  @spec submit_manifest(Scope.t() | nil, binary()) ::
+          {:ok, ManifestVersion.t(), :created | :known}
+          | {:error, :forbidden}
+          | {:error, [String.t()]}
+  def submit_manifest(scope, document) do
+    with {:ok, parsed} <- Manifest.parse(document),
+         name = parsed.manifest.application,
+         :ok <- authorize(scope, register_scope(name)) do
+      {:ok, {version, outcome}} = Repo.transact(fn -> record(scope.person, name, parsed) end)
+      {:ok, version, outcome}
+    end
+  end
+
+  defp register_scope(name) do
+    case get_application_by_name(name) do
+      nil -> :platform
+      application -> {:application, application.id}
+    end
+  end
+
+  # The same document submitted twice at once inserts one row: the second insert does nothing, and
+  # both return the row that is there. It is new when its id is the one this call generated.
+  defp record(person, name, %{digest: digest, canonical: canonical}) do
+    application = get_or_create_application(name)
+
+    candidate =
+      Repo.insert!(
+        %ManifestVersion{
+          id: Ecto.UUID.generate(),
+          application_id: application.id,
+          digest: digest,
+          canonical: canonical,
+          submitted_by_id: person.id
+        },
+        on_conflict: :nothing,
+        conflict_target: [:application_id, :digest]
+      )
+
+    version =
+      ManifestVersion
+      |> Repo.get_by!(application_id: application.id, digest: digest)
+      |> Map.put(:application, application)
+
+    {:ok, {version, if(version.id == candidate.id, do: :created, else: :known)}}
+  end
+
+  # Two first submissions of one name may race: the unique index keeps one row, and both use it.
+  defp get_or_create_application(name) do
+    Repo.insert!(%Application{name: name}, on_conflict: :nothing, conflict_target: :name)
+    Repo.get_by!(Application, name: name)
+  end
+
+  @doc """
+  Makes `version` the one in force in `environment`, for someone who holds
+  `ehos.application.register` for its application in that environment.
+  """
+  @spec activate(Scope.t() | nil, ManifestVersion.t(), Environment.t()) ::
+          {:ok, VersionInForce.t()} | {:error, :forbidden}
+  def activate(scope, %ManifestVersion{} = version, %Environment{} = environment) do
+    with :ok <-
+           authorize(scope, {:application, version.application_id, environment.id}) do
+      now = DateTime.utc_now(:second)
+
+      {:ok,
+       Repo.insert!(
+         %VersionInForce{
+           application_id: version.application_id,
+           environment_id: environment.id,
+           manifest_version_id: version.id,
+           activated_by_id: scope.person.id,
+           activated_at: now
+         },
+         on_conflict: {:replace, [:manifest_version_id, :activated_by_id, :activated_at]},
+         conflict_target: [:application_id, :environment_id],
+         returning: true
+       )}
+    end
+  end
+
+  defp authorize(scope, authority_scope) do
+    if Authority.allowed?(scope && scope.person, @register, authority_scope),
+      do: :ok,
+      else: {:error, :forbidden}
+  end
+
+  @doc """
+  Lists every application, in the order of its name, for someone who holds
+  `ehos.application.register` at the whole platform.
+  """
+  @spec list_applications(Scope.t() | nil) :: {:ok, [Application.t()]} | {:error, :forbidden}
+  def list_applications(scope) do
+    with :ok <- authorize(scope, :platform) do
+      {:ok, Repo.all(from a in Application, order_by: a.name)}
+    end
+  end
+
+  @doc "Gets the application with this name, or nil."
+  @spec get_application_by_name(String.t()) :: Application.t() | nil
+  def get_application_by_name(name) when is_binary(name) do
+    Repo.get_by(Application, name: name)
+  end
+
+  @doc "The application's versions, newest first."
+  @spec list_versions(Application.t()) :: [ManifestVersion.t()]
+  def list_versions(%Application{id: id}) do
+    Repo.all(
+      from v in ManifestVersion,
+        where: v.application_id == ^id,
+        order_by: [desc: v.inserted_at, desc: v.digest]
+    )
+  end
+
+  @doc "Gets one of the application's versions by id, or nil when it is not the application's."
+  @spec get_version(Application.t(), Ecto.UUID.t()) :: ManifestVersion.t() | nil
+  def get_version(%Application{id: application_id}, id) do
+    case Ecto.UUID.cast(id) do
+      {:ok, id} -> Repo.get_by(ManifestVersion, id: id, application_id: application_id)
+      :error -> nil
+    end
+  end
+
+  @doc "The version of the application in force in `environment`, or nil."
+  @spec version_in_force(Application.t(), Environment.t()) :: ManifestVersion.t() | nil
+  def version_in_force(%Application{id: application_id}, %Environment{id: environment_id}) do
+    Repo.one(
+      from f in VersionInForce,
+        join: v in assoc(f, :manifest_version),
+        where: f.application_id == ^application_id and f.environment_id == ^environment_id,
+        select: v
+    )
+  end
+
+  @doc """
+  What activating the manifest `to` changes against `from`, the one in force, or nil when none is:
+  capabilities and roles added and removed, and roles whose capabilities grew or shrank. A role
+  that grew gives everyone bound to it more than they had (D-10).
+  """
+  @spec diff(map() | nil, map()) :: %{
+          capabilities_added: [String.t()],
+          capabilities_removed: [String.t()],
+          roles_added: [String.t()],
+          roles_removed: [String.t()],
+          roles_grown: [{String.t(), [String.t()]}],
+          roles_shrunk: [{String.t(), [String.t()]}]
+        }
+  def diff(from, to) do
+    from = from || %{"capabilities" => [], "roles" => []}
+    from_roles = roles(from)
+    to_roles = roles(to)
+    common = to_roles |> Map.keys() |> Enum.filter(&Map.has_key?(from_roles, &1))
+
+    %{
+      capabilities_added: difference(names(to["capabilities"]), names(from["capabilities"])),
+      capabilities_removed: difference(names(from["capabilities"]), names(to["capabilities"])),
+      roles_added: difference(Map.keys(to_roles), Map.keys(from_roles)),
+      roles_removed: difference(Map.keys(from_roles), Map.keys(to_roles)),
+      roles_grown: changed(common, to_roles, from_roles),
+      roles_shrunk: changed(common, from_roles, to_roles)
+    }
+  end
+
+  defp roles(document), do: Map.new(document["roles"], &{&1["name"], &1["capabilities"]})
+  defp names(declarations), do: Enum.map(declarations, & &1["name"])
+  defp difference(these, those), do: Enum.sort(these -- those)
+
+  defp changed(roles, more, less) do
+    for role <- Enum.sort(roles),
+        added = difference(more[role], less[role]),
+        added != [],
+        do: {role, added}
+  end
+end

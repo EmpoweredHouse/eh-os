@@ -1,14 +1,30 @@
 defmodule Ehos.AuthorityFixtures do
   @moduledoc """
-  Role bindings and environments for tests. Bindings are inserted directly: binding in the
-  console, with its refusals, arrives in step 4.
+  Role bindings, environments and applications for tests. Bindings are inserted directly: binding
+  in the console, with its refusals, arrives in step 4.
   """
 
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications
   alias Ehos.Authority.RoleBinding
   alias Ehos.Environments
 
-  def bind_role(principal, role) do
-    Ehos.Repo.insert!(%RoleBinding{principal_id: principal.id, role: role})
+  @manifest "test/support/fixtures/manifests/taxvision.json"
+
+  def bind_role(principal, role, scope \\ :platform) do
+    {application_id, environment_id} =
+      case scope do
+        :platform -> {nil, nil}
+        {:application, application_id} -> {application_id, nil}
+        {:application, application_id, environment_id} -> {application_id, environment_id}
+      end
+
+    Ehos.Repo.insert!(%RoleBinding{
+      principal_id: principal.id,
+      role: role,
+      application_id: application_id,
+      environment_id: environment_id
+    })
   end
 
   def environment_fixture(attrs \\ %{}) do
@@ -18,5 +34,16 @@ defmodule Ehos.AuthorityFixtures do
       |> Environments.create_environment()
 
     environment
+  end
+
+  @doc "The `taxvision` manifest of `ehos-contract`'s sandbox, decoded, to vary in a test."
+  def manifest_fixture, do: @manifest |> File.read!() |> Jason.decode!()
+
+  @doc "Submits `document` as `person`, who must hold `ehos.application.register`."
+  def submit_manifest!(person, document \\ manifest_fixture()) do
+    {:ok, version, _outcome} =
+      Applications.submit_manifest(Scope.for_person(person), Jason.encode!(document))
+
+    version
   end
 end
