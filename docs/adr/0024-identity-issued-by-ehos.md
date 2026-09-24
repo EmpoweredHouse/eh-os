@@ -6,6 +6,8 @@ decision-makers: [Emil]
 
 # D-24 · EHOS signs people in and issues the credentials applications verify locally
 
+Partly superseded by [D-31](0031-roles-and-the-union-credential.md) (roles bound to principals replace identities a person holds and chooses), [D-33](0033-credential-format-and-keys.md) (the algorithm, library and lifetime) and [D-34](0034-verifier-in-ehos-contract.md) (the seam in `ehos-contract` is a command check, not the dashboard's resolver).
+
 ## Context and problem statement
 
 Almost every later part of EHOS starts with "who is asking?" ([ROADMAP.md](../ROADMAP.md), the

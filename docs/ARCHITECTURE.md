@@ -65,12 +65,15 @@ words, it means this.
 | Word | What it means here |
 | --- | --- |
 | **Contract** | The business agreement, expressed as code in the application's repository, generated from the workshop material, corrected and approved by the process owner, versioned. Not an OpenAPI file; those are generated from it. |
-| **`ehos.yaml`** | The file in a workload's repository saying what it needs from the platform in order to run: data, secrets, capabilities, what it publishes, what it serves. Declares intent, never a grant and never a hostname. Not called a manifest, because OCI already uses that word in this same pipeline. |
+| **`ehos.yaml`** | The file in a workload's repository saying what it needs from the platform in order to run: data, secrets, capabilities, what it publishes, what it serves. Declares intent, never a grant and never a hostname. Not called a manifest: an OCI image manifest and the application manifest already use that word in this same pipeline. |
+| **Application manifest** | The document an application submits to say what it *offers*: its capabilities and its roles, generated from its contracts, never edited by hand. Each environment runs one version of it ([D-32](adr/0032-application-manifest.md)). |
 | **Command** | An intention to change something. Declared in the contract, because a command is where a rule is decided and where a fact is born. |
 | **Query** | A request for current state. Not in the contract: it changes nothing and creates no fact. |
 | **Fact** (event) | Something that already happened, recorded in the application's own log in the same transaction that changed the state. |
 | **Capability** | A grantable permission over one command or one subscription. Derived from the declared command, never written by hand. |
-| **Grant** | A capability given to somebody, for one application, in one environment. Never a global property. |
+| **Grant** | A capability given to somebody, for one application, in one environment. Never a global property. A person receives grants through role bindings. |
+| **Role** | A named set of capabilities of one application, declared by that application, never authored in the console ([D-31](adr/0031-roles-and-the-union-credential.md)). EHOS declares its own platform roles the same way. |
+| **Role binding** | A principal, a role and a scope: one application in one environment for an application role; the platform, one application, or one application in one environment for a platform role. |
 | **Principal** | Anything that can act and be held to it: a person, an agent, an application at runtime, a deployment, or a person acting through an application. |
 | **Process** | One business process, with one contract and one accountable role. Several can live inside one workload. |
 | **Workload** | Anything EHOS deploys: a business application, a utility service, or a frontend. Only the first has a contract. |
@@ -123,7 +126,7 @@ Six blocks. The first two are the client's, the next two are EHOS proper and nev
 | --- | --- | --- | --- |
 | A client application | Its own workload: one container, one runtime | Business work under its contract; recording facts; authorizing its own commands | Its tables, event log, outbox, inbox and receipts, in its own schema |
 | `ehos-contract` | A library inside each application | Compiling the contract, writing the log in the state-changing transaction, producing the conformance report, verifying callers' credentials locally | Nothing of its own |
-| Governance plane | One EHOS workload in `ehos-system` | Console, API and MCP; the registry of contracts and deployments; people, identities and grants; issuing credentials; writing desired state | The governance database (PostgreSQL) |
+| Governance plane | One EHOS workload in `ehos-system` | Console, API and MCP; the registry of contracts and deployments; people, roles and their bindings; issuing credentials; writing desired state | The governance database (PostgreSQL) |
 | Operator | One EHOS workload in `ehos-system`; several copies may run, but a lease lets one act at a time | Translating EHOS objects into the cluster's, reporting actual state back | Nothing; the cluster's objects are the state |
 | Shared services | EHOS workloads, or services bound from outside | The stream, data services, the secret backend, the telemetry collector | Each its own; see [Where the state lives](#where-the-state-lives) |
 | Kubernetes | Underneath all of it | Starting, addressing, isolating and restarting workloads; converging actual state on desired state | Actual state |
@@ -354,8 +357,8 @@ Declared commands are also callable directly, from Stage 7 on:
 
 ```bash
 ehosctl login                                   # establishes who you are
-ehosctl identities                              # the identities you hold
-ehosctl app sales win_opportunity --identity <id> <payload>
+ehosctl roles                                   # the roles bound to you, and where
+ehosctl app sales win_opportunity <payload>
 ```
 
 This reaches the same command a screen would issue, with the same authorization behind it, because
@@ -369,10 +372,12 @@ credential from EHOS, and every later call carries it; §4.1 says what the crede
 application checks it without asking EHOS. A parameter that asserted an identity would let anyone
 who can type claim to be anyone.
 
-The flag selects, it does not assert. A person can hold more than one identity: themselves, and a
-role they operate under. `ehosctl identities` lists the ones they already hold, and `--identity`
-picks which to act as for this call. Naming one you do not hold is refused and recorded, exactly as
-calling a command you have no capability for is ([FM-16](TESTING.md#authority)).
+Nothing is chosen per call either. The credential for one application in one environment carries
+every capability of every role bound to the caller there, and its subject is the person who signed
+in ([D-31](adr/0031-roles-and-the-union-credential.md)). `ehosctl roles` shows what that is. Asking
+for a credential for an application and environment where no role bound to the caller grants
+anything, or on behalf of an agent the caller does not own, is refused and recorded, exactly as calling a command without the capability is
+([FM-16](TESTING.md#authority)).
 
 Machines never sign in. CI authenticates as its own deployment identity, and a running application
 acts as itself. Neither credential is designed yet: [D-23](ADR.md#d-23) proposes projected
@@ -529,11 +534,14 @@ identities: a deployment credential must never be usable as a runtime credential
 that gets compromised could deploy a new version of itself ([FM-17](TESTING.md#authority)).
 
 **EHOS is the issuer** ([D-24](adr/0024-identity-issued-by-ehos.md)). People sign in to EHOS.
-Identities are records a person holds: themselves, and roles they operate under. A credential is a
-short-lived token signed with an asymmetric key, carrying a key identifier so keys rotate, with the
-chosen identity as its subject and one application in one environment as its audience. EHOS publishes
+A person receives capabilities through **role bindings**: a role is a named set of an application's
+capabilities, shipped by that application, and a binding gives it to a principal in one application
+and one environment ([D-31](adr/0031-roles-and-the-union-credential.md)). EHOS governs itself the
+same way, with platform capabilities and roles of its own. A credential is a short-lived token signed
+with an asymmetric key, carrying a key identifier so keys rotate, with the principal as its subject,
+one application in one environment as its audience, and the union of the capabilities bound there. EHOS publishes
 its public keys at a well-known address, and an application verifies a token against them locally,
-through a small library `ehos-contract`'s resolver plugs into, so no request waits on EHOS. A
+through a package of `ehos-contract` that also authorizes each command and records the decision in the application's own schema ([D-34](adr/0034-verifier-in-ehos-contract.md)), so no request waits on EHOS. A
 client's own identity provider, when it arrives, sits upstream of EHOS's sign-in and changes nothing
 about tokens. Agents and applications have identity records of their own and never sign in.
 
@@ -1149,10 +1157,11 @@ in the middle.
 
 Two properties of every workload make that possible. A caller's credential is **verified locally**,
 against the keys EHOS publishes, which the application fetches and caches (§4.1,
-[FM-19](TESTING.md#authority)). And the grants a workload enforces are **delivered to it when it
-starts**, not looked up per call. The cost is paid openly: a revoked grant takes effect when the
-token expires or the workload is told, not instantly, and the bound on that delay is unset
-([G-20](ADR.md#g-20), [FM-20](TESTING.md#authority)).
+[FM-19](TESTING.md#authority)). And the capabilities a caller holds **travel in its credential**,
+not looked up per call ([D-33](adr/0033-credential-format-and-keys.md)). The cost is paid openly: a
+removed binding takes effect when the credential expires, not instantly. For a person that is at
+most ten minutes. For a workload's own grants the bound is unset, because its credential is not
+designed yet ([G-20](ADR.md#g-20), [FM-20](TESTING.md#authority)).
 
 ```mermaid
 flowchart TB
@@ -1199,7 +1208,9 @@ holds business data, and neither reads the other's store directly.
 | Specification digests, artifact digests | Governance | Governance database, per deployment | Life of the deployment record | Binds a running artifact to a verified surface |
 | Dependency graph | Governance | Derived from declarations and active deployments | Recomputed | Enterprise reasons across it ([D-20](ADR.md#d-20)) |
 | Desired state, deployments, verification results | Governance | Governance database, mirrored to the cluster as EHOS objects | Full history, for audit | Status machine in [Lifecycles](#the-four-things-with-a-lifecycle) |
-| People, identities, grants, signing keys | Governance | Governance database | Grants outlive deployments | Scoped application × environment × capability ([D-24](adr/0024-identity-issued-by-ehos.md)) |
+| People, role bindings | Governance | Governance database | Bindings outlive deployments | Scoped application × environment ([D-24](adr/0024-identity-issued-by-ehos.md), [D-31](adr/0031-roles-and-the-union-credential.md)) |
+| Signing keys | Governance | A Kubernetes Secret mounted into the governance plane, never the database | Rotated by hand, the previous key kept for one credential lifetime | [D-33](adr/0033-credential-format-and-keys.md) |
+| Application manifests and the version in force per environment | Governance | Governance database | Every version, for audit | [D-32](adr/0032-application-manifest.md) |
 | Audit records of platform actions | Governance | Governance database | Longest retention in the system | Permitted *and* denied ([§4.4](#44-where-a-permission-actually-stops-something)) |
 | Actual state of the cluster | The operator reports it; the cluster holds it | EHOS objects' `status`; the cluster's own objects | Current | Never written by the governance plane ([D-28](adr/0028-cluster-api.md)) |
 | Business tables | The owning process | Its own schema, one database user per workload | The business decides | No cross-schema access (P-3) |
@@ -1207,6 +1218,7 @@ holds business data, and neither reads the other's store directly.
 | Outbox rows | The owning process | Same schema | Until published, then prunable | [D-03](ADR.md#d-03) |
 | Inbox / processed events | The consuming process | Its own schema | Long enough to make a redelivery a no-op | [D-04](ADR.md#d-04) |
 | Command receipts and audit of commands | The owning process | Its own schema | Long enough for the caller's retry window; audit as long as the log | Idempotency of commands; [FM-21](TESTING.md#authority) |
+| The last key set EHOS published | The application, through `eh_os_contract_auth` | Its own schema | Until replaced by the next successful fetch | [D-34](adr/0034-verifier-in-ehos-contract.md) |
 | Conformance results and reports | **Open** ([G-18](ADR.md#g-18)) | — | Evidence for an auditor, so long | Must carry engine version *and* contract version ([G-12](ADR.md#g-12)) |
 | Secret values | The backend, never EHOS | The configured backend | Rotation policy | EHOS stores metadata, scope and a reference |
 | Telemetry | Platform operator | Collector | Operational, short | Correlated to a deployment |
@@ -1322,7 +1334,7 @@ rule.
 | A test environment never holds a live credential | Secret scope includes the environment | [FM-23](TESTING.md#environments-and-promotion) |
 | No principal reads a secret value back | The API has no operation that returns a value | [FM-24](TESTING.md#environments-and-promotion) |
 | A conformance breach never fails a build | The runtime moment produces a report, and no gate consumes it ([D-06](ADR.md#d-06)) | By construction; TESTING.md B |
-| An identity is chosen, never asserted | The token's subject is set by EHOS at sign-in; `--identity` selects among held identities | [FM-16](TESTING.md#authority) |
+| A principal is authenticated, never asserted | The token's subject is set by EHOS at sign-in; nothing in a call names who is calling ([D-31](adr/0031-roles-and-the-union-credential.md)) | [FM-16](TESTING.md#authority) |
 | A deployment credential is not a runtime credential | Separate principal kinds; audience-bound tokens | [FM-17](TESTING.md#authority) |
 | An agent never holds more than its owner | The grant is refused at creation | [FM-18](TESTING.md#authority) |
 | The governance plane touches no infrastructure | Its service account may write EHOS objects in `ehos-system` and nothing else ([D-26](adr/0026-one-image-two-roles.md)) | `test/cluster/governance_access_test.exs`, [evidence/stage-3.md](evidence/stage-3.md) |

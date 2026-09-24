@@ -86,7 +86,7 @@ A property with no such test is a claim.
 | P-2 | Nothing declared twice | From a clean checkout, regenerate every derived artifact — capabilities, specifications, renderings, client — and diff against what is committed; any difference fails. Hand-edit a generated file; the build fails |
 | P-3 | No application reads another's data | Inside one workload, a module querying a sibling's tables does not compile. Across workloads, the application's own database credentials attempt a read of another schema and are refused by the database. A sibling call does not join the caller's transaction: roll the caller back, the sibling's committed command stays ([§2.4](ARCHITECTURE.md#24-how-the-pieces-inside-it-talk)) |
 | P-4 | Every surface reaches the same authorization decision | Enumerate every entry point of the running application — routes, CLI commands, MCP tools, the frontend's client calls — from the running server, not from the source. Each maps to a declared command or query. The same forbidden command issued through each surface produces the same refusal and the same audit record |
-| P-5 | The platform never inspects application code | The EHOS submission interface accepts only artifact, contracts, `ehos.yaml` and evidence; a submission carrying anything else is rejected. EHOS has no dependency on any client source |
+| P-5 | The platform never inspects application code | The EHOS submission interface accepts only artifact, contracts, the application manifest generated from them ([D-32](adr/0032-application-manifest.md)), `ehos.yaml` and evidence; a submission carrying anything else is rejected. EHOS has no dependency on any client source |
 | P-6 | Asking is not having; a grant belongs to one environment | A capability requested in `ehos.yaml` and not granted is refused at the call. A grant in staging is refused in production. A release that asks for more than the last one stays waiting for approval |
 | P-7 | EHOS configures the path and is not on it | Stop the governance plane. Drive a full Sales → Delivery run to completion. Deploying, granting and creating environments are refused with a clear message. See also [A.2, outages](#outages) |
 | P-8 | Correlation from the first commit | For one run, every fact in both logs carries the same correlation identifier and the causation of the command that produced it. A fact without one cannot be written |
@@ -134,11 +134,11 @@ From [§2.5](ARCHITECTURE.md#25-how-it-is-reached) and [Part 4](ARCHITECTURE.md#
 
 | ID | Attempt | Asserted behaviour |
 | --- | --- | --- |
-| FM-16 | `--identity` naming an identity the caller does not hold | Refused and recorded, like a missing capability |
+| FM-16 | A credential asked for an application × environment where no role bound to the caller grants a capability, or on behalf of an agent the caller does not own ([D-31](adr/0031-roles-and-the-union-credential.md)) | Refused at issuance and recorded, like a missing capability |
 | FM-17 | A deployment credential used as a runtime credential, and the reverse | Refused |
 | FM-18 | An agent granted more than its owner holds | The grant is refused when created, not when used |
 | FM-19 | An expired or foreign-signed credential while the governance plane is down | Refused locally |
-| FM-20 | A grant revoked while the workload runs | Stops taking effect within the stated bound. **The bound is unset** ([G-20](ADR.md#g-20)); the test measures and reports it until one is agreed |
+| FM-20 | A grant revoked while the workload runs | Stops taking effect within the stated bound. For a person's role binding the bound is the credential's lifetime, ten minutes ([D-33](adr/0033-credential-format-and-keys.md)). For a workload's own grants **the bound is unset** ([G-20](ADR.md#g-20)); the test measures and reports it until one is agreed |
 | FM-21 | Any refusal | Leaves an audit record with principal, command, contract version and outcome |
 
 #### Environments and promotion
