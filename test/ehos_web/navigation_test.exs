@@ -73,4 +73,46 @@ defmodule EhosWeb.NavigationTest do
       assert {:ok, _view, _html} = live(conn, link.to)
     end
   end
+
+  @tag evidence: "D-42"
+  test "the link to the page being viewed is the active one, and a nested page is its link's" do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    links = EhosWeb.Navigation.links(administrator)
+
+    active = fn path ->
+      for link <- EhosWeb.Navigation.mark_active(links, path), link.active?, do: link.id
+    end
+
+    assert active.("/credentials") == ["nav-credentials"]
+    assert active.("/applications/taxvision") == ["nav-applications"]
+    assert active.("/applicationsx") == []
+    assert active.("/") == []
+  end
+
+  @tag evidence: "D-42"
+  test "a person's own settings are not the people page", %{conn: conn} do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+
+    view = settings(conn, administrator)
+
+    assert has_element?(view, "#nav-people")
+    refute has_element?(view, "#navigation [aria-current]")
+  end
+
+  @tag evidence: "D-42"
+  test "someone signed in who is asked to log in again keeps their navigation", %{conn: conn} do
+    {:ok, view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/people/log-in")
+
+    assert has_element?(view, "#nav-my-roles")
+    assert has_element?(view, "#nav-credentials")
+  end
+
+  test "someone signed out is shown no navigation on the log-in page", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/people/log-in")
+
+    refute has_element?(view, "#navigation")
+    refute has_element?(view, "#sidebar")
+  end
 end

@@ -5,6 +5,10 @@ defmodule EhosWeb.PageController do
   @spec home(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def home(conn, _params) do
     person = conn.assigns.current_scope && conn.assigns.current_scope.person
-    render(conn, :home, navigation: EhosWeb.Navigation.links(person))
+
+    navigation =
+      person |> EhosWeb.Navigation.links() |> EhosWeb.Navigation.mark_active(conn.request_path)
+
+    render(conn, :home, navigation: navigation)
   end
 end

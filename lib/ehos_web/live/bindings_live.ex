@@ -75,7 +75,7 @@ defmodule EhosWeb.BindingsLive do
       </.table>
 
       <details id="platform-roles" class="text-sm">
-        <summary class="cursor-pointer font-semibold">What the platform roles grant</summary>
+        <summary class="cursor-pointer font-medium text-fg">What the platform roles grant</summary>
         <dl class="mt-2 space-y-2">
           <%= for {role, capabilities} <- @platform_roles do %>
             <dt class="font-mono">{role}</dt>

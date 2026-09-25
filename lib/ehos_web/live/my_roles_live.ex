@@ -43,7 +43,7 @@ defmodule EhosWeb.MyRolesLive do
         You hold no roles yet. Someone who manages bindings can bind you one.
       </p>
 
-      <h2 class="text-lg font-semibold">My agents</h2>
+      <h2 class="text-base font-medium tracking-[-0.012em] text-fg">My agents</h2>
       <.table id="my-agents" rows={@streams.agents}>
         <:col :let={{_id, agent}} label="Name">{agent.name}</:col>
       </.table>

@@ -31,7 +31,7 @@ defmodule EhosWeb.CredentialsLive do
       </.form>
 
       <section :if={@issued} id="issued-credential" class="space-y-2">
-        <h2 class="text-lg font-semibold">
+        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">
           For <span id="issued-audience">{@issued.audience}</span>, until
           <time id="issued-expires-at" datetime={DateTime.to_iso8601(@issued.expires_at)}>
             {Calendar.strftime(@issued.expires_at, "%H:%M:%S UTC")}

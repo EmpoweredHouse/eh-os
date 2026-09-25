@@ -73,6 +73,11 @@ request.
   version in force per environment (#29, D-38). The fixture is `taxvision` at
   `test/support/fixtures/manifests/taxvision.json`, with its digest pinned in a test.
 
+- Outside the plan ([D-42](../adr/0042-console-design-system-vendored-copy.md), accepted
+  2026-09-25): the console is styled from a copy of the EmpoweredHouse design system, with a
+  Shugyo-style shell, on `claude/shugyo-design-integration-a4e2d2`. Two clarifications, accepted: one daisyUI
+  theme, and heroicons kept.
+
 **Next:**
 
 1. The user merges step 6's pull request.

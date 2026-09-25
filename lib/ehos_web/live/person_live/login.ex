@@ -7,7 +7,7 @@ defmodule EhosWeb.PersonLive.Login do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope}>
+    <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
       <div class="mx-auto max-w-sm space-y-4">
         <div class="text-center">
           <.header>
@@ -23,15 +23,15 @@ defmodule EhosWeb.PersonLive.Login do
           </.header>
         </div>
 
-        <div :if={local_mail_adapter?()} class="alert alert-info">
-          <.icon name="hero-information-circle" class="size-6 shrink-0" />
+        <.notice :if={local_mail_adapter?()} class="flex gap-3">
+          <.icon name="hero-information-circle" class="size-5 shrink-0 text-fg-tertiary" />
           <div>
             <p>You are running the local mail adapter.</p>
             <p>
               To see sent emails, visit <.link href="/dev/mailbox" class="underline">the mailbox page</.link>.
             </p>
           </div>
-        </div>
+        </.notice>
 
         <.form
           :let={f}
@@ -84,7 +84,7 @@ defmodule EhosWeb.PersonLive.Login do
           <.button class="btn btn-primary w-full" name={@form[:remember_me].name} value="true">
             Log in and stay logged in <span aria-hidden="true">→</span>
           </.button>
-          <.button class="btn btn-primary btn-soft w-full mt-2">
+          <.button class="btn btn-secondary w-full mt-2">
             Log in only this time
           </.button>
         </.form>
