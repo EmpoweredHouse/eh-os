@@ -31,12 +31,16 @@ defmodule EhosWeb.PeopleLive do
         </.button>
       </.form>
 
-      <div :if={@invitation_link} id="invitation-link" class="alert alert-info flex-col items-start">
+      <div
+        :if={@invitation_link}
+        id="invitation-link"
+        class="rounded-box border border-info bg-info/10 p-4 space-y-2 text-sm"
+      >
         <p>
           This installation does not send email. Give {@invitation_link.email} this link: it signs
           them in once, within 15 minutes.
         </p>
-        <code class="break-all">{@invitation_link.url}</code>
+        <code class="block break-all">{@invitation_link.url}</code>
       </div>
 
       <.table id="people" rows={@streams.people}>
