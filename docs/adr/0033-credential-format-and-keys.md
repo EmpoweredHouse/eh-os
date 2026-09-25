@@ -6,6 +6,10 @@ decision-makers: [Emil]
 
 # D-33 · A credential is a ten-minute Ed25519-signed JWT carrying its capabilities, signed with keys the chart keeps in a Secret
 
+*Extended by [D-40](0040-queries-in-the-contract-with-scope.md) (proposed, 25 September 2026):* a
+credential with a scoped capability also carries `scp`, the allowed values per capability and
+dimension.
+
 ## Context and problem statement
 
 [D-24](0024-identity-issued-by-ehos.md) fixed the outline: short-lived JWTs, an asymmetric key with

@@ -6,6 +6,10 @@ decision-makers: [Emil]
 
 # D-31 · Authority is granted by binding roles to principals, and a credential carries the union of what they grant
 
+*Extended by [D-40](0040-queries-in-the-contract-with-scope.md) (proposed, 25 September 2026):* a
+binding of a role whose actor declares scope dimensions also carries values for them, and the union
+is taken per capability.
+
 Partly supersedes [D-24](0024-identity-issued-by-ehos.md): its "identities a person holds and
 chooses which to act as" is replaced. [D-33](0033-credential-format-and-keys.md) and
 [D-34](0034-verifier-in-ehos-contract.md) settle two details D-24 left open. The rest of D-24

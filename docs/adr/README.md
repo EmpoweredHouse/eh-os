@@ -34,3 +34,5 @@ skill in `.claude/skills/`, which holds the template.
 | [D-37](0037-principals-share-one-key.md) | Every principal is one row in `principals`, whose key its person or agent shares, and the release command that invites the first person makes them administrator | accepted |
 | [D-38](0038-manifest-schema-and-digest.md) | An application manifest is strict JSON whose digest is the SHA-256 of its RFC 8785 form, with its lists of declarations sorted | accepted |
 | [D-39](0039-audit-record-of-platform-decisions.md) | Every platform decision is one row in an append-only `audit_events` table, and the governance plane runs as a database role that cannot change it | accepted |
+| [D-40](0040-queries-in-the-contract-with-scope.md) | A query is declared in the contract and grants a capability, and a role binding can narrow it to the values of one scope field | proposed |
+| [D-41](0041-integration-events-publish-consumes-and-inbox.md) | An event leaves an application only through a declared `publish`, EHOS checks each subscriber against the publisher's registered declaration, and the domain log is the outbox | proposed |

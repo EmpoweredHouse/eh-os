@@ -81,7 +81,8 @@ Remaining:
 
 - Correlation across the application boundary, not only inside one application: an identifier
   arriving with a request is the one the facts carry.
-- An OpenAPI document for the declared commands, beside the AsyncAPI one.
+- An OpenAPI document for the declared commands and queries, generated from the model, beside the
+  AsyncAPI one ([D-40](adr/0040-queries-in-the-contract-with-scope.md)).
 - Where the prototype and the architecture disagree, the architecture wins.
 
 **Done when** the engine is a dependency with a documented surface, and nothing in it assumes the

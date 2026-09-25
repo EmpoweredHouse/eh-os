@@ -124,7 +124,7 @@ Six blocks. The first two are the client's, the next two are EHOS proper and nev
 
 | Block | Runs as | Responsible for | Holds |
 | --- | --- | --- | --- |
-| A client application | Its own workload: one container, one runtime | Business work under its contract; recording facts; authorizing its own commands | Its tables, event log, outbox, inbox and receipts, in its own schema |
+| A client application | Its own workload: one container, one runtime | Business work under its contract; recording facts; authorizing its own commands and queries | Its tables, event log (which is also its outbox, [D-41](adr/0041-integration-events-publish-consumes-and-inbox.md)), relay checkpoint, inbox and receipts, in its own schema |
 | `ehos-contract` | A library inside each application | Compiling the contract, writing the log in the state-changing transaction, producing the conformance report, verifying callers' credentials locally | Nothing of its own |
 | Governance plane | One EHOS workload in `ehos-system` | Console, API and MCP; the registry of contracts and deployments; people, roles and their bindings; issuing credentials; writing desired state | The governance database (PostgreSQL) |
 | Operator | One EHOS workload in `ehos-system`; several copies may run, but a lease lets one act at a time | Translating EHOS objects into the cluster's, reporting actual state back | Nothing; the cluster's objects are the state |
@@ -164,7 +164,7 @@ zero corrections has told you nobody read them.
 
 ## 1.2 What the contract declares
 
-It covers what changes things and what happened, and nothing else ([D-01](ADR.md#d-01)).
+It covers what changes things, what happened, and who may read what, and nothing else ([D-40](adr/0040-queries-in-the-contract-with-scope.md), which supersedes [D-01](ADR.md#d-01)).
 
 **Commands.** Every way this process can be asked to change something, and which kinds of principal
 may issue each ([D-15](ADR.md#d-15)).
@@ -182,7 +182,15 @@ each named after the business fact it provides rather than after the vendor.
 
 **The accountable role.** A role, never a person's name ([D-18](ADR.md#d-18)).
 
-Queries are absent. A read changes nothing, creates no fact and carries no rule for anyone to approve.
+**Queries.** Every read another system may make: the read model it reads, which kinds of principal
+may issue it, and at most one scope field that narrows it to rows, such as a clinic. A read creates
+no fact, but who may read which rows is an agreement too. The scope field is compared for equality
+with values a role binding carries, and every returned row is checked against them again. A rule
+richer than one field stays in the application ([D-40](adr/0040-queries-in-the-contract-with-scope.md), [G-9](ADR.md#g-9)).
+
+**Published facts.** A fact reaches another application only through a `publish` declaration:
+a versioned name under the application's namespace, a subset of the fact's fields with no personal
+field among them, and the fields that make two deliveries the same fact ([D-41](adr/0041-integration-events-publish-consumes-and-inbox.md)).
 
 ## 1.3 What comes out of it
 
@@ -262,13 +270,13 @@ sequenceDiagram
     A->>A: verify the credential locally and decide whether this principal may issue this command
     A->>DB: change the state
     A->>DB: record the fact, same transaction
-    A->>DB: queue it for other applications, same transaction
     A-->>U: a receipt of this application's decision
 ```
 
-The state change, the fact and the outbox row are written together or not at all (P-1). The outbox
-is a table in the same database where facts wait to be published to other applications (§3.2). If
-the state changed, the fact exists, and no crash can leave one without the other.
+The state change and the fact are written together or not at all (P-1). The log is also the
+outbox: facts other applications were promised are published from it afterwards, by a relay that
+remembers how far it has read (§3.2, [D-41](adr/0041-integration-events-publish-consumes-and-inbox.md)). If the state changed, the fact exists, and no
+crash can leave one without the other.
 
 The receipt is this application's decision, not a promise that anyone downstream accepted it. A
 refusal is recorded as carefully as a success: who asked, for what, under which contract version,
@@ -393,8 +401,8 @@ which of them did it.
 **What this area is for.** To let several applications make one company's operating system, without
 any of them becoming the owner of everybody else's meaning.
 
-**Open in this part:** who may subscribe to what has no enforcement point until a broker exists
-([G-16](ADR.md#g-16)); duplicate ownership of a business fact is surfaced, not decided
+**Open in this part:** what carries a published fact between two containers in v1, which decides
+how the enforcement point of [D-41](adr/0041-integration-events-publish-consumes-and-inbox.md) is built ([G-16](ADR.md#g-16)); duplicate ownership of a business fact is surfaced, not decided
 ([G-10](ADR.md#g-10)).
 
 ## 3.1 Three ways things talk
@@ -417,13 +425,13 @@ know who cares. A fact says something changed; if you need the current state, yo
 ```mermaid
 sequenceDiagram
     participant P as Sales
-    participant Q as Outbox in Sales' database
+    participant Q as Sales' event log
     participant ST as The stream
     participant D as Delivery
 
     P->>Q: written with the state change
-    Q->>ST: published afterwards, by a relay
-    ST->>D: delivered, possibly more than once
+    Q->>ST: published afterwards, by a relay, if a publish declares it
+    ST->>D: delivered if Delivery holds the subscription, possibly more than once
     D->>D: seen this one before? (inbox)
     D->>D: its own rules decide whether to accept
 ```
@@ -434,7 +442,14 @@ promised, and is what one application reacting to another reads. Only that subse
 every published fact is an interface someone can depend on.
 
 On the receiving side, an inbox is a table of facts already processed, so a fact that arrives a
-second time is recognised and does nothing.
+second time is recognised and does nothing. The inbox row, the reaction and the fact the reaction
+produces commit together, and a foreign fact never enters the receiver's own log. That fact names
+the message as its cause and keeps its correlation, which is how a run across two applications is
+followed ([D-41](adr/0041-integration-events-publish-consumes-and-inbox.md), [G-14](ADR.md#g-14)).
+
+EHOS registers both sides. The application manifest lists what an application publishes and what
+it consumes, field by field. Activating a version is refused if a consumer in force would lose a
+field it reads, or a name it reads would stop being published ([C-3](ADR.md#c-3), [C-4](ADR.md#c-4)).
 
 A published fact carries enough for the receiver to react without calling back, and no more. What
 crosses is a copy of something that already happened, never a request. Delivery cannot refuse a fact
@@ -442,8 +457,11 @@ or send it back; it can only decide what to do about it, under its own rules.
 
 ## 3.3 What carries the facts
 
-The target is a durable broker. **In v1 the stream is the transactional outbox plus an in-process
-relay**, and the broker sits behind a seam ([D-03](ADR.md#d-03), [seams](#what-must-stay-replaceable)).
+The target is a durable broker. The seam is `EhOsContract.Bus`: publish a batch with ids, subscribe
+a named durable consumer, acknowledge. Inside one deployment unit the relay reads the log and
+delivers in-process. What carries a fact between two containers in v1 is open ([G-16](ADR.md#g-16)).
+Whatever it is, it runs beside the applications, never in the governance plane (P-7)
+([D-03](ADR.md#d-03), [D-41](adr/0041-integration-events-publish-consumes-and-inbox.md), [seams](#what-must-stay-replaceable)).
 Everything below is what an application is written against in both cases.
 
 **Durable.** A consumer that was down for an hour receives what it missed. Subscriptions are
@@ -506,7 +524,8 @@ every action is one the company chose to allow, and all of it can be accounted f
 **Open in this part:** runtime identity of a workload ([G-2](ADR.md#g-2)); a person acting through
 an application across a boundary ([G-3](ADR.md#g-3)); the path by which a revoked grant reaches a
 running workload, and how long a stale grant may be honoured ([G-20](ADR.md#g-20),
-[FM-20](TESTING.md#authority)); subscription authorization in v1 ([G-16](ADR.md#g-16)).
+[FM-20](TESTING.md#authority)); the transport that enforces subscription grants between containers
+in v1 ([G-16](ADR.md#g-16)); read rules richer than one scope field ([G-9](ADR.md#g-9)).
 
 ## 4.1 Who can act
 
@@ -578,7 +597,8 @@ happens, and whether that place exists yet.
 | Enforcement point | Refuses | State |
 | --- | --- | --- |
 | The command entry point, inside the application | A command from a principal without the capability | Designed; Stage 4 |
-| The stream | A subscription without a grant | **No enforcement point in v1** ([G-16](ADR.md#g-16)) |
+| The query entry point, inside the application | A query without the capability, or for a scope value the credential does not carry; a returned row outside those values | Designed ([D-40](adr/0040-queries-in-the-contract-with-scope.md)); after Stage 4 |
+| The transport adapter | Delivery to a consumer whose application holds no subscription grant in that environment | Designed ([D-41](adr/0041-integration-events-publish-consumes-and-inbox.md)); the transport between containers is open ([G-16](ADR.md#g-16)) |
 | The database role | A read of another schema | Designed; Stage 5 |
 | The scope of a secret | A workload resolving a name it has no binding for | Designed; Stage 8 |
 | Admission, when a workload is deployed | An image from outside the allowed registry, a tag instead of a digest, anything privileged | Digest pinning is enforced by the API server today ([D-28](adr/0028-cluster-api.md)); the rest is Stage 5 |
@@ -1215,7 +1235,7 @@ holds business data, and neither reads the other's store directly.
 | Actual state of the cluster | The operator reports it; the cluster holds it | EHOS objects' `status`; the cluster's own objects | Current | Never written by the governance plane ([D-28](adr/0028-cluster-api.md)) |
 | Business tables | The owning process | Its own schema, one database user per workload | The business decides | No cross-schema access (P-3) |
 | Domain event log | The owning process | Same schema, same transaction | The application decides, because "was the March invoice ever issued?" must stay answerable | Conformance reads this and nothing else |
-| Outbox rows | The owning process | Same schema | Until published, then prunable | [D-03](ADR.md#d-03) |
+| Relay checkpoint | The owning process | Same schema | Current; the log itself is the outbox | [D-03](ADR.md#d-03), [D-41](adr/0041-integration-events-publish-consumes-and-inbox.md) |
 | Inbox / processed events | The consuming process | Its own schema | Long enough to make a redelivery a no-op | [D-04](ADR.md#d-04) |
 | Command receipts and audit of commands | The owning process | Its own schema | Long enough for the caller's retry window; audit as long as the log | Idempotency of commands; [FM-21](TESTING.md#authority) |
 | The last key set EHOS published | The application, through `eh_os_contract_auth` | Its own schema | Until replaced by the next successful fetch | [D-34](adr/0034-verifier-in-ehos-contract.md) |
@@ -1308,7 +1328,7 @@ guess, so each names how it will be proven.
 | Runtime provider | k3s, with EHOS as an operator (§5.8); k3d locally | The same operator on a managed cloud cluster, differing only in bindings |
 | Data service provider | Shared PostgreSQL, schema per application × environment; the governance database on CloudNativePG | An external, platform-unmanaged database bound to an application, and an external governance database |
 | Secret backend | File-backed, environment-scoped | Interface exercised by a second backend |
-| Event transport | Transactional outbox plus an in-process relay ([D-03](ADR.md#d-03)) | A durable broker behind the same publish/subscribe contract |
+| Event transport | `EhOsContract.Bus`: a relay over the log, in-process inside one deployment unit; between containers open ([D-41](adr/0041-integration-events-publish-consumes-and-inbox.md), [G-16](ADR.md#g-16)) | A durable broker behind the same behaviour, passing the library's shared adapter suite |
 | Model gateway | One provider | A second provider under the same usage and access policy |
 | Integration gateway | Direct adapter | Contract named after the business fact, never the vendor |
 

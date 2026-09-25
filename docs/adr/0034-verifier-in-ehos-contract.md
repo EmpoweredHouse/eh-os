@@ -6,6 +6,10 @@ decision-makers: [Emil]
 
 # D-34 · Applications verify credentials and authorize commands with a package of `ehos-contract`, which keeps the last keys it saw in the application's own database
 
+*Extended by [D-40](0040-queries-in-the-contract-with-scope.md) (proposed, 25 September 2026):*
+`authorize/3` takes queries as well as commands, and checks a scoped query's value against the
+credential's `scp`.
+
 ## Context and problem statement
 
 [D-24](0024-identity-issued-by-ehos.md) says applications verify credentials with "a small Elixir
