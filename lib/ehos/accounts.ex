@@ -7,6 +7,9 @@ defmodule Ehos.Accounts do
   alias Ehos.Repo
 
   alias Ehos.Accounts.{Person, PersonNotifier, PersonToken, Principal, Scope}
+  alias Ehos.Authority
+
+  @manage "ehos.people.manage"
 
   ## Database getters
 
@@ -41,7 +44,7 @@ defmodule Ehos.Accounts do
   def get_person_by_email_and_password(email, password)
       when is_binary(email) and is_binary(password) do
     person = Repo.get_by(Person, email: email)
-    if Person.valid_password?(person, password), do: person
+    if Person.valid_password?(person, password) and not Person.disabled?(person), do: person
   end
 
   @doc """
@@ -61,12 +64,24 @@ defmodule Ehos.Accounts do
   def get_person!(id), do: Repo.get!(Person, id)
 
   @doc """
+  Gets a person by id, or `nil` when there is none or `id` is not a UUID, as it can be when it
+  comes from a page's event.
+  """
+  @spec get_person(String.t()) :: Person.t() | nil
+  def get_person(id) when is_binary(id) do
+    case Ecto.UUID.cast(id) do
+      {:ok, id} -> Repo.get(Person, id)
+      :error -> nil
+    end
+  end
+
+  @doc """
   Lists every person, invited or joined, in the order of their email, for a caller who holds
   `ehos.people.manage` (D-31).
   """
   @spec list_people(Scope.t() | nil) :: {:ok, [Person.t()]} | {:error, :forbidden}
   def list_people(scope) do
-    if Ehos.Authority.allowed?(scope && scope.person, "ehos.people.manage", :platform) do
+    if manager?(scope) do
       {:ok, Repo.all(from p in Person, order_by: p.email)}
     else
       {:error, :forbidden}
@@ -104,13 +119,53 @@ defmodule Ehos.Accounts do
   Invites a person by email (D-35): registers them, unconfirmed and without a password, unless they
   exist already, and returns a magic-link token that signs them in once, within the magic-link
   lifetime. Signing in with it confirms them, as it does after the generated registration.
+
+  A disabled person is not invited: they are re-enabled first, by someone who holds
+  `ehos.people.manage`.
   """
-  @spec invite_person(String.t()) :: {:ok, Person.t(), String.t()} | {:error, Ecto.Changeset.t()}
+  @spec invite_person(String.t()) ::
+          {:ok, Person.t(), String.t()} | {:error, :disabled | Ecto.Changeset.t()}
   def invite_person(email) when is_binary(email) do
-    with {:ok, person} <- fetch_or_register_person(email) do
+    with {:ok, person} <- fetch_or_register_person(email),
+         false <- Person.disabled?(person) do
       {encoded_token, person_token} = PersonToken.build_email_token(person, "login")
       Repo.insert!(person_token)
       {:ok, person, encoded_token}
+    else
+      true -> {:error, :disabled}
+      {:error, _changeset} = error -> error
+    end
+  end
+
+  @doc """
+  Invites a person from the console, for a caller who holds `ehos.people.manage` (D-35).
+
+  When the installation sends mail, the sign-in link is mailed to them and the result says
+  `:mailed`. When it does not (D-36), nothing is mailed and the link is returned instead, for the
+  caller to pass on, as the release command prints it. `magic_link_url_fun` turns the token into
+  the link.
+  """
+  @spec invite_person(Scope.t() | nil, String.t(), (String.t() -> String.t())) ::
+          {:ok, Person.t(), :mailed | {:link, String.t()}}
+          | {:error, :forbidden | :disabled | :not_mailed | Ecto.Changeset.t()}
+  def invite_person(scope, email, magic_link_url_fun)
+      when is_binary(email) and is_function(magic_link_url_fun, 1) do
+    with :ok <- authorize_manager(scope),
+         {:ok, person, token} <- invite_person(email) do
+      url = magic_link_url_fun.(token)
+
+      cond do
+        not Ehos.Mailer.enabled?() ->
+          {:ok, person, {:link, url}}
+
+        match?({:ok, _}, PersonNotifier.deliver_login_instructions(person, url)) ->
+          {:ok, person, :mailed}
+
+        # D-36: the relay refused; the notifier has logged why. The person exists and can be
+        # invited again.
+        true ->
+          {:error, :not_mailed}
+      end
     end
   end
 
@@ -120,6 +175,63 @@ defmodule Ehos.Accounts do
       nil -> register_person(%{email: email})
     end
   end
+
+  ## Disabling
+
+  @doc """
+  Disables a person, for a caller who holds `ehos.people.manage` (D-31).
+
+  A disabled person keeps their row, their principal (D-37) and their bindings, and cannot sign in:
+  every token they hold is deleted, and returned so the caller can disconnect their live sessions.
+  Nobody can disable themselves, and the last person who administers the whole platform cannot be
+  disabled, because then nobody could bind anything.
+  """
+  @spec disable_person(Scope.t() | nil, Person.t()) ::
+          {:ok, {Person.t(), [PersonToken.t()]}}
+          | {:error, :forbidden | :self | :last_administrator}
+  def disable_person(scope, %Person{} = person) do
+    with :ok <- authorize_manager(scope),
+         :ok <- not_self(scope, person) do
+      Repo.transact(fn -> disable_locked(person.id) end)
+    end
+  end
+
+  # Whether someone else still administers the platform, and the change, happen under one lock.
+  defp disable_locked(person_id) do
+    :ok = Authority.lock_administrators()
+    person = Repo.get!(Person, person_id)
+
+    cond do
+      Person.disabled?(person) ->
+        {:ok, {person, []}}
+
+      Authority.last_platform_administrator?(person) ->
+        {:error, :last_administrator}
+
+      true ->
+        person
+        |> Person.disabled_changeset(DateTime.utc_now(:second))
+        |> update_person_and_delete_all_tokens()
+    end
+  end
+
+  @doc """
+  Re-enables a disabled person, for a caller who holds `ehos.people.manage`. They sign in again as
+  anyone does, with a new link, and hold the bindings they held before.
+  """
+  @spec enable_person(Scope.t() | nil, Person.t()) :: {:ok, Person.t()} | {:error, :forbidden}
+  def enable_person(scope, %Person{} = person) do
+    with :ok <- authorize_manager(scope) do
+      person |> Person.disabled_changeset(nil) |> Repo.update()
+    end
+  end
+
+  defp not_self(%Scope{person: %Person{id: id}}, %Person{id: id}), do: {:error, :self}
+  defp not_self(_scope, _person), do: :ok
+
+  defp authorize_manager(scope), do: if(manager?(scope), do: :ok, else: {:error, :forbidden})
+
+  defp manager?(scope), do: Authority.allowed?(scope && scope.person, @manage, :platform)
 
   ## Settings
 
@@ -312,6 +424,10 @@ defmodule Ehos.Accounts do
   @doc """
   Delivers the magic link login instructions to the given person.
   """
+  def deliver_login_instructions(%Person{disabled_at: %DateTime{}}, magic_link_url_fun)
+      when is_function(magic_link_url_fun, 1),
+      do: {:error, :disabled}
+
   def deliver_login_instructions(%Person{} = person, magic_link_url_fun)
       when is_function(magic_link_url_fun, 1) do
     {encoded_token, person_token} = PersonToken.build_email_token(person, "login")

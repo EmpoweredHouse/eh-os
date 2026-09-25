@@ -6,6 +6,8 @@ defmodule Ehos.Accounts.PersonToken do
   @hash_algorithm :sha256
   @rand_size 32
 
+  @type t :: %__MODULE__{}
+
   # It is very important to keep the magic link token expiry short,
   # since someone with access to the email may take over the account.
   @magic_link_validity_in_minutes 15
@@ -64,6 +66,8 @@ defmodule Ehos.Accounts.PersonToken do
       from token in by_token_and_context_query(token, "session"),
         join: person in assoc(token, :person),
         where: token.inserted_at > ago(@session_validity_in_days, "day"),
+        # Disabling deletes a person's tokens; this refuses any that a race let through.
+        where: is_nil(person.disabled_at),
         select: {%{person | authenticated_at: token.authenticated_at}, token.inserted_at}
 
     {:ok, query}
@@ -118,6 +122,7 @@ defmodule Ehos.Accounts.PersonToken do
             join: person in assoc(token, :person),
             where: token.inserted_at > ago(^@magic_link_validity_in_minutes, "minute"),
             where: token.sent_to == person.email,
+            where: is_nil(person.disabled_at),
             select: {person, token}
 
         {:ok, query}
