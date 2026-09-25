@@ -9,7 +9,7 @@ defmodule EhosWeb.PersonLive.Settings do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope}>
+    <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
       <div class="text-center">
         <.header>
           Account Settings

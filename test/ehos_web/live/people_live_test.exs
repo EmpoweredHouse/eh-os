@@ -2,10 +2,22 @@ defmodule EhosWeb.PeopleLiveTest do
   use EhosWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
+  import Swoosh.TestAssertions
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
 
+  alias Ehos.Accounts
+  alias Ehos.Accounts.{Person, PersonToken}
+
   @moduletag evidence: "D-31"
+
+  # People the page should list are created before it mounts.
+  defp administer(conn) do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    {:ok, view, _html} = conn |> log_in_person(administrator) |> live(~p"/people")
+    {view, administrator}
+  end
 
   test "someone who holds ehos.people.manage sees everyone, invited or joined", %{conn: conn} do
     administrator = person_fixture()
@@ -30,5 +42,94 @@ defmodule EhosWeb.PeopleLiveTest do
 
   test "someone signed out is asked to sign in first", %{conn: conn} do
     assert {:error, {:redirect, %{to: "/people/log-in"}}} = live(conn, ~p"/people")
+  end
+
+  describe "inviting" do
+    test "mails the invited person a sign-in link and lists them as invited", %{conn: conn} do
+      {view, _administrator} = administer(conn)
+      email = unique_person_email()
+      forget_sent_email()
+
+      view |> form("#invite-form", invitation: %{email: email}) |> render_submit()
+
+      invited = Accounts.get_person_by_email(email)
+      assert has_element?(view, "#people-#{invited.id}", "invited")
+      refute has_element?(view, "#invitation-link")
+      assert_email_sent(to: [{"", email}])
+    end
+
+    test "shows why an address is refused", %{conn: conn} do
+      {view, _administrator} = administer(conn)
+
+      html = view |> form("#invite-form", invitation: %{email: "no-at-sign"}) |> render_submit()
+
+      assert html =~ "must have the @ sign and no spaces"
+      assert Accounts.get_person_by_email("no-at-sign") == nil
+    end
+  end
+
+  describe "disabling" do
+    test "ends the person's sessions and shows them as disabled", %{conn: conn} do
+      {view, _administrator} = administer(conn)
+      person = person_fixture()
+      session = Accounts.generate_person_session_token(person)
+      # The topic EhosWeb.PersonAuth puts in the session, on which open pages are disconnected.
+      EhosWeb.Endpoint.subscribe("people_sessions:#{Base.url_encode64(session)}")
+      view |> render_hook("disable", %{"id" => person.id})
+
+      assert has_element?(view, "#people-#{person.id}", "disabled")
+      assert has_element?(view, "#enable-#{person.id}")
+      assert_receive %Phoenix.Socket.Broadcast{event: "disconnect"}
+      assert Accounts.get_person_by_session_token(session) == nil
+      assert Ehos.Repo.all_by(PersonToken, person_id: person.id) == []
+    end
+
+    test "a disabled person's session no longer opens the console", %{conn: conn} do
+      person = person_fixture()
+      {view, _administrator} = administer(conn)
+      signed_in = log_in_person(build_conn(), person)
+
+      view |> element("#disable-#{person.id}") |> render_click()
+
+      assert {:error, {:redirect, %{to: "/people/log-in"}}} =
+               live(signed_in, ~p"/people/settings")
+    end
+
+    test "re-enabling lets them sign in again", %{conn: conn} do
+      person = person_fixture()
+      {view, _administrator} = administer(conn)
+      view |> element("#disable-#{person.id}") |> render_click()
+
+      view |> element("#enable-#{person.id}") |> render_click()
+
+      assert has_element?(view, "#people-#{person.id}", "joined")
+      refute Person.disabled?(Accounts.get_person!(person.id))
+    end
+
+    test "offers nothing on one's own row, and refuses disabling oneself", %{conn: conn} do
+      {view, administrator} = administer(conn)
+
+      refute has_element?(view, "#disable-#{administrator.id}")
+      html = render_hook(view, "disable", %{"id" => administrator.id})
+
+      assert html =~ "You cannot disable yourself."
+      refute Person.disabled?(Accounts.get_person!(administrator.id))
+    end
+
+    test "says so when the person no longer exists", %{conn: conn} do
+      {view, _administrator} = administer(conn)
+
+      assert render_hook(view, "disable", %{"id" => "not-a-uuid"}) =~ "no longer exists"
+      assert render_hook(view, "enable", %{"id" => Ecto.UUID.generate()}) =~ "no longer exists"
+    end
+  end
+
+  # Fixtures mail as they create people; only what the page sends afterwards counts.
+  defp forget_sent_email do
+    receive do
+      {:email, _email} -> forget_sent_email()
+    after
+      0 -> :ok
+    end
   end
 end

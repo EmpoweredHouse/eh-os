@@ -18,7 +18,7 @@ defmodule EhosWeb.ApplicationLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope}>
+    <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
       <.header>
         {@application.name}
         <:subtitle>Its manifest versions, and which one is in force in each environment.</:subtitle>

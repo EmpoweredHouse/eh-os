@@ -1,0 +1,88 @@
+defmodule EhosWeb.PeopleLiveMailTest do
+  # Changes the mail settings for the whole node, which every other test reads.
+  use EhosWeb.ConnCase, async: false
+
+  import ExUnit.CaptureLog
+  import Phoenix.LiveViewTest
+  import Swoosh.TestAssertions
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+
+  alias Ehos.Accounts
+
+  @moduletag evidence: "D-36"
+
+  setup %{conn: conn} do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    {:ok, view, _html} = conn |> log_in_person(administrator) |> live(~p"/people")
+    forget_sent_email()
+    %{view: view}
+  end
+
+  describe "without mail" do
+    setup do
+      mail = Application.fetch_env!(:ehos, :mail)
+      Application.put_env(:ehos, :mail, Keyword.put(mail, :enabled, false))
+      on_exit(fn -> Application.put_env(:ehos, :mail, mail) end)
+    end
+
+    test "an invitation shows the sign-in link once, and it signs the person in", %{
+      conn: conn,
+      view: view
+    } do
+      email = unique_person_email()
+
+      view |> form("#invite-form", invitation: %{email: email}) |> render_submit()
+
+      assert has_element?(view, "#invitation-link", email)
+      [link] = Regex.run(~r{http[^<\s]+}, view |> element("#invitation-link code") |> render())
+      assert_no_email_sent()
+
+      {:ok, _lv, html} = live(conn, URI.parse(link).path)
+      assert html =~ "Confirm and stay logged in"
+
+      # The next invitation replaces it; it is not kept on the page.
+      view |> form("#invite-form", invitation: %{email: unique_person_email()}) |> render_submit()
+      refute has_element?(view, "#invitation-link", email)
+    end
+  end
+
+  describe "when the relay refuses" do
+    setup do
+      mailer = Application.fetch_env!(:ehos, Ehos.Mailer)
+
+      Application.put_env(
+        :ehos,
+        Ehos.Mailer,
+        Keyword.put(mailer, :adapter, Ehos.RefusingMailAdapter)
+      )
+
+      on_exit(fn -> Application.put_env(:ehos, Ehos.Mailer, mailer) end)
+    end
+
+    test "the page says the mail was not sent, and the person can be invited again", %{
+      view: view
+    } do
+      email = unique_person_email()
+
+      {html, _log} =
+        with_log(fn ->
+          view |> form("#invite-form", invitation: %{email: email}) |> render_submit()
+        end)
+
+      assert html =~ "the mail could not be sent"
+      refute has_element?(view, "#invitation-link")
+      assert Accounts.get_person_by_email(email)
+    end
+  end
+
+  # Fixtures mail as they create people; only what the page sends afterwards counts.
+  defp forget_sent_email do
+    receive do
+      {:email, _email} -> forget_sent_email()
+    after
+      0 -> :ok
+    end
+  end
+end

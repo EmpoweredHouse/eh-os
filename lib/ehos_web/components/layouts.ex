@@ -31,15 +31,27 @@ defmodule EhosWeb.Layouts do
     default: nil,
     doc: "the current [scope](https://hexdocs.pm/phoenix/scopes.html)"
 
+  attr :navigation, :list,
+    default: [],
+    doc: "the links the signed-in person may follow, from `EhosWeb.Navigation`"
+
   slot :inner_block, required: true
 
   def app(assigns) do
     ~H"""
     <header class="navbar px-4 sm:px-6 lg:px-8">
-      <div class="flex-1">
+      <div class="flex-1 flex items-center gap-4">
         <a href={~p"/"} class="text-lg font-semibold">EHOS</a>
+        <nav :if={@navigation != []} id="navigation" class="flex gap-3 text-sm">
+          <.link :for={link <- @navigation} id={link.id} navigate={link.to}>{link.label}</.link>
+        </nav>
       </div>
-      <div class="flex-none">
+      <div class="flex-none flex items-center gap-3 text-sm">
+        <%= if @current_scope && @current_scope.person do %>
+          <span id="signed-in-as">{@current_scope.person.email}</span>
+          <.link id="nav-settings" navigate={~p"/people/settings"}>Settings</.link>
+          <.link id="log-out" href={~p"/people/log-out"} method="delete">Log out</.link>
+        <% end %>
         <.theme_toggle />
       </div>
     </header>
