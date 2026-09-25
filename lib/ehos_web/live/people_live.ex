@@ -157,6 +157,9 @@ defmodule EhosWeb.PeopleLive do
   # Step 5 records the refusals.
   defp refusal(:forbidden, _email), do: "Inviting and disabling people needs ehos.people.manage."
 
+  defp refusal(:joined, email),
+    do: "#{email} has already joined. They can ask the login page for a sign-in link."
+
   defp refusal(:disabled, email),
     do: "#{email} is disabled. Re-enable them, then invite them again."
 

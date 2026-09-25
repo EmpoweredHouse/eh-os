@@ -144,13 +144,18 @@ defmodule Ehos.Accounts do
   `:mailed`. When it does not (D-36), nothing is mailed and the link is returned instead, for the
   caller to pass on, as the release command prints it. `magic_link_url_fun` turns the token into
   the link.
+
+  Someone who has already joined is not invited: they ask the login page for a link, which goes
+  only to them. Otherwise, without mail, whoever invites would be handed a link that signs them in
+  as that person.
   """
   @spec invite_person(Scope.t() | nil, String.t(), (String.t() -> String.t())) ::
           {:ok, Person.t(), :mailed | {:link, String.t()}}
-          | {:error, :forbidden | :disabled | :not_mailed | Ecto.Changeset.t()}
+          | {:error, :forbidden | :joined | :disabled | :not_mailed | Ecto.Changeset.t()}
   def invite_person(scope, email, magic_link_url_fun)
       when is_binary(email) and is_function(magic_link_url_fun, 1) do
     with :ok <- authorize_manager(scope),
+         :ok <- not_joined(email),
          {:ok, person, token} <- invite_person(email) do
       url = magic_link_url_fun.(token)
 
@@ -173,6 +178,13 @@ defmodule Ehos.Accounts do
     case get_person_by_email(email) do
       %Person{} = person -> {:ok, person}
       nil -> register_person(%{email: email})
+    end
+  end
+
+  defp not_joined(email) do
+    case get_person_by_email(email) do
+      %Person{confirmed_at: %DateTime{}, disabled_at: nil} -> {:error, :joined}
+      _ -> :ok
     end
   end
 

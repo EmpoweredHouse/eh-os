@@ -46,6 +46,15 @@ defmodule EhosWeb.PeopleLiveMailTest do
       view |> form("#invite-form", invitation: %{email: unique_person_email()}) |> render_submit()
       refute has_element?(view, "#invitation-link", email)
     end
+
+    test "no link is shown for someone who has already joined", %{view: view} do
+      joined = person_fixture()
+
+      html = view |> form("#invite-form", invitation: %{email: joined.email}) |> render_submit()
+
+      assert html =~ "has already joined"
+      refute has_element?(view, "#invitation-link")
+    end
   end
 
   describe "when the relay refuses" do
