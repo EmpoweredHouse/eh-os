@@ -33,4 +33,4 @@ skill in `.claude/skills/`, which holds the template.
 | [D-36](0036-mail-over-verified-smtp.md) | EHOS sends mail over SMTP with verified TLS, and without SMTP it says it sends none | accepted |
 | [D-37](0037-principals-share-one-key.md) | Every principal is one row in `principals`, whose key its person or agent shares, and the release command that invites the first person makes them administrator | accepted |
 | [D-38](0038-manifest-schema-and-digest.md) | An application manifest is strict JSON whose digest is the SHA-256 of its RFC 8785 form, with its lists of declarations sorted | accepted |
-| [D-39](0039-audit-record-of-platform-decisions.md) | Every platform decision is one row in an append-only `audit_events` table, written with a grant's transaction and after a refusal's | proposed |
+| [D-39](0039-audit-record-of-platform-decisions.md) | Every platform decision is one row in an append-only `audit_events` table, and the governance plane runs as a database role that cannot change it | proposed |

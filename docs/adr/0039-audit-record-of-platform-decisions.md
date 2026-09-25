@@ -4,7 +4,7 @@ date: 2026-09-25
 decision-makers: [Emil]
 ---
 
-# D-39 · Every platform decision is one row in an append-only `audit_events` table, written with a grant's transaction and after a refusal's
+# D-39 · Every platform decision is one row in an append-only `audit_events` table, and the governance plane runs as a database role that cannot change it
 
 ## Context and problem statement
 
@@ -62,12 +62,13 @@ For enforcing append-only:
 1. **A trigger that refuses `UPDATE`, `DELETE` and `TRUNCATE`**, created by the migration, with the
    separation of database roles recorded as a gap.
 2. **Separate database roles now.** Migrations run as the owner, and the governance plane as a role
-   with `INSERT` and `SELECT` on the table only.
+   that may only `INSERT` and `SELECT` on the table, with the trigger kept beside it.
 
 ## Decision outcome
 
-Chosen: **an `Ehos.Audit` context called by each context function**, and **a trigger now, with
-separate roles recorded as a gap**.
+Chosen: **an `Ehos.Audit` context called by each context function**, and **separate database roles
+now**, with the trigger beside them. The user chose the roles over the gap on 2026-09-25: the
+control an auditor can be shown is a `GRANT`, not a convention.
 
 The table, `audit_events`:
 
@@ -106,7 +107,31 @@ The table, `audit_events`:
   - someone who holds it at the platform reads every row;
   - someone who holds it at an application or an environment reads the rows of that scope only;
   - rows without an application, such as people and sign-in, are the platform's.
-- A trigger raises on `UPDATE`, `DELETE` and `TRUNCATE` of `audit_events`.
+
+Two database roles:
+
+- **The owner**, `ehos`, is the role CloudNativePG creates with the database. It owns every table
+  and runs the migrations: `bin/migrate`, the init container, connects as it. Nothing else does.
+- **The runtime role**, `ehos_app`, is the one the governance plane's server connects as, and so
+  is every release command run in its container (`bin/ehos eval`).
+  - It may `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the application's tables, and only
+    `SELECT` and `INSERT` on `audit_events`. It owns nothing.
+  - It cannot drop, alter or truncate anything, and cannot write `schema_migrations`.
+  - The grants are made by a migration. Default privileges cover the tables later migrations
+    create, and a test fails when a table grants the runtime role more than that.
+- With CloudNativePG, the chart declares `ehos_app` as a managed role (`spec.managed.roles`).
+  Its password is in a Secret the chart generates once and keeps with `lookup`, as it keeps the
+  secret key base. CloudNativePG makes no connection URL for a managed role, so the server's
+  `DATABASE_URL` is assembled from the Cluster's service and that password.
+- With an external database, the installer creates both roles. The chart takes two secrets: the
+  owner's URL, for migrations, and the runtime role's URL, for the server. There is no fallback to
+  the owner. A chart without the runtime URL fails to render, so a missing value means refusing
+  to install, never running as the owner.
+- In development and in tests the database user is PostgreSQL's superuser. The migration creates
+  `ehos_app` there as a role that cannot log in, so the grants exist and a test can take the role
+  with `SET ROLE`.
+- The trigger stays. It raises on `UPDATE`, `DELETE` and `TRUNCATE` of `audit_events`, and stops
+  even the owner by accident. Dropping it takes a migration.
 
 ### Consequences
 
@@ -119,14 +144,22 @@ The table, `audit_events`:
   stops a new function from forgetting.
   - Mitigated by the action catalogue and its test.
   - Mitigated by a test per decision that its refusal leaves a row, which FM-21 needs anyway.
-- Bad, because the trigger stops the application's code, not its credentials. The role that runs
-  the application owns the table and can drop the trigger. This is recorded as a gap in
-  `docs/ADR.md`, with separate database roles as its closing condition. Until then, an operator
-  with the database password can rewrite history, as they could for any table.
-- Bad, because there is no tamper evidence. A row changed around the trigger is not detectable
+- Good, because the credentials in the running container cannot change the record. Someone who
+  can exec into the governance pod gets the runtime role's password, which cannot rewrite history
+  or drop the trigger. This narrows what D-37 accepted about the release command.
+- Good, because the same grants bound every table, not only the audit. The runtime role cannot
+  alter the schema.
+- Bad, because the chart, `bin/migrate`, the Repo's configuration and the cluster tests all change.
+  An external database needs a second role and a second secret, which is a breaking change for
+  such an installation. It is named in the CHANGELOG.
+- Bad, because the owner can still rewrite the record: whoever holds the owner's password, or
+  CloudNativePG's superuser, can drop the trigger. Mitigated by nothing in the running system
+  holding the owner's credentials but the init container.
+- Bad, because there is no tamper evidence. A row changed by the owner is not detectable
   afterwards. A hash chain, or rows signed with the platform key of
-  [D-33](0033-credential-format-and-keys.md), is deferred. It is recorded as a gap with the one
-  above.
+  [D-33](0033-credential-format-and-keys.md), is deferred and recorded as a gap in `docs/ADR.md`.
+- Bad, because rolling back a migration now needs the owner's credentials, which the governance
+  container no longer has. It is run with the migrations' image and the owner's secret.
 - Bad, because anyone who can reach the login page can add refused-sign-in rows. Mitigated by not
   recording the address for an unknown person. Rate limiting is not built.
 - Neutral: retention is "the longest in the system" and nothing deletes rows. A retention rule
@@ -134,7 +167,13 @@ The table, `audit_events`:
 
 ### Confirmation
 
-- A migration test: `UPDATE`, `DELETE` and `TRUNCATE` on `audit_events` fail.
+- A migration test: `UPDATE`, `DELETE` and `TRUNCATE` on `audit_events` fail. As the runtime role,
+  they fail for lack of privilege; `INSERT` and `SELECT` succeed; so do reads and writes of the
+  other tables, and `ALTER TABLE` and writing `schema_migrations` fail.
+- A cluster test: the governance plane on k3d connects as `ehos_app`, and an `UPDATE` of
+  `audit_events` in its container is refused with PostgreSQL's permission error.
+- helm-unittest: the managed role, its generated password kept across upgrades with `lookup`, the
+  two URLs, and a failure to render without the runtime URL on an external database.
 - [FM-21](../TESTING.md#authority): one test per kind of refusal checks that it leaves a row with
   the actor, the action, the outcome `refused` and the reason. This includes a refusal inside a
   rolled-back transaction, the last administrator.
@@ -169,15 +208,15 @@ The table, `audit_events`:
 ### A trigger, with role separation as a gap
 
 - Good, because it is one migration, and it stops every accidental `Repo.update` or `delete_all`.
-- Bad, because it binds the code, not the credentials, as above.
+- Bad, because it binds the code, not the credentials. The role that runs the application owns the
+  table and can drop the trigger.
 
 ### Separate database roles now
 
 - Good, because it is the control an auditor can see: a `GRANT`.
-- Bad, because the chart creates one role today. Adding a second touches CloudNativePG's managed
-  roles, the external-database case (`governance.database.existingSecret`), `bin/migrate`, and
-  the cluster tests. That is a change of its own, with more than a day's work and its own
-  decision.
+- Good, because the running container stops holding the schema's owner.
+- Bad, because it touches the chart (CloudNativePG's managed roles, the external-database case),
+  `bin/migrate`, the Repo's configuration and the cluster tests. That is more than a day's work.
 
 ## More information
 
@@ -186,5 +225,8 @@ The table, `audit_events`:
   database role as the control.
 - The application's own audit of commands is [D-34](0034-verifier-in-ehos-contract.md)'s, in the
   application's database, and is not this table.
-- Revisit when a retention rule is required, or when an audit asks for the separation of roles or
-  tamper evidence.
+- CloudNativePG's managed roles:
+  [Declarative role management](https://cloudnative-pg.io/docs/devel/declarative_role_management).
+  It creates roles and their passwords from a `kubernetes.io/basic-auth` Secret. It grants nothing
+  on tables, and makes no connection URL for them.
+- Revisit when a retention rule is required, or when an audit asks for tamper evidence.

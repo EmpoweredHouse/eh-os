@@ -233,7 +233,7 @@ under validation, not a fixed dependency.
 | [D-36](adr/0036-mail-over-verified-smtp.md) | Building | Mail over SMTP with verified TLS; without SMTP the console says it sends none |
 | [D-37](adr/0037-principals-share-one-key.md) | Building | Every principal is a row in `principals` whose key its person or agent shares; the release invitation makes the first administrator |
 | [D-38](adr/0038-manifest-schema-and-digest.md) | Building | The application manifest is strict JSON; its digest is the SHA-256 of its RFC 8785 form with its lists of declarations sorted |
-| [D-39](adr/0039-audit-record-of-platform-decisions.md) | Governance | Every platform decision, refusals included, is a row in an append-only `audit_events` table; a trigger guards it, and separate database roles are a gap |
+| [D-39](adr/0039-audit-record-of-platform-decisions.md) | Governance | Every platform decision, refusals included, is a row in an append-only `audit_events` table; migrations run as the database's owner, and the governance plane as a role that may only insert into it and read it |
 
 From `D-24` onwards every decision is one file in [adr/](adr/README.md), in the MADR format; this
 table lists them so the sequence stays in one place.
