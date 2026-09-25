@@ -43,5 +43,8 @@ defmodule Ehos.Credentials.KeysStartTest do
     assert_raise ArgumentError, ~r/cannot load the signing keys: .*current.pem is missing/, fn ->
       Keys.start_link([])
     end
+
+    Application.put_env(:ehos, Ehos.Credentials, Keyword.put(c.config, :keys, {:directory, nil}))
+    assert_raise ArgumentError, ~r/SIGNING_KEYS_DIR is not set/, fn -> Keys.start_link([]) end
   end
 end

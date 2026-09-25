@@ -33,6 +33,11 @@ defmodule Ehos.Credentials.Keys do
   def start_link(_opts) do
     keys =
       case Application.get_env(:ehos, Ehos.Credentials, [])[:keys] do
+        {:directory, nil} ->
+          raise ArgumentError,
+                "SIGNING_KEYS_DIR is not set: the directory holding current.pem, the key EHOS " <>
+                  "signs credentials with (D-33)"
+
         {:directory, directory} ->
           case load(directory) do
             {:ok, keys} -> keys

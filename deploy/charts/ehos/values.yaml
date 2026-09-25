@@ -55,6 +55,15 @@ governance:
     # render the chart without reading the cluster (`helm template`, Argo CD) cannot keep it and
     # would generate a new key on every render: name a secret here when deploying with them.
     existingSecret: ""
+  signingKeys:
+    # -- An existing secret holding the Ed25519 keys that sign the credentials EHOS issues (D-33):
+    # `current.pem`, which signs, and during a rotation `previous.pem`, which still verifies. When
+    # empty, the chart creates one with a new `current.pem` and keeps every key it holds across
+    # upgrades and reinstalls. Tools that render the chart without reading the cluster (`helm
+    # template`, Argo CD) cannot keep it and would generate a new key on every render, so that
+    # every credential issued before stopped verifying: name a secret here when deploying with
+    # them. The README describes a rotation.
+    existingSecret: ""
   database:
     cloudnativepg:
       # -- Create the governance database as a CloudNativePG `Cluster` and connect through the

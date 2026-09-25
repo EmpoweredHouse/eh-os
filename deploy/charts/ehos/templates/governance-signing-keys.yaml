@@ -1,0 +1,34 @@
+{{- /*
+The keys that sign the credentials EHOS issues (D-33), unless an existing secret is named:
+`current.pem`, which signs, and during a rotation `previous.pem`. The first install generates
+`current.pem`; an upgrade reads the secret back and copies every key it holds, so an upgrade in
+the middle of a rotation does not undo it. The secret outlives an uninstall. A render without a
+cluster (`helm template`, Argo CD) cannot read it back and would generate a new key on every
+render, and every credential issued would stop verifying: values.yaml and the README say to name
+an existing secret there. The value is missing under `--reuse-values` from before it existed,
+which means the generated secret.
+*/ -}}
+{{- if not (dig "signingKeys" "existingSecret" "" .Values.governance) }}
+{{- $name := include "ehos.signingKeysSecret" . -}}
+{{- $namespace := include "ehos.namespace" . -}}
+{{- $existing := lookup "v1" "Secret" $namespace $name -}}
+{{- $kept := dig "data" dict $existing -}}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: governance
+  annotations:
+    helm.sh/resource-policy: keep
+type: Opaque
+data:
+  {{- range $key, $value := $kept }}
+  {{ $key }}: {{ $value }}
+  {{- end }}
+  {{- if not (hasKey $kept "current.pem") }}
+  current.pem: {{ genPrivateKey "ed25519" | b64enc }}
+  {{- end }}
+{{- end }}
