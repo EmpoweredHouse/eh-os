@@ -35,6 +35,12 @@ defmodule EhosWeb.DesignSystemTest do
              "Refresh it from Claude Design and update SOURCE.md, rather than editing it."
   end
 
+  test "git keeps the copy's bytes as they are, so its hash holds on every checkout" do
+    attributes = @root |> Path.join(".gitattributes") |> File.read!() |> String.split("\n")
+
+    assert "assets/vendor/empoweredhouse/colors_and_type.css -text" in attributes
+  end
+
   test "neither the copy nor the console's styles name another origin" do
     for path <- [@copy, @console], css = File.read!(path) do
       refute css =~ ~r/url\(\s*["']?(?:[a-z]+:)?\/\//i, "#{path} loads a url from another origin"
