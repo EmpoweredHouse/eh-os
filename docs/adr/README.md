@@ -36,4 +36,4 @@ skill in `.claude/skills/`, which holds the template.
 | [D-39](0039-audit-record-of-platform-decisions.md) | Every platform decision is one row in an append-only `audit_events` table, and the governance plane runs as a database role that cannot change it | accepted |
 | [D-40](0040-queries-in-the-contract-with-scope.md) | A query is declared in the contract and grants a capability, and a role binding can narrow it to the values of one scope field | proposed |
 | [D-41](0041-integration-events-publish-consumes-and-inbox.md) | An event leaves an application only through a declared `publish`, EHOS checks each subscriber against the publisher's registered declaration, and the domain log is the outbox | proposed |
-| [D-42](0042-console-design-system-vendored-copy.md) | The console is styled from a copy of the EmpoweredHouse design system kept in the repository, refreshed from Claude Design on request and in one direction only | proposed |
+| [D-42](0042-console-design-system-vendored-copy.md) | The console is styled from a copy of the EmpoweredHouse design system kept in the repository, refreshed from Claude Design on request and in one direction only | accepted |
