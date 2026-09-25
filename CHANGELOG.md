@@ -55,6 +55,19 @@ break what the one before it offered.
   themselves, or the last person who administers the whole platform.
 - A navigation in the console's header, showing only the pages the signed-in person may open, with
   who is signed in and a link to sign out.
+- `/bindings` binds and unbinds roles, for those who hold `ehos.role_binding.manage`, inside the
+  scopes where they hold it (D-31):
+  - a platform role is refused to a binder who does not hold every capability it grants there;
+  - an application role is bound in one environment of its own application, only if the version
+    in force there has it;
+  - an agent is never bound more than its owner holds (FM-18);
+  - the last administrator of the whole platform keeps their binding;
+  - a binding whose role the version in force no longer has is marked, and grants nothing (D-32).
+- `/me` shows a person the roles bound to them and to their agents, and creates agents. Agents are
+  principals owned by a person, with no credentials yet (D-37).
+- An application administrator bound in one environment opens their application's page and sees
+  and activates in that environment only. Each version on the page lists its roles with their
+  capabilities.
 
 ### Changed
 
