@@ -70,6 +70,7 @@ Kubernetes: `>=1.33.0-0`
 | governance.database.cloudnativepg.imageName | string | `"ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb"` | The PostgreSQL image, by digest: CloudNativePG 1.30.1's default, PostgreSQL 18.6. |
 | governance.database.cloudnativepg.instances | int | `1` | PostgreSQL instances. More than one adds standbys that CloudNativePG fails over to. |
 | governance.database.cloudnativepg.resources | object | `{"limits":{"memory":"512Mi"},"requests":{"cpu":"100m","memory":"256Mi"}}` | Requests and limits of each PostgreSQL instance. |
+| governance.database.cloudnativepg.runtimeRoleSecret | string | `""` | A `kubernetes.io/basic-auth` secret with the password of `ehos_app`, the role the governance plane's server connects as (D-39), whose `username` is `ehos_app`. Left empty, the chart creates one and keeps it across upgrades and reinstalls. Tools that render the chart without reading the cluster (`helm template`, Argo CD) would generate a new password on every render, and CloudNativePG would apply it while the running server still holds the old one: name a secret here when deploying with them. |
 | governance.database.cloudnativepg.storageClass | string | `""` | Storage class of the volumes. Empty means the cluster's default. |
 | governance.database.cloudnativepg.storageSize | string | `"1Gi"` | Size of each instance's volume. |
 | governance.database.poolSize | int | `10` | Connections in the pool, per replica. |

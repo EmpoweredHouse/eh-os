@@ -95,10 +95,12 @@ ehos_app
 {{- end -}}
 
 {{/*
-The secret holding the runtime role's generated password, with CloudNativePG.
+The secret holding the runtime role's password, with CloudNativePG: the one the installer names, or
+the one the chart generates. The value is missing under `--reuse-values` from before it existed,
+which means the generated one.
 */}}
 {{- define "ehos.runtimeRoleSecret" -}}
-{{- printf "%s-runtime" (include "ehos.databaseCluster" .) -}}
+{{- dig "runtimeRoleSecret" "" .Values.governance.database.cloudnativepg | default (printf "%s-runtime" (include "ehos.databaseCluster" .)) -}}
 {{- end -}}
 
 {{/*

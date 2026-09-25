@@ -145,3 +145,27 @@ tests:
     asserts:
       - hasDocuments:
           count: 0
+
+  - it: uses the installer's secret for the runtime role's password, and generates none
+    set:
+      governance.database.cloudnativepg.runtimeRoleSecret: my-runtime-role
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/governance-db-runtime-secret.yaml
+      - equal:
+          path: spec.managed.roles[0].passwordSecret.name
+          value: my-runtime-role
+        template: templates/governance-db.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: my-runtime-role
+                key: password
+        template: templates/governance.yaml
+        documentSelector:
+          path: kind
+          value: Deployment
