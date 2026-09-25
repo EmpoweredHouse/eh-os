@@ -9,8 +9,8 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 0 · Decisions D-31–D-34 and this plan | done (PR #22), D-31–D-34 accepted | review findings fixed in `49ce8ea` |
 | 1 · Sign-in and the first person | merged (#23), D-35 accepted | 241 tests, coverage 84.35%; on k3d an invited person signed in through the printed link |
 | 1b · Mail over SMTP | merged (#24), D-36 accepted | 255 tests, coverage 84.97%; release image against mailpit: plain delivered, untrusted STARTTLS and implicit TLS refused |
-| 2 · Principals, environments and the platform catalogue | on `stage-4/02-principals`, D-37 accepted | 294 tests, coverage 87.08%; on k3d ada kept her id through the migration, became administrator by invitation and saw `/people`; grace was refused |
-| 3 · Application manifests and their versions | on `stage-4/03-manifests`, D-38 accepted | 346 tests, coverage 89.30%; on k3d the release image gave the fixture its pinned digest, a second submission changed nothing, and a growth was named before activation |
+| 2 · Principals, environments and the platform catalogue | merged (#27), D-37 accepted | 294 tests, coverage 87.08%; on k3d ada kept her id through the migration, became administrator by invitation and saw `/people`; grace was refused |
+| 3 · Application manifests and their versions | merged (#29), D-38 accepted | 346 tests, coverage 89.30%; on k3d the release image gave the fixture its pinned digest, a second submission changed nothing, and a growth was named before activation |
 | 4 · Role bindings in the console | not started | — |
 | 5 · The audit record | not started | — |
 | 6 · Signing keys, JWKS and issuance | not started | — |
@@ -18,35 +18,31 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 8 · The closing test | not started | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** step 3 is done on `stage-4/03-manifests`, in its pull request.
+**Current:** steps 0–3 are merged, and step 4 is not started.
 
-- [D-38](../adr/0038-manifest-schema-and-digest.md), accepted: the manifest's schema is strict, and
-  its digest is the SHA-256 of its RFC 8785 form with its lists of declarations sorted. The schema
-  is published in [manifest.md](../manifest.md), whose example a test validates.
-- `Ehos.Applications`:
-  - a submission creates the application or adds a version, and the same digest twice creates
-    nothing;
-  - `ehos.application.register` is checked at the platform for a new application, and for the
-    application otherwise;
-  - activation is per environment, and `diff/2` names the roles that grow.
-- Role bindings have their scope columns. `allowed?/3` holds a binding only inside its scope, the
-  first-administrator check counts only a platform binding, and the database refuses an
-  application's role bound anywhere but in one environment.
-- The console has `/applications` (list and upload) and `/applications/NAME` (versions, in force per
-  environment, review and activate).
+- Step 2 (#27, [D-37](../adr/0037-principals-share-one-key.md)):
+  - every person is a principal that shares their id;
+  - `Ehos.Authority` holds the platform catalogue and roles, and `allowed?/3` decides;
+  - the release invitation makes the first person `ehos.administrator`;
+  - environments are rows;
+  - `EhosWeb.Authorize` puts a console page behind a capability.
+- Step 3 (#29, [D-38](../adr/0038-manifest-schema-and-digest.md)):
+  - manifests are validated strictly, and a version is keyed by the digest of its canonical form,
+    whose schema [manifest.md](../manifest.md) publishes;
+  - `Ehos.Applications` records applications, versions and the version in force per environment.
+    `review/4` names what an activation changes, and `activate/4 replacing:` refuses one that
+    another activation overtook;
+  - role bindings have their scope;
+  - the console has `/applications` and `/applications/NAME`.
 - The hand-written fixture is `taxvision` from `ehos-contract`'s sandbox, at
-  `test/support/fixtures/manifests/taxvision.json`, with the digest pinned in a test.
-- Verified on k3d with this branch's image:
-  - the release image computed the pinned digest;
-  - a second submission was `known`;
-  - grace was refused;
-  - in the browser, ada activated a version in staging only, and was told that
-    `taxvision.accountant` would gain `taxvision.retrigger_verification` before re-activating the
-    wider version.
+  `test/support/fixtures/manifests/taxvision.json`, with its digest pinned in a test.
 
 **Next:**
 
-1. The user merges step 3's pull request.
+1. Ask the user whether disabling a person needs a decision record. It adds `people.disabled_at`,
+   and a disabled person loses their sessions and cannot sign in, which changes code that
+   `phx.gen.auth` generated. The assistant proposed recording it in the pull request instead; the
+   user has not answered.
 2. Step 4. Besides the plan's screens, bindings and refusals:
    - the `agents` table with FM-18 (D-37);
    - refusing to remove the last platform `ehos.administrator` binding;
@@ -86,6 +82,14 @@ Updated at the end of every session. A new session starts here, then reads the s
 - The worktree session's guard refuses a command that contains the word `eval`, or a long inline
   script. Put a release command (`bin/ehos eval …`) or a Python edit script in a file in the
   scratchpad and run the file.
+- A release command that needs the database, run with `bin/ehos eval` in the governance pod,
+  wraps itself in `Ecto.Migrator.with_repo(Ehos.Repo, fn _ -> … end)`, as `Ehos.Release` does: the
+  application is not started there.
+- A migration that is still on a branch can be edited, but a cluster that already ran it keeps the
+  old one. Roll it back there first with `Ehos.Release.rollback/2`, then deploy.
+- On 2026-09-25 the SSH agent had no key and `git fetch` over SSH failed. Git over HTTPS with
+  `gh`'s credentials works: `git -c credential.helper='!gh auth git-credential' push
+  https://github.com/EmpoweredHouse/eh-os.git BRANCH`.
 - Carried over from Stage 3, and still the user's: the SSH agent key, the Renovate GitHub App (D-30
   relies on it for the image's trust store), and the licence.
 
