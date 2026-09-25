@@ -106,5 +106,9 @@ defmodule EhosWeb.CredentialsLiveTest do
 
     assert has_element?(view, "#flash-error", "does not exist")
     refute has_element?(view, "#issued-credential")
+
+    render_submit(view, "issue", %{})
+
+    assert has_element?(view, "#flash-error", "does not exist")
   end
 end

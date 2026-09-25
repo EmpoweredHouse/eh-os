@@ -73,6 +73,11 @@ defmodule EhosWeb.CredentialsLive do
     end
   end
 
+  # An event that names no audience, which the form never sends, is refused and recorded as one
+  # that names nothing.
+  def handle_event("issue", _params, socket),
+    do: handle_event("issue", %{"credential" => %{"audience" => ""}}, socket)
+
   defp message(:no_capability),
     do: "No role bound to you there grants a capability, so no credential was issued."
 
