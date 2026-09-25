@@ -85,7 +85,7 @@ Three layers:
   - The existing theme switch already sets and removes `data-theme` on `<html>`, which is how the
     design system selects its themes.
 
-  *Clarification, 2026-09-25 (found while implementing, to be confirmed by Emil):* there is one daisyUI theme, not one per
+  *Clarification, 2026-09-25 (Emil, while implementing):* there is one daisyUI theme, not one per
   `data-theme` value. Its values are the tokens themselves, which change with `data-theme` and the
   system's preference, so one theme follows both, and a second would restate the first. daisyUI
   emits its components in Tailwind's `utilities` layer, so the console's adjustments to them are in
@@ -119,6 +119,8 @@ match Shugyo's.
 
 Heroicons stay until the shell is built. The design system's README names Lucide as a flagged
 substitute for generic icons, and that choice is made when the shell is.
+*Clarification, 2026-09-25 (Emil, when the shell was built):* the console keeps heroicons, outline,
+through `<.icon>`. Lucide is not adopted.
 
 **Open: the marks.** The EmpoweredHouse, Shugyo and EHOS marks are trademarks, and the repository
 has no license yet ([README](../../README.md#open-contracts-and-licensing)). Whether they may be

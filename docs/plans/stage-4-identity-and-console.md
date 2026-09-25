@@ -75,8 +75,8 @@ request.
 
 - Outside the plan ([D-42](../adr/0042-console-design-system-vendored-copy.md), accepted
   2026-09-25): the console is styled from a copy of the EmpoweredHouse design system, with a
-  Shugyo-style shell, on `claude/shugyo-design-integration-a4e2d2`. Its clarification (one daisyUI
-  theme) awaits the user.
+  Shugyo-style shell, on `claude/shugyo-design-integration-a4e2d2`. Two clarifications, accepted: one daisyUI
+  theme, and heroicons kept.
 
 **Next:**
 

@@ -80,7 +80,8 @@ Use the component before writing markup: it already follows the rules.
   failed or no longer holds.
 - `<.notice>` for text to read before going on, such as a link to pass on or a warning about what an
   action will do.
-- `<.icon>` for icons. They are heroicons, outline, until the shell's icons are settled (D-42).
+- `<.icon>` for icons: heroicons, outline (D-42). The design system suggests Lucide; the console
+  keeps heroicons.
 
 ## Patterns from Shugyo
 
@@ -108,6 +109,5 @@ console needs a token changed, say so in a pull request: a maintainer takes it t
 and it arrives with the next refresh. A maintainer refreshes with the project skill
 `.claude/skills/sync-design-system/`.
 
-Two things are open. Whether the family's marks may be committed is for the founders, so the console
-shows its name as text. And the design system names Lucide for generic icons, which is decided when
-the shell's icons are.
+One thing is open: whether the family's marks may be committed is for the founders, so the console
+shows its name as text.
