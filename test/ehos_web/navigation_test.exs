@@ -100,4 +100,19 @@ defmodule EhosWeb.NavigationTest do
     assert has_element?(view, "#nav-people")
     refute has_element?(view, "#navigation [aria-current]")
   end
+
+  @tag evidence: "D-42"
+  test "someone signed in who is asked to log in again keeps their navigation", %{conn: conn} do
+    {:ok, view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/people/log-in")
+
+    assert has_element?(view, "#nav-my-roles")
+    assert has_element?(view, "#nav-credentials")
+  end
+
+  test "someone signed out is shown no navigation on the log-in page", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/people/log-in")
+
+    refute has_element?(view, "#navigation")
+    refute has_element?(view, "#sidebar")
+  end
 end
