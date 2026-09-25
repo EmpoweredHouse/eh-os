@@ -10,7 +10,7 @@ defmodule EhosWeb.MyRolesLiveTest do
 
   @moduletag evidence: "D-31"
 
-  test "shows a person the roles bound to them, linked to their application", %{conn: conn} do
+  test "shows a person the roles bound to them, where they hold", %{conn: conn} do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
     version = submit_manifest!(administrator)
@@ -23,8 +23,28 @@ defmodule EhosWeb.MyRolesLiveTest do
     {:ok, view, _html} = conn |> log_in_person(grace) |> live(~p"/me")
 
     assert has_element?(view, "#my-bindings-#{binding.id}", "taxvision in staging")
-    assert has_element?(view, "#my-bindings-#{binding.id} a[href='/applications/taxvision']")
+    # An application's role does not open the application's page, so it is not linked.
+    refute has_element?(view, "#my-bindings-#{binding.id} a")
     refute has_element?(view, "#no-bindings")
+  end
+
+  test "links a binding to its application when the viewer may open its page", %{conn: conn} do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    version = submit_manifest!(administrator)
+    staging = environment_fixture(%{name: "staging"})
+    linus = person_fixture()
+
+    binding =
+      bind_role(
+        linus,
+        "ehos.application_administrator",
+        {:application, version.application_id, staging.id}
+      )
+
+    {:ok, view, _html} = conn |> log_in_person(linus) |> live(~p"/me")
+
+    assert has_element?(view, "#my-bindings-#{binding.id} a[href='/applications/taxvision']")
   end
 
   test "someone with no roles is told so", %{conn: conn} do

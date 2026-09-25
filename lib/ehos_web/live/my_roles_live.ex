@@ -4,7 +4,8 @@ defmodule EhosWeb.MyRolesLive do
 
   It needs no capability: it shows only what is the viewer's, and anyone signed in may create an
   agent, which holds nothing until someone who manages bindings binds it a role, never beyond what
-  its owner holds (FM-18). A binding to an application's role is linked to its application.
+  its owner holds (FM-18). A binding is linked to its application when the viewer may open the
+  application's page.
   """
 
   use EhosWeb, :live_view
@@ -12,6 +13,8 @@ defmodule EhosWeb.MyRolesLive do
   import EhosWeb.BindingComponents
 
   alias Ehos.Agents
+  alias Ehos.Applications
+  alias Ehos.Authority
   alias Ehos.RoleBindings
 
   @impl true
@@ -27,7 +30,7 @@ defmodule EhosWeb.MyRolesLive do
         <:col :let={{_id, listed}} label="Held by">{listed.principal}</:col>
         <:col :let={{_id, listed}} label="Role"><.binding_role listed={listed} /></:col>
         <:col :let={{_id, listed}} label="Scope">
-          <%= if listed.binding.application do %>
+          <%= if listed.binding.application_id in @openable do %>
             <.link navigate={~p"/applications/#{listed.binding.application.name}"}>
               <.binding_scope binding={listed.binding} />
             </.link>
@@ -61,9 +64,21 @@ defmodule EhosWeb.MyRolesLive do
     {:ok,
      socket
      |> assign(:bindings_empty?, bindings == [])
+     |> assign(:openable, openable(scope.person, bindings))
      |> assign(:agent_form, to_form(Agents.change_agent()))
      |> stream(:bindings, bindings, dom_id: &"my-bindings-#{&1.binding.id}")
      |> stream(:agents, Agents.list_agents(scope), dom_id: &"my-agents-#{&1.id}")}
+  end
+
+  # The applications whose page the viewer may open: an application's role alone does not.
+  defp openable(person, bindings) do
+    held = Authority.scopes(person, "ehos.application.register")
+
+    for %{binding: %{application_id: application_id}} <- bindings,
+        application_id,
+        Enum.any?(held, &Applications.within_application?(&1, application_id)),
+        into: MapSet.new(),
+        do: application_id
   end
 
   @impl true
