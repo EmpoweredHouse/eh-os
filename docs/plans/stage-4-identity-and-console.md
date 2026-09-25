@@ -11,48 +11,48 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 1b · Mail over SMTP | merged (#24), D-36 accepted | 255 tests, coverage 84.97%; release image against mailpit: plain delivered, untrusted STARTTLS and implicit TLS refused |
 | 2 · Principals, environments and the platform catalogue | merged (#27), D-37 accepted | 294 tests, coverage 87.08%; on k3d ada kept her id through the migration, became administrator by invitation and saw `/people`; grace was refused |
 | 3 · Application manifests and their versions | merged (#29), D-38 accepted | 346 tests, coverage 89.30%; on k3d the release image gave the fixture its pinned digest, a second submission changed nothing, and a growth was named before activation |
-| 4 · Role bindings in the console | not started | — |
+| 4a · People in the console | merged (#31) | 380 tests, coverage 89.84%; on k3d ada invited without SMTP and was shown the link, disabled grace (her earlier link and the release invitation were refused) and re-enabled her |
+| 4b · Role bindings, agents and "my roles" | on `stage-4/04-bindings` | — |
 | 5 · The audit record | not started | — |
 | 6 · Signing keys, JWKS and issuance | not started | — |
 | 7 · `ehos-contract`: roles, manifest task, verifier | not started | — |
 | 8 · The closing test | not started | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** steps 0–3 are merged, and step 4 is not started.
+**Current:** steps 0–3 and 4a are merged; 4b is in progress on `stage-4/04-bindings`.
 
-- Step 2 (#27, [D-37](../adr/0037-principals-share-one-key.md)):
-  - every person is a principal that shares their id;
-  - `Ehos.Authority` holds the platform catalogue and roles, and `allowed?/3` decides;
-  - the release invitation makes the first person `ehos.administrator`;
-  - environments are rows;
-  - `EhosWeb.Authorize` puts a console page behind a capability.
-- Step 3 (#29, [D-38](../adr/0038-manifest-schema-and-digest.md)):
-  - manifests are validated strictly, and a version is keyed by the digest of its canonical form,
-    whose schema [manifest.md](../manifest.md) publishes;
-  - `Ehos.Applications` records applications, versions and the version in force per environment.
-    `review/4` names what an activation changes, and `activate/4 replacing:` refuses one that
-    another activation overtook;
-  - role bindings have their scope;
-  - the console has `/applications` and `/applications/NAME`.
-- The hand-written fixture is `taxvision` from `ehos-contract`'s sandbox, at
+- Step 4a (#31):
+  - `people.disabled_at`. A disabled person loses every token, cannot sign in, and holds nothing
+    through `allowed?/3`; their bindings stay. Recorded in the pull request, not an ADR, as the
+    user decided on 2026-09-25;
+  - nobody disables themselves, nor the last enabled administrator of the platform, under
+    `Authority.lock_administrators/0`;
+  - `/people` invites. Without mail it shows the link once. Someone who has joined is refused;
+  - `EhosWeb.Navigation` shows only the pages the viewer may open.
+- Decided by the user on 2026-09-25 for step 4:
+  - binding an application role needs only `ehos.role_binding.manage` over a scope containing its
+    application × environment. "Hold every capability the role grants" applies to platform roles.
+    FM-18 compares an agent's role with what its owner holds from bindings, for both kinds. D-31
+    gets this as a clarification, in 4b's pull request;
+  - an application administrator bound in one environment opens `/applications/NAME`, and sees
+    and acts on that environment only. `review/4` is checked per environment;
+  - step 4 is two pull requests, 4a and 4b.
+- Earlier steps: principals and the platform catalogue (#27, D-37); manifests, versions and the
+  version in force per environment (#29, D-38). The fixture is `taxvision` at
   `test/support/fixtures/manifests/taxvision.json`, with its digest pinned in a test.
 
 **Next:**
 
-1. Ask the user whether disabling a person needs a decision record. It adds `people.disabled_at`,
-   and a disabled person loses their sessions and cannot sign in, which changes code that
-   `phx.gen.auth` generated. The assistant proposed recording it in the pull request instead; the
-   user has not answered.
-2. Step 4. Besides the plan's screens, bindings and refusals:
+1. Step 4b:
    - the `agents` table with FM-18 (D-37);
-   - refusing to remove the last platform `ehos.administrator` binding;
-   - an application administrator bound in one environment cannot open `/applications/NAME` yet,
-     because the page checks the application scope. Step 4's screens decide what they see;
-   - an application role is bound against the version in force in that environment, and a binding
+   - binding and unbinding, with the escalation refusals, and refusing to remove the last platform
+     `ehos.administrator` binding;
+   - an application role is bound against the version in force in that environment, its
+     namespace must be its binding's application (the database cannot check that), and a binding
      whose role that version no longer has is marked (D-32);
-   - the binding code checks that an application role's namespace is its binding's application.
-     The database only checks that such a role has an environment, since a check constraint cannot
-     read `applications.name` (found by step 3's review).
+   - `/bindings`, `/me` ("my roles"), and roles with their capabilities on `/applications/NAME`.
+2. Known from 4a: without mail, re-inviting someone who has not joined shows the inviter their
+   link, so the inviter can act in their name. Step 5 records who invited.
 3. Carried into later steps:
    - step 5 records every invitation, including those made by `Ehos.Release.invite/1`, and the
      binding it makes. It records activations with their diff, which is where D-32's "a role's
