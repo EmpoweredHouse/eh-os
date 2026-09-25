@@ -19,28 +19,31 @@ defmodule EhosWeb.AuditLive do
         <:subtitle>The newest {@limit} decisions within your scope, allowed and refused.</:subtitle>
       </.header>
 
-      <.table id="audit-events" rows={@streams.events}>
-        <:col :let={{_id, listed}} label="When">
-          <span class="font-mono text-xs">{listed.event.occurred_at}</span>
-        </:col>
-        <:col :let={{_id, listed}} label="Who">{who(listed)}</:col>
-        <:col :let={{_id, listed}} label="Action">
-          <span class="font-mono text-sm">{listed.event.action}</span>
-        </:col>
-        <:col :let={{_id, listed}} label="Outcome">
-          <span class={["outcome", "outcome-#{listed.event.outcome}"]}>
-            {listed.event.outcome}
-          </span>
-          <span :if={listed.event.reason} class="reason">: {listed.event.reason}</span>
-        </:col>
-        <:col :let={{_id, listed}} label="Where">{where(listed.event)}</:col>
-        <:col :let={{_id, listed}} label="About">{listed.subject}</:col>
-        <:col :let={{_id, listed}} label="Details">
-          <code :if={listed.event.details != %{}} class="text-xs break-all">
-            {Jason.encode!(listed.event.details)}
-          </code>
-        </:col>
-      </.table>
+      <%!-- Seven columns are wider than the layout's column; the table scrolls inside it. --%>
+      <div class="overflow-x-auto">
+        <.table id="audit-events" rows={@streams.events}>
+          <:col :let={{_id, listed}} label="When">
+            <span class="font-mono text-xs">{listed.event.occurred_at}</span>
+          </:col>
+          <:col :let={{_id, listed}} label="Who">{who(listed)}</:col>
+          <:col :let={{_id, listed}} label="Action">
+            <span class="font-mono text-sm">{listed.event.action}</span>
+          </:col>
+          <:col :let={{_id, listed}} label="Outcome">
+            <span class={["outcome", "outcome-#{listed.event.outcome}"]}>
+              {listed.event.outcome}
+            </span>
+            <span :if={listed.event.reason} class="reason">: {listed.event.reason}</span>
+          </:col>
+          <:col :let={{_id, listed}} label="Where">{where(listed.event)}</:col>
+          <:col :let={{_id, listed}} label="About">{listed.subject}</:col>
+          <:col :let={{_id, listed}} label="Details">
+            <code :if={listed.event.details != %{}} class="text-xs break-all">
+              {Jason.encode!(listed.event.details)}
+            </code>
+          </:col>
+        </.table>
+      </div>
     </Layouts.app>
     """
   end

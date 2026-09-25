@@ -65,6 +65,11 @@ break what the one before it offered.
   - a binding whose role the version in force no longer has is marked, and grants nothing (D-32).
 - `/me` shows a person the roles bound to them and to their agents, and creates agents. Agents are
   principals owned by a person, with no credentials yet (D-37).
+- The audit record (D-39): every decision the platform makes, allowed or refused, as a row that
+  cannot be changed. That covers invitations (the release command's too), disabling, bindings,
+  agents, manifests and their activation with what it changed, environments, refused console
+  pages and sign-ins. `/audit` shows the rows inside the scopes where the viewer holds
+  `ehos.audit.read`.
 - An application administrator bound in one environment opens their application's page and sees
   and activates in that environment only. Each version on the page lists its roles with their
   capabilities.
