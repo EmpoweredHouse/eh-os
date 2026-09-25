@@ -37,6 +37,13 @@ defmodule Ehos.Accounts.Scope do
 
   def for_person(nil), do: nil
 
+  @doc """
+  The scope of a call to EHOS's API by `person`, authenticated by a credential for the audience
+  `ehos` (D-33).
+  """
+  @spec api(Person.t()) :: t()
+  def api(%Person{} = person), do: %__MODULE__{person: person, via: :api}
+
   @doc "The scope of a release command run in the governance plane's container, where nobody signed in."
   @spec release() :: t()
   def release, do: %__MODULE__{via: :release}

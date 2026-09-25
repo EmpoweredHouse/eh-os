@@ -34,10 +34,12 @@ defmodule EhosWeb.NavigationTest do
     refute has_element?(view, "#nav-people")
   end
 
-  test "someone who holds no role is shown only their own roles, and can sign out", %{conn: conn} do
+  test "someone who holds no role is shown only their own roles and credentials, and can sign out",
+       %{conn: conn} do
     view = settings(conn, person_fixture())
 
     assert has_element?(view, "#nav-my-roles")
+    assert has_element?(view, "#nav-credentials")
     refute has_element?(view, "#nav-people")
     refute has_element?(view, "#nav-applications")
     refute has_element?(view, "#nav-bindings")

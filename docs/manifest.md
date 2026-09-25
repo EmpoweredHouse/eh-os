@@ -12,10 +12,31 @@ document, not who wrote it.
 
 ## Submitting one
 
-In Stage 4 a manifest is uploaded in the console, at **Applications**. Uploading it needs
-`ehos.application.register`: at the whole platform for an application EHOS does not know yet,
-which the upload creates, and for the application when it exists. A document whose digest the
-application already has creates nothing.
+In Stage 4 a manifest is uploaded in the console, at **Applications**, or sent to EHOS's API.
+Either needs `ehos.application.register`: at the whole platform for an application EHOS does not
+know yet, which the submission creates, and for the application when it exists. A document whose
+digest the application already has creates nothing.
+
+The API takes the document as the body of `POST /api/applications/manifests`, with a credential for
+the audience `ehos` from the console's **Credentials** page
+([D-33](adr/0033-credential-format-and-keys.md)):
+
+```bash
+curl --fail-with-body -H "Authorization: Bearer $EHOS_CREDENTIAL" \
+  -H "Content-Type: application/json" --data-binary @manifest.json \
+  https://ehos.example.com/api/applications/manifests
+```
+
+| Status | Body | When |
+| --- | --- | --- |
+| 201 | `application`, `version`, `digest`, `outcome: "created"` | A new version was recorded |
+| 200 | The same, with `outcome: "known"` | The application already has a version with this digest |
+| 401 | `errors.detail`, and a `WWW-Authenticate` challenge | No credential, or one that is expired, signed by another key, or for another audience |
+| 403 | `errors.detail` | The caller does not hold `ehos.application.register` where it is needed |
+| 413 | `errors.detail` | The body is larger than 1 MiB |
+| 422 | `errors.detail`, and `errors.reasons`, each naming a field | The document is refused |
+
+Every submission that reaches a decision is in the audit record, refused or not.
 
 A version is kept forever, and is in force in no environment until someone with
 `ehos.application.register` in that environment activates it. The console shows first what the

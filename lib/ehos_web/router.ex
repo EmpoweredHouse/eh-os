@@ -21,6 +21,9 @@ defmodule EhosWeb.Router do
 
   pipeline :api do
     plug :accepts, ["json"]
+
+    # D-33: a credential for the audience `ehos`; each call is authorized by the function it reaches.
+    plug EhosWeb.Plugs.APIAuth
   end
 
   scope "/", EhosWeb do
@@ -29,10 +32,17 @@ defmodule EhosWeb.Router do
     get "/", PageController, :home
   end
 
-  # Other scopes may use custom stacks.
-  # scope "/api", EhosWeb do
-  #   pipe_through :api
-  # end
+  # D-33: the public keys applications verify credentials with. Public, and in no pipeline: a
+  # verifier fetches it without a session or a credential, whatever it accepts.
+  scope "/.well-known", EhosWeb do
+    get "/jwks.json", JWKSController, :show
+  end
+
+  scope "/api", EhosWeb do
+    pipe_through :api
+
+    post "/applications/manifests", ManifestController, :create
+  end
 
   # Enable LiveDashboard and Swoosh mailbox preview in development
   if Application.compile_env(:ehos, :dev_routes) do
@@ -76,6 +86,7 @@ defmodule EhosWeb.Router do
       live "/applications/:name", ApplicationLive, :show
       live "/bindings", BindingsLive, :index
       live "/me", MyRolesLive, :index
+      live "/credentials", CredentialsLive, :index
       live "/audit", AuditLive, :index
     end
 
