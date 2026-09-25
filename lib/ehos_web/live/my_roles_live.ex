@@ -1,0 +1,86 @@
+defmodule EhosWeb.MyRolesLive do
+  @moduledoc """
+  The signed-in person's own roles, and their agents (D-31, D-37).
+
+  It needs no capability: it shows only what is the viewer's, and anyone signed in may create an
+  agent, which holds nothing until someone who manages bindings binds it a role, never beyond what
+  its owner holds (FM-18). A binding to an application's role is linked to its application.
+  """
+
+  use EhosWeb, :live_view
+
+  import EhosWeb.BindingComponents
+
+  alias Ehos.Agents
+  alias Ehos.RoleBindings
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
+      <.header>
+        My roles
+        <:subtitle>The roles bound to you and to your agents, and where they hold.</:subtitle>
+      </.header>
+
+      <.table id="my-bindings" rows={@streams.bindings}>
+        <:col :let={{_id, listed}} label="Held by">{listed.principal}</:col>
+        <:col :let={{_id, listed}} label="Role"><.binding_role listed={listed} /></:col>
+        <:col :let={{_id, listed}} label="Scope">
+          <%= if listed.binding.application do %>
+            <.link navigate={~p"/applications/#{listed.binding.application.name}"}>
+              <.binding_scope binding={listed.binding} />
+            </.link>
+          <% else %>
+            <.binding_scope binding={listed.binding} />
+          <% end %>
+        </:col>
+      </.table>
+      <p :if={@bindings_empty?} id="no-bindings" class="text-sm">
+        You hold no roles yet. Someone who manages bindings can bind you one.
+      </p>
+
+      <h2 class="text-lg font-semibold">My agents</h2>
+      <.table id="my-agents" rows={@streams.agents}>
+        <:col :let={{_id, agent}} label="Name">{agent.name}</:col>
+      </.table>
+
+      <.form for={@agent_form} id="agent-form" phx-submit="create_agent">
+        <.input field={@agent_form[:name]} type="text" label="New agent's name" required />
+        <.button id="create-agent" phx-disable-with="Creating...">Create agent</.button>
+      </.form>
+    </Layouts.app>
+    """
+  end
+
+  @impl true
+  def mount(_params, _session, socket) do
+    scope = socket.assigns.current_scope
+    bindings = RoleBindings.list_own_bindings(scope)
+
+    {:ok,
+     socket
+     |> assign(:bindings_empty?, bindings == [])
+     |> assign(:agent_form, to_form(Agents.change_agent()))
+     |> stream(:bindings, bindings, dom_id: &"my-bindings-#{&1.binding.id}")
+     |> stream(:agents, Agents.list_agents(scope), dom_id: &"my-agents-#{&1.id}")}
+  end
+
+  @impl true
+  def handle_event("create_agent", %{"agent" => %{"name" => name}}, socket) do
+    case Agents.create_agent(socket.assigns.current_scope, name) do
+      {:ok, agent} ->
+        {:noreply,
+         socket
+         |> put_flash(:info, "Created #{agent.name}. It holds nothing until it is bound a role.")
+         |> assign(:agent_form, to_form(Agents.change_agent()))
+         |> stream_insert(:agents, agent)}
+
+      {:error, %Ecto.Changeset{} = changeset} ->
+        {:noreply, assign(socket, :agent_form, to_form(%{changeset | action: :insert}))}
+
+      {:error, :forbidden} ->
+        {:noreply, put_flash(socket, :error, "Sign in to create an agent.")}
+    end
+  end
+end

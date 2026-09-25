@@ -1,0 +1,152 @@
+defmodule EhosWeb.BindingsLiveTest do
+  use EhosWeb.ConnCase, async: true
+
+  import Phoenix.LiveViewTest
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications
+  alias Ehos.Authority.RoleBinding
+  alias Ehos.Repo
+
+  @moduletag evidence: "D-31"
+
+  setup %{conn: conn} do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    version = submit_manifest!(administrator)
+    staging = environment_fixture(%{name: "staging"})
+    production = environment_fixture(%{name: "production"})
+    admin = Scope.for_person(administrator)
+    {:ok, _} = Applications.activate(admin, version, staging)
+    {:ok, _} = Applications.activate(admin, version, production)
+
+    %{
+      conn: conn,
+      administrator: administrator,
+      app: version.application_id,
+      staging: staging,
+      production: production
+    }
+  end
+
+  defp open(conn, person) do
+    {:ok, view, _html} = conn |> log_in_person(person) |> live(~p"/bindings")
+    view
+  end
+
+  defp bind(view, principal, role, scope) do
+    view
+    |> form("#bind-form", binding: %{principal_id: principal.id, role: role, scope: scope})
+    |> render_submit()
+  end
+
+  test "an administrator binds an application role in one environment, and sees it listed", c do
+    grace = person_fixture()
+    view = open(c.conn, c.administrator)
+
+    bind(view, grace, "taxvision.accountant", "application:#{c.app}:#{c.staging.id}")
+
+    binding = Repo.get_by!(RoleBinding, principal_id: grace.id)
+    assert has_element?(view, "#bindings-#{binding.id}", grace.email)
+    assert has_element?(view, "#bindings-#{binding.id}", "taxvision in staging")
+  end
+
+  test "an application administrator binding ehos.administrator is refused and told why", c do
+    app_admin = person_fixture()
+    bind_role(app_admin, "ehos.application_administrator", {:application, c.app})
+    view = open(c.conn, app_admin)
+
+    html = bind(view, app_admin, "ehos.administrator", "application:#{c.app}")
+
+    assert html =~ "every capability ehos.administrator grants"
+    refute Repo.get_by(RoleBinding, principal_id: app_admin.id, role: "ehos.administrator")
+  end
+
+  test "a scope the binder was not offered is refused", c do
+    staging_admin = person_fixture()
+
+    bind_role(
+      staging_admin,
+      "ehos.application_administrator",
+      {:application, c.app, c.staging.id}
+    )
+
+    view = open(c.conn, staging_admin)
+    grace = person_fixture()
+
+    refute has_element?(
+             view,
+             "#bind-form option[value='application:#{c.app}:#{c.production.id}']"
+           )
+
+    html =
+      render_submit(view, "bind", %{
+        "binding" => %{
+          "principal_id" => grace.id,
+          "role" => "taxvision.accountant",
+          "scope" => "application:#{c.app}:#{c.production.id}"
+        }
+      })
+
+    assert html =~ "needs ehos.role_binding.manage"
+    refute Repo.get_by(RoleBinding, principal_id: grace.id)
+  end
+
+  test "an administrator of one environment sees only the bindings there", c do
+    grace = person_fixture()
+    in_staging = bind_role(grace, "taxvision.accountant", {:application, c.app, c.staging.id})
+
+    in_production =
+      bind_role(grace, "taxvision.accountant", {:application, c.app, c.production.id})
+
+    staging_admin = person_fixture()
+
+    bind_role(
+      staging_admin,
+      "ehos.application_administrator",
+      {:application, c.app, c.staging.id}
+    )
+
+    view = open(c.conn, staging_admin)
+
+    assert has_element?(view, "#bindings-#{in_staging.id}")
+    refute has_element?(view, "#bindings-#{in_production.id}")
+  end
+
+  test "unbinding removes the row, and the last administrator is kept", c do
+    grace = person_fixture()
+    binding = bind_role(grace, "taxvision.accountant", {:application, c.app, c.staging.id})
+    [own] = Repo.all_by(RoleBinding, principal_id: c.administrator.id)
+    view = open(c.conn, c.administrator)
+
+    view |> element("#unbind-#{binding.id}") |> render_click()
+    refute has_element?(view, "#bindings-#{binding.id}")
+
+    html = view |> element("#unbind-#{own.id}") |> render_click()
+    assert html =~ "last administrator"
+    assert has_element?(view, "#bindings-#{own.id}")
+  end
+
+  @tag evidence: "D-32"
+  test "a binding whose role the version in force no longer has is marked", c do
+    grace = person_fixture()
+    binding = bind_role(grace, "taxvision.accountant", {:application, c.app, c.staging.id})
+
+    renamed = put_in(manifest_fixture(), ["roles", Access.at(0), "name"], "taxvision.bookkeeper")
+    version = submit_manifest!(c.administrator, renamed)
+    {:ok, _} = Applications.activate(Scope.for_person(c.administrator), version, c.staging)
+
+    view = open(c.conn, c.administrator)
+
+    assert has_element?(view, "#bindings-#{binding.id} .role-gone")
+  end
+
+  test "someone who manages no bindings is sent away", c do
+    assert {:error, {:redirect, %{to: "/", flash: flash}}} =
+             c.conn |> log_in_person(person_fixture()) |> live(~p"/bindings")
+
+    assert flash["error"] =~ "ehos.role_binding.manage"
+  end
+end

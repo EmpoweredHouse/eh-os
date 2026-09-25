@@ -1,0 +1,208 @@
+defmodule EhosWeb.BindingsLive do
+  @moduledoc """
+  Role bindings, and binding and unbinding them (D-31), for whoever holds
+  `ehos.role_binding.manage` somewhere. Each sees the bindings inside the scopes they manage, and
+  may bind only there.
+
+  A platform role is bound only by someone who holds every capability it grants in that scope; an
+  application role only in one environment, as the version in force there declares it (D-32); an
+  agent never beyond its owner (FM-18). `Ehos.RoleBindings` decides, and the page says why it
+  refused.
+  """
+
+  use EhosWeb, :live_view
+  use EhosWeb.Authorize, capability: "ehos.role_binding.manage", scope: :anywhere
+
+  import EhosWeb.BindingComponents
+
+  alias Ehos.Applications
+  alias Ehos.Authority
+  alias Ehos.RoleBindings
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
+      <.header>
+        Role bindings
+        <:subtitle>Who holds which role, and where.</:subtitle>
+      </.header>
+
+      <.form for={@bind_form} id="bind-form" phx-submit="bind" class="space-y-2">
+        <.input
+          field={@bind_form[:principal_id]}
+          type="select"
+          label="Principal"
+          options={@principal_options}
+          prompt="Choose a person or an agent"
+          required
+        />
+        <.input
+          field={@bind_form[:role]}
+          type="text"
+          label="Role"
+          list="known-roles"
+          placeholder="ehos.application_administrator or taxvision.accountant"
+          required
+        />
+        <datalist id="known-roles">
+          <option :for={role <- @known_roles} value={role} />
+        </datalist>
+        <.input
+          field={@bind_form[:scope]}
+          type="select"
+          label="Scope"
+          options={@scope_options}
+          required
+        />
+        <.button variant="primary" id="bind-button" phx-disable-with="Binding...">Bind</.button>
+      </.form>
+
+      <.table id="bindings" rows={@streams.bindings}>
+        <:col :let={{_id, listed}} label="Principal">{listed.principal}</:col>
+        <:col :let={{_id, listed}} label="Role"><.binding_role listed={listed} /></:col>
+        <:col :let={{_id, listed}} label="Scope"><.binding_scope binding={listed.binding} /></:col>
+        <:action :let={{_id, listed}}>
+          <.link
+            id={"unbind-#{listed.binding.id}"}
+            phx-click="unbind"
+            phx-value-id={listed.binding.id}
+            data-confirm={"Remove #{listed.binding.role} from #{listed.principal}?"}
+          >
+            Unbind
+          </.link>
+        </:action>
+      </.table>
+
+      <details id="platform-roles" class="text-sm">
+        <summary class="cursor-pointer font-semibold">What the platform roles grant</summary>
+        <dl class="mt-2 space-y-2">
+          <%= for {role, capabilities} <- @platform_roles do %>
+            <dt class="font-mono">{role}</dt>
+            <dd class="pl-4">
+              <span :for={capability <- capabilities} class="block">
+                {capability.name}: {capability.description}
+                <span :if={capability.stage > 4} class="opacity-70">
+                  (acts from Stage {capability.stage})
+                </span>
+              </span>
+            </dd>
+          <% end %>
+        </dl>
+      </details>
+    </Layouts.app>
+    """
+  end
+
+  @impl true
+  def mount(_params, _session, socket) do
+    scope = socket.assigns.current_scope
+    scope_options = RoleBindings.scope_options(scope)
+
+    {:ok,
+     socket
+     |> assign(:bind_form, to_form(%{}, as: :binding))
+     |> assign(:principal_options, RoleBindings.principal_options(scope))
+     |> assign(:scopes, Map.new(scope_options, fn {_label, s} -> {encode(s), s} end))
+     |> assign(:scope_options, Enum.map(scope_options, fn {label, s} -> {label, encode(s)} end))
+     |> assign(:known_roles, known_roles(scope_options))
+     |> assign(:platform_roles, platform_roles())
+     |> load()}
+  end
+
+  # EhosWeb.Authorize has let only someone who manages bindings somewhere this far.
+  defp load(socket) do
+    {:ok, listed} = RoleBindings.list_bindings(socket.assigns.current_scope)
+    stream(socket, :bindings, listed, reset: true, dom_id: &"bindings-#{&1.binding.id}")
+  end
+
+  @impl true
+  def handle_event("bind", %{"binding" => params}, socket) do
+    %{"principal_id" => principal_id, "role" => role, "scope" => encoded} = params
+    # A scope the page did not offer is one the binder does not manage.
+    binding_scope = Map.get(socket.assigns.scopes, encoded, :not_offered)
+    role = String.trim(role)
+
+    case RoleBindings.bind(socket.assigns.current_scope, principal_id, role, binding_scope) do
+      {:ok, _binding} ->
+        {:noreply,
+         socket
+         |> put_flash(:info, "Bound #{role}.")
+         |> assign(:bind_form, to_form(%{}, as: :binding))
+         |> load()}
+
+      {:error, reason} ->
+        {:noreply,
+         socket
+         |> put_flash(:error, refusal(reason, role))
+         |> assign(:bind_form, to_form(params, as: :binding))}
+    end
+  end
+
+  def handle_event("unbind", %{"id" => id}, socket) do
+    case RoleBindings.unbind(socket.assigns.current_scope, id) do
+      {:ok, binding} ->
+        {:noreply,
+         socket
+         |> put_flash(:info, "Removed #{binding.role}.")
+         |> stream_delete_by_dom_id(:bindings, "bindings-#{binding.id}")}
+
+      {:error, reason} ->
+        {:noreply, put_flash(socket, :error, refusal(reason, nil))}
+    end
+  end
+
+  defp encode(:platform), do: "platform"
+  defp encode({:application, application_id}), do: "application:#{application_id}"
+
+  defp encode({:application, application_id, environment_id}),
+    do: "application:#{application_id}:#{environment_id}"
+
+  # The platform roles, and the roles in force wherever the binder may bind.
+  defp known_roles(scope_options) do
+    application_roles =
+      for {_label, {:application, application_id, environment_id}} <- scope_options,
+          {role, _capabilities} <-
+            Applications.roles_in_force(application_id, environment_id) || %{},
+          do: role
+
+    Enum.uniq(Map.keys(Authority.roles()) ++ Enum.sort(application_roles))
+  end
+
+  defp platform_roles do
+    catalogue = Map.new(Authority.catalogue(), &{&1.name, &1})
+
+    for {role, capabilities} <- Enum.sort(Authority.roles()),
+        do: {role, Enum.map(capabilities, &Map.fetch!(catalogue, &1))}
+  end
+
+  # Step 5 records the refusals.
+  defp refusal(:forbidden, _role),
+    do: "That needs ehos.role_binding.manage over a scope that contains it."
+
+  defp refusal(:escalation, role),
+    do: "You do not hold, in that scope, every capability #{role} grants."
+
+  defp refusal(:beyond_owner, role),
+    do: "#{role} would give the agent more than its owner holds there."
+
+  defp refusal(:unknown_principal, _role), do: "Choose a person or an agent."
+  defp refusal(:unknown_scope, _role), do: "That application or environment no longer exists."
+  defp refusal(:unknown_role, role), do: "#{role} is not a platform role."
+
+  defp refusal(:needs_environment, role),
+    do: "#{role} is an application's role: bind it in one of the application's environments."
+
+  defp refusal(:wrong_application, role),
+    do: "#{role} belongs to another application than the one chosen."
+
+  defp refusal(:not_in_force, role),
+    do: "#{role} is not a role of the version in force there."
+
+  defp refusal(:already_bound, role), do: "#{role} is bound there already."
+  defp refusal(:not_found, _role), do: "That binding no longer exists."
+
+  defp refusal(:last_administrator, _role),
+    do:
+      "That is the last administrator of the platform. Make someone else ehos.administrator first."
+end
