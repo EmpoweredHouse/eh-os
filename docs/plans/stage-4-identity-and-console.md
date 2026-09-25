@@ -12,14 +12,23 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 2 · Principals, environments and the platform catalogue | merged (#27), D-37 accepted | 294 tests, coverage 87.08%; on k3d ada kept her id through the migration, became administrator by invitation and saw `/people`; grace was refused |
 | 3 · Application manifests and their versions | merged (#29), D-38 accepted | 346 tests, coverage 89.30%; on k3d the release image gave the fixture its pinned digest, a second submission changed nothing, and a growth was named before activation |
 | 4a · People in the console | merged (#31) | 380 tests, coverage 89.84%; on k3d ada invited without SMTP and was shown the link, disabled grace (her earlier link and the release invitation were refused) and re-enabled her |
-| 4b · Role bindings, agents and "my roles" | on `stage-4/04-bindings` | — |
+| 4b · Role bindings, agents and "my roles" | on `stage-4/04-bindings`, in its pull request | 421 tests, coverage 91.43%; on k3d ada bound grace `taxvision.accountant` in staging and linus `ehos.application_administrator` there, and could not remove her own last administrator binding; linus saw staging only, was refused `ehos.administrator`, and his agent was refused `taxvision.accountant` (FM-18); a version without the role marked grace's binding gone |
 | 5 · The audit record | not started | — |
 | 6 · Signing keys, JWKS and issuance | not started | — |
 | 7 · `ehos-contract`: roles, manifest task, verifier | not started | — |
 | 8 · The closing test | not started | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** steps 0–3 and 4a are merged; 4b is in progress on `stage-4/04-bindings`.
+**Current:** steps 0–3 and 4a are merged; 4b is done on `stage-4/04-bindings`, in its pull
+request.
+
+- Step 4b:
+  - `Ehos.RoleBindings` binds, unbinds and lists, with every refusal of D-31 and FM-18 as a reason
+    that step 5 records;
+  - agents are rows in `agents` (D-37), created by their owner on `/me`;
+  - `Authority.scopes/2` and `contains?/2` say where someone holds a capability.
+    `EhosWeb.Authorize` has `:within_application` and `:anywhere`;
+  - D-31 has a dated clarification of the escalation rule for application roles.
 
 - Step 4a (#31):
   - `people.disabled_at`. A disabled person loses every token, cannot sign in, and holds nothing
@@ -43,17 +52,16 @@ Updated at the end of every session. A new session starts here, then reads the s
 
 **Next:**
 
-1. Step 4b:
-   - the `agents` table with FM-18 (D-37);
-   - binding and unbinding, with the escalation refusals, and refusing to remove the last platform
-     `ehos.administrator` binding;
-   - an application role is bound against the version in force in that environment, its
-     namespace must be its binding's application (the database cannot check that), and a binding
-     whose role that version no longer has is marked (D-32);
-   - `/bindings`, `/me` ("my roles"), and roles with their capabilities on `/applications/NAME`.
-2. Known from 4a: without mail, re-inviting someone who has not joined shows the inviter their
-   link, so the inviter can act in their name. Step 5 records who invited.
-3. Carried into later steps:
+1. The user reviews the D-31 clarification in 4b's pull request, and merges it.
+2. Step 5, the audit record.
+3. Known gaps from step 4, none of them closed yet:
+   - without mail, re-inviting someone who has not joined shows the inviter their link, so the
+     inviter can act in their name. Step 5 records who invited;
+   - FM-18 is checked when an agent is bound. If its owner later loses a binding, the agent keeps
+     what it was bound. Removing a binding does not yet check the owner's agents;
+   - the escalation checks read the binder's bindings outside a lock, so a binding removed at the
+     same moment can still be relied on once.
+4. Carried into later steps:
    - step 5 records every invitation, including those made by `Ehos.Release.invite/1`, and the
      binding it makes. It records activations with their diff, which is where D-32's "a role's
      growth is recorded" test is written. It also adds the test that every Stage 4 capability is
