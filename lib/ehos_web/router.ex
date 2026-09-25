@@ -66,7 +66,7 @@ defmodule EhosWeb.Router do
     pipe_through [:browser, :require_authenticated_person]
 
     live_session :require_authenticated_person,
-      on_mount: [{EhosWeb.PersonAuth, :require_authenticated}] do
+      on_mount: [{EhosWeb.PersonAuth, :require_authenticated}, EhosWeb.Navigation] do
       live "/people/settings", PersonLive.Settings, :edit
       live "/people/settings/confirm-email/:token", PersonLive.Settings, :confirm_email
 

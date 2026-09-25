@@ -116,6 +116,10 @@ defmodule Ehos.Release do
 
         :ok
 
+      {:error, :disabled} ->
+        raise ArgumentError,
+              "cannot invite #{inspect(email)}: they are disabled; re-enable them in the console"
+
       {:error, changeset} ->
         raise ArgumentError, "cannot invite #{inspect(email)}: #{inspect(errors(changeset))}"
     end

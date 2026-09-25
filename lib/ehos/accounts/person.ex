@@ -12,6 +12,8 @@ defmodule Ehos.Accounts.Person do
     field :password, :string, virtual: true, redact: true
     field :hashed_password, :string, redact: true
     field :confirmed_at, :utc_datetime
+    # Set by Ehos.Accounts.disable_person/2, never cast.
+    field :disabled_at, :utc_datetime
     field :authenticated_at, :utc_datetime, virtual: true
 
     timestamps(type: :utc_datetime)
@@ -118,6 +120,16 @@ defmodule Ehos.Accounts.Person do
     now = DateTime.utc_now(:second)
     change(person, confirmed_at: now)
   end
+
+  @doc """
+  Disables the person, from now, or re-enables them with `nil`.
+  """
+  @spec disabled_changeset(t(), DateTime.t() | nil) :: Ecto.Changeset.t()
+  def disabled_changeset(person, disabled_at), do: change(person, disabled_at: disabled_at)
+
+  @doc "Whether the person has been disabled."
+  @spec disabled?(t()) :: boolean()
+  def disabled?(%__MODULE__{disabled_at: disabled_at}), do: not is_nil(disabled_at)
 
   @doc """
   Verifies the password.

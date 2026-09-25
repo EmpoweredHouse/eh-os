@@ -13,7 +13,7 @@ defmodule EhosWeb.ApplicationsLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope}>
+    <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
       <.header>
         Applications
         <:subtitle>
