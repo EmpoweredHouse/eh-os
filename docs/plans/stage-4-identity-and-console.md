@@ -12,16 +12,16 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 2 · Principals, environments and the platform catalogue | merged (#27), D-37 accepted | 294 tests, coverage 87.08%; on k3d ada kept her id through the migration, became administrator by invitation and saw `/people`; grace was refused |
 | 3 · Application manifests and their versions | merged (#29), D-38 accepted | 346 tests, coverage 89.30%; on k3d the release image gave the fixture its pinned digest, a second submission changed nothing, and a growth was named before activation |
 | 4a · People in the console | merged (#31) | 380 tests, coverage 89.84%; on k3d ada invited without SMTP and was shown the link, disabled grace (her earlier link and the release invitation were refused) and re-enabled her |
-| 4b · Role bindings, agents and "my roles" | on `stage-4/04-bindings`, in its pull request | 422 tests, coverage 91.45%; on k3d ada bound grace `taxvision.accountant` in staging and linus `ehos.application_administrator` there, and could not remove her own last administrator binding; linus saw staging only, was refused `ehos.administrator`, and his agent was refused `taxvision.accountant` (FM-18); a version without the role marked grace's binding gone |
-| 5 · The audit record | on `stage-4/05-audit`, D-39 accepted, in its pull request | 452 tests, coverage 91.89%; on k3d the server connected as `ehos_app`, which was refused `UPDATE`, `DELETE` and `ALTER` on `audit_events`; linus read only staging's rows, ada every row, a refusal with its reason among them |
-| 6 · Signing keys, JWKS and issuance | not started | — |
+| 4b · Role bindings, agents and "my roles" | merged (#32) | 422 tests, coverage 91.45%; on k3d ada bound grace `taxvision.accountant` in staging and linus `ehos.application_administrator` there, and could not remove her own last administrator binding; linus saw staging only, was refused `ehos.administrator`, and his agent was refused `taxvision.accountant` (FM-18); a version without the role marked grace's binding gone |
+| 5 · The audit record | merged (#33), D-39 accepted | 452 tests, coverage 91.89%; on k3d the server connected as `ehos_app`, which was refused `UPDATE`, `DELETE` and `ALTER` on `audit_events`; linus read only staging's rows, ada every row, a refusal with its reason among them |
+| 6 · Signing keys, JWKS and issuance | on `stage-4/06-signing-keys` | — |
 | 7 · `ehos-contract`: roles, manifest task, verifier | not started | — |
 | 8 · The closing test | not started | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** steps 0–4 are merged; step 5 is done on `stage-4/05-audit`, in its pull request.
+**Current:** steps 0–5 are merged; step 6 is in progress on `stage-4/06-signing-keys`.
 
-- Step 5 ([D-39](../adr/0039-audit-record-of-platform-decisions.md), accepted with separate
+- Step 5 (#33, [D-39](../adr/0039-audit-record-of-platform-decisions.md), accepted with separate
   database roles, as the user chose on 2026-09-25):
   - migrations run as the owner `ehos`, the server as `ehos_app`, which may only insert into and
     read `audit_events` and owns nothing. With CloudNativePG it is a managed role, with a
@@ -59,17 +59,16 @@ Updated at the end of every session. A new session starts here, then reads the s
 
 **Next:**
 
-1. The user merges step 5's pull request.
-2. Step 6: signing keys, JWKS and issuance. Issuance and its refusals (FM-16) go through
+1. Step 6: signing keys, JWKS and issuance. Issuance and its refusals (FM-16) go through
    `Audit.decide/4`, with `via: :api` for the API's calls.
-3. Known gaps from step 4, none of them closed yet:
+2. Known gaps from step 4, none of them closed yet:
    - without mail, re-inviting someone who has not joined shows the inviter their link, so the
      inviter can act in their name. The audit record now names who invited;
    - FM-18 is checked when an agent is bound. If its owner later loses a binding, the agent keeps
      what it was bound. Removing a binding does not yet check the owner's agents;
    - the escalation checks read the binder's bindings outside a lock, so a binding removed at the
      same moment can still be relied on once.
-4. Carried into later steps:
+3. Carried into later steps:
    - step 6 adds `POST /api/applications/manifests`, which calls `Ehos.Applications.submit_manifest/2`
      with a credential whose audience is `ehos`;
    - Stage 5 writes environments to the cluster as `EhosEnvironment` objects.
