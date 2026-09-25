@@ -175,4 +175,68 @@ defmodule EhosWeb.ApplicationLiveTest do
 
     assert flash["error"] =~ "ehos.application.register"
   end
+
+  describe "an application administrator bound in one environment" do
+    @describetag evidence: "D-31"
+
+    setup %{environment: staging, version: version} do
+      production = environment_fixture(%{name: "production"})
+      staging_admin = person_fixture()
+
+      bind_role(
+        staging_admin,
+        "ehos.application_administrator",
+        {:application, version.application_id, staging.id}
+      )
+
+      %{staging_admin: staging_admin, production: production}
+    end
+
+    test "sees that environment only", %{
+      staging_admin: staging_admin,
+      environment: staging,
+      production: production
+    } do
+      {:ok, view, _html} =
+        build_conn() |> log_in_person(staging_admin) |> live(~p"/applications/taxvision")
+
+      assert has_element?(view, "#review-#{staging.id}")
+      refute has_element?(view, "#review-#{production.id}")
+    end
+
+    test "is refused a review of another environment", %{
+      staging_admin: staging_admin,
+      version: version,
+      environment: staging,
+      production: production
+    } do
+      {:ok, view, _html} =
+        build_conn() |> log_in_person(staging_admin) |> live(~p"/applications/taxvision")
+
+      html =
+        render_submit(view, "review", %{
+          "version_id" => version.id,
+          "environment_id" => production.id
+        })
+
+      refute has_element?(view, "#activation-review")
+      assert html =~ "ehos.application.register"
+      review(view, version, staging)
+      assert has_element?(view, "#activation-review")
+    end
+
+    test "is refused another application's page", %{staging_admin: staging_admin, conn: conn} do
+      _payroll =
+        submit_manifest!(administrator_of(conn), rename_manifest(manifest_fixture(), "payroll"))
+
+      assert {:error, {:redirect, %{to: "/"}}} =
+               build_conn() |> log_in_person(staging_admin) |> live(~p"/applications/payroll")
+    end
+  end
+
+  defp administrator_of(_conn) do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    administrator
+  end
 end

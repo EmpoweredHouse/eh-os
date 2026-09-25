@@ -110,6 +110,16 @@ The model:
   an application administrator could bind `ehos.administrator` to themselves at their application.
   An agent's bindings may never add up to more than its owner's ([FM-18](../TESTING.md#authority)).
   All of these refusals are recorded.
+
+  *Clarification, 2026-09-25 (Emil, during Stage 4 step 4):* "holds every capability the role
+  grants" applies to **platform** roles. Nobody holds an application's capabilities before its
+  first binding, so read literally the rule would leave every application role unbindable. For an
+  **application** role, holding `ehos.role_binding.manage` over a scope that contains the binding's
+  application × environment is enough: whoever administers an application's bindings governs its
+  roles. The agent rule compares with what the owner actually holds from their bindings, for
+  platform and application roles alike. The decision above is unchanged. This note records how it
+  is read, and it deliberately deviates from the `write-adr` rule that an accepted record is never
+  edited, as this record's own note on D-24 does. It is implemented in `Ehos.RoleBindings`.
 - **The first person** is made `ehos.administrator` of the whole platform by a release command run
   inside the governance plane's container, not through the console. The plan for Stage 4 says how.
 - **Groups** of people, bound as one principal, are deferred. The binding's principal is where they

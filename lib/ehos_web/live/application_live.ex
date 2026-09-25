@@ -10,7 +10,7 @@ defmodule EhosWeb.ApplicationLive do
   """
 
   use EhosWeb, :live_view
-  use EhosWeb.Authorize, capability: "ehos.application.register", scope: :application
+  use EhosWeb.Authorize, capability: "ehos.application.register", scope: :within_application
 
   alias Ehos.Applications
   alias Ehos.Applications.ManifestVersion
@@ -80,7 +80,11 @@ defmodule EhosWeb.ApplicationLive do
           <span class="font-mono text-xs break-all">{row.version.digest}</span>
         </:col>
         <:col :let={{_id, row}} label="Submitted">{row.version.inserted_at}</:col>
-        <:col :let={{_id, row}} label="Roles">{Enum.join(row.roles, ", ")}</:col>
+        <:col :let={{_id, row}} label="Roles">
+          <span :for={{role, capabilities} <- row.roles} class="block">
+            <span class="font-semibold">{role}</span>: {Enum.join(capabilities, ", ")}
+          </span>
+        </:col>
       </.table>
     </Layouts.app>
     """
@@ -95,8 +99,8 @@ defmodule EhosWeb.ApplicationLive do
      |> load()}
   end
 
-  # EhosWeb.Authorize has let only a holder of ehos.application.register for this application this
-  # far, which is what the overview asks for.
+  # EhosWeb.Authorize has let only a holder of ehos.application.register within this application
+  # this far, which is what the overview asks for. It lists only the environments they hold it in.
   defp load(socket) do
     {:ok, overview} =
       Applications.overview(socket.assigns.current_scope, socket.assigns.application)

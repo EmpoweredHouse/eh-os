@@ -19,11 +19,13 @@ defmodule Ehos.Authority do
   import Ecto.Query, warn: false
 
   alias Ehos.Accounts.{Person, Principal}
+  alias Ehos.Agents.Agent
   alias Ehos.Authority.RoleBinding
   alias Ehos.Repo
 
   @type capability :: String.t()
   @type role :: String.t()
+  @type principal :: Person.t() | Agent.t() | Principal.t()
   @type scope ::
           :platform
           | {:application, Ecto.UUID.t()}
@@ -85,6 +87,10 @@ defmodule Ehos.Authority do
 
   @administrator "ehos.administrator"
 
+  defguardp is_principal(principal)
+            when is_struct(principal, Person) or is_struct(principal, Agent) or
+                   is_struct(principal, Principal)
+
   # An arbitrary key for PostgreSQL's advisory lock: "EHOS" in ASCII. Every change to who
   # administers the platform takes it.
   @administrators_lock 0x45484F53
@@ -119,28 +125,60 @@ defmodule Ehos.Authority do
   nothing, and neither does a disabled person: their bindings stay, and hold again once they are
   re-enabled.
   """
-  @spec allowed?(Person.t() | Principal.t() | nil, capability(), scope()) :: boolean()
-  def allowed?(principal, capability, scope) do
-    capability = capability!(capability)
-    containing = containing(scope)
-
-    case principal do
-      nil -> false
-      %Person{id: id} -> bound?(id, Map.fetch!(@roles_granting, capability), containing)
-      %Principal{id: id} -> bound?(id, Map.fetch!(@roles_granting, capability), containing)
-    end
+  @spec allowed?(principal() | nil, capability(), scope()) :: boolean()
+  def allowed?(nil, capability, _scope) do
+    _ = capability!(capability)
+    false
   end
 
-  defp bound?(principal_id, roles, containing) do
-    Repo.exists?(
-      from b in RoleBinding,
-        left_join: p in Person,
-        on: p.id == b.principal_id,
-        where: b.principal_id == ^principal_id and b.role in ^roles,
-        # An agent has no row in people, so only a disabled person is excluded.
-        where: is_nil(p.disabled_at),
-        where: ^containing
+  def allowed?(%{id: principal_id} = principal, capability, scope) when is_principal(principal) do
+    Repo.exists?(from b in granting(principal_id, capability), where: ^containing(scope))
+  end
+
+  @doc """
+  The scopes at which `principal` holds `capability`: one for each binding that grants it. They
+  are what the principal may act on, for a page that lists or filters by scope.
+  """
+  @spec scopes(principal() | nil, capability()) :: [scope()]
+  def scopes(nil, capability) do
+    _ = capability!(capability)
+    []
+  end
+
+  def scopes(%{id: principal_id} = principal, capability) when is_principal(principal) do
+    Repo.all(
+      from b in granting(principal_id, capability),
+        distinct: true,
+        select: {b.application_id, b.environment_id}
     )
+    |> Enum.map(fn
+      {nil, nil} -> :platform
+      {application_id, nil} -> {:application, application_id}
+      {application_id, environment_id} -> {:application, application_id, environment_id}
+    end)
+  end
+
+  @doc """
+  Whether the scope `outer` contains `inner`: the platform contains everything, an application
+  contains itself and its environments, and an environment contains only itself.
+  """
+  @spec contains?(scope(), scope()) :: boolean()
+  def contains?(:platform, _inner), do: true
+  def contains?({:application, a}, {:application, a}), do: true
+  def contains?({:application, a}, {:application, a, _e}), do: true
+  def contains?({:application, a, e}, {:application, a, e}), do: true
+  def contains?(_outer, _inner), do: false
+
+  # The principal's bindings of a role that grants `capability`. A disabled person's are left
+  # out; an agent has no row in people, so theirs are kept.
+  defp granting(principal_id, capability) do
+    roles = Map.fetch!(@roles_granting, capability!(capability))
+
+    from b in RoleBinding,
+      left_join: p in Person,
+      on: p.id == b.principal_id,
+      where: b.principal_id == ^principal_id and b.role in ^roles,
+      where: is_nil(p.disabled_at)
   end
 
   # The bindings whose scope contains `scope`: the whole platform always; the application for the
@@ -212,7 +250,7 @@ defmodule Ehos.Authority do
 
   Take `lock_administrators/0` first, or the answer can be stale by the time it is acted on.
   """
-  @spec last_platform_administrator?(Person.t() | Principal.t()) :: boolean()
+  @spec last_platform_administrator?(principal()) :: boolean()
   def last_platform_administrator?(%{id: principal_id}) do
     platform_administrators =
       from b in RoleBinding, where: b.role == @administrator and is_nil(b.application_id)

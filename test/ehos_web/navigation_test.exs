@@ -34,11 +34,32 @@ defmodule EhosWeb.NavigationTest do
     refute has_element?(view, "#nav-people")
   end
 
-  test "someone who holds no role is shown no pages, and can still sign out", %{conn: conn} do
+  test "someone who holds no role is shown only their own roles, and can sign out", %{conn: conn} do
     view = settings(conn, person_fixture())
 
-    refute has_element?(view, "#navigation")
+    assert has_element?(view, "#nav-my-roles")
+    refute has_element?(view, "#nav-people")
+    refute has_element?(view, "#nav-applications")
+    refute has_element?(view, "#nav-bindings")
     assert has_element?(view, "#log-out")
+  end
+
+  test "someone who manages bindings in one environment is shown the bindings", %{conn: conn} do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    application_id = submit_manifest!(administrator).application_id
+    staging_admin = person_fixture()
+
+    bind_role(
+      staging_admin,
+      "ehos.application_administrator",
+      {:application, application_id, environment_fixture().id}
+    )
+
+    view = settings(conn, staging_admin)
+
+    assert has_element?(view, "#nav-bindings")
+    refute has_element?(view, "#nav-applications")
   end
 
   test "every link leads to a page that lets its viewer in", %{conn: conn} do

@@ -3,11 +3,12 @@ defmodule EhosWeb.AuthorizeTest do
 
   @moduletag evidence: "D-31"
 
-  # The pages that need no capability: signing in, and a person's own account.
+  # The pages that need no capability: signing in, and a person's own account and roles.
   @no_capability [
     EhosWeb.PersonLive.Login,
     EhosWeb.PersonLive.Confirmation,
-    EhosWeb.PersonLive.Settings
+    EhosWeb.PersonLive.Settings,
+    EhosWeb.MyRolesLive
   ]
 
   test "every console page names a capability from the catalogue, in every live_session" do
