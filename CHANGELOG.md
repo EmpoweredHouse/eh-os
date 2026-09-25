@@ -48,6 +48,13 @@ break what the one before it offered.
 - Role bindings have a scope: the whole platform, one application, or one application in one
   environment, and a binding holds only inside its scope. An application's role is bound only in
   one environment (P-6).
+- `/people` invites by email, and disables and re-enables people, for those who hold
+  `ehos.people.manage` (D-31). The invitation is mailed; an installation without mail shows its
+  link once instead, to pass on. A disabled person's sessions end at once and they cannot sign in;
+  they keep their bindings, which grant nothing until they are re-enabled. Nobody can disable
+  themselves, or the last person who administers the whole platform.
+- A navigation in the console's header, showing only the pages the signed-in person may open, with
+  who is signed in and a link to sign out.
 
 ### Changed
 

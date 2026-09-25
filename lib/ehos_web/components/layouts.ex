@@ -51,6 +51,8 @@ defmodule EhosWeb.Layouts do
           <span id="signed-in-as">{@current_scope.person.email}</span>
           <.link id="nav-settings" navigate={~p"/people/settings"}>Settings</.link>
           <.link id="log-out" href={~p"/people/log-out"} method="delete">Log out</.link>
+        <% else %>
+          <.link id="log-in" href={~p"/people/log-in"}>Log in</.link>
         <% end %>
         <.theme_toggle />
       </div>
