@@ -16,6 +16,8 @@ defmodule EhosWeb.Navigation do
   @type link :: %{id: String.t(), label: String.t(), to: String.t()}
 
   @doc false
+  @spec on_mount(:default, map() | :not_mounted_at_router, map(), Phoenix.LiveView.Socket.t()) ::
+          {:cont, Phoenix.LiveView.Socket.t()}
   def on_mount(:default, _params, _session, socket) do
     person =
       case socket.assigns do
