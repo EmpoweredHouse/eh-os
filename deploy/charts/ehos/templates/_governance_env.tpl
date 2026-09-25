@@ -1,5 +1,10 @@
-{{- /* The settings of the governance role, shared by the server and its migrations. */ -}}
+{{- /*
+The settings of the governance role, shared by the server and its migrations. `as` is `owner` for
+the migrations and `runtime` for the server: only the database role differs (D-39).
+*/ -}}
 {{- define "ehos.governanceEnv" -}}
+{{- $as := .as -}}
+{{- with .context -}}
 {{- $name := include "ehos.name" (dict "context" . "component" "governance") -}}
 - name: EHOS_ROLE
   value: governance
@@ -17,10 +22,7 @@
   value: "4001"
 - name: POOL_SIZE
   value: {{ .Values.governance.database.poolSize | quote }}
-- name: DATABASE_URL
-  valueFrom:
-    secretKeyRef:
-      {{- include "ehos.databaseUrl" . | nindent 6 }}
+{{ include "ehos.databaseUrlEnv" (dict "context" . "as" $as) }}
 {{- if include "ehos.databaseCa" . }}
 - name: DATABASE_CA_CERT_FILE
   value: /etc/ehos/database-ca/ca.crt
@@ -61,4 +63,5 @@
       key: {{ $password.secretKey | default "password" }}
 {{- end }}
 {{- end }}
+{{- end -}}
 {{- end -}}

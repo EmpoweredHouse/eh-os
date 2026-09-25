@@ -1,0 +1,81 @@
+defmodule Ehos.Repo.RuntimeRoleTest do
+  # The tests take the runtime role inside the sandbox's transaction, which rolls it back.
+  use Ehos.DataCase, async: true
+
+  import Ehos.AccountsFixtures
+
+  @moduletag evidence: "D-39"
+
+  @role "ehos_app"
+
+  # What the governance plane's server may do on each table. Everything else it may not.
+  @writable ~w(SELECT INSERT UPDATE DELETE)
+  @append_only ~w(SELECT INSERT)
+  @read_only ~w(SELECT)
+
+  defp as_runtime_role(fun) do
+    Repo.query!("SET LOCAL ROLE #{@role}")
+    fun.()
+  end
+
+  # The sandbox runs each query in a savepoint of its own, so a refused statement does not abort
+  # the test's transaction. Returns the error's code, or false when the statement ran.
+  defp refused?(sql, params \\ []) do
+    case Repo.query(sql, params) do
+      {:ok, _} -> false
+      {:error, %Postgrex.Error{postgres: %{code: code}}} -> code
+    end
+  end
+
+  test "every table grants the runtime role what its kind allows, and nothing more" do
+    %{rows: rows} =
+      Repo.query!(
+        """
+        SELECT c.relname,
+               array_agg(DISTINCT p.privilege_type ORDER BY p.privilege_type)
+                 FILTER (WHERE p.privilege_type IS NOT NULL)
+        FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'public'
+        LEFT JOIN information_schema.role_table_grants p
+          ON p.table_name = c.relname AND p.table_schema = 'public' AND p.grantee = $1
+        WHERE c.relkind = 'r'
+        GROUP BY c.relname
+        """,
+        [@role]
+      )
+
+    expected = fn
+      "audit_events" -> @append_only
+      "schema_migrations" -> @read_only
+      _table -> @writable
+    end
+
+    for [table, privileges] <- rows do
+      assert Enum.sort(privileges || []) == Enum.sort(expected.(table)),
+             "#{table} grants #{@role} #{inspect(privileges)}"
+    end
+
+    assert Enum.any?(rows, &(hd(&1) == "people"))
+  end
+
+  test "the runtime role reads and writes the application's tables" do
+    person = person_fixture()
+
+    as_runtime_role(fn ->
+      refute refused?("UPDATE people SET updated_at = now() WHERE id = $1", [
+               Ecto.UUID.dump!(person.id)
+             ])
+
+      refute refused?("SELECT count(*) FROM role_bindings")
+    end)
+  end
+
+  test "the runtime role cannot change the schema or the record of migrations" do
+    as_runtime_role(fn ->
+      assert refused?("ALTER TABLE people ADD COLUMN nickname text") == :insufficient_privilege
+      assert refused?("DROP TABLE people") == :insufficient_privilege
+      assert refused?("CREATE TABLE intruder (id int)") == :insufficient_privilege
+      assert refused?("DELETE FROM schema_migrations") == :insufficient_privilege
+    end)
+  end
+end

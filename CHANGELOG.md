@@ -71,6 +71,13 @@ break what the one before it offered.
 
 ### Changed
 
+- **Breaking:** the governance plane's server connects to its database as `ehos_app`, a role that
+  owns nothing. Only the migrations connect as the owner (D-39). With CloudNativePG the chart
+  declares the role and generates its password. With an external database, create `ehos_app` and
+  name its URL in `governance.database.runtimeSecretName`; `governance.database.secretName` is now
+  the owner's URL, for migrations only. The chart refuses to render without the runtime URL.
+  Release commands run in the governance container (`bin/ehos eval`) run as `ehos_app` too, so
+  rolling back a migration needs the owner's URL.
 - **Breaking:** the governance plane reaches an external database only over TLS with the server's
   certificate verified, against the CA in `governance.database.caSecretName` or, without one, the
   public CAs the image trusts (D-30). A database without TLS is refused unless

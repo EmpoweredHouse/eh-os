@@ -73,8 +73,10 @@ Kubernetes: `>=1.33.0-0`
 | governance.database.cloudnativepg.storageClass | string | `""` | Storage class of the volumes. Empty means the cluster's default. |
 | governance.database.cloudnativepg.storageSize | string | `"1Gi"` | Size of each instance's volume. |
 | governance.database.poolSize | int | `10` | Connections in the pool, per replica. |
+| governance.database.runtimeSecretKey | string | `"uri"` | With `cloudnativepg.enabled` false: the key of the URL in that secret. |
+| governance.database.runtimeSecretName | string | `""` | With `cloudnativepg.enabled` false: the secret holding the URL the governance plane's server connects with, as the role `ehos_app`, which the installer creates. It must not be the owner: the migrations grant it what it may do, and it may only insert into and read the audit record (D-39). Required; there is no fallback to the owner. |
 | governance.database.secretKey | string | `"uri"` | With `cloudnativepg.enabled` false: the key of the URL in that secret. |
-| governance.database.secretName | string | `""` | With `cloudnativepg.enabled` false: the secret holding the database's connection URL. |
+| governance.database.secretName | string | `""` | With `cloudnativepg.enabled` false: the secret holding the URL the migrations connect with, as the database's owner. |
 | governance.database.tls | bool | `true` | With `cloudnativepg.enabled` false: encrypt the connection and verify the database's certificate. `false` sends the password and the governance data unencrypted; it is refused with CloudNativePG or together with `caSecretName` (D-30). |
 | governance.host | string | `""` | The public host name of the console. Required; also the host the application generates URLs for. |
 | governance.ingress.annotations | object | `{}` | Annotations for the Ingress. |
