@@ -1,5 +1,6 @@
 defmodule EhosWeb.AuthorizeTest do
-  use ExUnit.Case, async: true
+  # A refused page leaves a row in the audit record, so the tests need the database.
+  use Ehos.DataCase, async: true
 
   @moduletag evidence: "D-31"
 
@@ -39,6 +40,12 @@ defmodule EhosWeb.AuthorizeTest do
 
     assert socket.redirected == {:redirect, %{to: "/", status: 302}}
     assert socket.assigns.flash["error"] =~ "ehos.people.manage"
+
+    assert [%Ehos.Audit.Event{action: "page.open", outcome: :refused, actor_id: nil} = event] =
+             Repo.all(Ehos.Audit.Event)
+
+    assert event.reason == "missing_capability"
+    assert event.capability == "ehos.people.manage"
   end
 
   test "a page that names a capability outside the catalogue does not compile" do

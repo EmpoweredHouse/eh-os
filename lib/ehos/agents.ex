@@ -10,6 +10,7 @@ defmodule Ehos.Agents do
 
   alias Ehos.Accounts.{Person, Principal, Scope}
   alias Ehos.Agents.Agent
+  alias Ehos.Audit
   alias Ehos.Repo
 
   @doc """
@@ -17,20 +18,24 @@ defmodule Ehos.Agents do
   """
   @spec create_agent(Scope.t() | nil, String.t()) ::
           {:ok, Agent.t()} | {:error, :forbidden | Ecto.Changeset.t()}
-  def create_agent(%Scope{person: %Person{id: owner_id}}, name) when is_binary(name) do
+  def create_agent(%Scope{person: %Person{id: owner_id}} = scope, name) when is_binary(name) do
     changeset = Agent.changeset(%Agent{owner_id: owner_id}, %{name: name})
 
     # A refused name returns an error, which rolls the principal back with it.
-    Repo.transact(fn ->
+    Audit.decide(scope, "agent.create", [details: %{"name" => name}], fn ->
       principal = Repo.insert!(%Principal{kind: :agent})
 
-      changeset
-      |> Ecto.Changeset.put_change(:id, principal.id)
-      |> Repo.insert()
+      with {:ok, agent} <-
+             changeset |> Ecto.Changeset.put_change(:id, principal.id) |> Repo.insert() do
+        {:ok, agent, subject_id: agent.id}
+      end
     end)
   end
 
-  def create_agent(_scope, _name), do: {:error, :forbidden}
+  def create_agent(scope, name) do
+    _ = Audit.refused(scope, "agent.create", :forbidden, details: %{"name" => inspect(name)})
+    {:error, :forbidden}
+  end
 
   @doc "A changeset for the form that names a new agent."
   @spec change_agent(map()) :: Ecto.Changeset.t()

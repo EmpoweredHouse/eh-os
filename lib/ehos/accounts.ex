@@ -7,6 +7,7 @@ defmodule Ehos.Accounts do
   alias Ehos.Repo
 
   alias Ehos.Accounts.{Person, PersonNotifier, PersonToken, Principal, Scope}
+  alias Ehos.Audit
   alias Ehos.Authority
 
   @manage "ehos.people.manage"
@@ -88,6 +89,35 @@ defmodule Ehos.Accounts do
     end
   end
 
+  @doc """
+  How each principal is shown, by id: a person by their email, an agent by its name and its
+  owner's email. An id that names nobody is left out.
+  """
+  @spec principal_labels([Ecto.UUID.t()]) :: %{
+          Ecto.UUID.t() => %{kind: :person | :agent, label: String.t()}
+        }
+  def principal_labels(ids) do
+    ids = Enum.uniq(ids)
+
+    people =
+      for {id, email} <- Repo.all(from p in Person, where: p.id in ^ids, select: {p.id, p.email}),
+          into: %{},
+          do: {id, %{kind: :person, label: email}}
+
+    agents =
+      for {id, name, owner} <-
+            Repo.all(
+              from a in Ehos.Agents.Agent,
+                join: o in assoc(a, :owner),
+                where: a.id in ^ids,
+                select: {a.id, a.name, o.email}
+            ),
+          into: %{},
+          do: {id, %{kind: :agent, label: "#{name} (agent of #{owner})"}}
+
+    Map.merge(people, agents)
+  end
+
   ## Person registration
 
   @doc """
@@ -154,23 +184,38 @@ defmodule Ehos.Accounts do
           | {:error, :forbidden | :joined | :disabled | :not_mailed | Ecto.Changeset.t()}
   def invite_person(scope, email, magic_link_url_fun)
       when is_binary(email) and is_function(magic_link_url_fun, 1) do
-    with :ok <- authorize_manager(scope),
-         :ok <- not_joined(email),
-         {:ok, person, token} <- invite_person(email) do
-      url = magic_link_url_fun.(token)
+    delivery = if Ehos.Mailer.enabled?(), do: "mail", else: "link"
+    entry = [capability: @manage, details: %{"delivery" => delivery}]
 
-      cond do
-        not Ehos.Mailer.enabled?() ->
-          {:ok, person, {:link, url}}
+    decided =
+      Audit.decide(scope, "person.invite", entry, fn ->
+        with :ok <- authorize_manager(scope),
+             :ok <- not_joined(email),
+             {:ok, person, token} <- invite_person(email) do
+          {:ok, {person, magic_link_url_fun.(token)},
+           subject_id: person.id, details: %{"email" => person.email}}
+        end
+      end)
 
-        match?({:ok, _}, PersonNotifier.deliver_login_instructions(person, url)) ->
-          {:ok, person, :mailed}
+    # Mailed once the invitation has committed, so a relay that refuses cannot undo it.
+    case decided do
+      {:ok, {person, url}} -> deliver_invitation(delivery, person, url)
+      {:error, _reason} = refused -> refused
+    end
+  end
 
-        # D-36: the relay refused; the notifier has logged why. The person exists and can be
-        # invited again.
-        true ->
-          {:error, :not_mailed}
-      end
+  defp deliver_invitation(delivery, person, url) do
+    cond do
+      delivery == "link" ->
+        {:ok, person, {:link, url}}
+
+      match?({:ok, _}, PersonNotifier.deliver_login_instructions(person, url)) ->
+        {:ok, person, :mailed}
+
+      # D-36: the relay refused; the notifier has logged why. The person exists and can be
+      # invited again.
+      true ->
+        {:error, :not_mailed}
     end
   end
 
@@ -202,10 +247,15 @@ defmodule Ehos.Accounts do
           {:ok, {Person.t(), [PersonToken.t()]}}
           | {:error, :forbidden | :self | :last_administrator}
   def disable_person(scope, %Person{} = person) do
-    with :ok <- authorize_manager(scope),
-         :ok <- not_self(scope, person) do
-      Repo.transact(fn -> disable_locked(person.id) end)
-    end
+    entry = [capability: @manage, subject_id: person.id]
+
+    Audit.decide(scope, "person.disable", entry, fn ->
+      with :ok <- authorize_manager(scope),
+           :ok <- not_self(scope, person),
+           {:ok, disabled} <- disable_locked(person.id) do
+        {:ok, disabled, []}
+      end
+    end)
   end
 
   # Whether someone else still administers the platform, and the change, happen under one lock.
@@ -233,9 +283,12 @@ defmodule Ehos.Accounts do
   """
   @spec enable_person(Scope.t() | nil, Person.t()) :: {:ok, Person.t()} | {:error, :forbidden}
   def enable_person(scope, %Person{} = person) do
-    with :ok <- authorize_manager(scope) do
-      person |> Person.disabled_changeset(nil) |> Repo.update()
-    end
+    Audit.decide(scope, "person.enable", [capability: @manage, subject_id: person.id], fn ->
+      with :ok <- authorize_manager(scope),
+           {:ok, enabled} <- person |> Person.disabled_changeset(nil) |> Repo.update() do
+        {:ok, enabled, []}
+      end
+    end)
   end
 
   defp not_self(%Scope{person: %Person{id: id}}, %Person{id: id}), do: {:error, :self}

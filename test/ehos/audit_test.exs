@@ -1,0 +1,293 @@
+defmodule Ehos.AuditTest do
+  use Ehos.DataCase, async: true
+
+  import ExUnit.CaptureIO
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+
+  alias Ehos.Accounts
+  alias Ehos.Accounts.Scope
+  alias Ehos.Agents
+  alias Ehos.Applications
+  alias Ehos.Audit
+  alias Ehos.Audit.Event
+  alias Ehos.Authority.RoleBinding
+  alias Ehos.Release
+  alias Ehos.RoleBindings
+
+  @moduletag evidence: "D-39"
+
+  defp events(action),
+    do: Repo.all(from e in Event, where: e.action == ^action, order_by: e.occurred_at)
+
+  defp latest(action), do: action |> events() |> List.last()
+
+  setup do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    %{administrator: administrator, admin: Scope.for_person(administrator)}
+  end
+
+  describe "the table" do
+    setup %{admin: admin} do
+      {:ok, _} = Agents.create_agent(admin, "a row to change")
+      %{event: latest("agent.create")}
+    end
+
+    test "refuses UPDATE, DELETE and TRUNCATE even to the owner", %{event: event} do
+      id = Ecto.UUID.dump!(event.id)
+
+      for sql <- [
+            "UPDATE audit_events SET reason = 'x' WHERE id = $1",
+            "DELETE FROM audit_events WHERE id = $1"
+          ] do
+        assert {:error, %Postgrex.Error{postgres: %{code: :restrict_violation}}} =
+                 Repo.query(sql, [id])
+      end
+
+      assert {:error, %Postgrex.Error{postgres: %{code: :restrict_violation}}} =
+               Repo.query("TRUNCATE audit_events")
+    end
+
+    test "lets the governance plane's role only add and read", %{event: event} do
+      id = Ecto.UUID.dump!(event.id)
+      Repo.query!("SET LOCAL ROLE ehos_app")
+
+      for sql <- [
+            "UPDATE audit_events SET reason = 'x' WHERE id = $1",
+            "DELETE FROM audit_events WHERE id = $1"
+          ] do
+        assert {:error, %Postgrex.Error{postgres: %{code: :insufficient_privilege}}} =
+                 Repo.query(sql, [id])
+      end
+
+      assert {:error, %Postgrex.Error{postgres: %{code: :insufficient_privilege}}} =
+               Repo.query("TRUNCATE audit_events")
+
+      assert {:ok, %{rows: [[1]]}} =
+               Repo.query("SELECT count(*) FROM audit_events WHERE id = $1", [id])
+
+      assert %Event{} = Audit.refused(nil, "page.open", :missing_capability)
+    end
+  end
+
+  describe "a decision" do
+    test "that is allowed commits with its row", %{admin: admin} do
+      grace = person_fixture()
+
+      {:ok, binding} = RoleBindings.bind(admin, grace.id, "ehos.platform_operator", :platform)
+
+      event = latest("role_binding.bind")
+      assert event.outcome == :allowed
+      assert event.actor_id == admin.person.id
+      assert event.subject_id == grace.id
+      assert event.capability == "ehos.role_binding.manage"
+      assert event.details["role"] == "ehos.platform_operator"
+      assert Repo.get(RoleBinding, binding.id)
+    end
+
+    test "whose change fails leaves no allowed row, and records the refusal", %{admin: admin} do
+      result =
+        Audit.decide(admin, "agent.create", [], fn ->
+          Repo.insert!(%Ehos.Accounts.Principal{kind: :agent})
+          {:error, :changed_my_mind}
+        end)
+
+      assert result == {:error, :changed_my_mind}
+      assert [%Event{outcome: :refused, reason: "changed_my_mind"}] = events("agent.create")
+      assert Repo.all(from p in Ehos.Accounts.Principal, where: p.kind == :agent) == []
+    end
+
+    test "names an action from the catalogue, or does not run" do
+      assert_raise ArgumentError, ~r/not an action/, fn ->
+        Audit.decide(nil, "people.delete", [], fn -> {:ok, :x, []} end)
+      end
+    end
+
+    test "kept by a refusal names only what exists, and keeps the rest as attempted" do
+      event =
+        Audit.refused(nil, "role_binding.bind", :forbidden,
+          scope: {:application, Ecto.UUID.generate(), "nonsense"},
+          subject_id: "not-an-id"
+        )
+
+      assert event.application_id == nil
+      assert event.subject_id == nil
+      assert %{"application_id" => _, "subject_id" => _} = event.details["attempted"]
+    end
+  end
+
+  describe "every kind of refusal leaves a row" do
+    @describetag evidence: "FM-21"
+
+    setup %{administrator: administrator, admin: admin} do
+      version = submit_manifest!(administrator)
+      staging = environment_fixture()
+      {:ok, _} = Applications.activate(admin, version, staging)
+      %{app: version.application_id, staging: staging, version: version}
+    end
+
+    test "binding: outside the binder's scope, escalation, and beyond an agent's owner", c do
+      app_admin = person_fixture()
+      bind_role(app_admin, "ehos.application_administrator", {:application, c.app})
+      scope = Scope.for_person(app_admin)
+      {:ok, agent} = Agents.create_agent(scope, "bot")
+
+      {:error, :forbidden} =
+        RoleBindings.bind(scope, app_admin.id, "ehos.platform_operator", :platform)
+
+      {:error, :escalation} =
+        RoleBindings.bind(scope, app_admin.id, "ehos.administrator", {:application, c.app})
+
+      {:error, :beyond_owner} =
+        RoleBindings.bind(
+          c.admin,
+          agent.id,
+          "taxvision.accountant",
+          {:application, c.app, c.staging.id}
+        )
+
+      reasons =
+        for e <- events("role_binding.bind"), e.outcome == :refused, do: {e.reason, e.actor_id}
+
+      assert {"forbidden", app_admin.id} in reasons
+      assert {"escalation", app_admin.id} in reasons
+      assert {"beyond_owner", c.administrator.id} in reasons
+
+      escalation = Enum.find(events("role_binding.bind"), &(&1.reason == "escalation"))
+      assert escalation.application_id == c.app
+      assert escalation.details["role"] == "ehos.administrator"
+    end
+
+    test "removing the last administrator, which is refused inside a transaction", c do
+      [binding] = Repo.all_by(RoleBinding, principal_id: c.administrator.id)
+
+      {:error, :last_administrator} = RoleBindings.unbind(c.admin, binding.id)
+
+      event = latest("role_binding.unbind")
+      assert event.outcome == :refused
+      assert event.reason == "last_administrator"
+      assert event.subject_id == c.administrator.id
+      assert event.details["role"] == "ehos.administrator"
+    end
+
+    test "disabling oneself, and the last administrator", c do
+      {:error, :self} = Accounts.disable_person(c.admin, c.administrator)
+
+      assert %Event{outcome: :refused, reason: "self", subject_id: subject} =
+               latest("person.disable")
+
+      assert subject == c.administrator.id
+    end
+
+    test "inviting without the capability, and inviting someone who has joined", c do
+      operator = person_fixture()
+      bind_role(operator, "ehos.platform_operator")
+
+      {:error, :forbidden} =
+        Accounts.invite_person(Scope.for_person(operator), "x@example.com", & &1)
+
+      {:error, :joined} = Accounts.invite_person(c.admin, operator.email, & &1)
+
+      assert ["forbidden", "joined"] ==
+               for(e <- events("person.invite"), e.outcome == :refused, do: e.reason)
+    end
+
+    test "a manifest refused, and an activation another one overtook", c do
+      {:error, [_ | _]} = Applications.submit_manifest(c.admin, "{}")
+
+      {:error, :changed} =
+        Applications.activate(c.admin, c.version, c.staging, replacing: Ecto.UUID.generate())
+
+      assert %Event{reason: "invalid", details: %{"refusals" => [_ | _]}} =
+               latest("manifest.submit")
+
+      assert %Event{reason: "changed", application_id: app, environment_id: env} =
+               latest("manifest.activate")
+
+      assert {app, env} == {c.app, c.staging.id}
+    end
+
+    test "an agent created by nobody" do
+      {:error, :forbidden} = Agents.create_agent(nil, "bot")
+
+      assert %Event{outcome: :refused, reason: "forbidden", actor_id: nil} =
+               latest("agent.create")
+    end
+  end
+
+  describe "what is allowed is recorded with what it changed" do
+    @tag evidence: "D-32"
+    test "an activation keeps its diff, a role's growth included", c do
+      narrow =
+        put_in(manifest_fixture(), ["roles", Access.at(0), "capabilities"], [
+          "taxvision.open_month"
+        ])
+
+      staging = environment_fixture()
+
+      {:ok, _} =
+        Applications.activate(c.admin, submit_manifest!(c.administrator, narrow), staging)
+
+      wide = submit_manifest!(c.administrator)
+      {:ok, _} = Applications.activate(c.admin, wide, staging)
+
+      event = latest("manifest.activate")
+      assert event.outcome == :allowed
+      assert event.details["digest"] == wide.digest
+
+      assert event.details["diff"]["roles_grown"] == %{
+               "taxvision.accountant" => ["taxvision.retrigger_verification"]
+             }
+    end
+
+    test "the release command's invitation, and the first administrator it makes" do
+      Repo.delete_all(RoleBinding)
+      email = unique_person_email()
+
+      capture_io(fn -> Release.print_invitation(email) end)
+
+      person = Accounts.get_person_by_email(email)
+      invite = latest("person.invite")
+      assert {invite.via, invite.actor_id, invite.subject_id} == {:release, nil, person.id}
+
+      bind = latest("role_binding.bind")
+
+      assert {bind.via, bind.subject_id, bind.details["role"]} ==
+               {:release, person.id, "ehos.administrator"}
+    end
+  end
+
+  describe "the catalogue" do
+    test "names every action recorded, and every action is recorded somewhere in the code" do
+      sources =
+        for path <- Path.wildcard("lib/**/*.ex"),
+            path != "lib/ehos/audit.ex",
+            into: "",
+            do: File.read!(path)
+
+      for {action, _description} <- Audit.actions() do
+        assert sources =~ ~s("#{action}"), "#{action} is in the catalogue but never recorded"
+      end
+    end
+  end
+
+  describe "reading" do
+    test "at the platform shows every row, and at an application only that application's", c do
+      version = submit_manifest!(c.administrator)
+      reader = person_fixture()
+      bind_role(reader, "ehos.application_administrator", {:application, version.application_id})
+      {:error, :forbidden} = Agents.create_agent(nil, "a platform row")
+
+      {:ok, all} = Audit.list_events(c.admin)
+      {:ok, scoped} = Audit.list_events(Scope.for_person(reader))
+
+      assert Enum.any?(all, &(&1.event.action == "agent.create"))
+      assert scoped != []
+      assert Enum.all?(scoped, &(&1.event.application_id == version.application_id))
+      assert Enum.any?(all, &(&1.actor == c.administrator.email))
+
+      assert Audit.list_events(Scope.for_person(person_fixture())) == {:error, :forbidden}
+    end
+  end
+end

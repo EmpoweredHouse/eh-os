@@ -19,15 +19,17 @@ defmodule Ehos.RoleBindings do
   A binding names a role, and an application role means what the version in force says. When a
   later version drops the role, the binding stays and grants nothing, and it is listed as gone.
 
-  Every refusal is returned as a reason. Step 5 records them.
+  Every decision, a refusal as well as a binding, is in the audit record (D-39).
   """
 
   import Ecto.Query, warn: false
 
+  alias Ehos.Accounts
   alias Ehos.Accounts.{Person, Principal, Scope}
   alias Ehos.Agents.Agent
   alias Ehos.Applications
   alias Ehos.Applications.Application
+  alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Authority.RoleBinding
   alias Ehos.Environments.Environment
@@ -65,8 +67,19 @@ defmodule Ehos.RoleBindings do
   @spec bind(Scope.t() | nil, String.t(), String.t(), Authority.scope()) ::
           {:ok, RoleBinding.t()} | {:error, refusal()}
   def bind(scope, principal_id, role, binding_scope) when is_binary(role) do
-    binder = scope && scope.person
+    entry = [
+      capability: @manage,
+      scope: binding_scope,
+      subject_id: principal_id,
+      details: %{"role" => role}
+    ]
 
+    Audit.decide(scope, "role_binding.bind", entry, fn ->
+      bind_decided(scope && scope.person, principal_id, role, binding_scope)
+    end)
+  end
+
+  defp bind_decided(binder, principal_id, role, binding_scope) do
     with :ok <- manages(binder, binding_scope),
          {:ok, binding_scope} <- existing_scope(binding_scope),
          {:ok, principal} <- fetch_principal(principal_id),
@@ -90,7 +103,7 @@ defmodule Ehos.RoleBindings do
       )
       |> Repo.insert()
       |> case do
-        {:ok, binding} -> {:ok, binding}
+        {:ok, binding} -> {:ok, binding, []}
         {:error, %Ecto.Changeset{}} -> {:error, :already_bound}
       end
     end
@@ -265,28 +278,44 @@ defmodule Ehos.RoleBindings do
   @spec unbind(Scope.t() | nil, String.t()) ::
           {:ok, RoleBinding.t()} | {:error, :forbidden | :not_found | :last_administrator}
   def unbind(scope, binding_id) do
-    binder = scope && scope.person
+    entry = [capability: @manage, details: %{"binding_id" => binding_id}]
 
-    with true <- uuid?(binding_id),
-         %RoleBinding{} = binding <- Repo.get(RoleBinding, binding_id),
-         :ok <- manages(binder, scope_of(binding)) do
-      Repo.transact(fn -> unbind_locked(binding) end)
-    else
-      {:error, :forbidden} -> {:error, :forbidden}
-      _ -> {:error, :not_found}
+    Audit.decide(scope, "role_binding.unbind", entry, fn ->
+      with true <- uuid?(binding_id),
+           %RoleBinding{} = binding <- Repo.get(RoleBinding, binding_id) do
+        unbind_found(scope && scope.person, binding)
+      else
+        _ -> {:error, :not_found}
+      end
+    end)
+  end
+
+  # Whatever is decided about it, the row says which binding it was.
+  defp unbind_found(binder, binding) do
+    about = [
+      scope: scope_of(binding),
+      subject_id: binding.principal_id,
+      details: %{"binding_id" => binding.id, "role" => binding.role}
+    ]
+
+    case unbind_decided(binder, binding) do
+      {:ok, binding} -> {:ok, binding, about}
+      {:error, reason} -> {:error, reason, about}
     end
   end
 
-  defp unbind_locked(%RoleBinding{} = binding) do
-    :ok = Authority.lock_administrators()
+  defp unbind_decided(binder, binding) do
+    with :ok <- manages(binder, scope_of(binding)) do
+      :ok = Authority.lock_administrators()
 
-    if binding.role == @administrator and is_nil(binding.application_id) and
-         Authority.last_platform_administrator?(%Principal{id: binding.principal_id}) do
-      {:error, :last_administrator}
-    else
-      # Another removal may have got here first; either way it is gone.
-      {_count, _} = Repo.delete_all(from b in RoleBinding, where: b.id == ^binding.id)
-      {:ok, binding}
+      if binding.role == @administrator and is_nil(binding.application_id) and
+           Authority.last_platform_administrator?(%Principal{id: binding.principal_id}) do
+        {:error, :last_administrator}
+      else
+        # Another removal may have got here first; either way it is gone.
+        {_count, _} = Repo.delete_all(from b in RoleBinding, where: b.id == ^binding.id)
+        {:ok, binding}
+      end
     end
   end
 
@@ -349,17 +378,7 @@ defmodule Ehos.RoleBindings do
         from b in query, order_by: [b.role, b.inserted_at], preload: [:application, :environment]
       )
 
-    ids = bindings |> Enum.map(& &1.principal_id) |> Enum.uniq()
-    people = Repo.all(from p in Person, where: p.id in ^ids, select: {p.id, p.email}) |> Map.new()
-
-    agents =
-      Repo.all(
-        from a in Agent,
-          join: o in assoc(a, :owner),
-          where: a.id in ^ids,
-          select: {a.id, a.name, o.email}
-      )
-      |> Map.new(fn {id, name, owner} -> {id, "#{name} (agent of #{owner})"} end)
+    labels = bindings |> Enum.map(& &1.principal_id) |> Accounts.principal_labels()
 
     in_force =
       bindings
@@ -369,12 +388,7 @@ defmodule Ehos.RoleBindings do
       |> Map.new(fn {a, e} = key -> {key, in_force(a, e)} end)
 
     for binding <- bindings do
-      {kind, label} =
-        case Map.fetch(people, binding.principal_id) do
-          {:ok, email} -> {:person, email}
-          :error -> {:agent, Map.fetch!(agents, binding.principal_id)}
-        end
-
+      %{kind: kind, label: label} = Map.fetch!(labels, binding.principal_id)
       %{binding: binding, principal: label, kind: kind, gone?: gone?(binding, in_force)}
     end
   end

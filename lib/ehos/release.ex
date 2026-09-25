@@ -11,6 +11,8 @@ defmodule Ehos.Release do
   require Logger
 
   alias Ehos.Accounts
+  alias Ehos.Accounts.Scope
+  alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Environments
   alias Ehos.Health.Database
@@ -96,12 +98,18 @@ defmodule Ehos.Release do
   # Invites `email` and prints the sign-in link; raises with the reasons when the address is refused.
   @spec print_invitation(String.t()) :: :ok
   def print_invitation(email) do
-    # One transaction: a person is never made administrator without the link that lets them in.
+    scope = Scope.release()
+
+    # One transaction: a person is never made administrator without the link that lets them in,
+    # and neither is without its row in the audit record (D-39).
     result =
-      Ehos.Repo.transact(fn ->
+      Audit.decide(scope, "person.invite", [details: %{"delivery" => "printed"}], fn ->
         with {:ok, person, token} <- Accounts.invite_person(email),
              {:ok, administrator} <- Authority.bind_first_administrator(person) do
-          {:ok, {person, token, administrator}}
+          :ok = record_first_administrator(scope, person, administrator)
+
+          {:ok, {person, token, administrator},
+           subject_id: person.id, details: %{"email" => person.email}}
         end
       end)
 
@@ -125,6 +133,18 @@ defmodule Ehos.Release do
     end
   end
 
+  defp record_first_administrator(scope, person, :bound) do
+    _ =
+      Audit.allowed!(scope, "role_binding.bind",
+        subject_id: person.id,
+        details: %{"role" => "ehos.administrator", "first_administrator" => true}
+      )
+
+    :ok
+  end
+
+  defp record_first_administrator(_scope, _person, :administrator_exists), do: :ok
+
   @doc """
   Creates an environment, `production` or `ephemeral`, and prints it.
 
@@ -147,7 +167,16 @@ defmodule Ehos.Release do
   # Creates the environment and prints it; raises with the reasons when it is refused.
   @spec print_environment(String.t(), String.t()) :: :ok
   def print_environment(name, type) do
-    case Environments.create_environment(%{name: name, type: type}) do
+    entry = [capability: "ehos.environment.manage", details: %{"name" => name, "type" => type}]
+
+    result =
+      Audit.decide(Scope.release(), "environment.create", entry, fn ->
+        with {:ok, environment} <- Environments.create_environment(%{name: name, type: type}) do
+          {:ok, environment, []}
+        end
+      end)
+
+    case result do
       {:ok, environment} ->
         IO.puts("Created the #{environment.type} environment #{environment.name}.")
 
