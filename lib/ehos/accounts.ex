@@ -252,8 +252,9 @@ defmodule Ehos.Accounts do
     Audit.decide(scope, "person.disable", entry, fn ->
       with :ok <- authorize_manager(scope),
            :ok <- not_self(scope, person),
-           {:ok, disabled} <- disable_locked(person.id) do
-        {:ok, disabled, []}
+           {:ok, disabled, already?} <- disable_locked(person.id) do
+        # Disabling someone already disabled changes nothing, and the row says so.
+        {:ok, disabled, details: %{"already_disabled" => already?}}
       end
     end)
   end
@@ -265,15 +266,17 @@ defmodule Ehos.Accounts do
 
     cond do
       Person.disabled?(person) ->
-        {:ok, {person, []}}
+        {:ok, {person, []}, true}
 
       Authority.last_platform_administrator?(person) ->
         {:error, :last_administrator}
 
       true ->
-        person
-        |> Person.disabled_changeset(DateTime.utc_now(:second))
-        |> update_person_and_delete_all_tokens()
+        with {:ok, disabled} <-
+               person
+               |> Person.disabled_changeset(DateTime.utc_now(:second))
+               |> update_person_and_delete_all_tokens(),
+             do: {:ok, disabled, false}
     end
   end
 

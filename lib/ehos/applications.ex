@@ -38,24 +38,33 @@ defmodule Ehos.Applications do
   def submit_manifest(scope, document) do
     decided =
       Audit.decide(scope, "manifest.submit", [capability: @register], fn ->
-        with {:ok, parsed} <- Manifest.parse(document),
-             name = parsed.manifest.application,
-             register_scope = register_scope(name),
-             :ok <- authorize(scope, register_scope) do
-          {:ok, {version, outcome}} = record(scope.person, name, parsed)
-
-          {:ok, {version, outcome},
-           scope: {:application, version.application_id},
-           details: %{"application" => name, "digest" => version.digest, "outcome" => outcome}}
-        else
-          {:error, :forbidden} = refused -> refused
-          {:error, refusals} -> {:error, refusals}
+        with {:ok, parsed} <- Manifest.parse(document) do
+          submit_parsed(scope, parsed)
         end
       end)
 
     case decided do
       {:ok, {version, outcome}} -> {:ok, version, outcome}
       {:error, _reason} = refused -> refused
+    end
+  end
+
+  # A refusal names the application it was for, as a submission does.
+  defp submit_parsed(scope, parsed) do
+    name = parsed.manifest.application
+    register_scope = register_scope(name)
+    about = [scope: register_scope, details: %{"application" => name}]
+
+    case authorize(scope, register_scope) do
+      :ok ->
+        {:ok, {version, outcome}} = record(scope.person, name, parsed)
+
+        {:ok, {version, outcome},
+         scope: {:application, version.application_id},
+         details: %{"application" => name, "digest" => version.digest, "outcome" => outcome}}
+
+      {:error, :forbidden} ->
+        {:error, :forbidden, about}
     end
   end
 
@@ -140,12 +149,12 @@ defmodule Ehos.Applications do
     end
   end
 
-  # The diff as JSON holds it: the pairs of a role and its capabilities become an object.
+  # The diff as JSON holds it: the pairs of a role and its capabilities become an object, an empty
+  # one when no role grew or shrank, so each key has one type.
   defp recordable(diff) do
-    Map.new(diff, fn
-      {key, [{_role, _capabilities} | _] = pairs} -> {key, Map.new(pairs)}
-      {key, value} -> {key, value}
-    end)
+    diff
+    |> Map.update!(:roles_grown, &Map.new/1)
+    |> Map.update!(:roles_shrunk, &Map.new/1)
   end
 
   defp put_in_force(person, version, environment) do

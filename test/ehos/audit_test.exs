@@ -208,6 +208,17 @@ defmodule Ehos.AuditTest do
       assert {app, env} == {c.app, c.staging.id}
     end
 
+    test "a submission refused names the application it was for", c do
+      app_admin = person_fixture()
+      bind_role(app_admin, "ehos.application_administrator", {:application, c.app})
+      payroll = Jason.encode!(rename_manifest(manifest_fixture(), "payroll"))
+
+      {:error, :forbidden} = Applications.submit_manifest(Scope.for_person(app_admin), payroll)
+
+      assert %Event{reason: "forbidden", details: %{"application" => "payroll"}} =
+               latest("manifest.submit")
+    end
+
     test "an agent created by nobody" do
       {:error, :forbidden} = Agents.create_agent(nil, "bot")
 
@@ -239,6 +250,23 @@ defmodule Ehos.AuditTest do
       assert event.details["diff"]["roles_grown"] == %{
                "taxvision.accountant" => ["taxvision.retrigger_verification"]
              }
+    end
+
+    test "an activation where no role grew keeps the same shape of diff", c do
+      staging = environment_fixture()
+      {:ok, _} = Applications.activate(c.admin, submit_manifest!(c.administrator), staging)
+
+      assert %{"roles_grown" => %{}, "roles_shrunk" => %{}} =
+               latest("manifest.activate").details["diff"]
+    end
+
+    test "disabling someone already disabled says it changed nothing", c do
+      grace = person_fixture()
+      {:ok, _} = Accounts.disable_person(c.admin, grace)
+      {:ok, _} = Accounts.disable_person(c.admin, grace)
+
+      assert [false, true] ==
+               for(e <- events("person.disable"), do: e.details["already_disabled"])
     end
 
     test "the release command's invitation, and the first administrator it makes" do
