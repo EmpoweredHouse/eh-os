@@ -233,6 +233,12 @@ and `test/cluster` for the closing test.
 This happens in the `ehos-contract` repository, with its own pull requests. It may slip without
 blocking steps 1–6; until it lands, the test application carries the hand-written manifest.
 
+*Note, 25 September 2026:* `ehos-contract` v2 (its §16, D10–D12) derives roles from actors named in
+`by:` instead of a `role` declaration, and exports the model with `Model.to_data/1` in its stage E10.
+The first bullet below is therefore v2's to deliver, and the verifier also takes queries
+([D-40](../adr/0040-queries-in-the-contract-with-scope.md), proposed). Stage 4's manifest stays
+`ehos.manifest/v1`, and its closing test needs commands only.
+
 - `role` in the contract language, a capability-name function, and `mix eh_os_contract.manifest`.
 - The `eh_os_contract_auth` package: `verify/2`, `authorize/3`, a Plug, the key fetcher and cache,
   its migration, and the test helper that fails on a declared command the host has not mapped to an

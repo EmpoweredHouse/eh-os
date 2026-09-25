@@ -75,14 +75,14 @@ is required by something already decided and does not exist.
 | <a id="g-6"></a>~~[G-6](#g-6)~~ | ~~Retention and rebuild.~~ Closed by [D-03](#d-03): the stream is not a data product, history comes from the owner's API, and there is no rebuild-from-the-beginning promise to bound. What remains is whether [REQ-13](REQUIREMENTS.md#req-13) had a user need behind it at all, which is a founder question, not a gap. | — | — |
 | <a id="g-7"></a>G-7 | **Stalled-process detection.** Detecting a process that never started is harder than detecting drift in what did run, and is the mechanism the product exists for. Not built in the prototype. | [REQ-02](REQUIREMENTS.md#req-02), [REQ-04](REQUIREMENTS.md#req-04) | Contract-and-evidence milestone |
 | <a id="g-8"></a>G-8 | **Console conventions, terminology and the shared design system.** [REQ-14](REQUIREMENTS.md#req-14) binds the console to a sibling product's conventions, and [D-22](#d-22) makes a shared design system the mechanism that keeps application frontends consistent. Neither exists in this repository. Three parts with different urgency: terminology sets now, in CLI output, error messages and documentation; the design system is needed by the first generated frontend; visual design of the console can wait for its milestone. | [REQ-14](REQUIREMENTS.md#req-14), [REQ-08](REQUIREMENTS.md#req-08) | Terminology: M0. Design system: first frontend. Console design: console milestone |
-| <a id="g-9"></a>G-9 | **Query authorization.** [D-15](#d-15) deliberately leaves row-, tenant- and field-level read authorization to the application, and the platform offers it no mechanism, no convention and no test. This is the surface where data actually leaks. | [REQ-01](REQUIREMENTS.md#req-01), [REQ-08](REQUIREMENTS.md#req-08) | Governed-operations milestone |
+| <a id="g-9"></a>G-9 | **Query authorization.** [D-15](#d-15) deliberately leaves row-, tenant- and field-level read authorization to the application, and the platform offers it no mechanism, no convention and no test. This is the surface where data actually leaks. *Partly closed by [D-40](adr/0040-queries-in-the-contract-with-scope.md) (proposed):* rows narrowed by one field, compared for equality with values a role binding carries, have a mechanism, a convention and a generated denial test. Rules over several fields, tenant rules that are not one field, and field-level rules stay open. | [REQ-01](REQUIREMENTS.md#req-01), [REQ-08](REQUIREMENTS.md#req-08) | Governed-operations milestone |
 | <a id="g-10"></a>G-10 | **Semantic conflict detection ([C-5](#c-5)).** Two contexts claiming the same business fact cannot be detected by diffing specifications. Candidate pairs can be surfaced; deciding is a modelling judgement. No mechanism proposed. | [REQ-03](REQUIREMENTS.md#req-03), [REQ-04](REQUIREMENTS.md#req-04) | Two-application milestone |
 | <a id="g-11"></a>G-11 | **Workshop material has no verifier.** [D-11](#d-11) makes it the second input to generation, but nothing checks it against reality. It goes stale, and generation quality then degrades with no signal. The conformance layer still catches behavioural drift, so this is a slow cost rather than a failure, but the material has to be refreshed at each workshop rather than appended to. | [REQ-12](REQUIREMENTS.md#req-12) | Second workshop with the same client |
 | <a id="g-12"></a>G-12 | **Report semantics are versioned only by accident.** The conformance report is a calculation, and what counts as drift has already been corrected several times in the prototype. Two clients on two engine versions can get different answers to the same question, and the report is evidence for an auditor. The report must carry the engine version that computed it beside the contract version it evaluated. | [REQ-04](REQUIREMENTS.md#req-04), [REQ-07](REQUIREMENTS.md#req-07) | Before a second client runs a different engine version |
 | <a id="g-13"></a>G-13 | **Outward authentication.** EHOS is an extension of a client's existing landscape, not a standalone system: it has to authenticate to their SCADA, ERP or line-of-business systems, per integration and often per site. Nothing in the architecture covers the direction outward; every identity decision so far governs traffic coming in. | [REQ-09](REQUIREMENTS.md#req-09), [REQ-01](REQUIREMENTS.md#req-01) | First integration with a client system |
-| <a id="g-14"></a>G-14 | **Where the event log lives, and who may read which events.** The prototype keeps events in the application's own database. If they move to a shared log so that history is queryable across applications, read access has to be governed per event: an event carrying an amount cannot be readable by an application that may not see amounts. Keeping them application-local avoids that but leaves cross-application history with no home. | [REQ-03](REQUIREMENTS.md#req-03), [REQ-13](REQUIREMENTS.md#req-13) | Two-application milestone |
+| <a id="g-14"></a>G-14 | **Where the event log lives, and who may read which events.** The prototype keeps events in the application's own database. If they move to a shared log so that history is queryable across applications, read access has to be governed per event: an event carrying an amount cannot be readable by an application that may not see amounts. Keeping them application-local avoids that but leaves cross-application history with no home. *Narrowed by [D-41](adr/0041-integration-events-publish-consumes-and-inbox.md) (proposed):* the log stays application-local, and a foreign event never enters a receiver's domain log. A run across two applications is correlated by `correlation_id` and assembled by EHOS. How EHOS assembles it without log data crossing the boundary ([G-18](#g-18), P-3) is what stays open. | [REQ-03](REQUIREMENTS.md#req-03), [REQ-13](REQUIREMENTS.md#req-13) | Two-application milestone |
 | <a id="g-15"></a>G-15 | **Organization rules have no mechanism.** [D-21](#d-21) states that every contract inherits the company's standards. Nothing says what that is — a declaration, an admission check, or a generated addition to each contract — and no prior work covers it, including the research repository. This is why the topic was removed from the core document; the reasoning and the part worth building first are in [Company-wide rules and compliance](#company-wide-rules-and-compliance). | [REQ-07](REQUIREMENTS.md#req-07) | Before certification is promised |
-| <a id="g-16"></a>G-16 | **Subscription authorization has no enforcement point in v1.** [Security model](ARCHITECTURE.md#44-where-a-permission-actually-stops-something) places it at the stream, which presumes a transport with an access model — a broker's accounts and subject permissions. [D-03](#d-03) puts a transactional outbox and an in-process relay in v1 and a durable broker behind a seam, so in v1 there is no stream to enforce at. Either the relay enforces it, or the subscription surface is ungoverned until the broker arrives, and the second is a claim that must not be made to a client. | [REQ-03](REQUIREMENTS.md#req-03), [REQ-01](REQUIREMENTS.md#req-01) | Two-application milestone |
+| <a id="g-16"></a>G-16 | **Subscription authorization has no enforcement point in v1.** [Security model](ARCHITECTURE.md#44-where-a-permission-actually-stops-something) places it at the stream, which presumes a transport with an access model — a broker's accounts and subject permissions. [D-03](#d-03) puts a transactional outbox and an in-process relay in v1 and a durable broker behind a seam, so in v1 there is no stream to enforce at. Either the relay enforces it, or the subscription surface is ungoverned until the broker arrives, and the second is a claim that must not be made to a client. *Designed by [D-41](adr/0041-integration-events-publish-consumes-and-inbox.md) (proposed):* the transport adapter, EHOS's implementation of `EhOsContract.Bus` running in the data plane, delivers only along `<name>.subscribe` grants per environment. Still open: what carries a message between two containers. A table in EHOS's database is ruled out by P-7. HTTP between relays and NATS JetStream remain, for their own record. | [REQ-03](REQUIREMENTS.md#req-03), [REQ-01](REQUIREMENTS.md#req-01) | Two-application milestone |
 | <a id="g-17"></a>G-17 | **An approval has no store.** [ARCHITECTURE.md §4](ARCHITECTURE.md#55-how-a-change-reaches-production) places the approval at promotion, after a named role has opened the link and watched the candidate run, which answers *when* and *by whom*. What is still missing is where the fact "this role approved this contract version and this artifact digest, on this date" is written, and how it is audited afterwards. The whole product claim, that the deployed system still does what the company *agreed*, rests on that record. A git commit is not it: a merge records a developer's judgement about code, and this needs a business role's judgement about meaning. | [REQ-02](REQUIREMENTS.md#req-02), [REQ-07](REQUIREMENTS.md#req-07) | M1, with the first approved contract |
 | <a id="g-18"></a>G-18 | **Where conformance is computed, and where its results live.** The engine runs inside the client runtime as a library ([Blocks](ARCHITECTURE.md#where-the-pieces-physically-are)). Three consequences are undesigned: the engine version is an application's dependency version, so two applications in one installation can evaluate drift differently; upgrading the engine requires redeploying client applications; and a company-level report ([D-20](#d-20)) must reconcile results computed by several engine versions. The alternative — an engine in EHOS — requires log data to cross the boundary, which P-3 and [Blocks](ARCHITECTURE.md#where-the-pieces-physically-are) currently forbid. | [REQ-04](REQUIREMENTS.md#req-04), [REQ-02](REQUIREMENTS.md#req-02) | Before a second application reports conformance |
 | <a id="g-19"></a>G-19 | **Ingress has a responsibility but no mechanism.** [ARCHITECTURE.md §5](ARCHITECTURE.md#57-how-the-platform-itself-is-operated) assigns EHOS the job: it decides which workloads are reachable from outside and at what address. Nothing says what enforces it — a gateway as a network component, a reverse proxy configured from the registry, or per-workload exposure — nor how a caller's identity travels to the command entry point and is verified there. [ROADMAP.md](ROADMAP.md) excludes a gateway from v1 while stating that everything so excluded is in the target model, which it is not. This is the component [G-2](#g-2) refers to, so the two are answered together or neither is. | [REQ-01](REQUIREMENTS.md#req-01), [REQ-08](REQUIREMENTS.md#req-08) | Governed-operations milestone |
@@ -117,9 +117,9 @@ implementation and no proven mechanism anywhere in the prior work.
 
 | Req | Addressed by | Confidence |
 | --- | --- | --- |
-| [REQ-01](REQUIREMENTS.md#req-01) Secure foundation | [Blocks](ARCHITECTURE.md#where-the-pieces-physically-are), [Security model](ARCHITECTURE.md#44-where-a-permission-actually-stops-something), [D-07](#d-07), [D-10](#d-10), [D-15](#d-15) | Partial — [G-1](#g-1), [G-2](#g-2), [G-3](#g-3), [G-9](#g-9), [G-19](#g-19), [G-20](#g-20) open |
+| [REQ-01](REQUIREMENTS.md#req-01) Secure foundation | [Blocks](ARCHITECTURE.md#where-the-pieces-physically-are), [Security model](ARCHITECTURE.md#44-where-a-permission-actually-stops-something), [D-07](#d-07), [D-10](#d-10), [D-15](#d-15), [D-40](adr/0040-queries-in-the-contract-with-scope.md) | Partial — [G-1](#g-1), [G-2](#g-2), [G-3](#g-3), [G-9](#g-9), [G-19](#g-19), [G-20](#g-20) open |
 | [REQ-02](REQUIREMENTS.md#req-02) Semantic model and development | [Blocks](ARCHITECTURE.md#where-the-pieces-physically-are), [ARCHITECTURE.md [State and ownership](ARCHITECTURE.md#where-the-state-lives)](ARCHITECTURE.md#62-declared-against-observed), [D-01](#d-01), [D-05](#d-05), [D-06](#d-06), [D-11](#d-11), [D-17](#d-17), [D-18](#d-18) | Strong on mechanism — prototype evidence; weak on custody: [G-17](#g-17) and [G-18](#g-18) |
-| [REQ-03](REQUIREMENTS.md#req-03) Application cooperation | [Further runtime views](ARCHITECTURE.md).2, [D-02](#d-02), [D-03](#d-03), [D-16](#d-16) | Strong — worked example exists; [G-10](#g-10), [G-16](#g-16) open |
+| [REQ-03](REQUIREMENTS.md#req-03) Application cooperation | [Further runtime views](ARCHITECTURE.md).2, [D-02](#d-02), [D-03](#d-03), [D-16](#d-16), [D-41](adr/0041-integration-events-publish-consumes-and-inbox.md) | Strong — worked example exists; [G-10](#g-10), [G-16](#g-16) open |
 | [REQ-04](REQUIREMENTS.md#req-04) Application consistency | [Further runtime views](ARCHITECTURE.md), [Lifecycles](ARCHITECTURE.md#the-four-things-with-a-lifecycle), [D-01](#d-01), [D-05](#d-05), [D-13](#d-13), [D-16](#d-16) | Partial — C-1…C-4 mechanical, [C-5](#c-5) unsolved, process-level impact analysis unbuilt |
 | [REQ-05](REQUIREMENTS.md#req-05) Reusable models and code | [D-11](#d-11), [D-19](#d-19) | Reframed — reference processes to fork, not configurable subsystems; sequenced last |
 | [REQ-06](REQUIREMENTS.md#req-06) Event-driven consistency | [Further runtime views](ARCHITECTURE.md).1, [Further runtime views](ARCHITECTURE.md).2, [D-03](#d-03), [D-04](#d-04) | Strong — mechanism proven, not at scale |
@@ -196,7 +196,7 @@ under validation, not a fixed dependency.
 
 | #             | Group       | In one line                                                        |
 | ------------- | ----------- | ------------------------------------------------------------------ |
-| [D-01](#d-01) | Contract    | The contract covers commands and facts, not queries                |
+| [D-01](#d-01) | Contract    | Superseded by [D-40](adr/0040-queries-in-the-contract-with-scope.md) (proposed). The contract covers commands and facts, not queries |
 | [D-02](#d-02) | Contract    | Four levels; the team boundary is not the deployment boundary      |
 | [D-03](#d-03) | Contract    | Two event logs: the application's own, and the platform stream                                       |
 | [D-04](#d-04) | Contract    | At-least-once delivery; idempotency is a contract property         |
@@ -235,6 +235,8 @@ under validation, not a fixed dependency.
 | [D-37](adr/0037-principals-share-one-key.md) | Building | Every principal is a row in `principals` whose key its person or agent shares; the release invitation makes the first administrator |
 | [D-38](adr/0038-manifest-schema-and-digest.md) | Building | The application manifest is strict JSON; its digest is the SHA-256 of its RFC 8785 form with its lists of declarations sorted |
 | [D-39](adr/0039-audit-record-of-platform-decisions.md) | Governance | Every platform decision, refusals included, is a row in an append-only `audit_events` table; migrations run as the database's owner, and the governance plane as a role that may only insert into it and read it |
+| [D-40](adr/0040-queries-in-the-contract-with-scope.md) | Contract | Proposed. Supersedes D-01: a query is declared and grants a capability; a role binding narrows it to the values of one scope field, carried per capability in the credential |
+| [D-41](adr/0041-integration-events-publish-consumes-and-inbox.md) | Composition | Proposed. An event leaves only through `publish`; the manifest registers `publishes` and `consumes`, C-3 and C-4 refuse at activation, the transport adapter enforces subscription grants, the domain log is the outbox |
 
 From `D-24` onwards every decision is one file in [adr/](adr/README.md), in the MADR format; this
 table lists them so the sequence stays in one place.
@@ -244,7 +246,11 @@ in the order they were taken, not in group order, because they never change once
 
 ### A. Contract
 
-<a id="d-01"></a>**D-01 · The contract covers commands and facts. It does not cover queries.** The business contract
+<a id="d-01"></a>*Superseded by [D-40](adr/0040-queries-in-the-contract-with-scope.md) (proposed, 25 September
+2026): a query is declared in the contract and grants a capability, and its interface comes from
+the model. Kept as written below so the reasons stay readable.*
+
+**D-01 · The contract covers commands and facts. It does not cover queries.** The business contract
 is code in the application repository, edited by developers, approved by the process owner,
 versioned like any other code. It declares what changes things and what happened: commands, events,
 processes, rules, assertions, dependencies. It says nothing about reads.
@@ -343,6 +349,12 @@ An event reaches the stream through a transactional outbox: it is written to an 
 the same transaction as the state change, and a relay publishes it afterwards. That is how a commit
 and a publication stay consistent without a distributed transaction.
 
+*Amended by [D-41](adr/0041-integration-events-publish-consumes-and-inbox.md) (proposed, 25 September
+2026):* in an application built on `ehos-contract` v2 the domain log is the outbox. The relay is a
+checkpointed subscription over the log, and there is no outbox table. An integration event is a
+`publish` declaration, which is the "own contract" in the table above, and the application manifest
+registers it. The two logs and every reason below stand.
+
 *What one integration event carries.* Enough for the consumer to do its normal work without calling
 back. An event carrying only an identifier leaves the consumer stuck whenever the producer is down,
 which is the autonomy asynchrony was bought for. An event carrying the producer's whole state makes
@@ -388,6 +400,11 @@ between applications, not to a process contract. Query authorization (row-level,
 field-level) stays with the application, because it is about the shape of data rather than about the
 agreement. That third surface is where data leaks live, and the platform currently offers it nothing
 ([G-9](#g-9)).
+*Narrowed by [D-40](adr/0040-queries-in-the-contract-with-scope.md) (proposed, 25 September 2026):*
+a query is now declared, and its capability is derived the same way. One `scope` field, compared
+for equality with values a role binding carries, is the contract's. Everything beyond that one
+field stays with the application. Subscription authorization is declared by `consumes` and
+enforced by the transport adapter ([D-41](adr/0041-integration-events-publish-consumes-and-inbox.md)).
 *Consequence:* the declaration has three consumers, not one. The SDK, and through it the CLI and
 MCP, are generated from the same declaration the capability is derived from ([D-12](#d-12)).
 *Consequence:* the denial test is generated. Calling a command without its capability must be
@@ -559,6 +576,10 @@ names.
 *Why:* This makes a change that expands trust an explicit security event rather than a diff nobody
 read. → [REQ-01](REQUIREMENTS.md#req-01), [REQ-04](REQUIREMENTS.md#req-04),
 [REQ-07](REQUIREMENTS.md#req-07)
+*Extended, 25 September 2026 (both proposed):* a grant to a person, a role binding, can carry
+values of a scope field ([D-40](adr/0040-queries-in-the-contract-with-scope.md)). The capability
+`<name>.subscribe`, derived from a `consumes` declaration, is one an application requests and is
+granted per environment ([D-41](adr/0041-integration-events-publish-consumes-and-inbox.md)).
 
 <a id="d-18"></a>**D-18 · A process names an accountable owner. Who enforces a rule is derived, not declared.**
 Every process names the role accountable for it: a role, never a person's name, because names go
@@ -777,6 +798,11 @@ workloads, not a person acting through one ([G-3](#g-3)).
 target.** Generating a query interface requires a running server, and running a server requires
 migrations. Doing that on the target environment means a failed check leaves a migrated database
 behind the old running version. So it does not happen there.
+
+*Note, 25 September 2026:* under [D-40](adr/0040-queries-in-the-contract-with-scope.md) (proposed)
+the query interface is generated from the model, so the first sentence stops being a reason. The
+two stages stand for the others: contract tests with real writes, and a running instance whose
+served digests must match the ones recorded at build.
 
 | Stage | Where | What runs | Produces |
 | --- | --- | --- | --- |

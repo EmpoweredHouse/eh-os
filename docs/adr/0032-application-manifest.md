@@ -6,6 +6,11 @@ decision-makers: [Emil]
 
 # D-32 · An application tells EHOS what it offers in a manifest generated from its contracts, and each environment runs one version of it
 
+*Extended by [D-40](0040-queries-in-the-contract-with-scope.md) and
+[D-41](0041-integration-events-publish-consumes-and-inbox.md) (proposed, 25 September 2026):*
+`ehos.manifest/v2` adds queries, scope dimensions, `publishes` and `consumes`. Roles are the
+contract's actors, which replaces the separate `role` declaration proposed below.
+
 ## Context and problem statement
 
 [D-31](0031-roles-and-the-union-credential.md) says what a person is given: roles, which are sets of

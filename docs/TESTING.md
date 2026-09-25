@@ -82,7 +82,7 @@ A property with no such test is a claim.
 
 | # | Property | How we try to break it |
 | --- | --- | --- |
-| P-1 | State change and fact written together or not at all | Kill the process at every statement between the first write and the commit. After restart, either the state, the fact and the outbox row all exist, or none does |
+| P-1 | State change and fact written together or not at all | Kill the process at every statement between the first write and the commit. After restart, either the state and the fact both exist, or neither does. The log is the outbox ([D-41](adr/0041-integration-events-publish-consumes-and-inbox.md)), so there is no separate row to assert |
 | P-2 | Nothing declared twice | From a clean checkout, regenerate every derived artifact — capabilities, specifications, renderings, client — and diff against what is committed; any difference fails. Hand-edit a generated file; the build fails |
 | P-3 | No application reads another's data | Inside one workload, a module querying a sibling's tables does not compile. Across workloads, the application's own database credentials attempt a read of another schema and are refused by the database. A sibling call does not join the caller's transaction: roll the caller back, the sibling's committed command stays ([§2.4](ARCHITECTURE.md#24-how-the-pieces-inside-it-talk)) |
 | P-4 | Every surface reaches the same authorization decision | Enumerate every entry point of the running application — routes, CLI commands, MCP tools, the frontend's client calls — from the running server, not from the source. Each maps to a declared command or query. The same forbidden command issued through each surface produces the same refusal and the same audit record |
@@ -363,9 +363,11 @@ Named so that their absence is a decision.
 
 - **Performance and capacity.** No volume is known, so no target exists. Owed before the first
   production deployment, not before Stage 1.
-- **Query authorization.** Row- and field-level read access is the application's, and the platform
-  offers nothing to test against ([G-9](ADR.md#g-9)). This is the largest untested surface in the
-  plan, and it is untested because it is undesigned.
+- **Query authorization beyond one scope field.** Rows narrowed by one field get a generated denial
+  test ([D-40](adr/0040-queries-in-the-contract-with-scope.md)). Rules over several fields and
+  field-level access are the application's, and the platform offers nothing to test them against
+  ([G-9](ADR.md#g-9)). This is the largest untested surface in the plan, and it is untested because
+  it is undesigned.
 - **Adversarial security testing.** A penetration test against a system with a known unguarded path
   ([G-1](ADR.md#g-1), [G-19](ADR.md#g-19)) measures nothing.
 - **Runtime isolation between modules** in one workload. Not tested because it is not claimed
