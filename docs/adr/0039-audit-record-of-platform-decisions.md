@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-09-25
 decision-makers: [Emil]
 ---
@@ -157,7 +157,7 @@ Two database roles:
   holding the owner's credentials but the init container.
 - Bad, because there is no tamper evidence. A row changed by the owner is not detectable
   afterwards. A hash chain, or rows signed with the platform key of
-  [D-33](0033-credential-format-and-keys.md), is deferred and recorded as a gap in `docs/ADR.md`.
+  [D-33](0033-credential-format-and-keys.md), is deferred and recorded as [G-21](../ADR.md#g-21).
 - Bad, because rolling back a migration now needs the owner's credentials, which the governance
   container no longer has. It is run with the migrations' image and the owner's secret.
 - Bad, because anyone who can reach the login page can add refused-sign-in rows. Mitigated by not
