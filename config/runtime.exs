@@ -82,6 +82,17 @@ if config_env() == :prod and role == :governance do
   url_scheme = System.get_env("PHX_URL_SCHEME") || "https"
   url_port = String.to_integer(System.get_env("PHX_URL_PORT") || "443")
 
+  # D-33: the issuer is the console's public address, and the keys are the files the chart mounts.
+  config :ehos, Ehos.Credentials,
+    issuer: URI.to_string(%URI{scheme: url_scheme, host: host, port: url_port}),
+    keys:
+      {:directory,
+       System.get_env("SIGNING_KEYS_DIR") ||
+         raise("""
+         environment variable SIGNING_KEYS_DIR is missing: the directory holding current.pem,
+         the key EHOS signs credentials with (D-33).
+         """)}
+
   config :ehos, EhosWeb.Endpoint,
     url: [host: host, port: url_port, scheme: url_scheme],
     http: [

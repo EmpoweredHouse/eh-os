@@ -97,6 +97,9 @@ defmodule Ehos.MixProject do
       {:jason, "~> 1.2"},
       # D-38: the canonical form of an application manifest (RFC 8785).
       {:jcs, "~> 0.2.0"},
+      # D-33: credentials are Ed25519-signed JWTs, signed and checked with Joken over JOSE.
+      {:joken, "~> 2.7"},
+      {:jose, "~> 1.11"},
       {:bandit, "~> 1.5"},
       {:logger_json, "~> 7.0"},
       {:bonny, "~> 1.5"},

@@ -67,6 +67,11 @@ config :ehos, Ehos.Mailer, adapter: Swoosh.Adapters.Local
 # to the test adapter); production sends only when SMTP is configured (config/runtime.exs, D-36).
 config :ehos, :mail, enabled: true, from: "ehos@localhost"
 
+# D-33: credentials name EHOS's public URL as their issuer. Development and tests sign with a key
+# generated at start that lives in memory only; production reads the chart's key files
+# (config/runtime.exs).
+config :ehos, Ehos.Credentials, issuer: "http://localhost:4000", keys: :generate
+
 # Configure esbuild (the version is required)
 config :esbuild,
   version: "0.25.4",

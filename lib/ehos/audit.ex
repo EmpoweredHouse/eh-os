@@ -42,7 +42,8 @@ defmodule Ehos.Audit do
     "role_binding.unbind" => "Remove a role binding",
     "manifest.submit" => "Submit an application manifest",
     "manifest.activate" => "Activate a manifest version in an environment",
-    "environment.create" => "Create an environment"
+    "environment.create" => "Create an environment",
+    "credential.issue" => "Issue a credential"
   }
 
   @read "ehos.audit.read"
