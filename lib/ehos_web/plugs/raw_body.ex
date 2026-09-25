@@ -5,7 +5,8 @@ defmodule EhosWeb.Plugs.RawBody do
 
   A manifest is validated from its bytes (D-38), and a body that is not JSON must reach
   `Ehos.Applications.submit_manifest/2` to be refused and recorded, not be turned into a 400 by
-  the parser. `Plug.Parsers` then finds the body read, and parses nothing.
+  the parser. The request's content type is removed once its body is read, so `Plug.Parsers`
+  decodes nothing: a multipart parser, given the body that is left, would answer 400.
 
       plug EhosWeb.Plugs.RawBody, paths: [["api", "applications", "manifests"]], length: 1_048_576
 
@@ -28,7 +29,9 @@ defmodule EhosWeb.Plugs.RawBody do
   defp read(conn, length) do
     case Plug.Conn.read_body(conn, length: length) do
       {:ok, body, conn} ->
-        Plug.Conn.put_private(conn, :ehos_raw_body, body)
+        conn
+        |> Plug.Conn.put_private(:ehos_raw_body, body)
+        |> Plug.Conn.delete_req_header("content-type")
 
       {:more, _partial, conn} ->
         conn

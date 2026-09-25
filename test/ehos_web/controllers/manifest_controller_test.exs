@@ -81,6 +81,17 @@ defmodule EhosWeb.ManifestControllerTest do
       assert %Event{outcome: :refused, reason: "invalid", via: :api} = latest_submission()
     end
 
+    test "takes the document whatever content type it is sent as", %{conn: conn} do
+      conn =
+        conn
+        |> put_req_header("authorization", "Bearer #{credential(registrar())}")
+        |> put_req_header("content-type", "multipart/form-data; boundary=x")
+        |> post(@path, Jason.encode!(manifest_fixture()))
+
+      assert %{"outcome" => "created"} = json_response(conn, 201)
+      assert %Event{outcome: :allowed, via: :api} = latest_submission()
+    end
+
     test "refuses a body larger than a manifest may be", %{conn: conn} do
       too_large = String.duplicate(" ", Ehos.Applications.max_manifest_bytes() + 1)
 
