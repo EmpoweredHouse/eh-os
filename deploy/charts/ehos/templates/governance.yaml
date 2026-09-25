@@ -79,7 +79,8 @@ spec:
       # Stated rather than left to the default: it bounds the preStop pause below plus the
       # endpoint's connection draining (config/config.exs), 5 + 15 seconds.
       terminationGracePeriodSeconds: 30
-      # D-30: migrations run before the server starts, with the same image and settings. bin/migrate
+      # D-30: migrations run before the server starts, with the same image and settings, but as the
+      # database's owner; the server runs as a role that owns nothing (D-39). bin/migrate
       # waits up to three minutes for the database (lib/ehos/release.ex), then fails, and the
       # kubelet retries it with back-off; the advisory lock (config/config.exs) lets replicas that
       # start together migrate once.
@@ -89,7 +90,7 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command: ["/app/bin/migrate"]
           env:
-            {{- include "ehos.governanceEnv" . | nindent 12 }}
+            {{- include "ehos.governanceEnv" (dict "context" . "as" "owner") | nindent 12 }}
           resources:
             {{- toYaml .Values.governance.resources | nindent 12 }}
           securityContext:
@@ -107,7 +108,7 @@ spec:
           image: {{ include "ehos.image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
-            {{- include "ehos.governanceEnv" . | nindent 12 }}
+            {{- include "ehos.governanceEnv" (dict "context" . "as" "runtime") | nindent 12 }}
           # A terminating pod leaves the Service's endpoints at the same moment it is sent SIGTERM,
           # and the Ingress controller learns of it a little later. The pause keeps the pod serving
           # until then, so no request is routed to a closed port. The kubelet's own sleep action:

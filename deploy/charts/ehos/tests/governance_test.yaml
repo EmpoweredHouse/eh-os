@@ -137,14 +137,15 @@ tests:
           path: spec.rules[0].http.paths[0].backend.service.port.name
           value: http
 
-  # D-30: CloudNativePG generates `<cluster>-app` with the application user's URL.
-  - it: reads the database URL from the secret CloudNativePG generates, and the signing key
+  # D-30: CloudNativePG generates `<cluster>-app` with the owner's URL, which migrations use
+  # (D-39).
+  - it: migrates with the URL CloudNativePG generates, and reads the signing key
     documentSelector:
       path: kind
       value: Deployment
     asserts:
       - contains:
-          path: spec.template.spec.containers[0].env
+          path: spec.template.spec.initContainers[0].env
           content:
             name: DATABASE_URL
             valueFrom:
@@ -192,17 +193,18 @@ tests:
       - failedTemplate:
           errorPattern: governance.host is required
 
-  - it: reads the database URL from a named secret when CloudNativePG is off
+  - it: migrates with the URL in a named secret when CloudNativePG is off
     set:
       governance.database.cloudnativepg.enabled: false
       governance.database.secretName: external-db
+      governance.database.runtimeSecretName: runtime-db
       governance.database.secretKey: url
     documentSelector:
       path: kind
       value: Deployment
     asserts:
       - contains:
-          path: spec.template.spec.containers[0].env
+          path: spec.template.spec.initContainers[0].env
           content:
             name: DATABASE_URL
             valueFrom:
@@ -262,14 +264,19 @@ tests:
           path: spec.template.spec.initContainers[0].securityContext.readOnlyRootFilesystem
           value: true
 
-  - it: gives the server the same settings as its migrations
+  # D-39: the same settings, but the server connects as the runtime role, whose password is one
+  # variable more.
+  - it: gives the server the settings of its migrations, with the runtime role's database URL
     documentSelector:
       path: kind
       value: Deployment
     asserts:
       - lengthEqual:
-          path: spec.template.spec.containers[0].env
+          path: spec.template.spec.initContainers[0].env
           count: 10
+      - lengthEqual:
+          path: spec.template.spec.containers[0].env
+          count: 11
 
   - it: verifies the database with CloudNativePG's CA, mounting only its certificate
     documentSelector:
@@ -302,6 +309,7 @@ tests:
     set:
       governance.database.cloudnativepg.enabled: false
       governance.database.secretName: my-database
+      governance.database.runtimeSecretName: runtime-db
       governance.database.caSecretName: my-database-ca
     documentSelector:
       path: kind
@@ -328,6 +336,7 @@ tests:
     set:
       governance.database.cloudnativepg.enabled: false
       governance.database.secretName: my-database
+      governance.database.runtimeSecretName: runtime-db
     documentSelector:
       path: kind
       value: Deployment
@@ -350,6 +359,7 @@ tests:
     set:
       governance.database.cloudnativepg.enabled: false
       governance.database.secretName: my-database
+      governance.database.runtimeSecretName: runtime-db
       governance.database.tls: false
     documentSelector:
       path: kind
@@ -541,6 +551,7 @@ tests:
     set:
       governance.database.cloudnativepg.enabled: false
       governance.database.secretName: my-database
+      governance.database.runtimeSecretName: runtime-db
       governance.database.tls: null
     documentSelector:
       path: kind
@@ -576,6 +587,7 @@ tests:
     set:
       governance.database.cloudnativepg.enabled: false
       governance.database.secretName: my-database
+      governance.database.runtimeSecretName: runtime-db
       governance.database.caSecretName: my-database-ca
       governance.database.tls: false
     asserts:

@@ -13,16 +13,23 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 3 · Application manifests and their versions | merged (#29), D-38 accepted | 346 tests, coverage 89.30%; on k3d the release image gave the fixture its pinned digest, a second submission changed nothing, and a growth was named before activation |
 | 4a · People in the console | merged (#31) | 380 tests, coverage 89.84%; on k3d ada invited without SMTP and was shown the link, disabled grace (her earlier link and the release invitation were refused) and re-enabled her |
 | 4b · Role bindings, agents and "my roles" | on `stage-4/04-bindings`, in its pull request | 422 tests, coverage 91.45%; on k3d ada bound grace `taxvision.accountant` in staging and linus `ehos.application_administrator` there, and could not remove her own last administrator binding; linus saw staging only, was refused `ehos.administrator`, and his agent was refused `taxvision.accountant` (FM-18); a version without the role marked grace's binding gone |
-| 5 · The audit record | not started | — |
+| 5 · The audit record | on `stage-4/05-audit`, D-39 accepted, in its pull request | 452 tests, coverage 91.89%; on k3d the server connected as `ehos_app`, which was refused `UPDATE`, `DELETE` and `ALTER` on `audit_events`; linus read only staging's rows, ada every row, a refusal with its reason among them |
 | 6 · Signing keys, JWKS and issuance | not started | — |
 | 7 · `ehos-contract`: roles, manifest task, verifier | not started | — |
 | 8 · The closing test | not started | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** steps 0–3 and 4a are merged; 4b is done on `stage-4/04-bindings`, in its pull
-request.
+**Current:** steps 0–4 are merged; step 5 is done on `stage-4/05-audit`, in its pull request.
 
-- Step 4b:
+- Step 5 ([D-39](../adr/0039-audit-record-of-platform-decisions.md), accepted with separate
+  database roles, as the user chose on 2026-09-25):
+  - migrations run as the owner `ehos`, the server as `ehos_app`, which may only insert into and
+    read `audit_events` and owns nothing. With CloudNativePG it is a managed role, with a
+    password the chart generates; an external database names a second URL;
+  - `Ehos.Audit.decide/4` records a grant with its change and a refusal after its transaction.
+    Every Stage 4 decision is recorded, sign-in included; `/audit` reads it by scope;
+  - tamper evidence is [G-21](../ADR.md#g-21).
+- Step 4b (#32):
   - `Ehos.RoleBindings` binds, unbinds and lists, with every refusal of D-31 and FM-18 as a reason
     that step 5 records;
   - agents are rows in `agents` (D-37), created by their owner on `/me`;
@@ -52,20 +59,17 @@ request.
 
 **Next:**
 
-1. The user reviews the D-31 clarification in 4b's pull request, and merges it.
-2. Step 5, the audit record.
+1. The user merges step 5's pull request.
+2. Step 6: signing keys, JWKS and issuance. Issuance and its refusals (FM-16) go through
+   `Audit.decide/4`, with `via: :api` for the API's calls.
 3. Known gaps from step 4, none of them closed yet:
    - without mail, re-inviting someone who has not joined shows the inviter their link, so the
-     inviter can act in their name. Step 5 records who invited;
+     inviter can act in their name. The audit record now names who invited;
    - FM-18 is checked when an agent is bound. If its owner later loses a binding, the agent keeps
      what it was bound. Removing a binding does not yet check the owner's agents;
    - the escalation checks read the binder's bindings outside a lock, so a binding removed at the
      same moment can still be relied on once.
 4. Carried into later steps:
-   - step 5 records every invitation, including those made by `Ehos.Release.invite/1`, and the
-     binding it makes. It records activations with their diff, which is where D-32's "a role's
-     growth is recorded" test is written. It also adds the test that every Stage 4 capability is
-     claimed by an action;
    - step 6 adds `POST /api/applications/manifests`, which calls `Ehos.Applications.submit_manifest/2`
      with a credential whose audience is `ehos`;
    - Stage 5 writes environments to the cluster as `EhosEnvironment` objects.
@@ -94,7 +98,12 @@ request.
   wraps itself in `Ecto.Migrator.with_repo(Ehos.Repo, fn _ -> … end)`, as `Ehos.Release` does: the
   application is not started there.
 - A migration that is still on a branch can be edited, but a cluster that already ran it keeps the
-  old one. Roll it back there first with `Ehos.Release.rollback/2`, then deploy.
+  old one. Roll it back there first with `Ehos.Release.rollback/2`, then deploy. Since D-39 the
+  governance container runs as `ehos_app`, which cannot roll back: give that one command the
+  owner's URL from the secret `ehos-governance-db-app` (key `uri`) as `DATABASE_URL`.
+- Since D-39 a test that commits outside the sandbox cannot delete its audit rows: the trigger
+  refuses. Clean up as the tests' superuser inside a transaction with
+  `SET LOCAL session_replication_role = replica`, as `disable_administrators_test.exs` does.
 - On 2026-09-25 the SSH agent had no key and `git fetch` over SSH failed. Git over HTTPS with
   `gh`'s credentials works: `git -c credential.helper='!gh auth git-credential' push
   https://github.com/EmpoweredHouse/eh-os.git BRANCH`.

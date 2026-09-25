@@ -73,16 +73,63 @@ capabilities:
 {{- end -}}
 
 {{/*
-Where the governance plane finds its database URL: the secret CloudNativePG generates for the
-Cluster's application user (`<cluster>-app`, key `uri`), or a secret the installer names (D-30).
+The secret and key holding the URL migrations connect with, as the database's owner: the one
+CloudNativePG generates for the Cluster (`<cluster>-app`), or one the installer names (D-39).
 */}}
 {{- define "ehos.databaseUrl" -}}
 {{- if .Values.governance.database.cloudnativepg.enabled -}}
 name: {{ printf "%s-app" (include "ehos.databaseCluster" .) }}
 key: uri
 {{- else -}}
-name: {{ required "governance.database.secretName is required when governance.database.cloudnativepg.enabled is false: the secret with the governance database's URL" .Values.governance.database.secretName }}
+name: {{ required "governance.database.secretName is required when governance.database.cloudnativepg.enabled is false: the secret with the URL migrations connect with, as the governance database's owner" .Values.governance.database.secretName }}
 key: {{ .Values.governance.database.secretKey }}
+{{- end -}}
+{{- end -}}
+
+{{/*
+The role the governance plane's server connects as, which may only insert into and read the audit
+record (D-39). With CloudNativePG it is a managed role of the Cluster.
+*/}}
+{{- define "ehos.runtimeRole" -}}
+ehos_app
+{{- end -}}
+
+{{/*
+The secret holding the runtime role's password, with CloudNativePG: the one the installer names, or
+the one the chart generates. The value is missing under `--reuse-values` from before it existed,
+which means the generated one.
+*/}}
+{{- define "ehos.runtimeRoleSecret" -}}
+{{- dig "runtimeRoleSecret" "" .Values.governance.database.cloudnativepg | default (printf "%s-runtime" (include "ehos.databaseCluster" .)) -}}
+{{- end -}}
+
+{{/*
+The environment that gives a container its DATABASE_URL: the owner's for migrations, the runtime
+role's for the server (D-39). CloudNativePG makes no URL for a managed role, so the runtime URL is
+assembled from the Cluster's service and the generated password, which is alphanumeric and needs
+no escaping. Kubernetes expands `$(DATABASE_PASSWORD)` from the variable defined before it.
+*/}}
+{{- define "ehos.databaseUrlEnv" -}}
+{{- $context := .context -}}
+{{- if eq .as "owner" -}}
+- name: DATABASE_URL
+  valueFrom:
+    secretKeyRef:
+      {{- include "ehos.databaseUrl" $context | nindent 6 }}
+{{- else if $context.Values.governance.database.cloudnativepg.enabled -}}
+- name: DATABASE_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "ehos.runtimeRoleSecret" $context }}
+      key: password
+- name: DATABASE_URL
+  value: {{ printf "postgresql://%s:$(DATABASE_PASSWORD)@%s-rw.%s:5432/ehos" (include "ehos.runtimeRole" $context) (include "ehos.databaseCluster" $context) (include "ehos.namespace" $context) | quote }}
+{{- else -}}
+- name: DATABASE_URL
+  valueFrom:
+    secretKeyRef:
+      name: {{ required "governance.database.runtimeSecretName is required when governance.database.cloudnativepg.enabled is false: the secret with the URL the governance plane connects with, as a role that may only insert into and read the audit record (D-39)" $context.Values.governance.database.runtimeSecretName }}
+      key: {{ $context.Values.governance.database.runtimeSecretKey | default "uri" }}
 {{- end -}}
 {{- end -}}
 

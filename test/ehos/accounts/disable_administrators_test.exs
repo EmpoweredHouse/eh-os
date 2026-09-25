@@ -90,6 +90,20 @@ defmodule Ehos.Accounts.DisableAdministratorsTest do
 
   defp remove(ids) do
     ids = Enum.map(ids, &Ecto.UUID.dump!/1)
+
+    # The audit record refuses deletion (D-39). The tests connect as a superuser, who can turn
+    # triggers off for one transaction: nothing the governance plane's own role could do.
+    Repo.transact(fn ->
+      Repo.query!("SET LOCAL session_replication_role = replica")
+
+      Repo.query!(
+        "DELETE FROM audit_events WHERE actor_id = ANY($1) OR subject_id = ANY($1)",
+        [ids]
+      )
+
+      {:ok, :removed}
+    end)
+
     Repo.query!("DELETE FROM role_bindings WHERE principal_id = ANY($1)", [ids])
     Repo.query!("DELETE FROM people_tokens WHERE person_id = ANY($1)", [ids])
     Repo.query!("DELETE FROM people WHERE id = ANY($1)", [ids])

@@ -1,0 +1,171 @@
+suite: the governance plane's runtime database role (D-39)
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+tests:
+  - it: declares the runtime role as a managed role of the Cluster, with the generated password
+    template: templates/governance-db.yaml
+    asserts:
+      - equal:
+          path: spec.managed.roles
+          value:
+            - name: ehos_app
+              ensure: present
+              login: true
+              passwordSecret:
+                name: ehos-governance-db-runtime
+      - equal:
+          path: spec.bootstrap.initdb.owner
+          value: ehos
+
+  - it: generates the runtime role's password once, as a basic-auth secret CloudNativePG reloads
+    template: templates/governance-db-runtime-secret.yaml
+    asserts:
+      - equal:
+          path: type
+          value: kubernetes.io/basic-auth
+      - equal:
+          path: data.username
+          value: ZWhvc19hcHA=
+      - matchRegex:
+          path: data.password
+          pattern: ^[A-Za-z0-9+/=]{56}$
+      - equal:
+          path: metadata.labels["cnpg.io/reload"]
+          value: "true"
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+
+  - it: keeps the runtime role's password already in the cluster, so an upgrade does not change it
+    template: templates/governance-db-runtime-secret.yaml
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-governance-db-runtime
+            namespace: ehos-system
+          data:
+            username: ZWhvc19hcHA=
+            password: a2VwdC1mcm9tLWJlZm9yZQ==
+    asserts:
+      - equal:
+          path: data.password
+          value: a2VwdC1mcm9tLWJlZm9yZQ==
+
+  - it: migrates as the owner, and runs the server as the runtime role
+    template: templates/governance.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: DATABASE_URL
+            valueFrom:
+              secretKeyRef:
+                name: ehos-governance-db-app
+                key: uri
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: ehos-governance-db-runtime
+                key: password
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_URL
+            value: postgresql://ehos_app:$(DATABASE_PASSWORD)@ehos-governance-db-rw.ehos-system:5432/ehos
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_URL
+            valueFrom:
+              secretKeyRef:
+                name: ehos-governance-db-app
+                key: uri
+
+  - it: reads both URLs from named secrets with an external database
+    template: templates/governance.yaml
+    set:
+      governance.database.cloudnativepg.enabled: false
+      governance.database.secretName: db-owner
+      governance.database.runtimeSecretName: db-runtime
+      governance.database.runtimeSecretKey: url
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: DATABASE_URL
+            valueFrom:
+              secretKeyRef:
+                name: db-owner
+                key: uri
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_URL
+            valueFrom:
+              secretKeyRef:
+                name: db-runtime
+                key: url
+
+  - it: refuses an external database without the runtime role's URL, rather than run as the owner
+    template: templates/governance.yaml
+    set:
+      governance.database.cloudnativepg.enabled: false
+      governance.database.secretName: db-owner
+    asserts:
+      - failedTemplate:
+          errorPattern: governance.database.runtimeSecretName is required
+
+  - it: generates no runtime password with an external database
+    template: templates/governance-db-runtime-secret.yaml
+    set:
+      governance.database.cloudnativepg.enabled: false
+      governance.database.secretName: db-owner
+      governance.database.runtimeSecretName: db-runtime
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: uses the installer's secret for the runtime role's password, and generates none
+    set:
+      governance.database.cloudnativepg.runtimeRoleSecret: my-runtime-role
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/governance-db-runtime-secret.yaml
+      - equal:
+          path: spec.managed.roles[0].passwordSecret.name
+          value: my-runtime-role
+        template: templates/governance-db.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: my-runtime-role
+                key: password
+        template: templates/governance.yaml
+        documentSelector:
+          path: kind
+          value: Deployment

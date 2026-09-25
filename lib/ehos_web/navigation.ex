@@ -41,6 +41,7 @@ defmodule EhosWeb.Navigation do
       {"nav-people", "People", ~p"/people", EhosWeb.PeopleLive},
       {"nav-applications", "Applications", ~p"/applications", EhosWeb.ApplicationsLive},
       {"nav-bindings", "Bindings", ~p"/bindings", EhosWeb.BindingsLive},
+      {"nav-audit", "Audit", ~p"/audit", EhosWeb.AuditLive},
       # A person's own roles need no capability.
       {"nav-my-roles", "My roles", ~p"/me", :signed_in}
     ]

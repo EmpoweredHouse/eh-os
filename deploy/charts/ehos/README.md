@@ -70,11 +70,14 @@ Kubernetes: `>=1.33.0-0`
 | governance.database.cloudnativepg.imageName | string | `"ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb"` | The PostgreSQL image, by digest: CloudNativePG 1.30.1's default, PostgreSQL 18.6. |
 | governance.database.cloudnativepg.instances | int | `1` | PostgreSQL instances. More than one adds standbys that CloudNativePG fails over to. |
 | governance.database.cloudnativepg.resources | object | `{"limits":{"memory":"512Mi"},"requests":{"cpu":"100m","memory":"256Mi"}}` | Requests and limits of each PostgreSQL instance. |
+| governance.database.cloudnativepg.runtimeRoleSecret | string | `""` | A `kubernetes.io/basic-auth` secret with the password of `ehos_app`, the role the governance plane's server connects as (D-39), whose `username` is `ehos_app`. Left empty, the chart creates one and keeps it across upgrades and reinstalls. Tools that render the chart without reading the cluster (`helm template`, Argo CD) would generate a new password on every render, and CloudNativePG would apply it while the running server still holds the old one: name a secret here when deploying with them. |
 | governance.database.cloudnativepg.storageClass | string | `""` | Storage class of the volumes. Empty means the cluster's default. |
 | governance.database.cloudnativepg.storageSize | string | `"1Gi"` | Size of each instance's volume. |
 | governance.database.poolSize | int | `10` | Connections in the pool, per replica. |
+| governance.database.runtimeSecretKey | string | `"uri"` | With `cloudnativepg.enabled` false: the key of the URL in that secret. |
+| governance.database.runtimeSecretName | string | `""` | With `cloudnativepg.enabled` false: the secret holding the URL the governance plane's server connects with, as the role `ehos_app`, which the installer creates. It must not be the owner: the migrations grant it what it may do, and it may only insert into and read the audit record (D-39). Required; there is no fallback to the owner. |
 | governance.database.secretKey | string | `"uri"` | With `cloudnativepg.enabled` false: the key of the URL in that secret. |
-| governance.database.secretName | string | `""` | With `cloudnativepg.enabled` false: the secret holding the database's connection URL. |
+| governance.database.secretName | string | `""` | With `cloudnativepg.enabled` false: the secret holding the URL the migrations connect with, as the database's owner. |
 | governance.database.tls | bool | `true` | With `cloudnativepg.enabled` false: encrypt the connection and verify the database's certificate. `false` sends the password and the governance data unencrypted; it is refused with CloudNativePG or together with `caSecretName` (D-30). |
 | governance.host | string | `""` | The public host name of the console. Required; also the host the application generates URLs for. |
 | governance.ingress.annotations | object | `{}` | Annotations for the Ingress. |

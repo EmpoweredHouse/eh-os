@@ -1022,7 +1022,7 @@ before the first application exists, and grows into the full list as stages add 
 | --- | --- | --- |
 | Definitions of the three EHOS objects | Yes, as templates kept on uninstall, so deleting the release never deletes every object of its kind | |
 | Governance plane | Yes: a Deployment, with its Service, an Ingress for the console (Traefik on k3s) and a generated session key | |
-| Governance database | Yes: a CloudNativePG `Cluster`, PostgreSQL by digest, or a secret naming an external database. Migrations run in an init container of the governance pod, serialised by a database lock | |
+| Governance database | Yes: a CloudNativePG `Cluster`, PostgreSQL by digest, or secrets naming an external database. Migrations run in an init container of the governance pod as the database's owner, serialised by a database lock; the server runs as a role that owns nothing and may only insert into and read the audit record ([D-39](adr/0039-audit-record-of-platform-decisions.md)) | |
 | Operator | Yes: a Deployment with a leader lease; only the leader acts | |
 | Telemetry collector, admission rules, the stream, data services for applications, certificates, the production environment | No | Stages 5 and after |
 

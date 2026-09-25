@@ -30,6 +30,7 @@ defmodule EhosWeb.Authorize do
   use EhosWeb, :verified_routes
 
   alias Ehos.Applications
+  alias Ehos.Audit
   alias Ehos.Authority
 
   defmacro __using__(capability) when is_binary(capability) do
@@ -93,7 +94,7 @@ defmodule EhosWeb.Authorize do
            |> Authority.scopes(capability)
            |> Enum.any?(&Applications.within_application?(&1, application.id)),
            do: {:cont, Phoenix.Component.assign(socket, :application, application)},
-           else: refuse(socket, capability)
+           else: refuse(socket, capability, scope: {:application, application.id})
     end
   end
 
@@ -105,8 +106,18 @@ defmodule EhosWeb.Authorize do
     end
   end
 
-  # Step 5 records the refusal.
-  defp refuse(socket, capability) do
+  # D-39: a refused page is a refused decision, and is recorded like any other.
+  defp refuse(socket, capability, entry \\ []) do
+    details = %{"page" => inspect(socket.view)}
+
+    _ =
+      Audit.refused(
+        Map.get(socket.assigns, :current_scope),
+        "page.open",
+        :missing_capability,
+        Keyword.merge([capability: capability, details: details], entry)
+      )
+
     {:halt, redirect_with(socket, "This page needs #{capability}, which you do not hold.", ~p"/")}
   end
 

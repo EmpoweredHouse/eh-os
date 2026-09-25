@@ -14,6 +14,7 @@ defmodule Ehos.Applications do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications.{Application, Manifest, ManifestVersion, VersionInForce}
+  alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Environments.Environment
   alias Ehos.Repo
@@ -35,11 +36,35 @@ defmodule Ehos.Applications do
           | {:error, :forbidden}
           | {:error, [String.t()]}
   def submit_manifest(scope, document) do
-    with {:ok, parsed} <- Manifest.parse(document),
-         name = parsed.manifest.application,
-         :ok <- authorize(scope, register_scope(name)) do
-      {:ok, {version, outcome}} = Repo.transact(fn -> record(scope.person, name, parsed) end)
-      {:ok, version, outcome}
+    decided =
+      Audit.decide(scope, "manifest.submit", [capability: @register], fn ->
+        with {:ok, parsed} <- Manifest.parse(document) do
+          submit_parsed(scope, parsed)
+        end
+      end)
+
+    case decided do
+      {:ok, {version, outcome}} -> {:ok, version, outcome}
+      {:error, _reason} = refused -> refused
+    end
+  end
+
+  # A refusal names the application it was for, as a submission does.
+  defp submit_parsed(scope, parsed) do
+    name = parsed.manifest.application
+    register_scope = register_scope(name)
+    about = [scope: register_scope, details: %{"application" => name}]
+
+    case authorize(scope, register_scope) do
+      :ok ->
+        {:ok, {version, outcome}} = record(scope.person, name, parsed)
+
+        {:ok, {version, outcome},
+         scope: {:application, version.application_id},
+         details: %{"application" => name, "digest" => version.digest, "outcome" => outcome}}
+
+      {:error, :forbidden} ->
+        {:error, :forbidden, about}
     end
   end
 
@@ -93,30 +118,43 @@ defmodule Ehos.Applications do
   @spec activate(Scope.t() | nil, ManifestVersion.t(), Environment.t(), keyword()) ::
           {:ok, VersionInForce.t()} | {:error, :forbidden | :changed}
   def activate(scope, %ManifestVersion{} = version, %Environment{} = environment, opts \\ []) do
-    with :ok <- authorize(scope, {:application, version.application_id, environment.id}) do
-      Repo.transact(fn -> activate_locked(scope.person, version, environment, opts) end)
-    end
+    entry = [
+      capability: @register,
+      scope: {:application, version.application_id, environment.id},
+      details: %{"digest" => version.digest}
+    ]
+
+    Audit.decide(scope, "manifest.activate", entry, fn ->
+      with :ok <- authorize(scope, {:application, version.application_id, environment.id}) do
+        activate_locked(scope.person, version, environment, opts)
+      end
+    end)
   end
 
   defp activate_locked(person, version, environment, opts) do
     # Activations of one application are serialised, so what is in force cannot change between
     # the check below and the write.
     Repo.one!(from a in Application, where: a.id == ^version.application_id, lock: "FOR UPDATE")
-    current = in_force_id(version.application_id, environment.id)
+    current = in_force(version.application_id, environment.id)
+    current_id = current && current.id
 
-    if Keyword.has_key?(opts, :replacing) and opts[:replacing] != current do
+    if Keyword.has_key?(opts, :replacing) and opts[:replacing] != current_id do
       {:error, :changed}
     else
-      {:ok, put_in_force(person, version, environment)}
+      # D-32: what the activation changes is recorded with it, a role's growth included.
+      diff = diff(current && ManifestVersion.document(current), ManifestVersion.document(version))
+
+      {:ok, put_in_force(person, version, environment),
+       details: %{"replaced" => current && current.digest, "diff" => recordable(diff)}}
     end
   end
 
-  defp in_force_id(application_id, environment_id) do
-    Repo.one(
-      from f in VersionInForce,
-        where: f.application_id == ^application_id and f.environment_id == ^environment_id,
-        select: f.manifest_version_id
-    )
+  # The diff as JSON holds it: the pairs of a role and its capabilities become an object, an empty
+  # one when no role grew or shrank, so each key has one type.
+  defp recordable(diff) do
+    diff
+    |> Map.update!(:roles_grown, &Map.new/1)
+    |> Map.update!(:roles_shrunk, &Map.new/1)
   end
 
   defp put_in_force(person, version, environment) do

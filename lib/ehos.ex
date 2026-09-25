@@ -16,6 +16,8 @@ defmodule Ehos do
       Applications,
       Applications.Application,
       Applications.ManifestVersion,
+      Audit,
+      Audit.Event,
       Authority,
       Environments,
       Environments.Environment,

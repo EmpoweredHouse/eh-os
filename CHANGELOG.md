@@ -65,12 +65,24 @@ break what the one before it offered.
   - a binding whose role the version in force no longer has is marked, and grants nothing (D-32).
 - `/me` shows a person the roles bound to them and to their agents, and creates agents. Agents are
   principals owned by a person, with no credentials yet (D-37).
+- The audit record (D-39): every decision the platform makes, allowed or refused, as a row that
+  cannot be changed. That covers invitations (the release command's too), disabling, bindings,
+  agents, manifests and their activation with what it changed, environments, refused console
+  pages and sign-ins. `/audit` shows the rows inside the scopes where the viewer holds
+  `ehos.audit.read`.
 - An application administrator bound in one environment opens their application's page and sees
   and activates in that environment only. Each version on the page lists its roles with their
   capabilities.
 
 ### Changed
 
+- **Breaking:** the governance plane's server connects to its database as `ehos_app`, a role that
+  owns nothing. Only the migrations connect as the owner (D-39). With CloudNativePG the chart
+  declares the role and generates its password. With an external database, create `ehos_app` and
+  name its URL in `governance.database.runtimeSecretName`; `governance.database.secretName` is now
+  the owner's URL, for migrations only. The chart refuses to render without the runtime URL.
+  Release commands run in the governance container (`bin/ehos eval`) run as `ehos_app` too, so
+  rolling back a migration needs the owner's URL.
 - **Breaking:** the governance plane reaches an external database only over TLS with the server's
   certificate verified, against the CA in `governance.database.caSecretName` or, without one, the
   public CAs the image trusts (D-30). A database without TLS is refused unless

@@ -76,10 +76,25 @@ governance:
           memory: 256Mi
         limits:
           memory: 512Mi
-    # -- With `cloudnativepg.enabled` false: the secret holding the database's connection URL.
+      # -- A `kubernetes.io/basic-auth` secret with the password of `ehos_app`, the role the
+      # governance plane's server connects as (D-39), whose `username` is `ehos_app`. Left empty,
+      # the chart creates one and keeps it across upgrades and reinstalls. Tools that render the
+      # chart without reading the cluster (`helm template`, Argo CD) would generate a new password
+      # on every render, and CloudNativePG would apply it while the running server still holds the
+      # old one: name a secret here when deploying with them.
+      runtimeRoleSecret: ""
+    # -- With `cloudnativepg.enabled` false: the secret holding the URL the migrations connect with,
+    # as the database's owner.
     secretName: ""
     # -- With `cloudnativepg.enabled` false: the key of the URL in that secret.
     secretKey: uri
+    # -- With `cloudnativepg.enabled` false: the secret holding the URL the governance plane's server
+    # connects with, as the role `ehos_app`, which the installer creates. It must not be the owner:
+    # the migrations grant it what it may do, and it may only insert into and read the audit
+    # record (D-39). Required; there is no fallback to the owner.
+    runtimeSecretName: ""
+    # -- With `cloudnativepg.enabled` false: the key of the URL in that secret.
+    runtimeSecretKey: uri
     # -- With `cloudnativepg.enabled` false: a secret holding the CA certificate to verify the
     # database's TLS certificate with. Empty means the image's trust store of public CAs. With
     # CloudNativePG the chart uses the CA CloudNativePG creates.

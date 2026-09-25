@@ -1,7 +1,8 @@
 {{- /*
 The governance database: a CloudNativePG Cluster, whose operator is a prerequisite release (D-30).
 CloudNativePG creates the database and its owner, and a secret `<cluster>-app` holding the
-connection URL the governance plane reads.
+owner's connection URL, which the migrations use. It also creates the runtime role the server
+connects as, from the password in governance-db-runtime-secret.yaml (D-39).
 */ -}}
 {{- with .Values.governance.database.cloudnativepg }}
 {{- if .enabled }}
@@ -20,6 +21,15 @@ spec:
     initdb:
       database: ehos
       owner: ehos
+  # D-39: the role the governance plane's server connects as. CloudNativePG creates it with the
+  # generated password; the migrations grant what it may do, which excludes changing the audit.
+  managed:
+    roles:
+      - name: {{ include "ehos.runtimeRole" $ }}
+        ensure: present
+        login: true
+        passwordSecret:
+          name: {{ include "ehos.runtimeRoleSecret" $ }}
   storage:
     size: {{ .storageSize }}
     {{- with .storageClass }}
