@@ -59,6 +59,7 @@ secret, `ehos-governance-signing-keys`, or the one named in `governance.signingK
    ```bash
    kubectl -n ehos-system get secret ehos-governance-signing-keys \
      -o jsonpath='{.data.current\.pem}' | base64 -d > previous.pem
+   test -s previous.pem   # stop here if the current key was not read
    openssl genpkey -algorithm ed25519 -out current.pem
    kubectl -n ehos-system create secret generic ehos-governance-signing-keys \
      --from-file=current.pem --from-file=previous.pem --dry-run=client -o yaml \

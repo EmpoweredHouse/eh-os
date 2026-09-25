@@ -233,7 +233,6 @@ defmodule Ehos.CredentialsTest do
       assert Credentials.verify(issued.token, "ehos") == {:error, :wrong_audience}
     end
 
-    @tag evidence: "FM-19"
     test "refuses one that has expired" do
       now = System.os_time(:second)
       token = signed(valid_claims(%{"iat" => now - 700, "exp" => now - 100}), Keys.get().current)
@@ -241,7 +240,6 @@ defmodule Ehos.CredentialsTest do
       assert Credentials.verify(token, "ehos") == {:error, :expired}
     end
 
-    @tag evidence: "FM-19"
     test "refuses one signed by a key that is not in the set, even under a known kid" do
       foreign = Keys.generate().current
 
