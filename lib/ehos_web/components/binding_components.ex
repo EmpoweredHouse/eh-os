@@ -29,14 +29,15 @@ defmodule EhosWeb.BindingComponents do
 
   def binding_role(assigns) do
     ~H"""
-    <span class="font-mono text-sm">{@listed.binding.role}</span>
-    <span
+    <span class="font-mono text-[12.5px] text-fg">{@listed.binding.role}</span>
+    <EhosWeb.CoreComponents.badge
       :if={@listed.gone?}
-      class="role-gone badge badge-warning badge-sm"
+      kind={:error}
+      class="role-gone ml-1.5"
       title="The version in force no longer has this role. The binding grants nothing."
     >
       role gone
-    </span>
+    </EhosWeb.CoreComponents.badge>
     """
   end
 end

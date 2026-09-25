@@ -84,6 +84,12 @@ Three layers:
     code is a reference and is not ported.
   - The existing theme switch already sets and removes `data-theme` on `<html>`, which is how the
     design system selects its themes.
+
+  *Clarification, 2026-09-25 (found while implementing, to be confirmed by Emil):* there is one daisyUI theme, not one per
+  `data-theme` value. Its values are the tokens themselves, which change with `data-theme` and the
+  system's preference, so one theme follows both, and a second would restate the first. daisyUI
+  emits its components in Tailwind's `utilities` layer, so the console's adjustments to them are in
+  that layer too, after daisyUI's.
 - **The rules, in words**: `docs/DESIGN.md`, in English, for a contributor who has never seen Claude
   Design. It holds the visual rules from the design system's README, and a description of Shugyo's
   navigation and interaction patterns, which is what [PE-14](../REQUIREMENTS.md#pe-14) tests. It

@@ -45,11 +45,15 @@ defmodule EhosWeb.ApplicationLive do
       </p>
 
       <section :if={@pending} id="activation-review" class="space-y-2">
-        <h2 class="text-lg font-semibold">
+        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">
           Activate {short(@pending.version)} in {@pending.environment.name}
         </h2>
 
-        <p :if={@pending.diff.roles_grown != []} id="roles-grown" class="alert alert-warning">
+        <p
+          :if={@pending.diff.roles_grown != []}
+          id="roles-grown"
+          class="rounded-lg border border-line-soft bg-surface-1 px-4 py-3.5 text-[13.5px] leading-relaxed text-fg-secondary"
+        >
           Everyone bound to these roles in {@pending.environment.name} gains capabilities:
           <span :for={{role, added} <- @pending.diff.roles_grown} class="block">
             {role} gains {Enum.join(added, ", ")}
@@ -82,7 +86,7 @@ defmodule EhosWeb.ApplicationLive do
         <:col :let={{_id, row}} label="Submitted">{row.version.inserted_at}</:col>
         <:col :let={{_id, row}} label="Roles">
           <span :for={{role, capabilities} <- row.roles} class="block">
-            <span class="font-semibold">{role}</span>: {Enum.join(capabilities, ", ")}
+            <span class="font-medium text-fg">{role}</span>: {Enum.join(capabilities, ", ")}
           </span>
         </:col>
       </.table>

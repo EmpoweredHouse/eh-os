@@ -10,7 +10,10 @@ defmodule EhosWeb.CoreComponents do
 
   The foundation for styling is Tailwind CSS, a utility-first CSS framework,
   augmented with daisyUI, a Tailwind CSS plugin that provides UI components
-  and themes. Here are useful references:
+  and themes. Both are styled from the EmpoweredHouse design system's tokens
+  (D-42): utilities such as `bg-surface-1`, `text-fg-secondary` and
+  `border-line-faint` name them, and `docs/DESIGN.md` says how to use them.
+  Here are useful references:
 
     * [daisyUI](https://daisyui.com/docs/intro/) - a good place to get
       started and see the available components.
@@ -57,23 +60,34 @@ defmodule EhosWeb.CoreComponents do
       id={@id}
       phx-click={JS.push("lv:clear-flash", value: %{key: @kind}) |> hide("##{@id}")}
       role="alert"
-      class="toast toast-top toast-end z-50"
+      class="w-80 sm:w-96"
       {@rest}
     >
       <div class={[
-        "alert w-80 sm:w-96 max-w-80 sm:max-w-96 text-wrap",
-        @kind == :info && "alert-info",
-        @kind == :error && "alert-error"
+        "flex gap-3 rounded-md border bg-surface-2 px-3.5 py-3 text-[13.5px] leading-snug text-fg",
+        @kind == :info && "border-line-soft",
+        @kind == :error && "border-error-border"
       ]}>
-        <.icon :if={@kind == :info} name="hero-information-circle" class="size-5 shrink-0" />
-        <.icon :if={@kind == :error} name="hero-exclamation-circle" class="size-5 shrink-0" />
-        <div>
-          <p :if={@title} class="font-semibold">{@title}</p>
-          <p>{msg}</p>
+        <.icon
+          :if={@kind == :info}
+          name="hero-information-circle"
+          class="size-5 shrink-0 text-fg-tertiary"
+        />
+        <.icon
+          :if={@kind == :error}
+          name="hero-exclamation-circle"
+          class="size-5 shrink-0 text-error-ink"
+        />
+        <div class="min-w-0 flex-1 text-wrap">
+          <p :if={@title} class="font-medium">{@title}</p>
+          <p class={@title && "text-fg-secondary"}>{msg}</p>
         </div>
-        <div class="flex-1" />
-        <button type="button" class="group self-start cursor-pointer" aria-label={gettext("close")}>
-          <.icon name="hero-x-mark" class="size-5 opacity-40 group-hover:opacity-70" />
+        <button
+          type="button"
+          class="group self-start cursor-pointer text-fg-tertiary hover:text-fg"
+          aria-label={gettext("close")}
+        >
+          <.icon name="hero-x-mark" class="size-4" />
         </button>
       </div>
     </div>
@@ -88,6 +102,9 @@ defmodule EhosWeb.CoreComponents do
       <.button>Send!</.button>
       <.button phx-click="go" variant="primary">Send!</.button>
       <.button navigate={~p"/"}>Home</.button>
+
+  One primary action per view. Without a variant a button is secondary: a raised surface with a
+  hairline.
   """
   attr :rest, :global, include: ~w(href navigate patch method download name value disabled)
   attr :class, :string
@@ -95,7 +112,7 @@ defmodule EhosWeb.CoreComponents do
   slot :inner_block, required: true
 
   def button(%{rest: rest} = assigns) do
-    variants = %{"primary" => "btn-primary", nil => "btn-primary btn-soft"}
+    variants = %{"primary" => "btn-primary", nil => "btn-secondary"}
 
     assigns =
       assign_new(assigns, :class, fn ->
@@ -273,8 +290,8 @@ defmodule EhosWeb.CoreComponents do
   # Helper used by inputs to generate form errors
   defp error(assigns) do
     ~H"""
-    <p class="mt-1.5 flex gap-2 items-center text-sm text-error">
-      <.icon name="hero-exclamation-circle" class="size-5" />
+    <p class="mt-1.5 flex gap-2 items-center text-[13px] text-error-ink">
+      <.icon name="hero-exclamation-circle" class="size-4" />
       {render_slot(@inner_block)}
     </p>
     """
@@ -289,12 +306,12 @@ defmodule EhosWeb.CoreComponents do
 
   def header(assigns) do
     ~H"""
-    <header class={[@actions != [] && "flex items-center justify-between gap-6", "pb-4"]}>
+    <header class={[@actions != [] && "flex items-center justify-between gap-6", "pb-2"]}>
       <div>
-        <h1 class="text-lg font-semibold leading-8">
+        <h1 class="text-[21px] font-medium leading-tight tracking-[-0.018em] text-fg">
           {render_slot(@inner_block)}
         </h1>
-        <p :if={@subtitle != []} class="text-sm text-base-content/70">
+        <p :if={@subtitle != []} class="mt-1 text-[13px] text-fg-tertiary">
           {render_slot(@subtitle)}
         </p>
       </div>
@@ -334,35 +351,50 @@ defmodule EhosWeb.CoreComponents do
         assign(assigns, row_id: assigns.row_id || fn {id, _item} -> id end)
       end
 
+    # Column heads are mono eyebrows; cells are secondary text on hairlines, as in Shugyo's tables.
+    assigns =
+      assign(assigns,
+        th_class:
+          "border-b border-line-soft px-4 py-3 text-left align-bottom font-mono text-[10px] " <>
+            "font-normal uppercase tracking-[0.07em] whitespace-nowrap text-fg-tertiary",
+        td_class: "border-b border-line-faint px-4 py-3 align-top text-fg-secondary"
+      )
+
     ~H"""
-    <table class="table table-zebra">
-      <thead>
-        <tr>
-          <th :for={col <- @col}>{col[:label]}</th>
-          <th :if={@action != []}>
-            <span class="sr-only">{gettext("Actions")}</span>
-          </th>
-        </tr>
-      </thead>
-      <tbody id={@id} phx-update={is_struct(@rows, Phoenix.LiveView.LiveStream) && "stream"}>
-        <tr :for={row <- @rows} id={@row_id && @row_id.(row)}>
-          <td
-            :for={col <- @col}
-            phx-click={@row_click && @row_click.(row)}
-            class={@row_click && "hover:cursor-pointer"}
+    <div class="overflow-x-auto rounded-lg border border-line-faint bg-surface-1">
+      <table class="w-full border-collapse text-[13px]">
+        <thead>
+          <tr>
+            <th :for={col <- @col} class={@th_class}>{col[:label]}</th>
+            <th :if={@action != []} class={@th_class}>
+              <span class="sr-only">{gettext("Actions")}</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody id={@id} phx-update={is_struct(@rows, Phoenix.LiveView.LiveStream) && "stream"}>
+          <tr
+            :for={row <- @rows}
+            id={@row_id && @row_id.(row)}
+            class="transition-colors duration-200 hover:bg-surface-2 [&:last-child>td]:border-b-0"
           >
-            {render_slot(col, @row_item.(row))}
-          </td>
-          <td :if={@action != []} class="w-0 font-semibold">
-            <div class="flex gap-4">
-              <%= for action <- @action do %>
-                {render_slot(action, @row_item.(row))}
-              <% end %>
-            </div>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+            <td
+              :for={col <- @col}
+              phx-click={@row_click && @row_click.(row)}
+              class={[@td_class, @row_click && "hover:cursor-pointer"]}
+            >
+              {render_slot(col, @row_item.(row))}
+            </td>
+            <td :if={@action != []} class={[@td_class, "w-0 text-right"]}>
+              <div class="flex justify-end gap-4 whitespace-nowrap font-medium text-fg">
+                <%= for action <- @action do %>
+                  {render_slot(action, @row_item.(row))}
+                <% end %>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
     """
   end
 
@@ -382,14 +414,79 @@ defmodule EhosWeb.CoreComponents do
 
   def list(assigns) do
     ~H"""
-    <ul class="list">
-      <li :for={item <- @item} class="list-row">
-        <div class="list-col-grow">
-          <div class="font-bold">{item.title}</div>
-          <div>{render_slot(item)}</div>
-        </div>
-      </li>
-    </ul>
+    <dl class="rounded-lg border border-line-faint bg-surface-1 px-5">
+      <div
+        :for={item <- @item}
+        class="flex flex-col gap-1 border-b border-line-faint py-3.5 last:border-b-0 sm:flex-row sm:gap-6"
+      >
+        <dt class="shrink-0 font-mono text-[11px] tracking-[0.04em] text-fg-tertiary sm:w-40 sm:pt-0.5">
+          {item.title}
+        </dt>
+        <dd class="min-w-0 text-[13.5px] text-fg">{render_slot(item)}</dd>
+      </div>
+    </dl>
+    """
+  end
+
+  @doc """
+  Renders a short label in a pill. `:accent` carries the lime signal and is for the one state a
+  reader should notice; `:error` is for something that failed or no longer holds; everything else
+  is `:neutral`.
+
+  ## Examples
+
+      <.badge>invited</.badge>
+      <.badge kind={:accent}>administrator</.badge>
+  """
+  attr :kind, :atom, values: [:neutral, :accent, :error], default: :neutral
+  attr :class, :any, default: nil
+  attr :rest, :global
+  slot :inner_block, required: true
+
+  def badge(assigns) do
+    ~H"""
+    <span
+      class={[
+        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5",
+        "font-mono text-[10px] uppercase tracking-[0.07em]",
+        @kind == :neutral && "border-line-soft bg-surface-2 text-fg-tertiary",
+        @kind == :accent && "border-accent-border bg-accent-soft text-accent-ink",
+        @kind == :error && "border-error-border bg-error-soft text-error-ink",
+        @class
+      ]}
+      {@rest}
+    >
+      {render_slot(@inner_block)}
+    </span>
+    """
+  end
+
+  @doc """
+  Renders a panel of text the reader should read before going on: a link to pass on, a warning
+  about what an action will do. `:error` is for what went wrong.
+
+  ## Examples
+
+      <.notice id="invitation-link">Give them this link.</.notice>
+  """
+  attr :kind, :atom, values: [:info, :error], default: :info
+  attr :class, :any, default: nil
+  attr :rest, :global
+  slot :inner_block, required: true
+
+  def notice(assigns) do
+    ~H"""
+    <div
+      class={[
+        "space-y-2 rounded-lg border bg-surface-1 px-4 py-3.5 text-[13.5px] leading-relaxed text-fg-secondary",
+        @kind == :info && "border-line-soft",
+        @kind == :error && "border-error-border",
+        @class
+      ]}
+      {@rest}
+    >
+      {render_slot(@inner_block)}
+    </div>
     """
   end
 

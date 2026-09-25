@@ -1,7 +1,8 @@
 defmodule EhosWeb.Layouts do
   @moduledoc """
-  This module holds layouts and related functionality
-  used by your application.
+  The console's shell, after Shugyo's (D-42): a sidebar with the pages the signed-in person may open
+  and their account at its foot, and a top bar with the colour theme. Someone signed out sees only
+  the name, the theme and a way to log in.
   """
   use EhosWeb, :html
 
@@ -38,34 +39,147 @@ defmodule EhosWeb.Layouts do
   slot :inner_block, required: true
 
   def app(assigns) do
-    ~H"""
-    <header class="navbar px-4 sm:px-6 lg:px-8">
-      <div class="flex-1 flex items-center gap-4">
-        <a href={~p"/"} class="text-lg font-semibold">EHOS</a>
-        <nav :if={@navigation != []} id="navigation" class="flex gap-3 text-sm">
-          <.link :for={link <- @navigation} id={link.id} navigate={link.to}>{link.label}</.link>
-        </nav>
-      </div>
-      <div class="flex-none flex items-center gap-3 text-sm">
-        <%= if @current_scope && @current_scope.person do %>
-          <span id="signed-in-as">{@current_scope.person.email}</span>
-          <.link id="nav-settings" navigate={~p"/people/settings"}>Settings</.link>
-          <.link id="log-out" href={~p"/people/log-out"} method="delete">Log out</.link>
-        <% else %>
-          <.link id="log-in" href={~p"/people/log-in"}>Log in</.link>
-        <% end %>
-        <.theme_toggle />
-      </div>
-    </header>
+    assigns = assign(assigns, :person, assigns.current_scope && assigns.current_scope.person)
 
-    <main class="px-4 py-20 sm:px-6 lg:px-8">
-      <div class="mx-auto max-w-2xl space-y-4">
-        {render_slot(@inner_block)}
+    ~H"""
+    <div class="flex min-h-screen flex-col md:flex-row">
+      <aside
+        :if={@person}
+        id="sidebar"
+        class="flex shrink-0 flex-col gap-5 border-b border-line-faint px-3.5 pt-5 pb-4 md:sticky md:top-0 md:h-screen md:w-57 md:border-r md:border-b-0"
+      >
+        <.lockup />
+        <nav
+          :if={@navigation != []}
+          id="navigation"
+          class="flex min-h-0 flex-row flex-wrap gap-0.5 md:mt-1 md:flex-col md:flex-nowrap md:overflow-y-auto"
+        >
+          <%= for {section, links} <- sections(@navigation) do %>
+            <div
+              :if={section}
+              class="hidden px-2.5 pt-4.5 pb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-fg-tertiary md:block"
+            >
+              {section}
+            </div>
+            <.link
+              :for={link <- links}
+              id={link.id}
+              navigate={link.to}
+              aria-current={link.active? && "page"}
+              class={[
+                "group flex items-center gap-2.5 rounded-sm border px-2.5 py-2 text-sm transition-colors duration-200",
+                link.active? && "border-line-faint bg-surface-2 font-medium text-fg",
+                !link.active? &&
+                  "border-transparent text-fg-secondary hover:bg-surface-1 hover:text-fg"
+              ]}
+            >
+              <.icon name={link.icon} class="size-4 shrink-0 opacity-85" />
+              <span>{link.label}</span>
+              <span class={[
+                "ml-auto hidden size-1.25 rounded-full bg-accent-ink md:block",
+                !link.active? && "opacity-0"
+              ]} />
+            </.link>
+          <% end %>
+        </nav>
+        <div class="md:mt-auto">
+          <.account person={@person} />
+        </div>
+      </aside>
+
+      <div class="flex min-w-0 flex-1 flex-col">
+        <header class="flex items-center justify-between gap-6 px-5 pt-4.5 pb-4 sm:px-7">
+          <.lockup :if={!@person} />
+          <div class="ml-auto flex items-center gap-3">
+            <.link
+              :if={!@person}
+              id="log-in"
+              href={~p"/people/log-in"}
+              class="btn btn-secondary btn-sm"
+            >
+              Log in
+            </.link>
+            <.theme_toggle />
+          </div>
+        </header>
+
+        <main id="main" class="flex-1 px-5 pb-10 sm:px-7">
+          <div class={["max-w-5xl space-y-6", !@person && "mx-auto pt-10"]}>
+            {render_slot(@inner_block)}
+          </div>
+        </main>
       </div>
-    </main>
+    </div>
 
     <.flash_group flash={@flash} />
     """
+  end
+
+  # The links in the order given, grouped under the section each names; `nil` is the unlabelled
+  # group at the top.
+  defp sections(links) do
+    links
+    |> Enum.chunk_by(& &1.section)
+    |> Enum.map(fn [first | _] = group -> {first.section, group} end)
+  end
+
+  # The console's name as text: whether the marks may be in this repository is open (D-42).
+  defp lockup(assigns) do
+    ~H"""
+    <.link navigate={~p"/"} class="flex items-baseline gap-2.5 px-2.5">
+      <span class="text-[17px] font-medium tracking-[-0.012em] text-fg">EHOS</span>
+      <span class="font-mono text-[9.5px] uppercase tracking-[0.08em] text-fg-tertiary">
+        Console
+      </span>
+    </.link>
+    """
+  end
+
+  attr :person, :map, required: true
+
+  # Who is signed in, and their settings and sign-out, in a menu that opens from the sidebar's foot.
+  defp account(assigns) do
+    ~H"""
+    <details
+      id="account"
+      class="group relative"
+      phx-click-away={JS.remove_attribute("open", to: "#account")}
+    >
+      <summary class="flex w-full cursor-pointer list-none items-center gap-2.5 rounded-md border border-line-faint px-2.5 py-2 transition-colors duration-200 hover:border-line-soft hover:bg-surface-2 group-open:border-line-soft group-open:bg-surface-2 [&::-webkit-details-marker]:hidden">
+        <span class="flex size-7 shrink-0 items-center justify-center rounded-full border border-line-soft bg-surface-3 font-mono text-[10px] tracking-[0.04em] text-fg-secondary">
+          {initials(@person.email)}
+        </span>
+        <span
+          id="signed-in-as"
+          class="min-w-0 flex-1 truncate font-mono text-[11px] text-fg-secondary"
+        >
+          {@person.email}
+        </span>
+        <.icon name="hero-chevron-up-down" class="size-3.5 shrink-0 text-fg-tertiary" />
+      </summary>
+      <div class="absolute top-[calc(100%+8px)] right-0 left-0 z-40 rounded-md border border-line-soft bg-surface-2 p-1.25 md:top-auto md:bottom-[calc(100%+8px)]">
+        <.link
+          id="nav-settings"
+          navigate={~p"/people/settings"}
+          class="flex items-center gap-2.5 rounded-sm px-2.25 py-2.25 text-[13px] text-fg-secondary transition-colors duration-200 hover:bg-surface-3 hover:text-fg"
+        >
+          <.icon name="hero-adjustments-horizontal" class="size-4 text-fg-tertiary" /> Settings
+        </.link>
+        <.link
+          id="log-out"
+          href={~p"/people/log-out"}
+          method="delete"
+          class="flex items-center gap-2.5 rounded-sm px-2.25 py-2.25 text-[13px] text-error-ink transition-colors duration-200 hover:bg-error-soft"
+        >
+          <.icon name="hero-arrow-right-start-on-rectangle" class="size-4" /> Log out
+        </.link>
+      </div>
+    </details>
+    """
+  end
+
+  defp initials(email) do
+    email |> String.split("@") |> hd() |> String.slice(0, 2) |> String.upcase()
   end
 
   @doc """
@@ -80,7 +194,7 @@ defmodule EhosWeb.Layouts do
 
   def flash_group(assigns) do
     ~H"""
-    <div id={@id} aria-live="polite">
+    <div id={@id} aria-live="polite" class="fixed top-4 right-4 z-50 flex flex-col gap-2">
       <.flash kind={:info} flash={@flash} />
       <.flash kind={:error} flash={@flash} />
 
@@ -112,37 +226,68 @@ defmodule EhosWeb.Layouts do
   end
 
   @doc """
-  Provides dark vs light theme toggle based on themes defined in app.css.
+  The colour theme: the system's, light or dark, as a segmented control.
 
-  See <head> in root.html.heex which applies the theme before page load.
+  `priv/static/js/theme.js` sets `data-theme` on `<html>`, or removes it to follow the system, which
+  is how the design system selects its themes. It runs before the page paints.
   """
   def theme_toggle(assigns) do
-    ~H"""
-    <div class="card relative flex flex-row items-center border-2 border-base-300 bg-base-300 rounded-full">
-      <div class="absolute w-1/3 h-full rounded-full border-1 border-base-200 bg-base-100 brightness-200 left-0 [[data-theme=light]_&]:left-1/3 [[data-theme=dark]_&]:left-2/3 transition-[left]" />
+    # Each segment; the chosen one is raised by a variant on the theme `<html>` carries.
+    assigns =
+      assign(
+        assigns,
+        :segment,
+        "flex cursor-pointer rounded-sm border border-transparent p-1.25 text-fg-tertiary " <>
+          "transition-colors duration-200 hover:text-fg"
+      )
 
+    ~H"""
+    <div
+      id="theme-toggle"
+      role="group"
+      aria-label="Colour theme"
+      class="inline-flex gap-0.5 rounded-md border border-line-faint bg-surface-1 p-0.75"
+    >
       <button
-        class="flex p-2 cursor-pointer w-1/3"
+        type="button"
+        class={[
+          @segment,
+          "[:root:not([data-theme])_&]:border-line-soft [:root:not([data-theme])_&]:bg-surface-3 [:root:not([data-theme])_&]:text-fg"
+        ]}
         phx-click={JS.dispatch("phx:set-theme")}
         data-phx-theme="system"
+        aria-label="Follow the system"
+        title="Follow the system"
       >
-        <.icon name="hero-computer-desktop-micro" class="size-4 opacity-75 hover:opacity-100" />
+        <.icon name="hero-computer-desktop-micro" class="size-4" />
       </button>
 
       <button
-        class="flex p-2 cursor-pointer w-1/3"
+        type="button"
+        class={[
+          @segment,
+          "[[data-theme=light]_&]:border-line-soft [[data-theme=light]_&]:bg-surface-3 [[data-theme=light]_&]:text-fg"
+        ]}
         phx-click={JS.dispatch("phx:set-theme")}
         data-phx-theme="light"
+        aria-label="Light"
+        title="Light"
       >
-        <.icon name="hero-sun-micro" class="size-4 opacity-75 hover:opacity-100" />
+        <.icon name="hero-sun-micro" class="size-4" />
       </button>
 
       <button
-        class="flex p-2 cursor-pointer w-1/3"
+        type="button"
+        class={[
+          @segment,
+          "[[data-theme=dark]_&]:border-line-soft [[data-theme=dark]_&]:bg-surface-3 [[data-theme=dark]_&]:text-fg"
+        ]}
         phx-click={JS.dispatch("phx:set-theme")}
         data-phx-theme="dark"
+        aria-label="Dark"
+        title="Dark"
       >
-        <.icon name="hero-moon-micro" class="size-4 opacity-75 hover:opacity-100" />
+        <.icon name="hero-moon-micro" class="size-4" />
       </button>
     </div>
     """

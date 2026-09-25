@@ -73,4 +73,29 @@ defmodule EhosWeb.NavigationTest do
       assert {:ok, _view, _html} = live(conn, link.to)
     end
   end
+
+  @tag evidence: "D-42"
+  test "the link to the page being viewed, or to the page it is under, is the active one" do
+    links =
+      EhosWeb.Navigation.links(person_fixture()) ++
+        [
+          %{
+            id: "nav-x",
+            label: "X",
+            to: "/applications",
+            icon: "hero-x-mark",
+            section: nil,
+            active?: false
+          }
+        ]
+
+    active = fn path ->
+      for link <- EhosWeb.Navigation.mark_active(links, path), link.active?, do: link.id
+    end
+
+    assert active.("/credentials") == ["nav-credentials"]
+    assert active.("/applications/taxvision") == ["nav-x"]
+    assert active.("/applicationsx") == []
+    assert active.("/") == []
+  end
 end
