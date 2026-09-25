@@ -43,8 +43,4 @@ defmodule Ehos.Agents do
   end
 
   def list_agents(_scope), do: []
-
-  @doc "Gets an agent by its id, which is its principal's, or nil."
-  @spec get_agent(Ecto.UUID.t()) :: Agent.t() | nil
-  def get_agent(id), do: Repo.get(Agent, id)
 end

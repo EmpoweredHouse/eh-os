@@ -16,7 +16,6 @@ defmodule Ehos.AgentsTest do
     assert agent.name == "month-closer"
     assert agent.owner_id == owner.id
     assert %Principal{kind: :agent} = Repo.get!(Principal, agent.id)
-    assert Agents.get_agent(agent.id).id == agent.id
   end
 
   test "a refused name leaves no principal behind" do

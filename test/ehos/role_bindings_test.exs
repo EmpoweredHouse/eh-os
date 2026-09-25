@@ -146,6 +146,9 @@ defmodule Ehos.RoleBindingsTest do
 
       assert RoleBindings.bind(c.admin, grace.id, "ehos.superuser", :platform) ==
                {:error, :unknown_role}
+
+      assert RoleBindings.bind(c.admin, grace.id, "accountant", {:application, c.app, c.staging}) ==
+               {:error, :unknown_role}
     end
 
     test "a principal or a scope that does not exist is refused", c do

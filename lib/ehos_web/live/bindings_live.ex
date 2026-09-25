@@ -188,7 +188,10 @@ defmodule EhosWeb.BindingsLive do
 
   defp refusal(:unknown_principal, _role), do: "Choose a person or an agent."
   defp refusal(:unknown_scope, _role), do: "That application or environment no longer exists."
-  defp refusal(:unknown_role, role), do: "#{role} is not a platform role."
+
+  defp refusal(:unknown_role, role),
+    do:
+      "#{role} is not a role. A platform role is ehos.NAME; an application's is APPLICATION.NAME."
 
   defp refusal(:needs_environment, role),
     do: "#{role} is an application's role: bind it in one of the application's environments."

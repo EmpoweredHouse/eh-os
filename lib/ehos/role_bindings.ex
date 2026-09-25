@@ -153,6 +153,9 @@ defmodule Ehos.RoleBindings do
 
   defp role_capabilities(role, {:application, application, environment}) do
     cond do
+      not String.contains?(role, ".") ->
+        {:error, :unknown_role}
+
       namespace(role) != application.name ->
         {:error, :wrong_application}
 
@@ -299,7 +302,7 @@ defmodule Ehos.RoleBindings do
 
   @doc """
   The bindings inside every scope where the caller holds `ehos.role_binding.manage`, ordered by
-  role and principal, each marked when its role is gone.
+  role and then by when they were made, each marked when its role is gone.
   """
   @spec list_bindings(Scope.t() | nil) :: {:ok, [listed()]} | {:error, :forbidden}
   def list_bindings(scope) do

@@ -22,9 +22,9 @@ defmodule EhosWeb.Authorize do
 
   The capability is checked against the catalogue when the LiveView compiles, so a page cannot
   name one that does not exist. `__capability__/0` says which one it named, and `__authorize__/0`
-  names it with its scope. Someone without it
-  is sent to the home page and told which capability they lack. An event that changes something
-  is checked again by the function it calls, at that event's own scope.
+  names it with its scope. Someone without it is sent to the home page and told which capability
+  they lack. An event that changes something is checked again by the function it calls, at that
+  event's own scope.
   """
 
   use EhosWeb, :verified_routes
