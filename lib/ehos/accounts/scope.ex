@@ -20,7 +20,8 @@ defmodule Ehos.Accounts.Scope do
 
   @typedoc """
   The person acting, if any, and how the decision was asked for, which the audit record keeps
-  (D-39): `:console` from the console, `:release` from a release command, and later `:api`.
+  (D-39): `:console` from the console, `:release` from a release command, and `:api` from EHOS's
+  API, authenticated by a credential (D-33).
   """
   @type t :: %__MODULE__{person: Person.t() | nil, via: :console | :release | :api}
 
