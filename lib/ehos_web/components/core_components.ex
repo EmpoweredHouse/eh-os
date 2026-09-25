@@ -361,7 +361,8 @@ defmodule EhosWeb.CoreComponents do
       )
 
     ~H"""
-    <div class="overflow-x-auto rounded-lg border border-line-faint bg-surface-1">
+    <%!-- relative: the actions column's sr-only label is absolute, and would otherwise widen the page. --%>
+    <div class="relative overflow-x-auto rounded-lg border border-line-faint bg-surface-1">
       <table class="w-full border-collapse text-[13px]">
         <thead>
           <tr>
