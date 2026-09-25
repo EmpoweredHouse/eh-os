@@ -15,7 +15,9 @@ defmodule EhosWeb.Navigation do
 
   @typedoc """
   One link: its DOM id, its label, where it goes, its icon, the sidebar section it is listed under
-  (`nil` for the unlabelled group at the top), and whether it leads to the page being viewed.
+  (`nil` for the unlabelled group at the top), whether the pages under its path are its own
+  (`/applications/NAME` is, `/people/settings` is not), and whether it leads to the page being
+  viewed.
   """
   @type link :: %{
           id: String.t(),
@@ -23,6 +25,7 @@ defmodule EhosWeb.Navigation do
           to: String.t(),
           icon: String.t(),
           section: String.t() | nil,
+          nested?: boolean(),
           active?: boolean()
         }
 
@@ -50,31 +53,57 @@ defmodule EhosWeb.Navigation do
   def links(nil), do: []
 
   def links(person) do
-    for {id, label, to, page, icon, section} <- pages(),
+    for {page, link} <- pages(),
         page == :signed_in or EhosWeb.Authorize.permits?(person, page.__authorize__()),
-        do: %{id: id, label: label, to: to, icon: icon, section: section, active?: false}
+        do: Map.merge(%{section: nil, nested?: false, active?: false}, link)
   end
 
   @doc """
-  Marks the link to `path`, or to the page `path` is under, as active, and no other. `/applications/x`
-  is under `/applications`.
+  Marks the link to `path` as active, and no other. A path under a link's own is that link's page
+  only when the link says its pages are nested: `/applications/x` is Applications' page, and a
+  person's own `/people/settings` is not People's.
   """
   @spec mark_active([link()], String.t()) :: [link()]
   def mark_active(links, path) do
-    for link <- links,
-        do: %{link | active?: path == link.to or String.starts_with?(path, link.to <> "/")}
+    for link <- links do
+      under? = link.nested? and String.starts_with?(path, link.to <> "/")
+      %{link | active?: path == link.to or under?}
+    end
   end
 
   defp pages do
     [
-      {"nav-people", "People", ~p"/people", EhosWeb.PeopleLive, "hero-users", nil},
-      {"nav-applications", "Applications", ~p"/applications", EhosWeb.ApplicationsLive,
-       "hero-squares-2x2", nil},
-      {"nav-bindings", "Bindings", ~p"/bindings", EhosWeb.BindingsLive, "hero-link", nil},
-      {"nav-audit", "Audit", ~p"/audit", EhosWeb.AuditLive, "hero-document-text", nil},
+      {EhosWeb.PeopleLive,
+       %{id: "nav-people", label: "People", to: ~p"/people", icon: "hero-users"}},
+      {EhosWeb.ApplicationsLive,
+       %{
+         id: "nav-applications",
+         label: "Applications",
+         to: ~p"/applications",
+         icon: "hero-squares-2x2",
+         nested?: true
+       }},
+      {EhosWeb.BindingsLive,
+       %{id: "nav-bindings", label: "Bindings", to: ~p"/bindings", icon: "hero-link"}},
+      {EhosWeb.AuditLive,
+       %{id: "nav-audit", label: "Audit", to: ~p"/audit", icon: "hero-document-text"}},
       # A person's own roles, and their own credentials, need no capability.
-      {"nav-my-roles", "My roles", ~p"/me", :signed_in, "hero-identification", "Your access"},
-      {"nav-credentials", "Credentials", ~p"/credentials", :signed_in, "hero-key", "Your access"}
+      {:signed_in,
+       %{
+         id: "nav-my-roles",
+         label: "My roles",
+         to: ~p"/me",
+         icon: "hero-identification",
+         section: "Your access"
+       }},
+      {:signed_in,
+       %{
+         id: "nav-credentials",
+         label: "Credentials",
+         to: ~p"/credentials",
+         icon: "hero-key",
+         section: "Your access"
+       }}
     ]
   end
 end
