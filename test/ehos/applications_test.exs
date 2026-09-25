@@ -91,7 +91,8 @@ defmodule Ehos.ApplicationsTest do
       grown = put_in(other_application(), ["roles", Access.at(0), "label"], "Payroll")
       assert {:error, :forbidden} = submit(owner_scope, grown)
 
-      assert {:error, :forbidden} = submit(owner_scope, rename(manifest_fixture(), "ledger"))
+      assert {:error, :forbidden} =
+               submit(owner_scope, rename_manifest(manifest_fixture(), "ledger"))
     end
   end
 
@@ -202,7 +203,8 @@ defmodule Ehos.ApplicationsTest do
 
       assert {:error, :not_found} = Applications.review(scope, application, version.id, "staging")
 
-      assert {:ok, %{versions: [%{roles: ["taxvision.accountant"]}], environments: [row]}} =
+      assert {:ok,
+              %{versions: [%{roles: [{"taxvision.accountant", [_ | _]}]}], environments: [row]}} =
                Applications.overview(scope, application)
 
       assert row.in_force.id == version.id
@@ -325,24 +327,5 @@ defmodule Ehos.ApplicationsTest do
     Jason.decode!(parsed.canonical)
   end
 
-  defp other_application, do: rename(manifest_fixture(), "payroll")
-
-  # The same commands and roles under another application's namespace.
-  defp rename(document, name) do
-    document
-    |> Map.put("application", name)
-    |> Map.update!("capabilities", fn capabilities ->
-      Enum.map(capabilities, &%{&1 | "name" => "#{name}.#{&1["command"]}"})
-    end)
-    |> Map.update!("roles", fn roles ->
-      Enum.map(roles, fn role ->
-        %{
-          role
-          | "name" => String.replace(role["name"], "taxvision.", "#{name}."),
-            "capabilities" =>
-              Enum.map(role["capabilities"], &String.replace(&1, "taxvision.", "#{name}."))
-        }
-      end)
-    end)
-  end
+  defp other_application, do: rename_manifest(manifest_fixture(), "payroll")
 end

@@ -9,13 +9,20 @@ defmodule EhosWeb.Authorize do
       end
 
   That checks the capability at the whole platform. A page about one application, whose route
-  has a `:name` parameter, checks it for that application instead, and finds the application in
-  `@application`:
+  has a `:name` parameter, lets in whoever holds it for that application or in any of its
+  environments, and finds the application in `@application`. The page shows each of them what
+  their scopes reach:
 
-      use EhosWeb.Authorize, capability: "ehos.application.register", scope: :application
+      use EhosWeb.Authorize, capability: "ehos.application.register", scope: :within_application
+
+  A page that lists what its viewer may act on, wherever that is, lets in whoever holds the
+  capability at any scope:
+
+      use EhosWeb.Authorize, capability: "ehos.role_binding.manage", scope: :anywhere
 
   The capability is checked against the catalogue when the LiveView compiles, so a page cannot
-  name one that does not exist, and `__capability__/0` says which one it named. Someone without it
+  name one that does not exist. `__capability__/0` says which one it named, and `__authorize__/0`
+  names it with its scope. Someone without it
   is sent to the home page and told which capability they lack. An event that changes something
   is checked again by the function it calls, at that event's own scope.
   """
@@ -33,7 +40,7 @@ defmodule EhosWeb.Authorize do
     using(Keyword.fetch!(options, :capability), Keyword.get(options, :scope, :platform))
   end
 
-  defp using(capability, scope) when scope in [:platform, :application] do
+  defp using(capability, scope) when scope in [:platform, :within_application, :anywhere] do
     capability = Authority.capability!(capability)
 
     quote do
@@ -41,8 +48,21 @@ defmodule EhosWeb.Authorize do
 
       @doc false
       def __capability__, do: unquote(capability)
+
+      @doc false
+      def __authorize__, do: {unquote(capability), unquote(scope)}
     end
   end
+
+  @doc """
+  Whether `person` would be let into a page that names `capability` at `scope`, without a route's
+  parameters: for the navigation. A page about one application is not reached from there.
+  """
+  @spec permits?(Ehos.Accounts.Person.t() | nil, {String.t(), :platform | :anywhere}) :: boolean()
+  def permits?(person, {capability, :platform}),
+    do: Authority.allowed?(person, capability, :platform)
+
+  def permits?(person, {capability, :anywhere}), do: Authority.scopes(person, capability) != []
 
   @doc false
   def on_mount({capability, :platform}, _params, _session, socket) do
@@ -51,7 +71,13 @@ defmodule EhosWeb.Authorize do
       else: refuse(socket, capability)
   end
 
-  def on_mount({capability, :application}, %{"name" => name}, _session, socket) do
+  def on_mount({capability, :anywhere}, _params, _session, socket) do
+    if permits?(person(socket), {capability, :anywhere}),
+      do: {:cont, socket},
+      else: refuse(socket, capability)
+  end
+
+  def on_mount({capability, :within_application}, %{"name" => name}, _session, socket) do
     person = person(socket)
 
     case Applications.get_application_by_name(name) do
@@ -63,9 +89,11 @@ defmodule EhosWeb.Authorize do
           else: refuse(socket, capability)
 
       application ->
-        if Authority.allowed?(person, capability, {:application, application.id}),
-          do: {:cont, Phoenix.Component.assign(socket, :application, application)},
-          else: refuse(socket, capability)
+        if person
+           |> Authority.scopes(capability)
+           |> Enum.any?(&Applications.within_application?(&1, application.id)),
+           do: {:cont, Phoenix.Component.assign(socket, :application, application)},
+           else: refuse(socket, capability)
     end
   end
 

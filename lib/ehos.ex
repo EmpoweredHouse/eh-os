@@ -11,6 +11,8 @@ defmodule Ehos do
       Accounts.Person,
       Accounts.Principal,
       Accounts.Scope,
+      Agents,
+      Agents.Agent,
       Applications,
       Applications.Application,
       Applications.ManifestVersion,
@@ -20,6 +22,7 @@ defmodule Ehos do
       Health,
       Mailer,
       Repo,
-      Role
+      Role,
+      RoleBindings
     ]
 end

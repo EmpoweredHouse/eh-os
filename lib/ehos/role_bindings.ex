@@ -1,0 +1,444 @@
+defmodule Ehos.RoleBindings do
+  @moduledoc """
+  Binding roles to principals, and removing them, in the console (D-31).
+
+  A binding is refused unless the binder holds `ehos.role_binding.manage` over a scope that
+  contains the binding's. Beyond that:
+
+  - **A platform role** (`ehos.…`) is refused unless the binder also holds, in that scope, every
+    capability it grants. Without this an application administrator could make themselves
+    `ehos.administrator` of their application. This is Kubernetes RBAC's escalation rule.
+  - **An application role** is bound in one application × environment (P-6). Its namespace must be
+    that application's name, and it must be a role of the version in force there (D-32).
+    `ehos.role_binding.manage` over that scope is enough: nobody holds an application's
+    capabilities before its first binding, so requiring them would leave the role unbindable.
+    This is how D-31's rule reads for application roles.
+  - **An agent** is never bound a role that grants a capability its owner does not hold in that
+    scope, platform or application alike (FM-18).
+
+  A binding names a role, and an application role means what the version in force says. When a
+  later version drops the role, the binding stays and grants nothing, and it is listed as gone.
+
+  Every refusal is returned as a reason. Step 5 records them.
+  """
+
+  import Ecto.Query, warn: false
+
+  alias Ehos.Accounts.{Person, Principal, Scope}
+  alias Ehos.Agents.Agent
+  alias Ehos.Applications
+  alias Ehos.Applications.Application
+  alias Ehos.Authority
+  alias Ehos.Authority.RoleBinding
+  alias Ehos.Environments.Environment
+  alias Ehos.Repo
+
+  @manage "ehos.role_binding.manage"
+  @administrator "ehos.administrator"
+
+  @type refusal ::
+          :forbidden
+          | :escalation
+          | :beyond_owner
+          | :unknown_principal
+          | :unknown_scope
+          | :unknown_role
+          | :needs_environment
+          | :wrong_application
+          | :not_in_force
+          | :already_bound
+
+  @typedoc "A binding as the console lists it."
+  @type listed :: %{
+          binding: RoleBinding.t(),
+          principal: String.t(),
+          kind: :person | :agent,
+          gone?: boolean()
+        }
+
+  ## Binding
+
+  @doc """
+  Binds `role` to the principal `principal_id` at `binding_scope`, for a binder who may. The id
+  and the scope come from the console, so either may name nothing.
+  """
+  @spec bind(Scope.t() | nil, String.t(), String.t(), Authority.scope()) ::
+          {:ok, RoleBinding.t()} | {:error, refusal()}
+  def bind(scope, principal_id, role, binding_scope) when is_binary(role) do
+    binder = scope && scope.person
+
+    with :ok <- manages(binder, binding_scope),
+         {:ok, binding_scope} <- existing_scope(binding_scope),
+         {:ok, principal} <- fetch_principal(principal_id),
+         {:ok, kind, capabilities} <- role_capabilities(role, binding_scope),
+         :ok <- not_escalating(binder, kind, capabilities, binding_scope),
+         :ok <- within_owner(principal, capabilities, binding_scope) do
+      {application_id, environment_id} = ids(binding_scope)
+
+      %RoleBinding{
+        principal_id: principal.id,
+        role: role,
+        application_id: application_id,
+        environment_id: environment_id,
+        granted_by_id: binder.id
+      }
+      |> Ecto.Changeset.change()
+      # PostgreSQL cut the index's name to 63 characters, so it is matched by its start.
+      |> Ecto.Changeset.unique_constraint(:role,
+        name: :role_bindings_principal_id_role_application_id_environment_id,
+        match: :prefix
+      )
+      |> Repo.insert()
+      |> case do
+        {:ok, binding} -> {:ok, binding}
+        {:error, %Ecto.Changeset{}} -> {:error, :already_bound}
+      end
+    end
+  end
+
+  defp manages(binder, binding_scope) do
+    if valid_scope?(binding_scope) and Authority.allowed?(binder, @manage, binding_scope),
+      do: :ok,
+      else: {:error, :forbidden}
+  end
+
+  defp valid_scope?(:platform), do: true
+
+  defp valid_scope?({:application, application_id}), do: uuid?(application_id)
+
+  defp valid_scope?({:application, application_id, environment_id}),
+    do: uuid?(application_id) and uuid?(environment_id)
+
+  defp valid_scope?(_scope), do: false
+
+  defp uuid?(id), do: is_binary(id) and match?({:ok, _}, Ecto.UUID.cast(id))
+
+  # The application and the environment are loaded, so the role's namespace can be checked.
+  defp existing_scope(:platform), do: {:ok, :platform}
+
+  defp existing_scope({:application, application_id}) do
+    case Repo.get(Application, application_id) do
+      nil -> {:error, :unknown_scope}
+      application -> {:ok, {:application, application}}
+    end
+  end
+
+  defp existing_scope({:application, application_id, environment_id}) do
+    with %Application{} = application <- Repo.get(Application, application_id),
+         %Environment{} = environment <- Repo.get(Environment, environment_id) do
+      {:ok, {:application, application, environment}}
+    else
+      nil -> {:error, :unknown_scope}
+    end
+  end
+
+  defp fetch_principal(id) do
+    with true <- uuid?(id),
+         %Principal{} = principal <- Repo.get(Principal, id) do
+      case principal.kind do
+        :person -> {:ok, principal}
+        :agent -> {:ok, Repo.get!(Agent, id)}
+      end
+    else
+      _ -> {:error, :unknown_principal}
+    end
+  end
+
+  defp role_capabilities("ehos." <> _ = role, _binding_scope) do
+    case Map.fetch(Authority.roles(), role) do
+      {:ok, capabilities} -> {:ok, :platform, capabilities}
+      :error -> {:error, :unknown_role}
+    end
+  end
+
+  defp role_capabilities(role, {:application, application, environment}) do
+    cond do
+      namespace(role) != application.name ->
+        {:error, :wrong_application}
+
+      capabilities = in_force(application.id, environment.id)[role] ->
+        {:ok, :application, capabilities}
+
+      true ->
+        {:error, :not_in_force}
+    end
+  end
+
+  # P-6: an application role is bound in one environment, never at a wider scope.
+  defp role_capabilities(_role, _binding_scope), do: {:error, :needs_environment}
+
+  defp namespace(role), do: role |> String.split(".", parts: 2) |> hd()
+
+  defp in_force(application_id, environment_id),
+    do: Applications.roles_in_force(application_id, environment_id) || %{}
+
+  defp not_escalating(_binder, :application, _capabilities, _binding_scope), do: :ok
+
+  defp not_escalating(binder, :platform, capabilities, binding_scope) do
+    authority_scope = authority_scope(binding_scope)
+
+    if Enum.all?(capabilities, &Authority.allowed?(binder, &1, authority_scope)),
+      do: :ok,
+      else: {:error, :escalation}
+  end
+
+  # FM-18: an agent never holds more than its owner, whatever its role's kind. A disabled owner
+  # holds nothing, so their agent can be bound nothing.
+  defp within_owner(%Agent{owner_id: owner_id}, capabilities, binding_scope) do
+    owner = Repo.get!(Person, owner_id)
+    authority_scope = authority_scope(binding_scope)
+
+    if Enum.all?(capabilities, &holds?(owner, &1, authority_scope)),
+      do: :ok,
+      else: {:error, :beyond_owner}
+  end
+
+  defp within_owner(_person, _capabilities, _binding_scope), do: :ok
+
+  defp authority_scope(:platform), do: :platform
+  defp authority_scope({:application, application}), do: {:application, application.id}
+
+  defp authority_scope({:application, application, environment}),
+    do: {:application, application.id, environment.id}
+
+  defp ids(:platform), do: {nil, nil}
+  defp ids({:application, application}), do: {application.id, nil}
+  defp ids({:application, application, environment}), do: {application.id, environment.id}
+
+  ## Holding
+
+  @doc """
+  Whether `principal` holds `capability` at `scope`.
+
+  A platform capability is held as `Ehos.Authority.allowed?/3` says. An application's capability
+  is held only in one application × environment, through a binding there whose role grants it in
+  the version in force (D-32): a binding in one environment holds nothing in another (P-6).
+  """
+  @spec holds?(Authority.principal() | nil, String.t(), Authority.scope()) :: boolean()
+  def holds?(principal, "ehos." <> _ = capability, scope),
+    do: Authority.allowed?(principal, capability, scope)
+
+  def holds?(principal, capability, {:application, application_id, environment_id}),
+    do: capability in application_capabilities(principal, application_id, environment_id)
+
+  def holds?(_principal, _capability, _scope), do: false
+
+  @doc """
+  The application's capabilities `principal` holds in the environment: the union of what the
+  version in force grants the roles bound to them there (D-31). A disabled person holds none.
+  """
+  @spec application_capabilities(Authority.principal() | nil, Ecto.UUID.t(), Ecto.UUID.t()) ::
+          MapSet.t(String.t())
+  def application_capabilities(nil, _application_id, _environment_id), do: MapSet.new()
+
+  def application_capabilities(%{id: principal_id}, application_id, environment_id) do
+    roles =
+      Repo.all(
+        from b in RoleBinding,
+          left_join: p in Person,
+          on: p.id == b.principal_id,
+          where: b.principal_id == ^principal_id and is_nil(p.disabled_at),
+          where: b.application_id == ^application_id and b.environment_id == ^environment_id,
+          where: not like(b.role, "ehos.%"),
+          select: b.role
+      )
+
+    in_force = in_force(application_id, environment_id)
+
+    for role <- roles,
+        capability <- Map.get(in_force, role, []),
+        into: MapSet.new(),
+        do: capability
+  end
+
+  ## Unbinding
+
+  @doc """
+  Removes a binding, for someone who holds `ehos.role_binding.manage` over its scope.
+
+  The last binding of `ehos.administrator` at the whole platform held by a person who is not
+  disabled is kept: without it nobody could bind anything (D-37).
+  """
+  @spec unbind(Scope.t() | nil, String.t()) ::
+          {:ok, RoleBinding.t()} | {:error, :forbidden | :not_found | :last_administrator}
+  def unbind(scope, binding_id) do
+    binder = scope && scope.person
+
+    with true <- uuid?(binding_id),
+         %RoleBinding{} = binding <- Repo.get(RoleBinding, binding_id),
+         :ok <- manages(binder, scope_of(binding)) do
+      Repo.transact(fn -> unbind_locked(binding) end)
+    else
+      {:error, :forbidden} -> {:error, :forbidden}
+      _ -> {:error, :not_found}
+    end
+  end
+
+  defp unbind_locked(%RoleBinding{} = binding) do
+    :ok = Authority.lock_administrators()
+
+    if binding.role == @administrator and is_nil(binding.application_id) and
+         Authority.last_platform_administrator?(%Principal{id: binding.principal_id}) do
+      {:error, :last_administrator}
+    else
+      # Another removal may have got here first; either way it is gone.
+      {_count, _} = Repo.delete_all(from b in RoleBinding, where: b.id == ^binding.id)
+      {:ok, binding}
+    end
+  end
+
+  defp scope_of(%RoleBinding{application_id: nil}), do: :platform
+
+  defp scope_of(%RoleBinding{application_id: application_id, environment_id: nil}),
+    do: {:application, application_id}
+
+  defp scope_of(%RoleBinding{application_id: application_id, environment_id: environment_id}),
+    do: {:application, application_id, environment_id}
+
+  ## Listing
+
+  @doc """
+  The bindings inside every scope where the caller holds `ehos.role_binding.manage`, ordered by
+  role and principal, each marked when its role is gone.
+  """
+  @spec list_bindings(Scope.t() | nil) :: {:ok, [listed()]} | {:error, :forbidden}
+  def list_bindings(scope) do
+    case Authority.scopes(scope && scope.person, @manage) do
+      [] ->
+        {:error, :forbidden}
+
+      managed ->
+        within = Enum.reduce(managed, dynamic(false), &dynamic([b], ^&2 or ^inside(&1)))
+        {:ok, list(from b in RoleBinding, where: ^within)}
+    end
+  end
+
+  @doc """
+  The signed-in person's own bindings and their agents', each marked when its role is gone.
+  """
+  @spec list_own_bindings(Scope.t() | nil) :: [listed()]
+  def list_own_bindings(%Scope{person: %Person{id: person_id}}) do
+    agents = from a in Agent, where: a.owner_id == ^person_id, select: a.id
+
+    list(
+      from b in RoleBinding,
+        where: b.principal_id == ^person_id or b.principal_id in subquery(agents)
+    )
+  end
+
+  def list_own_bindings(_scope), do: []
+
+  defp inside(:platform), do: dynamic(true)
+
+  defp inside({:application, application_id}),
+    do: dynamic([b], b.application_id == ^application_id)
+
+  defp inside({:application, application_id, environment_id}),
+    do:
+      dynamic(
+        [b],
+        b.application_id == ^application_id and b.environment_id == ^environment_id
+      )
+
+  defp list(query) do
+    bindings =
+      Repo.all(
+        from b in query, order_by: [b.role, b.inserted_at], preload: [:application, :environment]
+      )
+
+    ids = bindings |> Enum.map(& &1.principal_id) |> Enum.uniq()
+    people = Repo.all(from p in Person, where: p.id in ^ids, select: {p.id, p.email}) |> Map.new()
+
+    agents =
+      Repo.all(
+        from a in Agent,
+          join: o in assoc(a, :owner),
+          where: a.id in ^ids,
+          select: {a.id, a.name, o.email}
+      )
+      |> Map.new(fn {id, name, owner} -> {id, "#{name} (agent of #{owner})"} end)
+
+    in_force =
+      bindings
+      |> Enum.filter(& &1.environment_id)
+      |> Enum.map(&{&1.application_id, &1.environment_id})
+      |> Enum.uniq()
+      |> Map.new(fn {a, e} = key -> {key, in_force(a, e)} end)
+
+    for binding <- bindings do
+      {kind, label} =
+        case Map.fetch(people, binding.principal_id) do
+          {:ok, email} -> {:person, email}
+          :error -> {:agent, Map.fetch!(agents, binding.principal_id)}
+        end
+
+      %{binding: binding, principal: label, kind: kind, gone?: gone?(binding, in_force)}
+    end
+  end
+
+  defp gone?(%RoleBinding{role: "ehos." <> _ = role}, _in_force),
+    do: not Map.has_key?(Authority.roles(), role)
+
+  defp gone?(%RoleBinding{} = binding, in_force),
+    do: not Map.has_key?(in_force[{binding.application_id, binding.environment_id}], binding.role)
+
+  ## Choices for the console
+
+  @doc """
+  The principals a binder may bind: every person who is not disabled, and every agent, each with a
+  label, for someone who holds `ehos.role_binding.manage` somewhere.
+  """
+  @spec principal_options(Scope.t() | nil) :: [{String.t(), Ecto.UUID.t()}]
+  def principal_options(scope) do
+    if Authority.scopes(scope && scope.person, @manage) == [] do
+      []
+    else
+      people =
+        Repo.all(
+          from p in Person,
+            where: is_nil(p.disabled_at),
+            order_by: p.email,
+            select: {p.email, p.id}
+        )
+
+      agents =
+        Repo.all(
+          from a in Agent,
+            join: o in assoc(a, :owner),
+            order_by: [o.email, a.name],
+            select: {a.name, o.email, a.id}
+        )
+
+      people ++ for({name, owner, id} <- agents, do: {"#{name} (agent of #{owner})", id})
+    end
+  end
+
+  @doc """
+  The scopes a binder may bind at, each with a label: every scope inside one where they hold
+  `ehos.role_binding.manage`, down to each application × environment.
+  """
+  @spec scope_options(Scope.t() | nil) :: [{String.t(), Authority.scope()}]
+  def scope_options(scope) do
+    managed = Authority.scopes(scope && scope.person, @manage)
+    applications = Repo.all(from a in Application, order_by: a.name)
+    environments = Repo.all(from e in Environment, order_by: e.name)
+
+    candidates =
+      [{"the whole platform", :platform}] ++
+        for application <- applications,
+            option <- [
+              {application.name, {:application, application.id}}
+              | for(
+                  environment <- environments,
+                  do:
+                    {"#{application.name} in #{environment.name}",
+                     {:application, application.id, environment.id}}
+                )
+            ],
+            do: option
+
+    Enum.filter(candidates, fn {_label, candidate} ->
+      Enum.any?(managed, &Authority.contains?(&1, candidate))
+    end)
+  end
+end

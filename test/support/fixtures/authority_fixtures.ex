@@ -46,4 +46,23 @@ defmodule Ehos.AuthorityFixtures do
 
     version
   end
+
+  @doc "`document` with the same commands and roles under another application's namespace."
+  def rename_manifest(document, name) do
+    document
+    |> Map.put("application", name)
+    |> Map.update!("capabilities", fn capabilities ->
+      Enum.map(capabilities, &%{&1 | "name" => "#{name}.#{&1["command"]}"})
+    end)
+    |> Map.update!("roles", fn roles ->
+      Enum.map(roles, fn role ->
+        %{
+          role
+          | "name" => String.replace(role["name"], "taxvision.", "#{name}."),
+            "capabilities" =>
+              Enum.map(role["capabilities"], &String.replace(&1, "taxvision.", "#{name}."))
+        }
+      end)
+    end)
+  end
 end

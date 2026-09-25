@@ -135,14 +135,21 @@ defmodule Ehos.Applications do
   end
 
   @doc """
-  What the application's page shows, for someone who holds `ehos.application.register` for it:
-  its versions, newest first, each with its roles' names, and every environment with the version
-  in force there, or nil.
+  What the application's page shows, for someone who holds `ehos.application.register` for it or
+  in any of its environments: its versions, newest first, each with its roles and their
+  capabilities, and the environments where they hold it, each with the version in force there, or
+  nil.
   """
   @spec overview(Scope.t() | nil, Application.t()) ::
           {:ok,
            %{
-             versions: [%{id: Ecto.UUID.t(), version: ManifestVersion.t(), roles: [String.t()]}],
+             versions: [
+               %{
+                 id: Ecto.UUID.t(),
+                 version: ManifestVersion.t(),
+                 roles: [{String.t(), [String.t()]}]
+               }
+             ],
              environments: [
                %{
                  id: Ecto.UUID.t(),
@@ -153,7 +160,9 @@ defmodule Ehos.Applications do
            }}
           | {:error, :forbidden}
   def overview(scope, %Application{id: application_id} = application) do
-    with :ok <- authorize(scope, {:application, application_id}) do
+    held = Authority.scopes(scope && scope.person, @register)
+
+    if Enum.any?(held, &within_application?(&1, application_id)) do
       in_force =
         Repo.all(
           from f in VersionInForce,
@@ -164,23 +173,42 @@ defmodule Ehos.Applications do
 
       versions =
         for version <- list_versions(application) do
-          roles = version |> ManifestVersion.document() |> Map.fetch!("roles")
-          %{id: version.id, version: version, roles: Enum.map(roles, & &1["name"])}
+          %{id: version.id, version: version, roles: version |> roles() |> Enum.sort()}
         end
 
+      # Someone bound in some environments sees only those.
       environments =
-        for environment <- Repo.all(from e in Environment, order_by: e.name) do
+        for environment <- Repo.all(from e in Environment, order_by: e.name),
+            Enum.any?(
+              held,
+              &Authority.contains?(&1, {:application, application_id, environment.id})
+            ) do
           %{id: environment.id, environment: environment, in_force: in_force[environment.id]}
         end
 
       {:ok, %{versions: versions, environments: environments}}
+    else
+      {:error, :forbidden}
     end
   end
 
   @doc """
+  Whether a binding at `scope` reaches into the application: the platform, the application, or
+  one of its environments.
+  """
+  @spec within_application?(Authority.scope(), Ecto.UUID.t()) :: boolean()
+  def within_application?(:platform, _application_id), do: true
+  def within_application?({:application, application_id}, application_id), do: true
+
+  def within_application?({:application, application_id, _environment_id}, application_id),
+    do: true
+
+  def within_application?(_scope, _application_id), do: false
+
+  @doc """
   What activating one of the application's versions in an environment would change, against the
   version in force there now, for someone who holds `ehos.application.register` for the
-  application. The ids come from the console, so either may name nothing.
+  application in that environment. The ids come from the console, so either may name nothing.
   """
   @spec review(Scope.t() | nil, Application.t(), String.t(), String.t()) ::
           {:ok,
@@ -192,9 +220,9 @@ defmodule Ehos.Applications do
            }}
           | {:error, :forbidden | :not_found}
   def review(scope, %Application{} = application, version_id, environment_id) do
-    with :ok <- authorize(scope, {:application, application.id}),
-         %ManifestVersion{} = version <- get_version(application, version_id),
-         %Environment{} = environment <- Ehos.Environments.get_environment(environment_id) do
+    with %ManifestVersion{} = version <- get_version(application, version_id),
+         %Environment{} = environment <- Ehos.Environments.get_environment(environment_id),
+         :ok <- authorize(scope, {:application, application.id, environment.id}) do
       in_force = version_in_force(application, environment)
 
       {:ok,
@@ -255,7 +283,10 @@ defmodule Ehos.Applications do
 
   @doc "The version of the application in force in `environment`, or nil."
   @spec version_in_force(Application.t(), Environment.t()) :: ManifestVersion.t() | nil
-  def version_in_force(%Application{id: application_id}, %Environment{id: environment_id}) do
+  def version_in_force(%Application{id: application_id}, %Environment{id: environment_id}),
+    do: in_force(application_id, environment_id)
+
+  defp in_force(application_id, environment_id) do
     Repo.one(
       from f in VersionInForce,
         join: v in assoc(f, :manifest_version),
@@ -263,6 +294,24 @@ defmodule Ehos.Applications do
         select: v
     )
   end
+
+  @doc """
+  The roles of the version in force for the application in the environment, each with its
+  capabilities, or nil when no version is in force there. A role binding means what this says
+  (D-32).
+  """
+  @spec roles_in_force(Ecto.UUID.t(), Ecto.UUID.t()) :: %{String.t() => [String.t()]} | nil
+  def roles_in_force(application_id, environment_id) do
+    case in_force(application_id, environment_id) do
+      nil -> nil
+      version -> roles(version)
+    end
+  end
+
+  @doc "The roles of a version, or of a manifest document, each with its capabilities."
+  @spec roles(ManifestVersion.t() | map()) :: %{String.t() => [String.t()]}
+  def roles(%ManifestVersion{} = version), do: version |> ManifestVersion.document() |> roles()
+  def roles(%{} = document), do: Map.new(document["roles"], &{&1["name"], &1["capabilities"]})
 
   @doc """
   What activating the manifest `to` changes against `from`, the one in force, or nil when none is:
@@ -293,7 +342,6 @@ defmodule Ehos.Applications do
     }
   end
 
-  defp roles(document), do: Map.new(document["roles"], &{&1["name"], &1["capabilities"]})
   defp names(declarations), do: Enum.map(declarations, & &1["name"])
   defp difference(these, those), do: Enum.sort(these -- those)
 

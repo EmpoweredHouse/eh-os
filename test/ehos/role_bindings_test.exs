@@ -1,0 +1,382 @@
+defmodule Ehos.RoleBindingsTest do
+  use Ehos.DataCase, async: true
+
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+
+  alias Ehos.Accounts
+  alias Ehos.Accounts.Scope
+  alias Ehos.Agents
+  alias Ehos.Applications
+  alias Ehos.Authority
+  alias Ehos.Authority.RoleBinding
+  alias Ehos.RoleBindings
+
+  @moduletag evidence: "D-31"
+
+  @accountant "taxvision.accountant"
+  @viewer "taxvision.viewer"
+
+  # taxvision with a second, narrower role: the viewer opens a month, the accountant also
+  # retriggers a verification.
+  defp with_viewer do
+    viewer = %{
+      "name" => @viewer,
+      "label" => "Viewer",
+      "capabilities" => ["taxvision.open_month"]
+    }
+
+    update_in(manifest_fixture(), ["roles"], &[viewer | &1])
+  end
+
+  defp without_accountant,
+    do:
+      update_in(with_viewer(), ["roles"], fn roles ->
+        Enum.reject(roles, &(&1["name"] == @accountant))
+      end)
+
+  setup do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    admin = Scope.for_person(administrator)
+
+    version = submit_manifest!(administrator, with_viewer())
+    staging = environment_fixture(%{name: "staging-#{System.unique_integer([:positive])}"})
+    production = environment_fixture(%{name: "production-#{System.unique_integer([:positive])}"})
+    {:ok, _} = Applications.activate(admin, version, staging)
+    {:ok, _} = Applications.activate(admin, version, production)
+
+    %{
+      administrator: administrator,
+      admin: admin,
+      app: version.application_id,
+      staging: staging.id,
+      production: production.id
+    }
+  end
+
+  defp app_administrator(scope) do
+    person = person_fixture()
+    bind_role(person, "ehos.application_administrator", scope)
+    {person, Scope.for_person(person)}
+  end
+
+  describe "binding" do
+    test "an administrator binds an application role in one environment", c do
+      grace = person_fixture()
+
+      assert {:ok, binding} =
+               RoleBindings.bind(c.admin, grace.id, @accountant, {:application, c.app, c.staging})
+
+      assert binding.granted_by_id == c.administrator.id
+
+      assert RoleBindings.holds?(
+               grace,
+               "taxvision.retrigger_verification",
+               {:application, c.app, c.staging}
+             )
+    end
+
+    @tag evidence: "P-6"
+    test "a binding in one environment holds nothing in another", c do
+      grace = person_fixture()
+
+      {:ok, _} =
+        RoleBindings.bind(c.admin, grace.id, @accountant, {:application, c.app, c.staging})
+
+      refute RoleBindings.holds?(
+               grace,
+               "taxvision.open_month",
+               {:application, c.app, c.production}
+             )
+
+      refute RoleBindings.holds?(grace, "taxvision.open_month", {:application, c.app})
+      assert RoleBindings.application_capabilities(grace, c.app, c.production) == MapSet.new()
+    end
+
+    test "the same binding twice is refused", c do
+      grace = person_fixture()
+      scope = {:application, c.app, c.staging}
+      {:ok, _} = RoleBindings.bind(c.admin, grace.id, @accountant, scope)
+
+      assert RoleBindings.bind(c.admin, grace.id, @accountant, scope) == {:error, :already_bound}
+    end
+
+    test "an application role is refused anywhere but one environment of its own application",
+         c do
+      grace = person_fixture()
+
+      other =
+        submit_manifest!(c.administrator, rename_manifest(manifest_fixture(), "payroll"))
+
+      assert RoleBindings.bind(c.admin, grace.id, @accountant, {:application, c.app}) ==
+               {:error, :needs_environment}
+
+      assert RoleBindings.bind(c.admin, grace.id, @accountant, :platform) ==
+               {:error, :needs_environment}
+
+      # The database cannot check this: the role's namespace is taxvision, the binding payroll's.
+      assert RoleBindings.bind(
+               c.admin,
+               grace.id,
+               @accountant,
+               {:application, other.application_id, c.staging}
+             ) == {:error, :wrong_application}
+    end
+
+    test "a role the version in force does not have is refused", c do
+      grace = person_fixture()
+      no_version = environment_fixture()
+
+      assert RoleBindings.bind(
+               c.admin,
+               grace.id,
+               "taxvision.auditor",
+               {:application, c.app, c.staging}
+             ) ==
+               {:error, :not_in_force}
+
+      assert RoleBindings.bind(
+               c.admin,
+               grace.id,
+               @accountant,
+               {:application, c.app, no_version.id}
+             ) ==
+               {:error, :not_in_force}
+
+      assert RoleBindings.bind(c.admin, grace.id, "ehos.superuser", :platform) ==
+               {:error, :unknown_role}
+    end
+
+    test "a principal or a scope that does not exist is refused", c do
+      assert RoleBindings.bind(c.admin, Ecto.UUID.generate(), "ehos.platform_operator", :platform) ==
+               {:error, :unknown_principal}
+
+      assert RoleBindings.bind(c.admin, "not-an-id", "ehos.platform_operator", :platform) ==
+               {:error, :unknown_principal}
+
+      assert RoleBindings.bind(
+               c.admin,
+               person_fixture().id,
+               "ehos.application_administrator",
+               {:application, Ecto.UUID.generate()}
+             ) == {:error, :unknown_scope}
+
+      assert RoleBindings.bind(c.admin, person_fixture().id, "ehos.platform_operator", {:bogus}) ==
+               {:error, :forbidden}
+    end
+  end
+
+  describe "escalation is refused" do
+    test "for a binding outside the binder's scope", c do
+      {_person, staging_admin} = app_administrator({:application, c.app, c.staging})
+      grace = person_fixture()
+
+      assert RoleBindings.bind(
+               staging_admin,
+               grace.id,
+               @accountant,
+               {:application, c.app, c.production}
+             ) ==
+               {:error, :forbidden}
+
+      assert {:ok, _} =
+               RoleBindings.bind(
+                 staging_admin,
+                 grace.id,
+                 @accountant,
+                 {:application, c.app, c.staging}
+               )
+    end
+
+    test "for an application administrator binding ehos.administrator at their application", c do
+      {person, app_admin} = app_administrator({:application, c.app})
+
+      assert RoleBindings.bind(app_admin, person.id, "ehos.administrator", {:application, c.app}) ==
+               {:error, :escalation}
+
+      refute Authority.allowed?(person, "ehos.people.manage", {:application, c.app})
+    end
+
+    test "for a platform role whose capabilities the binder lacks, and not for one they hold",
+         c do
+      {_person, app_admin} = app_administrator({:application, c.app})
+      grace = person_fixture()
+
+      # The operator's ehos.environment.manage is not the application administrator's.
+      assert RoleBindings.bind(
+               app_admin,
+               grace.id,
+               "ehos.platform_operator",
+               {:application, c.app}
+             ) ==
+               {:error, :escalation}
+
+      assert {:ok, _} =
+               RoleBindings.bind(
+                 app_admin,
+                 grace.id,
+                 "ehos.application_administrator",
+                 {:application, c.app, c.staging}
+               )
+    end
+
+    test "for someone who manages no bindings at all", c do
+      grace = person_fixture()
+
+      assert RoleBindings.bind(
+               Scope.for_person(grace),
+               grace.id,
+               @accountant,
+               {:application, c.app, c.staging}
+             ) ==
+               {:error, :forbidden}
+
+      assert RoleBindings.bind(nil, grace.id, @accountant, {:application, c.app, c.staging}) ==
+               {:error, :forbidden}
+    end
+  end
+
+  describe "an agent" do
+    @describetag evidence: "FM-18"
+
+    test "is bound what its owner holds, and refused what the owner does not", c do
+      owner = person_fixture()
+      {:ok, _} = RoleBindings.bind(c.admin, owner.id, @viewer, {:application, c.app, c.staging})
+      {:ok, agent} = Agents.create_agent(Scope.for_person(owner), "month-closer")
+      staging = {:application, c.app, c.staging}
+
+      assert {:ok, _} = RoleBindings.bind(c.admin, agent.id, @viewer, staging)
+      # The accountant also retriggers a verification, which the owner cannot.
+      assert RoleBindings.bind(c.admin, agent.id, @accountant, staging) == {:error, :beyond_owner}
+
+      assert RoleBindings.bind(c.admin, agent.id, @viewer, {:application, c.app, c.production}) ==
+               {:error, :beyond_owner}
+    end
+
+    test "is refused a platform role its owner does not hold, even by an administrator", c do
+      owner = person_fixture()
+      {:ok, agent} = Agents.create_agent(Scope.for_person(owner), "operator")
+
+      assert RoleBindings.bind(c.admin, agent.id, "ehos.platform_operator", :platform) ==
+               {:error, :beyond_owner}
+
+      bind_role(owner, "ehos.platform_operator")
+      assert {:ok, _} = RoleBindings.bind(c.admin, agent.id, "ehos.platform_operator", :platform)
+    end
+
+    test "of a disabled owner is bound nothing", c do
+      owner = person_fixture()
+      bind_role(owner, "ehos.platform_operator")
+      {:ok, agent} = Agents.create_agent(Scope.for_person(owner), "operator")
+      {:ok, _} = Accounts.disable_person(c.admin, owner)
+
+      assert RoleBindings.bind(c.admin, agent.id, "ehos.platform_operator", :platform) ==
+               {:error, :beyond_owner}
+    end
+  end
+
+  describe "unbinding" do
+    test "removes a binding inside the binder's scope, and refuses one outside it", c do
+      grace = person_fixture()
+
+      {:ok, staging} =
+        RoleBindings.bind(c.admin, grace.id, @accountant, {:application, c.app, c.staging})
+
+      {:ok, production} =
+        RoleBindings.bind(c.admin, grace.id, @accountant, {:application, c.app, c.production})
+
+      {_person, staging_admin} = app_administrator({:application, c.app, c.staging})
+
+      assert RoleBindings.unbind(staging_admin, production.id) == {:error, :forbidden}
+      assert {:ok, _} = RoleBindings.unbind(staging_admin, staging.id)
+      refute Repo.get(RoleBinding, staging.id)
+      assert Repo.get(RoleBinding, production.id)
+    end
+
+    test "keeps the last administrator of the platform", c do
+      [binding] = Repo.all_by(RoleBinding, principal_id: c.administrator.id)
+
+      assert RoleBindings.unbind(c.admin, binding.id) == {:error, :last_administrator}
+
+      second = person_fixture()
+      {:ok, _} = RoleBindings.bind(c.admin, second.id, "ehos.administrator", :platform)
+      assert {:ok, _} = RoleBindings.unbind(c.admin, binding.id)
+      refute Authority.allowed?(c.administrator, "ehos.people.manage", :platform)
+    end
+
+    test "says so when there is no such binding", c do
+      assert RoleBindings.unbind(c.admin, Ecto.UUID.generate()) == {:error, :not_found}
+      assert RoleBindings.unbind(c.admin, "nope") == {:error, :not_found}
+    end
+  end
+
+  describe "listing" do
+    test "shows each binding once, within the scopes the viewer manages", c do
+      grace = person_fixture()
+
+      {:ok, staging} =
+        RoleBindings.bind(c.admin, grace.id, @accountant, {:application, c.app, c.staging})
+
+      {:ok, production} =
+        RoleBindings.bind(c.admin, grace.id, @accountant, {:application, c.app, c.production})
+
+      {_person, staging_admin} = app_administrator({:application, c.app, c.staging})
+
+      {:ok, everything} = RoleBindings.list_bindings(c.admin)
+      ids = Enum.map(everything, & &1.binding.id)
+      assert staging.id in ids and production.id in ids
+
+      {:ok, listed} = RoleBindings.list_bindings(staging_admin)
+      ids = Enum.map(listed, & &1.binding.id)
+      assert staging.id in ids
+      refute production.id in ids
+
+      assert RoleBindings.list_bindings(Scope.for_person(grace)) == {:error, :forbidden}
+    end
+
+    @tag evidence: "D-32"
+    test "marks a binding whose role the version now in force no longer has", c do
+      grace = person_fixture()
+
+      {:ok, binding} =
+        RoleBindings.bind(c.admin, grace.id, @accountant, {:application, c.app, c.staging})
+
+      narrower = submit_manifest!(c.administrator, without_accountant())
+
+      {:ok, _} =
+        Applications.activate(
+          c.admin,
+          narrower,
+          Repo.get!(Ehos.Environments.Environment, c.staging)
+        )
+
+      [listed] = RoleBindings.list_own_bindings(Scope.for_person(grace))
+      assert listed.binding.id == binding.id
+      assert listed.gone?
+      refute RoleBindings.holds?(grace, "taxvision.open_month", {:application, c.app, c.staging})
+    end
+
+    test "shows a person their own bindings and their agents'", c do
+      grace = person_fixture()
+      {:ok, _} = RoleBindings.bind(c.admin, grace.id, @viewer, {:application, c.app, c.staging})
+      {:ok, agent} = Agents.create_agent(Scope.for_person(grace), "reader")
+      {:ok, _} = RoleBindings.bind(c.admin, agent.id, @viewer, {:application, c.app, c.staging})
+
+      listed = RoleBindings.list_own_bindings(Scope.for_person(grace))
+
+      assert Enum.sort(Enum.map(listed, & &1.kind)) == [:agent, :person]
+      assert Enum.any?(listed, &(&1.principal =~ "reader (agent of #{grace.email})"))
+      refute Enum.any?(listed, & &1.gone?)
+    end
+
+    test "offers the scopes a binder manages, and only those", c do
+      {_person, staging_admin} = app_administrator({:application, c.app, c.staging})
+
+      assert [{_label, {:application, app, staging}}] = RoleBindings.scope_options(staging_admin)
+      assert {app, staging} == {c.app, c.staging}
+      assert {"the whole platform", :platform} in RoleBindings.scope_options(c.admin)
+      assert RoleBindings.principal_options(Scope.for_person(person_fixture())) == []
+    end
+  end
+end
