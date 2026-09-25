@@ -17,8 +17,11 @@ defmodule Ehos.Credentials.Keys do
   @enforce_keys [:current, :all]
   defstruct [:current, :all]
 
-  @typedoc "A key: its id and the JOSE key, whose private half signs."
-  @type key :: %{kid: String.t(), jwk: JOSE.JWK.t()}
+  @typedoc """
+  A key: its id, the JOSE key, whose private half signs, and the Joken signer made from it once,
+  which signs with the `kid` in the header and verifies with Ed25519 only.
+  """
+  @type key :: %{kid: String.t(), jwk: JOSE.JWK.t(), signer: Joken.Signer.t()}
 
   @typedoc "The key that signs, and every key that verifies, the current one first."
   @type t :: %__MODULE__{current: key(), all: [key(), ...]}
@@ -154,5 +157,9 @@ defmodule Ehos.Credentials.Keys do
     _ -> {:error, "#{file} is not an Ed25519 private key"}
   end
 
-  defp key(jwk), do: %{kid: JOSE.JWK.thumbprint(jwk), jwk: jwk}
+  defp key(jwk) do
+    kid = JOSE.JWK.thumbprint(jwk)
+    {_modules, map} = JOSE.JWK.to_map(jwk)
+    %{kid: kid, jwk: jwk, signer: Joken.Signer.create("Ed25519", map, %{"kid" => kid})}
+  end
 end

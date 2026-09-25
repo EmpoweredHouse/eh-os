@@ -149,7 +149,7 @@ defmodule Ehos.Credentials do
   defp audience(application, environment), do: "#{application.name}/#{environment.name}"
 
   defp sign(person, audience, capabilities) do
-    %{current: %{kid: kid, jwk: jwk}} = Keys.get()
+    %{current: %{signer: signer}} = Keys.get()
     issued_at = System.os_time(:second)
     jti = Ecto.UUID.generate()
 
@@ -163,7 +163,6 @@ defmodule Ehos.Credentials do
       "cap" => capabilities
     }
 
-    signer = Joken.Signer.create(@alg, jwk_map(jwk), %{"kid" => kid})
     {:ok, token, _claims} = Joken.encode_and_sign(claims, signer)
 
     %{
@@ -173,11 +172,6 @@ defmodule Ehos.Credentials do
       jti: jti,
       expires_at: DateTime.from_unix!(issued_at + @lifetime_seconds)
     }
-  end
-
-  defp jwk_map(jwk) do
-    {_modules, map} = JOSE.JWK.to_map(jwk)
-    map
   end
 
   @doc """
@@ -213,8 +207,8 @@ defmodule Ehos.Credentials do
   """
   @spec verify(String.t(), String.t(), Keys.t()) :: {:ok, map()} | {:error, invalid()}
   def verify(token, audience, keys \\ Keys.get()) when is_binary(token) do
-    with {:ok, jwk} <- key_for(token, keys),
-         {:ok, claims} <- verified(token, jwk) do
+    with {:ok, signer} <- key_for(token, keys),
+         {:ok, claims} <- verified(token, signer) do
       validate(claims, audience)
     end
   end
@@ -223,7 +217,7 @@ defmodule Ehos.Credentials do
     case Joken.peek_header(token) do
       {:ok, %{"alg" => @alg, "kid" => kid}} ->
         case Enum.find(all, &(&1.kid == kid)) do
-          %{jwk: jwk} -> {:ok, jwk}
+          %{signer: signer} -> {:ok, signer}
           nil -> {:error, :unknown_key}
         end
 
@@ -234,8 +228,8 @@ defmodule Ehos.Credentials do
 
   # The signer is fixed to Ed25519 and to the key the `kid` names, so the header cannot choose
   # another algorithm.
-  defp verified(token, jwk) do
-    case Joken.verify(token, Joken.Signer.create(@alg, jwk_map(jwk))) do
+  defp verified(token, signer) do
+    case Joken.verify(token, signer) do
       {:ok, claims} -> {:ok, claims}
       {:error, :signature_error} -> {:error, :bad_signature}
       {:error, _reason} -> {:error, :malformed}
