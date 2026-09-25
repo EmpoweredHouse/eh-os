@@ -32,6 +32,20 @@ defmodule EhosWeb.AuthorizeTest do
     end
   end
 
+  test "every capability of Stage 4 or earlier is claimed by a console page" do
+    claimed =
+      for %{metadata: %{phoenix_live_view: {view, _action, _opts, _live_session}}} <-
+            Phoenix.Router.routes(EhosWeb.Router),
+          view not in @no_capability,
+          into: MapSet.new(),
+          do: view.__capability__()
+
+    # A capability of a later stage is claimed by that stage (D-31).
+    for %{name: name, stage: stage} <- Ehos.Authority.catalogue(), stage <= 4 do
+      assert name in claimed, "#{name} acts from Stage #{stage}, but no page claims it"
+    end
+  end
+
   test "a page mounted without a signed-in scope is refused, not crashed" do
     socket = %Phoenix.LiveView.Socket{assigns: %{__changed__: %{}, flash: %{}}}
 
