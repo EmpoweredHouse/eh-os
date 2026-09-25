@@ -38,15 +38,60 @@ own CA, as with Amazon RDS, Cloud SQL or Supabase, needs that CA in `caSecretNam
 without TLS is refused unless `governance.database.tls=false`, which sends the password and the
 governance data unencrypted.
 
-The key that signs sessions is generated on first install and read back from the cluster on every
-upgrade. Tools that render the chart without the cluster, such as `helm template` or Argo CD,
-cannot read it back and would generate a new one on each render, logging everyone out: with them,
-create the secret yourself and name it in `governance.secretKeyBase.existingSecret`.
+Three secrets are generated on first install and read back from the cluster on every upgrade: the
+key that signs sessions, the password of the database role the server connects as (D-39), and the
+keys that sign credentials (D-33). Tools that render the chart without the cluster, such as
+`helm template` or Argo CD, cannot read them back and would generate new ones on each render. A new
+session key logs everyone out, a new password is applied to the role while the server still holds
+the old one, and a new signing key makes every credential issued so far fail to verify. With such a
+tool, create the secrets yourself and name them in `governance.secretKeyBase.existingSecret`,
+`governance.database.cloudnativepg.runtimeRoleSecret` and `governance.signingKeys.existingSecret`.
+
+## Rotating the signing key
+
+EHOS signs credentials with `current.pem` and publishes the public half of every key in the secret
+at `/.well-known/jwks.json`, so an application verifies a credential signed with `previous.pem`
+until it expires, ten minutes after it was issued. Rotation is manual (D-33). With the generated
+secret, `ehos-governance-signing-keys`, or the one named in `governance.signingKeys.existingSecret`:
+
+1. Make the current key the previous one, and add a new current key (OpenSSL 1.1.1 or later):
+
+   ```bash
+   kubectl -n ehos-system get secret ehos-governance-signing-keys \
+     -o jsonpath='{.data.current\.pem}' | base64 -d > previous.pem
+   test -s previous.pem   # stop here if the current key was not read
+   openssl genpkey -algorithm ed25519 -out current.pem
+   kubectl -n ehos-system create secret generic ehos-governance-signing-keys \
+     --from-file=current.pem --from-file=previous.pem --dry-run=client -o yaml \
+     | kubectl apply -f -
+   ```
+
+2. Roll the governance plane out, so that it signs with the new key:
+
+   ```bash
+   kubectl -n ehos-system rollout restart deployment/ehos-governance
+   kubectl -n ehos-system rollout status deployment/ehos-governance
+   ```
+
+3. Ten minutes after the rollout has finished, every credential signed with the previous key has
+   expired. Remove it, roll out again, and delete the local files:
+
+   ```bash
+   kubectl -n ehos-system patch secret ehos-governance-signing-keys --type json \
+     -p '[{"op": "remove", "path": "/data/previous.pem"}]'
+   kubectl -n ehos-system rollout restart deployment/ehos-governance
+   rm current.pem previous.pem
+   ```
+
+An upgrade in the middle of a rotation keeps both keys: the chart copies back every key the secret
+holds.
 
 ## What it installs
 
 - The definitions of EHOS's cluster objects, kept when the release is uninstalled.
 - The governance database, as a CloudNativePG `Cluster`.
+- The secrets it generates once and keeps: the session key, the runtime database role's password,
+  and the keys that sign credentials, which only the governance plane's server mounts.
 - The governance plane: a Deployment, a Service and an Ingress for the console. Migrations run in
   an init container before the server starts. Its service account
   may write EHOS objects in `ehos-system` and nothing else, and carries no token until it calls the
@@ -93,6 +138,7 @@ Kubernetes: `>=1.33.0-0`
 | governance.replicas | int | `1` | Number of governance plane replicas. |
 | governance.resources | object | `{"limits":{"cpu":"1","memory":"512Mi"},"requests":{"cpu":"100m","memory":"256Mi"}}` | Requests and limits of the governance plane container. |
 | governance.secretKeyBase.existingSecret | string | `""` | An existing secret holding the key that signs sessions, under `secret-key-base`. When empty, the chart creates one and keeps its value across upgrades and reinstalls. Tools that render the chart without reading the cluster (`helm template`, Argo CD) cannot keep it and would generate a new key on every render: name a secret here when deploying with them. |
+| governance.signingKeys.existingSecret | string | `""` | An existing secret holding the Ed25519 keys that sign the credentials EHOS issues (D-33): `current.pem`, which signs, and during a rotation `previous.pem`, which still verifies. When empty, the chart creates one with a new `current.pem` and keeps every key it holds across upgrades and reinstalls. Tools that render the chart without reading the cluster (`helm template`, Argo CD) cannot keep it and would generate a new key on every render, so that every credential issued before stopped verifying: name a secret here when deploying with them. The README describes a rotation. |
 | governance.url.port | int | `443` | The port of the console's public address. A missing value means 443. |
 | governance.url.scheme | string | `"https"` | The scheme of the console's public address, in links the application sends (sign-in mail, invitations). A missing value means `https`. |
 | image.digest | string | `""` | Digest of the image to run (`sha256:…`). Required. |

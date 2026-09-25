@@ -1,0 +1,158 @@
+suite: the keys that sign credentials (D-33)
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+tests:
+  - it: generates current.pem, an Ed25519 private key, and keeps the secret on uninstall
+    template: templates/governance-signing-keys.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: ehos-governance-signing-keys
+      # "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEI", base64: PKCS #8 with Ed25519's OID.
+      - matchRegex:
+          path: data["current.pem"]
+          pattern: ^LS0tLS1CRUdJTiBQUklWQVRFIEtFWS0tLS0tCk1DNENBUUF3QlFZREsyVndCQ0lFS
+      - notExists:
+          path: data["previous.pem"]
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+
+  - it: generates the secret when the value is missing, as --reuse-values from 0.1.0 leaves it
+    template: templates/governance-signing-keys.yaml
+    set:
+      governance.signingKeys: null
+    asserts:
+      - hasDocuments:
+          count: 1
+      - exists:
+          path: data["current.pem"]
+
+  - it: keeps the key already in the cluster, so an upgrade does not change it
+    template: templates/governance-signing-keys.yaml
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-governance-signing-keys
+            namespace: ehos-system
+          data:
+            current.pem: a2VwdC1mcm9tLWJlZm9yZQ==
+    asserts:
+      - equal:
+          path: data
+          value:
+            current.pem: a2VwdC1mcm9tLWJlZm9yZQ==
+
+  - it: keeps previous.pem too, so an upgrade in the middle of a rotation does not undo it
+    template: templates/governance-signing-keys.yaml
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-governance-signing-keys
+            namespace: ehos-system
+          data:
+            current.pem: bmV3LWN1cnJlbnQ=
+            previous.pem: b2xkLWN1cnJlbnQ=
+    asserts:
+      - equal:
+          path: data
+          value:
+            current.pem: bmV3LWN1cnJlbnQ=
+            previous.pem: b2xkLWN1cnJlbnQ=
+
+  - it: uses the installer's secret, and generates none
+    set:
+      governance.signingKeys.existingSecret: my-signing-keys
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/governance-signing-keys.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: signing-keys
+            secret:
+              secretName: my-signing-keys
+              defaultMode: 288
+        template: templates/governance.yaml
+        documentSelector:
+          path: kind
+          value: Deployment
+
+  - it: mounts the keys read-only into the governance plane's server, and tells it where
+    template: templates/governance.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: signing-keys
+            mountPath: /etc/ehos/signing-keys
+            readOnly: true
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SIGNING_KEYS_DIR
+            value: /etc/ehos/signing-keys
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: signing-keys
+            secret:
+              secretName: ehos-governance-signing-keys
+              defaultMode: 288
+
+  - it: never gives the keys to the migrations
+    template: templates/governance.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notContains:
+          path: spec.template.spec.initContainers[0].volumeMounts
+          content:
+            name: signing-keys
+            mountPath: /etc/ehos/signing-keys
+            readOnly: true
+      - notContains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: SIGNING_KEYS_DIR
+            value: /etc/ehos/signing-keys
+
+  - it: never gives the keys to the operator
+    template: templates/operator.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notMatchRegex:
+          path: spec.template.spec.volumes[*].name
+          pattern: signing-keys
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SIGNING_KEYS_DIR
+            value: /etc/ehos/signing-keys

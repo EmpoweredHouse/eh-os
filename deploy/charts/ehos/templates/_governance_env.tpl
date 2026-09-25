@@ -31,6 +31,11 @@ the migrations and `runtime` for the server: only the database role differs (D-3
 - name: DATABASE_TLS
   value: disable
 {{- end }}
+{{- /* D-33: only the server signs credentials; the migrations never see the keys. */}}
+{{- if eq $as "runtime" }}
+- name: SIGNING_KEYS_DIR
+  value: {{ include "ehos.signingKeysDir" . | quote }}
+{{- end }}
 - name: SECRET_KEY_BASE
   valueFrom:
     secretKeyRef:

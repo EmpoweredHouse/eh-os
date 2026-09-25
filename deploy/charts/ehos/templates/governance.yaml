@@ -153,10 +153,20 @@ spec:
               mountPath: /etc/ehos/database-ca
               readOnly: true
             {{- end }}
+            # D-33: the server alone reads the signing keys; the operator never sees them.
+            - name: signing-keys
+              mountPath: {{ include "ehos.signingKeysDir" . }}
+              readOnly: true
       volumes:
         # The release writes only under /tmp (rel/env.sh.eex); the root filesystem is read-only.
         - name: tmp
           emptyDir: {}
+        # current.pem, and previous.pem during a rotation, readable by the owner and the group
+        # only: 288 is 0440 in octal, and the pod's fsGroup owns the files.
+        - name: signing-keys
+          secret:
+            secretName: {{ include "ehos.signingKeysSecret" . }}
+            defaultMode: 288
         {{- with $databaseCa }}
         # Only the CA's certificate: CloudNativePG's secret also holds the CA's private key.
         - name: database-ca

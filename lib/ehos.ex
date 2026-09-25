@@ -19,6 +19,8 @@ defmodule Ehos do
       Audit,
       Audit.Event,
       Authority,
+      Credentials,
+      Credentials.Keys,
       Environments,
       Environments.Environment,
       Health,

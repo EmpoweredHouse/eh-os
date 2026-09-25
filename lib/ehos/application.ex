@@ -18,14 +18,17 @@ defmodule Ehos.Application do
   @doc """
   The processes a node starts in `role`.
 
-  The governance plane owns the database and the web endpoint. The operator starts only its own
-  tree, so a node in that role has no database connection and listens on no port.
+  The governance plane owns the database, the keys that sign credentials and the web endpoint.
+  The operator starts only its own tree, so a node in that role has no database connection and
+  listens on no port.
   """
   @spec children(Ehos.Role.t()) :: [Supervisor.module_spec()]
   def children(:governance) do
     [
       EhosWeb.Telemetry,
       Ehos.Repo,
+      # D-33: read once at start; EHOS does not serve without a key to sign credentials with.
+      Ehos.Credentials.Keys,
       {Phoenix.PubSub, name: Ehos.PubSub},
       EhosWeb.Endpoint
     ] ++ health_server()

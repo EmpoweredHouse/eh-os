@@ -146,26 +146,38 @@ jobs:
           # The compose PostgreSQL offers no TLS, so reaching it needs the explicit opt-out (D-30).
           db=(-e DATABASE_URL=ecto://ehos:ehos@postgres/ehos_image -e DATABASE_TLS=disable -e "SECRET_KEY_BASE=$(openssl rand -base64 48 | tr -d '\n')" -e PHX_HOST=localhost)
           run=(--network "$net" --read-only --tmpfs /tmp)
+          # D-33: the server signs credentials with a key it reads at start, mounted read-only as the
+          # chart mounts it. This one is thrown away with the runner, outside the build context; the
+          # image's user must read it.
+          signing_keys="$RUNNER_TEMP/signing-keys"
+          mkdir -p "$signing_keys"
+          openssl genpkey -algorithm ed25519 -out "$signing_keys/current.pem"
+          chmod 0644 "$signing_keys/current.pem"
+          keys=(-v "$signing_keys:/etc/ehos/signing-keys:ro" -e SIGNING_KEYS_DIR=/etc/ehos/signing-keys)
 
           # Without the opt-out, a database that offers no TLS is refused, not reached in the clear.
-          docker run -d --name plaintext "${run[@]}" "${db[@]}" -e DATABASE_TLS= -e EHOS_ROLE=governance ehos:ci
+          docker run -d --name plaintext "${run[@]}" "${db[@]}" "${keys[@]}" -e DATABASE_TLS= -e EHOS_ROLE=governance ehos:ci
           for _ in $(seq 1 30); do docker logs plaintext >plaintext.log 2>&1; grep -q "ssl not available" plaintext.log && break; sleep 1; done
           grep -q "ssl not available" plaintext.log
           docker rm -f plaintext
 
+          # The migrations need no signing key; the server refuses to start without one, and says why.
           docker run --rm "${run[@]}" "${db[@]}" -e EHOS_ROLE=governance ehos:ci /app/bin/migrate
+          if docker run --rm "${run[@]}" "${db[@]}" -e EHOS_ROLE=governance ehos:ci >nokey.log 2>&1; then exit 1; fi
+          grep -q "SIGNING_KEYS_DIR is not set" nokey.log
 
           # Migrations belong to the governance role; in any other they refuse and say why.
           if docker run --rm "${run[@]}" "${db[@]}" -e EHOS_ROLE=operator ehos:ci /app/bin/migrate >migrate.log 2>&1; then exit 1; fi
           grep -q "set EHOS_ROLE=governance" migrate.log
 
-          docker run -d --name governance "${run[@]}" "${db[@]}" -e EHOS_ROLE=governance -p 4000:4000 -p 4001:4001 ehos:ci
+          docker run -d --name governance "${run[@]}" "${db[@]}" "${keys[@]}" -e EHOS_ROLE=governance -p 4000:4000 -p 4001:4001 ehos:ci
 
           for _ in $(seq 1 30); do curl -sf localhost:4001/health/ready && break; sleep 1; done
           status() { curl -s -o /dev/null -w '%{http_code}' "$1"; }
           test "$(status localhost:4001/health/ready)" = 200
           test "$(status localhost:4001/health/live)" = 200
           test "$(status localhost:4000/)" = 200
+          test "$(status localhost:4000/.well-known/jwks.json)" = 200
           # Health endpoints are never served on the public endpoint (ARCHITECTURE.md §2.5).
           test "$(status localhost:4000/health/ready)" = 404
 

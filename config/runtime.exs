@@ -82,6 +82,13 @@ if config_env() == :prod and role == :governance do
   url_scheme = System.get_env("PHX_URL_SCHEME") || "https"
   url_port = String.to_integer(System.get_env("PHX_URL_PORT") || "443")
 
+  # D-33: the issuer is the console's public address, and the keys are the files the chart mounts
+  # into the server. They are read when the server starts, which fails without them; a release
+  # command such as bin/migrate needs none.
+  config :ehos, Ehos.Credentials,
+    issuer: URI.to_string(%URI{scheme: url_scheme, host: host, port: url_port}),
+    keys: {:directory, System.get_env("SIGNING_KEYS_DIR")}
+
   config :ehos, EhosWeb.Endpoint,
     url: [host: host, port: url_port, scheme: url_scheme],
     http: [

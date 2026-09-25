@@ -67,6 +67,20 @@ capabilities:
 {{- required "governance.host is required: the public host name of the console" .Values.governance.host -}}
 {{- end -}}
 
+{{/*
+The secret holding the keys that sign credentials (D-33): the one the installer names, or the one
+the chart generates. The value is missing under `--reuse-values` from before it existed, which
+means the generated one.
+*/}}
+{{- define "ehos.signingKeysSecret" -}}
+{{- dig "signingKeys" "existingSecret" "" .Values.governance | default (printf "%s-signing-keys" (include "ehos.name" (dict "context" . "component" "governance"))) -}}
+{{- end -}}
+
+{{/* Where the governance plane's server reads the keys that sign credentials from. */}}
+{{- define "ehos.signingKeysDir" -}}
+/etc/ehos/signing-keys
+{{- end -}}
+
 {{/* The name of the CloudNativePG Cluster that holds the governance database. */}}
 {{- define "ehos.databaseCluster" -}}
 {{- include "ehos.name" (dict "context" . "component" "governance-db") -}}

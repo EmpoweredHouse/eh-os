@@ -12,16 +12,32 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 2 · Principals, environments and the platform catalogue | merged (#27), D-37 accepted | 294 tests, coverage 87.08%; on k3d ada kept her id through the migration, became administrator by invitation and saw `/people`; grace was refused |
 | 3 · Application manifests and their versions | merged (#29), D-38 accepted | 346 tests, coverage 89.30%; on k3d the release image gave the fixture its pinned digest, a second submission changed nothing, and a growth was named before activation |
 | 4a · People in the console | merged (#31) | 380 tests, coverage 89.84%; on k3d ada invited without SMTP and was shown the link, disabled grace (her earlier link and the release invitation were refused) and re-enabled her |
-| 4b · Role bindings, agents and "my roles" | on `stage-4/04-bindings`, in its pull request | 422 tests, coverage 91.45%; on k3d ada bound grace `taxvision.accountant` in staging and linus `ehos.application_administrator` there, and could not remove her own last administrator binding; linus saw staging only, was refused `ehos.administrator`, and his agent was refused `taxvision.accountant` (FM-18); a version without the role marked grace's binding gone |
-| 5 · The audit record | on `stage-4/05-audit`, D-39 accepted, in its pull request | 452 tests, coverage 91.89%; on k3d the server connected as `ehos_app`, which was refused `UPDATE`, `DELETE` and `ALTER` on `audit_events`; linus read only staging's rows, ada every row, a refusal with its reason among them |
-| 6 · Signing keys, JWKS and issuance | not started | — |
+| 4b · Role bindings, agents and "my roles" | merged (#32) | 422 tests, coverage 91.45%; on k3d ada bound grace `taxvision.accountant` in staging and linus `ehos.application_administrator` there, and could not remove her own last administrator binding; linus saw staging only, was refused `ehos.administrator`, and his agent was refused `taxvision.accountant` (FM-18); a version without the role marked grace's binding gone |
+| 5 · The audit record | merged (#33), D-39 accepted | 452 tests, coverage 91.89%; on k3d the server connected as `ehos_app`, which was refused `UPDATE`, `DELETE` and `ALTER` on `audit_events`; linus read only staging's rows, ada every row, a refusal with its reason among them |
+| 6 · Signing keys, JWKS and issuance | on `stage-4/06-signing-keys`, in its pull request | 495 tests, coverage 92.43%, 17 cluster tests; on k3d the chart generated `current.pem`, mounted 0440 into the server only; grace's `taxvision/staging` credential verified against the published JWKS outside EHOS; linus was refused staging (FM-16) and the row was in his `/audit`; over the API linus was refused 403 and ada submitted, both recorded `via: api`; during a rotation the JWKS published both keys, an upgrade kept both, and after `previous.pem` was removed its credentials were refused |
 | 7 · `ehos-contract`: roles, manifest task, verifier | not started | — |
 | 8 · The closing test | not started | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** steps 0–4 are merged; step 5 is done on `stage-4/05-audit`, in its pull request.
+**Current:** steps 0–5 are merged; step 6 is done on `stage-4/06-signing-keys`, in its pull
+request.
 
-- Step 5 ([D-39](../adr/0039-audit-record-of-platform-decisions.md), accepted with separate
+- Step 6 ([D-33](../adr/0033-credential-format-and-keys.md)):
+  - `Ehos.Credentials` issues an Ed25519 JWT for ten minutes, for EHOS's API (`aud: ehos`, empty
+    `cap`) or an application × environment, whose `cap` is the union of the roles bound there.
+    Always for the signed-in person: agents have no credentials in Stage 4 (D-31). An empty `cap`
+    is refused as `no_capability`, and the row names the roles considered (FM-16);
+  - `Ehos.Credentials.Keys` reads `current.pem` and `previous.pem` once at start from
+    `SIGNING_KEYS_DIR`. The server fails to start without them; release commands need none.
+    Development and tests generate a key in memory at start;
+  - `/credentials` issues; `GET /.well-known/jwks.json` publishes, uncached;
+    `POST /api/applications/manifests` takes an `ehos` credential. An API call refused at
+    authentication (401) reaches no decision and is not recorded, as an unauthenticated console
+    request is not;
+  - the chart: `governance.signingKeys.existingSecret`, the generated secret kept with `lookup`
+    and every key copied back; the README explains the three generated secrets and the rotation.
+
+- Step 5 (#33, [D-39](../adr/0039-audit-record-of-platform-decisions.md), accepted with separate
   database roles, as the user chose on 2026-09-25):
   - migrations run as the owner `ehos`, the server as `ehos_app`, which may only insert into and
     read `audit_events` and owns nothing. With CloudNativePG it is a managed role, with a
@@ -59,9 +75,10 @@ Updated at the end of every session. A new session starts here, then reads the s
 
 **Next:**
 
-1. The user merges step 5's pull request.
-2. Step 6: signing keys, JWKS and issuance. Issuance and its refusals (FM-16) go through
-   `Audit.decide/4`, with `via: :api` for the API's calls.
+1. The user merges step 6's pull request.
+2. Step 7, in the `ehos-contract` repository: `role`, the manifest task and the verifier (D-34).
+   It verifies against `GET /.well-known/jwks.json`. `iss` is the console's public URL, for
+   example `http://ehos.localhost:8080` on k3d.
 3. Known gaps from step 4, none of them closed yet:
    - without mail, re-inviting someone who has not joined shows the inviter their link, so the
      inviter can act in their name. The audit record now names who invited;
@@ -70,8 +87,6 @@ Updated at the end of every session. A new session starts here, then reads the s
    - the escalation checks read the binder's bindings outside a lock, so a binding removed at the
      same moment can still be relied on once.
 4. Carried into later steps:
-   - step 6 adds `POST /api/applications/manifests`, which calls `Ehos.Applications.submit_manifest/2`
-     with a credential whose audience is `ehos`;
    - Stage 5 writes environments to the cluster as `EhosEnvironment` objects.
 
 **Notes for the next session:**
@@ -107,6 +122,8 @@ Updated at the end of every session. A new session starts here, then reads the s
 - On 2026-09-25 the SSH agent had no key and `git fetch` over SSH failed. Git over HTTPS with
   `gh`'s credentials works: `git -c credential.helper='!gh auth git-credential' push
   https://github.com/EmpoweredHouse/eh-os.git BRANCH`.
+- A key file the chart mounts is `-r--r-----` for the image's group. Outside the repository asdf
+  has no kubectl version: run the README's rotation with `ASDF_KUBECTL_VERSION=1.36.4`.
 - Carried over from Stage 3, and still the user's: the SSH agent key, the Renovate GitHub App (D-30
   relies on it for the image's trust store), and the licence.
 

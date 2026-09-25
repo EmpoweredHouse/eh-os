@@ -73,6 +73,18 @@ break what the one before it offered.
 - An application administrator bound in one environment opens their application's page and sees
   and activates in that environment only. Each version on the page lists its roles with their
   capabilities.
+- Credentials (D-33): `/credentials` issues the signed-in person a JWT signed with Ed25519 that
+  lasts ten minutes, for one application in one environment or for EHOS's API. An application's
+  credential carries, as `cap`, what the roles bound to the person there grant; where that is
+  nothing, it is refused and recorded (FM-16).
+- `GET /.well-known/jwks.json` publishes the public half of every signing key, each with its
+  RFC 7638 thumbprint as `kid`.
+- `POST /api/applications/manifests` submits a manifest with a credential for EHOS's API, as the
+  upload at `/applications` does, and is recorded with `via: api`.
+- Chart value `governance.signingKeys.existingSecret`. Without it the chart generates an Ed25519
+  key once and keeps every key the secret holds across upgrades, as it keeps the session key. It
+  is mounted into the governance plane's server only. The chart's README describes a manual
+  rotation, and why `helm template` and Argo CD need all three generated secrets named.
 
 ### Changed
 

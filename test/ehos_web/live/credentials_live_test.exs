@@ -1,0 +1,114 @@
+defmodule EhosWeb.CredentialsLiveTest do
+  use EhosWeb.ConnCase, async: true
+
+  import Phoenix.LiveViewTest
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications
+  alias Ehos.Audit.Event
+  alias Ehos.Credentials
+  alias Ehos.Repo
+
+  @moduletag evidence: "D-33"
+
+  setup do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    version = submit_manifest!(administrator)
+    staging = environment_fixture(%{name: "staging-#{System.unique_integer([:positive])}"})
+    {:ok, _} = Applications.activate(Scope.for_person(administrator), version, staging)
+
+    %{
+      administrator: administrator,
+      version: version,
+      app: version.application_id,
+      staging: staging
+    }
+  end
+
+  defp open(conn, person) do
+    {:ok, view, _html} = conn |> log_in_person(person) |> live(~p"/credentials")
+    view
+  end
+
+  defp token(view) do
+    view
+    |> element("#issued-token")
+    |> render()
+    |> LazyHTML.from_fragment()
+    |> LazyHTML.text()
+    |> String.trim()
+  end
+
+  test "issues a credential for an application in an environment where a role is bound", c do
+    grace = person_fixture()
+    bind_role(grace, "taxvision.accountant", {:application, c.app, c.staging.id})
+    view = open(c.conn, grace)
+
+    view
+    |> form("#credential-form", credential: %{audience: "#{c.app}:#{c.staging.id}"})
+    |> render_submit()
+
+    assert has_element?(view, "#issued-audience", "taxvision/#{c.staging.name}")
+    assert has_element?(view, "#issued-capabilities", "taxvision.retrigger_verification")
+
+    assert {:ok, %{"sub" => sub, "aud" => aud}} =
+             Credentials.verify(token(view), "taxvision/#{c.staging.name}")
+
+    assert {sub, aud} == {grace.id, "taxvision/#{c.staging.name}"}
+  end
+
+  test "issues a credential for EHOS's API to anyone signed in", c do
+    view = open(c.conn, person_fixture())
+
+    view |> form("#credential-form", credential: %{audience: "ehos"}) |> render_submit()
+
+    assert has_element?(view, "#issued-audience", "ehos")
+    refute has_element?(view, "#issued-capabilities")
+    assert {:ok, _claims} = Credentials.verify(token(view), "ehos")
+  end
+
+  test "offers only EHOS's API and the environments where a role of the application is bound",
+       c do
+    grace = person_fixture()
+    bind_role(grace, "taxvision.accountant", {:application, c.app, c.staging.id})
+
+    assert has_element?(open(c.conn, grace), "option[value='#{c.app}:#{c.staging.id}']")
+
+    nobody = open(c.conn, person_fixture())
+    assert has_element?(nobody, "option[value='ehos']")
+    refute has_element?(nobody, "option[value='#{c.app}:#{c.staging.id}']")
+  end
+
+  @tag evidence: "FM-16"
+  test "refuses, and records, a credential where no role bound to the caller grants anything",
+       c do
+    linus = person_fixture()
+    view = open(c.conn, linus)
+
+    render_submit(view, "issue", %{"credential" => %{"audience" => "#{c.app}:#{c.staging.id}"}})
+
+    assert has_element?(view, "#flash-error", "No role bound to you there grants a capability")
+    refute has_element?(view, "#issued-credential")
+
+    assert %Event{outcome: :refused, reason: "no_capability", actor_id: actor} =
+             Repo.get_by!(Event, action: "credential.issue", actor_id: linus.id)
+
+    assert actor == linus.id
+  end
+
+  test "refuses a choice that names nothing", c do
+    view = open(c.conn, person_fixture())
+
+    render_submit(view, "issue", %{"credential" => %{"audience" => "taxvision/staging"}})
+
+    assert has_element?(view, "#flash-error", "does not exist")
+    refute has_element?(view, "#issued-credential")
+
+    render_submit(view, "issue", %{})
+
+    assert has_element?(view, "#flash-error", "does not exist")
+  end
+end

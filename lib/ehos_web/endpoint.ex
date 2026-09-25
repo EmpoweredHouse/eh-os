@@ -42,6 +42,11 @@ defmodule EhosWeb.Endpoint do
   plug Plug.RequestId
   plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]
 
+  # A manifest is read as it was sent, before the parsers decode it (D-38).
+  plug EhosWeb.Plugs.RawBody,
+    paths: [["api", "applications", "manifests"]],
+    length: Ehos.Applications.max_manifest_bytes()
+
   plug Plug.Parsers,
     parsers: [:urlencoded, :multipart, :json],
     pass: ["*/*"],

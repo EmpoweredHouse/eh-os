@@ -245,26 +245,34 @@ defmodule Ehos.RoleBindings do
   """
   @spec application_capabilities(Authority.principal() | nil, Ecto.UUID.t(), Ecto.UUID.t()) ::
           MapSet.t(String.t())
-  def application_capabilities(nil, _application_id, _environment_id), do: MapSet.new()
-
-  def application_capabilities(%{id: principal_id}, application_id, environment_id) do
-    roles =
-      Repo.all(
-        from b in RoleBinding,
-          left_join: p in Person,
-          on: p.id == b.principal_id,
-          where: b.principal_id == ^principal_id and is_nil(p.disabled_at),
-          where: b.application_id == ^application_id and b.environment_id == ^environment_id,
-          where: not like(b.role, "ehos.%"),
-          select: b.role
-      )
-
+  def application_capabilities(principal, application_id, environment_id) do
     in_force = in_force(application_id, environment_id)
 
-    for role <- roles,
+    for role <- application_roles(principal, application_id, environment_id),
         capability <- Map.get(in_force, role, []),
         into: MapSet.new(),
         do: capability
+  end
+
+  @doc """
+  The application's roles bound to `principal` in the environment, sorted, whether or not the
+  version in force still has them. A disabled person has none.
+  """
+  @spec application_roles(Authority.principal() | nil, Ecto.UUID.t(), Ecto.UUID.t()) ::
+          [String.t()]
+  def application_roles(nil, _application_id, _environment_id), do: []
+
+  def application_roles(%{id: principal_id}, application_id, environment_id) do
+    Repo.all(
+      from b in RoleBinding,
+        left_join: p in Person,
+        on: p.id == b.principal_id,
+        where: b.principal_id == ^principal_id and is_nil(p.disabled_at),
+        where: b.application_id == ^application_id and b.environment_id == ^environment_id,
+        where: not like(b.role, "ehos.%"),
+        order_by: b.role,
+        select: b.role
+    )
   end
 
   ## Unbinding

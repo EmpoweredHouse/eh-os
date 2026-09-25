@@ -20,7 +20,8 @@ defmodule Ehos.Accounts.Scope do
 
   @typedoc """
   The person acting, if any, and how the decision was asked for, which the audit record keeps
-  (D-39): `:console` from the console, `:release` from a release command, and later `:api`.
+  (D-39): `:console` from the console, `:release` from a release command, and `:api` from EHOS's
+  API, authenticated by a credential (D-33).
   """
   @type t :: %__MODULE__{person: Person.t() | nil, via: :console | :release | :api}
 
@@ -36,6 +37,13 @@ defmodule Ehos.Accounts.Scope do
   end
 
   def for_person(nil), do: nil
+
+  @doc """
+  The scope of a call to EHOS's API by `person`, authenticated by a credential for the audience
+  `ehos` (D-33).
+  """
+  @spec api(Person.t()) :: t()
+  def api(%Person{} = person), do: %__MODULE__{person: person, via: :api}
 
   @doc "The scope of a release command run in the governance plane's container, where nobody signed in."
   @spec release() :: t()
