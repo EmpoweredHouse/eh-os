@@ -22,7 +22,7 @@ defmodule Ehos.Dev.Ledger do
   @placeholder "LEDGER_IMAGE"
   # Every image field of the manifest, and what it names. The placeholder's name alone also
   # appears in the manifest's comments.
-  @image_field ~r/^(\s*(?:-\s+)?image: )(.*)$/m
+  @image_field ~r/^([ \t]*(?:-[ \t]+)?image: )(.*)$/m
 
   @doc "The namespace the application runs in."
   @spec namespace() :: String.t()

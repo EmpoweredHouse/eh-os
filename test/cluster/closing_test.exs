@@ -340,8 +340,8 @@ defmodule Ehos.Cluster.ClosingTest do
     for "{" <> _ = line <- String.split(output, "\n", trim: true), do: Jason.decode!(line)
   end
 
-  # The one ledger pod, once no other is left, terminating ones included, but not one that has
-  # finished (evicted, failed): waits up to two minutes.
+  # The one ledger pod, once no other is left: one still terminating counts until its containers
+  # have stopped, and one that has finished (evicted, failed) does not. About two minutes at most.
   defp await_one_ledger_pod(attempts \\ 60) do
     pods =
       kubectl!([
