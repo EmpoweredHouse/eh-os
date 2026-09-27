@@ -1,0 +1,32 @@
+{
+  "schema": "ehos.manifest/v1",
+  "application": "ledger",
+  "capabilities": [
+    {
+      "name": "ledger.flag_entry",
+      "command": "flag_entry",
+      "label": "Flag an entry",
+      "process": "entries",
+      "principals": ["human"]
+    },
+    {
+      "name": "ledger.record_entry",
+      "command": "record_entry",
+      "label": "Record an entry",
+      "process": "entries",
+      "principals": ["human"]
+    }
+  ],
+  "roles": [
+    {
+      "name": "ledger.auditor",
+      "label": "Auditor",
+      "capabilities": ["ledger.flag_entry"]
+    },
+    {
+      "name": "ledger.clerk",
+      "label": "Clerk",
+      "capabilities": ["ledger.record_entry"]
+    }
+  ]
+}

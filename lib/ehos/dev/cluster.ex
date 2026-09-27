@@ -153,6 +153,10 @@ defmodule Ehos.Dev.Cluster do
   @spec url(t()) :: String.t()
   def url(%__MODULE__{https_port: 443}), do: "https://#{@host}"
 
+  @doc "The k3d configuration that describes the cluster."
+  @spec config_file() :: Path.t()
+  def config_file, do: @config_file
+
   @doc "Where `deploy/1` writes the certificate of the cluster's CA."
   @spec ca_file() :: Path.t()
   def ca_file, do: @ca_file
@@ -215,6 +219,16 @@ defmodule Ehos.Dev.Cluster do
        "EHOS is running at #{url(cluster)} (image #{digest}). Its certificate is signed by the " <>
          "cluster's CA, in #{ca_file}"}
     end
+  end
+
+  @doc """
+  `:ok` when the cluster exists and serves `https://ehos.localhost` (D-45), or what to do instead.
+  Same options as `up/1`.
+  """
+  @spec require_cluster(keyword()) :: :ok | {:error, String.t()}
+  def require_cluster(opts) do
+    {cluster, runner, _progress} = setup(opts)
+    require_cluster(cluster, runner)
   end
 
   @doc "Deletes the cluster and its registry. Same options as `up/1`."
@@ -449,13 +463,28 @@ defmodule Ehos.Dev.Cluster do
     end
   end
 
-  defp build_and_push(cluster, runner, progress) do
+  defp build_and_push(cluster, runner, progress),
+    do: build_and_push(cluster, "ehos", ".", runner: runner, progress: progress)
+
+  @doc """
+  Builds the image `name` from the Docker build context `context` and pushes it to the cluster's
+  registry. Returns its digest, by which the cluster pulls it as
+  `<registry>:<port>/<name>@<digest>`.
+
+  Options: `:runner` and `:progress`, as for `up/1`.
+  """
+  @spec build_and_push(t(), String.t(), Path.t(), keyword()) ::
+          {:ok, String.t()} | {:error, String.t()}
+  def build_and_push(%__MODULE__{} = cluster, name, context, opts) do
+    runner = Keyword.get(opts, :runner, CommandRunner.System)
+    progress = Keyword.get(opts, :progress, fn _line -> :ok end)
+
     # Pushed through the registry's port on this machine; the cluster pulls it by the registry's
     # own name (deploy/k3d/ehos.yaml).
-    tag = "localhost:#{cluster.registry_port}/ehos:dev"
+    tag = "localhost:#{cluster.registry_port}/#{name}:dev"
     progress.("Building the image #{tag}")
 
-    with :ok <- run(runner, "docker", ["build", "--tag", tag, "."]) do
+    with :ok <- run(runner, "docker", ["build", "--tag", tag, context]) do
       progress.("Pushing it to the cluster's registry")
 
       case runner.run("docker", ["push", tag]) do
