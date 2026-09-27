@@ -18,7 +18,8 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 7a · `ehos-contract`: the verifier | done in `ehos-contract` ([#19](https://github.com/EmpoweredHouse/eh-os-contract/pull/19), [#20](https://github.com/EmpoweredHouse/eh-os-contract/pull/20)), [D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md) proposed | `eh_os_contract_auth` on its `main` at `6aacc53`; its README is the reference |
 | 7b · `ehos-contract`: roles | done in `ehos-contract` v2: roles are the actors in `by:`, no `role` declaration | v2 §16 D14, §18 |
 | 7c · `ehos-contract`: the manifest task | not started: its stage E10. The fixture check needs its E9 too | — |
-| 8 · The closing test | not started, unblocked on the verifier | — |
+| 8a · TLS on the local cluster | [D-45](../adr/0045-local-cluster-serves-ehos-over-tls.md) proposed, on `stage-4/08a-tls-on-k3d` | — |
+| 8 · The closing test | not started, unblocked on the verifier; waits on 8a | — |
 | 9 · Close the stage | not started | — |
 
 **Current:** steps 0–6 are merged. Step 7's verifier is built in `ehos-contract`, and step 8 can
@@ -94,25 +95,33 @@ start. Two records describe what that changes, both proposed (27 September 2026)
 
 **Next:**
 
-1. Waiting for the user: accepting or rejecting four proposed records, none of which has a
+1. Waiting for the user: accepting or rejecting five proposed records, none of which has a
    decision-maker yet:
    - [D-40](../adr/0040-queries-in-the-contract-with-scope.md), queries and scope;
    - [D-41](../adr/0041-integration-events-publish-consumes-and-inbox.md), integration events;
    - [D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md), the verifier as built, and
      in it the naming question: is an application's name in EHOS its domain's name (proposed), or
      does the manifest name the domain separately;
-   - [D-44](../adr/0044-issuer-publishes-credential-metadata.md), the issuer document.
-2. Step 8, the closing test. It verifies against `GET /.well-known/jwks.json`, and `iss` is the
-   console's public URL, for example `http://ehos.localhost:8080` on k3d. Its first decision is
-   which application it runs (the step says what that decision depends on).
-3. Known gaps from step 4, none of them closed yet:
+   - [D-44](../adr/0044-issuer-publishes-credential-metadata.md), the issuer document;
+   - [D-45](../adr/0045-local-cluster-serves-ehos-over-tls.md), TLS on the local cluster.
+
+   Step 8a's code waits on D-45, and step 8's on D-43 and D-45. D-40, D-41 and D-44 do not block
+   Stage 4.
+2. Step 8a, once D-45 is accepted: cert-manager and the CA issuer in `mix ehos.cluster up`, the
+   CoreDNS rewrite, port 443, `governance.ingress.tls.secretName` in the chart, and the cluster
+   tests moved to `https://ehos.localhost` with `_build/k3d/ca.crt`.
+3. Step 8, the closing test. The application runs in the cluster, as the user chose on
+   27 September 2026, and fetches `https://ehos.localhost/.well-known/jwks.json` with the CA
+   mounted. `iss` is `https://ehos.localhost`. Its first decision is which application it runs
+   (the step says what that decision depends on).
+4. Known gaps from step 4, none of them closed yet:
    - without mail, re-inviting someone who has not joined shows the inviter their link, so the
      inviter can act in their name. The audit record now names who invited;
    - FM-18 is checked when an agent is bound. If its owner later loses a binding, the agent keeps
      what it was bound. Removing a binding does not yet check the owner's agents;
    - the escalation checks read the binder's bindings outside a lock, so a binding removed at the
      same moment can still be relied on once.
-4. Carried into later steps:
+5. Carried into later steps:
    - Stage 5 writes environments to the cluster as `EhosEnvironment` objects.
 
 **Notes for the next session:**
@@ -304,9 +313,25 @@ stand as follows:
   the sandbox's TaxVision contracts v2 actors. Until then the test application carries the
   hand-written manifest, as this step always allowed.
 
+### 8a · TLS on the local cluster — D-45
+
+Added on 27 September 2026. The verifier fetches keys over `https` only, and `ehos.localhost`
+does not reach EHOS from a pod, so the closing test cannot run in the cluster over today's
+`http://ehos.localhost:8080`.
+
+- `mix ehos.cluster up` installs cert-manager (pinned) and applies the CA issuer from
+  `deploy/k3d/`, writes `coredns-custom`, and publishes port 443 instead of 8080. It writes the
+  CA's certificate to `_build/k3d/ca.crt`.
+- The chart gains `governance.ingress.tls.secretName`; `mix ehos.cluster deploy` sets it and the
+  `cert-manager.io/cluster-issuer` annotation, and drops the `governance.url` overrides.
+- `Ehos.ClusterCase` and every cluster test call `https://ehos.localhost` with the CA.
+- **Verify:** the cluster tests in D-45's confirmation, a pod in another namespace included;
+  helm-unittest for the `tls` section.
+
 ### 8 · The closing test — FM-16, FM-19, FM-21, P-6
 
-- A test application built on `ehos-contract` with `eh_os_contract_auth` runs beside EHOS on k3d.
+- A test application built on `ehos-contract` with `eh_os_contract_auth` runs beside EHOS on k3d,
+  in the cluster, over TLS ([D-45](../adr/0045-local-cluster-serves-ehos-over-tls.md)).
   **To decide when this step starts:** the `ehos-contract` sandbox, or a minimal application under
   `test/support` with `ehos-contract` as a test-only dependency. The input to that decision, as of
   27 September 2026:
