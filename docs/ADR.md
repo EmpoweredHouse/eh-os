@@ -239,6 +239,7 @@ under validation, not a fixed dependency.
 | [D-41](adr/0041-integration-events-publish-consumes-and-inbox.md) | Composition | Proposed. An event leaves only through `publish`; the manifest registers `publishes` and `consumes`, C-3 and C-4 refuse at activation, the transport adapter enforces subscription grants, the domain log is the outbox |
 | [D-42](adr/0042-console-design-system-vendored-copy.md) | Building | The console is styled from a vendored copy of the EmpoweredHouse design system, refreshed from Claude Design on request, one way; fonts served by the console; the marks left to the founders |
 | [D-43](adr/0043-verifier-as-built-authorizes-in-the-engine.md) | Contract | Proposed. Amends D-34 as built: the engine asks an `Authorizer` before dispatch, the test helper is keyed by capability, an allowed command leaves two rows, and an application's name in EHOS is its domain's `name:` |
+| [D-44](adr/0044-issuer-publishes-credential-metadata.md) | Governance | Proposed. EHOS serves `ehos.issuer/v1` at `/.well-known/ehos-issuer` with `jwks_uri` and the longest credential lifetime; applications bound `exp` by it, and a lifetime change is choreographed like a rotation |
 
 From `D-24` onwards every decision is one file in [adr/](adr/README.md), in the MADR format; this
 table lists them so the sequence stays in one place.
