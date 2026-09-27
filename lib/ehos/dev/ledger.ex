@@ -20,6 +20,8 @@ defmodule Ehos.Dev.Ledger do
   @manifest "test/apps/ledger/deploy/ledger.yaml"
   @namespace "ledger-staging"
   @placeholder "LEDGER_IMAGE"
+  # The placeholder as an image field: its name alone also appears in the manifest's comments.
+  @image_field "image: " <> @placeholder
 
   @doc "The namespace the application runs in."
   @spec namespace() :: String.t()
@@ -56,16 +58,17 @@ defmodule Ehos.Dev.Ledger do
   end
 
   @doc """
-  The application's manifest with `#{@placeholder}` replaced by `image`. A manifest without the
-  placeholder is refused, so a renamed image cannot leave the cluster running an old one.
+  The application's manifest with every `image: #{@placeholder}` naming `image` instead. A
+  manifest without that field is refused, so a renamed image cannot leave the cluster running an
+  old one.
 
       iex> Ehos.Dev.Ledger.render("image: LEDGER_IMAGE\\n", "registry:5111/ledger@sha256:ab")
       {:ok, "image: registry:5111/ledger@sha256:ab\\n"}
   """
   @spec render(String.t(), String.t()) :: {:ok, String.t()} | {:error, String.t()}
   def render(manifest, image) do
-    if String.contains?(manifest, @placeholder),
-      do: {:ok, String.replace(manifest, @placeholder, image)},
+    if String.contains?(manifest, @image_field),
+      do: {:ok, String.replace(manifest, @image_field, "image: " <> image)},
       else: {:error, "#{@manifest} names no image #{@placeholder}"}
   end
 

@@ -42,7 +42,7 @@ defmodule Ehos.Dev.LedgerTest do
       assert ["1-ledger.yaml", "2-ehos-ca.json"] = files |> Map.keys() |> Enum.sort()
 
       manifest = files["1-ledger.yaml"]
-      refute manifest =~ "LEDGER_IMAGE"
+      refute manifest =~ "image: LEDGER_IMAGE"
       assert manifest =~ "image: k3d-ehos-registry.localhost:5111/ledger@#{@digest}"
 
       assert %{
@@ -79,6 +79,12 @@ defmodule Ehos.Dev.LedgerTest do
     test "refuses a manifest that names no image to replace" do
       assert {:error, "test/apps/ledger/deploy/ledger.yaml names no image LEDGER_IMAGE"} =
                Ledger.render("image: ledger:latest\n", "registry/ledger@#{@digest}")
+    end
+
+    test "refuses a manifest that names the placeholder only outside an image field" do
+      manifest = "# LEDGER_IMAGE is replaced\nimage: ledger:latest\n"
+
+      assert {:error, _message} = Ledger.render(manifest, "registry/ledger@#{@digest}")
     end
 
     test "the application's manifest names the image to replace in both containers" do
