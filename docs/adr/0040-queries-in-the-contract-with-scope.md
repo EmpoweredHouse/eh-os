@@ -154,6 +154,11 @@ takes a query as it takes a command. For a scoped query it also requires the sco
 among the credential's values for that capability, and it hands those values to the engine's row
 check. Its refusal row records the capability, the value asked for and the reason. The generated
 denial test covers both refusals: no capability, and a value outside the grant.
+*Note, 27 September 2026, from [D-43](0043-verifier-as-built-authorizes-in-the-engine.md):* there
+is no `authorize/3`. The engine asks the `Authorizer` that `eh_os_contract_auth` implements, and
+the denial test is the package's helper, keyed by capability. The helper proves the first refusal;
+a value outside the grant is `:outside_scope` in the engine's `check/2`, and whether the helper
+drives it too is for this record to decide.
 
 **Commands.** v2 has not decided whether commands get `scope` (its §19). Nothing here depends on the
 answer. A scoped command would be one more entry in `scp`, carried and checked the same way.

@@ -8,7 +8,7 @@ consulted: [eh_os_contract_auth as merged, RFC 8414, RFC 7517, RFC 8615]
 # D-44 · EHOS publishes an issuer document naming its keys and the longest credential it issues, and applications bound a credential's lifetime by what it says
 
 Extends [D-33](0033-credential-format-and-keys.md) and [D-34](0034-verifier-in-ehos-contract.md),
-as amended by [D-43](0043-verifier-as-built-authorizes-in-the-engine.md) (proposed).
+as amended by [D-43](0043-verifier-as-built-authorizes-in-the-engine.md).
 
 ## Context and problem statement
 

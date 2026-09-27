@@ -163,7 +163,7 @@ keeps a known-bad input and the exact failure it must produce.
 | Check | Known-bad input |
 | --- | --- |
 | Compile gates | A rule with no example · an event with no process · a process with no run identity · a process with no accountable owner ([D-18](ADR.md#d-18)) · a command declared outside its application's namespace ([C-2](ADR.md#c-2)) · competing handlers for one fact · a backward edge in the event graph · generated documentation that drifted from the contract |
-| Generated denial tests | A command whose authorization check was removed by hand: its generated denial test fails |
+| Denial helper ([D-43](adr/0043-verifier-as-built-authorizes-in-the-engine.md)) | A declared capability with no entry, and an entry point that lets a credential without the capability reach the engine: `assert_every_entry_refuses/2` fails on each |
 | Composition, [C-1](ADR.md#c-1)–[C-4](ADR.md#c-4) | One pair of contracts per class, each of which must block a deployment |
 | Composition, [C-5](ADR.md#c-5) | Two contexts claiming the same business fact: surfaced as a candidate pair for a person, **never** reported as a failure |
 | Requested versus granted | A release that asks for one more capability than its predecessor |

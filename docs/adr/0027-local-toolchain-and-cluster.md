@@ -6,7 +6,7 @@ decision-makers: [Emil]
 
 # D-27 · Tools are pinned with asdf, the local cluster is k3d, and Mix is the only entry point
 
-*Amended by [D-45](0045-local-cluster-serves-ehos-over-tls.md) (proposed, 27 September 2026):* the
+*Amended by [D-45](0045-local-cluster-serves-ehos-over-tls.md) (accepted, 27 September 2026):* the
 local cluster serves EHOS at `https://ehos.localhost`, with a certificate from cert-manager, and
 under that name from inside the cluster.
 

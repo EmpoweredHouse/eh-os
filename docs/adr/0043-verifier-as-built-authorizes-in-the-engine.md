@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-09-27
-decision-makers: []
+decision-makers: [Emil]
 consulted: [ehos-contract v2, §16 D14; eh_os_contract_auth as merged]
 ---
 
@@ -155,11 +155,9 @@ option 2 is the alternative if an application's name must be free of its code.
 - Bad, because the helper covers only the entry points the host maps. It proves that each mapped
   one refuses, not that no other path reaches the engine with a credential actor. That is D-34's
   limit, unchanged.
-- Neutral: when this record is accepted, three texts that speak of a generated denial test are
-  corrected in the same way D-40 did, with a dated note: D-15's consequence in
-  [ADR.md](../ADR.md#d-15), the "Generated denial tests" row of
-  [TESTING.md §A.3](../TESTING.md#a3-testing-the-checkers), and D-40's confirmation if D-40 is
-  still open. They are left as they are while this record is proposed.
+- Neutral: three texts that spoke of a generated denial test carry a dated note since this
+  record was accepted: D-15's consequence in [ADR.md](../ADR.md#d-15), the denial row of
+  [TESTING.md §A.3](../TESTING.md#a3-testing-the-checkers), and D-40, which is still open.
 
 ### Confirmation
 

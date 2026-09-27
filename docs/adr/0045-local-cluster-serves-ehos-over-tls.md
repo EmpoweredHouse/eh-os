@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-09-27
-decision-makers: []
+decision-makers: [Emil]
 consulted: [eh_os_contract_auth as merged, k3s v1.36.4 CoreDNS manifest, cert-manager v1.21.2]
 ---
 
