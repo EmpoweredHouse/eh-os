@@ -123,17 +123,28 @@ defmodule Ehos.Dev.LedgerTest do
 
     test "refuses a container whose image the placeholder's pattern cannot see" do
       image = "registry/ledger@#{@digest}"
+      refused = "test/apps/ledger/deploy/ledger.yaml has a container that would run another image"
 
       for other <- [
             # a tab after the colon
             "containers:\n  - name: a\n    image: LEDGER_IMAGE\n  - name: b\n    image:\tx\n",
             # flow style
             "containers:\n  - name: a\n    image: LEDGER_IMAGE\ninitContainers: [{name: b, image: x}]\n",
-            # a merge key
-            "base: &base {image: x}\ncontainers:\n  - name: a\n    image: LEDGER_IMAGE\n  - <<: *base\n    name: b\n"
+            # a merge key, from a map whose key is quoted
+            "base: &base\n  \"image\": x\ncontainers:\n  - name: a\n    image: LEDGER_IMAGE\n" <>
+              "  - <<: *base\n    name: b\n"
           ] do
-        assert {:error, _message} = Ledger.render(other, image), other
+        assert {:error, message} = Ledger.render(other, image)
+        assert message =~ refused, other
       end
+    end
+
+    test "refuses a manifest it cannot read as YAML" do
+      assert {:error, "test/apps/ledger/deploy/ledger.yaml is not valid YAML: " <> _} =
+               Ledger.render(
+                 "image: LEDGER_IMAGE\nkey: [unclosed\n",
+                 "registry/ledger@#{@digest}"
+               )
     end
 
     test "the application's manifest names the image to replace in both containers" do
