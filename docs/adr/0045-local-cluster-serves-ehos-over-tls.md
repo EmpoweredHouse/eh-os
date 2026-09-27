@@ -104,9 +104,11 @@ developer's machine, from CI and from a pod, and they change nothing outside the
 - The CA's key never leaves its Secret, and it is deleted with the cluster.
 
 **The name.** `mix ehos.cluster up` writes the ConfigMap `coredns-custom` in `kube-system` with one
-`ehos.override` entry, `rewrite name exact ehos.localhost traefik.kube-system.svc.cluster.local`.
-A pod that asks for `ehos.localhost` gets Traefik's address, and Traefik routes by the Ingress's
-host rule, as it does for the developer's machine. On the developer's machine `ehos.localhost`
+`ehos.override` entry: a rule of CoreDNS's `rewrite` plugin from the exact name `ehos.localhost` to
+`traefik.kube-system.svc.cluster.local`, with the answer rewritten back to the name that was asked,
+since a resolver may drop an answer under another name. A pod that asks for `ehos.localhost` gets
+Traefik's address, and Traefik routes by the Ingress's host rule, as it does for the developer's
+machine. On the developer's machine `ehos.localhost`
 resolves to loopback, as it does today.
 
 **The port.** k3d's load balancer publishes `443:443`, and the `8080:80` mapping is removed. The
