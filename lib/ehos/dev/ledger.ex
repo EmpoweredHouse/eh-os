@@ -20,6 +20,7 @@ defmodule Ehos.Dev.Ledger do
   @manifest "test/apps/ledger/deploy/ledger.yaml"
   @namespace "ledger-staging"
   @placeholder "LEDGER_IMAGE"
+  @container_lists ["containers", "initContainers", "ephemeralContainers"]
 
   @doc "The namespace the application runs in."
   @spec namespace() :: String.t()
@@ -57,45 +58,65 @@ defmodule Ehos.Dev.Ledger do
 
   @doc """
   The application's manifest, read as YAML, with `image` in place of `#{@placeholder}` in every
-  container and init container, as one JSON `List` for `kubectl apply`.
+  container, init container and ephemeral container, as one JSON `List` for `kubectl apply`.
 
-  kubectl receives exactly the objects checked here, so no container can run an image other than
-  `image` however the YAML is written. A manifest is refused when any container names something
-  other than the placeholder, when none does, and when it cannot be read.
+  kubectl receives exactly the objects checked here. A manifest is refused when any of those
+  containers names something other than the placeholder, when none does, when a document is not
+  a Kubernetes object, and when it cannot be read. Empty documents are left out. Other image
+  fields, such as CloudNativePG's `imageName`, are not containers and are left as they are.
 
-      iex> {:ok, json} = Ehos.Dev.Ledger.render("containers:\\n  - image: LEDGER_IMAGE\\n", "r@sha256:ab")
-      iex> Jason.decode!(json)
-      %{"apiVersion" => "v1", "kind" => "List", "items" => [%{"containers" => [%{"image" => "r@sha256:ab"}]}]}
+      iex> manifest = "apiVersion: v1\\nkind: Pod\\nspec:\\n  containers:\\n    - image: LEDGER_IMAGE\\n"
+      iex> {:ok, json} = Ehos.Dev.Ledger.render(manifest, "r@sha256:ab")
+      iex> get_in(Jason.decode!(json), ["items", Access.at(0), "spec", "containers"])
+      [%{"image" => "r@sha256:ab"}]
   """
   @spec render(String.t(), String.t()) :: {:ok, String.t()} | {:error, String.t()}
   def render(manifest, image) do
     with {:ok, documents} <- read(manifest),
          {items, count} when count > 0 <-
-           Enum.map_reduce(documents, 0, &set_images(&1, &2, image)) do
-      {:ok, Jason.encode!(%{"apiVersion" => "v1", "kind" => "List", "items" => items})}
+           Enum.map_reduce(documents, 0, &set_images(&1, &2, image)),
+         {:ok, json} <- Jason.encode(%{"apiVersion" => "v1", "kind" => "List", "items" => items}) do
+      {:ok, json}
     else
-      {:error, _message} = error -> error
-      {_items, 0} -> {:error, "#{@manifest} names no image #{@placeholder}"}
+      {:error, message} when is_binary(message) ->
+        {:error, message}
+
+      {:error, %Jason.EncodeError{} = error} ->
+        refused("cannot be written as JSON: #{Exception.message(error)}")
+
+      {_items, 0} ->
+        refused("names no image #{@placeholder}")
     end
   catch
-    {:not_placeholder, other} ->
-      {:error,
-       "#{@manifest} has a container whose image is #{inspect(other)}, not #{@placeholder}"}
+    {:refused, message} -> refused(message)
   end
+
+  defp refused(message), do: {:error, "#{@manifest} #{message}"}
 
   defp read(manifest) do
     case YamlElixir.read_all_from_string(manifest, merge_anchors: true) do
-      {:ok, documents} -> {:ok, Enum.reject(documents, &is_nil/1)}
-      {:error, error} -> {:error, "#{@manifest} is not valid YAML: #{Exception.message(error)}"}
+      {:ok, documents} -> documents |> Enum.reject(&(&1 in [nil, %{}])) |> objects()
+      {:error, error} -> refused("is not valid YAML: #{Exception.message(error)}")
     end
   end
 
-  # Walks a document, putting `image` in every container and init container, and counting them.
+  defp objects(documents) do
+    case Enum.reject(documents, &match?(%{"apiVersion" => _, "kind" => _}, &1)) do
+      [] -> {:ok, documents}
+      [other | _] -> refused("has a document that is not a Kubernetes object: #{inspect(other)}")
+    end
+  end
+
+  # Walks a document, putting `image` in every container, and counting them.
   defp set_images(%{} = map, count, image) do
     {pairs, count} =
       Enum.map_reduce(map, count, fn
-        {key, containers}, count when key in ["containers", "initContainers"] ->
-          {containers, count} = containers |> List.wrap() |> set_container_images(count, image)
+        # JSON would write it as a string, which could name a field this walk never saw.
+        {key, _value}, _count when not is_binary(key) ->
+          throw({:refused, "has a key that is not a string: #{inspect(key)}"})
+
+        {key, containers}, count when key in @container_lists ->
+          {containers, count} = set_container_images(containers, count, image)
           {{key, containers}, count}
 
         {key, value}, count ->
@@ -111,18 +132,25 @@ defmodule Ehos.Dev.Ledger do
 
   defp set_images(scalar, count, _image), do: {scalar, count}
 
-  defp set_container_images(containers, count, image) do
+  defp set_container_images(containers, count, image) when is_list(containers) do
     Enum.map_reduce(containers, count, fn
       %{"image" => @placeholder} = container, count ->
         {%{container | "image" => image}, count + 1}
 
       %{} = container, _count ->
-        throw({:not_placeholder, container["image"]})
+        throw(
+          {:refused,
+           "has a container whose image is #{inspect(container["image"])}, " <>
+             "not #{@placeholder}: #{inspect(container["name"])}"}
+        )
 
       other, _count ->
-        throw({:not_placeholder, other})
+        throw({:refused, "has a container whose image is not given: #{inspect(other)}"})
     end)
   end
+
+  defp set_container_images(other, _count, _image),
+    do: throw({:refused, "has containers that are not a list: #{inspect(other)}"})
 
   # `ehos-contract` is a private repository, so its packages are fetched here, with this
   # machine's Git credentials, and the image is built from them without reaching GitHub. When

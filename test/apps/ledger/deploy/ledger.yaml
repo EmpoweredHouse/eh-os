@@ -1,7 +1,9 @@
 # The closing test's application in the local cluster, as `Ehos.Dev.Ledger.deploy/1` applies it:
 # its own namespace, its own database, and EHOS's CA from the ConfigMap `ehos-ca`, which the
 # tooling creates beside these from _build/k3d/ca.crt (D-45). LEDGER_IMAGE is replaced with the
-# image it built, by digest.
+# image it built, by digest. The tooling reads this file as YAML 1.2 and hands kubectl JSON, so a
+# file mode is written in decimal (0440 would be read as 440, not 288), and a boolean as
+# true/false, never yes/no.
 apiVersion: v1
 kind: Namespace
 metadata:

@@ -80,9 +80,11 @@ defmodule Ehos.Dev.LedgerTest do
   describe "render/2" do
     @image "registry/ledger@sha256:" <> String.duplicate("cd", 32)
     @refused "test/apps/ledger/deploy/ledger.yaml has a container whose image is "
+    @object "apiVersion: v1\nkind: Pod\n"
 
     test "puts the image in every container and init container, and nothing else changes" do
       manifest = """
+      apiVersion: apps/v1
       kind: Deployment
       spec:
         template:
@@ -108,14 +110,16 @@ defmodule Ehos.Dev.LedgerTest do
     test "writes the image as given, whatever characters it holds" do
       image = "127.0.0.1:5001/ledger\\0&@sha256:ab"
 
-      assert {:ok, json} = Ledger.render("containers:\n  - image: LEDGER_IMAGE\n", image)
+      assert {:ok, json} =
+               Ledger.render(@object <> "containers:\n  - image: LEDGER_IMAGE\n", image)
+
       assert images(Jason.decode!(json)["items"]) == [image]
     end
 
     test "refuses a manifest where any container names another image" do
       for other <- [
             "containers:\n  - image: ledger:latest\n",
-            "containers:\n  - image: LEDGER_IMAGE\n---\ncontainers:\n  - image: ledger:latest\n",
+            "containers:\n  - image: LEDGER_IMAGE\n---\n#{@object}containers:\n  - image: ledger:latest\n",
             "containers:\n  - image: LEDGER_IMAGE_X\n",
             "containers:\n  - name: no-image\n",
             # however the YAML writes it: a tab, flow style, a merge key
@@ -123,12 +127,52 @@ defmodule Ehos.Dev.LedgerTest do
             "containers:\n  - image: LEDGER_IMAGE\ninitContainers: [{name: b, image: x}]\n",
             "base: &base\n  image: x\ncontainers:\n  - image: LEDGER_IMAGE\n  - <<: *base\n    name: b\n"
           ] do
-        assert {:error, @refused <> _} = Ledger.render(other, @image), other
+        assert {:error, @refused <> _} = Ledger.render(@object <> other, @image), other
       end
     end
 
+    test "leaves out empty documents, and refuses one that is not a Kubernetes object" do
+      one = "apiVersion: v1\nkind: Pod\nspec:\n  containers:\n    - image: LEDGER_IMAGE\n"
+
+      assert {:ok, json} = Ledger.render(one <> "---\n# nothing\n---\n", @image)
+      assert [%{"kind" => "Pod"}] = Jason.decode!(json)["items"]
+
+      for other <- ["just a string\n", "- containers: [{image: LEDGER_IMAGE}]\n", "kind: Pod\n"] do
+        assert {:error, "test/apps/ledger/deploy/ledger.yaml has a document that is not" <> _} =
+                 Ledger.render(one <> "---\n" <> other, @image),
+               other
+      end
+    end
+
+    test "refuses containers that are not a list, and checks ephemeral containers too" do
+      pod = "apiVersion: v1\nkind: Pod\nspec:\n"
+
+      assert {:error,
+              "test/apps/ledger/deploy/ledger.yaml has containers that are not a list" <> _} =
+               Ledger.render(pod <> "  containers: {image: LEDGER_IMAGE}\n", @image)
+
+      assert {:error, @refused <> _} =
+               Ledger.render(
+                 pod <>
+                   "  containers: [{image: LEDGER_IMAGE}]\n  ephemeralContainers: [{image: x}]\n",
+                 @image
+               )
+    end
+
+    test "refuses a key that is not a string, which JSON would turn into one" do
+      manifest =
+        @object <>
+          "spec:\n  initContainers:\n    - image: LEDGER_IMAGE\n  ? [containers]\n  : - image: x\n"
+
+      assert {:error, "test/apps/ledger/deploy/ledger.yaml has a key that is not a string: " <> _} =
+               Ledger.render(manifest, @image)
+    end
+
     test "refuses a manifest with no container, the placeholder in a comment included" do
-      for manifest <- ["kind: Service\n", "# LEDGER_IMAGE is replaced\nkind: Service\n"] do
+      for manifest <- [
+            "apiVersion: v1\nkind: Service\n",
+            "# LEDGER_IMAGE is replaced\napiVersion: v1\nkind: Service\n"
+          ] do
         assert {:error, "test/apps/ledger/deploy/ledger.yaml names no image LEDGER_IMAGE"} =
                  Ledger.render(manifest, @image)
       end
@@ -136,7 +180,10 @@ defmodule Ehos.Dev.LedgerTest do
 
     test "refuses a manifest it cannot read as YAML" do
       assert {:error, "test/apps/ledger/deploy/ledger.yaml is not valid YAML: " <> _} =
-               Ledger.render("containers:\n  - image: LEDGER_IMAGE\nkey: [unclosed\n", @image)
+               Ledger.render(
+                 @object <> "containers:\n  - image: LEDGER_IMAGE\nkey: [unclosed\n",
+                 @image
+               )
     end
 
     test "the application's manifest runs the image in both of its containers, namespace first" do
