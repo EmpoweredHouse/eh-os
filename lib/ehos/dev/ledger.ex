@@ -61,8 +61,9 @@ defmodule Ehos.Dev.Ledger do
   @doc """
   The application's manifest with every `image:` field, each of which must name
   `#{@placeholder}`, naming `image` instead. A manifest where any field names something else, or
-  that has none, is refused, so a renamed or forgotten field cannot leave a container running
-  another image.
+  that has none, is refused, and so is one where, read as YAML, any container or init container
+  would run another image: a field written in a way the placeholder's pattern does not see (flow
+  style, a merge key) cannot leave a container running another image.
 
       iex> Ehos.Dev.Ledger.render("image: LEDGER_IMAGE\\n", "registry:5111/ledger@sha256:ab")
       {:ok, "image: registry:5111/ledger@sha256:ab\\n"}
@@ -71,11 +72,13 @@ defmodule Ehos.Dev.Ledger do
   def render(manifest, image) do
     case Regex.scan(@image_field, manifest, capture: :all_but_first) do
       [_ | _] = fields ->
-        if Enum.all?(fields, &match?([_indent, @placeholder], &1)),
-          do:
-            {:ok,
-             Regex.replace(@image_field, manifest, fn _field, key, _value -> key <> image end)},
-          else: {:error, "#{@manifest} has an image field that does not name #{@placeholder}"}
+        if Enum.all?(fields, &match?([_indent, @placeholder], &1)) do
+          @image_field
+          |> Regex.replace(manifest, fn _field, key, _value -> key <> image end)
+          |> only_runs(image)
+        else
+          {:error, "#{@manifest} has an image field that does not name #{@placeholder}"}
+        end
 
       [] ->
         {:error, "#{@manifest} names no image #{@placeholder}"}
@@ -100,6 +103,37 @@ defmodule Ehos.Dev.Ledger do
         {:error, "`mix deps.get` failed with exit status #{status}:\n" <> output}
     end
   end
+
+  defp only_runs(rendered, image) do
+    case YamlElixir.read_all_from_string(rendered, merge_anchors: true) do
+      {:ok, documents} ->
+        if documents |> Enum.flat_map(&container_images/1) |> Enum.all?(&(&1 == image)),
+          do: {:ok, rendered},
+          else:
+            {:error,
+             "#{@manifest} has a container that would run another image than the one built"}
+
+      {:error, error} ->
+        {:error, "#{@manifest} is not valid YAML: #{Exception.message(error)}"}
+    end
+  end
+
+  # The image of every container and init container, wherever in a document they are declared.
+  defp container_images(%{} = map) do
+    Enum.flat_map(map, fn
+      {key, [_ | _] = containers} when key in ["containers", "initContainers"] ->
+        Enum.map(containers, &container_image/1)
+
+      {_key, value} ->
+        container_images(value)
+    end)
+  end
+
+  defp container_images(list) when is_list(list), do: Enum.flat_map(list, &container_images/1)
+  defp container_images(_scalar), do: []
+
+  defp container_image(%{} = container), do: Map.get(container, "image")
+  defp container_image(other), do: other
 
   defp image(cluster, digest), do: "#{cluster.registry}:#{cluster.registry_port}/ledger@#{digest}"
 
