@@ -25,6 +25,8 @@ defmodule Ehos.Cluster.ClosingTest do
 
   setup_all do
     {:ok, _deployed} = Ledger.deploy()
+    # A rollout is done once the new pod is ready, while the old one may still be terminating.
+    _pod = await_one_ledger_pod()
     credentials = issue_credentials()
 
     replicas = kubectl!(["get", "-o", "jsonpath={.spec.replicas}" | @governance]) |> last_line()
@@ -54,16 +56,10 @@ defmodule Ehos.Cluster.ClosingTest do
   end
 
   test "a call without a credential is refused before anything is decided" do
-    assert {401, %{"error" => "no_credential"}} =
-             with_port_forward(fn port ->
-               response =
-                 Req.post!("http://127.0.0.1:#{port}/api/commands/ledger.record_entry",
-                   json: %{entry_id: entry_id(), amount: 100},
-                   retry: false
-                 )
+    before = rows("SELECT count(*) AS decisions FROM eh_os_contract_auth_decisions")
 
-               {response.status, response.body}
-             end)
+    assert {401, %{"error" => "no_credential"}} = record_entry(nil, entry_id())
+    assert rows("SELECT count(*) AS decisions FROM eh_os_contract_auth_decisions") == before
   end
 
   @tag evidence: "FM-16"
@@ -120,15 +116,12 @@ defmodule Ehos.Cluster.ClosingTest do
   @tag evidence: "D-34"
   test "after a restart while EHOS is stopped, ledger decides the same, from the keys in its table",
        %{credentials: %{"clerk" => clerk, "auditor" => auditor}} do
-    [old_pod] = ledger_pods()
+    old_pod = await_one_ledger_pod()
     kubectl!(["-n", Ledger.namespace(), "rollout", "restart", "deployment/ledger"])
     kubectl!(["-n", Ledger.namespace(), "rollout", "status", "deployment/ledger", "--timeout=3m"])
 
-    # The rollout is done once the new pod is ready, while the old one may still be terminating,
-    # with EHOS's keys in its memory, and a port forward may still pick it.
-    kubectl!(["-n", Ledger.namespace(), "wait", "--for=delete", "pod/#{old_pod}", "--timeout=2m"])
-    assert [new_pod] = ledger_pods()
-    assert new_pod != old_pod
+    # Until the old pod is gone, with EHOS's keys in its memory, a port forward may still pick it.
+    assert await_one_ledger_pod() != old_pod
 
     assert {200, _accepted} = record_entry(clerk["token"], entry_id())
 
@@ -248,11 +241,12 @@ defmodule Ehos.Cluster.ClosingTest do
   # forward is bound to.
   defp command(token, capability, body) do
     with_port_forward(fn port ->
+      auth = if token, do: [auth: {:bearer, token}], else: []
+
       response =
-        Req.post!("http://127.0.0.1:#{port}/api/commands/#{capability}",
-          json: body,
-          auth: {:bearer, token},
-          retry: false
+        Req.post!(
+          "http://127.0.0.1:#{port}/api/commands/#{capability}",
+          [json: body, retry: false] ++ auth
         )
 
       {response.status, response.body}
@@ -346,19 +340,33 @@ defmodule Ehos.Cluster.ClosingTest do
     for "{" <> _ = line <- String.split(output, "\n", trim: true), do: Jason.decode!(line)
   end
 
-  defp ledger_pods do
-    kubectl!([
-      "-n",
-      Ledger.namespace(),
-      "get",
-      "pods",
-      "-l",
-      "app.kubernetes.io/name=ledger",
-      "-o",
-      "jsonpath={.items[*].metadata.name}"
-    ])
-    |> last_line()
-    |> String.split()
+  # The one ledger pod, once no other is left, terminating ones included: waits up to two minutes.
+  defp await_one_ledger_pod(attempts \\ 60) do
+    pods =
+      kubectl!([
+        "-n",
+        Ledger.namespace(),
+        "get",
+        "pods",
+        "-l",
+        "app.kubernetes.io/name=ledger",
+        "-o",
+        "jsonpath={.items[*].metadata.name}"
+      ])
+      |> last_line()
+      |> String.split()
+
+    case pods do
+      [pod] ->
+        pod
+
+      _other when attempts > 1 ->
+        Process.sleep(2_000)
+        await_one_ledger_pod(attempts - 1)
+
+      other ->
+        flunk("ledger still runs #{length(other)} pods: #{Enum.join(other, ", ")}")
+    end
   end
 
   # kubectl merges its warnings into the output, before the value.
