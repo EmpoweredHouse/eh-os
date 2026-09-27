@@ -20,8 +20,9 @@ defmodule Ehos.Dev.Ledger do
   @manifest "test/apps/ledger/deploy/ledger.yaml"
   @namespace "ledger-staging"
   @placeholder "LEDGER_IMAGE"
-  # The placeholder as an image field: its name alone also appears in the manifest's comments.
-  @image_field "image: " <> @placeholder
+  # Every image field of the manifest, and what it names. The placeholder's name alone also
+  # appears in the manifest's comments.
+  @image_field ~r/^(\s*image: )(.*)$/m
 
   @doc "The namespace the application runs in."
   @spec namespace() :: String.t()
@@ -58,18 +59,25 @@ defmodule Ehos.Dev.Ledger do
   end
 
   @doc """
-  The application's manifest with every `image: #{@placeholder}` naming `image` instead. A
-  manifest without that field is refused, so a renamed image cannot leave the cluster running an
-  old one.
+  The application's manifest with every `image:` field, each of which must name
+  `#{@placeholder}`, naming `image` instead. A manifest where any field names something else, or
+  that has none, is refused, so a renamed or forgotten field cannot leave a container running
+  another image.
 
       iex> Ehos.Dev.Ledger.render("image: LEDGER_IMAGE\\n", "registry:5111/ledger@sha256:ab")
       {:ok, "image: registry:5111/ledger@sha256:ab\\n"}
   """
   @spec render(String.t(), String.t()) :: {:ok, String.t()} | {:error, String.t()}
   def render(manifest, image) do
-    if String.contains?(manifest, @image_field),
-      do: {:ok, String.replace(manifest, @image_field, "image: " <> image)},
-      else: {:error, "#{@manifest} names no image #{@placeholder}"}
+    case Regex.scan(@image_field, manifest, capture: :all_but_first) do
+      [_ | _] = fields ->
+        if Enum.all?(fields, &match?([_indent, @placeholder], &1)),
+          do: {:ok, Regex.replace(@image_field, manifest, "\\1" <> image)},
+          else: {:error, "#{@manifest} has an image field that does not name #{@placeholder}"}
+
+      [] ->
+        {:error, "#{@manifest} names no image #{@placeholder}"}
+    end
   end
 
   # `ehos-contract` is a private repository, so its packages are fetched here, with this

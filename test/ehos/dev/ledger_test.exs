@@ -76,15 +76,32 @@ defmodule Ehos.Dev.LedgerTest do
   end
 
   describe "render/2" do
-    test "refuses a manifest that names no image to replace" do
-      assert {:error, "test/apps/ledger/deploy/ledger.yaml names no image LEDGER_IMAGE"} =
+    test "refuses a manifest whose image field names another image" do
+      assert {:error,
+              "test/apps/ledger/deploy/ledger.yaml has an image field that does not " <> _} =
                Ledger.render("image: ledger:latest\n", "registry/ledger@#{@digest}")
+    end
+
+    test "refuses a manifest with no image field" do
+      assert {:error, "test/apps/ledger/deploy/ledger.yaml names no image LEDGER_IMAGE"} =
+               Ledger.render("kind: Service\n", "registry/ledger@#{@digest}")
     end
 
     test "refuses a manifest that names the placeholder only outside an image field" do
       manifest = "# LEDGER_IMAGE is replaced\nimage: ledger:latest\n"
 
       assert {:error, _message} = Ledger.render(manifest, "registry/ledger@#{@digest}")
+    end
+
+    test "refuses a manifest where one image field no longer names the placeholder" do
+      manifest = "image: LEDGER_IMAGE\n---\n          image: ledger:latest\n"
+
+      assert {:error, _message} = Ledger.render(manifest, "registry/ledger@#{@digest}")
+    end
+
+    test "refuses a field that only starts with the placeholder" do
+      assert {:error, _message} =
+               Ledger.render("image: LEDGER_IMAGE_X\n", "registry/ledger@#{@digest}")
     end
 
     test "the application's manifest names the image to replace in both containers" do
