@@ -483,39 +483,53 @@ defmodule Ehos.Dev.Cluster do
   defp require_https(cluster, runner) do
     case runner.run("k3d", ["cluster", "get", cluster.name, "--output", "json"]) do
       {output, 0} ->
-        if publishes?(output, cluster.https_port),
-          do: :ok,
-          else:
-            {:error,
-             "The cluster #{cluster.name} does not publish port #{cluster.https_port}: it was " <>
-               "created before EHOS was served at #{url(cluster)} (D-45). Run " <>
-               "`mix ehos.cluster down`, then `mix ehos.cluster up`"}
+        case published_ports(output) do
+          {:ok, ports} -> require_port(cluster, ports)
+          :error -> {:error, "`k3d cluster get` did not describe a load balancer:\n" <> output}
+        end
 
       result ->
         failure("k3d", result)
     end
   end
 
+  defp require_port(%__MODULE__{https_port: port} = cluster, ports) do
+    if port in ports,
+      do: :ok,
+      else:
+        {:error,
+         "The cluster #{cluster.name} does not publish port #{port}: it was created before EHOS " <>
+           "was served at #{url(cluster)} (D-45). Run `mix ehos.cluster down`, then " <>
+           "`mix ehos.cluster up`"}
+  end
+
   # k3d's own description of the cluster: its load balancer's port mappings name the host's ports.
   # The runner merges stderr into the output, so the JSON starts at the first line that opens it.
-  defp publishes?(output, port) do
+  # Anything else is an error, not a cluster that publishes nothing.
+  defp published_ports(output) do
     json =
       output
       |> String.split("\n")
       |> Enum.drop_while(&(not String.starts_with?(&1, "[")))
       |> Enum.join("\n")
 
-    case Jason.decode(json) do
-      {:ok, clusters} when is_list(clusters) ->
-        Enum.any?(
-          for %{"nodes" => nodes} <- clusters,
-              %{"role" => "loadbalancer", "portMappings" => %{} = mappings} <- nodes,
-              %{"HostPort" => host_port} <- Map.get(mappings, "#{port}/tcp", []),
-              do: host_port == Integer.to_string(port)
-        )
-
-      _not_clusters ->
-        false
+    with {:ok, [_ | _] = clusters} <- Jason.decode(json),
+         [_ | _] = balancers <-
+           for(
+             %{"nodes" => nodes} <- clusters,
+             %{"role" => "loadbalancer"} = node <- nodes,
+             do: node["portMappings"] || %{}
+           ) do
+      {:ok,
+       for(
+         mappings <- balancers,
+         {_container, hosts} <- mappings,
+         %{"HostPort" => host_port} <- List.wrap(hosts),
+         {port, ""} <- [Integer.parse(host_port)],
+         do: port
+       )}
+    else
+      _unreadable -> :error
     end
   end
 

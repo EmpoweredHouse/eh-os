@@ -183,6 +183,17 @@ defmodule Ehos.Dev.ClusterTest do
     end
   end
 
+  describe "up/1 when k3d's description cannot be read" do
+    test "says so, instead of calling the cluster one from before D-45" do
+      stub(CommandRunnerMock, :run, fn
+        "k3d", ["cluster", "get", _name, "--output", "json"] -> {"[]", 0}
+        "k3d", _args -> {"", 0}
+      end)
+
+      assert {:error, "`k3d cluster get` did not describe a load balancer:\n[]"} = up()
+    end
+  end
+
   describe "up/1 on a machine with the cluster" do
     @tag :tmp_dir
     test "keeps it, without checking its ports", %{tmp_dir: dir} do
