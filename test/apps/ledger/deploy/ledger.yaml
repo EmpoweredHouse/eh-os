@@ -48,6 +48,8 @@ spec:
       labels:
         app.kubernetes.io/name: ledger
     spec:
+      # ledger never talks to the Kubernetes API.
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 65534
@@ -74,6 +76,12 @@ spec:
                   key: uri
             - name: DATABASE_CA_CERT_FILE
               value: /etc/ledger/database-ca/ca.crt
+          resources: &resources
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 256Mi
           securityContext: &containerSecurity
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -102,6 +110,8 @@ spec:
               path: /health/ready
               port: http
             periodSeconds: 2
+            timeoutSeconds: 2
+          resources: *resources
           securityContext: *containerSecurity
           volumeMounts: *mounts
       volumes:

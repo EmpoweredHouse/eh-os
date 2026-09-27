@@ -10,9 +10,13 @@ defmodule Ledger.Application do
       {Oban, Application.fetch_env!(:ledger, Oban)},
       EhOsContract,
       # EHOS's address is certified by the local cluster's CA, mounted from a ConfigMap (D-45).
+      # `connect_options` replaces the package's own whole, so its two-second connect timeout is
+      # restated here: without it a fetch from an address that never answers holds the key store
+      # for Mint's thirty.
       {EhOsContract.Auth,
        req_options: [
          connect_options: [
+           timeout: 2_000,
            transport_opts: [cacertfile: Application.fetch_env!(:ledger, :ehos_ca_file)]
          ]
        ]},
