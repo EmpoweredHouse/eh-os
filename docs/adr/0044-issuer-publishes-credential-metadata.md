@@ -218,12 +218,12 @@ after this record is accepted, in `ehos-contract`'s own plan.
 ### (a) RFC 8414 metadata
 
 - Good, because it is a standard, and generic tooling can read `issuer` and `jwks_uri`.
-- Bad, because EHOS is not an OAuth authorization server. RFC 8414 requires `response_types_supported`,
-  and `authorization_endpoint` and `token_endpoint` unless no grant type uses them. EHOS would
-  publish empty or invented values, and a generic OAuth client that trusts the document would try
-  flows EHOS does not offer.
-- Bad, because the lifetime would be an extension member in a registry EHOS does not own, and
-  RFC 8414 asks for such names to be registered or collision-resistant.
+- Bad, because EHOS is not an OAuth authorization server. RFC 8414 requires
+  `response_types_supported`, `authorization_endpoint` unless no grant type uses it, and
+  `token_endpoint` unless only the implicit grant is supported. EHOS would publish empty or invented
+  values, and a generic OAuth client that trusts the document would try flows EHOS does not offer.
+- Bad, because the lifetime would be an extension member of a document whose member names have an
+  IANA registry (RFC 8414 §7.1) that EHOS does not own.
 - Neutral: if EHOS later offers an OAuth flow, for `ehosctl` in Stage 7 for instance, it publishes
   RFC 8414 metadata for that flow. The fields borrowed here keep their meaning, so the two documents
   agree.
