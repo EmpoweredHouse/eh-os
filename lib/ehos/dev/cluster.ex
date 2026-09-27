@@ -7,10 +7,16 @@ defmodule Ehos.Dev.Cluster do
   place to change them. Everything runs through `Ehos.Dev.CommandRunner`, and every `helm` and
   `kubectl` call names the cluster's context, so no other cluster is ever touched.
 
+  EHOS answers on `https://ehos.localhost`, on this machine and inside the cluster (D-45). Its
+  certificate comes from cert-manager and a CA of the cluster's own, and a CoreDNS rule gives pods
+  the same name.
+
     * `up/1` creates the cluster (after checking its ports are free), installs the CloudNativePG
-      operator EHOS needs (D-30), then deploys;
+      operator EHOS needs (D-30), installs cert-manager with the cluster's CA and the CoreDNS rule
+      (D-45), then deploys;
     * `deploy/1` builds the image, pushes it to the cluster's registry, and installs the packaged
-      chart with that image's digest, waiting until everything is ready;
+      chart with that image's digest, waiting until everything is ready and the console's
+      certificate is issued. It writes the CA's certificate to `_build/k3d/ca.crt`;
     * `down/1` deletes the cluster and its registry;
     * `status/1` shows EHOS's pods.
 
@@ -21,6 +27,9 @@ defmodule Ehos.Dev.Cluster do
   alias Ehos.Dev.TmpDir
 
   @config_file "deploy/k3d/ehos.yaml"
+  @local_ca "deploy/k3d/local-ca.yaml"
+  @coredns_custom "deploy/k3d/coredns-custom.yaml"
+  @ca_file "_build/k3d/ca.crt"
   @chart "deploy/charts/ehos"
   @host "ehos.localhost"
   @namespace "ehos-system"
@@ -29,13 +38,22 @@ defmodule Ehos.Dev.Cluster do
   @cnpg_repo "https://cloudnative-pg.github.io/charts"
   @cnpg_version "0.29.1"
 
-  @enforce_keys [:name, :http_port, :registry, :registry_port]
+  # D-45: cert-manager is a prerequisite of the local cluster, not of the chart, pinned here.
+  @cert_manager_repo "https://charts.jetstack.io"
+  @cert_manager_version "v1.21.2"
+  @cert_manager_namespace "cert-manager"
+  # The CA's Certificate and Secret, and the ClusterIssuer that signs from it (deploy/k3d/local-ca.yaml).
+  @ca_name "ehos-local-ca"
+  # The Secret cert-manager issues the console's certificate into, named in the Ingress.
+  @tls_secret "ehos-governance-tls"
+
+  @enforce_keys [:name, :https_port, :registry, :registry_port]
   defstruct @enforce_keys
 
   @typedoc "What `deploy/k3d/ehos.yaml` says about the cluster."
   @type t :: %__MODULE__{
           name: String.t(),
-          http_port: pos_integer(),
+          https_port: pos_integer(),
           registry: String.t(),
           registry_port: pos_integer()
         }
@@ -44,15 +62,15 @@ defmodule Ehos.Dev.Cluster do
   @type result :: {:ok | :error, String.t()}
 
   @doc """
-  Reads a k3d configuration: the cluster's name, the host port of the load balancer's HTTP
+  Reads a k3d configuration: the cluster's name, the host port of the load balancer's HTTPS
   mapping, and the registry it creates.
 
       iex> Ehos.Dev.Cluster.parse_config(\"""
       ...> metadata: {name: ehos}
-      ...> ports: [{port: "8080:80", nodeFilters: [loadbalancer]}]
+      ...> ports: [{port: "443:443", nodeFilters: [loadbalancer]}]
       ...> registries: {create: {name: k3d-ehos-registry.localhost, hostPort: "5111"}}
       ...> \""")
-      %Ehos.Dev.Cluster{name: "ehos", http_port: 8080, registry: "k3d-ehos-registry.localhost", registry_port: 5111}
+      %Ehos.Dev.Cluster{name: "ehos", https_port: 443, registry: "k3d-ehos-registry.localhost", registry_port: 5111}
   """
   @spec parse_config(String.t()) :: t()
   def parse_config(contents) do
@@ -60,23 +78,32 @@ defmodule Ehos.Dev.Cluster do
 
     %__MODULE__{
       name: string!(config, ["metadata", "name"]),
-      http_port: http_port!(config),
+      https_port: https_port!(config),
       registry: string!(config, ["registries", "create", "name"]),
       registry_port: port!(config, ["registries", "create", "hostPort"])
     }
   end
 
-  # A mistake in the file is reported with the field it is in, not as a MatchError.
-  defp http_port!(config) do
+  # A mistake in the file is reported with the field it is in, not as a MatchError. D-45: the
+  # host's port is 443 because pods reach Traefik on 443, and the issuer's URL must be the same
+  # string on this machine and in the cluster.
+  defp https_port!(config) do
     mappings =
       for %{"port" => mapping, "nodeFilters" => filters} <- List.wrap(config["ports"]),
           "loadbalancer" in List.wrap(filters),
-          [host, "80"] <- [String.split(to_string(mapping), ":")],
+          [host, "443"] <- [String.split(to_string(mapping), ":")],
           do: host
 
     case mappings do
-      [host] -> port!(host, "ports")
-      _none_or_several -> invalid!("ports", "one load balancer mapping of a host port to 80")
+      ["443"] ->
+        443
+
+      _other ->
+        invalid!(
+          "ports",
+          "one load balancer mapping, 443:443, so that https://#{@host} is the same URL in the " <>
+            "cluster (D-45)"
+        )
     end
   end
 
@@ -117,9 +144,27 @@ defmodule Ehos.Dev.Cluster do
   @spec context(t()) :: String.t()
   def context(cluster), do: "k3d-" <> cluster.name
 
-  @doc "The address EHOS answers on once `up/1` or `deploy/1` has finished."
+  @doc """
+  The address EHOS answers on once `up/1` or `deploy/1` has finished, on this machine and inside
+  the cluster. It is also the issuer of every credential EHOS signs there.
+  """
   @spec url(t()) :: String.t()
-  def url(%__MODULE__{http_port: port}), do: "http://#{@host}:#{port}"
+  def url(%__MODULE__{https_port: 443}), do: "https://#{@host}"
+
+  @doc "Where `deploy/1` writes the certificate of the cluster's CA."
+  @spec ca_file() :: Path.t()
+  def ca_file, do: @ca_file
+
+  @doc """
+  The certificate of the cluster's CA, in PEM, read from the cluster. Its key is never read.
+
+  Options: `:runner` and `:config`, as for `up/1`.
+  """
+  @spec ca_certificate(keyword()) :: {:ok, String.t()} | {:error, String.t()}
+  def ca_certificate(opts \\ []) do
+    {cluster, runner, _progress} = setup(opts)
+    read_ca_certificate(cluster, runner)
+  end
 
   @doc """
   Creates the cluster unless it exists, installs CloudNativePG, and deploys EHOS.
@@ -131,6 +176,7 @@ defmodule Ehos.Dev.Cluster do
     * `:port_free?` — a function telling whether a TCP port on this machine is free. Defaults to
       `port_free?/1`.
     * `:progress` — a function called with a line describing each step before it runs.
+    * `:ca_file` — where `deploy/1` writes the CA's certificate. Defaults to `#{@ca_file}`.
   """
   @spec up(keyword()) :: result()
   def up(opts \\ []) do
@@ -138,7 +184,10 @@ defmodule Ehos.Dev.Cluster do
     port_free? = Keyword.get(opts, :port_free?, &port_free?/1)
 
     with :ok <- create(cluster, runner, progress, port_free?),
-         :ok <- install_cloudnativepg(cluster, runner, progress) do
+         :ok <- install_cloudnativepg(cluster, runner, progress),
+         :ok <- install_cert_manager(cluster, runner, progress),
+         :ok <- create_local_ca(cluster, runner, progress),
+         :ok <- name_ehos_in_cluster(cluster, runner, progress) do
       deploy(opts)
     end
   end
@@ -152,10 +201,16 @@ defmodule Ehos.Dev.Cluster do
   def deploy(opts \\ []) do
     {cluster, runner, progress} = setup(opts)
 
+    ca_file = Keyword.get(opts, :ca_file, @ca_file)
+
     with :ok <- require_cluster(cluster, runner),
          {:ok, digest} <- build_and_push(cluster, runner, progress),
-         :ok <- install_ehos(cluster, runner, progress, digest) do
-      {:ok, "EHOS is running at #{url(cluster)} (image #{digest})"}
+         :ok <- install_ehos(cluster, runner, progress, digest),
+         :ok <- wait_for_certificate(cluster, runner, progress, @namespace, @tls_secret),
+         :ok <- write_ca_certificate(cluster, runner, ca_file) do
+      {:ok,
+       "EHOS is running at #{url(cluster)} (image #{digest}). Its certificate is signed by the " <>
+         "cluster's CA, in #{ca_file}"}
     end
   end
 
@@ -219,7 +274,7 @@ defmodule Ehos.Dev.Cluster do
       progress.("The cluster #{cluster.name} exists; keeping it")
       :ok
     else
-      case Enum.reject([cluster.http_port, cluster.registry_port], port_free?) do
+      case Enum.reject([cluster.https_port, cluster.registry_port], port_free?) do
         [] ->
           progress.("Creating the cluster #{cluster.name} (#{@config_file})")
           run(runner, "k3d", ["cluster", "create", "--config", @config_file])
@@ -251,6 +306,96 @@ defmodule Ehos.Dev.Cluster do
       "--kube-context",
       context(cluster)
     ])
+  end
+
+  defp install_cert_manager(cluster, runner, progress) do
+    progress.("Installing cert-manager (chart #{@cert_manager_version})")
+
+    run(runner, "helm", [
+      "upgrade",
+      "--install",
+      "cert-manager",
+      "cert-manager",
+      "--repo",
+      @cert_manager_repo,
+      "--version",
+      @cert_manager_version,
+      "--namespace",
+      @cert_manager_namespace,
+      "--create-namespace",
+      "--set",
+      "crds.enabled=true",
+      "--wait",
+      "--kube-context",
+      context(cluster)
+    ])
+  end
+
+  defp create_local_ca(cluster, runner, progress) do
+    progress.("Creating the cluster's CA (#{@local_ca})")
+
+    with :ok <- kubectl(cluster, runner, ["apply", "-f", @local_ca]) do
+      wait_for_certificate(cluster, runner, progress, @cert_manager_namespace, @ca_name)
+    end
+  end
+
+  # D-45: CoreDNS reads the imported file at start, so it is restarted to take the rule.
+  defp name_ehos_in_cluster(cluster, runner, progress) do
+    progress.("Giving pods the name #{@host} (#{@coredns_custom})")
+    coredns = ["-n", "kube-system", "deployment/coredns"]
+
+    with :ok <- kubectl(cluster, runner, ["apply", "-f", @coredns_custom]),
+         :ok <- kubectl(cluster, runner, ["rollout", "restart" | coredns]) do
+      kubectl(cluster, runner, ["rollout", "status", "--timeout=2m" | coredns])
+    end
+  end
+
+  defp wait_for_certificate(cluster, runner, progress, namespace, name) do
+    progress.("Waiting for the certificate #{namespace}/#{name}")
+
+    kubectl(cluster, runner, [
+      "wait",
+      "--for=condition=Ready",
+      "certificate/#{name}",
+      "-n",
+      namespace,
+      "--timeout=2m"
+    ])
+  end
+
+  # The path is `_build/k3d/ca.crt` or the `:ca_file` a caller of this module passes, never
+  # input from a request; this module runs only in `mix ehos.cluster` and its tests.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp write_ca_certificate(cluster, runner, path) do
+    with {:ok, pem} <- read_ca_certificate(cluster, runner) do
+      File.mkdir_p!(Path.dirname(path))
+      File.write!(path, pem)
+    end
+  end
+
+  # Only the certificate: the Secret's `tls.key` is the CA's key, and it stays in the cluster.
+  defp read_ca_certificate(cluster, runner) do
+    args = [
+      "--context",
+      context(cluster),
+      "get",
+      "secret",
+      @ca_name,
+      "-n",
+      @cert_manager_namespace,
+      "-o",
+      "jsonpath={.data.ca\\.crt}"
+    ]
+
+    with {encoded, 0} <- runner.run("kubectl", args),
+         {:ok, pem} <- Base.decode64(String.trim(encoded)),
+         true <- String.starts_with?(pem, "-----BEGIN CERTIFICATE-----") do
+      {:ok, pem}
+    else
+      # A failed command, or `{:error, :not_found}` when kubectl is missing.
+      {_output, _status} = result -> failure("kubectl", result)
+      _not_a_certificate -> {:error, "The secret #{@ca_name} holds no CA certificate"}
+    end
   end
 
   defp build_and_push(cluster, runner, progress) do
@@ -301,12 +446,12 @@ defmodule Ehos.Dev.Cluster do
           "image.digest=#{digest}",
           "--set",
           "governance.host=#{@host}",
-          # Links the console sends point where the cluster serves it: plain HTTP on the load
-          # balancer's port, not the chart's default of HTTPS on 443.
+          # D-45: cert-manager issues the console's certificate from the cluster's CA. The chart's
+          # defaults for the console's URL, https on 443, are what the cluster serves.
           "--set",
-          "governance.url.scheme=http",
+          "governance.ingress.tls.secretName=#{@tls_secret}",
           "--set",
-          "governance.url.port=#{cluster.http_port}"
+          "governance.ingress.annotations.cert-manager\\.io/cluster-issuer=#{@ca_name}"
         ])
       end
     end)
@@ -334,6 +479,9 @@ defmodule Ehos.Dev.Cluster do
 
   defp exists?(cluster, runner),
     do: match?({_, 0}, runner.run("k3d", ["cluster", "get", cluster.name]))
+
+  defp kubectl(cluster, runner, args),
+    do: run(runner, "kubectl", ["--context", context(cluster) | args])
 
   defp run(runner, program, args) do
     case runner.run(program, args) do

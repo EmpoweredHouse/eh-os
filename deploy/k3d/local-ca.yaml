@@ -1,0 +1,37 @@
+# The local cluster's own certificate authority (D-45), applied by `mix ehos.cluster up` once
+# cert-manager runs. This is cert-manager's bootstrap of a CA issuer: a self-signed issuer signs
+# the CA, and the CA issuer signs the console's certificate, which the Ingress asks for through its
+# `cert-manager.io/cluster-issuer` annotation. The CA's key stays in its Secret and is deleted with
+# the cluster; only its certificate is handed out.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: ehos-local-selfsigned
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: ehos-local-ca
+  namespace: cert-manager
+spec:
+  isCA: true
+  commonName: EHOS local cluster CA
+  secretName: ehos-local-ca
+  duration: 8760h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: ehos-local-selfsigned
+    kind: ClusterIssuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: ehos-local-ca
+spec:
+  ca:
+    secretName: ehos-local-ca

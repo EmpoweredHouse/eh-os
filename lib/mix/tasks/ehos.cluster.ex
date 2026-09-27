@@ -4,13 +4,14 @@ defmodule Mix.Tasks.Ehos.Cluster do
   @moduledoc """
   Runs EHOS on a local k3d cluster, installed from its distribution chart.
 
-      $ mix ehos.cluster up       # create the cluster, install CloudNativePG, then deploy
+      $ mix ehos.cluster up       # create the cluster, install CloudNativePG and cert-manager, then deploy
       $ mix ehos.cluster deploy   # build the image and install or upgrade EHOS with it
       $ mix ehos.cluster status   # EHOS's pods
       $ mix ehos.cluster down     # delete the cluster and its registry
 
-  When `up` or `deploy` finishes, EHOS answers on http://ehos.localhost:8080. The cluster is
-  described by `deploy/k3d/ehos.yaml`; see `Ehos.Dev.Cluster` for what each command does.
+  When `up` or `deploy` finishes, EHOS answers on https://ehos.localhost, with a certificate
+  signed by the cluster's own CA, whose certificate is in `_build/k3d/ca.crt` (D-45). The cluster
+  is described by `deploy/k3d/ehos.yaml`; see `Ehos.Dev.Cluster` for what each command does.
   """
 
   use Mix.Task
