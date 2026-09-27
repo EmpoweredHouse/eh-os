@@ -14,15 +14,29 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 4a · People in the console | merged (#31) | 380 tests, coverage 89.84%; on k3d ada invited without SMTP and was shown the link, disabled grace (her earlier link and the release invitation were refused) and re-enabled her |
 | 4b · Role bindings, agents and "my roles" | merged (#32) | 422 tests, coverage 91.45%; on k3d ada bound grace `taxvision.accountant` in staging and linus `ehos.application_administrator` there, and could not remove her own last administrator binding; linus saw staging only, was refused `ehos.administrator`, and his agent was refused `taxvision.accountant` (FM-18); a version without the role marked grace's binding gone |
 | 5 · The audit record | merged (#33), D-39 accepted | 452 tests, coverage 91.89%; on k3d the server connected as `ehos_app`, which was refused `UPDATE`, `DELETE` and `ALTER` on `audit_events`; linus read only staging's rows, ada every row, a refusal with its reason among them |
-| 6 · Signing keys, JWKS and issuance | on `stage-4/06-signing-keys`, in its pull request | 495 tests, coverage 92.43%, 17 cluster tests; on k3d the chart generated `current.pem`, mounted 0440 into the server only; grace's `taxvision/staging` credential verified against the published JWKS outside EHOS; linus was refused staging (FM-16) and the row was in his `/audit`; over the API linus was refused 403 and ada submitted, both recorded `via: api`; during a rotation the JWKS published both keys, an upgrade kept both, and after `previous.pem` was removed its credentials were refused |
-| 7 · `ehos-contract`: roles, manifest task, verifier | not started | — |
-| 8 · The closing test | not started | — |
+| 6 · Signing keys, JWKS and issuance | merged (#35, `5fe898b`) | 495 tests, coverage 92.43%, 17 cluster tests; on k3d the chart generated `current.pem`, mounted 0440 into the server only; grace's `taxvision/staging` credential verified against the published JWKS outside EHOS; linus was refused staging (FM-16) and the row was in his `/audit`; over the API linus was refused 403 and ada submitted, both recorded `via: api`; during a rotation the JWKS published both keys, an upgrade kept both, and after `previous.pem` was removed its credentials were refused |
+| 7a · `ehos-contract`: the verifier | done in `ehos-contract` ([#19](https://github.com/EmpoweredHouse/eh-os-contract/pull/19), [#20](https://github.com/EmpoweredHouse/eh-os-contract/pull/20)), [D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md) proposed | `eh_os_contract_auth` on its `main` at `6aacc53`; its README is the reference |
+| 7b · `ehos-contract`: roles | done in `ehos-contract` v2: roles are the actors in `by:`, no `role` declaration | v2 §16 D14, §18 |
+| 7c · `ehos-contract`: the manifest task | not started: its stage E10. The fixture check needs its E9 too | — |
+| 8 · The closing test | not started, unblocked on the verifier | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** steps 0–5 are merged; step 6 is done on `stage-4/06-signing-keys`, in its pull
-request.
+**Current:** steps 0–6 are merged. Step 7's verifier is built in `ehos-contract`, and step 8 can
+start. Two records describe what that changes, both proposed (27 September 2026):
 
-- Step 6 ([D-33](../adr/0033-credential-format-and-keys.md)):
+- [D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md) amends D-34 as built:
+  - the engine asks an `EhOsContract.Authorizer` before dispatch, and there is no `authorize/3`;
+  - the test helper `assert_every_entry_refuses/2` is keyed by capability;
+  - an allowed command leaves a row in `eh_os_contract_auth_decisions` and one in
+    `eh_os_contract_commands`;
+  - v2 names capabilities `<domain>.<command>`. D-43 proposes that an application's name in EHOS
+    is its domain's `name:`, so the manifest and the console keep `<application>.<command>`;
+- [D-44](../adr/0044-issuer-publishes-credential-metadata.md) proposes an issuer document,
+  `ehos.issuer/v1` at `/.well-known/ehos-issuer`. It carries `jwks_uri` and the longest
+  credential lifetime, so the package's fifteen-minute bound follows EHOS instead of being a
+  constant. Stage 4's closing test does not need it.
+
+- Step 6 (#35, [D-33](../adr/0033-credential-format-and-keys.md)):
   - `Ehos.Credentials` issues an Ed25519 JWT for ten minutes, for EHOS's API (`aud: ehos`, empty
     `cap`) or an application × environment, whose `cap` is the union of the roles bound there.
     Always for the signed-in person: agents have no credentials in Stage 4 (D-31). An empty `cap`
@@ -80,10 +94,17 @@ request.
 
 **Next:**
 
-1. The user merges step 6's pull request.
-2. Step 7, in the `ehos-contract` repository: `role`, the manifest task and the verifier (D-34).
-   It verifies against `GET /.well-known/jwks.json`. `iss` is the console's public URL, for
-   example `http://ehos.localhost:8080` on k3d.
+1. Waiting for the user: accepting or rejecting four proposed records, none of which has a
+   decision-maker yet:
+   - [D-40](../adr/0040-queries-in-the-contract-with-scope.md), queries and scope;
+   - [D-41](../adr/0041-integration-events-publish-consumes-and-inbox.md), integration events;
+   - [D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md), the verifier as built, and
+     in it the naming question: is an application's name in EHOS its domain's name (proposed), or
+     does the manifest name the domain separately;
+   - [D-44](../adr/0044-issuer-publishes-credential-metadata.md), the issuer document.
+2. Step 8, the closing test. It verifies against `GET /.well-known/jwks.json`, and `iss` is the
+   console's public URL, for example `http://ehos.localhost:8080` on k3d. Its first decision is
+   which application it runs (the step says what that decision depends on).
 3. Known gaps from step 4, none of them closed yet:
    - without mail, re-inviting someone who has not joined shows the inviter their link, so the
      inviter can act in their name. The audit record now names who invited;
@@ -250,7 +271,7 @@ and `test/cluster` for the closing test.
   refused and recorded for an audience where no role bound to the caller grants a capability (FM-16).
 - **Verify:** helm-unittest for the Secret cases; the JWKS during a rotation; the FM-16 refusal.
 
-### 7 · `ehos-contract`: roles, manifest task, verifier — D-32, D-34
+### 7 · `ehos-contract`: roles, manifest task, verifier — D-32, D-34, D-43
 
 This happens in the `ehos-contract` repository, with its own pull requests. It may slip without
 blocking steps 1–6; until it lands, the test application carries the hand-written manifest.
@@ -261,23 +282,48 @@ The first bullet below is therefore v2's to deliver, and the verifier also takes
 ([D-40](../adr/0040-queries-in-the-contract-with-scope.md), proposed). Stage 4's manifest stays
 `ehos.manifest/v1`, and its closing test needs commands only.
 
-- `role` in the contract language, a capability-name function, and `mix eh_os_contract.manifest`.
-- The `eh_os_contract_auth` package: `verify/2`, `authorize/3`, a Plug, the key fetcher and cache,
-  its migration, and the test helper that fails on a declared command the host has not mapped to an
-  entry point (D-34).
-- **Verify:** the package tests listed in D-34; a manifest generated for the sandbox equals the
-  hand-written fixture.
+*Note, 27 September 2026:* the verifier is built, and differs from D-34 where
+[D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md) (proposed) says. The three parts
+stand as follows:
+
+- **7a, the verifier: done**, as the `eh_os_contract_auth` package
+  ([EmpoweredHouse/eh-os-contract#19](https://github.com/EmpoweredHouse/eh-os-contract/pull/19)
+  and [EmpoweredHouse/eh-os-contract#20](https://github.com/EmpoweredHouse/eh-os-contract/pull/20),
+  merged 27 September 2026):
+  - `verify/2` and the key store;
+  - `EhOsContract.Auth` as the engine's `Authorizer`, with a row per decision;
+  - `EhOsContract.Auth.Plug` for a bearer token;
+  - the capability-keyed helper `assert_every_entry_refuses/2`, and `credential/3`.
+
+  The package's tests cover D-34's list.
+- **7b, roles: done in v2.** A role is an actor named in `by:`, and its name is
+  `<domain>.<actor>`. There is no `role` declaration and no separate capability-name function: the
+  contract derives the names.
+- **7c, the manifest task: not built.** It is `ehos-contract`'s stage E10. "A manifest generated
+  for the sandbox equals the hand-written fixture" is possible only after its E9 too, which gives
+  the sandbox's TaxVision contracts v2 actors. Until then the test application carries the
+  hand-written manifest, as this step always allowed.
 
 ### 8 · The closing test — FM-16, FM-19, FM-21, P-6
 
 - A test application built on `ehos-contract` with `eh_os_contract_auth` runs beside EHOS on k3d.
   **To decide when this step starts:** the `ehos-contract` sandbox, or a minimal application under
-  `test/support` with `ehos-contract` as a test-only dependency.
+  `test/support` with `ehos-contract` as a test-only dependency. The input to that decision, as of
+  27 September 2026:
+  - the verifier is no longer a blocker (step 7a);
+  - the sandbox's only v2 contract is `Rehmed.Contracts.VisitSettlement`. Its TaxVision contracts
+    get v2 actors only in `ehos-contract`'s E9, and the fixture manifest is TaxVision's;
+  - so before E9, the step needs the minimal application: one v2 contract whose domain is named
+    `taxvision` (D-43's proposal), the auth package, and the hand-written manifest
+    `test/support/fixtures/manifests/taxvision.json`;
+  - it needs commands only, so `scp` ([D-40](../adr/0040-queries-in-the-contract-with-scope.md))
+    is not required.
 - The test runs these steps:
   1. obtain two credentials, one with the capability and one without;
   2. scale the governance plane to zero;
   3. check that the first is accepted and the second refused, and that both rows are in the
-     application's audit;
+     application's `eh_os_contract_auth_decisions`, with the accepted command's own row in
+     `eh_os_contract_commands` (D-43);
   4. restart the application and check that the results are the same;
   5. check that an expired and a foreign-signed credential are refused.
 - **Verify:** `mix test --only cluster` locally and in CI's `Cluster` job.
