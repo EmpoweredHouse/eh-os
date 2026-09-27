@@ -71,15 +71,16 @@ What it does, in order:
    It checks both ports are free first. An existing cluster is kept.
 2. Installs the CloudNativePG operator, a prerequisite release
    ([D-30](adr/0030-distribution-chart-waits-and-encrypts.md)).
-3. Installs cert-manager, a prerequisite of the local cluster only, and the cluster's own CA from
-   `deploy/k3d/local-ca.yaml`.
+3. Installs cert-manager, a prerequisite of the local cluster only, pulled by the digest of its
+   chart, and the cluster's own CA from `deploy/k3d/local-ca.yaml`.
 4. Writes `deploy/k3d/coredns-custom.yaml`, so that a pod asking for `ehos.localhost` reaches
    Traefik, and restarts CoreDNS to read it.
 5. Builds the image from the working tree, pushes it to the cluster's registry, and reads its
    digest.
 6. Packages the chart in `deploy/charts/ehos` and installs it into `ehos-system` with that digest
    and a TLS secret cert-manager fills from the CA, waiting until every pod is ready and the
-   certificate is issued.
+   certificate is issued. Since the console's address is HTTPS, it redirects plain HTTP, sends
+   HSTS and marks its session cookie `Secure`.
 7. Writes the CA's certificate, never its key, to `_build/k3d/ca.crt`.
 
 ### The certificate
@@ -91,9 +92,14 @@ machine trusts. A browser warns about it; a tool is given the CA:
 curl --cacert _build/k3d/ca.crt https://ehos.localhost/.well-known/jwks.json
 ```
 
-To stop the browser's warning, add `_build/k3d/ca.crt` to your trust store yourself (on macOS,
-Keychain Access, "System" keychain, then "Always Trust"). Nothing here does it for you. The CA is
-new every time the cluster is created, so remove the old one when you recreate it. An application
+The CA vouches for as little as it can: its name constraints permit `ehos.localhost` and nothing
+else, and only the namespace `ehos-system` can obtain a certificate from it. To stop the browser's
+warning, the least trust is an exception in the browser for this one site. If you add
+`_build/k3d/ca.crt` to a trust store instead, do it yourself, and prefer a browser profile to the
+system's: the name constraints are what keeps the CA from vouching for other sites, and they hold
+only in verifiers that apply them to a trusted root, which RFC 5280 leaves optional. Nothing here
+does it for you. The CA is new every time the cluster is created, so remove the old one when you
+recreate it. An application
 in the cluster gets the same file as a ConfigMap and names it to `eh_os_contract_auth` as
 `cacertfile`, as one behind an internal CA does in production.
 

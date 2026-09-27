@@ -127,7 +127,10 @@ governance:
     annotations: {}
     tls:
       # -- The TLS secret the Ingress serves `governance.host` with. Empty: the Ingress has no TLS
-      # section, and TLS is terminated in front of it. The local cluster sets it (D-45).
+      # section, and TLS is terminated in front of it. The local cluster sets it (D-45). Something
+      # must fill the secret, cert-manager through an annotation or the operator by hand: while it
+      # is missing, Traefik serves its own self-signed certificate instead, without an error.
+      # With `governance.url.scheme` https, EHOS redirects plain HTTP and marks its cookie Secure.
       secretName: ""
   # -- Requests and limits of the governance plane container.
   resources:

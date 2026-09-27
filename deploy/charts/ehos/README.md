@@ -128,7 +128,7 @@ Kubernetes: `>=1.33.0-0`
 | governance.ingress.annotations | object | `{}` | Annotations for the Ingress, for example `cert-manager.io/cluster-issuer` to have cert-manager issue the certificate named in `tls.secretName`. |
 | governance.ingress.className | string | `"traefik"` | Ingress class. k3s bundles Traefik. |
 | governance.ingress.enabled | bool | `true` | Expose the console through an Ingress. Health endpoints are never exposed: they are served on an internal port the Service does not carry (ARCHITECTURE.md §2.5). |
-| governance.ingress.tls.secretName | string | `""` | The TLS secret the Ingress serves `governance.host` with. Empty: the Ingress has no TLS section, and TLS is terminated in front of it. The local cluster sets it (D-45). |
+| governance.ingress.tls.secretName | string | `""` | The TLS secret the Ingress serves `governance.host` with. Empty: the Ingress has no TLS section, and TLS is terminated in front of it. The local cluster sets it (D-45). Something must fill the secret, cert-manager through an annotation or the operator by hand: while it is missing, Traefik serves its own self-signed certificate instead, without an error. With `governance.url.scheme` https, EHOS redirects plain HTTP and marks its cookie Secure. |
 | governance.mail.from | string | `""` | The address EHOS sends mail from. Required when `smtp.host` is set. |
 | governance.mail.smtp.host | string | `""` | The SMTP server EHOS sends mail through (D-36). Empty: EHOS sends no mail, and the console says so where it would have mailed; people are then invited with the release command. |
 | governance.mail.smtp.password.secretKey | string | `"password"` | The key of the password within that secret. |

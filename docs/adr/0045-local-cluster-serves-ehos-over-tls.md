@@ -232,6 +232,25 @@ and a missing value renders the Ingress of today.
 - Bad, because it reconfigures the Traefik that k3s bundles through a `HelmChartConfig`, so the
   local cluster no longer runs Traefik as k3s ships it (D-27's second driver).
 
+### Clarification, 27 September 2026, from the review of step 8a
+
+Three details differ from the text above, and the decision does not:
+
+- **The CA's issuers are namespaced**, `Issuer` objects in `ehos-system`, not `ClusterIssuer`s,
+  and the Ingress names `cert-manager.io/issuer`. The CA's Secret is in `ehos-system` too, where
+  neither of EHOS's service accounts may read Secrets. A `ClusterIssuer` would let any namespace
+  obtain a certificate from the CA, and the CA may be trusted by the developer's browser.
+- **The CA carries name constraints** permitting `ehos.localhost` only, which cert-manager v1.21
+  applies by default. A key that leaked, or a certificate asked for another name, is then refused
+  by every verifier that applies constraints to a trusted root.
+- cert-manager's chart is pulled by the digest of its OCI artifact
+  (`oci://quay.io/jetstack/charts/cert-manager@sha256:…`), not by version from its repository.
+
+The same review found that TLS on the Ingress left plain HTTP served on Traefik's port 80, with a
+session cookie not marked `Secure`. Since then EHOS redirects plain HTTP and sends HSTS whenever
+its public address is HTTPS, and marks the cookie `Secure` then (`EhosWeb.Plugs.ForceSSL`). That
+holds for every install, not only the local cluster.
+
 ## More information
 
 - k3s v1.36.4, `manifests/coredns.yaml`: `import /etc/coredns/custom/*.override`, from the
