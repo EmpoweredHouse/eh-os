@@ -37,9 +37,11 @@ on `stage-4/08a-local-cluster-tls`, in its pull request. The user accepted D-43 
   - `up` and `deploy` refuse a cluster created before D-45, which publishes no 443: k3d cannot
     add a port, so it is `down`, then `up` (found by the pre-PR review);
   - from the security review: the CA's issuers are namespaced in `ehos-system` and its name
-    constraints permit `ehos.localhost` only; cert-manager is pulled by digest; and whenever the
-    console's public address is HTTPS, `EhosWeb.Plugs.ForceSSL` redirects plain HTTP and sends
-    HSTS, and the session cookie is `Secure`. D-45 has a dated clarification of these.
+    constraints permit `ehos.localhost` only; cert-manager is pulled by digest; the session cookie
+    is `Secure` and the socket takes the exact origin whenever the public address is HTTPS; and
+    when TLS ends at EHOS's Ingress (`PHX_FORCE_SSL`, set by the chart with
+    `governance.ingress.tls.secretName`), `EhosWeb.Plugs.ForceSSL` redirects plain HTTP to the
+    console's host and sends HSTS. D-45 has a dated clarification of these.
 - [D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md) amends D-34 as built:
   - the engine asks an `EhOsContract.Authorizer` before dispatch, and there is no `authorize/3`;
   - the test helper `assert_every_entry_refuses/2` is keyed by capability;

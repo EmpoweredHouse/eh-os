@@ -79,8 +79,8 @@ What it does, in order:
    digest.
 6. Packages the chart in `deploy/charts/ehos` and installs it into `ehos-system` with that digest
    and a TLS secret cert-manager fills from the CA, waiting until every pod is ready and the
-   certificate is issued. Since the console's address is HTTPS, it redirects plain HTTP, sends
-   HSTS and marks its session cookie `Secure`.
+   certificate is issued. Since TLS ends at that Ingress, the console redirects plain HTTP and
+   sends HSTS, and its session cookie is `Secure`.
 7. Writes the CA's certificate, never its key, to `_build/k3d/ca.crt`.
 
 ### The certificate

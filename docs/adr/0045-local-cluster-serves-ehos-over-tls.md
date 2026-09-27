@@ -247,9 +247,14 @@ Three details differ from the text above, and the decision does not:
   (`oci://quay.io/jetstack/charts/cert-manager@sha256:…`), not by version from its repository.
 
 The same review found that TLS on the Ingress left plain HTTP served on Traefik's port 80, with a
-session cookie not marked `Secure`. Since then EHOS redirects plain HTTP and sends HSTS whenever
-its public address is HTTPS, and marks the cookie `Secure` then (`EhosWeb.Plugs.ForceSSL`). That
-holds for every install, not only the local cluster.
+session cookie not marked `Secure`. For every install, not only the local cluster:
+
+- whenever the console's public address is HTTPS, the session cookie is `Secure` and the socket
+  accepts that exact origin only;
+- when TLS ends at EHOS's own Ingress (`governance.ingress.tls.secretName`, which sets
+  `PHX_FORCE_SSL`), EHOS redirects plain HTTP to its own host and sends HSTS
+  (`EhosWeb.Plugs.ForceSSL`). When TLS ends at a proxy in front, the Ingress sees plain HTTP and
+  a redirect would loop, so that proxy redirects instead.
 
 ## More information
 
