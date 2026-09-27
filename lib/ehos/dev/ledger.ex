@@ -75,13 +75,16 @@ defmodule Ehos.Dev.Ledger do
     with {:ok, documents} <- read(manifest),
          {items, count} when count > 0 <-
            Enum.map_reduce(documents, 0, &set_images(&1, &2, image)),
-         {:ok, json} <- Jason.encode(%{"apiVersion" => "v1", "kind" => "List", "items" => items}) do
+         {:ok, json} <-
+           Jason.encode(%{"apiVersion" => "v1", "kind" => "List", "items" => items},
+             maps: :strict
+           ) do
       {:ok, json}
     else
       {:error, message} when is_binary(message) ->
         {:error, message}
 
-      {:error, %Jason.EncodeError{} = error} ->
+      {:error, %{__exception__: true} = error} ->
         refused("cannot be written as JSON: #{Exception.message(error)}")
 
       {_items, 0} ->
@@ -101,20 +104,32 @@ defmodule Ehos.Dev.Ledger do
   end
 
   defp objects(documents) do
-    case Enum.reject(documents, &match?(%{"apiVersion" => _, "kind" => _}, &1)) do
+    Enum.each(documents, &string_keys!/1)
+
+    case Enum.reject(documents, &object?/1) do
       [] -> {:ok, documents}
       [other | _] -> refused("has a document that is not a Kubernetes object: #{inspect(other)}")
     end
   end
 
+  defp object?(%{"apiVersion" => <<_, _::binary>>, "kind" => <<_, _::binary>>}), do: true
+  defp object?(_document), do: false
+
+  # JSON writes every key as a string, so a key that is not one could name a field no check saw.
+  defp string_keys!(%{} = map) do
+    Enum.each(map, fn
+      {key, value} when is_binary(key) -> string_keys!(value)
+      {key, _value} -> throw({:refused, "has a key that is not a string: #{inspect(key)}"})
+    end)
+  end
+
+  defp string_keys!(list) when is_list(list), do: Enum.each(list, &string_keys!/1)
+  defp string_keys!(_scalar), do: :ok
+
   # Walks a document, putting `image` in every container, and counting them.
   defp set_images(%{} = map, count, image) do
     {pairs, count} =
       Enum.map_reduce(map, count, fn
-        # JSON would write it as a string, which could name a field this walk never saw.
-        {key, _value}, _count when not is_binary(key) ->
-          throw({:refused, "has a key that is not a string: #{inspect(key)}"})
-
         {key, containers}, count when key in @container_lists ->
           {containers, count} = set_container_images(containers, count, image)
           {{key, containers}, count}

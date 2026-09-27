@@ -137,7 +137,12 @@ defmodule Ehos.Dev.LedgerTest do
       assert {:ok, json} = Ledger.render(one <> "---\n# nothing\n---\n", @image)
       assert [%{"kind" => "Pod"}] = Jason.decode!(json)["items"]
 
-      for other <- ["just a string\n", "- containers: [{image: LEDGER_IMAGE}]\n", "kind: Pod\n"] do
+      for other <- [
+            "just a string\n",
+            "- containers: [{image: LEDGER_IMAGE}]\n",
+            "kind: Pod\n",
+            "apiVersion:\nkind:\n"
+          ] do
         assert {:error, "test/apps/ledger/deploy/ledger.yaml has a document that is not" <> _} =
                  Ledger.render(one <> "---\n" <> other, @image),
                other
@@ -159,13 +164,17 @@ defmodule Ehos.Dev.LedgerTest do
                )
     end
 
-    test "refuses a key that is not a string, which JSON would turn into one" do
-      manifest =
-        @object <>
-          "spec:\n  initContainers:\n    - image: LEDGER_IMAGE\n  ? [containers]\n  : - image: x\n"
-
-      assert {:error, "test/apps/ledger/deploy/ledger.yaml has a key that is not a string: " <> _} =
-               Ledger.render(manifest, @image)
+    test "refuses a key that is not a string, anywhere, which JSON would turn into one" do
+      for manifest <- [
+            "spec:\n  initContainers:\n    - image: LEDGER_IMAGE\n  ? [containers]\n  : - image: x\n",
+            "spec:\n  containers:\n    - image: LEDGER_IMAGE\n      ? [image]\n      : x\n",
+            "spec:\n  containers:\n    - image: LEDGER_IMAGE\n      ? {a: b}\n      : c\n"
+          ] do
+        assert {:error,
+                "test/apps/ledger/deploy/ledger.yaml has a key that is not a string: " <> _} =
+                 Ledger.render(@object <> manifest, @image),
+               manifest
+      end
     end
 
     test "refuses a manifest with no container, the placeholder in a comment included" do
