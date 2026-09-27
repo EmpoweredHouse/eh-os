@@ -176,8 +176,8 @@ defmodule Ehos.Dev.Cluster do
     * `:runner` — the `Ehos.Dev.CommandRunner` to use. Defaults to running real programs.
     * `:config` — the contents of the k3d configuration. Defaults to reading `#{@config_file}`.
     * `:port_free?` — a function telling whether a TCP port on this machine is free. Defaults to
-      `port_free?/1`, which for a privileged port such as 443 can only see listeners reachable on
-      loopback.
+      `port_free?/2` with its defaults, which for a privileged port such as 443 can only see
+      listeners reachable on loopback.
     * `:progress` — a function called with a line describing each step before it runs.
     * `:ca_file` — where `deploy/1` writes the CA's certificate. Defaults to `#{@ca_file}`.
   """
@@ -263,38 +263,49 @@ defmodule Ehos.Dev.Cluster do
     listen = Keyword.get(opts, :listen, &:gen_tcp.listen/2)
     connect = Keyword.get(opts, :connect, &:gen_tcp.connect/4)
 
-    Enum.all?(
-      [
-        {[ip: {0, 0, 0, 0}], {127, 0, 0, 1}, []},
-        {[:inet6, ipv6_v6only: true, ip: {0, 0, 0, 0, 0, 0, 0, 0}], {0, 0, 0, 0, 0, 0, 0, 1},
-         [:inet6]}
-      ],
-      fn {any, loopback, family} -> free_on?(port, any, loopback, family, listen, connect) end
-    )
+    free_on?(port, :inet, listen, connect) and free_on?(port, :inet6, listen, connect)
   end
 
-  defp free_on?(port, any, loopback, family, listen, connect) do
-    case listen.(port, any ++ [reuseaddr: false]) do
+  # Loopback answers in well under a millisecond; this only bounds a probe that nothing answers.
+  @probe_timeout 250
+
+  defp free_on?(port, family, listen, connect) do
+    case listen.(port, listen_options(family)) do
       {:ok, socket} ->
         :ok = :gen_tcp.close(socket)
         true
 
-      # A machine without IPv6 has nothing listening on it.
-      {:error, reason} when reason in [:eafnosupport, :eaddrnotavail] ->
-        true
-
       {:error, :eacces} ->
-        refused?(connect.(loopback, port, family ++ [active: false], 1_000))
+        probe(family, connect.(loopback(family), port, [family, active: false], @probe_timeout))
+
+      # A machine without IPv6 has nothing listening on it.
+      {:error, reason} when family == :inet6 and reason in [:eafnosupport, :eaddrnotavail] ->
+        true
 
       {:error, _reason} ->
         false
     end
   end
 
-  defp refused?({:error, :econnrefused}), do: true
-  defp refused?({:error, _unknown}), do: false
+  defp listen_options(:inet), do: [:inet, ip: {0, 0, 0, 0}, reuseaddr: false]
 
-  defp refused?({:ok, socket}) do
+  defp listen_options(:inet6),
+    do: [:inet6, ip: {0, 0, 0, 0, 0, 0, 0, 0}, ipv6_v6only: true, reuseaddr: false]
+
+  defp loopback(:inet), do: {127, 0, 0, 1}
+  defp loopback(:inet6), do: {0, 0, 0, 0, 0, 0, 0, 1}
+
+  # Only a refused connection shows that nothing listens. For IPv6, a loopback address the machine
+  # does not have shows it too; anything else, a timeout included, cannot tell and counts as taken.
+  defp probe(_family, {:error, :econnrefused}), do: true
+
+  defp probe(:inet6, {:error, reason})
+       when reason in [:enetunreach, :eaddrnotavail, :ehostunreach, :eafnosupport],
+       do: true
+
+  defp probe(_family, {:error, _unknown}), do: false
+
+  defp probe(_family, {:ok, socket}) do
     :ok = :gen_tcp.close(socket)
     false
   end
@@ -322,8 +333,8 @@ defmodule Ehos.Dev.Cluster do
 
         [taken | _] ->
           {:error,
-           "Port #{taken} is in use, and the cluster needs it (#{@config_file}). " <>
-             "Stop whatever listens on it, then run this again"}
+           "Port #{taken} is in use, or could not be checked, and the cluster needs it " <>
+             "(#{@config_file}). Stop whatever listens on it, then run this again"}
       end
     end
   end
