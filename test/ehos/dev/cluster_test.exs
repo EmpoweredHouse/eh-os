@@ -325,7 +325,7 @@ defmodule Ehos.Dev.ClusterTest do
     end
   end
 
-  describe "port_free?/1" do
+  describe "port_free?/2" do
     test "is false while something listens on the port, and true once it stops" do
       {:ok, socket} = :gen_tcp.listen(0, ip: {0, 0, 0, 0})
       {:ok, port} = :inet.port(socket)
@@ -337,15 +337,28 @@ defmodule Ehos.Dev.ClusterTest do
     end
 
     # CI's Linux runner may not listen on 443, though Docker's daemon may (D-45).
-    test "asks by connecting when this user may not listen on the port" do
-      refused = fn _port, _opts -> {:error, :eacces} end
-      {:ok, socket} = :gen_tcp.listen(0, ip: {127, 0, 0, 1})
-      {:ok, port} = :inet.port(socket)
+    test "asks the loopback addresses when this user may not listen on the port" do
+      refused = [listen: fn _port, _opts -> {:error, :eacces} end]
 
-      refute Cluster.port_free?(port, refused)
+      for address <- [{127, 0, 0, 1}, {0, 0, 0, 0, 0, 0, 0, 1}] do
+        family = if tuple_size(address) == 8, do: [:inet6], else: []
+        {:ok, socket} = :gen_tcp.listen(0, family ++ [ip: address])
+        {:ok, port} = :inet.port(socket)
 
-      :ok = :gen_tcp.close(socket)
-      assert Cluster.port_free?(port, refused)
+        refute Cluster.port_free?(port, refused), "a listener on #{:inet.ntoa(address)}"
+
+        :ok = :gen_tcp.close(socket)
+        assert Cluster.port_free?(port, refused)
+      end
+    end
+
+    test "counts a connection that neither succeeds nor is refused as taken" do
+      opts = [
+        listen: fn _port, _opts -> {:error, :eacces} end,
+        connect: fn _address, _port, _opts, _timeout -> {:error, :timeout} end
+      ]
+
+      refute Cluster.port_free?(443, opts)
     end
   end
 

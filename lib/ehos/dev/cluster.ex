@@ -176,7 +176,8 @@ defmodule Ehos.Dev.Cluster do
     * `:runner` — the `Ehos.Dev.CommandRunner` to use. Defaults to running real programs.
     * `:config` — the contents of the k3d configuration. Defaults to reading `#{@config_file}`.
     * `:port_free?` — a function telling whether a TCP port on this machine is free. Defaults to
-      `port_free?/1`.
+      `port_free?/1`, which for a privileged port such as 443 can only see listeners reachable on
+      loopback.
     * `:progress` — a function called with a line describing each step before it runs.
     * `:ca_file` — where `deploy/1` writes the CA's certificate. Defaults to `#{@ca_file}`.
   """
@@ -243,42 +244,59 @@ defmodule Ehos.Dev.Cluster do
   end
 
   @doc """
-  Whether nothing on this machine listens on TCP `port`, on any address.
+  Whether nothing on this machine listens on TCP `port`, on any IPv4 or IPv6 address.
 
   The cluster publishes its ports on every address, so a listener anywhere would make k3d fail
   later and less clearly.
 
   A port below 1024, such as 443 (D-45), may be one this user is not allowed to listen on, as on
   Linux without privileges, while Docker's daemon, which publishes it, is. Whether something
-  listens there is then asked by connecting to it. `listen` is `:gen_tcp.listen/2` unless a test
-  gives another.
+  listens there is then asked by connecting to the loopback addresses, which finds a listener on
+  every address or on loopback, but not one bound only to another interface. Only a refused
+  connection counts as free; a timeout or any other error counts as taken.
+
+  `listen` is `:gen_tcp.listen/2` unless a test gives another, as `connect` is
+  `:gen_tcp.connect/4`.
   """
-  @spec port_free?(:inet.port_number(), (:inet.port_number(), keyword() ->
-                                           {:ok, :gen_tcp.socket()} | {:error, atom()})) ::
-          boolean()
-  def port_free?(port, listen \\ &:gen_tcp.listen/2) do
-    case listen.(port, ip: {0, 0, 0, 0}, reuseaddr: false) do
+  @spec port_free?(:inet.port_number(), keyword()) :: boolean()
+  def port_free?(port, opts \\ []) do
+    listen = Keyword.get(opts, :listen, &:gen_tcp.listen/2)
+    connect = Keyword.get(opts, :connect, &:gen_tcp.connect/4)
+
+    Enum.all?(
+      [
+        {[ip: {0, 0, 0, 0}], {127, 0, 0, 1}, []},
+        {[:inet6, ipv6_v6only: true, ip: {0, 0, 0, 0, 0, 0, 0, 0}], {0, 0, 0, 0, 0, 0, 0, 1},
+         [:inet6]}
+      ],
+      fn {any, loopback, family} -> free_on?(port, any, loopback, family, listen, connect) end
+    )
+  end
+
+  defp free_on?(port, any, loopback, family, listen, connect) do
+    case listen.(port, any ++ [reuseaddr: false]) do
       {:ok, socket} ->
         :ok = :gen_tcp.close(socket)
         true
 
+      # A machine without IPv6 has nothing listening on it.
+      {:error, reason} when reason in [:eafnosupport, :eaddrnotavail] ->
+        true
+
       {:error, :eacces} ->
-        not listening?(port)
+        refused?(connect.(loopback, port, family ++ [active: false], 1_000))
 
       {:error, _reason} ->
         false
     end
   end
 
-  defp listening?(port) do
-    case :gen_tcp.connect({127, 0, 0, 1}, port, [], 1_000) do
-      {:ok, socket} ->
-        :ok = :gen_tcp.close(socket)
-        true
+  defp refused?({:error, :econnrefused}), do: true
+  defp refused?({:error, _unknown}), do: false
 
-      {:error, _reason} ->
-        false
-    end
+  defp refused?({:ok, socket}) do
+    :ok = :gen_tcp.close(socket)
+    false
   end
 
   defp setup(opts) do
