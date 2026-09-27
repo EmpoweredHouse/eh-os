@@ -155,7 +155,7 @@ defmodule Ehos.Dev.ClusterTest do
       record_calls(exists: false)
 
       assert {:error, message} = up(port_free?: &(&1 != 443))
-      assert message =~ "Port 443 is in use"
+      assert message =~ "Port 443 is in use, or could not be checked"
     end
 
     test "stops at the first step that fails, with its output" do
@@ -325,7 +325,7 @@ defmodule Ehos.Dev.ClusterTest do
     end
   end
 
-  describe "port_free?/1" do
+  describe "port_free?/2" do
     test "is false while something listens on the port, and true once it stops" do
       {:ok, socket} = :gen_tcp.listen(0, ip: {0, 0, 0, 0})
       {:ok, port} = :inet.port(socket)
@@ -334,6 +334,62 @@ defmodule Ehos.Dev.ClusterTest do
 
       :ok = :gen_tcp.close(socket)
       assert Cluster.port_free?(port)
+    end
+
+    # CI's Linux runner may not listen on 443, though Docker's daemon may (D-45).
+    test "asks the loopback addresses when this user may not listen on the port" do
+      refused = [listen: fn _port, _opts -> {:error, :eacces} end]
+
+      # IPv6 only where this machine has ::1.
+      for {family, address} <- [inet: {127, 0, 0, 1}, inet6: {0, 0, 0, 0, 0, 0, 0, 1}],
+          {:ok, socket} <- [:gen_tcp.listen(0, [family, ip: address])] do
+        {:ok, port} = :inet.port(socket)
+
+        refute Cluster.port_free?(port, refused), "a listener on #{:inet.ntoa(address)}"
+
+        :ok = :gen_tcp.close(socket)
+        assert Cluster.port_free?(port, refused)
+      end
+    end
+
+    test "counts a missing IPv6 loopback as nothing listening there, and IPv4's as taken" do
+      opts = fn unreachable ->
+        [
+          listen: fn _port, _opts -> {:error, :eacces} end,
+          connect: fn
+            {127, 0, 0, 1}, _port, _opts, _timeout -> unreachable.(:inet)
+            _ipv6, _port, _opts, _timeout -> unreachable.(:inet6)
+          end
+        ]
+      end
+
+      assert Cluster.port_free?(
+               443,
+               opts.(fn
+                 :inet -> {:error, :econnrefused}
+                 :inet6 -> {:error, :enetunreach}
+               end)
+             )
+
+      refute Cluster.port_free?(443, opts.(fn _family -> {:error, :enetunreach} end))
+    end
+
+    test "counts only IPv6 as absent when listening says no such address" do
+      listen = fn
+        _port, [:inet6 | _] -> {:error, :eaddrnotavail}
+        _port, [:inet | _] -> {:error, :eaddrnotavail}
+      end
+
+      refute Cluster.port_free?(443, listen: listen)
+    end
+
+    test "counts a connection that neither succeeds nor is refused as taken" do
+      opts = [
+        listen: fn _port, _opts -> {:error, :eacces} end,
+        connect: fn _address, _port, _opts, _timeout -> {:error, :timeout} end
+      ]
+
+      refute Cluster.port_free?(443, opts)
     end
   end
 
