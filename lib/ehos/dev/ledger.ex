@@ -61,9 +61,12 @@ defmodule Ehos.Dev.Ledger do
   container, init container and ephemeral container, as one JSON `List` for `kubectl apply`.
 
   kubectl receives exactly the objects checked here. A manifest is refused when any of those
-  containers names something other than the placeholder, when none does, when a document is not
-  a Kubernetes object, and when it cannot be read. Empty documents are left out. Other image
-  fields, such as CloudNativePG's `imageName`, are not containers and are left as they are.
+  containers, wherever it is declared, names something other than the placeholder; when none
+  does; when a document is not a Kubernetes object with a non-empty `apiVersion` and `kind`; when
+  any key is not a string, since JSON would write it as one; when a value cannot be written as
+  JSON; and when it cannot be read. Empty documents are left out, and of two equal keys the YAML
+  reader keeps the first. Other image fields, such as CloudNativePG's `imageName`, are not
+  containers and are left as they are.
 
       iex> manifest = "apiVersion: v1\\nkind: Pod\\nspec:\\n  containers:\\n    - image: LEDGER_IMAGE\\n"
       iex> {:ok, json} = Ehos.Dev.Ledger.render(manifest, "r@sha256:ab")
@@ -150,7 +153,9 @@ defmodule Ehos.Dev.Ledger do
   defp set_container_images(containers, count, image) when is_list(containers) do
     Enum.map_reduce(containers, count, fn
       %{"image" => @placeholder} = container, count ->
-        {%{container | "image" => image}, count + 1}
+        # Its other fields are walked too, so no container list hides inside one.
+        {container, count} = set_images(Map.delete(container, "image"), count + 1, image)
+        {Map.put(container, "image", image), count}
 
       %{} = container, _count ->
         throw(

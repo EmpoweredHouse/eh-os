@@ -177,6 +177,23 @@ defmodule Ehos.Dev.LedgerTest do
       end
     end
 
+    test "checks containers declared inside a container too" do
+      manifest =
+        @object <>
+          "spec:\n  containers:\n    - image: LEDGER_IMAGE\n      x:\n        initContainers:\n" <>
+          "          - image: nginx\n"
+
+      assert {:error, @refused <> _} = Ledger.render(manifest, @image)
+    end
+
+    test "refuses a value JSON cannot write" do
+      manifest =
+        @object <> "spec:\n  containers:\n    - image: LEDGER_IMAGE\n  x: !!binary /w==\n"
+
+      assert {:error, "test/apps/ledger/deploy/ledger.yaml cannot be written as JSON: " <> _} =
+               Ledger.render(manifest, @image)
+    end
+
     test "refuses a manifest with no container, the placeholder in a comment included" do
       for manifest <- [
             "apiVersion: v1\nkind: Service\n",
