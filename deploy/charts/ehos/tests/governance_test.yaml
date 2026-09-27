@@ -192,6 +192,31 @@ tests:
             - hosts: [ehos.example.com]
               secretName: ehos-governance-tls
 
+  # D-45's review: TLS ending at this Ingress is what makes a redirect of plain HTTP safe.
+  - it: tells the server that TLS ends at its Ingress when a secret is named
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PHX_FORCE_SSL
+            value: "true"
+
+  - it: leaves the redirect to a proxy in front when no secret is named
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PHX_FORCE_SSL
+            value: "true"
+
   - it: has no TLS section without a secret
     documentSelector:
       path: kind

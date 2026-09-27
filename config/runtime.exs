@@ -78,11 +78,15 @@ if config_env() == :prod and role == :governance do
   port = String.to_integer(System.get_env("PORT") || "4000")
 
   # The address people reach the console at, which links in mail and invitations carry. It is
-  # HTTPS on 443 unless the chart says otherwise. When it is HTTPS, the console redirects plain
-  # HTTP, sends HSTS and marks its session cookie `Secure` (EhosWeb.Plugs.ForceSSL,
-  # EhosWeb.Endpoint.session_options/0).
+  # HTTPS on 443 unless the chart says otherwise. When it is HTTPS the session cookie is `Secure`
+  # (EhosWeb.Endpoint.session_options/0), and a socket is accepted from that origin only.
   url_scheme = System.get_env("PHX_URL_SCHEME") || "https"
   url_port = String.to_integer(System.get_env("PHX_URL_PORT") || "443")
+
+  # D-45: when TLS ends at EHOS's own Ingress, plain HTTP is redirected and HSTS sent. Not when it
+  # ends at a proxy in front, where the Ingress sees HTTP and a redirect would loop.
+  config :ehos, EhosWeb.Plugs.ForceSSL,
+    enabled: System.get_env("PHX_FORCE_SSL") == "true" and url_scheme == "https"
 
   # D-33: the issuer is the console's public address, and the keys are the files the chart mounts
   # into the server. They are read when the server starts, which fails without them; a release
@@ -93,6 +97,9 @@ if config_env() == :prod and role == :governance do
 
   config :ehos, EhosWeb.Endpoint,
     url: [host: host, port: url_port, scheme: url_scheme],
+    # The exact public origin, scheme included, so a page served over plain HTTP cannot open the
+    # console's socket (D-45's review): sockets are dispatched before EhosWeb.Plugs.ForceSSL.
+    check_origin: [URI.to_string(%URI{scheme: url_scheme, host: host, port: url_port})],
     http: [
       # Enable IPv6 and bind on all interfaces.
       # Set it to  {0, 0, 0, 0, 0, 0, 0, 1} for local network only access.

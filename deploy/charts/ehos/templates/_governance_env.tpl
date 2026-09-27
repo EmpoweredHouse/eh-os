@@ -16,6 +16,11 @@ the migrations and `runtime` for the server: only the database role differs (D-3
   value: {{ $url.scheme | default "https" | quote }}
 - name: PHX_URL_PORT
   value: {{ $url.port | default 443 | quote }}
+{{- /* D-45: TLS ends at this Ingress, so plain HTTP reaching it is redirected. */}}
+{{- if (.Values.governance.ingress.tls | default dict).secretName }}
+- name: PHX_FORCE_SSL
+  value: "true"
+{{- end }}
 - name: PORT
   value: "4000"
 - name: HEALTH_PORT

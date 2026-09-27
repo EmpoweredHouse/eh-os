@@ -17,7 +17,8 @@ defmodule EhosWeb.Endpoint do
     websocket: [connect_info: [session: {__MODULE__, :session_options, []}]],
     longpoll: [connect_info: [session: {__MODULE__, :session_options, []}]]
 
-  # Before anything is served: over plain HTTP a request is only redirected.
+  # Before anything is served: over plain HTTP a request is only redirected, when TLS ends at the
+  # Ingress.
   plug EhosWeb.Plugs.ForceSSL
 
   # Serve at "/" the static files from "priv/static" directory.
@@ -74,5 +75,19 @@ defmodule EhosWeb.Endpoint do
   @spec session_options(boolean()) :: keyword()
   def session_options(https?), do: Keyword.put(@session_options, :secure, https?)
 
-  defp session(conn, _opts), do: Plug.Session.call(conn, Plug.Session.init(session_options()))
+  # The options are fixed once the endpoint runs, so they are initialised on the first request only.
+  defp session(conn, _opts) do
+    session =
+      case :persistent_term.get({__MODULE__, :session}, nil) do
+        nil ->
+          session = Plug.Session.init(session_options())
+          :persistent_term.put({__MODULE__, :session}, session)
+          session
+
+        session ->
+          session
+      end
+
+    Plug.Session.call(conn, session)
+  end
 end
