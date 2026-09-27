@@ -340,7 +340,8 @@ defmodule Ehos.Cluster.ClosingTest do
     for "{" <> _ = line <- String.split(output, "\n", trim: true), do: Jason.decode!(line)
   end
 
-  # The one ledger pod, once no other is left, terminating ones included: waits up to two minutes.
+  # The one ledger pod, once no other is left, terminating ones included, but not one that has
+  # finished (evicted, failed): waits up to two minutes.
   defp await_one_ledger_pod(attempts \\ 60) do
     pods =
       kubectl!([
@@ -350,6 +351,7 @@ defmodule Ehos.Cluster.ClosingTest do
         "pods",
         "-l",
         "app.kubernetes.io/name=ledger",
+        "--field-selector=status.phase!=Failed,status.phase!=Succeeded",
         "-o",
         "jsonpath={.items[*].metadata.name}"
       ])
@@ -365,7 +367,7 @@ defmodule Ehos.Cluster.ClosingTest do
         await_one_ledger_pod(attempts - 1)
 
       other ->
-        flunk("ledger still runs #{length(other)} pods: #{Enum.join(other, ", ")}")
+        flunk("ledger runs #{length(other)} pods, not one: #{inspect(other)}")
     end
   end
 

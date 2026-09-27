@@ -9,7 +9,8 @@ defmodule Ledger.Release do
   the last error.
   """
 
-  # 36 × (3 s + 2 s) = three minutes.
+  # At most 36 attempts of 3 s, 2 s apart: about three minutes when the database does not answer,
+  # less when it refuses at once, as with Ehos.Release.
   @attempts 36
   @interval 2_000
   @attempt_timeout 3_000
