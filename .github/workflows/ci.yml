@@ -312,6 +312,7 @@ jobs:
         if: failure()
         run: |
           kubectl --context k3d-ehos get all,cluster.postgresql.cnpg.io -A || true
+          kubectl --context k3d-ehos get certificates,certificaterequests -A || true
           kubectl --context k3d-ehos -n ehos-system describe pods || true
           kubectl --context k3d-ehos -n ehos-system logs deploy/ehos-governance --all-containers || true
           kubectl --context k3d-ehos -n ehos-system logs deploy/ehos-operator || true
