@@ -22,7 +22,7 @@ defmodule Ehos.Dev.Ledger do
   @placeholder "LEDGER_IMAGE"
   # Every image field of the manifest, and what it names. The placeholder's name alone also
   # appears in the manifest's comments.
-  @image_field ~r/^(\s*image: )(.*)$/m
+  @image_field ~r/^(\s*(?:-\s+)?image: )(.*)$/m
 
   @doc "The namespace the application runs in."
   @spec namespace() :: String.t()
@@ -72,7 +72,9 @@ defmodule Ehos.Dev.Ledger do
     case Regex.scan(@image_field, manifest, capture: :all_but_first) do
       [_ | _] = fields ->
         if Enum.all?(fields, &match?([_indent, @placeholder], &1)),
-          do: {:ok, Regex.replace(@image_field, manifest, "\\1" <> image)},
+          do:
+            {:ok,
+             Regex.replace(@image_field, manifest, fn _field, key, _value -> key <> image end)},
           else: {:error, "#{@manifest} has an image field that does not name #{@placeholder}"}
 
       [] ->

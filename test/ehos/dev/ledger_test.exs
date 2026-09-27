@@ -88,7 +88,7 @@ defmodule Ehos.Dev.LedgerTest do
     end
 
     test "refuses a manifest that names the placeholder only outside an image field" do
-      manifest = "# LEDGER_IMAGE is replaced\nimage: ledger:latest\n"
+      manifest = "# LEDGER_IMAGE is replaced\nkind: Service\n"
 
       assert {:error, _message} = Ledger.render(manifest, "registry/ledger@#{@digest}")
     end
@@ -102,6 +102,22 @@ defmodule Ehos.Dev.LedgerTest do
     test "refuses a field that only starts with the placeholder" do
       assert {:error, _message} =
                Ledger.render("image: LEDGER_IMAGE_X\n", "registry/ledger@#{@digest}")
+    end
+
+    test "checks an image field that opens a list item too" do
+      manifest = "containers:\n  - image: ledger:latest\n    name: ledger\n"
+
+      assert {:error, _message} = Ledger.render(manifest, "registry/ledger@#{@digest}")
+
+      assert {:ok, "  - image: registry/ledger@#{@digest}\n"} ==
+               Ledger.render("  - image: LEDGER_IMAGE\n", "registry/ledger@#{@digest}")
+    end
+
+    test "writes the image as given, whatever characters it starts with or holds" do
+      image = "127.0.0.1:5001/ledger\\0@#{@digest}"
+
+      assert {:ok, "  image: " <> ^image <> "\n"} =
+               Ledger.render("  image: LEDGER_IMAGE\n", image)
     end
 
     test "the application's manifest names the image to replace in both containers" do
