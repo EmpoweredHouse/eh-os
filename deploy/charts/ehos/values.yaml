@@ -122,8 +122,13 @@ governance:
     enabled: true
     # -- Ingress class. k3s bundles Traefik.
     className: traefik
-    # -- Annotations for the Ingress.
+    # -- Annotations for the Ingress, for example `cert-manager.io/cluster-issuer` to have
+    # cert-manager issue the certificate named in `tls.secretName`.
     annotations: {}
+    tls:
+      # -- The TLS secret the Ingress serves `governance.host` with. Empty: the Ingress has no TLS
+      # section, and TLS is terminated in front of it. The local cluster sets it (D-45).
+      secretName: ""
   # -- Requests and limits of the governance plane container.
   resources:
     requests:

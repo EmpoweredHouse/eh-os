@@ -208,6 +208,13 @@ metadata:
   {{- end }}
 spec:
   ingressClassName: {{ .Values.governance.ingress.className }}
+  {{- /* D-45: a missing value, as under --reuse-values, is no TLS section, as before. */}}
+  {{- with (.Values.governance.ingress.tls | default dict).secretName }}
+  tls:
+    - hosts:
+        - {{ $host | quote }}
+      secretName: {{ . | quote }}
+  {{- end }}
   rules:
     - host: {{ $host | quote }}
       http:
