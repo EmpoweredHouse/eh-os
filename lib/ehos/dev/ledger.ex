@@ -110,7 +110,7 @@ defmodule Ehos.Dev.Ledger do
     TmpDir.with_tmp_dir("ehos-ledger", fn dir ->
       File.write!(Path.join(dir, "1-ledger.yaml"), manifest)
       File.write!(Path.join(dir, "2-ehos-ca.json"), Jason.encode!(config_map))
-      kubectl(cluster, runner, ["apply", "-f", dir])
+      Cluster.kubectl(cluster, runner, ["apply", "-f", dir])
     end)
   end
 
@@ -118,7 +118,7 @@ defmodule Ehos.Dev.Ledger do
     progress.("Waiting for ledger's database and for ledger")
 
     with :ok <-
-           kubectl(cluster, runner, [
+           Cluster.kubectl(cluster, runner, [
              "-n",
              @namespace,
              "wait",
@@ -126,7 +126,7 @@ defmodule Ehos.Dev.Ledger do
              "cluster.postgresql.cnpg.io/ledger-db",
              "--timeout=5m"
            ]) do
-      kubectl(cluster, runner, [
+      Cluster.kubectl(cluster, runner, [
         "-n",
         @namespace,
         "rollout",
@@ -134,14 +134,6 @@ defmodule Ehos.Dev.Ledger do
         "deployment/ledger",
         "--timeout=5m"
       ])
-    end
-  end
-
-  defp kubectl(cluster, runner, args) do
-    case runner.run("kubectl", ["--context", Cluster.context(cluster) | args]) do
-      {_output, 0} -> :ok
-      {:error, :not_found} -> {:error, "`kubectl` is not installed. Run `mix ehos.doctor`"}
-      {output, status} -> {:error, "`kubectl` failed with exit status #{status}:\n" <> output}
     end
   end
 end

@@ -615,7 +615,12 @@ defmodule Ehos.Dev.Cluster do
   defp exists?(cluster, runner),
     do: match?({_, 0}, runner.run("k3d", ["cluster", "get", cluster.name]))
 
-  defp kubectl(cluster, runner, args),
+  @doc """
+  Runs `kubectl` against the cluster's own context with `args`, through `runner`. `:ok`, or the
+  error with kubectl's output.
+  """
+  @spec kubectl(t(), module(), [String.t()]) :: :ok | {:error, String.t()}
+  def kubectl(%__MODULE__{} = cluster, runner, args),
     do: run(runner, "kubectl", ["--context", context(cluster) | args])
 
   defp run(runner, program, args) do

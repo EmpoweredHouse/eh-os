@@ -127,7 +127,9 @@ EHOS is scaled back up when it ends.
 
 `ehos-contract` is a private repository. `mix ehos.cluster ledger`, and the test, fetch its packages
 on this machine with your Git credentials for GitHub (`gh auth setup-git` sets them up), and the
-image is built from them without reaching GitHub.
+image is built from them without reaching GitHub. On a cluster of your own that already has an
+administrator, the test submits `ledger`'s manifest and binds its roles as that person, and the
+audit record says so.
 
 CI's `Cluster` job runs the same `mix ehos.cluster up`, then `mix test --only cluster`, then
 `mix ehos.cluster down`. Before them it fetches `ledger`'s dependencies with a token from the
@@ -139,7 +141,7 @@ CI's `Cluster` job runs the same `mix ehos.cluster up`, then `mix test --only cl
 | Symptom | Cause and fix |
 | --- | --- |
 | `mix setup` stops at the doctor | It says which tool or version is wrong; `asdf install` fixes versions |
-| `mix deps.get` failed … `could not read Username for 'https://github.com'` (closing test, `mix ehos.cluster ledger`) | Git has no credentials for the private `eh-os-contract`. Run `gh auth setup-git` once, or configure an SSH key, then run it again |
+| `mix deps.get` failed … `could not read Username for 'https://github.com'` (closing test, `mix ehos.cluster ledger`) | Git has no credentials for the private `eh-os-contract`, which `mix.lock` fetches over HTTPS. Run `gh auth setup-git` once, then run it again |
 | `Port 443 is in use` or `Port 5111 is in use` | Something else listens there: stop it. 443 cannot be changed, because pods reach EHOS on 443 and the URL must be the same in both places (D-45); 5111 can, in `deploy/k3d/ehos.yaml`. Right after `down`, 5111 can stay taken for a few seconds |
 | The browser warns about the certificate | Expected: see [The certificate](#the-certificate) |
 | `helm` says "No version is set for command helm" | asdf's shim resolves versions from `.tool-versions`; run commands from the repository root |

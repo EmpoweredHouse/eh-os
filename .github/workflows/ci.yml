@@ -298,7 +298,9 @@ jobs:
 
       # The closing test's application (test/apps/ledger) is built on `eh-os-contract`, which is
       # private. The ehos-tools CI GitHub App mints a token that may only read that repository, and
-      # expires within the hour.
+      # expires within the hour. The step below runs `mix.exs` files from the pull request, so
+      # whoever may push a branch here may read eh-os-contract: the same people, today. Pull
+      # requests from forks get no secrets, and this job fails for them.
       - id: eh-os-contract
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
         with:
