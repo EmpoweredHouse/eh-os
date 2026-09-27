@@ -272,7 +272,7 @@ defmodule Ehos.Dev.Cluster do
   defp create(cluster, runner, progress, port_free?) do
     if exists?(cluster, runner) do
       progress.("The cluster #{cluster.name} exists; keeping it")
-      :ok
+      require_https(cluster, runner)
     else
       case Enum.reject([cluster.https_port, cluster.registry_port], port_free?) do
         [] ->
@@ -387,8 +387,11 @@ defmodule Ehos.Dev.Cluster do
       "jsonpath={.data.ca\\.crt}"
     ]
 
-    with {encoded, 0} <- runner.run("kubectl", args),
-         {:ok, pem} <- Base.decode64(String.trim(encoded)),
+    # The runner merges stderr into the output, and kubectl prints its warnings before the value,
+    # so the value is the last line.
+    with {output, 0} <- runner.run("kubectl", args),
+         {:ok, pem} <-
+           output |> String.split("\n", trim: true) |> List.last("") |> Base.decode64(),
          true <- String.starts_with?(pem, "-----BEGIN CERTIFICATE-----") do
       {:ok, pem}
     else
@@ -473,8 +476,30 @@ defmodule Ehos.Dev.Cluster do
   # Checked before building, which takes minutes, rather than discovered when the push fails.
   defp require_cluster(cluster, runner) do
     if exists?(cluster, runner),
-      do: :ok,
+      do: require_https(cluster, runner),
       else: {:error, "There is no cluster #{cluster.name}. Run `mix ehos.cluster up`"}
+  end
+
+  # A cluster created before D-45 publishes 8080 and not 443, and k3d cannot add a port to a
+  # cluster that exists, so it is refused rather than reported as serving https://ehos.localhost.
+  defp require_https(cluster, runner) do
+    case runner.run("docker", [
+           "port",
+           "k3d-#{cluster.name}-serverlb",
+           "#{cluster.https_port}/tcp"
+         ]) do
+      {_output, 0} ->
+        :ok
+
+      {:error, :not_found} = result ->
+        failure("docker", result)
+
+      {_output, _status} ->
+        {:error,
+         "The cluster #{cluster.name} does not publish port #{cluster.https_port}: it was created " <>
+           "before EHOS was served at #{url(cluster)} (D-45). Run `mix ehos.cluster down`, then " <>
+           "`mix ehos.cluster up`"}
+    end
   end
 
   defp exists?(cluster, runner),

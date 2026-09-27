@@ -109,6 +109,7 @@ defmodule Ehos.Dev.ClusterTest do
                 ]},
                {"kubectl", ["--context", "k3d-ehos", "rollout", "status" | _coredns]},
                {"k3d", ["cluster", "get", "ehos"]},
+               {"docker", ["port", "k3d-ehos-serverlb", "443/tcp"]},
                {"docker", ["build", "--tag", "localhost:5111/ehos:dev", "."]},
                {"docker", ["push", "localhost:5111/ehos:dev"]},
                {"helm", ["package", "deploy/charts/ehos", "--destination", _dir]},
@@ -166,6 +167,21 @@ defmodule Ehos.Dev.ClusterTest do
     end
   end
 
+  describe "up/1 on a machine with a cluster from before D-45" do
+    test "refuses it, since it publishes no 443, before installing anything" do
+      calls = record_calls(exists: true, fail: {"docker", "port"})
+
+      assert {:error, message} = up()
+
+      assert message ==
+               "The cluster ehos does not publish port 443: it was created before EHOS was " <>
+                 "served at https://ehos.localhost (D-45). Run `mix ehos.cluster down`, then " <>
+                 "`mix ehos.cluster up`"
+
+      refute Enum.any?(calls.(), &match?({"helm", _}, &1))
+    end
+  end
+
   describe "up/1 on a machine with the cluster" do
     @tag :tmp_dir
     test "keeps it, without checking its ports", %{tmp_dir: dir} do
@@ -202,6 +218,15 @@ defmodule Ehos.Dev.ClusterTest do
              ]
     end
 
+    test "reads the value past a warning kubectl prints first" do
+      record_calls(
+        exists: true,
+        ca_output: "Warning: something is deprecated\n" <> Base.encode64(@ca_pem)
+      )
+
+      assert {:ok, @ca_pem} = Cluster.ca_certificate(runner: CommandRunnerMock)
+    end
+
     test "fails when the secret holds no certificate" do
       record_calls(exists: true, ca_output: Base.encode64("not a certificate"))
 
@@ -218,6 +243,15 @@ defmodule Ehos.Dev.ClusterTest do
   end
 
   describe "deploy/1" do
+    test "refuses a cluster from before D-45 before building" do
+      calls = record_calls(exists: true, fail: {"docker", "port"})
+
+      assert {:error, "The cluster ehos does not publish port 443" <> _} =
+               Cluster.deploy(runner: CommandRunnerMock)
+
+      refute Enum.any?(calls.(), &match?({"docker", ["build" | _]}, &1))
+    end
+
     test "refuses before building when there is no cluster" do
       calls = record_calls(exists: false)
 
