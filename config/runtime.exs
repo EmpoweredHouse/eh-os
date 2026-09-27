@@ -78,7 +78,9 @@ if config_env() == :prod and role == :governance do
   port = String.to_integer(System.get_env("PORT") || "4000")
 
   # The address people reach the console at, which links in mail and invitations carry. It is
-  # HTTPS on 443 unless the chart says otherwise, as the local cluster does (http, port 8080).
+  # HTTPS on 443 unless the chart says otherwise. When it is HTTPS, the console redirects plain
+  # HTTP, sends HSTS and marks its session cookie `Secure` (EhosWeb.Plugs.ForceSSL,
+  # EhosWeb.Endpoint.session_options/0).
   url_scheme = System.get_env("PHX_URL_SCHEME") || "https"
   url_port = String.to_integer(System.get_env("PHX_URL_PORT") || "443")
 
