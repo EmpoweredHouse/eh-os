@@ -60,13 +60,18 @@ defmodule Ehos.Dev.Ledger do
   The application's manifest, read as YAML, with `image` in place of `#{@placeholder}` in every
   container, init container and ephemeral container, as one JSON `List` for `kubectl apply`.
 
-  kubectl receives exactly the objects checked here. A manifest is refused when any of those
-  containers, wherever it is declared, names something other than the placeholder; when none
-  does; when a document is not a Kubernetes object with a non-empty `apiVersion` and `kind`; when
-  any key is not a string, since JSON would write it as one; when a value cannot be written as
-  JSON; and when it cannot be read. Empty documents are left out, and of two equal keys the YAML
-  reader keeps the first. Other image fields, such as CloudNativePG's `imageName`, are not
-  containers and are left as they are.
+  kubectl receives exactly the objects checked here, as this module's YAML reader reads them. A
+  manifest is refused when any of those containers, wherever it is declared, names something
+  other than the placeholder or is not a map; when a list of them is neither a list nor empty;
+  when none names the placeholder; when a document is not a Kubernetes object with a non-empty
+  `apiVersion` and `kind`; when any key is not a string, since JSON would write it as one; when a
+  value cannot be written as JSON; and when it cannot be read. Empty documents are left out.
+  Other image fields, such as CloudNativePG's `imageName`, are not containers and are left as
+  they are.
+
+  The reader is yaml_elixir's, not kubectl's, and differs from it on what the manifest does not
+  use: merge keys (`<<`) may override an explicit key, an alias to a flow collection reads as its
+  first scalar, and scalars follow YAML 1.2 (the manifest's header says how to write them).
 
       iex> manifest = "apiVersion: v1\\nkind: Pod\\nspec:\\n  containers:\\n    - image: LEDGER_IMAGE\\n"
       iex> {:ok, json} = Ehos.Dev.Ledger.render(manifest, "r@sha256:ab")
@@ -154,8 +159,7 @@ defmodule Ehos.Dev.Ledger do
     Enum.map_reduce(containers, count, fn
       %{"image" => @placeholder} = container, count ->
         # Its other fields are walked too, so no container list hides inside one.
-        {container, count} = set_images(Map.delete(container, "image"), count + 1, image)
-        {Map.put(container, "image", image), count}
+        set_images(%{container | "image" => image}, count + 1, image)
 
       %{} = container, _count ->
         throw(
@@ -168,6 +172,9 @@ defmodule Ehos.Dev.Ledger do
         throw({:refused, "has a container whose image is not given: #{inspect(other)}"})
     end)
   end
+
+  # `initContainers:` with nothing after it, which Kubernetes reads as none.
+  defp set_container_images(nil, count, _image), do: {nil, count}
 
   defp set_container_images(other, _count, _image),
     do: throw({:refused, "has containers that are not a list: #{inspect(other)}"})

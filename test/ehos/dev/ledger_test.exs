@@ -186,6 +186,23 @@ defmodule Ehos.Dev.LedgerTest do
       assert {:error, @refused <> _} = Ledger.render(manifest, @image)
     end
 
+    test "puts the image in a container declared inside a container, and accepts an empty list" do
+      manifest =
+        @object <>
+          "spec:\n  initContainers:\n  containers:\n    - image: LEDGER_IMAGE\n      x:\n" <>
+          "        initContainers:\n          - image: LEDGER_IMAGE\n"
+
+      assert {:ok, json} = Ledger.render(manifest, @image)
+
+      assert %{"items" => [%{"spec" => %{"initContainers" => nil, "containers" => [container]}}]} =
+               Jason.decode!(json)
+
+      assert container == %{
+               "image" => @image,
+               "x" => %{"initContainers" => [%{"image" => @image}]}
+             }
+    end
+
     test "refuses a value JSON cannot write" do
       manifest =
         @object <> "spec:\n  containers:\n    - image: LEDGER_IMAGE\n  x: !!binary /w==\n"
