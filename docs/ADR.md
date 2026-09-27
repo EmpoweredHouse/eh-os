@@ -240,6 +240,7 @@ under validation, not a fixed dependency.
 | [D-42](adr/0042-console-design-system-vendored-copy.md) | Building | The console is styled from a vendored copy of the EmpoweredHouse design system, refreshed from Claude Design on request, one way; fonts served by the console; the marks left to the founders |
 | [D-43](adr/0043-verifier-as-built-authorizes-in-the-engine.md) | Contract | Proposed. Amends D-34 as built: the engine asks an `Authorizer` before dispatch, the test helper is keyed by capability, an allowed command leaves two rows, and an application's name in EHOS is its domain's `name:` |
 | [D-44](adr/0044-issuer-publishes-credential-metadata.md) | Governance | Proposed. EHOS serves `ehos.issuer/v1` at `/.well-known/ehos-issuer` with `jwks_uri` and the longest credential lifetime; applications bound `exp` by it, and a lifetime change is choreographed like a rotation |
+| [D-45](adr/0045-local-cluster-serves-ehos-over-tls.md) | Building | Proposed. k3d serves EHOS at `https://ehos.localhost` on port 443, certified by cert-manager from a CA of the cluster's own; a CoreDNS rewrite gives pods the same name; the chart gains `governance.ingress.tls.secretName` |
 
 From `D-24` onwards every decision is one file in [adr/](adr/README.md), in the MADR format; this
 table lists them so the sequence stays in one place.
