@@ -18,12 +18,12 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 7a · `ehos-contract`: the verifier | done in `ehos-contract` ([#19](https://github.com/EmpoweredHouse/eh-os-contract/pull/19), [#20](https://github.com/EmpoweredHouse/eh-os-contract/pull/20)), [D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md) accepted | `eh_os_contract_auth` on its `main` at `6aacc53`; its README is the reference |
 | 7b · `ehos-contract`: roles | done in `ehos-contract` v2: roles are the actors in `by:`, no `role` declaration | v2 §16 D14, §18 |
 | 7c · `ehos-contract`: the manifest task | not started: its stage E10. The fixture check needs its E9 too | — |
-| 8a · TLS on the local cluster | done on `stage-4/08a-tls-on-k3d`, in its pull request (#38); [D-45](../adr/0045-local-cluster-serves-ehos-over-tls.md) accepted | 510 tests, coverage 92.66%, 21 cluster tests; on k3d EHOS answered `https://ehos.localhost` with a certificate that verified against `_build/k3d/ca.crt` and was refused without it; nothing answered on 8080; a pod in another namespace resolved `ehos.localhost` to Traefik through its own resolver and fetched the JWKS with the CA, and was refused without it; with the CoreDNS rule removed that test failed; the server's issuer is `https://ehos.localhost` |
+| 8a · TLS on the local cluster | done on `stage-4/08a-local-cluster-tls`, in its pull request; [D-45](../adr/0045-local-cluster-serves-ehos-over-tls.md) accepted | 510 tests, coverage 92.66%, 21 cluster tests; on k3d EHOS answered `https://ehos.localhost` with a certificate that verified against `_build/k3d/ca.crt` and was refused without it; nothing answered on 8080; a pod in another namespace resolved `ehos.localhost` to Traefik through its own resolver and fetched the JWKS with the CA, and was refused without it; with the CoreDNS rule removed that test failed; the server's issuer is `https://ehos.localhost` |
 | 8 · The closing test | not started, unblocked on the verifier and on 8a | — |
 | 9 · Close the stage | not started | — |
 
 **Current:** steps 0–6 are merged. Step 7's verifier is built in `ehos-contract`. Step 8a is done
-on `stage-4/08a-tls-on-k3d`, in its pull request (#38). The user accepted D-43 and D-45 on
+on `stage-4/08a-local-cluster-tls`, in its pull request. The user accepted D-43 and D-45 on
 27 September 2026, D-43 with its proposal for the name.
 
 - Step 8a ([D-45](../adr/0045-local-cluster-serves-ehos-over-tls.md)):
@@ -104,7 +104,7 @@ on `stage-4/08a-tls-on-k3d`, in its pull request (#38). The user accepted D-43 a
 
 **Next:**
 
-1. The user merges step 8a's pull request (#38).
+1. The user merges step 8a's pull request.
 2. Waiting for the user, and not blocking Stage 4: accepting or rejecting
    [D-40](../adr/0040-queries-in-the-contract-with-scope.md) (queries and scope),
    [D-41](../adr/0041-integration-events-publish-consumes-and-inbox.md) (integration events) and
