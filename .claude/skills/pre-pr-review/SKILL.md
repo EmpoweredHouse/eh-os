@@ -116,6 +116,12 @@ Look for these on purpose; each one has already happened here.
   resource`), not a word other failures share: an admission rejection also says "is forbidden".
 - A claim about every X checks every X: every EHOS kind, init containers as well as containers,
   UDP as well as TCP. Prove it with a mutation on the live cluster that only the new check sees.
+- `rollout status` returns once the new pod is ready, while the old one can still be terminating
+  and still answer a port forward or `kubectl logs`. A test that must reach the new pod waits
+  until the old one is gone.
+- kubectl merges its warnings into the output a test reads: parse the value, not the whole
+  output (the last line, or the lines that are JSON).
+- A failure message can reach CI's log: never put a credential or a sign-in link in it.
 
 **CI and tooling**
 
@@ -125,5 +131,10 @@ Look for these on purpose; each one has already happened here.
   cache what it downloads (kubeconform's schemas live in `_build/kubeconform-cache`).
 - `Ehos.Dev.*` never ignores a command's result: every failure is reported with the tool's
   output.
+- `Regex.replace/3` with a string replacement reads `\1` followed by digits as a larger group
+  number: when the inserted text can start with a digit, replace with a function.
+- Req's `connect_options` given by a caller replace the library's whole, its `timeout` included.
+- A token minted for a CI step is readable by every `mix.exs` that step evaluates, dependencies'
+  included.
 
 Add to this list when a review finds a new kind of problem.
