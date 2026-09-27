@@ -61,6 +61,46 @@ defmodule Ehos.Cluster.TlsTest do
     assert output =~ "unable to get local issuer certificate"
   end
 
+  test "the session cookie is Secure, since the public address is HTTPS" do
+    response = get("/people/log-in")
+
+    assert [cookie | _] = Req.Response.get_header(response, "set-cookie")
+    assert cookie =~ "_ehos_key="
+    assert cookie =~ ~r/;\s*secure/i
+    assert Req.Response.get_header(response, "strict-transport-security") != []
+  end
+
+  test "plain HTTP inside the cluster is only redirected to HTTPS" do
+    namespace = "ehos-http-check-#{System.unique_integer([:positive])}"
+    kubectl!(["create", "namespace", namespace])
+    on_exit(fn -> kubectl(["delete", "namespace", namespace, "--wait=false"]) end)
+
+    kubectl!([
+      "-n",
+      namespace,
+      "create",
+      "configmap",
+      "ehos-ca",
+      "--from-file=ca.crt=#{ca_file()}"
+    ])
+
+    # Traefik also serves the Ingress on port 80, which a pod can reach.
+    probe =
+      curl_pod(namespace, "over-http", [
+        "--output",
+        "/dev/null",
+        "--write-out",
+        "%{http_code} %{redirect_url}\\n",
+        "--dump-header",
+        "/dev/stdout",
+        "http://ehos.localhost/people/log-in"
+      ])
+
+    assert {0, "resolved " <> _ip, output} = outcome(namespace, probe)
+    assert output =~ "301 https://ehos.localhost/people/log-in"
+    refute output =~ ~r/set-cookie/i
+  end
+
   # `eval` reads config/runtime.exs as the server does; `rpc` would need distribution, which the
   # release does not start.
   test "EHOS names https://ehos.localhost as the issuer of the credentials it signs" do
@@ -121,7 +161,8 @@ defmodule Ehos.Cluster.TlsTest do
               ip=$(getent hosts ehos.localhost | cut -d " " -f 1)
               echo "resolved $ip"
               exec curl --silent --show-error --fail --max-time 10 \
-                --connect-to "ehos.localhost:443:$ip:443" "$@"
+                --connect-to "ehos.localhost:443:$ip:443" \
+                --connect-to "ehos.localhost:80:$ip:80" "$@"
               """,
               "probe" | args
             ],

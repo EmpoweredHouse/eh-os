@@ -150,7 +150,9 @@ defmodule Ehos.ClusterCase do
 
   @doc """
   A file holding the certificate of the cluster's CA, read from the cluster once per test run.
-  Never its key.
+  Never its key. It is `_build/k3d/ca.crt`, the file `mix ehos.cluster deploy` writes, rewritten
+  from the cluster so it is never a stale one, and inside the repository rather than a shared
+  temporary directory, where another user could put a link in its place.
   """
   @spec ca_file() :: Path.t()
   def ca_file do
@@ -162,7 +164,8 @@ defmodule Ehos.ClusterCase do
             {:error, message} -> ExUnit.Assertions.flunk("The cluster's CA: #{message}")
           end
 
-        path = Path.join(System.tmp_dir!(), "ehos-cluster-ca.crt")
+        path = Cluster.ca_file()
+        File.mkdir_p!(Path.dirname(path))
         File.write!(path, pem)
         :persistent_term.put({__MODULE__, :ca_file}, path)
         path
