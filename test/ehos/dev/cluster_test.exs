@@ -12,6 +12,7 @@ defmodule Ehos.Dev.ClusterTest do
 
   @digest "sha256:" <> String.duplicate("ab", 32)
   @ca_pem "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+  @cert_manager "oci://quay.io/jetstack/charts/cert-manager@sha256:634dce9c13b56677a2c05e2ab76c312d0be2664022d5dd05815da67e1fd5f610"
 
   describe "deploy/k3d/ehos.yaml" do
     test "reads the name, the ingress port and the registry the cluster is created with" do
@@ -92,7 +93,7 @@ defmodule Ehos.Dev.ClusterTest do
                {"k3d", ["cluster", "get", "ehos"]},
                {"k3d", ["cluster", "create", "--config", "deploy/k3d/ehos.yaml"]},
                {"helm", ["upgrade", "--install", "cnpg", "cloudnative-pg" | cnpg]},
-               {"helm", ["upgrade", "--install", "cert-manager", "cert-manager" | cert_manager]},
+               {"helm", ["upgrade", "--install", "cert-manager", @cert_manager | cert_manager]},
                {"kubectl", ["--context", "k3d-ehos", "apply", "-f", "deploy/k3d/local-ca.yaml"]},
                {"kubectl", ["--context", "k3d-ehos", "wait" | wait_ca]},
                {"kubectl",
@@ -109,7 +110,7 @@ defmodule Ehos.Dev.ClusterTest do
                 ]},
                {"kubectl", ["--context", "k3d-ehos", "rollout", "status" | _coredns]},
                {"k3d", ["cluster", "get", "ehos"]},
-               {"docker", ["port", "k3d-ehos-serverlb", "443/tcp"]},
+               {"k3d", ["cluster", "get", "ehos", "--output", "json"]},
                {"docker", ["build", "--tag", "localhost:5111/ehos:dev", "."]},
                {"docker", ["push", "localhost:5111/ehos:dev"]},
                {"helm", ["package", "deploy/charts/ehos", "--destination", _dir]},
@@ -124,12 +125,12 @@ defmodule Ehos.Dev.ClusterTest do
       assert "--wait" in cnpg
       assert context_of(cnpg) == "k3d-ehos"
 
-      assert ["--repo", "https://charts.jetstack.io", "--version", "v1.21.2" | _] = cert_manager
+      assert ["--namespace", "cert-manager", "--create-namespace" | _] = cert_manager
       assert "crds.enabled=true" in cert_manager
       assert "--wait" in cert_manager
       assert context_of(cert_manager) == "k3d-ehos"
 
-      assert ["--for=condition=Ready", "certificate/ehos-local-ca", "-n", "cert-manager" | _] =
+      assert ["--for=condition=Ready", "certificate/ehos-local-ca", "-n", "ehos-system" | _] =
                wait_ca
 
       assert "--wait" in ehos
@@ -140,7 +141,7 @@ defmodule Ehos.Dev.ClusterTest do
       assert "governance.host=ehos.localhost" in ehos
       assert "governance.ingress.tls.secretName=ehos-governance-tls" in ehos
 
-      assert "governance.ingress.annotations.cert-manager\\.io/cluster-issuer=ehos-local-ca" in ehos
+      assert "governance.ingress.annotations.cert-manager\\.io/issuer=ehos-local-ca" in ehos
 
       refute Enum.any?(ehos, &String.starts_with?(&1, "governance.url."))
 
@@ -169,7 +170,7 @@ defmodule Ehos.Dev.ClusterTest do
 
   describe "up/1 on a machine with a cluster from before D-45" do
     test "refuses it, since it publishes no 443, before installing anything" do
-      calls = record_calls(exists: true, fail: {"docker", "port"})
+      calls = record_calls(exists: true, published: [8080])
 
       assert {:error, message} = up()
 
@@ -212,7 +213,7 @@ defmodule Ehos.Dev.ClusterTest do
                "secret",
                "ehos-local-ca",
                "-n",
-               "cert-manager",
+               "ehos-system",
                "-o",
                "jsonpath={.data.ca\\.crt}"
              ]
@@ -244,7 +245,7 @@ defmodule Ehos.Dev.ClusterTest do
 
   describe "deploy/1" do
     test "refuses a cluster from before D-45 before building" do
-      calls = record_calls(exists: true, fail: {"docker", "port"})
+      calls = record_calls(exists: true, published: [8080])
 
       assert {:error, "The cluster ehos does not publish port 443" <> _} =
                Cluster.deploy(runner: CommandRunnerMock)
@@ -270,6 +271,7 @@ defmodule Ehos.Dev.ClusterTest do
 
     test "says how to find a missing tool" do
       stub(CommandRunnerMock, :run, fn
+        "k3d", ["cluster", "get", _name, "--output", "json"] -> {k3d_description([443]), 0}
         "k3d", _args -> {"", 0}
         _program, _args -> {:error, :not_found}
       end)
@@ -333,12 +335,14 @@ defmodule Ehos.Dev.ClusterTest do
   #   * `:exists` — whether `k3d cluster get` finds the cluster, until `k3d cluster create` runs;
   #   * `:fail` — `{program, first argument}` of a call that fails with "boom";
   #   * `:push_output` — what `docker push` prints (by default, a digest);
-  #   * `:ca_output` — what `kubectl get secret` prints for the CA (by default, a certificate).
+  #   * `:ca_output` — what `kubectl get secret` prints for the CA (by default, a certificate);
+  #   * `:published` — the host ports the cluster's load balancer publishes (by default, 443).
   defp record_calls(opts) do
     {:ok, agent} = Agent.start_link(fn -> %{calls: [], exists: opts[:exists]} end)
     fail = Keyword.get(opts, :fail)
     push_output = Keyword.get(opts, :push_output, "dev: digest: #{@digest} size: 856\n")
     ca_output = Keyword.get(opts, :ca_output, Base.encode64(@ca_pem))
+    published = Keyword.get(opts, :published, [443])
 
     stub(CommandRunnerMock, :run, fn program, args ->
       state = Agent.get_and_update(agent, &{&1, %{&1 | calls: [{program, args} | &1.calls]}})
@@ -353,6 +357,9 @@ defmodule Ehos.Dev.ClusterTest do
 
         match?({"kubectl", [_, _, "get", "secret" | _]}, {program, args}) ->
           {ca_output, 0}
+
+        match?({"k3d", ["cluster", "get", _, "--output", "json"]}, {program, args}) ->
+          {k3d_description(published), 0}
 
         true ->
           answer(program, args, state.exists, push_output)
@@ -371,6 +378,22 @@ defmodule Ehos.Dev.ClusterTest do
     do: {"Successfully packaged chart and saved it to: /tmp/x/ehos-0.1.0.tgz\n", 0}
 
   defp answer(_program, _args, _exists?, _push), do: {"", 0}
+
+  # What `k3d cluster get --output json` prints, trimmed to what is read, after a line on stderr.
+  defp k3d_description(published) do
+    mappings = Map.new(published, &{"#{&1}/tcp", [%{"HostIp" => "", "HostPort" => "#{&1}"}]})
+
+    "INFO[0000] a line k3d logs on stderr\n" <>
+      Jason.encode!([
+        %{
+          "name" => "ehos",
+          "nodes" => [
+            %{"name" => "k3d-ehos-server-0", "role" => "server", "portMappings" => nil},
+            %{"name" => "k3d-ehos-serverlb", "role" => "loadbalancer", "portMappings" => mappings}
+          ]
+        }
+      ])
+  end
 
   defp context_of(args), do: value_of(args, "--kube-context")
 

@@ -38,11 +38,13 @@ defmodule Ehos.Dev.Cluster do
   @cnpg_repo "https://cloudnative-pg.github.io/charts"
   @cnpg_version "0.29.1"
 
-  # D-45: cert-manager is a prerequisite of the local cluster, not of the chart, pinned here.
-  @cert_manager_repo "https://charts.jetstack.io"
+  # D-45: cert-manager is a prerequisite of the local cluster, not of the chart. Its chart is pulled
+  # by the digest of v1.21.2's OCI artifact, so what installs is exactly what was checked.
   @cert_manager_version "v1.21.2"
+  @cert_manager_chart "oci://quay.io/jetstack/charts/cert-manager@sha256:634dce9c13b56677a2c05e2ab76c312d0be2664022d5dd05815da67e1fd5f610"
   @cert_manager_namespace "cert-manager"
-  # The CA's Certificate and Secret, and the ClusterIssuer that signs from it (deploy/k3d/local-ca.yaml).
+  # The CA's Certificate and Secret, and the Issuer that signs from it, all in EHOS's namespace
+  # (deploy/k3d/local-ca.yaml).
   @ca_name "ehos-local-ca"
   # The Secret cert-manager issues the console's certificate into, named in the Ingress.
   @tls_secret "ehos-governance-tls"
@@ -315,11 +317,7 @@ defmodule Ehos.Dev.Cluster do
       "upgrade",
       "--install",
       "cert-manager",
-      "cert-manager",
-      "--repo",
-      @cert_manager_repo,
-      "--version",
-      @cert_manager_version,
+      @cert_manager_chart,
       "--namespace",
       @cert_manager_namespace,
       "--create-namespace",
@@ -335,7 +333,7 @@ defmodule Ehos.Dev.Cluster do
     progress.("Creating the cluster's CA (#{@local_ca})")
 
     with :ok <- kubectl(cluster, runner, ["apply", "-f", @local_ca]) do
-      wait_for_certificate(cluster, runner, progress, @cert_manager_namespace, @ca_name)
+      wait_for_certificate(cluster, runner, progress, @namespace, @ca_name)
     end
   end
 
@@ -382,7 +380,7 @@ defmodule Ehos.Dev.Cluster do
       "secret",
       @ca_name,
       "-n",
-      @cert_manager_namespace,
+      @namespace,
       "-o",
       "jsonpath={.data.ca\\.crt}"
     ]
@@ -454,7 +452,7 @@ defmodule Ehos.Dev.Cluster do
           "--set",
           "governance.ingress.tls.secretName=#{@tls_secret}",
           "--set",
-          "governance.ingress.annotations.cert-manager\\.io/cluster-issuer=#{@ca_name}"
+          "governance.ingress.annotations.cert-manager\\.io/issuer=#{@ca_name}"
         ])
       end
     end)
@@ -483,22 +481,41 @@ defmodule Ehos.Dev.Cluster do
   # A cluster created before D-45 publishes 8080 and not 443, and k3d cannot add a port to a
   # cluster that exists, so it is refused rather than reported as serving https://ehos.localhost.
   defp require_https(cluster, runner) do
-    case runner.run("docker", [
-           "port",
-           "k3d-#{cluster.name}-serverlb",
-           "#{cluster.https_port}/tcp"
-         ]) do
-      {_output, 0} ->
-        :ok
+    case runner.run("k3d", ["cluster", "get", cluster.name, "--output", "json"]) do
+      {output, 0} ->
+        if publishes?(output, cluster.https_port),
+          do: :ok,
+          else:
+            {:error,
+             "The cluster #{cluster.name} does not publish port #{cluster.https_port}: it was " <>
+               "created before EHOS was served at #{url(cluster)} (D-45). Run " <>
+               "`mix ehos.cluster down`, then `mix ehos.cluster up`"}
 
-      {:error, :not_found} = result ->
-        failure("docker", result)
+      result ->
+        failure("k3d", result)
+    end
+  end
 
-      {_output, _status} ->
-        {:error,
-         "The cluster #{cluster.name} does not publish port #{cluster.https_port}: it was created " <>
-           "before EHOS was served at #{url(cluster)} (D-45). Run `mix ehos.cluster down`, then " <>
-           "`mix ehos.cluster up`"}
+  # k3d's own description of the cluster: its load balancer's port mappings name the host's ports.
+  # The runner merges stderr into the output, so the JSON starts at the first line that opens it.
+  defp publishes?(output, port) do
+    json =
+      output
+      |> String.split("\n")
+      |> Enum.drop_while(&(not String.starts_with?(&1, "[")))
+      |> Enum.join("\n")
+
+    case Jason.decode(json) do
+      {:ok, clusters} when is_list(clusters) ->
+        Enum.any?(
+          for %{"nodes" => nodes} <- clusters,
+              %{"role" => "loadbalancer", "portMappings" => %{} = mappings} <- nodes,
+              %{"HostPort" => host_port} <- Map.get(mappings, "#{port}/tcp", []),
+              do: host_port == Integer.to_string(port)
+        )
+
+      _not_clusters ->
+        false
     end
   end
 
