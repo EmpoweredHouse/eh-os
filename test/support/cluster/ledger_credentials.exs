@@ -27,6 +27,22 @@ alias Ehos.RoleBindings
 {:ok, keys} = Keys.load(System.fetch_env!("SIGNING_KEYS_DIR"))
 :ok = Keys.put(keys)
 
+# Invited as the release command invites, so every invitation is recorded, but without printing
+# the one-time sign-in link it prints: this script's output can reach CI's log.
+invite = fn email ->
+  {:ok, discarded} = StringIO.open("")
+  leader = Process.group_leader()
+  Process.group_leader(self(), discarded)
+
+  try do
+    :ok = Release.print_invitation(email)
+  after
+    Process.group_leader(self(), leader)
+  end
+
+  Accounts.get_person_by_email(email)
+end
+
 {:ok, printed, _apps} =
   Ecto.Migrator.with_repo(Repo, fn _repo ->
     environment =
@@ -36,21 +52,23 @@ alias Ehos.RoleBindings
           Environments.get_environment_by_name("staging")
         )
 
-    # The platform's administrator: whoever is one already, or, in a new cluster, the first person
-    # invited, who becomes it (D-37).
-    administrator =
-      Repo.one(
+    # The platform's administrator: an enabled one, if the cluster has any administrator, or, in a
+    # new cluster, the first person invited, who becomes it (D-37). A developer's own cluster may
+    # already have one, and this then acts, and is recorded, as that person.
+    administrators =
+      Repo.all(
         from p in Person,
           join: b in RoleBinding,
           on: b.principal_id == p.id,
-          where: b.role == "ehos.administrator" and is_nil(b.application_id),
-          where: is_nil(p.disabled_at),
-          limit: 1
-      ) ||
-        (
-          :ok = Release.print_invitation("administrator@ledger.test")
-          Accounts.get_person_by_email("administrator@ledger.test")
-        )
+          where: b.role == "ehos.administrator" and is_nil(b.application_id)
+      )
+
+    administrator =
+      case {Enum.find(administrators, &is_nil(&1.disabled_at)), administrators} do
+        {%Person{} = enabled, _all} -> enabled
+        {nil, []} -> invite.("administrator@ledger.test")
+        {nil, _disabled} -> raise "every administrator of this cluster's EHOS is disabled"
+      end
 
     admin = Scope.for_person(administrator)
 
@@ -59,10 +77,7 @@ alias Ehos.RoleBindings
     where = {:application, version.application_id, environment.id}
 
     credential = fn actor ->
-      # Invited as the release command invites, so the invitation is recorded too.
-      email = "#{actor}-#{run}@ledger.test"
-      :ok = Release.print_invitation(email)
-      person = Accounts.get_person_by_email(email)
+      person = invite.("#{actor}-#{run}@ledger.test")
       {:ok, _binding} = RoleBindings.bind(admin, person.id, "ledger.#{actor}", where)
       {:ok, issued} = Credentials.issue(Scope.for_person(person), where)
       %{subject: person.id, token: issued.token, capabilities: issued.capabilities}
@@ -70,9 +85,7 @@ alias Ehos.RoleBindings
 
     # FM-16: someone no role of ledger is bound to in staging is refused a credential for it, and
     # the refusal is in EHOS's audit record.
-    stranger_email = "stranger-#{run}@ledger.test"
-    :ok = Release.print_invitation(stranger_email)
-    stranger = Accounts.get_person_by_email(stranger_email)
+    stranger = invite.("stranger-#{run}@ledger.test")
     {:error, refused} = Credentials.issue(Scope.for_person(stranger), where)
 
     recorded =
