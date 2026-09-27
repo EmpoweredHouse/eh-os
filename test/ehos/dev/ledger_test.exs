@@ -39,11 +39,13 @@ defmodule Ehos.Dev.LedgerTest do
       assert {:ok, _message} = deploy()
 
       assert [files] = for({:applied, files} <- calls.(), do: files)
-      assert ["1-ledger.yaml", "2-ehos-ca.json"] = files |> Map.keys() |> Enum.sort()
+      assert ["1-ledger.json", "2-ehos-ca.json"] = files |> Map.keys() |> Enum.sort()
 
-      manifest = files["1-ledger.yaml"]
-      refute manifest =~ "image: LEDGER_IMAGE"
-      assert manifest =~ "image: k3d-ehos-registry.localhost:5111/ledger@#{@digest}"
+      assert %{"kind" => "List", "items" => [%{"kind" => "Namespace"} | _] = items} =
+               Jason.decode!(files["1-ledger.json"])
+
+      assert images(items) ==
+               List.duplicate("k3d-ehos-registry.localhost:5111/ledger@#{@digest}", 2)
 
       assert %{
                "kind" => "ConfigMap",
@@ -76,83 +78,82 @@ defmodule Ehos.Dev.LedgerTest do
   end
 
   describe "render/2" do
-    test "refuses a manifest whose image field names another image" do
-      assert {:error,
-              "test/apps/ledger/deploy/ledger.yaml has an image field that does not " <> _} =
-               Ledger.render("image: ledger:latest\n", "registry/ledger@#{@digest}")
+    @image "registry/ledger@sha256:" <> String.duplicate("cd", 32)
+    @refused "test/apps/ledger/deploy/ledger.yaml has a container whose image is "
+
+    test "puts the image in every container and init container, and nothing else changes" do
+      manifest = """
+      kind: Deployment
+      spec:
+        template:
+          spec:
+            initContainers:
+              - name: migrate
+                image: LEDGER_IMAGE
+            containers:
+              - name: ledger
+                image: LEDGER_IMAGE
+      """
+
+      assert {:ok, json} = Ledger.render(manifest, @image)
+
+      assert %{"items" => [item]} = Jason.decode!(json)
+      assert images([item]) == [@image, @image]
+
+      assert item["spec"]["template"]["spec"]["containers"] == [
+               %{"name" => "ledger", "image" => @image}
+             ]
     end
 
-    test "refuses a manifest with no image field" do
-      assert {:error, "test/apps/ledger/deploy/ledger.yaml names no image LEDGER_IMAGE"} =
-               Ledger.render("kind: Service\n", "registry/ledger@#{@digest}")
+    test "writes the image as given, whatever characters it holds" do
+      image = "127.0.0.1:5001/ledger\\0&@sha256:ab"
+
+      assert {:ok, json} = Ledger.render("containers:\n  - image: LEDGER_IMAGE\n", image)
+      assert images(Jason.decode!(json)["items"]) == [image]
     end
 
-    test "refuses a manifest that names the placeholder only outside an image field" do
-      manifest = "# LEDGER_IMAGE is replaced\nkind: Service\n"
-
-      assert {:error, "test/apps/ledger/deploy/ledger.yaml names no image LEDGER_IMAGE"} =
-               Ledger.render(manifest, "registry/ledger@#{@digest}")
-    end
-
-    test "refuses a manifest where one image field no longer names the placeholder" do
-      manifest = "image: LEDGER_IMAGE\n---\n          image: ledger:latest\n"
-
-      assert {:error, _message} = Ledger.render(manifest, "registry/ledger@#{@digest}")
-    end
-
-    test "refuses a field that only starts with the placeholder" do
-      assert {:error, _message} =
-               Ledger.render("image: LEDGER_IMAGE_X\n", "registry/ledger@#{@digest}")
-    end
-
-    test "checks an image field that opens a list item too" do
-      manifest = "containers:\n  - image: ledger:latest\n    name: ledger\n"
-
-      assert {:error, _message} = Ledger.render(manifest, "registry/ledger@#{@digest}")
-
-      assert {:ok, "  - image: registry/ledger@#{@digest}\n"} ==
-               Ledger.render("  - image: LEDGER_IMAGE\n", "registry/ledger@#{@digest}")
-    end
-
-    test "writes the image as given, whatever characters it starts with or holds" do
-      image = "127.0.0.1:5001/ledger\\0@#{@digest}"
-
-      assert {:ok, "  image: " <> ^image <> "\n"} =
-               Ledger.render("  image: LEDGER_IMAGE\n", image)
-    end
-
-    test "refuses a container whose image the placeholder's pattern cannot see" do
-      image = "registry/ledger@#{@digest}"
-      refused = "test/apps/ledger/deploy/ledger.yaml has a container that would run another image"
-
+    test "refuses a manifest where any container names another image" do
       for other <- [
-            # a tab after the colon
-            "containers:\n  - name: a\n    image: LEDGER_IMAGE\n  - name: b\n    image:\tx\n",
-            # flow style
-            "containers:\n  - name: a\n    image: LEDGER_IMAGE\ninitContainers: [{name: b, image: x}]\n",
-            # a merge key, from a map whose key is quoted
-            "base: &base\n  \"image\": x\ncontainers:\n  - name: a\n    image: LEDGER_IMAGE\n" <>
-              "  - <<: *base\n    name: b\n"
+            "containers:\n  - image: ledger:latest\n",
+            "containers:\n  - image: LEDGER_IMAGE\n---\ncontainers:\n  - image: ledger:latest\n",
+            "containers:\n  - image: LEDGER_IMAGE_X\n",
+            "containers:\n  - name: no-image\n",
+            # however the YAML writes it: a tab, flow style, a merge key
+            "containers:\n  - image: LEDGER_IMAGE\n  - name: b\n    image:\tx\n",
+            "containers:\n  - image: LEDGER_IMAGE\ninitContainers: [{name: b, image: x}]\n",
+            "base: &base\n  image: x\ncontainers:\n  - image: LEDGER_IMAGE\n  - <<: *base\n    name: b\n"
           ] do
-        assert {:error, message} = Ledger.render(other, image)
-        assert message =~ refused, other
+        assert {:error, @refused <> _} = Ledger.render(other, @image), other
+      end
+    end
+
+    test "refuses a manifest with no container, the placeholder in a comment included" do
+      for manifest <- ["kind: Service\n", "# LEDGER_IMAGE is replaced\nkind: Service\n"] do
+        assert {:error, "test/apps/ledger/deploy/ledger.yaml names no image LEDGER_IMAGE"} =
+                 Ledger.render(manifest, @image)
       end
     end
 
     test "refuses a manifest it cannot read as YAML" do
       assert {:error, "test/apps/ledger/deploy/ledger.yaml is not valid YAML: " <> _} =
-               Ledger.render(
-                 "image: LEDGER_IMAGE\nkey: [unclosed\n",
-                 "registry/ledger@#{@digest}"
-               )
+               Ledger.render("containers:\n  - image: LEDGER_IMAGE\nkey: [unclosed\n", @image)
     end
 
-    test "the application's manifest names the image to replace in both containers" do
+    test "the application's manifest runs the image in both of its containers, namespace first" do
       manifest = File.read!("test/apps/ledger/deploy/ledger.yaml")
 
-      assert {:ok, rendered} = Ledger.render(manifest, "registry/ledger@#{@digest}")
-      assert length(Regex.scan(~r/image: registry\/ledger@sha256:/, rendered)) == 2
+      assert {:ok, json} = Ledger.render(manifest, @image)
+      assert %{"items" => [%{"kind" => "Namespace"} | _] = items} = Jason.decode!(json)
+      assert images(items) == [@image, @image]
     end
+  end
+
+  # The image of every container and init container in the objects, in document order.
+  defp images(objects) do
+    for object <- List.wrap(objects),
+        %{} = spec <- [get_in(object, ["spec", "template", "spec"]) || object],
+        container <- (spec["initContainers"] || []) ++ (spec["containers"] || []),
+        do: container["image"]
   end
 
   defp deploy, do: Ledger.deploy(runner: CommandRunnerMock)

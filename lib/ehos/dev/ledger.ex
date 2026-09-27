@@ -20,9 +20,6 @@ defmodule Ehos.Dev.Ledger do
   @manifest "test/apps/ledger/deploy/ledger.yaml"
   @namespace "ledger-staging"
   @placeholder "LEDGER_IMAGE"
-  # Every image field of the manifest, and what it names. The placeholder's name alone also
-  # appears in the manifest's comments.
-  @image_field ~r/^([ \t]*(?:-[ \t]+)?image: )(.*)$/m
 
   @doc "The namespace the application runs in."
   @spec namespace() :: String.t()
@@ -59,30 +56,72 @@ defmodule Ehos.Dev.Ledger do
   end
 
   @doc """
-  The application's manifest with every `image:` field, each of which must name
-  `#{@placeholder}`, naming `image` instead. A manifest where any field names something else, or
-  that has none, is refused, and so is one where, read as YAML, any container or init container
-  would run another image: a field written in a way the placeholder's pattern does not see (flow
-  style, a merge key) cannot leave a container running another image.
+  The application's manifest, read as YAML, with `image` in place of `#{@placeholder}` in every
+  container and init container, as one JSON `List` for `kubectl apply`.
 
-      iex> Ehos.Dev.Ledger.render("image: LEDGER_IMAGE\\n", "registry:5111/ledger@sha256:ab")
-      {:ok, "image: registry:5111/ledger@sha256:ab\\n"}
+  kubectl receives exactly the objects checked here, so no container can run an image other than
+  `image` however the YAML is written. A manifest is refused when any container names something
+  other than the placeholder, when none does, and when it cannot be read.
+
+      iex> {:ok, json} = Ehos.Dev.Ledger.render("containers:\\n  - image: LEDGER_IMAGE\\n", "r@sha256:ab")
+      iex> Jason.decode!(json)
+      %{"apiVersion" => "v1", "kind" => "List", "items" => [%{"containers" => [%{"image" => "r@sha256:ab"}]}]}
   """
   @spec render(String.t(), String.t()) :: {:ok, String.t()} | {:error, String.t()}
   def render(manifest, image) do
-    case Regex.scan(@image_field, manifest, capture: :all_but_first) do
-      [_ | _] = fields ->
-        if Enum.all?(fields, &match?([_indent, @placeholder], &1)) do
-          @image_field
-          |> Regex.replace(manifest, fn _field, key, _value -> key <> image end)
-          |> only_runs(image)
-        else
-          {:error, "#{@manifest} has an image field that does not name #{@placeholder}"}
-        end
-
-      [] ->
-        {:error, "#{@manifest} names no image #{@placeholder}"}
+    with {:ok, documents} <- read(manifest),
+         {items, count} when count > 0 <-
+           Enum.map_reduce(documents, 0, &set_images(&1, &2, image)) do
+      {:ok, Jason.encode!(%{"apiVersion" => "v1", "kind" => "List", "items" => items})}
+    else
+      {:error, _message} = error -> error
+      {_items, 0} -> {:error, "#{@manifest} names no image #{@placeholder}"}
     end
+  catch
+    {:not_placeholder, other} ->
+      {:error,
+       "#{@manifest} has a container whose image is #{inspect(other)}, not #{@placeholder}"}
+  end
+
+  defp read(manifest) do
+    case YamlElixir.read_all_from_string(manifest, merge_anchors: true) do
+      {:ok, documents} -> {:ok, Enum.reject(documents, &is_nil/1)}
+      {:error, error} -> {:error, "#{@manifest} is not valid YAML: #{Exception.message(error)}"}
+    end
+  end
+
+  # Walks a document, putting `image` in every container and init container, and counting them.
+  defp set_images(%{} = map, count, image) do
+    {pairs, count} =
+      Enum.map_reduce(map, count, fn
+        {key, containers}, count when key in ["containers", "initContainers"] ->
+          {containers, count} = containers |> List.wrap() |> set_container_images(count, image)
+          {{key, containers}, count}
+
+        {key, value}, count ->
+          {value, count} = set_images(value, count, image)
+          {{key, value}, count}
+      end)
+
+    {Map.new(pairs), count}
+  end
+
+  defp set_images(list, count, image) when is_list(list),
+    do: Enum.map_reduce(list, count, &set_images(&1, &2, image))
+
+  defp set_images(scalar, count, _image), do: {scalar, count}
+
+  defp set_container_images(containers, count, image) do
+    Enum.map_reduce(containers, count, fn
+      %{"image" => @placeholder} = container, count ->
+        {%{container | "image" => image}, count + 1}
+
+      %{} = container, _count ->
+        throw({:not_placeholder, container["image"]})
+
+      other, _count ->
+        throw({:not_placeholder, other})
+    end)
   end
 
   # `ehos-contract` is a private repository, so its packages are fetched here, with this
@@ -104,41 +143,10 @@ defmodule Ehos.Dev.Ledger do
     end
   end
 
-  defp only_runs(rendered, image) do
-    case YamlElixir.read_all_from_string(rendered, merge_anchors: true) do
-      {:ok, documents} ->
-        if documents |> Enum.flat_map(&container_images/1) |> Enum.all?(&(&1 == image)),
-          do: {:ok, rendered},
-          else:
-            {:error,
-             "#{@manifest} has a container that would run another image than the one built"}
-
-      {:error, error} ->
-        {:error, "#{@manifest} is not valid YAML: #{Exception.message(error)}"}
-    end
-  end
-
-  # The image of every container and init container, wherever in a document they are declared.
-  defp container_images(%{} = map) do
-    Enum.flat_map(map, fn
-      {key, [_ | _] = containers} when key in ["containers", "initContainers"] ->
-        Enum.map(containers, &container_image/1)
-
-      {_key, value} ->
-        container_images(value)
-    end)
-  end
-
-  defp container_images(list) when is_list(list), do: Enum.flat_map(list, &container_images/1)
-  defp container_images(_scalar), do: []
-
-  defp container_image(%{} = container), do: Map.get(container, "image")
-  defp container_image(other), do: other
-
   defp image(cluster, digest), do: "#{cluster.registry}:#{cluster.registry_port}/ledger@#{digest}"
 
-  # kubectl applies a directory's files in the order of their names: the namespace comes first,
-  # in the application's manifest, then the CA's ConfigMap in it.
+  # kubectl applies a directory's files in the order of their names, and a List's items in order:
+  # the namespace comes first, in the application's manifest, then the CA's ConfigMap in it.
   # Written into a fresh temporary directory under fixed names, never a path from input.
   # sobelow_skip ["Traversal.FileModule"]
   defp apply_manifests(cluster, runner, progress, manifest, ca) do
@@ -152,7 +160,7 @@ defmodule Ehos.Dev.Ledger do
     }
 
     TmpDir.with_tmp_dir("ehos-ledger", fn dir ->
-      File.write!(Path.join(dir, "1-ledger.yaml"), manifest)
+      File.write!(Path.join(dir, "1-ledger.json"), manifest)
       File.write!(Path.join(dir, "2-ehos-ca.json"), Jason.encode!(config_map))
       Cluster.kubectl(cluster, runner, ["apply", "-f", dir])
     end)
