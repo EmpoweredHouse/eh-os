@@ -1,0 +1,57 @@
+# The local cluster's own certificate authority (D-45), applied by `mix ehos.cluster up` once
+# cert-manager runs. This is cert-manager's bootstrap of a CA issuer: a self-signed issuer signs
+# the CA, and the CA issuer signs the console's certificate, which the Ingress asks for through its
+# `cert-manager.io/issuer` annotation.
+#
+# The CA vouches for as little as it can, since a developer may choose to trust it:
+#   * its issuers are namespaced, in `ehos-system`, so only that namespace can obtain a certificate
+#     from it, not any workload in the cluster;
+#   * its name constraints permit `ehos.localhost` and nothing else, so even its key could sign no
+#     other site a verifier would accept.
+# The CA's key stays in its Secret, which neither of EHOS's service accounts can read, and is
+# deleted with the cluster; only its certificate is handed out.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ehos-system
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: ehos-local-selfsigned
+  namespace: ehos-system
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: ehos-local-ca
+  namespace: ehos-system
+spec:
+  isCA: true
+  commonName: EHOS local cluster CA
+  secretName: ehos-local-ca
+  duration: 8760h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  # cert-manager v1.21 applies name constraints by default (the `NameConstraints` feature, beta).
+  nameConstraints:
+    critical: true
+    permitted:
+      dnsDomains:
+        - ehos.localhost
+  issuerRef:
+    name: ehos-local-selfsigned
+    kind: Issuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: ehos-local-ca
+  namespace: ehos-system
+spec:
+  ca:
+    secretName: ehos-local-ca

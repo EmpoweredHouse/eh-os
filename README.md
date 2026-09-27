@@ -64,7 +64,7 @@ mix setup
 mix phx.server
 ```
 
-`mix setup` checks the machine first (`mix ehos.doctor`), starts PostgreSQL from `docker-compose.yml`, and prepares the database and assets. EHOS then runs at [localhost:4000](http://localhost:4000). `mix test` runs the suite. `mix ehos.cluster up` runs EHOS the way it runs in production, on a local Kubernetes cluster at [ehos.localhost:8080](http://ehos.localhost:8080); both loops are described in [DEVELOPMENT.md](docs/DEVELOPMENT.md). How code, tests and decisions are expected to look is in [CONTRIBUTING.md](CONTRIBUTING.md).
+`mix setup` checks the machine first (`mix ehos.doctor`), starts PostgreSQL from `docker-compose.yml`, and prepares the database and assets. EHOS then runs at [localhost:4000](http://localhost:4000). `mix test` runs the suite. `mix ehos.cluster up` runs EHOS the way it runs in production, on a local Kubernetes cluster at [https://ehos.localhost](https://ehos.localhost); both loops are described in [DEVELOPMENT.md](docs/DEVELOPMENT.md). How code, tests and decisions are expected to look is in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Start here
 

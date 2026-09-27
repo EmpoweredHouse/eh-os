@@ -1,6 +1,6 @@
 # The local cluster `mix ehos.cluster up` creates (D-27): one k3s server, pinned to the Kubernetes
 # version EHOS is validated against, with a registry the build is pushed to and the ingress on
-# http://ehos.localhost:8080.
+# https://ehos.localhost (D-45).
 apiVersion: k3d.io/v1alpha5
 kind: Simple
 metadata:
@@ -9,8 +9,9 @@ servers: 1
 agents: 0
 image: rancher/k3s:v1.36.4-k3s1
 ports:
-  # Traefik, bundled with k3s, behind k3d's load balancer.
-  - port: 8080:80
+  # Traefik's HTTPS, bundled with k3s, behind k3d's load balancer. 443 on this machine as in the
+  # cluster, so https://ehos.localhost is one URL in both (D-45). Plain HTTP is not published.
+  - port: 443:443
     nodeFilters:
       - loadbalancer
 registries:

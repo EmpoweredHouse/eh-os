@@ -177,6 +177,64 @@ tests:
                 name: my-key
                 key: secret-key-base
 
+  # D-45: the TLS section is there only when a secret is named, so an install that terminates TLS
+  # in front of the Ingress renders it as before.
+  - it: serves the console's host over TLS from the named secret
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+    documentSelector:
+      path: kind
+      value: Ingress
+    asserts:
+      - equal:
+          path: spec.tls
+          value:
+            - hosts: [ehos.example.com]
+              secretName: ehos-governance-tls
+
+  # D-45's review: TLS ending at this Ingress is what makes a redirect of plain HTTP safe.
+  - it: tells the server that TLS ends at its Ingress when a secret is named
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PHX_FORCE_SSL
+            value: "true"
+
+  - it: leaves the redirect to a proxy in front when no secret is named
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PHX_FORCE_SSL
+            value: "true"
+
+  - it: has no TLS section without a secret
+    documentSelector:
+      path: kind
+      value: Ingress
+    asserts:
+      - notExists:
+          path: spec.tls
+
+  - it: has no TLS section when the value is missing, as under --reuse-values
+    set:
+      governance.ingress.tls: null
+    documentSelector:
+      path: kind
+      value: Ingress
+    asserts:
+      - notExists:
+          path: spec.tls
+
   - it: has no Ingress when it is disabled
     set:
       governance.ingress.enabled: false

@@ -11,6 +11,8 @@ defmodule Ehos.Dev.ClusterTest do
   setup :verify_on_exit!
 
   @digest "sha256:" <> String.duplicate("ab", 32)
+  @ca_pem "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+  @cert_manager "oci://quay.io/jetstack/charts/cert-manager@sha256:634dce9c13b56677a2c05e2ab76c312d0be2664022d5dd05815da67e1fd5f610"
 
   describe "deploy/k3d/ehos.yaml" do
     test "reads the name, the ingress port and the registry the cluster is created with" do
@@ -18,12 +20,12 @@ defmodule Ehos.Dev.ClusterTest do
 
       assert cluster == %Cluster{
                name: "ehos",
-               http_port: 8080,
+               https_port: 443,
                registry: "k3d-ehos-registry.localhost",
                registry_port: 5111
              }
 
-      assert Cluster.url(cluster) == "http://ehos.localhost:8080"
+      assert Cluster.url(cluster) == "https://ehos.localhost"
       assert Cluster.context(cluster) == "k3d-ehos"
       assert Cluster.host() == "ehos.localhost"
     end
@@ -38,7 +40,7 @@ defmodule Ehos.Dev.ClusterTest do
   describe "parse_config/1 on a mistaken file" do
     @valid """
     metadata: {name: ehos}
-    ports: [{port: "8080:80", nodeFilters: [loadbalancer]}]
+    ports: [{port: "443:443", nodeFilters: [loadbalancer]}]
     registries: {create: {name: reg, hostPort: "5111"}}
     """
 
@@ -50,7 +52,7 @@ defmodule Ehos.Dev.ClusterTest do
 
     test "names the field that is wrong" do
       for {from, to, field} <- [
-            {~s("8080:80"), ~s("8080:443"), "`ports`"},
+            {~s("443:443"), ~s("8080:80"), "`ports`"},
             {~s("5111"), ~s("fifty"), "`registries.create.hostPort`"},
             {"name: ehos", "name: ''", "`metadata.name`"}
           ] do
@@ -62,24 +64,59 @@ defmodule Ehos.Dev.ClusterTest do
         assert error.message =~ "deploy/k3d/ehos.yaml: " <> field
       end
     end
+
+    # D-45: pods reach Traefik on 443, so another host port would give EHOS two URLs.
+    test "refuses a host port other than 443, and says why" do
+      error =
+        assert_raise ArgumentError, fn ->
+          Cluster.parse_config(String.replace(@valid, ~s("443:443"), ~s("8443:443")))
+        end
+
+      assert error.message =~ "443:443, so that https://ehos.localhost is the same URL"
+    end
   end
 
   describe "up/1 on a machine without the cluster" do
-    test "creates it, installs CloudNativePG, then builds, pushes and installs EHOS" do
+    @tag :tmp_dir
+    test "creates it, installs CloudNativePG and cert-manager, then builds, pushes and installs EHOS",
+         %{tmp_dir: dir} do
       calls = record_calls(exists: false)
+      ca_file = Path.join(dir, "k3d/ca.crt")
 
-      assert {:ok, message} = up()
-      assert message == "EHOS is running at http://ehos.localhost:8080 (image #{@digest})"
+      assert {:ok, message} = up(ca_file: ca_file)
+
+      assert message ==
+               "EHOS is running at https://ehos.localhost (image #{@digest}). Its certificate " <>
+                 "is signed by the cluster's CA, in #{ca_file}"
 
       assert [
                {"k3d", ["cluster", "get", "ehos"]},
                {"k3d", ["cluster", "create", "--config", "deploy/k3d/ehos.yaml"]},
                {"helm", ["upgrade", "--install", "cnpg", "cloudnative-pg" | cnpg]},
+               {"helm", ["upgrade", "--install", "cert-manager", @cert_manager | cert_manager]},
+               {"kubectl", ["--context", "k3d-ehos", "apply", "-f", "deploy/k3d/local-ca.yaml"]},
+               {"kubectl", ["--context", "k3d-ehos", "wait" | wait_ca]},
+               {"kubectl",
+                ["--context", "k3d-ehos", "apply", "-f", "deploy/k3d/coredns-custom.yaml"]},
+               {"kubectl",
+                [
+                  "--context",
+                  "k3d-ehos",
+                  "rollout",
+                  "restart",
+                  "-n",
+                  "kube-system",
+                  "deployment/coredns"
+                ]},
+               {"kubectl", ["--context", "k3d-ehos", "rollout", "status" | _coredns]},
                {"k3d", ["cluster", "get", "ehos"]},
+               {"k3d", ["cluster", "get", "ehos", "--output", "json"]},
                {"docker", ["build", "--tag", "localhost:5111/ehos:dev", "."]},
                {"docker", ["push", "localhost:5111/ehos:dev"]},
                {"helm", ["package", "deploy/charts/ehos", "--destination", _dir]},
-               {"helm", ["upgrade", "--install", "ehos", "/tmp/x/ehos-0.1.0.tgz" | ehos]}
+               {"helm", ["upgrade", "--install", "ehos", "/tmp/x/ehos-0.1.0.tgz" | ehos]},
+               {"kubectl", ["--context", "k3d-ehos", "wait" | wait_tls]},
+               {"kubectl", ["--context", "k3d-ehos", "get", "secret", "ehos-local-ca" | _ca]}
              ] = calls.()
 
       assert ["--repo", "https://cloudnative-pg.github.io/charts", "--version", "0.29.1" | _] =
@@ -88,21 +125,37 @@ defmodule Ehos.Dev.ClusterTest do
       assert "--wait" in cnpg
       assert context_of(cnpg) == "k3d-ehos"
 
+      assert ["--namespace", "cert-manager", "--create-namespace" | _] = cert_manager
+      assert "crds.enabled=true" in cert_manager
+      assert "--wait" in cert_manager
+      assert context_of(cert_manager) == "k3d-ehos"
+
+      assert ["--for=condition=Ready", "certificate/ehos-local-ca", "-n", "ehos-system" | _] =
+               wait_ca
+
       assert "--wait" in ehos
       assert context_of(ehos) == "k3d-ehos"
       assert value_of(ehos, "--namespace") == "ehos-system"
       assert "image.repository=k3d-ehos-registry.localhost:5111/ehos" in ehos
       assert "image.digest=#{@digest}" in ehos
       assert "governance.host=ehos.localhost" in ehos
-      assert "governance.url.scheme=http" in ehos
-      assert "governance.url.port=8080" in ehos
+      assert "governance.ingress.tls.secretName=ehos-governance-tls" in ehos
+
+      assert "governance.ingress.annotations.cert-manager\\.io/issuer=ehos-local-ca" in ehos
+
+      refute Enum.any?(ehos, &String.starts_with?(&1, "governance.url."))
+
+      assert ["--for=condition=Ready", "certificate/ehos-governance-tls", "-n", "ehos-system" | _] =
+               wait_tls
+
+      assert File.read!(ca_file) == @ca_pem
     end
 
     test "refuses to start when a port the cluster needs is taken, and says which" do
       record_calls(exists: false)
 
-      assert {:error, message} = up(port_free?: &(&1 != 8080))
-      assert message =~ "Port 8080 is in use"
+      assert {:error, message} = up(port_free?: &(&1 != 443))
+      assert message =~ "Port 443 is in use"
     end
 
     test "stops at the first step that fails, with its output" do
@@ -115,16 +168,102 @@ defmodule Ehos.Dev.ClusterTest do
     end
   end
 
+  describe "up/1 on a machine with a cluster from before D-45" do
+    test "refuses it, since it publishes no 443, before installing anything" do
+      calls = record_calls(exists: true, published: [8080])
+
+      assert {:error, message} = up()
+
+      assert message ==
+               "The cluster ehos does not publish port 443: it was created before EHOS was " <>
+                 "served at https://ehos.localhost (D-45). Run `mix ehos.cluster down`, then " <>
+                 "`mix ehos.cluster up`"
+
+      refute Enum.any?(calls.(), &match?({"helm", _}, &1))
+    end
+  end
+
+  describe "up/1 when k3d's description cannot be read" do
+    test "says so, instead of calling the cluster one from before D-45" do
+      stub(CommandRunnerMock, :run, fn
+        "k3d", ["cluster", "get", _name, "--output", "json"] -> {"[]", 0}
+        "k3d", _args -> {"", 0}
+      end)
+
+      assert {:error, "`k3d cluster get` did not describe a load balancer:\n[]"} = up()
+    end
+  end
+
   describe "up/1 on a machine with the cluster" do
-    test "keeps it, without checking its ports" do
+    @tag :tmp_dir
+    test "keeps it, without checking its ports", %{tmp_dir: dir} do
       calls = record_calls(exists: true)
 
-      assert {:ok, _message} = up(port_free?: fn _port -> flunk("checked a port") end)
+      assert {:ok, _message} =
+               up(
+                 port_free?: fn _port -> flunk("checked a port") end,
+                 ca_file: Path.join(dir, "ca.crt")
+               )
+
       refute Enum.any?(calls.(), &match?({"k3d", ["cluster", "create" | _]}, &1))
     end
   end
 
+  describe "ca_certificate/1" do
+    test "reads only the certificate from the CA's secret, in the cluster's context" do
+      calls = record_calls(exists: true)
+
+      assert {:ok, @ca_pem} = Cluster.ca_certificate(runner: CommandRunnerMock)
+
+      assert [{"kubectl", args}] = calls.()
+
+      assert args == [
+               "--context",
+               "k3d-ehos",
+               "get",
+               "secret",
+               "ehos-local-ca",
+               "-n",
+               "ehos-system",
+               "-o",
+               "jsonpath={.data.ca\\.crt}"
+             ]
+    end
+
+    test "reads the value past a warning kubectl prints first" do
+      record_calls(
+        exists: true,
+        ca_output: "Warning: something is deprecated\n" <> Base.encode64(@ca_pem)
+      )
+
+      assert {:ok, @ca_pem} = Cluster.ca_certificate(runner: CommandRunnerMock)
+    end
+
+    test "fails when the secret holds no certificate" do
+      record_calls(exists: true, ca_output: Base.encode64("not a certificate"))
+
+      assert {:error, "The secret ehos-local-ca holds no CA certificate"} =
+               Cluster.ca_certificate(runner: CommandRunnerMock)
+    end
+
+    test "fails with kubectl's output when the secret is missing" do
+      record_calls(exists: true, fail: {"kubectl", "--context"})
+
+      assert {:error, message} = Cluster.ca_certificate(runner: CommandRunnerMock)
+      assert message =~ "`kubectl` failed with exit status 1:\nboom"
+    end
+  end
+
   describe "deploy/1" do
+    test "refuses a cluster from before D-45 before building" do
+      calls = record_calls(exists: true, published: [8080])
+
+      assert {:error, "The cluster ehos does not publish port 443" <> _} =
+               Cluster.deploy(runner: CommandRunnerMock)
+
+      refute Enum.any?(calls.(), &match?({"docker", ["build" | _]}, &1))
+    end
+
     test "refuses before building when there is no cluster" do
       calls = record_calls(exists: false)
 
@@ -143,6 +282,7 @@ defmodule Ehos.Dev.ClusterTest do
 
     test "says how to find a missing tool" do
       stub(CommandRunnerMock, :run, fn
+        "k3d", ["cluster", "get", _name, "--output", "json"] -> {k3d_description([443]), 0}
         "k3d", _args -> {"", 0}
         _program, _args -> {:error, :not_found}
       end)
@@ -173,7 +313,7 @@ defmodule Ehos.Dev.ClusterTest do
         {"ehos-governance-1   1/1   Running\n", 0}
       end)
 
-      assert {:ok, "http://ehos.localhost:8080\nehos-governance-1   1/1   Running\n"} =
+      assert {:ok, "https://ehos.localhost\nehos-governance-1   1/1   Running\n"} =
                Cluster.status(runner: CommandRunnerMock)
     end
 
@@ -205,11 +345,15 @@ defmodule Ehos.Dev.ClusterTest do
   #
   #   * `:exists` — whether `k3d cluster get` finds the cluster, until `k3d cluster create` runs;
   #   * `:fail` — `{program, first argument}` of a call that fails with "boom";
-  #   * `:push_output` — what `docker push` prints (by default, a digest).
+  #   * `:push_output` — what `docker push` prints (by default, a digest);
+  #   * `:ca_output` — what `kubectl get secret` prints for the CA (by default, a certificate);
+  #   * `:published` — the host ports the cluster's load balancer publishes (by default, 443).
   defp record_calls(opts) do
     {:ok, agent} = Agent.start_link(fn -> %{calls: [], exists: opts[:exists]} end)
     fail = Keyword.get(opts, :fail)
     push_output = Keyword.get(opts, :push_output, "dev: digest: #{@digest} size: 856\n")
+    ca_output = Keyword.get(opts, :ca_output, Base.encode64(@ca_pem))
+    published = Keyword.get(opts, :published, [443])
 
     stub(CommandRunnerMock, :run, fn program, args ->
       state = Agent.get_and_update(agent, &{&1, %{&1 | calls: [{program, args} | &1.calls]}})
@@ -221,6 +365,12 @@ defmodule Ehos.Dev.ClusterTest do
         match?({"k3d", ["cluster", "create" | _]}, {program, args}) ->
           Agent.update(agent, &%{&1 | exists: true})
           {"", 0}
+
+        match?({"kubectl", [_, _, "get", "secret" | _]}, {program, args}) ->
+          {ca_output, 0}
+
+        match?({"k3d", ["cluster", "get", _, "--output", "json"]}, {program, args}) ->
+          {k3d_description(published), 0}
 
         true ->
           answer(program, args, state.exists, push_output)
@@ -239,6 +389,22 @@ defmodule Ehos.Dev.ClusterTest do
     do: {"Successfully packaged chart and saved it to: /tmp/x/ehos-0.1.0.tgz\n", 0}
 
   defp answer(_program, _args, _exists?, _push), do: {"", 0}
+
+  # What `k3d cluster get --output json` prints, trimmed to what is read, after a line on stderr.
+  defp k3d_description(published) do
+    mappings = Map.new(published, &{"#{&1}/tcp", [%{"HostIp" => "", "HostPort" => "#{&1}"}]})
+
+    "INFO[0000] a line k3d logs on stderr\n" <>
+      Jason.encode!([
+        %{
+          "name" => "ehos",
+          "nodes" => [
+            %{"name" => "k3d-ehos-server-0", "role" => "server", "portMappings" => nil},
+            %{"name" => "k3d-ehos-serverlb", "role" => "loadbalancer", "portMappings" => mappings}
+          ]
+        }
+      ])
+  end
 
   defp context_of(args), do: value_of(args, "--kube-context")
 

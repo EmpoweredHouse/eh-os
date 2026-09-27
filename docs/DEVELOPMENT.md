@@ -53,27 +53,57 @@ EHOS_ROLE=operator mix run --no-halt
 To see EHOS installed from its distribution chart, on the Kubernetes version it is built for:
 
 ```bash
-mix ehos.cluster up        # create the cluster, install CloudNativePG, build and install EHOS
+mix ehos.cluster up        # create the cluster, install CloudNativePG and cert-manager, build and install EHOS
 mix ehos.cluster deploy    # after a change: rebuild the image and upgrade the release
 mix ehos.cluster status    # EHOS's pods
 mix test --only cluster    # the cluster tests, against the running cluster
 mix ehos.cluster down      # delete the cluster and everything in it
 ```
 
-`up` takes a minute or two from nothing. When it finishes, EHOS answers on
-[ehos.localhost:8080](http://ehos.localhost:8080).
+`up` takes a few minutes from nothing. When it finishes, EHOS answers on
+[https://ehos.localhost](https://ehos.localhost), on this machine and, under the same name, inside
+the cluster ([D-45](adr/0045-local-cluster-serves-ehos-over-tls.md)).
 
 What it does, in order:
 
 1. Creates the k3d cluster described by `deploy/k3d/ehos.yaml`: one k3s server pinned to
-   `rancher/k3s:v1.36.4-k3s1`, Traefik published on port 8080, and a registry on port 5111. It
-   checks both ports are free first. An existing cluster is kept.
+   `rancher/k3s:v1.36.4-k3s1`, Traefik's HTTPS published on port 443, and a registry on port 5111.
+   It checks both ports are free first. An existing cluster is kept.
 2. Installs the CloudNativePG operator, a prerequisite release
    ([D-30](adr/0030-distribution-chart-waits-and-encrypts.md)).
-3. Builds the image from the working tree, pushes it to the cluster's registry, and reads its
+3. Installs cert-manager, a prerequisite of the local cluster only, pulled by the digest of its
+   chart, and the cluster's own CA from `deploy/k3d/local-ca.yaml`.
+4. Writes `deploy/k3d/coredns-custom.yaml`, so that a pod asking for `ehos.localhost` reaches
+   Traefik, and restarts CoreDNS to read it.
+5. Builds the image from the working tree, pushes it to the cluster's registry, and reads its
    digest.
-4. Packages the chart in `deploy/charts/ehos` and installs it into `ehos-system` with that digest,
-   waiting until every pod is ready.
+6. Packages the chart in `deploy/charts/ehos` and installs it into `ehos-system` with that digest
+   and a TLS secret cert-manager fills from the CA, waiting until every pod is ready and the
+   certificate is issued. Since TLS ends at that Ingress, the console redirects plain HTTP and
+   sends HSTS, and its session cookie is `Secure`.
+7. Writes the CA's certificate, never its key, to `_build/k3d/ca.crt`.
+
+### The certificate
+
+The console's certificate is signed by a CA the cluster made for itself, which nothing on this
+machine trusts. A browser warns about it; a tool is given the CA:
+
+```bash
+curl --cacert _build/k3d/ca.crt https://ehos.localhost/.well-known/jwks.json
+```
+
+The CA vouches for as little as it can: its name constraints permit `ehos.localhost` and nothing
+else, and only the namespace `ehos-system` can obtain a certificate from it. To stop the browser's
+warning, the least trust is an exception in the browser for this one site. If you add
+`_build/k3d/ca.crt` to a trust store instead, do it yourself, and prefer a browser profile to the
+system's: the name constraints are what keeps the CA from vouching for other sites, and they hold
+only in verifiers that apply them to a trusted root, which RFC 5280 leaves optional. Nothing here
+does it for you. The CA is new every time the cluster is created, so remove the old one when you
+recreate it. An application
+in the cluster gets the same file as a ConfigMap and names it to `eh_os_contract_auth` as
+`cacertfile`, as one behind an internal CA does in production.
+
+A cluster created before D-45 keeps its port 8080: run `mix ehos.cluster down` once, then `up`.
 
 Every `helm` and `kubectl` command it runs names the context `k3d-ehos`, so it never acts on
 another cluster, whatever the current context is.
@@ -81,8 +111,11 @@ another cluster, whatever the current context is.
 The cluster tests (`test/cluster`, tagged `:cluster`, excluded from `mix test`) check what only a
 real API server can: that the governance plane's service account is refused pods, secrets,
 network policies, namespaces and EHOS objects outside `ehos-system` (real requests made as that
-account with `--dry-run=server`), that the operator opens no port and owns status, and that the
-console answers through the ingress while health endpoints do not.
+account with `--dry-run=server`), that the operator opens no port and owns status, that the
+console answers through the ingress while health endpoints do not, and that its certificate
+verifies against the cluster's CA from this machine and from a pod in another namespace, and not
+without it. They call `https://127.0.0.1` with the server name `ehos.localhost`, so they do not
+depend on how this machine resolves `*.localhost`.
 
 CI's `Cluster` job runs the same `mix ehos.cluster up`, then `mix test --only cluster`, then
 `mix ehos.cluster down`.
@@ -92,10 +125,11 @@ CI's `Cluster` job runs the same `mix ehos.cluster up`, then `mix test --only cl
 | Symptom | Cause and fix |
 | --- | --- |
 | `mix setup` stops at the doctor | It says which tool or version is wrong; `asdf install` fixes versions |
-| `Port 8080 is in use` or `Port 5111 is in use` | Something else listens there. Stop it, or change the port in `deploy/k3d/ehos.yaml` |
+| `Port 443 is in use` or `Port 5111 is in use` | Something else listens there: stop it. 443 cannot be changed, because pods reach EHOS on 443 and the URL must be the same in both places (D-45); 5111 can, in `deploy/k3d/ehos.yaml`. Right after `down`, 5111 can stay taken for a few seconds |
+| The browser warns about the certificate | Expected: see [The certificate](#the-certificate) |
 | `helm` says "No version is set for command helm" | asdf's shim resolves versions from `.tool-versions`; run commands from the repository root |
 | `helm unittest` is unknown | Run `mix ehos.chart.setup` |
 | `helm install` times out waiting | `mix ehos.cluster status`, then `kubectl --context k3d-ehos -n ehos-system describe pod <pod>` |
 | The governance pod stays in `Init` | Its `migrate` init container waits up to three minutes for the database, logging why, then fails and is restarted by the kubelet; `kubectl --context k3d-ehos -n ehos-system logs <pod> -c migrate` shows the reason |
-| `ehos.localhost` does not resolve | Browsers and curl resolve `*.localhost` to this machine; other tools may not. Use `http://127.0.0.1:8080` with a `Host: ehos.localhost` header |
+| `ehos.localhost` does not resolve | Browsers and curl resolve `*.localhost` to this machine; other tools may not. Use `https://127.0.0.1` with `ehos.localhost` as the server name, for example `curl --cacert _build/k3d/ca.crt --connect-to ehos.localhost:443:127.0.0.1:443 https://ehos.localhost` |
 | Anything else | `mix ehos.cluster down`, then `mix ehos.cluster up` |

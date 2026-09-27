@@ -108,15 +108,38 @@ defmodule Ehos.ClusterCase do
   end
 
   @doc """
-  A GET through the cluster's ingress, with the console's host name.
-
-  A gateway error (502, 503, 504) or a failed connection is retried, five times a second apart:
-  just after an install or an Ingress change, Traefik takes a few seconds to route to the pod.
+  A GET through the cluster's ingress, at `https://ehos.localhost`, verified against the cluster's
+  CA (D-45). Fails the test when no response arrives.
   """
   @spec get(String.t()) :: Req.Response.t()
   def get(path) do
-    Req.get!("http://127.0.0.1:#{cluster().http_port}#{path}",
+    case request(path) do
+      {:ok, response} ->
+        response
+
+      {:error, exception} ->
+        ExUnit.Assertions.flunk("GET #{path}: #{Exception.message(exception)}")
+    end
+  end
+
+  @doc """
+  A GET through the cluster's ingress, returning Req's result.
+
+  It connects to this machine's port 443 and verifies the certificate for `ehos.localhost`, so it
+  does not depend on how this machine resolves `*.localhost`. With `ca: false` it verifies against
+  the system's authorities only, which do not know the cluster's CA.
+
+  A gateway error (502, 503, 504) or a failed connection is retried, five times a second apart:
+  just after an install or an Ingress change, Traefik takes a few seconds to route to the pod. A
+  certificate that does not verify is not retried.
+  """
+  @spec request(String.t(), keyword()) :: {:ok, Req.Response.t()} | {:error, Exception.t()}
+  def request(path, opts \\ []) do
+    transport_opts = if Keyword.get(opts, :ca, true), do: [cacertfile: ca_file()], else: []
+
+    Req.get("https://127.0.0.1:#{cluster().https_port}#{path}",
       headers: [host: Cluster.host()],
+      connect_options: [hostname: Cluster.host(), transport_opts: transport_opts],
       retry: &gateway_error?/2,
       retry_delay: 1_000,
       max_retries: 5,
@@ -125,7 +148,35 @@ defmodule Ehos.ClusterCase do
     )
   end
 
+  @doc """
+  A file holding the certificate of the cluster's CA, read from the cluster once per test run.
+  Never its key. It is `_build/k3d/ca.crt`, the file `mix ehos.cluster deploy` writes, rewritten
+  from the cluster so it is never a stale one, and inside the repository rather than a shared
+  temporary directory, where another user could put a link in its place.
+  """
+  @spec ca_file() :: Path.t()
+  def ca_file do
+    case :persistent_term.get({__MODULE__, :ca_file}, nil) do
+      nil ->
+        pem =
+          case Cluster.ca_certificate() do
+            {:ok, pem} -> pem
+            {:error, message} -> ExUnit.Assertions.flunk("The cluster's CA: #{message}")
+          end
+
+        path = Cluster.ca_file()
+        File.mkdir_p!(Path.dirname(path))
+        File.write!(path, pem)
+        :persistent_term.put({__MODULE__, :ca_file}, path)
+        path
+
+      path ->
+        path
+    end
+  end
+
   defp gateway_error?(_request, %Req.Response{status: status}), do: status in 502..504
+  defp gateway_error?(_request, %Req.TransportError{reason: {:tls_alert, _alert}}), do: false
   defp gateway_error?(_request, %Req.TransportError{}), do: true
   defp gateway_error?(_request, _exception), do: false
 

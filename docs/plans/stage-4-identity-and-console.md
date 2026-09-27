@@ -15,23 +15,40 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 4b · Role bindings, agents and "my roles" | merged (#32) | 422 tests, coverage 91.45%; on k3d ada bound grace `taxvision.accountant` in staging and linus `ehos.application_administrator` there, and could not remove her own last administrator binding; linus saw staging only, was refused `ehos.administrator`, and his agent was refused `taxvision.accountant` (FM-18); a version without the role marked grace's binding gone |
 | 5 · The audit record | merged (#33), D-39 accepted | 452 tests, coverage 91.89%; on k3d the server connected as `ehos_app`, which was refused `UPDATE`, `DELETE` and `ALTER` on `audit_events`; linus read only staging's rows, ada every row, a refusal with its reason among them |
 | 6 · Signing keys, JWKS and issuance | merged (#35, `5fe898b`) | 495 tests, coverage 92.43%, 17 cluster tests; on k3d the chart generated `current.pem`, mounted 0440 into the server only; grace's `taxvision/staging` credential verified against the published JWKS outside EHOS; linus was refused staging (FM-16) and the row was in his `/audit`; over the API linus was refused 403 and ada submitted, both recorded `via: api`; during a rotation the JWKS published both keys, an upgrade kept both, and after `previous.pem` was removed its credentials were refused |
-| 7a · `ehos-contract`: the verifier | done in `ehos-contract` ([#19](https://github.com/EmpoweredHouse/eh-os-contract/pull/19), [#20](https://github.com/EmpoweredHouse/eh-os-contract/pull/20)), [D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md) proposed | `eh_os_contract_auth` on its `main` at `6aacc53`; its README is the reference |
+| 7a · `ehos-contract`: the verifier | done in `ehos-contract` ([#19](https://github.com/EmpoweredHouse/eh-os-contract/pull/19), [#20](https://github.com/EmpoweredHouse/eh-os-contract/pull/20)), [D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md) accepted | `eh_os_contract_auth` on its `main` at `6aacc53`; its README is the reference |
 | 7b · `ehos-contract`: roles | done in `ehos-contract` v2: roles are the actors in `by:`, no `role` declaration | v2 §16 D14, §18 |
 | 7c · `ehos-contract`: the manifest task | not started: its stage E10. The fixture check needs its E9 too | — |
-| 8a · TLS on the local cluster | [D-45](../adr/0045-local-cluster-serves-ehos-over-tls.md) proposed, on `stage-4/08a-tls-on-k3d` | — |
-| 8 · The closing test | not started, unblocked on the verifier; waits on 8a | — |
+| 8a · TLS on the local cluster | done on `stage-4/08a-local-cluster-tls`, in its pull request; [D-45](../adr/0045-local-cluster-serves-ehos-over-tls.md) accepted | 525 tests, coverage 92.73%, 23 cluster tests; on k3d EHOS answered `https://ehos.localhost` with a certificate that verified against `_build/k3d/ca.crt` and was refused without it; nothing answered on 8080; a pod in another namespace resolved `ehos.localhost` to Traefik through its own resolver and fetched the JWKS with the CA, and was refused without it; with the CoreDNS rule removed that test failed; the server's issuer is `https://ehos.localhost`; plain HTTP in the cluster got a 301 to HTTPS and no cookie, the session cookie is `Secure`, a socket from an `http://` origin was refused with 403; a certificate the CA signed for `bank.example.com` failed verification (name constraints), and a namespace other than `ehos-system` could not use the CA's Issuer |
+| 8 · The closing test | not started, unblocked on the verifier and on 8a | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** steps 0–6 are merged. Step 7's verifier is built in `ehos-contract`, and step 8 can
-start. Two records describe what that changes, both proposed (27 September 2026):
+**Current:** steps 0–6 are merged. Step 7's verifier is built in `ehos-contract`. Step 8a is done
+on `stage-4/08a-local-cluster-tls`, in its pull request. The user accepted D-43 and D-45 on
+27 September 2026, D-43 with its proposal for the name.
 
+- Step 8a ([D-45](../adr/0045-local-cluster-serves-ehos-over-tls.md)):
+  - `mix ehos.cluster up` installs cert-manager v1.21.2 and the CA of `deploy/k3d/local-ca.yaml`,
+    writes `deploy/k3d/coredns-custom.yaml` and restarts CoreDNS. k3d publishes 443, not 8080;
+  - `deploy` sets `governance.ingress.tls.secretName` and the `cert-manager.io/cluster-issuer`
+    annotation, drops the `governance.url` overrides, waits for the certificate, and writes the
+    CA's certificate to `_build/k3d/ca.crt`. `Ehos.Dev.Cluster.ca_certificate/1` reads it;
+  - `Ehos.ClusterCase.get/1` and `request/2` call `https://127.0.0.1` with the server name
+    `ehos.localhost` and the CA; `test/cluster/tls_test.exs` is D-45's confirmation;
+  - `up` and `deploy` refuse a cluster created before D-45, which publishes no 443: k3d cannot
+    add a port, so it is `down`, then `up` (found by the pre-PR review);
+  - from the security review: the CA's issuers are namespaced in `ehos-system` and its name
+    constraints permit `ehos.localhost` only; cert-manager is pulled by digest; the session cookie
+    is `Secure` and the socket takes the exact origin whenever the public address is HTTPS; and
+    when TLS ends at EHOS's Ingress (`PHX_FORCE_SSL`, set by the chart with
+    `governance.ingress.tls.secretName`), `EhosWeb.Plugs.ForceSSL` redirects plain HTTP to the
+    console's host and sends HSTS. D-45 has a dated clarification of these.
 - [D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md) amends D-34 as built:
   - the engine asks an `EhOsContract.Authorizer` before dispatch, and there is no `authorize/3`;
   - the test helper `assert_every_entry_refuses/2` is keyed by capability;
   - an allowed command leaves a row in `eh_os_contract_auth_decisions` and one in
     `eh_os_contract_commands`;
-  - v2 names capabilities `<domain>.<command>`. D-43 proposes that an application's name in EHOS
-    is its domain's `name:`, so the manifest and the console keep `<application>.<command>`;
+  - v2 names capabilities `<domain>.<command>`, and an application's name in EHOS is its domain's
+    `name:`, so the manifest and the console keep `<application>.<command>`;
 - [D-44](../adr/0044-issuer-publishes-credential-metadata.md) proposes an issuer document,
   `ehos.issuer/v1` at `/.well-known/ehos-issuer`. It carries `jwks_uri` and the longest
   credential lifetime, so the package's fifteen-minute bound follows EHOS instead of being a
@@ -95,21 +112,11 @@ start. Two records describe what that changes, both proposed (27 September 2026)
 
 **Next:**
 
-1. Waiting for the user: accepting or rejecting five proposed records, none of which has a
-   decision-maker yet:
-   - [D-40](../adr/0040-queries-in-the-contract-with-scope.md), queries and scope;
-   - [D-41](../adr/0041-integration-events-publish-consumes-and-inbox.md), integration events;
-   - [D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md), the verifier as built, and
-     in it the naming question: is an application's name in EHOS its domain's name (proposed), or
-     does the manifest name the domain separately;
-   - [D-44](../adr/0044-issuer-publishes-credential-metadata.md), the issuer document;
-   - [D-45](../adr/0045-local-cluster-serves-ehos-over-tls.md), TLS on the local cluster.
-
-   Step 8a's code waits on D-45, and step 8's on D-43 and D-45. D-40, D-41 and D-44 do not block
-   Stage 4.
-2. Step 8a, once D-45 is accepted: cert-manager and the CA issuer in `mix ehos.cluster up`, the
-   CoreDNS rewrite, port 443, `governance.ingress.tls.secretName` in the chart, and the cluster
-   tests moved to `https://ehos.localhost` with `_build/k3d/ca.crt`.
+1. The user merges step 8a's pull request.
+2. Waiting for the user, and not blocking Stage 4: accepting or rejecting
+   [D-40](../adr/0040-queries-in-the-contract-with-scope.md) (queries and scope),
+   [D-41](../adr/0041-integration-events-publish-consumes-and-inbox.md) (integration events) and
+   [D-44](../adr/0044-issuer-publishes-credential-metadata.md) (the issuer document).
 3. Step 8, the closing test. The application runs in the cluster, as the user chose on
    27 September 2026, and fetches `https://ehos.localhost/.well-known/jwks.json` with the CA
    mounted. `iss` is `https://ehos.localhost`. Its first decision is which application it runs
@@ -159,6 +166,17 @@ start. Two records describe what that changes, both proposed (27 September 2026)
   https://github.com/EmpoweredHouse/eh-os.git BRANCH`.
 - A key file the chart mounts is `-r--r-----` for the image's group. Outside the repository asdf
   has no kubectl version: run the README's rotation with `ASDF_KUBECTL_VERSION=1.36.4`.
+- On 27 September 2026 Docker's credential helper (`credsStore: desktop`, the macOS Keychain) did
+  not answer, and `docker build` waited on it forever with no output. The base image was already
+  local, so `mix ehos.cluster deploy` ran with `DOCKER_CONFIG` pointing at a scratchpad directory
+  holding `{}` and a symlink `cli-plugins` to `~/.docker/cli-plugins`; `~/.docker` was not
+  touched. Right after `mix ehos.cluster down`, port 5111 can stay taken for a while.
+- `kubectl -f` splits a path on commas, and ExUnit's `tmp_dir` puts the test's name, commas
+  included, into the path. Write manifests a cluster test applies elsewhere.
+- curl resolves `*.localhost` to loopback itself (RFC 6761) and never asks DNS. A pod that must
+  prove what `ehos.localhost` resolves to uses `getent hosts`, then curl with `--connect-to`.
+- The release does not start distribution, so `bin/ehos rpc` fails; `bin/ehos eval` reads
+  `config/runtime.exs` as the server does.
 - Carried over from Stage 3, and still the user's: the SSH agent key, the Renovate GitHub App (D-30
   relies on it for the image's trust store), and the licence.
 
@@ -292,7 +310,7 @@ The first bullet below is therefore v2's to deliver, and the verifier also takes
 `ehos.manifest/v1`, and its closing test needs commands only.
 
 *Note, 27 September 2026:* the verifier is built, and differs from D-34 where
-[D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md) (proposed) says. The three parts
+[D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md) (accepted) says. The three parts
 stand as follows:
 
 - **7a, the verifier: done**, as the `eh_os_contract_auth` package
@@ -326,7 +344,9 @@ does not reach EHOS from a pod, so the closing test cannot run in the cluster ov
   `cert-manager.io/cluster-issuer` annotation, and drops the `governance.url` overrides.
 - `Ehos.ClusterCase` and every cluster test call `https://ehos.localhost` with the CA.
 - **Verify:** the cluster tests in D-45's confirmation, a pod in another namespace included;
-  helm-unittest for the `tls` section.
+  helm-unittest for the `tls` section. "Nothing answers on port 8080" is checked where the port is
+  decided, by `parse_config/1` refusing any mapping but `443:443`, and was seen on k3d with curl;
+  a cluster test for it would fail on a machine where something else listens on 8080.
 
 ### 8 · The closing test — FM-16, FM-19, FM-21, P-6
 
@@ -339,7 +359,7 @@ does not reach EHOS from a pod, so the closing test cannot run in the cluster ov
   - the sandbox's only v2 contract is `Rehmed.Contracts.VisitSettlement`. Its TaxVision contracts
     get v2 actors only in `ehos-contract`'s E9, and the fixture manifest is TaxVision's;
   - so before E9, the step needs the minimal application: one v2 contract whose domain is named
-    `taxvision` (D-43's proposal), the auth package, and the hand-written manifest
+    `taxvision` (D-43), the auth package, and the hand-written manifest
     `test/support/fixtures/manifests/taxvision.json`;
   - it needs commands only, so `scp` ([D-40](../adr/0040-queries-in-the-contract-with-scope.md))
     is not required.

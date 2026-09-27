@@ -11,9 +11,15 @@ defmodule EhosWeb.Endpoint do
     same_site: "Lax"
   ]
 
+  # The session's options are read when a connection arrives: the cookie is `Secure` whenever the
+  # console's public address is HTTPS, which the release learns at start.
   socket "/live", Phoenix.LiveView.Socket,
-    websocket: [connect_info: [session: @session_options]],
-    longpoll: [connect_info: [session: @session_options]]
+    websocket: [connect_info: [session: {__MODULE__, :session_options, []}]],
+    longpoll: [connect_info: [session: {__MODULE__, :session_options, []}]]
+
+  # Before anything is served: over plain HTTP a request is only redirected, when TLS ends at the
+  # Ingress.
+  plug EhosWeb.Plugs.ForceSSL
 
   # Serve at "/" the static files from "priv/static" directory.
   #
@@ -54,6 +60,34 @@ defmodule EhosWeb.Endpoint do
 
   plug Plug.MethodOverride
   plug Plug.Head
-  plug Plug.Session, @session_options
+  plug :session
   plug EhosWeb.Router
+
+  @doc "Whether the console's public address, the endpoint's `:url`, is HTTPS."
+  @spec https?() :: boolean()
+  def https?, do: config(:url)[:scheme] == "https"
+
+  @doc "The session cookie's options, `Secure` when the console's public address is HTTPS."
+  @spec session_options() :: keyword()
+  def session_options, do: session_options(https?())
+
+  @doc "The session cookie's options, `Secure` when `https?` is true."
+  @spec session_options(boolean()) :: keyword()
+  def session_options(https?), do: Keyword.put(@session_options, :secure, https?)
+
+  # The options are fixed once the endpoint runs, so they are initialised on the first request only.
+  defp session(conn, _opts) do
+    session =
+      case :persistent_term.get({__MODULE__, :session}, nil) do
+        nil ->
+          session = Plug.Session.init(session_options())
+          :persistent_term.put({__MODULE__, :session}, session)
+          session
+
+        session ->
+          session
+      end
+
+    Plug.Session.call(conn, session)
+  end
 end

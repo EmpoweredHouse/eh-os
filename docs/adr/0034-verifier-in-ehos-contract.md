@@ -10,7 +10,7 @@ decision-makers: [Emil]
 `authorize/3` takes queries as well as commands, and checks a scoped query's value against the
 credential's `scp`.
 
-*Amended by [D-43](0043-verifier-as-built-authorizes-in-the-engine.md) (proposed, 27 September 2026):*
+*Amended by [D-43](0043-verifier-as-built-authorizes-in-the-engine.md) (accepted, 27 September 2026):*
 authorization is a gate the engine asks, not `authorize/3`; the test helper is keyed by capability;
 an allowed command leaves two rows; and a capability is named after the application's domain.
 

@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-09-27
-decision-makers: []
+decision-makers: [Emil]
 consulted: [eh_os_contract_auth as merged, k3s v1.36.4 CoreDNS manifest, cert-manager v1.21.2]
 ---
 
@@ -231,6 +231,30 @@ and a missing value renders the Ingress of today.
 - Good, because an unprivileged, rarely used port is less likely to be taken.
 - Bad, because it reconfigures the Traefik that k3s bundles through a `HelmChartConfig`, so the
   local cluster no longer runs Traefik as k3s ships it (D-27's second driver).
+
+### Clarification, 27 September 2026, from the review of step 8a
+
+Three details differ from the text above, and the decision does not:
+
+- **The CA's issuers are namespaced**, `Issuer` objects in `ehos-system`, not `ClusterIssuer`s,
+  and the Ingress names `cert-manager.io/issuer`. The CA's Secret is in `ehos-system` too, where
+  neither of EHOS's service accounts may read Secrets. A `ClusterIssuer` would let any namespace
+  obtain a certificate from the CA, and the CA may be trusted by the developer's browser.
+- **The CA carries name constraints** permitting `ehos.localhost` only, which cert-manager v1.21
+  applies by default. A key that leaked, or a certificate asked for another name, is then refused
+  by every verifier that applies constraints to a trusted root.
+- cert-manager's chart is pulled by the digest of its OCI artifact
+  (`oci://quay.io/jetstack/charts/cert-manager@sha256:…`), not by version from its repository.
+
+The same review found that TLS on the Ingress left plain HTTP served on Traefik's port 80, with a
+session cookie not marked `Secure`. For every install, not only the local cluster:
+
+- whenever the console's public address is HTTPS, the session cookie is `Secure` and the socket
+  accepts that exact origin only;
+- when TLS ends at EHOS's own Ingress (`governance.ingress.tls.secretName`, which sets
+  `PHX_FORCE_SSL`), EHOS redirects plain HTTP to its own host and sends HSTS
+  (`EhosWeb.Plugs.ForceSSL`). When TLS ends at a proxy in front, the Ingress sees plain HTTP and
+  a redirect would loop, so that proxy redirects instead.
 
 ## More information
 
