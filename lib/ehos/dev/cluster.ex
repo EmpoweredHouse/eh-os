@@ -247,10 +247,31 @@ defmodule Ehos.Dev.Cluster do
 
   The cluster publishes its ports on every address, so a listener anywhere would make k3d fail
   later and less clearly.
+
+  A port below 1024, such as 443 (D-45), may be one this user is not allowed to listen on, as on
+  Linux without privileges, while Docker's daemon, which publishes it, is. Whether something
+  listens there is then asked by connecting to it. `listen` is `:gen_tcp.listen/2` unless a test
+  gives another.
   """
-  @spec port_free?(:inet.port_number()) :: boolean()
-  def port_free?(port) do
-    case :gen_tcp.listen(port, ip: {0, 0, 0, 0}, reuseaddr: false) do
+  @spec port_free?(:inet.port_number(), (:inet.port_number(), keyword() ->
+                                           {:ok, :gen_tcp.socket()} | {:error, atom()})) ::
+          boolean()
+  def port_free?(port, listen \\ &:gen_tcp.listen/2) do
+    case listen.(port, ip: {0, 0, 0, 0}, reuseaddr: false) do
+      {:ok, socket} ->
+        :ok = :gen_tcp.close(socket)
+        true
+
+      {:error, :eacces} ->
+        not listening?(port)
+
+      {:error, _reason} ->
+        false
+    end
+  end
+
+  defp listening?(port) do
+    case :gen_tcp.connect({127, 0, 0, 1}, port, [], 1_000) do
       {:ok, socket} ->
         :ok = :gen_tcp.close(socket)
         true

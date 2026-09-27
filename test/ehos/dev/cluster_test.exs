@@ -335,6 +335,18 @@ defmodule Ehos.Dev.ClusterTest do
       :ok = :gen_tcp.close(socket)
       assert Cluster.port_free?(port)
     end
+
+    # CI's Linux runner may not listen on 443, though Docker's daemon may (D-45).
+    test "asks by connecting when this user may not listen on the port" do
+      refused = fn _port, _opts -> {:error, :eacces} end
+      {:ok, socket} = :gen_tcp.listen(0, ip: {127, 0, 0, 1})
+      {:ok, port} = :inet.port(socket)
+
+      refute Cluster.port_free?(port, refused)
+
+      :ok = :gen_tcp.close(socket)
+      assert Cluster.port_free?(port, refused)
+    end
   end
 
   defp up(opts \\ []) do
