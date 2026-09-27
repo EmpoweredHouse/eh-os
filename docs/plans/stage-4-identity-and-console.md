@@ -18,13 +18,13 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 7a · `ehos-contract`: the verifier | done in `ehos-contract` ([#19](https://github.com/EmpoweredHouse/eh-os-contract/pull/19), [#20](https://github.com/EmpoweredHouse/eh-os-contract/pull/20)), [D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md) accepted | `eh_os_contract_auth` on its `main` at `6aacc53`; its README is the reference |
 | 7b · `ehos-contract`: roles | done in `ehos-contract` v2: roles are the actors in `by:`, no `role` declaration | v2 §16 D14, §18 |
 | 7c · `ehos-contract`: the manifest task | not started: its stage E10. The fixture check needs its E9 too | — |
-| 8a · TLS on the local cluster | done on `stage-4/08a-local-cluster-tls`, in its pull request; [D-45](../adr/0045-local-cluster-serves-ehos-over-tls.md) accepted | 525 tests, coverage 92.73%, 23 cluster tests; on k3d EHOS answered `https://ehos.localhost` with a certificate that verified against `_build/k3d/ca.crt` and was refused without it; nothing answered on 8080; a pod in another namespace resolved `ehos.localhost` to Traefik through its own resolver and fetched the JWKS with the CA, and was refused without it; with the CoreDNS rule removed that test failed; the server's issuer is `https://ehos.localhost`; plain HTTP in the cluster got a 301 to HTTPS and no cookie, the session cookie is `Secure`, a socket from an `http://` origin was refused with 403; a certificate the CA signed for `bank.example.com` failed verification (name constraints), and a namespace other than `ehos-system` could not use the CA's Issuer |
+| 8a · TLS on the local cluster | merged (#39, `fd4567c`); CI's `Cluster` job failed there on the privileged port 443, fixed in #40; [D-45](../adr/0045-local-cluster-serves-ehos-over-tls.md) accepted | 525 tests, coverage 92.73%, 23 cluster tests; on k3d EHOS answered `https://ehos.localhost` with a certificate that verified against `_build/k3d/ca.crt` and was refused without it; nothing answered on 8080; a pod in another namespace resolved `ehos.localhost` to Traefik through its own resolver and fetched the JWKS with the CA, and was refused without it; with the CoreDNS rule removed that test failed; the server's issuer is `https://ehos.localhost`; plain HTTP in the cluster got a 301 to HTTPS and no cookie, the session cookie is `Secure`, a socket from an `http://` origin was refused with 403; a certificate the CA signed for `bank.example.com` failed verification (name constraints), and a namespace other than `ehos-system` could not use the CA's Issuer |
 | 8 · The closing test | not started, unblocked on the verifier and on 8a | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** steps 0–6 are merged. Step 7's verifier is built in `ehos-contract`. Step 8a is done
-on `stage-4/08a-local-cluster-tls`, in its pull request. The user accepted D-43 and D-45 on
-27 September 2026, D-43 with its proposal for the name.
+**Current:** steps 0–6 and 8a are merged. Step 7's verifier is built in `ehos-contract`. Step 8,
+the closing test, is next and not started. The user accepted D-43 and D-45 on 27 September 2026,
+D-43 with its proposal for the name.
 
 - Step 8a ([D-45](../adr/0045-local-cluster-serves-ehos-over-tls.md)):
   - `mix ehos.cluster up` installs cert-manager v1.21.2 and the CA of `deploy/k3d/local-ca.yaml`,
@@ -112,15 +112,19 @@ on `stage-4/08a-local-cluster-tls`, in its pull request. The user accepted D-43 
 
 **Next:**
 
-1. The user merges step 8a's pull request.
+1. Step 8, the closing test (below). Its first decision is the application it runs; the step
+   lists what that decision depends on, and the minimal application under `test/support` is the
+   one that does not wait for `ehos-contract`'s E9. `ehos-contract`'s `main` has E0–E8 and EA
+   (`eh_os_contract_auth`) as of 27 September 2026.
 2. Waiting for the user, and not blocking Stage 4: accepting or rejecting
    [D-40](../adr/0040-queries-in-the-contract-with-scope.md) (queries and scope),
    [D-41](../adr/0041-integration-events-publish-consumes-and-inbox.md) (integration events) and
    [D-44](../adr/0044-issuer-publishes-credential-metadata.md) (the issuer document).
-3. Step 8, the closing test. The application runs in the cluster, as the user chose on
+3. What step 8 builds on from 8a: the application runs in the cluster, as the user chose on
    27 September 2026, and fetches `https://ehos.localhost/.well-known/jwks.json` with the CA
-   mounted. `iss` is `https://ehos.localhost`. Its first decision is which application it runs
-   (the step says what that decision depends on).
+   mounted as a ConfigMap and named as `cacertfile`. `iss` is `https://ehos.localhost`.
+   `test/cluster/tls_test.exs` shows a pod in another namespace doing exactly that with curl, and
+   `Ehos.ClusterCase.ca_file/0` gives the CA.
 4. Known gaps from step 4, none of them closed yet:
    - without mail, re-inviting someone who has not joined shows the inviter their link, so the
      inviter can act in their name. The audit record now names who invited;
@@ -166,6 +170,11 @@ on `stage-4/08a-local-cluster-tls`, in its pull request. The user accepted D-43 
   https://github.com/EmpoweredHouse/eh-os.git BRANCH`.
 - A key file the chart mounts is `-r--r-----` for the image's group. Outside the repository asdf
   has no kubectl version: run the README's rotation with `ASDF_KUBECTL_VERSION=1.36.4`.
+- Before a pull request, `pre-pr-review` runs `/code-review` and `engineering:code-review` in
+  parallel, as two subagents in one message, and again for the commits that fix their findings.
+- A port below 1024 cannot be listened on by an unprivileged user on Linux (CI's runner), while
+  Docker's daemon binds it; `Ehos.Dev.Cluster.port_free?/2` asks by connecting then. A cluster
+  test that passes on macOS can still fail there.
 - On 27 September 2026 Docker's credential helper (`credsStore: desktop`, the macOS Keychain) did
   not answer, and `docker build` waited on it forever with no output. The base image was already
   local, so `mix ehos.cluster deploy` ran with `DOCKER_CONFIG` pointing at a scratchpad directory
