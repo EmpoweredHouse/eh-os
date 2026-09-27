@@ -27,10 +27,11 @@ defmodule Ehos.Cluster.ClosingTest do
     {:ok, _deployed} = Ledger.deploy()
     credentials = issue_credentials()
 
+    replicas = kubectl!(["get", "-o", "jsonpath={.spec.replicas}" | @governance]) |> last_line()
     kubectl!(["scale", "--replicas=0" | @governance])
 
     on_exit(fn ->
-      kubectl!(["scale", "--replicas=1" | @governance])
+      kubectl!(["scale", "--replicas=#{replicas}" | @governance])
       kubectl!(["rollout", "status", "--timeout=5m" | @governance])
     end)
 
@@ -50,6 +51,19 @@ defmodule Ehos.Cluster.ClosingTest do
 
   test "EHOS is stopped: its address answers with no key set" do
     assert {:ok, %Req.Response{status: 503}} = request("/.well-known/jwks.json")
+  end
+
+  test "a call without a credential is refused before anything is decided" do
+    assert {401, %{"error" => "no_credential"}} =
+             with_port_forward(fn port ->
+               response =
+                 Req.post!("http://127.0.0.1:#{port}/api/commands/ledger.record_entry",
+                   json: %{entry_id: entry_id(), amount: 100},
+                   retry: false
+                 )
+
+               {response.status, response.body}
+             end)
   end
 
   @tag evidence: "FM-16"
@@ -106,8 +120,15 @@ defmodule Ehos.Cluster.ClosingTest do
   @tag evidence: "D-34"
   test "after a restart while EHOS is stopped, ledger decides the same, from the keys in its table",
        %{credentials: %{"clerk" => clerk, "auditor" => auditor}} do
+    [old_pod] = ledger_pods()
     kubectl!(["-n", Ledger.namespace(), "rollout", "restart", "deployment/ledger"])
     kubectl!(["-n", Ledger.namespace(), "rollout", "status", "deployment/ledger", "--timeout=3m"])
+
+    # The rollout is done once the new pod is ready, while the old one may still be terminating,
+    # with EHOS's keys in its memory, and a port forward may still pick it.
+    kubectl!(["-n", Ledger.namespace(), "wait", "--for=delete", "pod/#{old_pod}", "--timeout=2m"])
+    assert [new_pod] = ledger_pods()
+    assert new_pod != old_pod
 
     assert {200, _accepted} = record_entry(clerk["token"], entry_id())
 
@@ -169,8 +190,8 @@ defmodule Ehos.Cluster.ClosingTest do
     run = #{System.system_time(:millisecond)}
     """
 
-    output =
-      kubectl!([
+    {output, status} =
+      kubectl([
         "-n",
         namespace(),
         "exec",
@@ -183,10 +204,18 @@ defmodule Ehos.Cluster.ClosingTest do
         prelude <> File.read!(@script)
       ])
 
-    case Regex.run(~r/^CREDENTIALS (.+)$/m, output, capture: :all_but_first) do
-      [json] -> Jason.decode!(json)
-      nil -> flunk("EHOS issued no credentials:\n#{output}")
+    case {status, Regex.run(~r/^CREDENTIALS (.+)$/m, output, capture: :all_but_first)} do
+      {0, [json]} -> Jason.decode!(json)
+      _failed -> flunk("EHOS issued no credentials (exit #{status}):\n#{redact(output)}")
     end
+  end
+
+  # What a failure prints can reach CI's log: never a credential or a sign-in link in it.
+  defp redact(output) do
+    output
+    |> String.replace(~r/^CREDENTIALS .*$/m, "CREDENTIALS [redacted]")
+    |> String.replace(~r/eyJ[\w-]+\.[\w-]+\.[\w-]+/, "[credential]")
+    |> String.replace(~r{/people/log-in/\S+}, "/people/log-in/[token]")
   end
 
   defp signing_key_pem do
@@ -199,6 +228,7 @@ defmodule Ehos.Cluster.ClosingTest do
       "-o",
       "jsonpath={.data.current\\.pem}"
     ])
+    |> last_line()
     |> Base.decode64!()
   end
 
@@ -251,8 +281,9 @@ defmodule Ehos.Cluster.ClosingTest do
     try do
       fun.(forwarded_port(port, ""))
     after
-      {:os_pid, pid} = Port.info(port, :os_pid)
-      System.cmd("kill", [Integer.to_string(pid)])
+      # Gone already when kubectl has exited, which forwarded_port/2 reports itself.
+      with {:os_pid, pid} <- Port.info(port, :os_pid),
+           do: System.cmd("kill", [Integer.to_string(pid)])
     end
   end
 
@@ -311,8 +342,27 @@ defmodule Ehos.Cluster.ClosingTest do
         "SELECT row_to_json(r) FROM (#{query}) r"
       ])
 
-    for line <- String.split(output, "\n", trim: true), do: Jason.decode!(line)
+    # kubectl merges its warnings into the output; a row is a line holding a JSON object.
+    for "{" <> _ = line <- String.split(output, "\n", trim: true), do: Jason.decode!(line)
   end
+
+  defp ledger_pods do
+    kubectl!([
+      "-n",
+      Ledger.namespace(),
+      "get",
+      "pods",
+      "-l",
+      "app.kubernetes.io/name=ledger",
+      "-o",
+      "jsonpath={.items[*].metadata.name}"
+    ])
+    |> last_line()
+    |> String.split()
+  end
+
+  # kubectl merges its warnings into the output, before the value.
+  defp last_line(output), do: output |> String.split("\n", trim: true) |> List.last("")
 
   # Only ever given values this test made or EHOS issued (ids, capability names), quoted anyway.
   defp literal(value), do: "'" <> String.replace(value, "'", "''") <> "'"
