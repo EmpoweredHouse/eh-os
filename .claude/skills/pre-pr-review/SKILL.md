@@ -1,12 +1,12 @@
 ---
 name: pre-pr-review
-description: Review your own EHOS change with /code-review, fix what it finds and record the review, before opening a pull request or pushing new commits to one. Use whenever you are about to run `gh pr create`, when a hook refuses `gh pr create` because HEAD has not been reviewed, and when the user asks to review a change before it is sent. Not for reviewing someone else's pull request.
+description: Review your own EHOS change with two reviews run in parallel — /code-review for correctness and engineering:code-review for security and performance — fix what they find and record the review, before opening a pull request or pushing new commits to one. Use whenever you are about to run `gh pr create`, when a hook refuses `gh pr create` because HEAD has not been reviewed, and when the user asks to review a change before it is sent. Not for reviewing someone else's pull request.
 ---
 
 # Reviewing a change before its pull request
 
-Every EHOS pull request is reviewed by its author before it is opened: run `/code-review`, fix
-what it finds, prove it, record it. A Claude Code hook (`.claude/settings.json`) enforces the last
+Every EHOS pull request is reviewed by its author before it is opened: run two reviews in
+parallel, fix what they find, prove it, record it. A Claude Code hook (`.claude/settings.json`) enforces the last
 step: `gh pr create` is refused until `mix ehos.review record` has marked `HEAD` as reviewed, and
 any new commit, amend or rebase clears the mark.
 
@@ -18,7 +18,26 @@ hook still asks for the mark: record it once you have checked the change is docu
 1. **Commit everything.** The review reads committed history, and the mark covers one commit.
 2. **Rebase onto the current `origin/main`** (`git fetch && git rebase origin/main`), so the
    review covers only this change.
-3. **Review the exact range:** `/code-review high origin/main..HEAD`.
+3. **Review the exact range with two reviews, in parallel.** They look for different things, and
+   on step 8a of Stage 4 (27 September 2026) neither found what the other did: `/code-review`
+   found that `up` reported a cluster from before D-45 as serving HTTPS and that a kubectl warning
+   broke the CA's base64; the security-and-performance pass found plain HTTP still served with a
+   session cookie not marked `Secure`, and a CA that could vouch for any name. Start both as
+   subagents in one message (the Agent tool, two calls), each told to report findings and change
+   nothing:
+   - **correctness**: invoke the `code-review` skill with `high origin/main..HEAD`: bugs, removed
+     guards, callers, reuse, simplification, altitude, `CLAUDE.md` conventions;
+   - **security and performance**: invoke the `engineering:code-review` skill on the same range,
+     naming "security and performance" as the focus: authentication and authorization, injection,
+     secrets and keys, trust in fetched data and certificates (TLS, redirects, sizes, name
+     constraints), what is served over plain HTTP and which cookies, personal data at rest,
+     unbounded work or growth, work repeated per request, missing indexes. Without that plugin,
+     the subagent reviews against this list itself.
+
+   Pool what both return, drop duplicates, and settle the pool. A fix is a change like any other:
+   review the commits that fix findings the same way, with both reviews, before the pull request
+   is opened. On step 8a the second round found that the first fix for plain HTTP made every
+   request loop behind a proxy that ends TLS in front of the Ingress.
 4. **Settle every finding** as one of:
    - **fixed**: a real problem. Fix it in its own commit, with a message stating the failure
      scenario, and add a test that fails on the old code. Check that it does, for example by
@@ -34,15 +53,25 @@ hook still asks for the mark: record it once you have checked the change is docu
    render the chart, bring up the cluster. Note what you ran and what you saw.
 7. **Record the review:** `mix ehos.review record`. It refuses while changes are uncommitted.
 8. **Open the pull request.** Its "How it was tested" section says what you ran. Add a "Review"
-   section listing what the review found and what happened to each finding.
+   section listing what each of the two reviews found and what happened to each finding.
 
-After review comments or a failed CI run, fix, commit, and go through steps 3–7 again for the new
-commits before pushing them. The hook guards only `gh pr create`, not later pushes: this part is
+After review comments or a failed CI run, fix, commit, and go through steps 3–7 again, both
+reviews included, for the new commits before pushing them. The hook guards only `gh pr create`, not later pushes: this part is
 yours to keep.
 
 ## What reviews of this repository keep finding
 
 Look for these on purpose; each one has already happened here.
+
+**TLS and the console's address**
+
+- TLS on the Ingress does not close plain HTTP: Traefik serves an Ingress on port 80 as well.
+  A redirect to HTTPS is safe only where TLS ends at EHOS's own Ingress; behind a proxy that ends
+  TLS in front of it, the Ingress sees HTTP and the redirect loops (`EhosWeb.Plugs.ForceSSL`).
+- A redirect goes to the console's configured host, never the `Host` a request names.
+- A session cookie on an HTTPS address is `Secure`, and sockets, which Phoenix dispatches before
+  any plug, are protected by an exact `check_origin`.
+- A CA a developer may trust is namespaced and name-constrained (D-45).
 
 **Elixir and OTP**
 
