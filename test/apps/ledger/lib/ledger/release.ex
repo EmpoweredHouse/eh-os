@@ -4,12 +4,15 @@ defmodule Ledger.Release do
   `bin/ledger eval "Ledger.Release.migrate()"`.
 
   CloudNativePG can publish the database's secret before its primary accepts connections, so the
-  migrations first wait until the database answers, every two seconds for up to three minutes,
-  as `Ehos.Release.migrate/0` does, then fail with the last error.
+  migrations first wait until the database answers, as `Ehos.Release.migrate/0` does: attempts
+  bounded as a whole to three seconds, two seconds apart, for up to three minutes, then fail with
+  the last error.
   """
 
-  @attempts 90
+  # 36 × (3 s + 2 s) = three minutes.
+  @attempts 36
   @interval 2_000
+  @attempt_timeout 3_000
 
   def migrate do
     Application.load(:ledger)
@@ -40,8 +43,18 @@ defmodule Ledger.Release do
     end
   end
 
+  # Bounded as a whole: a query's own timeout does not cover the wait for a connection.
   defp answers?(repo) do
-    repo.query!("SELECT 1", [], timeout: 2_000)
+    task = Task.async(fn -> select_one(repo) end)
+
+    case Task.yield(task, @attempt_timeout) || Task.shutdown(task, :brutal_kill) do
+      {:ok, answer} -> answer
+      nil -> {:error, "no answer within #{@attempt_timeout} ms"}
+    end
+  end
+
+  defp select_one(repo) do
+    repo.query!("SELECT 1", [], timeout: @attempt_timeout)
     :ok
   rescue
     error in [DBConnection.ConnectionError, Postgrex.Error] -> {:error, Exception.message(error)}

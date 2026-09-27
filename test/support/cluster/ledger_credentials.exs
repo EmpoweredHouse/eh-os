@@ -38,6 +38,7 @@ invite = fn email ->
     :ok = Release.print_invitation(email)
   after
     Process.group_leader(self(), leader)
+    StringIO.close(discarded)
   end
 
   Accounts.get_person_by_email(email)
