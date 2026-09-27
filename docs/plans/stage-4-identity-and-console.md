@@ -18,7 +18,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 7a · `ehos-contract`: the verifier | done in `ehos-contract` ([#19](https://github.com/EmpoweredHouse/eh-os-contract/pull/19), [#20](https://github.com/EmpoweredHouse/eh-os-contract/pull/20)), [D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md) accepted | `eh_os_contract_auth` on its `main` at `6aacc53`; its README is the reference |
 | 7b · `ehos-contract`: roles | done in `ehos-contract` v2: roles are the actors in `by:`, no `role` declaration | v2 §16 D14, §18 |
 | 7c · `ehos-contract`: the manifest task | not started: its stage E10. The fixture check needs its E9 too | — |
-| 8a · TLS on the local cluster | done on `stage-4/08a-local-cluster-tls`, in its pull request; [D-45](../adr/0045-local-cluster-serves-ehos-over-tls.md) accepted | 510 tests, coverage 92.66%, 21 cluster tests; on k3d EHOS answered `https://ehos.localhost` with a certificate that verified against `_build/k3d/ca.crt` and was refused without it; nothing answered on 8080; a pod in another namespace resolved `ehos.localhost` to Traefik through its own resolver and fetched the JWKS with the CA, and was refused without it; with the CoreDNS rule removed that test failed; the server's issuer is `https://ehos.localhost` |
+| 8a · TLS on the local cluster | done on `stage-4/08a-local-cluster-tls`, in its pull request; [D-45](../adr/0045-local-cluster-serves-ehos-over-tls.md) accepted | 513 tests, coverage 92.70%, 21 cluster tests; on k3d EHOS answered `https://ehos.localhost` with a certificate that verified against `_build/k3d/ca.crt` and was refused without it; nothing answered on 8080; a pod in another namespace resolved `ehos.localhost` to Traefik through its own resolver and fetched the JWKS with the CA, and was refused without it; with the CoreDNS rule removed that test failed; the server's issuer is `https://ehos.localhost` |
 | 8 · The closing test | not started, unblocked on the verifier and on 8a | — |
 | 9 · Close the stage | not started | — |
 
@@ -33,7 +33,9 @@ on `stage-4/08a-local-cluster-tls`, in its pull request. The user accepted D-43 
     annotation, drops the `governance.url` overrides, waits for the certificate, and writes the
     CA's certificate to `_build/k3d/ca.crt`. `Ehos.Dev.Cluster.ca_certificate/1` reads it;
   - `Ehos.ClusterCase.get/1` and `request/2` call `https://127.0.0.1` with the server name
-    `ehos.localhost` and the CA; `test/cluster/tls_test.exs` is D-45's confirmation.
+    `ehos.localhost` and the CA; `test/cluster/tls_test.exs` is D-45's confirmation;
+  - `up` and `deploy` refuse a cluster created before D-45, which publishes no 443: k3d cannot
+    add a port, so it is `down`, then `up` (found by the pre-PR review).
 - [D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md) amends D-34 as built:
   - the engine asks an `EhOsContract.Authorizer` before dispatch, and there is no `authorize/3`;
   - the test helper `assert_every_entry_refuses/2` is keyed by capability;
