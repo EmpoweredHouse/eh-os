@@ -156,8 +156,13 @@ defmodule Ehos.ClusterCase do
   def ca_file do
     case :persistent_term.get({__MODULE__, :ca_file}, nil) do
       nil ->
-        {:ok, pem} = Cluster.ca_certificate()
-        path = Path.join(System.tmp_dir!(), "ehos-cluster-ca-#{System.os_time()}.crt")
+        pem =
+          case Cluster.ca_certificate() do
+            {:ok, pem} -> pem
+            {:error, message} -> ExUnit.Assertions.flunk("The cluster's CA: #{message}")
+          end
+
+        path = Path.join(System.tmp_dir!(), "ehos-cluster-ca.crt")
         File.write!(path, pem)
         :persistent_term.put({__MODULE__, :ca_file}, path)
         path

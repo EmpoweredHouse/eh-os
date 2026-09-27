@@ -4,6 +4,8 @@ defmodule Ehos.Cluster.TlsTest do
   use Ehos.ClusterCase, async: true
 
   @moduletag evidence: "D-45"
+  # Room for the two pods' waits below, so a stuck pod is reported by kubectl, not by ExUnit.
+  @moduletag timeout: 300_000
 
   # A small image with curl, pinned by digest like every image the cluster runs.
   @curl "curlimages/curl:8.22.0@sha256:58adaa4e8dca9c988bae2aba4ab3434a0bb2da16bbe3f92dec39ec7785166777"
@@ -88,7 +90,8 @@ defmodule Ehos.Cluster.TlsTest do
         "IO.puts(Ehos.Credentials.issuer())"
       ])
 
-    assert String.trim(output) == "https://ehos.localhost"
+    # kubectl!/1 merges stderr, where the VM may warn; the value is the last line.
+    assert output |> String.split("\n", trim: true) |> List.last() == "https://ehos.localhost"
   end
 
   defp curl_pod(namespace, name, args) do
@@ -165,7 +168,11 @@ defmodule Ehos.Cluster.TlsTest do
         "jsonpath={.status.containerStatuses[0].state.terminated.exitCode}"
       ])
 
-    [resolved, output] = String.split(kubectl!(["-n", namespace, "logs", pod]), "\n", parts: 2)
-    {String.to_integer(status), resolved, output}
+    logs = kubectl!(["-n", namespace, "logs", pod])
+
+    case String.split(logs, "\n", parts: 2) do
+      [resolved, output] -> {String.to_integer(status), resolved, output}
+      _one_line -> flunk("pod #{pod} exited #{status} without resolving ehos.localhost:\n#{logs}")
+    end
   end
 end
