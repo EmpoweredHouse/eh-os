@@ -10,6 +10,10 @@ decision-makers: [Emil]
 credential with a scoped capability also carries `scp`, the allowed values per capability and
 dimension.
 
+*Extended by [D-44](0044-issuer-publishes-credential-metadata.md) (proposed, 27 September 2026):*
+EHOS publishes the longest lifetime it issues in an issuer document, and applications bound `exp`
+by it.
+
 ## Context and problem statement
 
 [D-24](0024-identity-issued-by-ehos.md) fixed the outline: short-lived JWTs, an asymmetric key with
