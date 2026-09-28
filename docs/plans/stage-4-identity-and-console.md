@@ -160,8 +160,9 @@ The user accepted D-43 and D-45 on 27 September 2026, D-43 with its proposal for
      `test/support/fixtures/manifests/taxvision.json` (the rest of D-43's confirmation).
    - A refusal before any decision leaves no row: FM-19's in `ledger`, and in EHOS an API call
      with no credential or one refused at authentication, a console request without a session.
-     The evidence record reads FM-21's "any refusal" as any refusal EHOS or the application
-     decides; the user may want TESTING.md to say so.
+     The evidence record reads FM-21's "any refusal" as any refusal of whether a principal may
+     act, decided on what EHOS or the application holds, and says what it leaves out; the user
+     may want TESTING.md to say so.
    - Found at the close, and listed in the evidence record's deviations: four decisions without
      an audit row (a person's own email and password changes; sign-in links; a disabled
      person's credential at the API; `Ehos.Applications.review/4`'s refusal), on which FM-21

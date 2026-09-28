@@ -149,13 +149,15 @@ Anything that differs from the plan or from TESTING.md's wording, and who decide
   them:
   - requests refused at authentication: an API call with no credential or one that does not
     verify (step 6), a console request without a session or asked to sign in again for the
-    settings page, a body over the size limit;
+    settings page;
+  - a body over the size limit, answered 413 before anything is decided;
   - what is allowed without a change: pages opened, lists read;
   - the session's own housekeeping: signing out, and a session token reissued as it ages;
   - four gaps, found by this record's review, where EHOS decides about a known person and writes
     no row:
     1. a person's own email and password changes, allowed or refused (the sign-in that follows a
-       password change is recorded, the change is not);
+       password change is recorded, the change is not). For FM-21 the refusal that counts is a
+       refused confirmation link; the rest is what D-39's record should hold;
     2. sign-in links: none asked for is recorded, whoever asks, and a link refused when opened in
        the browser (expired, used, or sent to an address the person has since changed) is not
        either, while the same link posted to the session is recorded with no subject, because
@@ -169,16 +171,18 @@ Anything that differs from the plan or from TESTING.md's wording, and who decide
        environment the viewer does not administer. That preview is the console's only way to an
        activation, so an activation tried there leaves none.
 
-  FM-21's "any refusal" is read as any refusal of whether a principal may act: on their state,
-  a capability, a binding, an issuance, or a sign-in or other token EHOS keeps that names a
-  person. Not counted are a request whose authentication is missing, too old or refused (no
-  credential or session, a credential refused on its own claims or before any keys are held, the
-  settings page asking to sign in again), and a refusal of what a request says rather than who
-  sent it (a body too large or malformed, a conflict, something not found). Those leave no row:
-  `ledger` logs the reason of a credential that does not verify, and EHOS answers with a 401, a
-  redirect to sign-in or a 413, without logging why. So FM-21 fails in EHOS on these four, which
-  the user decided close before the tag. Whether the reading goes into TESTING.md's wording is the
-  user's to say.
+  FM-21's "any refusal" is read as any refusal of whether a principal may act, decided on what
+  EHOS or the application holds: a person's state, wherever it is checked; a capability; a
+  binding; an issuance; a sign-in, by password or by a link EHOS keeps. Two kinds are not
+  counted. Authentication that is missing or refused on the credential's own claims (no
+  credential or session; a credential refused on its signature, key, issuer, audience or expiry,
+  or before any keys are held; the settings page asking to sign in again) leaves no row: `ledger`
+  logs the reason of a credential that does not verify, and EHOS answers 401 or a redirect to
+  sign-in without logging why. A refusal of what a request says (malformed input, a conflict,
+  something not found, a body too large) is recorded where it reaches a decision, as a malformed
+  manifest in EHOS or any input in `ledger`, whose Authorizer has decided first. So FM-21 fails
+  in EHOS on these four, which the user decided close before the tag. Whether the reading goes
+  into TESTING.md's wording is the user's to say.
 - **D-34 is amended by [D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md)**
   (accepted 27 September 2026): the engine asks an `EhOsContract.Authorizer` before a command or a
   query runs, and an allowed command leaves a row in both `eh_os_contract_auth_decisions` and
