@@ -17,8 +17,8 @@ defmodule Ehos.Unboxed do
   def run(fun), do: Sandbox.unboxed_run(Repo, fun)
 
   @doc """
-  Waits until `call` is shown waiting on a lock, not merely slow: PostgreSQL lists its ungranted
-  request. Fails if `call` finishes first, or never waits.
+  Waits until `call` is shown waiting on an advisory lock, not merely slow: PostgreSQL lists its
+  ungranted request in this database. Fails if `call` finishes first, or never waits.
   """
   def await_waiting_on_lock(call, attempts \\ 50)
 
@@ -28,7 +28,13 @@ defmodule Ehos.Unboxed do
     if result = Task.yield(call, 0), do: flunk("the second call did not wait: #{inspect(result)}")
 
     %{rows: [[waiting]]} =
-      run(fn -> Repo.query!("SELECT count(*) FROM pg_locks WHERE NOT granted") end)
+      run(fn ->
+        Repo.query!("""
+        SELECT count(*) FROM pg_locks
+        WHERE locktype = 'advisory' AND NOT granted
+          AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+        """)
+      end)
 
     if waiting == 0 do
       Process.sleep(100)

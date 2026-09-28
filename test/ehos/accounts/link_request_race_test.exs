@@ -2,11 +2,10 @@ defmodule Ehos.Accounts.LinkRequestRaceTest do
   # Two transactions have to see each other: see Ehos.Unboxed.
   use Ehos.DataCase, async: false
 
-  import Ehos.Unboxed, only: [await_waiting_on_lock: 1, remove_people: 1]
+  import Ehos.Unboxed, only: [remove_people: 1]
 
   alias Ehos.Accounts
   alias Ehos.Accounts.{PersonToken, Scope}
-  alias Ehos.Audit.Event
   alias Ehos.Authority.RoleBinding
   alias Ehos.Unboxed
 
@@ -31,67 +30,70 @@ defmodule Ehos.Accounts.LinkRequestRaceTest do
     %{scope: Scope.for_person(administrator), person: person}
   end
 
-  test "a link asked for while the person is being disabled waits, and is refused", %{
+  # Neither waits for the other: the login page takes no lock a stranger could hold a disabling
+  # up with. Its link commits after the disabling deleted every token, and outlives it.
+  test "a link asked for while the person is being disabled never signs them in", %{
     scope: scope,
     person: person
   } do
     holder = hold(fn -> {:ok, _} = Accounts.disable_person(scope, person) end)
-
-    # Without the lock the request would read the person before the disabling commits, and mail
-    # a link whose token outlives it: once they are re-enabled, it would sign them in.
-    request = Task.async(fn -> Unboxed.run(fn -> request_link(person) end) end)
-    await_waiting_on_lock(request)
-
+    assert {:ok, _person} = Unboxed.run(fn -> request_link(person) end)
     commit(holder)
-    assert Task.await(request) == {:error, :disabled}
 
-    Unboxed.run(fn ->
-      refute Repo.get_by(PersonToken, person_id: person.id, context: "login")
-
-      assert %Event{outcome: :refused, reason: "disabled"} =
-               Repo.get_by(Event, action: "session.link_request", subject_id: person.id)
-    end)
+    assert_link_never_signs_in(scope, person)
   end
 
-  test "a link asked for first is deleted by the disabling that follows", %{
+  test "a link asked for just before the person is disabled never signs them in", %{
     scope: scope,
     person: person
   } do
     holder = hold(fn -> {:ok, _} = request_link(person) end)
-
-    disabling =
-      Task.async(fn -> Unboxed.run(fn -> Accounts.disable_person(scope, person) end) end)
-
-    await_waiting_on_lock(disabling)
-
+    assert {:ok, _disabled} = Unboxed.run(fn -> Accounts.disable_person(scope, person) end)
     commit(holder)
-    assert {:ok, _} = Task.await(disabling)
 
-    Unboxed.run(fn -> refute Repo.get_by(PersonToken, person_id: person.id) end)
+    assert_link_never_signs_in(scope, person)
   end
 
-  defp request_link(person), do: Accounts.request_login_link(nil, person.email, & &1)
+  defp assert_link_never_signs_in(scope, person) do
+    assert_received {:link, token}
+
+    Unboxed.run(fn ->
+      assert Accounts.login_person_by_magic_link(token) == {:error, :not_found}
+
+      {:ok, _enabled} = Accounts.enable_person(scope, person)
+
+      assert Accounts.login_person_by_magic_link(token) == {:error, :not_found}
+      refute Repo.get_by(PersonToken, person_id: person.id)
+    end)
+  end
+
+  # The link's token is sent to the test, from whichever process asks for it.
+  defp request_link(person) do
+    test = self_or_caller()
+
+    Accounts.request_login_link(nil, person.email, fn token ->
+      send(test, {:link, token})
+      token
+    end)
+  end
+
+  defp self_or_caller, do: List.last(Process.get(:"$callers", [self()]))
 
   # Runs `fun` in a transaction that stays open until `commit/1`.
   defp hold(fun) do
     test = self()
-
-    holder =
-      Task.async(fn ->
-        Unboxed.run(fn ->
-          Repo.transact(fn ->
-            fun.()
-            send(test, :holding)
-
-            receive do
-              :commit -> {:ok, :committed}
-            end
-          end)
-        end)
-      end)
-
+    holder = Task.async(fn -> Unboxed.run(fn -> Repo.transact(fn -> open(fun, test) end) end) end)
     assert_receive :holding, 5_000
     holder
+  end
+
+  defp open(fun, test) do
+    fun.()
+    send(test, :holding)
+
+    receive do
+      :commit -> {:ok, :committed}
+    end
   end
 
   defp commit(holder) do

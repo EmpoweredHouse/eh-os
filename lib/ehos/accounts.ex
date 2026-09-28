@@ -152,6 +152,10 @@ defmodule Ehos.Accounts do
 
   A disabled person is not invited: they are re-enabled first, by someone who holds
   `ehos.people.manage`.
+
+  Nothing is recorded and nothing is mailed: this is the step that `invite_person/3` and the
+  release command's `Ehos.Release.print_invitation/1` each take inside a decision that records it
+  (D-39). It is public because the release command is another module.
   """
   @spec invite_person(String.t()) ::
           {:ok, Person.t(), String.t()} | {:error, :disabled | Ecto.Changeset.t()}
@@ -277,12 +281,17 @@ defmodule Ehos.Accounts do
   @doc """
   Re-enables a disabled person, for a caller who holds `ehos.people.manage`. They sign in again as
   anyone does, with a new link, and hold the bindings they held before.
+
+  Every token they hold is deleted. Disabling deleted them all, but a link asked for or an
+  invitation made while the disabling was in progress can have committed after it, and would sign
+  them in once they are re-enabled. While they are disabled no token of theirs is accepted.
   """
   @spec enable_person(Scope.t() | nil, Person.t()) :: {:ok, Person.t()} | {:error, :forbidden}
   def enable_person(scope, %Person{} = person) do
     Audit.decide(scope, "person.enable", [capability: @manage, subject_id: person.id], fn ->
       with :ok <- authorize_manager(scope),
-           {:ok, enabled} <- person |> Person.disabled_changeset(nil) |> Repo.update() do
+           {:ok, {enabled, _expired}} <-
+             person |> Person.disabled_changeset(nil) |> update_and_expire_tokens() do
         {:ok, enabled, []}
       end
     end)
@@ -550,12 +559,10 @@ defmodule Ehos.Accounts do
     end
   end
 
-  # Read in the decision's transaction, with the row locked against disabling, which updates it:
-  # a request made while the person is being disabled waits and is refused, and a link asked for
-  # first is committed before the disabling deletes every token they hold, this one included.
-  defp person_for_link(email) when is_binary(email),
-    do: Repo.one(from p in Person, where: p.email == ^email, lock: "FOR SHARE")
-
+  # Read in the decision's transaction, but not locked: the login page is open to anyone, and a
+  # lock taken from there could hold off disabling the person. A link asked for while they are
+  # being disabled is refused while they are disabled, and deleted when they are re-enabled.
+  defp person_for_link(email) when is_binary(email), do: get_person_by_email(email)
   defp person_for_link(_not_a_string), do: nil
 
   # D-36: the relay refused; the notifier has logged why. The row stays: it records the decision,
