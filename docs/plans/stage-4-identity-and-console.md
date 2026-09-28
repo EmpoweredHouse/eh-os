@@ -20,12 +20,14 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 7c · `ehos-contract`: the manifest task | not started: its stage E10. The fixture check needs its E9 too | — |
 | 8a · TLS on the local cluster | merged (#39, `fd4567c`); CI's `Cluster` job failed there on the privileged port 443, fixed in #40; [D-45](../adr/0045-local-cluster-serves-ehos-over-tls.md) accepted | 525 tests, coverage 92.73%, 23 cluster tests; on k3d EHOS answered `https://ehos.localhost` with a certificate that verified against `_build/k3d/ca.crt` and was refused without it; nothing answered on 8080; a pod in another namespace resolved `ehos.localhost` to Traefik through its own resolver and fetched the JWKS with the CA, and was refused without it; with the CoreDNS rule removed that test failed; the server's issuer is `https://ehos.localhost`; plain HTTP in the cluster got a 301 to HTTPS and no cookie, the session cookie is `Secure`, a socket from an `http://` origin was refused with 403; a certificate the CA signed for `bank.example.com` failed verification (name constraints), and a namespace other than `ehos-system` could not use the CA's Issuer |
 | 8 · The closing test | merged (#42, `cadfd95`); `main`'s run on `cadfd95` ([36417465166](https://github.com/EmpoweredHouse/eh-os/actions/runs/36417465166)) green in all five jobs, `Cluster` included, with the `ehos-tools-ci` App's secrets | 548 tests, coverage 92.75%, 31 cluster tests; on a k3d cluster created from nothing, `ledger` fetched EHOS's keys over TLS with the CA; with the governance plane at zero the clerk's credential recorded an entry (an `allowed` row and the command's row) and the auditor's was refused `missing_capability` (a row, no command); after a restart the same; an expired, two foreign-signed and an `ehos` credential got 401 and no row, and so did a call with none; the refusal to a person bound to nothing was in EHOS's audit record |
-| 9 · Close the stage | not started | — |
+| 9 · Close the stage | on `stage-4/09-close-the-stage`, pull request open | [the evidence record](../evidence/stage-4.md), citing `cadfd95` and run 36417465166; the closing test seen to fail twice on k3d (`ledger` recording no decisions; the engine's check allowing a missing capability) and pass 8 of 8 restored; `mix test --only cluster` 31 of 31 on this branch; the version is 0.2.0 |
 
 **Current:** steps 0–6, 8a and 8 are merged; step 8 as #42, whose merge `cadfd95` passed every
 CI job on `main`, the closing test in `Cluster` included. Step 7's verifier is built in
-`ehos-contract`. Step 9, closing the stage, is on `stage-4/09-close-the-stage`. The user accepted
-D-43 and D-45 on 27 September 2026, D-43 with its proposal for the name.
+`ehos-contract`. Step 9, closing the stage, is on `stage-4/09-close-the-stage`: the evidence
+record, EHOS 0.2.0 in the CHANGELOG, `mix.exs` and the chart, and the status lines of ROADMAP,
+README and TESTING. The user accepted D-43 and D-45 on 27 September 2026, D-43 with its proposal
+for the name.
 
 - Step 8 (below): the application is `ledger` in `test/apps/ledger`, not TaxVision, and the test
   builds and deploys it itself (both the user's choices on 27 September 2026). `ehos-contract` is
@@ -119,8 +121,11 @@ D-43 and D-45 on 27 September 2026, D-43 with its proposal for the name.
 
 **Next:**
 
-1. Step 9, closing the stage: the evidence record, the status lines and the CHANGELOG, then the
-   tag after the user's yes.
+1. Step 9's pull request: the user merges, then says yes to the tag `v0.2.0` on its merge commit.
+   After the tag, point the evidence record's status at that commit and `main`'s run on it, as
+   Stage 3's record was. Stage 5 then starts by writing its plan; Stage 3's plan file was removed
+   at its close, so this one goes when Stage 5's plan lands, and its notes below move into that
+   plan or `docs/DEVELOPMENT.md`.
 2. Waiting for the user, and not blocking Stage 4: accepting or rejecting
    [D-40](../adr/0040-queries-in-the-contract-with-scope.md) (queries and scope),
    [D-41](../adr/0041-integration-events-publish-consumes-and-inbox.md) (integration events) and
@@ -130,7 +135,8 @@ D-43 and D-45 on 27 September 2026, D-43 with its proposal for the name.
    mounted as a ConfigMap and named as `cacertfile`. `iss` is `https://ehos.localhost`.
    `test/cluster/tls_test.exs` shows a pod in another namespace doing exactly that with curl, and
    `Ehos.ClusterCase.ca_file/0` gives the CA.
-4. Known gaps from step 4, none of them closed yet:
+4. Known gaps from step 4, none of them closed yet. Whether any must close before the tag is the
+   user's to say:
    - without mail, re-inviting someone who has not joined shows the inviter their link, so the
      inviter can act in their name. The audit record now names who invited;
    - FM-18 is checked when an agent is bound. If its owner later loses a binding, the agent keeps
@@ -139,6 +145,13 @@ D-43 and D-45 on 27 September 2026, D-43 with its proposal for the name.
      same moment can still be relied on once.
 5. Carried into later steps:
    - Stage 5 writes environments to the cluster as `EhosEnvironment` objects.
+   - In `ehos-contract`, being done in another session: the fix for `eh_os_contract_auth`'s
+     `connect_options` merge, which `test/apps/ledger/lib/ledger/application.ex` works around; then
+     its E9 and E10, after which the manifest generated for TaxVision should equal
+     `test/support/fixtures/manifests/taxvision.json` (the rest of D-43's confirmation).
+   - FM-19's refusals leave no row, since a credential that does not verify names nobody. The
+     evidence record reads FM-21's "any refusal" as any decision about a verified principal; the
+     user may want TESTING.md to say so.
 
 **Notes for the next session:**
 
@@ -198,6 +211,13 @@ D-43 and D-45 on 27 September 2026, D-43 with its proposal for the name.
   prove what `ehos.localhost` resolves to uses `getent hosts`, then curl with `--connect-to`.
 - The release does not start distribution, so `bin/ehos rpc` fails; `bin/ehos eval` reads
   `config/runtime.exs` as the server does.
+- `mix test --only evidence:ID` also runs the cluster tests carrying that tag, against the
+  local cluster: for FM-16, FM-19, FM-21, P-6 or D-34 that is the closing test, which rebuilds
+  `ledger` and scales EHOS to zero for a minute. Count unit tests with `--trace` and read the
+  file names.
+- The session's in-app browser would not open `https://ehos.localhost`: its certificate comes
+  from the cluster's CA, which nothing on the machine trusts. Walking the console needs the user's
+  browser, with an exception for that one site (`docs/DEVELOPMENT.md`).
 - Carried over from Stage 3, and still the user's: the SSH agent key, the Renovate GitHub App (D-30
   relies on it for the image's trust store), and the licence.
 
@@ -431,7 +451,8 @@ From a fresh clone:
 
 1. `mix setup`, then `mix check` green.
 2. `mix ehos.cluster up`.
-3. `bin/ehos eval` invite in the governance pod, then sign in at `http://ehos.localhost:8080`.
+3. `bin/ehos eval` invite in the governance pod, then sign in at `https://ehos.localhost`, whose
+   certificate the cluster's CA in `_build/k3d/ca.crt` signs ([D-45](../adr/0045-local-cluster-serves-ehos-over-tls.md)).
 4. Upload the test application's manifest and activate it in one environment.
 5. Bind a role, then issue a credential.
 6. `mix test --only cluster` green, including step 8.
