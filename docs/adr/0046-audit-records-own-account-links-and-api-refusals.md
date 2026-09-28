@@ -2,7 +2,7 @@
 status: proposed
 date: 2026-09-28
 decision-makers: []
-consulted: [the review of Stage 4's evidence record]
+consulted: [the review of Stage 4's evidence record, the review of Stage 4's closing pull request]
 ---
 
 # D-46 · A person's own email and password changes, sign-in links, a disabled person's API call and a refused review of an activation are recorded, and the rows keep no address a person has not been given
@@ -59,32 +59,45 @@ differently: whether a new address is kept, and what a refusal that is not about
    `session.sign_in`, a refused review as `manifest.activate`.
 3. **Leave them out, and narrow FM-21's reading** to the actions D-39 listed.
 
-For what the rows keep, two choices were weighed within option 1:
+For what the rows keep, three choices were weighed within option 1:
 
 - **the addresses of an email change**, old and new, kept in `details`, or neither;
 - **a link request for an address that is nobody's**, recorded without the address, or not
-  recorded at all.
+  recorded at all;
+- **a review naming a version or environment that does not exist**, looked up before it is
+  authorized and answered `not_found` with no row, or authorized first, as a binding is.
 
 ## Decision outcome
 
 Chosen: **new actions, recorded where the decision is made** (option 1). The rows keep **no
 address**: not the one asked for in an email change, not the new one once changed, and not one
-that is nobody's at the login page, which is recorded without it.
+that is nobody's at the login page, which is recorded without it. A review is **authorized before
+the ids it names are looked up**.
 
 | Action | Recorded | Actor | Subject | Refused as |
 | --- | --- | --- | --- | --- |
 | `person.email_change_request` | allowed and refused | the person | the person | `invalid`, with the fields |
 | `person.email_change` | allowed and refused | the person | the person | `invalid_link`: not a link, expired, or asked for from an address they no longer have; `invalid` for an address taken since |
 | `person.password_change` | allowed and refused | the person | the person | `invalid`, with the fields |
-| `session.link_request` | allowed and refused | a person re-authenticating, or nobody | the person whose address it is, or nobody | `disabled`; `unknown_email` for an address that is nobody's |
+| `session.link_request` | allowed and refused | a person re-authenticating, or nobody | the person whose address it is, or nobody | `disabled`; `unknown_email` for an address that is nobody's, or a field that is missing or not a string |
 | `session.sign_in` (as before) | a refused link, opened as well as posted | nobody | the person the link was sent to, while its token is kept | `invalid_link` |
 | `api.call` | refused only | the person, `via: api` | the person | `disabled`, with the credential's `jti` and the request's method and path |
-| `manifest.review` | refused only | the viewer | nobody | `forbidden`, with the capability, the application and environment, and the version's digest |
+| `manifest.review` | refused only | the viewer | nobody | `forbidden`, with the capability, the application and environment, and the version's digest; an environment id that names nothing is kept in `details`, and a version that does not exist has no digest |
 
 - `Accounts.request_email_change/3`, `update_person_email/2` and `update_person_password/2` take the
-  caller's scope and decide with `Audit.decide/4`. `request_login_link/3` looks the address up and
-  decides the same way. Each mails after its row has committed, as an invitation does, and returns
+  caller's scope and decide with `Audit.decide/4`. `request_login_link/3` decides the same way, and
+  looks the address up inside the decision, the person's row locked `FOR SHARE`, which disabling
+  them conflicts with: a request made while they are being disabled waits and is refused
+  `disabled`, and a link asked for first is committed before the disabling deletes it with every
+  other token. Each mails after its row has committed, as an invitation does, and returns
   `{:error, :not_mailed}` when the relay refuses.
+- These three and `invite_person/3` are the only ways `Ehos.Accounts` mails a link.
+  `phx.gen.auth`'s `deliver_login_instructions/2` and `deliver_person_update_email_instructions/3`,
+  which mailed without a row, are removed, and `PersonNotifier` is not exported from `Ehos`'s
+  boundary.
+- Either sign-in form can send a field that is missing or not a string. The link form asks for it
+  as an address that is nobody's. The password form refuses it as D-39 refuses a wrong password
+  for such an address: `session.sign_in`, `invalid_credentials`, naming nobody.
 - A refused magic link is recorded by `EhosWeb.PersonAuth.refused_link/1`, which both the
   confirmation page's mount and the session controller call. A refused link redirects from the
   page's first mount, so a link opened once is one row.
@@ -92,7 +105,11 @@ that is nobody's at the login page, which is recorded without it.
   `unknown_principal`, with none: EHOS signed no credential for a principal it does not hold, so
   such a credential is refused on its claims.
 - A review allowed changes nothing and is not recorded, as a page opened is not; the activation it
-  leads to is recorded as before.
+  leads to is recorded as before. `Applications.review/4` authorizes in the environment the id
+  names before looking up the version and environment, as `RoleBindings.bind/4` authorizes before
+  its scope is looked up: someone not allowed there is refused, and recorded, whether or not the
+  ids name anything. Only someone allowed is told `not_found`, which is not recorded. An id that
+  is not a UUID names no environment and is authorized as the whole application is.
 
 ### Consequences
 
@@ -102,6 +119,10 @@ that is nobody's at the login page, which is recorded without it.
   is recorded but not declared, or declared and never recorded.
 - Good, because an expired link now names the person it was sent to, opened or posted. Someone
   trying old links is visible against the person, not only as a count.
+- Good, because a link asked for in a race with disabling cannot outlive the disabling, which
+  deletes every token so that a re-enabled person signs in only with a new link.
+- Good, because a refused review does not tell the viewer whether an id names an environment,
+  which the application's page shows them only where they may review.
 - Bad, because the record cannot say which address a person had at a time. Mitigated in part: an
   invitation's row keeps the address invited, and `subject_id` joins every later row to the
   person.
@@ -130,6 +151,11 @@ that is nobody's at the login page, which is recorded without it.
   which FM-21's reading leaves out.
 - Neutral: a request refused because the installation sends no mail is not recorded. It says
   nothing about the person and is answered before anything is decided.
+- Neutral: a link request waits while the person's row is being updated, by a disabling or any
+  other change to it. Such a change is one short transaction.
+- Neutral: a review someone may not make leaves a row for each attempt, ids that name nothing
+  included, as a binding's does. They can reach the page only inside an application where they
+  may review somewhere.
 - Neutral: a console session refused on the person's state, in a race with disabling them, is not
   recorded. Disabling deletes every token in the transaction that disables, so only a session
   created in the same moment reaches the check, which the session's query makes: it is refused as
@@ -141,11 +167,15 @@ that is nobody's at the login page, which is recorded without it.
   - `test/ehos_web/live/person_live/own_account_audit_test.exs`: an email change asked for and
     refused, confirmed and refused (not a link, expired), and a password changed and refused;
   - `test/ehos_web/controllers/sign_in_audit_test.exs`: a link asked for by a person, a disabled
-    person and an address that is nobody's; a used link opened; an expired link opened and posted;
-    a posted link that is not Base64;
+    person and an address that is nobody's, or with no address or one that is not a string; a used
+    link opened; an expired link opened and posted; a posted link that is not Base64; a password
+    sign-in with a field missing or not a string;
+  - `test/ehos/accounts/link_request_race_test.exs`: a link asked for while the person is being
+    disabled is refused, and one asked for first is deleted by the disabling;
+  - `test/ehos/accounts_test.exs`: `Ehos.Accounts` exports no `deliver_` function;
   - `test/ehos_web/controllers/manifest_controller_test.exs`: a disabled person's credential;
   - `test/ehos_web/live/application_live_test.exs`: a review in an environment the viewer does not
-    administer.
+    administer, also naming a version or environment that does not exist.
 - `test/ehos_web/controllers/manifest_controller_test.exs`: a credential for a subject who does
   not exist is refused `unknown_principal`, with no row.
 - D-39's catalogue test: every action in the catalogue is recorded somewhere in the code.
@@ -186,6 +216,16 @@ that is nobody's at the login page, which is recorded without it.
 - Good, because nobody at the login page could add rows by asking.
 - Bad, because a refused password for an unknown address is recorded (D-39), and the two ways of
   signing in would then leave different records for the same attempt.
+
+### A review naming nothing looked up first
+
+- Good, because the record holds no row about a version or environment that does not exist.
+- Bad, because someone not allowed learns from `not_found` against `forbidden` whether an id names
+  an environment.
+- Bad, because it would be the one decision in the console that looks up before it authorizes.
+  A binding authorizes first, and `Audit.refused/4` keeps a scope that names nothing in the row's
+  `details`. A page about an application that does not exist says so only to someone who could
+  see every application, and refuses anyone else as `page.open` (`EhosWeb.Authorize`).
 
 ## More information
 

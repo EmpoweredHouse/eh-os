@@ -25,7 +25,9 @@ Updated at the end of every session. A new session starts here, then reads the s
 **Current:** steps 0–6 and 8a are merged. Step 7's verifier is built in `ehos-contract`. Step 8,
 the closing test, is built on `stage-4/08-closing-test` and passes locally from a new cluster; its
 pull request waits for CI. The user accepted D-43 and D-45 on 27 September 2026, D-43 with its
-proposal for the name.
+proposal for the name. Step 9a merged (#44); step 9b (below), the four points the closing pull
+request's review left in it, is on `stage-4/09b-settle-the-audit-review-points`. D-46 is still
+proposed: accepting it is the user's.
 
 - Step 8 (below): the application is `ledger` in `test/apps/ledger`, not TaxVision, and the test
   builds and deploys it itself (both the user's choices on 27 September 2026). `ehos-contract` is
@@ -439,6 +441,26 @@ row to the status table and cites it in the record once it merges.
 - Left as it is (D-46, Consequences): a console session refused on the person's state in a race
   with disabling; a change refused for sudo mode; the login page's response time, which can show
   that an address is registered, as before; and no rate limit on the rows anyone can add.
+
+### 9b · What the review of the closing pull request left in 9a — D-46, FM-21
+
+The review of Stage 4's closing pull request found four points in 9a's code that it did not
+settle, on `stage-4/09b-settle-the-audit-review-points` from `main`. Each is settled in
+[D-46](../adr/0046-audit-records-own-account-links-and-api-refusals.md), still proposed, with a
+test seen to fail with `lib/` at `main`:
+
+- `request_login_link/3` looked the person up outside its decision: a link asked for while they
+  were being disabled was recorded as allowed and its token outlived the disabling. The person is
+  now read inside the decision, locked `FOR SHARE`; `test/ehos/accounts/link_request_race_test.exs`
+  runs both orders against committed transactions.
+- The login page's link form crashed on an address that was missing or not a string, and the
+  password form answered 500 the same way; both are refused and recorded, as #44 did for the
+  posted token.
+- `Applications.review/4` looked up before it authorized, so an id naming nothing answered
+  `not_found` with no row, and told a viewer not allowed there whether an id names an
+  environment. It now authorizes first, as a binding and a page do.
+- `deliver_login_instructions/2` and `deliver_person_update_email_instructions/3`, which mailed a
+  link with no row, were public and called only by tests. They are removed.
 
 ## Deliberately later
 

@@ -72,8 +72,8 @@ break what the one before it offered.
   `ehos.audit.read`.
 - The audit record also holds a person's own email and password changes, sign-in links asked for
   and refused (opened in the browser as well as posted), a disabled person's call to the API and a
-  review of an activation refused in the console (D-46). No row keeps an address a person has not
-  been given.
+  review of an activation refused in the console, whether or not the version and environment it
+  names exist (D-46). No row keeps an address a person has not been given.
 - An application administrator bound in one environment opens their application's page and sees
   and activates in that environment only. Each version on the page lists its roles with their
   capabilities.
