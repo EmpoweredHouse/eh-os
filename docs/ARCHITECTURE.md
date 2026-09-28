@@ -1,6 +1,6 @@
 # EHOS architecture
 
-**Status: the target design, with the skeleton built.** This document says how the platform is
+**Status: the target design, with the skeleton and identity built.** This document says how the platform is
 shaped: what the parts are, what each owns, where the boundaries lie, how the parts interact, and
 which properties hold everywhere. It does not argue for the shape. Why each choice was made, what it
 beat and what it costs is in [ADR.md](ADR.md) (`D-01`–`D-23`) and [adr/](adr/README.md) (`D-24`
@@ -8,16 +8,22 @@ on), together with the gaps `G-xx` this document points at where they fall. When
 decision record disagree, one of them is corrected in the open: a stale section is rewritten, a
 changed mind gets a new record. Neither is left to drift.
 
-What exists as of September 2026, when roadmap Stage 3 closed as EHOS 0.1.0
-([evidence/stage-3.md](evidence/stage-3.md), [CHANGELOG.md](../CHANGELOG.md)): one Phoenix
+What exists as of September 2026, when roadmap Stage 4 closed as EHOS 0.2.0
+([evidence/stage-3.md](evidence/stage-3.md), [evidence/stage-4.md](evidence/stage-4.md),
+[CHANGELOG.md](../CHANGELOG.md)). From Stage 3: one Phoenix
 application that starts as the governance plane or as the operator
 ([D-26](adr/0026-one-image-two-roles.md)); the three cluster objects
 ([D-28](adr/0028-cluster-api.md)); an operator that watches them and reports status and realises
 nothing yet; the distribution chart with the governance database
 ([D-30](adr/0030-distribution-chart-waits-and-encrypts.md)); an image built by CI and published by
 digest; one command that brings all of it up on a local cluster, and cluster tests that prove the
-governance plane's refusals. Nothing an application would use exists yet: identity is Stage 4, the
-first deployment Stage 5, the CLI Stage 7, environments and promotion Stage 8
+governance plane's refusals. From Stage 4: people who sign in to the console by invitation, role
+bindings scoped to an application and an environment, application manifests with a version in
+force per environment, an audit record the governance plane cannot change, and Ed25519
+credentials published through a JWKS ([D-31](adr/0031-roles-and-the-union-credential.md)–[D-39](adr/0039-audit-record-of-platform-decisions.md));
+an application built on `ehos-contract` verifies them and decides by itself, while EHOS is stopped
+([D-43](adr/0043-verifier-as-built-authorizes-in-the-engine.md)). EHOS deploys nothing yet: the
+first deployment is Stage 5, the CLI Stage 7, environments and promotion Stage 8
 ([ROADMAP.md](ROADMAP.md)). Each part below opens with what is still open in it, and the tables in
 [§4.4](#44-where-a-permission-actually-stops-something), [§5.8](#58-where-it-physically-runs) and
 [Where the state lives](#where-the-state-lives) say what is built.
@@ -596,7 +602,7 @@ happens, and whether that place exists yet.
 
 | Enforcement point | Refuses | State |
 | --- | --- | --- |
-| The command entry point, inside the application | A command from a principal without the capability | Designed; Stage 4 |
+| The command entry point, inside the application | A command from a principal without the capability | Built: `eh_os_contract_auth` in the application, with a row per decision ([D-43](adr/0043-verifier-as-built-authorizes-in-the-engine.md)); proven by Stage 4's closing test |
 | The query entry point, inside the application | A query without the capability, or for a scope value the credential does not carry; a returned row outside those values | Designed ([D-40](adr/0040-queries-in-the-contract-with-scope.md)); after Stage 4 |
 | The transport adapter | Delivery to a consumer whose application holds no subscription grant in that environment | Designed ([D-41](adr/0041-integration-events-publish-consumes-and-inbox.md)); the transport between containers is open ([G-16](ADR.md#g-16)) |
 | The database role | A read of another schema | Designed; Stage 5 |
@@ -997,7 +1003,7 @@ network policies or namespaces anywhere; the operator's holds the narrow permiss
 namespaces it manages. Inside the code, the `boundary` library refuses a call from one role's modules
 into the other's at compile time; both depend only on the object definitions.
 
-In EHOS 0.1.0 these have the following names in the cluster, for a release named `ehos`. The operator
+In EHOS 0.2.0 these have the following names in the cluster, for a release named `ehos`. The operator
 makes nothing from the objects yet; it reports that it saw them.
 
 | In this document | In the cluster |
@@ -1005,7 +1011,8 @@ makes nothing from the objects yet; it reports that it saw them.
 | The environment, application and deployment objects | `EhosEnvironment`, `EhosApplication`, `EhosDeployment`, version `v1alpha1` in API group `ehos.empowered.house`, all in namespace `ehos-system` ([D-28](adr/0028-cluster-api.md)) |
 | The governance plane | Deployment and service account `ehos-governance`. Its Role allows EHOS objects in `ehos-system` and nothing else, not their status. Its pods carry no service account token at all, since nothing writes yet ([D-26](adr/0026-one-image-two-roles.md)) |
 | The operator | Deployment, service account and Role `ehos-operator`. It reads EHOS objects, writes their status, holds a leader-election lease and records events. It opens no port |
-| EHOS's own database | The CloudNativePG cluster `ehos-governance-db`, reached over TLS verified against its CA ([D-30](adr/0030-distribution-chart-waits-and-encrypts.md)) |
+| EHOS's own database | The CloudNativePG cluster `ehos-governance-db`, reached over TLS verified against its CA ([D-30](adr/0030-distribution-chart-waits-and-encrypts.md)). Migrations connect as its owner; the server as `ehos_app`, whose password is in `ehos-governance-db-runtime` ([D-39](adr/0039-audit-record-of-platform-decisions.md)) |
+| The keys that sign credentials | The Secret `ehos-governance-signing-keys`, mounted into the governance plane's server only ([D-33](adr/0033-credential-format-and-keys.md)) |
 
 **The part facing the world never touches infrastructure.** The governance plane serves the console,
 the API and agents, which makes it the most exposed component in the system, so it may write EHOS
