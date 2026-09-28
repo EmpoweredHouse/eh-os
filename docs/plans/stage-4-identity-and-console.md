@@ -20,14 +20,15 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 7c · `ehos-contract`: the manifest task | not started: its stage E10. The fixture check needs its E9 too | — |
 | 8a · TLS on the local cluster | merged (#39, `fd4567c`); CI's `Cluster` job failed there on the privileged port 443, fixed in #40; [D-45](../adr/0045-local-cluster-serves-ehos-over-tls.md) accepted | 525 tests, coverage 92.73%, 23 cluster tests; on k3d EHOS answered `https://ehos.localhost` with a certificate that verified against `_build/k3d/ca.crt` and was refused without it; nothing answered on 8080; a pod in another namespace resolved `ehos.localhost` to Traefik through its own resolver and fetched the JWKS with the CA, and was refused without it; with the CoreDNS rule removed that test failed; the server's issuer is `https://ehos.localhost`; plain HTTP in the cluster got a 301 to HTTPS and no cookie, the session cookie is `Secure`, a socket from an `http://` origin was refused with 403; a certificate the CA signed for `bank.example.com` failed verification (name constraints), and a namespace other than `ehos-system` could not use the CA's Issuer |
 | 8 · The closing test | merged (#42, `cadfd95`); `main`'s run on `cadfd95` ([36417465166](https://github.com/EmpoweredHouse/eh-os/actions/runs/36417465166)) green in all five jobs, `Cluster` included, with the `ehos-tools-ci` App's secrets | 548 tests, coverage 92.75%, 31 cluster tests; on a k3d cluster created from nothing, `ledger` fetched EHOS's keys over TLS with the CA; with the governance plane at zero the clerk's credential recorded an entry (an `allowed` row and the command's row) and the auditor's was refused `missing_capability` (a row, no command); after a restart the same; an expired, two foreign-signed and an `ehos` credential got 401 and no row, and so did a call with none; the refusal to a person bound to nothing was in EHOS's audit record |
-| 9 · Close the stage | on `stage-4/09-close-the-stage`, pull request open; waits for FM-21's four audit gaps to close (the user's decision) | [the evidence record](../evidence/stage-4.md), citing `cadfd95` and run 36417465166; the closing test seen to fail twice on k3d (`ledger` recording no decisions; the engine's check allowing a missing capability) and pass 8 of 8 restored; `mix test --only cluster` 31 of 31 on this branch; the version stays 0.1.0 until the close; mint updated to 1.11.0 for three advisories published on 28 September, which failed `mix deps.audit` |
+| 9a · FM-21's audit gaps | merged (#44, `7f94e7f`); [D-46](../adr/0046-audit-records-own-account-links-and-api-refusals.md) proposed | 564 tests, coverage 92.88%; the 13 new FM-21 tests failed with `lib/` at `main` and pass with the change |
+| 9 · Close the stage | pull request #43 on `stage-4/09-close-the-stage`, with `main` and #44 merged in; waits for the user's merge and the tag `v0.2.0` | [the evidence record](../evidence/stage-4.md), citing `cadfd95` (run 36417465166) and, for FM-21, `7f94e7f`; the closing test seen to fail twice on k3d and pass restored; `mix test --only cluster` 31 of 31 with this branch's image; the version is 0.2.0; mint 1.11.0 |
 
 **Current:** steps 0–6, 8a and 8 are merged; step 8 as #42, whose merge `cadfd95` passed every
 CI job on `main`, the closing test in `Cluster` included. Step 7's verifier is built in
-`ehos-contract`. Step 9, closing the stage, is on `stage-4/09-close-the-stage`: the evidence
-record, the CHANGELOG's entries for 0.2.0 under `[Unreleased]`, mint 1.11.0, and status lines
-saying the stage is closing. **FM-21 fails in EHOS on four audit gaps the review found** (the
-evidence record's deviations); the user decided they close first, in their own pull request.
+`ehos-contract`. The four audit gaps the evidence record's review found are closed by #44
+(`7f94e7f`, D-46 proposed), so FM-21 passes. Step 9 is pull request #43: the evidence record,
+EHOS 0.2.0 in `mix.exs`, the chart and the CHANGELOG, and status lines saying Stage 4 is closed.
+It waits for the user's merge and the tag.
 The user accepted D-43 and D-45 on 27 September 2026, D-43 with its proposal for the name.
 
 - Step 8 (below): the application is `ledger` in `test/apps/ledger`, not TaxVision, and the test
@@ -122,15 +123,8 @@ The user accepted D-43 and D-45 on 27 September 2026, D-43 with its proposal for
 
 **Next:**
 
-1. FM-21's four audit gaps close first (the user's decision, 28 September 2026), in their own
-   pull request from `origin/main`, with a test for each tagged FM-21. Then, on step 9's branch:
-   merge `main`, run the unit suite and the cluster suite, and add `main`'s run on the gaps' merge
-   to the evidence record as a second build, citing it for FM-21 (the other rows keep
-   `cadfd95`). Set the version to 0.2.0 in `mix.exs` and `Chart.yaml` (and `helm-docs`), turn
-   CHANGELOG's `[Unreleased]` into `[0.2.0]` with its date (dropping its "to be released" line,
-   adding a `[0.2.0]` compare link, and starting `[Unreleased]`'s at `v0.2.0`), and change the status lines of
-   README, ROADMAP, TESTING, ARCHITECTURE and the record to closed. Review, then the user merges
-   and says yes to the tag `v0.2.0` on the merge commit.
+1. Step 9's pull request #43: the user merges, then says yes to the tag `v0.2.0` on the merge
+   commit, and decides on D-46, which #44 merged as proposed.
    After the tag, point the evidence record's status at that commit and `main`'s run on it, as
    Stage 3's record was. Stage 5 then starts by writing its plan; Stage 3's plan file was removed
    at its close, so this one goes when Stage 5's plan lands, and its notes below move into that
@@ -163,10 +157,9 @@ The user accepted D-43 and D-45 on 27 September 2026, D-43 with its proposal for
      The evidence record reads FM-21's "any refusal" as any refusal of whether a principal may
      act, decided on what EHOS or the application holds, and says what it leaves out; the user
      may want TESTING.md to say so.
-   - Found at the close, and listed in the evidence record's deviations: four decisions without
-     an audit row (a person's own email and password changes; sign-in links; a disabled
-     person's credential at the API; `Ehos.Applications.review/4`'s refusal), on which FM-21
-     fails in EHOS.
+   - Found at the close and closed by #44 (D-46): four decisions without an audit row (a
+     person's own email and password changes; sign-in links; a disabled person's credential at
+     the API; `Ehos.Applications.review/4`'s refusal).
 
 **Notes for the next session:**
 
@@ -184,7 +177,9 @@ The user accepted D-43 and D-45 on 27 September 2026, D-43 with its proposal for
 - A Helm value added after 0.1.0 is missing under `helm upgrade --reuse-values`. A missing value
   means the safe default, never `false` (found by #21's review, [D-30](../adr/0030-distribution-chart-waits-and-encrypts.md)).
 - Traefik lags a rollout or an Ingress change by a few seconds. A cluster test right after one can
-  see a 502 or Traefik's own 404.
+  see a 502 or Traefik's own 404. Likewise `kubectl exec deployment/ehos-governance` right after
+  `mix ehos.cluster deploy` can reach the old pod as it is killed (exit 137): run the cluster
+  suite once the old ReplicaSet's pod is gone.
 - The worktree session's guard refuses a command that contains the word `eval`, or a long inline
   script. Put a release command (`bin/ehos eval …`) or a Python edit script in a file in the
   scratchpad and run the file.
