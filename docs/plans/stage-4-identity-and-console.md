@@ -450,15 +450,18 @@ settle, on `stage-4/09b-settle-the-audit-review-points` from `main`. Each is set
 test seen to fail with `lib/` at `main`:
 
 - `request_login_link/3` looked the person up outside its decision: a link asked for while they
-  were being disabled was recorded as allowed and its token outlived the disabling. The person is
-  now read inside the decision, locked `FOR SHARE`; `test/ehos/accounts/link_request_race_test.exs`
+  were being disabled was recorded as allowed and its token outlived the disabling, and signed
+  them in once they were re-enabled. An invitation had the same race. `enable_person/2` now
+  deletes every token the person holds; a lock on the person's row from the login page, tried
+  first, would have let anyone hold off a disabling. `test/ehos/accounts/link_request_race_test.exs`
   runs both orders against committed transactions.
 - The login page's link form crashed on an address that was missing or not a string, and the
   password form answered 500 the same way; both are refused and recorded, as #44 did for the
-  posted token.
+  posted token, naming the person when the address is a string that is someone's.
 - `Applications.review/4` looked up before it authorized, so an id naming nothing answered
   `not_found` with no row, and told a viewer not allowed there whether an id names an
-  environment. It now authorizes first, as a binding and a page do.
+  environment. It now authorizes first, as a binding and a page do, also for an event with no
+  ids; an id that names nothing is kept cut to 64 characters.
 - `deliver_login_instructions/2` and `deliver_person_update_email_instructions/3`, which mailed a
   link with no row, were public and called only by tests. They are removed.
 

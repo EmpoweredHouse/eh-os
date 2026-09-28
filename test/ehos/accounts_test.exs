@@ -395,10 +395,11 @@ defmodule Ehos.AccountsTest do
     end
   end
 
-  # D-46: every link is mailed by a function that records the decision, so none can be mailed
-  # without its row. phx.gen.auth's deliver_* functions mailed without one.
+  # D-46: every link is mailed by a function that records the decision. phx.gen.auth's deliver_*
+  # functions mailed without a row; this keeps them from coming back. That no other function mails
+  # without one rests on review, and on PersonNotifier not being exported from Ehos.
   @tag evidence: "FM-21"
-  test "mails links only through the functions that record them" do
+  test "exports none of the generated functions that mail a link without recording it" do
     exported = for {name, _arity} <- Accounts.__info__(:functions), do: Atom.to_string(name)
 
     assert Enum.filter(exported, &String.starts_with?(&1, "deliver_")) == []

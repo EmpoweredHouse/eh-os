@@ -82,22 +82,27 @@ the ids it names are looked up**.
 | `session.link_request` | allowed and refused | a person re-authenticating, or nobody | the person whose address it is, or nobody | `disabled`; `unknown_email` for an address that is nobody's, or a field that is missing or not a string |
 | `session.sign_in` (as before) | a refused link, opened as well as posted | nobody | the person the link was sent to, while its token is kept | `invalid_link` |
 | `api.call` | refused only | the person, `via: api` | the person | `disabled`, with the credential's `jti` and the request's method and path |
-| `manifest.review` | refused only | the viewer | nobody | `forbidden`, with the capability, the application and environment, and the version's digest; an environment id that names nothing is kept in `details`, and a version that does not exist has no digest |
+| `manifest.review` | refused only | the viewer | nobody | `forbidden`, with the capability, the application and environment, and the version's digest; an environment id that names nothing is kept in `details`, and a version that does not exist has a null digest |
 
 - `Accounts.request_email_change/3`, `update_person_email/2` and `update_person_password/2` take the
-  caller's scope and decide with `Audit.decide/4`. `request_login_link/3` decides the same way, and
-  looks the address up inside the decision, the person's row locked `FOR SHARE`, which disabling
-  them conflicts with: a request made while they are being disabled waits and is refused
-  `disabled`, and a link asked for first is committed before the disabling deletes it with every
-  other token. Each mails after its row has committed, as an invitation does, and returns
-  `{:error, :not_mailed}` when the relay refuses.
-- These three and `invite_person/3` are the only ways `Ehos.Accounts` mails a link.
+  caller's scope and decide with `Audit.decide/4`. `request_login_link/3` looks the address up
+  inside its decision and decides the same way. Each mails after its row has committed, as an
+  invitation does, and returns `{:error, :not_mailed}` when the relay refuses.
+- A link asked for, or an invitation made, while the person is being disabled can commit after the
+  disabling has deleted every token they hold. It is refused while they are disabled, as all
+  their tokens are, and `Accounts.enable_person/2` deletes every token they hold, so it never
+  signs them in. The login page takes no lock on the person's row: anyone can reach it, and a
+  stream of requests holding one would hold off disabling them.
+- `request_email_change/3`, `request_login_link/3` and `invite_person/3` are the only ways
+  `Ehos.Accounts` mails a link.
   `phx.gen.auth`'s `deliver_login_instructions/2` and `deliver_person_update_email_instructions/3`,
   which mailed without a row, are removed, and `PersonNotifier` is not exported from `Ehos`'s
   boundary.
 - Either sign-in form can send a field that is missing or not a string. The link form asks for it
-  as an address that is nobody's. The password form refuses it as D-39 refuses a wrong password
-  for such an address: `session.sign_in`, `invalid_credentials`, naming nobody.
+  as an address that is nobody's. The password form refuses it as D-39 refuses a wrong password:
+  `session.sign_in`, naming the person, as `disabled` or `invalid_credentials`, when the address
+  is a string that is someone's, and nobody otherwise. An id that names nothing is kept in a
+  row's `details` cut to 64 characters, since a form can send anything as one.
 - A refused magic link is recorded by `EhosWeb.PersonAuth.refused_link/1`, which both the
   confirmation page's mount and the session controller call. A refused link redirects from the
   page's first mount, so a link opened once is one row.
@@ -108,8 +113,9 @@ the ids it names are looked up**.
   leads to is recorded as before. `Applications.review/4` authorizes in the environment the id
   names before looking up the version and environment, as `RoleBindings.bind/4` authorizes before
   its scope is looked up: someone not allowed there is refused, and recorded, whether or not the
-  ids name anything. Only someone allowed is told `not_found`, which is not recorded. An id that
-  is not a UUID names no environment and is authorized as the whole application is.
+  ids name anything, or are missing, or are not strings. Only someone allowed is told `not_found`,
+  which is not recorded. An id that is not a UUID names no environment and is authorized as the
+  whole application is.
 
 ### Consequences
 
@@ -119,8 +125,8 @@ the ids it names are looked up**.
   is recorded but not declared, or declared and never recorded.
 - Good, because an expired link now names the person it was sent to, opened or posted. Someone
   trying old links is visible against the person, not only as a count.
-- Good, because a link asked for in a race with disabling cannot outlive the disabling, which
-  deletes every token so that a re-enabled person signs in only with a new link.
+- Good, because nothing made before a person is re-enabled signs them in afterwards: a link, an
+  invitation or a session that raced the disabling included.
 - Good, because a refused review does not tell the viewer whether an id names an environment,
   which the application's page shows them only where they may review.
 - Bad, because the record cannot say which address a person had at a time. Mitigated in part: an
@@ -151,8 +157,10 @@ the ids it names are looked up**.
   which FM-21's reading leaves out.
 - Neutral: a request refused because the installation sends no mail is not recorded. It says
   nothing about the person and is answered before anything is decided.
-- Neutral: a link request waits while the person's row is being updated, by a disabling or any
-  other change to it. Such a change is one short transaction.
+- Neutral: a link asked for while the person is being disabled can be recorded as allowed and
+  mailed, as if it had come just before. The link does not work.
+- Neutral: re-enabling a person ends anything they held when they were disabled, which is nothing
+  that worked.
 - Neutral: a review someone may not make leaves a row for each attempt, ids that name nothing
   included, as a binding's does. They can reach the page only inside an application where they
   may review somewhere.
@@ -169,13 +177,14 @@ the ids it names are looked up**.
   - `test/ehos_web/controllers/sign_in_audit_test.exs`: a link asked for by a person, a disabled
     person and an address that is nobody's, or with no address or one that is not a string; a used
     link opened; an expired link opened and posted; a posted link that is not Base64; a password
-    sign-in with a field missing or not a string;
+    sign-in with a field missing or not a string, naming a disabled person whose address it is;
   - `test/ehos/accounts/link_request_race_test.exs`: a link asked for while the person is being
-    disabled is refused, and one asked for first is deleted by the disabling;
-  - `test/ehos/accounts_test.exs`: `Ehos.Accounts` exports no `deliver_` function;
+    disabled, or just before, is refused while they are disabled and after they are re-enabled;
+  - `test/ehos/accounts_test.exs`: `Ehos.Accounts` exports none of the generated `deliver_`
+    functions;
   - `test/ehos_web/controllers/manifest_controller_test.exs`: a disabled person's credential;
   - `test/ehos_web/live/application_live_test.exs`: a review in an environment the viewer does not
-    administer, also naming a version or environment that does not exist.
+    administer, also naming a version or environment that does not exist, or with no ids.
 - `test/ehos_web/controllers/manifest_controller_test.exs`: a credential for a subject who does
   not exist is refused `unknown_principal`, with no row.
 - D-39's catalogue test: every action in the catalogue is recorded somewhere in the code.
