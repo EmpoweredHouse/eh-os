@@ -50,7 +50,7 @@ defmodule Ehos.Applications.Manifest.Role do
     |> Strict.if_valid(
       :name,
       &validate_length(&1, :name,
-        max: String.length(namespace) + Strict.max_name(),
+        max: Strict.max_name(application),
         message: "must be at most #{Strict.max_name()} characters after #{namespace}"
       )
     )

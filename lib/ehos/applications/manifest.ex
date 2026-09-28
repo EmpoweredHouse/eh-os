@@ -35,12 +35,9 @@ defmodule Ehos.Applications.Manifest do
     embeds_many :roles, Role
   end
 
-  @doc """
-  The longest a command, a role's name after `<application>.` or a principal kind may be, and the
-  application's own name (D-48).
-  """
-  @spec max_name() :: pos_integer()
-  def max_name, do: Strict.max_name()
+  @doc "The longest a capability's or role's name under `application`'s namespace may be (D-48)."
+  @spec max_name(String.t()) :: pos_integer()
+  def max_name(application), do: Strict.max_name(application)
 
   @doc "The largest document accepted, in bytes."
   @spec max_bytes() :: pos_integer()
@@ -87,16 +84,16 @@ defmodule Ehos.Applications.Manifest do
       )
       |> validate_required([:schema, :application])
       |> validate_inclusion(:schema, [@schema], message: "must be #{@schema}")
-      |> validate_length(:application, max: Strict.max_name())
       |> validate_format(:application, ~r/\A[a-z]([-a-z0-9]*[a-z0-9])?\z/,
         message: "must be lowercase letters, digits and dashes, starting with a letter"
       )
+      |> Strict.if_valid(:application, &validate_length(&1, :application, max: Strict.max_name()))
       |> validate_exclusion(:application, ["ehos"], message: "is the platform's own namespace")
 
     # The application's name is every capability's and role's namespace, so it is only passed on
     # once it is valid; otherwise each capability would repeat the same error.
     application =
-      if changeset.errors[:application], do: nil, else: get_field(changeset, :application)
+      if Strict.valid?(changeset, :application), do: get_field(changeset, :application)
 
     changeset =
       changeset

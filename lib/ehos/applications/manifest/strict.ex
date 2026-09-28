@@ -11,6 +11,13 @@ defmodule Ehos.Applications.Manifest.Strict do
   @spec max_name() :: pos_integer()
   def max_name, do: @max_name
 
+  # The longest a capability's or role's name under `application`'s namespace may be.
+  @spec max_name(String.t()) :: pos_integer()
+  def max_name(application), do: String.length(application) + 1 + @max_name
+
+  @spec valid?(Ecto.Changeset.t(), atom()) :: boolean()
+  def valid?(changeset, field), do: not Keyword.has_key?(changeset.errors, field)
+
   @spec refuse_unknown(Ecto.Changeset.t(), map(), [String.t()]) :: Ecto.Changeset.t()
   def refuse_unknown(changeset, params, known) when is_map(params) do
     params
@@ -53,6 +60,6 @@ defmodule Ehos.Applications.Manifest.Strict do
   @spec if_valid(Ecto.Changeset.t(), atom(), (Ecto.Changeset.t() -> Ecto.Changeset.t())) ::
           Ecto.Changeset.t()
   def if_valid(changeset, field, validate) do
-    if Keyword.has_key?(changeset.errors, field), do: changeset, else: validate.(changeset)
+    if valid?(changeset, field), do: validate.(changeset), else: changeset
   end
 end

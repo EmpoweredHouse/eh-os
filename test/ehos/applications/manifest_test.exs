@@ -195,6 +195,10 @@ defmodule Ehos.Applications.ManifestTest do
                  "roles[0].name: must be taxvision.<name>, in lowercase letters, digits and underscores"
                ]
 
+      assert refused(Map.put(fixture(), "application", upper)) == [
+               "application: must be lowercase letters, digits and dashes, starting with a letter"
+             ]
+
       assert refused(put_in(fixture(), ["capabilities", Access.at(0), "principals"], [upper])) ==
                ["capabilities[0].principals: #{upper} is not a principal kind"]
     end

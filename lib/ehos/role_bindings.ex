@@ -206,9 +206,9 @@ defmodule Ehos.RoleBindings do
       namespace(role) != application.name ->
         {:error, :wrong_application}
 
-      # D-48: no manifest may declare it now, and it would not fit role_bindings.role. A version
-      # stored before the limit is not validated again, so its role is refused here.
-      String.length(role) > String.length(application.name) + 1 + Manifest.max_name() ->
+      # D-48: no manifest may declare it now. A version stored before the limit is not validated
+      # again, and a role of it over 255 characters would not fit role_bindings.role.
+      String.length(role) > Manifest.max_name(application.name) ->
         {:error, :unknown_role}
 
       capabilities = in_force(application.id, environment.id)[role] ->

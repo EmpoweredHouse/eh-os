@@ -47,7 +47,7 @@ defmodule Ehos.Applications.Manifest.Capability do
   # The name repeats the command under the application's namespace, and nothing else (C-2). It is
   # checked only against a valid command, which the refusal then repeats.
   defp validate_name(changeset, application) do
-    command = if changeset.errors[:command], do: nil, else: get_field(changeset, :command)
+    command = if Strict.valid?(changeset, :command), do: get_field(changeset, :command)
 
     validate_change(changeset, :name, fn :name, name ->
       if application && command && name != "#{application}.#{command}" do
