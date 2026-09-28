@@ -26,11 +26,7 @@ defmodule EhosWeb.PersonSessionController do
         |> PersonAuth.log_in_person(person, person_params)
 
       _ ->
-        # Nothing in an invalid link says whose it was.
-        _ =
-          Audit.refused(nil, "session.sign_in", :invalid_link,
-            details: %{"method" => "magic_link"}
-          )
+        _ = PersonAuth.refused_link(token)
 
         conn
         |> put_flash(:error, "The link is invalid or it has expired.")
@@ -60,16 +56,24 @@ defmodule EhosWeb.PersonSessionController do
   end
 
   def update_password(conn, %{"person" => person_params} = params) do
-    person = conn.assigns.current_scope.person
-    true = Accounts.sudo_mode?(person)
-    {:ok, {_person, expired_tokens}} = Accounts.update_person_password(person, person_params)
+    scope = conn.assigns.current_scope
+    true = Accounts.sudo_mode?(scope.person)
 
-    # disconnect all existing LiveViews with old sessions
-    PersonAuth.disconnect_sessions(expired_tokens)
+    case Accounts.update_person_password(scope, person_params) do
+      {:ok, {_person, expired_tokens}} ->
+        # disconnect all existing LiveViews with old sessions
+        PersonAuth.disconnect_sessions(expired_tokens)
 
-    conn
-    |> put_session(:person_return_to, ~p"/people/settings")
-    |> create(params, "Password updated successfully!")
+        conn
+        |> put_session(:person_return_to, ~p"/people/settings")
+        |> create(params, "Password updated successfully!")
+
+      # The settings page validates first, so only a request made without it gets here.
+      {:error, _changeset} ->
+        conn
+        |> put_flash(:error, "The password was not changed.")
+        |> redirect(to: ~p"/people/settings")
+    end
   end
 
   def delete(conn, _params) do

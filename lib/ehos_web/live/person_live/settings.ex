@@ -79,11 +79,16 @@ defmodule EhosWeb.PersonLive.Settings do
   @impl true
   def mount(%{"token" => token}, _session, socket) do
     socket =
-      case Accounts.update_person_email(socket.assigns.current_scope.person, token) do
+      case Accounts.update_person_email(socket.assigns.current_scope, token) do
         {:ok, _person} ->
           put_flash(socket, :info, "Email changed successfully.")
 
-        {:error, _} ->
+        # The link was good, but someone has taken the address since it was sent.
+        {:error, %Ecto.Changeset{}} ->
+          message = "That address is someone else's now, so the email was not changed."
+          put_flash(socket, :error, message)
+
+        {:error, :invalid_link} ->
           put_flash(socket, :error, "Email change link is invalid or it has expired.")
       end
 
@@ -157,22 +162,22 @@ defmodule EhosWeb.PersonLive.Settings do
 
   defp update_email(params, socket) do
     %{"person" => person_params} = params
-    person = socket.assigns.current_scope.person
-    true = Accounts.sudo_mode?(person)
+    scope = socket.assigns.current_scope
+    true = Accounts.sudo_mode?(scope.person)
 
-    case Accounts.change_person_email(person, person_params) do
-      %{valid?: true} = changeset ->
-        _ =
-          Accounts.deliver_person_update_email_instructions(
-            Ecto.Changeset.apply_action!(changeset, :insert),
-            person.email,
-            &url(~p"/people/settings/confirm-email/#{&1}")
-          )
-
+    case Accounts.request_email_change(
+           scope,
+           person_params,
+           &url(~p"/people/settings/confirm-email/#{&1}")
+         ) do
+      {:ok, _person} ->
         info = "A link to confirm your email change has been sent to the new address."
         {:noreply, socket |> put_flash(:info, info)}
 
-      changeset ->
+      {:error, :not_mailed} ->
+        {:noreply, put_flash(socket, :error, "The link could not be sent. Try again later.")}
+
+      {:error, changeset} ->
         {:noreply, assign(socket, :email_form, to_form(changeset, action: :insert))}
     end
   end

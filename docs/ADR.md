@@ -241,6 +241,7 @@ under validation, not a fixed dependency.
 | [D-43](adr/0043-verifier-as-built-authorizes-in-the-engine.md) | Contract | Amends D-34 as built: the engine asks an `Authorizer` before dispatch, the test helper is keyed by capability, an allowed command leaves two rows, and an application's name in EHOS is its domain's `name:` |
 | [D-44](adr/0044-issuer-publishes-credential-metadata.md) | Governance | Proposed. EHOS serves `ehos.issuer/v1` at `/.well-known/ehos-issuer` with `jwks_uri` and the longest credential lifetime; applications bound `exp` by it, and a lifetime change is choreographed like a rotation |
 | [D-45](adr/0045-local-cluster-serves-ehos-over-tls.md) | Building | k3d serves EHOS at `https://ehos.localhost` on port 443, certified by cert-manager from a CA of the cluster's own; a CoreDNS rewrite gives pods the same name; the chart gains `governance.ingress.tls.secretName` |
+| [D-46](adr/0046-audit-records-own-account-links-and-api-refusals.md) | Governance | Proposed. Amends D-39: a person's own email and password changes, sign-in links asked for and refused, a disabled person's API call (`disabled`, not `unknown_principal`) and a refused review of an activation are recorded; no address a person has not been given is kept |
 
 From `D-24` onwards every decision is one file in [adr/](adr/README.md), in the MADR format; this
 table lists them so the sequence stays in one place.

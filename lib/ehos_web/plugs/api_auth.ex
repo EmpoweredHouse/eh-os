@@ -8,7 +8,11 @@ defmodule EhosWeb.Plugs.APIAuth do
   disabled gives the connection `@current_scope`, with `via: :api` for the audit record.
 
   Anything else is answered 401 with a `WWW-Authenticate` challenge (RFC 6750) and reaches
-  nothing, so nothing is decided and nothing is recorded.
+  nothing. A credential refused on its own claims, or none, is not recorded, as a console request
+  without a session is not: nothing was decided about a principal. A verified credential is
+  refused on what EHOS holds: its subject is looked up, and one who does not exist is refused as
+  `unknown_principal`, with no row, and one disabled as `disabled`, which is a decision on their
+  state and is recorded as a refused `api.call` (D-46).
   """
 
   @behaviour Plug
@@ -17,6 +21,7 @@ defmodule EhosWeb.Plugs.APIAuth do
 
   alias Ehos.Accounts
   alias Ehos.Accounts.{Person, Scope}
+  alias Ehos.Audit
   alias Ehos.Credentials
 
   @impl true
@@ -26,7 +31,7 @@ defmodule EhosWeb.Plugs.APIAuth do
   def call(conn, _opts) do
     with {:ok, token} <- bearer(conn),
          {:ok, claims} <- Credentials.verify(token, "ehos"),
-         {:ok, person} <- person(claims["sub"]) do
+         {:ok, person} <- person(conn, claims) do
       assign(conn, :current_scope, Scope.api(person))
     else
       {:error, reason} -> refuse(conn, reason)
@@ -44,10 +49,22 @@ defmodule EhosWeb.Plugs.APIAuth do
     end
   end
 
-  defp person(id) do
+  defp person(conn, %{"sub" => id} = claims) do
     case Accounts.get_person(id) do
-      %Person{disabled_at: nil} = person -> {:ok, person}
-      _nobody_or_disabled -> {:error, :unknown_principal}
+      %Person{disabled_at: nil} = person ->
+        {:ok, person}
+
+      %Person{} = person ->
+        _ =
+          Audit.refused(Scope.api(person), "api.call", :disabled,
+            subject_id: person.id,
+            details: %{"jti" => claims["jti"], "request" => "#{conn.method} #{conn.request_path}"}
+          )
+
+        {:error, :disabled}
+
+      nil ->
+        {:error, :unknown_principal}
     end
   end
 

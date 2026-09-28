@@ -204,19 +204,13 @@ defmodule Ehos.Accounts do
     end
   end
 
-  defp deliver_invitation(delivery, person, url) do
-    cond do
-      delivery == "link" ->
-        {:ok, person, {:link, url}}
+  defp deliver_invitation("link", person, url), do: {:ok, person, {:link, url}}
 
-      match?({:ok, _}, PersonNotifier.deliver_login_instructions(person, url)) ->
-        {:ok, person, :mailed}
-
-      # D-36: the relay refused; the notifier has logged why. The person exists and can be
-      # invited again.
-      true ->
-        {:error, :not_mailed}
-    end
+  # A relay that refuses leaves the person, who can be invited again.
+  defp deliver_invitation("mail", person, url) do
+    with {:ok, person} <-
+           person |> PersonNotifier.deliver_login_instructions(url) |> mailed(person),
+         do: {:ok, person, :mailed}
   end
 
   defp fetch_or_register_person(email) do
@@ -275,7 +269,7 @@ defmodule Ehos.Accounts do
         with {:ok, disabled} <-
                person
                |> Person.disabled_changeset(DateTime.utc_now(:second))
-               |> update_person_and_delete_all_tokens(),
+               |> update_and_expire_tokens(),
              do: {:ok, disabled, false}
     end
   end
@@ -333,22 +327,59 @@ defmodule Ehos.Accounts do
   end
 
   @doc """
-  Updates the person email using the given token.
+  Asks to change the scope's person's email address to the one in `attrs`: a link to confirm it is
+  mailed to that address, and `update_person_email/2` takes its token. `update_email_url_fun`
+  turns the token into the link.
 
-  If the token matches, the person email is updated and the token is deleted.
+  The request is recorded, allowed or refused (D-46). Neither row keeps the address asked for,
+  which is not the person's until the link is opened. The link is mailed once the request has
+  committed; a relay that refuses returns `{:error, :not_mailed}`, and the person can ask again.
   """
-  def update_person_email(person, token) do
+  @spec request_email_change(Scope.t(), map(), (String.t() -> String.t())) ::
+          {:ok, Person.t()} | {:error, :not_mailed | Ecto.Changeset.t()}
+  def request_email_change(
+        %Scope{person: %Person{} = person} = scope,
+        attrs,
+        update_email_url_fun
+      )
+      when is_function(update_email_url_fun, 1) do
+    decided =
+      Audit.decide(scope, "person.email_change_request", [subject_id: person.id], fn ->
+        with {:ok, changed} <-
+               person |> change_person_email(attrs) |> Ecto.Changeset.apply_action(:insert) do
+          {:ok, {changed, change_email_token!(changed, person.email)}, []}
+        end
+      end)
+
+    with {:ok, {changed, token}} <- decided do
+      changed
+      |> PersonNotifier.deliver_update_email_instructions(update_email_url_fun.(token))
+      |> mailed(changed)
+    end
+  end
+
+  @doc """
+  Changes the scope's person's email address to the one a link mailed by
+  `request_email_change/3` was sent to, and deletes every such link they hold.
+
+  It is recorded, allowed or refused (D-46). A link that is not one, has expired, or was asked for
+  from an address the person no longer has is refused as `:invalid_link`, and an address someone
+  has taken since as invalid.
+  """
+  @spec update_person_email(Scope.t(), String.t()) ::
+          {:ok, Person.t()} | {:error, :invalid_link | Ecto.Changeset.t()}
+  def update_person_email(%Scope{person: %Person{} = person} = scope, token) do
     context = "change:#{person.email}"
 
-    Repo.transact(fn ->
+    Audit.decide(scope, "person.email_change", [subject_id: person.id], fn ->
       with {:ok, query} <- PersonToken.verify_change_email_token_query(token, context),
            %PersonToken{sent_to: email} <- Repo.one(query),
-           {:ok, person} <- Repo.update(Person.email_changeset(person, %{email: email})),
-           {_count, _result} <-
-             Repo.delete_all(from(PersonToken, where: [person_id: ^person.id, context: ^context])) do
-        {:ok, person}
+           {:ok, person} <- Repo.update(Person.email_changeset(person, %{email: email})) do
+        Repo.delete_all(from(PersonToken, where: [person_id: ^person.id, context: ^context]))
+        {:ok, person, []}
       else
-        _ -> {:error, :transaction_aborted}
+        {:error, %Ecto.Changeset{} = changeset} -> {:error, changeset}
+        _not_a_link -> {:error, :invalid_link}
       end
     end)
   end
@@ -369,23 +400,29 @@ defmodule Ehos.Accounts do
   end
 
   @doc """
-  Updates the person password.
+  Changes the scope's person's password, and deletes every token they hold.
 
-  Returns a tuple with the updated person, as well as a list of expired tokens.
+  Returns the updated person with the tokens deleted, so the caller can disconnect their live
+  sessions. It is recorded, allowed or refused (D-46).
 
   ## Examples
 
-      iex> update_person_password(person, %{password: ...})
+      iex> update_person_password(scope, %{password: ...})
       {:ok, {%Person{}, [...]}}
 
-      iex> update_person_password(person, %{password: "too short"})
+      iex> update_person_password(scope, %{password: "too short"})
       {:error, %Ecto.Changeset{}}
 
   """
-  def update_person_password(person, attrs) do
-    person
-    |> Person.password_changeset(attrs)
-    |> update_person_and_delete_all_tokens()
+  @spec update_person_password(Scope.t(), map()) ::
+          {:ok, {Person.t(), [PersonToken.t()]}} | {:error, Ecto.Changeset.t()}
+  def update_person_password(%Scope{person: %Person{} = person} = scope, attrs) do
+    Audit.decide(scope, "person.password_change", [subject_id: person.id], fn ->
+      with {:ok, changed} <-
+             person |> Person.password_changeset(attrs) |> update_and_expire_tokens() do
+        {:ok, changed, []}
+      end
+    end)
   end
 
   ## Session
@@ -439,10 +476,18 @@ defmodule Ehos.Accounts do
      source of security pitfalls. See the "Mixing magic link and password registration" section of
      `mix help phx.gen.auth`.
   """
-  def login_person_by_magic_link(token) do
-    {:ok, query} = PersonToken.verify_magic_link_token_query(token)
+  # A token that is not a string, or not even Base64, is refused as one that matches nothing, so
+  # the caller records it.
+  def login_person_by_magic_link(token) when not is_binary(token), do: {:error, :not_found}
 
-    case Repo.one(query) do
+  def login_person_by_magic_link(token) do
+    found =
+      case PersonToken.verify_magic_link_token_query(token) do
+        {:ok, query} -> Repo.one(query)
+        :error -> nil
+      end
+
+    case found do
       # Prevent session fixation attacks by disallowing magic links for unconfirmed users with password
       {%Person{confirmed_at: nil, hashed_password: hash}, _token} when not is_nil(hash) ->
         raise """
@@ -470,6 +515,8 @@ defmodule Ehos.Accounts do
   @doc ~S"""
   Delivers the update email instructions to the given person.
 
+  Nothing is recorded: the settings page asks with `request_email_change/3`, which records (D-46).
+
   ## Examples
 
       iex> deliver_person_update_email_instructions(person, current_email, &url(~p"/people/settings/confirm-email/#{&1}"))
@@ -482,15 +529,23 @@ defmodule Ehos.Accounts do
         update_email_url_fun
       )
       when is_function(update_email_url_fun, 1) do
+    encoded_token = change_email_token!(person, current_email)
+    PersonNotifier.deliver_update_email_instructions(person, update_email_url_fun.(encoded_token))
+  end
+
+  # `person` holds the address asked for, which the token is sent to.
+  defp change_email_token!(person, current_email) do
     {encoded_token, person_token} =
       PersonToken.build_email_token(person, "change:#{current_email}")
 
     Repo.insert!(person_token)
-    PersonNotifier.deliver_update_email_instructions(person, update_email_url_fun.(encoded_token))
+    encoded_token
   end
 
   @doc """
   Delivers the magic link login instructions to the given person.
+
+  Nothing is recorded: the login page asks with `request_login_link/3`, which records (D-46).
   """
   def deliver_login_instructions(%Person{disabled_at: %DateTime{}}, magic_link_url_fun)
       when is_function(magic_link_url_fun, 1),
@@ -498,10 +553,64 @@ defmodule Ehos.Accounts do
 
   def deliver_login_instructions(%Person{} = person, magic_link_url_fun)
       when is_function(magic_link_url_fun, 1) do
+    PersonNotifier.deliver_login_instructions(person, magic_link_url_fun.(login_token!(person)))
+  end
+
+  @doc """
+  Mails a sign-in link to whoever has `email`, as the login page asks, and records the request
+  (D-46): allowed, naming the person, or refused as `:disabled`, naming them too, or as
+  `:unknown_email`, keeping nothing of the address. The caller tells nobody which it was.
+
+  The link is mailed once the request has committed; a relay that refuses returns
+  `{:error, :not_mailed}`.
+  """
+  @spec request_login_link(Scope.t() | nil, String.t(), (String.t() -> String.t())) ::
+          {:ok, Person.t()} | {:error, :unknown_email | :disabled | :not_mailed}
+  def request_login_link(scope, email, magic_link_url_fun)
+      when is_binary(email) and is_function(magic_link_url_fun, 1) do
+    person = get_person_by_email(email)
+
+    decided =
+      Audit.decide(scope, "session.link_request", [subject_id: person && person.id], fn ->
+        case person do
+          nil -> {:error, :unknown_email}
+          %Person{disabled_at: %DateTime{}} -> {:error, :disabled}
+          %Person{} -> {:ok, login_token!(person), []}
+        end
+      end)
+
+    with {:ok, token} <- decided do
+      person
+      |> PersonNotifier.deliver_login_instructions(magic_link_url_fun.(token))
+      |> mailed(person)
+    end
+  end
+
+  # D-36: the relay refused; the notifier has logged why. The row stays: it records the decision,
+  # not the delivery, as an invitation's does.
+  defp mailed({:ok, _email}, value), do: {:ok, value}
+  defp mailed({:error, _reason}, _value), do: {:error, :not_mailed}
+
+  defp login_token!(person) do
     {encoded_token, person_token} = PersonToken.build_email_token(person, "login")
     Repo.insert!(person_token)
-    PersonNotifier.deliver_login_instructions(person, magic_link_url_fun.(encoded_token))
+    encoded_token
   end
+
+  @doc """
+  The id of the person a refused magic link was sent to, while its token is kept, as an expired
+  one's is; or nil, when the link is not one or its token is gone, as a used one's is.
+  """
+  @spec magic_link_person_id(term()) :: Ecto.UUID.t() | nil
+  def magic_link_person_id(token) when is_binary(token) do
+    case PersonToken.magic_link_person_id_query(token) do
+      {:ok, query} -> Repo.one(query)
+      :error -> nil
+    end
+  end
+
+  # A request's form can send a map or a list where the token should be.
+  def magic_link_person_id(_not_a_string), do: nil
 
   @doc """
   Deletes the signed token with the given context.
@@ -513,17 +622,18 @@ defmodule Ehos.Accounts do
 
   ## Token helper
 
-  defp update_person_and_delete_all_tokens(changeset) do
-    Repo.transact(fn ->
-      with {:ok, person} <- Repo.update(changeset) do
-        tokens_to_expire = Repo.all_by(PersonToken, person_id: person.id)
+  defp update_person_and_delete_all_tokens(changeset),
+    do: Repo.transact(fn -> update_and_expire_tokens(changeset) end)
 
-        Repo.delete_all(
-          from(t in PersonToken, where: t.id in ^Enum.map(tokens_to_expire, & &1.id))
-        )
+  # Without a transaction of its own, for a decision's: a refusal returned from one nested in
+  # `Audit.decide/4` would abort the outer one and lose its reason.
+  defp update_and_expire_tokens(changeset) do
+    with {:ok, person} <- Repo.update(changeset) do
+      tokens_to_expire = Repo.all_by(PersonToken, person_id: person.id)
 
-        {:ok, {person, tokens_to_expire}}
-      end
-    end)
+      Repo.delete_all(from(t in PersonToken, where: t.id in ^Enum.map(tokens_to_expire, & &1.id)))
+
+      {:ok, {person, tokens_to_expire}}
+    end
   end
 end

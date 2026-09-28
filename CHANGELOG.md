@@ -74,15 +74,15 @@ stopped, with both outcomes recorded. The record of what was proven, and on whic
   - a binding whose role the version in force no longer has is marked, and grants nothing (D-32).
 - `/me` shows a person the roles bound to them and to their agents, and creates agents. Agents are
   principals owned by a person, with no credentials yet (D-37).
-- The audit record (D-39): a row that cannot be changed for each decision, allowed or refused,
-  about the actions `Ehos.Audit` lists: sign-in, invitations (the release command's too),
-  disabling and re-enabling, agents, bindings, manifests and their activation with what it
-  changed, environments, credentials, and console pages refused for a missing capability. Only
-  those are recorded. Among what is not yet: a person's own email and password changes (the
-  sign-in after a password change is), sign-in links asked for or refused when opened, a disabled
-  person's credential at the API, a refused preview of a version's changes, signing out, and any
-  request refused at authentication, such as an API call with no credential or an expired one.
-  `/audit` shows the rows inside the scopes where the viewer holds `ehos.audit.read`.
+- The audit record (D-39, D-46): a row that cannot be changed for each decision, allowed or
+  refused, about the actions `Ehos.Audit` lists: sign-in, and sign-in links asked for and refused
+  (opened in the browser as well as posted); invitations (the release command's too); a person's
+  own email and password changes; disabling and re-enabling; agents; bindings; manifests, a review
+  of what activating one would change, and their activation with what it changed; environments;
+  credentials; console pages refused for a missing capability; and a disabled person's call to
+  the API, refused. No row keeps an address a person has not been given. Not recorded: pages opened and lists read, signing out, and a request refused at
+  authentication, such as an API call with no credential or an expired one. `/audit` shows the
+  rows inside the scopes where the viewer holds `ehos.audit.read`.
 - An application administrator bound in one environment opens their application's page and sees
   and activates in that environment only. Each version on the page lists its roles with their
   capabilities.
@@ -113,6 +113,9 @@ stopped, with both outcomes recorded. The record of what was proven, and on whic
   cluster's own, issued by cert-manager v1.21.2, and the CA's certificate is written to
   `_build/k3d/ca.crt`; pods reach EHOS by the same name. A cluster created before cannot be
   changed: `mix ehos.cluster down`, then `up`.
+- The API refuses a credential of a person disabled since it was issued as `disabled`, not
+  `unknown_principal`, still with 401 (D-46). `unknown_principal` is left for a subject EHOS does
+  not hold.
 - **Breaking:** the governance plane's server connects to its database as `ehos_app`, a role that
   owns nothing. Only the migrations connect as the owner (D-39). With CloudNativePG the chart
   declares the role and generates its password. With an external database, create `ehos_app` and
