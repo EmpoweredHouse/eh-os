@@ -202,7 +202,7 @@ defmodule Ehos.Audit do
           ],
           given != kept,
           into: %{},
-          do: {key, inspect(given)}
+          do: {key, attempted(given)}
 
     details =
       if attempted == %{}, do: event.details, else: Map.put(event.details, "attempted", attempted)
@@ -215,6 +215,9 @@ defmodule Ehos.Audit do
         details: details
     }
   end
+
+  # What the caller sent is kept only as far as an id would go: it can be anything a form sent.
+  defp attempted(given), do: inspect(given, printable_limit: 64, limit: 4)
 
   defp existing(_schema, nil), do: nil
 
