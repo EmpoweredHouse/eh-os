@@ -49,7 +49,8 @@ config :ehos, EhosWeb.Endpoint,
   http: [
     thousand_island_options: [shutdown_timeout: 15_000],
     # A LiveView message sent across several frames is bounded as one frame is on the socket
-    # (EhosWeb.Endpoint): Bandit would otherwise assemble 8 MB.
+    # (EhosWeb.Endpoint): Bandit would otherwise assemble 8 MB. A frame's own limit cannot be set
+    # here, since WebSockAdapter gives every socket one of 10 MB that overrides it.
     websocket_options: [max_fragmented_message_size: 262_144]
   ],
   render_errors: [

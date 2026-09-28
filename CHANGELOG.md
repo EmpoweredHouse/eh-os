@@ -16,8 +16,12 @@ break what the one before it offered.
   unbinding keeps the binding's id only when it is a UUID. Before, a holder of
   `ehos.role_binding.manage` could have the bindings page keep a crafted id or role of any length
   in each refused row.
-- The console's socket refuses a frame, or a message sent across frames, larger than 256 KiB,
-  where 10 MB and 8 MB were accepted.
+- The console's websocket refuses a frame, or a message sent across frames, larger than 256 KiB,
+  where 10 MB and 8 MB were accepted. The long-poll fallback still reads up to 8 MB.
+- A refusal is recorded whatever the caller sent: a NUL is kept as U+FFFD, since jsonb holds none,
+  and a manifest quoting a placeholder such as `%{x}` is refused rather than raising. An agent's
+  name and an invited address are counted in code points, so one long grapheme is refused, not a
+  crash. An id is a UUID only in its 36-character text form.
 
 ## [0.2.0] - 2026-09-28
 

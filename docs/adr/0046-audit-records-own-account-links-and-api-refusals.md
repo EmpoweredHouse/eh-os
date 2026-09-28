@@ -111,17 +111,27 @@ the ids it names are looked up**.
   `session.sign_in`, naming the person, as `disabled` or `invalid_credentials`, when the address
   is a string that is someone's, and nobody otherwise. An id that names nothing is kept in a
   row's `details` cut to 64 characters, since a form can send anything as one.
-- Text a caller sent, kept in `details` before anything shows it names something EHOS holds, is
-  cut by `Ehos.Audit.given/1` to 64 code points, so at most 256 bytes; anything that is not valid
-  UTF-8 is kept as `inspect/1` shows it, cut the same way. That covers a role asked for in a
-  binding, an agent's name, the path of an API request refused `disabled`, and an environment's
-  name and type given to the release command. A role is kept whole once it is found to be one, in
-  the platform's catalogue or the version in force, and so is the name of an agent created. A
-  binding's id is kept only when it is a UUID; anything else names no binding, is kept nowhere,
-  and is refused `not_found`. Each reason a manifest was refused is cut to 256 code points, since
-  a reason can quote the document, and a row keeps at most 20 of them, as before. The console's
-  socket refuses a frame, and a message across frames, beyond 256 KiB: what it sends is an event
-  or a 64 kB chunk of an upload.
+- Text a caller sent, kept in `details` before the decision has found it to name something EHOS
+  holds, is cut by `Ehos.Audit.given/1` to 64 code points, so at most 256 bytes; anything that is
+  not valid UTF-8 is kept as `inspect/1` shows it, cut the same way, and U+0000, which jsonb
+  cannot hold, as U+FFFD. That covers a role asked for in a binding, an agent's name, the path of
+  an API request refused `disabled`, and an environment's name and type given to the release
+  command. A role is kept whole once the decision has found it to be one, in the platform's
+  catalogue or the version in force; one refused before that, `forbidden` included, is cut. The
+  name of an agent created is kept whole: at most 80 code points, as an address is at most 160,
+  both counted in code points, since one grapheme can hold any number of them.
+- An id is a UUID only in its 36-character text form, not as the sixteen raw bytes Ecto also
+  takes. A binding's id is kept only when it is one; anything else names no binding, is kept
+  nowhere, and is refused `not_found`.
+- Each reason a manifest was refused is cut to 256 code points, since a reason can quote the
+  document, and a row keeps at most 20 of them, as before, so at most about 20 KiB. A reason's
+  placeholder is filled only from its own validation, never looked up from what the document
+  wrote.
+- The console's socket refuses a frame, and a message across frames, beyond 256 KiB over its
+  websocket: what it sends there is an event or a 64 kB chunk of an upload. Its long-poll
+  fallback, which a browser uses when the websocket fails, reads a request of up to 8 MB, which
+  Phoenix offers no option to bound, as `Plug.Parsers` does for any form. A row stays bounded
+  either way, by the cuts above.
 - A refused magic link is recorded by `EhosWeb.PersonAuth.refused_link/1`, which both the
   confirmation page's mount and the session controller call. A refused link redirects from the
   page's first mount, so a link opened once is one row.
@@ -163,12 +173,18 @@ the ids it names are looked up**.
   expires, ten minutes after it was issued. Mitigated as D-39 is: nothing the caller typed is
   kept, an address that is nobody's included. Rate limiting is still not built, and it is what
   would bound these.
-- Good, because no row holds more of what a caller sent than an id would take, whoever sends it,
-  a holder of `ehos.role_binding.manage` included, and one frame cannot carry more than 256 KiB of
-  it to the decision.
+- Good, because no row holds more of what a caller sent than an id would take, or 20 cut reasons
+  for a manifest, whoever sends it, a holder of `ehos.role_binding.manage` included, and a
+  websocket frame cannot carry more than 256 KiB of it to the decision.
+- Good, because what a caller sent can no longer stop its refusal from being recorded: a NUL, a
+  placeholder in a manifest or a name of one long grapheme made the insert or the decision raise.
 - Bad, because a row cannot say all of a long role or name that was refused, or tell two that
-  differ only after the 64th code point. Mitigated by keeping whole whatever names something EHOS
+  differ only after the 64th code point: a role longer than that refused as `forbidden`, or an
+  agent's name refused as a duplicate. Mitigated by keeping whole what the decision found EHOS
   holds, which is what an audit asks about. A role that is not one grants nothing.
+- Bad, because the long-poll fallback still reads up to 8 MB a request. Dropping it would leave a
+  browser whose websocket is blocked without a console; bounding it needs Phoenix to offer a
+  limit.
 - Bad, for a manifest refused for a field whose name is long: its reason is cut, and names the
   field only as far as it goes. The person who submitted it is told every reason in full.
 - Bad, because `api.call` and `manifest.review` are refused-only, as `page.open` is, so the record
@@ -225,7 +241,8 @@ the ids it names are looked up**.
 - D-39's catalogue test: every action in the catalogue is recorded somewhere in the code.
 - [D-39](0039-audit-record-of-platform-decisions.md), what a caller sent:
   `test/ehos/audit_test.exs` ("what a caller sent"), for a role cut and a role kept whole, a
-  binding's id, an agent's name, a manifest's reasons and the release command's environment;
+  binding's id and a principal's in raw bytes, a NUL, an agent's name and an address of one long
+  grapheme, a manifest's reasons and placeholder, and the release command's environment;
   `test/ehos_web/live/bindings_live_test.exs`, for a crafted unbind id and role of 100,000
   characters; `test/ehos_web/controllers/manifest_controller_test.exs`, for a request path of
   10,000 slashes; and `test/ehos_web/endpoint_test.exs`, for the socket's limits.

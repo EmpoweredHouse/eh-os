@@ -14,7 +14,8 @@ defmodule EhosWeb.Endpoint do
   # The session's options are read when a connection arrives: the cookie is `Secure` whenever the
   # console's public address is HTTPS, which the release learns at start. A frame from the browser
   # is an event or an upload's chunk of 64 kB, so it is refused beyond 256 KiB, where WebSockAdapter
-  # would take 10 MB. A message sent across frames is bounded in config.exs.
+  # would take 10 MB. A message sent across frames is bounded in config.exs. The long-poll fallback
+  # reads a request of up to 8 MB, which Phoenix offers no option to lower (D-46).
   socket "/live", Phoenix.LiveView.Socket,
     websocket: [
       connect_info: [session: {__MODULE__, :session_options, []}],
