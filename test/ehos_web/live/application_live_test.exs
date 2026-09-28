@@ -205,17 +205,23 @@ defmodule EhosWeb.ApplicationLiveTest do
   } do
     stranger = person_fixture()
 
-    for path <- ["/applications/a%00b", "/applications/a%FFb"] do
-      assert {:error, {:redirect, %{to: "/applications", flash: flash}}} = live(conn, path)
-      # Shown escaped: the flash is sent to the page as JSON, which cannot carry the byte.
-      assert String.valid?(flash["error"])
+    for {path, shown, recorded} <- [
+          {"/applications/a%00b", ~S("a\0b"), 1},
+          {"/applications/a%FFb", ~S("a\xFFb"), 2}
+        ] do
+      # Shown escaped: the page sends its flash as JSON, which cannot carry the byte %FF is, and
+      # as HTML, which drops a NUL.
+      assert {:ok, redirected} = conn |> live(path) |> follow_redirect(conn)
+      assert {:ok, view, _html} = live(redirected)
+      assert has_element?(view, "#flash-error", "No application is named #{shown}.")
 
       assert {:error, {:redirect, %{to: "/"}}} =
                build_conn() |> log_in_person(stranger) |> live(path)
-    end
 
-    assert [_, _] = rows = Repo.all_by(Event, action: "page.open", actor_id: stranger.id)
-    assert Enum.all?(rows, &({&1.outcome, &1.reason} == {:refused, "missing_capability"}))
+      rows = Repo.all_by(Event, action: "page.open", actor_id: stranger.id)
+      assert length(rows) == recorded
+      assert Enum.all?(rows, &({&1.outcome, &1.reason} == {:refused, "missing_capability"}))
+    end
   end
 
   describe "an application administrator bound in one environment" do

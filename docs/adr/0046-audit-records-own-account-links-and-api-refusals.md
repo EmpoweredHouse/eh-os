@@ -115,8 +115,9 @@ the ids it names are looked up**.
   it is decoded without checking. Such an address is nobody's before anything is looked up, at
   either sign-in form, and such a name in an application's page path names no application. A
   person's changeset refuses it as an address, and an agent's as a name, with a message
-  (`Ehos.Text`). A row's `details` keep such a string as `inspect/1` escapes it, so the refusal is
-  still written.
+  (`Ehos.Text`). A row's `details` keep such a string as `inspect/1` shows it, a list of its bytes
+  (`<<97, 0, 98>>`), so the refusal is still written. An administrator told that no application
+  has such a name sees it escaped (`"a\xFFb"`), since the page sends its flash as JSON and HTML.
 - Bytes that are not UTF-8 in a posted form are answered 400 by `Plug.Parsers`, and in a console
   form's event they make its decoder raise, both before the page or controller sees the request.
   Neither is recorded, as a request that cannot be parsed is not a decision.

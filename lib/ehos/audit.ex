@@ -187,7 +187,8 @@ defmodule Ehos.Audit do
   end
 
   # FM-21: a string PostgreSQL cannot hold, which details can carry from a form, is kept as
-  # `inspect/1` escapes it, so the row can still be written and still says what was sent.
+  # `inspect/1` shows it, a list of its bytes, so the row can still be written and still says what
+  # was sent.
   defp storable(map) when is_map(map) and not is_struct(map),
     do: Map.new(map, fn {key, value} -> {storable(key), storable(value)} end)
 

@@ -32,6 +32,7 @@ defmodule EhosWeb.Authorize do
   alias Ehos.Applications
   alias Ehos.Audit
   alias Ehos.Authority
+  alias Ehos.Text
 
   defmacro __using__(capability) when is_binary(capability) do
     using(capability, :platform)
@@ -99,9 +100,11 @@ defmodule EhosWeb.Authorize do
     end
   end
 
-  # A path is decoded without checking UTF-8, and a flash reaches the page as JSON, which cannot
-  # carry bytes that are not UTF-8: such a name is shown escaped.
-  defp shown(name), do: if(String.valid?(name), do: name, else: inspect(name))
+  # A path is decoded without checking UTF-8, and the page the flash is shown on sends it as JSON,
+  # which cannot carry bytes that are not UTF-8, and as HTML, which drops a NUL: such a name is
+  # shown escaped, as "a\xFFb" or "a\0b".
+  defp shown(name),
+    do: if(Text.storable?(name), do: name, else: inspect(name, binaries: :as_strings))
 
   # A page outside a live_session that mounts the scope has none, and is refused.
   defp person(socket) do
