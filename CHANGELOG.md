@@ -7,6 +7,14 @@ break what the one before it offered.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-09-28
+
+Identity and the console, Stage 4 of the [roadmap](docs/ROADMAP.md). People sign in and receive
+credentials, roles are bound in the console, and an application built on `ehos-contract` accepts a
+credential when a grant exists and refuses it when not, while EHOS is stopped, with both outcomes
+recorded. The record of what was proven, and on which build, is
+[docs/evidence/stage-4.md](docs/evidence/stage-4.md).
+
 ### Added
 
 - Sign-in to the console with a one-time link mailed to the person, or with an optional password,
@@ -17,8 +25,7 @@ break what the one before it offered.
   This is how the first person gets into a new installation, with or without a mail server.
   `mix ehos.invite EMAIL` does the same for the console run from source.
 - Chart values `governance.url.scheme` and `governance.url.port`: the console's public address in
-  the links EHOS sends. A missing value means `https` and 443. The local cluster sets `http` and
-  8080.
+  the links EHOS sends. A missing value means `https` and 443.
 - Chart values `governance.mail.*`: mail over SMTP, with TLS verified against the image's trust
   store and the server's name unless `governance.mail.smtp.tls=false` (D-36). Without
   `governance.mail.smtp.host`, EHOS sends no mail, and the console says so where it would have
@@ -53,8 +60,11 @@ break what the one before it offered.
   link once instead, to pass on. A disabled person's sessions end at once and they cannot sign in;
   they keep their bindings, which grant nothing until they are re-enabled. Nobody can disable
   themselves, or the last person who administers the whole platform.
-- A navigation in the console's header, showing only the pages the signed-in person may open, with
+- A navigation in the console's sidebar, showing only the pages the signed-in person may open, with
   who is signed in and a link to sign out.
+- The console is styled from the EmpoweredHouse design system, with Shugyo's shell: a sidebar, a
+  theme control (system, light, dark) and the design system's type, served by the console itself
+  (D-42). `docs/DESIGN.md` gives the rules.
 - `/bindings` binds and unbinds roles, for those who hold `ehos.role_binding.manage`, inside the
   scopes where they hold it (D-31):
   - a platform role is refused to a binder who does not hold every capability it grants there;
@@ -85,8 +95,20 @@ break what the one before it offered.
   key once and keeps every key the secret holds across upgrades, as it keeps the session key. It
   is mounted into the governance plane's server only. The chart's README describes a manual
   rotation, and why `helm template` and Argo CD need all three generated secrets named.
+- Chart value `governance.ingress.tls.secretName`: the Ingress serves the console's host over TLS
+  with that secret's certificate. EHOS then redirects plain HTTP to HTTPS on the console's own host
+  and sends HSTS. Whenever the public address is HTTPS, the session cookie is `Secure` and the
+  console's socket accepts only that exact origin (D-45).
+- `mix ehos.cluster ledger` builds `ledger`, the application of Stage 4's closing test
+  (`test/apps/ledger`), and deploys it beside EHOS on the local cluster.
 
 ### Changed
+
+- **Breaking, for developers:** the local cluster serves the console at `https://ehos.localhost`
+  on port 443, not `http://ehos.localhost:8080` (D-45). Its certificate comes from a CA of the
+  cluster's own, issued by cert-manager v1.21.2, and the CA's certificate is written to
+  `_build/k3d/ca.crt`; pods reach EHOS by the same name. A cluster created before cannot be
+  changed: `mix ehos.cluster down`, then `up`.
 
 - **Breaking:** the governance plane's server connects to its database as `ehos_app`, a role that
   owns nothing. Only the migrations connect as the owner (D-39). With CloudNativePG the chart
@@ -139,5 +161,6 @@ and on which build, is [docs/evidence/stage-3.md](docs/evidence/stage-3.md).
 - `mix ehos.doctor` for the local toolchain and `mix ehos.review` for the pre-pull-request review
   mark.
 
-[Unreleased]: https://github.com/EmpoweredHouse/eh-os/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/EmpoweredHouse/eh-os/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/EmpoweredHouse/eh-os/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/EmpoweredHouse/eh-os/releases/tag/v0.1.0
