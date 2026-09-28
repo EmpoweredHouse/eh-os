@@ -213,6 +213,18 @@ defmodule Ehos.Applications.ManifestTest do
       end
     end
 
+    test "declarations are an array and the engine an object, not the other way round" do
+      for field <- ~w(capabilities roles contracts) do
+        assert "#{field}: is invalid" in refused(Map.put(fixture(), field, %{"0" => []})),
+               "#{field} was not refused"
+      end
+
+      indexed = Map.update!(fixture(), "roles", fn [role] -> %{"0" => role} end)
+      assert "roles: is invalid" in refused(indexed)
+
+      assert "engine: is invalid" in refused(Map.put(fixture(), "engine", []))
+    end
+
     test "a document that is not a JSON object, or is too large, is refused" do
       assert {:error, ["the manifest is not JSON: " <> _]} = Manifest.parse("{not json")
       assert {:error, ["the manifest must be a JSON object"]} = Manifest.parse("[]")

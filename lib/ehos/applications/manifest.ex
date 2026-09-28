@@ -88,7 +88,7 @@ defmodule Ehos.Applications.Manifest do
   @doc false
   @spec changeset(map()) :: Ecto.Changeset.t()
   def changeset(params) do
-    params = without_nested_lists(params)
+    params = as_the_schema_has_them(params)
 
     changeset =
       %__MODULE__{}
@@ -140,22 +140,21 @@ defmodule Ehos.Applications.Manifest do
     |> validate_unique_names(:contracts)
   end
 
-  # Ecto raises on a list where a declaration's object should be, and refuses anything else there
-  # as invalid. A list is made nothing, so it is refused like the rest.
-  defp without_nested_lists(params) do
-    Enum.reduce(~w(capabilities roles contracts), params, fn field, params ->
-      case params do
-        %{^field => [_ | _] = items} ->
-          Map.put(params, field, Enum.map(items, &not_a_list/1))
-
-        _other ->
-          params
-      end
+  # The schema's declarations are an array of objects, and its engine an object. Ecto also takes an
+  # object whose keys are indexes for the array, and a list for the object, and it raises on a list
+  # where one declaration should be. Each of those is made a value Ecto refuses as invalid.
+  defp as_the_schema_has_them(params) do
+    params
+    |> Map.new(fn
+      {field, items} when field in ~w(capabilities roles contracts) -> {field, array(items)}
+      {"engine", engine} when is_list(engine) -> {"engine", :invalid}
+      other -> other
     end)
   end
 
-  defp not_a_list(item) when is_list(item), do: nil
-  defp not_a_list(item), do: item
+  defp array(items) when is_list(items), do: Enum.map(items, &if(is_list(&1), do: nil, else: &1))
+  defp array(items) when is_map(items), do: :invalid
+  defp array(items), do: items
 
   defp validate_unique_names(changeset, field) do
     names = changeset |> get_field(field) |> Enum.map(& &1.name) |> Enum.reject(&is_nil/1)
