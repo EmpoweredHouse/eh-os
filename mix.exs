@@ -56,7 +56,7 @@ defmodule Ehos.MixProject do
   defp test_coverage do
     [
       summary: [threshold: 93],
-      ignore_modules: [Ehos.ClusterCase, Ehos.DataCase, EhosWeb.ConnCase]
+      ignore_modules: [Ehos.ClusterCase, Ehos.DataCase, Ehos.Unboxed, EhosWeb.ConnCase]
     ]
   end
 
