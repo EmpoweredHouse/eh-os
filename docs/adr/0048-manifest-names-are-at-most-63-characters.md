@@ -74,8 +74,11 @@ working.
 - Good, because the limit is the same number as the application's and is written in
   [docs/manifest.md](../manifest.md), so a generator in any language checks it without knowing how
   EHOS stores anything.
-- Good, because a credential's capabilities and the console's lists are bounded by the document's
-  own rules.
+- Good, because every name a credential carries, and the console lists, is at most 127
+  characters.
+- Bad, because how many capabilities a role grants is still bounded only by the document's 1 MiB,
+  so a credential for a role granting hundreds of them can outgrow the header limits of the servers
+  and proxies in front of an application. Bounding that is a separate decision.
 - Bad, because v1 now refuses documents it accepted before. Mitigated by none of them being usable:
   a role over 255 characters could not be bound, and a shorter one over the limit has no reason to
   exist. EHOS has no installation outside development and tests yet. A version stored before this

@@ -61,7 +61,7 @@ A **capability**:
 
 | Field | Required | What it holds |
 | --- | --- | --- |
-| `name` | yes | `<application>.<command>`: the namespace, a dot, and `command` |
+| `name` | yes | `<application>.<command>`: the namespace, a dot, and `command`, so at most 127 characters |
 | `command` | yes | The declared command: lowercase letters, digits and underscores, starting with a letter, at most 63 characters |
 | `label` | yes | What a person reads before binding a role that holds it |
 | `process` | no | The process the command belongs to |
@@ -71,7 +71,7 @@ A **role**:
 
 | Field | Required | What it holds |
 | --- | --- | --- |
-| `name` | yes | `<application>.<name>`, the part after the dot in lowercase letters, digits and underscores, starting with a letter, at most 63 characters ([D-48](adr/0048-manifest-names-are-at-most-63-characters.md)) |
+| `name` | yes | `<application>.<name>`. The part after the dot is lowercase letters, digits and underscores, starts with a letter, and is at most 63 characters on its own ([D-48](adr/0048-manifest-names-are-at-most-63-characters.md)) |
 | `label` | yes | What a person reads when they bind it |
 | `capabilities` | yes | At least one name of a capability declared in the same document, none twice |
 
