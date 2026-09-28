@@ -187,20 +187,24 @@ defmodule Ehos.Authority do
 
   defp within_owner(scopes, principal, capability) do
     case owner(principal) do
-      nil ->
-        scopes
-
-      owner ->
-        owners = scopes(owner, capability)
-
-        scopes
-        |> Enum.flat_map(fn scope ->
-          if allowed?(owner, capability, scope),
-            do: [scope],
-            else: Enum.filter(owners, &contains?(scope, &1))
-        end)
-        |> Enum.uniq()
+      nil -> scopes
+      owner -> narrowed(scopes, owner, capability)
     end
+  end
+
+  # A scope the owner holds `capability` at stays; a wider one gives way to the owner's inside it.
+  defp narrowed(scopes, owner, capability) do
+    owners = scopes(owner, capability)
+
+    scopes
+    |> Enum.flat_map(&owner_scopes_within(&1, owner, owners, capability))
+    |> Enum.uniq()
+  end
+
+  defp owner_scopes_within(scope, owner, owners, capability) do
+    if allowed?(owner, capability, scope),
+      do: [scope],
+      else: Enum.filter(owners, &contains?(scope, &1))
   end
 
   @doc """
