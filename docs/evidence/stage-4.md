@@ -48,7 +48,7 @@ in the module has run.
 | A credential accepted with a grant and refused without, while the governance plane is stopped | pass | `cadfd95` | The Cluster job of [run 36417465166](https://github.com/EmpoweredHouse/eh-os/actions/runs/36417465166). With `deployment/ehos-governance` at zero replicas and its pod deleted, EHOS's address answers 503 with no key set. The clerk's credential records an entry (200) and the auditor's is refused `missing_capability` (403). After `ledger` is restarted it decides the same, from the keys it kept in its table (D-34) |
 | FM-16 | pass, for its first clause; the second cannot arise yet (Deviations) | `cadfd95` | EHOS refused `ledger/staging` to a person with no role bound there, as `no_capability`, and the refusal is in its audit record (cluster). The same at the function and in `/credentials`, and for a role the version in force no longer has (unit) |
 | FM-19 | pass | `cadfd95` | With the governance plane stopped, `ledger` refused with 401: a credential signed by EHOS's key that expired five minutes earlier (`expired`), one signed by a key EHOS never published (`unknown_key`), the same under the `kid` of EHOS's key (`bad_signature`), and the clerk's credential for EHOS's own API (`wrong_audience`). Each reason is in `ledger`'s log. None leaves a row: see Deviations |
-| FM-21 | pass | `cadfd95`; in EHOS `7f94e7f` | In `ledger`: the auditor's refusal is a row in `eh_os_contract_auth_decisions` with subject, capability, contract, contract version, outcome and reason, and no row in `eh_os_contract_commands`. The clerk's grant is an `allowed` row there and the command's own row (D-43). In EHOS, on `7f94e7f` ([run 36449271070](https://github.com/EmpoweredHouse/eh-os/actions/runs/36449271070)), each action `Ehos.Audit` lists leaves a row when refused: sign-in and sign-in links, a person's own email and password changes, invitation, disabling and re-enabling, binding, agents, manifests, a review of an activation and the activation, environments, credentials, a page a capability guards, and a disabled person's call to the API (D-39, D-46). The table refuses `UPDATE` and `DELETE`. What leaves no row is under Deviations |
+| FM-21 | pass | `cadfd95`; in EHOS `7f94e7f` | In `ledger`: the auditor's refusal is a row in `eh_os_contract_auth_decisions` with subject, capability, contract, contract version, outcome and reason, and no row in `eh_os_contract_commands`. The clerk's grant is an `allowed` row there and the command's own row (D-43). In EHOS, on `7f94e7f` ([run 36449271070](https://github.com/EmpoweredHouse/eh-os/actions/runs/36449271070)), each action `Ehos.Audit` lists leaves a row when refused: sign-in and sign-in links, a person's own email and password changes (a password the settings page itself rejects never reaches the decision), invitation, disabling and re-enabling, binding, agents, manifests, a review of an activation and the activation, environments, credentials, a page a capability guards, and a disabled person's call to the API (D-39, D-46). The table refuses `UPDATE` and `DELETE`. What leaves no row is under Deviations |
 | P-6 for one environment | pass | `cadfd95` | The auditor's grant holds what was bound and nothing more: flagging an entry is accepted, recording one refused (cluster). A binding in one environment holds nothing in another, and a credential is refused where the caller's role is not bound (unit). The clause on a release that asks for more is not Stage 4's: see Deviations |
 | "A person can sign in and receive a credential" (roadmap) | pass | `cadfd95` | Sign-in and its audit rows: `test/ehos_web/controllers/sign_in_audit_test.exs` and the `phx.gen.auth` tests. Receiving a credential in the console: `test/ehos_web/live/credentials_live_test.exs`. By hand on k3d: an invited person signed in through the printed link (step 1, #23), and a credential issued in `/credentials` verified against the published JWKS outside EHOS (step 6, #35). In the closing test, credentials are issued to invited people without a browser sign-in |
 
@@ -73,9 +73,10 @@ the old governance pod was still being killed, failed one test on that pod's exi
 
 Tests carry `@tag evidence: "<ID>"`. Each row is what `mix test --only evidence:<ID>` selects.
 That filter includes the cluster tests carrying the tag, which then run against the local cluster
-(Stage 3's record reads as if they needed a separate filter; they do not). All of them passed on
-`cadfd95`, in the Check and Cluster jobs of run 36417465166, and those for FM-21 and D-46 on
-`7f94e7f`, in run 36449271070; and again locally.
+(Stage 3's record reads as if they needed a separate filter; they do not). Those that existed on
+`cadfd95` passed there, in the Check and Cluster jobs of run 36417465166. All of them, including
+the ones #44 added (14 for FM-21, 1 for D-46, 2 for D-36), passed on `7f94e7f`, in run
+36449271070, and again locally.
 
 | ID | Unit tests | Cluster tests | Files |
 | --- | --- | --- | --- |
@@ -95,7 +96,7 @@ The decisions Stage 4 made are tagged the same way:
 | D-33 | 29 | 2 | `test/ehos/credentials_test.exs`, `credentials/keys_test.exs`, `credentials/keys_start_test.exs`, `test/ehos_web/controllers/jwks_controller_test.exs`, `live/credentials_live_test.exs`; `test/cluster/signing_keys_test.exs` |
 | D-34 | — | 1 | the restart in `test/cluster/closing_test.exs` |
 | D-35 | 7 | — | `test/ehos/release_invite_test.exs` |
-| D-36 | 16 | — | `test/ehos/mailer/smtp_test.exs`, `accounts/person_notifier_test.exs`, and the pages without mail, 4 files |
+| D-36 | 18 | — | `test/ehos/mailer/smtp_test.exs`, `accounts/person_notifier_test.exs`, the pages without mail, and `test/ehos_web/live/person_live/own_mail_refused_test.exs` (2, from #44), 5 files |
 | D-37 | 19 | — | `test/ehos/accounts/principal_test.exs`, `agents_test.exs`, `authority_test.exs`, `release_invite_test.exs` and 3 more |
 | D-38 | 8 | — | `test/ehos/applications/manifest_test.exs`, `test/ehos/applications_test.exs` |
 | D-39 | 17 | 1 | `test/ehos/audit_test.exs`, `repo/runtime_role_test.exs`, `test/ehos_web/live/audit_live_test.exs`; `test/cluster/governance_database_test.exs` |
@@ -149,11 +150,11 @@ Anything that differs from the plan or from TESTING.md's wording, and who decide
   `test/support/fixtures/manifests/taxvision.json`", the rest of D-43's confirmation, is open, and
   is `ehos-contract`'s to do. The plan's step 7 always allowed this.
 - **What leaves no row, and four gaps closed at the close.** This record's review found four
-  decisions EHOS made about a known person without a row: a person's own email and password
-  changes; sign-in links, asked for or refused when opened; a disabled person's credential at the
-  API; and `Ehos.Applications.review/4`, the console's only way to an activation. By the reading
-  below FM-21 failed in EHOS on them. The user decided on 28 September 2026 that they close before
-  the tag; PR #44 closed them (`7f94e7f`), with a test each tagged FM-21, seen to fail without the
+  decisions EHOS made about a known person without a row: a person's own email and password changes;
+  sign-in links, asked for or refused when opened; a disabled person's credential at the API; and
+  `Ehos.Applications.review/4`, the console's only way to an activation. By the reading below FM-21
+  failed in EHOS on them. The user decided on 28 September 2026 that they close before the tag; PR
+  #44 closed them (`7f94e7f`), with a test for each gap tagged FM-21, seen to fail without the
   change, and [D-46](../adr/0046-audit-records-own-account-links-and-api-refusals.md), proposed,
   says what the new rows hold.
 
