@@ -1,12 +1,15 @@
 defmodule EhosWeb.ApplicationLiveTest do
   use EhosWeb.ConnCase, async: true
 
+  import Ecto.Query
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
+  alias Ehos.Audit.Event
+  alias Ehos.Repo
 
   @moduletag evidence: "D-32"
 
@@ -223,6 +226,30 @@ defmodule EhosWeb.ApplicationLiveTest do
       assert html =~ "ehos.application.register"
       review(view, version, staging)
       assert has_element?(view, "#activation-review")
+    end
+
+    @tag evidence: "FM-21"
+    test "is refused a review of another environment, and the refusal is recorded", %{
+      staging_admin: staging_admin,
+      version: version,
+      production: production
+    } do
+      {:ok, view, _html} =
+        build_conn() |> log_in_person(staging_admin) |> live(~p"/applications/taxvision")
+
+      render_submit(view, "review", %{
+        "version_id" => version.id,
+        "environment_id" => production.id
+      })
+
+      assert [%Event{} = row] =
+               Repo.all(from e in Event, where: e.action == "manifest.review")
+
+      assert {row.outcome, row.reason, row.capability, row.actor_id} ==
+               {:refused, "forbidden", "ehos.application.register", staging_admin.id}
+
+      assert {row.application_id, row.environment_id, row.details} ==
+               {version.application_id, production.id, %{"digest" => version.digest}}
     end
 
     test "is refused another application's page", %{staging_admin: staging_admin, conn: conn} do

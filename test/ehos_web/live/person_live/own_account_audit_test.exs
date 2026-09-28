@@ -1,0 +1,144 @@
+defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
+  use EhosWeb.ConnCase, async: true
+
+  import Ecto.Query
+  import Phoenix.LiveViewTest
+  import Ehos.AccountsFixtures
+
+  alias Ehos.Accounts
+  alias Ehos.Accounts.PersonToken
+  alias Ehos.Audit.Event
+  alias Ehos.Repo
+
+  @moduletag evidence: "FM-21"
+
+  defp events(action),
+    do: Repo.all(from e in Event, where: e.action == ^action, order_by: e.occurred_at)
+
+  setup %{conn: conn} do
+    person = person_fixture()
+    %{conn: log_in_person(conn, person), person: person}
+  end
+
+  describe "asking to change one's email address" do
+    test "is recorded when a link is sent, keeping nothing of the address asked for", %{
+      conn: conn,
+      person: person
+    } do
+      new_email = unique_person_email()
+      {:ok, lv, _html} = live(conn, ~p"/people/settings")
+
+      lv |> form("#email_form", %{"person" => %{"email" => new_email}}) |> render_submit()
+
+      assert [%Event{outcome: :allowed, actor_id: actor, subject_id: subject} = row] =
+               events("person.email_change_request")
+
+      assert actor == person.id and subject == person.id
+      refute inspect(row) =~ new_email
+    end
+
+    test "is recorded when refused, naming the fields refused", %{conn: conn, person: person} do
+      {:ok, lv, _html} = live(conn, ~p"/people/settings")
+
+      lv |> form("#email_form", %{"person" => %{"email" => person.email}}) |> render_submit()
+
+      assert [%Event{outcome: :refused, reason: "invalid", details: %{"invalid" => ["email"]}}] =
+               events("person.email_change_request")
+
+      assert Repo.all(from t in PersonToken, where: like(t.context, "change:%")) == []
+    end
+  end
+
+  describe "confirming an email change" do
+    setup %{person: person} do
+      email = unique_person_email()
+
+      token =
+        extract_person_token(fn url ->
+          Accounts.deliver_person_update_email_instructions(
+            %{person | email: email},
+            person.email,
+            url
+          )
+        end)
+
+      %{token: token, email: email}
+    end
+
+    test "is recorded when the address changes", %{conn: conn, person: person, token: token} do
+      {:error, _redirect} = live(conn, ~p"/people/settings/confirm-email/#{token}")
+
+      assert [%Event{outcome: :allowed, actor_id: actor, subject_id: subject}] =
+               events("person.email_change")
+
+      assert actor == person.id and subject == person.id
+    end
+
+    test "is recorded when the link is refused: not a link, or expired", %{
+      conn: conn,
+      person: person,
+      token: token
+    } do
+      {:error, _redirect} = live(conn, ~p"/people/settings/confirm-email/oops")
+
+      {1, nil} =
+        Repo.update_all(from(t in PersonToken, where: like(t.context, "change:%")),
+          set: [inserted_at: ~U[2020-01-01 00:00:00Z]]
+        )
+
+      {:error, _redirect} = live(conn, ~p"/people/settings/confirm-email/#{token}")
+
+      assert [%Event{} = invalid, %Event{} = expired] = events("person.email_change")
+
+      for row <- [invalid, expired] do
+        assert {row.outcome, row.reason, row.actor_id, row.subject_id} ==
+                 {:refused, "invalid_link", person.id, person.id}
+      end
+
+      assert Accounts.get_person_by_email(person.email)
+    end
+  end
+
+  describe "changing one's password" do
+    test "is recorded, and so is the sign-in that follows it", %{conn: conn, person: person} do
+      password = valid_person_password()
+
+      conn =
+        post(conn, ~p"/people/update-password", %{
+          "person" => %{
+            "email" => person.email,
+            "password" => password,
+            "password_confirmation" => password
+          }
+        })
+
+      assert redirected_to(conn) == ~p"/people/settings"
+
+      assert [%Event{outcome: :allowed, actor_id: actor, subject_id: subject}] =
+               events("person.password_change")
+
+      assert actor == person.id and subject == person.id
+      assert [%Event{outcome: :allowed}] = events("session.sign_in")
+    end
+
+    test "is recorded when refused, and changes nothing", %{conn: conn, person: person} do
+      conn =
+        post(conn, ~p"/people/update-password", %{
+          "person" => %{
+            "email" => person.email,
+            "password" => "too short",
+            "password_confirmation" => "too short"
+          }
+        })
+
+      assert redirected_to(conn) == ~p"/people/settings"
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) == "The password was not changed."
+
+      assert [%Event{outcome: :refused, reason: "invalid", details: %{"invalid" => ["password"]}}] =
+               events("person.password_change")
+
+      assert events("session.sign_in") == []
+      refute Accounts.get_person_by_email_and_password(person.email, "too short")
+    end
+  end
+end

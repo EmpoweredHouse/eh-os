@@ -33,7 +33,12 @@ defmodule Ehos.Audit do
 
   @actions %{
     "session.sign_in" => "Sign in to the console",
+    "session.link_request" => "Ask for a sign-in link",
+    "api.call" => "Call EHOS's API with a verified credential",
     "page.open" => "Open a console page that needs a capability",
+    "person.email_change_request" => "Ask to change one's own email address",
+    "person.email_change" => "Change one's own email address with the link mailed for it",
+    "person.password_change" => "Change one's own password",
     "person.invite" => "Invite a person",
     "person.disable" => "Disable a person",
     "person.enable" => "Re-enable a person",
@@ -41,6 +46,7 @@ defmodule Ehos.Audit do
     "role_binding.bind" => "Bind a role",
     "role_binding.unbind" => "Remove a role binding",
     "manifest.submit" => "Submit an application manifest",
+    "manifest.review" => "Review what activating a manifest version would change",
     "manifest.activate" => "Activate a manifest version in an environment",
     "environment.create" => "Create an environment",
     "credential.issue" => "Issue a credential"

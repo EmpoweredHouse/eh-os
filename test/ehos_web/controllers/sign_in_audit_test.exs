@@ -2,6 +2,7 @@ defmodule EhosWeb.SignInAuditTest do
   use EhosWeb.ConnCase, async: true
 
   import Ecto.Query
+  import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
 
   alias Ehos.Accounts
@@ -12,6 +13,19 @@ defmodule EhosWeb.SignInAuditTest do
   @moduletag evidence: "FM-21"
 
   defp sign_ins, do: Repo.all(from e in Event, where: e.action == "session.sign_in")
+
+  defp link_requests, do: Repo.all(from e in Event, where: e.action == "session.link_request")
+
+  defp ask_for_link(conn, email) do
+    {:ok, lv, _html} = live(conn, ~p"/people/log-in")
+    lv |> form("#login_form_magic", person: %{email: email}) |> render_submit()
+  end
+
+  defp disable(person) do
+    administrator = person_fixture()
+    Ehos.AuthorityFixtures.bind_role(administrator, "ehos.administrator")
+    {:ok, _} = Accounts.disable_person(Scope.for_person(administrator), person)
+  end
 
   defp sign_in(conn, email, password) do
     post(conn, ~p"/people/log-in", %{"person" => %{"email" => email, "password" => password}})
@@ -46,10 +60,8 @@ defmodule EhosWeb.SignInAuditTest do
   end
 
   test "a disabled person's password is refused as disabled", %{conn: conn} do
-    administrator = person_fixture()
-    Ehos.AuthorityFixtures.bind_role(administrator, "ehos.administrator")
     person = person_fixture() |> set_password()
-    {:ok, _} = Accounts.disable_person(Scope.for_person(administrator), person)
+    disable(person)
 
     sign_in(conn, person.email, valid_person_password())
 
@@ -61,5 +73,69 @@ defmodule EhosWeb.SignInAuditTest do
     post(conn, ~p"/people/log-in", %{"person" => %{"token" => "not-a-token"}})
 
     assert [%Event{outcome: :refused, reason: "invalid_link", subject_id: nil}] = sign_ins()
+  end
+
+  test "a link opened after it was used is refused, and says nothing of whose it was",
+       %{conn: conn} do
+    person = person_fixture()
+    {token, _hashed} = generate_person_magic_link_token(person)
+    post(conn, ~p"/people/log-in", %{"person" => %{"token" => token}})
+
+    assert {:error, {:live_redirect, %{to: "/people/log-in"}}} =
+             live(build_conn(), ~p"/people/log-in/#{token}")
+
+    assert [%Event{outcome: :allowed}, %Event{outcome: :refused} = refused] =
+             Enum.sort_by(sign_ins(), &(&1.outcome == :refused))
+
+    assert {refused.reason, refused.subject_id, refused.details} ==
+             {"invalid_link", nil, %{"method" => "magic_link"}}
+  end
+
+  test "an expired link names the person it was sent to, opened or posted", %{conn: conn} do
+    person = person_fixture()
+    {token, hashed} = generate_person_magic_link_token(person)
+    offset_person_token(hashed, -1, :day)
+
+    assert {:error, {:live_redirect, _}} = live(conn, ~p"/people/log-in/#{token}")
+    post(build_conn(), ~p"/people/log-in", %{"person" => %{"token" => token}})
+
+    assert [opened, posted] = sign_ins()
+
+    for row <- [opened, posted] do
+      assert {row.outcome, row.reason, row.actor_id, row.subject_id} ==
+               {:refused, "invalid_link", nil, person.id}
+    end
+  end
+
+  describe "asking for a sign-in link" do
+    test "is recorded, naming the person it is mailed to", %{conn: conn} do
+      person = person_fixture()
+
+      ask_for_link(conn, person.email)
+
+      assert [%Event{outcome: :allowed, actor_id: nil, subject_id: subject}] = link_requests()
+      assert subject == person.id
+    end
+
+    test "is refused for a disabled person, naming them", %{conn: conn} do
+      person = person_fixture()
+      disable(person)
+
+      ask_for_link(conn, person.email)
+
+      assert [%Event{outcome: :refused, reason: "disabled", subject_id: subject}] =
+               link_requests()
+
+      assert subject == person.id
+    end
+
+    test "is refused for an address that is nobody's, and keeps no address", %{conn: conn} do
+      ask_for_link(conn, "nobody@example.com")
+
+      assert [%Event{outcome: :refused, reason: "unknown_email", subject_id: nil} = row] =
+               link_requests()
+
+      refute inspect(row) =~ "nobody@example.com"
+    end
   end
 end

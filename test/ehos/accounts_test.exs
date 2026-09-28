@@ -150,7 +150,9 @@ defmodule Ehos.AccountsTest do
     end
 
     test "updates the email with a valid token", %{person: person, token: token, email: email} do
-      assert {:ok, %{email: ^email}} = Accounts.update_person_email(person, token)
+      assert {:ok, %{email: ^email}} =
+               Accounts.update_person_email(Scope.for_person(person), token)
+
       changed_person = Repo.get!(Person, person.id)
       assert changed_person.email != person.email
       assert changed_person.email == email
@@ -158,16 +160,19 @@ defmodule Ehos.AccountsTest do
     end
 
     test "does not update email with invalid token", %{person: person} do
-      assert Accounts.update_person_email(person, "oops") ==
-               {:error, :transaction_aborted}
+      assert Accounts.update_person_email(Scope.for_person(person), "oops") ==
+               {:error, :invalid_link}
 
       assert Repo.get!(Person, person.id).email == person.email
       assert Repo.get_by(PersonToken, person_id: person.id)
     end
 
     test "does not update email if person email changed", %{person: person, token: token} do
-      assert Accounts.update_person_email(%{person | email: "current@example.com"}, token) ==
-               {:error, :transaction_aborted}
+      assert Accounts.update_person_email(
+               Scope.for_person(%{person | email: "current@example.com"}),
+               token
+             ) ==
+               {:error, :invalid_link}
 
       assert Repo.get!(Person, person.id).email == person.email
       assert Repo.get_by(PersonToken, person_id: person.id)
@@ -176,8 +181,8 @@ defmodule Ehos.AccountsTest do
     test "does not update email if token expired", %{person: person, token: token} do
       {1, nil} = Repo.update_all(PersonToken, set: [inserted_at: ~N[2020-01-01 00:00:00]])
 
-      assert Accounts.update_person_email(person, token) ==
-               {:error, :transaction_aborted}
+      assert Accounts.update_person_email(Scope.for_person(person), token) ==
+               {:error, :invalid_link}
 
       assert Repo.get!(Person, person.id).email == person.email
       assert Repo.get_by(PersonToken, person_id: person.id)
@@ -213,7 +218,7 @@ defmodule Ehos.AccountsTest do
 
     test "validates password", %{person: person} do
       {:error, changeset} =
-        Accounts.update_person_password(person, %{
+        Accounts.update_person_password(Scope.for_person(person), %{
           password: "not valid",
           password_confirmation: "another"
         })
@@ -228,14 +233,14 @@ defmodule Ehos.AccountsTest do
       too_long = String.duplicate("db", 100)
 
       {:error, changeset} =
-        Accounts.update_person_password(person, %{password: too_long})
+        Accounts.update_person_password(Scope.for_person(person), %{password: too_long})
 
       assert "should be at most 72 character(s)" in errors_on(changeset).password
     end
 
     test "updates the password", %{person: person} do
       {:ok, {person, expired_tokens}} =
-        Accounts.update_person_password(person, %{
+        Accounts.update_person_password(Scope.for_person(person), %{
           password: "new valid password"
         })
 
@@ -248,7 +253,7 @@ defmodule Ehos.AccountsTest do
       _ = Accounts.generate_person_session_token(person)
 
       {:ok, {_, _}} =
-        Accounts.update_person_password(person, %{
+        Accounts.update_person_password(Scope.for_person(person), %{
           password: "new valid password"
         })
 

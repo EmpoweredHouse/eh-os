@@ -154,9 +154,13 @@ defmodule EhosWeb.ManifestControllerTest do
       assert challenge =~ ~s(error_description="unknown_key")
     end
 
-    test "refuses the credential of a person disabled since it was issued", %{conn: conn} do
+    @tag evidence: "FM-21"
+    test "refuses, and records, the credential of a person disabled since it was issued", %{
+      conn: conn
+    } do
       person = registrar()
       token = credential(person)
+      {:ok, %{"jti" => jti}} = Joken.peek_claims(token)
 
       person
       |> Ecto.Changeset.change(disabled_at: DateTime.utc_now(:second))
@@ -166,7 +170,32 @@ defmodule EhosWeb.ManifestControllerTest do
 
       assert json_response(conn, 401)
       assert [challenge] = get_resp_header(conn, "www-authenticate")
+      assert challenge =~ ~s(error_description="disabled")
+
+      assert [%Event{outcome: :refused, reason: "disabled", via: :api} = row] =
+               Repo.all(from e in Event, where: e.action == "api.call")
+
+      assert {row.actor_id, row.subject_id} == {person.id, person.id}
+      assert row.details == %{"jti" => jti, "request" => "POST #{@path}"}
+
+      assert latest_submission() == nil
+    end
+
+    test "refuses a credential whose subject is nobody, as unknown_principal, with no row", %{
+      conn: conn
+    } do
+      {:ok, claims} = registrar() |> credential() |> Joken.peek_claims()
+      %{current: %{signer: signer}} = Keys.get()
+
+      {:ok, token, _claims} =
+        Joken.encode_and_sign(%{claims | "sub" => Ecto.UUID.generate()}, signer)
+
+      conn = submit(conn, token, Jason.encode!(manifest_fixture()))
+
+      assert json_response(conn, 401)
+      assert [challenge] = get_resp_header(conn, "www-authenticate")
       assert challenge =~ ~s(error_description="unknown_principal")
+      assert Repo.all(from e in Event, where: e.action in ["api.call", "manifest.submit"]) == []
     end
 
     test "refuses another scheme and a malformed header", %{conn: conn} do
