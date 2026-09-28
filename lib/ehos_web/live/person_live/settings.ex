@@ -83,7 +83,12 @@ defmodule EhosWeb.PersonLive.Settings do
         {:ok, _person} ->
           put_flash(socket, :info, "Email changed successfully.")
 
-        {:error, _} ->
+        # The link was good, but someone has taken the address since it was sent.
+        {:error, %Ecto.Changeset{}} ->
+          message = "That address is someone else's now, so the email was not changed."
+          put_flash(socket, :error, message)
+
+        {:error, :invalid_link} ->
           put_flash(socket, :error, "Email change link is invalid or it has expired.")
       end
 

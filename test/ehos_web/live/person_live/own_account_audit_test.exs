@@ -107,7 +107,10 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
     } do
       _taken = person_fixture(%{email: email})
 
-      {:error, _redirect} = live(conn, ~p"/people/settings/confirm-email/#{token}")
+      {:error, {:live_redirect, %{flash: flash}}} =
+        live(conn, ~p"/people/settings/confirm-email/#{token}")
+
+      assert flash["error"] == "That address is someone else's now, so the email was not changed."
 
       assert [%Event{outcome: :refused, reason: "invalid", details: %{"invalid" => ["email"]}}] =
                events("person.email_change")
