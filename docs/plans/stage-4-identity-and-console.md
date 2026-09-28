@@ -19,13 +19,13 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 7b · `ehos-contract`: roles | done in `ehos-contract` v2: roles are the actors in `by:`, no `role` declaration | v2 §16 D14, §18 |
 | 7c · `ehos-contract`: the manifest task | not started: its stage E10. The fixture check needs its E9 too | — |
 | 8a · TLS on the local cluster | merged (#39, `fd4567c`); CI's `Cluster` job failed there on the privileged port 443, fixed in #40; [D-45](../adr/0045-local-cluster-serves-ehos-over-tls.md) accepted | 525 tests, coverage 92.73%, 23 cluster tests; on k3d EHOS answered `https://ehos.localhost` with a certificate that verified against `_build/k3d/ca.crt` and was refused without it; nothing answered on 8080; a pod in another namespace resolved `ehos.localhost` to Traefik through its own resolver and fetched the JWKS with the CA, and was refused without it; with the CoreDNS rule removed that test failed; the server's issuer is `https://ehos.localhost`; plain HTTP in the cluster got a 301 to HTTPS and no cookie, the session cookie is `Secure`, a socket from an `http://` origin was refused with 403; a certificate the CA signed for `bank.example.com` failed verification (name constraints), and a namespace other than `ehos-system` could not use the CA's Issuer |
-| 8 · The closing test | on `stage-4/08-closing-test`, pull request open; CI's `Cluster` job needs the repository secrets `EHOS_CI_APP_ID` and `EHOS_CI_APP_PRIVATE_KEY` | 548 tests, coverage 92.75%, 31 cluster tests; on a k3d cluster created from nothing, `ledger` fetched EHOS's keys over TLS with the CA; with the governance plane at zero the clerk's credential recorded an entry (an `allowed` row and the command's row) and the auditor's was refused `missing_capability` (a row, no command); after a restart the same; an expired, two foreign-signed and an `ehos` credential got 401 and no row, and so did a call with none; the refusal to a person bound to nothing was in EHOS's audit record |
+| 8 · The closing test | merged (#42, `cadfd95`); `main`'s run on `cadfd95` ([36417465166](https://github.com/EmpoweredHouse/eh-os/actions/runs/36417465166)) green in all five jobs, `Cluster` included, with the `ehos-tools-ci` App's secrets | 548 tests, coverage 92.75%, 31 cluster tests; on a k3d cluster created from nothing, `ledger` fetched EHOS's keys over TLS with the CA; with the governance plane at zero the clerk's credential recorded an entry (an `allowed` row and the command's row) and the auditor's was refused `missing_capability` (a row, no command); after a restart the same; an expired, two foreign-signed and an `ehos` credential got 401 and no row, and so did a call with none; the refusal to a person bound to nothing was in EHOS's audit record |
 | 9 · Close the stage | not started | — |
 
-**Current:** steps 0–6 and 8a are merged. Step 7's verifier is built in `ehos-contract`. Step 8,
-the closing test, is built on `stage-4/08-closing-test` and passes locally from a new cluster; its
-pull request waits for CI. The user accepted D-43 and D-45 on 27 September 2026, D-43 with its
-proposal for the name.
+**Current:** steps 0–6, 8a and 8 are merged; step 8 as #42, whose merge `cadfd95` passed every
+CI job on `main`, the closing test in `Cluster` included. Step 7's verifier is built in
+`ehos-contract`. Step 9, closing the stage, is on `stage-4/09-close-the-stage`. The user accepted
+D-43 and D-45 on 27 September 2026, D-43 with its proposal for the name.
 
 - Step 8 (below): the application is `ledger` in `test/apps/ledger`, not TaxVision, and the test
   builds and deploys it itself (both the user's choices on 27 September 2026). `ehos-contract` is
@@ -119,8 +119,8 @@ proposal for the name.
 
 **Next:**
 
-1. Step 8's pull request: the user adds the two secrets, CI's `Cluster` job runs green, the user
-   merges. Then step 9, closing the stage.
+1. Step 9, closing the stage: the evidence record, the status lines and the CHANGELOG, then the
+   tag after the user's yes.
 2. Waiting for the user, and not blocking Stage 4: accepting or rejecting
    [D-40](../adr/0040-queries-in-the-contract-with-scope.md) (queries and scope),
    [D-41](../adr/0041-integration-events-publish-consumes-and-inbox.md) (integration events) and
