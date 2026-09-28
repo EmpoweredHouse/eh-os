@@ -102,7 +102,7 @@ The decisions Stage 4 made are tagged the same way:
 | D-39 | 17 | 1 | `test/ehos/audit_test.exs`, `repo/runtime_role_test.exs`, `test/ehos_web/live/audit_live_test.exs`; `test/cluster/governance_database_test.exs` |
 | D-42 | 10 | — | `test/ehos_web/design_system_test.exs`, `navigation_test.exs` |
 | D-45 | — | 6 | `test/cluster/tls_test.exs` |
-| D-46 | 1 | — | `test/ehos_web/live/person_live/own_account_audit_test.exs` (no row keeps an address a person has not been given); its gaps are the FM-21 tests above |
+| D-46 | 1 | — | `test/ehos_web/live/person_live/own_account_audit_test.exs` (an email change is refused as invalid when someone has taken the address since); its gaps are the FM-21 tests above |
 
 D-43 carries no tag of its own: its rows in both of `ledger`'s tables are the FM-21 tests above.
 
