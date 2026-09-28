@@ -197,6 +197,22 @@ defmodule EhosWeb.ApplicationLiveTest do
     assert flash["error"] =~ "ehos.application.register"
   end
 
+  # A NUL in the path, as %00 decodes, is a name PostgreSQL refuses in a query's parameter.
+  @tag evidence: "FM-21"
+  test "a name PostgreSQL cannot hold names no application, and a refusal is recorded", %{
+    conn: conn
+  } do
+    assert {:error, {:redirect, %{to: "/applications"}}} = live(conn, "/applications/a%00b")
+
+    stranger = person_fixture()
+
+    assert {:error, {:redirect, %{to: "/"}}} =
+             build_conn() |> log_in_person(stranger) |> live("/applications/a%00b")
+
+    assert %Event{outcome: :refused, reason: "missing_capability"} =
+             Repo.get_by!(Event, action: "page.open", actor_id: stranger.id)
+  end
+
   describe "an application administrator bound in one environment" do
     @describetag evidence: "D-31"
 
