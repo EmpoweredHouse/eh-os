@@ -5,11 +5,11 @@ decision-makers: [Emil]
 consulted: [Stage 4's evidence record and its review, the three known gaps from step 4]
 ---
 
-# D-47 · Nobody gains authority through an invitation link, an agent or a race: a link is handed over only to someone who holds what it carries, an agent holds only what its owner holds when it is used, and every change to bindings takes one lock
+# D-47 · Nobody gains authority through an invitation link, an agent or a race: a link is handed over only to someone who could have bound what it carries, an agent holds only what its owner holds when it is used, and every change to bindings takes one lock
 
 Extends [D-31](0031-roles-and-the-union-credential.md), whose rule it applies in three places the
-first build left open, and [D-36](0036-mail-over-verified-smtp.md), whose installation without mail it
-constrains. Neither is rewritten.
+first build left open, and [D-36](0036-mail-over-verified-smtp.md), whose installation without
+mail it constrains. Neither is rewritten.
 
 ## Context and problem statement
 
@@ -22,8 +22,11 @@ walked around, and Stage 4 closed with them open:
    then shows the person inviting the sign-in link, to pass on. A person who has not joined can
    already hold roles, bound to them after their invitation, or, for the first administrator, by
    the release command (D-37). Whoever re-invites them is handed a link that signs in *as them*,
-   with everything they hold. `ehos.people.manage` alone is enough to invite, so a holder of it who
-   holds nothing else could take over a pending administrator.
+   with everything they hold. Today only an administrator of the whole platform holds
+   `ehos.people.manage`, and such a person could bind any role anyway, so what they can gain is to
+   act *as* someone, not to hold more. As soon as a role can grant `ehos.people.manage` without
+   the rest (roles defined in the console, deliberately later in D-31), a holder of it could take
+   over a pending administrator.
 2. **An agent after its owner loses a role.** FM-18 is checked when an agent is bound. If its owner
    later loses a binding, is disabled, or a new version drops a role from the owner, the agent keeps
    what it was bound. `Ehos.Authority.allowed?/3` counts an agent's bindings on their own: an agent
@@ -65,15 +68,19 @@ For the race:
 
 ## Decision outcome
 
-Chosen: **the invitation's option 1, the agent's option 1, and the race's option 1**, because each is
-D-31's own rule applied where it was missing, with the check EHOS already trusts.
+Chosen: **the invitation's option 1, the agent's option 1, and the race's option 1**, because each
+is D-31's own rule applied where it was missing, with the check EHOS already trusts.
 
 **The invitation.** Without mail, `Ehos.Accounts.invite_person/3` hands the inviter the link only
-if the inviter holds, at each of the invitee's bindings' scopes, every capability that binding
-grants, platform and application roles alike, as `Ehos.RoleBindings.holds?/3` answers. Otherwise
-it is refused as `:beyond_inviter`, and recorded like every refusal to invite (D-39). A new person
-has no binding, so the ordinary invitation is unchanged; an administrator can re-invite anybody. A
-binding whose role is gone grants nothing and asks nothing. With mail nothing changes: the link goes
+if the inviter could have bound each of the invitee's bindings themselves, under the rule a binding
+is made by (D-31): a platform role by holding every capability it grants at its scope, an
+application role by holding `ehos.role_binding.manage` over its scope
+(`Ehos.RoleBindings.covers?/2`). The link then gives the inviter nothing they could not give
+themselves. Otherwise it is refused as `:beyond_inviter`, and recorded like every refusal to
+invite (D-39). A new person has no binding, so the ordinary invitation is unchanged, and an
+administrator of the whole platform can re-invite anybody. A binding whose role is gone grants
+nothing and asks nothing. Today nobody is refused: only such an administrator can invite. The rule
+is there for the day a narrower role can. With mail nothing changes: the link goes
 to the invitee's mailbox and the inviter never sees it. The release command is not checked: whoever
 can run it can already exec into the governance pod.
 
@@ -94,8 +101,11 @@ inside their transaction, before anything is read. Changes to bindings then happ
   three open gaps of step 4 close.
 - Good, because the agent's check has no cascade to keep in step with every way an owner can lose
   a capability (unbinding, disabling, a new version, a later way not yet built).
-- Good, because a pending first administrator can no longer be taken over from the console.
-- Bad, because in an installation without mail, a people manager who is not also allowed what an
+- Good, because once a role can grant `ehos.people.manage` alone, a pending administrator cannot be
+  taken over from the console by its holder.
+- Bad, because it changes nothing today, while only a platform administrator can invite: the check
+  is written before the roles that would need it.
+- Bad, because in an installation without mail, a future people manager who could not bind what an
   invitee holds cannot re-invite them. Mitigated: an administrator can, the release command can,
   and so can anyone once mail is configured. The refusal says so.
 - Bad, because the inviter can still use a link they pass on, for an invitee who holds nothing
@@ -114,9 +124,11 @@ inside their transaction, before anything is read. Changes to bindings then happ
 - FM-18 in [TESTING.md](../TESTING.md#authority), whose row this record extends to "and holds
   nothing beyond its owner when used": a test that an agent bound within its owner holds nothing
   once the owner loses the binding, or is disabled, and holds again when the owner is bound again.
-- A test, tagged `D-47`, that without mail a re-invitation is refused as `:beyond_inviter` to a
-  people manager for an invitee bound a role the manager does not hold, allowed to an
-  administrator, and allowed for a new person; and that the refusal is recorded (FM-21).
+- Tests, tagged `D-47`, of `covers?/2`: an administrator covers any binding, an application
+  administrator covers its application's roles and no platform role, nobody covers a role, and
+  anybody covers one whose role is gone; and that without mail an administrator re-invites someone
+  bound a role and is shown the link. The refusal itself cannot be reached until a role grants
+  `ehos.people.manage` without the rest; its test comes with that role.
 - A test that a bind waits on the lock held by a concurrent unbind of the binder's own binding, as
   the first-administrator test does, and is then refused.
 
@@ -124,7 +136,8 @@ inside their transaction, before anything is read. Changes to bindings then happ
 
 ### The invitation: the inviter must hold what the link carries
 
-- Good, because it is D-31's escalation rule: handing over a link is acting as that person.
+- Good, because it is D-31's rule for binding: handing over a link is acting as that person, which
+  gives nothing someone who could have bound their roles does not have already.
 - Good, because the ordinary case, a new person, and an administrator's re-invitation both work.
 - Bad, because it is more code than a flat rule: the invitee's bindings are read and each checked.
 
@@ -166,5 +179,5 @@ inside their transaction, before anything is read. Changes to bindings then happ
 ## More information
 
 The three gaps were recorded in [Stage 4's plan](../plans/stage-4-identity-and-console.md) (step 4)
-and in the open list of Stage 4's evidence record. Revisit the invitation rule if EHOS gains a second
-channel to a person, such as an upstream identity provider (D-24).
+and in the open list of Stage 4's evidence record. Revisit the invitation rule if EHOS gains a
+second channel to a person, such as an upstream identity provider (D-24).
