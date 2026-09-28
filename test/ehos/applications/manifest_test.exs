@@ -264,7 +264,7 @@ defmodule Ehos.Applications.ManifestTest do
       assert microseconds < 2_000_000, "took #{div(microseconds, 1000)} ms"
     end
 
-    test "lists the first reasons it is refused, in order, and counts the rest" do
+    test "lists the first reasons it is refused, sorted, and counts the rest" do
       max = Manifest.max_messages()
       named = Enum.map(1..100_000, &"u#{&1}")
 
@@ -296,11 +296,17 @@ defmodule Ehos.Applications.ManifestTest do
       assert length(messages) == 3
 
       for message <- messages do
-        assert String.length(message) == Manifest.max_message_length() + 1
+        assert length(String.codepoints(message)) == Manifest.max_message_length()
         assert String.ends_with?(message, "…")
       end
 
       assert Enum.any?(messages, &String.starts_with?(&1, "roles[0].capabilities: names éé"))
+
+      prefix = "roles[0].capabilities: names "
+      suffix = ", which this manifest does not declare"
+      exact = String.duplicate("é", Manifest.max_message_length() - 67)
+      assert String.length(prefix <> exact <> suffix) == Manifest.max_message_length()
+      assert {:error, [prefix <> exact <> suffix]} == Manifest.parse(crafted(1, [exact]))
     end
 
     test "quoting a placeholder is refused like any other name, not taken for one" do

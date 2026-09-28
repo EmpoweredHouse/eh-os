@@ -50,7 +50,7 @@ defmodule Ehos.Applications.Manifest do
 
   @doc """
   The longest a reason is, in code points. A reason can quote the document, whose strings can be
-  as long as the document; a longer one is cut, and ends in `…`.
+  as long as the document; a longer one is cut, and its last code point is `…`.
   """
   @spec max_message_length() :: pos_integer()
   def max_message_length, do: @max_message_length
@@ -205,8 +205,11 @@ defmodule Ehos.Applications.Manifest do
   # Cut by code points, as the audit record cuts what it keeps: one grapheme can hold any number of
   # them. The document was decoded from JSON, so every message is valid UTF-8.
   defp shorten(message) do
-    kept = leading_bytes(message, @max_message_length, 0)
-    if kept == byte_size(message), do: message, else: binary_part(message, 0, kept) <> "…"
+    if leading_bytes(message, @max_message_length, 0) == byte_size(message) do
+      message
+    else
+      binary_part(message, 0, leading_bytes(message, @max_message_length - 1, 0)) <> "…"
+    end
   end
 
   defp leading_bytes(<<char::utf8, rest::binary>>, left, bytes) when left > 0,
