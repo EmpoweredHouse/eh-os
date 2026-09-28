@@ -132,13 +132,17 @@ proposed: accepting it is the user's.
    mounted as a ConfigMap and named as `cacertfile`. `iss` is `https://ehos.localhost`.
    `test/cluster/tls_test.exs` shows a pod in another namespace doing exactly that with curl, and
    `Ehos.ClusterCase.ca_file/0` gives the CA.
-4. Known gaps from step 4, none of them closed yet:
-   - without mail, re-inviting someone who has not joined shows the inviter their link, so the
-     inviter can act in their name. The audit record now names who invited;
-   - FM-18 is checked when an agent is bound. If its owner later loses a binding, the agent keeps
-     what it was bound. Removing a binding does not yet check the owner's agents;
-   - the escalation checks read the binder's bindings outside a lock, so a binding removed at the
-     same moment can still be relied on once.
+4. Known gaps from step 4, closed by [D-47](../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)
+   (accepted, the user's choice on 28 September 2026) on `stage-4/09c-step-4-gaps`:
+   - without mail, a re-invitation's link goes only to an inviter who could have bound each of
+     the invitee's bindings (`RoleBindings.covers?/2`). Today only a platform administrator can
+     invite, so nobody is refused yet; an inviter can still act as the invitee, which the audit
+     record shows;
+   - an agent holds a capability only where its owner holds it too, at the moment of asking
+     (`Authority.allowed?/3`, `scopes/2`, `RoleBindings.application_capabilities/3`); the binding
+     stays and the console marks it beyond its owner;
+   - every bind and unbind takes `Authority.lock_bindings/0` (formerly `lock_administrators/0`)
+     before any check.
 5. Carried into later steps:
    - Stage 5 writes environments to the cluster as `EhosEnvironment` objects.
 

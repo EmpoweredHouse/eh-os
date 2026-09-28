@@ -60,7 +60,8 @@ break what the one before it offered.
   - a platform role is refused to a binder who does not hold every capability it grants there;
   - an application role is bound in one environment of its own application, only if the version
     in force there has it;
-  - an agent is never bound more than its owner holds (FM-18);
+  - an agent is never bound more than its owner holds, and holds only what its owner holds when
+    asked: a binding its owner no longer covers stays, grants nothing, and is marked (FM-18, D-47);
   - the last administrator of the whole platform keeps their binding;
   - a binding whose role the version in force no longer has is marked, and grants nothing (D-32).
 - `/me` shows a person the roles bound to them and to their agents, and creates agents. Agents are
@@ -92,6 +93,10 @@ break what the one before it offered.
 
 ### Changed
 
+- Without mail, inviting again someone who has not joined shows the link only to a caller who could
+  have bound each of their roles; otherwise it is refused (D-47). Today only a platform
+  administrator can invite, so nobody is refused yet. Every change to role bindings now takes one
+  lock before its checks, so a binder's own binding removed at that moment is not relied on.
 - The API refuses a credential of a person disabled since it was issued as `disabled`, not
   `unknown_principal`, still with 401 (D-46). `unknown_principal` is left for a subject EHOS does
   not hold.
