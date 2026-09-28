@@ -249,7 +249,10 @@ defmodule Ehos.Applications do
   application in that environment. The ids come from the console, so either may name nothing.
 
   The review is the console's way to an activation, so a refusal is recorded as a refused
-  `manifest.review` (D-46); a review allowed changes nothing and is not.
+  `manifest.review` (D-46); a review allowed changes nothing and is not. It is authorized before
+  the ids are looked up, as a binding is: someone not allowed there is refused, and recorded,
+  whether or not the ids name anything, so the answer does not tell them which do. Only someone
+  allowed is told `:not_found`, which is not recorded.
   """
   @spec review(Scope.t() | nil, Application.t(), String.t(), String.t()) ::
           {:ok,
@@ -261,26 +264,38 @@ defmodule Ehos.Applications do
            }}
           | {:error, :forbidden | :not_found}
   def review(scope, %Application{} = application, version_id, environment_id) do
-    with %ManifestVersion{} = version <- get_version(application, version_id),
+    with :ok <- authorize_review(scope, application, version_id, environment_id),
+         %ManifestVersion{} = version <- get_version(application, version_id),
          %Environment{} = environment <- Ehos.Environments.get_environment(environment_id) do
-      where = {:application, application.id, environment.id}
-
-      case authorize(scope, where) do
-        :ok ->
-          {:ok, preview(application, version, environment)}
-
-        {:error, :forbidden} ->
-          _ =
-            Audit.refused(scope, "manifest.review", :forbidden,
-              capability: @register,
-              scope: where,
-              details: %{"digest" => version.digest}
-            )
-
-          {:error, :forbidden}
-      end
+      {:ok, preview(application, version, environment)}
     else
       nil -> {:error, :not_found}
+      {:error, :forbidden} = refused -> refused
+    end
+  end
+
+  # An id that is not a UUID names no environment, so it is authorized as the whole application
+  # is. The row keeps it as given, in its details, as Audit.refused/4 keeps any id naming nothing.
+  defp authorize_review(scope, application, version_id, environment_id) do
+    where = {:application, application.id, environment_id}
+
+    authorized_at =
+      case Ecto.UUID.cast(environment_id) do
+        {:ok, _uuid} -> where
+        :error -> {:application, application.id}
+      end
+
+    with {:error, :forbidden} = refused <- authorize(scope, authorized_at) do
+      version = get_version(application, version_id)
+
+      _ =
+        Audit.refused(scope, "manifest.review", :forbidden,
+          capability: @register,
+          scope: where,
+          details: %{"digest" => version && version.digest}
+        )
+
+      refused
     end
   end
 

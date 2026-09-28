@@ -150,6 +150,24 @@ defmodule EhosWeb.ApplicationLiveTest do
     assert render(view) =~ "That version or environment does not exist."
   end
 
+  # Someone who may review anywhere in the application is told an id names nothing, which is not
+  # a refusal of their authority: nothing is recorded, as for a review allowed.
+  test "a version or environment that does not exist is not recorded for someone allowed there",
+       %{
+         conn: conn,
+         version: version
+       } do
+    {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
+
+    render_submit(view, "review", %{
+      "version_id" => version.id,
+      "environment_id" => Ecto.UUID.generate()
+    })
+
+    assert render(view) =~ "That version or environment does not exist."
+    assert Repo.all(from e in Event, where: e.action == "manifest.review") == []
+  end
+
   @tag evidence: "D-31"
   test "an administrator of another application is sent away", %{application: application} do
     other = person_fixture()
@@ -252,6 +270,41 @@ defmodule EhosWeb.ApplicationLiveTest do
                {version.application_id, production.id, %{"digest" => version.digest}}
     end
 
+    # Authorized before the ids are looked up, as a binding is: someone not allowed there is
+    # refused whether or not an id names anything, so the answer does not say which do.
+    @tag evidence: "FM-21"
+    test "is refused, and recorded, a review naming a version or environment that does not exist",
+         %{staging_admin: staging_admin, production: production, version: version} do
+      {:ok, view, _html} =
+        build_conn() |> log_in_person(staging_admin) |> live(~p"/applications/taxvision")
+
+      unknown = Ecto.UUID.generate()
+      attempts = [{unknown, production.id}, {version.id, unknown}, {version.id, "staging"}]
+
+      for {version_id, environment_id} <- attempts do
+        html =
+          render_submit(view, "review", %{
+            "version_id" => version_id,
+            "environment_id" => environment_id
+          })
+
+        assert html =~ "ehos.application.register"
+      end
+
+      rows = Repo.all(from e in Event, where: e.action == "manifest.review")
+      assert length(rows) == 3
+      for row <- rows, do: assert({row.outcome, row.reason} == {:refused, "forbidden"})
+
+      recorded = MapSet.new(rows, &{&1.environment_id, &1.details})
+
+      assert recorded ==
+               MapSet.new([
+                 {production.id, %{"digest" => nil}},
+                 {nil, %{"digest" => version.digest, "attempted" => attempted(unknown)}},
+                 {nil, %{"digest" => version.digest, "attempted" => attempted("staging")}}
+               ])
+    end
+
     test "is refused another application's page", %{staging_admin: staging_admin, conn: conn} do
       _payroll =
         submit_manifest!(administrator_of(conn), rename_manifest(manifest_fixture(), "payroll"))
@@ -266,4 +319,6 @@ defmodule EhosWeb.ApplicationLiveTest do
     bind_role(administrator, "ehos.administrator")
     administrator
   end
+
+  defp attempted(environment_id), do: %{"environment_id" => inspect(environment_id)}
 end
