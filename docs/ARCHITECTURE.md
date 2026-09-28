@@ -568,8 +568,8 @@ same way, with platform capabilities and roles of its own. A credential is a sho
 with an asymmetric key, carrying a key identifier so keys rotate, with the principal as its subject,
 one application in one environment as its audience, and the union of the capabilities bound there. EHOS publishes
 its public keys at a well-known address, and an application verifies a token against them locally,
-through a package of `ehos-contract`, which the engine asks before it runs each command that
-carries a credential, and which records each decision about a credential that verifies in the
+through a package of `ehos-contract`, which the engine asks before it runs each command or query
+that carries a credential, and which records each decision about a credential that verifies in the
 application's own schema
 ([D-34](adr/0034-verifier-in-ehos-contract.md), as amended by
 [D-43](adr/0043-verifier-as-built-authorizes-in-the-engine.md)), so no request waits on EHOS. A
