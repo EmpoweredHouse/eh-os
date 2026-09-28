@@ -81,10 +81,11 @@ administrator of the whole platform can re-invite anybody. A binding whose role 
 nothing and asks nothing. Today nobody is refused: only such an administrator can invite. The rule
 is there for the day a narrower role can.
 
-A link outlives the check: it signs in for fifteen minutes. So, without mail, binding a role to
-someone who has not joined deletes the sign-in links they hold, and the console says to invite them
-again; the binding's audit row counts the links it ended. With mail the links are in the person's
-own mailbox, and stay. With mail nothing changes: the link goes
+A link outlives the check: it signs in for fifteen minutes. So binding a role to someone who has
+not joined deletes the sign-in links they hold, whatever the mail setting is when the role is
+bound, since it can differ from the one a link was given out under. With mail the person asks the
+login page for a new link; without it they are invited again, and the console tells a binder who
+can invite so. The binding's audit row counts the links it ended. With mail nothing changes: the link goes
 to the invitee's mailbox and the inviter never sees it. The release command is not checked: whoever
 can run it can already exec into the governance pod.
 
@@ -96,8 +97,8 @@ The binding row stays, as a binding whose role is gone stays (D-32), and the con
 an agent is bound stays: it refuses early what would hold nothing.
 
 **The race.** `Ehos.Authority.lock_administrators/0` becomes `lock_bindings/0`: every bind, every
-unbind, every invitation from the console or the release command, disabling a person and the first
-administrator's binding take it first, inside their transaction, before anything their decision
+unbind, every invitation from the console or the release command, disabling and re-enabling a
+person, and the first administrator's binding take it first, inside their transaction, before anything their decision
 rests on is read. Changes to bindings then happen one at a time, and every path takes the lock
 before any row lock of its own, so none can wait on another in a cycle.
 
@@ -114,12 +115,16 @@ before any row lock of its own, so none can wait on another in a cycle.
 - Bad, because in an installation without mail, a future people manager who could not bind what an
   invitee holds cannot re-invite them. Mitigated: an administrator can, the release command can,
   and so can anyone once mail is configured. The refusal says so.
-- Bad, because in an installation without mail, binding a role to someone who has not joined ends
-  the link they were given, and they must be invited again. The console says so.
+- Bad, because binding a role to someone who has not joined ends the link they were given. With
+  mail they ask the login page for a new one; without it they must be invited again, and the
+  console says so to a binder who can invite.
 - Bad, because what a binding grants can still grow while a link is valid: an activation that adds
   capabilities to an invitee's role, or brings back a role that was gone, does not take the lock
   and does not end links. Latent until a narrower role can invite; ended by the link's fifteen
   minutes.
+- Bad, because a link used before a role is bound has already become a session, and the session
+  holds what is bound later. Latent until a narrower role can invite: today the inviter is an
+  administrator of the whole platform, who could bind it anyway.
 - Bad, because the inviter can still use a link they pass on, for an invitee who holds nothing
   beyond them. Not closable without a second channel; mitigated as before by the audit record,
   which names who invited, and by the link being usable once, so an invitee whose link was used
@@ -142,10 +147,10 @@ before any row lock of its own, so none can wait on another in a cycle.
   anybody covers one whose role is gone; and that without mail an administrator re-invites someone
   bound a role and is shown the link. The refusal itself cannot be reached until a role grants
   `ehos.people.manage` without the rest; its test comes with that role.
-- Tests that a bind, and a disabling, wait on the lock held by a concurrent unbind of the actor's
-  own binding, as the first-administrator test does, and are then refused.
-- Tests that without mail a binding ends the sign-in links of someone who has not joined, and that
-  with mail it does not.
+- Tests that a bind, a disabling and a re-enabling wait on the lock held by a concurrent unbind of
+  the actor's own binding, as the first-administrator test does, and are then refused.
+- Tests that a binding ends the sign-in links of someone who has not joined, with mail and
+  without, and that the console says so.
 
 ## Pros and cons of the options
 

@@ -138,13 +138,13 @@ the user's.
    (accepted, the user's choice on 28 September 2026) on `stage-4/09c-step-4-gaps`:
    - without mail, a re-invitation's link goes only to an inviter who could have bound each of
      the invitee's bindings (`RoleBindings.covers?/2`), and binding a role to someone who has not
-     joined ends their links. Today only a platform administrator can invite, so nobody is
+     joined ends their links, with mail or without. Today only a platform administrator can invite, so nobody is
      refused yet; an inviter can still act as the invitee, which the audit record shows;
    - an agent holds a capability only where its owner holds it too, at the moment of asking
      (`Authority.allowed?/3`, `scopes/2`, `RoleBindings.application_capabilities/3`); the binding
      stays and the console marks it beyond its owner;
-   - every bind, unbind, invitation and disabling takes `Authority.lock_bindings/0` (formerly
-     `lock_administrators/0`) before any check.
+   - every bind, unbind, invitation, disabling and re-enabling takes `Authority.lock_bindings/0`
+     (formerly `lock_administrators/0`) before any check.
 5. Carried into later steps:
    - Stage 5 writes environments to the cluster as `EhosEnvironment` objects.
 

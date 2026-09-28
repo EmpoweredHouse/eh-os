@@ -95,10 +95,10 @@ break what the one before it offered.
 
 - Without mail, inviting again someone who has not joined shows the link only to a caller who could
   have bound each of their roles; otherwise it is refused (D-47). Today only a platform
-  administrator can invite, so nobody is refused yet. Without mail, binding a role to someone who
-  has not joined ends the sign-in links they hold; the console says to invite them again. Every
-  change to role bindings, and disabling a person, now takes one lock before its checks, so an
-  actor's own binding removed at that moment is not relied on.
+  administrator can invite, so nobody is refused yet. Binding a role to someone who has not joined
+  ends the sign-in links they hold: with mail they ask for a new one, without it they are invited
+  again. Every change to role bindings, and disabling or re-enabling a person, now takes one lock
+  before its checks, so an actor's own binding removed at that moment is not relied on.
 - The API refuses a credential of a person disabled since it was issued as `disabled`, not
   `unknown_principal`, still with 401 (D-46). `unknown_principal` is left for a subject EHOS does
   not hold.
