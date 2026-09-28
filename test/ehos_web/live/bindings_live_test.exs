@@ -143,6 +143,19 @@ defmodule EhosWeb.BindingsLiveTest do
     assert has_element?(view, "#bindings-#{binding.id} .role-gone")
   end
 
+  @tag evidence: "D-47"
+  test "an agent's binding its owner no longer covers is marked", c do
+    owner = person_fixture()
+    owners = bind_role(owner, "taxvision.accountant", {:application, c.app, c.staging.id})
+    {:ok, agent} = Ehos.Agents.create_agent(Scope.for_person(owner), "month-closer")
+    agents = bind_role(agent, "taxvision.accountant", {:application, c.app, c.staging.id})
+
+    refute has_element?(open(c.conn, c.administrator), "#bindings-#{agents.id} .beyond-owner")
+
+    Repo.delete!(owners)
+    assert has_element?(open(c.conn, c.administrator), "#bindings-#{agents.id} .beyond-owner")
+  end
+
   test "someone who manages no bindings is sent away", c do
     assert {:error, {:redirect, %{to: "/", flash: flash}}} =
              c.conn |> log_in_person(person_fixture()) |> live(~p"/bindings")

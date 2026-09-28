@@ -50,12 +50,17 @@ defmodule Ehos.RoleBindings do
           | :not_in_force
           | :already_bound
 
-  @typedoc "A binding as the console lists it."
+  @typedoc """
+  A binding as the console lists it: `gone?` when the version in force no longer has its role, and
+  `beyond_owner?` when it is an agent's and grants something its owner does not hold there, which
+  the agent then does not hold either (D-47).
+  """
   @type listed :: %{
           binding: RoleBinding.t(),
           principal: String.t(),
           kind: :person | :agent,
-          gone?: boolean()
+          gone?: boolean(),
+          beyond_owner?: boolean()
         }
 
   ## Binding
@@ -243,17 +248,30 @@ defmodule Ehos.RoleBindings do
 
   @doc """
   The application's capabilities `principal` holds in the environment: the union of what the
-  version in force grants the roles bound to them there (D-31). A disabled person holds none.
+  version in force grants the roles bound to them there (D-31). A disabled person holds none, and
+  an agent holds only those its owner holds there too (FM-18, D-47).
   """
   @spec application_capabilities(Authority.principal() | nil, Ecto.UUID.t(), Ecto.UUID.t()) ::
           MapSet.t(String.t())
   def application_capabilities(principal, application_id, environment_id) do
     in_force = in_force(application_id, environment_id)
 
-    for role <- application_roles(principal, application_id, environment_id),
-        capability <- Map.get(in_force, role, []),
-        into: MapSet.new(),
-        do: capability
+    bound =
+      for role <- application_roles(principal, application_id, environment_id),
+          capability <- Map.get(in_force, role, []),
+          into: MapSet.new(),
+          do: capability
+
+    case Authority.owner(principal) do
+      nil ->
+        bound
+
+      owner ->
+        MapSet.intersection(
+          bound,
+          application_capabilities(owner, application_id, environment_id)
+        )
+    end
   end
 
   @doc """
@@ -398,11 +416,43 @@ defmodule Ehos.RoleBindings do
       |> Enum.uniq()
       |> Map.new(fn {a, e} = key -> {key, in_force(a, e)} end)
 
+    owners =
+      Repo.all(
+        from a in Agent,
+          where: a.id in ^Enum.map(bindings, & &1.principal_id),
+          select: {a.id, a.owner_id}
+      )
+      |> Map.new()
+
     for binding <- bindings do
       %{kind: kind, label: label} = Map.fetch!(labels, binding.principal_id)
-      %{binding: binding, principal: label, kind: kind, gone?: gone?(binding, in_force)}
+
+      %{
+        binding: binding,
+        principal: label,
+        kind: kind,
+        gone?: gone?(binding, in_force),
+        beyond_owner?: beyond_owner?(binding, owners[binding.principal_id], in_force)
+      }
     end
   end
+
+  defp beyond_owner?(_binding, nil, _in_force), do: false
+
+  defp beyond_owner?(binding, owner_id, in_force) do
+    owner = %Person{id: owner_id}
+    scope = scope_of(binding)
+
+    binding
+    |> granted(in_force)
+    |> Enum.any?(&(not holds?(owner, &1, scope)))
+  end
+
+  defp granted(%RoleBinding{role: "ehos." <> _ = role}, _in_force),
+    do: Map.get(Authority.roles(), role, [])
+
+  defp granted(%RoleBinding{} = binding, in_force),
+    do: Map.get(in_force[{binding.application_id, binding.environment_id}], binding.role, [])
 
   defp gone?(%RoleBinding{role: "ehos." <> _ = role}, _in_force),
     do: not Map.has_key?(Authority.roles(), role)
