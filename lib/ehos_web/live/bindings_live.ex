@@ -125,7 +125,8 @@ defmodule EhosWeb.BindingsLive do
   @impl true
   def handle_event("bind", params, socket) do
     # Only strings reach the decision and the form: a crafted event can send anything.
-    params = strings(params["binding"], ["principal_id", "role", "scope"])
+    binding = if is_map(params), do: params["binding"]
+    params = strings(binding, ["principal_id", "role", "scope"])
     %{"principal_id" => principal_id, "role" => role, "scope" => encoded} = params
     # A scope the page did not offer is one the binder does not manage.
     binding_scope = Map.get(socket.assigns.scopes, encoded, :not_offered)
@@ -150,7 +151,10 @@ defmodule EhosWeb.BindingsLive do
     end
   end
 
-  def handle_event("unbind", %{"id" => id}, socket) do
+  # An event can carry anything, or nothing, for the id: `unbind/2` refuses it as not found.
+  def handle_event("unbind", params, socket) do
+    id = if is_map(params) and is_binary(params["id"]), do: params["id"], else: ""
+
     case RoleBindings.unbind(socket.assigns.current_scope, id) do
       {:ok, binding} ->
         {:noreply,
