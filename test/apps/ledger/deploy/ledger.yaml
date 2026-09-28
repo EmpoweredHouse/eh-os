@@ -1,0 +1,132 @@
+# The closing test's application in the local cluster, as `Ehos.Dev.Ledger.deploy/1` applies it:
+# its own namespace, its own database, and EHOS's CA from the ConfigMap `ehos-ca`, which the
+# tooling creates beside these from _build/k3d/ca.crt (D-45). LEDGER_IMAGE is replaced with the
+# image it built, by digest. The tooling reads this file as YAML 1.2 and hands kubectl JSON, so a
+# file mode is written in decimal (0440 would be read as 440, not 288), and a boolean as
+# true/false, never yes/no.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ledger-staging
+---
+# CloudNativePG creates the database `app`, its owner, the secret `ledger-db-app` with its URL, and
+# the CA it serves TLS with, in `ledger-db-ca`. The image is the one EHOS's chart pins.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: ledger-db
+  namespace: ledger-staging
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb
+  storage:
+    size: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ledger
+  namespace: ledger-staging
+spec:
+  selector:
+    app.kubernetes.io/name: ledger
+  ports:
+    - name: http
+      port: 4000
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ledger
+  namespace: ledger-staging
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ledger
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ledger
+    spec:
+      # ledger never talks to the Kubernetes API.
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: migrate
+          image: LEDGER_IMAGE
+          command: ["/app/bin/ledger", "eval", "Ledger.Release.migrate()"]
+          env: &env
+            # Exactly the `iss` EHOS writes and the `aud` it issues for this application here.
+            - name: EHOS_ISSUER
+              value: https://ehos.localhost
+            - name: EHOS_AUDIENCE
+              value: ledger/staging
+            - name: EHOS_CA_FILE
+              value: /etc/ehos/ca/ca.crt
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: ledger-db-app
+                  key: uri
+            - name: DATABASE_CA_CERT_FILE
+              value: /etc/ledger/database-ca/ca.crt
+          resources: &resources
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 256Mi
+          securityContext: &containerSecurity
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts: &mounts
+            - name: tmp
+              mountPath: /tmp
+            - name: ehos-ca
+              mountPath: /etc/ehos/ca
+              readOnly: true
+            - name: database-ca
+              mountPath: /etc/ledger/database-ca
+              readOnly: true
+      containers:
+        - name: ledger
+          image: LEDGER_IMAGE
+          env: *env
+          ports:
+            - name: http
+              containerPort: 4000
+          # Ready once it holds EHOS's keys, from its own table or from EHOS: after a restart while
+          # EHOS is stopped, that is the table.
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+            periodSeconds: 2
+            timeoutSeconds: 2
+          resources: *resources
+          securityContext: *containerSecurity
+          volumeMounts: *mounts
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        # Only the certificate of the cluster's CA, never its key.
+        - name: ehos-ca
+          configMap:
+            name: ehos-ca
+        # Only the CA's certificate: CloudNativePG's secret also holds the CA's private key.
+        - name: database-ca
+          secret:
+            secretName: ledger-db-ca
+            items:
+              - key: ca.crt
+                path: ca.crt

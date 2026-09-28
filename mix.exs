@@ -16,9 +16,16 @@ defmodule Ehos.MixProject do
       compilers: [:boundary, :phoenix_live_view] ++ Mix.compilers(),
       listeners: [Phoenix.CodeReloader],
       dialyzer: dialyzer(),
-      test_coverage: test_coverage()
+      test_coverage: test_coverage(),
+      # test/apps holds applications of their own, which the cluster tests build into images; their
+      # dependencies' tests are not ours.
+      test_load_filters: [&test_file?/1],
+      test_ignore_filters: [&String.starts_with?(&1, "test/apps/")]
     ]
   end
+
+  defp test_file?(path),
+    do: String.ends_with?(path, "_test.exs") and not String.starts_with?(path, "test/apps/")
 
   # Configuration for the OTP application.
   #

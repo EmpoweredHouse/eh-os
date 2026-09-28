@@ -57,6 +57,7 @@ mix ehos.cluster up        # create the cluster, install CloudNativePG and cert-
 mix ehos.cluster deploy    # after a change: rebuild the image and upgrade the release
 mix ehos.cluster status    # EHOS's pods
 mix test --only cluster    # the cluster tests, against the running cluster
+mix ehos.cluster ledger    # build and deploy the closing test's application on its own
 mix ehos.cluster down      # delete the cluster and everything in it
 ```
 
@@ -117,14 +118,30 @@ verifies against the cluster's CA from this machine and from a pod in another na
 without it. They call `https://127.0.0.1` with the server name `ehos.localhost`, so they do not
 depend on how this machine resolves `*.localhost`.
 
+Stage 4's closing test (`test/cluster/closing_test.exs`) runs last, because it stops EHOS. It
+builds and deploys `ledger`, a minimal application on `ehos-contract` in `test/apps/ledger`, into
+the namespace `ledger-staging`, with its own CloudNativePG database and the CA as a ConfigMap. EHOS
+issues credentials for `ledger/staging`, its governance plane is scaled to zero, and the test calls
+`ledger` through `kubectl port-forward` and reads its tables with `psql` in its database's pod.
+EHOS is scaled back up when it ends.
+
+`ehos-contract` is a private repository. `mix ehos.cluster ledger`, and the test, fetch its packages
+on this machine with your Git credentials for GitHub (`gh auth setup-git` sets them up), and the
+image is built from them without reaching GitHub. On a cluster of your own that already has an
+administrator, the test submits `ledger`'s manifest and binds its roles as that person, and the
+audit record says so.
+
 CI's `Cluster` job runs the same `mix ehos.cluster up`, then `mix test --only cluster`, then
-`mix ehos.cluster down`.
+`mix ehos.cluster down`. Before them it fetches `ledger`'s dependencies with a token from the
+`ehos-tools-ci` GitHub App that may read `eh-os-contract` only, from the repository secrets
+`EHOS_CI_APP_ID` and `EHOS_CI_APP_PRIVATE_KEY`.
 
 ## Troubleshooting
 
 | Symptom | Cause and fix |
 | --- | --- |
 | `mix setup` stops at the doctor | It says which tool or version is wrong; `asdf install` fixes versions |
+| `mix deps.get` failed … `could not read Username for 'https://github.com'` (closing test, `mix ehos.cluster ledger`) | Git has no credentials for the private `eh-os-contract`, which `mix.lock` fetches over HTTPS. Run `gh auth setup-git` once, then run it again |
 | `Port 443 is in use` or `Port 5111 is in use` | Something else listens there: stop it. 443 cannot be changed, because pods reach EHOS on 443 and the URL must be the same in both places (D-45); 5111 can, in `deploy/k3d/ehos.yaml`. Right after `down`, 5111 can stay taken for a few seconds |
 | The browser warns about the certificate | Expected: see [The certificate](#the-certificate) |
 | `helm` says "No version is set for command helm" | asdf's shim resolves versions from `.tool-versions`; run commands from the repository root |

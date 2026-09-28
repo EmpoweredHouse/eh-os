@@ -19,12 +19,19 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 7b · `ehos-contract`: roles | done in `ehos-contract` v2: roles are the actors in `by:`, no `role` declaration | v2 §16 D14, §18 |
 | 7c · `ehos-contract`: the manifest task | not started: its stage E10. The fixture check needs its E9 too | — |
 | 8a · TLS on the local cluster | merged (#39, `fd4567c`); CI's `Cluster` job failed there on the privileged port 443, fixed in #40; [D-45](../adr/0045-local-cluster-serves-ehos-over-tls.md) accepted | 525 tests, coverage 92.73%, 23 cluster tests; on k3d EHOS answered `https://ehos.localhost` with a certificate that verified against `_build/k3d/ca.crt` and was refused without it; nothing answered on 8080; a pod in another namespace resolved `ehos.localhost` to Traefik through its own resolver and fetched the JWKS with the CA, and was refused without it; with the CoreDNS rule removed that test failed; the server's issuer is `https://ehos.localhost`; plain HTTP in the cluster got a 301 to HTTPS and no cookie, the session cookie is `Secure`, a socket from an `http://` origin was refused with 403; a certificate the CA signed for `bank.example.com` failed verification (name constraints), and a namespace other than `ehos-system` could not use the CA's Issuer |
-| 8 · The closing test | not started, unblocked on the verifier and on 8a | — |
+| 8 · The closing test | on `stage-4/08-closing-test`, pull request open; CI's `Cluster` job needs the repository secrets `EHOS_CI_APP_ID` and `EHOS_CI_APP_PRIVATE_KEY` | 548 tests, coverage 92.75%, 31 cluster tests; on a k3d cluster created from nothing, `ledger` fetched EHOS's keys over TLS with the CA; with the governance plane at zero the clerk's credential recorded an entry (an `allowed` row and the command's row) and the auditor's was refused `missing_capability` (a row, no command); after a restart the same; an expired, two foreign-signed and an `ehos` credential got 401 and no row, and so did a call with none; the refusal to a person bound to nothing was in EHOS's audit record |
 | 9 · Close the stage | not started | — |
 
 **Current:** steps 0–6 and 8a are merged. Step 7's verifier is built in `ehos-contract`. Step 8,
-the closing test, is next and not started. The user accepted D-43 and D-45 on 27 September 2026,
-D-43 with its proposal for the name.
+the closing test, is built on `stage-4/08-closing-test` and passes locally from a new cluster; its
+pull request waits for CI. The user accepted D-43 and D-45 on 27 September 2026, D-43 with its
+proposal for the name.
+
+- Step 8 (below): the application is `ledger` in `test/apps/ledger`, not TaxVision, and the test
+  builds and deploys it itself (both the user's choices on 27 September 2026). `ehos-contract` is
+  private: locally its packages are fetched with the developer's Git credentials; in CI with a
+  token of the `ehos-tools-ci` GitHub App, whose secrets `EHOS_CI_APP_ID` and
+  `EHOS_CI_APP_PRIVATE_KEY` the user adds to this repository (they are in `ehos-tools` already).
 
 - Step 8a ([D-45](../adr/0045-local-cluster-serves-ehos-over-tls.md)):
   - `mix ehos.cluster up` installs cert-manager v1.21.2 and the CA of `deploy/k3d/local-ca.yaml`,
@@ -112,10 +119,8 @@ D-43 with its proposal for the name.
 
 **Next:**
 
-1. Step 8, the closing test (below). Its first decision is the application it runs; the step
-   lists what that decision depends on, and the minimal application under `test/support` is the
-   one that does not wait for `ehos-contract`'s E9. `ehos-contract`'s `main` has E0–E8 and EA
-   (`eh_os_contract_auth`) as of 27 September 2026.
+1. Step 8's pull request: the user adds the two secrets, CI's `Cluster` job runs green, the user
+   merges. Then step 9, closing the stage.
 2. Waiting for the user, and not blocking Stage 4: accepting or rejecting
    [D-40](../adr/0040-queries-in-the-contract-with-scope.md) (queries and scope),
    [D-41](../adr/0041-integration-events-publish-consumes-and-inbox.md) (integration events) and
@@ -180,6 +185,13 @@ D-43 with its proposal for the name.
   local, so `mix ehos.cluster deploy` ran with `DOCKER_CONFIG` pointing at a scratchpad directory
   holding `{}` and a symlink `cli-plugins` to `~/.docker/cli-plugins`; `~/.docker` was not
   touched. Right after `mix ehos.cluster down`, port 5111 can stay taken for a while.
+- `ledger` (`test/apps/ledger`) has its own `mix.lock`, pinned to one commit of `ehos-contract`.
+  To move it: `mix deps.update eh_os_contract eh_os_contract_auth` there, after changing
+  `@ehos_contract` in its `mix.exs`. Its image is built from `test/apps/ledger/deps`, fetched on
+  the host, so the build never needs GitHub credentials.
+- The closing test is `async: false`: it scales EHOS's governance plane to zero for its whole
+  module, and ExUnit runs it after the async cluster tests. If it is interrupted, scale it back:
+  `kubectl --context k3d-ehos -n ehos-system scale deployment/ehos-governance --replicas=1`.
 - `kubectl -f` splits a path on commas, and ExUnit's `tmp_dir` puts the test's name, commas
   included, into the path. Write manifests a cluster test applies elsewhere.
 - curl resolves `*.localhost` to loopback itself (RFC 6761) and never asks DNS. A pod that must
@@ -361,25 +373,43 @@ does not reach EHOS from a pod, so the closing test cannot run in the cluster ov
 
 - A test application built on `ehos-contract` with `eh_os_contract_auth` runs beside EHOS on k3d,
   in the cluster, over TLS ([D-45](../adr/0045-local-cluster-serves-ehos-over-tls.md)).
-  **To decide when this step starts:** the `ehos-contract` sandbox, or a minimal application under
-  `test/support` with `ehos-contract` as a test-only dependency. The input to that decision, as of
-  27 September 2026:
-  - the verifier is no longer a blocker (step 7a);
-  - the sandbox's only v2 contract is `Rehmed.Contracts.VisitSettlement`. Its TaxVision contracts
-    get v2 actors only in `ehos-contract`'s E9, and the fixture manifest is TaxVision's;
-  - so before E9, the step needs the minimal application: one v2 contract whose domain is named
-    `taxvision` (D-43), the auth package, and the hand-written manifest
-    `test/support/fixtures/manifests/taxvision.json`;
-  - it needs commands only, so `scp` ([D-40](../adr/0040-queries-in-the-contract-with-scope.md))
-    is not required.
-- The test runs these steps:
-  1. obtain two credentials, one with the capability and one without;
-  2. scale the governance plane to zero;
-  3. check that the first is accepted and the second refused, and that both rows are in the
-     application's `eh_os_contract_auth_decisions`, with the accepted command's own row in
-     `eh_os_contract_commands` (D-43);
-  4. restart the application and check that the results are the same;
-  5. check that an expired and a foreign-signed credential are refused.
+- *Decided by the user on 27 September 2026:* the application is a minimal one of its own,
+  `ledger` in `test/apps/ledger`, not the sandbox's TaxVision:
+  - the sandbox's TaxVision contracts get v2 actors only in `ehos-contract`'s E9;
+  - TaxVision's fixture has one role, `taxvision.accountant`, holding both of its commands. So EHOS
+    can issue a credential for it either with both or with none (FM-16), never one that verifies
+    and lacks the capability a call needs, which is the refusal FM-21 wants a row for;
+  - so `ledger`'s domain has two actors, `clerk` and `auditor`, each alone in `by:` of one command,
+    and its hand-written manifest is `test/support/fixtures/manifests/ledger.json`. TaxVision's
+    fixture stays as it is, for E10's "generated equals hand-written";
+  - commands only, so `scp` ([D-40](../adr/0040-queries-in-the-contract-with-scope.md)) is not
+    required.
+- *Also decided by the user:* the test builds and deploys `ledger` itself, in `setup_all`, through
+  `Ehos.Dev.Ledger.deploy/1`, which `mix ehos.cluster ledger` also runs. `mix test --only cluster`
+  stays the one command.
+- How it gets into the cluster: its own image (the same pinned bases as EHOS's) in the k3d
+  registry; the namespace `ledger-staging` with a CloudNativePG database of its own; the CA as the
+  ConfigMap `ehos-ca`, named as `cacertfile`; `issuer: https://ehos.localhost` and
+  `audience: ledger/staging`, and no `jwks_url`.
+- `ehos-contract` is private. Its packages are fetched on the host, with the developer's Git
+  credentials, and copied into the image's build, which never reaches GitHub. CI's `Cluster` job
+  fetches them first with a token of the `ehos-tools-ci` GitHub App, read-only and for that
+  repository only, as `ehos-tools` does (the user's choice).
+- The test (`test/cluster/closing_test.exs`, not async, so it runs after the other cluster tests):
+  1. EHOS issues credentials for `ledger/staging` through the functions the console calls, run with
+     `bin/ehos eval` in the governance pod (`test/support/cluster/ledger_credentials.exs`): a clerk's,
+     an auditor's, and a refusal to someone bound to nothing there (FM-16), in EHOS's audit record;
+  2. the governance plane is scaled to zero until the module ends;
+  3. the clerk's credential records an entry: an `allowed` row in `eh_os_contract_auth_decisions`
+     and the command's own row in `eh_os_contract_commands` (D-43). The auditor's is refused with
+     `missing_capability`: a row naming subject, capability, contract and version, and no command.
+     The auditor may flag an entry, not record one (P-6);
+  4. `ledger` is restarted, and decides the same from the keys in its table;
+  5. a credential signed by EHOS's key that expired, one signed by a foreign key, one signed by a
+     foreign key under the id of EHOS's, and the clerk's credential for EHOS's own API are refused
+     (401) (FM-19, and D-34's confirmation). None of them verifies, so none names anybody: the
+     plug logs each reason and writes no row, as the package's README says. FM-21's rows are for
+     decisions about a principal who did verify.
 - **Verify:** `mix test --only cluster` locally and in CI's `Cluster` job.
 
 ### 9 · Close the stage

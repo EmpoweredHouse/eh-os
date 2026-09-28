@@ -16,4 +16,10 @@ defmodule Ehos.Dev.CommandRunner do
   ordinary result rather than an exception.
   """
   @callback run(program :: String.t(), args :: [String.t()]) :: result() | {:error, :not_found}
+
+  @doc """
+  Runs `program` with `args` in the directory `dir`, otherwise as `c:run/2`.
+  """
+  @callback run_in(dir :: Path.t(), program :: String.t(), args :: [String.t()]) ::
+              result() | {:error, :not_found}
 end

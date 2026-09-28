@@ -15,6 +15,22 @@ defmodule Ehos.Applications.ManifestTest do
     messages
   end
 
+  describe "the closing test's manifest, test/support/fixtures/manifests/ledger.json" do
+    # Written by hand for test/apps/ledger until ehos-contract generates manifests (its E10): one
+    # role per actor of Ledger.Domain, holding the one command that actor is named in `by:` for.
+    test "is valid, and gives each of its two roles one capability of its own" do
+      {:ok, parsed} =
+        "test/support/fixtures/manifests/ledger.json" |> File.read!() |> Manifest.parse()
+
+      assert parsed.manifest.application == "ledger"
+
+      assert Map.new(parsed.manifest.roles, &{&1.name, &1.capabilities}) == %{
+               "ledger.clerk" => ["ledger.record_entry"],
+               "ledger.auditor" => ["ledger.flag_entry"]
+             }
+    end
+  end
+
   describe "the canonical form and the digest" do
     test "are pinned for the fixture, so a change in their rules or in jcs fails here" do
       {:ok, parsed} = @fixture |> File.read!() |> Manifest.parse()
