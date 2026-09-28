@@ -284,17 +284,30 @@ defmodule Ehos.Accounts do
 
   Every token they hold is deleted. Disabling deleted them all, but a link asked for or an
   invitation made while the disabling was in progress can have committed after it, and would sign
-  them in once they are re-enabled. While they are disabled no token of theirs is accepted.
+  them in once they are re-enabled; while they are disabled, none is accepted. Enabling someone
+  who is not disabled changes nothing, and the row says so.
   """
   @spec enable_person(Scope.t() | nil, Person.t()) :: {:ok, Person.t()} | {:error, :forbidden}
   def enable_person(scope, %Person{} = person) do
     Audit.decide(scope, "person.enable", [capability: @manage, subject_id: person.id], fn ->
       with :ok <- authorize_manager(scope),
-           {:ok, {enabled, _expired}} <-
-             person |> Person.disabled_changeset(nil) |> update_and_expire_tokens() do
-        {:ok, enabled, []}
+           {:ok, enabled, already?} <- enable_current(person.id) do
+        {:ok, enabled, details: %{"already_enabled" => already?}}
       end
     end)
+  end
+
+  # Read again, as the caller's copy can be older than a re-enabling that came first.
+  defp enable_current(person_id) do
+    person = Repo.get!(Person, person_id)
+
+    if Person.disabled?(person) do
+      with {:ok, {enabled, _expired}} <-
+             person |> Person.disabled_changeset(nil) |> update_and_expire_tokens(),
+           do: {:ok, enabled, false}
+    else
+      {:ok, person, true}
+    end
   end
 
   defp not_self(%Scope{person: %Person{id: id}}, %Person{id: id}), do: {:error, :self}

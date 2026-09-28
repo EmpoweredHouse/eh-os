@@ -99,6 +99,18 @@ defmodule Ehos.Accounts.DisablePersonTest do
       assert {:ok, _person, token} = Accounts.invite_person(person.email)
       assert Accounts.get_person_by_magic_link_token(token).id == person.id
     end
+
+    test "changes nothing for someone not disabled, and says so", %{scope: scope} do
+      person = person_fixture()
+      session = Accounts.generate_person_session_token(person)
+
+      assert {:ok, _person} = Accounts.enable_person(scope, person)
+
+      assert {%Person{}, _authenticated_at} = Accounts.get_person_by_session_token(session)
+
+      assert %{details: %{"already_enabled" => true}} =
+               Repo.get_by!(Ehos.Audit.Event, action: "person.enable", subject_id: person.id)
+    end
   end
 
   describe "disabling is refused" do

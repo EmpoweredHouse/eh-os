@@ -5,7 +5,7 @@ defmodule Ehos.Accounts.LinkRequestRaceTest do
   import Ehos.Unboxed, only: [remove_people: 1]
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.{PersonToken, Scope}
+  alias Ehos.Accounts.{Person, PersonToken, Scope}
   alias Ehos.Authority.RoleBinding
   alias Ehos.Unboxed
 
@@ -60,7 +60,8 @@ defmodule Ehos.Accounts.LinkRequestRaceTest do
     Unboxed.run(fn ->
       assert Accounts.login_person_by_magic_link(token) == {:error, :not_found}
 
-      {:ok, _enabled} = Accounts.enable_person(scope, person)
+      {:ok, enabled} = Accounts.enable_person(scope, Accounts.get_person!(person.id))
+      refute Person.disabled?(enabled)
 
       assert Accounts.login_person_by_magic_link(token) == {:error, :not_found}
       refute Repo.get_by(PersonToken, person_id: person.id)
