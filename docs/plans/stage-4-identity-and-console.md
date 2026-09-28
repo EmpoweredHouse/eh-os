@@ -25,9 +25,11 @@ Updated at the end of every session. A new session starts here, then reads the s
 **Current:** steps 0–6 and 8a are merged. Step 7's verifier is built in `ehos-contract`. Step 8,
 the closing test, is built on `stage-4/08-closing-test` and passes locally from a new cluster; its
 pull request waits for CI. The user accepted D-43 and D-45 on 27 September 2026, D-43 with its
-proposal for the name. Step 9a merged (#44); step 9b (below), the four points the closing pull
-request's review left in it, is on `stage-4/09b-settle-the-audit-review-points`. D-46 is still
-proposed: accepting it is the user's.
+proposal for the name. Steps 9a (#44) and 9b (#45) are merged. Step 9c, the three known gaps
+from step 4 (item 4 of Next), closed by
+[D-47](../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md) (accepted by the user
+on 28 September 2026), is on `stage-4/09c-step-4-gaps`. D-46 is still proposed: accepting it is
+the user's.
 
 - Step 8 (below): the application is `ledger` in `test/apps/ledger`, not TaxVision, and the test
   builds and deploys it itself (both the user's choices on 27 September 2026). `ehos-contract` is
@@ -132,13 +134,17 @@ proposed: accepting it is the user's.
    mounted as a ConfigMap and named as `cacertfile`. `iss` is `https://ehos.localhost`.
    `test/cluster/tls_test.exs` shows a pod in another namespace doing exactly that with curl, and
    `Ehos.ClusterCase.ca_file/0` gives the CA.
-4. Known gaps from step 4, none of them closed yet:
-   - without mail, re-inviting someone who has not joined shows the inviter their link, so the
-     inviter can act in their name. The audit record now names who invited;
-   - FM-18 is checked when an agent is bound. If its owner later loses a binding, the agent keeps
-     what it was bound. Removing a binding does not yet check the owner's agents;
-   - the escalation checks read the binder's bindings outside a lock, so a binding removed at the
-     same moment can still be relied on once.
+4. Known gaps from step 4, closed by [D-47](../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)
+   (accepted, the user's choice on 28 September 2026) on `stage-4/09c-step-4-gaps`:
+   - without mail, a re-invitation's link goes only to an inviter who could have bound each of
+     the invitee's bindings (`RoleBindings.covers?/2`), and binding a role to someone who has not
+     joined ends their links, with mail or without. Today only a platform administrator can invite, so nobody is
+     refused yet; an inviter can still act as the invitee, which the audit record shows;
+   - an agent holds a capability only where its owner holds it too, at the moment of asking
+     (`Authority.allowed?/3`, `scopes/2`, `RoleBindings.application_capabilities/3`); the binding
+     stays and the console marks it beyond its owner;
+   - every bind, unbind, invitation, disabling and re-enabling takes `Authority.lock_bindings/0`
+     (formerly `lock_administrators/0`) before any check.
 5. Carried into later steps:
    - Stage 5 writes environments to the cluster as `EhosEnvironment` objects.
 

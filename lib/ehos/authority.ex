@@ -91,9 +91,9 @@ defmodule Ehos.Authority do
             when is_struct(principal, Person) or is_struct(principal, Agent) or
                    is_struct(principal, Principal)
 
-  # An arbitrary key for PostgreSQL's advisory lock: "EHOS" in ASCII. Every change to who
-  # administers the platform takes it.
-  @administrators_lock 0x45484F53
+  # An arbitrary key for PostgreSQL's advisory lock: "EHOS" in ASCII. Every change to role
+  # bindings, and to who administers the platform, takes it (D-47).
+  @bindings_lock 0x45484F53
 
   @doc """
   The platform's capabilities, each with its `name`, a `description` and the roadmap `stage` whose
@@ -123,7 +123,8 @@ defmodule Ehos.Authority do
 
   A person is passed as themselves: their id is their principal's (D-37). Nobody, `nil`, holds
   nothing, and neither does a disabled person: their bindings stay, and hold again once they are
-  re-enabled.
+  re-enabled. An agent holds a capability only where its owner holds it too, at the moment of
+  asking (FM-18, D-47), so an agent of a disabled owner holds nothing.
   """
   @spec allowed?(principal() | nil, capability(), scope()) :: boolean()
   def allowed?(nil, capability, _scope) do
@@ -132,12 +133,38 @@ defmodule Ehos.Authority do
   end
 
   def allowed?(%{id: principal_id} = principal, capability, scope) when is_principal(principal) do
-    Repo.exists?(from b in granting(principal_id, capability), where: ^containing(scope))
+    Repo.exists?(from b in granting(principal_id, capability), where: ^containing(scope)) and
+      within_owner?(principal, capability, scope)
+  end
+
+  @doc """
+  The person who owns `principal`, when it is an agent, or `nil` for a person (D-37). Only the
+  person's id is set: ask `allowed?/3` about them, which reads whether they are disabled.
+  """
+  @spec owner(principal() | nil) :: Person.t() | nil
+  def owner(%Agent{owner_id: owner_id}), do: %Person{id: owner_id}
+  def owner(%Person{}), do: nil
+  def owner(nil), do: nil
+
+  def owner(%{id: principal_id}) do
+    case Repo.one(from a in Agent, where: a.id == ^principal_id, select: a.owner_id) do
+      nil -> nil
+      owner_id -> %Person{id: owner_id}
+    end
+  end
+
+  defp within_owner?(principal, capability, scope) do
+    case owner(principal) do
+      nil -> true
+      owner -> allowed?(owner, capability, scope)
+    end
   end
 
   @doc """
   The scopes at which `principal` holds `capability`: one for each binding that grants it. They
-  are what the principal may act on, for a page that lists or filters by scope.
+  are what the principal may act on, for a page that lists or filters by scope. An agent's are
+  narrowed to where its owner holds it too (D-47): a binding of the agent's at a scope its owner
+  holds it at stays, and one at a wider scope gives way to the owner's scopes inside it.
   """
   @spec scopes(principal() | nil, capability()) :: [scope()]
   def scopes(nil, capability) do
@@ -156,6 +183,30 @@ defmodule Ehos.Authority do
       {application_id, nil} -> {:application, application_id}
       {application_id, environment_id} -> {:application, application_id, environment_id}
     end)
+    |> within_owner(principal, capability)
+  end
+
+  defp within_owner(scopes, principal, capability) do
+    case owner(principal) do
+      nil -> scopes
+      owner -> narrowed(scopes, owner, capability)
+    end
+  end
+
+  # A scope the owner holds `capability` at stays; a wider one gives way to the owner's inside it.
+  defp narrowed(scopes, owner, capability) do
+    owners = scopes(owner, capability)
+
+    scopes
+    |> Enum.flat_map(&owner_scopes_within(&1, owners))
+    |> Enum.uniq()
+  end
+
+  # In memory: the owner holds `capability` at `scope` exactly when one of their scopes contains it.
+  defp owner_scopes_within(scope, owners) do
+    if Enum.any?(owners, &contains?(&1, scope)),
+      do: [scope],
+      else: Enum.filter(owners, &contains?(scope, &1))
   end
 
   @doc """
@@ -216,7 +267,7 @@ defmodule Ehos.Authority do
   @spec bind_first_administrator(Person.t()) :: {:ok, :bound | :administrator_exists}
   def bind_first_administrator(%Person{id: person_id}) do
     Repo.transact(fn ->
-      :ok = lock_administrators()
+      :ok = lock_bindings()
 
       # Only an administrator of the whole platform counts: one bound at an application does not
       # administer the platform.
@@ -232,15 +283,16 @@ defmodule Ehos.Authority do
   end
 
   @doc """
-  Takes the transaction-scoped lock that every change to who administers the platform holds:
-  the first administrator's binding, disabling a person, and removing a binding. Checking that
-  someone else still administers and making the change then happen as one step.
+  Takes the transaction-scoped lock that every change to role bindings, and to who administers the
+  platform, holds (D-47): binding and removing a role, the first administrator's binding,
+  disabling and re-enabling a person, and every invitation. What such a change checks, the
+  bindings of whoever makes it included, cannot then change until it commits.
 
-  Call it inside a transaction.
+  Call it inside a transaction, before reading anything the decision rests on.
   """
-  @spec lock_administrators() :: :ok
-  def lock_administrators do
-    _ = Repo.query!("SELECT pg_advisory_xact_lock($1)", [@administrators_lock])
+  @spec lock_bindings() :: :ok
+  def lock_bindings do
+    _ = Repo.query!("SELECT pg_advisory_xact_lock($1)", [@bindings_lock])
     :ok
   end
 
@@ -248,7 +300,7 @@ defmodule Ehos.Authority do
   Whether `principal` administers the whole platform and no other person who is not disabled
   does. Removing that from them would leave nobody who can bind anything (D-37), so it is refused.
 
-  Take `lock_administrators/0` first, or the answer can be stale by the time it is acted on.
+  Take `lock_bindings/0` first, or the answer can be stale by the time it is acted on.
   """
   @spec last_platform_administrator?(principal()) :: boolean()
   def last_platform_administrator?(%{id: principal_id}) do

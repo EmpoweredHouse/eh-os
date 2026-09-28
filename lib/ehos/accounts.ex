@@ -9,6 +9,7 @@ defmodule Ehos.Accounts do
   alias Ehos.Accounts.{Person, PersonNotifier, PersonToken, Principal, Scope}
   alias Ehos.Audit
   alias Ehos.Authority
+  alias Ehos.RoleBindings
 
   @manage "ehos.people.manage"
 
@@ -181,11 +182,14 @@ defmodule Ehos.Accounts do
 
   Someone who has already joined is not invited: they ask the login page for a link, which goes
   only to them. Otherwise, without mail, whoever invites would be handed a link that signs them in
-  as that person.
+  as that person. For the same reason, without mail, someone invited before is invited again only
+  by a caller who could have bound each of their bindings themselves, so the link gives the caller
+  nothing they could not give themselves (D-47); otherwise it is refused as `:beyond_inviter`.
   """
   @spec invite_person(Scope.t() | nil, String.t(), (String.t() -> String.t())) ::
           {:ok, Person.t(), :mailed | {:link, String.t()}}
-          | {:error, :forbidden | :joined | :disabled | :not_mailed | Ecto.Changeset.t()}
+          | {:error,
+             :forbidden | :joined | :beyond_inviter | :disabled | :not_mailed | Ecto.Changeset.t()}
   def invite_person(scope, email, magic_link_url_fun)
       when is_binary(email) and is_function(magic_link_url_fun, 1) do
     delivery = if Ehos.Mailer.enabled?(), do: "mail", else: "link"
@@ -193,9 +197,13 @@ defmodule Ehos.Accounts do
 
     decided =
       Audit.decide(scope, "person.invite", entry, fn ->
+        # D-47: before anything the decision rests on is read, the inviter's bindings included.
+        :ok = Authority.lock_bindings()
+
         with :ok <- authorize_manager(scope),
              :ok <- not_joined(email),
-             {:ok, person, token} <- invite_person(email) do
+             {:ok, person, token} <- invite_person(email),
+             :ok <- within_inviter(delivery, scope, person) do
           {:ok, {person, magic_link_url_fun.(token)},
            subject_id: person.id, details: %{"email" => person.email}}
         end
@@ -224,6 +232,16 @@ defmodule Ehos.Accounts do
     end
   end
 
+  # D-47: a link handed to the inviter carries everything the invitee holds. A refusal here rolls
+  # the invitation's token back with the decision.
+  defp within_inviter("mail", _scope, _invitee), do: :ok
+
+  defp within_inviter("link", %Scope{person: inviter}, invitee) do
+    if RoleBindings.covers?(inviter, invitee),
+      do: :ok,
+      else: {:error, :beyond_inviter, subject_id: invitee.id}
+  end
+
   defp not_joined(email) do
     case get_person_by_email(email) do
       %Person{confirmed_at: %DateTime{}, disabled_at: nil} -> {:error, :joined}
@@ -248,6 +266,9 @@ defmodule Ehos.Accounts do
     entry = [capability: @manage, subject_id: person.id]
 
     Audit.decide(scope, "person.disable", entry, fn ->
+      # D-47: before the disabler's own bindings are read.
+      :ok = Authority.lock_bindings()
+
       with :ok <- authorize_manager(scope),
            :ok <- not_self(scope, person),
            {:ok, disabled, already?} <- disable_locked(person.id) do
@@ -257,9 +278,9 @@ defmodule Ehos.Accounts do
     end)
   end
 
-  # Whether someone else still administers the platform, and the change, happen under one lock.
+  # Whether someone else still administers the platform, and the change, happen under the lock the
+  # caller holds.
   defp disable_locked(person_id) do
-    :ok = Authority.lock_administrators()
     person = Repo.get!(Person, person_id)
 
     cond do
@@ -290,6 +311,10 @@ defmodule Ehos.Accounts do
   @spec enable_person(Scope.t() | nil, Person.t()) :: {:ok, Person.t()} | {:error, :forbidden}
   def enable_person(scope, %Person{} = person) do
     Audit.decide(scope, "person.enable", [capability: @manage, subject_id: person.id], fn ->
+      # D-47: re-enabling gives back every binding the person holds, so it is a change to who holds
+      # what, taken under the lock before the enabler's own authority is read.
+      :ok = Authority.lock_bindings()
+
       with :ok <- authorize_manager(scope),
            {:ok, enabled, already?} <- enable_current(person.id) do
         {:ok, enabled, details: %{"already_enabled" => already?}}

@@ -2,6 +2,7 @@ defmodule EhosWeb.PeopleLiveMailTest do
   # Changes the mail settings for the whole node, which every other test reads.
   use EhosWeb.ConnCase, async: false
 
+  import Ecto.Query
   import ExUnit.CaptureLog
   import Phoenix.LiveViewTest
   import Swoosh.TestAssertions
@@ -9,6 +10,8 @@ defmodule EhosWeb.PeopleLiveMailTest do
   import Ehos.AuthorityFixtures
 
   alias Ehos.Accounts
+  alias Ehos.Accounts.{PersonToken, Scope}
+  alias Ehos.RoleBindings
 
   @moduletag evidence: "D-36"
 
@@ -47,6 +50,55 @@ defmodule EhosWeb.PeopleLiveMailTest do
       refute has_element?(view, "#invitation-link", email)
     end
 
+    @tag evidence: "D-47"
+    test "an administrator invites again someone who holds roles, and is shown the link", %{
+      view: view
+    } do
+      invitee = unconfirmed_person_fixture()
+      bind_role(invitee, "ehos.platform_operator")
+
+      view |> form("#invite-form", invitation: %{email: invitee.email}) |> render_submit()
+
+      assert has_element?(view, "#invitation-link", invitee.email)
+    end
+
+    @tag evidence: "D-47"
+    test "binding a role to someone who has not joined ends the link they were given", %{
+      conn: conn
+    } do
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      invitee = unconfirmed_person_fixture()
+      {:ok, _person, _token} = Accounts.invite_person(invitee.email)
+
+      {:ok, _} =
+        RoleBindings.bind(
+          Scope.for_person(administrator),
+          invitee.id,
+          "ehos.platform_operator",
+          :platform
+        )
+
+      refute Ehos.Repo.exists?(
+               from t in PersonToken,
+                 where: t.person_id == ^invitee.id and t.context == "login"
+             )
+
+      # The console says so to whoever binds, when there was a link to end.
+      other = unconfirmed_person_fixture()
+      {:ok, _person, _token} = Accounts.invite_person(other.email)
+      {:ok, bindings, _html} = conn |> log_in_person(administrator) |> live(~p"/bindings")
+
+      html =
+        bindings
+        |> form("#bind-form",
+          binding: %{principal_id: other.id, role: "ehos.platform_operator", scope: "platform"}
+        )
+        |> render_submit()
+
+      assert html =~ "earlier sign-in link no longer works"
+    end
+
     test "no link is shown for someone who has already joined", %{view: view} do
       joined = person_fixture()
 
@@ -55,6 +107,54 @@ defmodule EhosWeb.PeopleLiveMailTest do
       assert html =~ "has already joined"
       refute has_element?(view, "#invitation-link")
     end
+  end
+
+  @tag evidence: "D-47"
+  test "with mail too, binding a role to someone who has not joined ends their link" do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    invitee = unconfirmed_person_fixture()
+    {:ok, _person, _token} = Accounts.invite_person(invitee.email)
+
+    {:ok, _} =
+      RoleBindings.bind(
+        Scope.for_person(administrator),
+        invitee.id,
+        "ehos.platform_operator",
+        :platform
+      )
+
+    # Whatever mail is now, it may not be what the link was given out under.
+    refute Ehos.Repo.exists?(
+             from t in PersonToken,
+               where: t.person_id == ^invitee.id and t.context == "login"
+           )
+  end
+
+  @tag evidence: "D-47"
+  test "the bindings page says a link ended only to a binder who can invite, and only when one did",
+       %{conn: conn} do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    invited = unconfirmed_person_fixture()
+    {:ok, _person, _token} = Accounts.invite_person(invited.email)
+    never_invited = unconfirmed_person_fixture()
+    # The page offers the people who exist when it opens.
+    {:ok, page, _html} = conn |> log_in_person(administrator) |> live(~p"/bindings")
+
+    bind = fn view, person ->
+      view
+      |> form("#bind-form",
+        binding: %{principal_id: person.id, role: "ehos.platform_operator", scope: "platform"}
+      )
+      |> render_submit()
+    end
+
+    # With mail, and a link to end: they can ask for another.
+    assert bind.(page, invited) =~ "they can ask for a new one"
+
+    # No link to end: nothing to say.
+    refute bind.(page, never_invited) =~ "sign-in link"
   end
 
   describe "when the relay refuses" do

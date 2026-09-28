@@ -50,8 +50,10 @@ defmodule Ehos.Accounts.DisableAdministratorsTest do
 
     assert_receive :second_disabled, 5_000
 
-    # The second still holds ehos.people.manage as far as it can see, since the first has not
-    # committed. Without the lock it would disable the first, and nobody would administer.
+    # The second still holds ehos.people.manage as far as it could see, since the first has not
+    # committed. Without the lock it would disable the first, and nobody would administer. With it
+    # (D-47: taken before the disabler's own authority is read), it acts once the first has
+    # committed, when it is disabled and holds nothing.
     counter =
       Task.async(fn ->
         Ehos.Unboxed.run(fn -> Accounts.disable_person(Scope.for_person(second), first) end)
@@ -61,7 +63,7 @@ defmodule Ehos.Accounts.DisableAdministratorsTest do
 
     send(holder.pid, :commit)
     assert {:ok, :committed} = Task.await(holder)
-    assert Task.await(counter) == {:error, :last_administrator}
+    assert Task.await(counter) == {:error, :forbidden}
 
     Ehos.Unboxed.run(fn ->
       refute Person.disabled?(Repo.get!(Person, first.id))

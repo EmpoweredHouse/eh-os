@@ -10,6 +10,7 @@ defmodule Ehos.RoleBindingsTest do
   alias Ehos.Applications
   alias Ehos.Authority
   alias Ehos.Authority.RoleBinding
+  alias Ehos.Environments.Environment
   alias Ehos.RoleBindings
 
   @moduletag evidence: "D-31"
@@ -277,6 +278,120 @@ defmodule Ehos.RoleBindingsTest do
       assert RoleBindings.bind(c.admin, agent.id, "ehos.platform_operator", :platform) ==
                {:error, :beyond_owner}
     end
+
+    @tag evidence: "D-47"
+    test "holds a platform capability only while its owner does", c do
+      owner = person_fixture()
+      bind_role(owner, "ehos.platform_operator")
+      {:ok, agent} = Agents.create_agent(Scope.for_person(owner), "operator")
+      {:ok, _} = RoleBindings.bind(c.admin, agent.id, "ehos.platform_operator", :platform)
+      assert Authority.allowed?(agent, "ehos.environment.manage", :platform)
+
+      [owners] = Repo.all(from b in RoleBinding, where: b.principal_id == ^owner.id)
+      {:ok, _} = RoleBindings.unbind(c.admin, owners.id)
+
+      # The agent's binding stays, and holds nothing its owner no longer holds.
+      refute Authority.allowed?(agent, "ehos.environment.manage", :platform)
+      assert Authority.scopes(agent, "ehos.environment.manage") == []
+
+      bind_role(owner, "ehos.platform_operator")
+      assert Authority.allowed?(agent, "ehos.environment.manage", :platform)
+    end
+
+    @tag evidence: "D-47"
+    test "holds nothing once its owner is disabled", c do
+      owner = person_fixture()
+      bind_role(owner, "ehos.platform_operator")
+      {:ok, agent} = Agents.create_agent(Scope.for_person(owner), "operator")
+      {:ok, _} = RoleBindings.bind(c.admin, agent.id, "ehos.platform_operator", :platform)
+      {:ok, _} = Accounts.disable_person(c.admin, owner)
+
+      refute Authority.allowed?(agent, "ehos.environment.manage", :platform)
+
+      refute Authority.allowed?(
+               %Ehos.Accounts.Principal{id: agent.id},
+               "ehos.audit.read",
+               :platform
+             )
+    end
+
+    @tag evidence: "D-47"
+    test "holds an application's capability only while its owner does", c do
+      owner = person_fixture()
+      staging = {:application, c.app, c.staging}
+      {:ok, owners} = RoleBindings.bind(c.admin, owner.id, @viewer, staging)
+      {:ok, agent} = Agents.create_agent(Scope.for_person(owner), "month-closer")
+      {:ok, _} = RoleBindings.bind(c.admin, agent.id, @viewer, staging)
+      assert RoleBindings.holds?(agent, "taxvision.open_month", staging)
+
+      {:ok, _} = RoleBindings.unbind(c.admin, owners.id)
+      refute RoleBindings.holds?(agent, "taxvision.open_month", staging)
+    end
+
+    @tag evidence: "D-47"
+    test "whose platform binding is wider than its owner's holds only inside the owner's", c do
+      owner = person_fixture()
+      application = {:application, c.app}
+
+      {:ok, platform} =
+        RoleBindings.bind(c.admin, owner.id, "ehos.application_administrator", :platform)
+
+      {:ok, agent} = Agents.create_agent(Scope.for_person(owner), "deployer")
+      {:ok, _} = RoleBindings.bind(c.admin, agent.id, "ehos.application_administrator", :platform)
+
+      # The owner is narrowed to one application; the agent's platform binding stays.
+      {:ok, _} =
+        RoleBindings.bind(c.admin, owner.id, "ehos.application_administrator", application)
+
+      {:ok, _} = RoleBindings.unbind(c.admin, platform.id)
+
+      assert Authority.scopes(agent, "ehos.role_binding.manage") == [application]
+      assert Authority.allowed?(agent, "ehos.role_binding.manage", application)
+      refute Authority.allowed?(agent, "ehos.role_binding.manage", :platform)
+    end
+  end
+
+  describe "covering another's bindings" do
+    @describetag evidence: "D-47"
+
+    test "an administrator could have bound anything", c do
+      invitee = person_fixture()
+      bind_role(invitee, "ehos.platform_operator")
+      {:ok, _} = RoleBindings.bind(c.admin, invitee.id, @viewer, {:application, c.app, c.staging})
+
+      assert RoleBindings.covers?(c.administrator, invitee)
+    end
+
+    test "an application administrator covers its application's roles, and no platform role", c do
+      {holder, _scope} = app_administrator({:application, c.app})
+      invitee = person_fixture()
+      {:ok, _} = RoleBindings.bind(c.admin, invitee.id, @viewer, {:application, c.app, c.staging})
+      assert RoleBindings.covers?(holder, invitee)
+
+      bind_role(invitee, "ehos.platform_operator")
+      refute RoleBindings.covers?(holder, invitee)
+    end
+
+    test "holding a platform role's capabilities is not enough without managing bindings", _c do
+      operator = person_fixture()
+      bind_role(operator, "ehos.platform_operator")
+      invitee = person_fixture()
+      bind_role(invitee, "ehos.platform_operator")
+
+      refute RoleBindings.covers?(operator, invitee)
+    end
+
+    test "nobody covers a role, and anybody covers one whose role is gone", c do
+      nobody = person_fixture()
+      invitee = person_fixture()
+      staging = {:application, c.app, c.staging}
+      {:ok, _} = RoleBindings.bind(c.admin, invitee.id, @accountant, staging)
+      refute RoleBindings.covers?(nobody, invitee)
+
+      version = submit_manifest!(c.administrator, without_accountant())
+      {:ok, _} = Applications.activate(c.admin, version, Repo.get!(Environment, c.staging))
+      assert RoleBindings.covers?(nobody, invitee)
+    end
   end
 
   describe "unbinding" do
@@ -358,6 +473,39 @@ defmodule Ehos.RoleBindingsTest do
       assert listed.binding.id == binding.id
       assert listed.gone?
       refute RoleBindings.holds?(grace, "taxvision.open_month", {:application, c.app, c.staging})
+    end
+
+    @tag evidence: "D-47"
+    test "marks an agent's binding that grants what its owner no longer holds", c do
+      owner = person_fixture()
+      staging = {:application, c.app, c.staging}
+      {:ok, owners} = RoleBindings.bind(c.admin, owner.id, @viewer, staging)
+      {:ok, agent} = Agents.create_agent(Scope.for_person(owner), "month-closer")
+      {:ok, agents} = RoleBindings.bind(c.admin, agent.id, @viewer, staging)
+
+      listed = fn ->
+        {:ok, all} = RoleBindings.list_bindings(c.admin)
+        Enum.find(all, &(&1.binding.id == agents.id))
+      end
+
+      refute listed.().beyond_owner?
+      {:ok, _} = RoleBindings.unbind(c.admin, owners.id)
+      assert listed.().beyond_owner?
+    end
+
+    @tag evidence: "D-47"
+    test "marks an agent's platform binding its owner no longer covers", c do
+      owner = person_fixture()
+      {:ok, owners} = RoleBindings.bind(c.admin, owner.id, "ehos.platform_operator", :platform)
+      {:ok, agent} = Agents.create_agent(Scope.for_person(owner), "operator")
+      {:ok, agents} = RoleBindings.bind(c.admin, agent.id, "ehos.platform_operator", :platform)
+      {:ok, _} = RoleBindings.unbind(c.admin, owners.id)
+
+      {:ok, all} = RoleBindings.list_bindings(c.admin)
+      assert Enum.find(all, &(&1.binding.id == agents.id)).beyond_owner?
+      # Nobody owns nobody, and nobody holds nothing.
+      assert Authority.owner(nil) == nil
+      refute RoleBindings.holds?(nil, "taxvision.open_month", {:application, c.app, c.staging})
     end
 
     test "shows a person their own bindings and their agents'", c do
