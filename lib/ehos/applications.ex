@@ -247,6 +247,9 @@ defmodule Ehos.Applications do
   What activating one of the application's versions in an environment would change, against the
   version in force there now, for someone who holds `ehos.application.register` for the
   application in that environment. The ids come from the console, so either may name nothing.
+
+  The review is the console's way to an activation, so a refusal is recorded as a refused
+  `manifest.review` (D-46); a review allowed changes nothing and is not.
   """
   @spec review(Scope.t() | nil, Application.t(), String.t(), String.t()) ::
           {:ok,
@@ -259,22 +262,38 @@ defmodule Ehos.Applications do
           | {:error, :forbidden | :not_found}
   def review(scope, %Application{} = application, version_id, environment_id) do
     with %ManifestVersion{} = version <- get_version(application, version_id),
-         %Environment{} = environment <- Ehos.Environments.get_environment(environment_id),
-         :ok <- authorize(scope, {:application, application.id, environment.id}) do
-      in_force = version_in_force(application, environment)
+         %Environment{} = environment <- Ehos.Environments.get_environment(environment_id) do
+      where = {:application, application.id, environment.id}
 
-      {:ok,
-       %{
-         version: version,
-         environment: environment,
-         in_force: in_force,
-         diff:
-           diff(in_force && ManifestVersion.document(in_force), ManifestVersion.document(version))
-       }}
+      case authorize(scope, where) do
+        :ok ->
+          {:ok, preview(application, version, environment)}
+
+        {:error, :forbidden} ->
+          _ =
+            Audit.refused(scope, "manifest.review", :forbidden,
+              capability: @register,
+              scope: where,
+              details: %{"digest" => version.digest}
+            )
+
+          {:error, :forbidden}
+      end
     else
       nil -> {:error, :not_found}
-      {:error, :forbidden} -> {:error, :forbidden}
     end
+  end
+
+  defp preview(application, version, environment) do
+    in_force = version_in_force(application, environment)
+
+    %{
+      version: version,
+      environment: environment,
+      in_force: in_force,
+      diff:
+        diff(in_force && ManifestVersion.document(in_force), ManifestVersion.document(version))
+    }
   end
 
   defp authorize(scope, authority_scope) do

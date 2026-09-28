@@ -11,6 +11,7 @@ defmodule EhosWeb.PersonAuth do
 
   alias Ehos.Accounts
   alias Ehos.Accounts.Scope
+  alias Ehos.Audit
 
   # Make the remember me cookie valid for 14 days. This should match
   # the session validity setting in PersonToken.
@@ -185,6 +186,19 @@ defmodule EhosWeb.PersonAuth do
   end
 
   defp person_session_topic(token), do: "people_sessions:#{Base.url_encode64(token)}"
+
+  @doc """
+  Records a magic link refused, whether it was opened or posted to sign in (D-39, D-46): as
+  `invalid_link`, naming the person it was sent to while its token is kept, as an expired one's
+  is. Nothing names who presented it.
+  """
+  @spec refused_link(term()) :: Audit.Event.t()
+  def refused_link(token) do
+    Audit.refused(nil, "session.sign_in", :invalid_link,
+      subject_id: Accounts.magic_link_person_id(token),
+      details: %{"method" => "magic_link"}
+    )
+  end
 
   @doc """
   Handles mounting and authenticating the current_scope in LiveViews.

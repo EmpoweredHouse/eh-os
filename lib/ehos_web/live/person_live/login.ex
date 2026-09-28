@@ -114,12 +114,11 @@ defmodule EhosWeb.PersonLive.Login do
   def handle_event("submit_magic", %{"person" => %{"email" => email}}, socket) do
     if Mailer.enabled?() do
       _ =
-        if person = Accounts.get_person_by_email(email) do
-          Accounts.deliver_login_instructions(
-            person,
-            &url(~p"/people/log-in/#{&1}")
-          )
-        end
+        Accounts.request_login_link(
+          socket.assigns.current_scope,
+          email,
+          &url(~p"/people/log-in/#{&1}")
+        )
 
       info =
         "If your email is in our system, you will receive instructions for logging in shortly."

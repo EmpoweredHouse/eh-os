@@ -70,6 +70,10 @@ break what the one before it offered.
   agents, manifests and their activation with what it changed, environments, refused console
   pages and sign-ins. `/audit` shows the rows inside the scopes where the viewer holds
   `ehos.audit.read`.
+- The audit record also holds a person's own email and password changes, sign-in links asked for
+  and refused (opened in the browser as well as posted), a disabled person's call to the API and a
+  review of an activation refused in the console (D-46). No row keeps an address a person has not
+  been given.
 - An application administrator bound in one environment opens their application's page and sees
   and activates in that environment only. Each version on the page lists its roles with their
   capabilities.
@@ -88,6 +92,9 @@ break what the one before it offered.
 
 ### Changed
 
+- The API refuses a credential of a person disabled since it was issued as `disabled`, not
+  `unknown_principal`, still with 401 (D-46). `unknown_principal` is left for a subject EHOS does
+  not hold.
 - **Breaking:** the governance plane's server connects to its database as `ehos_app`, a role that
   owns nothing. Only the migrations connect as the owner (D-39). With CloudNativePG the chart
   declares the role and generates its password. With an external database, create `ehos_app` and

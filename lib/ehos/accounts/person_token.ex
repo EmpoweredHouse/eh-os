@@ -133,6 +133,19 @@ defmodule Ehos.Accounts.PersonToken do
   end
 
   @doc """
+  The query for the id of the person a magic link token was sent to, whether or not it is still
+  valid: expired, or sent to an address they have since changed. A token that was used, or deleted
+  when they were disabled, is not found.
+  """
+  @spec magic_link_person_id_query(String.t()) :: {:ok, Ecto.Query.t()} | :error
+  def magic_link_person_id_query(token) do
+    with {:ok, decoded_token} <- Base.url_decode64(token, padding: false) do
+      hashed_token = :crypto.hash(@hash_algorithm, decoded_token)
+      {:ok, from(t in by_token_and_context_query(hashed_token, "login"), select: t.person_id)}
+    end
+  end
+
+  @doc """
   Checks if the token is valid and returns its underlying lookup query.
 
   The query returns the person_token found by the token, if any.

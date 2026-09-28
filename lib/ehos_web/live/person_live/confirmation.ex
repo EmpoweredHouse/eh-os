@@ -83,6 +83,9 @@ defmodule EhosWeb.PersonLive.Confirmation do
       {:ok, assign(socket, person: person, form: form, trigger_submit: false),
        temporary_assigns: [form: nil]}
     else
+      # A refused link redirects from the first mount, so it is recorded once.
+      _ = EhosWeb.PersonAuth.refused_link(token)
+
       {:ok,
        socket
        |> put_flash(:error, "Magic link is invalid or it has expired.")

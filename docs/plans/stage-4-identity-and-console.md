@@ -418,6 +418,28 @@ does not reach EHOS from a pod, so the closing test cannot run in the cluster ov
 - Update ROADMAP's status line, README's status line and the CHANGELOG.
 - Tag after the user's yes.
 
+### 9a · FM-21's audit gaps — D-39, D-46, FM-21
+
+The four gaps the evidence record's review found, closed before the stage (the user's decision,
+28 September 2026), on `stage-4/09a-close-the-audit-gaps` from `main`. Step 9's branch adds its
+row to the status table and cites it in the record once it merges.
+
+- New actions in `Ehos.Audit`: `person.email_change_request`, `person.email_change`,
+  `person.password_change`, `session.link_request`, `api.call` (refused only) and
+  `manifest.review` (refused only); a refused magic link is recorded when opened as well as when
+  posted, and names the person while its token is kept. What each row holds is
+  [D-46](../adr/0046-audit-records-own-account-links-and-api-refusals.md), proposed.
+- A test for each, tagged FM-21, seen to fail with `lib/` at `main`: all 13 new ones failed
+  there (and two older ones, through the fixture that now passes a scope), and pass with the
+  change. Three more cover an address taken before the link is opened (D-46) and a relay that
+  refuses either link (D-36). 564 tests, coverage 92.88%.
+- The pre-PR review found two defects, fixed with a test each: a posted link that is not Base64
+  answered 500 before its refusal was recorded, and the settings page called a link to an address
+  taken since "invalid or expired".
+- Left as it is (D-46, Consequences): a console session refused on the person's state in a race
+  with disabling; a change refused for sudo mode; the login page's response time, which can show
+  that an address is registered, as before; and no rate limit on the rows anyone can add.
+
 ## Deliberately later
 
 MFA, SSO or an upstream identity provider (D-24) · deployment and runtime identities (G-2, D-23) ·

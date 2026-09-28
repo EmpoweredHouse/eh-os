@@ -52,7 +52,9 @@ defmodule Ehos.AccountsFixtures do
 
   def set_password(person) do
     {:ok, {person, _expired_tokens}} =
-      Accounts.update_person_password(person, %{password: valid_person_password()})
+      Accounts.update_person_password(Scope.for_person(person), %{
+        password: valid_person_password()
+      })
 
     person
   end
