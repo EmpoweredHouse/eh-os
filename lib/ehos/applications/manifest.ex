@@ -146,13 +146,16 @@ defmodule Ehos.Applications.Manifest do
     Enum.reduce(~w(capabilities roles contracts), params, fn field, params ->
       case params do
         %{^field => [_ | _] = items} ->
-          Map.put(params, field, Enum.map(items, &if(is_list(&1), do: nil, else: &1)))
+          Map.put(params, field, Enum.map(items, &not_a_list/1))
 
         _other ->
           params
       end
     end)
   end
+
+  defp not_a_list(item) when is_list(item), do: nil
+  defp not_a_list(item), do: item
 
   defp validate_unique_names(changeset, field) do
     names = changeset |> get_field(field) |> Enum.map(& &1.name) |> Enum.reject(&is_nil/1)
