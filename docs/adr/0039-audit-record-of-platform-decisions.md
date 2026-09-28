@@ -6,6 +6,11 @@ decision-makers: [Emil]
 
 # D-39 · Every platform decision is one row in an append-only `audit_events` table, and the governance plane runs as a database role that cannot change it
 
+*Amended by [D-46](0046-audit-records-own-account-links-and-api-refusals.md) (proposed, 28 September 2026):*
+a person's own email and password changes, sign-in links asked for and refused, a disabled
+person's API call and a refused review of an activation are recorded too, and those rows keep no
+address a person has not been given.
+
 ## Context and problem statement
 
 [D-24](0024-identity-issued-by-ehos.md) says every decision is audited, refusals as carefully as
