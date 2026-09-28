@@ -25,6 +25,7 @@ defmodule Ehos.Applications.Manifest do
   @schema "ehos.manifest/v1"
   @max_bytes 1_048_576
   @max_messages 50
+  @max_message_length 300
 
   @primary_key false
   embedded_schema do
@@ -46,6 +47,13 @@ defmodule Ehos.Applications.Manifest do
   """
   @spec max_messages() :: pos_integer()
   def max_messages, do: @max_messages
+
+  @doc """
+  The longest a reason is, in code points. A reason can quote the document, whose strings can be
+  as long as the document; a longer one is cut, and ends in `…`.
+  """
+  @spec max_message_length() :: pos_integer()
+  def max_message_length, do: @max_message_length
 
   @doc """
   Parses and validates a submitted document.
@@ -164,6 +172,7 @@ defmodule Ehos.Applications.Manifest do
     |> flatten("")
     |> Enum.sort()
     |> at_most(@max_messages)
+    |> Enum.map(&shorten/1)
   end
 
   # Only the error's own options are put in: a message can quote the document, and a name such as
@@ -188,6 +197,18 @@ defmodule Ehos.Applications.Manifest do
       {listed, rest} -> listed ++ ["and #{length(rest)} more reasons, not listed"]
     end
   end
+
+  # Cut by code points, as the audit record cuts what it keeps: one grapheme can hold any number of
+  # them. The document was decoded from JSON, so every message is valid UTF-8.
+  defp shorten(message) do
+    kept = leading_bytes(message, @max_message_length, 0)
+    if kept == byte_size(message), do: message, else: binary_part(message, 0, kept) <> "…"
+  end
+
+  defp leading_bytes(<<char::utf8, rest::binary>>, left, bytes) when left > 0,
+    do: leading_bytes(rest, left - 1, bytes + byte_size(<<char::utf8>>))
+
+  defp leading_bytes(_rest, _left, bytes), do: bytes
 
   defp flatten(errors, prefix) when is_map(errors) do
     Enum.flat_map(errors, fn {field, value} -> flatten(value, join(prefix, field)) end)

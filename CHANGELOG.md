@@ -9,9 +9,10 @@ break what the one before it offered.
 
 ### Changed
 
-- A refused manifest lists at most 50 reasons, in order, and then a line saying how many more there
-  were, in the API's `errors.reasons` and on the console. A crafted document could have more than
-  100,000 of them, megabytes of text.
+- A refused manifest lists at most 50 reasons, sorted, and then a line saying how many more there
+  were, in the API's `errors.reasons` and on the console. A reason longer than 300 characters, which
+  quotes a long string of the document, is cut. A crafted document could have more than 100,000
+  reasons, or one as long as itself.
 
 ### Fixed
 

@@ -273,6 +273,21 @@ defmodule Ehos.Applications.ManifestTest do
       refute Enum.any?(messages, &(&1 =~ "not listed"))
     end
 
+    test "cuts a reason that quotes a long string, so the refusal is not as large as the document" do
+      long = String.duplicate("é", 200_000)
+      document = crafted(1, [long, long])
+
+      assert {:error, messages} = Manifest.parse(document)
+      assert length(messages) == 3
+
+      for message <- messages do
+        assert String.length(message) == Manifest.max_message_length() + 1
+        assert String.ends_with?(message, "…")
+      end
+
+      assert Enum.any?(messages, &String.starts_with?(&1, "roles[0].capabilities: names éé"))
+    end
+
     test "quoting a placeholder is refused like any other name, not taken for one" do
       for name <- ["%{zqxjkvw}", "%{count}"] do
         document = put_in(fixture(), ["roles", Access.at(0), "capabilities"], [name])
