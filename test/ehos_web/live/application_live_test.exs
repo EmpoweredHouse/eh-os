@@ -197,20 +197,25 @@ defmodule EhosWeb.ApplicationLiveTest do
     assert flash["error"] =~ "ehos.application.register"
   end
 
-  # A NUL in the path, as %00 decodes, is a name PostgreSQL refuses in a query's parameter.
+  # A path is decoded without checking UTF-8, so %00 and %FF reach the page as a NUL and as a
+  # byte that is not UTF-8, both of which PostgreSQL refuses in a query's parameter.
   @tag evidence: "FM-21"
   test "a name PostgreSQL cannot hold names no application, and a refusal is recorded", %{
     conn: conn
   } do
-    assert {:error, {:redirect, %{to: "/applications"}}} = live(conn, "/applications/a%00b")
-
     stranger = person_fixture()
 
-    assert {:error, {:redirect, %{to: "/"}}} =
-             build_conn() |> log_in_person(stranger) |> live("/applications/a%00b")
+    for path <- ["/applications/a%00b", "/applications/a%FFb"] do
+      assert {:error, {:redirect, %{to: "/applications", flash: flash}}} = live(conn, path)
+      # Shown escaped: the flash is sent to the page as JSON, which cannot carry the byte.
+      assert String.valid?(flash["error"])
 
-    assert %Event{outcome: :refused, reason: "missing_capability"} =
-             Repo.get_by!(Event, action: "page.open", actor_id: stranger.id)
+      assert {:error, {:redirect, %{to: "/"}}} =
+               build_conn() |> log_in_person(stranger) |> live(path)
+    end
+
+    assert [_, _] = rows = Repo.all_by(Event, action: "page.open", actor_id: stranger.id)
+    assert Enum.all?(rows, &({&1.outcome, &1.reason} == {:refused, "missing_capability"}))
   end
 
   describe "an application administrator bound in one environment" do

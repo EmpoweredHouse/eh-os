@@ -86,7 +86,8 @@ defmodule EhosWeb.Authorize do
         # Only someone who could see every application learns that this one does not exist.
         if Authority.allowed?(person, capability, :platform),
           do:
-            {:halt, redirect_with(socket, "No application is named #{name}.", ~p"/applications")},
+            {:halt,
+             redirect_with(socket, "No application is named #{shown(name)}.", ~p"/applications")},
           else: refuse(socket, capability)
 
       application ->
@@ -97,6 +98,10 @@ defmodule EhosWeb.Authorize do
            else: refuse(socket, capability, scope: {:application, application.id})
     end
   end
+
+  # A path is decoded without checking UTF-8, and a flash reaches the page as JSON, which cannot
+  # carry bytes that are not UTF-8: such a name is shown escaped.
+  defp shown(name), do: if(String.valid?(name), do: name, else: inspect(name))
 
   # A page outside a live_session that mounts the scope has none, and is refused.
   defp person(socket) do
