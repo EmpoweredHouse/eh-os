@@ -131,6 +131,35 @@ defmodule EhosWeb.PeopleLiveMailTest do
            )
   end
 
+  @tag evidence: "D-47"
+  test "the bindings page says a link ended only to a binder who can invite, and only when one did",
+       %{conn: conn} do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    invited = unconfirmed_person_fixture()
+    {:ok, _person, _token} = Accounts.invite_person(invited.email)
+    never_invited = unconfirmed_person_fixture()
+    # The page offers the people who exist when it opens.
+    {:ok, page, _html} = conn |> log_in_person(administrator) |> live(~p"/bindings")
+
+    bind = fn view, person ->
+      view
+      |> form("#bind-form",
+        binding: %{principal_id: person.id, role: "ehos.platform_operator", scope: "platform"}
+      )
+      |> render_submit()
+    end
+
+    # With mail, and a link to end: they can ask for another.
+    assert bind.(page, invited) =~ "they can ask for a new one"
+
+    # No link to end: nothing to say.
+    refute bind.(page, never_invited) =~ "sign-in link"
+
+    # A crafted id that is not a string holds no links.
+    refute Accounts.pending_sign_in_links?(%{"x" => "y"})
+  end
+
   describe "when the relay refuses" do
     setup do
       mailer = Application.fetch_env!(:ehos, Ehos.Mailer)

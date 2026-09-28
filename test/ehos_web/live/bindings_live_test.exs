@@ -160,6 +160,29 @@ defmodule EhosWeb.BindingsLiveTest do
   end
 
   @tag evidence: "D-47"
+  test "a binder who cannot invite is not told whether a link ended", c do
+    manager = person_fixture()
+    bind_role(manager, "ehos.application_administrator", {:application, c.app})
+    invited = unconfirmed_person_fixture()
+    {:ok, _person, _token} = Ehos.Accounts.invite_person(invited.email)
+    view = open(c.conn, manager)
+
+    html =
+      view
+      |> form("#bind-form",
+        binding: %{
+          principal_id: invited.id,
+          role: "taxvision.accountant",
+          scope: "application:#{c.app}:#{c.staging.id}"
+        }
+      )
+      |> render_submit()
+
+    assert html =~ "Bound taxvision.accountant."
+    refute html =~ "sign-in link"
+  end
+
+  @tag evidence: "D-47"
   test "removing one's own last binding that manages bindings leaves the page", c do
     other = person_fixture()
     bind_role(other, "ehos.administrator")

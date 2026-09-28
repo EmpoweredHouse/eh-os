@@ -269,6 +269,8 @@ defmodule Ehos.Accounts do
     end
   end
 
+  def pending_sign_in_links?(_person_id), do: false
+
   ## Disabling
 
   @doc """

@@ -78,20 +78,20 @@ is D-31's own rule applied where it was missing, with the check EHOS already tru
 **The invitation.** Without mail, `Ehos.Accounts.invite_person/3` hands the inviter the link only
 if the inviter could have bound each of the invitee's bindings themselves, under the rule a binding
 is made by (D-31): holding `ehos.role_binding.manage` over its scope and, for a platform role,
-every capability it grants there (`Ehos.RoleBindings.covers?/2`). The link then gives the inviter nothing they could not give
-themselves. Otherwise it is refused as `:beyond_inviter`, and recorded like every refusal to
-invite (D-39). A new person has no binding, so the ordinary invitation is unchanged, and an
-administrator of the whole platform can re-invite anybody. A binding whose role is gone grants
-nothing and asks nothing. Today nobody is refused: only such an administrator can invite. The rule
-is there for the day a narrower role can.
+every capability it grants there (`Ehos.RoleBindings.covers?/2`). The link then gives the inviter
+nothing they could not give themselves. Otherwise it is refused as `:beyond_inviter`, and recorded
+like every refusal to invite (D-39). A new person has no binding, so the ordinary invitation is
+unchanged, and an administrator of the whole platform can re-invite anybody. A binding whose role
+is gone grants nothing and asks nothing. With mail nothing of this applies: the link goes to the
+invitee's mailbox and the inviter never sees it. The release command is not checked: whoever can
+run it can already exec into the governance pod. Today nobody is refused: only such an
+administrator can invite. The rule is there for the day a narrower role can.
 
 A link outlives the check: it signs in for fifteen minutes. So binding a role to someone who has
 not joined deletes the sign-in links they hold, whatever the mail setting is when the role is
 bound, since it can differ from the one a link was given out under. With mail the person asks the
 login page for a new link; without it they are invited again, and the console tells a binder who
-can invite so. The binding's audit row counts the links it ended. With mail nothing changes: the link goes
-to the invitee's mailbox and the inviter never sees it. The release command is not checked: whoever
-can run it can already exec into the governance pod.
+can invite so. The binding's audit row counts the links it ended.
 
 **The agent.** `Ehos.Authority.allowed?/3` and `scopes/2`, and `Ehos.RoleBindings.holds?/3` for an
 application's capabilities, count an agent's binding only where its owner holds the capability at
@@ -119,9 +119,12 @@ before any row lock of its own, so none can wait on another in a cycle.
 - Bad, because in an installation without mail, a future people manager who could not bind what an
   invitee holds cannot re-invite them. Mitigated: an administrator can, the release command can,
   and so can anyone once mail is configured. The refusal says so.
-- Bad, because binding a role to someone who has not joined ends the link they were given. With
-  mail they ask the login page for a new one; without it they must be invited again, and the
-  console says so to a binder who can invite.
+- Bad, because binding a role to someone who has not joined ends the link they were given, even a
+  link just mailed to them. With mail they ask the login page for a new one; without it they must
+  be invited again, and the console says so to a binder who can invite. Anyone who manages
+  bindings anywhere can end a pending person's links this way, by binding and unbinding, and a
+  binder who cannot invite is not told. Mitigated: every such binding is recorded, with the number
+  of links it ended.
 - Bad, because what a binding grants can still grow while a link is valid: an activation that adds
   capabilities to an invitee's role, or brings back a role that was gone, does not take the lock
   and does not end links. Latent until a narrower role can invite; ended by the link's fifteen

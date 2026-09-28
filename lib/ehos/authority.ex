@@ -285,7 +285,7 @@ defmodule Ehos.Authority do
   @doc """
   Takes the transaction-scoped lock that every change to role bindings, and to who administers the
   platform, holds (D-47): binding and removing a role, the first administrator's binding,
-  disabling a person, and handing over an invitation link. What such a change checks, the
+  disabling and re-enabling a person, and every invitation. What such a change checks, the
   bindings of whoever makes it included, cannot then change until it commits.
 
   Call it inside a transaction, before reading anything the decision rests on.
