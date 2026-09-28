@@ -9,7 +9,7 @@ fall. When this document and a
 decision record disagree, one of them is corrected in the open: a stale section is rewritten, a
 changed mind gets a new record. Neither is left to drift.
 
-Roadmap Stage 4 is closing, to be released as EHOS 0.2.0
+Roadmap Stage 4 closed as EHOS 0.2.0 in September 2026
 ([evidence/stage-3.md](evidence/stage-3.md), [evidence/stage-4.md](evidence/stage-4.md),
 [CHANGELOG.md](../CHANGELOG.md)). What exists from
 Stage 3: one Phoenix application that starts as the governance plane or as the operator
@@ -1010,9 +1010,8 @@ network policies or namespaces anywhere; the operator's holds the narrow permiss
 namespaces it manages. Inside the code, the `boundary` library refuses a call from one role's modules
 into the other's at compile time; both depend only on the object definitions.
 
-In EHOS 0.2.0, the release Stage 4 closes with, these have the following names in the cluster,
-for a release named `ehos`. The operator makes nothing from the objects yet; it reports that it
-saw them.
+In EHOS 0.2.0 these have the following names in the cluster, for a release named `ehos`. The
+operator makes nothing from the objects yet; it reports that it saw them.
 
 | In this document | In the cluster |
 | --- | --- |
