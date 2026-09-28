@@ -92,8 +92,10 @@ the ids it names are looked up**.
   disabling has deleted every token they hold. It is refused while they are disabled, as all
   their tokens are, and `Accounts.enable_person/2` deletes every token they hold when it re-enables
   them, so it does not sign them in afterwards. Enabling someone who is not disabled changes
-  nothing and is recorded with `already_enabled`, as disabling records `already_disabled`. The login page takes no lock on the person's row: anyone can reach it, and a
-  stream of requests holding one would hold off disabling them.
+  nothing and is recorded with `already_enabled`, as disabling records `already_disabled`. The
+  login page takes no lock on the person's row: anyone can reach it, and a stream of requests
+  holding one would hold off disabling them. A password change, which only the person reaches,
+  locks it, and is refused `disabled` if they were disabled after the page was loaded.
 - `request_email_change/3`, `request_login_link/3` and `invite_person/3` are the only ways
   `Ehos.Accounts` mails a link.
   `phx.gen.auth`'s `deliver_login_instructions/2` and `deliver_person_update_email_instructions/3`,

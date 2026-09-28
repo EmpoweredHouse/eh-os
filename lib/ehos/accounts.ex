@@ -297,9 +297,10 @@ defmodule Ehos.Accounts do
     end)
   end
 
-  # Read again, as the caller's copy can be older than a re-enabling that came first.
+  # Read again and locked, as the caller's copy can be older than a re-enabling that came first,
+  # and another can be under way.
   defp enable_current(person_id) do
-    person = Repo.get!(Person, person_id)
+    person = lock_person!(person_id)
 
     if Person.disabled?(person) do
       with {:ok, {enabled, _expired}} <-
@@ -446,15 +447,26 @@ defmodule Ehos.Accounts do
 
   """
   @spec update_person_password(Scope.t(), map()) ::
-          {:ok, {Person.t(), [PersonToken.t()]}} | {:error, Ecto.Changeset.t()}
+          {:ok, {Person.t(), [PersonToken.t()]}} | {:error, :disabled | Ecto.Changeset.t()}
   def update_person_password(%Scope{person: %Person{} = person} = scope, attrs) do
     Audit.decide(scope, "person.password_change", [subject_id: person.id], fn ->
-      with {:ok, changed} <-
+      with :ok <- not_disabled_locked(person.id),
+           {:ok, changed} <-
              person |> Person.password_changeset(attrs) |> update_and_expire_tokens() do
         {:ok, changed, []}
       end
     end)
   end
+
+  # The scope's copy of the person is from before the request. Their row is read again, locked
+  # against a disabling that would otherwise race the change: only the person reaches this, so
+  # nobody else can hold the lock.
+  defp not_disabled_locked(person_id) do
+    if Person.disabled?(lock_person!(person_id)), do: {:error, :disabled}, else: :ok
+  end
+
+  defp lock_person!(person_id),
+    do: Repo.one!(from p in Person, where: p.id == ^person_id, lock: "FOR UPDATE")
 
   ## Session
 

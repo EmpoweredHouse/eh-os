@@ -2,7 +2,7 @@ defmodule Ehos.Accounts.DisableAdministratorsTest do
   # Two transactions have to see each other: see Ehos.Unboxed.
   use Ehos.DataCase, async: false
 
-  import Ehos.Unboxed, only: [await_waiting_on_lock: 2, remove_people: 1]
+  import Ehos.Unboxed, only: [await_waiting_on_lock: 1, remove_people: 1]
 
   alias Ehos.Accounts
   alias Ehos.Accounts.{Person, Scope}
@@ -57,7 +57,7 @@ defmodule Ehos.Accounts.DisableAdministratorsTest do
         Ehos.Unboxed.run(fn -> Accounts.disable_person(Scope.for_person(second), first) end)
       end)
 
-    await_waiting_on_lock(counter, 50)
+    await_waiting_on_lock(counter)
 
     send(holder.pid, :commit)
     assert {:ok, :committed} = Task.await(holder)

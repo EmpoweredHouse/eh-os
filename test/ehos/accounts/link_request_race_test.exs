@@ -2,10 +2,11 @@ defmodule Ehos.Accounts.LinkRequestRaceTest do
   # Two transactions have to see each other: see Ehos.Unboxed.
   use Ehos.DataCase, async: false
 
-  import Ehos.Unboxed, only: [remove_people: 1]
+  import Ehos.Unboxed, only: [await_waiting_on_lock: 2, commit: 1, hold: 1, remove_people: 1]
 
   alias Ehos.Accounts
   alias Ehos.Accounts.{Person, PersonToken, Scope}
+  alias Ehos.Audit.Event
   alias Ehos.Authority.RoleBinding
   alias Ehos.Unboxed
 
@@ -54,6 +55,30 @@ defmodule Ehos.Accounts.LinkRequestRaceTest do
     assert_link_never_signs_in(scope, person)
   end
 
+  test "two re-enablings at once re-enable the person once", %{scope: scope, person: person} do
+    {:ok, _disabled} = Unboxed.run(fn -> Accounts.disable_person(scope, person) end)
+    disabled = Unboxed.run(fn -> Accounts.get_person!(person.id) end)
+
+    holder = hold(fn -> {:ok, _} = Accounts.enable_person(scope, disabled) end)
+
+    # Without the lock the second would read them as disabled too, and delete the tokens of
+    # whoever signed in after the first.
+    second = Task.async(fn -> Unboxed.run(fn -> Accounts.enable_person(scope, disabled) end) end)
+    await_waiting_on_lock(second, "transactionid")
+
+    commit(holder)
+    assert {:ok, _person} = Task.await(second)
+
+    Unboxed.run(fn ->
+      rows =
+        Repo.all(
+          from e in Event, where: e.action == "person.enable" and e.subject_id == ^person.id
+        )
+
+      assert rows |> Enum.map(& &1.details["already_enabled"]) |> Enum.sort() == [false, true]
+    end)
+  end
+
   defp assert_link_never_signs_in(scope, person) do
     assert_received {:link, token}
 
@@ -79,28 +104,4 @@ defmodule Ehos.Accounts.LinkRequestRaceTest do
   end
 
   defp self_or_caller, do: List.last(Process.get(:"$callers", [self()]))
-
-  # Runs `fun` in a transaction that stays open until `commit/1`.
-  defp hold(fun) do
-    test = self()
-    holder = Task.async(fn -> Unboxed.run(fn -> held(fun, test) end) end)
-    assert_receive :holding, 5_000
-    holder
-  end
-
-  defp held(fun, test), do: Repo.transact(fn -> open(fun, test) end)
-
-  defp open(fun, test) do
-    fun.()
-    send(test, :holding)
-
-    receive do
-      :commit -> {:ok, :committed}
-    end
-  end
-
-  defp commit(holder) do
-    send(holder.pid, :commit)
-    assert {:ok, :committed} = Task.await(holder)
-  end
 end

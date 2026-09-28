@@ -75,7 +75,8 @@ defmodule EhosWeb.PersonSessionController do
   def update_password(conn, %{"person" => person_params}) do
     scope = conn.assigns.current_scope
     true = Accounts.sudo_mode?(scope.person)
-    # A request made without the settings page can send anything; it is refused as invalid.
+    # A request made without the settings page can send anything as the person's fields; it is
+    # refused as invalid.
     person_params = if is_map(person_params), do: person_params, else: %{}
 
     case Accounts.update_person_password(scope, person_params) do
@@ -83,16 +84,18 @@ defmodule EhosWeb.PersonSessionController do
         # disconnect all existing LiveViews with old sessions
         PersonAuth.disconnect_sessions(expired_tokens)
 
-        # Signed in again as the person whose password it is, whatever else the form sent.
+        # Signed in again as the person whose password it is, whatever else the form sent, and
+        # authenticated now, with the password they have just given, as a sign-in is.
         _ = signed_in!(person, "password")
 
         conn
         |> put_session(:person_return_to, ~p"/people/settings")
         |> put_flash(:info, "Password updated successfully!")
-        |> PersonAuth.log_in_person(person, person_params)
+        |> PersonAuth.log_in_person(%{person | authenticated_at: nil}, person_params)
 
-      # The settings page validates first, so only a request made without it gets here.
-      {:error, _changeset} ->
+      # The settings page validates first, so only a request made without it, or by someone
+      # disabled since the page was loaded, gets here.
+      {:error, _refused} ->
         conn
         |> put_flash(:error, "The password was not changed.")
         |> redirect(to: ~p"/people/settings")

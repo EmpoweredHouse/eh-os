@@ -8,7 +8,7 @@ defmodule Ehos.Unboxed do
   # Test support may reach into anything it sets up for a test.
   use Boundary, top_level?: true, check: [out: false]
 
-  import ExUnit.Assertions, only: [flunk: 1]
+  import ExUnit.Assertions, only: [flunk: 1, assert: 1, assert_receive: 2]
 
   alias Ecto.Adapters.SQL.Sandbox
   alias Ehos.Repo
@@ -17,28 +17,65 @@ defmodule Ehos.Unboxed do
   def run(fun), do: Sandbox.unboxed_run(Repo, fun)
 
   @doc """
-  Waits until `call` is shown waiting on an advisory lock, not merely slow: PostgreSQL lists its
-  ungranted request in this database. Fails if `call` finishes first, or never waits.
+  Waits until `call` is shown waiting on a lock, not merely slow: PostgreSQL lists its ungranted
+  request. Fails if `call` finishes first, or never waits.
+
+  `locktype` is `"advisory"` for an advisory lock, in this database, or `"transactionid"` for a
+  row another transaction has locked, which PostgreSQL lists as a wait for that transaction.
   """
-  def await_waiting_on_lock(call, attempts \\ 50)
+  def await_waiting_on_lock(call, locktype \\ "advisory", attempts \\ 50)
 
-  def await_waiting_on_lock(_call, 0), do: flunk("the second call never waited for the lock")
+  def await_waiting_on_lock(_call, _locktype, 0),
+    do: flunk("the second call never waited for the lock")
 
-  def await_waiting_on_lock(call, attempts) do
+  def await_waiting_on_lock(call, locktype, attempts) do
     if result = Task.yield(call, 0), do: flunk("the second call did not wait: #{inspect(result)}")
 
-    %{rows: [[waiting]]} =
-      run(fn ->
-        Repo.query!("""
-        SELECT count(*) FROM pg_locks
-        WHERE locktype = 'advisory' AND NOT granted
-          AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
-        """)
-      end)
+    %{rows: [[waiting]]} = run(fn -> Repo.query!(waiting_query(locktype), [locktype]) end)
 
     if waiting == 0 do
       Process.sleep(100)
-      await_waiting_on_lock(call, attempts - 1)
+      await_waiting_on_lock(call, locktype, attempts - 1)
+    end
+  end
+
+  # A transaction id belongs to no database; an advisory lock is counted in this one only.
+  defp waiting_query("transactionid"),
+    do: "SELECT count(*) FROM pg_locks WHERE locktype = $1 AND NOT granted"
+
+  defp waiting_query("advisory") do
+    """
+    SELECT count(*) FROM pg_locks
+    WHERE locktype = $1 AND NOT granted
+      AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+    """
+  end
+
+  @doc """
+  Runs `fun` in a transaction outside the sandbox that stays open until `commit/1`, and returns
+  its task once `fun` has run.
+  """
+  def hold(fun) do
+    test = self()
+    holder = Task.async(fn -> run(fn -> held(fun, test) end) end)
+    assert_receive :holding, 5_000
+    holder
+  end
+
+  @doc "Commits a transaction `hold/1` holds open."
+  def commit(holder) do
+    send(holder.pid, :commit)
+    assert {:ok, :committed} = Task.await(holder)
+  end
+
+  defp held(fun, test), do: Repo.transact(fn -> open(fun, test) end)
+
+  defp open(fun, test) do
+    fun.()
+    send(test, :holding)
+
+    receive do
+      :commit -> {:ok, :committed}
     end
   end
 

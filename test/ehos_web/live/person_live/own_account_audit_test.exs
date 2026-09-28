@@ -157,6 +157,36 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
                events("session.sign_in")
     end
 
+    test "authenticates the person afresh, as the sign-in it records says", %{person: person} do
+      password = valid_person_password()
+      nineteen_minutes_ago = DateTime.add(DateTime.utc_now(:second), -19, :minute)
+
+      conn =
+        build_conn()
+        |> log_in_person(person, token_authenticated_at: nineteen_minutes_ago)
+        |> post(~p"/people/update-password", %{
+          "person" => %{"password" => password, "password_confirmation" => password}
+        })
+
+      {signed_in, _inserted_at} =
+        conn |> get_session(:person_token) |> Accounts.get_person_by_session_token()
+
+      assert Accounts.sudo_mode?(signed_in, -1)
+    end
+
+    test "is refused for someone disabled since the page was loaded", %{person: person} do
+      scope = Ehos.Accounts.Scope.for_person(person)
+      administrator = person_fixture()
+      Ehos.AuthorityFixtures.bind_role(administrator, "ehos.administrator")
+      {:ok, _} = Accounts.disable_person(Ehos.Accounts.Scope.for_person(administrator), person)
+
+      assert Accounts.update_person_password(scope, %{password: valid_person_password()}) ==
+               {:error, :disabled}
+
+      assert [%Event{outcome: :refused, reason: "disabled"}] = events("person.password_change")
+      refute Accounts.get_person_by_email_and_password(person.email, valid_person_password())
+    end
+
     test "is refused when the form sends no fields at all", %{conn: conn} do
       conn = post(conn, ~p"/people/update-password", %{"person" => "x"})
 
