@@ -33,17 +33,21 @@ defmodule Ehos.Applications.Manifest.Capability do
     |> validate_format(:command, @identifier,
       message: "must be lowercase letters, digits and underscores, starting with a letter"
     )
-    |> validate_length(:command, max: Strict.max_name())
+    |> Strict.if_valid(:command, &validate_length(&1, :command, max: Strict.max_name()))
     |> validate_name(application)
     |> validate_length(:principals, min: 1)
     |> Strict.validate_each_format(:principals, @identifier, "is not a principal kind")
-    |> Strict.validate_each_length(:principals, "a kind")
+    |> Strict.if_valid(
+      :principals,
+      &Strict.validate_each_length(&1, :principals, "a kind", Strict.max_name())
+    )
     |> Strict.validate_unique(:principals)
   end
 
-  # The name repeats the command under the application's namespace, and nothing else (C-2).
+  # The name repeats the command under the application's namespace, and nothing else (C-2). It is
+  # checked only against a valid command, which the refusal then repeats.
   defp validate_name(changeset, application) do
-    command = get_field(changeset, :command)
+    command = if changeset.errors[:command], do: nil, else: get_field(changeset, :command)
 
     validate_change(changeset, :name, fn :name, name ->
       if application && command && name != "#{application}.#{command}" do

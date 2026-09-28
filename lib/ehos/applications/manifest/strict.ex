@@ -39,12 +39,20 @@ defmodule Ehos.Applications.Manifest.Strict do
     end)
   end
 
-  @spec validate_each_length(Ecto.Changeset.t(), atom(), String.t()) :: Ecto.Changeset.t()
-  def validate_each_length(changeset, field, what) do
+  @spec validate_each_length(Ecto.Changeset.t(), atom(), String.t(), pos_integer()) ::
+          Ecto.Changeset.t()
+  def validate_each_length(changeset, field, what, max) do
     validate_change(changeset, field, fn ^field, values ->
-      if Enum.any?(values, &(String.length(&1) > @max_name)),
-        do: [{field, "has #{what} longer than #{@max_name} characters"}],
+      if Enum.any?(values, &(String.length(&1) > max)),
+        do: [{field, "has #{what} longer than #{max} characters"}],
         else: []
     end)
+  end
+
+  # Runs `validate` only while `field` has no error, so a value gets one reason, not two.
+  @spec if_valid(Ecto.Changeset.t(), atom(), (Ecto.Changeset.t() -> Ecto.Changeset.t())) ::
+          Ecto.Changeset.t()
+  def if_valid(changeset, field, validate) do
+    if Keyword.has_key?(changeset.errors, field), do: changeset, else: validate.(changeset)
   end
 end

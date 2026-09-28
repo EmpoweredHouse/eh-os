@@ -46,12 +46,13 @@ defmodule Ehos.Applications.Manifest.Role do
     |> validate_format(:name, format,
       message: "must be #{application}.<name>, in lowercase letters, digits and underscores"
     )
-    |> validate_change(:name, fn :name, name ->
-      # D-48: the part after the namespace is at most as long as a command.
-      if String.starts_with?(name, namespace) and
-           String.length(name) - String.length(namespace) > Strict.max_name(),
-         do: [name: "must be at most #{Strict.max_name()} characters after #{namespace}"],
-         else: []
-    end)
+    # D-48: the part after the namespace is at most as long as a command.
+    |> Strict.if_valid(
+      :name,
+      &validate_length(&1, :name,
+        max: String.length(namespace) + Strict.max_name(),
+        message: "must be at most #{Strict.max_name()} characters after #{namespace}"
+      )
+    )
   end
 end

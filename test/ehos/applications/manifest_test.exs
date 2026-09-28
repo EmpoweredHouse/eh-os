@@ -178,6 +178,28 @@ defmodule Ehos.Applications.ManifestTest do
     end
 
     @tag evidence: "D-48"
+    test "a name both too long and badly formed gets one reason, and a long command is not repeated" do
+      upper = String.duplicate("A", 64)
+      lower = String.duplicate("a", 64)
+
+      assert refused(put_in(fixture(), ["capabilities", Access.at(0), "command"], upper)) == [
+               "capabilities[0].command: must be lowercase letters, digits and underscores, starting with a letter"
+             ]
+
+      assert refused(put_in(fixture(), ["capabilities", Access.at(0), "command"], lower)) == [
+               "capabilities[0].command: should be at most 63 character(s)"
+             ]
+
+      assert refused(put_in(fixture(), ["roles", Access.at(0), "name"], "taxvision.#{upper}")) ==
+               [
+                 "roles[0].name: must be taxvision.<name>, in lowercase letters, digits and underscores"
+               ]
+
+      assert refused(put_in(fixture(), ["capabilities", Access.at(0), "principals"], [upper])) ==
+               ["capabilities[0].principals: #{upper} is not a principal kind"]
+    end
+
+    @tag evidence: "D-48"
     test "every name at 63 characters is accepted" do
       name = String.duplicate("a", 63)
       application = String.duplicate("t", 63)
