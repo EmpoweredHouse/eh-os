@@ -73,16 +73,20 @@ the old governance pod was still being killed, failed one test on that pod's exi
 
 Tests carry `@tag evidence: "<ID>"`. Each row is what `mix test --only evidence:<ID>` selects.
 That filter includes the cluster tests carrying the tag, which then run against the local cluster
-(Stage 3's record reads as if they needed a separate filter; they do not). Those that existed on
-`cadfd95` passed there, in the Check and Cluster jobs of run 36417465166. All of them, including
-the ones #44 added (14 for FM-21, 1 for D-46, 2 for D-36), passed on `7f94e7f`, in run
-36449271070, and again locally.
+(Stage 3's record reads as if they needed a separate filter; they do not). The counts are those of
+the tree this record is tagged with. Those that existed on `cadfd95` passed there, in the Check and
+Cluster jobs of run 36417465166. Those #44 added (14 for FM-21, 1 for D-46, 2 for D-36) passed on
+`7f94e7f`, in run 36449271070; those #45 added (14 for FM-21, 1 each for D-31, D-32 and D-39) on
+`07c5e5f`, in [run 36460015232](https://github.com/EmpoweredHouse/eh-os/actions/runs/36460015232);
+and those #46 added (20 for D-47, 1 for D-31) on `95e59ec`, in
+[run 36489066052](https://github.com/EmpoweredHouse/eh-os/actions/runs/36489066052). All of them
+passed again locally.
 
 | ID | Unit tests | Cluster tests | Files |
 | --- | --- | --- | --- |
 | FM-16 | 3 | 1 | `test/ehos/credentials_test.exs` (2), `test/ehos_web/live/credentials_live_test.exs`; "EHOS refused a credential for ledger/staging…" in `test/cluster/closing_test.exs` |
 | FM-19 | — | 1 | "expired, foreign-signed and other-audience credentials are refused locally, with no row" in `test/cluster/closing_test.exs` |
-| FM-21 | 25 | 2 | `test/ehos/audit_test.exs`, "every kind of refusal leaves a row" (7); `test/ehos_web/controllers/sign_in_audit_test.exs` (10); `test/ehos_web/live/person_live/own_account_audit_test.exs` (6); `test/ehos_web/controllers/manifest_controller_test.exs` and `test/ehos_web/live/application_live_test.exs` (1 each); the accepted and the refused credential in `test/cluster/closing_test.exs` |
+| FM-21 | 39 | 2 | `test/ehos/audit_test.exs`, "every kind of refusal leaves a row" (7); `test/ehos_web/controllers/sign_in_audit_test.exs` (13); `test/ehos_web/live/person_live/own_account_audit_test.exs` (11); `test/ehos/accounts/link_request_race_test.exs` (4); `test/ehos_web/live/application_live_test.exs` (2); `test/ehos_web/controllers/manifest_controller_test.exs` and `test/ehos/accounts_test.exs` (1 each); the accepted and the refused credential in `test/cluster/closing_test.exs` |
 | P-6 | 3 | 1 | `test/ehos/authority_test.exs`, `test/ehos/role_bindings_test.exs`, `test/ehos/credentials_test.exs`; "a grant holds what was bound and nothing more" in `test/cluster/closing_test.exs` |
 
 The decisions Stage 4 made are tagged the same way:
@@ -91,15 +95,15 @@ The decisions Stage 4 made are tagged the same way:
 | --- | --- | --- | --- |
 | FM-18 | 3 | — | `test/ehos/role_bindings_test.exs` (an agent is refused a binding for more than its owner holds when it is bound); its use-time half is D-47's |
 | D-30 | 5 | — | `test/ehos/repo/tls_test.exs` |
-| D-31 | 92 | — | `test/ehos/authority_test.exs`, `authority_scopes_test.exs`, `role_bindings_test.exs`, `accounts/disable_person_test.exs` and the console's LiveView tests, 14 files |
-| D-32 | 44 | — | `test/ehos/applications/manifest_test.exs`, `test/ehos/applications_test.exs`, `test/ehos_web/controllers/manifest_controller_test.exs` and the application pages, 8 files |
+| D-31 | 94 | — | `test/ehos/authority_test.exs`, `authority_scopes_test.exs`, `role_bindings_test.exs`, `accounts/disable_person_test.exs` and the console's LiveView tests, 14 files |
+| D-32 | 45 | — | `test/ehos/applications/manifest_test.exs`, `test/ehos/applications_test.exs`, `test/ehos_web/controllers/manifest_controller_test.exs` and the application pages, 8 files |
 | D-33 | 29 | 2 | `test/ehos/credentials_test.exs`, `credentials/keys_test.exs`, `credentials/keys_start_test.exs`, `test/ehos_web/controllers/jwks_controller_test.exs`, `live/credentials_live_test.exs`; `test/cluster/signing_keys_test.exs` |
 | D-34 | — | 1 | the restart in `test/cluster/closing_test.exs` |
 | D-35 | 7 | — | `test/ehos/release_invite_test.exs` |
 | D-36 | 18 | — | `test/ehos/mailer/smtp_test.exs`, `accounts/person_notifier_test.exs`, the pages without mail, and `test/ehos_web/live/person_live/own_mail_refused_test.exs` (2, from #44), 5 files |
 | D-37 | 19 | — | `test/ehos/accounts/principal_test.exs`, `agents_test.exs`, `authority_test.exs`, `release_invite_test.exs` and 3 more |
 | D-38 | 8 | — | `test/ehos/applications/manifest_test.exs`, `test/ehos/applications_test.exs` |
-| D-39 | 17 | 1 | `test/ehos/audit_test.exs`, `repo/runtime_role_test.exs`, `test/ehos_web/live/audit_live_test.exs`; `test/cluster/governance_database_test.exs` |
+| D-39 | 18 | 1 | `test/ehos/audit_test.exs`, `repo/runtime_role_test.exs`, `test/ehos_web/live/audit_live_test.exs`; `test/cluster/governance_database_test.exs` |
 | D-42 | 10 | — | `test/ehos_web/design_system_test.exs`, `navigation_test.exs` |
 | D-45 | — | 6 | `test/cluster/tls_test.exs` |
 | D-47 | 20 | — | `test/ehos/role_bindings_test.exs` (10: an agent holds only what its owner holds when asked, and `covers?/2`), `test/ehos/role_bindings_lock_test.exs` (3: bind, disable and re-enable wait on the bindings lock), `test/ehos_web/live/bindings_live_test.exs` (3) and `people_live_mail_test.exs` (4), from #46 |
@@ -227,8 +231,9 @@ Anything that differs from the plan or from TESTING.md's wording, and who decide
   (accepted): an invitation link without mail goes only to an inviter who could have bound the
   invitee's roles, and a binding ends a pending person's links; an agent holds only what its owner
   holds when asked; every change to bindings takes one lock first. D-47 names what stays latent.
-  #45 settled four smaller points the review found in #44's code. Neither changes a result above;
-  the CI run on the merge of the pull request that adds this record is the release's build.
+  #45 settled four smaller points the review found in #44's code. Neither changes a result above,
+  though both add tests to the counts; the CI run on the merge of the pull request that adds this
+  record is the release's build.
 - **Open, and the user's:**
   - accepting or rejecting [D-46](../adr/0046-audit-records-own-account-links-and-api-refusals.md),
     which PR #44 merged as proposed;

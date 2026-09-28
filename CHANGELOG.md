@@ -71,7 +71,8 @@ recorded. The record of what was proven, and on which build, is
   - an application role is bound in one environment of its own application, only if the version
     in force there has it;
   - an agent is never bound more than its owner holds, and holds only what its owner holds when
-    asked: a binding its owner no longer covers stays, grants nothing, and is marked (FM-18, D-47);
+    asked: a binding its owner no longer covers stays, grants only what its owner still holds
+    there, and is marked (FM-18, D-47);
   - the last administrator of the whole platform keeps their binding;
   - a binding whose role the version in force no longer has is marked, and grants nothing (D-32).
 - `/me` shows a person the roles bound to them and to their agents, and creates agents. Agents are
@@ -82,11 +83,12 @@ recorded. The record of what was proven, and on which build, is
   password changes (a password the settings page itself rejects never reaches the decision);
   disabling and re-enabling; agents; bindings; manifests and their activation with what it changed;
   environments; credentials; and, when refused only, a review of what activating a version would
-  change (whether or not the version and environment it names exist), a console page that needs a capability, and a disabled person's call to the API. No row
-  keeps an address a person has not been given. Among what is not recorded: pages opened and lists
-  read, signing out, and a request refused at authentication, such as an API call with no credential
-  or an expired one; the rest is in the evidence record's deviations. `/audit` shows the rows inside
-  the scopes where the viewer holds `ehos.audit.read`.
+  change (whether or not the version and environment it names exist), a console page that needs a
+  capability, and a disabled person's call to the API. No row keeps an address a person has not been
+  given. Among what is not recorded: pages opened and lists read, signing out, and a request refused
+  at authentication, such as an API call with no credential or an expired one; the rest is in the
+  evidence record's deviations. `/audit` shows the rows inside the scopes where the viewer holds
+  `ehos.audit.read`.
 - An application administrator bound in one environment opens their application's page and sees
   and activates in that environment only. Each version on the page lists its roles with their
   capabilities.
