@@ -7,6 +7,14 @@ break what the one before it offered.
 
 ## [Unreleased]
 
+### Fixed
+
+- A NUL character, or bytes that are not UTF-8, in an agent's name or an email address, which a
+  crafted request can send, is refused with a message, or treated as an address that is nobody's,
+  instead of failing the request with nothing recorded (FM-21, D-46). A row's details keep such
+  text escaped. A credential asked for with an audience that is not a string is refused and
+  recorded as one that names nothing (D-39).
+
 ## [0.2.0] - 2026-09-28
 
 Identity and the console, Stage 4 of the [roadmap](docs/ROADMAP.md). People sign in and receive

@@ -30,6 +30,7 @@ defmodule Ehos.Audit do
   alias Ehos.Authority
   alias Ehos.Environments.Environment
   alias Ehos.Repo
+  alias Ehos.Text
 
   @actions %{
     "session.sign_in" => "Sign in to the console",
@@ -181,9 +182,21 @@ defmodule Ehos.Audit do
       application_id: application_id,
       environment_id: environment_id,
       subject_id: Keyword.get(entry, :subject_id),
-      details: Keyword.get(entry, :details, %{})
+      details: entry |> Keyword.get(:details, %{}) |> storable()
     }
   end
+
+  # FM-21: a string PostgreSQL cannot hold, which details can carry from a form, is kept as
+  # `inspect/1` escapes it, so the row can still be written and still says what was sent.
+  defp storable(map) when is_map(map) and not is_struct(map),
+    do: Map.new(map, fn {key, value} -> {storable(key), storable(value)} end)
+
+  defp storable(list) when is_list(list), do: Enum.map(list, &storable/1)
+
+  defp storable(text) when is_binary(text),
+    do: if(Text.storable?(text), do: text, else: inspect(text))
+
+  defp storable(other), do: other
 
   defp ids({:application, application_id, environment_id}), do: {application_id, environment_id}
   defp ids({:application, application_id}), do: {application_id, nil}

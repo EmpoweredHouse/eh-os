@@ -59,7 +59,8 @@ defmodule EhosWeb.CredentialsLive do
   end
 
   @impl true
-  def handle_event("issue", %{"credential" => %{"audience" => audience}}, socket) do
+  def handle_event("issue", %{"credential" => %{"audience" => audience}}, socket)
+      when is_binary(audience) do
     case Credentials.issue(socket.assigns.current_scope, decode(audience)) do
       {:ok, issued} ->
         {:noreply,
@@ -73,8 +74,8 @@ defmodule EhosWeb.CredentialsLive do
     end
   end
 
-  # An event that names no audience, which the form never sends, is refused and recorded as one
-  # that names nothing.
+  # An event that names no audience, or one that is not a string, which the form never sends, is
+  # refused and recorded as one that names nothing (D-39).
   def handle_event("issue", _params, socket),
     do: handle_event("issue", %{"credential" => %{"audience" => ""}}, socket)
 

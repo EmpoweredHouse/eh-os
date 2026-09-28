@@ -197,5 +197,42 @@ defmodule EhosWeb.SignInAuditTest do
           do:
             assert({row.outcome, row.reason, row.subject_id} == {:refused, "unknown_email", nil})
     end
+
+    # A form value %00 decodes to a NUL, which PostgreSQL refuses in a query's parameter.
+    test "with an address PostgreSQL cannot hold, is refused as nobody's", %{conn: conn} do
+      for email <- ["a\0b@example.com", "a" <> <<0xFF>> <> "@example.com"] do
+        {:ok, lv, _html} = live(conn, ~p"/people/log-in")
+
+        assert {:error, {:live_redirect, %{to: "/people/log-in"}}} =
+                 render_hook(lv, "submit_magic", %{"person" => %{"email" => email}})
+      end
+
+      assert [_, _] = rows = link_requests()
+
+      for row <- rows,
+          do:
+            assert({row.outcome, row.reason, row.subject_id} == {:refused, "unknown_email", nil})
+    end
+  end
+
+  test "a password sign-in with an address PostgreSQL cannot hold is refused and recorded",
+       %{conn: conn} do
+    body = "person[email]=a%00b%40example.com&person[password]=wrong+password%21"
+
+    conn =
+      conn
+      |> put_req_header("content-type", "application/x-www-form-urlencoded")
+      |> post(~p"/people/log-in", body)
+
+    assert redirected_to(conn) == ~p"/people/log-in"
+    sign_in(build_conn(), "a" <> <<0xFF>> <> "@example.com", "wrong password!")
+
+    assert [_, _] = rows = sign_ins()
+
+    for row <- rows,
+        do:
+          assert(
+            {row.outcome, row.reason, row.subject_id} == {:refused, "invalid_credentials", nil}
+          )
   end
 end

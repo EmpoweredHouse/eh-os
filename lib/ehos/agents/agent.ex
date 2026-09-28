@@ -10,6 +10,7 @@ defmodule Ehos.Agents.Agent do
   import Ecto.Changeset
 
   alias Ehos.Accounts.Person
+  alias Ehos.Text
 
   @type t :: %__MODULE__{}
 
@@ -27,6 +28,7 @@ defmodule Ehos.Agents.Agent do
   def changeset(agent, attrs) do
     agent
     |> cast(attrs, [:name])
+    |> Text.validate_storable(:name)
     |> update_change(:name, &String.trim/1)
     |> validate_required([:name])
     |> validate_length(:name, max: 80)
