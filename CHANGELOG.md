@@ -75,14 +75,14 @@ recorded. The record of what was proven, and on which build, is
   - a binding whose role the version in force no longer has is marked, and grants nothing (D-32).
 - `/me` shows a person the roles bound to them and to their agents, and creates agents. Agents are
   principals owned by a person, with no credentials yet (D-37).
-- The audit record (D-39): every change the platform decides, allowed or refused, and every
-  refused page, as a row that cannot be changed. That covers invitations (the release command's
-  too), disabling, bindings, agents, manifests and their activation with what it changed,
-  environments, refused console pages and sign-ins. Pages opened and lists read are not recorded,
-  nor is a request turned away before any decision: for example an API call with no credential,
-  one that does not verify or belongs to a disabled person, or a console page without a session.
-  A refused preview of a version's changes is not recorded yet either. `/audit` shows the rows inside the scopes where the viewer holds
-  `ehos.audit.read`.
+- The audit record (D-39): a row that cannot be changed for each decision, allowed or refused,
+  about the actions `Ehos.Audit` lists: sign-in, invitations (the release command's too),
+  disabling and re-enabling, agents, bindings, manifests and their activation with what it
+  changed, environments, credentials, and console pages refused for a missing capability. Not
+  recorded yet: a person's own email and password changes, a sign-in link asked for by a disabled
+  person, and a refused preview of a version's changes; nor a request turned away before anyone
+  is decided about, such as an API call without a credential that verifies. `/audit` shows the
+  rows inside the scopes where the viewer holds `ehos.audit.read`.
 - An application administrator bound in one environment opens their application's page and sees
   and activates in that environment only. Each version on the page lists its roles with their
   capabilities.

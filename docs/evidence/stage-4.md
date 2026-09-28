@@ -44,7 +44,7 @@ in the module has run.
 | A credential accepted with a grant and refused without, while the governance plane is stopped | pass | `cadfd95` | The Cluster job of [run 36417465166](https://github.com/EmpoweredHouse/eh-os/actions/runs/36417465166). With `deployment/ehos-governance` at zero replicas and its pod deleted, EHOS's address answers 503 with no key set. The clerk's credential records an entry (200) and the auditor's is refused `missing_capability` (403). After `ledger` is restarted it decides the same, from the keys it kept in its table (D-34) |
 | FM-16 | pass, for its first clause; the second cannot arise yet (Deviations) | `cadfd95` | EHOS refused `ledger/staging` to a person with no role bound there, as `no_capability`, and the refusal is in its audit record (cluster). The same at the function and in `/credentials`, and for a role the version in force no longer has (unit) |
 | FM-19 | pass | `cadfd95` | With the governance plane stopped, `ledger` refused with 401: a credential signed by EHOS's key that expired five minutes earlier (`expired`), one signed by a key EHOS never published (`unknown_key`), the same under the `kid` of EHOS's key (`bad_signature`), and the clerk's credential for EHOS's own API (`wrong_audience`). Each reason is in `ledger`'s log. None leaves a row: see Deviations |
-| FM-21 | pass | `cadfd95` | In `ledger`: the auditor's refusal is a row in `eh_os_contract_auth_decisions` with subject, capability, contract, contract version, outcome and reason, and no row in `eh_os_contract_commands`. The clerk's grant is an `allowed` row there and the command's own row (D-43). In EHOS, each kind of decision it makes leaves a row in `audit_events` when refused (sign-in, invitation, disabling, binding, agents, manifests, activation, a page a capability guards), and the table refuses `UPDATE` and `DELETE` (D-39). What EHOS allows without changing anything, such as opening a page it guards or listing, is not recorded, nor is a request turned away before any decision, such as a call with no credential or one that does not verify, a disabled person's credential at the API, a console page without a session, or a body over the size limit. One refusal is missing, a known gap: previewing a version's changes in an environment the viewer does not administer (Deviations). |
+| FM-21 | pass in `ledger`; in EHOS, pass except three gaps (Deviations) | `cadfd95` | In `ledger`: the auditor's refusal is a row in `eh_os_contract_auth_decisions` with subject, capability, contract, contract version, outcome and reason, and no row in `eh_os_contract_commands`. The clerk's grant is an `allowed` row there and the command's own row (D-43). In EHOS, each action `Ehos.Audit` lists (sign-in, invitation, disabling, binding, agents, manifests, activation, environments, credentials, a page a capability guards) leaves a row when refused, and the table refuses `UPDATE` and `DELETE` (D-39). What leaves no row, three gaps found at the close included, is under Deviations |
 | P-6 for one environment | pass | `cadfd95` | The auditor's grant holds what was bound and nothing more: flagging an entry is accepted, recording one refused (cluster). A binding in one environment holds nothing in another, and a credential is refused where the caller's role is not bound (unit). The clause on a release that asks for more is not Stage 4's: see Deviations |
 | "A person can sign in and receive a credential" (roadmap) | pass | `cadfd95` | Sign-in and its audit rows: `test/ehos_web/controllers/sign_in_audit_test.exs` and the `phx.gen.auth` tests. Receiving a credential in the console: `test/ehos_web/live/credentials_live_test.exs`. By hand on k3d: an invited person signed in through the printed link (step 1, #23), and a credential issued in `/credentials` verified against the published JWKS outside EHOS (step 6, #35). In the closing test, credentials are issued to invited people without a browser sign-in |
 
@@ -137,16 +137,22 @@ Anything that differs from the plan or from TESTING.md's wording, and who decide
   E10, which needs E9). "A manifest generated for the sandbox equals
   `test/support/fixtures/manifests/taxvision.json`", the rest of D-43's confirmation, is open, and
   is `ehos-contract`'s to do. The plan's step 7 always allowed this.
-- **A refusal before any decision leaves no row, FM-19's included.** A credential that does not
-  verify names nobody, so `eh_os_contract_auth`'s plug logs the reason and writes no decision, as
-  its README says. EHOS does the same with a request it turns away before deciding anything: an
-  API call with no credential, one that does not verify or belongs to a disabled person (step 6),
-  a console request without a session or asked to sign in again for the settings page, a body over
-  the size limit. FM-21's "any refusal" is read as any refusal EHOS or the application decides:
-  a capability, a binding, an issuance, a sign-in. One such refusal leaves no row, which is a
-  gap: `Ehos.Applications.review/4`, the preview of a version's changes, refuses an environment
-  the viewer does not administer without recording it. Recorded in the plan (step 8); whether it
-  stands, and goes into TESTING.md's wording, is the user's to say.
+- **What leaves no row.** In `ledger`, a credential that does not verify (FM-19): it names
+  nobody, so `eh_os_contract_auth`'s plug logs the reason and writes no decision, as its README
+  says. In EHOS, only the actions `Ehos.Audit` lists are recorded, and not everything around them:
+  - a request turned away before anyone is decided about: an API call with no credential, one
+    that does not verify or belongs to a disabled person (step 6), a console request without a
+    session or asked to sign in again for the settings page, a body over the size limit;
+  - pages opened and lists read, when allowed;
+  - three gaps, found by this record's review: a person's own email and password changes,
+    allowed or refused; a sign-in link asked for by a disabled person (a disabled person's
+    password is recorded); and `Ehos.Applications.review/4`, which refuses the preview of a
+    version's changes in an environment the viewer does not administer without a row. That
+    preview is the console's only way to an activation, so an activation tried there leaves none.
+
+  FM-21's "any refusal" is read as any refusal EHOS or the application decides. Whether that
+  reading stands and goes into TESTING.md's wording, and whether the gaps must close before the
+  tag, is the user's to say.
 - **D-34 is amended by [D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md)**
   (accepted 27 September 2026): the engine asks an `EhOsContract.Authorizer` before a command or a
   query runs, and an allowed command leaves a row in both `eh_os_contract_auth_decisions` and
@@ -186,7 +192,7 @@ Anything that differs from the plan or from TESTING.md's wording, and who decide
   - three known gaps from step 4, none closed: re-inviting someone without mail shows the inviter
     their link; an agent keeps a binding after its owner loses the one FM-18 compared it with; the
     escalation checks read the binder's bindings outside a lock;
-  - one found at the close: a refused preview of a version's changes leaves no row (above);
+  - three found at the close, of rows EHOS does not write (above);
   - the audit record has no tamper evidence beyond the trigger and the separate role
     ([G-21](../ADR.md#g-21));
   - [D-40](../adr/0040-queries-in-the-contract-with-scope.md),

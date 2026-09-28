@@ -153,8 +153,10 @@ for the name.
      with no credential or one refused at authentication, a console request without a session.
      The evidence record reads FM-21's "any refusal" as any refusal EHOS or the application
      decides; the user may want TESTING.md to say so.
-   - Found at the close: `Ehos.Applications.review/4` refuses the preview of a version's changes
-     in an environment the viewer does not administer without an audit row. FM-21 wants one.
+   - Found at the close, and listed in the evidence record's deviations: no audit row for a
+     person's own email and password changes, for a sign-in link asked for by a disabled person,
+     or for `Ehos.Applications.review/4` refusing the preview of a version's changes in an
+     environment the viewer does not administer.
 
 **Notes for the next session:**
 
