@@ -93,10 +93,12 @@ the ids it names are looked up**.
   their tokens are, and `Accounts.enable_person/2` deletes every token they hold when it re-enables
   them, so it does not sign them in afterwards. Enabling someone who is not disabled changes
   nothing and is recorded with `already_enabled`, as disabling records `already_disabled`. The
-  login page takes no lock on the person's row: anyone can reach it, and a stream of requests
-  holding one would hold off disabling them. A password change and a re-enabling lock it
-  `FOR NO KEY UPDATE`, which the key share a token's insert takes does not wait for, and a
-  password change is refused `disabled` if they were disabled after the page was loaded.
+  login page takes no lock on the person's row that a disabling waits for: anyone can reach it,
+  and a stream of requests holding one would hold off disabling them. Its token's insert takes
+  only the key share of the row's foreign key. A password change and a re-enabling lock the row
+  `FOR NO KEY UPDATE`, which does not wait for that share, and a password change that is valid
+  is refused `disabled` if they were disabled after the page was loaded; one that is not is
+  refused `invalid` first.
 - `request_email_change/3`, `request_login_link/3` and `invite_person/3` are the only ways
   `Ehos.Accounts` mails a link.
   `phx.gen.auth`'s `deliver_login_instructions/2` and `deliver_person_update_email_instructions/3`,
@@ -173,6 +175,9 @@ the ids it names are looked up**.
 - Neutral: a review someone may not make leaves a row for each attempt, ids that name nothing
   included, as a binding's does. They can reach the page only inside an application where they
   may review somewhere.
+- Neutral: a password sign-in whose password was checked before a password change, and whose
+  session is made after it commits, outlives the change, as it did in the code `phx.gen.auth`
+  generated: a session's query checks only that its person is not disabled.
 - Neutral: a console session refused on the person's state, in a race with disabling them, is not
   recorded. Disabling deletes every token in the transaction that disables, so only a session
   created in the same moment reaches the check, which the session's query makes: it is refused as
