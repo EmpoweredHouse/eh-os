@@ -265,12 +265,15 @@ defmodule Ehos.Applications.ManifestTest do
       assert rest == "and #{100_000 - max} more reasons, not listed"
     end
 
-    test "lists every reason when there are no more than that" do
+    test "lists every reason when there are no more than that, and counts one more as one" do
       named = Enum.map(1..Manifest.max_messages(), &"u#{&1}")
 
       assert {:error, messages} = Manifest.parse(crafted(1, named))
       assert length(messages) == Manifest.max_messages()
       refute Enum.any?(messages, &(&1 =~ "not listed"))
+
+      assert {:error, messages} = Manifest.parse(crafted(1, ["u0" | named]))
+      assert List.last(messages) == "and 1 more reason, not listed"
     end
 
     test "cuts a reason that quotes a long string, so the refusal is not as large as the document" do

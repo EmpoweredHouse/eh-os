@@ -60,7 +60,7 @@ defmodule Ehos.Applications.Manifest do
 
   Returns the manifest with its canonical form (a map with string keys, and the RFC 8785 bytes)
   and its digest, or the reasons it is refused, each naming the field: the first
-  `max_messages/0` in order, and a last line saying how many more there are.
+  `max_messages/0` in sorted order, and a last line saying how many more there are.
   """
   @spec parse(binary()) ::
           {:ok, %{manifest: t(), canonical: String.t(), digest: String.t()}}
@@ -184,16 +184,18 @@ defmodule Ehos.Applications.Manifest do
     Regex.replace(~r"%{(\w+)}", message, &option(values, &1, &2))
   end
 
+  # A value that is not text, such as a type, stays a placeholder rather than raise.
   defp option(values, placeholder, key) do
     case Map.fetch(values, key) do
-      {:ok, value} -> to_string(value)
-      :error -> placeholder
+      {:ok, value} when is_binary(value) or is_number(value) or is_atom(value) -> to_string(value)
+      _other -> placeholder
     end
   end
 
   defp at_most(messages, max) do
     case Enum.split(messages, max) do
       {listed, []} -> listed
+      {listed, [_]} -> listed ++ ["and 1 more reason, not listed"]
       {listed, rest} -> listed ++ ["and #{length(rest)} more reasons, not listed"]
     end
   end
