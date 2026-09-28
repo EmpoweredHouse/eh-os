@@ -133,7 +133,8 @@ defmodule Ehos.Audit do
   @doc """
   What a row keeps of text a caller sent that names nothing EHOS holds, such as a role asked for
   that is not one, or the path of a request (D-46): at most 64 code points, so at most 256 bytes.
-  Anything but valid UTF-8 is kept as `inspect/1` shows it, cut the same way.
+  Anything but valid UTF-8 is kept as `inspect/1` shows it, cut the same way, and U+0000, which
+  PostgreSQL's jsonb cannot hold, as U+FFFD.
   """
   @spec given(term()) :: String.t()
   def given(text), do: cut(text, @max_given_length)
@@ -249,7 +250,10 @@ defmodule Ehos.Audit do
       |> Enum.take(max)
       |> Enum.join()
 
-    if String.valid?(kept), do: kept, else: kept |> inspect() |> cut(max)
+    # jsonb holds no U+0000, so it is kept as the replacement character.
+    if String.valid?(kept),
+      do: String.replace(kept, <<0>>, "\uFFFD"),
+      else: kept |> inspect() |> cut(max)
   end
 
   defp cut(other, max), do: other |> inspect(printable_limit: max, limit: 4) |> cut(max)

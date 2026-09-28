@@ -379,6 +379,20 @@ defmodule Ehos.AuditTest do
       assert Enum.count(events("role_binding.unbind"), &(&1.details == %{})) == 3
     end
 
+    test "with a NUL, which jsonb cannot hold, is still recorded", c do
+      grace = person_fixture()
+
+      {:error, :unknown_role} = RoleBindings.bind(c.admin, grace.id, "a\0b", c.scope)
+      assert %Event{details: %{"role" => "a\uFFFDb"}} = latest("role_binding.bind")
+
+      [role | _] = manifest_fixture()["roles"]
+      nul = put_in(manifest_fixture()["roles"], [%{role | "capabilities" => ["x\0y"]}])
+      {:error, [_ | _]} = Applications.submit_manifest(c.admin, Jason.encode!(nul))
+
+      assert %Event{details: %{"refusals" => refusals}} = latest("manifest.submit")
+      assert Enum.any?(refusals, &(&1 =~ "x\uFFFDy"))
+    end
+
     test "as a principal's id is one only in its text form", c do
       grace = person_fixture()
       raw = Ecto.UUID.dump!(grace.id)
