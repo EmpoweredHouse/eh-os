@@ -1,0 +1,166 @@
+# Evidence · Stage 4 · Identity and the console
+
+The record that closes Stage 4, per [TESTING.md](../TESTING.md#evidence). Every result cites a
+build, never a date.
+
+**Status: complete on `cadfd95`**, the merge of PR #42 (the closing test). Stage 4 closes as EHOS
+0.2.0 with the pull request that adds this record, once it is merged and tagged `v0.2.0` with the
+user's yes. That pull request changes documentation and the version number, and no code.
+
+## Build identity
+
+| Item | Value |
+| --- | --- |
+| Commit | `cadfd95` (merge of PR #42 into `main`) |
+| Image digest | `ghcr.io/empoweredhouse/ehos@sha256:fa2209c9888fe7e85bb91c8868934bdc3e8806acb354684be58c0b7aad5352a0` (tags `main`, `sha-cadfd95…`), built, scanned and published by [run 36417465166](https://github.com/EmpoweredHouse/eh-os/actions/runs/36417465166) |
+| Toolchain | See `.tool-versions` at that commit. The local cluster is k3s `v1.36.4-k3s1` (`deploy/k3d/ehos.yaml`) with cert-manager v1.21.2 ([D-45](../adr/0045-local-cluster-serves-ehos-over-tls.md)) |
+
+## Versions
+
+| Item | Value |
+| --- | --- |
+| Engine and verifier | `eh_os_contract` and `eh_os_contract_auth` at [EmpoweredHouse/eh-os-contract](https://github.com/EmpoweredHouse/eh-os-contract) commit `bce10fa`, as `test/apps/ledger/mix.lock` pins them |
+| Contract in force | `Ledger.Contracts.Entries`, version `3a084adae5da`, as `ledger`'s decision rows record it on the local cluster |
+| Manifest | `ehos.manifest/v1` ([D-32](../adr/0032-application-manifest.md)), `test/support/fixtures/manifests/ledger.json`, written by hand and put in force in `staging` |
+| Credential | An Ed25519 JWT for ten minutes ([D-33](../adr/0033-credential-format-and-keys.md)), issuer `https://ehos.localhost`, audience `ledger/staging` |
+
+## Required to close the stage
+
+From [TESTING.md, "What closes each stage"](../TESTING.md#what-closes-each-stage), row 4, and the
+roadmap's "done when" for [Stage 4](../ROADMAP.md#stage-4--identity-and-the-console).
+
+The closing test is `test/cluster/closing_test.exs`. `ledger` (`test/apps/ledger`) is a minimal
+application on `ehos-contract`, in its own namespace with its own database, configured as a
+production host is: EHOS's issuer, its audience, and the CA that certifies EHOS's address. Before
+the tests, EHOS issues credentials through the functions the console calls, run in the governance
+pod: a clerk's (bound `ledger.clerk`), an auditor's (bound `ledger.auditor`), and a refusal to a
+person bound to nothing in `staging`. Then the governance plane is scaled to zero until every test
+in the module has run.
+
+| Check | Result | Build | Notes |
+| --- | --- | --- | --- |
+| A credential accepted with a grant and refused without, while the governance plane is stopped | pass | `cadfd95` | The Cluster job of [run 36417465166](https://github.com/EmpoweredHouse/eh-os/actions/runs/36417465166). With `deployment/ehos-governance` at zero replicas and its pod deleted, EHOS's address answers 503 with no key set. The clerk's credential records an entry (200) and the auditor's is refused `missing_capability` (403). After `ledger` is restarted it decides the same, from the keys it kept in its table (D-34) |
+| FM-16 | pass | `cadfd95` | EHOS refused `ledger/staging` to a person with no role bound there, as `no_capability`, and the refusal is in its audit record (cluster). The same at the function and in `/credentials`, and for a role the version in force no longer has (unit) |
+| FM-19 | pass | `cadfd95` | With the governance plane stopped, `ledger` refused with 401: a credential signed by EHOS's key that expired five minutes earlier (`expired`), one signed by a key EHOS never published (`unknown_key`), the same under the `kid` of EHOS's key (`bad_signature`), and the clerk's credential for EHOS's own API (`wrong_audience`). Each reason is in `ledger`'s log. None leaves a row: see Deviations |
+| FM-21 | pass | `cadfd95` | In `ledger`: the auditor's refusal is a row in `eh_os_contract_auth_decisions` with subject, capability, contract, contract version, outcome and reason, and no row in `eh_os_contract_commands`. The clerk's grant is an `allowed` row there and the command's own row (D-43). In EHOS: every kind of refusal it makes leaves a row in `audit_events` (sign-in, invitation, disabling, binding, agents, manifests, activation), and the table refuses `UPDATE` and `DELETE` (D-39) |
+| P-6 for one environment | pass | `cadfd95` | The auditor's grant holds what was bound and nothing more: flagging an entry is accepted, recording one refused (cluster). A binding in one environment holds nothing in another, and a credential is refused where the caller's role is not bound (unit). The clause on a release that asks for more is not Stage 4's: see Deviations |
+| "A person can sign in and receive a credential" (roadmap) | pass | `cadfd95` | Sign-in and its audit rows: `test/ehos_web/controllers/sign_in_audit_test.exs` and the `phx.gen.auth` tests. Receiving a credential in the console: `test/ehos_web/live/credentials_live_test.exs`. By hand on k3d: an invited person signed in through the printed link (step 1, #23), and a credential issued in `/credentials` verified against the published JWKS outside EHOS (step 6, #35). In the closing test, credentials are issued to invited people without a browser sign-in |
+
+The unit tests ran in the Check job of the same run: 548 passed (13 doctests, 535 tests), 31
+excluded, coverage 92.84% against a floor of 92. The Cluster job brought the cluster up from
+nothing (`mix ehos.cluster up`, EHOS's image `sha256:b32a2ce3…2d20` built in the job) and ran
+`mix test --only cluster`: 31 passed, 548 excluded.
+
+On the same tree, locally (Docker Desktop, arm64), on `f017459` (this record's branch, whose code
+is `cadfd95`'s): `mix test --only cluster` passed 31 of 31, and the closing test's module 8 of 8
+three times more, around the mutations below.
+
+## Tests by ID
+
+Tests carry `@tag evidence: "<ID>"`. Each row is what `mix test --only evidence:<ID>` selects.
+That filter includes the cluster tests carrying the tag, which then run against the local cluster
+(Stage 3's record reads as if they needed a separate filter; they do not). All of them passed on
+`cadfd95`: the unit tests in the Check job and the cluster tests in the Cluster job of run
+36417465166, and again locally.
+
+| ID | Unit tests | Cluster tests | Files |
+| --- | --- | --- | --- |
+| FM-16 | 3 | 1 | `test/ehos/credentials_test.exs` (2), `test/ehos_web/live/credentials_live_test.exs`; "EHOS refused a credential for ledger/staging…" in `test/cluster/closing_test.exs` |
+| FM-19 | — | 1 | "expired, foreign-signed and other-audience credentials are refused locally, with no row" in `test/cluster/closing_test.exs` |
+| FM-21 | 11 | 2 | `test/ehos/audit_test.exs`, "every kind of refusal leaves a row" (7); `test/ehos_web/controllers/sign_in_audit_test.exs` (4); the accepted and the refused credential in `test/cluster/closing_test.exs` |
+| P-6 | 3 | 1 | `test/ehos/authority_test.exs`, `test/ehos/role_bindings_test.exs`, `test/ehos/credentials_test.exs`; "a grant holds what was bound and nothing more" in `test/cluster/closing_test.exs` |
+
+The decisions Stage 4 made are tagged the same way:
+
+| ID | Unit tests | Cluster tests | Files |
+| --- | --- | --- | --- |
+| FM-18 | 3 | — | `test/ehos/role_bindings_test.exs` (an agent is never bound more than its owner holds) |
+| D-30 | 5 | — | `test/ehos/repo/tls_test.exs` |
+| D-31 | 92 | — | `test/ehos/authority_test.exs`, `authority_scopes_test.exs`, `role_bindings_test.exs`, `accounts/disable_person_test.exs` and the console's LiveView tests, 14 files |
+| D-32 | 44 | — | `test/ehos/applications/manifest_test.exs`, `test/ehos/applications_test.exs`, `test/ehos_web/controllers/manifest_controller_test.exs` and the application pages, 8 files |
+| D-33 | 29 | 2 | `test/ehos/credentials_test.exs`, `credentials/keys_test.exs`, `credentials/keys_start_test.exs`, `test/ehos_web/controllers/jwks_controller_test.exs`, `live/credentials_live_test.exs`; `test/cluster/signing_keys_test.exs` |
+| D-34 | — | 1 | the restart in `test/cluster/closing_test.exs` |
+| D-35 | 7 | — | `test/ehos/release_invite_test.exs` |
+| D-36 | 16 | — | `test/ehos/mailer/smtp_test.exs`, `accounts/person_notifier_test.exs`, and the pages without mail, 4 files |
+| D-37 | 19 | — | `test/ehos/accounts/principal_test.exs`, `agents_test.exs`, `authority_test.exs`, `release_invite_test.exs` and 3 more |
+| D-38 | 8 | — | `test/ehos/applications/manifest_test.exs`, `test/ehos/applications_test.exs` |
+| D-39 | 17 | 1 | `test/ehos/audit_test.exs`, `repo/runtime_role_test.exs`, `test/ehos_web/live/audit_live_test.exs`; `test/cluster/governance_database_test.exs` |
+| D-42 | 10 | — | `test/ehos_web/design_system_test.exs`, `navigation_test.exs` |
+| D-45 | — | 6 | `test/cluster/tls_test.exs` |
+
+D-43 carries no tag of its own: its rows in both of `ledger`'s tables are the FM-21 tests above.
+
+## Gates seen to fail
+
+A test that has never failed proves nothing. These are the Stage 4 checks seen to fail on a
+deliberate violation ([TESTING.md A.3](../TESTING.md#a3-testing-the-checkers)).
+
+| Check | Violation used | Where | Result |
+| --- | --- | --- | --- |
+| Closing test: the rows FM-21 needs | `ledger` with no `authorizer` configured, so the engine decides with its default and records nothing | local k3d, on `f017459` | pass: 3 of 8 failed (the accepted and the refused credential found no decision row; the restart found none either). The auditor was still refused: the engine runs its own `check/2` whatever authorizer is configured, so configuration cannot turn enforcement off |
+| Closing test: enforcement | `check/2` in `ledger`'s copy of `eh_os_contract` allowing a missing capability | local k3d, on `f017459` | pass: 3 of 8 failed (the auditor recorded an entry with 200 in the P-6 test, the FM-21 refusal and the restart). With the dependency restored, 8 of 8 passed |
+| D-45: a pod resolves `ehos.localhost` to Traefik | the CoreDNS rule removed on the live cluster | local k3d, PR #39 | pass: the pod test failed, and passed again once the rule was restored |
+| `Ehos.Dev.Cluster.port_free?/2` | `:eacces` treated as taken; a timeout treated as free | unit, PR #40 | pass: each turned exactly one new test red |
+| The first administrator is made once | the advisory lock removed | unit, PR #27 | pass: the concurrency test failed with `the second call did not wait` |
+| Two administrators disabling each other at once | the lock removed | unit, PR #31 | pass: the test failed, both ended disabled |
+| An installation without mail says so | the no-mail assertion mutated | unit, PR #24 | pass: seen to fail |
+
+## CI runs
+
+Every Stage 4 pull request was merged with a merge commit. The runs on `main`:
+
+| Build | Where | Result |
+| --- | --- | --- |
+| `17e38da` (merge of PR #21, D-30) | [run 35978320846](https://github.com/EmpoweredHouse/eh-os/actions/runs/35978320846) | fail: the Image job's "Start PostgreSQL". `createdb` ran before the server listened on its socket, though the health check had passed. Fixed by PR #26 (`df227db`), which checks health over TCP |
+| `81ff473` (merge of PR #24, step 1b) | [run 36023600261](https://github.com/EmpoweredHouse/eh-os/actions/runs/36023600261) | fail: the same race, fixed by PR #26 |
+| `528c1a0`, `1f05164`, `bbc3922`, `df227db`, `68c61d7`, `bc6a700`, `087df53`, `39ac441`, `0029536`, `5fe898b` (decisions, steps 1–6) | runs [36016568068](https://github.com/EmpoweredHouse/eh-os/actions/runs/36016568068), [36023267320](https://github.com/EmpoweredHouse/eh-os/actions/runs/36023267320), [36063173876](https://github.com/EmpoweredHouse/eh-os/actions/runs/36063173876), [36063189432](https://github.com/EmpoweredHouse/eh-os/actions/runs/36063189432), [36065763114](https://github.com/EmpoweredHouse/eh-os/actions/runs/36065763114), [36070594885](https://github.com/EmpoweredHouse/eh-os/actions/runs/36070594885), [36109457746](https://github.com/EmpoweredHouse/eh-os/actions/runs/36109457746), [36111644973](https://github.com/EmpoweredHouse/eh-os/actions/runs/36111644973), [36117031322](https://github.com/EmpoweredHouse/eh-os/actions/runs/36117031322), [36125497360](https://github.com/EmpoweredHouse/eh-os/actions/runs/36125497360) | pass |
+| `fd4567c` (merge of PR #39, step 8a) | [run 36321792532](https://github.com/EmpoweredHouse/eh-os/actions/runs/36321792532) | fail: the Cluster job's "Bring up the cluster". On Linux an unprivileged user cannot listen on port 443 to see whether it is free. Fixed by PR #40 |
+| `acfbfdf` (merge of PR #40) | [run 36323019050](https://github.com/EmpoweredHouse/eh-os/actions/runs/36323019050) | pass: all five jobs |
+| `242248f` (PR #42's head) | [run 36349801546](https://github.com/EmpoweredHouse/eh-os/actions/runs/36349801546), attempt 4 | pass: all five jobs, the closing test in Cluster. The first attempts failed at the token step until the repository secrets `EHOS_CI_APP_ID` and `EHOS_CI_APP_PRIVATE_KEY` existed |
+| `cadfd95` (merge of PR #42) | [run 36417465166](https://github.com/EmpoweredHouse/eh-os/actions/runs/36417465166) | pass: Check, Docs, Workflows, Image and Cluster; published the image in Build identity |
+
+## Deviations
+
+Anything that differs from the plan or from TESTING.md's wording, and who decided.
+
+- **The closing test's application is `ledger`, not TaxVision** (the user, 27 September 2026).
+  TaxVision's fixture has one role holding both of its commands, so EHOS could issue a credential
+  for it with both capabilities or none, never one that verifies and lacks the capability a call
+  needs. That refusal is the one FM-21 wants a row for. The test also builds and deploys `ledger`
+  itself (the user's choice).
+- **The manifest is written by hand.** `ehos-contract` does not generate manifests yet (its stage
+  E10, which needs E9). "A manifest generated for the sandbox equals
+  `test/support/fixtures/manifests/taxvision.json`", the rest of D-43's confirmation, is open, and
+  is `ehos-contract`'s to do. The plan's step 7 always allowed this.
+- **FM-19's refusals leave no row.** A credential that does not verify names nobody, so
+  `eh_os_contract_auth`'s plug logs the reason and writes no decision, as its README says, and as
+  EHOS does for an API call refused at authentication (step 6). FM-21's "any refusal" is read as
+  any decision about a principal who did verify. Recorded in the plan (step 8); the user may want
+  it in TESTING.md's wording.
+- **D-34 is amended by [D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md)**
+  (accepted 27 September 2026): the engine asks an `EhOsContract.Authorizer` before dispatch, and
+  an allowed command leaves a row in both `eh_os_contract_auth_decisions` and
+  `eh_os_contract_commands`.
+- **P-6's third clause is not Stage 4's.** "A release that asks for more than the last one stays
+  waiting for approval" needs approval gating (D-10, G-17), deliberately later in the plan. Stage
+  4 shows the other two: asking is not having at the call, and a grant belongs to one environment.
+  P-6 across environments proper is Stage 8.
+- **The console was not walked end to end in one sitting at the close.** The plan's "Verification,
+  end to end" was done in parts, each on k3d with its step's image: invitation and sign-in (#23),
+  a manifest uploaded and activated (#29), bindings (#32), and a credential issued in
+  `/credentials` and verified outside EHOS (#35). The closing test repeats everything after sign-in
+  through the same functions. At the close, the session's in-app browser would not open
+  `https://ehos.localhost`, whose certificate comes from the cluster's own CA.
+- **`ledger` works around a defect in `eh_os_contract_auth`.** Its `connect_options` replace the
+  package's own whole, so `test/apps/ledger/lib/ledger/application.ex` restates the two-second
+  connect timeout. The fix is `ehos-contract`'s.
+- **Open, and the user's:**
+  - three known gaps from step 4, none closed: re-inviting someone without mail shows the inviter
+    their link; an agent keeps a binding after its owner loses the one FM-18 compared it with; the
+    escalation checks read the binder's bindings outside a lock;
+  - the audit record has no tamper evidence beyond the trigger and the separate role
+    ([G-21](../ADR.md#g-21));
+  - [D-40](../adr/0040-queries-in-the-contract-with-scope.md),
+    [D-41](../adr/0041-integration-events-publish-consumes-and-inbox.md) and
+    [D-44](../adr/0044-issuer-publishes-credential-metadata.md) are proposed, not accepted. Nothing
+    in Stage 4 depends on them.
