@@ -94,8 +94,9 @@ the ids it names are looked up**.
   them, so it does not sign them in afterwards. Enabling someone who is not disabled changes
   nothing and is recorded with `already_enabled`, as disabling records `already_disabled`. The
   login page takes no lock on the person's row: anyone can reach it, and a stream of requests
-  holding one would hold off disabling them. A password change, which only the person reaches,
-  locks it, and is refused `disabled` if they were disabled after the page was loaded.
+  holding one would hold off disabling them. A password change and a re-enabling lock it
+  `FOR NO KEY UPDATE`, which the key share a token's insert takes does not wait for, and a
+  password change is refused `disabled` if they were disabled after the page was loaded.
 - `request_email_change/3`, `request_login_link/3` and `invite_person/3` are the only ways
   `Ehos.Accounts` mails a link.
   `phx.gen.auth`'s `deliver_login_instructions/2` and `deliver_person_update_email_instructions/3`,
@@ -129,8 +130,9 @@ the ids it names are looked up**.
 - Good, because an expired link now names the person it was sent to, opened or posted. Someone
   trying old links is visible against the person, not only as a count.
 - Good, because no link, invitation or session made before a person is re-enabled signs them in
-  afterwards, those that raced the disabling included. The exception is one whose transaction
-  stayed open across both the disabling and the re-enabling, which nothing serializes.
+  afterwards, those that raced the disabling included. The exception is one whose transaction,
+  or the request that makes it, stayed open across both the disabling and the re-enabling,
+  which nothing serializes.
 - Bad, because a credential for EHOS's API issued before the disabling is accepted again if the
   person is re-enabled within its ten minutes (D-33). Enabling revokes only what EHOS keeps, and
   it keeps no credential.

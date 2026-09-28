@@ -79,6 +79,39 @@ defmodule Ehos.Accounts.LinkRequestRaceTest do
     end)
   end
 
+  # A token's insert takes a key share on the person's row, which the login page's link does too:
+  # the lock these take must not wait for it.
+  test "a re-enabling and a password change do not wait for a token being made", %{
+    scope: scope,
+    person: person
+  } do
+    {:ok, _disabled} = Unboxed.run(fn -> Accounts.disable_person(scope, person) end)
+    disabled = Unboxed.run(fn -> Accounts.get_person!(person.id) end)
+
+    holder = hold(fn -> Accounts.generate_person_session_token(disabled) end)
+
+    enabling =
+      Task.async(fn -> Unboxed.run(fn -> Accounts.enable_person(scope, disabled) end) end)
+
+    assert {:ok, {:ok, _enabled}} = Task.yield(enabling, 2_000)
+    commit(holder)
+
+    enabled = Unboxed.run(fn -> Accounts.get_person!(person.id) end)
+    holder = hold(fn -> Accounts.generate_person_session_token(enabled) end)
+
+    changing =
+      Task.async(fn ->
+        Unboxed.run(fn ->
+          Accounts.update_person_password(Scope.for_person(enabled), %{
+            password: "a new password of some length"
+          })
+        end)
+      end)
+
+    assert {:ok, {:ok, _changed}} = Task.yield(changing, 2_000)
+    commit(holder)
+  end
+
   defp assert_link_never_signs_in(scope, person) do
     assert_received {:link, token}
 

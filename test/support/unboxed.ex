@@ -20,8 +20,9 @@ defmodule Ehos.Unboxed do
   Waits until `call` is shown waiting on a lock, not merely slow: PostgreSQL lists its ungranted
   request. Fails if `call` finishes first, or never waits.
 
-  `locktype` is `"advisory"` for an advisory lock, in this database, or `"transactionid"` for a
-  row another transaction has locked, which PostgreSQL lists as a wait for that transaction.
+  `locktype` is `"advisory"` for an advisory lock, or `"transactionid"` for a row another
+  transaction has locked, which PostgreSQL lists as a wait for that transaction. Only waits of
+  connections to this database count: other worktrees' tests can share the server.
   """
   def await_waiting_on_lock(call, locktype \\ "advisory", attempts \\ 50)
 
@@ -31,24 +32,21 @@ defmodule Ehos.Unboxed do
   def await_waiting_on_lock(call, locktype, attempts) do
     if result = Task.yield(call, 0), do: flunk("the second call did not wait: #{inspect(result)}")
 
-    %{rows: [[waiting]]} = run(fn -> Repo.query!(waiting_query(locktype), [locktype]) end)
+    %{rows: [[waiting]]} =
+      run(fn ->
+        Repo.query!(
+          """
+          SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+          WHERE l.locktype = $1 AND NOT l.granted AND a.datname = current_database()
+          """,
+          [locktype]
+        )
+      end)
 
     if waiting == 0 do
       Process.sleep(100)
       await_waiting_on_lock(call, locktype, attempts - 1)
     end
-  end
-
-  # A transaction id belongs to no database; an advisory lock is counted in this one only.
-  defp waiting_query("transactionid"),
-    do: "SELECT count(*) FROM pg_locks WHERE locktype = $1 AND NOT granted"
-
-  defp waiting_query("advisory") do
-    """
-    SELECT count(*) FROM pg_locks
-    WHERE locktype = $1 AND NOT granted
-      AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
-    """
   end
 
   @doc """

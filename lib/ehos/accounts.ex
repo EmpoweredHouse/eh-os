@@ -449,24 +449,33 @@ defmodule Ehos.Accounts do
   @spec update_person_password(Scope.t(), map()) ::
           {:ok, {Person.t(), [PersonToken.t()]}} | {:error, :disabled | Ecto.Changeset.t()}
   def update_person_password(%Scope{person: %Person{} = person} = scope, attrs) do
+    # Validated and hashed before the transaction, so no lock waits on bcrypt.
+    changeset = Person.password_changeset(person, attrs)
+
     Audit.decide(scope, "person.password_change", [subject_id: person.id], fn ->
-      with :ok <- not_disabled_locked(person.id),
+      with {:ok, %Person{hashed_password: hashed}} <-
+             Ecto.Changeset.apply_action(changeset, :update),
+           {:ok, current} <- enabled_locked(person.id),
            {:ok, changed} <-
-             person |> Person.password_changeset(attrs) |> update_and_expire_tokens() do
+             current
+             |> Ecto.Changeset.change(hashed_password: hashed)
+             |> update_and_expire_tokens() do
         {:ok, changed, []}
       end
     end)
   end
 
-  # The scope's copy of the person is from before the request. Their row is read again, locked
-  # against a disabling that would otherwise race the change: only the person reaches this, so
-  # nobody else can hold the lock.
-  defp not_disabled_locked(person_id) do
-    if Person.disabled?(lock_person!(person_id)), do: {:error, :disabled}, else: :ok
+  # The scope's copy of the person is from before the request, so their row is read again, locked
+  # against a disabling that would otherwise race the change, and the change is made to it.
+  defp enabled_locked(person_id) do
+    person = lock_person!(person_id)
+    if Person.disabled?(person), do: {:error, :disabled}, else: {:ok, person}
   end
 
+  # Conflicts with every update of the row, a disabling's, an enabling's and an email change's,
+  # but not with the key share that inserting a token takes, which the login page does.
   defp lock_person!(person_id),
-    do: Repo.one!(from p in Person, where: p.id == ^person_id, lock: "FOR UPDATE")
+    do: Repo.one!(from p in Person, where: p.id == ^person_id, lock: "FOR NO KEY UPDATE")
 
   ## Session
 

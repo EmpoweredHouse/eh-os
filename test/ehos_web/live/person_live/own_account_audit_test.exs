@@ -187,6 +187,18 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
       refute Accounts.get_person_by_email_and_password(person.email, valid_person_password())
     end
 
+    test "is made to the person as they are now, not as the session read them", %{person: person} do
+      email = unique_person_email()
+      {:ok, _} = person |> Ecto.Changeset.change(email: email) |> Repo.update()
+
+      assert {:ok, {changed, _tokens}} =
+               Accounts.update_person_password(Scope.for_person(person), %{
+                 password: valid_person_password()
+               })
+
+      assert changed.email == email
+    end
+
     test "is refused when the form sends no fields at all", %{conn: conn} do
       conn = post(conn, ~p"/people/update-password", %{"person" => "x"})
 

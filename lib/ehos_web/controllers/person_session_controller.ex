@@ -91,7 +91,10 @@ defmodule EhosWeb.PersonSessionController do
         conn
         |> put_session(:person_return_to, ~p"/people/settings")
         |> put_flash(:info, "Password updated successfully!")
-        |> PersonAuth.log_in_person(%{person | authenticated_at: nil}, person_params)
+        |> PersonAuth.log_in_person(
+          %{person | authenticated_at: DateTime.utc_now(:second)},
+          person_params
+        )
 
       # The settings page validates first, so only a request made without it, or by someone
       # disabled since the page was loaded, gets here.
