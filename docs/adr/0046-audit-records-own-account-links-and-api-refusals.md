@@ -105,14 +105,29 @@ that is nobody's at the login page, which is recorded without it.
 - Bad, because the record cannot say which address a person had at a time. Mitigated in part: an
   invitation's row keeps the address invited, and `subject_id` joins every later row to the
   person.
-- Bad, because anyone who can reach the login page can add `session.link_request` rows, as D-39
-  accepted for refused passwords. Mitigated as there: an address that is nobody's is not kept.
-  Rate limiting is still not built.
+- Bad, because anyone who can reach the console can add rows, as D-39 accepted for refused
+  passwords: a `session.link_request` for each address asked for, and a `session.sign_in` for
+  each `GET /people/log-in/<anything>`, the cheapest of them, which needs no form or session.
+  Whoever holds a disabled person's credential can add an `api.call` row per call until it
+  expires, ten minutes after it was issued. Mitigated as D-39 is: nothing the caller typed is
+  kept, an address that is nobody's included. Rate limiting is still not built, and it is what
+  would bound these.
 - Bad, because `api.call` and `manifest.review` are refused-only, as `page.open` is, so the record
   does not count the calls and reviews allowed. The decision each leads to is recorded.
 - Bad, for an API client: a disabled person's credential is now refused as `disabled`, not
   `unknown_principal`. The status stays 401. The credential proves who holds it, so the reason
   tells them nothing about anyone else. Named in the CHANGELOG.
+- Neutral: an allowed `session.link_request` or `person.email_change_request` records the
+  decision, not the delivery. When the relay refuses, the row stays, the caller gets
+  `{:error, :not_mailed}` and the notifier logs why, as for an invitation.
+- Neutral: the login page mails only an address that is someone's, and waits for the relay, so its
+  response time can still show that an address is registered. That was so before this record and
+  is not changed by it; mailing outside the request would close it.
+- Neutral: naming the person behind an expired link relies on its token being kept. Nothing
+  prunes expired tokens today; if something does, such a link names nobody, as a used one does.
+- Neutral: an email or password change refused because the person must sign in again (sudo
+  mode, twenty minutes after they last did) is not recorded. It is a check on EHOS's own session,
+  which FM-21's reading leaves out.
 - Neutral: a request refused because the installation sends no mail is not recorded. It says
   nothing about the person and is answered before anything is decided.
 - Neutral: a console session refused on the person's state, in a race with disabling them, is not
@@ -127,6 +142,7 @@ that is nobody's at the login page, which is recorded without it.
     refused, confirmed and refused (not a link, expired), and a password changed and refused;
   - `test/ehos_web/controllers/sign_in_audit_test.exs`: a link asked for by a person, a disabled
     person and an address that is nobody's; a used link opened; an expired link opened and posted;
+    a posted link that is not Base64;
   - `test/ehos_web/controllers/manifest_controller_test.exs`: a disabled person's credential;
   - `test/ehos_web/live/application_live_test.exs`: a review in an environment the viewer does not
     administer.

@@ -275,7 +275,7 @@ defmodule Ehos.Accounts do
         with {:ok, disabled} <-
                person
                |> Person.disabled_changeset(DateTime.utc_now(:second))
-               |> update_person_and_delete_all_tokens(),
+               |> update_and_expire_tokens(),
              do: {:ok, disabled, false}
     end
   end
@@ -358,10 +358,9 @@ defmodule Ehos.Accounts do
       end)
 
     with {:ok, {changed, token}} <- decided do
-      case PersonNotifier.deliver_update_email_instructions(changed, update_email_url_fun.(token)) do
-        {:ok, _email} -> {:ok, changed}
-        {:error, _reason} -> {:error, :not_mailed}
-      end
+      changed
+      |> PersonNotifier.deliver_update_email_instructions(update_email_url_fun.(token))
+      |> mailed(changed)
     end
   end
 
@@ -519,6 +518,8 @@ defmodule Ehos.Accounts do
   @doc ~S"""
   Delivers the update email instructions to the given person.
 
+  Nothing is recorded: the settings page asks with `request_email_change/3`, which is (D-46).
+
   ## Examples
 
       iex> deliver_person_update_email_instructions(person, current_email, &url(~p"/people/settings/confirm-email/#{&1}"))
@@ -546,6 +547,8 @@ defmodule Ehos.Accounts do
 
   @doc """
   Delivers the magic link login instructions to the given person.
+
+  Nothing is recorded: the login page asks with `request_login_link/3`, which is (D-46).
   """
   def deliver_login_instructions(%Person{disabled_at: %DateTime{}}, magic_link_url_fun)
       when is_function(magic_link_url_fun, 1),
@@ -580,12 +583,16 @@ defmodule Ehos.Accounts do
       end)
 
     with {:ok, token} <- decided do
-      case PersonNotifier.deliver_login_instructions(person, magic_link_url_fun.(token)) do
-        {:ok, _email} -> {:ok, person}
-        {:error, _reason} -> {:error, :not_mailed}
-      end
+      person
+      |> PersonNotifier.deliver_login_instructions(magic_link_url_fun.(token))
+      |> mailed(person)
     end
   end
+
+  # D-36: the relay refused; the notifier has logged why. The row stays: it records the decision,
+  # not the delivery, as an invitation's does.
+  defp mailed({:ok, _email}, value), do: {:ok, value}
+  defp mailed({:error, _reason}, _value), do: {:error, :not_mailed}
 
   defp login_token!(person) do
     {encoded_token, person_token} = PersonToken.build_email_token(person, "login")

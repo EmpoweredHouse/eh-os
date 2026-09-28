@@ -433,8 +433,12 @@ row to the status table and cites it in the record once it merges.
   there (and two older ones, through the fixture that now passes a scope), and pass with the
   change. Three more cover an address taken before the link is opened (D-46) and a relay that
   refuses either link (D-36). 564 tests, coverage 92.88%.
-- Left as it is: a console session refused on the person's state in a race with disabling (D-46,
-  Consequences).
+- The pre-PR review found two defects, fixed with a test each: a posted link that is not Base64
+  answered 500 before its refusal was recorded, and the settings page called a link to an address
+  taken since "invalid or expired".
+- Left as it is (D-46, Consequences): a console session refused on the person's state in a race
+  with disabling; a change refused for sudo mode; the login page's response time, which can show
+  that an address is registered, as before; and no rate limit on the rows anyone can add.
 
 ## Deliberately later
 
