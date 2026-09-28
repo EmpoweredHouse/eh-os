@@ -123,12 +123,14 @@ defmodule Ehos.RoleBindingsTest do
     @tag evidence: "D-48"
     test "a role longer than a manifest may declare is refused, even from a version stored before",
          c do
-      # A version stored before D-48 was not refused for it, and is not validated again.
-      role = "taxvision." <> String.duplicate("a", 300)
+      # A version stored before D-48 was not refused for them, and is not validated again. One is
+      # just over the limit, and the other would not fit role_bindings.role.
+      roles = for length <- [64, 300], do: "taxvision." <> String.duplicate("a", length)
+      [role | _] = manifest_fixture()["roles"]
 
       canonical =
         manifest_fixture()
-        |> put_in(["roles", Access.at(0), "name"], role)
+        |> Map.put("roles", for(name <- roles, do: %{role | "name" => name}))
         |> Jason.encode!()
 
       version =
@@ -140,16 +142,19 @@ defmodule Ehos.RoleBindingsTest do
         })
 
       {:ok, _} = Applications.activate(c.admin, version, Repo.get!(Environment, c.staging))
-      grace = person_fixture()
 
-      assert RoleBindings.bind(c.admin, grace.id, role, {:application, c.app, c.staging}) ==
-               {:error, :unknown_role}
+      for role <- roles do
+        grace = person_fixture()
 
-      assert %Event{outcome: :refused, reason: "unknown_role"} =
-               Repo.one!(
-                 from e in Event,
-                   where: e.action == "role_binding.bind" and e.subject_id == ^grace.id
-               )
+        assert RoleBindings.bind(c.admin, grace.id, role, {:application, c.app, c.staging}) ==
+                 {:error, :unknown_role}
+
+        assert %Event{outcome: :refused, reason: "unknown_role"} =
+                 Repo.one!(
+                   from e in Event,
+                     where: e.action == "role_binding.bind" and e.subject_id == ^grace.id
+                 )
+      end
     end
 
     test "the same binding twice is refused", c do

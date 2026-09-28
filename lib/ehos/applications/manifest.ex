@@ -93,7 +93,7 @@ defmodule Ehos.Applications.Manifest do
     # The application's name is every capability's and role's namespace, so it is only passed on
     # once it is valid; otherwise each capability would repeat the same error.
     application =
-      if Strict.valid?(changeset, :application), do: get_field(changeset, :application)
+      if Strict.field_valid?(changeset, :application), do: get_field(changeset, :application)
 
     changeset =
       changeset

@@ -195,6 +195,10 @@ defmodule Ehos.Applications.ManifestTest do
                  "roles[0].name: must be taxvision.<name>, in lowercase letters, digits and underscores"
                ]
 
+      assert refused(Map.put(fixture(), "application", lower)) == [
+               "application: should be at most 63 character(s)"
+             ]
+
       assert refused(Map.put(fixture(), "application", upper)) == [
                "application: must be lowercase letters, digits and dashes, starting with a letter"
              ]

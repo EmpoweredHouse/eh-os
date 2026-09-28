@@ -76,8 +76,8 @@ working.
   EHOS stores anything.
 - Good, because every name in a version submitted since this change, and so in the credentials
   and console lists that come from it, is at most 127 characters. A version stored before it is
-  not validated again: a capability of it can still be longer, and only binding a role over the
-  limit is refused.
+  not validated again: a capability of it can still be longer, a binding made before this change
+  to a role over the limit stays, and only a new binding of such a role is refused.
 - Bad, because how many capabilities a role grants is still bounded only by the document's 1 MiB,
   so a credential for a role granting hundreds of them can outgrow the header limits of the servers
   and proxies in front of an application. Bounding that is a separate decision.
@@ -99,8 +99,9 @@ working.
   a document with every one of them at 63 characters is accepted.
 - A test in `test/ehos/role_bindings_test.exs` that the longest role a manifest may declare, in an
   application with the longest name, is submitted, activated and bound.
-- A test in the same file that a role of 300 characters, from a version stored without passing
-  through the limit and then activated, is refused and recorded when it is bound.
+- A test in the same file that roles of 64 and 300 characters after the namespace, from a version
+  stored without passing through the limit and then activated, are refused and recorded when they
+  are bound.
 
 ## Pros and cons of the options
 
