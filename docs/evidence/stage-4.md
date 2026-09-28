@@ -5,7 +5,9 @@ build, never a date.
 
 **Status: complete on `cadfd95`**, the merge of PR #42 (the closing test). Stage 4 closes as EHOS
 0.2.0 with the pull request that adds this record, once it is merged and tagged `v0.2.0` with the
-user's yes. That pull request changes documentation and the version number, and no code.
+user's yes. That pull request changes documentation and the version number, and updates mint to
+1.11.0: three advisories against 1.10.1 were published after the run on `cadfd95`, and
+`mix deps.audit` failed on them (see Deviations). The CI run on its merge is the release's build.
 
 ## Build identity
 
@@ -154,6 +156,11 @@ Anything that differs from the plan or from TESTING.md's wording, and who decide
 - **`ledger` works around a defect in `eh_os_contract_auth`.** Its `connect_options` replace the
   package's own whole, so `test/apps/ledger/lib/ledger/application.ex` restates the two-second
   connect timeout. The fix is `ehos-contract`'s.
+- **mint moved after the evidence was taken.** On 28 September, after the run on `cadfd95`,
+  EEF-CVE-2026-91043 (high), EEF-CVE-2026-92103 and EEF-CVE-2026-94194 (medium) were published
+  against mint 1.10.1, which reaches EHOS through `req` and `k8s`, and `mix deps.audit` failed.
+  The closing pull request updates it to 1.11.0 (and `hpax` to 1.1.0), in EHOS and in `ledger`.
+  On that tree `mix check` passed (548 tests, coverage 92.75%) and the closing test 8 of 8 on k3d.
 - **Open, and the user's:**
   - three known gaps from step 4, none closed: re-inviting someone without mail shows the inviter
     their link; an agent keeps a binding after its owner loses the one FM-18 compared it with; the
