@@ -30,10 +30,7 @@ defmodule Ehos.AccountsFixtures do
   def person_fixture(attrs \\ %{}) do
     person = unconfirmed_person_fixture(attrs)
 
-    token =
-      extract_person_token(fn url ->
-        Accounts.deliver_login_instructions(person, url)
-      end)
+    {token, _hashed} = generate_person_magic_link_token(person)
 
     {:ok, {person, _expired_tokens}} =
       Accounts.login_person_by_magic_link(token)
@@ -59,10 +56,14 @@ defmodule Ehos.AccountsFixtures do
     person
   end
 
-  def extract_person_token(fun) do
-    {:ok, captured_email} = fun.(&"[TOKEN]#{&1}[TOKEN]")
-    [_, token | _] = String.split(captured_email.text_body, "[TOKEN]")
-    token
+  # A link that changes the person's address to `email`, as the settings page mails it, made
+  # without mailing or recording anything.
+  def generate_email_change_token(person, email) do
+    {encoded_token, person_token} =
+      Accounts.PersonToken.build_email_token(%{person | email: email}, "change:#{person.email}")
+
+    Ehos.Repo.insert!(person_token)
+    {encoded_token, person_token.token}
   end
 
   def override_token_authenticated_at(token, authenticated_at) when is_binary(token) do

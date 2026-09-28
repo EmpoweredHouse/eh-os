@@ -6,7 +6,7 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
   import Ehos.AccountsFixtures
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.PersonToken
+  alias Ehos.Accounts.{PersonToken, Scope}
   alias Ehos.Audit.Event
   alias Ehos.Repo
 
@@ -53,14 +53,7 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
     setup %{person: person} do
       email = unique_person_email()
 
-      token =
-        extract_person_token(fn url ->
-          Accounts.deliver_person_update_email_instructions(
-            %{person | email: email},
-            person.email,
-            url
-          )
-        end)
+      {token, _hashed} = generate_email_change_token(person, email)
 
       %{token: token, email: email}
     end
@@ -139,6 +132,78 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
 
       assert actor == person.id and subject == person.id
       assert [%Event{outcome: :allowed}] = events("session.sign_in")
+    end
+
+    test "signs the person in again whatever address the form sends", %{person: person} do
+      password = valid_person_password()
+
+      # Each change ends every session the person had, so each is made from a new one.
+      for person_params <- [%{}, %{"email" => "someone-else@example.com"}, %{"token" => "x"}] do
+        conn =
+          build_conn()
+          |> log_in_person(person)
+          |> post(~p"/people/update-password", %{
+            "person" =>
+              Map.merge(person_params, %{
+                "password" => password,
+                "password_confirmation" => password
+              })
+          })
+
+        assert redirected_to(conn) == ~p"/people/settings"
+      end
+
+      assert [%Event{outcome: :allowed}, %Event{outcome: :allowed}, %Event{outcome: :allowed}] =
+               events("session.sign_in")
+    end
+
+    test "authenticates the person afresh, as the sign-in it records says", %{person: person} do
+      password = valid_person_password()
+      nineteen_minutes_ago = DateTime.add(DateTime.utc_now(:second), -19, :minute)
+
+      conn =
+        build_conn()
+        |> log_in_person(person, token_authenticated_at: nineteen_minutes_ago)
+        |> post(~p"/people/update-password", %{
+          "person" => %{"password" => password, "password_confirmation" => password}
+        })
+
+      {signed_in, _inserted_at} =
+        conn |> get_session(:person_token) |> Accounts.get_person_by_session_token()
+
+      assert Accounts.sudo_mode?(signed_in, -1)
+    end
+
+    test "is refused for someone disabled since the page was loaded", %{person: person} do
+      scope = Scope.for_person(person)
+      administrator = person_fixture()
+      Ehos.AuthorityFixtures.bind_role(administrator, "ehos.administrator")
+      {:ok, _} = Accounts.disable_person(Scope.for_person(administrator), person)
+
+      assert Accounts.update_person_password(scope, %{password: valid_person_password()}) ==
+               {:error, :disabled}
+
+      assert [%Event{outcome: :refused, reason: "disabled"}] = events("person.password_change")
+      refute Accounts.get_person_by_email_and_password(person.email, valid_person_password())
+    end
+
+    test "is made to the person as they are now, not as the session read them", %{person: person} do
+      email = unique_person_email()
+      {:ok, _} = person |> Ecto.Changeset.change(email: email) |> Repo.update()
+
+      assert {:ok, {changed, _tokens}} =
+               Accounts.update_person_password(Scope.for_person(person), %{
+                 password: valid_person_password()
+               })
+
+      assert changed.email == email
+    end
+
+    test "is refused when the form sends no fields at all", %{conn: conn} do
+      conn = post(conn, ~p"/people/update-password", %{"person" => "x"})
+
+      assert redirected_to(conn) == ~p"/people/settings"
+      assert [%Event{outcome: :refused, reason: "invalid"}] = events("person.password_change")
     end
 
     test "is recorded when refused, and changes nothing", %{conn: conn, person: person} do

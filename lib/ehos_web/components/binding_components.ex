@@ -23,7 +23,8 @@ defmodule EhosWeb.BindingComponents do
 
   @doc """
   The binding's role, marked when the version in force no longer has it: the binding stays and
-  grants nothing (D-32).
+  grants nothing (D-32). An agent's binding is also marked when it grants something its owner does
+  not hold there, which the agent then does not hold either (D-47).
   """
   attr :listed, :map, required: true
 
@@ -37,6 +38,14 @@ defmodule EhosWeb.BindingComponents do
       title="The version in force no longer has this role. The binding grants nothing."
     >
       role gone
+    </EhosWeb.CoreComponents.badge>
+    <EhosWeb.CoreComponents.badge
+      :if={@listed.beyond_owner?}
+      kind={:error}
+      class="beyond-owner ml-1.5"
+      title="Its owner no longer holds everything this role grants here. The agent holds only what its owner does."
+    >
+      beyond its owner
     </EhosWeb.CoreComponents.badge>
     """
   end

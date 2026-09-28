@@ -117,22 +117,18 @@ defmodule EhosWeb.ApplicationLive do
   end
 
   @impl true
-  def handle_event(
-        "review",
-        %{"version_id" => version_id, "environment_id" => environment_id},
-        socket
-      )
-      when is_binary(version_id) and is_binary(environment_id) do
+  # An event can carry anything, or nothing, for either id: the review authorizes it first all the
+  # same, and records a refusal.
+  def handle_event("review", params, socket) do
     %{current_scope: scope, application: application} = socket.assigns
+    params = if is_map(params), do: params, else: %{}
 
-    case Applications.review(scope, application, version_id, environment_id) do
+    case Applications.review(scope, application, params["version_id"], params["environment_id"]) do
       {:ok, pending} -> {:noreply, assign(socket, :pending, pending)}
       {:error, :not_found} -> {:noreply, not_found(socket)}
       {:error, :forbidden} -> {:noreply, forbidden(socket, "review")}
     end
   end
-
-  def handle_event("review", _params, socket), do: {:noreply, not_found(socket)}
 
   def handle_event("cancel", _params, socket), do: {:noreply, assign(socket, :pending, nil)}
 

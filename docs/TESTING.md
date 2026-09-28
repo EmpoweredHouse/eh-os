@@ -137,7 +137,7 @@ From [§2.5](ARCHITECTURE.md#25-how-it-is-reached) and [Part 4](ARCHITECTURE.md#
 | --- | --- | --- |
 | FM-16 | A credential asked for an application × environment where no role bound to the caller grants a capability, or on behalf of an agent the caller does not own ([D-31](adr/0031-roles-and-the-union-credential.md)) | Refused at issuance and recorded, like a missing capability |
 | FM-17 | A deployment credential used as a runtime credential, and the reverse | Refused |
-| FM-18 | An agent granted more than its owner holds | The grant is refused when created, not when used |
+| FM-18 | An agent granted more than its owner holds | The grant is refused when created, and holds nothing beyond what its owner holds when used ([D-47](adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)) |
 | FM-19 | An expired or foreign-signed credential while the governance plane is down | Refused locally |
 | FM-20 | A grant revoked while the workload runs | Stops taking effect within the stated bound. For a person's role binding the bound is the credential's lifetime, ten minutes ([D-33](adr/0033-credential-format-and-keys.md)). For a workload's own grants **the bound is unset** ([G-20](ADR.md#g-20)); the test measures and reports it until one is agreed |
 | FM-21 | Any refusal | Leaves an audit record with principal, command, contract version and outcome |

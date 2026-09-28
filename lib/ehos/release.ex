@@ -104,6 +104,10 @@ defmodule Ehos.Release do
     # and neither is without its row in the audit record (D-39).
     result =
       Audit.decide(scope, "person.invite", [details: %{"delivery" => "printed"}], fn ->
+        # D-47: first, as every change to bindings takes it, so a console invitation of the same
+        # address cannot deadlock with this one.
+        :ok = Authority.lock_bindings()
+
         with {:ok, person, token} <- Accounts.invite_person(email),
              {:ok, administrator} <- Authority.bind_first_administrator(person) do
           :ok = record_first_administrator(scope, person, administrator)

@@ -9,6 +9,7 @@ defmodule Ehos.Accounts do
   alias Ehos.Accounts.{Person, PersonNotifier, PersonToken, Principal, Scope}
   alias Ehos.Audit
   alias Ehos.Authority
+  alias Ehos.RoleBindings
 
   @manage "ehos.people.manage"
 
@@ -152,6 +153,10 @@ defmodule Ehos.Accounts do
 
   A disabled person is not invited: they are re-enabled first, by someone who holds
   `ehos.people.manage`.
+
+  Nothing is recorded and nothing is mailed: this is the step that `invite_person/3` and the
+  release command's `Ehos.Release.print_invitation/1` each take inside a decision that records it
+  (D-39). It is public because the release command is another module.
   """
   @spec invite_person(String.t()) ::
           {:ok, Person.t(), String.t()} | {:error, :disabled | Ecto.Changeset.t()}
@@ -177,11 +182,14 @@ defmodule Ehos.Accounts do
 
   Someone who has already joined is not invited: they ask the login page for a link, which goes
   only to them. Otherwise, without mail, whoever invites would be handed a link that signs them in
-  as that person.
+  as that person. For the same reason, without mail, someone invited before is invited again only
+  by a caller who could have bound each of their bindings themselves, so the link gives the caller
+  nothing they could not give themselves (D-47); otherwise it is refused as `:beyond_inviter`.
   """
   @spec invite_person(Scope.t() | nil, String.t(), (String.t() -> String.t())) ::
           {:ok, Person.t(), :mailed | {:link, String.t()}}
-          | {:error, :forbidden | :joined | :disabled | :not_mailed | Ecto.Changeset.t()}
+          | {:error,
+             :forbidden | :joined | :beyond_inviter | :disabled | :not_mailed | Ecto.Changeset.t()}
   def invite_person(scope, email, magic_link_url_fun)
       when is_binary(email) and is_function(magic_link_url_fun, 1) do
     delivery = if Ehos.Mailer.enabled?(), do: "mail", else: "link"
@@ -189,9 +197,13 @@ defmodule Ehos.Accounts do
 
     decided =
       Audit.decide(scope, "person.invite", entry, fn ->
+        # D-47: before anything the decision rests on is read, the inviter's bindings included.
+        :ok = Authority.lock_bindings()
+
         with :ok <- authorize_manager(scope),
              :ok <- not_joined(email),
-             {:ok, person, token} <- invite_person(email) do
+             {:ok, person, token} <- invite_person(email),
+             :ok <- within_inviter(delivery, scope, person) do
           {:ok, {person, magic_link_url_fun.(token)},
            subject_id: person.id, details: %{"email" => person.email}}
         end
@@ -220,6 +232,16 @@ defmodule Ehos.Accounts do
     end
   end
 
+  # D-47: a link handed to the inviter carries everything the invitee holds. A refusal here rolls
+  # the invitation's token back with the decision.
+  defp within_inviter("mail", _scope, _invitee), do: :ok
+
+  defp within_inviter("link", %Scope{person: inviter}, invitee) do
+    if RoleBindings.covers?(inviter, invitee),
+      do: :ok,
+      else: {:error, :beyond_inviter, subject_id: invitee.id}
+  end
+
   defp not_joined(email) do
     case get_person_by_email(email) do
       %Person{confirmed_at: %DateTime{}, disabled_at: nil} -> {:error, :joined}
@@ -244,6 +266,9 @@ defmodule Ehos.Accounts do
     entry = [capability: @manage, subject_id: person.id]
 
     Audit.decide(scope, "person.disable", entry, fn ->
+      # D-47: before the disabler's own bindings are read.
+      :ok = Authority.lock_bindings()
+
       with :ok <- authorize_manager(scope),
            :ok <- not_self(scope, person),
            {:ok, disabled, already?} <- disable_locked(person.id) do
@@ -253,9 +278,9 @@ defmodule Ehos.Accounts do
     end)
   end
 
-  # Whether someone else still administers the platform, and the change, happen under one lock.
+  # Whether someone else still administers the platform, and the change, happen under the lock the
+  # caller holds.
   defp disable_locked(person_id) do
-    :ok = Authority.lock_administrators()
     person = Repo.get!(Person, person_id)
 
     cond do
@@ -277,15 +302,38 @@ defmodule Ehos.Accounts do
   @doc """
   Re-enables a disabled person, for a caller who holds `ehos.people.manage`. They sign in again as
   anyone does, with a new link, and hold the bindings they held before.
+
+  Every token they hold is deleted. Disabling deleted them all, but a link asked for or an
+  invitation made while the disabling was in progress can have committed after it, and would sign
+  them in once they are re-enabled; while they are disabled, none is accepted. Enabling someone
+  who is not disabled changes nothing, and the row says so.
   """
   @spec enable_person(Scope.t() | nil, Person.t()) :: {:ok, Person.t()} | {:error, :forbidden}
   def enable_person(scope, %Person{} = person) do
     Audit.decide(scope, "person.enable", [capability: @manage, subject_id: person.id], fn ->
+      # D-47: re-enabling gives back every binding the person holds, so it is a change to who holds
+      # what, taken under the lock before the enabler's own authority is read.
+      :ok = Authority.lock_bindings()
+
       with :ok <- authorize_manager(scope),
-           {:ok, enabled} <- person |> Person.disabled_changeset(nil) |> Repo.update() do
-        {:ok, enabled, []}
+           {:ok, enabled, already?} <- enable_current(person.id) do
+        {:ok, enabled, details: %{"already_enabled" => already?}}
       end
     end)
+  end
+
+  # Read again and locked, as the caller's copy can be older than a re-enabling that came first,
+  # and another can be under way.
+  defp enable_current(person_id) do
+    person = lock_person!(person_id)
+
+    if Person.disabled?(person) do
+      with {:ok, {enabled, _expired}} <-
+             person |> Person.disabled_changeset(nil) |> update_and_expire_tokens(),
+           do: {:ok, enabled, false}
+    else
+      {:ok, person, true}
+    end
   end
 
   defp not_self(%Scope{person: %Person{id: id}}, %Person{id: id}), do: {:error, :self}
@@ -358,6 +406,15 @@ defmodule Ehos.Accounts do
     end
   end
 
+  # `person` holds the address asked for, which the token is sent to.
+  defp change_email_token!(person, current_email) do
+    {encoded_token, person_token} =
+      PersonToken.build_email_token(person, "change:#{current_email}")
+
+    Repo.insert!(person_token)
+    encoded_token
+  end
+
   @doc """
   Changes the scope's person's email address to the one a link mailed by
   `request_email_change/3` was sent to, and deletes every such link they hold.
@@ -415,15 +472,35 @@ defmodule Ehos.Accounts do
 
   """
   @spec update_person_password(Scope.t(), map()) ::
-          {:ok, {Person.t(), [PersonToken.t()]}} | {:error, Ecto.Changeset.t()}
+          {:ok, {Person.t(), [PersonToken.t()]}} | {:error, :disabled | Ecto.Changeset.t()}
   def update_person_password(%Scope{person: %Person{} = person} = scope, attrs) do
+    # Validated and hashed before the transaction, so no lock waits on bcrypt.
+    changeset = Person.password_changeset(person, attrs)
+
     Audit.decide(scope, "person.password_change", [subject_id: person.id], fn ->
-      with {:ok, changed} <-
-             person |> Person.password_changeset(attrs) |> update_and_expire_tokens() do
+      with {:ok, %Person{hashed_password: hashed}} <-
+             Ecto.Changeset.apply_action(changeset, :update),
+           {:ok, current} <- enabled_locked(person.id),
+           {:ok, changed} <-
+             current
+             |> Ecto.Changeset.change(hashed_password: hashed)
+             |> update_and_expire_tokens() do
         {:ok, changed, []}
       end
     end)
   end
+
+  # The scope's copy of the person is from before the request, so their row is read again, locked
+  # against a disabling that would otherwise race the change, and the change is made to it.
+  defp enabled_locked(person_id) do
+    person = lock_person!(person_id)
+    if Person.disabled?(person), do: {:error, :disabled}, else: {:ok, person}
+  end
+
+  # Conflicts with every update of the row, a disabling's, an enabling's and an email change's,
+  # but not with the key share that inserting a token takes, which the login page does.
+  defp lock_person!(person_id),
+    do: Repo.one!(from p in Person, where: p.id == ^person_id, lock: "FOR NO KEY UPDATE")
 
   ## Session
 
@@ -512,79 +589,40 @@ defmodule Ehos.Accounts do
     end
   end
 
-  @doc ~S"""
-  Delivers the update email instructions to the given person.
-
-  Nothing is recorded: the settings page asks with `request_email_change/3`, which records (D-46).
-
-  ## Examples
-
-      iex> deliver_person_update_email_instructions(person, current_email, &url(~p"/people/settings/confirm-email/#{&1}"))
-      {:ok, %{to: ..., body: ...}}
-
-  """
-  def deliver_person_update_email_instructions(
-        %Person{} = person,
-        current_email,
-        update_email_url_fun
-      )
-      when is_function(update_email_url_fun, 1) do
-    encoded_token = change_email_token!(person, current_email)
-    PersonNotifier.deliver_update_email_instructions(person, update_email_url_fun.(encoded_token))
-  end
-
-  # `person` holds the address asked for, which the token is sent to.
-  defp change_email_token!(person, current_email) do
-    {encoded_token, person_token} =
-      PersonToken.build_email_token(person, "change:#{current_email}")
-
-    Repo.insert!(person_token)
-    encoded_token
-  end
-
-  @doc """
-  Delivers the magic link login instructions to the given person.
-
-  Nothing is recorded: the login page asks with `request_login_link/3`, which records (D-46).
-  """
-  def deliver_login_instructions(%Person{disabled_at: %DateTime{}}, magic_link_url_fun)
-      when is_function(magic_link_url_fun, 1),
-      do: {:error, :disabled}
-
-  def deliver_login_instructions(%Person{} = person, magic_link_url_fun)
-      when is_function(magic_link_url_fun, 1) do
-    PersonNotifier.deliver_login_instructions(person, magic_link_url_fun.(login_token!(person)))
-  end
-
   @doc """
   Mails a sign-in link to whoever has `email`, as the login page asks, and records the request
   (D-46): allowed, naming the person, or refused as `:disabled`, naming them too, or as
   `:unknown_email`, keeping nothing of the address. The caller tells nobody which it was.
 
   The link is mailed once the request has committed; a relay that refuses returns
-  `{:error, :not_mailed}`.
+  `{:error, :not_mailed}`. An `email` that is not a string, as a form can send, is an address that
+  is nobody's.
   """
-  @spec request_login_link(Scope.t() | nil, String.t(), (String.t() -> String.t())) ::
+  @spec request_login_link(Scope.t() | nil, term(), (String.t() -> String.t())) ::
           {:ok, Person.t()} | {:error, :unknown_email | :disabled | :not_mailed}
   def request_login_link(scope, email, magic_link_url_fun)
-      when is_binary(email) and is_function(magic_link_url_fun, 1) do
-    person = get_person_by_email(email)
-
+      when is_function(magic_link_url_fun, 1) do
     decided =
-      Audit.decide(scope, "session.link_request", [subject_id: person && person.id], fn ->
-        case person do
+      Audit.decide(scope, "session.link_request", [], fn ->
+        case person_for_link(email) do
           nil -> {:error, :unknown_email}
-          %Person{disabled_at: %DateTime{}} -> {:error, :disabled}
-          %Person{} -> {:ok, login_token!(person), []}
+          %Person{disabled_at: %DateTime{}} = person -> {:error, :disabled, subject_id: person.id}
+          %Person{} = person -> {:ok, {person, login_token!(person)}, subject_id: person.id}
         end
       end)
 
-    with {:ok, token} <- decided do
+    with {:ok, {person, token}} <- decided do
       person
       |> PersonNotifier.deliver_login_instructions(magic_link_url_fun.(token))
       |> mailed(person)
     end
   end
+
+  # Read in the decision's transaction, but not locked: the login page is open to anyone, and a
+  # lock taken from there could hold off disabling the person. A link asked for while they are
+  # being disabled is refused while they are disabled, and deleted when they are re-enabled.
+  defp person_for_link(email) when is_binary(email), do: get_person_by_email(email)
+  defp person_for_link(_not_a_string), do: nil
 
   # D-36: the relay refused; the notifier has logged why. The row stays: it records the decision,
   # not the delivery, as an invitation's does.

@@ -112,22 +112,34 @@ defmodule EhosWeb.BindingsLive do
 
   # EhosWeb.Authorize has let only someone who manages bindings somewhere this far.
   defp load(socket) do
-    {:ok, listed} = RoleBindings.list_bindings(socket.assigns.current_scope)
-    stream(socket, :bindings, listed, reset: true, dom_id: &"bindings-#{&1.binding.id}")
+    case RoleBindings.list_bindings(socket.assigns.current_scope) do
+      {:ok, listed} ->
+        stream(socket, :bindings, listed, reset: true, dom_id: &"bindings-#{&1.binding.id}")
+
+      # The binder removed their own last binding that manages bindings: the page is no longer theirs.
+      {:error, :forbidden} ->
+        push_navigate(socket, to: ~p"/")
+    end
   end
 
   @impl true
-  def handle_event("bind", %{"binding" => params}, socket) do
+  def handle_event("bind", params, socket) do
+    # Only strings reach the decision and the form: a crafted event can send anything.
+    binding = if is_map(params), do: params["binding"]
+    params = strings(binding, ["principal_id", "role", "scope"])
     %{"principal_id" => principal_id, "role" => role, "scope" => encoded} = params
     # A scope the page did not offer is one the binder does not manage.
     binding_scope = Map.get(socket.assigns.scopes, encoded, :not_offered)
     role = String.trim(role)
 
     case RoleBindings.bind(socket.assigns.current_scope, principal_id, role, binding_scope) do
-      {:ok, _binding} ->
+      {:ok, binding} ->
         {:noreply,
          socket
-         |> put_flash(:info, "Bound #{role}.")
+         |> put_flash(
+           :info,
+           "Bound #{role}." <> pending_note(socket.assigns.current_scope, binding)
+         )
          |> assign(:bind_form, to_form(%{}, as: :binding))
          |> load()}
 
@@ -139,13 +151,17 @@ defmodule EhosWeb.BindingsLive do
     end
   end
 
-  def handle_event("unbind", %{"id" => id}, socket) do
+  # An event can carry anything, or nothing, for the id: `unbind/2` refuses it as not found.
+  def handle_event("unbind", params, socket) do
+    id = if is_map(params) and is_binary(params["id"]), do: params["id"], else: ""
+
     case RoleBindings.unbind(socket.assigns.current_scope, id) do
       {:ok, binding} ->
         {:noreply,
          socket
          |> put_flash(:info, "Removed #{binding.role}.")
-         |> stream_delete_by_dom_id(:bindings, "bindings-#{binding.id}")}
+         # Reloaded, not only removed: an agent of the same person may now be beyond its owner.
+         |> load()}
 
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, refusal(reason, nil))}
@@ -208,4 +224,26 @@ defmodule EhosWeb.BindingsLive do
   defp refusal(:last_administrator, _role),
     do:
       "That is the last administrator of the platform. Make someone else ehos.administrator first."
+
+  defp strings(params, keys) when is_map(params),
+    do: Map.new(keys, &{&1, if(is_binary(params[&1]), do: params[&1], else: "")})
+
+  defp strings(_params, keys), do: Map.new(keys, &{&1, ""})
+
+  # D-47: binding someone who has not joined ends the sign-in links they hold. Said, from what the
+  # binding did, only to a binder who can invite them again.
+  defp pending_note(_scope, %{sign_in_links_ended: 0}), do: ""
+
+  defp pending_note(scope, _binding) do
+    cond do
+      not Authority.allowed?(scope.person, "ehos.people.manage", :platform) ->
+        ""
+
+      Ehos.Mailer.enabled?() ->
+        " Their earlier sign-in link no longer works: they can ask for a new one."
+
+      true ->
+        " Their earlier sign-in link no longer works: invite them again for a new one."
+    end
+  end
 end

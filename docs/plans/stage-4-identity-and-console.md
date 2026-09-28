@@ -21,15 +21,20 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 8a · TLS on the local cluster | merged (#39, `fd4567c`); CI's `Cluster` job failed there on the privileged port 443, fixed in #40; [D-45](../adr/0045-local-cluster-serves-ehos-over-tls.md) accepted | 525 tests, coverage 92.73%, 23 cluster tests; on k3d EHOS answered `https://ehos.localhost` with a certificate that verified against `_build/k3d/ca.crt` and was refused without it; nothing answered on 8080; a pod in another namespace resolved `ehos.localhost` to Traefik through its own resolver and fetched the JWKS with the CA, and was refused without it; with the CoreDNS rule removed that test failed; the server's issuer is `https://ehos.localhost`; plain HTTP in the cluster got a 301 to HTTPS and no cookie, the session cookie is `Secure`, a socket from an `http://` origin was refused with 403; a certificate the CA signed for `bank.example.com` failed verification (name constraints), and a namespace other than `ehos-system` could not use the CA's Issuer |
 | 8 · The closing test | merged (#42, `cadfd95`); `main`'s run on `cadfd95` ([36417465166](https://github.com/EmpoweredHouse/eh-os/actions/runs/36417465166)) green in all five jobs, `Cluster` included, with the `ehos-tools-ci` App's secrets | 548 tests, coverage 92.75%, 31 cluster tests; on a k3d cluster created from nothing, `ledger` fetched EHOS's keys over TLS with the CA; with the governance plane at zero the clerk's credential recorded an entry (an `allowed` row and the command's row) and the auditor's was refused `missing_capability` (a row, no command); after a restart the same; an expired, two foreign-signed and an `ehos` credential got 401 and no row, and so did a call with none; the refusal to a person bound to nothing was in EHOS's audit record |
 | 9a · FM-21's audit gaps | merged (#44, `7f94e7f`); [D-46](../adr/0046-audit-records-own-account-links-and-api-refusals.md) proposed | `main`'s run on `7f94e7f` (36449271070) green in all five jobs: 565 tests, coverage 92.97%, 31 cluster tests; 14 new FM-21 tests, 13 of them seen to fail with `lib/` at `main` (the 14th came with the fix it proves, for a posted link that is not Base64) |
-| 9 · Close the stage | pull request #43 on `stage-4/09-close-the-stage`, with `main` and #44 merged in; waits for the user's merge and the tag `v0.2.0` | [the evidence record](../evidence/stage-4.md), citing `cadfd95` (run 36417465166) and, for FM-21, `7f94e7f`; the closing test seen to fail twice on k3d and pass restored; `mix test --only cluster` 31 of 31 with this branch's image; the version is 0.2.0; mint 1.11.0 |
+| 9b · The audit review's remaining points | merged (#45) | the four edges the close-out review found in #44's code, each with a test |
+| 9c · Step 4's three gaps | merged (#46); [D-47](../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md) accepted | 603 tests, coverage 93.26%; every change has a test that fails without it; `mix test --only cluster` 31 of 31 with its image |
+| 9 · Close the stage | pull request #43 on `stage-4/09-close-the-stage`, with `main`, #44, #45 and #46 merged in; waits for the user's merge and the tag `v0.2.0` | [the evidence record](../evidence/stage-4.md), citing `cadfd95` (run 36417465166) and, for FM-21, `7f94e7f`; the closing test seen to fail twice on k3d and pass restored; `mix test --only cluster` 31 of 31 with this branch's image; the version is 0.2.0; mint 1.11.0 |
 
-**Current:** steps 0–6, 8a and 8 are merged; step 8 as #42, whose merge `cadfd95` passed every
-CI job on `main`, the closing test in `Cluster` included. Step 7's verifier is built in
-`ehos-contract`. The four audit gaps the evidence record's review found are closed by #44
-(`7f94e7f`, D-46 proposed), so FM-21 passes. Step 9 is pull request #43: the evidence record,
-EHOS 0.2.0 in `mix.exs`, the chart and the CHANGELOG, and status lines saying Stage 4 is closed.
-It waits for the user's merge and the tag.
-The user accepted D-43 and D-45 on 27 September 2026, D-43 with its proposal for the name.
+**Current:** steps 0–6, 8a, 8, 9a, 9b and 9c are merged; step 8 as #42, whose merge `cadfd95`
+passed every CI job on `main`, the closing test in `Cluster` included. Step 7's verifier is built
+in `ehos-contract`. The four audit gaps the evidence record's review found are closed by #44
+(`7f94e7f`, D-46 proposed), so FM-21 passes; #45 settled that review's remaining points; and #46
+closed the three known gaps from step 4 under
+[D-47](../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md), accepted by the user
+on 28 September 2026. Step 9 is pull request #43: the evidence record, EHOS 0.2.0 in `mix.exs`,
+the chart and the CHANGELOG, and status lines saying Stage 4 is closed. It waits for the user's
+merge and the tag. The user accepted D-43 and D-45 on 27 September 2026, D-43 with its proposal
+for the name.
 
 - Step 8 (below): the application is `ledger` in `test/apps/ledger`, not TaxVision, and the test
   builds and deploys it itself (both the user's choices on 27 September 2026). `ehos-contract` is
@@ -138,14 +143,18 @@ The user accepted D-43 and D-45 on 27 September 2026, D-43 with its proposal for
    mounted as a ConfigMap and named as `cacertfile`. `iss` is `https://ehos.localhost`.
    `test/cluster/tls_test.exs` shows a pod in another namespace doing exactly that with curl, and
    `Ehos.ClusterCase.ca_file/0` gives the CA.
-4. Known gaps from step 4, none of them closed yet. Whether any must close before the tag is the
-   user's to say:
-   - without mail, re-inviting someone who has not joined shows the inviter their link, so the
-     inviter can act in their name. The audit record now names who invited;
-   - FM-18 is checked when an agent is bound. If its owner later loses a binding, the agent keeps
-     what it was bound. Removing a binding does not yet check the owner's agents;
-   - the escalation checks read the binder's bindings outside a lock, so a binding removed at the
-     same moment can still be relied on once.
+4. Known gaps from step 4, closed by [D-47](../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)
+   (accepted, the user's choice on 28 September 2026) in #46:
+   - without mail, a re-invitation's link goes only to an inviter who could have bound each of
+     the invitee's bindings (`RoleBindings.covers?/2`), and binding a role to someone who has not
+     joined ends their links, with mail or without. Today only a platform administrator can
+     invite, so nobody is refused yet; an inviter can still act as the invitee, which the audit
+     record shows;
+   - an agent holds a capability only where its owner holds it too, at the moment of asking
+     (`Authority.allowed?/3`, `scopes/2`, `RoleBindings.application_capabilities/3`); the binding
+     stays and the console marks it beyond its owner;
+   - every bind, unbind, invitation, disabling and re-enabling takes `Authority.lock_bindings/0`
+     (formerly `lock_administrators/0`) before any check.
 5. Carried into later steps:
    - Stage 5 writes environments to the cluster as `EhosEnvironment` objects.
    - In `ehos-contract`, being done in another session: the fix for `eh_os_contract_auth`'s
@@ -469,6 +478,34 @@ row to the status table and cites it in the record once it merges.
 - Left as it is (D-46, Consequences): a console session refused on the person's state in a race
   with disabling; a change refused for sudo mode; the login page's response time, which can show
   that an address is registered, as before; and no rate limit on the rows anyone can add.
+
+### 9b · What the review of the closing pull request left in 9a — D-46, FM-21
+
+The review of Stage 4's closing pull request found four points in 9a's code that it did not
+settle, on `stage-4/09b-settle-the-audit-review-points` from `main`. Each is settled in
+[D-46](../adr/0046-audit-records-own-account-links-and-api-refusals.md), still proposed, with a
+test seen to fail with `lib/` at `main`:
+
+- `request_login_link/3` looked the person up outside its decision: a link asked for while they
+  were being disabled was recorded as allowed and its token outlived the disabling, and signed
+  them in once they were re-enabled. An invitation had the same race. `enable_person/2` now
+  deletes every token the person holds; a lock on the person's row from the login page, tried
+  first, would have let anyone hold off a disabling. `test/ehos/accounts/link_request_race_test.exs`
+  runs both orders against committed transactions.
+- The login page's link form crashed on an address that was missing or not a string, and the
+  password form answered 500 the same way; both are refused and recorded, as #44 did for the
+  posted token, naming the person when the address is a string that is someone's.
+- `Applications.review/4` looked up before it authorized, so an id naming nothing answered
+  `not_found` with no row, and told a viewer not allowed there whether an id names an
+  environment. It now authorizes first, as a binding and a page do, also for an event with no
+  ids; an id that names nothing is kept cut to 64 characters.
+- `deliver_login_instructions/2` and `deliver_person_update_email_instructions/3`, which mailed a
+  link with no row, were public and called only by tests. They are removed.
+- Five rounds of the pre-PR review added: a re-enabling changes nothing for someone not disabled
+  (`already_enabled`); a password change reads the person's row `FOR NO KEY UPDATE`, refuses
+  someone disabled since their session was read, hashes before the lock and signs them in again
+  directly; the password form names the person behind a malformed field; a kept id is cut to 64
+  code points. 582 tests, coverage 93.01% (floor raised to 93).
 
 ## Deliberately later
 

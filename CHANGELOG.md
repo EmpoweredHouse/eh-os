@@ -70,7 +70,8 @@ recorded. The record of what was proven, and on which build, is
   - a platform role is refused to a binder who does not hold every capability it grants there;
   - an application role is bound in one environment of its own application, only if the version
     in force there has it;
-  - an agent is refused a binding for more than its owner holds when it is bound (FM-18);
+  - an agent is never bound more than its owner holds, and holds only what its owner holds when
+    asked: a binding its owner no longer covers stays, grants nothing, and is marked (FM-18, D-47);
   - the last administrator of the whole platform keeps their binding;
   - a binding whose role the version in force no longer has is marked, and grants nothing (D-32).
 - `/me` shows a person the roles bound to them and to their agents, and creates agents. Agents are
@@ -81,7 +82,7 @@ recorded. The record of what was proven, and on which build, is
   password changes (a password the settings page itself rejects never reaches the decision);
   disabling and re-enabling; agents; bindings; manifests and their activation with what it changed;
   environments; credentials; and, when refused only, a review of what activating a version would
-  change, a console page that needs a capability, and a disabled person's call to the API. No row
+  change (whether or not the version and environment it names exist), a console page that needs a capability, and a disabled person's call to the API. No row
   keeps an address a person has not been given. Among what is not recorded: pages opened and lists
   read, signing out, and a request refused at authentication, such as an API call with no credential
   or an expired one; the rest is in the evidence record's deviations. `/audit` shows the rows inside
@@ -116,6 +117,12 @@ recorded. The record of what was proven, and on which build, is
   cluster's own, issued by cert-manager v1.21.2, and the CA's certificate is written to
   `_build/k3d/ca.crt`; pods reach EHOS by the same name. A cluster created before cannot be
   changed: `mix ehos.cluster down`, then `up`.
+- Without mail, inviting again someone who has not joined shows the link only to a caller who could
+  have bound each of their roles; otherwise it is refused (D-47). Today only a platform
+  administrator can invite, so nobody is refused yet. Binding a role to someone who has not joined
+  ends the sign-in links they hold: with mail they ask for a new one, without it they are invited
+  again. Every change to role bindings, and disabling or re-enabling a person, now takes one lock
+  before its checks, so an actor's own binding removed at that moment is not relied on.
 - The API refuses a credential of a person disabled since it was issued as `disabled`, not
   `unknown_principal`, still with 401 (D-46). `unknown_principal` is left for a subject EHOS does
   not hold.

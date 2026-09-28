@@ -165,14 +165,7 @@ defmodule EhosWeb.PersonLive.SettingsTest do
       person = person_fixture()
       email = unique_person_email()
 
-      token =
-        extract_person_token(fn url ->
-          Accounts.deliver_person_update_email_instructions(
-            %{person | email: email},
-            person.email,
-            url
-          )
-        end)
+      {token, _hashed} = generate_email_change_token(person, email)
 
       %{conn: log_in_person(conn, person), token: token, email: email, person: person}
     end

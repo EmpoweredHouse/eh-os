@@ -143,6 +143,78 @@ defmodule EhosWeb.BindingsLiveTest do
     assert has_element?(view, "#bindings-#{binding.id} .role-gone")
   end
 
+  @tag evidence: "D-47"
+  test "an agent's binding its owner no longer covers is marked", c do
+    owner = person_fixture()
+    owners = bind_role(owner, "taxvision.accountant", {:application, c.app, c.staging.id})
+    {:ok, agent} = Ehos.Agents.create_agent(Scope.for_person(owner), "month-closer")
+    agents = bind_role(agent, "taxvision.accountant", {:application, c.app, c.staging.id})
+
+    refute has_element?(open(c.conn, c.administrator), "#bindings-#{agents.id} .beyond-owner")
+
+    view = open(c.conn, c.administrator)
+    view |> element("#unbind-#{owners.id}") |> render_click()
+    # The page itself, not only a new one, shows what the removal did to the agent.
+    assert has_element?(view, "#bindings-#{agents.id} .beyond-owner")
+    assert has_element?(open(c.conn, c.administrator), "#bindings-#{agents.id} .beyond-owner")
+  end
+
+  @tag evidence: "D-47"
+  test "a binder who cannot invite is not told whether a link ended", c do
+    manager = person_fixture()
+    bind_role(manager, "ehos.application_administrator", {:application, c.app})
+    invited = unconfirmed_person_fixture()
+    {:ok, _person, _token} = Ehos.Accounts.invite_person(invited.email)
+    view = open(c.conn, manager)
+
+    html =
+      view
+      |> form("#bind-form",
+        binding: %{
+          principal_id: invited.id,
+          role: "taxvision.accountant",
+          scope: "application:#{c.app}:#{c.staging.id}"
+        }
+      )
+      |> render_submit()
+
+    assert html =~ "Bound taxvision.accountant."
+    refute html =~ "sign-in link"
+  end
+
+  test "a crafted bind or unbind event is refused, not a crash", c do
+    view = open(c.conn, c.administrator)
+
+    render_hook(view, "bind", %{
+      "binding" => %{"principal_id" => %{"x" => "y"}, "role" => %{}, "scope" => ["a"]}
+    })
+
+    # The scope it sent is none the page offered, which is the first refusal.
+    assert has_element?(view, "#flash-error", "ehos.role_binding.manage")
+
+    for payload <- [%{}, ["x"]] do
+      render_hook(view, "bind", payload)
+      assert has_element?(view, "#bind-form")
+    end
+
+    for payload <- [%{}, %{"id" => %{"x" => "y"}}, ["x"]] do
+      render_hook(view, "unbind", payload)
+      assert has_element?(view, "#flash-error", "That binding no longer exists.")
+    end
+  end
+
+  @tag evidence: "D-47"
+  test "removing one's own last binding that manages bindings leaves the page", c do
+    other = person_fixture()
+    bind_role(other, "ehos.administrator")
+    [own] = Repo.all_by(RoleBinding, principal_id: c.administrator.id)
+    view = open(c.conn, c.administrator)
+
+    view |> element("#unbind-#{own.id}") |> render_click()
+
+    assert_redirect(view, "/")
+  end
+
   test "someone who manages no bindings is sent away", c do
     assert {:error, {:redirect, %{to: "/", flash: flash}}} =
              c.conn |> log_in_person(person_fixture()) |> live(~p"/bindings")
