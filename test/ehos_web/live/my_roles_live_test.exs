@@ -67,6 +67,23 @@ defmodule EhosWeb.MyRolesLiveTest do
     assert html =~ "you have one already"
   end
 
+  # D-39: a crafted event can send anything as the name, or none; it is refused as a name, not as
+  # someone signed out.
+  @tag evidence: "D-39"
+  test "refuses, and records, a name that is not a string", %{conn: conn} do
+    grace = person_fixture()
+    {:ok, view, _html} = conn |> log_in_person(grace) |> live(~p"/me")
+
+    for params <- [%{"agent" => %{"name" => ["x"]}}, %{"agent" => "x"}, %{}] do
+      render_submit(view, "create_agent", params)
+      refute has_element?(view, "#flash-error", "Sign in")
+    end
+
+    rows = Ehos.Repo.all_by(Ehos.Audit.Event, action: "agent.create", actor_id: grace.id)
+    assert length(rows) == 3
+    assert Enum.all?(rows, &({&1.outcome, &1.reason} == {:refused, "invalid"}))
+  end
+
   test "someone signed out is asked to sign in first", %{conn: conn} do
     assert {:error, {:redirect, %{to: "/people/log-in"}}} = live(conn, ~p"/me")
   end
