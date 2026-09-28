@@ -6,9 +6,9 @@ build, never a date.
 **Status: not closed. FM-21 fails in EHOS** (below); every other required result passes on
 `cadfd95`, the merge of PR #42 (the closing test). Stage 4 closes as EHOS 0.2.0 once the gaps are
 closed in their own pull request, FM-21 passes on that build, and the pull request that adds this
-record is merged and tagged `v0.2.0` with the user's yes. That pull request changes documentation
-and updates mint to 1.11.0: three advisories against 1.10.1 were published after the run on
-`cadfd95`, and `mix deps.audit` failed on them (see Deviations).
+record is merged and tagged `v0.2.0` with the user's yes. That pull request changes documentation,
+sets the version to 0.2.0 at the close, and updates mint to 1.11.0: three advisories against 1.10.1
+were published after the run on `cadfd95`, and `mix deps.audit` failed on them (see Deviations).
 
 **FM-21 fails in EHOS on four gaps** this record's review found, where EHOS decides and writes no
 row (Deviations, "What leaves no row"). The user decided on 28 September 2026 that they close
@@ -159,7 +159,8 @@ Anything that differs from the plan or from TESTING.md's wording, and who decide
     2. sign-in links: none asked for is recorded, whoever asks, and a link refused when opened in
        the browser (expired, used, or sent to an address the person has since changed) is not
        either, while the same link posted to the session is recorded with no subject, because
-       the controller does not look up whose it was (an expired link's token still names them);
+       the controller does not look up whose it was (an expired link's token still names them,
+       though the controller's comment says nothing in an invalid link does);
     3. a disabled person's credential at the API, which verifies and is refused as
        `unknown_principal` once EHOS has looked the person up: a decision on their state, unlike
        an expired credential, refused on its claims alone (a disabled person's password is
@@ -168,12 +169,12 @@ Anything that differs from the plan or from TESTING.md's wording, and who decide
        environment the viewer does not administer. That preview is the console's only way to an
        activation, so an activation tried there leaves none.
 
-  FM-21's "any refusal" is read as any refusal EHOS or the application decides about a principal
-  it has looked up: a capability, a binding, an issuance, a sign-in, a person's state. A
-  credential refused on its own claims (signature, key, issuer, audience, expiry) is refused at
-  authentication and gets a log line, in EHOS and in `ledger` alike. So FM-21 fails in EHOS on
-  these four, which the user decided close before the tag. Whether the reading goes into
-  TESTING.md's wording is the user's to say.
+  FM-21's "any refusal" is read as any refusal but one: a credential refused on its own claims
+  (signature, key, issuer, audience, expiry) at authentication, which in `ledger` gets a log line
+  with its reason and in EHOS only the request's 401. A person's state, a sign-in link, a
+  capability or a binding is not that. So FM-21 fails in EHOS on these four, which the user
+  decided close before the tag. Whether the reading goes into TESTING.md's wording is the user's
+  to say.
 - **D-34 is amended by [D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md)**
   (accepted 27 September 2026): the engine asks an `EhOsContract.Authorizer` before a command or a
   query runs, and an allowed command leaves a row in both `eh_os_contract_auth_decisions` and
