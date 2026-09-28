@@ -308,7 +308,9 @@ defmodule Ehos.AuditTest do
 
     # At most 64 code points: what an id that names nothing is kept as.
     defp cut?(kept, char),
-      do: is_binary(kept) and byte_size(kept) <= 256 and String.starts_with?(kept, char)
+      do:
+        is_binary(kept) and byte_size(kept) <= 256 and length(String.codepoints(kept)) <= 64 and
+          String.starts_with?(kept, char)
 
     setup %{administrator: administrator, admin: admin} do
       version = submit_manifest!(administrator)
@@ -372,11 +374,12 @@ defmodule Ehos.AuditTest do
         {:error, :not_found} = RoleBindings.unbind(c.admin, id)
       end
 
-      assert [%{}, %{}, %{}, %{"binding_id" => ^missing}] =
-               for(e <- events("role_binding.unbind"), do: e.details)
-
-      assert Enum.all?(events("role_binding.unbind"), &(&1.reason == "not_found"))
-      assert Enum.count(events("role_binding.unbind"), &(&1.details == %{})) == 3
+      assert for(e <- events("role_binding.unbind"), do: {e.reason, e.details}) == [
+               {"not_found", %{}},
+               {"not_found", %{}},
+               {"not_found", %{}},
+               {"not_found", %{"binding_id" => missing}}
+             ]
     end
 
     test "with a NUL, which jsonb cannot hold, is still recorded", c do
@@ -402,7 +405,11 @@ defmodule Ehos.AuditTest do
                Applications.submit_manifest(c.admin, Jason.encode!(placeholder))
 
       assert Enum.any?(refusals, &(&1 =~ "%{zz_q}"))
-      assert %Event{reason: "invalid"} = latest("manifest.submit")
+
+      assert %Event{reason: "invalid", details: %{"refusals" => recorded}} =
+               latest("manifest.submit")
+
+      assert Enum.any?(recorded, &(&1 =~ "%{zz_q}"))
     end
 
     test "as a principal's id is one only in its text form", c do
@@ -436,8 +443,9 @@ defmodule Ehos.AuditTest do
       address = "a" <> long("\u0301") <> "@example.com"
 
       assert {:error, %Ecto.Changeset{}} = Accounts.invite_person(c.admin, address, & &1)
-      assert %Event{reason: "invalid", details: details} = latest("person.invite")
-      refute Map.has_key?(details, "email")
+
+      assert %Event{reason: "invalid", details: %{"invalid" => ["email"]}} =
+               latest("person.invite")
     end
 
     test "as a manifest's refusals is cut, each to at most 256 code points", c do
