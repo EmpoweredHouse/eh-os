@@ -4,10 +4,10 @@ defmodule Ehos.Text do
 
   PostgreSQL refuses a NUL (U+0000) and bytes that are not UTF-8, in a column, in a `jsonb`
   document and in a query's parameter alike, with an error that would end a decision before its
-  refusal is recorded (D-39). A form or an event can send a NUL (`%00`, `\\u0000`), so a changeset
-  refuses one with a message, and a lookup treats it as naming nothing, before it reaches the
-  database. Bytes that are not UTF-8 are refused by `Plug.Parsers`, and JSON cannot carry them,
-  but another caller of a context, such as the release command, can still pass them.
+  refusal is recorded (D-39). A form, an event or a page's path can send a NUL (`%00`,
+  `\\u0000`), and a path, which is decoded without checking UTF-8, bytes that are not UTF-8 (`%FF`),
+  as can a caller of a context such as the release command. So a changeset refuses them with a
+  message, and a lookup treats them as naming nothing, before they reach the database.
   """
 
   import Ecto.Changeset

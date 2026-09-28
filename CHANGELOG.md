@@ -9,10 +9,10 @@ break what the one before it offered.
 
 ### Fixed
 
-- A NUL character, which a crafted request can send, in an agent's name, an email address or an
-  application's name in a page's path is refused with a message, or treated as naming nobody,
-  instead of failing the request with nothing recorded (FM-21, D-46). A row's details keep such
-  text escaped.
+- A NUL character in an agent's name, an email address or an application's name in a page's path,
+  or bytes that are not UTF-8 in that path, which a crafted request can send, are refused with a
+  message, or treated as naming nobody, instead of failing the request with nothing recorded
+  (FM-21, D-46). A row's details keep such text escaped.
 - A crafted event that sends something other than a string as a credential's audience, an
   invitation's address or an agent's name is refused and recorded, instead of crashing the page
   (D-39). An agent's name that is not a string is recorded as invalid, not as someone signed out.

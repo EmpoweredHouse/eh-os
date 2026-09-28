@@ -199,7 +199,8 @@ defmodule EhosWeb.SignInAuditTest do
     end
 
     # An event's JSON can carry a NUL (\u0000), which PostgreSQL refuses in a query's parameter.
-    # Bytes that are not UTF-8 cannot arrive: JSON cannot carry them.
+    # A value that is not UTF-8 cannot arrive: JSON cannot carry one, and a form event's values are
+    # refused by their decoder before the page sees them.
     test "with an address PostgreSQL cannot hold, is refused as nobody's", %{conn: conn} do
       {:ok, lv, _html} = live(conn, ~p"/people/log-in")
 
@@ -212,7 +213,7 @@ defmodule EhosWeb.SignInAuditTest do
   end
 
   # A form value %00 decodes to a NUL. Plug.Parsers answers a value that is not UTF-8 with 400,
-  # before any decision.
+  # before the controller runs.
   test "a password sign-in with an address PostgreSQL cannot hold is refused and recorded",
        %{conn: conn} do
     body = "person[email]=a%00b%40example.com&person[password]=wrong+password%21"
