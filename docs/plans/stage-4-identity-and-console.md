@@ -149,9 +149,10 @@ for the name.
      `connect_options` merge, which `test/apps/ledger/lib/ledger/application.ex` works around; then
      its E9 and E10, after which the manifest generated for TaxVision should equal
      `test/support/fixtures/manifests/taxvision.json` (the rest of D-43's confirmation).
-   - FM-19's refusals leave no row, since a credential that does not verify names nobody. The
-     evidence record reads FM-21's "any refusal" as any decision about a verified principal; the
-     user may want TESTING.md to say so.
+   - A refusal before any decision leaves no row: FM-19's in `ledger`, and in EHOS an API call
+     with no credential or one refused at authentication, a console request without a session.
+     The evidence record reads FM-21's "any refusal" as any decision EHOS or the application
+     reaches; the user may want TESTING.md to say so.
 
 **Notes for the next session:**
 

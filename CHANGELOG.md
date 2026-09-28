@@ -78,9 +78,10 @@ recorded. The record of what was proven, and on which build, is
 - The audit record (D-39): every decision the platform makes, allowed or refused, as a row that
   cannot be changed. That covers invitations (the release command's too), disabling, bindings,
   agents, manifests and their activation with what it changed, environments, refused console
-  pages and sign-ins. Refusals before anyone is decided about leave no row: an API call whose
-  credential does not verify or belongs to a disabled person, and a console page asked for before
-  sign-in. `/audit` shows the rows inside the scopes where the viewer holds `ehos.audit.read`.
+  pages and sign-ins. A request turned away before any decision leaves no row: for example an API
+  call with no credential, one that does not verify or belongs to a disabled person, or a console
+  page without a session. `/audit` shows the rows inside the scopes where the viewer holds
+  `ehos.audit.read`.
 - An application administrator bound in one environment opens their application's page and sees
   and activates in that environment only. Each version on the page lists its roles with their
   capabilities.
