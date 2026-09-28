@@ -358,6 +358,15 @@ defmodule Ehos.Accounts do
     end
   end
 
+  # `person` holds the address asked for, which the token is sent to.
+  defp change_email_token!(person, current_email) do
+    {encoded_token, person_token} =
+      PersonToken.build_email_token(person, "change:#{current_email}")
+
+    Repo.insert!(person_token)
+    encoded_token
+  end
+
   @doc """
   Changes the scope's person's email address to the one a link mailed by
   `request_email_change/3` was sent to, and deletes every such link they hold.
@@ -510,50 +519,6 @@ defmodule Ehos.Accounts do
       nil ->
         {:error, :not_found}
     end
-  end
-
-  @doc ~S"""
-  Delivers the update email instructions to the given person.
-
-  Nothing is recorded: the settings page asks with `request_email_change/3`, which records (D-46).
-
-  ## Examples
-
-      iex> deliver_person_update_email_instructions(person, current_email, &url(~p"/people/settings/confirm-email/#{&1}"))
-      {:ok, %{to: ..., body: ...}}
-
-  """
-  def deliver_person_update_email_instructions(
-        %Person{} = person,
-        current_email,
-        update_email_url_fun
-      )
-      when is_function(update_email_url_fun, 1) do
-    encoded_token = change_email_token!(person, current_email)
-    PersonNotifier.deliver_update_email_instructions(person, update_email_url_fun.(encoded_token))
-  end
-
-  # `person` holds the address asked for, which the token is sent to.
-  defp change_email_token!(person, current_email) do
-    {encoded_token, person_token} =
-      PersonToken.build_email_token(person, "change:#{current_email}")
-
-    Repo.insert!(person_token)
-    encoded_token
-  end
-
-  @doc """
-  Delivers the magic link login instructions to the given person.
-
-  Nothing is recorded: the login page asks with `request_login_link/3`, which records (D-46).
-  """
-  def deliver_login_instructions(%Person{disabled_at: %DateTime{}}, magic_link_url_fun)
-      when is_function(magic_link_url_fun, 1),
-      do: {:error, :disabled}
-
-  def deliver_login_instructions(%Person{} = person, magic_link_url_fun)
-      when is_function(magic_link_url_fun, 1) do
-    PersonNotifier.deliver_login_instructions(person, magic_link_url_fun.(login_token!(person)))
   end
 
   @doc """

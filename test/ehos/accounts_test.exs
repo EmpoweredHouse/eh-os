@@ -113,22 +113,21 @@ defmodule Ehos.AccountsTest do
     end
   end
 
-  describe "deliver_person_update_email_instructions/3" do
+  describe "request_email_change/3" do
     setup do
       %{person: person_fixture()}
     end
 
-    test "sends token through notification", %{person: person} do
-      token =
-        extract_person_token(fn url ->
-          Accounts.deliver_person_update_email_instructions(person, "current@example.com", url)
-        end)
+    test "mails the new address a link from the current one", %{person: person} do
+      email = unique_person_email()
 
-      {:ok, token} = Base.url_decode64(token, padding: false)
-      assert person_token = Repo.get_by(PersonToken, token: :crypto.hash(:sha256, token))
+      {:ok, _person} =
+        Accounts.request_email_change(Scope.for_person(person), %{email: email}, &tokened/1)
+
+      assert person_token = Repo.get_by(PersonToken, token: :crypto.hash(:sha256, sent_token()))
       assert person_token.person_id == person.id
-      assert person_token.sent_to == person.email
-      assert person_token.context == "change:current@example.com"
+      assert person_token.sent_to == email
+      assert person_token.context == "change:#{person.email}"
     end
   end
 
@@ -137,14 +136,7 @@ defmodule Ehos.AccountsTest do
       person = unconfirmed_person_fixture()
       email = unique_person_email()
 
-      token =
-        extract_person_token(fn url ->
-          Accounts.deliver_person_update_email_instructions(
-            %{person | email: email},
-            person.email,
-            url
-          )
-        end)
+      {token, _hashed} = generate_email_change_token(person, email)
 
       %{person: person, token: token, email: email}
     end
@@ -379,19 +371,15 @@ defmodule Ehos.AccountsTest do
     end
   end
 
-  describe "deliver_login_instructions/2" do
+  describe "request_login_link/3" do
     setup do
       %{person: unconfirmed_person_fixture()}
     end
 
-    test "sends token through notification", %{person: person} do
-      token =
-        extract_person_token(fn url ->
-          Accounts.deliver_login_instructions(person, url)
-        end)
+    test "mails the person a link that signs them in", %{person: person} do
+      {:ok, _person} = Accounts.request_login_link(nil, person.email, &tokened/1)
 
-      {:ok, token} = Base.url_decode64(token, padding: false)
-      assert person_token = Repo.get_by(PersonToken, token: :crypto.hash(:sha256, token))
+      assert person_token = Repo.get_by(PersonToken, token: :crypto.hash(:sha256, sent_token()))
       assert person_token.person_id == person.id
       assert person_token.sent_to == person.email
       assert person_token.context == "login"
@@ -399,11 +387,21 @@ defmodule Ehos.AccountsTest do
 
     # D-36: the sender is configured, not the generated contact@example.com.
     test "comes from the configured sender", %{person: person} do
-      {:ok, email} = Accounts.deliver_login_instructions(person, &"http://ehos.test/#{&1}")
+      {:ok, _person} = Accounts.request_login_link(nil, person.email, &tokened/1)
 
+      assert_received {:email, email}
       assert email.from == {"EHOS", "ehos@localhost"}
       assert email.from == Ehos.Mailer.from()
     end
+  end
+
+  # D-46: every link is mailed by a function that records the decision, so none can be mailed
+  # without its row. phx.gen.auth's deliver_* functions mailed without one.
+  @tag evidence: "FM-21"
+  test "mails links only through the functions that record them" do
+    exported = for {name, _arity} <- Accounts.__info__(:functions), do: Atom.to_string(name)
+
+    assert Enum.filter(exported, &String.starts_with?(&1, "deliver_")) == []
   end
 
   describe "inspect/2 for the Person module" do
@@ -426,5 +424,16 @@ defmodule Ehos.AccountsTest do
       assert {:error, :forbidden} = Accounts.list_people(Scope.for_person(invited))
       assert {:error, :forbidden} = Accounts.list_people(nil)
     end
+  end
+
+  defp tokened(token), do: "[TOKEN]#{token}[TOKEN]"
+
+  # The token of the link in the one message mailed.
+  defp sent_token do
+    assert_received {:email, %Swoosh.Email{text_body: body}}
+    refute_received {:email, _another}
+    [_, token | _] = String.split(body, "[TOKEN]")
+    {:ok, token} = Base.url_decode64(token, padding: false)
+    token
   end
 end

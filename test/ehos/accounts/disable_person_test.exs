@@ -59,7 +59,7 @@ defmodule Ehos.Accounts.DisablePersonTest do
       {person, _tokens} = disable!(scope, person_fixture())
       forget_sent_email()
 
-      assert Accounts.deliver_login_instructions(person, &"/people/log-in/#{&1}") ==
+      assert Accounts.request_login_link(nil, person.email, &"/people/log-in/#{&1}") ==
                {:error, :disabled}
 
       assert_no_email_sent()

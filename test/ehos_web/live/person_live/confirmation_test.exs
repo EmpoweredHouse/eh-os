@@ -15,20 +15,14 @@ defmodule EhosWeb.PersonLive.ConfirmationTest do
       conn: conn,
       unconfirmed_person: person
     } do
-      token =
-        extract_person_token(fn url ->
-          Accounts.deliver_login_instructions(person, url)
-        end)
+      {token, _hashed} = generate_person_magic_link_token(person)
 
       {:ok, _lv, html} = live(conn, ~p"/people/log-in/#{token}")
       assert html =~ "Confirm and stay logged in"
     end
 
     test "renders login page for confirmed person", %{conn: conn, confirmed_person: person} do
-      token =
-        extract_person_token(fn url ->
-          Accounts.deliver_login_instructions(person, url)
-        end)
+      {token, _hashed} = generate_person_magic_link_token(person)
 
       {:ok, _lv, html} = live(conn, ~p"/people/log-in/#{token}")
       refute html =~ "Confirm my account"
@@ -41,10 +35,7 @@ defmodule EhosWeb.PersonLive.ConfirmationTest do
     } do
       conn = log_in_person(conn, person)
 
-      token =
-        extract_person_token(fn url ->
-          Accounts.deliver_login_instructions(person, url)
-        end)
+      {token, _hashed} = generate_person_magic_link_token(person)
 
       {:ok, _lv, html} = live(conn, ~p"/people/log-in/#{token}")
       refute html =~ "Confirm my account"
@@ -52,10 +43,7 @@ defmodule EhosWeb.PersonLive.ConfirmationTest do
     end
 
     test "confirms the given token once", %{conn: conn, unconfirmed_person: person} do
-      token =
-        extract_person_token(fn url ->
-          Accounts.deliver_login_instructions(person, url)
-        end)
+      {token, _hashed} = generate_person_magic_link_token(person)
 
       {:ok, lv, _html} = live(conn, ~p"/people/log-in/#{token}")
 
@@ -86,10 +74,7 @@ defmodule EhosWeb.PersonLive.ConfirmationTest do
       conn: conn,
       confirmed_person: person
     } do
-      token =
-        extract_person_token(fn url ->
-          Accounts.deliver_login_instructions(person, url)
-        end)
+      {token, _hashed} = generate_person_magic_link_token(person)
 
       {:ok, lv, _html} = live(conn, ~p"/people/log-in/#{token}")
 

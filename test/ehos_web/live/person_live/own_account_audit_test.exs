@@ -53,14 +53,7 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
     setup %{person: person} do
       email = unique_person_email()
 
-      token =
-        extract_person_token(fn url ->
-          Accounts.deliver_person_update_email_instructions(
-            %{person | email: email},
-            person.email,
-            url
-          )
-        end)
+      {token, _hashed} = generate_email_change_token(person, email)
 
       %{token: token, email: email}
     end
