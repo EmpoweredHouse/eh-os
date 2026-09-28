@@ -431,7 +431,8 @@ row to the status table and cites it in the record once it merges.
   [D-46](../adr/0046-audit-records-own-account-links-and-api-refusals.md), proposed.
 - A test for each, tagged FM-21, seen to fail with `lib/` at `main`: all 13 new ones failed
   there (and two older ones, through the fixture that now passes a scope), and pass with the
-  change.
+  change. Three more cover an address taken before the link is opened (D-46) and a relay that
+  refuses either link (D-36). 564 tests, coverage 92.88%.
 - Left as it is: a console session refused on the person's state in a race with disabling (D-46,
   Consequences).
 

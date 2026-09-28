@@ -97,6 +97,23 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
 
       assert Accounts.get_person_by_email(person.email)
     end
+
+    @tag evidence: "D-46"
+    test "is refused as invalid when someone has taken the address since", %{
+      conn: conn,
+      person: person,
+      token: token,
+      email: email
+    } do
+      _taken = person_fixture(%{email: email})
+
+      {:error, _redirect} = live(conn, ~p"/people/settings/confirm-email/#{token}")
+
+      assert [%Event{outcome: :refused, reason: "invalid", details: %{"invalid" => ["email"]}}] =
+               events("person.email_change")
+
+      assert Accounts.get_person_by_email(person.email).id == person.id
+    end
   end
 
   describe "changing one's password" do
