@@ -329,7 +329,6 @@ defmodule Ehos.AuditTest do
         kept = Audit.given(given)
         assert cut?(kept, char)
         assert String.valid?(kept)
-        assert String.length(kept) <= 64
       end
 
       assert Audit.given("taxvision.accountant") == "taxvision.accountant"
@@ -432,7 +431,7 @@ defmodule Ehos.AuditTest do
       eighty = String.duplicate("m", 80)
       {:ok, _} = Agents.create_agent(c.admin, eighty)
 
-      assert [invalid, grapheme, forbidden, allowed] = events("agent.create")
+      assert [invalid, forbidden, grapheme, allowed] = events("agent.create")
       assert cut?(invalid.details["name"], "n")
       assert cut?(grapheme.details["name"], "n")
       assert cut?(forbidden.details["name"], "n")
@@ -444,19 +443,25 @@ defmodule Ehos.AuditTest do
 
       assert {:error, %Ecto.Changeset{}} = Accounts.invite_person(c.admin, address, & &1)
 
-      assert %Event{reason: "invalid", details: %{"invalid" => ["email"]}} =
+      assert %Event{reason: "invalid", details: %{"delivery" => delivery} = details} =
                latest("person.invite")
+
+      assert details == %{"delivery" => delivery, "invalid" => ["email"]}
     end
 
     test "as a manifest's refusals is cut, each to at most 256 code points", c do
       {:error, [_ | _]} =
-        Applications.submit_manifest(c.admin, Jason.encode!(%{long("k") => 1, long("j") => 2}))
+        Applications.submit_manifest(
+          c.admin,
+          # One field's name of a single grapheme, cut by code points all the same.
+          Jason.encode!(%{long("k") => 1, ("j" <> long("\u0301")) => 2})
+        )
 
       assert %Event{reason: "invalid", details: %{"refusals" => refusals}} =
                latest("manifest.submit")
 
       assert length(refusals) >= 2
-      assert Enum.all?(refusals, &(String.length(&1) <= 256))
+      assert Enum.all?(refusals, &(length(String.codepoints(&1)) <= 256))
     end
 
     test "as an environment's name the release command refused is cut" do

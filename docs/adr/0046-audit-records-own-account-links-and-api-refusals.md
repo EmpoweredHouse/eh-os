@@ -124,7 +124,8 @@ the ids it names are looked up**.
   36-character text form, not as the sixteen raw bytes Ecto also takes. A binding's id is kept
   only when it is one; anything else names no binding, is kept nowhere, and is refused
   `not_found`. Elsewhere an id is cast as before; sixteen raw bytes name there only the row whose
-  id they encode, and a row keeps the id as text.
+  id they encode. A row keeps an id in a column as text, and one that names nothing, raw bytes
+  included, in `details` as `inspect/1` shows it, cut.
 - Each reason a manifest was refused is cut to 256 code points, since a reason can quote the
   document, and a row keeps at most 20 of them, as before, so at most about 20 KiB. A reason's
   placeholder is filled only from its own validation, never looked up from what the document
@@ -175,15 +176,17 @@ the ids it names are looked up**.
   expires, ten minutes after it was issued. Mitigated as D-39 is: nothing the caller typed is
   kept, an address that is nobody's included. Rate limiting is still not built, and it is what
   would bound these.
-- Good, because no row holds more of what a caller sent than an id would take, or 20 cut reasons
-  for a manifest, whoever sends it, a holder of `ehos.role_binding.manage` included, and a
+- Good, because no row holds more of what a caller sent than an id would take, 20 cut reasons for
+  a manifest, or, once allowed, an agent's name or an address of at most 80 and 160 code points,
+  whoever sends it, a holder of `ehos.role_binding.manage` included, and a
   websocket frame cannot carry more than 256 KiB of it to the decision.
 - Good, because what a row keeps of a caller's text can no longer stop the row being written: a
   NUL in it, a placeholder in a manifest or a name of one long grapheme made the insert or the
   decision raise.
 - Bad, because a NUL can still stop a refusal from being recorded before the row is reached:
-  PostgreSQL refuses it in any text it is sent, so an agent's name, an address invited or one
-  given at sign-in that holds one raises in the decision's own insert or lookup. Refusing it
+  PostgreSQL refuses it in any text it is sent, so wherever one reaches a query before the row is
+  written, it raises: an agent's name, an address invited, asked for in an email change or given
+  at sign-in. Refusing it
   there is left to the changesets and the sign-in's lookups, which this record does not change.
 - Bad, because a row cannot say all of a long role or name that was refused, or tell two that
   differ only after the 64th code point: a role longer than that refused as `forbidden`, or an

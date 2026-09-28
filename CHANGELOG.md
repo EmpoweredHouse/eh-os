@@ -21,8 +21,8 @@ break what the one before it offered.
 - What a row keeps can no longer stop it being written: a NUL in it is kept as U+FFFD, since jsonb
   holds none, and a manifest quoting a placeholder such as `%{x}` is refused rather than raising.
   An agent's name and an invited address are counted in code points, so one long grapheme is
-  refused, not a crash. An id the bindings page sends is a UUID only in its 36-character text
-  form.
+  refused, not a crash. An id the bindings page sends, or a refusal keeps in a column, is a UUID
+  only in its 36-character text form. A NUL in an agent's name or an address still raises before its refusal is recorded.
 
 ## [0.2.0] - 2026-09-28
 
