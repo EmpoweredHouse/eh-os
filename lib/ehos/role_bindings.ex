@@ -174,7 +174,10 @@ defmodule Ehos.RoleBindings do
 
   defp valid_scope?(_scope), do: false
 
-  defp uuid?(id), do: is_binary(id) and match?({:ok, _}, Ecto.UUID.cast(id))
+  # Only the text form: Ecto.UUID.cast/1 also takes any 16 bytes as a UUID's raw form, which the
+  # console never sends and a row could not keep as text.
+  defp uuid?(id),
+    do: is_binary(id) and byte_size(id) == 36 and match?({:ok, _}, Ecto.UUID.cast(id))
 
   # The application and the environment are loaded, so the role's namespace can be checked.
   defp existing_scope(:platform), do: {:ok, :platform}

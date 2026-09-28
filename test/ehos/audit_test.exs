@@ -367,14 +367,26 @@ defmodule Ehos.AuditTest do
     test "as a binding's id is kept only when it is a UUID", c do
       missing = Ecto.UUID.generate()
 
-      {:error, :not_found} = RoleBindings.unbind(c.admin, long("b"))
-      {:error, :not_found} = RoleBindings.unbind(c.admin, missing)
+      # Sixteen bytes are a UUID's raw form to Ecto, and no binding's id as the console sends one.
+      for id <- [long("b"), "abcdefghijklmnop", <<0::128>>, missing] do
+        {:error, :not_found} = RoleBindings.unbind(c.admin, id)
+      end
 
-      assert [%Event{reason: "not_found"} = unnamed, %Event{reason: "not_found"} = named] =
-               events("role_binding.unbind")
+      assert [%{}, %{}, %{}, %{"binding_id" => ^missing}] =
+               for(e <- events("role_binding.unbind"), do: e.details)
 
-      assert unnamed.details == %{}
-      assert named.details == %{"binding_id" => missing}
+      assert Enum.all?(events("role_binding.unbind"), &(&1.reason == "not_found"))
+      assert Enum.count(events("role_binding.unbind"), &(&1.details == %{})) == 3
+    end
+
+    test "as a principal's id is one only in its text form", c do
+      grace = person_fixture()
+      raw = Ecto.UUID.dump!(grace.id)
+
+      assert {:error, :unknown_principal} =
+               RoleBindings.bind(c.admin, raw, "taxvision.accountant", c.scope)
+
+      assert %Event{reason: "unknown_principal", subject_id: nil} = latest("role_binding.bind")
     end
 
     test "as an agent's name is cut when refused, and an agent's own name is kept whole", c do

@@ -256,7 +256,8 @@ defmodule Ehos.Audit do
 
   defp existing(_schema, nil), do: nil
 
-  defp existing(schema, id) when is_binary(id) do
+  # Only the text form, as the console sends one: Ecto.UUID.cast/1 takes any 16 bytes as a UUID.
+  defp existing(schema, id) when byte_size(id) == 36 do
     with {:ok, id} <- Ecto.UUID.cast(id),
          true <- Repo.exists?(from r in schema, where: r.id == ^id) do
       id
