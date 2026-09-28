@@ -110,8 +110,15 @@ defmodule EhosWeb.PersonLive.Login do
   end
 
   # D-36: an installation without SMTP says it cannot mail, rather than promising a link that never
-  # comes. Neither answer discloses whether the address belongs to anyone.
-  def handle_event("submit_magic", %{"person" => %{"email" => email}}, socket) do
+  # comes. Neither answer discloses whether the address belongs to anyone. An event can carry a map,
+  # a list or nothing where the address should be, which is asked for as an address nobody has.
+  def handle_event("submit_magic", params, socket) do
+    email =
+      case params do
+        %{"person" => %{"email" => email}} -> email
+        _malformed -> nil
+      end
+
     if Mailer.enabled?() do
       _ =
         Accounts.request_login_link(

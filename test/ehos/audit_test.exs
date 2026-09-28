@@ -115,6 +115,20 @@ defmodule Ehos.AuditTest do
       assert event.subject_id == nil
       assert %{"application_id" => _, "subject_id" => _} = event.details["attempted"]
     end
+
+    test "kept by a refusal keeps no more of an id than an id would take" do
+      for given <- [
+            String.duplicate("x", 10_000),
+            String.duplicate("ł", 10_000),
+            # Strings of one grapheme each, of a thousand four-byte code points.
+            Map.new(~w(a b c d), &{&1, "e" <> String.duplicate("\u{E0100}", 1_000)}),
+            String.to_integer(String.duplicate("9", 1_000)),
+            %{String.duplicate("k", 1_000) => [1, 2, 3, 4, 5], "k" => %{"k" => "v"}}
+          ] do
+        event = Audit.refused(nil, "role_binding.bind", :forbidden, subject_id: given)
+        assert byte_size(event.details["attempted"]["subject_id"]) <= 256
+      end
+    end
   end
 
   describe "every kind of refusal leaves a row" do

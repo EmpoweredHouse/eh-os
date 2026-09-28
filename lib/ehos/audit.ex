@@ -202,7 +202,7 @@ defmodule Ehos.Audit do
           ],
           given != kept,
           into: %{},
-          do: {key, inspect(given)}
+          do: {key, attempted(given)}
 
     details =
       if attempted == %{}, do: event.details, else: Map.put(event.details, "attempted", attempted)
@@ -214,6 +214,16 @@ defmodule Ehos.Audit do
         subject_id: subject_id,
         details: details
     }
+  end
+
+  # What the caller sent is kept only as far as an id would go: it can be anything a form sent.
+  # Cut by code points, since one grapheme can hold any number of them: at most 256 bytes.
+  defp attempted(given) do
+    given
+    |> inspect(printable_limit: 64, limit: 4)
+    |> String.codepoints()
+    |> Enum.take(64)
+    |> Enum.join()
   end
 
   defp existing(_schema, nil), do: nil

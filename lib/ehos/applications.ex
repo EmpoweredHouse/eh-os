@@ -246,12 +246,16 @@ defmodule Ehos.Applications do
   @doc """
   What activating one of the application's versions in an environment would change, against the
   version in force there now, for someone who holds `ehos.application.register` for the
-  application in that environment. The ids come from the console, so either may name nothing.
+  application in that environment. The ids come from the console, so either may name nothing or
+  not be a string.
 
   The review is the console's way to an activation, so a refusal is recorded as a refused
-  `manifest.review` (D-46); a review allowed changes nothing and is not.
+  `manifest.review` (D-46); a review allowed changes nothing and is not. It is authorized before
+  the ids are looked up, as a binding is: someone not allowed there is refused, and recorded,
+  whether or not the ids name anything, so the answer does not tell them which do. Only someone
+  allowed is told `:not_found`, which is not recorded.
   """
-  @spec review(Scope.t() | nil, Application.t(), String.t(), String.t()) ::
+  @spec review(Scope.t() | nil, Application.t(), term(), term()) ::
           {:ok,
            %{
              version: ManifestVersion.t(),
@@ -261,26 +265,41 @@ defmodule Ehos.Applications do
            }}
           | {:error, :forbidden | :not_found}
   def review(scope, %Application{} = application, version_id, environment_id) do
-    with %ManifestVersion{} = version <- get_version(application, version_id),
-         %Environment{} = environment <- Ehos.Environments.get_environment(environment_id) do
-      where = {:application, application.id, environment.id}
-
-      case authorize(scope, where) do
-        :ok ->
-          {:ok, preview(application, version, environment)}
-
-        {:error, :forbidden} ->
-          _ =
-            Audit.refused(scope, "manifest.review", :forbidden,
-              capability: @register,
-              scope: where,
-              details: %{"digest" => version.digest}
-            )
-
-          {:error, :forbidden}
+    uuid =
+      case Ecto.UUID.cast(environment_id) do
+        {:ok, uuid} -> uuid
+        :error -> nil
       end
+
+    with :ok <- authorize_review(scope, application, version_id, environment_id, uuid),
+         %ManifestVersion{} = version <- get_version(application, version_id),
+         %Environment{} = environment <- uuid && Ehos.Environments.get_environment(uuid) do
+      {:ok, preview(application, version, environment)}
     else
       nil -> {:error, :not_found}
+      {:error, :forbidden} = refused -> refused
+    end
+  end
+
+  # An id that is not a UUID names no environment, so it is authorized as the whole application
+  # is. The row keeps it as given, in its details, as Audit.refused/4 keeps any id naming nothing.
+  defp authorize_review(scope, application, version_id, environment_id, uuid) do
+    authorized_at =
+      if uuid,
+        do: {:application, application.id, uuid},
+        else: {:application, application.id}
+
+    with {:error, :forbidden} = refused <- authorize(scope, authorized_at) do
+      version = get_version(application, version_id)
+
+      _ =
+        Audit.refused(scope, "manifest.review", :forbidden,
+          capability: @register,
+          scope: {:application, application.id, uuid || environment_id},
+          details: %{"digest" => version && version.digest}
+        )
+
+      refused
     end
   end
 
@@ -330,7 +349,7 @@ defmodule Ehos.Applications do
   end
 
   @doc "Gets one of the application's versions by id, or nil when it is not the application's."
-  @spec get_version(Application.t(), Ecto.UUID.t()) :: ManifestVersion.t() | nil
+  @spec get_version(Application.t(), term()) :: ManifestVersion.t() | nil
   def get_version(%Application{id: application_id}, id) do
     case Ecto.UUID.cast(id) do
       {:ok, id} -> Repo.get_by(ManifestVersion, id: id, application_id: application_id)
