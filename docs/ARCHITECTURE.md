@@ -1,32 +1,33 @@
 # EHOS architecture
 
-**Status: the target design, with the skeleton and identity built.** This document says how the platform is
-shaped: what the parts are, what each owns, where the boundaries lie, how the parts interact, and
-which properties hold everywhere. It does not argue for the shape. Why each choice was made, what it
-beat and what it costs is in [ADR.md](ADR.md) (`D-01`–`D-23`) and [adr/](adr/README.md) (`D-24`
-on), together with the gaps `G-xx` this document points at where they fall. When this document and a
+**Status: the target design, with the skeleton and identity built.** This document says how the
+platform is shaped: what the parts are, what each owns, where the boundaries lie, how the parts
+interact, and which properties hold everywhere. It does not argue for the shape. Why each choice
+was made, what it beat and what it costs is in [ADR.md](ADR.md) (`D-01`–`D-23`) and
+[adr/](adr/README.md) (`D-24` on), together with the gaps `G-xx` this document points at where they fall. When this document and a
 decision record disagree, one of them is corrected in the open: a stale section is rewritten, a
 changed mind gets a new record. Neither is left to drift.
 
-What exists as of September 2026, when roadmap Stage 4 closed as EHOS 0.2.0
-([evidence/stage-3.md](evidence/stage-3.md), [evidence/stage-4.md](evidence/stage-4.md),
-[CHANGELOG.md](../CHANGELOG.md)). From Stage 3: one Phoenix
-application that starts as the governance plane or as the operator
+Roadmap Stage 4 closed as EHOS 0.2.0 in September 2026 ([evidence/stage-3.md](evidence/stage-3.md),
+[evidence/stage-4.md](evidence/stage-4.md), [CHANGELOG.md](../CHANGELOG.md)). What exists from
+Stage 3: one Phoenix application that starts as the governance plane or as the operator
 ([D-26](adr/0026-one-image-two-roles.md)); the three cluster objects
 ([D-28](adr/0028-cluster-api.md)); an operator that watches them and reports status and realises
 nothing yet; the distribution chart with the governance database
 ([D-30](adr/0030-distribution-chart-waits-and-encrypts.md)); an image built by CI and published by
 digest; one command that brings all of it up on a local cluster, and cluster tests that prove the
-governance plane's refusals. From Stage 4: people who sign in to the console by invitation, role
-bindings scoped to an application and an environment, application manifests with a version in
-force per environment, an audit record the governance plane cannot change, and Ed25519
-credentials published through a JWKS ([D-31](adr/0031-roles-and-the-union-credential.md)–[D-39](adr/0039-audit-record-of-platform-decisions.md));
-an application built on `ehos-contract` verifies them and decides by itself, while EHOS is stopped
+governance plane's refusals. What exists from Stage 4: people who sign in to the console by
+invitation; role bindings scoped to the platform, to one application, or to an application in one
+environment; application manifests with a version in force per environment; an audit record the
+governance plane's server cannot change; and Ed25519 credentials, whose keys are published as a
+JWKS ([D-31](adr/0031-roles-and-the-union-credential.md) to
+[D-39](adr/0039-audit-record-of-platform-decisions.md)). An application built on `ehos-contract`,
+once it has fetched those keys, verifies credentials and decides by itself, EHOS stopped or not
 ([D-43](adr/0043-verifier-as-built-authorizes-in-the-engine.md)). EHOS deploys nothing yet: the
 first deployment is Stage 5, the CLI Stage 7, environments and promotion Stage 8
 ([ROADMAP.md](ROADMAP.md)). Each part below opens with what is still open in it, and the tables in
-[§4.4](#44-where-a-permission-actually-stops-something), [§5.8](#58-where-it-physically-runs) and
-[Where the state lives](#where-the-state-lives) say what is built.
+[§4.4](#44-where-a-permission-actually-stops-something) and
+[§5.8](#58-where-it-physically-runs) say what is built.
 
 The document is organised as six areas along one line, from what was agreed to whether it is still
 true. Read in order, it is the whole system; read one part, it is that part. After the six parts
@@ -566,7 +567,10 @@ same way, with platform capabilities and roles of its own. A credential is a sho
 with an asymmetric key, carrying a key identifier so keys rotate, with the principal as its subject,
 one application in one environment as its audience, and the union of the capabilities bound there. EHOS publishes
 its public keys at a well-known address, and an application verifies a token against them locally,
-through a package of `ehos-contract` that also authorizes each command and records the decision in the application's own schema ([D-34](adr/0034-verifier-in-ehos-contract.md)), so no request waits on EHOS. A
+through a package of `ehos-contract`, which the engine asks before it runs each command and which
+records the decision in the application's own schema
+([D-34](adr/0034-verifier-in-ehos-contract.md), as amended by
+[D-43](adr/0043-verifier-as-built-authorizes-in-the-engine.md)), so no request waits on EHOS. A
 client's own identity provider, when it arrives, sits upstream of EHOS's sign-in and changes nothing
 about tokens. Agents and applications have identity records of their own and never sign in.
 
@@ -602,7 +606,7 @@ happens, and whether that place exists yet.
 
 | Enforcement point | Refuses | State |
 | --- | --- | --- |
-| The command entry point, inside the application | A command from a principal without the capability | Built: `eh_os_contract_auth` in the application, with a row per decision ([D-43](adr/0043-verifier-as-built-authorizes-in-the-engine.md)); proven by Stage 4's closing test |
+| The command entry point, inside the application | A command from a principal without the capability | Built: `eh_os_contract_auth` in the application, with a row per decision about a credential that verifies ([D-43](adr/0043-verifier-as-built-authorizes-in-the-engine.md)); proven by Stage 4's closing test |
 | The query entry point, inside the application | A query without the capability, or for a scope value the credential does not carry; a returned row outside those values | Designed ([D-40](adr/0040-queries-in-the-contract-with-scope.md)); after Stage 4 |
 | The transport adapter | Delivery to a consumer whose application holds no subscription grant in that environment | Designed ([D-41](adr/0041-integration-events-publish-consumes-and-inbox.md)); the transport between containers is open ([G-16](ADR.md#g-16)) |
 | The database role | A read of another schema | Designed; Stage 5 |
@@ -1235,7 +1239,7 @@ holds business data, and neither reads the other's store directly.
 | Specification digests, artifact digests | Governance | Governance database, per deployment | Life of the deployment record | Binds a running artifact to a verified surface |
 | Dependency graph | Governance | Derived from declarations and active deployments | Recomputed | Enterprise reasons across it ([D-20](ADR.md#d-20)) |
 | Desired state, deployments, verification results | Governance | Governance database, mirrored to the cluster as EHOS objects | Full history, for audit | Status machine in [Lifecycles](#the-four-things-with-a-lifecycle) |
-| People, role bindings | Governance | Governance database | Bindings outlive deployments | Scoped application × environment ([D-24](adr/0024-identity-issued-by-ehos.md), [D-31](adr/0031-roles-and-the-union-credential.md)) |
+| People, role bindings | Governance | Governance database | Bindings outlive deployments | Scoped to the platform, one application, or an application × environment ([D-24](adr/0024-identity-issued-by-ehos.md), [D-31](adr/0031-roles-and-the-union-credential.md)) |
 | Signing keys | Governance | A Kubernetes Secret mounted into the governance plane, never the database | Rotated by hand, the previous key kept for one credential lifetime | [D-33](adr/0033-credential-format-and-keys.md) |
 | Application manifests and the version in force per environment | Governance | Governance database | Every version, for audit | [D-32](adr/0032-application-manifest.md) |
 | Audit records of platform actions | Governance | Governance database | Longest retention in the system | Permitted *and* denied ([§4.4](#44-where-a-permission-actually-stops-something)) |
