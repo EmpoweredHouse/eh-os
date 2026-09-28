@@ -169,15 +169,16 @@ Anything that differs from the plan or from TESTING.md's wording, and who decide
        environment the viewer does not administer. That preview is the console's only way to an
        activation, so an activation tried there leaves none.
 
-  FM-21's "any refusal" is read as any refusal made once the request is let in. A request
-  refused at authentication is not counted: with no credential or session, with a credential
-  refused on its own claims (signature, key, issuer, audience, expiry) or before any keys are
-  held, sent to sign in again for the settings page, or with a body over the size limit. Such a refusal gets a log line with its reason in
-  `ledger`, and in EHOS only the request's 401. A sign-in link is not one of these: it is a token
-  EHOS keeps, naming a person, and signing in is an action it records. Neither is a person's
-  state, a capability or a binding. So FM-21 fails in EHOS on these four, which the user
-  decided close before the tag. Whether the reading goes into TESTING.md's wording is the user's
-  to say.
+  FM-21's "any refusal" is read as any refusal of whether a principal may act: on their state,
+  a capability, a binding, an issuance, or a sign-in or other token EHOS keeps that names a
+  person. Not counted are a request whose authentication is missing, too old or refused (no
+  credential or session, a credential refused on its own claims or before any keys are held, the
+  settings page asking to sign in again), and a refusal of what a request says rather than who
+  sent it (a body too large or malformed, a conflict, something not found). Those leave no row:
+  `ledger` logs the reason of a credential that does not verify, and EHOS answers with a 401, a
+  redirect to sign-in or a 413, without logging why. So FM-21 fails in EHOS on these four, which
+  the user decided close before the tag. Whether the reading goes into TESTING.md's wording is the
+  user's to say.
 - **D-34 is amended by [D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md)**
   (accepted 27 September 2026): the engine asks an `EhOsContract.Authorizer` before a command or a
   query runs, and an allowed command leaves a row in both `eh_os_contract_auth_decisions` and
