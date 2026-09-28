@@ -36,16 +36,24 @@ defmodule Ehos.Applications do
           | {:error, :forbidden}
           | {:error, [String.t()]}
   def submit_manifest(scope, document) do
-    decided =
-      Audit.decide(scope, "manifest.submit", [capability: @register], fn ->
-        with {:ok, parsed} <- Manifest.parse(document) do
-          submit_parsed(scope, parsed)
-        end
-      end)
+    # Parsed before the decision's transaction opens: a document of up to 1 MiB takes a while to
+    # validate, and anyone with a credential can send one, so it must not hold a connection. A
+    # refused document is recorded as `decide/4` would record it.
+    case Manifest.parse(document) do
+      {:ok, parsed} ->
+        decided =
+          Audit.decide(scope, "manifest.submit", [capability: @register], fn ->
+            submit_parsed(scope, parsed)
+          end)
 
-    case decided do
-      {:ok, {version, outcome}} -> {:ok, version, outcome}
-      {:error, _reason} = refused -> refused
+        case decided do
+          {:ok, {version, outcome}} -> {:ok, version, outcome}
+          {:error, _reason} = refused -> refused
+        end
+
+      {:error, reasons} ->
+        _ = Audit.refused(scope, "manifest.submit", reasons, capability: @register)
+        {:error, reasons}
     end
   end
 

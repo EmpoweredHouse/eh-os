@@ -34,7 +34,7 @@ curl --fail-with-body -H "Authorization: Bearer $EHOS_CREDENTIAL" \
 | 401 | `errors.detail`, and a `WWW-Authenticate` challenge | No credential, or one that is expired, signed by another key, or for another audience |
 | 403 | `errors.detail` | The caller does not hold `ehos.application.register` where it is needed |
 | 413 | `errors.detail` | The body is larger than 1 MiB |
-| 422 | `errors.detail`, and `errors.reasons`, each naming a field | The document is refused |
+| 422 | `errors.detail`, and `errors.reasons`, each naming a field: the first 50 in order, then a line counting the rest | The document is refused |
 
 Every submission that reaches a decision is in the audit record, refused or not.
 

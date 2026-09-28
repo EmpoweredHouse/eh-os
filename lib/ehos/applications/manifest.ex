@@ -24,6 +24,7 @@ defmodule Ehos.Applications.Manifest do
 
   @schema "ehos.manifest/v1"
   @max_bytes 1_048_576
+  @max_messages 50
 
   @primary_key false
   embedded_schema do
@@ -40,10 +41,18 @@ defmodule Ehos.Applications.Manifest do
   def max_bytes, do: @max_bytes
 
   @doc """
+  The most reasons a refusal lists. A document can have hundreds of thousands, megabytes of text;
+  the rest are counted in one more line.
+  """
+  @spec max_messages() :: pos_integer()
+  def max_messages, do: @max_messages
+
+  @doc """
   Parses and validates a submitted document.
 
   Returns the manifest with its canonical form (a map with string keys, and the RFC 8785 bytes)
-  and its digest, or every reason it is refused, each naming the field.
+  and its digest, or the reasons it is refused, each naming the field: the first
+  `max_messages/0` in order, and a last line saying how many more there are.
   """
   @spec parse(binary()) ::
           {:ok, %{manifest: t(), canonical: String.t(), digest: String.t()}}
@@ -101,8 +110,14 @@ defmodule Ehos.Applications.Manifest do
         with: &Capability.changeset(&1, &2, application)
       )
 
+    # A set, because every role's capabilities are looked up in it: a list made a manifest of
+    # thousands of capabilities and roles naming them cost seconds.
     declared =
-      changeset |> get_field(:capabilities) |> Enum.map(& &1.name) |> Enum.reject(&is_nil/1)
+      changeset
+      |> get_field(:capabilities)
+      |> Enum.map(& &1.name)
+      |> Enum.reject(&is_nil/1)
+      |> MapSet.new()
 
     changeset
     |> cast_embed(:roles,
@@ -129,13 +144,33 @@ defmodule Ehos.Applications.Manifest do
   # "capabilities[1].name: must be …", one line per error, in a stable order.
   defp messages(changeset) do
     changeset
-    |> traverse_errors(fn {message, opts} ->
-      Regex.replace(~r"%{(\w+)}", message, fn _, key ->
-        opts |> Keyword.get(String.to_existing_atom(key), key) |> to_string()
-      end)
-    end)
+    |> traverse_errors(&interpolate/1)
     |> flatten("")
     |> Enum.sort()
+    |> at_most(@max_messages)
+  end
+
+  # Only the error's own options are put in: a message can quote the document, and a name such as
+  # "%{anything}" is text, not a key to look up.
+  defp interpolate({message, []}), do: message
+
+  defp interpolate({message, opts}) do
+    values = Map.new(opts, fn {option, value} -> {Atom.to_string(option), value} end)
+    Regex.replace(~r"%{(\w+)}", message, &option(values, &1, &2))
+  end
+
+  defp option(values, placeholder, key) do
+    case Map.fetch(values, key) do
+      {:ok, value} -> to_string(value)
+      :error -> placeholder
+    end
+  end
+
+  defp at_most(messages, max) do
+    case Enum.split(messages, max) do
+      {listed, []} -> listed
+      {listed, rest} -> listed ++ ["and #{length(rest)} more reasons, not listed"]
+    end
   end
 
   defp flatten(errors, prefix) when is_map(errors) do

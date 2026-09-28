@@ -217,6 +217,66 @@ defmodule Ehos.Applications.ManifestTest do
     end
   end
 
+  describe "a document crafted to be expensive" do
+    # Anyone with a credential for EHOS can send one, before any capability is checked.
+
+    defp capability(i),
+      do: %{"name" => "t.c#{i}", "command" => "c#{i}", "label" => "l", "principals" => ["human"]}
+
+    defp crafted(capabilities, named) do
+      document = %{
+        "schema" => "ehos.manifest/v1",
+        "application" => "t",
+        "capabilities" => Enum.map(1..capabilities, &capability/1),
+        "roles" => [%{"name" => "t.r", "label" => "r", "capabilities" => named}]
+      }
+
+      encoded = Jason.encode!(document)
+      assert byte_size(encoded) <= Manifest.max_bytes()
+      encoded
+    end
+
+    test "is validated in time that grows with its size, not with its size squared" do
+      # 6,000 capabilities and a role naming 50,000 that are not among them: each name was looked
+      # up in a list, and this took about five seconds. It takes a fraction of one now.
+      document = crafted(6_000, Enum.map(1..50_000, &"t.u#{&1}"))
+
+      {microseconds, {:error, _messages}} = :timer.tc(fn -> Manifest.parse(document) end)
+      assert microseconds < 2_000_000, "took #{div(microseconds, 1000)} ms"
+    end
+
+    test "lists the first reasons it is refused, in order, and counts the rest" do
+      max = Manifest.max_messages()
+      named = Enum.map(1..100_000, &"u#{&1}")
+
+      assert {:error, messages} = Manifest.parse(crafted(1, named))
+      assert length(messages) == max + 1
+
+      {listed, [rest]} = Enum.split(messages, max)
+      assert listed == Enum.sort(listed)
+      assert hd(listed) == "roles[0].capabilities: names u1, which this manifest does not declare"
+      assert rest == "and #{100_000 - max} more reasons, not listed"
+    end
+
+    test "lists every reason when there are no more than that" do
+      named = Enum.map(1..Manifest.max_messages(), &"u#{&1}")
+
+      assert {:error, messages} = Manifest.parse(crafted(1, named))
+      assert length(messages) == Manifest.max_messages()
+      refute Enum.any?(messages, &(&1 =~ "not listed"))
+    end
+
+    test "quoting a placeholder is refused like any other name, not taken for one" do
+      for name <- ["%{zqxjkvw}", "%{count}"] do
+        document = put_in(fixture(), ["roles", Access.at(0), "capabilities"], [name])
+
+        assert "roles[0].capabilities: names #{name}, which this manifest does not declare" in refused(
+                 document
+               )
+      end
+    end
+  end
+
   test "the example in docs/manifest.md is the fixture, and is valid" do
     [_, example] = Regex.run(~r/```json\n(.*?)\n```/s, File.read!("docs/manifest.md"))
 

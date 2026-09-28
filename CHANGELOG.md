@@ -7,6 +7,22 @@ break what the one before it offered.
 
 ## [Unreleased]
 
+### Changed
+
+- A refused manifest lists at most 50 reasons, in order, and then a line saying how many more there
+  were, in the API's `errors.reasons` and on the console. A crafted document could have more than
+  100,000 of them, megabytes of text.
+
+### Fixed
+
+- A manifest of thousands of capabilities, with roles naming thousands, took seconds to validate,
+  because each name a role lists was looked up in a list; anyone with a credential for EHOS could
+  send one. It is now linear in the document's size, and the document is validated before the
+  decision's database transaction opens, so it holds no connection meanwhile. It is still recorded
+  when refused.
+- A manifest naming a capability such as `%{anything}` raised an error instead of being refused,
+  and the refusal was not recorded.
+
 ## [0.2.0] - 2026-09-28
 
 Identity and the console, Stage 4 of the [roadmap](docs/ROADMAP.md). People sign in and receive

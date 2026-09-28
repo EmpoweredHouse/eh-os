@@ -7,6 +7,7 @@ defmodule Ehos.ApplicationsTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Applications.{Application, Manifest, ManifestVersion}
+  alias Ehos.Audit.Event
 
   @moduletag evidence: "D-32"
 
@@ -61,6 +62,24 @@ defmodule Ehos.ApplicationsTest do
       assert {:error, [_ | _] = messages} = submit(scope, document)
       assert Enum.any?(messages, &(&1 =~ "capabilities[0].name"))
       assert Repo.aggregate(Application, :count) == 0
+    end
+
+    @tag evidence: "FM-21"
+    test "a refused document is recorded with the capability it needed, whoever sent it" do
+      nobody = Scope.for_person(person_fixture())
+
+      document =
+        put_in(manifest_fixture(), ["roles", Access.at(0), "capabilities"], ["%{zqxjkvw}"])
+
+      assert {:error, [message]} = submit(nobody, document)
+      assert message =~ "names %{zqxjkvw}"
+
+      assert [%Event{outcome: :refused, reason: "invalid"} = event] =
+               Repo.all(from e in Event, where: e.action == "manifest.submit")
+
+      assert event.capability == "ehos.application.register"
+      assert event.actor_id == nobody.person.id
+      assert event.details["refusals"] == [message]
     end
 
     @tag evidence: "D-31"
