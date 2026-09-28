@@ -393,6 +393,18 @@ defmodule Ehos.AuditTest do
       assert Enum.any?(refusals, &(&1 =~ "x\uFFFDy"))
     end
 
+    test "as a manifest's field that looks like a message's placeholder is refused, and recorded",
+         c do
+      [role | _] = manifest_fixture()["roles"]
+      placeholder = put_in(manifest_fixture()["roles"], [%{role | "capabilities" => ["%{zz_q}"]}])
+
+      assert {:error, refusals} =
+               Applications.submit_manifest(c.admin, Jason.encode!(placeholder))
+
+      assert Enum.any?(refusals, &(&1 =~ "%{zz_q}"))
+      assert %Event{reason: "invalid"} = latest("manifest.submit")
+    end
+
     test "as a principal's id is one only in its text form", c do
       grace = person_fixture()
       raw = Ecto.UUID.dump!(grace.id)
