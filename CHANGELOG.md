@@ -78,11 +78,12 @@ recorded. The record of what was proven, and on which build, is
 - The audit record (D-39): a row that cannot be changed for each decision, allowed or refused,
   about the actions `Ehos.Audit` lists: sign-in, invitations (the release command's too),
   disabling and re-enabling, agents, bindings, manifests and their activation with what it
-  changed, environments, credentials, and console pages refused for a missing capability. Not
-  recorded yet: a person's own email and password changes, a sign-in link asked for by a disabled
-  person, and a refused preview of a version's changes; nor a request turned away before anyone
-  is decided about, such as an API call without a credential that verifies. `/audit` shows the
-  rows inside the scopes where the viewer holds `ehos.audit.read`.
+  changed, environments, credentials, and console pages refused for a missing capability. Only
+  those are recorded. Among what is not yet: a person's own email and password changes (the
+  sign-in after a password change is), sign-in links asked for or refused when opened, a disabled
+  person's credential at the API, a refused preview of a version's changes, signing out, and any
+  request refused at authentication, such as an API call with no credential or an expired one.
+  `/audit` shows the rows inside the scopes where the viewer holds `ehos.audit.read`.
 - An application administrator bound in one environment opens their application's page and sees
   and activates in that environment only. Each version on the page lists its roles with their
   capabilities.

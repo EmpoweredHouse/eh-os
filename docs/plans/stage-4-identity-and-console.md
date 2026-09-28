@@ -26,8 +26,9 @@ Updated at the end of every session. A new session starts here, then reads the s
 CI job on `main`, the closing test in `Cluster` included. Step 7's verifier is built in
 `ehos-contract`. Step 9, closing the stage, is on `stage-4/09-close-the-stage`: the evidence
 record, EHOS 0.2.0 in the CHANGELOG, `mix.exs` and the chart, and the status lines of ROADMAP,
-README and TESTING. The user accepted D-43 and D-45 on 27 September 2026, D-43 with its proposal
-for the name.
+README and TESTING. **FM-21 fails in EHOS on four audit gaps the review found** (the evidence
+record's deviations): they close first, or the user accepts them, before the tag. The user
+accepted D-43 and D-45 on 27 September 2026, D-43 with its proposal for the name.
 
 - Step 8 (below): the application is `ledger` in `test/apps/ledger`, not TaxVision, and the test
   builds and deploys it itself (both the user's choices on 27 September 2026). `ehos-contract` is
@@ -121,7 +122,8 @@ for the name.
 
 **Next:**
 
-1. Step 9's pull request: the user merges, then says yes to the tag `v0.2.0` on its merge commit.
+1. Step 9's pull request: the user decides on FM-21's four gaps (close them first, in their own
+   pull request, or accept them), merges, then says yes to the tag `v0.2.0` on its merge commit.
    After the tag, point the evidence record's status at that commit and `main`'s run on it, as
    Stage 3's record was. Stage 5 then starts by writing its plan; Stage 3's plan file was removed
    at its close, so this one goes when Stage 5's plan lands, and its notes below move into that
@@ -153,10 +155,10 @@ for the name.
      with no credential or one refused at authentication, a console request without a session.
      The evidence record reads FM-21's "any refusal" as any refusal EHOS or the application
      decides; the user may want TESTING.md to say so.
-   - Found at the close, and listed in the evidence record's deviations: no audit row for a
-     person's own email and password changes, for a sign-in link asked for by a disabled person,
-     or for `Ehos.Applications.review/4` refusing the preview of a version's changes in an
-     environment the viewer does not administer.
+   - Found at the close, and listed in the evidence record's deviations: four decisions without
+     an audit row (a person's own email and password changes; sign-in links; a disabled
+     person's credential at the API; `Ehos.Applications.review/4`'s refusal), on which FM-21
+     fails in EHOS.
 
 **Notes for the next session:**
 
