@@ -464,6 +464,11 @@ test seen to fail with `lib/` at `main`:
   ids; an id that names nothing is kept cut to 64 characters.
 - `deliver_login_instructions/2` and `deliver_person_update_email_instructions/3`, which mailed a
   link with no row, were public and called only by tests. They are removed.
+- Five rounds of the pre-PR review added: a re-enabling changes nothing for someone not disabled
+  (`already_enabled`); a password change reads the person's row `FOR NO KEY UPDATE`, refuses
+  someone disabled since their session was read, hashes before the lock and signs them in again
+  directly; the password form names the person behind a malformed field; a kept id is cut to 64
+  code points. 582 tests, coverage 93.01% (floor raised to 93).
 
 ## Deliberately later
 
