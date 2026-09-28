@@ -128,9 +128,10 @@ recorded. The record of what was proven, and on which build, is
 
 ### Security
 
-- mint 1.11.0, from 1.10.1, and hpax 1.1.0, from 1.0.4: EEF-CVE-2026-91043 (high, cookie fields in
-  HTTP/2 responses bypass `max_header_list_size`), EEF-CVE-2026-92103 and EEF-CVE-2026-94194
-  (medium). EHOS uses mint through `req` and `k8s`.
+- mint 1.11.0, from 1.10.1, for CVE-2026-91043 (high, cookie fields in HTTP/2 responses bypass
+  `max_header_list_size`; GHSA-9x8p-qrf4-jq7g), CVE-2026-92103 and CVE-2026-94194 (moderate;
+  GHSA-q95c-ccq6-j5j6, GHSA-gvrc-75rc-7gj9). EHOS uses mint through `req` and `k8s`. hpax moves to
+  1.1.0 with it, as mint 1.11.0 requires.
 
 ## [0.1.0] - 2026-09-24
 
