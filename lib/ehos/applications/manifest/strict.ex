@@ -57,9 +57,9 @@ defmodule Ehos.Applications.Manifest.Strict do
   end
 
   # Runs `validate` only while `field` has no error, so a value gets one reason, not two.
-  @spec if_valid(Ecto.Changeset.t(), atom(), (Ecto.Changeset.t() -> Ecto.Changeset.t())) ::
+  @spec if_field_valid(Ecto.Changeset.t(), atom(), (Ecto.Changeset.t() -> Ecto.Changeset.t())) ::
           Ecto.Changeset.t()
-  def if_valid(changeset, field, validate) do
+  def if_field_valid(changeset, field, validate) do
     if field_valid?(changeset, field), do: validate.(changeset), else: changeset
   end
 end

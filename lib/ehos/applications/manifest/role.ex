@@ -47,7 +47,7 @@ defmodule Ehos.Applications.Manifest.Role do
       message: "must be #{application}.<name>, in lowercase letters, digits and underscores"
     )
     # D-48: the part after the namespace is at most as long as a command.
-    |> Strict.if_valid(
+    |> Strict.if_field_valid(
       :name,
       &validate_length(&1, :name,
         max: Strict.max_name(application),

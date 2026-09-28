@@ -126,11 +126,11 @@ defmodule Ehos.RoleBindingsTest do
       # A version stored before D-48 was not refused for them, and is not validated again. One is
       # just over the limit, and the other would not fit role_bindings.role.
       roles = for length <- [64, 300], do: "taxvision." <> String.duplicate("a", length)
-      [role | _] = manifest_fixture()["roles"]
+      [template | _] = manifest_fixture()["roles"]
 
       canonical =
         manifest_fixture()
-        |> Map.put("roles", for(name <- roles, do: %{role | "name" => name}))
+        |> Map.put("roles", for(name <- roles, do: %{template | "name" => name}))
         |> Jason.encode!()
 
       version =

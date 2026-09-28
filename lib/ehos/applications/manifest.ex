@@ -87,7 +87,10 @@ defmodule Ehos.Applications.Manifest do
       |> validate_format(:application, ~r/\A[a-z]([-a-z0-9]*[a-z0-9])?\z/,
         message: "must be lowercase letters, digits and dashes, starting with a letter"
       )
-      |> Strict.if_valid(:application, &validate_length(&1, :application, max: Strict.max_name()))
+      |> Strict.if_field_valid(
+        :application,
+        &validate_length(&1, :application, max: Strict.max_name())
+      )
       |> validate_exclusion(:application, ["ehos"], message: "is the platform's own namespace")
 
     # The application's name is every capability's and role's namespace, so it is only passed on
