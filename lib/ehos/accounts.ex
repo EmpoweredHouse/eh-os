@@ -476,15 +476,15 @@ defmodule Ehos.Accounts do
      source of security pitfalls. See the "Mixing magic link and password registration" section of
      `mix help phx.gen.auth`.
   """
+  # A token that is not a string, or not even Base64, is refused as one that matches nothing, so
+  # the caller records it.
+  def login_person_by_magic_link(token) when not is_binary(token), do: {:error, :not_found}
+
   def login_person_by_magic_link(token) do
-    # A token that is not even Base64, or not a string, is refused as one that matches nothing,
-    # so it is recorded.
     found =
-      with true <- is_binary(token),
-           {:ok, query} <- PersonToken.verify_magic_link_token_query(token) do
-        Repo.one(query)
-      else
-        _malformed -> nil
+      case PersonToken.verify_magic_link_token_query(token) do
+        {:ok, query} -> Repo.one(query)
+        :error -> nil
       end
 
     case found do

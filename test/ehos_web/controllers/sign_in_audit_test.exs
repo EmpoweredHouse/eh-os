@@ -82,8 +82,10 @@ defmodule EhosWeb.SignInAuditTest do
       assert redirected_to(conn) == ~p"/people/log-in"
     end
 
-    assert [%Event{reason: "invalid_link", subject_id: nil}, %Event{reason: "invalid_link"}] =
-             sign_ins()
+    assert [_, _] = rows = sign_ins()
+
+    for row <- rows,
+        do: assert({row.outcome, row.reason, row.subject_id} == {:refused, "invalid_link", nil})
   end
 
   test "a link opened after it was used is refused, and says nothing of whose it was",
