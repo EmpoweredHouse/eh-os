@@ -151,8 +151,10 @@ for the name.
      `test/support/fixtures/manifests/taxvision.json` (the rest of D-43's confirmation).
    - A refusal before any decision leaves no row: FM-19's in `ledger`, and in EHOS an API call
      with no credential or one refused at authentication, a console request without a session.
-     The evidence record reads FM-21's "any refusal" as any decision EHOS or the application
-     reaches; the user may want TESTING.md to say so.
+     The evidence record reads FM-21's "any refusal" as any refusal EHOS or the application
+     decides; the user may want TESTING.md to say so.
+   - Found at the close: `Ehos.Applications.review/4` refuses the preview of a version's changes
+     in an environment the viewer does not administer without an audit row. FM-21 wants one.
 
 **Notes for the next session:**
 
