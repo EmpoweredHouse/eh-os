@@ -2,7 +2,7 @@ defmodule Ehos.AuthorityFirstAdministratorTest do
   # Two transactions have to see each other: see Ehos.Unboxed.
   use Ehos.DataCase, async: false
 
-  import Ehos.Unboxed, only: [await_waiting_on_lock: 2, remove_people: 1]
+  import Ehos.Unboxed, only: [await_waiting_on_lock: 1, remove_people: 1]
 
   alias Ehos.Accounts
   alias Ehos.Authority
@@ -45,7 +45,7 @@ defmodule Ehos.AuthorityFirstAdministratorTest do
 
     # Without the lock it would see no administrator (the first is not committed) and bind one.
     # It is shown waiting on the lock, not merely slow: PostgreSQL lists its ungranted request.
-    await_waiting_on_lock(second_call, 50)
+    await_waiting_on_lock(second_call)
 
     send(holder.pid, :commit)
     assert {:ok, :committed} = Task.await(holder)

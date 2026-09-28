@@ -120,11 +120,13 @@ defmodule Ehos.AuditTest do
       for given <- [
             String.duplicate("x", 10_000),
             String.duplicate("ł", 10_000),
+            # Strings of one grapheme each, of a thousand four-byte code points.
+            Map.new(~w(a b c d), &{&1, "e" <> String.duplicate("\u{E0100}", 1_000)}),
             String.to_integer(String.duplicate("9", 1_000)),
             %{String.duplicate("k", 1_000) => [1, 2, 3, 4, 5], "k" => %{"k" => "v"}}
           ] do
         event = Audit.refused(nil, "role_binding.bind", :forbidden, subject_id: given)
-        assert String.length(event.details["attempted"]["subject_id"]) <= 64
+        assert byte_size(event.details["attempted"]["subject_id"]) <= 256
       end
     end
   end

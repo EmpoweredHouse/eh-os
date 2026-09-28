@@ -217,8 +217,14 @@ defmodule Ehos.Audit do
   end
 
   # What the caller sent is kept only as far as an id would go: it can be anything a form sent.
-  defp attempted(given),
-    do: given |> inspect(printable_limit: 64, limit: 4) |> String.slice(0, 64)
+  # Cut by code points, since one grapheme can hold any number of them: at most 256 bytes.
+  defp attempted(given) do
+    given
+    |> inspect(printable_limit: 64, limit: 4)
+    |> String.codepoints()
+    |> Enum.take(64)
+    |> Enum.join()
+  end
 
   defp existing(_schema, nil), do: nil
 
