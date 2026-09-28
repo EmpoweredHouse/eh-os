@@ -393,13 +393,25 @@ defmodule Ehos.AuditTest do
       {:error, %Ecto.Changeset{}} = Agents.create_agent(c.admin, long("n"))
       {:error, :forbidden} = Agents.create_agent(nil, long("n"))
 
+      # One grapheme, of a hundred thousand and one code points.
+      {:error, %Ecto.Changeset{}} = Agents.create_agent(c.admin, "n" <> long("\u0301"))
+
       eighty = String.duplicate("m", 80)
       {:ok, _} = Agents.create_agent(c.admin, eighty)
 
-      assert [invalid, forbidden, allowed] = events("agent.create")
+      assert [invalid, grapheme, forbidden, allowed] = events("agent.create")
       assert cut?(invalid.details["name"], "n")
+      assert cut?(grapheme.details["name"], "n")
       assert cut?(forbidden.details["name"], "n")
       assert allowed.details["name"] == eighty
+    end
+
+    test "as an address invited is at most 160 code points, however few graphemes", c do
+      address = "a" <> long("\u0301") <> "@example.com"
+
+      assert {:error, %Ecto.Changeset{}} = Accounts.invite_person(c.admin, address, & &1)
+      assert %Event{reason: "invalid", details: details} = latest("person.invite")
+      refute Map.has_key?(details, "email")
     end
 
     test "as a manifest's refusals is cut, each to at most 256 code points", c do
