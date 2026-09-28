@@ -128,7 +128,7 @@ The user accepted D-43 and D-45 on 27 September 2026, D-43 with its proposal for
    to the evidence record as a second build, citing it for FM-21 (the other rows keep
    `cadfd95`). Set the version to 0.2.0 in `mix.exs` and `Chart.yaml` (and `helm-docs`), turn
    CHANGELOG's `[Unreleased]` into `[0.2.0]` with its date (dropping its "to be released" line,
-   and with a `[0.2.0]` compare link), and change the status lines of
+   adding a `[0.2.0]` compare link, and starting `[Unreleased]`'s at `v0.2.0`), and change the status lines of
    README, ROADMAP, TESTING, ARCHITECTURE and the record to closed. Review, then the user merges
    and says yes to the tag `v0.2.0` on the merge commit.
    After the tag, point the evidence record's status at that commit and `main`'s run on it, as

@@ -169,10 +169,13 @@ Anything that differs from the plan or from TESTING.md's wording, and who decide
        environment the viewer does not administer. That preview is the console's only way to an
        activation, so an activation tried there leaves none.
 
-  FM-21's "any refusal" is read as any refusal but one: a credential refused on its own claims
-  (signature, key, issuer, audience, expiry) at authentication, which in `ledger` gets a log line
-  with its reason and in EHOS only the request's 401. A person's state, a sign-in link, a
-  capability or a binding is not that. So FM-21 fails in EHOS on these four, which the user
+  FM-21's "any refusal" is read as any refusal made once the request is let in. A request
+  refused at authentication is not counted: with no credential or session, with a credential
+  refused on its own claims (signature, key, issuer, audience, expiry) or before any keys are
+  held, sent to sign in again for the settings page, or with a body over the size limit. Such a refusal gets a log line with its reason in
+  `ledger`, and in EHOS only the request's 401. A sign-in link is not one of these: it is a token
+  EHOS keeps, naming a person, and signing in is an action it records. Neither is a person's
+  state, a capability or a binding. So FM-21 fails in EHOS on these four, which the user
   decided close before the tag. Whether the reading goes into TESTING.md's wording is the user's
   to say.
 - **D-34 is amended by [D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md)**

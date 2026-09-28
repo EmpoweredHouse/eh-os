@@ -1010,8 +1010,9 @@ network policies or namespaces anywhere; the operator's holds the narrow permiss
 namespaces it manages. Inside the code, the `boundary` library refuses a call from one role's modules
 into the other's at compile time; both depend only on the object definitions.
 
-As of Stage 4, to be released as EHOS 0.2.0, these have the following names in the cluster, for a
-release named `ehos`. The operator makes nothing from the objects yet; it reports that it saw them.
+In EHOS 0.2.0, the release Stage 4 closes with, these have the following names in the cluster,
+for a release named `ehos`. The operator makes nothing from the objects yet; it reports that it
+saw them.
 
 | In this document | In the cluster |
 | --- | --- |
