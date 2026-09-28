@@ -35,9 +35,12 @@ defmodule EhosWeb.PersonSessionController do
   end
 
   # email + password login
-  defp create(conn, %{"person" => person_params}, info) do
-    %{"email" => email, "password" => password} = person_params
-
+  defp create(
+         conn,
+         %{"person" => %{"email" => email, "password" => password} = person_params},
+         info
+       )
+       when is_binary(email) and is_binary(password) do
     if person = Accounts.get_person_by_email_and_password(email, password) do
       _ = signed_in!(person, "password")
 
@@ -53,6 +56,16 @@ defmodule EhosWeb.PersonSessionController do
       |> put_flash(:email, String.slice(email, 0, 160))
       |> redirect(to: ~p"/people/log-in")
     end
+  end
+
+  # A request can send a map, a list or nothing for either field. It is refused as a password is
+  # for an address nobody has, and recorded.
+  defp create(conn, _params, _info) do
+    _ = refused_password(nil)
+
+    conn
+    |> put_flash(:error, "Invalid email or password")
+    |> redirect(to: ~p"/people/log-in")
   end
 
   def update_password(conn, %{"person" => person_params} = params) do
@@ -91,7 +104,7 @@ defmodule EhosWeb.PersonSessionController do
   # The person is named when the address is someone's, and the address is kept nowhere.
   defp refused_password(email) do
     {reason, subject_id} =
-      case Accounts.get_person_by_email(email) do
+      case email && Accounts.get_person_by_email(email) do
         nil -> {:invalid_credentials, nil}
         %Person{disabled_at: %DateTime{}} = person -> {:disabled, person.id}
         person -> {:invalid_credentials, person.id}

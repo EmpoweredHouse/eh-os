@@ -59,6 +59,26 @@ defmodule EhosWeb.SignInAuditTest do
     refute inspect(unknown.details) =~ "nobody@example.com"
   end
 
+  test "a password sign-in with a field missing or not a string is refused and recorded",
+       %{conn: conn} do
+    for person <- [
+          %{"email" => %{"x" => "1"}, "password" => "wrong password!"},
+          %{"email" => "nobody@example.com", "password" => ["x"]},
+          %{"email" => "nobody@example.com"},
+          "x"
+        ] do
+      conn = post(conn, ~p"/people/log-in", %{"person" => person})
+      assert redirected_to(conn) == ~p"/people/log-in"
+    end
+
+    assert [_, _, _, _] = rows = sign_ins()
+
+    for row <- rows do
+      assert {row.outcome, row.reason, row.subject_id} ==
+               {:refused, "invalid_credentials", nil}
+    end
+  end
+
   test "a disabled person's password is refused as disabled", %{conn: conn} do
     person = person_fixture() |> set_password()
     disable(person)
@@ -149,6 +169,23 @@ defmodule EhosWeb.SignInAuditTest do
                link_requests()
 
       refute inspect(row) =~ "nobody@example.com"
+    end
+
+    test "with no address, or one that is not a string, is refused as nobody's",
+         %{conn: conn} do
+      for params <- [%{"person" => %{"email" => %{"x" => "1"}}}, %{"person" => "x"}, %{}] do
+        {:ok, lv, _html} = live(conn, ~p"/people/log-in")
+
+        # Answered as any address is, which the page does not say is anyone's.
+        assert {:error, {:live_redirect, %{to: "/people/log-in"}}} =
+                 render_hook(lv, "submit_magic", params)
+      end
+
+      assert [_, _, _] = rows = link_requests()
+
+      for row <- rows,
+          do:
+            assert({row.outcome, row.reason, row.subject_id} == {:refused, "unknown_email", nil})
     end
   end
 end
