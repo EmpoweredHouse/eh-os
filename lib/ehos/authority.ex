@@ -91,9 +91,9 @@ defmodule Ehos.Authority do
             when is_struct(principal, Person) or is_struct(principal, Agent) or
                    is_struct(principal, Principal)
 
-  # An arbitrary key for PostgreSQL's advisory lock: "EHOS" in ASCII. Every change to who
-  # administers the platform takes it.
-  @administrators_lock 0x45484F53
+  # An arbitrary key for PostgreSQL's advisory lock: "EHOS" in ASCII. Every change to role
+  # bindings, and to who administers the platform, takes it (D-47).
+  @bindings_lock 0x45484F53
 
   @doc """
   The platform's capabilities, each with its `name`, a `description` and the roadmap `stage` whose
@@ -216,7 +216,7 @@ defmodule Ehos.Authority do
   @spec bind_first_administrator(Person.t()) :: {:ok, :bound | :administrator_exists}
   def bind_first_administrator(%Person{id: person_id}) do
     Repo.transact(fn ->
-      :ok = lock_administrators()
+      :ok = lock_bindings()
 
       # Only an administrator of the whole platform counts: one bound at an application does not
       # administer the platform.
@@ -232,15 +232,16 @@ defmodule Ehos.Authority do
   end
 
   @doc """
-  Takes the transaction-scoped lock that every change to who administers the platform holds:
-  the first administrator's binding, disabling a person, and removing a binding. Checking that
-  someone else still administers and making the change then happen as one step.
+  Takes the transaction-scoped lock that every change to role bindings, and to who administers the
+  platform, holds (D-47): binding and removing a role, the first administrator's binding,
+  disabling a person, and handing over an invitation link. What such a change checks, the
+  bindings of whoever makes it included, cannot then change until it commits.
 
-  Call it inside a transaction.
+  Call it inside a transaction, before reading anything the decision rests on.
   """
-  @spec lock_administrators() :: :ok
-  def lock_administrators do
-    _ = Repo.query!("SELECT pg_advisory_xact_lock($1)", [@administrators_lock])
+  @spec lock_bindings() :: :ok
+  def lock_bindings do
+    _ = Repo.query!("SELECT pg_advisory_xact_lock($1)", [@bindings_lock])
     :ok
   end
 
@@ -248,7 +249,7 @@ defmodule Ehos.Authority do
   Whether `principal` administers the whole platform and no other person who is not disabled
   does. Removing that from them would leave nobody who can bind anything (D-37), so it is refused.
 
-  Take `lock_administrators/0` first, or the answer can be stale by the time it is acted on.
+  Take `lock_bindings/0` first, or the answer can be stale by the time it is acted on.
   """
   @spec last_platform_administrator?(principal()) :: boolean()
   def last_platform_administrator?(%{id: principal_id}) do

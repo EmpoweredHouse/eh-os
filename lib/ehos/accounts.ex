@@ -259,7 +259,7 @@ defmodule Ehos.Accounts do
 
   # Whether someone else still administers the platform, and the change, happen under one lock.
   defp disable_locked(person_id) do
-    :ok = Authority.lock_administrators()
+    :ok = Authority.lock_bindings()
     person = Repo.get!(Person, person_id)
 
     cond do

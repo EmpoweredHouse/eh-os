@@ -75,6 +75,8 @@ defmodule Ehos.RoleBindings do
     ]
 
     Audit.decide(scope, "role_binding.bind", entry, fn ->
+      # D-47: taken before any check, so the binder's own bindings cannot go while they are relied on.
+      :ok = Authority.lock_bindings()
       bind_decided(scope && scope.person, principal_id, role, binding_scope)
     end)
   end
@@ -313,9 +315,10 @@ defmodule Ehos.RoleBindings do
   end
 
   defp unbind_decided(binder, binding) do
-    with :ok <- manages(binder, scope_of(binding)) do
-      :ok = Authority.lock_administrators()
+    # D-47: before the binder's own bindings are read, as for a binding.
+    :ok = Authority.lock_bindings()
 
+    with :ok <- manages(binder, scope_of(binding)) do
       if binding.role == @administrator and is_nil(binding.application_id) and
            Authority.last_platform_administrator?(%Principal{id: binding.principal_id}) do
         {:error, :last_administrator}
