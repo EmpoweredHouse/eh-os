@@ -49,7 +49,8 @@ in the module has run.
 | "A person can sign in and receive a credential" (roadmap) | pass | `cadfd95` | Sign-in and its audit rows: `test/ehos_web/controllers/sign_in_audit_test.exs` and the `phx.gen.auth` tests. Receiving a credential in the console: `test/ehos_web/live/credentials_live_test.exs`. By hand on k3d: an invited person signed in through the printed link (step 1, #23), and a credential issued in `/credentials` verified against the published JWKS outside EHOS (step 6, #35). In the closing test, credentials are issued to invited people without a browser sign-in |
 
 The unit tests ran in the Check job of the same run: 548 passed (13 doctests, 535 tests), 31
-excluded, coverage 92.84% against a floor of 92. The Cluster job brought the cluster up from
+excluded, coverage 92.84% against a floor of 92. The same tree measures 92.75% locally, the figure
+the plan's handoff gives for step 8; CI's figure is the one cited here. The Cluster job brought the cluster up from
 nothing (`mix ehos.cluster up`, EHOS's image `sha256:b32a2ce3…2d20` built in the job) and ran
 `mix test --only cluster`: 31 passed, 548 excluded.
 
@@ -143,6 +144,16 @@ Anything that differs from the plan or from TESTING.md's wording, and who decide
   (accepted 27 September 2026): the engine asks an `EhOsContract.Authorizer` before dispatch, and
   an allowed command leaves a row in both `eh_os_contract_auth_decisions` and
   `eh_os_contract_commands`.
+- **FM-16's second clause cannot arise yet.** FM-16 also covers a credential asked "on behalf of an
+  agent the caller does not own". In Stage 4 agents have no credentials at all (D-31, and
+  `Ehos.Credentials` issues only to the signed-in person), so there is nothing to ask for and
+  nothing tested. What is tested of agents is FM-18: an agent is never bound more than its owner
+  holds. The clause is proven when agents receive credentials.
+- **"Both outcomes in the audit record" while EHOS is stopped means `ledger`'s record.** With the
+  governance plane at zero, EHOS cannot write to `audit_events`, so the roadmap's "done when" is read
+  as the application's own table, `eh_os_contract_auth_decisions`, where both outcomes are rows
+  (D-34, D-43). EHOS's record holds what it decided itself: the refusal at issuance (FM-16) and
+  every console decision.
 - **P-6's third clause is not Stage 4's.** "A release that asks for more than the last one stays
   waiting for approval" needs approval gating (D-10, G-17), deliberately later in the plan. Stage
   4 shows the other two: asking is not having at the call, and a grant belongs to one environment.
@@ -159,8 +170,9 @@ Anything that differs from the plan or from TESTING.md's wording, and who decide
 - **mint moved after the evidence was taken.** On 28 September, after the run on `cadfd95`,
   EEF-CVE-2026-91043 (high), EEF-CVE-2026-92103 and EEF-CVE-2026-94194 (medium) were published
   against mint 1.10.1, which reaches EHOS through `req` and `k8s`, and `mix deps.audit` failed.
-  The closing pull request updates it to 1.11.0 (and `hpax` to 1.1.0), in EHOS and in `ledger`.
-  On that tree `mix check` passed (548 tests, coverage 92.75%) and the closing test 8 of 8 on k3d.
+  The closing pull request updates it to 1.11.0 in EHOS (`68419ec`, with `hpax` to 1.1.0) and in
+  `ledger` (`72e85a8`, whose lock had `hpax` 1.1.0 already). Locally, `mix check` passed on
+  `68419ec` (548 tests, coverage 92.75%), and the closing test 8 of 8 on k3d on `72e85a8`.
 - **Open, and the user's:**
   - three known gaps from step 4, none closed: re-inviting someone without mail shows the inviter
     their link; an agent keeps a binding after its owner loses the one FM-18 compared it with; the
