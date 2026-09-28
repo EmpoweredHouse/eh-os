@@ -8,6 +8,8 @@ defmodule Ehos.RoleBindingsTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Agents
   alias Ehos.Applications
+  alias Ehos.Applications.ManifestVersion
+  alias Ehos.Audit.Event
   alias Ehos.Authority
   alias Ehos.Authority.RoleBinding
   alias Ehos.Environments.Environment
@@ -115,6 +117,38 @@ defmodule Ehos.RoleBindingsTest do
                  grace.id,
                  role,
                  {:application, version.application_id, c.staging}
+               )
+    end
+
+    @tag evidence: "D-48"
+    test "a role longer than a manifest may declare is refused, even from a version stored before",
+         c do
+      # A version stored before D-48 was not refused for it, and is not validated again.
+      role = "taxvision." <> String.duplicate("a", 300)
+
+      canonical =
+        manifest_fixture()
+        |> put_in(["roles", Access.at(0), "name"], role)
+        |> Jason.encode!()
+
+      version =
+        Repo.insert!(%ManifestVersion{
+          application_id: c.app,
+          digest: "sha256:" <> String.duplicate("0", 64),
+          canonical: canonical,
+          submitted_by_id: c.administrator.id
+        })
+
+      {:ok, _} = Applications.activate(c.admin, version, Repo.get!(Environment, c.staging))
+      grace = person_fixture()
+
+      assert RoleBindings.bind(c.admin, grace.id, role, {:application, c.app, c.staging}) ==
+               {:error, :unknown_role}
+
+      assert %Event{outcome: :refused, reason: "unknown_role"} =
+               Repo.one!(
+                 from e in Event,
+                   where: e.action == "role_binding.bind" and e.subject_id == ^grace.id
                )
     end
 

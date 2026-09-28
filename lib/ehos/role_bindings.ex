@@ -28,7 +28,7 @@ defmodule Ehos.RoleBindings do
   alias Ehos.Accounts.{Person, PersonToken, Principal, Scope}
   alias Ehos.Agents.Agent
   alias Ehos.Applications
-  alias Ehos.Applications.Application
+  alias Ehos.Applications.{Application, Manifest}
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Authority.RoleBinding
@@ -205,6 +205,11 @@ defmodule Ehos.RoleBindings do
 
       namespace(role) != application.name ->
         {:error, :wrong_application}
+
+      # D-48: no manifest may declare it now, and it would not fit role_bindings.role. A version
+      # stored before the limit is not validated again, so its role is refused here.
+      String.length(role) > String.length(application.name) + 1 + Manifest.max_name() ->
+        {:error, :unknown_role}
 
       capabilities = in_force(application.id, environment.id)[role] ->
         {:ok, :application, capabilities}

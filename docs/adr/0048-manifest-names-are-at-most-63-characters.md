@@ -78,8 +78,9 @@ working.
   own rules.
 - Bad, because v1 now refuses documents it accepted before. Mitigated by none of them being usable:
   a role over 255 characters could not be bound, and a shorter one over the limit has no reason to
-  exist. EHOS has no installation outside development and tests yet, so no stored version is
-  affected; a version stored before this change is not validated again.
+  exist. EHOS has no installation outside development and tests yet. A version stored before this
+  change is not validated again, but binding a role of it longer than the limit is refused as an
+  unknown role, and recorded, instead of crashing.
 - Bad, because a contract command between 64 and 255 characters, which Elixir allows, cannot be
   published. `ehos-contract`'s manifest task (E10) has to refuse it too, or its contract language
   has to bound a command's name, so the refusal comes at the build and not at submission.
@@ -93,6 +94,8 @@ working.
   a document with every one of them at 63 characters is accepted.
 - A test in `test/ehos/role_bindings_test.exs` that the longest role a manifest may declare, in an
   application with the longest name, is submitted, activated and bound.
+- A test in the same file that a role of 300 characters, from a version stored without passing
+  through the limit and then activated, is refused and recorded when it is bound.
 
 ## Pros and cons of the options
 

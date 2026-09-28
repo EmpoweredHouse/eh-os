@@ -35,6 +35,13 @@ defmodule Ehos.Applications.Manifest do
     embeds_many :roles, Role
   end
 
+  @doc """
+  The longest a command, a role's name after `<application>.` or a principal kind may be, and the
+  application's own name (D-48).
+  """
+  @spec max_name() :: pos_integer()
+  def max_name, do: Strict.max_name()
+
   @doc "The largest document accepted, in bytes."
   @spec max_bytes() :: pos_integer()
   def max_bytes, do: @max_bytes
