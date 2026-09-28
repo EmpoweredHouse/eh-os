@@ -166,23 +166,31 @@ Anything that differs from the plan or from TESTING.md's wording, and who decide
     3. a disabled person's credential at the API, which verifies and is refused as
        `unknown_principal` once EHOS has looked the person up: a decision on their state, unlike
        an expired credential, refused on its claims alone (a disabled person's password is
-       recorded);
+       recorded). A console session that survived a race with disabling is refused the same way,
+       on the person's state, with no row;
     4. `Ehos.Applications.review/4`, which refuses the preview of a version's changes in an
        environment the viewer does not administer. That preview is the console's only way to an
        activation, so an activation tried there leaves none.
 
   FM-21's "any refusal" is read as any refusal of whether a principal may act, decided on what
   EHOS or the application holds: a person's state, wherever it is checked; a capability; a
-  binding; an issuance; a sign-in, by password or by a link EHOS keeps. Two kinds are not
-  counted. Authentication that is missing or refused on the credential's own claims (no
-  credential or session; a credential refused on its signature, key, issuer, audience or expiry,
-  or before any keys are held; the settings page asking to sign in again) leaves no row: `ledger`
-  logs the reason of a credential that does not verify, and EHOS answers 401 or a redirect to
-  sign-in without logging why. A refusal of what a request says (malformed input, a conflict,
-  something not found, a body too large) is recorded where it reaches a decision, as a malformed
-  manifest in EHOS or any input in `ledger`, whose Authorizer has decided first. So FM-21 fails
-  in EHOS on these four, which the user decided close before the tag. Whether the reading goes
-  into TESTING.md's wording is the user's to say.
+  binding; an issuance; a sign-in, by password or by a link EHOS keeps; another link EHOS keeps
+  that names a person, as an email change's. Three kinds are not counted:
+  - authentication refused on the credential's own claims, or with none: no credential, or one
+    refused on its signature, key, issuer, audience or expiry, or before any keys are held. It
+    leaves no row: `ledger` logs the reason of a credential that does not verify, and EHOS
+    answers 401 without logging why;
+  - a console session EHOS finds missing, expired, or too old for the settings page. These are
+    checks on EHOS's own session rows, left out as authentication by this reading: they redirect
+    to sign-in and leave no row;
+  - a refusal of what a request says (malformed input, a conflict, something not found, a body
+    too large). In EHOS a malformed manifest is recorded as a refused submission. In `ledger`,
+    input to a capability it serves reaches the Authorizer first, whose decision is the row, and
+    the refusal of the input itself is not recorded; a capability it does not serve is a 404
+    with no row.
+
+  So FM-21 fails in EHOS on these four, which the user decided close before the tag. Whether the
+  reading goes into TESTING.md's wording is the user's to say.
 - **D-34 is amended by [D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md)**
   (accepted 27 September 2026): the engine asks an `EhOsContract.Authorizer` before a command or a
   query runs, and an allowed command leaves a row in both `eh_os_contract_auth_decisions` and
