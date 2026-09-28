@@ -44,13 +44,14 @@ in the module has run.
 | A credential accepted with a grant and refused without, while the governance plane is stopped | pass | `cadfd95` | The Cluster job of [run 36417465166](https://github.com/EmpoweredHouse/eh-os/actions/runs/36417465166). With `deployment/ehos-governance` at zero replicas and its pod deleted, EHOS's address answers 503 with no key set. The clerk's credential records an entry (200) and the auditor's is refused `missing_capability` (403). After `ledger` is restarted it decides the same, from the keys it kept in its table (D-34) |
 | FM-16 | pass, for its first clause; the second cannot arise yet (Deviations) | `cadfd95` | EHOS refused `ledger/staging` to a person with no role bound there, as `no_capability`, and the refusal is in its audit record (cluster). The same at the function and in `/credentials`, and for a role the version in force no longer has (unit) |
 | FM-19 | pass | `cadfd95` | With the governance plane stopped, `ledger` refused with 401: a credential signed by EHOS's key that expired five minutes earlier (`expired`), one signed by a key EHOS never published (`unknown_key`), the same under the `kid` of EHOS's key (`bad_signature`), and the clerk's credential for EHOS's own API (`wrong_audience`). Each reason is in `ledger`'s log. None leaves a row: see Deviations |
-| FM-21 | pass | `cadfd95` | In `ledger`: the auditor's refusal is a row in `eh_os_contract_auth_decisions` with subject, capability, contract, contract version, outcome and reason, and no row in `eh_os_contract_commands`. The clerk's grant is an `allowed` row there and the command's own row (D-43). In EHOS: every kind of refusal it makes leaves a row in `audit_events` (sign-in, invitation, disabling, binding, agents, manifests, activation), and the table refuses `UPDATE` and `DELETE` (D-39) |
+| FM-21 | pass | `cadfd95` | In `ledger`: the auditor's refusal is a row in `eh_os_contract_auth_decisions` with subject, capability, contract, contract version, outcome and reason, and no row in `eh_os_contract_commands`. The clerk's grant is an `allowed` row there and the command's own row (D-43). In EHOS: every kind of refusal it makes leaves a row in `audit_events` (sign-in, invitation, disabling, binding, agents, manifests, activation, a console page), except an API call refused at authentication (Deviations), and the table refuses `UPDATE` and `DELETE` (D-39) |
 | P-6 for one environment | pass | `cadfd95` | The auditor's grant holds what was bound and nothing more: flagging an entry is accepted, recording one refused (cluster). A binding in one environment holds nothing in another, and a credential is refused where the caller's role is not bound (unit). The clause on a release that asks for more is not Stage 4's: see Deviations |
 | "A person can sign in and receive a credential" (roadmap) | pass | `cadfd95` | Sign-in and its audit rows: `test/ehos_web/controllers/sign_in_audit_test.exs` and the `phx.gen.auth` tests. Receiving a credential in the console: `test/ehos_web/live/credentials_live_test.exs`. By hand on k3d: an invited person signed in through the printed link (step 1, #23), and a credential issued in `/credentials` verified against the published JWKS outside EHOS (step 6, #35). In the closing test, credentials are issued to invited people without a browser sign-in |
 
 The unit tests ran in the Check job of the same run: 548 passed (13 doctests, 535 tests), 31
-excluded, coverage 92.84% against a floor of 92. The same code measured 92.75% locally, on
-`38a908a` (the plan's figure for step 8) and on `68419ec`; CI's figure is the one cited here. The
+excluded, coverage 92.84% against a floor of 92. The same EHOS code measured 92.75% locally, on
+`38a908a` (the plan's figure for step 8) and on `68419ec`, which differs in the version and mint;
+CI's figure is the one cited here. The
 Cluster job brought the cluster up from nothing (`mix ehos.cluster up`, EHOS's image
 `sha256:b32a2ce3…2d20` built in the job) and ran `mix test --only cluster`: 31 passed, 548
 excluded.
@@ -78,7 +79,7 @@ The decisions Stage 4 made are tagged the same way:
 
 | ID | Unit tests | Cluster tests | Files |
 | --- | --- | --- | --- |
-| FM-18 | 3 | — | `test/ehos/role_bindings_test.exs` (an agent is never bound more than its owner holds) |
+| FM-18 | 3 | — | `test/ehos/role_bindings_test.exs` (an agent is refused a binding for more than its owner holds when it is bound) |
 | D-30 | 5 | — | `test/ehos/repo/tls_test.exs` |
 | D-31 | 92 | — | `test/ehos/authority_test.exs`, `authority_scopes_test.exs`, `role_bindings_test.exs`, `accounts/disable_person_test.exs` and the console's LiveView tests, 14 files |
 | D-32 | 44 | — | `test/ehos/applications/manifest_test.exs`, `test/ehos/applications_test.exs`, `test/ehos_web/controllers/manifest_controller_test.exs` and the application pages, 8 files |
@@ -155,8 +156,8 @@ Anything that differs from the plan or from TESTING.md's wording, and who decide
   governance plane at zero, EHOS cannot write to `audit_events`, so the roadmap's "done when" is read
   as the application's own table, `eh_os_contract_auth_decisions`, where both outcomes are rows
   (D-34, D-43). EHOS's record holds what EHOS decided while running: every credential issued or
-  refused (FM-16), and every console and API decision about a signed-in person or a credential
-  that verified. An API call refused at authentication leaves none (step 6). This reading is the
+  refused (FM-16), and the decisions listed under FM-21 above. An API call refused at
+  authentication leaves none (step 6). This reading is the
   record's; whether it stands is the user's to say.
 - **P-6's third clause is not Stage 4's.** "A release that asks for more than the last one stays
   waiting for approval" needs approval gating (D-10, G-17), deliberately later in the plan. Stage
@@ -172,7 +173,7 @@ Anything that differs from the plan or from TESTING.md's wording, and who decide
   package's own whole, so `test/apps/ledger/lib/ledger/application.ex` restates the two-second
   connect timeout. The fix is `ehos-contract`'s.
 - **mint moved after the evidence was taken.** On 28 September, after the run on `cadfd95`,
-  EEF-CVE-2026-91043 (high), EEF-CVE-2026-92103 and EEF-CVE-2026-94194 (medium) were published
+  CVE-2026-91043 (high), CVE-2026-92103 and CVE-2026-94194 (moderate) were published
   against mint 1.10.1, which reaches EHOS through `req` and `k8s`, and `mix deps.audit` failed.
   The closing pull request updates it to 1.11.0 in EHOS (`68419ec`, with `hpax` to 1.1.0) and in
   `ledger` (`72e85a8`, whose lock had `hpax` 1.1.0 already). Locally, `mix check` passed on

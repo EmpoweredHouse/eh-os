@@ -4,7 +4,8 @@
 platform is shaped: what the parts are, what each owns, where the boundaries lie, how the parts
 interact, and which properties hold everywhere. It does not argue for the shape. Why each choice
 was made, what it beat and what it costs is in [ADR.md](ADR.md) (`D-01`–`D-23`) and
-[adr/](adr/README.md) (`D-24` on), together with the gaps `G-xx` this document points at where they fall. When this document and a
+[adr/](adr/README.md) (`D-24` on), together with the gaps `G-xx` this document points at where they
+fall. When this document and a
 decision record disagree, one of them is corrected in the open: a stale section is rewritten, a
 changed mind gets a new record. Neither is left to drift.
 
@@ -567,8 +568,9 @@ same way, with platform capabilities and roles of its own. A credential is a sho
 with an asymmetric key, carrying a key identifier so keys rotate, with the principal as its subject,
 one application in one environment as its audience, and the union of the capabilities bound there. EHOS publishes
 its public keys at a well-known address, and an application verifies a token against them locally,
-through a package of `ehos-contract`, which the engine asks before it runs each command and which
-records the decision in the application's own schema
+through a package of `ehos-contract`, which the engine asks before it runs each command that
+carries a credential, and which records each decision about a credential that verifies in the
+application's own schema
 ([D-34](adr/0034-verifier-in-ehos-contract.md), as amended by
 [D-43](adr/0043-verifier-as-built-authorizes-in-the-engine.md)), so no request waits on EHOS. A
 client's own identity provider, when it arrives, sits upstream of EHOS's sign-in and changes nothing

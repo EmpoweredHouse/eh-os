@@ -70,7 +70,7 @@ recorded. The record of what was proven, and on which build, is
   - a platform role is refused to a binder who does not hold every capability it grants there;
   - an application role is bound in one environment of its own application, only if the version
     in force there has it;
-  - an agent is never bound more than its owner holds (FM-18);
+  - an agent is refused a binding for more than its owner holds when it is bound (FM-18);
   - the last administrator of the whole platform keeps their binding;
   - a binding whose role the version in force no longer has is marked, and grants nothing (D-32).
 - `/me` shows a person the roles bound to them and to their agents, and creates agents. Agents are
@@ -78,8 +78,8 @@ recorded. The record of what was proven, and on which build, is
 - The audit record (D-39): every decision the platform makes, allowed or refused, as a row that
   cannot be changed. That covers invitations (the release command's too), disabling, bindings,
   agents, manifests and their activation with what it changed, environments, refused console
-  pages and sign-ins. `/audit` shows the rows inside the scopes where the viewer holds
-  `ehos.audit.read`.
+  pages and sign-ins. An API call refused at authentication, before anyone is known, leaves no
+  row. `/audit` shows the rows inside the scopes where the viewer holds `ehos.audit.read`.
 - An application administrator bound in one environment opens their application's page and sees
   and activates in that environment only. Each version on the page lists its roles with their
   capabilities.
@@ -131,7 +131,8 @@ recorded. The record of what was proven, and on which build, is
 - mint 1.11.0, from 1.10.1, for CVE-2026-91043 (high, cookie fields in HTTP/2 responses bypass
   `max_header_list_size`; GHSA-9x8p-qrf4-jq7g), CVE-2026-92103 and CVE-2026-94194 (moderate;
   GHSA-q95c-ccq6-j5j6, GHSA-gvrc-75rc-7gj9). EHOS uses mint through `req` and `k8s`. hpax moves to
-  1.1.0 with it, as mint 1.11.0 requires.
+  1.1.0 with it, as mint 1.11.0 requires; Bandit, EHOS's HTTP server, decodes HTTP/2 headers with
+  it too.
 
 ## [0.1.0] - 2026-09-24
 
