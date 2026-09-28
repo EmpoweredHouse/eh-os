@@ -110,7 +110,7 @@ defmodule Ehos.RoleBindings do
       )
       |> Repo.insert()
       |> case do
-        {:ok, binding} -> {:ok, binding, expire_pending_links(principal)}
+        {:ok, binding} -> ended(binding, expire_pending_links(principal))
         {:error, %Ecto.Changeset{}} -> {:error, :already_bound}
       end
     end
@@ -130,10 +130,18 @@ defmodule Ehos.RoleBindings do
           where: t.person_id == ^person_id and t.context == "login" and is_nil(p.confirmed_at)
       )
 
-    if expired > 0, do: [details: %{"sign_in_links_expired" => expired}], else: []
+    expired
   end
 
-  defp expire_pending_links(_agent), do: []
+  defp expire_pending_links(_agent), do: 0
+
+  # The binding says how many links it ended, and so does its row in the audit record.
+  defp ended(binding, 0), do: {:ok, binding, []}
+
+  defp ended(binding, expired),
+    do:
+      {:ok, %{binding | sign_in_links_ended: expired},
+       details: %{"sign_in_links_expired" => expired}}
 
   defp manages(binder, binding_scope) do
     if valid_scope?(binding_scope) and Authority.allowed?(binder, @manage, binding_scope),

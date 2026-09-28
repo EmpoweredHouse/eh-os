@@ -155,9 +155,6 @@ defmodule EhosWeb.PeopleLiveMailTest do
 
     # No link to end: nothing to say.
     refute bind.(page, never_invited) =~ "sign-in link"
-
-    # A crafted id that is not a string holds no links.
-    refute Accounts.pending_sign_in_links?(%{"x" => "y"})
   end
 
   describe "when the relay refuses" do

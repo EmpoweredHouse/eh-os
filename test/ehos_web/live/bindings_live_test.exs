@@ -182,6 +182,20 @@ defmodule EhosWeb.BindingsLiveTest do
     refute html =~ "sign-in link"
   end
 
+  test "a crafted bind event is refused, not a crash", c do
+    view = open(c.conn, c.administrator)
+
+    render_hook(view, "bind", %{
+      "binding" => %{"principal_id" => %{"x" => "y"}, "role" => %{}, "scope" => ["a"]}
+    })
+
+    # The scope it sent is none the page offered, which is the first refusal.
+    assert render(view) =~ "That needs ehos.role_binding.manage over a scope that contains it."
+
+    render_hook(view, "bind", %{})
+    assert has_element?(view, "#bind-form")
+  end
+
   @tag evidence: "D-47"
   test "removing one's own last binding that manages bindings leaves the page", c do
     other = person_fixture()

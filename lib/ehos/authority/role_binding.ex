@@ -7,6 +7,9 @@ defmodule Ehos.Authority.RoleBinding do
 
   `granted_by_id` is the principal who made the binding, or nil when the release command made it
   (D-37).
+
+  `sign_in_links_ended` is not stored: `Ehos.RoleBindings.bind/4` sets it on the binding it returns
+  to the number of sign-in links the binding ended, of someone who had not joined (D-47).
   """
 
   use Ecto.Schema
@@ -25,6 +28,7 @@ defmodule Ehos.Authority.RoleBinding do
     belongs_to :application, Application
     belongs_to :environment, Environment
     belongs_to :granted_by, Principal
+    field :sign_in_links_ended, :integer, virtual: true, default: 0
 
     timestamps(type: :utc_datetime, updated_at: false)
   end

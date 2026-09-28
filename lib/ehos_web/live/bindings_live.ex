@@ -15,7 +15,6 @@ defmodule EhosWeb.BindingsLive do
 
   import EhosWeb.BindingComponents
 
-  alias Ehos.Accounts
   alias Ehos.Applications
   alias Ehos.Authority
   alias Ehos.RoleBindings
@@ -124,19 +123,22 @@ defmodule EhosWeb.BindingsLive do
   end
 
   @impl true
-  def handle_event("bind", %{"binding" => params}, socket) do
+  def handle_event("bind", params, socket) do
+    # Only strings reach the decision and the form: a crafted event can send anything.
+    params = strings(params["binding"], ["principal_id", "role", "scope"])
     %{"principal_id" => principal_id, "role" => role, "scope" => encoded} = params
     # A scope the page did not offer is one the binder does not manage.
     binding_scope = Map.get(socket.assigns.scopes, encoded, :not_offered)
     role = String.trim(role)
 
-    note = pending_note(socket.assigns.current_scope, principal_id)
-
     case RoleBindings.bind(socket.assigns.current_scope, principal_id, role, binding_scope) do
-      {:ok, _binding} ->
+      {:ok, binding} ->
         {:noreply,
          socket
-         |> put_flash(:info, "Bound #{role}." <> note)
+         |> put_flash(
+           :info,
+           "Bound #{role}." <> pending_note(socket.assigns.current_scope, binding)
+         )
          |> assign(:bind_form, to_form(%{}, as: :binding))
          |> load()}
 
@@ -219,14 +221,18 @@ defmodule EhosWeb.BindingsLive do
     do:
       "That is the last administrator of the platform. Make someone else ehos.administrator first."
 
-  # D-47: binding someone who has not joined ends the sign-in links they hold. Said only to a binder
-  # who can invite them again, and only when there were links to end.
-  defp pending_note(scope, principal_id) do
+  defp strings(params, keys) when is_map(params),
+    do: Map.new(keys, &{&1, if(is_binary(params[&1]), do: params[&1], else: "")})
+
+  defp strings(_params, keys), do: Map.new(keys, &{&1, ""})
+
+  # D-47: binding someone who has not joined ends the sign-in links they hold. Said, from what the
+  # binding did, only to a binder who can invite them again.
+  defp pending_note(_scope, %{sign_in_links_ended: 0}), do: ""
+
+  defp pending_note(scope, _binding) do
     cond do
       not Authority.allowed?(scope.person, "ehos.people.manage", :platform) ->
-        ""
-
-      not Accounts.pending_sign_in_links?(principal_id) ->
         ""
 
       Ehos.Mailer.enabled?() ->

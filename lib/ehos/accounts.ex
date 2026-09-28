@@ -249,28 +249,6 @@ defmodule Ehos.Accounts do
     end
   end
 
-  @doc """
-  Whether `person_id` names someone who has not joined and holds a sign-in link: the links a
-  binding to them ends (D-47). An id that names nobody, or an agent, holds none.
-  """
-  @spec pending_sign_in_links?(String.t()) :: boolean()
-  def pending_sign_in_links?(person_id) when is_binary(person_id) do
-    case Ecto.UUID.cast(person_id) do
-      {:ok, id} ->
-        Repo.exists?(
-          from t in PersonToken,
-            join: p in Person,
-            on: p.id == t.person_id,
-            where: t.person_id == ^id and t.context == "login" and is_nil(p.confirmed_at)
-        )
-
-      :error ->
-        false
-    end
-  end
-
-  def pending_sign_in_links?(_person_id), do: false
-
   ## Disabling
 
   @doc """
