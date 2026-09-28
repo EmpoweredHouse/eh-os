@@ -7,9 +7,8 @@ break what the one before it offered.
 
 ## [Unreleased]
 
-## [0.2.0] - 2026-09-28
-
-Identity and the console, Stage 4 of the [roadmap](docs/ROADMAP.md). People sign in and receive
+To be released as 0.2.0 when Stage 4 closes, once the four audit gaps its evidence record names
+are closed. Identity and the console, Stage 4 of the [roadmap](docs/ROADMAP.md). People sign in and receive
 credentials, roles are bound in the console, and an application built on `ehos-contract` accepts a
 credential when a grant exists and refuses it when not, while EHOS is stopped, with both outcomes
 recorded. The record of what was proven, and on which build, is
@@ -173,6 +172,5 @@ and on which build, is [docs/evidence/stage-3.md](docs/evidence/stage-3.md).
 - `mix ehos.doctor` for the local toolchain and `mix ehos.review` for the pre-pull-request review
   mark.
 
-[Unreleased]: https://github.com/EmpoweredHouse/eh-os/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/EmpoweredHouse/eh-os/compare/v0.1.0...v0.2.0
+[Unreleased]: https://github.com/EmpoweredHouse/eh-os/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/EmpoweredHouse/eh-os/releases/tag/v0.1.0

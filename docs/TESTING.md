@@ -1,7 +1,8 @@
 # Testing and evidence
 
 **Status: proposed, run for Stages 3 and 4 only.** Their checks have run against EHOS builds,
-recorded in [evidence/stage-3.md](evidence/stage-3.md) and [evidence/stage-4.md](evidence/stage-4.md).
+recorded in [evidence/stage-3.md](evidence/stage-3.md) and
+[evidence/stage-4.md](evidence/stage-4.md), where FM-21 still fails in EHOS on four audit gaps.
 Every other result reads *not run* until a stage produces evidence tied to a tested build.
 
 This document says how we know EHOS works. It answers three questions, each with a different kind of

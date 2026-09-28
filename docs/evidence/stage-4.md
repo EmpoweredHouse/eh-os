@@ -3,15 +3,16 @@
 The record that closes Stage 4, per [TESTING.md](../TESTING.md#evidence). Every result cites a
 build, never a date.
 
-**Status: complete on `cadfd95`**, the merge of PR #42 (the closing test). Stage 4 closes as EHOS
-0.2.0 with the pull request that adds this record, once it is merged and tagged `v0.2.0` with the
-user's yes. That pull request changes documentation and the version number, and updates mint to
-1.11.0: three advisories against 1.10.1 were published after the run on `cadfd95`, and
-`mix deps.audit` failed on them (see Deviations). The CI run on its merge is the release's build.
+**Status: recorded on `cadfd95`**, the merge of PR #42 (the closing test), except FM-21 in EHOS
+(below). Stage 4 closes as EHOS 0.2.0 with the pull request that adds this record, once it is
+merged and tagged `v0.2.0` with the user's yes. That pull request changes documentation and the
+version number, and updates mint to 1.11.0: three advisories against 1.10.1 were published after
+the run on `cadfd95`, and `mix deps.audit` failed on them (see Deviations). The CI run on its
+merge is the release's build.
 
 **FM-21 fails in EHOS on four gaps** this record's review found, where EHOS decides and writes no
-row (Deviations, "What leaves no row"). The stage closes once they are closed, or once the user
-accepts them as they are; the tag waits for either.
+row (Deviations, "What leaves no row"). The user decided on 28 September 2026 that they close
+first, in their own pull request. Then FM-21 is run again on that build, and this record cites it.
 
 ## Build identity
 
@@ -48,7 +49,7 @@ in the module has run.
 | A credential accepted with a grant and refused without, while the governance plane is stopped | pass | `cadfd95` | The Cluster job of [run 36417465166](https://github.com/EmpoweredHouse/eh-os/actions/runs/36417465166). With `deployment/ehos-governance` at zero replicas and its pod deleted, EHOS's address answers 503 with no key set. The clerk's credential records an entry (200) and the auditor's is refused `missing_capability` (403). After `ledger` is restarted it decides the same, from the keys it kept in its table (D-34) |
 | FM-16 | pass, for its first clause; the second cannot arise yet (Deviations) | `cadfd95` | EHOS refused `ledger/staging` to a person with no role bound there, as `no_capability`, and the refusal is in its audit record (cluster). The same at the function and in `/credentials`, and for a role the version in force no longer has (unit) |
 | FM-19 | pass | `cadfd95` | With the governance plane stopped, `ledger` refused with 401: a credential signed by EHOS's key that expired five minutes earlier (`expired`), one signed by a key EHOS never published (`unknown_key`), the same under the `kid` of EHOS's key (`bad_signature`), and the clerk's credential for EHOS's own API (`wrong_audience`). Each reason is in `ledger`'s log. None leaves a row: see Deviations |
-| FM-21 | pass in `ledger`; **fail in EHOS**, on four gaps (Deviations) | `cadfd95` | In `ledger`: the auditor's refusal is a row in `eh_os_contract_auth_decisions` with subject, capability, contract, contract version, outcome and reason, and no row in `eh_os_contract_commands`. The clerk's grant is an `allowed` row there and the command's own row (D-43). In EHOS, each action `Ehos.Audit` lists (sign-in, invitation, disabling and re-enabling, binding, agents, manifests, activation, environments, credentials, a page a capability guards) leaves a row when refused, and the table refuses `UPDATE` and `DELETE` (D-39). What leaves no row, four gaps found at the close included, is under Deviations |
+| FM-21 | pass in `ledger`; **fail in EHOS**, on four gaps (Deviations) | `cadfd95` | In `ledger`: the auditor's refusal is a row in `eh_os_contract_auth_decisions` with subject, capability, contract, contract version, outcome and reason, and no row in `eh_os_contract_commands`. The clerk's grant is an `allowed` row there and the command's own row (D-43). In EHOS, each action `Ehos.Audit` lists (sign-in, invitation, disabling and re-enabling, binding, agents, manifests, activation, environments, credentials, a page a capability guards) leaves a row when refused, but for the four gaps, and the table refuses `UPDATE` and `DELETE` (D-39). What leaves no row, four gaps found at the close included, is under Deviations |
 | P-6 for one environment | pass | `cadfd95` | The auditor's grant holds what was bound and nothing more: flagging an entry is accepted, recording one refused (cluster). A binding in one environment holds nothing in another, and a credential is refused where the caller's role is not bound (unit). The clause on a release that asks for more is not Stage 4's: see Deviations |
 | "A person can sign in and receive a credential" (roadmap) | pass | `cadfd95` | Sign-in and its audit rows: `test/ehos_web/controllers/sign_in_audit_test.exs` and the `phx.gen.auth` tests. Receiving a credential in the console: `test/ehos_web/live/credentials_live_test.exs`. By hand on k3d: an invited person signed in through the printed link (step 1, #23), and a credential issued in `/credentials` verified against the published JWKS outside EHOS (step 6, #35). In the closing test, credentials are issued to invited people without a browser sign-in |
 
@@ -149,23 +150,26 @@ Anything that differs from the plan or from TESTING.md's wording, and who decide
   - requests refused at authentication: an API call with no credential or one that does not
     verify (step 6), a console request without a session or asked to sign in again for the
     settings page, a body over the size limit;
-  - what is allowed without a change: pages opened, lists read, signing out;
+  - what is allowed without a change: pages opened, lists read;
+  - the session's own housekeeping: signing out, and a session token reissued as it ages;
   - four gaps, found by this record's review, where EHOS decides about a known person and writes
     no row:
     1. a person's own email and password changes, allowed or refused (the sign-in that follows a
        password change is recorded, the change is not);
     2. sign-in links: none asked for is recorded, whoever asks, and a link refused when opened in
-       the browser (expired, used, a disabled person's) is not either; only one posted to the
-       session is;
+       the browser (expired or used) is not either, while the same link posted to the session is
+       recorded, with no subject since the link names nobody;
     3. a disabled person's credential at the API, which verifies and is refused as
-       `unknown_principal` (a disabled person's password is recorded);
+       `unknown_principal` once EHOS has looked the person up: a decision on their state, unlike
+       an expired credential, refused on its claims alone (a disabled person's password is
+       recorded);
     4. `Ehos.Applications.review/4`, which refuses the preview of a version's changes in an
        environment the viewer does not administer. That preview is the console's only way to an
        activation, so an activation tried there leaves none.
 
   FM-21's "any refusal" is read as any refusal EHOS or the application decides, so it fails in
-  EHOS on these four. Whether they close before the tag, or the user accepts them, and whether
-  the reading goes into TESTING.md's wording, is the user's to say.
+  EHOS on these four, which the user decided close before the tag. Whether the reading goes into
+  TESTING.md's wording is the user's to say.
 - **D-34 is amended by [D-43](../adr/0043-verifier-as-built-authorizes-in-the-engine.md)**
   (accepted 27 September 2026): the engine asks an `EhOsContract.Authorizer` before a command or a
   query runs, and an allowed command leaves a row in both `eh_os_contract_auth_decisions` and

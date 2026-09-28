@@ -20,7 +20,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 7c · `ehos-contract`: the manifest task | not started: its stage E10. The fixture check needs its E9 too | — |
 | 8a · TLS on the local cluster | merged (#39, `fd4567c`); CI's `Cluster` job failed there on the privileged port 443, fixed in #40; [D-45](../adr/0045-local-cluster-serves-ehos-over-tls.md) accepted | 525 tests, coverage 92.73%, 23 cluster tests; on k3d EHOS answered `https://ehos.localhost` with a certificate that verified against `_build/k3d/ca.crt` and was refused without it; nothing answered on 8080; a pod in another namespace resolved `ehos.localhost` to Traefik through its own resolver and fetched the JWKS with the CA, and was refused without it; with the CoreDNS rule removed that test failed; the server's issuer is `https://ehos.localhost`; plain HTTP in the cluster got a 301 to HTTPS and no cookie, the session cookie is `Secure`, a socket from an `http://` origin was refused with 403; a certificate the CA signed for `bank.example.com` failed verification (name constraints), and a namespace other than `ehos-system` could not use the CA's Issuer |
 | 8 · The closing test | merged (#42, `cadfd95`); `main`'s run on `cadfd95` ([36417465166](https://github.com/EmpoweredHouse/eh-os/actions/runs/36417465166)) green in all five jobs, `Cluster` included, with the `ehos-tools-ci` App's secrets | 548 tests, coverage 92.75%, 31 cluster tests; on a k3d cluster created from nothing, `ledger` fetched EHOS's keys over TLS with the CA; with the governance plane at zero the clerk's credential recorded an entry (an `allowed` row and the command's row) and the auditor's was refused `missing_capability` (a row, no command); after a restart the same; an expired, two foreign-signed and an `ehos` credential got 401 and no row, and so did a call with none; the refusal to a person bound to nothing was in EHOS's audit record |
-| 9 · Close the stage | on `stage-4/09-close-the-stage`, pull request open | [the evidence record](../evidence/stage-4.md), citing `cadfd95` and run 36417465166; the closing test seen to fail twice on k3d (`ledger` recording no decisions; the engine's check allowing a missing capability) and pass 8 of 8 restored; `mix test --only cluster` 31 of 31 on this branch; the version is 0.2.0; mint updated to 1.11.0 for three advisories published on 28 September, which failed `mix deps.audit` |
+| 9 · Close the stage | on `stage-4/09-close-the-stage`, pull request open; waits for FM-21's four audit gaps to close (the user's decision) | [the evidence record](../evidence/stage-4.md), citing `cadfd95` and run 36417465166; the closing test seen to fail twice on k3d (`ledger` recording no decisions; the engine's check allowing a missing capability) and pass 8 of 8 restored; `mix test --only cluster` 31 of 31 on this branch; the version is 0.2.0; mint updated to 1.11.0 for three advisories published on 28 September, which failed `mix deps.audit` |
 
 **Current:** steps 0–6, 8a and 8 are merged; step 8 as #42, whose merge `cadfd95` passed every
 CI job on `main`, the closing test in `Cluster` included. Step 7's verifier is built in
@@ -122,8 +122,12 @@ accepted D-43 and D-45 on 27 September 2026, D-43 with its proposal for the name
 
 **Next:**
 
-1. Step 9's pull request: the user decides on FM-21's four gaps (close them first, in their own
-   pull request, or accept them), merges, then says yes to the tag `v0.2.0` on its merge commit.
+1. FM-21's four audit gaps close first (the user's decision, 28 September 2026), in their own
+   pull request from `origin/main`, with a test for each tagged FM-21. Then, on step 9's branch:
+   merge `main`, run the unit suite and the cluster suite, point the evidence record's FM-21 row,
+   status and build identity at `main`'s run on the gaps' merge, change the status lines of
+   README, ROADMAP and TESTING to closed, and turn CHANGELOG's `[Unreleased]` into `[0.2.0]` with
+   its date. Review, then the user merges and says yes to the tag `v0.2.0` on the merge commit.
    After the tag, point the evidence record's status at that commit and `main`'s run on it, as
    Stage 3's record was. Stage 5 then starts by writing its plan; Stage 3's plan file was removed
    at its close, so this one goes when Stage 5's plan lands, and its notes below move into that
@@ -434,9 +438,9 @@ does not reach EHOS from a pod, so the closing test cannot run in the cluster ov
   4. `ledger` is restarted, and decides the same from the keys in its table;
   5. a credential signed by EHOS's key that expired, one signed by a foreign key, one signed by a
      foreign key under the id of EHOS's, and the clerk's credential for EHOS's own API are refused
-     (401) (FM-19, and D-34's confirmation). None of them verifies, so none names anybody: the
-     plug logs each reason and writes no row, as the package's README says. FM-21's rows are for
-     decisions about a principal who did verify.
+     (401) (FM-19, and D-34's confirmation). The plug logs each reason and writes no row, as the
+     package's README says, though an expired or other-audience one EHOS signed names its subject
+     truly. FM-21's rows are for the decisions the application reaches.
 - **Verify:** `mix test --only cluster` locally and in CI's `Cluster` job.
 
 ### 9 · Close the stage
