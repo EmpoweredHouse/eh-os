@@ -164,7 +164,7 @@ defmodule EhosWeb.ApplicationLiveTest do
       "environment_id" => Ecto.UUID.generate()
     })
 
-    assert render(view) =~ "That version or environment does not exist."
+    assert has_element?(view, "#flash-error", "That version or environment does not exist.")
     assert Repo.all(from e in Event, where: e.action == "manifest.review") == []
   end
 
@@ -279,20 +279,23 @@ defmodule EhosWeb.ApplicationLiveTest do
         build_conn() |> log_in_person(staging_admin) |> live(~p"/applications/taxvision")
 
       unknown = Ecto.UUID.generate()
-      attempts = [{unknown, production.id}, {version.id, unknown}, {version.id, "staging"}]
 
-      for {version_id, environment_id} <- attempts do
-        html =
-          render_submit(view, "review", %{
-            "version_id" => version_id,
-            "environment_id" => environment_id
-          })
+      attempts = [
+        %{"version_id" => unknown, "environment_id" => production.id},
+        %{"version_id" => version.id, "environment_id" => unknown},
+        %{"version_id" => version.id, "environment_id" => "staging"},
+        # A production id in capitals is the same id, and recorded as it.
+        %{"version_id" => version.id, "environment_id" => String.upcase(production.id)},
+        %{}
+      ]
 
-        assert html =~ "ehos.application.register"
+      for params <- attempts do
+        render_submit(view, "review", params)
+        assert has_element?(view, "#flash-error", "ehos.application.register")
       end
 
       rows = Repo.all(from e in Event, where: e.action == "manifest.review")
-      assert length(rows) == 3
+      assert length(rows) == 5
       for row <- rows, do: assert({row.outcome, row.reason} == {:refused, "forbidden"})
 
       recorded = MapSet.new(rows, &{&1.environment_id, &1.details})
@@ -301,7 +304,9 @@ defmodule EhosWeb.ApplicationLiveTest do
                MapSet.new([
                  {production.id, %{"digest" => nil}},
                  {nil, %{"digest" => version.digest, "attempted" => attempted(unknown)}},
-                 {nil, %{"digest" => version.digest, "attempted" => attempted("staging")}}
+                 {nil, %{"digest" => version.digest, "attempted" => attempted("staging")}},
+                 {production.id, %{"digest" => version.digest}},
+                 {nil, %{"digest" => nil}}
                ])
     end
 
