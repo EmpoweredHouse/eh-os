@@ -28,9 +28,9 @@ governance:
     # invitations), in the issuer every credential names, and in the one origin the console's
     # socket accepts. After a change, EHOS's API refuses the credentials issued before, and an
     # application configured with the old issuer refuses every new one until its own issuer is
-    # changed (over `http` it fetches no keys except from a loopback host). With `https` the
-    # session cookie is `Secure`, and with `ingress.tls.secretName` plain HTTP is redirected and
-    # HSTS sent. A missing value means `https`.
+    # changed; with an `http` issuer it refuses to start, unless the host is a loopback one. With
+    # `https` the session cookie is `Secure`, and with `ingress.tls.secretName` plain HTTP is
+    # redirected and HSTS sent. A missing value means `https`.
     scheme: https
     # -- The port of the console's public address, part of the credentials' issuer and the
     # socket's origin as the scheme is. A missing value means 443, whatever the scheme: with
