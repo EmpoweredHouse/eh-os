@@ -49,21 +49,28 @@ defmodule Ehos.Unboxed do
     run(fn ->
       # The audit record refuses deletion (D-39). The tests connect as a superuser, who can turn
       # triggers off for one transaction: nothing the governance plane's own role could do.
-      Repo.transact(fn ->
-        Repo.query!("SET LOCAL session_replication_role = replica")
+      {:ok, :removed} =
+        Repo.transact(fn ->
+          _ = Repo.query!("SET LOCAL session_replication_role = replica")
 
-        Repo.query!(
-          "DELETE FROM audit_events WHERE actor_id = ANY($1) OR subject_id = ANY($1)",
-          [ids]
-        )
+          _ =
+            Repo.query!(
+              "DELETE FROM audit_events WHERE actor_id = ANY($1) OR subject_id = ANY($1)",
+              [ids]
+            )
 
-        {:ok, :removed}
-      end)
+          {:ok, :removed}
+        end)
 
-      Repo.query!("DELETE FROM role_bindings WHERE principal_id = ANY($1)", [ids])
-      Repo.query!("DELETE FROM people_tokens WHERE person_id = ANY($1)", [ids])
-      Repo.query!("DELETE FROM people WHERE id = ANY($1)", [ids])
-      Repo.query!("DELETE FROM principals WHERE id = ANY($1)", [ids])
+      for table_and_column <- [
+            "role_bindings WHERE principal_id",
+            "people_tokens WHERE person_id",
+            "people WHERE id",
+            "principals WHERE id"
+          ],
+          do: Repo.query!("DELETE FROM #{table_and_column} = ANY($1)", [ids])
     end)
+
+    :ok
   end
 end

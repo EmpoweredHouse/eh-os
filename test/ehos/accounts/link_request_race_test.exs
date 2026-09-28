@@ -82,10 +82,12 @@ defmodule Ehos.Accounts.LinkRequestRaceTest do
   # Runs `fun` in a transaction that stays open until `commit/1`.
   defp hold(fun) do
     test = self()
-    holder = Task.async(fn -> Unboxed.run(fn -> Repo.transact(fn -> open(fun, test) end) end) end)
+    holder = Task.async(fn -> Unboxed.run(fn -> held(fun, test) end) end)
     assert_receive :holding, 5_000
     holder
   end
+
+  defp held(fun, test), do: Repo.transact(fn -> open(fun, test) end)
 
   defp open(fun, test) do
     fun.()
