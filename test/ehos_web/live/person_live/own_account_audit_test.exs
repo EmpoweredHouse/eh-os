@@ -6,7 +6,7 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
   import Ehos.AccountsFixtures
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.PersonToken
+  alias Ehos.Accounts.{PersonToken, Scope}
   alias Ehos.Audit.Event
   alias Ehos.Repo
 
@@ -175,10 +175,10 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
     end
 
     test "is refused for someone disabled since the page was loaded", %{person: person} do
-      scope = Ehos.Accounts.Scope.for_person(person)
+      scope = Scope.for_person(person)
       administrator = person_fixture()
       Ehos.AuthorityFixtures.bind_role(administrator, "ehos.administrator")
-      {:ok, _} = Accounts.disable_person(Ehos.Accounts.Scope.for_person(administrator), person)
+      {:ok, _} = Accounts.disable_person(Scope.for_person(administrator), person)
 
       assert Accounts.update_person_password(scope, %{password: valid_person_password()}) ==
                {:error, :disabled}
