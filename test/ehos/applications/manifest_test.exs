@@ -206,6 +206,13 @@ defmodule Ehos.Applications.ManifestTest do
              )
     end
 
+    test "a list where a declaration should be is refused, not raised" do
+      for field <- ~w(capabilities roles contracts) do
+        assert "#{field}: is invalid" in refused(Map.put(fixture(), field, [[]])),
+               "#{field} was not refused"
+      end
+    end
+
     test "a document that is not a JSON object, or is too large, is refused" do
       assert {:error, ["the manifest is not JSON: " <> _]} = Manifest.parse("{not json")
       assert {:error, ["the manifest must be a JSON object"]} = Manifest.parse("[]")

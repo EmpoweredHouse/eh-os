@@ -80,6 +80,8 @@ defmodule Ehos.Applications.Manifest do
   @doc false
   @spec changeset(map()) :: Ecto.Changeset.t()
   def changeset(params) do
+    params = without_nested_lists(params)
+
     changeset =
       %__MODULE__{}
       |> cast(params, [:schema, :application])
@@ -128,6 +130,20 @@ defmodule Ehos.Applications.Manifest do
     |> validate_unique_names(:capabilities)
     |> validate_unique_names(:roles)
     |> validate_unique_names(:contracts)
+  end
+
+  # Ecto raises on a list where a declaration's object should be, and refuses anything else there
+  # as invalid. A list is made nothing, so it is refused like the rest.
+  defp without_nested_lists(params) do
+    Enum.reduce(~w(capabilities roles contracts), params, fn field, params ->
+      case params do
+        %{^field => [_ | _] = items} ->
+          Map.put(params, field, Enum.map(items, &if(is_list(&1), do: nil, else: &1)))
+
+        _other ->
+          params
+      end
+    end)
   end
 
   defp validate_unique_names(changeset, field) do
