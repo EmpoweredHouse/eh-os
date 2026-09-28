@@ -90,8 +90,9 @@ the ids it names are looked up**.
   invitation does, and returns `{:error, :not_mailed}` when the relay refuses.
 - A link asked for, or an invitation made, while the person is being disabled can commit after the
   disabling has deleted every token they hold. It is refused while they are disabled, as all
-  their tokens are, and `Accounts.enable_person/2` deletes every token they hold, so it never
-  signs them in. The login page takes no lock on the person's row: anyone can reach it, and a
+  their tokens are, and `Accounts.enable_person/2` deletes every token they hold when it re-enables
+  them, so it does not sign them in afterwards. Enabling someone who is not disabled changes
+  nothing and is recorded with `already_enabled`, as disabling records `already_disabled`. The login page takes no lock on the person's row: anyone can reach it, and a
   stream of requests holding one would hold off disabling them.
 - `request_email_change/3`, `request_login_link/3` and `invite_person/3` are the only ways
   `Ehos.Accounts` mails a link.
@@ -125,8 +126,12 @@ the ids it names are looked up**.
   is recorded but not declared, or declared and never recorded.
 - Good, because an expired link now names the person it was sent to, opened or posted. Someone
   trying old links is visible against the person, not only as a count.
-- Good, because nothing made before a person is re-enabled signs them in afterwards: a link, an
-  invitation or a session that raced the disabling included.
+- Good, because no link, invitation or session made before a person is re-enabled signs them in
+  afterwards, those that raced the disabling included. The exception is one whose transaction
+  stayed open across both the disabling and the re-enabling, which nothing serializes.
+- Bad, because a credential for EHOS's API issued before the disabling is accepted again if the
+  person is re-enabled within its ten minutes (D-33). Enabling revokes only what EHOS keeps, and
+  it keeps no credential.
 - Good, because a refused review does not tell the viewer whether an id names an environment,
   which the application's page shows them only where they may review.
 - Bad, because the record cannot say which address a person had at a time. Mitigated in part: an
