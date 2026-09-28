@@ -159,6 +159,18 @@ defmodule EhosWeb.BindingsLiveTest do
     assert has_element?(open(c.conn, c.administrator), "#bindings-#{agents.id} .beyond-owner")
   end
 
+  @tag evidence: "D-47"
+  test "removing one's own last binding that manages bindings leaves the page", c do
+    other = person_fixture()
+    bind_role(other, "ehos.administrator")
+    [own] = Repo.all_by(RoleBinding, principal_id: c.administrator.id)
+    view = open(c.conn, c.administrator)
+
+    view |> element("#unbind-#{own.id}") |> render_click()
+
+    assert_redirect(view, "/")
+  end
+
   test "someone who manages no bindings is sent away", c do
     assert {:error, {:redirect, %{to: "/", flash: flash}}} =
              c.conn |> log_in_person(person_fixture()) |> live(~p"/bindings")

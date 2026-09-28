@@ -16,7 +16,6 @@ defmodule EhosWeb.BindingsLive do
   import EhosWeb.BindingComponents
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.Person
   alias Ehos.Applications
   alias Ehos.Authority
   alias Ehos.RoleBindings
@@ -114,8 +113,14 @@ defmodule EhosWeb.BindingsLive do
 
   # EhosWeb.Authorize has let only someone who manages bindings somewhere this far.
   defp load(socket) do
-    {:ok, listed} = RoleBindings.list_bindings(socket.assigns.current_scope)
-    stream(socket, :bindings, listed, reset: true, dom_id: &"bindings-#{&1.binding.id}")
+    case RoleBindings.list_bindings(socket.assigns.current_scope) do
+      {:ok, listed} ->
+        stream(socket, :bindings, listed, reset: true, dom_id: &"bindings-#{&1.binding.id}")
+
+      # The binder removed their own last binding that manages bindings: the page is no longer theirs.
+      {:error, :forbidden} ->
+        push_navigate(socket, to: ~p"/")
+    end
   end
 
   @impl true
@@ -125,11 +130,13 @@ defmodule EhosWeb.BindingsLive do
     binding_scope = Map.get(socket.assigns.scopes, encoded, :not_offered)
     role = String.trim(role)
 
+    note = pending_note(socket.assigns.current_scope, principal_id)
+
     case RoleBindings.bind(socket.assigns.current_scope, principal_id, role, binding_scope) do
-      {:ok, binding} ->
+      {:ok, _binding} ->
         {:noreply,
          socket
-         |> put_flash(:info, "Bound #{role}." <> pending_note(binding))
+         |> put_flash(:info, "Bound #{role}." <> note)
          |> assign(:bind_form, to_form(%{}, as: :binding))
          |> load()}
 
@@ -212,16 +219,21 @@ defmodule EhosWeb.BindingsLive do
     do:
       "That is the last administrator of the platform. Make someone else ehos.administrator first."
 
-  # D-47: without mail, binding someone who has not joined ends the link they were given.
-  defp pending_note(binding) do
-    case Accounts.get_person(binding.principal_id) do
-      %Person{confirmed_at: nil} ->
-        if Ehos.Mailer.enabled?(),
-          do: "",
-          else: " Their earlier sign-in link no longer works: invite them again for a new one."
-
-      _principal ->
+  # D-47: binding someone who has not joined ends the sign-in links they hold. Said only to a binder
+  # who can invite them again, and only when there were links to end.
+  defp pending_note(scope, principal_id) do
+    cond do
+      not Authority.allowed?(scope.person, "ehos.people.manage", :platform) ->
         ""
+
+      not Accounts.pending_sign_in_links?(principal_id) ->
+        ""
+
+      Ehos.Mailer.enabled?() ->
+        " Their earlier sign-in link no longer works: they can ask for a new one."
+
+      true ->
+        " Their earlier sign-in link no longer works: invite them again for a new one."
     end
   end
 end

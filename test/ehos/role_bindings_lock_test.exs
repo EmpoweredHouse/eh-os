@@ -92,4 +92,30 @@ defmodule Ehos.RoleBindingsLockTest do
 
     assert {:error, :forbidden} = Task.await(disabling)
   end
+
+  test "re-enabling waits for the removal of the enabler's own binding, and is then refused", %{
+    remover: remover,
+    binder: enabler,
+    target: target,
+    binders_binding: enablers_binding
+  } do
+    Ehos.Unboxed.run(fn ->
+      {:ok, _} = Ehos.Accounts.disable_person(Scope.for_person(remover), target)
+    end)
+
+    holder =
+      Ehos.Unboxed.hold(fn ->
+        {:ok, _} = RoleBindings.unbind(Scope.for_person(remover), enablers_binding.id)
+      end)
+
+    enabling =
+      Task.async(fn ->
+        Ehos.Unboxed.run(fn -> Ehos.Accounts.enable_person(Scope.for_person(enabler), target) end)
+      end)
+
+    await_waiting_on_lock(enabling)
+    Ehos.Unboxed.commit(holder)
+
+    assert {:error, :forbidden} = Task.await(enabling)
+  end
 end

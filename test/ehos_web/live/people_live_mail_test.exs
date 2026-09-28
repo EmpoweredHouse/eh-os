@@ -84,8 +84,9 @@ defmodule EhosWeb.PeopleLiveMailTest do
                  where: t.person_id == ^invitee.id and t.context == "login"
              )
 
-      # The console says so to whoever binds.
+      # The console says so to whoever binds, when there was a link to end.
       other = unconfirmed_person_fixture()
+      {:ok, _person, _token} = Accounts.invite_person(other.email)
       {:ok, bindings, _html} = conn |> log_in_person(administrator) |> live(~p"/bindings")
 
       html =
@@ -109,7 +110,7 @@ defmodule EhosWeb.PeopleLiveMailTest do
   end
 
   @tag evidence: "D-47"
-  test "with mail, binding a role to someone who has not joined keeps the link mailed to them" do
+  test "with mail too, binding a role to someone who has not joined ends their link" do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
     invitee = unconfirmed_person_fixture()
@@ -123,7 +124,8 @@ defmodule EhosWeb.PeopleLiveMailTest do
         :platform
       )
 
-    assert Ehos.Repo.exists?(
+    # Whatever mail is now, it may not be what the link was given out under.
+    refute Ehos.Repo.exists?(
              from t in PersonToken,
                where: t.person_id == ^invitee.id and t.context == "login"
            )

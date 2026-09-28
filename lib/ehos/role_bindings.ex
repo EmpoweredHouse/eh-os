@@ -116,24 +116,21 @@ defmodule Ehos.RoleBindings do
     end
   end
 
-  # D-47: without mail, a sign-in link of someone who has not joined was handed to whoever invited
-  # them, after a check of what they held then. A role bound since would reach that inviter through
-  # the link, so the links go, and the person is invited again. With mail they are in the person's
-  # own mailbox, and stay.
+  # D-47: a sign-in link of someone who has not joined was given out after a check of what they
+  # held then: without mail to whoever invited them. A role bound since would reach its holder
+  # through the link, so the links go. With mail the person asks the login page for a new one;
+  # without it they are invited again. Ended whatever the mail setting is now, since it can differ
+  # from the one the link was given out under.
   defp expire_pending_links(%Principal{kind: :person, id: person_id}) do
-    pending? =
-      Repo.exists?(from p in Person, where: p.id == ^person_id and is_nil(p.confirmed_at))
+    {expired, _} =
+      Repo.delete_all(
+        from t in PersonToken,
+          join: p in Person,
+          on: p.id == t.person_id,
+          where: t.person_id == ^person_id and t.context == "login" and is_nil(p.confirmed_at)
+      )
 
-    if pending? and not Ehos.Mailer.enabled?() do
-      {expired, _} =
-        Repo.delete_all(
-          from t in PersonToken, where: t.person_id == ^person_id and t.context == "login"
-        )
-
-      if expired > 0, do: [details: %{"sign_in_links_expired" => expired}], else: []
-    else
-      []
-    end
+    if expired > 0, do: [details: %{"sign_in_links_expired" => expired}], else: []
   end
 
   defp expire_pending_links(_agent), do: []

@@ -61,10 +61,11 @@ defmodule Ehos.Accounts.LinkRequestRaceTest do
 
     holder = hold(fn -> {:ok, _} = Accounts.enable_person(scope, disabled) end)
 
-    # Without the lock the second would read them as disabled too, and delete the tokens of
-    # whoever signed in after the first.
+    # Without a lock the second would read them as disabled too, and delete the tokens of
+    # whoever signed in after the first. It now waits on the bindings' lock, taken first (D-47),
+    # before the row lock that stood alone before.
     second = Task.async(fn -> Unboxed.run(fn -> Accounts.enable_person(scope, disabled) end) end)
-    await_waiting_on_lock(second, "transactionid")
+    await_waiting_on_lock(second, "advisory")
 
     commit(holder)
     assert {:ok, _person} = Task.await(second)
