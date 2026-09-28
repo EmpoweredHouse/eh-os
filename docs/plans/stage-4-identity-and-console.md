@@ -25,10 +25,10 @@ Updated at the end of every session. A new session starts here, then reads the s
 **Current:** steps 0–6, 8a and 8 are merged; step 8 as #42, whose merge `cadfd95` passed every
 CI job on `main`, the closing test in `Cluster` included. Step 7's verifier is built in
 `ehos-contract`. Step 9, closing the stage, is on `stage-4/09-close-the-stage`: the evidence
-record, EHOS 0.2.0 in the CHANGELOG, `mix.exs` and the chart, and the status lines of ROADMAP,
-README and TESTING. **FM-21 fails in EHOS on four audit gaps the review found** (the evidence
-record's deviations): they close first, or the user accepts them, before the tag. The user
-accepted D-43 and D-45 on 27 September 2026, D-43 with its proposal for the name.
+record, the CHANGELOG's entries for 0.2.0 under `[Unreleased]`, mint 1.11.0, and status lines
+saying the stage is closing. **FM-21 fails in EHOS on four audit gaps the review found** (the
+evidence record's deviations); the user decided they close first, in their own pull request.
+The user accepted D-43 and D-45 on 27 September 2026, D-43 with its proposal for the name.
 
 - Step 8 (below): the application is `ledger` in `test/apps/ledger`, not TaxVision, and the test
   builds and deploys it itself (both the user's choices on 27 September 2026). `ehos-contract` is
@@ -124,10 +124,12 @@ accepted D-43 and D-45 on 27 September 2026, D-43 with its proposal for the name
 
 1. FM-21's four audit gaps close first (the user's decision, 28 September 2026), in their own
    pull request from `origin/main`, with a test for each tagged FM-21. Then, on step 9's branch:
-   merge `main`, run the unit suite and the cluster suite, point the evidence record's FM-21 row,
-   status and build identity at `main`'s run on the gaps' merge, change the status lines of
-   README, ROADMAP and TESTING to closed, and turn CHANGELOG's `[Unreleased]` into `[0.2.0]` with
-   its date. Review, then the user merges and says yes to the tag `v0.2.0` on the merge commit.
+   merge `main`, run the unit suite and the cluster suite, and add `main`'s run on the gaps' merge
+   to the evidence record as a second build, citing it for FM-21 (the other rows keep
+   `cadfd95`). Set the version to 0.2.0 in `mix.exs` and `Chart.yaml` (and `helm-docs`), turn
+   CHANGELOG's `[Unreleased]` into `[0.2.0]` with its date, and change the status lines of
+   README, ROADMAP, TESTING, ARCHITECTURE and the record to closed. Review, then the user merges
+   and says yes to the tag `v0.2.0` on the merge commit.
    After the tag, point the evidence record's status at that commit and `main`'s run on it, as
    Stage 3's record was. Stage 5 then starts by writing its plan; Stage 3's plan file was removed
    at its close, so this one goes when Stage 5's plan lands, and its notes below move into that
