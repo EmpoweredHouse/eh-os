@@ -130,7 +130,8 @@ governance:
       # section, and TLS is terminated in front of it. The local cluster sets it (D-45). Something
       # must fill the secret, cert-manager through an annotation or the operator by hand: while it
       # is missing, Traefik serves its own self-signed certificate instead, without an error.
-      # When it is set, TLS ends here, so EHOS redirects plain HTTP and sends HSTS. When TLS ends
+      # When it is set and `governance.url.scheme` is `https`, TLS ends here, so EHOS redirects
+      # plain HTTP and sends HSTS. With the scheme `http` it does neither. When TLS ends
       # at a proxy in front, that proxy must redirect plain HTTP itself; EHOS cannot tell.
       secretName: ""
   # -- Requests and limits of the governance plane container.
