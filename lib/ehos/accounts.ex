@@ -9,6 +9,7 @@ defmodule Ehos.Accounts do
   alias Ehos.Accounts.{Person, PersonNotifier, PersonToken, Principal, Scope}
   alias Ehos.Audit
   alias Ehos.Authority
+  alias Ehos.RoleBindings
 
   @manage "ehos.people.manage"
 
@@ -181,11 +182,14 @@ defmodule Ehos.Accounts do
 
   Someone who has already joined is not invited: they ask the login page for a link, which goes
   only to them. Otherwise, without mail, whoever invites would be handed a link that signs them in
-  as that person.
+  as that person. For the same reason, without mail, someone invited before is invited again only
+  by a caller who could have bound each of their bindings themselves, so the link gives the caller
+  nothing they could not give themselves (D-47); otherwise it is refused as `:beyond_inviter`.
   """
   @spec invite_person(Scope.t() | nil, String.t(), (String.t() -> String.t())) ::
           {:ok, Person.t(), :mailed | {:link, String.t()}}
-          | {:error, :forbidden | :joined | :disabled | :not_mailed | Ecto.Changeset.t()}
+          | {:error,
+             :forbidden | :joined | :beyond_inviter | :disabled | :not_mailed | Ecto.Changeset.t()}
   def invite_person(scope, email, magic_link_url_fun)
       when is_binary(email) and is_function(magic_link_url_fun, 1) do
     delivery = if Ehos.Mailer.enabled?(), do: "mail", else: "link"
@@ -195,6 +199,7 @@ defmodule Ehos.Accounts do
       Audit.decide(scope, "person.invite", entry, fn ->
         with :ok <- authorize_manager(scope),
              :ok <- not_joined(email),
+             :ok <- within_inviter(delivery, scope, email),
              {:ok, person, token} <- invite_person(email) do
           {:ok, {person, magic_link_url_fun.(token)},
            subject_id: person.id, details: %{"email" => person.email}}
@@ -221,6 +226,22 @@ defmodule Ehos.Accounts do
     case get_person_by_email(email) do
       %Person{} = person -> {:ok, person}
       nil -> register_person(%{email: email})
+    end
+  end
+
+  # D-47: a link handed to the inviter carries everything the invitee holds. Under the bindings'
+  # lock, so neither side's bindings change before the invitation commits.
+  defp within_inviter("mail", _scope, _email), do: :ok
+
+  defp within_inviter("link", %Scope{person: inviter}, email) do
+    :ok = Authority.lock_bindings()
+
+    case get_person_by_email(email) do
+      nil ->
+        :ok
+
+      invitee ->
+        if RoleBindings.covers?(inviter, invitee), do: :ok, else: {:error, :beyond_inviter}
     end
   end
 

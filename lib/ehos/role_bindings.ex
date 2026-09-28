@@ -295,6 +295,34 @@ defmodule Ehos.RoleBindings do
     )
   end
 
+  @doc """
+  Whether `holder` could have bound each of `principal`'s bindings themselves, under the rule
+  `bind/4` applies: a platform role by holding, at its scope, every capability it grants; an
+  application role by holding `ehos.role_binding.manage` over its scope. Acting as `principal` then
+  gives `holder` nothing they could not give themselves (D-47). A binding whose role is gone grants
+  nothing and asks nothing.
+  """
+  @spec covers?(Authority.principal() | nil, Authority.principal()) :: boolean()
+  def covers?(holder, %{id: principal_id}) do
+    bindings = Repo.all(from b in RoleBinding, where: b.principal_id == ^principal_id)
+    in_force = in_force_for(bindings)
+
+    Enum.all?(bindings, fn binding ->
+      scope = scope_of(binding)
+
+      case granted(binding, in_force) do
+        [] -> true
+        capabilities -> could_bind?(holder, binding, capabilities, scope)
+      end
+    end)
+  end
+
+  defp could_bind?(holder, %RoleBinding{role: "ehos." <> _}, capabilities, scope),
+    do: Enum.all?(capabilities, &Authority.allowed?(holder, &1, scope))
+
+  defp could_bind?(holder, %RoleBinding{}, _capabilities, scope),
+    do: Authority.allowed?(holder, @manage, scope)
+
   ## Unbinding
 
   @doc """
@@ -408,13 +436,7 @@ defmodule Ehos.RoleBindings do
       )
 
     labels = bindings |> Enum.map(& &1.principal_id) |> Accounts.principal_labels()
-
-    in_force =
-      bindings
-      |> Enum.filter(& &1.environment_id)
-      |> Enum.map(&{&1.application_id, &1.environment_id})
-      |> Enum.uniq()
-      |> Map.new(fn {a, e} = key -> {key, in_force(a, e)} end)
+    in_force = in_force_for(bindings)
 
     owners =
       Repo.all(
@@ -435,6 +457,15 @@ defmodule Ehos.RoleBindings do
         beyond_owner?: beyond_owner?(binding, owners[binding.principal_id], in_force)
       }
     end
+  end
+
+  # The roles in force for each application × environment the bindings are in.
+  defp in_force_for(bindings) do
+    bindings
+    |> Enum.filter(& &1.environment_id)
+    |> Enum.map(&{&1.application_id, &1.environment_id})
+    |> Enum.uniq()
+    |> Map.new(fn {a, e} = key -> {key, in_force(a, e)} end)
   end
 
   defp beyond_owner?(_binding, nil, _in_force), do: false

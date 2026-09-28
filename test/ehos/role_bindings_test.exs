@@ -10,6 +10,7 @@ defmodule Ehos.RoleBindingsTest do
   alias Ehos.Applications
   alias Ehos.Authority
   alias Ehos.Authority.RoleBinding
+  alias Ehos.Environments.Environment
   alias Ehos.RoleBindings
 
   @moduletag evidence: "D-31"
@@ -347,6 +348,40 @@ defmodule Ehos.RoleBindingsTest do
       assert Authority.scopes(agent, "ehos.role_binding.manage") == [application]
       assert Authority.allowed?(agent, "ehos.role_binding.manage", application)
       refute Authority.allowed?(agent, "ehos.role_binding.manage", :platform)
+    end
+  end
+
+  describe "covering another's bindings" do
+    @describetag evidence: "D-47"
+
+    test "an administrator could have bound anything", c do
+      invitee = person_fixture()
+      bind_role(invitee, "ehos.platform_operator")
+      {:ok, _} = RoleBindings.bind(c.admin, invitee.id, @viewer, {:application, c.app, c.staging})
+
+      assert RoleBindings.covers?(c.administrator, invitee)
+    end
+
+    test "an application administrator covers its application's roles, and no platform role", c do
+      {holder, _scope} = app_administrator({:application, c.app})
+      invitee = person_fixture()
+      {:ok, _} = RoleBindings.bind(c.admin, invitee.id, @viewer, {:application, c.app, c.staging})
+      assert RoleBindings.covers?(holder, invitee)
+
+      bind_role(invitee, "ehos.platform_operator")
+      refute RoleBindings.covers?(holder, invitee)
+    end
+
+    test "nobody covers a role, and anybody covers one whose role is gone", c do
+      nobody = person_fixture()
+      invitee = person_fixture()
+      staging = {:application, c.app, c.staging}
+      {:ok, _} = RoleBindings.bind(c.admin, invitee.id, @accountant, staging)
+      refute RoleBindings.covers?(nobody, invitee)
+
+      version = submit_manifest!(c.administrator, without_accountant())
+      {:ok, _} = Applications.activate(c.admin, version, Repo.get!(Environment, c.staging))
+      assert RoleBindings.covers?(nobody, invitee)
     end
   end
 

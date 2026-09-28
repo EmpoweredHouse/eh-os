@@ -47,6 +47,18 @@ defmodule EhosWeb.PeopleLiveMailTest do
       refute has_element?(view, "#invitation-link", email)
     end
 
+    @tag evidence: "D-47"
+    test "an administrator invites again someone who holds roles, and is shown the link", %{
+      view: view
+    } do
+      invitee = unconfirmed_person_fixture()
+      bind_role(invitee, "ehos.platform_operator")
+
+      view |> form("#invite-form", invitation: %{email: invitee.email}) |> render_submit()
+
+      assert has_element?(view, "#invitation-link", invitee.email)
+    end
+
     test "no link is shown for someone who has already joined", %{view: view} do
       joined = person_fixture()
 

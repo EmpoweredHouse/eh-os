@@ -156,6 +156,11 @@ defmodule EhosWeb.PeopleLive do
   defp refusal(:joined, email),
     do: "#{email} has already joined. They can ask the login page for a sign-in link."
 
+  defp refusal(:beyond_inviter, email),
+    do:
+      "#{email} holds roles you could not bind yourself. Without mail their sign-in link would " <>
+        "let you act as them, so an administrator, the release command, or mail has to invite them."
+
   defp refusal(:disabled, email),
     do: "#{email} is disabled. Re-enable them, then invite them again."
 
