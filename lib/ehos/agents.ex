@@ -21,19 +21,20 @@ defmodule Ehos.Agents do
   def create_agent(%Scope{person: %Person{id: owner_id}} = scope, name) when is_binary(name) do
     changeset = Agent.changeset(%Agent{owner_id: owner_id}, %{name: name})
 
-    # A refused name returns an error, which rolls the principal back with it.
-    Audit.decide(scope, "agent.create", [details: %{"name" => name}], fn ->
+    # A refused name returns an error, which rolls the principal back with it. Its row keeps the
+    # name only as far as Audit.given/1 cuts it; an agent's row keeps its name whole.
+    Audit.decide(scope, "agent.create", [details: %{"name" => Audit.given(name)}], fn ->
       principal = Repo.insert!(%Principal{kind: :agent})
 
       with {:ok, agent} <-
              changeset |> Ecto.Changeset.put_change(:id, principal.id) |> Repo.insert() do
-        {:ok, agent, subject_id: agent.id}
+        {:ok, agent, subject_id: agent.id, details: %{"name" => agent.name}}
       end
     end)
   end
 
   def create_agent(scope, name) do
-    _ = Audit.refused(scope, "agent.create", :forbidden, details: %{"name" => inspect(name)})
+    _ = Audit.refused(scope, "agent.create", :forbidden, details: %{"name" => Audit.given(name)})
     {:error, :forbidden}
   end
 

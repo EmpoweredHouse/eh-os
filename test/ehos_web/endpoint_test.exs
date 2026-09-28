@@ -46,6 +46,21 @@ defmodule EhosWeb.EndpointTest do
       assert Map.get(cookie, :secure, false) == Endpoint.session_options()[:secure]
     end
 
+    @tag evidence: "D-39"
+    test "bounds what one message on the LiveView socket can carry, an upload's chunk included" do
+      # LiveView's default chunk, which the manifest upload uses, with room for its header.
+      chunk = 64_000 + 1_024
+
+      [{"/live", Phoenix.LiveView.Socket, opts}] =
+        for {"/live", _, _} = socket <- Endpoint.__sockets__(), do: socket
+
+      frame = opts[:websocket][:max_frame_size]
+      fragmented = Endpoint.config(:http)[:websocket_options][:max_fragmented_message_size]
+
+      assert is_integer(frame) and chunk <= frame and frame <= 1_048_576
+      assert is_integer(fragmented) and chunk <= fragmented and fragmented <= 1_048_576
+    end
+
     test "gives the LiveView socket the same options, read when a connection arrives" do
       for {"/live", Phoenix.LiveView.Socket, opts} <- Endpoint.__sockets__(),
           transport <- [:websocket, :longpoll] do

@@ -19,6 +19,9 @@ defmodule Ehos.Audit do
 
   An action is named from `actions/0`, as a capability is from `Ehos.Authority.catalogue/0`.
   Reading the record needs `ehos.audit.read`, and shows the scopes where it is held.
+
+  A row keeps what a caller sent only as far as `given/1` cuts it (D-46): the record is kept
+  longest of all, and a console's input can be anything of any length.
   """
 
   import Ecto.Query, warn: false
@@ -54,8 +57,13 @@ defmodule Ehos.Audit do
 
   @read "ehos.audit.read"
 
-  # A row keeps at most this many reasons a document was refused.
+  # A row keeps at most this many reasons a document was refused, each cut to this many code
+  # points: a reason can quote the document.
   @max_refusals 20
+  @max_refusal_length 256
+
+  # What a row keeps of anything a caller sent, in code points: an id takes 36.
+  @max_given_length 64
 
   @type action :: String.t()
 
@@ -123,6 +131,14 @@ defmodule Ehos.Audit do
   end
 
   @doc """
+  What a row keeps of text a caller sent that names nothing EHOS holds, such as a role asked for
+  that is not one, or the path of a request (D-46): at most 64 code points, so at most 256 bytes.
+  Anything but valid UTF-8 is kept as `inspect/1` shows it, cut the same way.
+  """
+  @spec given(term()) :: String.t()
+  def given(text), do: cut(text, @max_given_length)
+
+  @doc """
   Records an allowed decision that another one made: the first administrator's binding, which the
   release command's invitation makes. Call it inside the transaction that makes the change.
   """
@@ -165,8 +181,10 @@ defmodule Ehos.Audit do
   defp reason(%Ecto.Changeset{} = changeset),
     do: {"invalid", %{"invalid" => changeset.errors |> Keyword.keys() |> Enum.map(&to_string/1)}}
 
-  defp reason(refusals) when is_list(refusals),
-    do: {"invalid", %{"refusals" => Enum.take(refusals, @max_refusals)}}
+  defp reason(refusals) when is_list(refusals) do
+    kept = refusals |> Enum.take(@max_refusals) |> Enum.map(&cut(&1, @max_refusal_length))
+    {"invalid", %{"refusals" => kept}}
+  end
 
   defp row(scope, action, outcome, reason, entry) do
     {application_id, environment_id} = ids(Keyword.get(entry, :scope, :platform))
@@ -217,14 +235,24 @@ defmodule Ehos.Audit do
   end
 
   # What the caller sent is kept only as far as an id would go: it can be anything a form sent.
-  # Cut by code points, since one grapheme can hold any number of them: at most 256 bytes.
-  defp attempted(given) do
-    given
-    |> inspect(printable_limit: 64, limit: 4)
-    |> String.codepoints()
-    |> Enum.take(64)
-    |> Enum.join()
+  defp attempted(given),
+    do: given |> inspect(printable_limit: @max_given_length, limit: 4) |> cut(@max_given_length)
+
+  # Cut by code points, since one grapheme can hold any number of them. A code point takes at most
+  # four bytes, so the first `max` of them are within the first `4 * max` bytes, and the rest of a
+  # long text is never looked at.
+  defp cut(text, max) when is_binary(text) do
+    kept =
+      text
+      |> binary_part(0, min(byte_size(text), 4 * max))
+      |> String.codepoints()
+      |> Enum.take(max)
+      |> Enum.join()
+
+    if String.valid?(kept), do: kept, else: kept |> inspect() |> cut(max)
   end
+
+  defp cut(other, max), do: other |> inspect(printable_limit: max, limit: 4) |> cut(max)
 
   defp existing(_schema, nil), do: nil
 

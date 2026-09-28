@@ -76,7 +76,8 @@ defmodule Ehos.RoleBindings do
       capability: @manage,
       scope: binding_scope,
       subject_id: principal_id,
-      details: %{"role" => role}
+      # D-46: until it is found to be a role, it is only what the console sent.
+      details: %{"role" => Audit.given(role)}
     ]
 
     Audit.decide(scope, "role_binding.bind", entry, fn ->
@@ -90,8 +91,23 @@ defmodule Ehos.RoleBindings do
     with :ok <- manages(binder, binding_scope),
          {:ok, binding_scope} <- existing_scope(binding_scope),
          {:ok, principal} <- fetch_principal(principal_id),
-         {:ok, kind, capabilities} <- role_capabilities(role, binding_scope),
-         :ok <- not_escalating(binder, kind, capabilities, binding_scope),
+         {:ok, kind, capabilities} <- role_capabilities(role, binding_scope) do
+      binder
+      |> bind_role(principal, role, kind, capabilities, binding_scope)
+      |> whole_role(role)
+    end
+  end
+
+  # A role that EHOS holds, in its catalogue or in the version in force, is kept whole.
+  defp whole_role({:ok, binding, more}, role),
+    do:
+      {:ok, binding,
+       Keyword.update(more, :details, %{"role" => role}, &Map.put(&1, "role", role))}
+
+  defp whole_role({:error, reason}, role), do: {:error, reason, details: %{"role" => role}}
+
+  defp bind_role(binder, principal, role, kind, capabilities, binding_scope) do
+    with :ok <- not_escalating(binder, kind, capabilities, binding_scope),
          :ok <- within_owner(principal, capabilities, binding_scope) do
       {application_id, environment_id} = ids(binding_scope)
 
@@ -363,7 +379,9 @@ defmodule Ehos.RoleBindings do
   @spec unbind(Scope.t() | nil, String.t()) ::
           {:ok, RoleBinding.t()} | {:error, :forbidden | :not_found | :last_administrator}
   def unbind(scope, binding_id) do
-    entry = [capability: @manage, details: %{"binding_id" => binding_id}]
+    # D-46: an id that is not a UUID names no binding, and is not kept. It is refused `not_found`.
+    details = if uuid?(binding_id), do: %{"binding_id" => binding_id}, else: %{}
+    entry = [capability: @manage, details: details]
 
     Audit.decide(scope, "role_binding.unbind", entry, fn ->
       with true <- uuid?(binding_id),

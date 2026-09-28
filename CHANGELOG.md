@@ -7,6 +7,18 @@ break what the one before it offered.
 
 ## [Unreleased]
 
+### Security
+
+- The audit record keeps what a caller sent only as far as an id would go (D-46): a role asked for
+  that is not one, a refused agent's name, the path of an API request refused `disabled` and an
+  environment the release command refused are cut to 64 code points, and each reason a manifest
+  was refused to 256. A role that is one, and an agent's name once created, are kept whole. An
+  unbinding keeps the binding's id only when it is a UUID. Before, a holder of
+  `ehos.role_binding.manage` could have the bindings page keep a crafted id or role of any length
+  in each refused row.
+- The console's socket refuses a frame, or a message sent across frames, larger than 256 KiB,
+  where 10 MB and 8 MB were accepted.
+
 ## [0.2.0] - 2026-09-28
 
 Identity and the console, Stage 4 of the [roadmap](docs/ROADMAP.md). People sign in and receive

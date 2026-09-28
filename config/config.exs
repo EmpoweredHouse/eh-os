@@ -46,7 +46,12 @@ config :ehos, EhosWeb.Endpoint,
   adapter: Bandit.PhoenixAdapter,
   # On shutdown the endpoint stops accepting and gives open requests this long to finish. Bandit's
   # default, stated because the chart's grace period (terminationGracePeriodSeconds) is sized on it.
-  http: [thousand_island_options: [shutdown_timeout: 15_000]],
+  http: [
+    thousand_island_options: [shutdown_timeout: 15_000],
+    # A LiveView message sent across several frames is bounded as one frame is on the socket
+    # (EhosWeb.Endpoint): Bandit would otherwise assemble 8 MB.
+    websocket_options: [max_fragmented_message_size: 262_144]
+  ],
   render_errors: [
     formats: [html: EhosWeb.ErrorHTML, json: EhosWeb.ErrorJSON],
     layout: false

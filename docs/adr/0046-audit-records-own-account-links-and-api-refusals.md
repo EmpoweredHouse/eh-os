@@ -2,7 +2,7 @@
 status: proposed
 date: 2026-09-28
 decision-makers: []
-consulted: [the review of Stage 4's evidence record, the review of Stage 4's closing pull request]
+consulted: [the review of Stage 4's evidence record, the review of Stage 4's closing pull request, a review of what the bindings page lets a row hold]
 ---
 
 # D-46 · A person's own email and password changes, sign-in links, a disabled person's API call and a refused review of an activation are recorded, and the rows keep no address a person has not been given
@@ -59,13 +59,15 @@ differently: whether a new address is kept, and what a refusal that is not about
    `session.sign_in`, a refused review as `manifest.activate`.
 3. **Leave them out, and narrow FM-21's reading** to the actions D-39 listed.
 
-For what the rows keep, three choices were weighed within option 1:
+For what the rows keep, four choices were weighed within option 1:
 
 - **the addresses of an email change**, old and new, kept in `details`, or neither;
 - **a link request for an address that is nobody's**, recorded without the address, or not
   recorded at all;
 - **a review naming a version or environment that does not exist**, looked up before it is
-  authorized and answered `not_found` with no row, or authorized first, as a binding is.
+  authorized and answered `not_found` with no row, or authorized first, as a binding is;
+- **text a caller sent that names nothing EHOS holds**, such as a role asked for that is not one:
+  kept cut to a bound, kept as a digest, or refused before the decision when it is too long.
 
 ## Decision outcome
 
@@ -109,6 +111,17 @@ the ids it names are looked up**.
   `session.sign_in`, naming the person, as `disabled` or `invalid_credentials`, when the address
   is a string that is someone's, and nobody otherwise. An id that names nothing is kept in a
   row's `details` cut to 64 characters, since a form can send anything as one.
+- Text a caller sent, kept in `details` before anything shows it names something EHOS holds, is
+  cut by `Ehos.Audit.given/1` to 64 code points, so at most 256 bytes; anything that is not valid
+  UTF-8 is kept as `inspect/1` shows it, cut the same way. That covers a role asked for in a
+  binding, an agent's name, the path of an API request refused `disabled`, and an environment's
+  name and type given to the release command. A role is kept whole once it is found to be one, in
+  the platform's catalogue or the version in force, and so is the name of an agent created. A
+  binding's id is kept only when it is a UUID; anything else names no binding, is kept nowhere,
+  and is refused `not_found`. Each reason a manifest was refused is cut to 256 code points, since
+  a reason can quote the document, and a row keeps at most 20 of them, as before. The console's
+  socket refuses a frame, and a message across frames, beyond 256 KiB: what it sends is an event
+  or a 64 kB chunk of an upload.
 - A refused magic link is recorded by `EhosWeb.PersonAuth.refused_link/1`, which both the
   confirmation page's mount and the session controller call. A refused link redirects from the
   page's first mount, so a link opened once is one row.
@@ -150,6 +163,14 @@ the ids it names are looked up**.
   expires, ten minutes after it was issued. Mitigated as D-39 is: nothing the caller typed is
   kept, an address that is nobody's included. Rate limiting is still not built, and it is what
   would bound these.
+- Good, because no row holds more of what a caller sent than an id would take, whoever sends it,
+  a holder of `ehos.role_binding.manage` included, and one frame cannot carry more than 256 KiB of
+  it to the decision.
+- Bad, because a row cannot say all of a long role or name that was refused, or tell two that
+  differ only after the 64th code point. Mitigated by keeping whole whatever names something EHOS
+  holds, which is what an audit asks about. A role that is not one grants nothing.
+- Bad, for a manifest refused for a field whose name is long: its reason is cut, and names the
+  field only as far as it goes. The person who submitted it is told every reason in full.
 - Bad, because `api.call` and `manifest.review` are refused-only, as `page.open` is, so the record
   does not count the calls and reviews allowed. The decision each leads to is recorded.
 - Bad, for an API client: a disabled person's credential is now refused as `disabled`, not
@@ -202,6 +223,12 @@ the ids it names are looked up**.
 - `test/ehos_web/controllers/manifest_controller_test.exs`: a credential for a subject who does
   not exist is refused `unknown_principal`, with no row.
 - D-39's catalogue test: every action in the catalogue is recorded somewhere in the code.
+- [D-39](0039-audit-record-of-platform-decisions.md), what a caller sent:
+  `test/ehos/audit_test.exs` ("what a caller sent"), for a role cut and a role kept whole, a
+  binding's id, an agent's name, a manifest's reasons and the release command's environment;
+  `test/ehos_web/live/bindings_live_test.exs`, for a crafted unbind id and role of 100,000
+  characters; `test/ehos_web/controllers/manifest_controller_test.exs`, for a request path of
+  10,000 slashes; and `test/ehos_web/endpoint_test.exs`, for the socket's limits.
 
 ## Pros and cons of the options
 
@@ -239,6 +266,25 @@ the ids it names are looked up**.
 - Good, because nobody at the login page could add rows by asking.
 - Bad, because a refused password for an unknown address is recorded (D-39), and the two ways of
   signing in would then leave different records for the same attempt.
+
+### What a caller sent, cut to a bound
+
+- Good, because a row is bounded without refusing anything a decision would otherwise have
+  refused for its own reason, and the reason stays the one the caller was given.
+- Good, because it is the rule `Audit.refused/4` already applied to an id in a column.
+- Bad, because what is cut off is lost.
+
+### What a caller sent, kept as a digest
+
+- Good, because two long values that differ anywhere can be told apart.
+- Bad, because a reader cannot read a digest, and no one needs to match one: nothing it names
+  exists.
+
+### What a caller sent, refused before the decision when it is too long
+
+- Good, because nothing long reaches the decision at all.
+- Bad, because every context function would need a limit per field, and a new one could forget
+  it. The row would then say `too_long` where the decision would have said `unknown_role`.
 
 ### A review naming nothing looked up first
 

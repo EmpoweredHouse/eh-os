@@ -300,6 +300,124 @@ defmodule Ehos.AuditTest do
     end
   end
 
+  describe "what a caller sent" do
+    # Far more than any row should hold, and less than a LiveView frame may carry.
+    @long 100_000
+
+    defp long(char), do: String.duplicate(char, @long)
+
+    # At most 64 code points: what an id that names nothing is kept as.
+    defp cut?(kept, char),
+      do: is_binary(kept) and byte_size(kept) <= 256 and String.starts_with?(kept, char)
+
+    setup %{administrator: administrator, admin: admin} do
+      version = submit_manifest!(administrator)
+      staging = environment_fixture()
+      {:ok, _} = Applications.activate(admin, version, staging)
+      %{staging: staging, scope: {:application, version.application_id, staging.id}}
+    end
+
+    test "is kept to at most 64 code points, as valid UTF-8" do
+      for {given, char} <- [
+            {long("r"), "r"},
+            {"e" <> String.duplicate("\u{E0100}", 1_000), "e"},
+            {"\xFF" <> long("x"), "<<"},
+            {%{long("k") => long("v")}, "%{"}
+          ] do
+        kept = Audit.given(given)
+        assert cut?(kept, char)
+        assert String.valid?(kept)
+        assert String.length(kept) <= 64
+      end
+
+      assert Audit.given("taxvision.accountant") == "taxvision.accountant"
+    end
+
+    test "as a role is cut until it is found to be a role, then kept whole", c do
+      grace = person_fixture()
+
+      for binding_scope <- [c.scope, :platform, :not_offered] do
+        {:error, _} = RoleBindings.bind(c.admin, grace.id, long("r"), binding_scope)
+      end
+
+      {:error, :forbidden} =
+        RoleBindings.bind(Scope.for_person(grace), grace.id, long("r"), c.scope)
+
+      refused = for e <- events("role_binding.bind"), do: {e.reason, e.details["role"]}
+
+      assert length(refused) == 4
+      assert Enum.all?(refused, fn {_reason, role} -> cut?(role, "r") end)
+
+      # A role the version in force has is kept whole, longer than what is cut.
+      role = "taxvision." <> String.duplicate("a", 190)
+      version = submit_manifest!(c.administrator, with_role(manifest_fixture(), role))
+      {:ok, _} = Applications.activate(c.admin, version, c.staging)
+
+      {:ok, _} = RoleBindings.bind(c.admin, grace.id, role, c.scope)
+      {:error, :already_bound} = RoleBindings.bind(c.admin, grace.id, role, c.scope)
+
+      assert [{:allowed, nil}, {:refused, "already_bound"}] =
+               for(
+                 e <- events("role_binding.bind"),
+                 e.details["role"] == role,
+                 do: {e.outcome, e.reason}
+               )
+    end
+
+    test "as a binding's id is kept only when it is a UUID", c do
+      missing = Ecto.UUID.generate()
+
+      {:error, :not_found} = RoleBindings.unbind(c.admin, long("b"))
+      {:error, :not_found} = RoleBindings.unbind(c.admin, missing)
+
+      assert [%Event{reason: "not_found"} = unnamed, %Event{reason: "not_found"} = named] =
+               events("role_binding.unbind")
+
+      assert unnamed.details == %{}
+      assert named.details == %{"binding_id" => missing}
+    end
+
+    test "as an agent's name is cut when refused, and an agent's own name is kept whole", c do
+      {:error, %Ecto.Changeset{}} = Agents.create_agent(c.admin, long("n"))
+      {:error, :forbidden} = Agents.create_agent(nil, long("n"))
+
+      eighty = String.duplicate("m", 80)
+      {:ok, _} = Agents.create_agent(c.admin, eighty)
+
+      assert [invalid, forbidden, allowed] = events("agent.create")
+      assert cut?(invalid.details["name"], "n")
+      assert cut?(forbidden.details["name"], "n")
+      assert allowed.details["name"] == eighty
+    end
+
+    test "as a manifest's refusals is cut, each to at most 256 code points", c do
+      {:error, [_ | _]} =
+        Applications.submit_manifest(c.admin, Jason.encode!(%{long("k") => 1, long("j") => 2}))
+
+      assert %Event{reason: "invalid", details: %{"refusals" => refusals}} =
+               latest("manifest.submit")
+
+      assert length(refusals) >= 2
+      assert Enum.all?(refusals, &(String.length(&1) <= 256))
+    end
+
+    test "as an environment's name the release command refused is cut" do
+      assert_raise ArgumentError, fn -> Release.print_environment(long("E"), long("t")) end
+
+      assert %Event{reason: "invalid", details: %{"name" => name, "type" => type}} =
+               latest("environment.create")
+
+      assert cut?(name, "E")
+      assert cut?(type, "t")
+    end
+  end
+
+  # `document` with one more role, which grants what its first role grants.
+  defp with_role(document, name) do
+    [first | _] = document["roles"]
+    Map.update!(document, "roles", &[%{first | "name" => name, "label" => "Long"} | &1])
+  end
+
   describe "the catalogue" do
     test "names every action recorded, and every action is recorded somewhere in the code" do
       sources =
