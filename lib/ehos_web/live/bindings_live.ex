@@ -15,6 +15,8 @@ defmodule EhosWeb.BindingsLive do
 
   import EhosWeb.BindingComponents
 
+  alias Ehos.Accounts
+  alias Ehos.Accounts.Person
   alias Ehos.Applications
   alias Ehos.Authority
   alias Ehos.RoleBindings
@@ -124,10 +126,10 @@ defmodule EhosWeb.BindingsLive do
     role = String.trim(role)
 
     case RoleBindings.bind(socket.assigns.current_scope, principal_id, role, binding_scope) do
-      {:ok, _binding} ->
+      {:ok, binding} ->
         {:noreply,
          socket
-         |> put_flash(:info, "Bound #{role}.")
+         |> put_flash(:info, "Bound #{role}." <> pending_note(binding))
          |> assign(:bind_form, to_form(%{}, as: :binding))
          |> load()}
 
@@ -145,7 +147,8 @@ defmodule EhosWeb.BindingsLive do
         {:noreply,
          socket
          |> put_flash(:info, "Removed #{binding.role}.")
-         |> stream_delete_by_dom_id(:bindings, "bindings-#{binding.id}")}
+         # Reloaded, not only removed: an agent of the same person may now be beyond its owner.
+         |> load()}
 
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, refusal(reason, nil))}
@@ -208,4 +211,17 @@ defmodule EhosWeb.BindingsLive do
   defp refusal(:last_administrator, _role),
     do:
       "That is the last administrator of the platform. Make someone else ehos.administrator first."
+
+  # D-47: without mail, binding someone who has not joined ends the link they were given.
+  defp pending_note(binding) do
+    case Accounts.get_person(binding.principal_id) do
+      %Person{confirmed_at: nil} ->
+        if Ehos.Mailer.enabled?(),
+          do: "",
+          else: " Their earlier sign-in link no longer works: invite them again for a new one."
+
+      _principal ->
+        ""
+    end
+  end
 end

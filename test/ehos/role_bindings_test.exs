@@ -372,6 +372,15 @@ defmodule Ehos.RoleBindingsTest do
       refute RoleBindings.covers?(holder, invitee)
     end
 
+    test "holding a platform role's capabilities is not enough without managing bindings", _c do
+      operator = person_fixture()
+      bind_role(operator, "ehos.platform_operator")
+      invitee = person_fixture()
+      bind_role(invitee, "ehos.platform_operator")
+
+      refute RoleBindings.covers?(operator, invitee)
+    end
+
     test "nobody covers a role, and anybody covers one whose role is gone", c do
       nobody = person_fixture()
       invitee = person_fixture()
@@ -482,6 +491,21 @@ defmodule Ehos.RoleBindingsTest do
       refute listed.().beyond_owner?
       {:ok, _} = RoleBindings.unbind(c.admin, owners.id)
       assert listed.().beyond_owner?
+    end
+
+    @tag evidence: "D-47"
+    test "marks an agent's platform binding its owner no longer covers", c do
+      owner = person_fixture()
+      {:ok, owners} = RoleBindings.bind(c.admin, owner.id, "ehos.platform_operator", :platform)
+      {:ok, agent} = Agents.create_agent(Scope.for_person(owner), "operator")
+      {:ok, agents} = RoleBindings.bind(c.admin, agent.id, "ehos.platform_operator", :platform)
+      {:ok, _} = RoleBindings.unbind(c.admin, owners.id)
+
+      {:ok, all} = RoleBindings.list_bindings(c.admin)
+      assert Enum.find(all, &(&1.binding.id == agents.id)).beyond_owner?
+      # Nobody owns nobody, and nobody holds nothing.
+      assert Authority.owner(nil) == nil
+      refute RoleBindings.holds?(nil, "taxvision.open_month", {:application, c.app, c.staging})
     end
 
     test "shows a person their own bindings and their agents'", c do

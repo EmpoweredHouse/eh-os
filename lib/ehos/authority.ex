@@ -138,7 +138,8 @@ defmodule Ehos.Authority do
   end
 
   @doc """
-  The person who owns `principal`, when it is an agent, or `nil` for a person (D-37).
+  The person who owns `principal`, when it is an agent, or `nil` for a person (D-37). Only the
+  person's id is set: ask `allowed?/3` about them, which reads whether they are disabled.
   """
   @spec owner(principal() | nil) :: Person.t() | nil
   def owner(%Agent{owner_id: owner_id}), do: %Person{id: owner_id}
@@ -197,12 +198,13 @@ defmodule Ehos.Authority do
     owners = scopes(owner, capability)
 
     scopes
-    |> Enum.flat_map(&owner_scopes_within(&1, owner, owners, capability))
+    |> Enum.flat_map(&owner_scopes_within(&1, owners))
     |> Enum.uniq()
   end
 
-  defp owner_scopes_within(scope, owner, owners, capability) do
-    if allowed?(owner, capability, scope),
+  # In memory: the owner holds `capability` at `scope` exactly when one of their scopes contains it.
+  defp owner_scopes_within(scope, owners) do
+    if Enum.any?(owners, &contains?(&1, scope)),
       do: [scope],
       else: Enum.filter(owners, &contains?(scope, &1))
   end

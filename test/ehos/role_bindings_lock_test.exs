@@ -67,4 +67,29 @@ defmodule Ehos.RoleBindingsLockTest do
       refute Authority.allowed?(target, "ehos.environment.manage", :platform)
     end)
   end
+
+  test "disabling waits for the removal of the disabler's own binding, and is then refused", %{
+    remover: remover,
+    binder: disabler,
+    target: target,
+    binders_binding: disablers_binding
+  } do
+    holder =
+      Ehos.Unboxed.hold(fn ->
+        {:ok, _} = RoleBindings.unbind(Scope.for_person(remover), disablers_binding.id)
+      end)
+
+    disabling =
+      Task.async(fn ->
+        Ehos.Unboxed.run(fn ->
+          Ehos.Accounts.disable_person(Scope.for_person(disabler), target)
+        end)
+      end)
+
+    # Without the lock first, the disabler's binding, not yet removed for anyone else, would count.
+    await_waiting_on_lock(disabling)
+    Ehos.Unboxed.commit(holder)
+
+    assert {:error, :forbidden} = Task.await(disabling)
+  end
 end

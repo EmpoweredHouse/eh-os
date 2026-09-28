@@ -2,6 +2,7 @@ defmodule EhosWeb.PeopleLiveMailTest do
   # Changes the mail settings for the whole node, which every other test reads.
   use EhosWeb.ConnCase, async: false
 
+  import Ecto.Query
   import ExUnit.CaptureLog
   import Phoenix.LiveViewTest
   import Swoosh.TestAssertions
@@ -9,6 +10,8 @@ defmodule EhosWeb.PeopleLiveMailTest do
   import Ehos.AuthorityFixtures
 
   alias Ehos.Accounts
+  alias Ehos.Accounts.{PersonToken, Scope}
+  alias Ehos.RoleBindings
 
   @moduletag evidence: "D-36"
 
@@ -59,6 +62,42 @@ defmodule EhosWeb.PeopleLiveMailTest do
       assert has_element?(view, "#invitation-link", invitee.email)
     end
 
+    @tag evidence: "D-47"
+    test "binding a role to someone who has not joined ends the link they were given", %{
+      conn: conn
+    } do
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      invitee = unconfirmed_person_fixture()
+      {:ok, _person, _token} = Accounts.invite_person(invitee.email)
+
+      {:ok, _} =
+        RoleBindings.bind(
+          Scope.for_person(administrator),
+          invitee.id,
+          "ehos.platform_operator",
+          :platform
+        )
+
+      refute Ehos.Repo.exists?(
+               from t in PersonToken,
+                 where: t.person_id == ^invitee.id and t.context == "login"
+             )
+
+      # The console says so to whoever binds.
+      other = unconfirmed_person_fixture()
+      {:ok, bindings, _html} = conn |> log_in_person(administrator) |> live(~p"/bindings")
+
+      html =
+        bindings
+        |> form("#bind-form",
+          binding: %{principal_id: other.id, role: "ehos.platform_operator", scope: "platform"}
+        )
+        |> render_submit()
+
+      assert html =~ "earlier sign-in link no longer works"
+    end
+
     test "no link is shown for someone who has already joined", %{view: view} do
       joined = person_fixture()
 
@@ -67,6 +106,27 @@ defmodule EhosWeb.PeopleLiveMailTest do
       assert html =~ "has already joined"
       refute has_element?(view, "#invitation-link")
     end
+  end
+
+  @tag evidence: "D-47"
+  test "with mail, binding a role to someone who has not joined keeps the link mailed to them" do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    invitee = unconfirmed_person_fixture()
+    {:ok, _person, _token} = Accounts.invite_person(invitee.email)
+
+    {:ok, _} =
+      RoleBindings.bind(
+        Scope.for_person(administrator),
+        invitee.id,
+        "ehos.platform_operator",
+        :platform
+      )
+
+    assert Ehos.Repo.exists?(
+             from t in PersonToken,
+               where: t.person_id == ^invitee.id and t.context == "login"
+           )
   end
 
   describe "when the relay refuses" do

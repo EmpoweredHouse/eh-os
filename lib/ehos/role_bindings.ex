@@ -25,7 +25,7 @@ defmodule Ehos.RoleBindings do
   import Ecto.Query, warn: false
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.{Person, Principal, Scope}
+  alias Ehos.Accounts.{Person, PersonToken, Principal, Scope}
   alias Ehos.Agents.Agent
   alias Ehos.Applications
   alias Ehos.Applications.Application
@@ -110,11 +110,33 @@ defmodule Ehos.RoleBindings do
       )
       |> Repo.insert()
       |> case do
-        {:ok, binding} -> {:ok, binding, []}
+        {:ok, binding} -> {:ok, binding, expire_pending_links(principal)}
         {:error, %Ecto.Changeset{}} -> {:error, :already_bound}
       end
     end
   end
+
+  # D-47: without mail, a sign-in link of someone who has not joined was handed to whoever invited
+  # them, after a check of what they held then. A role bound since would reach that inviter through
+  # the link, so the links go, and the person is invited again. With mail they are in the person's
+  # own mailbox, and stay.
+  defp expire_pending_links(%Principal{kind: :person, id: person_id}) do
+    pending? =
+      Repo.exists?(from p in Person, where: p.id == ^person_id and is_nil(p.confirmed_at))
+
+    if pending? and not Ehos.Mailer.enabled?() do
+      {expired, _} =
+        Repo.delete_all(
+          from t in PersonToken, where: t.person_id == ^person_id and t.context == "login"
+        )
+
+      if expired > 0, do: [details: %{"sign_in_links_expired" => expired}], else: []
+    else
+      []
+    end
+  end
+
+  defp expire_pending_links(_agent), do: []
 
   defp manages(binder, binding_scope) do
     if valid_scope?(binding_scope) and Authority.allowed?(binder, @manage, binding_scope),
@@ -255,12 +277,7 @@ defmodule Ehos.RoleBindings do
           MapSet.t(String.t())
   def application_capabilities(principal, application_id, environment_id) do
     in_force = in_force(application_id, environment_id)
-
-    bound =
-      for role <- application_roles(principal, application_id, environment_id),
-          capability <- Map.get(in_force, role, []),
-          into: MapSet.new(),
-          do: capability
+    bound = bound_capabilities(principal, application_id, environment_id, in_force)
 
     case Authority.owner(principal) do
       nil ->
@@ -269,9 +286,16 @@ defmodule Ehos.RoleBindings do
       owner ->
         MapSet.intersection(
           bound,
-          application_capabilities(owner, application_id, environment_id)
+          bound_capabilities(owner, application_id, environment_id, in_force)
         )
     end
+  end
+
+  defp bound_capabilities(principal, application_id, environment_id, in_force) do
+    for role <- application_roles(principal, application_id, environment_id),
+        capability <- Map.get(in_force, role, []),
+        into: MapSet.new(),
+        do: capability
   end
 
   @doc """
@@ -297,8 +321,8 @@ defmodule Ehos.RoleBindings do
 
   @doc """
   Whether `holder` could have bound each of `principal`'s bindings themselves, under the rule
-  `bind/4` applies: a platform role by holding, at its scope, every capability it grants; an
-  application role by holding `ehos.role_binding.manage` over its scope. Acting as `principal` then
+  `bind/4` applies: holding `ehos.role_binding.manage` over its scope and, for a platform role,
+  every capability it grants there. Acting as `principal` then
   gives `holder` nothing they could not give themselves (D-47). A binding whose role is gone grants
   nothing and asks nothing.
   """
@@ -318,7 +342,7 @@ defmodule Ehos.RoleBindings do
   end
 
   defp could_bind?(holder, %RoleBinding{role: "ehos." <> _}, capabilities, scope),
-    do: Enum.all?(capabilities, &Authority.allowed?(holder, &1, scope))
+    do: Enum.all?([@manage | capabilities], &Authority.allowed?(holder, &1, scope))
 
   defp could_bind?(holder, %RoleBinding{}, _capabilities, scope),
     do: Authority.allowed?(holder, @manage, scope)
@@ -470,13 +494,18 @@ defmodule Ehos.RoleBindings do
 
   defp beyond_owner?(_binding, nil, _in_force), do: false
 
-  defp beyond_owner?(binding, owner_id, in_force) do
+  defp beyond_owner?(%RoleBinding{role: "ehos." <> _} = binding, owner_id, in_force) do
     owner = %Person{id: owner_id}
     scope = scope_of(binding)
+    binding |> granted(in_force) |> Enum.any?(&(not Authority.allowed?(owner, &1, scope)))
+  end
 
-    binding
-    |> granted(in_force)
-    |> Enum.any?(&(not holds?(owner, &1, scope)))
+  # The owner's capabilities there are read once, against the roles in force already loaded.
+  defp beyond_owner?(binding, owner_id, in_force) do
+    %RoleBinding{application_id: application_id, environment_id: environment_id} = binding
+    roles = in_force[{application_id, environment_id}]
+    owners = bound_capabilities(%Person{id: owner_id}, application_id, environment_id, roles)
+    binding |> granted(in_force) |> Enum.any?(&(not MapSet.member?(owners, &1)))
   end
 
   defp granted(%RoleBinding{role: "ehos." <> _ = role}, _in_force),

@@ -152,7 +152,10 @@ defmodule EhosWeb.BindingsLiveTest do
 
     refute has_element?(open(c.conn, c.administrator), "#bindings-#{agents.id} .beyond-owner")
 
-    Repo.delete!(owners)
+    view = open(c.conn, c.administrator)
+    view |> element("#unbind-#{owners.id}") |> render_click()
+    # The page itself, not only a new one, shows what the removal did to the agent.
+    assert has_element?(view, "#bindings-#{agents.id} .beyond-owner")
     assert has_element?(open(c.conn, c.administrator), "#bindings-#{agents.id} .beyond-owner")
   end
 

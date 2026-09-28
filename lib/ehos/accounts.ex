@@ -197,10 +197,13 @@ defmodule Ehos.Accounts do
 
     decided =
       Audit.decide(scope, "person.invite", entry, fn ->
+        # D-47: before anything the decision rests on is read, the inviter's bindings included.
+        :ok = Authority.lock_bindings()
+
         with :ok <- authorize_manager(scope),
              :ok <- not_joined(email),
-             :ok <- within_inviter(delivery, scope, email),
-             {:ok, person, token} <- invite_person(email) do
+             {:ok, person, token} <- invite_person(email),
+             :ok <- within_inviter(delivery, scope, person) do
           {:ok, {person, magic_link_url_fun.(token)},
            subject_id: person.id, details: %{"email" => person.email}}
         end
@@ -229,20 +232,14 @@ defmodule Ehos.Accounts do
     end
   end
 
-  # D-47: a link handed to the inviter carries everything the invitee holds. Under the bindings'
-  # lock, so neither side's bindings change before the invitation commits.
-  defp within_inviter("mail", _scope, _email), do: :ok
+  # D-47: a link handed to the inviter carries everything the invitee holds. A refusal here rolls
+  # the invitation's token back with the decision.
+  defp within_inviter("mail", _scope, _invitee), do: :ok
 
-  defp within_inviter("link", %Scope{person: inviter}, email) do
-    :ok = Authority.lock_bindings()
-
-    case get_person_by_email(email) do
-      nil ->
-        :ok
-
-      invitee ->
-        if RoleBindings.covers?(inviter, invitee), do: :ok, else: {:error, :beyond_inviter}
-    end
+  defp within_inviter("link", %Scope{person: inviter}, invitee) do
+    if RoleBindings.covers?(inviter, invitee),
+      do: :ok,
+      else: {:error, :beyond_inviter, subject_id: invitee.id}
   end
 
   defp not_joined(email) do
@@ -269,6 +266,9 @@ defmodule Ehos.Accounts do
     entry = [capability: @manage, subject_id: person.id]
 
     Audit.decide(scope, "person.disable", entry, fn ->
+      # D-47: before the disabler's own bindings are read.
+      :ok = Authority.lock_bindings()
+
       with :ok <- authorize_manager(scope),
            :ok <- not_self(scope, person),
            {:ok, disabled, already?} <- disable_locked(person.id) do
@@ -278,9 +278,9 @@ defmodule Ehos.Accounts do
     end)
   end
 
-  # Whether someone else still administers the platform, and the change, happen under one lock.
+  # Whether someone else still administers the platform, and the change, happen under the lock the
+  # caller holds.
   defp disable_locked(person_id) do
-    :ok = Authority.lock_bindings()
     person = Repo.get!(Person, person_id)
 
     cond do
