@@ -130,17 +130,19 @@ defmodule Ehos.Applications.Manifest do
   defp messages(changeset) do
     changeset
     |> traverse_errors(fn {message, opts} ->
-      # A message can quote the document, so a placeholder is filled only from its own options,
-      # and any other is left as written: no atom is made from, or looked up by, the document.
-      Regex.replace(~r"%{(\w+)}", message, fn placeholder, key ->
-        case Enum.find(opts, fn {name, _value} -> Atom.to_string(name) == key end) do
-          {_name, value} -> to_string(value)
-          nil -> placeholder
-        end
-      end)
+      Regex.replace(~r"%{(\w+)}", message, &fill(&1, &2, opts))
     end)
     |> flatten("")
     |> Enum.sort()
+  end
+
+  # A message can quote the document, so a placeholder is filled only from its own options, and
+  # any other is left as written: no atom is made from, or looked up by, the document.
+  defp fill(placeholder, key, opts) do
+    case Enum.find(opts, fn {name, _value} -> Atom.to_string(name) == key end) do
+      {_name, value} -> to_string(value)
+      nil -> placeholder
+    end
   end
 
   defp flatten(errors, prefix) when is_map(errors) do
