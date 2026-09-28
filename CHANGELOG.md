@@ -96,8 +96,9 @@ recorded. The record of what was proven, and on which build, is
   is mounted into the governance plane's server only. The chart's README describes a manual
   rotation, and why `helm template` and Argo CD need all three generated secrets named.
 - Chart value `governance.ingress.tls.secretName`: the Ingress serves the console's host over TLS
-  with that secret's certificate. EHOS then redirects plain HTTP to HTTPS on the console's own host
-  and sends HSTS. Whenever the public address is HTTPS, the session cookie is `Secure` and the
+  with that secret's certificate. When the console's address is HTTPS too (`governance.url.scheme`,
+  `https` by default), EHOS then redirects plain HTTP to HTTPS on the console's own host and sends
+  HSTS. Whenever the public address is HTTPS, the session cookie is `Secure` and the
   console's socket accepts only that exact origin (D-45).
 - `mix ehos.cluster ledger` builds `ledger`, the application of Stage 4's closing test
   (`test/apps/ledger`), and deploys it beside EHOS on the local cluster.
@@ -109,7 +110,6 @@ recorded. The record of what was proven, and on which build, is
   cluster's own, issued by cert-manager v1.21.2, and the CA's certificate is written to
   `_build/k3d/ca.crt`; pods reach EHOS by the same name. A cluster created before cannot be
   changed: `mix ehos.cluster down`, then `up`.
-
 - **Breaking:** the governance plane's server connects to its database as `ehos_app`, a role that
   owns nothing. Only the migrations connect as the owner (D-39). With CloudNativePG the chart
   declares the role and generates its password. With an external database, create `ehos_app` and
@@ -125,6 +125,12 @@ recorded. The record of what was proven, and on which build, is
   refused.
 - D-30 supersedes D-29: the same chart, with `bin/migrate`'s bounded wait for the database and the
   encryption above recorded as decided.
+
+### Security
+
+- mint 1.11.0, from 1.10.1, and hpax 1.1.0, from 1.0.4: EEF-CVE-2026-91043 (high, cookie fields in
+  HTTP/2 responses bypass `max_header_list_size`), EEF-CVE-2026-92103 and EEF-CVE-2026-94194
+  (medium). EHOS uses mint through `req` and `k8s`.
 
 ## [0.1.0] - 2026-09-24
 
