@@ -89,7 +89,7 @@ The decisions Stage 4 made are tagged the same way:
 
 | ID | Unit tests | Cluster tests | Files |
 | --- | --- | --- | --- |
-| FM-18 | 3 | — | `test/ehos/role_bindings_test.exs` (an agent is refused a binding for more than its owner holds when it is bound) |
+| FM-18 | 3 | — | `test/ehos/role_bindings_test.exs` (an agent is refused a binding for more than its owner holds when it is bound); its use-time half is D-47's |
 | D-30 | 5 | — | `test/ehos/repo/tls_test.exs` |
 | D-31 | 92 | — | `test/ehos/authority_test.exs`, `authority_scopes_test.exs`, `role_bindings_test.exs`, `accounts/disable_person_test.exs` and the console's LiveView tests, 14 files |
 | D-32 | 44 | — | `test/ehos/applications/manifest_test.exs`, `test/ehos/applications_test.exs`, `test/ehos_web/controllers/manifest_controller_test.exs` and the application pages, 8 files |
@@ -102,6 +102,7 @@ The decisions Stage 4 made are tagged the same way:
 | D-39 | 17 | 1 | `test/ehos/audit_test.exs`, `repo/runtime_role_test.exs`, `test/ehos_web/live/audit_live_test.exs`; `test/cluster/governance_database_test.exs` |
 | D-42 | 10 | — | `test/ehos_web/design_system_test.exs`, `navigation_test.exs` |
 | D-45 | — | 6 | `test/cluster/tls_test.exs` |
+| D-47 | 20 | — | `test/ehos/role_bindings_test.exs` (10: an agent holds only what its owner holds when asked, and `covers?/2`), `test/ehos/role_bindings_lock_test.exs` (3: bind, disable and re-enable wait on the bindings lock), `test/ehos_web/live/bindings_live_test.exs` (3) and `people_live_mail_test.exs` (4), from #46 |
 | D-46 | 1 | — | `test/ehos_web/live/person_live/own_account_audit_test.exs` (an email change is refused as invalid when someone has taken the address since); its gaps are the FM-21 tests above |
 
 D-43 carries no tag of its own: its rows in both of `ledger`'s tables are the FM-21 tests above.
@@ -193,7 +194,7 @@ Anything that differs from the plan or from TESTING.md's wording, and who decide
   agent the caller does not own". In Stage 4 agents have no credentials at all (D-31, and
   `Ehos.Credentials` issues only to the signed-in person), so there is nothing to ask for and
   nothing tested. What is tested of agents is FM-18: when an agent is bound, it is refused more
-  than its owner holds then (a later loss of the owner's binding is one of the open gaps below).
+  than its owner holds then; since #46 (D-47) an agent also holds nothing its owner no longer holds.
   The clause is proven when agents receive credentials.
 - **"Both outcomes in the audit record" while EHOS is stopped means `ledger`'s record.** With the
   governance plane at zero, EHOS cannot write to `audit_events`, so the roadmap's "done when" is read
@@ -221,10 +222,14 @@ Anything that differs from the plan or from TESTING.md's wording, and who decide
   whose lock had `hpax` 1.1.0 already), on the closing pull request's branch and, the same way,
   in PR #44, which reached `main` first. Locally, `mix check` passed on
   `68419ec` (548 tests, coverage 92.75%), and the closing test 8 of 8 on k3d on `72e85a8`.
+- **Closed before the tag, after the evidence was taken:** the three known gaps from step 4, by
+  #46 under [D-47](../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)
+  (accepted): an invitation link without mail goes only to an inviter who could have bound the
+  invitee's roles, and a binding ends a pending person's links; an agent holds only what its owner
+  holds when asked; every change to bindings takes one lock first. D-47 names what stays latent.
+  #45 settled four smaller points the review found in #44's code. Neither changes a result above;
+  the CI run on the merge of the pull request that adds this record is the release's build.
 - **Open, and the user's:**
-  - three known gaps from step 4, none closed: re-inviting someone without mail shows the inviter
-    their link; an agent keeps a binding after its owner loses the one FM-18 compared it with; the
-    escalation checks read the binder's bindings outside a lock;
   - accepting or rejecting [D-46](../adr/0046-audit-records-own-account-links-and-api-refusals.md),
     which PR #44 merged as proposed;
   - the audit record has no tamper evidence beyond the trigger and the separate role
