@@ -73,14 +73,18 @@ is D-31's own rule applied where it was missing, with the check EHOS already tru
 
 **The invitation.** Without mail, `Ehos.Accounts.invite_person/3` hands the inviter the link only
 if the inviter could have bound each of the invitee's bindings themselves, under the rule a binding
-is made by (D-31): a platform role by holding every capability it grants at its scope, an
-application role by holding `ehos.role_binding.manage` over its scope
-(`Ehos.RoleBindings.covers?/2`). The link then gives the inviter nothing they could not give
+is made by (D-31): holding `ehos.role_binding.manage` over its scope and, for a platform role,
+every capability it grants there (`Ehos.RoleBindings.covers?/2`). The link then gives the inviter nothing they could not give
 themselves. Otherwise it is refused as `:beyond_inviter`, and recorded like every refusal to
 invite (D-39). A new person has no binding, so the ordinary invitation is unchanged, and an
 administrator of the whole platform can re-invite anybody. A binding whose role is gone grants
 nothing and asks nothing. Today nobody is refused: only such an administrator can invite. The rule
-is there for the day a narrower role can. With mail nothing changes: the link goes
+is there for the day a narrower role can.
+
+A link outlives the check: it signs in for fifteen minutes. So, without mail, binding a role to
+someone who has not joined deletes the sign-in links they hold, and the console says to invite them
+again; the binding's audit row counts the links it ended. With mail the links are in the person's
+own mailbox, and stay. With mail nothing changes: the link goes
 to the invitee's mailbox and the inviter never sees it. The release command is not checked: whoever
 can run it can already exec into the governance pod.
 
@@ -92,8 +96,10 @@ The binding row stays, as a binding whose role is gone stays (D-32), and the con
 an agent is bound stays: it refuses early what would hold nothing.
 
 **The race.** `Ehos.Authority.lock_administrators/0` becomes `lock_bindings/0`: every bind, every
-unbind, the invitation's new check and every change to who administers the platform take it first,
-inside their transaction, before anything is read. Changes to bindings then happen one at a time.
+unbind, every invitation from the console or the release command, disabling a person and the first
+administrator's binding take it first, inside their transaction, before anything their decision
+rests on is read. Changes to bindings then happen one at a time, and every path takes the lock
+before any row lock of its own, so none can wait on another in a cycle.
 
 ### Consequences
 
@@ -108,12 +114,19 @@ inside their transaction, before anything is read. Changes to bindings then happ
 - Bad, because in an installation without mail, a future people manager who could not bind what an
   invitee holds cannot re-invite them. Mitigated: an administrator can, the release command can,
   and so can anyone once mail is configured. The refusal says so.
+- Bad, because in an installation without mail, binding a role to someone who has not joined ends
+  the link they were given, and they must be invited again. The console says so.
+- Bad, because what a binding grants can still grow while a link is valid: an activation that adds
+  capabilities to an invitee's role, or brings back a role that was gone, does not take the lock
+  and does not end links. Latent until a narrower role can invite; ended by the link's fifteen
+  minutes.
 - Bad, because the inviter can still use a link they pass on, for an invitee who holds nothing
   beyond them. Not closable without a second channel; mitigated as before by the audit record,
   which names who invited, and by the link being usable once, so an invitee whose link was used
   finds out at once.
-- Bad, because asking about an agent costs one more query, for its owner. Agents have no
-  credentials yet, and the console asks about a handful.
+- Bad, because asking about an agent costs more: `allowed?/3` asks about its owner too, and
+  `scopes/2` reads the owner's scopes once; a listing of agent bindings reads each owner's
+  holdings once per binding. Agents have no credentials yet, and the console lists a handful.
 - Neutral: an agent binding beyond its owner is kept and shown, not deleted; removing it is a
   decision for someone who manages bindings, and it is recorded when made.
 - Neutral: binding changes are serialized across the installation. They are human-paced console
@@ -129,8 +142,10 @@ inside their transaction, before anything is read. Changes to bindings then happ
   anybody covers one whose role is gone; and that without mail an administrator re-invites someone
   bound a role and is shown the link. The refusal itself cannot be reached until a role grants
   `ehos.people.manage` without the rest; its test comes with that role.
-- A test that a bind waits on the lock held by a concurrent unbind of the binder's own binding, as
-  the first-administrator test does, and is then refused.
+- Tests that a bind, and a disabling, wait on the lock held by a concurrent unbind of the actor's
+  own binding, as the first-administrator test does, and are then refused.
+- Tests that without mail a binding ends the sign-in links of someone who has not joined, and that
+  with mail it does not.
 
 ## Pros and cons of the options
 
