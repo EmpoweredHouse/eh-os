@@ -204,19 +204,13 @@ defmodule Ehos.Accounts do
     end
   end
 
-  defp deliver_invitation(delivery, person, url) do
-    cond do
-      delivery == "link" ->
-        {:ok, person, {:link, url}}
+  defp deliver_invitation("link", person, url), do: {:ok, person, {:link, url}}
 
-      match?({:ok, _}, PersonNotifier.deliver_login_instructions(person, url)) ->
-        {:ok, person, :mailed}
-
-      # D-36: the relay refused; the notifier has logged why. The person exists and can be
-      # invited again.
-      true ->
-        {:error, :not_mailed}
-    end
+  # A relay that refuses leaves the person, who can be invited again.
+  defp deliver_invitation("mail", person, url) do
+    with {:ok, person} <-
+           person |> PersonNotifier.deliver_login_instructions(url) |> mailed(person),
+         do: {:ok, person, :mailed}
   end
 
   defp fetch_or_register_person(email) do
@@ -483,11 +477,14 @@ defmodule Ehos.Accounts do
      `mix help phx.gen.auth`.
   """
   def login_person_by_magic_link(token) do
-    # A token that is not even Base64 is refused as one that matches nothing, so it is recorded.
+    # A token that is not even Base64, or not a string, is refused as one that matches nothing,
+    # so it is recorded.
     found =
-      case PersonToken.verify_magic_link_token_query(token) do
-        {:ok, query} -> Repo.one(query)
-        :error -> nil
+      with true <- is_binary(token),
+           {:ok, query} <- PersonToken.verify_magic_link_token_query(token) do
+        Repo.one(query)
+      else
+        _malformed -> nil
       end
 
     case found do
@@ -518,7 +515,7 @@ defmodule Ehos.Accounts do
   @doc ~S"""
   Delivers the update email instructions to the given person.
 
-  Nothing is recorded: the settings page asks with `request_email_change/3`, which is (D-46).
+  Nothing is recorded: the settings page asks with `request_email_change/3`, which records (D-46).
 
   ## Examples
 
@@ -548,7 +545,7 @@ defmodule Ehos.Accounts do
   @doc """
   Delivers the magic link login instructions to the given person.
 
-  Nothing is recorded: the login page asks with `request_login_link/3`, which is (D-46).
+  Nothing is recorded: the login page asks with `request_login_link/3`, which records (D-46).
   """
   def deliver_login_instructions(%Person{disabled_at: %DateTime{}}, magic_link_url_fun)
       when is_function(magic_link_url_fun, 1),
@@ -604,13 +601,16 @@ defmodule Ehos.Accounts do
   The id of the person a refused magic link was sent to, while its token is kept, as an expired
   one's is; or nil, when the link is not one or its token is gone, as a used one's is.
   """
-  @spec magic_link_person_id(String.t()) :: Ecto.UUID.t() | nil
+  @spec magic_link_person_id(term()) :: Ecto.UUID.t() | nil
   def magic_link_person_id(token) when is_binary(token) do
     case PersonToken.magic_link_person_id_query(token) do
       {:ok, query} -> Repo.one(query)
       :error -> nil
     end
   end
+
+  # A request's form can send a map or a list where the token should be.
+  def magic_link_person_id(_not_a_string), do: nil
 
   @doc """
   Deletes the signed token with the given context.

@@ -192,7 +192,7 @@ defmodule EhosWeb.PersonAuth do
   `invalid_link`, naming the person it was sent to while its token is kept, as an expired one's
   is. Nothing names who presented it.
   """
-  @spec refused_link(String.t()) :: Audit.Event.t()
+  @spec refused_link(term()) :: Audit.Event.t()
   def refused_link(token) do
     Audit.refused(nil, "session.sign_in", :invalid_link,
       subject_id: Accounts.magic_link_person_id(token),
