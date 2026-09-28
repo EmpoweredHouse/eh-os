@@ -75,6 +75,14 @@ defmodule EhosWeb.SignInAuditTest do
     assert [%Event{outcome: :refused, reason: "invalid_link", subject_id: nil}] = sign_ins()
   end
 
+  test "a posted link that is not even Base64 is refused and recorded, not a crash",
+       %{conn: conn} do
+    conn = post(conn, ~p"/people/log-in", %{"person" => %{"token" => "!!!"}})
+
+    assert redirected_to(conn) == ~p"/people/log-in"
+    assert [%Event{outcome: :refused, reason: "invalid_link", subject_id: nil}] = sign_ins()
+  end
+
   test "a link opened after it was used is refused, and says nothing of whose it was",
        %{conn: conn} do
     person = person_fixture()

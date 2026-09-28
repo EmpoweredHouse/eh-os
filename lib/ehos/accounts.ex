@@ -484,9 +484,14 @@ defmodule Ehos.Accounts do
      `mix help phx.gen.auth`.
   """
   def login_person_by_magic_link(token) do
-    {:ok, query} = PersonToken.verify_magic_link_token_query(token)
+    # A token that is not even Base64 is refused as one that matches nothing, so it is recorded.
+    found =
+      case PersonToken.verify_magic_link_token_query(token) do
+        {:ok, query} -> Repo.one(query)
+        :error -> nil
+      end
 
-    case Repo.one(query) do
+    case found do
       # Prevent session fixation attacks by disallowing magic links for unconfirmed users with password
       {%Person{confirmed_at: nil, hashed_password: hash}, _token} when not is_nil(hash) ->
         raise """
