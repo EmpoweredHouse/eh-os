@@ -562,29 +562,36 @@ defmodule Ehos.Accounts do
   `:unknown_email`, keeping nothing of the address. The caller tells nobody which it was.
 
   The link is mailed once the request has committed; a relay that refuses returns
-  `{:error, :not_mailed}`.
+  `{:error, :not_mailed}`. An `email` that is not a string, as a form can send, is an address that
+  is nobody's.
   """
-  @spec request_login_link(Scope.t() | nil, String.t(), (String.t() -> String.t())) ::
+  @spec request_login_link(Scope.t() | nil, term(), (String.t() -> String.t())) ::
           {:ok, Person.t()} | {:error, :unknown_email | :disabled | :not_mailed}
   def request_login_link(scope, email, magic_link_url_fun)
-      when is_binary(email) and is_function(magic_link_url_fun, 1) do
-    person = get_person_by_email(email)
-
+      when is_function(magic_link_url_fun, 1) do
     decided =
-      Audit.decide(scope, "session.link_request", [subject_id: person && person.id], fn ->
-        case person do
+      Audit.decide(scope, "session.link_request", [], fn ->
+        case person_for_link(email) do
           nil -> {:error, :unknown_email}
-          %Person{disabled_at: %DateTime{}} -> {:error, :disabled}
-          %Person{} -> {:ok, login_token!(person), []}
+          %Person{disabled_at: %DateTime{}} = person -> {:error, :disabled, subject_id: person.id}
+          %Person{} = person -> {:ok, {person, login_token!(person)}, subject_id: person.id}
         end
       end)
 
-    with {:ok, token} <- decided do
+    with {:ok, {person, token}} <- decided do
       person
       |> PersonNotifier.deliver_login_instructions(magic_link_url_fun.(token))
       |> mailed(person)
     end
   end
+
+  # Read in the decision's transaction, with the row locked against disabling, which updates it:
+  # a request made while the person is being disabled waits and is refused, and a link asked for
+  # first is committed before the disabling deletes every token they hold, this one included.
+  defp person_for_link(email) when is_binary(email),
+    do: Repo.one(from p in Person, where: p.email == ^email, lock: "FOR SHARE")
+
+  defp person_for_link(_not_a_string), do: nil
 
   # D-36: the relay refused; the notifier has logged why. The row stays: it records the decision,
   # not the delivery, as an invitation's does.
