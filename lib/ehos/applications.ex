@@ -273,7 +273,7 @@ defmodule Ehos.Applications do
 
     with :ok <- authorize_review(scope, application, version_id, environment_id, uuid),
          %ManifestVersion{} = version <- get_version(application, version_id),
-         %Environment{} = environment <- uuid && Repo.get(Environment, uuid) do
+         %Environment{} = environment <- uuid && Ehos.Environments.get_environment(uuid) do
       {:ok, preview(application, version, environment)}
     else
       nil -> {:error, :not_found}

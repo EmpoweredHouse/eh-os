@@ -117,13 +117,15 @@ defmodule Ehos.AuditTest do
     end
 
     test "kept by a refusal keeps no more of an id than an id would take" do
-      event =
-        Audit.refused(nil, "role_binding.bind", :forbidden,
-          subject_id: String.duplicate("x", 10_000),
-          details: %{}
-        )
-
-      assert byte_size(event.details["attempted"]["subject_id"]) < 80
+      for given <- [
+            String.duplicate("x", 10_000),
+            String.duplicate("ł", 10_000),
+            String.to_integer(String.duplicate("9", 1_000)),
+            %{String.duplicate("k", 1_000) => [1, 2, 3, 4, 5], "k" => %{"k" => "v"}}
+          ] do
+        event = Audit.refused(nil, "role_binding.bind", :forbidden, subject_id: given)
+        assert String.length(event.details["attempted"]["subject_id"]) <= 64
+      end
     end
   end
 

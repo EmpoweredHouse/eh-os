@@ -294,11 +294,16 @@ defmodule EhosWeb.ApplicationLiveTest do
         assert has_element?(view, "#flash-error", "ehos.application.register")
       end
 
+      # A payload that is not even a map names no ids, as an empty one does.
+      render_hook(view, "review", ["x"])
+      assert has_element?(view, "#flash-error", "ehos.application.register")
+
       rows = Repo.all(from e in Event, where: e.action == "manifest.review")
-      assert length(rows) == 5
+      assert length(rows) == 6
       for row <- rows, do: assert({row.outcome, row.reason} == {:refused, "forbidden"})
 
       recorded = MapSet.new(rows, &{&1.environment_id, &1.details})
+      assert MapSet.size(recorded) == 5
 
       assert recorded ==
                MapSet.new([

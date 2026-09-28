@@ -62,13 +62,13 @@ defmodule Ehos.Unboxed do
           {:ok, :removed}
         end)
 
-      for table_and_column <- [
-            "role_bindings WHERE principal_id",
-            "people_tokens WHERE person_id",
-            "people WHERE id",
-            "principals WHERE id"
+      for statement <- [
+            "DELETE FROM role_bindings WHERE principal_id = ANY($1)",
+            "DELETE FROM people_tokens WHERE person_id = ANY($1)",
+            "DELETE FROM people WHERE id = ANY($1)",
+            "DELETE FROM principals WHERE id = ANY($1)"
           ],
-          do: Repo.query!("DELETE FROM #{table_and_column} = ANY($1)", [ids])
+          do: Repo.query!(statement, [ids])
     end)
 
     :ok

@@ -217,7 +217,8 @@ defmodule Ehos.Audit do
   end
 
   # What the caller sent is kept only as far as an id would go: it can be anything a form sent.
-  defp attempted(given), do: inspect(given, printable_limit: 64, limit: 4)
+  defp attempted(given),
+    do: given |> inspect(printable_limit: 64, limit: 4) |> String.slice(0, 64)
 
   defp existing(_schema, nil), do: nil
 

@@ -121,6 +121,7 @@ defmodule EhosWeb.ApplicationLive do
   # same, and records a refusal.
   def handle_event("review", params, socket) do
     %{current_scope: scope, application: application} = socket.assigns
+    params = if is_map(params), do: params, else: %{}
 
     case Applications.review(scope, application, params["version_id"], params["environment_id"]) do
       {:ok, pending} -> {:noreply, assign(socket, :pending, pending)}

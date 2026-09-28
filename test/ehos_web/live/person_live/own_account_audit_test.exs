@@ -138,7 +138,7 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
       password = valid_person_password()
 
       # Each change ends every session the person had, so each is made from a new one.
-      for person_params <- [%{}, %{"email" => "someone-else@example.com"}] do
+      for person_params <- [%{}, %{"email" => "someone-else@example.com"}, %{"token" => "x"}] do
         conn =
           build_conn()
           |> log_in_person(person)
@@ -153,7 +153,15 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
         assert redirected_to(conn) == ~p"/people/settings"
       end
 
-      assert [%Event{outcome: :allowed}, %Event{outcome: :allowed}] = events("session.sign_in")
+      assert [%Event{outcome: :allowed}, %Event{outcome: :allowed}, %Event{outcome: :allowed}] =
+               events("session.sign_in")
+    end
+
+    test "is refused when the form sends no fields at all", %{conn: conn} do
+      conn = post(conn, ~p"/people/update-password", %{"person" => "x"})
+
+      assert redirected_to(conn) == ~p"/people/settings"
+      assert [%Event{outcome: :refused, reason: "invalid"}] = events("person.password_change")
     end
 
     test "is recorded when refused, and changes nothing", %{conn: conn, person: person} do
