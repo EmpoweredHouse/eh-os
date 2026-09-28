@@ -1,0 +1,170 @@
+---
+status: accepted
+date: 2026-09-28
+decision-makers: [Emil]
+consulted: [Stage 4's evidence record and its review, the three known gaps from step 4]
+---
+
+# D-47 · Nobody gains authority through an invitation link, an agent or a race: a link is handed over only to someone who holds what it carries, an agent holds only what its owner holds when it is used, and every change to bindings takes one lock
+
+Extends [D-31](0031-roles-and-the-union-credential.md), whose rule it applies in three places the
+first build left open, and [D-36](0036-mail-over-verified-smtp.md), whose installation without mail it
+constrains. Neither is rewritten.
+
+## Context and problem statement
+
+D-31 says nobody grants what they do not hold: a platform role is refused to a binder who lacks any
+capability it grants, and an agent is never bound more than its owner holds (FM-18). Stage 4 built
+that rule where a binding is made. Its step 4 recorded three places where the same rule could be
+walked around, and Stage 4 closed with them open:
+
+1. **An invitation without mail.** D-36 lets an installation run without a mail server. The console
+   then shows the person inviting the sign-in link, to pass on. A person who has not joined can
+   already hold roles, bound to them after their invitation, or, for the first administrator, by
+   the release command (D-37). Whoever re-invites them is handed a link that signs in *as them*,
+   with everything they hold. `ehos.people.manage` alone is enough to invite, so a holder of it who
+   holds nothing else could take over a pending administrator.
+2. **An agent after its owner loses a role.** FM-18 is checked when an agent is bound. If its owner
+   later loses a binding, is disabled, or a new version drops a role from the owner, the agent keeps
+   what it was bound. `Ehos.Authority.allowed?/3` counts an agent's bindings on their own: an agent
+   has no row in `people`, so even a disabled owner's agent keeps them.
+3. **A race.** The escalation checks read the binder's own bindings before the binding is written,
+   outside any lock. A binding removed from the binder at the same moment can still be relied on,
+   once.
+
+Without mail there is no channel to the invitee except the inviter, so no scheme stops an inviter
+from using what they pass on. What can be stopped is gaining by it.
+
+## Decision drivers
+
+- D-31's rule holds everywhere authority can move, not only where a binding is inserted.
+- An installation without mail keeps working for its ordinary case: invite a new person, pass on
+  the link.
+- The check that decides is the one used for everything else (`holds?/3`), not a second copy.
+- Simple enough to be sure of: the console's changes to bindings are rare and human-paced.
+
+## Considered options
+
+For the invitation:
+
+1. Hand the link over only to an inviter who holds every capability the invitee's bindings grant,
+   where they grant it.
+2. Hand it over only for an invitee who holds no binding at all.
+3. Never hand it over on a re-invitation; the release command in the governance pod is the only way.
+
+For the agent:
+
+1. Check at use: an agent holds a capability only where its owner holds it too.
+2. Cascade: when an owner loses a binding, delete the agent bindings that now exceed it.
+
+For the race:
+
+1. One transaction-scoped advisory lock, the one changes to who administers the platform already
+   take, taken by every bind and unbind before any check.
+2. Row locks (`FOR SHARE`) on the binder's bindings that each check reads.
+
+## Decision outcome
+
+Chosen: **the invitation's option 1, the agent's option 1, and the race's option 1**, because each is
+D-31's own rule applied where it was missing, with the check EHOS already trusts.
+
+**The invitation.** Without mail, `Ehos.Accounts.invite_person/3` hands the inviter the link only
+if the inviter holds, at each of the invitee's bindings' scopes, every capability that binding
+grants, platform and application roles alike, as `Ehos.RoleBindings.holds?/3` answers. Otherwise
+it is refused as `:beyond_inviter`, and recorded like every refusal to invite (D-39). A new person
+has no binding, so the ordinary invitation is unchanged; an administrator can re-invite anybody. A
+binding whose role is gone grants nothing and asks nothing. With mail nothing changes: the link goes
+to the invitee's mailbox and the inviter never sees it. The release command is not checked: whoever
+can run it can already exec into the governance pod.
+
+**The agent.** `Ehos.Authority.allowed?/3` and `scopes/2`, and `Ehos.RoleBindings.holds?/3` for an
+application's capabilities, count an agent's binding only where its owner holds the capability at
+that scope, at the moment of asking. A disabled owner holds nothing, so their agent holds nothing.
+The binding row stays, as a binding whose role is gone stays (D-32), and the console marks it
+*beyond its owner*. If the owner holds the capability again, the agent does too. FM-18's check when
+an agent is bound stays: it refuses early what would hold nothing.
+
+**The race.** `Ehos.Authority.lock_administrators/0` becomes `lock_bindings/0`: every bind, every
+unbind, the invitation's new check and every change to who administers the platform take it first,
+inside their transaction, before anything is read. Changes to bindings then happen one at a time.
+
+### Consequences
+
+- Good, because nobody gains authority by passing on a link, by owning an agent, or by timing: the
+  three open gaps of step 4 close.
+- Good, because the agent's check has no cascade to keep in step with every way an owner can lose
+  a capability (unbinding, disabling, a new version, a later way not yet built).
+- Good, because a pending first administrator can no longer be taken over from the console.
+- Bad, because in an installation without mail, a people manager who is not also allowed what an
+  invitee holds cannot re-invite them. Mitigated: an administrator can, the release command can,
+  and so can anyone once mail is configured. The refusal says so.
+- Bad, because the inviter can still use a link they pass on, for an invitee who holds nothing
+  beyond them. Not closable without a second channel; mitigated as before by the audit record,
+  which names who invited, and by the link being usable once, so an invitee whose link was used
+  finds out at once.
+- Bad, because asking about an agent costs one more query, for its owner. Agents have no
+  credentials yet, and the console asks about a handful.
+- Neutral: an agent binding beyond its owner is kept and shown, not deleted; removing it is a
+  decision for someone who manages bindings, and it is recorded when made.
+- Neutral: binding changes are serialized across the installation. They are human-paced console
+  actions.
+
+### Confirmation
+
+- FM-18 in [TESTING.md](../TESTING.md#authority), whose row this record extends to "and holds
+  nothing beyond its owner when used": a test that an agent bound within its owner holds nothing
+  once the owner loses the binding, or is disabled, and holds again when the owner is bound again.
+- A test, tagged `D-47`, that without mail a re-invitation is refused as `:beyond_inviter` to a
+  people manager for an invitee bound a role the manager does not hold, allowed to an
+  administrator, and allowed for a new person; and that the refusal is recorded (FM-21).
+- A test that a bind waits on the lock held by a concurrent unbind of the binder's own binding, as
+  the first-administrator test does, and is then refused.
+
+## Pros and cons of the options
+
+### The invitation: the inviter must hold what the link carries
+
+- Good, because it is D-31's escalation rule: handing over a link is acting as that person.
+- Good, because the ordinary case, a new person, and an administrator's re-invitation both work.
+- Bad, because it is more code than a flat rule: the invitee's bindings are read and each checked.
+
+### The invitation: only for an invitee with no binding
+
+- Good, because it is one query.
+- Bad, because it refuses an administrator in the most common case: a link that expired after the
+  invitee was bound.
+
+### The invitation: never on a re-invitation
+
+- Good, because nothing is handed over twice.
+- Bad, because every expired link needs someone with access to the governance pod.
+- Bad, because it adds nothing over the first option: the inviter gains nothing there either.
+
+### The agent: check at use
+
+- Good, because it holds whatever made the owner lose the capability.
+- Good, because it matches how a gone role already grants nothing (D-32).
+- Bad, because a binding can exist and grant nothing, which the console must show.
+
+### The agent: cascade
+
+- Good, because what exists is what holds.
+- Bad, because every way an owner can lose a capability needs its own cascade, and a missed one is a
+  silent gap; disabling an owner and a new version are two already.
+
+### The race: one lock
+
+- Good, because it reuses a lock already proven (the first administrator, the last administrator).
+- Bad, because it serializes all binding changes. Acceptable at the console's pace.
+
+### The race: row locks
+
+- Good, because unrelated changes do not wait on each other.
+- Bad, because every check that reads a binding must remember to lock it; one that forgets is the
+  gap again.
+
+## More information
+
+The three gaps were recorded in [Stage 4's plan](../plans/stage-4-identity-and-console.md) (step 4)
+and in the open list of Stage 4's evidence record. Revisit the invitation rule if EHOS gains a second
+channel to a person, such as an upstream identity provider (D-24).
