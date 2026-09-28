@@ -7,6 +7,13 @@ break what the one before it offered.
 
 ## [Unreleased]
 
+### Changed
+
+- A manifest whose capability's `command`, role's name after `<application>.` or principal kind is
+  longer than 63 characters is refused at submission, with the field named (D-48). Before, a role
+  over 255 characters was accepted and activated, and binding it crashed the bindings page without
+  a row in the audit record.
+
 ## [0.2.0] - 2026-09-28
 
 Identity and the console, Stage 4 of the [roadmap](docs/ROADMAP.md). People sign in and receive

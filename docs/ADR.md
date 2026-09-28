@@ -243,6 +243,7 @@ under validation, not a fixed dependency.
 | [D-45](adr/0045-local-cluster-serves-ehos-over-tls.md) | Building | k3d serves EHOS at `https://ehos.localhost` on port 443, certified by cert-manager from a CA of the cluster's own; a CoreDNS rewrite gives pods the same name; the chart gains `governance.ingress.tls.secretName` |
 | [D-46](adr/0046-audit-records-own-account-links-and-api-refusals.md) | Governance | Proposed. Amends D-39: a person's own email and password changes, sign-in links asked for and refused, a disabled person's API call (`disabled`, not `unknown_principal`) and a refused review of an activation are recorded; no address a person has not been given is kept |
 | [D-47](adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md) | Governance | Extends D-31 and D-36: without mail, a re-invitation's link goes only to an inviter who could have bound each of the invitee's bindings; an agent holds a capability only where its owner does, when asked; every bind and unbind takes one advisory lock |
+| [D-48](adr/0048-manifest-names-are-at-most-63-characters.md) | Building | Proposed. Amends D-38: a command, a role's name after `<application>.` and a principal kind are at most 63 characters, as the application's name is, so every role v1 accepts fits `role_bindings.role` and can be bound |
 
 From `D-24` onwards every decision is one file in [adr/](adr/README.md), in the MADR format; this
 table lists them so the sequence stays in one place.

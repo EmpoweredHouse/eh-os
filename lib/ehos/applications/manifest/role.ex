@@ -39,10 +39,19 @@ defmodule Ehos.Applications.Manifest.Role do
   defp validate_name(changeset, nil), do: changeset
 
   defp validate_name(changeset, application) do
-    format = ~r/\A#{Regex.escape(application)}\.[a-z][a-z0-9_]*\z/
+    namespace = application <> "."
+    format = ~r/\A#{Regex.escape(namespace)}[a-z][a-z0-9_]*\z/
 
-    validate_format(changeset, :name, format,
+    changeset
+    |> validate_format(:name, format,
       message: "must be #{application}.<name>, in lowercase letters, digits and underscores"
     )
+    |> validate_change(:name, fn :name, name ->
+      # D-48: the part after the namespace is at most as long as a command.
+      if String.starts_with?(name, namespace) and
+           String.length(name) - String.length(namespace) > Strict.max_name(),
+         do: [name: "must be at most #{Strict.max_name()} characters after #{namespace}"],
+         else: []
+    end)
   end
 end

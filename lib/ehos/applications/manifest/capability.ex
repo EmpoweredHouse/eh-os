@@ -33,9 +33,11 @@ defmodule Ehos.Applications.Manifest.Capability do
     |> validate_format(:command, @identifier,
       message: "must be lowercase letters, digits and underscores, starting with a letter"
     )
+    |> validate_length(:command, max: Strict.max_name())
     |> validate_name(application)
     |> validate_length(:principals, min: 1)
     |> Strict.validate_each_format(:principals, @identifier, "is not a principal kind")
+    |> Strict.validate_each_length(:principals, "a kind")
     |> Strict.validate_unique(:principals)
   end
 

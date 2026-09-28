@@ -80,7 +80,7 @@ defmodule Ehos.Applications.Manifest do
       )
       |> validate_required([:schema, :application])
       |> validate_inclusion(:schema, [@schema], message: "must be #{@schema}")
-      |> validate_length(:application, max: 63)
+      |> validate_length(:application, max: Strict.max_name())
       |> validate_format(:application, ~r/\A[a-z]([-a-z0-9]*[a-z0-9])?\z/,
         message: "must be lowercase letters, digits and dashes, starting with a letter"
       )

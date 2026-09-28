@@ -95,6 +95,29 @@ defmodule Ehos.RoleBindingsTest do
       assert RoleBindings.application_capabilities(grace, c.app, c.production) == MapSet.new()
     end
 
+    @tag evidence: "D-48"
+    test "the longest role a manifest may declare, in the longest application, is bound", c do
+      application = String.duplicate("t", 63)
+      role = "#{application}.#{String.duplicate("a", 63)}"
+
+      document =
+        manifest_fixture()
+        |> rename_manifest(application)
+        |> put_in(["roles", Access.at(0), "name"], role)
+
+      version = submit_manifest!(c.administrator, document)
+      {:ok, _} = Applications.activate(c.admin, version, Repo.get!(Environment, c.staging))
+      grace = person_fixture()
+
+      assert {:ok, %RoleBinding{role: ^role}} =
+               RoleBindings.bind(
+                 c.admin,
+                 grace.id,
+                 role,
+                 {:application, version.application_id, c.staging}
+               )
+    end
+
     test "the same binding twice is refused", c do
       grace = person_fixture()
       scope = {:application, c.app, c.staging}

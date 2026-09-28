@@ -155,6 +155,46 @@ defmodule Ehos.Applications.ManifestTest do
       end
     end
 
+    @tag evidence: "D-48"
+    test "a command, a role's name after its namespace or a principal kind over 63 characters is refused" do
+      long = String.duplicate("a", 64)
+
+      command =
+        fixture()
+        |> put_in(["capabilities", Access.at(0), "command"], long)
+        |> put_in(["capabilities", Access.at(0), "name"], "taxvision.#{long}")
+        |> put_in(["roles", Access.at(0), "capabilities"], ["taxvision.#{long}"])
+
+      assert refused(command) == ["capabilities[0].command: should be at most 63 character(s)"]
+
+      role = put_in(fixture(), ["roles", Access.at(0), "name"], "taxvision.#{long}")
+      assert refused(role) == ["roles[0].name: must be at most 63 characters after taxvision."]
+
+      principal = put_in(fixture(), ["capabilities", Access.at(0), "principals"], [long])
+
+      assert refused(principal) == [
+               "capabilities[0].principals: has a kind longer than 63 characters"
+             ]
+    end
+
+    @tag evidence: "D-48"
+    test "every name at 63 characters is accepted" do
+      name = String.duplicate("a", 63)
+      application = String.duplicate("t", 63)
+
+      document =
+        fixture()
+        |> put_in(["capabilities", Access.at(0), "command"], name)
+        |> put_in(["capabilities", Access.at(0), "name"], "taxvision.#{name}")
+        |> put_in(["capabilities", Access.at(0), "principals"], [name])
+        |> put_in(["roles", Access.at(0), "name"], "taxvision.#{name}")
+        |> put_in(["roles", Access.at(0), "capabilities"], ["taxvision.#{name}"])
+        |> Ehos.AuthorityFixtures.rename_manifest(application)
+
+      assert {:ok, parsed} = parse(document)
+      assert "#{application}.#{name}" in Enum.map(parsed.manifest.roles, & &1.name)
+    end
+
     test "a manifest needs a capability and a role, and a role needs a capability" do
       assert "capabilities: must declare at least one capability" in refused(
                Map.put(fixture(), "capabilities", [])
