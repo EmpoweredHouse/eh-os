@@ -110,10 +110,14 @@ the ids it names are looked up**.
   is a string that is someone's, and nobody otherwise. An id that names nothing is kept in a
   row's `details` cut to 64 characters, since a form can send anything as one.
 - A form value can also be a string PostgreSQL refuses, in a column, a `jsonb` document and a
-  query's parameter alike: one with a NUL (`%00` decodes to one) or bytes that are not UTF-8. Such
-  an address is nobody's before anything is looked up, at either sign-in form. A person's
-  changeset refuses it as an address, and an agent's as a name, with a message (`Ehos.Text`). A
-  row's `details` keep such a string as `inspect/1` escapes it, so the refusal is still written.
+  query's parameter alike: one with a NUL, which `%00` in a form and `\u0000` in an event's JSON
+  decode to. Such an address is nobody's before anything is looked up, at either sign-in form,
+  and an application's name in a page's path names no application. A person's changeset refuses
+  it as an address, and an agent's as a name, with a message (`Ehos.Text`); bytes that are not
+  UTF-8 are refused the same way, though only a caller other than the web can pass them. A row's
+  `details` keep such a string as `inspect/1` escapes it, so the refusal is still written.
+- Bytes that are not UTF-8 in a request's form are answered 400 by `Plug.Parsers` before any
+  decision is made, and are not recorded, as a request that cannot be parsed is not.
 - A refused magic link is recorded by `EhosWeb.PersonAuth.refused_link/1`, which both the
   confirmation page's mount and the session controller call. A refused link redirects from the
   page's first mount, so a link opened once is one row.
@@ -197,10 +201,14 @@ the ids it names are looked up**.
     person and an address that is nobody's, or with no address or one that is not a string; a used
     link opened; an expired link opened and posted; a posted link that is not Base64; a password
     sign-in with a field missing or not a string, naming a disabled person whose address it is;
-    a link asked for, and a password sign-in, with an address PostgreSQL cannot hold;
+    a link asked for, and a password sign-in, with an address holding a NUL;
   - `test/ehos/unstorable_text_test.exs`: an agent's name, an invitation, an address change, a
     sign-in link and a role binding's refused role, each with a NUL or bytes that are not UTF-8,
     are refused and recorded;
+  - `test/ehos_web/live/application_live_test.exs`: an application's page whose name holds a NUL;
+  - `test/ehos_web/live/people_live_test.exs` and `test/ehos_web/live/my_roles_live_test.exs`
+    ([D-39](0039-audit-record-of-platform-decisions.md)): an invitation, and an agent, whose
+    address or name an event sends as something other than a string, or not at all;
   - `test/ehos/accounts/link_request_race_test.exs`: a link asked for while the person is being
     disabled, or just before, is refused while they are disabled and after they are re-enabled;
   - `test/ehos/accounts_test.exs`: `Ehos.Accounts` exports none of the generated `deliver_`
