@@ -134,6 +134,28 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
       assert [%Event{outcome: :allowed}] = events("session.sign_in")
     end
 
+    test "signs the person in again whatever address the form sends", %{person: person} do
+      password = valid_person_password()
+
+      # Each change ends every session the person had, so each is made from a new one.
+      for person_params <- [%{}, %{"email" => "someone-else@example.com"}] do
+        conn =
+          build_conn()
+          |> log_in_person(person)
+          |> post(~p"/people/update-password", %{
+            "person" =>
+              Map.merge(person_params, %{
+                "password" => password,
+                "password_confirmation" => password
+              })
+          })
+
+        assert redirected_to(conn) == ~p"/people/settings"
+      end
+
+      assert [%Event{outcome: :allowed}, %Event{outcome: :allowed}] = events("session.sign_in")
+    end
+
     test "is recorded when refused, and changes nothing", %{conn: conn, person: person} do
       conn =
         post(conn, ~p"/people/update-password", %{

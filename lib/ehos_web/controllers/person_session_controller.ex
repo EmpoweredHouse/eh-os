@@ -58,10 +58,14 @@ defmodule EhosWeb.PersonSessionController do
     end
   end
 
-  # A request can send a map, a list or nothing for either field. It is refused as a password is
-  # for an address nobody has, and recorded.
-  defp create(conn, _params, _info) do
-    _ = refused_password(nil)
+  # A request can send a map, a list or nothing for either field. It is refused and recorded as a
+  # wrong password, naming the person when the address is someone's.
+  defp create(conn, params, _info) do
+    _ =
+      case params do
+        %{"person" => %{"email" => email}} when is_binary(email) -> refused_password(email)
+        _malformed -> refused_password(nil)
+      end
 
     conn
     |> put_flash(:error, "Invalid email or password")
@@ -73,9 +77,12 @@ defmodule EhosWeb.PersonSessionController do
     true = Accounts.sudo_mode?(scope.person)
 
     case Accounts.update_person_password(scope, person_params) do
-      {:ok, {_person, expired_tokens}} ->
+      {:ok, {person, expired_tokens}} ->
         # disconnect all existing LiveViews with old sessions
         PersonAuth.disconnect_sessions(expired_tokens)
+
+        # Signed in again as the person whose password it is, whatever address the form sent.
+        params = put_in(params, ["person", "email"], person.email)
 
         conn
         |> put_session(:person_return_to, ~p"/people/settings")

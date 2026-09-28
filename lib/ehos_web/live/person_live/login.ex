@@ -113,7 +113,11 @@ defmodule EhosWeb.PersonLive.Login do
   # comes. Neither answer discloses whether the address belongs to anyone. An event can carry a map,
   # a list or nothing where the address should be, which is asked for as an address nobody has.
   def handle_event("submit_magic", params, socket) do
-    email = with %{"person" => %{"email" => email}} <- params, do: email, else: (_ -> nil)
+    email =
+      case params do
+        %{"person" => %{"email" => email}} -> email
+        _malformed -> nil
+      end
 
     if Mailer.enabled?() do
       _ =

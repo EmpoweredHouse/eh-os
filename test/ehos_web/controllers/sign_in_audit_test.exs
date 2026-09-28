@@ -79,6 +79,16 @@ defmodule EhosWeb.SignInAuditTest do
     end
   end
 
+  test "a password sign-in whose password is not a string still names the person", %{conn: conn} do
+    person = person_fixture()
+    disable(person)
+
+    post(conn, ~p"/people/log-in", %{"person" => %{"email" => person.email, "password" => ["x"]}})
+
+    assert [%Event{outcome: :refused, reason: "disabled", subject_id: subject}] = sign_ins()
+    assert subject == person.id
+  end
+
   test "a disabled person's password is refused as disabled", %{conn: conn} do
     person = person_fixture() |> set_password()
     disable(person)
