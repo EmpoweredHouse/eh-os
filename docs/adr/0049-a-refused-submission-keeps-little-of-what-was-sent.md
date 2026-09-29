@@ -70,10 +70,12 @@ Chosen: **option 1**.
 - A caller who holds it somewhere is refused, as before, with every reason, and after parsing
   where it is needed. The console's message and the API's 422 body carry each reason in full.
 - The row keeps at most 20 reasons, as before.
-- Every string a row keeps in `details`, whatever the action, is at most 512 bytes. A longer one
-  keeps its first and its last 254 bytes around `…`, so a reason keeps the field it names and why;
-  a code point a cut splits is dropped. Bytes that are not UTF-8, and NUL, become U+FFFD, so the
-  row can always be written. This is done where every row is built, in `Ehos.Audit`.
+- Every string a row keeps in `details`, whatever the action, is valid UTF-8 without NUL and at
+  most 512 bytes. Bytes that are not UTF-8, and NUL, become U+FFFD, so the row can always be
+  written. A longer string keeps at most 254 bytes of its start and of its end around `…`, in
+  whole characters, so a reason keeps the field it names and why; only those two ends are read,
+  so a string of megabytes costs no more than a short one. This is done where every row is
+  built, in `Ehos.Audit`.
 - A placeholder in a message that names no option of the validation is left as it is.
 - An agent's name is refused when its column could not hold it: bytes that are not UTF-8, NUL,
   or more than 255 code points, which 80 characters with marks can be. Other control characters

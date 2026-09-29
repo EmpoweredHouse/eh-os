@@ -60,6 +60,8 @@ defmodule Ehos.Audit do
   # D-49: and at most this many bytes of any string in `details`, which can hold whatever a
   # document or a form sent.
   @max_string_bytes 512
+  @half div(@max_string_bytes - byte_size("…"), 2)
+  @window @half + 3
 
   @type action :: String.t()
 
@@ -197,28 +199,38 @@ defmodule Ehos.Audit do
 
   defp bounded(list) when is_list(list), do: Enum.map(list, &bounded/1)
 
-  # Cut first, so a long string is not scanned whole, and again, since a replacement is longer
-  # than the byte it replaces.
+  # A short string is cleaned whole. Of a long one, only a window at each end is read and
+  # cleaned, so an 8 MB string costs no more than a short one.
+  defp bounded(string) when is_binary(string) and byte_size(string) <= @max_string_bytes,
+    do: string |> clean() |> cut()
+
   defp bounded(string) when is_binary(string) do
-    string
-    |> cut()
-    |> String.replace_invalid("\uFFFD")
-    |> String.replace(<<0>>, "\uFFFD")
-    |> cut()
+    size = byte_size(string)
+    head = string |> binary_part(0, @window) |> clean() |> leading(@half)
+    tail = string |> binary_part(size - @window, @window) |> clean() |> trailing(@half)
+    head <> "…" <> tail
   end
 
   defp bounded(other), do: other
 
-  # A long string keeps its start and its end, where a reason says which field and why, cut at a
-  # byte count; a code point a cut splits is dropped, so what is kept stays UTF-8.
-  defp cut(string) when byte_size(string) <= @max_string_bytes, do: string
+  # Bytes that are not UTF-8, and NUL, become U+FFFD, which is never shorter than what it replaces.
+  defp clean(string),
+    do: string |> String.replace_invalid("\uFFFD") |> String.replace(<<0>>, "\uFFFD")
 
-  defp cut(string) do
-    half = div(@max_string_bytes - byte_size("…"), 2)
-    head = binary_part(string, 0, half)
-    tail = binary_part(string, byte_size(string) - half, half)
-    String.replace_invalid(head, "") <> "…" <> String.replace_invalid(tail, "")
-  end
+  # A long string keeps its start and its end, where a reason says which field and why.
+  defp cut(string) when byte_size(string) <= @max_string_bytes, do: string
+  defp cut(string), do: leading(string, @half) <> "…" <> trailing(string, @half)
+
+  # The longest start, or end, of a valid string that is at most `bytes` long, in whole code
+  # points. A window is read three bytes wider than it keeps, so a code point the window splits,
+  # which cleaning makes U+FFFD, lies beyond what is kept.
+  defp leading(string, bytes) when byte_size(string) <= bytes, do: string
+  defp leading(string, bytes), do: string |> binary_part(0, bytes) |> String.replace_invalid("")
+
+  defp trailing(string, bytes) when byte_size(string) <= bytes, do: string
+
+  defp trailing(string, bytes),
+    do: string |> binary_part(byte_size(string) - bytes, bytes) |> String.replace_invalid("")
 
   defp ids({:application, application_id, environment_id}), do: {application_id, environment_id}
   defp ids({:application, application_id}), do: {application_id, nil}

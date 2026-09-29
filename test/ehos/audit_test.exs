@@ -279,6 +279,36 @@ defmodule Ehos.AuditTest do
       assert byte_size(id) <= 512 and id =~ "…"
     end
 
+    @tag evidence: "D-49"
+    test "any binary a row keeps is valid UTF-8 without NUL, at most 512 bytes, and marks what it replaced",
+         c do
+      # No "…" among them, so the one a cut adds can be found.
+      pieces = [<<0>>, <<0xFF>>, <<0xE2, 0x82>>, "é", "😀", "a", "\u0301"]
+
+      for _ <- 1..300 do
+        given =
+          for _ <- 1..Enum.random(1..900), into: <<>>, do: Enum.random(pieces)
+
+        event = Audit.refused(c.admin, "agent.create", :invalid, details: %{"name" => given})
+        kept = event.details["name"]
+
+        assert String.valid?(kept) and not String.contains?(kept, <<0>>), inspect(given)
+        assert byte_size(kept) <= 512, inspect(given)
+
+        # What is not UTF-8 is marked, never dropped: a short string is kept cleaned, and a long
+        # one keeps a start and an end of the cleaned string around one cut.
+        cleaned = given |> String.replace_invalid("\uFFFD") |> String.replace(<<0>>, "\uFFFD")
+
+        if byte_size(cleaned) <= 512 do
+          assert kept == cleaned, inspect(given)
+        else
+          assert [head, tail] = String.split(kept, "…"), inspect(given)
+          assert String.starts_with?(cleaned, head) and String.ends_with?(cleaned, tail)
+          assert byte_size(head) >= 251 and byte_size(tail) >= 251, inspect(given)
+        end
+      end
+    end
+
     test "a submission refused names the application it was for", c do
       app_admin = person_fixture()
       bind_role(app_admin, "ehos.application_administrator", {:application, c.app})
