@@ -75,9 +75,9 @@ Chosen: **option 1**.
   a code point a cut splits is dropped. Bytes that are not UTF-8, and NUL, become U+FFFD, so the
   row can always be written. This is done where every row is built, in `Ehos.Audit`.
 - A placeholder in a message that names no option of the validation is left as it is.
-- An agent's name is refused when its column could not hold it: bytes that are not UTF-8, a
-  control character, or more than 255 code points, which 80 characters with marks can be. Its
-  limit of 80 characters is unchanged.
+- An agent's name is refused when its column could not hold it: bytes that are not UTF-8, NUL,
+  or more than 255 code points, which 80 characters with marks can be. Other control characters
+  are refused too, as a rule of EHOS's own. Its limit of 80 characters is unchanged.
 
 ### Consequences
 
@@ -92,13 +92,14 @@ Chosen: **option 1**.
 - Good, because no string in `details` can make a row fail to be written, and the manifest's and
   the agent's own inputs no longer crash their decision before it is recorded, so FM-21 holds for
   them.
-- Bad, because other decisions can still crash before their row, on an email address with NUL or
-  of more code points than its column holds, which nothing refuses before the database does. Not
-  fixed here:
-  - a sign-in with a password, and a request for a sign-in link, both open to anyone: the lookup
-    by address raises, and no `session.sign_in` or `session.link_request` row is written;
-  - an invitation, and a person's request to change their address: no `person.invite` or
-    `person.email_change_request` row.
+- Bad, because other decisions can still crash before their row on an email address that nothing
+  refuses before the database does. Not fixed here:
+  - a sign-in with a password, and a request for a sign-in link, both open to anyone: an address
+    with NUL makes the lookup raise, and no `session.sign_in` or `session.link_request` row is
+    written;
+  - an invitation, and a person's request to change their address: an address with NUL, or of
+    160 characters that are more than 255 code points, makes the lookup or the token's `sent_to`
+    raise, and no `person.invite` or `person.email_change_request` row is written.
 - Bad, because the record no longer has what a long value was. Mitigated by the submitter having
   had every reason in full, and by the value being refused anyway.
 - Bad, because a caller who holds the capability at some application can still write up to about

@@ -26,7 +26,7 @@ defmodule Ehos.AgentsTest do
 
     test "is at most 80 characters, however many code points each takes" do
       assert errors(String.duplicate("नि", 42)) == []
-      assert errors(String.duplicate("🇵🇱", 40)) == []
+      assert errors(String.duplicate("🇵🇱", 41)) == []
       assert [{"should be at most %{count} character(s)", _}] = errors(String.duplicate("a", 81))
     end
 
@@ -35,7 +35,21 @@ defmodule Ehos.AgentsTest do
       assert [{"is too long to store", []}] = errors("a" <> String.duplicate("\u0301", 255))
       assert [{"must be UTF-8 text", []}] = errors(<<"a", 0xFF, "b">>)
       assert [{"cannot hold control characters", []}] = errors("a\u0000b")
+      assert [{"is too long to store", []}] = errors(String.duplicate("a", 8_000_000))
     end
+  end
+
+  test "a name as long as its column holds is stored, and one longer refused and recorded" do
+    scope = Scope.for_person(person_fixture())
+    longest = "a" <> String.duplicate("\u0301", 254)
+
+    assert {:ok, %{name: ^longest}} = Agents.create_agent(scope, longest)
+    assert {:error, _} = Agents.create_agent(scope, "b" <> String.duplicate("\u0301", 255))
+
+    assert Ehos.Repo.exists?(
+             from e in Ehos.Audit.Event,
+               where: e.action == "agent.create" and e.outcome == :refused
+           )
   end
 
   test "a refused name leaves no principal behind" do

@@ -20,7 +20,9 @@ break what the one before it offered.
   the append-only record (D-49).
 - A refusal whose reason held NUL, and a manifest with an unknown field named like `a%{x}`,
   crashed instead of being refused and recorded.
-- An agent's name may not hold control characters; one with NUL crashed its creation.
+- An agent's name is refused when its column could not hold it: more than 255 code points, which
+  80 characters with marks can be, or bytes that are not UTF-8. It may not hold control
+  characters either. A name with NUL, or of too many code points, crashed its creation.
 
 ## [0.2.0] - 2026-09-28
 

@@ -30,7 +30,7 @@ defmodule Ehos.Agents.Agent do
     |> update_change(:name, &String.trim/1)
     |> validate_required([:name])
     |> validate_change(:name, &storable/2)
-    |> validate_length(:name, max: 80)
+    |> then(&if(&1.errors[:name], do: &1, else: validate_length(&1, :name, max: 80)))
     |> unique_constraint(:name,
       name: :agents_owner_id_name_index,
       message: "you have one already"
@@ -38,13 +38,16 @@ defmodule Ehos.Agents.Agent do
   end
 
   # PostgreSQL refuses what the name's column cannot hold, and the insert would crash before the
-  # decision is recorded (D-49): bytes that are not UTF-8, NUL, and more than 255 code points,
-  # which 80 characters can be when each has marks. Validity is checked first, since a Unicode
-  # pattern raises on bytes that are not UTF-8.
+  # decision is recorded (D-49): more than 255 code points, which 80 characters can be when each
+  # has marks, bytes that are not UTF-8, and NUL. Other control characters are refused as a rule
+  # of our own. A name of more bytes than 255 code points can take is refused before anything
+  # else reads it, and validity before a Unicode pattern, which raises on bytes that are not UTF-8.
   @column_codepoints 255
+  @column_bytes 4 * @column_codepoints
 
   defp storable(:name, name) do
     cond do
+      byte_size(name) > @column_bytes -> [name: "is too long to store"]
       not String.valid?(name) -> [name: "must be UTF-8 text"]
       String.match?(name, ~r/\p{Cc}/u) -> [name: "cannot hold control characters"]
       length(String.codepoints(name)) > @column_codepoints -> [name: "is too long to store"]
