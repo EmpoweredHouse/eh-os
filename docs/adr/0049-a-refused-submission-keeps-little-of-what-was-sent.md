@@ -73,7 +73,7 @@ Chosen: **option 1**.
 - Every string a row keeps in `details`, whatever the action, is valid UTF-8 without NUL and at
   most 512 bytes. Bytes that are not UTF-8, and NUL, become U+FFFD, so the row can always be
   written. A longer string keeps at most 254 bytes of its start and of its end around `…`, in
-  whole characters, so a reason keeps the field it names and why; only those two ends are read,
+  whole code points, so a reason keeps the field it names and why; only those two ends are read,
   so a string of megabytes costs no more than a short one. This is done where every row is
   built, in `Ehos.Audit`.
 - A placeholder in a message that names no option of the validation is left as it is.
