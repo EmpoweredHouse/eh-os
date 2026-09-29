@@ -16,7 +16,7 @@ break what the one before it offered.
   or a directive, a key that is not a string, a second document, a number JSON cannot hold, a
   value of the wrong type, a missing `schema`, two endpoints with one name or one port, or an
   endpoint on the health port; and one that only makes its parser work, nested deeper than 16
-  levels or with more than 256 of `[` and `{`. Every reason names the value's path and its line.
+  levels, with more than 256 of `[` and `{`, or with a list of more than 256 entries, or that its parser has not read within a second. Every reason names the value's path and its line.
 - The console's **Check ehos.yaml** page, open to anyone signed in, and
   `POST /api/ehos-yaml/check` check an `ehos.yaml`, or an application manifest, and record
   nothing. For a valid file they show what EHOS reads, defaults applied, and the keys the generator
