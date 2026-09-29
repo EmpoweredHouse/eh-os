@@ -62,11 +62,31 @@ defmodule Ehos.Applications.Manifest do
 
   defp decode(document) do
     case Jason.decode(document) do
-      {:ok, params} when is_map(params) -> {:ok, params}
+      {:ok, params} when is_map(params) -> refuse_nul(params)
       {:ok, _other} -> {:error, ["the manifest must be a JSON object"]}
       {:error, error} -> {:error, ["the manifest is not JSON: #{Exception.message(error)}"]}
     end
   end
+
+  # D-49: a manifest is read from its bytes, not from a request's parameters, so it is checked where
+  # it enters. JSON is UTF-8, but `\u0000` decodes to a NUL, and a refusal's reasons quote a
+  # manifest's own values: kept in the row's `jsonb`, a NUL would end the decision before its row.
+  # So such a manifest is refused whole, by a reason that quotes nothing.
+  defp refuse_nul(params) do
+    if nul?([params]),
+      do: {:error, ["the manifest holds a NUL character (\\u0000), which EHOS cannot store"]},
+      else: {:ok, params}
+  end
+
+  # Tail-recursive over a list of what is left, so a deeply nested document cannot grow the stack.
+  defp nul?([]), do: false
+  defp nul?([text | rest]) when is_binary(text), do: String.contains?(text, <<0>>) or nul?(rest)
+  defp nul?([list | rest]) when is_list(list), do: nul?(list ++ rest)
+
+  defp nul?([map | rest]) when is_map(map),
+    do: nul?(Enum.flat_map(map, fn {key, value} -> [key, value] end) ++ rest)
+
+  defp nul?([_other | rest]), do: nul?(rest)
 
   @doc false
   @spec changeset(map()) :: Ecto.Changeset.t()

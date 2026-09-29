@@ -81,6 +81,25 @@ defmodule EhosWeb.ManifestControllerTest do
       assert %Event{outcome: :refused, reason: "invalid", via: :api} = latest_submission()
     end
 
+    # D-49: a refusal's reasons quote the manifest, and its row is jsonb, which cannot hold a NUL.
+    @tag evidence: "FM-21"
+    test "refuses, and records, a manifest whose refused value holds a NUL", %{conn: conn} do
+      document =
+        manifest_fixture()
+        |> put_in(["capabilities", Access.at(0), "principals"], ["x\u0000"])
+        |> Jason.encode!()
+
+      conn = submit(conn, credential(registrar()), document)
+
+      assert %{"errors" => %{"reasons" => [reason]}} = json_response(conn, 422)
+      assert reason =~ "NUL character"
+
+      assert %Event{outcome: :refused, reason: "invalid", via: :api, details: details} =
+               latest_submission()
+
+      assert details["refusals"] == [reason]
+    end
+
     test "takes the document whatever content type it is sent as", %{conn: conn} do
       conn =
         conn

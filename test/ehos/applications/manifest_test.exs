@@ -127,6 +127,22 @@ defmodule Ehos.Applications.ManifestTest do
       assert Enum.any?(refused(document), &(&1 =~ "roles[0].name: must be taxvision.<name>"))
     end
 
+    @tag evidence: "FM-21"
+    test "a NUL anywhere, in a key or a value, refuses the whole manifest by a reason that quotes nothing" do
+      nul = "x\u0000"
+
+      for document <- [
+            put_in(fixture(), ["capabilities", Access.at(0), "principals"], [nul]),
+            put_in(fixture(), ["roles", Access.at(0), "capabilities"], [nul]),
+            put_in(fixture(), ["roles", Access.at(0), "label"], nul),
+            put_in(fixture(), ["capabilities", Access.at(0), nul], true)
+          ] do
+        assert refused(document) == [
+                 "the manifest holds a NUL character (\\u0000), which EHOS cannot store"
+               ]
+      end
+    end
+
     test "an unknown field is refused at any level, by name" do
       assert "\"approved\" is not a field of ehos.manifest/v1" in refused(
                Map.put(fixture(), "approved", true)
