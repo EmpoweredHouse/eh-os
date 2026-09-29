@@ -69,7 +69,8 @@ For what the rows keep, five choices were weighed within option 1:
 - **text a caller sent that names nothing EHOS holds**, such as a role asked for that is not one:
   kept cut to a bound, kept as a digest, or refused before the decision when it is too long;
 - **where that text is cut**: at each call site, by the function that puts it in `details`, or
-  centrally, by `Ehos.Audit` over every string in a row's `details` before it is inserted.
+  centrally, by `Ehos.Audit` over every string in a row's `details` before it is inserted, or
+  both, with a higher central bound behind the cut at each call site.
 
 ## Decision outcome
 
@@ -124,8 +125,14 @@ the ids it names are looked up**.
   both counted in code points, since one grapheme can hold any number of them.
 - The text is cut **at each call site**, by the function that puts it in `details`, not by
   `Ehos.Audit` for every row: only that function knows whether the decision found the text to
-  name something EHOS holds. `Ehos.Audit` cuts centrally only what it builds itself: an id that
-  names nothing, kept under `attempted`, and a manifest's reasons.
+  name something EHOS holds. `Ehos.Audit` cuts to that bound only what it builds itself: an id
+  that names nothing, kept under `attempted`, and a manifest's reasons.
+- Behind that cut, `Ehos.Audit` cuts **every string in a row's `details`**, a map's keys included,
+  to **1,024 code points**, so at most 4 KiB, before the row is inserted: a backstop for a call
+  site that forgot the cut, far above anything EHOS holds, so none of it is cut. The same cut
+  keeps a NUL as U+FFFD and bytes that are not UTF-8 as `inspect/1` shows them. It bounds each
+  string, not how many strings a list or map brings, nor a number. The user chose it on 29
+  September 2026, after the review of this record found that nothing caught a forgotten cut.
 - An id the bindings page sends, and one a refusal keeps in a column, is a UUID only in its
   36-character text form, not as the sixteen raw bytes Ecto also takes. A binding's id is kept
   only when it is one; anything else names no binding, is kept nowhere, and is refused
@@ -199,10 +206,12 @@ the ids it names are looked up**.
   differ only after the 64th code point: a role longer than that refused as `forbidden`, or an
   agent's name refused as a duplicate. Mitigated by keeping whole what the decision found EHOS
   holds, which is what an audit asks about. A role that is not one grants nothing.
-- Bad, because a call site that puts a caller's text in `details` and forgets `Audit.given/1`
-  keeps it whole, and nothing in `Ehos.Audit` notices. The chosen option shares this risk with
-  refusing too-long text before the decision; only a cut in `Ehos.Audit` avoids it. Such a text
-  is then bounded only by what a request may carry: 256 KiB an event over the console's
+- Good, because a call site that puts a caller's text in `details` and forgets `Audit.given/1`
+  keeps at most 1,024 code points of each string, and a NUL or bytes that are not UTF-8 in it
+  no longer stop the row being written.
+- Bad, because such a call site still keeps up to 1,024 code points a string rather than 64, and
+  as many strings, or keys, as a caller's list or map brings, and nothing in `Ehos.Audit`
+  notices. How many is bounded only by what a request may carry: 256 KiB an event over the console's
   websocket, but 8 MB over its long-poll fallback, which a client may use directly; a form's body
   8 MB sent as multipart or JSON and 1 MB urlencoded, `Plug.Parsers`' defaults; and the API's one
   body, a manifest, 1 MiB, read by `RawBody` (D-38). EHOS sets no bound on the release command's
@@ -211,6 +220,10 @@ the ids it names are looked up**.
   add, such as the login page's, would then make it heavy for whoever reads it. The tests keep
   each cut that is made from being removed; no check in the code finds one that was never
   made.
+- Neutral: a string EHOS holds that is longer than 1,024 code points would be cut too. None is
+  today but a role's name, which no limit bounds until a manifest's names are (D-48, proposed in
+  its own pull request);
+  such a role, activated, is kept cut in its binding's rows and its activation's diff.
 - Bad, because the long-poll fallback still reads up to 8 MB a request. Dropping it would leave a
   browser whose websocket is blocked without a console; bounding it needs Phoenix to offer a
   limit.
@@ -271,7 +284,8 @@ the ids it names are looked up**.
 - [D-39](0039-audit-record-of-platform-decisions.md), what a caller sent:
   `test/ehos/audit_test.exs` ("what a caller sent"), for a role cut and a role kept whole, a
   binding's id and a principal's in raw bytes, a NUL, an agent's name and an address of one long
-  grapheme, a manifest's reasons and placeholder, and the release command's environment;
+  grapheme, a manifest's reasons and placeholder, the release command's environment, and the
+  backstop, for every string, key and NUL a call site kept whole, allowed and refused;
   `test/ehos_web/live/bindings_live_test.exs`, for a crafted unbind id and role of 100,000
   characters; `test/ehos_web/live/my_roles_live_test.exs`, for a crafted agent's name of 100,000
   characters; `test/ehos_web/controllers/manifest_controller_test.exs`, for a request path of
@@ -347,10 +361,9 @@ the ids it names are looked up**.
   80), an address invited (up to 160), and an activation's diff of roles. A bound high enough to
   keep all of those whole, such as 1,024 code points, cuts none of them, but lets a caller's text
   keep that much wherever `Audit.given/1` is not called.
-- Neutral: such a bound need not replace the cut at each call site. Kept behind it as a
-  backstop, it would bound a call site that forgot the cut to about 4 KiB a string, instead of
-  what a request may carry, though not how many strings or keys a caller's list or map brings,
-  nor a number. This record does not build it (More information).
+- Good, as a backstop behind the cut at each call site, which is how it is chosen: it bounds a
+  call site that forgot the cut to about 4 KiB a string, instead of what a request may carry,
+  though not how many strings or keys a caller's list or map brings, nor a number.
 
 ### What a caller sent, refused before the decision when it is too long
 
@@ -373,5 +386,3 @@ the ids it names are looked up**.
 - D-39's "What is recorded" is extended by the table above; its other lists are unchanged.
 - Revisit if an audit asks which address a person had at a time, which would need the addresses
   kept, or if the login page's rows need rate limiting.
-- Left open: whether `Ehos.Audit` also bounds every string in a row's `details`, high enough to
-  keep whole what EHOS holds, as a backstop behind the cut at each call site.

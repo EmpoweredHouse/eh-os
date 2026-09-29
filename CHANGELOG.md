@@ -16,6 +16,10 @@ break what the one before it offered.
   unbinding keeps the binding's id only when it is a UUID. Before, a holder of
   `ehos.role_binding.manage` could have the bindings page keep a crafted id or role of any length
   in each refused row.
+- Behind those cuts, every string in an audit row's `details`, a map's keys included, is cut to
+  1,024 code points before the row is written, so a call site that forgets to cut what a caller
+  sent keeps at most about 4 KiB of each string. Nothing EHOS holds is that long today, except a
+  manifest's role name, which no limit bounds yet.
 - The console's websocket refuses a frame, or a message sent across frames, larger than 256 KiB,
   where 10 MB and 8 MB were accepted. The long-poll fallback still reads up to 8 MB.
 - What a row keeps can no longer stop it being written: a NUL in it is kept as U+FFFD, since jsonb
