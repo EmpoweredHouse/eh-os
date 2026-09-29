@@ -59,7 +59,7 @@ differently: whether a new address is kept, and what a refusal that is not about
    `session.sign_in`, a refused review as `manifest.activate`.
 3. **Leave them out, and narrow FM-21's reading** to the actions D-39 listed.
 
-For what the rows keep, four choices were weighed within option 1:
+For what the rows keep, five choices were weighed within option 1:
 
 - **the addresses of an email change**, old and new, kept in `details`, or neither;
 - **a link request for an address that is nobody's**, recorded without the address, or not
@@ -67,7 +67,9 @@ For what the rows keep, four choices were weighed within option 1:
 - **a review naming a version or environment that does not exist**, looked up before it is
   authorized and answered `not_found` with no row, or authorized first, as a binding is;
 - **text a caller sent that names nothing EHOS holds**, such as a role asked for that is not one:
-  kept cut to a bound, kept as a digest, or refused before the decision when it is too long.
+  kept cut to a bound, kept as a digest, or refused before the decision when it is too long;
+- **where that text is cut**: at each call site, by the function that puts it in `details`, or
+  centrally, by `Ehos.Audit` over every string in a row's `details` before it is inserted.
 
 ## Decision outcome
 
@@ -120,6 +122,10 @@ the ids it names are looked up**.
   catalogue or the version in force; one refused before that, `forbidden` included, is cut. The
   name of an agent created is kept whole: at most 80 code points, as an address is at most 160,
   both counted in code points, since one grapheme can hold any number of them.
+- The text is cut **at each call site**, by the function that puts it in `details`, not by
+  `Ehos.Audit` for every row: only that function knows whether the decision found the text to
+  name something EHOS holds. `Ehos.Audit` cuts centrally only what it builds itself: an id that
+  names nothing, kept under `attempted`, and a manifest's reasons.
 - An id the bindings page sends, and one a refusal keeps in a column, is a UUID only in its
   36-character text form, not as the sixteen raw bytes Ecto also takes. A binding's id is kept
   only when it is one; anything else names no binding, is kept nowhere, and is refused
@@ -192,6 +198,12 @@ the ids it names are looked up**.
   differ only after the 64th code point: a role longer than that refused as `forbidden`, or an
   agent's name refused as a duplicate. Mitigated by keeping whole what the decision found EHOS
   holds, which is what an audit asks about. A role that is not one grants nothing.
+- Bad, because a call site that puts a caller's text in `details` and forgets `Audit.given/1`
+  keeps it whole, and nothing in `Ehos.Audit` notices. This is the risk the option of refusing
+  too-long text before the decision was turned down for. Mitigated in part: one event carries at
+  most 256 KiB over the console's websocket, 8 MB over its long-poll fallback, and each call site
+  that cuts has a test that fails without its cut. No check in the code finds one that was
+  missed.
 - Bad, because the long-poll fallback still reads up to 8 MB a request. Dropping it would leave a
   browser whose websocket is blocked without a console; bounding it needs Phoenix to offer a
   limit.
@@ -254,6 +266,7 @@ the ids it names are looked up**.
   binding's id and a principal's in raw bytes, a NUL, an agent's name and an address of one long
   grapheme, a manifest's reasons and placeholder, and the release command's environment;
   `test/ehos_web/live/bindings_live_test.exs`, for a crafted unbind id and role of 100,000
+  characters; `test/ehos_web/live/my_roles_live_test.exs`, for a crafted agent's name of 100,000
   characters; `test/ehos_web/controllers/manifest_controller_test.exs`, for a request path of
   10,000 slashes; and `test/ehos_web/endpoint_test.exs`, for the socket's limits.
 
@@ -306,6 +319,26 @@ the ids it names are looked up**.
 - Good, because two long values that differ anywhere can be told apart.
 - Bad, because a reader cannot read a digest, and no one needs to match one: nothing it names
   exists.
+
+### What a caller sent, cut at each call site
+
+- Good, because the function that decides knows which of its details a caller sent and which the
+  decision found EHOS holds, and can keep the second whole: a role once found, an agent's name
+  once created.
+- Good, because what a context function gives `Ehos.Audit` to keep is kept as given, so the
+  function says what its row holds.
+- Bad, because every call site that keeps a caller's text has to remember the cut, and a test
+  that proves it.
+
+### What a caller sent, cut centrally by `Ehos.Audit`
+
+- Good, because no call site can forget it: every string in every row's `details` is bounded,
+  including those added later.
+- Bad, because `Ehos.Audit` cannot tell a caller's text from what EHOS holds, so one bound must
+  suit both. Cut to 64 code points, it would cut what an audit asks about: a manifest's digest
+  (71 characters, `sha256:` and 64 hex digits), a credential's audience, an agent's name (up to
+  80), an address invited (up to 160), and an activation's diff of roles. A bound high enough to
+  keep all of those whole lets each of a caller's strings keep that much too.
 
 ### What a caller sent, refused before the decision when it is too long
 
