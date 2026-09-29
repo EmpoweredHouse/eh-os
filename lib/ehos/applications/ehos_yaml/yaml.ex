@@ -193,12 +193,16 @@ defmodule Ehos.Applications.EhosYaml.Yaml do
     name = List.to_string(chars)
     child = path ++ [name]
 
-    case seen do
-      %{^name => first} ->
-        message = "is given twice in one mapping; the first is on line #{first}"
+    cond do
+      # A reason's path quotes its key, and is shown and sent where a NUL cannot be kept.
+      String.contains?(name, <<0>>) ->
+        {entries, seen, add(acc, error(path, line(key), "has a key that #{nul()}"))}
+
+      Map.has_key?(seen, name) ->
+        message = "is given twice in one mapping; the first is on line #{seen[name]}"
         {entries, seen, add(acc, error(child, line(key), message))}
 
-      _new ->
+      true ->
         {data, acc} = node(value, child, at(acc, child, line(key)))
         {[{name, data} | entries], Map.put(seen, name, line(key)), acc}
     end
