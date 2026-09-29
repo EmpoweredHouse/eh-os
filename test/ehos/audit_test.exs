@@ -349,8 +349,9 @@ defmodule Ehos.AuditTest do
       assert length(refused) == 4
       assert Enum.all?(refused, fn {_reason, role} -> cut?(role, "r") end)
 
-      # A role the version in force has is kept whole, longer than what is cut.
-      role = "taxvision." <> String.duplicate("a", 190)
+      # A role the version in force has is kept whole, longer than what is cut: the longest D-48
+      # allows.
+      role = "taxvision." <> String.duplicate("a", 63)
       version = submit_manifest!(c.administrator, with_role(manifest_fixture(), role))
       {:ok, _} = Applications.activate(c.admin, version, c.staging)
 
