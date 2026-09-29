@@ -198,16 +198,19 @@ defmodule EhosWeb.EhosYamlLive do
       {[], []} ->
         {:noreply, show_result(socket, {:empty, "Choose a file to upload first."})}
 
-      # An entry refused as too large is never completed, and consuming it would raise. It is
-      # cancelled, so that another file can be chosen.
+      # An entry refused, as too large for one, is never completed, and consuming it would raise.
+      # It is cancelled, so that another file can be chosen; one still uploading is left to finish.
       {_completed, [_ | _] = pending} ->
+        config = socket.assigns.uploads.document
+        refused = Enum.filter(pending, &(upload_errors(config, &1) != []))
+
         message =
-          case Enum.flat_map(pending, &upload_errors(socket.assigns.uploads.document, &1)) do
+          case Enum.flat_map(refused, &upload_errors(config, &1)) do
             [] -> "The file has not finished uploading; check it again in a moment."
             [error | _] -> upload_error(error) <> ", so it was not checked."
           end
 
-        socket = Enum.reduce(pending, socket, &cancel_upload(&2, :document, &1.ref))
+        socket = Enum.reduce(refused, socket, &cancel_upload(&2, :document, &1.ref))
         {:noreply, show_result(socket, {:empty, message})}
 
       {[_ | _], []} ->
@@ -253,5 +256,6 @@ defmodule EhosWeb.EhosYamlLive do
   defp upload_error(:too_large),
     do: "The file is larger than #{div(Applications.max_manifest_bytes(), 1_048_576)} MiB"
 
-  defp upload_error(:too_many_files), do: "Upload one file at a time"
+  # Such as a temporary file LiveView could not write.
+  defp upload_error(_other), do: "The file could not be uploaded"
 end
