@@ -1,14 +1,20 @@
-# The application manifest, `ehos.manifest/v1`
+# The application manifest, `ehos.manifest/v1` and `v2`
 
 An application tells EHOS what it offers in an application manifest: its capabilities, which are
 its declared commands, and the roles made of them ([D-32](adr/0032-application-manifest.md)).
 People are given roles, never capabilities one by one ([D-31](adr/0031-roles-and-the-union-credential.md)).
-This page is the schema a generator writes against, and what EHOS checks. The rules for the
-digest are in [D-38](adr/0038-manifest-schema-and-digest.md).
+From `ehos.manifest/v2` on, the same document is the application's `ehos.yaml` extended with what
+it offers, so it also says what its workload needs, what it serves and where it is probed
+([D-52](adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md)). This page is the schema a
+generator writes against, and what EHOS checks. The rules for the digest are in
+[D-38](adr/0038-manifest-schema-and-digest.md) and D-52.
 
-`ehos-contract` is meant to generate the manifest from an application's contracts at build. Until
-it does, a manifest written by hand against this page is equally valid: EHOS validates the
-document, not who wrote it.
+`eh-os-contract` generates the manifest from an application's contracts, and for v2 from its
+`ehos.yaml` too, in the application's CI. Until it does, a manifest written by hand against this
+page is equally valid: EHOS validates the document, not who wrote it.
+
+Both versions are accepted. A v1 registers an application as it always has; only a v2 can be
+deployed, since a v1 says nothing about the workload.
 
 ## Submitting one
 
@@ -41,9 +47,11 @@ Every submission that reaches a decision is in the audit record, refused or not.
 A version is kept forever, and is in force in no environment until someone with
 `ehos.application.register` in that environment activates it. The console shows first what the
 activation changes: capabilities and roles added and removed, and roles whose capabilities grew.
-A role that grew gives everyone bound to it more than they had.
+A role that grew gives everyone bound to it more than they had. A version whose authority digest,
+below, is the one in force changes no one's authority, such as one that changes only a port or a
+health path, and the console says so instead.
 
-## The document
+## `ehos.manifest/v1`
 
 A JSON object of at most 1 MiB. Every field below is the whole list: any other field, at any level,
 is refused, and the refusal names it.
@@ -77,24 +85,77 @@ A **role**:
 
 No two capabilities, roles or contracts share a name.
 
-## The digest
+## `ehos.manifest/v2`
 
-EHOS computes a version's digest itself and never takes one from the document
-([D-38](adr/0038-manifest-schema-and-digest.md)):
+An `ehos.yaml` that `eh-os-contract` has extended with what the application's contracts offer
+([D-52](adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md)). Every key of that
+`ehos.yaml` but `schema` is at the same path with the same value, and the generator adds the rest.
+A JSON object of at most 1 MiB, and, as in v1, any field not below, at any level, is refused by
+name.
+
+| Field | Required | What it holds |
+| --- | --- | --- |
+| `schema` | yes | `"ehos.manifest/v2"` |
+| `ehos_yaml` | yes | The version of `ehos.yaml` the file was written in, `"ehos.yaml/v1"`. `needs`, `serves` and `health` are read as that version |
+| `application` | yes | As in v1. The generator takes it from the contract's domain, or keeps the one `ehos.yaml` names |
+| `offers` | yes | `capabilities` and `roles`, each as in v1 and checked as v1's are, and nothing else |
+| `engine` | no | As in v1 |
+| `contracts` | no | As in v1 |
+| `needs` | no | As in `ehos.yaml` of the version `ehos_yaml` names ([docs/ehos-yaml.md](ehos-yaml.md)) |
+| `serves` | no | As in that `ehos.yaml` |
+| `health` | yes | As in that `ehos.yaml`, which requires it |
+
+A reason `needs`, `serves` or `health` is refused for is the one `ehos.yaml` gives, with the path of
+the value, such as `serves[0].port: must be an integer from 1024 to 65535`.
+
+**Which keys of `needs` are authority.** Every key a manifest accepts under `needs` is marked in
+EHOS's definition of v2 (`Ehos.Applications.Manifest.V2`): it either asks the environment for
+something to run with, or names a capability or a subscription, which puts it in the authority form
+below. `ehos.yaml`'s own keys are all of the first kind. A key the contract adds is marked before
+EHOS accepts it; `consumes`, if [D-41](adr/0041-integration-events-publish-consumes-and-inbox.md)
+is accepted, would be the first of the second kind. A test fails while a key of any `ehos.yaml`
+version is unmarked.
+
+| Key of `needs` | Comes from | In the authority form |
+| --- | --- | --- |
+| `database` | `ehos.yaml` | no |
+
+## The digests
+
+EHOS computes both digests of a version itself and never takes one from the document.
+
+The **manifest digest** covers the whole document
+([D-38](adr/0038-manifest-schema-and-digest.md), made precise for v2 by D-52):
 
 1. Validate the document.
-2. Leave out an optional field that is missing, `null` or an empty list.
+2. Leave out an optional field that is missing, `null`, an empty list or an empty object.
 3. Sort `capabilities`, `roles` and `contracts` by `name`, and sort the strings in each role's
-   `capabilities` and each capability's `principals`.
-4. Serialise the result with [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785).
+   `capabilities` and each capability's `principals`. In v2 the first two are under `offers`, and
+   `serves` is sorted by `name` too. `migrate` is a command and its arguments, so its order is
+   kept. Nothing else is sorted, and `ehos.yaml`'s keys are otherwise kept as written, with no
+   default filled in.
+4. Serialise the result with [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785). v2's only numbers
+   are ports, integers from 1024 to 65535, which every implementation writes the same way; `4000.0`
+   is written `4000`.
 5. The digest is `sha256:` followed by the lowercase hex SHA-256 of those bytes.
 
-The same authority in another order or formatting is therefore one version, and any change to a
-name, a label or a role's capabilities is a new one.
+The same document in another order or formatting is therefore one version, and any change to a
+name, a label, a role's capabilities, a port or a path is a new one.
 
-## Example
+The **authority digest** covers what the document says about authority, and nothing else (D-52). It
+is the digest, taken the same way, of the **authority form**: an object holding `application`,
+`contracts` when there are any, `capabilities` and `roles`, v2's taken out of `offers`, and the keys
+of `needs` marked as authority, each sorted as above. `schema` and `engine` are not in it. It is
+built the same way from v1 and v2, so a v1 and a v2 that offer the same have the same authority
+digest, and a v2 that changes only `serves`, `health` or `needs.database` keeps it.
 
-The manifest of `taxvision`, the application in `ehos-contract`'s sandbox, written by hand. Its
+Each version stores both. Its manifest digest is its identity, cited by activations and the audit
+record, and is never recomputed. Versions stored before v2 were given their authority digest by a
+migration that changed no manifest digest.
+
+## Examples
+
+The v1 manifest of `taxvision`, the application in `ehos-contract`'s sandbox, written by hand. Its
 labels are the commands' own, in the language of the process owner. EHOS's tests read this block
 and validate it.
 
@@ -129,3 +190,58 @@ and validate it.
 ```
 
 Its digest is `sha256:44724a0ab510fd27cfea9a20386ab729e9fb0c0733feb53bacdd93c66460af38`.
+
+The v2 manifest of `ledger`, the first client application, written by hand until `eh-os-contract`
+generates it. Its offers are those of Stage 4's `ledger`, and the rest is its `ehos.yaml`. EHOS's
+tests read this block too, and it is `test/support/fixtures/manifests/ledger.v2.json`.
+
+```json
+{
+  "schema": "ehos.manifest/v2",
+  "ehos_yaml": "ehos.yaml/v1",
+  "application": "ledger",
+  "offers": {
+    "capabilities": [
+      {
+        "name": "ledger.flag_entry",
+        "command": "flag_entry",
+        "label": "Flag an entry",
+        "process": "entries",
+        "principals": ["human"]
+      },
+      {
+        "name": "ledger.record_entry",
+        "command": "record_entry",
+        "label": "Record an entry",
+        "process": "entries",
+        "principals": ["human"]
+      }
+    ],
+    "roles": [
+      {
+        "name": "ledger.auditor",
+        "label": "Auditor",
+        "capabilities": ["ledger.flag_entry"]
+      },
+      {
+        "name": "ledger.clerk",
+        "label": "Clerk",
+        "capabilities": ["ledger.record_entry"]
+      }
+    ]
+  },
+  "needs": {
+    "database": {
+      "engine": "postgres",
+      "version": ">= 16",
+      "migrate": ["/app/bin/migrate"]
+    }
+  },
+  "serves": [{"name": "web", "port": 4000, "public": true}],
+  "health": {"port": 4001, "ready": "/health/ready", "live": "/health/live"}
+}
+```
+
+Its digest is `sha256:491afd0d1fdae7faa8e8c1bd8f88e58f12a3cb2fbf0c2bb9334d75d2d0cb9629`, and its
+authority digest is `sha256:2fe74184f3c507b45a30efd9c39ddd972e0ee24d67a1c7c7fca840695a875e59`, the
+same as the v1 manifest that offers the same.

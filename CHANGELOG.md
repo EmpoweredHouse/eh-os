@@ -21,6 +21,16 @@ break what the one before it offered.
   `POST /api/ehos-yaml/check` check an `ehos.yaml`, or an application manifest, and record
   nothing. For a valid file they show what EHOS reads, defaults applied, and the keys the generator
   adds when it makes the manifest.
+- The application manifest `ehos.manifest/v2`, beside v1: an `ehos.yaml` extended with what the
+  contracts offer, under `offers`, with `ehos_yaml` naming the version its `needs`, `serves` and
+  `health` are read as ([D-52](docs/adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md),
+  [docs/manifest.md](docs/manifest.md)). Submissions, the checking page and
+  `POST /api/ehos-yaml/check` accept it.
+- Every manifest version has an authority digest beside its digest: the digest of what it says
+  about authority, the same for a v1 and a v2 that offer the same. A migration computes it for the
+  versions already stored and changes no digest. Activating a version whose authority digest is the
+  one in force is recorded as changing no one's authority, and the console says so instead of
+  listing differences. `POST /api/ehos-yaml/check` returns it as `authority_digest`.
 
 ### Changed
 
