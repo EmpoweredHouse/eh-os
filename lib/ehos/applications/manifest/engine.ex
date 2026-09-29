@@ -16,11 +16,11 @@ defmodule Ehos.Applications.Manifest.Engine do
   end
 
   @doc false
-  @spec changeset(t(), map()) :: Ecto.Changeset.t()
-  def changeset(engine, params) do
+  @spec changeset(t(), map(), String.t()) :: Ecto.Changeset.t()
+  def changeset(engine, params, schema) do
     engine
     |> cast(params, [:name, :version])
-    |> Strict.refuse_unknown(params, ~w(name version))
+    |> Strict.refuse_unknown(params, ~w(name version), schema)
     |> validate_required([:name, :version])
   end
 end

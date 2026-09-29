@@ -109,10 +109,13 @@ defmodule Ehos.Applications.EhosYaml do
   @doc """
   Reads a document already decoded into JSON's data model, such as the keys of `ehos.yaml` a
   manifest carries, with the version it names in `schema`.
+
+  Every reason is returned, none left out: the manifest that carries the keys lists them among its
+  own, and counts what it leaves out itself.
   """
   @spec read(term()) :: {:ok, t()} | {:error, [error()]}
   def read(data) do
-    with {:error, errors} <- dispatch(data), do: {:error, finish(errors, %{})}
+    with {:error, errors} <- dispatch(data), do: {:error, finish(errors, %{}, :all)}
   end
 
   @doc """
@@ -187,7 +190,7 @@ defmodule Ehos.Applications.EhosYaml do
 
   # Each reason gets the line of its value or, for a key that is missing, of the nearest value
   # around it.
-  defp finish(errors, lines) do
+  defp finish(errors, lines, listed \\ @max_errors) do
     errors
     |> Enum.map(fn error ->
       %{
@@ -198,7 +201,7 @@ defmodule Ehos.Applications.EhosYaml do
     end)
     |> Enum.uniq()
     |> Enum.sort_by(&{&1.line || 0, &1.path, &1.message})
-    |> at_most()
+    |> at_most(listed)
   end
 
   defp line(lines, path) do
@@ -209,8 +212,10 @@ defmodule Ehos.Applications.EhosYaml do
     end
   end
 
-  defp at_most(errors) do
-    case Enum.split(errors, @max_errors) do
+  defp at_most(errors, :all), do: errors
+
+  defp at_most(errors, max) do
+    case Enum.split(errors, max) do
       {listed, []} -> listed
       {listed, rest} -> listed ++ [%{path: "", line: nil, message: more(length(rest))}]
     end

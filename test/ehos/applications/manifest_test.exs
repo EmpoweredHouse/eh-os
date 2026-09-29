@@ -275,8 +275,8 @@ defmodule Ehos.Applications.ManifestTest do
     end
 
     test "the schema version, required fields and types are checked" do
-      assert "schema: must be ehos.manifest/v1" in refused(
-               Map.put(fixture(), "schema", "ehos.manifest/v2")
+      assert "schema: must be ehos.manifest/v1 or ehos.manifest/v2" in refused(
+               Map.put(fixture(), "schema", "ehos.manifest/v3")
              )
 
       assert "capabilities[0].label: can't be blank" in refused(
@@ -423,12 +423,18 @@ defmodule Ehos.Applications.ManifestTest do
     end
   end
 
-  test "the example in docs/manifest.md is the fixture, and is valid" do
-    [_, example] = Regex.run(~r/```json\n(.*?)\n```/s, File.read!("docs/manifest.md"))
+  test "the examples in docs/manifest.md are the fixtures, and are valid" do
+    page = File.read!("docs/manifest.md")
+    [[_, v1], [_, v2]] = Regex.scan(~r/```json\n(.*?)\n```/s, page)
 
-    assert Jason.decode!(example) == fixture()
-    assert {:ok, parsed} = Manifest.parse(example)
+    assert Jason.decode!(v1) == fixture()
+    assert {:ok, parsed} = Manifest.parse(v1)
+    assert page =~ "Its digest is `#{parsed.digest}`."
 
-    assert File.read!("docs/manifest.md") =~ "Its digest is `#{parsed.digest}`."
+    assert v2 <> "\n" == File.read!("test/support/fixtures/manifests/ledger.v2.json")
+    assert {:ok, parsed} = Manifest.parse(v2)
+
+    assert page =~
+             "Its digest is `#{parsed.digest}`, and its\nauthority digest is `#{parsed.authority_digest}`"
   end
 end

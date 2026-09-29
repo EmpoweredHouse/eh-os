@@ -108,6 +108,31 @@ defmodule EhosWeb.ApplicationLiveTest do
     refute has_element?(view, "#activation-review")
   end
 
+  @tag evidence: "D-52"
+  test "a version that grants what the one in force grants says it changes no one's authority", %{
+    conn: conn,
+    scope: scope,
+    version: version,
+    environment: environment
+  } do
+    {:ok, _} = Applications.activate(scope, version, environment)
+
+    generated =
+      Map.put(manifest_fixture(), "engine", %{"name" => "eh_os_contract", "version" => "1"})
+
+    same = submit_manifest!(scope.person, generated)
+
+    {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
+    review(view, same, environment)
+    assert has_element?(view, "#authority-unchanged", "changes no one's authority in staging")
+    refute has_element?(view, "#roles-grown")
+
+    other = environment_fixture()
+    {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
+    review(view, same, other)
+    refute has_element?(view, "#authority-unchanged")
+  end
+
   test "an activation that another one overtook is refused, and asks for a new review", %{
     conn: conn,
     scope: scope,

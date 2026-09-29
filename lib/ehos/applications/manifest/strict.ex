@@ -15,17 +15,69 @@ defmodule Ehos.Applications.Manifest.Strict do
   @spec max_name(String.t()) :: pos_integer()
   def max_name(application), do: String.length(application) + 1 + @max_name
 
+  # D-38, D-48: an application's name is a DNS label that starts with a letter, and not the
+  # platform's own namespace. Every version of the manifest has it.
+  @spec validate_application(Ecto.Changeset.t()) :: Ecto.Changeset.t()
+  def validate_application(changeset) do
+    changeset
+    |> validate_format(:application, ~r/\A[a-z]([-a-z0-9]*[a-z0-9])?\z/,
+      message: "must be lowercase letters, digits and dashes, starting with a letter"
+    )
+    |> if_field_valid(:application, &validate_length(&1, :application, max: @max_name))
+    |> validate_exclusion(:application, ["ehos"], message: "is the platform's own namespace")
+  end
+
+  # The application's name is every capability's and role's namespace, so it is only passed on
+  # once it is valid; otherwise each capability would repeat the same error.
+  @spec valid_application(Ecto.Changeset.t()) :: String.t() | nil
+  def valid_application(changeset) do
+    if field_valid?(changeset, :application), do: get_field(changeset, :application)
+  end
+
+  # The schema's declarations are an array of objects, and its engine and offers objects. Ecto also
+  # takes an object whose keys are indexes for the array, and an empty list for the object, and it
+  # raises on a list where one declaration should be. Each of those is made a value Ecto refuses as
+  # invalid.
+  @spec as_the_schema_has_them(map(), arrays: [String.t()], objects: [String.t()]) :: map()
+  def as_the_schema_has_them(params, arrays: arrays, objects: objects) do
+    Map.new(params, fn
+      {field, items} = pair ->
+        cond do
+          field in arrays -> {field, array(items)}
+          field in objects and is_list(items) -> {field, :invalid}
+          true -> pair
+        end
+    end)
+  end
+
+  defp array(items) when is_list(items), do: Enum.map(items, &not_a_list/1)
+  defp array(items) when is_map(items), do: :invalid
+  defp array(items), do: items
+
+  defp not_a_list(item) when is_list(item), do: nil
+  defp not_a_list(item), do: item
+
+  # No two declarations of `field` share a name.
+  @spec validate_unique_names(Ecto.Changeset.t(), atom()) :: Ecto.Changeset.t()
+  def validate_unique_names(changeset, field) do
+    names = changeset |> get_field(field) |> Enum.map(& &1.name) |> Enum.reject(&is_nil/1)
+
+    for {name, count} <- Enum.frequencies(names), count > 1, reduce: changeset do
+      changeset -> add_error(changeset, field, "lists #{name} twice")
+    end
+  end
+
   @spec field_valid?(Ecto.Changeset.t(), atom()) :: boolean()
   def field_valid?(changeset, field), do: not Keyword.has_key?(changeset.errors, field)
 
-  @spec refuse_unknown(Ecto.Changeset.t(), map(), [String.t()]) :: Ecto.Changeset.t()
-  def refuse_unknown(changeset, params, known) when is_map(params) do
+  @spec refuse_unknown(Ecto.Changeset.t(), map(), [String.t()], String.t()) :: Ecto.Changeset.t()
+  def refuse_unknown(changeset, params, known, schema) when is_map(params) do
     params
     |> Map.keys()
     |> Enum.reject(&(&1 in known))
     |> Enum.sort()
     |> Enum.reduce(changeset, fn key, changeset ->
-      add_error(changeset, :fields, "#{inspect(key)} is not a field of ehos.manifest/v1")
+      add_error(changeset, :fields, "#{inspect(key)} is not a field of #{schema}")
     end)
   end
 
