@@ -49,7 +49,7 @@ defmodule EhosWeb.EhosYamlLive do
         </label>
         <.live_file_input upload={@uploads.document} class="file-input" />
         <%= for entry <- @uploads.document.entries, error <- upload_errors(@uploads.document, entry) do %>
-          <p class="text-[13px] text-error-ink">{upload_error(error)}</p>
+          <p class="text-[13px] text-error-ink">{upload_error(error)}.</p>
         <% end %>
         <.button id="check-uploaded" phx-disable-with="Checking...">Check the file</.button>
       </.form>
@@ -188,14 +188,29 @@ defmodule EhosWeb.EhosYamlLive do
   # Sobelow's traversal warning does not apply.
   # sobelow_skip ["Traversal.FileModule"]
   def handle_event("check-upload", _params, socket) do
-    uploaded =
-      consume_uploaded_entries(socket, :document, fn %{path: path}, _entry ->
-        {:ok, File.read!(path)}
-      end)
+    case uploaded_entries(socket, :document) do
+      {[], []} ->
+        {:noreply, show_result(socket, {:empty, "Choose a file to upload first."})}
 
-    case uploaded do
-      [] -> {:noreply, show_result(socket, {:empty, "Choose a file to upload first."})}
-      [document] -> {:noreply, show_result(socket, Applications.check_document(document))}
+      # An entry refused as too large is never completed, and consuming it would raise. It is
+      # cancelled, so that another file can be chosen.
+      {_completed, [_ | _] = pending} ->
+        message =
+          case Enum.flat_map(pending, &upload_errors(socket.assigns.uploads.document, &1)) do
+            [] -> "The file has not finished uploading; check it again in a moment."
+            [error | _] -> upload_error(error) <> ", so it was not checked."
+          end
+
+        socket = Enum.reduce(pending, socket, &cancel_upload(&2, :document, &1.ref))
+        {:noreply, show_result(socket, {:empty, message})}
+
+      {[_ | _], []} ->
+        [document] =
+          consume_uploaded_entries(socket, :document, fn %{path: path}, _entry ->
+            {:ok, File.read!(path)}
+          end)
+
+        {:noreply, show_result(socket, Applications.check_document(document))}
     end
   end
 
@@ -229,6 +244,8 @@ defmodule EhosWeb.EhosYamlLive do
     "#{database.engine}#{version}; #{migrate}"
   end
 
-  defp upload_error(:too_large), do: "The file is larger than 1 MiB."
-  defp upload_error(:too_many_files), do: "Upload one file at a time."
+  defp upload_error(:too_large),
+    do: "The file is larger than #{div(Applications.max_manifest_bytes(), 1_048_576)} MiB"
+
+  defp upload_error(:too_many_files), do: "Upload one file at a time"
 end

@@ -133,4 +133,28 @@ defmodule EhosWeb.EhosYamlLiveTest do
 
     assert text(view, "#check-empty") =~ "Choose a file to upload first."
   end
+
+  test "checking a file refused as too large says so, and another can be chosen", %{conn: conn} do
+    view = open(conn)
+    too_large = String.duplicate("#", Ehos.Applications.max_manifest_bytes() + 1)
+
+    file =
+      file_input(view, "#check-upload", :document, [
+        %{name: "ehos.yaml", content: too_large, type: "application/yaml"}
+      ])
+
+    assert {:error, [[_ref, :too_large]]} = render_upload(file, "ehos.yaml")
+    view |> form("#check-upload") |> render_submit()
+
+    assert text(view, "#check-empty") =~ "The file is larger than 1 MiB, so it was not checked."
+
+    file =
+      file_input(view, "#check-upload", :document, [
+        %{name: "ehos.yaml", content: @example, type: "application/yaml"}
+      ])
+
+    render_upload(file, "ehos.yaml")
+    view |> form("#check-upload") |> render_submit()
+    assert has_element?(view, "#check-valid")
+  end
 end
