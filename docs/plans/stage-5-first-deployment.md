@@ -30,8 +30,8 @@ first line the path, line and reason it must be refused with.
   schema is validated with JSV 0.25, the one library on hex.pm that implements draft 2020-12 in
   full (`ex_json_schema` and `xema` stop at draft 7). Its messages are replaced by EHOS's own,
   chosen by the kind of failure and the schema's values there.
-- **Choices inside D-51 that v1 freezes when 0.3.0 is released**, for the user to confirm before
-  then: a serve's `name` is a Kubernetes port name (at most 15 characters, lowercase letters,
+- **Choices inside D-51 that v1 freezes when 0.3.0 is released**, confirmed by the user on
+  29 September 2026: a serve's `name` is a Kubernetes port name (at most 15 characters, lowercase letters,
   digits and single dashes, starting with a letter); `version` is a PostgreSQL major version,
   `16` or `>= 16`; at most 16 entries in `serves` and 32 in `migrate`; health paths are printable
   ASCII from a slash, at most 256 characters; plain values are read by YAML 1.2's core schema, so
