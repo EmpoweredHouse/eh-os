@@ -46,6 +46,9 @@ it is written down in a record, and the console checks a file against it.
 4. **No `ehos.yaml`**: runtime intent goes into the application's own configuration, read by the
    library.
 
+And for the checker: in EHOS behind its API (chosen, above), in `ehosctl`, or as a package shared
+by EHOS, `ehosctl` and the generator.
+
 ## Decision outcome
 
 Chosen option: **"EHOS defines it as a versioned JSON Schema"**, because it is the only option with
@@ -95,9 +98,31 @@ health:
   capabilities of its own: those are the contract's, and the generator adds them
   ([D-52](0052-one-manifest-generated-at-deploy-offers-and-needs.md)).
 - It is strict. An unknown key, a duplicate key, an anchor or alias, or a value of the wrong type is
-  refused, as a manifest is ([D-38](0038-manifest-schema-and-digest.md)). JSON Schema cannot say
-  some rules, and EHOS checks them beside it: serve names and ports are unique, and the health port
-  is not a served port. That a port is an integer from 1024 to 65535 is in the schema.
+  refused, as a manifest is ([D-38](0038-manifest-schema-and-digest.md)).
+
+**What is required, and what depends on what.** Each key is required, optional with a default, or
+required only when another key is present. The schema says which, so a reader, an editor and the
+validator see the same thing, and `docs/ehos-yaml.md` shows it as a table generated from the
+schema. In v1:
+
+| Key | Status |
+| --- | --- |
+| `schema` | Required |
+| `application` | Optional. Required when the project's contracts declare more than one domain, which only the generator can see (above) |
+| `needs` | Optional: a workload may need nothing |
+| `needs.database` | Optional. When present, `engine` is required, and `version` and `migrate` are optional; without `migrate`, no migration runs |
+| `serves` | Optional: a workload may listen on nothing but its health port. Each entry requires `name` and `port`; `public` is optional, `false` by default |
+| `health` | Required, with `port`, `ready` and `live`: EHOS never starts a workload it cannot probe |
+
+- The dependencies go into the schema itself, with JSON Schema 2020-12's `required`,
+  `dependentRequired`, `dependentSchemas` and `if`/`then`. They are checked by the same validator
+  and published with the schema, so an editor sees them too.
+- What JSON Schema cannot express EHOS checks beside it, and the page listing the fields says so:
+  serve names and ports are unique, and the health port is not a served port. That a port is an
+  integer from 1024 to 65535 is in the schema.
+- A default is applied when EHOS reads the file into its internal model, never written into the
+  file or the manifest. So the developer's keys keep their values in the manifest, and a default
+  that changes in a later version changes nothing a stored manifest says.
 - Secrets (Stage 8) and the capabilities a workload needs from another application (the second
   application) are added when a stage needs them, each in a new version (below).
 
@@ -138,12 +163,21 @@ generated manifest.
   `ehos.yaml` usually names no application, because the name is the contract's, so the page shows
   it as "from the contract, when the manifest is generated". Pasting a generated manifest instead
   shows the name, with everything else EHOS will act on. The page decides nothing, so it records
-  nothing. The API offers the same check, for CI and, from Stage 7,
-  for `ehosctl`.
+  nothing. The API offers the same check, for CI and, from Stage 7, for `ehosctl`.
 - **The deployment page**, before a person confirms, validates the submitted manifest as a whole,
   shows what the application's authority adds or loses in that environment, and shows which need
   would be bound to what, or refused (FM-28). This is [D-52](0052-one-manifest-generated-at-deploy-offers-and-needs.md)'s
   check, and it is the only one that decides.
+
+**Where the checker lives.** There is one validator, in EHOS, because the definition, the internal
+model and the conversions between versions live there. The console's page and the API both call
+it. `ehosctl` (Stage 7) calls the API, as it does for everything else, since no surface has a
+private path ([ARCHITECTURE.md §5.7](../ARCHITECTURE.md#57-how-the-platform-itself-is-operated)).
+Without an EHOS to ask, in an editor or in CI, the published schema checks the structure, required
+keys and dependencies included, with any JSON Schema tool. `eh-os-contract`'s generator does the
+same before it writes a manifest. Only the few rules beside the schema, and conversions, need
+EHOS. A second implementation of those, in `ehosctl` or the generator, is not written: it would
+drift.
 
 ### Consequences
 
@@ -202,8 +236,29 @@ generated manifest.
 - Bad, because runtime intent would be Elixir configuration, which a workload in another language
   cannot write, and which EHOS could only read through the library.
 
+### The checker in EHOS, behind its API
+
+- Good, because the one implementation sits beside the definition, the internal model and the
+  conversions, and every surface reaches it the same way.
+- Bad, because the rules beside the schema need an EHOS to ask; offline, only the schema's own
+  checks run.
+
+### The checker in `ehosctl`
+
+- Good, because it works offline.
+- Bad, because it is a second implementation in another repository, and the console would still
+  need the first.
+
+### A package shared by EHOS, `ehosctl` and the generator
+
+- Good, because one implementation runs everywhere, offline included.
+- Bad, because it is a published package to version and release before anything needs it offline.
+  It is the answer when `ehosctl verify` does (More information).
+
 ## More information
 
 - Revisit when a field is needed that a workload cannot know before it is built (it belongs in the
-  environment's binding instead), or when `ehosctl verify` (Stage 7) needs to check the file without
-  EHOS, which the published schema already allows.
+  environment's binding instead), or when `ehosctl verify` (Stage 7) must run the rules beside the
+  schema with no EHOS to ask. That is when a package shared by EHOS and `ehosctl`, built from this
+  repository, would earn its keep. Until then, a checker in `ehosctl` would be a second
+  implementation, and the published schema covers the offline case.

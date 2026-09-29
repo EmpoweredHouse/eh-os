@@ -131,8 +131,9 @@ Each step is a branch `stage-5/NN-short-name`, merged by pull request with a mer
 
 ### 1 · `ehos.yaml` v1 in EHOS: schema, validator, checking page — D-51
 
-- The JSON Schema `ehos.yaml/v1` in `priv/schemas/`, served at `/schemas/ehos.yaml/v1.json`, and
-  `docs/ehos-yaml.md`, which explains it field by field.
+- The JSON Schema `ehos.yaml/v1` in `priv/schemas/`, served at `/schemas/ehos.yaml/v1.json`, with
+  D-51's required keys and dependencies in the schema itself, and `docs/ehos-yaml.md`, which
+  explains it field by field, with the table of what is required generated from the schema.
 - A YAML parser that can refuse duplicate keys, anchors and aliases, and a JSON Schema validator
   for draft 2020-12, both chosen from what hex.pm maintains, each with its version checked when it
   is added. The rules JSON Schema cannot express are checked beside it (D-51).
