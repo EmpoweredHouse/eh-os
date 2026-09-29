@@ -76,9 +76,10 @@ minutes.
   environment's type, allows a creation, and one being deleted, or gone, allows a removal. Anything
   else refuses the decision.
 - **The name is free again once the object is gone.** Creating an environment is refused while a
-  current environment has the name, or while an `EhosEnvironment` of that name still exists in the
-  cluster, which is the case while its namespace is being deleted. The unique index on `name` covers
-  only rows that are not removed.
+  current environment has the name, or while an `EhosEnvironment` of that name is still being
+  deleted, which lasts until the operator has deleted its namespace. An object of that name that is
+  not being deleted is written over (below). The unique index on `name` covers only rows that are
+  not removed.
 - **Creating writes the object in the decision too.** The row and the audit row are inserted, then
   the `EhosEnvironment` is applied with server-side apply, all before the transaction commits. If
   the API server refuses, the transaction rolls back and the refusal is recorded. If the commit
@@ -118,7 +119,8 @@ minutes.
 - Unit tests in `test/ehos`: removing an environment that a role binding or a version in force
   names is refused and recorded; removing an empty one marks it, deletes its object, and is
   recorded; a removed environment is in no list; creating a name held by a current environment, or
-  whose object still exists, is refused; creating it once the object is gone succeeds.
+  whose object is still being deleted, is refused; creating it once the object is gone succeeds,
+  and one whose object is left over writes it over.
 - A cluster test: an `EhosEnvironment` deleted keeps its finalizer until `ehos-env-<name>` is gone,
   then disappears.
 
