@@ -46,9 +46,11 @@ defmodule Ehos.Applications.EhosYaml.Yaml do
   end
 
   # The parse runs in a process killed when it passes the budget. Whatever yamerl raises there, as
-  # it does on a file that starts with `:`, is a file it cannot read. The result comes back as the
-  # process's exit reason, which is not logged.
+  # it does on a file that starts with `:`, is a file it cannot read.
   defp within_budget(parse) do
+    caller = self()
+    tag = make_ref()
+
     {pid, ref} =
       :erlang.spawn_opt(
         fn ->
@@ -59,21 +61,31 @@ defmodule Ehos.Applications.EhosYaml.Yaml do
               _exception -> refuse(nil, "the file is not YAML that EHOS can read")
             end
 
-          exit({__MODULE__, result})
+          send(caller, {tag, result})
         end,
         [:monitor, max_heap_size: %{size: @max_heap_words, kill: true, error_logger: false}]
       )
 
     receive do
-      {:DOWN, ^ref, :process, ^pid, {__MODULE__, result}} -> result
-      {:DOWN, ^ref, :process, ^pid, _killed} -> refuse(nil, over_budget())
+      {^tag, result} ->
+        Process.demonitor(ref, [:flush])
+        result
+
+      {:DOWN, ^ref, :process, ^pid, _killed} ->
+        refuse(nil, over_budget())
     after
       @budget_ms ->
         Process.exit(pid, :kill)
+        Process.demonitor(ref, [:flush])
 
+        # A result sent just before the kill is not left in the caller's mailbox.
         receive do
-          {:DOWN, ^ref, :process, ^pid, _reason} -> refuse(nil, over_budget())
+          {^tag, _result} -> :ok
+        after
+          0 -> :ok
         end
+
+        refuse(nil, over_budget())
     end
   end
 
