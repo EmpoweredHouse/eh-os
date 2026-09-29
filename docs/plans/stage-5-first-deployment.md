@@ -10,7 +10,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 1 · `ehos.yaml` v1 in EHOS: schema, validator, checking page | merged: PR #59, `85fc336` | CI on `85fc336` (run 36588285875): all five jobs green; Check ran 758 tests and 13 doctests, coverage 94.17% (the floor is 94) |
 | 2 · `ehos.manifest/v2` in EHOS: two digests, the check before a deployment | merged: PR #62, `27c4645`; one follow-up filed (#61) | CI on `27c4645` (run 36614915448): all five jobs green; Check ran 796 tests and 13 doctests, coverage 94.29% (the floor is 94) |
 | 3 · The first client application, created with `ehosctl init` | not started. Its repository is `EmpoweredHouse/ehos-ledger` (private), created by the user on 29 September 2026 | — |
-| 4 · Environments in the console, realised by the operator | in progress on `stage-5/04-environments`; D-58 proposed | — |
+| 4 · Environments in the console, realised by the operator | in review on `stage-5/04-environments`; both pre-PR reviews settled in two rounds, follow-ups #63–#66; D-58 proposed, waiting for the user | `mix precommit` green locally: 885 tests and 14 doctests, coverage 94.44%; `mix test --only cluster` 50 of 50 on the local cluster |
 | 5 · Resources, bindings, and a schema with two roles | not started | — |
 | 6 · Deploying by digest | not started; waits for steps 2–5 | — |
 | 7 · Status back, and what the operator undoes | not started | — |
@@ -64,6 +64,33 @@ Settled inside D-55, and what goes beyond it:
 - The test database is shared with sessions on `main`, and this branch's migration adds a
   constraint `main`'s tests do not know. Run this branch's tests with `MIX_TEST_PARTITION=_s5env`,
   which gives them `ehos_test_s5env`.
+
+**The pre-PR review, in two rounds** (both reviews each round):
+
+- Round one found, and the branch fixed, each with a test seen to fail before its fix:
+  - the operator could bind itself `ehos-operator-namespace` in `ehos-system`, and so read the
+    signing keys: in its own namespace it now writes only EHOS objects, its own lease and its
+    events;
+  - a Service could be `NodePort`, `LoadBalancer` or carry external IPs;
+  - `Ehos.Release.create_environment/2` exited with `noproc` in the pod, since a release command
+    starts no `k8s`;
+  - a request crashing inside `k8s` took its caller down;
+  - a write that timed out was taken as not made;
+  - activating in an environment removed since the review crashed the page;
+  - the operator retried admission policies' final refusals;
+  - the pages asked the cluster while rendering.
+- Round two found defects in those fixes, which the branch fixed:
+  - every lease in `ehos-system` was writable, CloudNativePG's among them;
+  - a request outlived a caller that died;
+  - a late reply could race a timeout;
+  - a timed-out creation was confirmed by any object of the name.
+- Filed as follow-ups:
+  - #63, capability and action names checked at compile time (asked by the user);
+  - #64, an Ingress's class and annotations and a namespace's annotations in the operator's policy,
+    before step 6 writes Ingresses;
+  - #65, the objects of environments created before 0.3.0;
+  - #66, polling per tab, decisions that wait for the cluster, and a binding waiting behind a
+    removal.
 
 **Step 2, as merged.** Built: `Ehos.Applications.Manifest` reads v1
 and v2, with v2's fields in `Manifest.V2` and its `offers` in `Manifest.Offers`, which v1's
