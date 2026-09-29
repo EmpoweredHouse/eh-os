@@ -25,7 +25,7 @@ defmodule EhosWeb.AuditLiveTest do
     {:error, :already_bound} =
       RoleBindings.bind(c.admin, grace.id, "ehos.platform_operator", :platform)
 
-    [allowed, refused] = Repo.all(Event) |> Enum.sort_by(& &1.occurred_at)
+    [allowed, refused] = Repo.all(Event) |> Enum.sort_by(& &1.occurred_at, DateTime)
 
     {:ok, view, _html} = c.conn |> log_in_person(c.administrator) |> live(~p"/audit")
 

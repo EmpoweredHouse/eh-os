@@ -27,6 +27,11 @@ break what the one before it offered.
   with a message. It is not recorded, as a request that cannot be decoded is not.
 - A manifest that holds a NUL (`\u0000`) anywhere is refused, and recorded, with one reason that
   quotes nothing (D-49). One in a label was accepted before.
+- A manifest submitted by someone who holds `ehos.application.register` neither at the whole
+  platform nor at an application is refused before it is read
+  ([D-50](docs/adr/0050-a-submission-is-refused-before-its-document-is-read.md)), and its row
+  keeps nothing from it. The API answers 403, where a document that would not parse was answered
+  422. A binding in one environment only no longer lets a document be validated.
 
 ### Fixed
 

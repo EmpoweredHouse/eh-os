@@ -8,7 +8,7 @@ defmodule EhosWeb.ManifestController do
   | --- | --- |
   | 201 | A new version was recorded |
   | 200 | The application already had a version with this digest; nothing was created |
-  | 403 | The caller does not hold `ehos.application.register` where it is needed |
+  | 403 | The caller does not hold `ehos.application.register` where it is needed, or at no platform or application, whatever the document (D-50) |
   | 413 | The body is larger than a manifest may be (`EhosWeb.Plugs.RawBody`) |
   | 422 | The document is refused; `errors.reasons` names the fields: the first 50 reasons, sorted and each cut to 256 code points, then a line counting any more |
   """

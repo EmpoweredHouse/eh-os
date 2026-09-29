@@ -73,6 +73,45 @@ defmodule EhosWeb.ManifestControllerTest do
       assert actor == grace.id
     end
 
+    @tag evidence: "D-50"
+    test "refuses a caller without ehos.application.register anywhere before reading the document",
+         %{conn: conn} do
+      grace = person_fixture()
+      chosen = String.duplicate("x", 100_000)
+      document = Jason.encode!(Map.put(manifest_fixture(), chosen, true))
+
+      conn = submit(conn, credential(grace), document)
+
+      assert %{"errors" => %{"detail" => detail}} = json_response(conn, 403)
+      assert detail =~ "ehos.application.register"
+
+      assert %Event{outcome: :refused, reason: "forbidden", details: details} =
+               latest_submission()
+
+      refute Map.has_key?(details, "refusals")
+      refute Jason.encode!(details) =~ "xxxx"
+    end
+
+    @tag evidence: "D-50"
+    test "refuses before reading the document a caller who holds the capability in one environment only",
+         %{conn: conn} do
+      version = submit_manifest!(registrar())
+      environment = environment_fixture()
+      grace = person_fixture()
+
+      bind_role(
+        grace,
+        "ehos.application_administrator",
+        {:application, version.application_id, environment.id}
+      )
+
+      conn = submit(conn, credential(grace), "{not json")
+
+      assert json_response(conn, 403)
+      assert %Event{reason: "forbidden", details: details} = latest_submission()
+      refute Map.has_key?(details, "refusals")
+    end
+
     test "refuses, and records, a document that is not a manifest, naming why", %{conn: conn} do
       conn = submit(conn, credential(registrar()), "{not json")
 

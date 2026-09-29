@@ -44,3 +44,4 @@ skill in `.claude/skills/`, which holds the template.
 | [D-47](0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md) | Nobody gains authority through an invitation link, an agent or a race: a link is handed over only to someone who could have bound what it carries, an agent holds only what its owner holds when it is used, and every change to bindings takes one lock | accepted |
 | [D-48](0048-manifest-names-are-at-most-63-characters.md) | Every name in an application manifest is at most 63 characters after its namespace, as the application's own is | proposed |
 | [D-49](0049-unstorable-text-is-refused-where-a-request-enters.md) | Text PostgreSQL cannot hold is refused where a request enters, by one plug and one LiveView hook, not field by field | proposed |
+| [D-50](0050-a-submission-is-refused-before-its-document-is-read.md) | A manifest submission is refused before its document is read when the caller may register no application | proposed |
