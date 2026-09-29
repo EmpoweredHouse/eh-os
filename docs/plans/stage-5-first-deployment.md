@@ -8,7 +8,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | --- | --- | --- |
 | 0 · Decisions D-51–D-57 and this plan | merged: PR #58, `9be1faf`; D-51–D-57 accepted by the user on 29 September 2026 | CI on `9be1faf` (run 36578432194): all five jobs green |
 | 1 · `ehos.yaml` v1 in EHOS: schema, validator, checking page | merged: PR #59, `85fc336` | CI on `85fc336` (run 36588285875): all five jobs green; Check ran 758 tests and 13 doctests, coverage 94.17% (the floor is 94) |
-| 2 · `ehos.manifest/v2` in EHOS: two digests, the check before a deployment | built on `stage-5/02-manifest-v2`; the pre-PR review is next | `mix precommit` green locally: 794 tests and 13 doctests, coverage 94.20% |
+| 2 · `ehos.manifest/v2` in EHOS: two digests, the check before a deployment | in review on `stage-5/02-manifest-v2`; both pre-PR reviews settled in two rounds, one follow-up filed (#61) | `mix precommit` green locally: 796 tests and 13 doctests, coverage 94.22% |
 | 3 · The first client application, created with `ehosctl init` | not started. Its repository is `EmpoweredHouse/ehos-ledger` (private), created by the user on 29 September 2026 | — |
 | 4 · Environments in the console, realised by the operator | not started | — |
 | 5 · Resources, bindings, and a schema with two roles | not started | — |
@@ -47,7 +47,13 @@ The open design points, settled within D-52, so no record was written:
   decides from `Applications.authority_change/2` whether a deployment also needs
   `ehos.application.register`.
 - `EhosYaml.read/1` returns every reason, uncounted, since the manifest lists them among its own
-  and counts what it leaves out.
+  and counts what it leaves out. It first holds decoded data to a file's bounds
+  (`EhosYaml.Yaml.within_bounds/1`: 16 levels, 256 entries, 256 keys): the review found a v2
+  whose `serves` held 256k wrong entries took 497 s to refuse, since each reason finds its entry
+  by index. Declarations in `offers`, and v1's, are still unbounded in number, 340k empty ones
+  taking about 6 s as on `main`: follow-up #61.
+- **Marking the first key of `needs` as authority** must also give it to the migration
+  `20260929120000`, whose v2 rule has none; `Manifest.V2` says so beside the marks.
 
 **Step 1, as merged.** Built: the schema `priv/schemas/ehos.yaml/v1.json`,
 served at `/schemas/ehos.yaml/v1.json`; `Ehos.Applications.EhosYaml` with its parser `V1` and the
@@ -123,7 +129,7 @@ first line the path, line and reason it must be refused with.
 
 **Next:**
 
-1. Finish step 2: the pre-PR review, then the pull request.
+1. Finish step 2: the pull request, its CI, and the user's merge.
 2. Step 4 can start beside it. Step 3's template work in `ehos-tools` can start from the schema
    on `main`; its last check needs step 2's endpoint to accept v2, which this branch does. Its application lives in
    `EmpoweredHouse/ehos-ledger`, which the user created. Step 4's environments get their default
