@@ -159,6 +159,19 @@ defmodule Ehos.Applications.EhosYamlTest do
       end
     end
 
+    test "a list of more than 256 entries is refused whole, at once" do
+      long = fn count ->
+        "schema: ehos.yaml/v1\n" <>
+          @health <> "serves: [#{Enum.join(List.duplicate("1", count), ",")}]\n"
+      end
+
+      assert length(refused(long.(256))) == 51
+
+      {microseconds, errors} = :timer.tc(fn -> refused(long.(30_000)) end)
+      assert [%{path: "serves", line: 6, message: "lists more than 256 entries"}] = errors
+      assert microseconds < 1_000_000, "#{div(microseconds, 1000)} ms"
+    end
+
     test "256 of [ and { are read, wherever they are, and one more is refused" do
       quoted = fn count ->
         "schema: ehos.yaml/v1\n" <> @health <> "x: \"#{String.duplicate("[", count)}\"\n"

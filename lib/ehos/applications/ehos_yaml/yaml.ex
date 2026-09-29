@@ -22,6 +22,9 @@ defmodule Ehos.Applications.EhosYaml.Yaml do
   # it, so the depth of those is bounded before it reads anything, by how many there may be: 64 KiB
   # of `[` took it more than a minute, and 256 nested take it milliseconds.
   @max_flow 256
+  # The longest list the schema allows has 32 entries. A reason about an entry of a list finds it
+  # by its index, so a list of tens of thousands, each entry wrong, cost seconds before this.
+  @max_items 256
   @directives [:yamerl_yaml_directive, :yamerl_tag_directive, :yamerl_reserved_directive]
   @only_json "ehos.yaml holds only what JSON can"
 
@@ -148,6 +151,10 @@ defmodule Ehos.Applications.EhosYaml.Yaml do
 
     {Map.new(entries), acc}
   end
+
+  defp node({:yamerl_seq, _module, _tag, _position, _items, count} = seq, path, acc)
+       when count > @max_items,
+       do: {[], add(acc, error(path, line(seq), "lists more than #{@max_items} entries"))}
 
   defp node({:yamerl_seq, _module, _tag, _position, items, _count}, path, acc) do
     items
