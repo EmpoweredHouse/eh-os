@@ -57,8 +57,9 @@ defmodule EhosWeb.EndpointTest do
       frame = opts[:websocket][:max_frame_size]
       fragmented = Endpoint.config(:http)[:websocket_options][:max_fragmented_message_size]
 
-      assert is_integer(frame) and chunk <= frame and frame <= 1_048_576
-      assert is_integer(fragmented) and chunk <= fragmented and fragmented <= 1_048_576
+      # D-46 says 256 KiB.
+      assert is_integer(frame) and chunk <= frame and frame <= 262_144
+      assert is_integer(fragmented) and chunk <= fragmented and fragmented <= 262_144
     end
 
     test "gives the LiveView socket the same options, read when a connection arrives" do

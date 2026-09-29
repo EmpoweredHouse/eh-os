@@ -76,7 +76,7 @@ defmodule EhosWeb.MyRolesLiveTest do
     grace = person_fixture()
     {:ok, view, _html} = conn |> log_in_person(grace) |> live(~p"/me")
 
-    # Far past the 80 code points a name may have, and within what one frame may carry.
+    # Far past the 80 code points a name may have, and within what the console's socket accepts.
     render_hook(view, "create_agent", %{"agent" => %{"name" => String.duplicate("n", 100_000)}})
 
     assert Agents.list_agents(Scope.for_person(grace)) == []
