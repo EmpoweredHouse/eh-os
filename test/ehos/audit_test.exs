@@ -475,16 +475,21 @@ defmodule Ehos.AuditTest do
     end
 
     test "a call site kept whole is still cut to 1,024 code points in each string", c do
-      # What EHOS holds is kept whole: a digest, and a string as long as the bound.
+      # What EHOS holds is kept whole: a digest, and strings as long as the bound, in code points.
       digest = "sha256:" <> String.duplicate("0", 64)
       whole = String.duplicate("w", 1_024)
+      wide = String.duplicate("\u00E9", 1_024)
 
       details = %{
         "name" => long("n"),
-        "names" => [long("l"), whole],
-        long("k") => %{"nested" => long("d")},
+        "names" => [long("l"), whole, wide],
+        # Two keys alike for far longer than the bound stay two.
+        (long("k") <> "1") => %{"nested" => long("d")},
+        (long("k") <> "2") => 2,
         "digest" => digest,
         "nul" => "a\0b",
+        "bytes" => <<0xFF, ?x>>,
+        "diff" => %{roles_grown: %{"taxvision.accountant" => ["taxvision.close"]}},
         "count" => 3
       }
 
@@ -496,12 +501,24 @@ defmodule Ehos.AuditTest do
 
       _ = Audit.refused(nil, "agent.create", :forbidden, details: details)
 
+      # A string the backstop changes keeps its first 1,007 code points, then `#` and 16 hex
+      # digits of the whole string's SHA-256.
+      stood_in = fn text, kept ->
+        hash = :sha256 |> :crypto.hash(text) |> Base.encode16(case: :lower)
+        kept <> "#" <> binary_part(hash, 0, 16)
+      end
+
       cut = %{
-        "name" => String.duplicate("n", 1_024),
-        "names" => [String.duplicate("l", 1_024), whole],
-        String.duplicate("k", 1_024) => %{"nested" => String.duplicate("d", 1_024)},
+        "name" => stood_in.(long("n"), String.duplicate("n", 1_007)),
+        "names" => [stood_in.(long("l"), String.duplicate("l", 1_007)), whole, wide],
+        stood_in.(long("k") <> "1", String.duplicate("k", 1_007)) => %{
+          "nested" => stood_in.(long("d"), String.duplicate("d", 1_007))
+        },
+        stood_in.(long("k") <> "2", String.duplicate("k", 1_007)) => 2,
         "digest" => digest,
-        "nul" => "a\uFFFDb",
+        "nul" => stood_in.("a\0b", "a\uFFFDb"),
+        "bytes" => stood_in.(<<0xFF, ?x>>, inspect(<<0xFF, ?x>>)),
+        "diff" => %{"roles_grown" => %{"taxvision.accountant" => ["taxvision.close"]}},
         "count" => 3
       }
 
@@ -510,6 +527,8 @@ defmodule Ehos.AuditTest do
                {:refused, cut},
                {:refused, cut}
              ]
+
+      assert Enum.all?(Map.keys(cut), &(length(String.codepoints(&1)) <= 1_024))
     end
   end
 
