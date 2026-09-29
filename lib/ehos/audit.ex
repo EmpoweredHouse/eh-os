@@ -166,13 +166,7 @@ defmodule Ehos.Audit do
     do: {"invalid", %{"invalid" => changeset.errors |> Keyword.keys() |> Enum.map(&to_string/1)}}
 
   defp reason(refusals) when is_list(refusals),
-    do:
-      {"invalid", %{"refusals" => refusals |> Enum.take(@max_refusals) |> Enum.map(&storable/1)}}
-
-  # A reason can quote the document it refused, and PostgreSQL's jsonb holds any character but NUL:
-  # one would make the insert fail, and the refusal go unrecorded. It is kept as its JSON escape.
-  defp storable(reason) when is_binary(reason), do: String.replace(reason, <<0>>, "\\u0000")
-  defp storable(reason), do: reason
+    do: {"invalid", %{"refusals" => Enum.take(refusals, @max_refusals)}}
 
   defp row(scope, action, outcome, reason, entry) do
     {application_id, environment_id} = ids(Keyword.get(entry, :scope, :platform))
@@ -187,9 +181,20 @@ defmodule Ehos.Audit do
       application_id: application_id,
       environment_id: environment_id,
       subject_id: Keyword.get(entry, :subject_id),
-      details: Keyword.get(entry, :details, %{})
+      details: entry |> Keyword.get(:details, %{}) |> storable()
     }
   end
+
+  # Details can quote what a caller sent, such as a refused manifest or a role's name, and
+  # PostgreSQL's jsonb holds any character but NUL: one would make the insert fail, and the decision
+  # go unrecorded. A NUL is kept as the text of its JSON escape.
+  defp storable(text) when is_binary(text), do: String.replace(text, <<0>>, "\\u0000")
+  defp storable(list) when is_list(list), do: Enum.map(list, &storable/1)
+
+  defp storable(%{} = map) when not is_struct(map),
+    do: Map.new(map, fn {key, value} -> {storable(key), storable(value)} end)
+
+  defp storable(other), do: other
 
   defp ids({:application, application_id, environment_id}), do: {application_id, environment_id}
   defp ids({:application, application_id}), do: {application_id, nil}

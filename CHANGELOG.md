@@ -25,9 +25,12 @@ break what the one before it offered.
   decision's database transaction opens, so it holds no connection meanwhile. It is still recorded
   when refused.
 - A manifest naming a capability such as `%{anything}`, holding `null` in a capability's
-  principals, holding a list where a declaration should be, or quoted in a reason with a NUL
-  character, which PostgreSQL's `jsonb` cannot hold, raised an error instead of being refused, and
-  the refusal was not recorded. The audit record keeps a NUL as `\u0000`.
+  principals, or holding a list where a declaration should be raised an error instead of being
+  refused, and the refusal was not recorded.
+- A decision whose recorded details quoted a NUL character from what the caller sent, such as a
+  reason quoting the manifest or the name of a role that does not exist, could not be recorded:
+  PostgreSQL's `jsonb` cannot hold one, so the request failed. The audit record keeps a NUL as the
+  text `\u0000`.
 - `null` in a role's capabilities is refused as "must not contain null", not with reasons naming
   an empty capability.
 

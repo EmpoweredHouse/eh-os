@@ -207,6 +207,17 @@ defmodule Ehos.AuditTest do
                for(e <- events("person.invite"), e.outcome == :refused, do: e.reason)
     end
 
+    test "a role's name holding a NUL, which PostgreSQL's jsonb cannot hold" do
+      event =
+        Audit.refused(nil, "role_binding.bind", :unknown_role,
+          details: %{"role" => "ehos.x\u0000", "nested" => [%{"a\u0000" => "b"}]}
+        )
+
+      assert %Event{details: details} = Repo.get!(Event, event.id)
+      assert details["role"] == "ehos.x\\u0000"
+      assert details["nested"] == [%{"a\\u0000" => "b"}]
+    end
+
     test "a manifest refused, and an activation another one overtook", c do
       {:error, [_ | _]} = Applications.submit_manifest(c.admin, "{}")
 
