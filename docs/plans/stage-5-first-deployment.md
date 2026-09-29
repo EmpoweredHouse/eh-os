@@ -178,8 +178,13 @@ In `ehos-tools`, then in the new repository.
 
 ### 4 · Environments in the console, realised by the operator — D-55
 
-- A console page to create an environment (`ehos.environment.manage`), recorded as every decision
-  is. An environment's name has at most 54 characters from now on.
+- `/environments` and `/environments/:name` (the user's choice, 29 September 2026): every
+  environment with its type and the operator's `Ready`, what is deployed in it, which kinds of need
+  it can bind and with what, each application's bindings (the schema and its roles), and the
+  secrets the platform generated there, shown as existing and when they were made, never their
+  values (as [FM-24](../TESTING.md#environments-and-promotion) requires of every secret).
+  Creating an environment (`ehos.environment.manage`) is recorded as every decision is, and so is
+  removing one no deployment names. An environment's name has at most 54 characters from now on.
 - The governance plane writes `EhosEnvironment` objects. Its pods get a projected service account
   token again, and its `Role` gains nothing. A module on the governance side writes and watches the
   objects; the boundary library keeps it off the operator's modules.
@@ -219,6 +224,9 @@ In `ehos-tools`, then in the new repository.
 
 ### 6 · Deploying by digest — D-52, D-53, D-55, D-56
 
+- An environment's tab on `/applications/:name` (the user's choice, 29 September 2026): the
+  deployment in force there (image digest, manifest digest, state, address), the deployments before
+  it with why each was refused or `failed`, and "Deploy", which opens the page below.
 - A console page to deploy (`ehos.application.deploy`): the application, the environment, the image
   by digest and the manifest. It shows step 2's preview before the person confirms.
   `POST /api/deployments` takes the same with an `ehos` credential. The decision records the image
@@ -308,6 +316,33 @@ sign-in to an application through EHOS (its own stage, before the first link for
 deployment identity for CI (FM-17) · exposure outside the local cluster (G-19 beyond one
 installation) · a dedicated or external database provider · grants between applications as network
 rules (the second application) · reconciliation after the governance plane returns (FM-12, G-20).
+
+## Secrets, thought through for Stage 8
+
+Not built in Stage 5, and recorded here because the user asked on 29 September 2026 whether a
+secret belongs to an environment, a deployment or neither, and whether ephemeral environments make
+that confusing. A record comes with Stage 8.
+
+- **A deployment chooses a version, never a value.** `ehos.yaml` names a secret and may pin its
+  version (ARCHITECTURE §5.1). The value belongs to where the workload runs.
+- **Two kinds of secret.** Those the platform generates (Stage 5 has them: database roles'
+  passwords, `SECRET_KEY_BASE`) are made per application × environment, automatically, and nobody
+  types or reads them. Those a person supplies are credentials for systems outside: an SMTP
+  password, a payment provider's key.
+- **A supplied secret is resolved in layers**, for application A, environment E and name N:
+  a value set for E if there is one; otherwise the default of E's class, which for non-production
+  is set once per application, typically a provider's sandbox key, and which every ephemeral
+  environment inherits; otherwise nothing. Production has only its own value and is never a
+  default for another class, which is [FM-23](../TESTING.md#environments-and-promotion) enforced by
+  how names resolve, not by convention. So creating an ephemeral environment needs no one to type a
+  secret, and cannot reach production's.
+- **A secret that does not resolve refuses the deployment**, recorded, as a need that cannot be
+  bound does (FM-28), rather than being found missing at boot.
+- **Setting, rotating and resolving are decisions**, audited without the value. Rotation makes a
+  new version, so a workload pinned to the old one keeps running
+  ([FM-25](../TESTING.md#environments-and-promotion)).
+- **A mock can be the better answer** for a dependency that a test environment should not reach
+  at all (ARCHITECTURE §5.3). The class default may be "no value; this environment uses the mock".
 
 ## Open questions, the user's
 
