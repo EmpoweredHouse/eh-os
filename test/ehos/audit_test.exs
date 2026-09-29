@@ -479,13 +479,24 @@ defmodule Ehos.AuditTest do
       digest = "sha256:" <> String.duplicate("0", 64)
       whole = String.duplicate("w", 1_024)
       wide = String.duplicate("\u00E9", 1_024)
+      widest = String.duplicate("\u{10FFFF}", 1_024)
+
+      # A string the backstop changes keeps its first 959 code points, then `#` and the hex
+      # SHA-256 of the whole string.
+      stood_in = fn text, kept ->
+        kept <> "#" <> (:sha256 |> :crypto.hash(text) |> Base.encode16(case: :lower))
+      end
+
+      # A text written to look like what another is kept as is changed too.
+      forged = stood_in.(long("k") <> "1", String.duplicate("k", 959))
 
       details = %{
         "name" => long("n"),
-        "names" => [long("l"), whole, wide],
+        "names" => [long("l"), whole, wide, widest, String.duplicate("\u00E9", 1_025)],
         # Two keys alike for far longer than the bound stay two.
         (long("k") <> "1") => %{"nested" => long("d")},
         (long("k") <> "2") => 2,
+        forged => 3,
         "digest" => digest,
         "nul" => "a\0b",
         "bytes" => <<0xFF, ?x>>,
@@ -501,20 +512,18 @@ defmodule Ehos.AuditTest do
 
       _ = Audit.refused(nil, "agent.create", :forbidden, details: details)
 
-      # A string the backstop changes keeps its first 1,007 code points, then `#` and 16 hex
-      # digits of the whole string's SHA-256.
-      stood_in = fn text, kept ->
-        hash = :sha256 |> :crypto.hash(text) |> Base.encode16(case: :lower)
-        kept <> "#" <> binary_part(hash, 0, 16)
-      end
-
       cut = %{
-        "name" => stood_in.(long("n"), String.duplicate("n", 1_007)),
-        "names" => [stood_in.(long("l"), String.duplicate("l", 1_007)), whole, wide],
-        stood_in.(long("k") <> "1", String.duplicate("k", 1_007)) => %{
-          "nested" => stood_in.(long("d"), String.duplicate("d", 1_007))
-        },
-        stood_in.(long("k") <> "2", String.duplicate("k", 1_007)) => 2,
+        "name" => stood_in.(long("n"), String.duplicate("n", 959)),
+        "names" => [
+          stood_in.(long("l"), String.duplicate("l", 959)),
+          whole,
+          wide,
+          widest,
+          stood_in.(String.duplicate("\u00E9", 1_025), String.duplicate("\u00E9", 959))
+        ],
+        forged => %{"nested" => stood_in.(long("d"), String.duplicate("d", 959))},
+        stood_in.(long("k") <> "2", String.duplicate("k", 959)) => 2,
+        stood_in.(forged, String.duplicate("k", 959)) => 3,
         "digest" => digest,
         "nul" => stood_in.("a\0b", "a\uFFFDb"),
         "bytes" => stood_in.(<<0xFF, ?x>>, inspect(<<0xFF, ?x>>)),
@@ -528,9 +537,16 @@ defmodule Ehos.AuditTest do
                {:refused, cut}
              ]
 
-      assert Enum.all?(Map.keys(cut), &(length(String.codepoints(&1)) <= 1_024))
+      for e <- events("agent.create"), text <- strings(e.details) do
+        assert length(String.codepoints(text)) <= 1_024
+      end
     end
   end
+
+  defp strings(map) when is_map(map), do: Enum.flat_map(map, fn {k, v} -> [k | strings(v)] end)
+  defp strings(list) when is_list(list), do: Enum.flat_map(list, &strings/1)
+  defp strings(text) when is_binary(text), do: [text]
+  defp strings(_other), do: []
 
   # `document` with one more role, which grants what its first role grants.
   defp with_role(document, name) do

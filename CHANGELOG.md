@@ -17,17 +17,19 @@ break what the one before it offered.
   `ehos.role_binding.manage` could have the bindings page keep a crafted id or role of any length
   in each refused row.
 - Behind those cuts, every string in an audit row's `details`, a map's keys included, is kept to
-  1,024 code points before the row is written, so a call site that forgets to cut what a caller
-  sent keeps at most about 4 KiB of each string. A string cut this way ends in `#` and 16 hex
-  digits of its SHA-256, so two that differ stay apart. Nothing EHOS holds is that long today,
-  except a manifest's role or capability name, which no limit bounds yet.
+  1,024 code points before the row is written, so a call site that forgets to cut what a caller sent
+  keeps at most about 4 KiB of each string. A string the backstop changes, because it is longer,
+  holds a NUL or is not UTF-8, ends in `#` and its SHA-256 in hex, so two that differ stay apart.
+  Nothing EHOS holds is that long today, except a manifest's role or capability name, which no limit
+  bounds yet.
 - The console's websocket refuses a frame, or a message sent across frames, larger than 256 KiB,
   where 10 MB and 8 MB were accepted. The long-poll fallback still reads up to 8 MB.
-- What a row keeps can no longer stop it being written: a NUL in it is kept as U+FFFD, since jsonb
-  holds none, and a manifest quoting a placeholder such as `%{x}` is refused rather than raising.
-  An agent's name and an invited address are counted in code points, so one long grapheme is
-  refused, not a crash. An id the bindings page sends, or a refusal keeps in a column, is a UUID
-  only in its 36-character text form. A NUL in an agent's name or an address still raises before its refusal is recorded.
+- What a row keeps of a caller's text can no longer stop it being written: a NUL in it is kept as
+  U+FFFD, since jsonb holds none, and a manifest quoting a placeholder such as `%{x}` is refused
+  rather than raising. An agent's name and an invited address are counted in code points, so one
+  long grapheme is refused, not a crash. An id the bindings page sends, or a refusal keeps in a
+  column, is a UUID only in its 36-character text form. A NUL in an agent's name or an address still
+  raises before its refusal is recorded.
 
 ## [0.2.0] - 2026-09-28
 
