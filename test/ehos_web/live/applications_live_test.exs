@@ -1,6 +1,7 @@
 defmodule EhosWeb.ApplicationsLiveTest do
   use EhosWeb.ConnCase, async: true
 
+  import Ecto.Query
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -62,6 +63,25 @@ defmodule EhosWeb.ApplicationsLiveTest do
 
     assert has_element?(view, "#manifest-refusals li", ~s("approved" is not a field))
     assert Applications.get_application_by_name("ehos") == nil
+  end
+
+  # D-49: a refusal's reasons quote the manifest, and its row is jsonb, which cannot hold a NUL.
+  @tag evidence: "FM-21"
+  test "an uploaded manifest holding a NUL is refused, and recorded, quoting nothing",
+       %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/applications")
+
+    document =
+      manifest_fixture() |> put_in(["roles", Access.at(0), "capabilities"], ["x\u0000"])
+
+    upload(view, Jason.encode!(document))
+
+    assert has_element?(view, "#manifest-refusals li", "holds a NUL character")
+
+    assert %Ehos.Audit.Event{outcome: :refused, reason: "invalid"} =
+             Ehos.Repo.one(
+               from e in Ehos.Audit.Event, where: e.action == "manifest.submit", limit: 1
+             )
   end
 
   test "a file that is not JSON, or is too large, is refused before it is read", %{conn: conn} do

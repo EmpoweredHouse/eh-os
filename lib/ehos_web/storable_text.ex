@@ -16,14 +16,15 @@ defmodule EhosWeb.StorableText do
       the parsers answer one they cannot decode.
     * **As the first `on_mount` hook of every `live_session` of the console**: a LiveView's
       parameters when it mounts, which a websocket sends without passing the plug, and, through
-      hooks, every patch's parameters and every event. Such a mount or patch is redirected home, and such an event is
-      not handled; each says why in a flash.
+      hooks, every patch's parameters and every event. Such a mount or patch is redirected home,
+      and such an event is not handled; each says why in a flash.
 
   Neither is recorded. Nothing has been decided yet, as with a request the parsers refuse (D-39).
   Over HTTP the request's log line says it was answered 400; over the websocket, a warning here
-  names the page and, once the mount has looked them up, who is signed in. A LiveComponent's events do not pass the event hook, so
-  there are none (the router's test says so). A manifest is not a parameter: it is read from its
-  bytes (D-38), and `Ehos.Applications.Manifest` refuses one that holds a NUL, and records it.
+  names the page and, once the mount has looked them up, who is signed in. A LiveComponent's
+  events do not pass the event hook, so there are none (the router's test says so). A manifest is
+  not a parameter: it is read from its bytes (D-38). `Ehos.Applications.Manifest` refuses one that
+  holds a NUL, and the submission records that refusal like any other.
   """
 
   @behaviour Plug
@@ -59,7 +60,7 @@ defmodule EhosWeb.StorableText do
   defp all_storable?([%_{} = struct | rest]), do: all_storable?([Map.from_struct(struct) | rest])
 
   defp all_storable?([map | rest]) when is_map(map),
-    do: all_storable?(Enum.flat_map(map, fn {key, value} -> [key, value] end) ++ rest)
+    do: all_storable?(:maps.fold(fn key, value, left -> [key, value | left] end, rest, map))
 
   defp all_storable?([_other | rest]), do: all_storable?(rest)
 

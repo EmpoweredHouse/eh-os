@@ -24,11 +24,12 @@ defmodule EhosWeb.StorableTextTest do
 
   defp rows, do: Repo.aggregate(Event, :count)
 
-  # Answered 400 by the check itself. A 400 alone would not show it: phoenix_ecto answers 400 to
-  # PostgreSQL's own refusal of a NUL too, raised in the middle of the decision.
+  # Answered 400, and by the check itself: a 400 alone would not show it, since phoenix_ecto answers
+  # 400 to PostgreSQL's own refusal of a NUL too, raised in the middle of the decision. The request
+  # is sent twice, once for each, which is harmless: refused, it reaches nothing.
   defp refused_over_http(request) do
-    error = assert_raise Plug.BadRequestError, StorableText.refused(), request
-    assert Plug.Exception.status(error) == 400
+    assert_error_sent 400, request
+    assert_raise Plug.BadRequestError, StorableText.refused(), request
   end
 
   # The error a refused mount or patch leaves in the flash of the page it sends the browser to.

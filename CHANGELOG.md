@@ -19,7 +19,8 @@ break what the one before it offered.
   or crashed the page, and wrote no audit row.
 - A manifest that holds a NUL (`\u0000`) anywhere is refused, and recorded, with one reason that
   quotes nothing (D-49). Before, a NUL in a value that a refusal quotes, such as a role's
-  capability, failed the submission with a 500 and wrote no row; one in a label was accepted.
+  capability, failed the submission, with a 500 over the API and a crashed page in the console,
+  and wrote no row; one in a label was accepted.
 
 ## [0.2.0] - 2026-09-28
 

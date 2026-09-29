@@ -84,7 +84,7 @@ defmodule Ehos.Applications.Manifest do
   defp nul?([list | rest]) when is_list(list), do: nul?(list ++ rest)
 
   defp nul?([map | rest]) when is_map(map),
-    do: nul?(Enum.flat_map(map, fn {key, value} -> [key, value] end) ++ rest)
+    do: nul?(:maps.fold(fn key, value, left -> [key, value | left] end, rest, map))
 
   defp nul?([_other | rest]), do: nul?(rest)
 
