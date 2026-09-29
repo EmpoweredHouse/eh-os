@@ -19,6 +19,11 @@ defmodule Ehos.Audit do
 
   An action is named from `actions/0`, as a capability is from `Ehos.Authority.catalogue/0`.
   Reading the record needs `ehos.audit.read`, and shows the scopes where it is held.
+
+  A row keeps what a caller sent only as far as `given/1` cuts it (D-46): the record is kept
+  longest of all, and a console's input can be anything of any length. Behind that cut, every
+  string in a row's `details`, a map's keys included, is kept to 1,024 code points: a backstop for
+  a call site that forgot it, above anything EHOS bounds.
   """
 
   import Ecto.Query, warn: false
@@ -54,8 +59,21 @@ defmodule Ehos.Audit do
 
   @read "ehos.audit.read"
 
-  # A row keeps at most this many reasons a document was refused.
+  # A row keeps at most this many reasons a document was refused, each cut to this many code
+  # points: a reason can quote the document.
   @max_refusals 20
+  @max_refusal_length 256
+
+  # What a row keeps of anything a caller sent, in code points: an id takes 36.
+  @max_given_length 64
+
+  # What a row keeps of any string in its details, in code points (D-46): far more than anything
+  # EHOS bounds, a digest of 71 or an address of 160. A string it changes ends in `#` and the
+  # whole string's hex SHA-256, all 64 digits, since a caller may search for a collision of fewer:
+  # an activation's diff is keyed by role, and a version stored before D-48 can hold a longer one.
+  @max_detail_length 1_024
+  @detail_digest_length 64
+  @detail_kept_length @max_detail_length - @detail_digest_length - 1
 
   @type action :: String.t()
 
@@ -123,6 +141,15 @@ defmodule Ehos.Audit do
   end
 
   @doc """
+  What a row keeps of text a caller sent that names nothing EHOS holds, such as a role asked for
+  that is not one, or the path of a request (D-46): at most 64 code points, so at most 256 bytes.
+  Anything but valid UTF-8 is kept as `inspect/1` shows it, cut the same way, and U+0000, which
+  PostgreSQL's jsonb cannot hold, as U+FFFD.
+  """
+  @spec given(term()) :: String.t()
+  def given(text), do: cut(text, @max_given_length)
+
+  @doc """
   Records an allowed decision that another one made: the first administrator's binding, which the
   release command's invitation makes. Call it inside the transaction that makes the change.
   """
@@ -165,8 +192,10 @@ defmodule Ehos.Audit do
   defp reason(%Ecto.Changeset{} = changeset),
     do: {"invalid", %{"invalid" => changeset.errors |> Keyword.keys() |> Enum.map(&to_string/1)}}
 
-  defp reason(refusals) when is_list(refusals),
-    do: {"invalid", %{"refusals" => Enum.take(refusals, @max_refusals)}}
+  defp reason(refusals) when is_list(refusals) do
+    kept = refusals |> Enum.take(@max_refusals) |> Enum.map(&cut(&1, @max_refusal_length))
+    {"invalid", %{"refusals" => kept}}
+  end
 
   defp row(scope, action, outcome, reason, entry) do
     {application_id, environment_id} = ids(Keyword.get(entry, :scope, :platform))
@@ -217,18 +246,32 @@ defmodule Ehos.Audit do
   end
 
   # What the caller sent is kept only as far as an id would go: it can be anything a form sent.
-  # Cut by code points, since one grapheme can hold any number of them: at most 256 bytes.
-  defp attempted(given) do
-    given
-    |> inspect(printable_limit: 64, limit: 4)
-    |> String.codepoints()
-    |> Enum.take(64)
-    |> Enum.join()
+  defp attempted(given),
+    do: given |> inspect(printable_limit: @max_given_length, limit: 4) |> cut(@max_given_length)
+
+  # Cut by code points, since one grapheme can hold any number of them. A code point takes at most
+  # four bytes, so the first `max` of them are within the first `4 * max` bytes, and the rest of a
+  # long text is never looked at.
+  defp cut(text, max) when is_binary(text) do
+    kept =
+      text
+      |> binary_part(0, min(byte_size(text), 4 * max))
+      |> String.codepoints()
+      |> Enum.take(max)
+      |> Enum.join()
+
+    # jsonb holds no U+0000, so it is kept as the replacement character.
+    if String.valid?(kept),
+      do: String.replace(kept, <<0>>, "\uFFFD"),
+      else: kept |> inspect() |> cut(max)
   end
+
+  defp cut(other, max), do: other |> inspect(printable_limit: max, limit: 4) |> cut(max)
 
   defp existing(_schema, nil), do: nil
 
-  defp existing(schema, id) when is_binary(id) do
+  # Only the text form, as the console sends one: Ecto.UUID.cast/1 takes any 16 bytes as a UUID.
+  defp existing(schema, id) when byte_size(id) == 36 do
     with {:ok, id} <- Ecto.UUID.cast(id),
          true <- Repo.exists?(from r in schema, where: r.id == ^id) do
       id
@@ -239,7 +282,47 @@ defmodule Ehos.Audit do
 
   defp existing(_schema, _id), do: nil
 
-  defp insert!(%Event{} = event), do: Repo.insert!(event)
+  defp insert!(%Event{} = event), do: Repo.insert!(%{event | details: bounded(event.details)})
+
+  # Every string in maps and lists, a map's keys included. How many there are, how deep, and what
+  # a struct or a number holds are left to each call site.
+  defp bounded(map) when is_map(map) and not is_struct(map),
+    do: Map.new(map, fn {key, value} -> {bounded(key), bounded(value)} end)
+
+  defp bounded(list) when is_list(list), do: Enum.map(list, &bounded/1)
+
+  defp bounded(text) when is_binary(text) do
+    if storable_whole?(text) do
+      text
+    else
+      hash = :sha256 |> :crypto.hash(text) |> Base.encode16(case: :lower)
+      cut(text, @detail_kept_length) <> "#" <> hash
+    end
+  end
+
+  defp bounded(other), do: other
+
+  # Only the last bytes are read, so it costs the same however long the text.
+  defp digest_ended?(text) when byte_size(text) > @detail_digest_length do
+    case binary_part(text, byte_size(text), -(@detail_digest_length + 1)) do
+      <<?#, hex::binary>> -> hex |> :binary.bin_to_list() |> Enum.all?(&hex?/1)
+      _other -> false
+    end
+  end
+
+  defp digest_ended?(_text), do: false
+
+  defp hex?(byte), do: byte in ?0..?9 or byte in ?a..?f
+
+  # A text of more than four bytes a code point has more code points than the bound, so it is
+  # never scanned. One that ends as a changed one does is changed too, so no text kept whole is
+  # what another is kept as.
+  defp storable_whole?(text) do
+    byte_size(text) <= 4 * @max_detail_length and String.valid?(text) and
+      not String.contains?(text, <<0>>) and not digest_ended?(text) and
+      (byte_size(text) <= @max_detail_length or
+         length(String.codepoints(text)) <= @max_detail_length)
+  end
 
   ## Reading
 

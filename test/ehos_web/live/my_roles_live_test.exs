@@ -1,12 +1,15 @@
 defmodule EhosWeb.MyRolesLiveTest do
   use EhosWeb.ConnCase, async: true
 
+  import Ecto.Query
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
 
   alias Ehos.Accounts.Scope
   alias Ehos.Agents
+  alias Ehos.Audit.Event
+  alias Ehos.Repo
 
   @moduletag evidence: "D-31"
 
@@ -65,6 +68,23 @@ defmodule EhosWeb.MyRolesLiveTest do
 
     html = view |> form("#agent-form", agent: %{name: "month-closer"}) |> render_submit()
     assert html =~ "you have one already"
+  end
+
+  @tag evidence: "D-39"
+  test "a crafted name of any length is kept in the record only as far as an id would go",
+       %{conn: conn} do
+    grace = person_fixture()
+    {:ok, view, _html} = conn |> log_in_person(grace) |> live(~p"/me")
+
+    # Far past the 80 code points a name may have, and within what the console's socket accepts.
+    render_hook(view, "create_agent", %{"agent" => %{"name" => String.duplicate("n", 100_000)}})
+
+    assert Agents.list_agents(Scope.for_person(grace)) == []
+
+    assert %Event{outcome: :refused, reason: "invalid", details: %{"name" => name}} =
+             Repo.one!(from e in Event, where: e.action == "agent.create")
+
+    assert name == String.duplicate("n", 64)
   end
 
   test "someone signed out is asked to sign in first", %{conn: conn} do

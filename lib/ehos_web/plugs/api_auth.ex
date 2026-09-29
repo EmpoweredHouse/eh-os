@@ -58,7 +58,11 @@ defmodule EhosWeb.Plugs.APIAuth do
         _ =
           Audit.refused(Scope.api(person), "api.call", :disabled,
             subject_id: person.id,
-            details: %{"jti" => claims["jti"], "request" => "#{conn.method} #{conn.request_path}"}
+            details: %{
+              "jti" => claims["jti"],
+              # The path is as sent, slashes and all, so it is cut (D-46).
+              "request" => Audit.given("#{conn.method} #{conn.request_path}")
+            }
           )
 
         {:error, :disabled}
