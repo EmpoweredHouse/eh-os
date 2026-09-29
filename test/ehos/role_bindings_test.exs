@@ -56,8 +56,8 @@ defmodule Ehos.RoleBindingsTest do
     }
   end
 
-  # The queries this process makes while `run` runs.
-  defp queries(run) do
+  # The queries this process makes while `run` runs, from `source` when one is given.
+  defp queries(run, source \\ nil) do
     test = self()
     ref = make_ref()
     handler = {__MODULE__, ref}
@@ -66,8 +66,8 @@ defmodule Ehos.RoleBindingsTest do
       :telemetry.attach(
         handler,
         [:ehos, :repo, :query],
-        fn _event, _measurements, _metadata, _config ->
-          if self() == test, do: send(test, {ref, :query})
+        fn _event, _measurements, metadata, _config ->
+          if self() == test and source in [nil, metadata.source], do: send(test, {ref, :query})
         end,
         nil
       )
@@ -332,6 +332,27 @@ defmodule Ehos.RoleBindingsTest do
         end
 
       assert fifty == one
+    end
+
+    test "is bound reading the version in force once for an application role, never for a platform one",
+         c do
+      owner = person_fixture()
+      staging = {:application, c.app, c.staging}
+      {:ok, _} = RoleBindings.bind(c.admin, owner.id, @viewer, staging)
+      bind_role(owner, "ehos.application_administrator", {:application, c.app})
+      {:ok, agent} = Agents.create_agent(Scope.for_person(owner), "reader")
+      reads = &queries(&1, "versions_in_force")
+
+      assert reads.(fn -> {:ok, _} = RoleBindings.bind(c.admin, agent.id, @viewer, staging) end) ==
+               1
+
+      for scope <- [staging, {:application, c.app}] do
+        bind = fn ->
+          {:ok, _} = RoleBindings.bind(c.admin, agent.id, "ehos.application_administrator", scope)
+        end
+
+        assert reads.(bind) == 0
+      end
     end
 
     test "is refused a platform role its owner does not hold, even by an administrator", c do

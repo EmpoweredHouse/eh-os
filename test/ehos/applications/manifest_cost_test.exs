@@ -5,10 +5,10 @@ defmodule Ehos.Applications.ManifestCostTest do
   alias Ehos.Applications.Manifest
 
   # Documents that ask for the most checks of a role's capabilities against those declared: six
-  # roles each naming every capability. Four times the capabilities is four times the document.
-  # Checked against a list of the declared, validating it took about 13 times as long; against a
-  # set, about 5. The ratio does not depend on the machine, or on cover.
-  @most_times_as_long 8
+  # roles each naming every capability. Eight times the capabilities is eight times the document.
+  # Checked against a list of the declared, validating it took 35 to 40 times as long; against a
+  # set, 12 to 16, and up to a fifth more on a busy machine. The bound sits between the two.
+  @most_times_as_long 24
 
   defp document(capabilities) do
     capabilities =
@@ -35,11 +35,11 @@ defmodule Ehos.Applications.ManifestCostTest do
     )
   end
 
-  test "a manifest four times as large takes about four times as long to validate" do
-    small = fastest(document(1_500))
+  test "a manifest eight times as large takes not much more than eight times as long to validate" do
+    small = fastest(document(750))
     large = fastest(document(6_000))
 
     assert large < small * @most_times_as_long,
-           "#{div(large, 1000)} ms for 6,000 capabilities, #{div(small, 1000)} ms for 1,500"
+           "#{div(large, 1000)} ms for 6,000 capabilities, #{div(small, 1000)} ms for 750"
   end
 end
