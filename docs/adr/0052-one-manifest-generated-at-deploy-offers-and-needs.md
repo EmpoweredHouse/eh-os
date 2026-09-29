@@ -137,7 +137,7 @@ which is not designed yet ([FM-17](../TESTING.md#authority)).
 On confirmation EHOS records the image digest and the manifest digest on the deployment. In the
 same decision it activates the authority version, when that is allowed, and binds each need, or
 refuses the deployment and records why when the environment cannot bind one
-([D-54](0054-application-data-schema-and-two-roles.md), FM-28).
+([D-54](0054-resources-bindings-and-a-schema-with-two-roles.md), FM-28).
 
 ### Consequences
 

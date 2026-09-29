@@ -1010,9 +1010,11 @@ flowchart LR
 | A database need | A schema and a user on the production or the non-production instance ([D-08](ADR.md#d-08)), injected as a binding | Stage 5 |
 
 *Proposed for Stage 5:* how the operator realises these rows, and what it may touch, is
-[D-55](adr/0055-operator-realises-environments-and-deployments.md); the database need is a schema
-`<application>_<environment>` with an owner role and a runtime role
-([D-54](adr/0054-application-data-schema-and-two-roles.md)); what a workload receives at start is
+[D-55](adr/0055-operator-realises-environments-and-deployments.md); the database need is bound per environment to a
+resource EHOS registers, where it gets a schema `<application>_<environment>` with an owner role and
+a runtime role ([D-54](adr/0054-resources-bindings-and-a-schema-with-two-roles.md)), and a resource
+serves production or non-production, never both
+([D-57](adr/0057-several-production-environments-and-resources-apart.md)); what a workload receives at start is
 [D-56](adr/0056-what-a-workload-is-given-at-start.md).
 
 ### One image, two roles

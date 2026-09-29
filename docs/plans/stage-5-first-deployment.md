@@ -11,7 +11,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 2 · `ehos.manifest/v2` in EHOS: two digests, the check before a deployment | not started; waits for D-52 | — |
 | 3 · The first client application, created with `ehosctl init` | not started; waits for D-51, D-52 and D-56. Its repository is `EmpoweredHouse/ehos-ledger` (private), created by the user on 29 September 2026 | — |
 | 4 · Environments in the console, realised by the operator | not started; waits for D-55 | — |
-| 5 · Application data: the shared instance, schemas and two roles | not started; waits for D-54 | — |
+| 5 · Resources, bindings, and a schema with two roles | not started; waits for D-54 and D-57 | — |
 | 6 · Deploying by digest | not started; waits for steps 2–5, D-53, D-56 | — |
 | 7 · Status back, and what the operator undoes | not started | — |
 | 8 · The closing test — P-7, FM-11, FM-28, the recorded digest | not started | — |
@@ -30,9 +30,15 @@ session are in "Notes for the next session" below and in [DEVELOPMENT.md](../DEV
   checks a file, and checks a deployment before it is confirmed. The developer edits `ehos.yaml`;
   at deploy `eh-os-contract` extends it with what the contracts offer into one manifest, and the
   deployment records the image's digest and that manifest (D-51, D-52).
-- An application's database is a schema `<application>_<environment>` on one shared instance per
-  class of environment, with an owner role that migrates and a runtime role that reads and writes.
-  A binding is data, so an application can later get its own instance or a client's database (D-54).
+- An application's database is a schema `<application>_<environment>`, with an owner role that
+  migrates and a runtime role that reads and writes, on the resource its environment binds it to.
+  Resources are registered in the console in Stage 5. Each environment has a default one, and an
+  application can be given another, for example one of its own (D-54).
+- An installation may have several production environments, one per region. A resource serves
+  production or non-production, never both (D-57, amending D-08). Environments in other clusters are
+  a gap (G-22); in Stage 5 every environment is in the one cluster.
+- Environment templates, which give an ephemeral environment its resources, seed profile and
+  secrets' defaults, are Stage 8's.
 - EHOS is not a proxy to the applications. The operator writes the cluster's routing, and traffic
   goes from the ingress controller straight to the workload (D-55, P-7).
 - Production only. The link for a client to try a change, with data from the application's seeds,
@@ -86,7 +92,7 @@ Decisions it builds on: [D-26](../adr/0026-one-image-two-roles.md) (one image, t
 (the manifest), [D-33](../adr/0033-credential-format-and-keys.md) and
 [D-34](../adr/0034-verifier-in-ehos-contract.md) (credentials verified locally),
 [D-45](../adr/0045-local-cluster-serves-ehos-over-tls.md) (TLS on the local cluster), and
-[D-08](../ADR.md#d-08) (two data instances).
+[D-08](../ADR.md#d-08) (production's data apart from the rest).
 
 Decisions it proposes, each to be accepted by the user before code depends on it:
 
@@ -95,7 +101,8 @@ Decisions it proposes, each to be accepted by the user before code depends on it
 | [D-51](../adr/0051-ehos-yaml-is-defined-by-ehos.md) | `ehos.yaml` is EHOS's: the JSON Schema `ehos.yaml/v1`, a checking page, the check before a deployment |
 | [D-52](../adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md) | `ehos.manifest/v2` is `ehos.yaml` extended by `eh-os-contract`; an authority digest; a deployment records the image and the manifest |
 | [D-53](../adr/0053-stage-5-deploys-to-production-without-a-trial.md) | Until Stage 8, production is deployed to directly, a deviation from D-16 |
-| [D-54](../adr/0054-application-data-schema-and-two-roles.md) | A schema and two roles on the shared instance; bindings as data; FM-28 |
+| [D-54](../adr/0054-resources-bindings-and-a-schema-with-two-roles.md) | A register of resources, bindings per environment and per application; a schema and two roles; FM-28 |
+| [D-57](../adr/0057-several-production-environments-and-resources-apart.md) | Several production environments; a resource serves production or non-production, never both; amends D-08 |
 | [D-55](../adr/0055-operator-realises-environments-and-deployments.md) | What the operator makes, what it may touch, how status returns; not a proxy |
 | [D-56](../adr/0056-what-a-workload-is-given-at-start.md) | What a workload is given at start |
 
@@ -205,21 +212,28 @@ In `ehos-tools`, then in the new repository.
   a pod in the new namespace cannot reach a pod in another; the console shows the environment
   `Ready`.
 
-### 5 · Application data: the shared instance, schemas and two roles — D-54
+### 5 · Resources, bindings, and a schema with two roles — D-54, D-57
 
-- The chart installs the namespace `ehos-data` and the CloudNativePG `Cluster`
-  `ehos-apps-production` (PostgreSQL by digest, TLS, superuser access off, `pg_hba` admitting
-  application roles to `apps` only), with network rules that admit EHOS's environment namespaces on
-  5432, CloudNativePG's operator from `cnpg-system`, and the instances' egress to the API server.
-  Its bootstrap creates `apps`, owned by `apps_owner`, and revokes `CONNECT` on `postgres` and
-  `TEMPORARY` on `apps` from `PUBLIC`. The operator's `Database` object then manages `apps`'s
-  schemas.
-- Providers per environment and bindings per application × environment, as tables in the
-  governance database. Production's `postgres` provider is present when the chart installs the
-  instance.
-- The operator writes the two roles as `DatabaseRole` objects with a connection limit, their
-  passwords as Secrets in `ehos-data` and in the environment's namespace, and the schema into
-  `apps`'s `schemas`, and runs the grants Job as the owner before every rollout.
+- The chart installs the namespace `ehos-data` and each managed PostgreSQL instance its values
+  list, one by default, as a CloudNativePG `Cluster` (PostgreSQL by digest, TLS, superuser access
+  off, `pg_hba` admitting application roles to `apps` only), with network rules that admit EHOS's
+  environment namespaces on 5432, CloudNativePG's operator from `cnpg-system`, and the instances'
+  egress to the API server. Each bootstrap creates `apps`, owned by `apps_owner`, and revokes
+  `CONNECT` on `postgres` and `TEMPORARY` on `apps` from `PUBLIC`. The operator's `Database` object
+  then manages each `apps`'s schemas.
+- The register of resources, as a table in the governance database, filled at start from the
+  chart's list, and `/resources` in the console: each resource's kind, version, and whether it
+  serves production or non-production, which `ehos.resource.manage` (a new platform capability, held
+  by `ehos.administrator` and `ehos.platform_operator`) sets once. Every change is recorded.
+- Bindings: a default per environment and kind, chosen on `/environments` when an environment is
+  created, and an override per application × environment on the application's environment tab.
+  A binding across D-57's line is refused and recorded; a binding a deployment has used does not
+  move.
+- An environment of type `production` may be created more than once (D-57).
+- The operator writes the two roles as `DatabaseRole` objects with a connection limit, on the
+  resource the binding names, their passwords as Secrets in `ehos-data` and in the environment's
+  namespace, and the schema into that resource's `apps` `schemas`, and runs the grants Job as the
+  owner before every rollout.
 - The instance's CA certificate reaches the environment's namespace without the operator reading
   the Secret that holds the CA's key: choose how here (for example trust-manager), and use the same
   for `EHOS_CA_FILE`.
@@ -334,10 +348,11 @@ that confusing. A record comes with Stage 8.
   types or reads them. Those a person supplies are credentials for systems outside: an SMTP
   password, a payment provider's key.
 - **A supplied secret is resolved in layers**, for application A, environment E and name N:
-  a value set for E if there is one; otherwise the default of E's class, which for non-production
-  is set once per application, typically a provider's sandbox key, and which every ephemeral
-  environment inherits; otherwise nothing. Production has only its own value and is never a
-  default for another class, which is [FM-23](../TESTING.md#environments-and-promotion) enforced by
+  a value set for E if there is one; otherwise the default of the template E was created from
+  (Stage 8's environment templates), set once per application, typically a provider's sandbox key,
+  which every environment made from that template inherits; otherwise nothing. A production
+  environment has only its own value, and no template for a non-production environment may take a
+  production environment's value, which is [FM-23](../TESTING.md#environments-and-promotion) enforced by
   how names resolve, not by convention. So creating an ephemeral environment needs no one to type a
   secret, and cannot reach production's.
 - **A secret that does not resolve refuses the deployment**, recorded, as a need that cannot be
@@ -346,7 +361,11 @@ that confusing. A record comes with Stage 8.
   new version, so a workload pinned to the old one keeps running
   ([FM-25](../TESTING.md#environments-and-promotion)).
 - **A mock can be the better answer** for a dependency that a test environment should not reach
-  at all (ARCHITECTURE §5.3). The class default may be "no value; this environment uses the mock".
+  at all (ARCHITECTURE §5.3). A template's default may be "no value; this environment uses the
+  mock".
+- **Templates join resources and secrets.** An environment template gives an ephemeral environment
+  its resources' bindings (D-54), its seed profile and its secrets' defaults: one mechanism,
+  inherited, and overridden per application (`ehos-knowledge/environments/environment-templates.md`).
 
 ## Open questions, the user's
 

@@ -151,7 +151,7 @@ on anyone's behalf.
 - **Environment, application and deployment** as records in EHOS, written as cluster objects by the
   governance plane and realised by the operator: a namespace with a quota and default-deny network
   rules; a workload pinned to the image digest, with readiness checks from `ehos.yaml`; a stable
-  address; a database schema with an owner and a runtime role handed over as a binding ([D-54](adr/0054-application-data-schema-and-two-roles.md), proposed).
+  address; a database schema with an owner and a runtime role, on a resource registered in the console, handed over as a binding ([D-54](adr/0054-resources-bindings-and-a-schema-with-two-roles.md), [D-57](adr/0057-several-production-environments-and-resources-apart.md), proposed).
 - **Status reported back** from the operator to the console.
 - Production only. Ephemeral environments come in Stage 8.
 

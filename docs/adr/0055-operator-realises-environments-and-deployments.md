@@ -82,7 +82,7 @@ which the API server bounds what the operator reads as well as what it writes.
 - `NetworkPolicy` objects that deny all ingress and egress, then allow:
   - traffic within the namespace, and DNS;
   - ingress from the ingress controller to the ports a deployment exposes;
-  - egress to the application data instance ([D-54](0054-application-data-schema-and-two-roles.md));
+  - egress to each data resource the environment's bindings name ([D-54](0054-resources-bindings-and-a-schema-with-two-roles.md));
   - egress to the ingress controller's pods on their TLS port (8443 in k3s, since kube-router
     evaluates after the Service's translation), so the workload can fetch EHOS's keys. That rule
     also reaches every other public route of the installation, which are public anyway.
