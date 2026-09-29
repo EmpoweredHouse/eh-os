@@ -43,7 +43,12 @@ defmodule EhosWeb.EhosYamlLive do
         </.button>
       </.form>
 
-      <.form for={%{}} id="check-upload" phx-change="validate-upload" phx-submit="check-upload">
+      <.form
+        for={@upload_form}
+        id="check-upload"
+        phx-change="validate-upload"
+        phx-submit="check-upload"
+      >
         <label for={@uploads.document.ref} class="label">
           Or upload it: ehos.yaml, or a manifest
         </label>
@@ -155,6 +160,7 @@ defmodule EhosWeb.EhosYamlLive do
     {:ok,
      socket
      |> assign(:form, to_form(%{"document" => ""}, as: :check))
+     |> assign(:upload_form, to_form(%{}))
      |> assign(:schema_path, "/schemas/#{EhosYaml.latest()}.json")
      |> show_result(nil)
      # Browsers name YAML's type in different ways, and MIME knows no `.yaml`. Any file is taken:

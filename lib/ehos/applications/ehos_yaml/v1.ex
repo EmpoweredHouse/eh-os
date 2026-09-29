@@ -33,9 +33,6 @@ defmodule Ehos.Applications.EhosYaml.V1 do
       "must be a PostgreSQL major version, such as 16, or a lowest one, such as \">= 16\""
   }
 
-  @spec version() :: String.t()
-  def version, do: @version
-
   @doc "The schema's file, byte for byte as the release carries it."
   @spec document() :: String.t()
   def document, do: @document

@@ -8,7 +8,10 @@ defmodule Ehos.Applications.EhosYaml do
   this model. `validate/1` reads a file:
 
   1. the YAML is read into JSON's data model, and whatever JSON cannot say is refused: an anchor
-     or an alias, a tag, a directive, a duplicate key, a key that is not a string;
+     or an alias, a tag, a directive, a duplicate key, a key that is not a string, a second
+     document, a number such as `.inf`, a NUL, bytes that are not UTF-8. So is what only makes a
+     parser work: nesting deeper than 16 levels, more than 256 of `[` and `{`, a list of more than
+     256 entries, a file of more than 64 KiB;
   2. `schema` names the version, and a file without it is refused, never guessed at;
   3. that version's schema validates the document, required keys and what depends on what
      included, and the rules it cannot say are checked beside it;
@@ -80,8 +83,9 @@ defmodule Ehos.Applications.EhosYaml do
   @doc """
   Reads an `ehos.yaml` file.
 
-  Returns the internal model, or every reason the file is refused, sorted by line: at most 50,
-  then one more saying how many are not listed, each cut to 256 code points.
+  Returns the internal model, or every reason the file is refused, sorted by line, those about the
+  file as a whole first: at most 50, then one more saying how many are not listed, each cut to
+  256 code points.
   """
   @spec validate(binary()) :: {:ok, t()} | {:error, [error()]}
   def validate(text) when byte_size(text) > @max_bytes do

@@ -86,7 +86,9 @@ Beside the schema, EHOS checks what JSON Schema cannot say:
 And it refuses what YAML can say and JSON cannot, before the schema sees the file: an anchor or an
 alias, a tag, a directive, a key given twice in one mapping, a key that is not a string, more than
 one document, and a number such as `.inf`. Plain values are read by YAML 1.2's core schema, so `yes`
-and `on` are strings, not `true`. A file is UTF-8, and at most 64 KiB.
+and `on` are strings, not `true`. A file is UTF-8, and at most 64 KiB. What only makes a parser
+work is refused too: nesting deeper than 16 levels, more than 256 of `[` and `{` anywhere in the
+file, and a list of more than 256 entries.
 
 Everything is strict: a key the schema does not know is refused, at any level. An EHOS that does not
 know a key refuses it rather than ignore what it was asked for.
@@ -112,10 +114,10 @@ curl --fail-with-body -H "Authorization: Bearer $EHOS_CREDENTIAL" \
 | 200 | `valid: true`, `version`, `application`, `digest`, `capabilities` and `roles` | The document is a valid application manifest |
 | 401 | `errors.detail` | No valid credential for EHOS's API |
 | 413 | `errors.detail` | The body is larger than 1 MiB |
-| 422 | `valid: false`, and `errors`, each with the `path` of the value it is about (`""` for the file as a whole), its `line` when known, and a `message`: the first 50, sorted by line, then one counting any more | The document is refused |
+| 422 | `valid: false`, and `errors`, each with the `path` of the value it is about (`""` for the file as a whole), its `line` when known, and a `message`: the first 50, sorted by line with those about the file as a whole first, then one counting any more | The document is refused |
 
-A body is a manifest when it is JSON whose `schema` names one; anything else is read as
-`ehos.yaml`.
+A body is a manifest when it names one as JSON does, `"schema": "ehos.manifest/…"`; anything
+else is read as `ehos.yaml`.
 
 ## Versions
 
