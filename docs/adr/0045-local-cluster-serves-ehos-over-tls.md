@@ -15,7 +15,7 @@ TLS section to the chart's Ingress ([D-30](0030-distribution-chart-waits-and-enc
 Stage 4 closes when an application built on `ehos-contract` accepts a credential that carries a
 capability and refuses one that does not, while EHOS is stopped
 ([ROADMAP.md](../ROADMAP.md#stage-4--identity-and-the-console), FM-19, FM-21). Step 8 of
-[the plan](../plans/stage-4-identity-and-console.md#8--the-closing-test--fm-16-fm-19-fm-21-p-6) runs that application
+[the plan](https://github.com/EmpoweredHouse/eh-os/blob/139c4ea/docs/plans/stage-4-identity-and-console.md#8--the-closing-test--fm-16-fm-19-fm-21-p-6) runs that application
 beside EHOS on k3d, and the user chose on 27 September 2026 to run it the way a production
 application runs: in the cluster, fetching EHOS's keys over TLS from the issuer's own address.
 
