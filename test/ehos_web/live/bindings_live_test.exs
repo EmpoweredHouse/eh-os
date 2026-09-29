@@ -226,7 +226,7 @@ defmodule EhosWeb.BindingsLiveTest do
 
     assert {unbind.reason, unbind.details} == {"not_found", %{}}
     assert bind.reason == "unknown_role"
-    assert String.length(bind.details["role"]) <= 64
+    assert bind.details["role"] == String.duplicate("x", 64)
   end
 
   @tag evidence: "D-47"
