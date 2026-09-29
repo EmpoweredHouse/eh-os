@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-09-29
-decision-makers: []
+decision-makers: [Emil]
 consulted: [ehos-knowledge architecture/api-gateway.md]
 ---
 

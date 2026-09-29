@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-09-29
-decision-makers: []
+decision-makers: [Emil]
 consulted: [eh-os-contract PLAN.md, its decision of 29 September 2026 on one generated descriptor (commit 8854df2); eh-os-contract commit 97047d5, "Generate the EHOS application manifest"]
 ---
 

@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-09-29
-decision-makers: []
+decision-makers: [Emil]
 consulted: [ehos-knowledge decisions/0007-shared-postgres-with-schema-isolation.md, data/shared-postgres.md §9.3–9.15, data/service-requirement-provider-instance-binding.md]
 ---
 

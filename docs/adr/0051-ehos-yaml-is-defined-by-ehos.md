@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-09-29
-decision-makers: []
+decision-makers: [Emil]
 consulted: [ehos-tools packages/ehos_app/priv/templates/ehos_app.install/ehos.yaml.eex; eh-os-contract PLAN.md (commit 8854df2)]
 ---
 

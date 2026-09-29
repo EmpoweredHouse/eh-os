@@ -6,13 +6,13 @@ Updated at the end of every session. A new session starts here, then reads the s
 
 | Step | State | Evidence |
 | --- | --- | --- |
-| 0 · Decisions D-51–D-56 and this plan | on `stage-5/00-plan`; D-51–D-56 proposed | both pre-PR reviews of the records settled |
-| 1 · `ehos.yaml` v1 in EHOS: schema, validator, checking page | not started; waits for D-51 | — |
-| 2 · `ehos.manifest/v2` in EHOS: two digests, the check before a deployment | not started; waits for D-52 | — |
-| 3 · The first client application, created with `ehosctl init` | not started; waits for D-51, D-52 and D-56. Its repository is `EmpoweredHouse/ehos-ledger` (private), created by the user on 29 September 2026 | — |
-| 4 · Environments in the console, realised by the operator | not started; waits for D-55 | — |
-| 5 · Resources, bindings, and a schema with two roles | not started; waits for D-54 and D-57 | — |
-| 6 · Deploying by digest | not started; waits for steps 2–5, D-53, D-56 | — |
+| 0 · Decisions D-51–D-57 and this plan | PR #58 on `stage-5/00-plan`; D-51–D-57 accepted by the user on 29 September 2026 | both pre-PR reviews of the records settled |
+| 1 · `ehos.yaml` v1 in EHOS: schema, validator, checking page | not started | — |
+| 2 · `ehos.manifest/v2` in EHOS: two digests, the check before a deployment | not started | — |
+| 3 · The first client application, created with `ehosctl init` | not started. Its repository is `EmpoweredHouse/ehos-ledger` (private), created by the user on 29 September 2026 | — |
+| 4 · Environments in the console, realised by the operator | not started | — |
+| 5 · Resources, bindings, and a schema with two roles | not started | — |
+| 6 · Deploying by digest | not started; waits for steps 2–5 | — |
 | 7 · Status back, and what the operator undoes | not started | — |
 | 8 · The closing test — P-7, FM-11, FM-28, the recorded digest | not started | — |
 | 9 · Close the stage | not started | — |
@@ -51,7 +51,7 @@ session are in "Notes for the next session" below and in [DEVELOPMENT.md](../DEV
 
 **Next:**
 
-1. The user decides D-51–D-56. Code that depends on a proposed record waits.
+1. The user merges #58. D-51–D-57 are accepted, so the steps can start.
 2. Steps 1 and 4 can start in parallel once their records are accepted. Step 3 needs step 1's
    published schema, and its last check needs step 2; its work on the template can start beside
    step 1. Its application lives in `EmpoweredHouse/ehos-ledger`, which the user created.
@@ -94,7 +94,7 @@ Decisions it builds on: [D-26](../adr/0026-one-image-two-roles.md) (one image, t
 [D-45](../adr/0045-local-cluster-serves-ehos-over-tls.md) (TLS on the local cluster), and
 [D-08](../ADR.md#d-08) (production's data apart from the rest).
 
-Decisions it proposes, each to be accepted by the user before code depends on it:
+Decisions it takes, all accepted by the user on 29 September 2026:
 
 | # | Decision |
 | --- | --- |
@@ -369,7 +369,6 @@ that confusing. A record comes with Stage 8.
 
 ## Open questions, the user's
 
-- Accept or reject D-51–D-56.
 - Carried from Stage 4: D-40, D-41 and D-44 are proposed; whether TESTING.md takes the evidence
   record's reading of FM-21; D-47's trade-off on mailed links.
 

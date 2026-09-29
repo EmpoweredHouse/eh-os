@@ -147,11 +147,11 @@ on anyone's behalf.
   Stages 6 and 7 in `ehos-tools`, corrected first (the user's choice, 29 September 2026).
 - **`ehos.yaml` has one definition, EHOS's**, checked in the console, and extended at deploy into
   the application manifest by `ehos-contract`
-  ([D-51](adr/0051-ehos-yaml-is-defined-by-ehos.md), [D-52](adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md), proposed).
+  ([D-51](adr/0051-ehos-yaml-is-defined-by-ehos.md), [D-52](adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md)).
 - **Environment, application and deployment** as records in EHOS, written as cluster objects by the
   governance plane and realised by the operator: a namespace with a quota and default-deny network
   rules; a workload pinned to the image digest, with readiness checks from `ehos.yaml`; a stable
-  address; a database schema with an owner and a runtime role, on a resource registered in the console, handed over as a binding ([D-54](adr/0054-resources-bindings-and-a-schema-with-two-roles.md), [D-57](adr/0057-several-production-environments-and-resources-apart.md), proposed).
+  address; a database schema with an owner and a runtime role, on a resource registered in the console, handed over as a binding ([D-54](adr/0054-resources-bindings-and-a-schema-with-two-roles.md), [D-57](adr/0057-several-production-environments-and-resources-apart.md)).
 - **Status reported back** from the operator to the console.
 - Production only. Ephemeral environments come in Stage 8.
 
@@ -178,7 +178,7 @@ the one that has now been deployed rather than guessed before it.
   added in the right place by default.
 - CI in the template: the contract gates, the tests and the formatting check run on every change,
   and an image built by digest.
-- `ehos.yaml` read and validated by EHOS: from Stage 5 ([D-51](adr/0051-ehos-yaml-is-defined-by-ehos.md), proposed).
+- `ehos.yaml` read and validated by EHOS: from Stage 5 ([D-51](adr/0051-ehos-yaml-is-defined-by-ehos.md)).
 
 **Done when** someone outside the team can create a new application from the template, add a
 contract, see CI pass and deploy it through EHOS, without asking us.
