@@ -154,6 +154,27 @@ defmodule EhosWeb.ApplicationLiveTest do
     refute has_element?(view, "#activation-review")
   end
 
+  # D-58: an environment removed between the review and the activation.
+  test "an activation in an environment removed after the review is refused, and says so", %{
+    conn: conn,
+    scope: scope,
+    version: version,
+    environment: environment,
+    application: application
+  } do
+    {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
+    review(view, version, environment)
+
+    Mox.stub(Ehos.Environments.ClusterMock, :delete_environment, fn _name -> :ok end)
+    {:ok, _removed} = Ehos.Environments.remove(scope, environment)
+
+    view |> element("#confirm-activation") |> render_click()
+
+    assert has_element?(view, "#flash-error", "That version or environment does not exist.")
+    assert Applications.version_in_force(application, environment) == nil
+    refute has_element?(view, "#environments-#{environment.id}")
+  end
+
   test "a review without a version is refused", %{conn: conn, environment: environment} do
     {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
 

@@ -168,6 +168,10 @@ defmodule EhosWeb.ApplicationLive do
 
       {:error, :forbidden} ->
         {:noreply, forbidden(socket, "activate in #{environment.name}")}
+
+      # D-58: the environment was removed after the review.
+      {:error, :not_found} ->
+        {:noreply, socket |> not_found() |> load()}
     end
   end
 
