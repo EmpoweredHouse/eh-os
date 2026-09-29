@@ -65,12 +65,15 @@ PostgreSQL by digest, TLS as [D-30](0030-distribution-chart-waits-and-encrypts.m
 superuser access off. The non-production instance, `ehos-apps-nonproduction`, arrives in Stage 8.
 EHOS's own database stays where it is, separate from both.
 
-- The chart owns the `Cluster` and nothing inside it. The operator owns the one database, `apps`, as
-  a `Database` object it creates, and the roles, as `DatabaseRole` objects. So every object has one
-  writer, and a `helm upgrade` never undoes what the operator wrote.
-- `CONNECT` and `TEMPORARY` are revoked from `PUBLIC` on `apps` and on `postgres`. Each runtime and
-  owner role is granted `CONNECT` on `apps` only, and the instance's `pg_hba` admits application
-  roles to `apps` only, over TLS.
+- The chart owns the `Cluster`, its bootstrap and its `pg_hba`. The bootstrap creates the one
+  database, `apps`, owned by `apps_owner`, and, as the superuser it runs as then, revokes `CONNECT`
+  on `postgres` and `TEMPORARY` on `apps` from `PUBLIC` (CloudNativePG's `postInitSQL` and
+  `postInitApplicationSQL`). Every application role needs `CONNECT` on `apps`, so `PUBLIC` keeps
+  it there. `pg_hba` admits application roles to `apps` only, over TLS.
+- The operator owns the roles, as `DatabaseRole` objects, and the `Database` object that manages
+  `apps`'s schemas, which takes over the database the bootstrap made. So every object has one writer,
+  and a `helm upgrade` never undoes what the operator wrote. Nothing at run time needs the
+  superuser, which stays off.
 - The instance's own network rules admit EHOS's environment namespaces on 5432, CloudNativePG's
   operator from `cnpg-system` on its status and PostgreSQL ports, and the instances' egress to the
   Kubernetes API.
@@ -157,7 +160,7 @@ A cluster test tagged FM-28 and one tagged P-3, on the local cluster:
 - the runtime role cannot `CREATE TABLE` in its schema, and cannot read a table in another
   application's schema;
 - the owner role can migrate its schema and cannot create objects in `public` or in another schema;
-- neither role can connect to `postgres`, or create temporary tables;
+- neither role can connect to `postgres` or create temporary tables in `apps`;
 - a table the first migration creates is readable by the runtime role;
 - a deployment whose manifest needs a kind with no provider (for example `cache`), or `postgres >=
   99`, is refused with its reason recorded, and nothing appears in the cluster;

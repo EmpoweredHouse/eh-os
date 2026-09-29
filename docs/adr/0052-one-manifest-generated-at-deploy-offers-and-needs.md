@@ -85,9 +85,9 @@ wrote. `schema` names the document's own format, so it is the one key replaced:
 - D-38 holds for the whole document, made precise for v2:
   - it is strict JSON, canonicalised by RFC 8785, with a digest EHOS computes and never takes from
     the sender;
-  - the lists of declarations it sorts are `contracts`, `offers.capabilities`, `offers.roles`, each
-    role's `capabilities` and `serves`, by name. `migrate` is a command and its arguments, so its
-    order is kept;
+  - the lists it sorts are those D-38 sorts, now under `offers` (`contracts`, the capabilities
+    and their `principals`, the roles and their capabilities), and `serves`, by name. `migrate` is a
+    command and its arguments, so its order is kept;
   - v2 adds integers and booleans (`port`, `public`). D-38 leaned on v1 holding only objects,
     arrays and strings, so v2's schema allows only integers from 1024 to 65535, which every RFC 8785
     implementation writes the same way, and the canonical form is tested with them.
@@ -96,14 +96,18 @@ wrote. `schema` names the document's own format, so it is the one key replaced:
   **authority digest** covers everything the document says about authority: `application`,
   `contracts`, `offers`, and any key the contract adds under `needs` that names a capability or a
   subscription, such as `consumes` under D-41. The schema marks which keys those are, so a new one
-  cannot be left out by accident. It is computed from the same canonical form for v1 and v2, so a v1
-  and a v2 that offer the same are the same version.
-- An application version, which D-32 activates per environment and which gives bindings their
-  meaning, is keyed by the authority digest. The versions Stage 4 recorded are keyed by the digest
-  of the whole v1 document, `engine` included. The step that builds this computes their authority
-  digests in a migration. A new port or health path changes the manifest digest and not the
-  authority digest, so it creates no version and needs no review. A role that grew changes the
-  authority digest, and the console shows the difference before it is activated, as D-32 says.
+  cannot be left out by accident. It is the digest of one document, the **authority form**, built
+  the same way from v1 and v2: `application`, `contracts`, `capabilities` and `roles` at its top
+  level (v1's lists as they are, v2's taken out of `offers`), and those keys of `needs`, all sorted
+  as D-38 sorts them. `engine` is not in it. So a v1 and a v2 that offer the same have the same
+  authority digest.
+- An application version stays what D-38 stores: a document, kept forever under its own digest,
+  which is never recomputed and which activations and the audit record cite. Each version also
+  stores its authority digest, computed for Stage 4's versions by a migration that adds the column
+  and changes no digest. Activating a version whose authority digest is the one in force changes no
+  one's authority: it needs no review, and is what a new port or health path is. A role that grew
+  changes the authority digest, and the console shows the difference before it is activated, as
+  D-32 says.
 - The additions that [D-40](0040-queries-in-the-contract-with-scope.md) and
   [D-41](0041-integration-events-publish-consumes-and-inbox.md) propose for `ehos.manifest/v2`
   (queries, scope, `publishes`, `consumes`) go into `offers` and `needs` if they are accepted.

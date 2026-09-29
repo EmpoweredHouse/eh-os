@@ -57,7 +57,8 @@ thing D-16 was written to forbid.
   - the image is pinned by digest. The `EhosDeployment` schema requires it, and the digest is
     recorded on the deployment ([D-28](0028-cluster-api.md), [D-52](0052-one-manifest-generated-at-deploy-offers-and-needs.md));
   - the authority the manifest carries is activated in the same decision, with the difference from
-    the version in force shown first and recorded ([D-32](0032-application-manifest.md));
+    the version in force shown first and recorded, and only when the deployer also holds
+    `ehos.application.register` there ([D-32](0032-application-manifest.md), D-52);
   - only a principal holding `ehos.application.deploy` in production can deploy there, and every
     deployment and refusal is in the audit record ([D-39](0039-audit-record-of-platform-decisions.md));
   - `active` is confirmed by the operator's status, not assumed. The new workload's readiness
@@ -81,7 +82,8 @@ thing D-16 was written to forbid.
   image of the registries the installation allows into production, which an admission policy
   enforces ([D-55](0055-operator-realises-environments-and-deployments.md)).
 - Bad, because a migrate init container that fails is restarted by the kubelet, with back-off, and
-  runs its migrations against production again each time until the rollout is reported stalled.
+  runs its migrations against production again each time until the rollout is reported stalled,
+  when the operator puts back the previous spec ([D-55](0055-operator-realises-environments-and-deployments.md)).
   Migrations that are safe to re-run are the application's convention, as they would be anywhere.
 - Bad, because with one replica, a killed pod leaves the application without a ready copy until
   its replacement passes readiness. The closing test allows for that window and measures it.

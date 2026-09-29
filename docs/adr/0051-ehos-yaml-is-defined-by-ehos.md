@@ -89,8 +89,8 @@ health:
   ([D-52](0052-one-manifest-generated-at-deploy-offers-and-needs.md)).
 - It is strict. An unknown key, a duplicate key, an anchor or alias, or a value of the wrong type is
   refused, as a manifest is ([D-38](0038-manifest-schema-and-digest.md)). JSON Schema cannot say
-  some rules, and EHOS checks them beside it: serve names and ports are unique, the health port is
-  not a served port, and a port is between 1024 and 65535.
+  some rules, and EHOS checks them beside it: serve names and ports are unique, and the health port
+  is not a served port. That a port is an integer from 1024 to 65535 is in the schema.
 - Secrets (Stage 8) and the capabilities a workload needs from another application (the second
   application) are added to the schema when a stage needs them. A change that would refuse a file
   `v1` accepted is a new version, `v2`, and EHOS keeps accepting the old one until a record retires

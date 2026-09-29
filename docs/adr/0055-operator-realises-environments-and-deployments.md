@@ -102,7 +102,9 @@ deploys it, and it carries nothing the operator acts on in Stage 5.
   names its user (`nobody`) and `restricted` requires a number. Its readiness and liveness probes
   come from the manifest's `health`, on the health port. Its rollout is `maxUnavailable: 0` with
   `progressDeadlineSeconds: 180`, so a new copy that never becomes ready leaves the old one serving
-  and is reported stalled in three minutes ([D-53](0053-stage-5-deploys-to-production-without-a-trial.md)).
+  and is reported stalled in three minutes. The operator then puts back the spec of the
+  deployment that was `active`, which stops a failing migrate init container from being restarted
+  against production ([D-53](0053-stage-5-deploys-to-production-without-a-trial.md)).
   An init container runs the manifest's `migrate` command as the schema owner. The workload is given
   what [D-56](0056-what-a-workload-is-given-at-start.md) lists;
 - a `Service` per served port: the stable in-cluster address;
@@ -145,33 +147,50 @@ still names.
 - The governance plane's pods get a projected service account token again. Its `Role` in
   `ehos-system` may create, update, patch, delete, get, list and watch the three EHOS kinds, and
   nothing else. It still may not write their status.
+- The operator keeps what its `Role` in `ehos-system` already gives it (its lease, its events, the
+  status of EHOS objects), and gains `patch` on the three EHOS kinds, for its finalizer only.
 - The operator's `ClusterRole` `ehos-operator` may:
-  - get, list, watch, create and patch namespaces;
+  - get, list, watch, create and delete namespaces;
   - get, list and watch `Deployment`, `Pod`, `Service`, `Ingress`, `NetworkPolicy`,
-    `ResourceQuota`, `LimitRange` and `Job` anywhere, which are not secret;
-  - create `RoleBinding`s, with `bind` on one `ClusterRole`, `ehos-operator-namespace`, named by
-    `resourceNames`.
+    `ResourceQuota`, `LimitRange`, `Job` and `RoleBinding` anywhere, which are not secret;
+  - create and delete `RoleBinding`s, with `bind` on one `ClusterRole`, `ehos-operator-namespace`,
+    named by `resourceNames`.
 
   It has no right to Secrets or ConfigMaps cluster-wide.
 - `ehos-operator-namespace` holds every write the operator makes in an environment, and Secrets,
   ConfigMaps, ServiceAccounts and Jobs. It reaches the operator only through the `RoleBinding` the
-  operator creates in each namespace it made. So the operator reads Secrets there and nowhere else.
-- In `ehos-data` the chart gives the operator a `Role` for what D-54 needs. It may create and delete
-  CloudNativePG's `DatabaseRole` and `Database` objects, and create and delete Secrets, but not get
-  or list them. It writes each password once, into `ehos-data` and into the environment's
-  namespace, and never reads one back there.
-- Admission policies, installed by the chart with the roles they confine, each matching every
-  request and selecting the operator by user name:
+  operator creates in each namespace it made. So the operator reads Secrets there and nowhere else,
+  and it makes a new environment in that order: the namespace, the `RoleBinding`, then the rest,
+  retrying while the binding takes effect.
+- In `ehos-data` the chart gives the operator a `Role` for what D-54 needs. It may get, list, watch,
+  create, patch and delete CloudNativePG's `DatabaseRole` and `Database` objects, which hold no
+  secret, and create and delete Secrets, but not get or list them. It writes each password once,
+  into `ehos-data` and into the environment's namespace, and never reads one back in `ehos-data`: a
+  create that finds the name taken says the Secret exists.
+- The installation's pull credential for a private registry reaches the operator as a mounted file,
+  since it may read no Secret in `ehos-system`, and the operator writes it into each namespace it
+  makes.
+- Admission policies, installed by the chart with the roles they confine. Those on the operator
+  match every request and select it by user name:
   - a write to a namespaced object is allowed only in a namespace labelled managed-by
-    `ehos-operator`, or in `ehos-data` for the kinds above;
-  - a namespace is created only with that label and Pod Security `restricted`. Neither label can be
-    added to, changed on or removed from an existing namespace;
+    `ehos-operator`; in `ehos-data` for the kinds above; and in `ehos-system` for what its `Role`
+    there allows, where a change to an EHOS object may touch its finalizers and status only;
+  - a namespace is created only with that label, the environment's label and every Pod Security
+    label set to `restricted`. The operator changes no label on an existing namespace, and deletes
+    only one that carries the managed-by label;
   - a `RoleBinding` names only `ehos-operator-namespace` and only the operator's service account;
-  - a `DatabaseRole` has `superuser`, `createrole`, `createdb`, `replication` and `bypassrls` false,
-    no `inRoles`, and a connection limit. A `Database` is only `apps`, and the operator changes only
+  - a `DatabaseRole` is not named `postgres` or `streaming_replica`, has `superuser`, `createrole`,
+    `createdb`, `replication` and `bypassrls` false, no `inRoles`, and a connection limit. A
+    `Database` is only `apps`, owned by `apps_owner`, not a template, and the operator changes only
     its `schemas`, never its extensions, foreign data wrappers or servers;
-  - a pod in a managed namespace runs only images pinned by digest from the registries the chart
-    allows. This is the admission rule §5.8 names.
+  - a Secret in `ehos-data` is created or deleted only under the prefix `ehos-role-` with the
+    managed-by label, so CloudNativePG's own Secrets are out of reach;
+  - an `Ingress` names one host, `<its name>.<the namespace's environment>.<installation domain>`,
+    so no route claims the console's host or another application's.
+
+  One policy matches every requester: a pod in a managed namespace runs only images pinned by
+  digest from the registries the chart allows, whoever creates it, since pods are made by the
+  ReplicaSet and Job controllers, not by the operator. This is the admission rule §5.8 names.
 - CI's cluster tests prove each refusal, as they have done for the governance plane since Stage 3.
 
 ### Consequences
@@ -204,7 +223,8 @@ still names.
   - it is refused a write in a namespace without the label and in `default`;
   - it is refused adding the label to `kube-system`, and changing a managed namespace's Pod
     Security label;
-  - it is refused a `RoleBinding` to another role, and a `DatabaseRole` with `superuser: true`;
+  - it is refused a `RoleBinding` to another role, a `DatabaseRole` with `superuser: true`, a
+    Secret in `ehos-data` outside its prefix, and an `Ingress` for `ehos.localhost`;
   - a pod with an image by tag, or from another registry, is refused in a managed namespace;
   - the governance plane's account is refused a pod, a secret, a network policy and a status, as
     today.
