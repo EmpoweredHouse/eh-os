@@ -90,9 +90,9 @@ defmodule Ehos.RoleBindings do
     with :ok <- manages(binder, binding_scope),
          {:ok, binding_scope} <- existing_scope(binding_scope),
          {:ok, principal} <- fetch_principal(principal_id),
-         {:ok, kind, capabilities} <- role_capabilities(role, binding_scope),
+         {:ok, kind, capabilities, in_force} <- role_capabilities(role, binding_scope),
          :ok <- not_escalating(binder, kind, capabilities, binding_scope),
-         :ok <- within_owner(principal, capabilities, binding_scope) do
+         :ok <- within_owner(principal, kind, capabilities, binding_scope, in_force) do
       {application_id, environment_id} = ids(binding_scope)
 
       %RoleBinding{
@@ -193,7 +193,7 @@ defmodule Ehos.RoleBindings do
 
   defp role_capabilities("ehos." <> _ = role, _binding_scope) do
     case Map.fetch(Authority.roles(), role) do
-      {:ok, capabilities} -> {:ok, :platform, capabilities}
+      {:ok, capabilities} -> {:ok, :platform, capabilities, nil}
       :error -> {:error, :unknown_role}
     end
   end
@@ -206,11 +206,14 @@ defmodule Ehos.RoleBindings do
       namespace(role) != application.name ->
         {:error, :wrong_application}
 
-      capabilities = in_force(application.id, environment.id)[role] ->
-        {:ok, :application, capabilities}
-
       true ->
-        {:error, :not_in_force}
+        # The roles in force are read once, and the owner's check uses them too.
+        in_force = in_force(application.id, environment.id)
+
+        case Map.fetch(in_force, role) do
+          {:ok, capabilities} -> {:ok, :application, capabilities, in_force}
+          :error -> {:error, :not_in_force}
+        end
     end
   end
 
@@ -234,29 +237,26 @@ defmodule Ehos.RoleBindings do
 
   # FM-18: an agent never holds more than its owner, whatever its role's kind. A disabled owner
   # holds nothing, so their agent can be bound nothing.
-  defp within_owner(%Agent{owner_id: owner_id}, capabilities, binding_scope) do
+  defp within_owner(%Agent{owner_id: owner_id}, kind, capabilities, binding_scope, in_force) do
     owner = Repo.get!(Person, owner_id)
-    owner_holds? = holder(owner, authority_scope(binding_scope))
 
-    if Enum.all?(capabilities, owner_holds?),
+    if Enum.all?(capabilities, owner_holds(owner, kind, binding_scope, in_force)),
       do: :ok,
       else: {:error, :beyond_owner}
   end
 
-  defp within_owner(_person, _capabilities, _binding_scope), do: :ok
+  defp within_owner(_person, _kind, _capabilities, _binding_scope, _in_force), do: :ok
 
-  # What `holds?/3` says of `principal` at `scope`, with its application capabilities there read
-  # once, not once per capability asked about.
-  defp holder(principal, {:application, application_id, environment_id} = scope) do
-    held = application_capabilities(principal, application_id, environment_id)
-
-    fn
-      "ehos." <> _ = capability -> holds?(principal, capability, scope)
-      capability -> MapSet.member?(held, capability)
-    end
+  # What `holds?/3` says of the owner. An application role's capabilities are checked against
+  # what the owner is bound there, read once from the roles already in hand, not once per
+  # capability; the owner is a person, whose own capabilities no one else's narrow.
+  defp owner_holds(owner, :application, {:application, application, environment}, in_force) do
+    held = bound_capabilities(owner, application.id, environment.id, in_force)
+    &MapSet.member?(held, &1)
   end
 
-  defp holder(principal, scope), do: &holds?(principal, &1, scope)
+  defp owner_holds(owner, :platform, binding_scope, nil),
+    do: &holds?(owner, &1, authority_scope(binding_scope))
 
   defp authority_scope(:platform), do: :platform
   defp authority_scope({:application, application}), do: {:application, application.id}

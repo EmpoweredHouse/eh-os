@@ -355,6 +355,28 @@ defmodule Ehos.RoleBindingsTest do
                {:error, :beyond_owner}
     end
 
+    test "of a disabled owner is bound no application role either", c do
+      owner = person_fixture()
+      staging = {:application, c.app, c.staging}
+      {:ok, _} = RoleBindings.bind(c.admin, owner.id, @viewer, staging)
+      {:ok, agent} = Agents.create_agent(Scope.for_person(owner), "month-closer")
+      {:ok, _} = Accounts.disable_person(c.admin, owner)
+
+      assert RoleBindings.bind(c.admin, agent.id, @viewer, staging) == {:error, :beyond_owner}
+    end
+
+    test "is bound a platform role in one environment only where its owner holds it", c do
+      owner = person_fixture()
+      {:ok, agent} = Agents.create_agent(Scope.for_person(owner), "administrator")
+      staging = {:application, c.app, c.staging}
+      role = "ehos.application_administrator"
+
+      assert RoleBindings.bind(c.admin, agent.id, role, staging) == {:error, :beyond_owner}
+
+      bind_role(owner, role, staging)
+      assert {:ok, _} = RoleBindings.bind(c.admin, agent.id, role, staging)
+    end
+
     @tag evidence: "D-47"
     test "holds a platform capability only while its owner does", c do
       owner = person_fixture()
