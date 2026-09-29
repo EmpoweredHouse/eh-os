@@ -20,6 +20,7 @@ defmodule Ehos do
       Audit,
       Audit.Event,
       Authority,
+      Deployments,
       Credentials,
       Credentials.Keys,
       Environments,

@@ -60,6 +60,7 @@ defmodule Ehos.Audit do
     "manifest.submit" => "Submit an application manifest",
     "manifest.review" => "Review what activating a manifest version would change",
     "manifest.activate" => "Activate a manifest version in an environment",
+    "deployment.preview" => "Preview what deploying a manifest to an environment would change",
     "environment.create" => "Create an environment",
     "credential.issue" => "Issue a credential"
   }
