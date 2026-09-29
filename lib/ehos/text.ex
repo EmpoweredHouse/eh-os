@@ -40,4 +40,21 @@ defmodule Ehos.Text do
     do: all_storable_left?(:maps.fold(fn key, value, left -> [key, value | left] end, rest, map))
 
   defp all_storable_left?([_other | rest]), do: all_storable_left?(rest)
+
+  @doc """
+  `text` cut to at most `max` code points, the last of them `…` when it was cut. It is cut by code
+  points, not graphemes: one grapheme can hold any number of them. Only valid UTF-8 is expected;
+  anything else is cut at its first invalid byte.
+  """
+  @spec cut(String.t(), pos_integer()) :: String.t()
+  def cut(text, max) when is_binary(text) and is_integer(max) and max > 0 do
+    if leading_bytes(text, max, 0) == byte_size(text),
+      do: text,
+      else: binary_part(text, 0, leading_bytes(text, max - 1, 0)) <> "…"
+  end
+
+  defp leading_bytes(<<char::utf8, rest::binary>>, left, bytes) when left > 0,
+    do: leading_bytes(rest, left - 1, bytes + byte_size(<<char::utf8>>))
+
+  defp leading_bytes(_rest, _left, bytes), do: bytes
 end
