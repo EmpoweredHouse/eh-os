@@ -188,3 +188,23 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "environments.quota is required"
+
+  # Its lease and no other: CloudNativePG's lease in ehos-system elects the database's primary.
+  - it: may update its own leader-election lease only, bonny's name for it
+    documentSelector:
+      path: kind
+      value: Role
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: ["coordination.k8s.io"]
+            resources: ["leases"]
+            resourceNames: ["ehos-system-ehos-operator-a7727b994d96e84c85f4f4d03f9f605d"]
+            verbs: ["get", "update", "patch"]
+      - contains:
+          path: rules
+          content:
+            apiGroups: ["coordination.k8s.io"]
+            resources: ["leases"]
+            verbs: ["create"]

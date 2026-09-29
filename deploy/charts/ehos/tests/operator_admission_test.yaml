@@ -53,7 +53,7 @@ tests:
     documentIndex: 0
     asserts:
       - matchRegex:
-          path: spec.validations[5].expression
+          path: spec.validations[6].expression
           pattern: "'ehos\\.localhost'"
 
   - it: admits in an environment only images by digest from the allowed registries, whoever creates the pod

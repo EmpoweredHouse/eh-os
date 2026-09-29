@@ -35,10 +35,15 @@ rules:
   - apiGroups: ["ehos.empowered.house"]
     resources: ["ehosenvironments/status", "ehosapplications/status", "ehosdeployments/status"]
     verbs: ["get", "patch", "update"]
-  # Leader election: only one replica acts at a time.
+  # Leader election: only one replica acts at a time. Its own lease only: RBAC cannot name what is
+  # created, so the admission policy holds creation to that name too.
   - apiGroups: ["coordination.k8s.io"]
     resources: ["leases"]
-    verbs: ["get", "create", "update", "patch"]
+    verbs: ["create"]
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
+    resourceNames: [{{ include "ehos.operatorLease" . | quote }}]
+    verbs: ["get", "update", "patch"]
   # What it observed, recorded on the objects themselves.
   - apiGroups: ["events.k8s.io"]
     resources: ["events"]

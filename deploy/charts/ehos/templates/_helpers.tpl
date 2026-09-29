@@ -204,6 +204,17 @@ true
 {{- end -}}
 {{- end -}}
 
+{{/*
+The operator's leader-election lease. bonny names it `<namespace>-<operator name>-<hash>`, where the
+operator name is config/config.exs's `operator_name` and the hash is the first 16 bytes of the
+SHA-1 of the operator module's name, in hex (Bonny.Operator.LeaderElector). The chart names it so
+the operator may write that lease and no other, CloudNativePG's among them; if it named another,
+the operator could not take its lease, and the cluster tests of realising an environment fail.
+*/}}
+{{- define "ehos.operatorLease" -}}
+{{- printf "%s-ehos-operator-%s" (include "ehos.namespace" .) (sha1sum "Elixir.Ehos.Operator.Manager" | trunc 32) -}}
+{{- end -}}
+
 {{/* The ClusterRole the operator binds in each namespace it makes, and only there (D-55). */}}
 {{- define "ehos.operatorNamespaceRole" -}}
 {{- printf "%s-namespace" (include "ehos.name" (dict "context" . "component" "operator")) -}}

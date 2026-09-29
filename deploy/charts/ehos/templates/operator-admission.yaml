@@ -12,6 +12,7 @@ bounded by the roles in operator.yaml.
 {{- $user := printf "system:serviceaccount:%s:%s" $namespace $operator -}}
 {{- $namespaceRole := include "ehos.operatorNamespaceRole" . -}}
 {{- $host := include "ehos.host" . -}}
+{{- $lease := include "ehos.operatorLease" . -}}
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -53,6 +54,13 @@ spec:
       message: >-
         The operator writes only in the namespaces it made, and in its own only EHOS objects, its
         lease and its events.
+      reason: Forbidden
+    # Its lease, and no other: CloudNativePG's lease in the same namespace elects the database's
+    # primary.
+    - expression: >-
+        request.resource.resource != 'leases' || variables.managed ||
+        request.name == {{ $lease | squote }}
+      message: The operator writes no lease but its own, {{ $lease }}.
       reason: Forbidden
     # In its own namespace an EHOS object's spec, labels and annotations are the governance
     # plane's. The operator writes its status, and patches it only for its finalizer.

@@ -83,6 +83,34 @@ defmodule Ehos.Cluster.OperatorAccessTest do
              ]) == {:denied, @writes}
     end
 
+    # CloudNativePG's lease in ehos-system elects the governance database's primary.
+    test "is refused on any lease but its own", %{operator: operator} do
+      patch = fn lease ->
+        as(operator, [
+          "-n",
+          namespace(),
+          "patch",
+          "lease",
+          lease,
+          "--type",
+          "merge",
+          "-p",
+          ~s({"spec":{"holderIdentity":"someone-else"}}),
+          "--dry-run=server"
+        ])
+      end
+
+      own =
+        kubectl!(["-n", namespace(), "get", "leases", "-o", "name"])
+        |> String.split("\n", trim: true)
+        |> Enum.map(&String.replace_prefix(&1, "lease.coordination.k8s.io/", ""))
+        |> Enum.find(&String.starts_with?(&1, "ehos-system-ehos-operator-"))
+
+      assert own, "the operator holds no lease"
+      assert {:forbidden, _} = patch.("ehos-governance-db")
+      assert patch.(own) == :allowed
+    end
+
     test "is allowed in a namespace it made", %{
       operator: operator,
       managed: managed,
