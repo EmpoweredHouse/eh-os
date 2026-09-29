@@ -11,6 +11,10 @@ a person's own email and password changes, sign-in links asked for and refused, 
 person's API call and a refused review of an activation are recorded too, and those rows keep no
 address a person has not been given.
 
+*Amended by [D-49](0049-unstorable-text-is-refused-where-a-request-enters.md) (proposed, 29 September
+2026):* a request holding text PostgreSQL cannot hold is refused where it enters, before anything
+decides, and is not recorded, as a request `Plug.Parsers` cannot decode is not.
+
 ## Context and problem statement
 
 [D-24](0024-identity-issued-by-ehos.md) says every decision is audited, refusals as carefully as
