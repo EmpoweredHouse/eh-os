@@ -144,8 +144,9 @@ name, a label, a role's capabilities, a port or a path is a new one.
 
 The **authority digest** covers what the document says about authority, and nothing else (D-52). It
 is the digest, taken the same way, of the **authority form**: an object holding `application`,
-`contracts` when there are any, `capabilities` and `roles`, v2's taken out of `offers`, and the keys
-of `needs` marked as authority, each sorted as above. `schema` and `engine` are not in it. It is
+`contracts` when there are any, `capabilities` and `roles`, v2's taken out of `offers`, and a
+`needs` holding the keys of `needs` marked as authority, left out while there are none, each sorted
+as above. `schema` and `engine` are not in it. It is
 built the same way from v1 and v2, so a v1 and a v2 that offer the same have the same authority
 digest, and a v2 that changes only `serves`, `health` or `needs.database` keeps it.
 

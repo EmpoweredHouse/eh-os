@@ -328,8 +328,10 @@ defmodule Ehos.Applications.Manifest do
   @doc """
   The authority form of a manifest in its canonical form, of any version: everything it says about
   authority, and nothing else (D-52). It holds `application`, `contracts` when there are any,
-  `capabilities` and `roles` at its top level, v2's taken out of `offers`, and the keys of v2's
-  `needs` marked as authority (`V2.authority_needs/0`). `engine` is not in it.
+  `capabilities` and `roles` at its top level, v2's taken out of `offers`, and, under `needs`, the
+  keys of v2's `needs` marked as authority (`V2.authority_needs/0`), left out when there are none.
+  Under `needs` they cannot take the place of the offers, whatever they are named. `engine` is not
+  in it.
 
   Its lists are sorted because the canonical form's are, so it is built from a canonical form: a
   version's stored document, or `canonical_map/1`'s.
@@ -344,7 +346,7 @@ defmodule Ehos.Applications.Manifest do
       "roles" => Map.fetch!(offers, "roles")
     }
     |> put_present("contracts", canonical["contracts"])
-    |> Map.merge(Map.take(canonical["needs"] || %{}, V2.authority_needs()))
+    |> put_present("needs", Map.take(canonical["needs"] || %{}, V2.authority_needs()))
   end
 
   def authority_form(%{"schema" => @schema} = canonical),
