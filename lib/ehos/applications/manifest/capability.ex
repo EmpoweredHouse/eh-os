@@ -35,6 +35,7 @@ defmodule Ehos.Applications.Manifest.Capability do
     )
     |> validate_name(application)
     |> validate_length(:principals, min: 1)
+    |> Strict.refuse_null(:principals)
     |> Strict.validate_each_format(:principals, @identifier, "is not a principal kind")
     |> Strict.validate_unique(:principals)
   end

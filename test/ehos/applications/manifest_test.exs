@@ -225,6 +225,14 @@ defmodule Ehos.Applications.ManifestTest do
       assert "engine: is invalid" in refused(Map.put(fixture(), "engine", []))
     end
 
+    test "null in a list of strings is refused once, not raised" do
+      principals = put_in(fixture(), ["capabilities", Access.at(0), "principals"], [nil, nil])
+      assert ["capabilities[0].principals: must not contain null"] == refused(principals)
+
+      capabilities = put_in(fixture(), ["roles", Access.at(0), "capabilities"], [nil, nil])
+      assert ["roles[0].capabilities: must not contain null"] == refused(capabilities)
+    end
+
     test "a document that is not a JSON object, or is too large, is refused" do
       assert {:error, ["the manifest is not JSON: " <> _]} = Manifest.parse("{not json")
       assert {:error, ["the manifest must be a JSON object"]} = Manifest.parse("[]")

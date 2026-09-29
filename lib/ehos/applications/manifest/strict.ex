@@ -15,11 +15,20 @@ defmodule Ehos.Applications.Manifest.Strict do
     end)
   end
 
+  # Ecto casts null into a list of strings as nil. It is refused once here, and the other checks
+  # of the list look only at its strings.
+  @spec refuse_null(Ecto.Changeset.t(), atom()) :: Ecto.Changeset.t()
+  def refuse_null(changeset, field) do
+    validate_change(changeset, field, fn ^field, values ->
+      if nil in values, do: [{field, "must not contain null"}], else: []
+    end)
+  end
+
   @spec validate_unique(Ecto.Changeset.t(), atom()) :: Ecto.Changeset.t()
   def validate_unique(changeset, field) do
     validate_change(changeset, field, fn ^field, values ->
       for {value, count} <- Enum.frequencies(values),
-          count > 1,
+          is_binary(value) and count > 1,
           do: {field, "lists #{value} twice"}
     end)
   end
@@ -28,7 +37,9 @@ defmodule Ehos.Applications.Manifest.Strict do
           Ecto.Changeset.t()
   def validate_each_format(changeset, field, format, message) do
     validate_change(changeset, field, fn ^field, values ->
-      for value <- values, not Regex.match?(format, value), do: {field, "#{value} #{message}"}
+      for value <- values,
+          is_binary(value) and not Regex.match?(format, value),
+          do: {field, "#{value} #{message}"}
     end)
   end
 end

@@ -28,9 +28,11 @@ defmodule Ehos.Applications.Manifest.Role do
     |> validate_required([:name, :label, :capabilities])
     |> validate_name(application)
     |> validate_length(:capabilities, min: 1)
+    |> Strict.refuse_null(:capabilities)
     |> Strict.validate_unique(:capabilities)
     |> validate_change(:capabilities, fn :capabilities, capabilities ->
-      for capability <- capabilities, not MapSet.member?(declared, capability) do
+      for capability <- capabilities,
+          is_binary(capability) and not MapSet.member?(declared, capability) do
         {:capabilities, "names #{capability}, which this manifest does not declare"}
       end
     end)
