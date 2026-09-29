@@ -13,6 +13,9 @@ break what the one before it offered.
   were, in the API's `errors.reasons` and on the console. A reason longer than 300 characters, which
   quotes a long string of the document, is cut. A crafted document could have more than 100,000
   reasons, or one as long as itself.
+- A manifest whose `capabilities`, `roles` or `contracts` is an object, such as `{"0": {…}}`, or
+  whose `engine` is an array, is refused as invalid; the schema has only arrays and an object there.
+  An object of declarations was accepted before, with the array's digest.
 
 ### Fixed
 
@@ -21,8 +24,9 @@ break what the one before it offered.
   send one. It is now linear in the document's size, and the document is validated before the
   decision's database transaction opens, so it holds no connection meanwhile. It is still recorded
   when refused.
-- A manifest naming a capability such as `%{anything}` raised an error instead of being refused,
-  and the refusal was not recorded.
+- A manifest naming a capability such as `%{anything}`, holding `null` in a capability's
+  principals, or holding a list where a declaration should be, raised an error instead of being
+  refused, and the refusal was not recorded.
 
 ## [0.2.0] - 2026-09-28
 

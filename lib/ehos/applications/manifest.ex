@@ -79,9 +79,15 @@ defmodule Ehos.Applications.Manifest do
 
   defp decode(document) do
     case Jason.decode(document) do
-      {:ok, params} when is_map(params) -> {:ok, params}
-      {:ok, _other} -> {:error, ["the manifest must be a JSON object"]}
-      {:error, error} -> {:error, ["the manifest is not JSON: #{Exception.message(error)}"]}
+      {:ok, params} when is_map(params) ->
+        {:ok, params}
+
+      {:ok, _other} ->
+        {:error, ["the manifest must be a JSON object"]}
+
+      # Jason quotes the token it stopped at, which can be thousands of characters.
+      {:error, error} ->
+        {:error, [shorten("the manifest is not JSON: #{Exception.message(error)}")]}
     end
   end
 
@@ -141,8 +147,8 @@ defmodule Ehos.Applications.Manifest do
   end
 
   # The schema's declarations are an array of objects, and its engine an object. Ecto also takes an
-  # object whose keys are indexes for the array, and a list for the object, and it raises on a list
-  # where one declaration should be. Each of those is made a value Ecto refuses as invalid.
+  # object whose keys are indexes for the array, and an empty list for the object, and it raises on
+  # a list where one declaration should be. Each of those is made a value Ecto refuses as invalid.
   defp as_the_schema_has_them(params) do
     params
     |> Map.new(fn
@@ -152,9 +158,12 @@ defmodule Ehos.Applications.Manifest do
     end)
   end
 
-  defp array(items) when is_list(items), do: Enum.map(items, &if(is_list(&1), do: nil, else: &1))
+  defp array(items) when is_list(items), do: Enum.map(items, &not_a_list/1)
   defp array(items) when is_map(items), do: :invalid
   defp array(items), do: items
+
+  defp not_a_list(item) when is_list(item), do: nil
+  defp not_a_list(item), do: item
 
   defp validate_unique_names(changeset, field) do
     names = changeset |> get_field(field) |> Enum.map(& &1.name) |> Enum.reject(&is_nil/1)

@@ -214,9 +214,9 @@ defmodule Ehos.Applications.ManifestTest do
     end
 
     test "declarations are an array and the engine an object, not the other way round" do
-      for field <- ~w(capabilities roles contracts) do
-        assert "#{field}: is invalid" in refused(Map.put(fixture(), field, %{"0" => []})),
-               "#{field} was not refused"
+      for field <- ~w(capabilities roles contracts), value <- [%{}, %{"0" => []}] do
+        assert "#{field}: is invalid" in refused(Map.put(fixture(), field, value)),
+               "#{field} was not refused as #{inspect(value)}"
       end
 
       indexed = Map.update!(fixture(), "roles", fn [role] -> %{"0" => role} end)
@@ -315,6 +315,15 @@ defmodule Ehos.Applications.ManifestTest do
       exact = String.duplicate("é", Manifest.max_message_length() - 67)
       assert String.length(prefix <> exact <> suffix) == Manifest.max_message_length()
       assert {:error, [prefix <> exact <> suffix]} == Manifest.parse(crafted(1, [exact]))
+
+      assert {:error, [cut]} = Manifest.parse(crafted(1, ["é" <> exact]))
+      assert cut == prefix <> "é" <> exact <> String.slice(suffix, 0, 36) <> "…"
+    end
+
+    test "cuts a reason from the JSON decoder, which quotes the token it stopped at" do
+      assert {:error, [reason]} = Manifest.parse(String.duplicate("1", 100_000) <> "x")
+      assert "the manifest is not JSON: " <> _ = reason
+      assert length(String.codepoints(reason)) == Manifest.max_message_length()
     end
 
     test "quoting a placeholder is refused like any other name, not taken for one" do

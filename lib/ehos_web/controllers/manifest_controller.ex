@@ -10,7 +10,7 @@ defmodule EhosWeb.ManifestController do
   | 200 | The application already had a version with this digest; nothing was created |
   | 403 | The caller does not hold `ehos.application.register` where it is needed |
   | 413 | The body is larger than a manifest may be (`EhosWeb.Plugs.RawBody`) |
-  | 422 | The document is refused; `errors.reasons` names the fields: the first 50 reasons, sorted and each cut to 300 characters, then a line counting the rest |
+  | 422 | The document is refused; `errors.reasons` names the fields: the first 50 reasons, sorted and each cut to 300 code points, then a line counting any more |
   """
 
   use EhosWeb, :controller
