@@ -197,6 +197,33 @@ defmodule EhosWeb.ApplicationLiveTest do
     assert flash["error"] =~ "ehos.application.register"
   end
 
+  # A path is decoded without checking UTF-8, so %00 and %FF reach the page as a NUL and as a
+  # byte that is not UTF-8, both of which PostgreSQL refuses in a query's parameter.
+  @tag evidence: "FM-21"
+  test "a name PostgreSQL cannot hold names no application, and a refusal is recorded", %{
+    conn: conn
+  } do
+    stranger = person_fixture()
+
+    for {path, shown, recorded} <- [
+          {"/applications/a%00b", ~S("a\0b"), 1},
+          {"/applications/a%FFb", ~S("a\xFFb"), 2}
+        ] do
+      # Shown escaped: the page sends its flash as JSON, which cannot carry the byte %FF is, and
+      # as HTML, which drops a NUL.
+      assert {:ok, redirected} = conn |> live(path) |> follow_redirect(conn, ~p"/applications")
+      assert {:ok, view, _html} = live(redirected)
+      assert has_element?(view, "#flash-error", "No application is named #{shown}.")
+
+      assert {:error, {:redirect, %{to: "/"}}} =
+               build_conn() |> log_in_person(stranger) |> live(path)
+
+      rows = Repo.all_by(Event, action: "page.open", actor_id: stranger.id)
+      assert length(rows) == recorded
+      assert Enum.all?(rows, &({&1.outcome, &1.reason} == {:refused, "missing_capability"}))
+    end
+  end
+
   describe "an application administrator bound in one environment" do
     @describetag evidence: "D-31"
 

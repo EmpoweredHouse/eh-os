@@ -28,9 +28,11 @@ defmodule Ehos.Applications.Manifest.Role do
     |> validate_required([:name, :label, :capabilities])
     |> validate_name(application)
     |> validate_length(:capabilities, min: 1)
+    |> Strict.refuse_null(:capabilities)
     |> Strict.validate_unique(:capabilities)
     |> validate_change(:capabilities, fn :capabilities, capabilities ->
-      for capability <- capabilities, not MapSet.member?(declared, capability) do
+      for capability <- capabilities,
+          is_binary(capability) and not MapSet.member?(declared, capability) do
         {:capabilities, "names #{capability}, which this manifest does not declare"}
       end
     end)
@@ -39,10 +41,20 @@ defmodule Ehos.Applications.Manifest.Role do
   defp validate_name(changeset, nil), do: changeset
 
   defp validate_name(changeset, application) do
-    format = ~r/\A#{Regex.escape(application)}\.[a-z][a-z0-9_]*\z/
+    namespace = application <> "."
+    format = ~r/\A#{Regex.escape(namespace)}[a-z][a-z0-9_]*\z/
 
-    validate_format(changeset, :name, format,
+    changeset
+    |> validate_format(:name, format,
       message: "must be #{application}.<name>, in lowercase letters, digits and underscores"
+    )
+    # D-48: the part after the namespace is at most as long as a command.
+    |> Strict.if_field_valid(
+      :name,
+      &validate_length(&1, :name,
+        max: Strict.max_name(application),
+        message: "must be at most #{Strict.max_name()} characters after #{namespace}"
+      )
     )
   end
 end

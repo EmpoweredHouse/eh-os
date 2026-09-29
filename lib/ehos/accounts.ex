@@ -10,6 +10,7 @@ defmodule Ehos.Accounts do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.RoleBindings
+  alias Ehos.Text
 
   @manage "ehos.people.manage"
 
@@ -27,8 +28,10 @@ defmodule Ehos.Accounts do
       nil
 
   """
+  # FM-21: an address PostgreSQL cannot hold, as a form can send, is nobody's; asked for, it would
+  # end the decision that looks it up before the decision is recorded.
   def get_person_by_email(email) when is_binary(email) do
-    Repo.get_by(Person, email: email)
+    if Text.storable?(email), do: Repo.get_by(Person, email: email)
   end
 
   @doc """
@@ -45,7 +48,7 @@ defmodule Ehos.Accounts do
   """
   def get_person_by_email_and_password(email, password)
       when is_binary(email) and is_binary(password) do
-    person = Repo.get_by(Person, email: email)
+    person = get_person_by_email(email)
     if Person.valid_password?(person, password) and not Person.disabled?(person), do: person
   end
 
@@ -595,8 +598,8 @@ defmodule Ehos.Accounts do
   `:unknown_email`, keeping nothing of the address. The caller tells nobody which it was.
 
   The link is mailed once the request has committed; a relay that refuses returns
-  `{:error, :not_mailed}`. An `email` that is not a string, as a form can send, is an address that
-  is nobody's.
+  `{:error, :not_mailed}`. An `email` that is not a string, or that PostgreSQL cannot hold, as a
+  form can send either, is an address that is nobody's.
   """
   @spec request_login_link(Scope.t() | nil, term(), (String.t() -> String.t())) ::
           {:ok, Person.t()} | {:error, :unknown_email | :disabled | :not_mailed}

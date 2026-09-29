@@ -111,4 +111,23 @@ defmodule EhosWeb.CredentialsLiveTest do
 
     assert has_element?(view, "#flash-error", "does not exist")
   end
+
+  # D-39: a crafted event's audience can be anything; it is refused and recorded as naming nothing.
+  @tag evidence: "D-39"
+  test "refuses, and records, an audience that is not a string", c do
+    person = person_fixture()
+    view = open(c.conn, person)
+
+    for audience <- [%{"x" => "1"}, ["ehos"], 1] do
+      render_submit(view, "issue", %{"credential" => %{"audience" => audience}})
+      assert has_element?(view, "#flash-error", "does not exist")
+    end
+
+    render_submit(view, "issue", %{"credential" => "ehos"})
+    assert has_element?(view, "#flash-error", "does not exist")
+
+    rows = Repo.all_by(Event, action: "credential.issue", actor_id: person.id)
+    assert length(rows) == 4
+    assert Enum.all?(rows, &({&1.outcome, &1.reason} == {:refused, "unknown_audience"}))
+  end
 end
