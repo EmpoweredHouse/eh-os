@@ -91,8 +91,9 @@ defmodule Ehos.Environments do
     Audit.decide(scope, "environment.remove", entry, fn ->
       # Serialised with every binding and activation there, which lock the row to share it in the
       # transaction that makes something name the environment: nothing can come to name it between
-      # the check and the mark. Only this row is held while the cluster is asked, not the lock
-      # every binding takes (D-47).
+      # the check and the mark. Only this row is held while the cluster is asked. A binding here
+      # waits for it while holding the lock every binding takes (D-47), so other bindings wait
+      # too, for as long as the cluster takes to answer: at most two of its timeouts.
       with :ok <- permitted(scope),
            %Environment{} = locked <- lock_current(environment.id, :update),
            :ok <- unused(locked),
@@ -146,7 +147,8 @@ defmodule Ehos.Environments do
   defp written(environment) do
     case Cluster.impl().apply_environment(environment) do
       {:error, :timeout} = timeout ->
-        confirmed(environment.name, timeout, &match?({:ok, %{deleting: false}}, &1))
+        type = Atom.to_string(environment.type)
+        confirmed(environment.name, timeout, &match?({:ok, %{deleting: false, type: ^type}}, &1))
 
       result ->
         cluster(result)

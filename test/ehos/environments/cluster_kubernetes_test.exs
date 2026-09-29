@@ -106,20 +106,34 @@ defmodule Ehos.Environments.Cluster.KubernetesTest do
     end)
 
     assert Kubernetes.environment_status("production") ==
-             {:ok, %{ready: true, reason: "Realised", message: "ok", deleting: false}}
+             {:ok,
+              %{
+                type: "production",
+                ready: true,
+                reason: "Realised",
+                message: "ok",
+                deleting: false
+              }}
 
     assert Kubernetes.environment_status("missing") == {:error, :not_found}
 
     assert {:ok, statuses} = Kubernetes.environment_statuses()
 
     assert statuses["review-1"] == %{
+             type: "production",
              ready: false,
              reason: "NotApplied",
              message: "no",
              deleting: true
            }
 
-    assert statuses["review-2"] == %{ready: :unknown, reason: nil, message: nil, deleting: false}
+    assert statuses["review-2"] == %{
+             type: "production",
+             ready: :unknown,
+             reason: nil,
+             message: nil,
+             deleting: false
+           }
   end
 
   test "is refused when no connection is configured" do

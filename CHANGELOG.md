@@ -59,6 +59,8 @@ break what the one before it offered.
   names made before stay.
 - `helm upgrade --reuse-values` from an earlier release fails, naming the `environments` values it
   lacks: use `--reset-then-reuse-values`.
+- `governance.host` must be a lowercase DNS name, with no trailing dot, since the admission
+  policies name it: a value that rendered before may now be refused.
 
 - A refused manifest lists at most 50 reasons, sorted, and then a line saying how many more there
   were, in the API's `errors.reasons` and on the console. A reason longer than 256 code points, which

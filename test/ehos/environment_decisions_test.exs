@@ -172,7 +172,9 @@ defmodule Ehos.EnvironmentDecisionsTest do
         # Before the write there is none; after it timed out, the API server had made it.
         if :counters.get(answers, 1) == 1,
           do: {:error, :not_found},
-          else: {:ok, %{ready: :unknown, reason: nil, message: nil, deleting: false}}
+          else:
+            {:ok,
+             %{type: "ephemeral", ready: :unknown, reason: nil, message: nil, deleting: false}}
       end)
 
       expect(ClusterMock, :apply_environment, fn _environment -> {:error, :timeout} end)
@@ -181,6 +183,27 @@ defmodule Ehos.EnvironmentDecisionsTest do
                Environments.create(operator, %{name: "staging", type: "ephemeral"})
 
       assert [%{outcome: :allowed}] = events("environment.create")
+    end
+
+    test "that timed out is refused when the object there is of another type", %{
+      operator: operator
+    } do
+      answers = :counters.new(1, [])
+
+      # A production object left by a creation that did not commit: not what this one wrote.
+      stub(ClusterMock, :environment_status, fn _name ->
+        :counters.add(answers, 1, 1)
+
+        if :counters.get(answers, 1) == 1,
+          do: {:error, :not_found},
+          else:
+            {:ok, %{type: "production", ready: true, reason: nil, message: nil, deleting: false}}
+      end)
+
+      expect(ClusterMock, :apply_environment, fn _environment -> {:error, :timeout} end)
+
+      assert {:error, :cluster_refused} =
+               Environments.create(operator, %{name: "staging", type: "ephemeral"})
     end
 
     test "by the release command needs no signed-in person" do

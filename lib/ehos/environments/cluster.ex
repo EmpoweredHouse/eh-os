@@ -14,6 +14,7 @@ defmodule Ehos.Environments.Cluster do
 
   @typedoc "What the operator reported about an environment."
   @type status :: %{
+          type: String.t() | nil,
           ready: boolean() | :unknown,
           reason: String.t() | nil,
           message: String.t() | nil,
@@ -59,6 +60,7 @@ defmodule Ehos.Environments.Cluster do
       |> Enum.find(&(is_map(&1) and &1["type"] == "Ready"))
 
     %{
+      type: get_in(object, ["spec", "type"]),
       ready: ready(ready),
       reason: ready && ready["reason"],
       message: ready && ready["message"],

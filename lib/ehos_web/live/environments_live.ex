@@ -119,7 +119,8 @@ defmodule EhosWeb.EnvironmentsLive do
          socket
          |> put_flash(:info, "Created #{environment.name}. The operator is making its namespace.")
          |> assign(:form, to_form(Environments.change_environment(%{type: "production"})))
-         |> load()}
+         |> load()
+         |> ask()}
 
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply, assign(socket, :form, to_form(Map.put(changeset, :action, :insert)))}
