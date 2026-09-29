@@ -63,6 +63,7 @@ wrote. `schema` names the document's own format, so it is the one key replaced:
 ```json
 {
   "schema": "ehos.manifest/v2",
+  "ehos_yaml": "ehos.yaml/v1",
   "application": "ledger",
   "engine": {"name": "eh_os_contract", "version": "0.3.0"},
   "contracts": [{"name": "Entries", "version": "3a084adae5da", "digest": "sha256:…"}],
@@ -82,7 +83,9 @@ wrote. `schema` names the document's own format, so it is the one key replaced:
   its `application`, because the project has several domains, the generator checks that it is one
   of them and describes that domain alone; the key then keeps its value, as every other key does. `needs`, `serves` and
   `health` are `ehos.yaml`'s, unchanged. `ehos.yaml`'s own `schema` line is replaced by the
-  manifest's. When the contract has something to add to `needs`, such as what it `consumes`, it adds
+  manifest's, and its value is kept as `ehos_yaml`, so EHOS reads those keys with the version of
+  `ehos.yaml` they were written in ([D-51](0051-ehos-yaml-is-defined-by-ehos.md)). Each manifest
+  version lists the `ehos.yaml` versions it may carry, and the two evolve apart. When the contract has something to add to `needs`, such as what it `consumes`, it adds
   its own key there.
 - D-38 holds for the whole document, made precise for v2:
   - it is strict JSON, canonicalised by RFC 8785, with a digest EHOS computes and never takes from

@@ -136,7 +136,9 @@ Each step is a branch `stage-5/NN-short-name`, merged by pull request with a mer
 - A YAML parser that can refuse duplicate keys, anchors and aliases, and a JSON Schema validator
   for draft 2020-12, both chosen from what hex.pm maintains, each with its version checked when it
   is added. The rules JSON Schema cannot express are checked beside it (D-51).
-- `Ehos.Applications.EhosYaml.validate/1`, which returns every error with its path.
+- `Ehos.Applications.EhosYaml.validate/1`, which returns every error with its path, dispatching on
+  `schema` to that version's schema and parser into one internal model. Only `v1` exists, but the
+  shape is there from the start, so `v2` adds a schema and a conversion, not a rewrite (D-51).
 - A console page, open to anyone signed in, that checks a pasted or uploaded file and shows the
   keys the generator will add. `POST /api/ehos-yaml/check` does the same with an `ehos` credential.
   Neither records anything: they decide nothing.

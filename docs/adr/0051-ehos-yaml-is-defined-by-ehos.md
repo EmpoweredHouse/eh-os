@@ -99,9 +99,29 @@ health:
   some rules, and EHOS checks them beside it: serve names and ports are unique, and the health port
   is not a served port. That a port is an integer from 1024 to 65535 is in the schema.
 - Secrets (Stage 8) and the capabilities a workload needs from another application (the second
-  application) are added to the schema when a stage needs them. A change that would refuse a file
-  `v1` accepted is a new version, `v2`, and EHOS keeps accepting the old one until a record retires
-  it.
+  application) are added when a stage needs them, each in a new version (below).
+
+**Versions, and moving a file between them.** The format will change. The rules are those
+Kubernetes follows for its API versions, where every version converts through one internal model:
+
+- `schema` is required, and names the version the file is written in. A file without it is refused,
+  never guessed at.
+- A released version is frozen. Its JSON Schema is never edited, a correction included. Any change
+  is a new version, adding a key too. The format is strict, so an EHOS that does not know a key
+  refuses it rather than ignoring what it was asked for, such as a secret it would not provision.
+- Every version EHOS accepts has its own schema and a parser into one internal model, the one the
+  governance plane acts on. A newer version is reached from an older one by a conversion, a pure
+  function kept beside the two schemas, so EHOS reads a file of any accepted version the same way.
+- **A conversion never changes meaning.** For each old file of the corpus, the converted file is
+  checked against one written by hand, and reading the old file and reading the converted one give
+  the same internal model.
+- EHOS accepts every version from the oldest one no record has retired. The checking page and the
+  API say when a file is in an older version, and give the same file converted to the newest. That
+  conversion is how a developer migrates, and `ehosctl` calls it from Stage 7. A version is retired
+  by a record, after a period that record states, during which EHOS keeps accepting it and says so.
+- What EHOS has stored is never rewritten. A manifest records the version of `ehos.yaml` it was
+  generated from ([D-52](0052-one-manifest-generated-at-deploy-offers-and-needs.md)), and EHOS reads
+  a stored deployment's manifest through that version's parser, however old it is.
 
 **The developer edits it; the deployment extends it.** `ehos.yaml` is the only file about runtime
 the developer writes. At deploy, `eh-os-contract` reads it together with the contracts and generates
@@ -114,8 +134,11 @@ generated manifest.
 **The console checks it.** Two places, both calling the one validator:
 
 - **A checking page**, open to anyone signed in: paste or upload an `ehos.yaml` and see each error
-  with its path, or that the file is valid, and the manifest keys the generator will add. It
-  decides nothing, so it records nothing. The API offers the same check, for CI and, from Stage 7,
+  with its path, or that the file is valid, and the manifest keys the generator will add. A bare
+  `ehos.yaml` usually names no application, because the name is the contract's, so the page shows
+  it as "from the contract, when the manifest is generated". Pasting a generated manifest instead
+  shows the name, with everything else EHOS will act on. The page decides nothing, so it records
+  nothing. The API offers the same check, for CI and, from Stage 7,
   for `ehosctl`.
 - **The deployment page**, before a person confirms, validates the submitted manifest as a whole,
   shows what the application's authority adds or loses in that environment, and shows which need
@@ -137,6 +160,8 @@ generated manifest.
   with what v1 refuses, and Stage 7 completes it.
 - Bad, because a JSON Schema validator becomes a dependency of the governance plane. It is chosen in
   the step that adds it, from what hex.pm maintains for draft 2020-12.
+- Bad, because every version EHOS still accepts is a schema, a parser and a conversion it keeps
+  and tests, until a record retires it. Freezing each version is what makes that bounded.
 - Neutral: YAML is parsed into JSON's data model first, so the schema never sees YAML-only features.
   They are refused before validation.
 
@@ -145,7 +170,10 @@ generated manifest.
 - A unit test validates the example in `docs/ehos-yaml.md` against the schema, and CI fails if they
   differ.
 - The corpus of `ehos.yaml` refusals (unknown key, duplicate key, alias, a served port equal to the
-  health port, and the rest) is tested one refusal per file, and grows into A.3's corpus in Stage 7.
+  health port, a missing `schema`, and the rest) is tested one refusal per file, and grows into
+  A.3's corpus in Stage 7.
+- From the first `v2` on: every file of the `v1` corpus converts to the `v2` file written for it,
+  and both read into the same internal model.
 - LiveView tests of the checking page by element ID: a valid file, and a refused one with its path.
 - The template's generated `ehos.yaml` and `eh-os-contract`'s fixtures validate against the
   published schema in their own CI.
