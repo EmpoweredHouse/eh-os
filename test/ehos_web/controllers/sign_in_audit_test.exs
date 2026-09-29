@@ -197,5 +197,35 @@ defmodule EhosWeb.SignInAuditTest do
           do:
             assert({row.outcome, row.reason, row.subject_id} == {:refused, "unknown_email", nil})
     end
+
+    # An event's JSON can carry a NUL (\u0000), which PostgreSQL refuses in a query's parameter.
+    # A value that is not UTF-8 cannot arrive: JSON cannot carry one, and a form event's values are
+    # refused by their decoder before the page sees them.
+    test "with an address PostgreSQL cannot hold, is refused as nobody's", %{conn: conn} do
+      {:ok, lv, _html} = live(conn, ~p"/people/log-in")
+
+      assert {:error, {:live_redirect, %{to: "/people/log-in"}}} =
+               render_hook(lv, "submit_magic", %{"person" => %{"email" => "a\0b@example.com"}})
+
+      assert [%Event{outcome: :refused, reason: "unknown_email", subject_id: nil}] =
+               link_requests()
+    end
+  end
+
+  # A form value %00 decodes to a NUL. Plug.Parsers answers a value that is not UTF-8 with 400,
+  # before the controller runs.
+  test "a password sign-in with an address PostgreSQL cannot hold is refused and recorded",
+       %{conn: conn} do
+    body = "person[email]=a%00b%40example.com&person[password]=wrong+password%21"
+
+    conn =
+      conn
+      |> put_req_header("content-type", "application/x-www-form-urlencoded")
+      |> post(~p"/people/log-in", body)
+
+    assert redirected_to(conn) == ~p"/people/log-in"
+
+    assert [%Event{outcome: :refused, reason: "invalid_credentials", subject_id: nil}] =
+             sign_ins()
   end
 end

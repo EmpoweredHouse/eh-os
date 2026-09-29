@@ -8,6 +8,8 @@ defmodule Ehos.RoleBindingsTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Agents
   alias Ehos.Applications
+  alias Ehos.Applications.ManifestVersion
+  alias Ehos.Audit.Event
   alias Ehos.Authority
   alias Ehos.Authority.RoleBinding
   alias Ehos.Environments.Environment
@@ -93,6 +95,66 @@ defmodule Ehos.RoleBindingsTest do
 
       refute RoleBindings.holds?(grace, "taxvision.open_month", {:application, c.app})
       assert RoleBindings.application_capabilities(grace, c.app, c.production) == MapSet.new()
+    end
+
+    @tag evidence: "D-48"
+    test "the longest role a manifest may declare, in the longest application, is bound", c do
+      application = String.duplicate("t", 63)
+      role = "#{application}.#{String.duplicate("a", 63)}"
+
+      document =
+        manifest_fixture()
+        |> rename_manifest(application)
+        |> put_in(["roles", Access.at(0), "name"], role)
+
+      version = submit_manifest!(c.administrator, document)
+      {:ok, _} = Applications.activate(c.admin, version, Repo.get!(Environment, c.staging))
+      grace = person_fixture()
+
+      assert {:ok, %RoleBinding{role: ^role}} =
+               RoleBindings.bind(
+                 c.admin,
+                 grace.id,
+                 role,
+                 {:application, version.application_id, c.staging}
+               )
+    end
+
+    @tag evidence: "D-48"
+    test "a role longer than a manifest may declare is refused, even from a version stored before",
+         c do
+      # A version stored before D-48 was not refused for them, and is not validated again. One is
+      # just over the limit, and the other would not fit role_bindings.role.
+      roles = for length <- [64, 300], do: "taxvision." <> String.duplicate("a", length)
+      [template | _] = manifest_fixture()["roles"]
+
+      canonical =
+        manifest_fixture()
+        |> Map.put("roles", for(name <- roles, do: %{template | "name" => name}))
+        |> Jason.encode!()
+
+      version =
+        Repo.insert!(%ManifestVersion{
+          application_id: c.app,
+          digest: "sha256:" <> String.duplicate("0", 64),
+          canonical: canonical,
+          submitted_by_id: c.administrator.id
+        })
+
+      {:ok, _} = Applications.activate(c.admin, version, Repo.get!(Environment, c.staging))
+
+      for role <- roles do
+        grace = person_fixture()
+
+        assert RoleBindings.bind(c.admin, grace.id, role, {:application, c.app, c.staging}) ==
+                 {:error, :unknown_role}
+
+        assert %Event{outcome: :refused, reason: "unknown_role"} =
+                 Repo.one!(
+                   from e in Event,
+                     where: e.action == "role_binding.bind" and e.subject_id == ^grace.id
+                 )
+      end
     end
 
     test "the same binding twice is refused", c do

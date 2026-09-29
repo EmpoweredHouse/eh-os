@@ -78,7 +78,15 @@ defmodule EhosWeb.PeopleLive do
   end
 
   @impl true
-  def handle_event("invite", %{"invitation" => %{"email" => email}}, socket) do
+  def handle_event("invite", params, socket) do
+    # D-39: only a string reaches the decision. A crafted event can send anything as the address,
+    # or none, which is refused, and recorded, as an address left blank.
+    email =
+      case params do
+        %{"invitation" => %{"email" => email}} when is_binary(email) -> email
+        _malformed -> ""
+      end
+
     scope = socket.assigns.current_scope
     socket = assign(socket, :invitation_link, nil)
 

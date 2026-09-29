@@ -405,6 +405,41 @@ defmodule Ehos.AccountsTest do
     assert Enum.filter(exported, &String.starts_with?(&1, "deliver_")) == []
   end
 
+  describe "a password holding a NUL, which bcrypt reads only up to" do
+    test "is refused when it is set, and the refusal recorded" do
+      person = person_fixture()
+
+      for password <- ["\0" <> valid_person_password(), valid_person_password() <> "\0tail"] do
+        assert {:error, changeset} =
+                 Accounts.update_person_password(Scope.for_person(person), %{password: password})
+
+        assert "must not contain a NUL character" in errors_on(changeset).password
+      end
+
+      assert Repo.reload!(person).hashed_password == person.hashed_password
+
+      assert [{:refused, "invalid"}, {:refused, "invalid"}] ==
+               Repo.all(
+                 from e in Ehos.Audit.Event,
+                   where: e.action == "person.password_change" and e.subject_id == ^person.id,
+                   select: {e.outcome, e.reason}
+               )
+    end
+
+    # A password set before they were refused: bcrypt hashed "\0" and twelve characters as "".
+    test "matches nothing at sign-in, even a password stored as one" do
+      person = person_fixture()
+      nul_first = "\0" <> valid_person_password()
+
+      Repo.update_all(from(p in Person, where: p.id == ^person.id),
+        set: [hashed_password: Bcrypt.hash_pwd_salt(nul_first)]
+      )
+
+      refute Accounts.get_person_by_email_and_password(person.email, "\0")
+      refute Accounts.get_person_by_email_and_password(person.email, nul_first)
+    end
+  end
+
   describe "inspect/2 for the Person module" do
     test "does not include password" do
       refute inspect(%Person{password: "123456"}) =~ "password: \"123456\""

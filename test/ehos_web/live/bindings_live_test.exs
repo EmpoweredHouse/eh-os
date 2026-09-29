@@ -1,12 +1,14 @@
 defmodule EhosWeb.BindingsLiveTest do
   use EhosWeb.ConnCase, async: true
 
+  import Ecto.Query
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
+  alias Ehos.Audit.Event
   alias Ehos.Authority.RoleBinding
   alias Ehos.Repo
 
@@ -201,6 +203,30 @@ defmodule EhosWeb.BindingsLiveTest do
       render_hook(view, "unbind", payload)
       assert has_element?(view, "#flash-error", "That binding no longer exists.")
     end
+  end
+
+  @tag evidence: "D-39"
+  test "a crafted id or role of any length is kept in the record only as far as an id would go",
+       c do
+    view = open(c.conn, c.administrator)
+    long = String.duplicate("x", 100_000)
+
+    render_hook(view, "unbind", %{"id" => long})
+
+    render_hook(view, "bind", %{
+      "binding" => %{
+        "principal_id" => c.administrator.id,
+        "role" => long,
+        "scope" => "application:#{c.app}:#{c.staging.id}"
+      }
+    })
+
+    unbind = Repo.one!(from e in Event, where: e.action == "role_binding.unbind")
+    bind = Repo.one!(from e in Event, where: e.action == "role_binding.bind")
+
+    assert {unbind.reason, unbind.details} == {"not_found", %{}}
+    assert bind.reason == "unknown_role"
+    assert bind.details["role"] == String.duplicate("x", 64)
   end
 
   @tag evidence: "D-47"

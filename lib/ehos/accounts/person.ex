@@ -40,10 +40,13 @@ defmodule Ehos.Accounts.Person do
     changeset =
       changeset
       |> validate_required([:email])
+      # FM-21: before the uniqueness check, whose query PostgreSQL would refuse.
+      |> Ehos.Text.validate_storable(:email)
       |> validate_format(:email, ~r/^[^@,;\s]+@[^@,;\s]+$/,
         message: "must have the @ sign and no spaces"
       )
-      |> validate_length(:email, max: 160)
+      # Counted in code points: one grapheme can hold any number of them.
+      |> validate_length(:email, max: 160, count: :codepoints)
 
     if Keyword.get(opts, :validate_unique, true) do
       changeset
@@ -88,6 +91,7 @@ defmodule Ehos.Accounts.Person do
   defp validate_password(changeset, opts) do
     changeset
     |> validate_required([:password])
+    |> refuse_nul_password()
     |> validate_length(:password, min: 12, max: 72)
     # Examples of additional password validation:
     # |> validate_format(:password, ~r/[a-z]/, message: "at least one lower case character")
@@ -95,6 +99,16 @@ defmodule Ehos.Accounts.Person do
     # |> validate_format(:password, ~r/[!?@#$%^&*_0-9]/, message: "at least one digit or punctuation character")
     |> maybe_hash_password(opts)
   end
+
+  # bcrypt reads a password only up to its first NUL and ignores the rest: "\0" and twelve
+  # characters would hash as the empty password, and "secret\0…" as "secret".
+  defp refuse_nul_password(changeset) do
+    validate_change(changeset, :password, fn :password, password ->
+      if nul?(password), do: [password: "must not contain a NUL character"], else: []
+    end)
+  end
+
+  defp nul?(password), do: String.contains?(password, <<0>>)
 
   defp maybe_hash_password(changeset, opts) do
     hash_password? = Keyword.get(opts, :hash_password, true)
@@ -136,10 +150,19 @@ defmodule Ehos.Accounts.Person do
 
   If there is no person or the person doesn't have a password, we call
   `Bcrypt.no_user_verify/0` to avoid timing attacks.
+
+  A password holding a NUL matches nothing, in the same time: bcrypt would read it only up to the
+  NUL, so "\0" would match a password set as "\0" and twelve characters before such passwords were
+  refused.
   """
   def valid_password?(%Ehos.Accounts.Person{hashed_password: hashed_password}, password)
       when is_binary(hashed_password) and byte_size(password) > 0 do
-    Bcrypt.verify_pass(password, hashed_password)
+    if nul?(password) do
+      Bcrypt.no_user_verify()
+      false
+    else
+      Bcrypt.verify_pass(password, hashed_password)
+    end
   end
 
   def valid_password?(_, _) do

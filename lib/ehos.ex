@@ -27,6 +27,7 @@ defmodule Ehos do
       Mailer,
       Repo,
       Role,
-      RoleBindings
+      RoleBindings,
+      Text
     ]
 end

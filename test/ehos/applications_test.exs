@@ -93,8 +93,9 @@ defmodule Ehos.ApplicationsTest do
       assert [%Event{outcome: :refused, reason: "invalid"} = event] =
                Repo.all(from e in Event, where: e.action == "manifest.submit")
 
+      # D-46: jsonb holds no NUL, so the row keeps U+FFFD in its place.
       assert event.details["refusals"] == [
-               "capabilities[0].principals: a\\u0000b is not a principal kind"
+               "capabilities[0].principals: a\uFFFDb is not a principal kind"
              ]
     end
 
