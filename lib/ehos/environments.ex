@@ -70,7 +70,7 @@ defmodule Ehos.Environments do
       with :ok <- permitted(scope),
            {:ok, environment} <- Repo.insert(changeset),
            :ok <- not_being_removed(environment.name),
-           :ok <- cluster(Cluster.impl().apply_environment(environment)) do
+           :ok <- written(environment) do
         {:ok, environment, details: details(environment)}
       end
     end)
@@ -89,13 +89,14 @@ defmodule Ehos.Environments do
     entry = [capability: @manage, details: details(environment)]
 
     Audit.decide(scope, "environment.remove", entry, fn ->
+      # Serialised with every binding and activation there, which lock the row to share it in the
+      # transaction that makes something name the environment: nothing can come to name it between
+      # the check and the mark. Only this row is held while the cluster is asked, not the lock
+      # every binding takes (D-47).
       with :ok <- permitted(scope),
-           # Serialised with every binding (D-47) and every activation there, which lock the row
-           # to share it: nothing can come to name the environment between the check and the mark.
-           :ok <- Authority.lock_bindings(),
            %Environment{} = locked <- lock_current(environment.id, :update),
            :ok <- unused(locked),
-           :ok <- cluster(Cluster.impl().delete_environment(locked.name)) do
+           :ok <- deleted(locked.name) do
         removed =
           locked
           |> Ecto.Changeset.change(removed_at: DateTime.utc_now(:second))
@@ -138,6 +139,36 @@ defmodule Ehos.Environments do
       {:error, :not_found} -> :ok
       error -> cluster(error)
     end
+  end
+
+  # A write that timed out may have been made all the same: the object says whether it was, so
+  # the decision records what the cluster holds rather than what the call answered.
+  defp written(environment) do
+    case Cluster.impl().apply_environment(environment) do
+      {:error, :timeout} = timeout ->
+        confirmed(environment.name, timeout, &match?({:ok, %{deleting: false}}, &1))
+
+      result ->
+        cluster(result)
+    end
+  end
+
+  defp deleted(name) do
+    case Cluster.impl().delete_environment(name) do
+      {:error, :timeout} = timeout ->
+        confirmed(name, timeout, fn
+          {:ok, %{deleting: true}} -> true
+          {:error, :not_found} -> true
+          _still_there -> false
+        end)
+
+      result ->
+        cluster(result)
+    end
+  end
+
+  defp confirmed(name, timeout, done?) do
+    if done?.(Cluster.impl().environment_status(name)), do: :ok, else: cluster(timeout)
   end
 
   defp unused(%Environment{id: id}) do

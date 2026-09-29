@@ -68,7 +68,11 @@ minutes.
 - **The object goes.** In the same decision the governance plane deletes the `EhosEnvironment`. Its
   finalizer holds it until the operator has deleted the namespace, and with it everything inside
   (D-55). If the API server refuses or cannot be reached, the decision is refused and the row is not
-  marked.
+  marked. The decision holds the environment's row while it asks, which a binding or an activation
+  there waits for, and nothing else: not the lock every binding takes.
+- **A call that timed out is asked about.** A write the API server did not answer in time may have
+  been made all the same. The governance plane then reads the object: an object in place allows a
+  creation, and one being deleted, or gone, allows a removal. Anything else refuses the decision.
 - **The name is free again once the object is gone.** Creating an environment is refused while a
   current environment has the name, or while an `EhosEnvironment` of that name still exists in the
   cluster, which is the case while its namespace is being deleted. The unique index on `name` covers
@@ -100,6 +104,10 @@ minutes.
   cluster that EHOS's database does not have. It changes no authority, and the next creation of
   the name takes it over; reconciling the two when the governance plane starts is FM-12's work,
   deferred with G-20.
+- Bad, because a commit that fails after the object was deleted leaves the row current while the
+  operator deletes the namespace. Nothing named the environment, so nothing ran there, and removing
+  it again succeeds, since deleting an object that is gone is no error. The same follows when a
+  timed-out deletion's confirming read times out too.
 - Neutral: the audit record, not the console's list, is where a removed environment is seen.
 
 ### Confirmation

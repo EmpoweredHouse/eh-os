@@ -141,7 +141,8 @@ defmodule Ehos.EnvironmentDecisionsTest do
 
     test "is refused, changing nothing, when the API server refuses the object or cannot be reached",
          %{operator: operator} do
-      no_object()
+      # Asked before the write, and again after it timed out: the object is not there.
+      expect(ClusterMock, :environment_status, 2, fn _name -> {:error, :not_found} end)
       expect(ClusterMock, :apply_environment, fn _environment -> {:error, :timeout} end)
 
       assert {:error, :cluster_refused} =
@@ -160,6 +161,26 @@ defmodule Ehos.EnvironmentDecisionsTest do
 
       assert {:error, :cluster_refused} =
                Environments.create(operator, %{name: "staging", type: "ephemeral"})
+    end
+
+    test "that timed out is decided by whether the object was written", %{operator: operator} do
+      answers = :counters.new(1, [])
+
+      stub(ClusterMock, :environment_status, fn _name ->
+        :counters.add(answers, 1, 1)
+
+        # Before the write there is none; after it timed out, the API server had made it.
+        if :counters.get(answers, 1) == 1,
+          do: {:error, :not_found},
+          else: {:ok, %{ready: :unknown, reason: nil, message: nil, deleting: false}}
+      end)
+
+      expect(ClusterMock, :apply_environment, fn _environment -> {:error, :timeout} end)
+
+      assert {:ok, _environment} =
+               Environments.create(operator, %{name: "staging", type: "ephemeral"})
+
+      assert [%{outcome: :allowed}] = events("environment.create")
     end
 
     test "by the release command needs no signed-in person" do
@@ -251,6 +272,27 @@ defmodule Ehos.EnvironmentDecisionsTest do
                %{outcome: :allowed},
                %{outcome: :refused, reason: "not_found"}
              ] = events("environment.remove")
+    end
+
+    test "whose deletion timed out is decided by whether the object is going", %{
+      operator: operator
+    } do
+      going = environment_fixture()
+      staying = environment_fixture()
+
+      stub(ClusterMock, :delete_environment, fn _name -> {:error, :timeout} end)
+
+      stub(ClusterMock, :environment_status, fn
+        name when name == going.name ->
+          {:ok, %{ready: true, reason: "Realised", message: nil, deleting: true}}
+
+        _staying ->
+          {:ok, %{ready: true, reason: "Realised", message: nil, deleting: false}}
+      end)
+
+      assert {:ok, _removed} = Environments.remove(operator, going)
+      assert {:error, :cluster_refused} = Environments.remove(operator, staying)
+      refute Repo.get!(Environment, staying.id).removed_at
     end
 
     test "is refused, leaving the row, when the API server refuses the deletion", %{
