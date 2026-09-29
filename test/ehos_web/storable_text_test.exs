@@ -10,6 +10,8 @@ defmodule EhosWeb.StorableTextTest do
   alias EhosWeb.StorableText
 
   @moduletag evidence: "FM-21"
+  # A refusal over the websocket logs a warning; the one test about it captures its own.
+  @moduletag :capture_log
 
   # D-49: without the check, each of these reaches PostgreSQL, whose error ends the request, or the
   # page, before any refusal is recorded.
@@ -25,8 +27,8 @@ defmodule EhosWeb.StorableTextTest do
   # Answered 400 by the check itself. A 400 alone would not show it: phoenix_ecto answers 400 to
   # PostgreSQL's own refusal of a NUL too, raised in the middle of the decision.
   defp refused_over_http(request) do
-    assert_error_sent 400, request
-    assert_raise Plug.BadRequestError, StorableText.refused(), request
+    error = assert_raise Plug.BadRequestError, StorableText.refused(), request
+    assert Plug.Exception.status(error) == 400
   end
 
   # The error a refused mount or patch leaves in the flash of the page it sends the browser to.
@@ -191,9 +193,24 @@ defmodule EhosWeb.StorableTextTest do
 
         render_hook(view, event, params)
 
-        assert has_element?(view, "#flash-error", "NUL character"), "#{path} #{event}"
+        assert has_element?(view, "#flash-error", StorableText.refused()), "#{path} #{event}"
         assert rows() == before, "#{path} #{event}"
       end
+    end
+
+    test "leaves a warning naming the page and who sent the event, and nothing it held",
+         %{conn: conn} do
+      person = person_fixture()
+      bind_role(person, "ehos.administrator")
+      {:ok, view, _html} = conn |> log_in_person(person) |> live(~p"/people")
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          render_hook(view, "invite", %{"invitation" => %{"email" => "secret\0@example.com"}})
+        end)
+
+      assert log =~ "Refused an event on EhosWeb.PeopleLive from person #{person.id}"
+      refute log =~ "secret"
     end
 
     test "does not handle a sign-in link asked for with a NUL in the address", %{conn: conn} do
@@ -202,7 +219,7 @@ defmodule EhosWeb.StorableTextTest do
 
       render_hook(view, "submit_magic", %{"person" => %{"email" => "a\0b@example.com"}})
 
-      assert has_element?(view, "#flash-error", "NUL character")
+      assert has_element?(view, "#flash-error", StorableText.refused())
       assert rows() == before
     end
   end

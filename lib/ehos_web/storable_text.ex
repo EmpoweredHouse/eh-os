@@ -14,15 +14,16 @@ defmodule EhosWeb.StorableText do
     * **As a plug**, in `EhosWeb.Endpoint` after `Plug.Parsers`: every decoded path segment and
       every parameter, keys included. Such a request is answered 400 (`Plug.BadRequestError`), as
       the parsers answer one they cannot decode.
-    * **As the first `on_mount` hook of every `live_session`**: a LiveView's parameters when it
-      mounts, which a websocket sends without passing the plug, and, through hooks, every patch's
-      parameters and every event. Such a mount or patch is redirected home, and such an event is
+    * **As the first `on_mount` hook of every `live_session` of the console**: a LiveView's
+      parameters when it mounts, which a websocket sends without passing the plug, and, through
+      hooks, every patch's parameters and every event. Such a mount or patch is redirected home, and such an event is
       not handled; each says why in a flash.
 
   Neither is recorded. Nothing has been decided yet, as with a request the parsers refuse (D-39).
-  A LiveComponent's events do not pass the event hook, so there are none (the router's test says
-  so). A manifest is not a parameter: it is read from its bytes (D-38) and kept as JSON, which
-  escapes a NUL.
+  Over HTTP the request's log line says it was answered 400; over the websocket, a warning here
+  names the page and, once the mount has looked them up, who is signed in. A LiveComponent's events do not pass the event hook, so
+  there are none (the router's test says so). A manifest is not a parameter: it is read from its
+  bytes (D-38), and `Ehos.Applications.Manifest` refuses one that holds a NUL, and records it.
   """
 
   @behaviour Plug
@@ -30,6 +31,8 @@ defmodule EhosWeb.StorableText do
   use EhosWeb, :verified_routes
 
   import Phoenix.LiveView, only: [attach_hook: 4, put_flash: 3, redirect: 2]
+
+  require Logger
 
   @refused "The request was refused: it held a NUL character, or bytes that are not UTF-8, " <>
              "which EHOS cannot store."
@@ -43,16 +46,22 @@ defmodule EhosWeb.StorableText do
   elements and a struct's fields (a `Plug.Upload`), at any depth. Anything else is not text.
   """
   @spec storable?(term()) :: boolean()
-  def storable?(text) when is_binary(text),
-    do: String.valid?(text) and not String.contains?(text, <<0>>)
+  def storable?(value), do: all_storable?([value])
 
-  def storable?(list) when is_list(list), do: Enum.all?(list, &storable?/1)
-  def storable?(%_{} = struct), do: struct |> Map.from_struct() |> storable?()
+  # Tail-recursive over a list of what is left: a body of 8 MB can nest millions of levels deep,
+  # and the walk must not cost a stack frame for each.
+  defp all_storable?([]), do: true
 
-  def storable?(map) when is_map(map),
-    do: Enum.all?(map, fn {key, value} -> storable?(key) and storable?(value) end)
+  defp all_storable?([text | rest]) when is_binary(text),
+    do: String.valid?(text) and not String.contains?(text, <<0>>) and all_storable?(rest)
 
-  def storable?(_other), do: true
+  defp all_storable?([list | rest]) when is_list(list), do: all_storable?(list ++ rest)
+  defp all_storable?([%_{} = struct | rest]), do: all_storable?([Map.from_struct(struct) | rest])
+
+  defp all_storable?([map | rest]) when is_map(map),
+    do: all_storable?(Enum.flat_map(map, fn {key, value} -> [key, value] end) ++ rest)
+
+  defp all_storable?([_other | rest]), do: all_storable?(rest)
 
   @impl Plug
   def init(opts), do: opts
@@ -85,11 +94,32 @@ defmodule EhosWeb.StorableText do
     do: if(storable?(params), do: {:cont, socket}, else: {:halt, refuse_and_go_home(socket)})
 
   defp event(event, params, socket) do
-    if storable?(event) and storable?(params),
-      do: {:cont, socket},
-      else: {:halt, put_flash(socket, :error, @refused)}
+    if storable?(event) and storable?(params) do
+      {:cont, socket}
+    else
+      logged(socket, "an event")
+      {:halt, put_flash(socket, :error, @refused)}
+    end
   end
 
-  defp refuse_and_go_home(socket),
-    do: socket |> put_flash(:error, @refused) |> redirect(to: ~p"/")
+  defp refuse_and_go_home(socket) do
+    logged(socket, "a mount or a patch")
+    socket |> put_flash(:error, @refused) |> redirect(to: ~p"/")
+  end
+
+  # Nothing is recorded, and LiveView logs its events at :debug, below production's level: this line
+  # is the trace a refusal over the websocket leaves. It names where and, after the mount, who, and
+  # nothing of what was sent. A mount is checked before anyone is looked up.
+  defp logged(socket, what) do
+    person =
+      case socket.assigns do
+        %{current_scope: %{person: %{id: id}}} -> "person #{id}"
+        _not_known -> "nobody known"
+      end
+
+    Logger.warning(
+      "Refused #{what} on #{inspect(socket.view)} from #{person}: " <>
+        "it held text PostgreSQL cannot hold (D-49)"
+    )
+  end
 end
