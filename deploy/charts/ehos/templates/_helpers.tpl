@@ -62,9 +62,16 @@ capabilities:
   drop: ["ALL"]
 {{- end -}}
 
-{{/* The console's public host name, which the chart cannot run without. */}}
+{{/*
+The console's public host name, which the chart cannot run without. It is also written into the
+admission policy's expressions (D-55), so it must be a DNS name and nothing else.
+*/}}
 {{- define "ehos.host" -}}
-{{- required "governance.host is required: the public host name of the console" .Values.governance.host -}}
+{{- $host := required "governance.host is required: the public host name of the console" .Values.governance.host -}}
+{{- if not (regexMatch `^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$` $host) -}}
+{{- fail (printf "governance.host: %q is not a lowercase DNS name" $host) -}}
+{{- end -}}
+{{- $host -}}
 {{- end -}}
 
 {{/*
@@ -224,8 +231,8 @@ repository, then a digest, never a tag (D-55, ARCHITECTURE.md §5.8).
 {{- define "ehos.allowedImagesPattern" -}}
 {{- $prefixes := list -}}
 {{- range (required "environments.allowedImagePrefixes is required: the registries a pod in an environment may pull from (D-55)" (.Values.environments | default dict).allowedImagePrefixes) -}}
-{{- if not (hasSuffix "/" .) -}}
-{{- fail (printf "environments.allowedImagePrefixes: %q must end in a slash, so it names a registry or a path within one" .) -}}
+{{- if not (regexMatch "^[a-z0-9]([a-z0-9._-]*[a-z0-9])?(:[0-9]+)?(/[a-z0-9._-]+)*/$" .) -}}
+{{- fail (printf "environments.allowedImagePrefixes: %q must be a registry, with an optional port and path, ending in a slash" .) -}}
 {{- end -}}
 {{- $prefixes = append $prefixes (regexQuoteMeta .) -}}
 {{- end -}}

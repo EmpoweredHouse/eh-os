@@ -15,6 +15,9 @@ metadata:
   labels:
     {{- include "ehos.labels" . | nindent 4 }}
     app.kubernetes.io/component: governance
+# Only the server's container gets a token, through the volume below: any other pod run as this
+# account, a Job or a debugging pod, gets none.
+automountServiceAccountToken: false
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
