@@ -164,10 +164,16 @@ defmodule Ehos.Operator.EnvironmentController do
       :ok ->
         apply_contents(conn, rest, attempts)
 
-      # The binding made a moment ago may not be seen yet.
-      {:error, {:forbidden, _message}} when attempts > 1 ->
-        Process.sleep(@binding_retry_ms)
-        apply_contents(conn, manifests, attempts - 1)
+      # The binding made a moment ago may not be seen yet: RBAC's refusal, which says the user
+      # "cannot" do it. An admission policy's refusal is final and is not asked again.
+      {:error, {:forbidden, message}} when attempts > 1 ->
+        if message =~ " cannot " do
+          Process.sleep(@binding_retry_ms)
+          apply_contents(conn, manifests, attempts - 1)
+        else
+          {:error, "NotApplied",
+           "#{manifest["kind"]} #{manifest["metadata"]["name"]}: #{message}"}
+        end
 
       {:error, reason} ->
         {:error, "NotApplied",
@@ -200,11 +206,10 @@ defmodule Ehos.Operator.EnvironmentController do
 
   defp delete_namespace(axn, namespace) do
     case Kube.impl().delete(axn.conn, "v1", "Namespace", nil, namespace) do
+      # Logged, not an event: the pipeline halts here, and a halted one publishes no events.
       result when result in [:ok, {:error, :not_found}] ->
-        Axn.success_event(axn,
-          reason: "Removing",
-          message: "Deleting the namespace #{namespace}."
-        )
+        Logger.info("Deleting the namespace #{namespace}, then letting its environment go.")
+        axn
 
       {:error, reason} ->
         Logger.warning("Cannot delete #{namespace}: #{describe(reason)}")

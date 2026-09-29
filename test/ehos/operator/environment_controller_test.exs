@@ -158,7 +158,10 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       :counters.add(attempts, 1, 1)
 
       if manifest["kind"] == "ResourceQuota" and :counters.get(attempts, 1) == 1 do
-        {:error, {:forbidden, "cannot patch resource \"resourcequotas\""}}
+        {:error,
+         {:forbidden,
+          ~s(resourcequotas "ehos-environment" is forbidden: User "system:serviceaccount:) <>
+            ~s(ehos-system:ehos-operator" cannot patch resource "resourcequotas")}}
       else
         send(test, {:made, manifest["kind"], manifest["metadata"]["name"]})
         :ok
@@ -169,6 +172,19 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
     assert %{"status" => "True"} = ready(result)
     assert {"ResourceQuota", "ehos-environment"} in made()
+  end
+
+  test "an admission policy's refusal is final, and is not asked again" do
+    KubeMock
+    |> expect(:create, 2, fn _conn, _manifest -> :ok end)
+    |> expect(:apply, fn _conn, _quota ->
+      {:error, {:forbidden, "ValidatingAdmissionPolicy 'x' with binding 'x' denied request: no"}}
+    end)
+
+    result = run(:add, environment(1, finalizers: [@finalizer]))
+
+    assert %{"reason" => "NotApplied", "message" => message} = ready(result)
+    assert message =~ "denied request"
   end
 
   test "a write the API server refuses leaves the environment not ready, saying which" do
@@ -239,7 +255,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       result = run(:modify, environment(2, finalizers: [@finalizer], deleting: true))
 
       assert result.halted
-      assert [%{reason: "Removing"}] = events(result)
+      assert events(result) == []
     end
 
     test "waits while its namespace is being deleted" do
