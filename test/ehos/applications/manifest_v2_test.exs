@@ -301,6 +301,33 @@ defmodule Ehos.Applications.ManifestV2Test do
              )
     end
 
+    # needs, serves and health reach ehos.yaml's schema already decoded, past the bounds its file
+    # reader keeps. A reason about an entry of a list finds it by its index, so 256k entries, each
+    # wrong, took over eight minutes; 90k unknown keys took a second and a half.
+    test "a list of more than 256 entries, a mapping of more than 256 keys, or nesting past 16 levels, is refused whole, at once" do
+      entries = List.duplicate(1, div(Manifest.max_bytes(), 2) - 1_000)
+      keys = Map.new(1..90_000, &{"k#{&1}", 1})
+
+      for {document, reason} <- [
+            {Map.put(fixture(), "serves", entries), "serves: lists more than 256 entries"},
+            {put_in(fixture(), ["needs", "database", "migrate"], entries),
+             "needs.database.migrate: lists more than 256 entries"},
+            {Map.update!(fixture(), "health", &Map.merge(&1, keys)),
+             "health: holds more than 256 keys"},
+            {put_in(fixture(), ["health", "ready"], Enum.reduce(1..20, 1, &[&1, &2])),
+             "health.ready[1][1][1][1][1][1][1][1][1][1][1][1][1][1]: nests deeper than 16 levels"}
+          ] do
+        encoded = Jason.encode!(document)
+        assert byte_size(encoded) <= Manifest.max_bytes()
+
+        {microseconds, result} = :timer.tc(fn -> Manifest.parse(encoded) end)
+        assert result == {:error, [reason]}
+        assert microseconds < 1_000_000, "#{reason}: #{div(microseconds, 1000)} ms"
+      end
+
+      assert length(refused(Map.put(fixture(), "serves", List.duplicate(1, 256)))) == 50 + 1
+    end
+
     test "a document whose schema names no version is read as v1, and told both versions" do
       assert "schema: must be ehos.manifest/v1 or ehos.manifest/v2" in refused(
                Map.put(fixture(), "schema", "ehos.manifest/v3")

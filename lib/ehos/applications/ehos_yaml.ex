@@ -110,12 +110,14 @@ defmodule Ehos.Applications.EhosYaml do
   Reads a document already decoded into JSON's data model, such as the keys of `ehos.yaml` a
   manifest carries, with the version it names in `schema`.
 
-  Every reason is returned, none left out: the manifest that carries the keys lists them among its
-  own, and counts what it leaves out itself.
+  It is held to a file's bounds first: nesting at most 16 levels, and no list of more than 256
+  entries or mapping of more than 256 keys. Every reason is returned, none left out: the manifest that carries the keys lists them
+  among its own, and counts what it leaves out itself.
   """
   @spec read(term()) :: {:ok, t()} | {:error, [error()]}
   def read(data) do
-    with {:error, errors} <- dispatch(data), do: {:error, finish(errors, %{}, :all)}
+    read = with :ok <- Yaml.within_bounds(data), do: dispatch(data)
+    with {:error, errors} <- read, do: {:error, finish(errors, %{}, :all)}
   end
 
   @doc """

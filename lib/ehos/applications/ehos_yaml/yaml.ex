@@ -33,6 +33,42 @@ defmodule Ehos.Applications.EhosYaml.Yaml do
   @directives [:yamerl_yaml_directive, :yamerl_tag_directive, :yamerl_reserved_directive]
   @only_json "ehos.yaml holds only what JSON can"
 
+  # A document already decoded, such as the keys of ehos.yaml a manifest carries, never passed
+  # through this reader, so it is held here to the same bounds before its schema sees it: nesting
+  # at most 16 levels, and no list of more than 256 entries, which is refused whole. A manifest
+  # of 1 MiB whose `serves` held 256k entries, each wrong, took over eight minutes before this.
+  # Nor is a mapping of more than 256 keys read, where a file's 64 KiB bound its keys: 90k unknown
+  # keys, each a reason, took a second and a half.
+  @spec within_bounds(term()) :: :ok | {:error, [error()]}
+  def within_bounds(data) do
+    case bounds(data, [], 1) do
+      [] -> :ok
+      errors -> {:error, errors}
+    end
+  end
+
+  defp bounds(value, path, depth) when (is_list(value) or is_map(value)) and depth > @max_depth,
+    do: [error(path, nil, "nests deeper than #{@max_depth} levels")]
+
+  defp bounds(list, path, depth) when is_list(list) do
+    # Counted without walking past the limit, so a long list costs no more than a short one.
+    if Enum.count_until(list, @max_items + 1) > @max_items do
+      [error(path, nil, "lists more than #{@max_items} entries")]
+    else
+      list
+      |> Enum.with_index()
+      |> Enum.flat_map(fn {item, index} -> bounds(item, path ++ [index], depth + 1) end)
+    end
+  end
+
+  defp bounds(%{} = map, path, _depth) when map_size(map) > @max_items,
+    do: [error(path, nil, "holds more than #{@max_items} keys")]
+
+  defp bounds(%{} = map, path, depth),
+    do: Enum.flat_map(map, fn {key, value} -> bounds(value, path ++ [key], depth + 1) end)
+
+  defp bounds(_scalar, _path, _depth), do: []
+
   @spec decode(binary()) :: {:ok, term(), lines()} | {:error, [error()]}
   def decode(text) when is_binary(text) do
     with :ok <- readable(text), do: within_budget(fn -> parse(text) end)
