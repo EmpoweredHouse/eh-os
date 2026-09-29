@@ -80,14 +80,17 @@ defmodule Ehos.Cluster do
   A connection to the Kubernetes API, built from the pod's service account or a kubeconfig file.
   Nothing here contacts the API server: a cluster that cannot be reached shows up at the first call.
   """
+  #
+  # The `k8s` application must be running: a service account's token is renewed by a process it
+  # supervises. What `k8s` exits with here is returned, like any other failure.
   @spec connect(connection()) :: {:ok, K8s.Conn.t()} | {:error, String.t()}
   def connect(:service_account) do
-    K8s.Conn.from_service_account()
+    contained(fn -> K8s.Conn.from_service_account() end)
     |> connected("the pod's service account (is it in a cluster?)")
   end
 
   def connect({:kubeconfig, path, context}) do
-    K8s.Conn.from_file(Path.expand(path), context: context)
+    contained(fn -> K8s.Conn.from_file(Path.expand(path), context: context) end)
     |> connected("#{path}, context #{context}")
   end
 
@@ -112,18 +115,44 @@ defmodule Ehos.Cluster do
   task that is killed when the time is up.
 
   A `get` or `list` answers `{:ok, object}`, any other verb `:ok`. The API server's reasons that a
-  caller acts on are atoms; a refusal keeps the API server's message. The task is linked to the
-  caller, so whatever `k8s` raises or exits with inside it is caught there and returned as an
-  error, rather than taking the caller down with it.
+  caller acts on are atoms; a refusal keeps the API server's message.
+
+  The request runs in a process of its own, monitored and not linked, so nothing that happens to
+  it, or to the connection processes `k8s` links to it, takes the caller down: whatever it raises,
+  exits with or dies of is returned as an error. It needs no supervisor, so a release command can
+  call it too.
   """
   @spec run(K8s.Conn.t(), K8s.Operation.t(), pos_integer()) ::
           :ok | {:ok, map()} | {:error, error()}
   def run(conn, %K8s.Operation{} = operation, timeout) do
-    task = Task.async(fn -> contained(fn -> K8s.Client.run(conn, operation) end) end)
+    caller = self()
+    tag = make_ref()
 
-    case Task.yield(task, timeout) || Task.shutdown(task, :brutal_kill) do
-      {:ok, result} -> result(operation.verb, result)
-      nil -> {:error, :timeout}
+    {pid, monitor} =
+      spawn_monitor(fn ->
+        send(caller, {tag, contained(fn -> K8s.Client.run(conn, operation) end)})
+      end)
+
+    receive do
+      {^tag, result} ->
+        Process.demonitor(monitor, [:flush])
+        result(operation.verb, result)
+
+      {:DOWN, ^monitor, :process, ^pid, reason} ->
+        {:error, {:exit, reason}}
+    after
+      timeout ->
+        Process.exit(pid, :kill)
+        Process.demonitor(monitor, [:flush])
+
+        # An answer sent just before the kill is dropped: the caller has given up on it.
+        receive do
+          {^tag, _late} -> :ok
+        after
+          0 -> :ok
+        end
+
+        {:error, :timeout}
     end
   end
 

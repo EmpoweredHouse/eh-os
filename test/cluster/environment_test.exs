@@ -118,6 +118,50 @@ defmodule Ehos.Cluster.EnvironmentTest do
     assert output =~ "blocked"
   end
 
+  # D-58: the installer's way to the first environment writes its object as the console does. The
+  # release command starts nothing, so it must start the Kubernetes client itself.
+  @tag evidence: "D-58"
+  test "the release command creates an environment the operator realises, and it is removed" do
+    name = "cluster-test-release-#{System.unique_integer([:positive])}"
+
+    output =
+      release!(~s[Ehos.Release.create_environment("#{name}", "ephemeral")])
+
+    assert output =~ "Created the ephemeral environment #{name}."
+    assert await_ready(name)["status"] == "True"
+
+    release!("""
+    {:ok, _started} = Application.ensure_all_started(:k8s)
+
+    {:ok, _result, _apps} =
+      Ecto.Migrator.with_repo(Ehos.Repo, fn _repo ->
+        environment = Ehos.Environments.get_environment_by_name("#{name}")
+        {:ok, _removed} = Ehos.Environments.remove(Ehos.Accounts.Scope.release(), environment)
+      end)
+    """)
+
+    await("#{name} was not removed from the cluster", 90, fn ->
+      match?({_not_found, 1}, kubectl(["-n", namespace(), "get", "ehosenvironment", name]))
+    end)
+  end
+
+  # Runs `code` with the release's `eval` in the governance plane's server container, which holds
+  # the token the command writes with.
+  defp release!(code) do
+    kubectl!([
+      "-n",
+      namespace(),
+      "exec",
+      "deploy/ehos-governance",
+      "--container",
+      "governance",
+      "--",
+      "/app/bin/ehos",
+      "eval",
+      code
+    ])
+  end
+
   defp await_ready(name) do
     await("#{name} was not Ready", 60, fn ->
       status = get!(["-n", namespace(), "ehosenvironment", name])["status"] || %{}

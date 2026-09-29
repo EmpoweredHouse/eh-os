@@ -177,6 +177,9 @@ defmodule Ehos.Release do
   @spec create_environment(String.t(), String.t()) :: :ok
   def create_environment(name, type) do
     :ok = load_app()
+    # The release command starts nothing of its own: the Kubernetes client's supervisors, which
+    # renew the service account's token and hold its connections, are started here.
+    {:ok, _started} = Application.ensure_all_started(:k8s)
 
     {:ok, :ok, _} =
       Ecto.Migrator.with_repo(Ehos.Repo, fn _repo -> print_environment(name, type) end)
