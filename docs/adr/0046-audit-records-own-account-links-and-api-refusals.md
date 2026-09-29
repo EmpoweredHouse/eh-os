@@ -199,11 +199,13 @@ the ids it names are looked up**.
   agent's name refused as a duplicate. Mitigated by keeping whole what the decision found EHOS
   holds, which is what an audit asks about. A role that is not one grants nothing.
 - Bad, because a call site that puts a caller's text in `details` and forgets `Audit.given/1`
-  keeps it whole, and nothing in `Ehos.Audit` notices. This is the risk the option of refusing
-  too-long text before the decision was turned down for. Mitigated in part: one event carries at
-  most 256 KiB over the console's websocket, 8 MB over its long-poll fallback, and each call site
-  that cuts has a test that fails without its cut. No check in the code finds one that was
-  missed.
+  keeps it whole, and nothing in `Ehos.Audit` notices. The chosen option shares this risk with
+  refusing too-long text before the decision; only a cut in `Ehos.Audit` avoids it. Such a text
+  is then bounded only by what a request may carry: 256 KiB an event over the console's
+  websocket, but 8 MB over its long-poll fallback, which a client may use directly, and 8 MB for
+  the body of a form or an API call, `Plug.Parsers`' default. The release command's arguments
+  have no bound. The tests keep each cut that is made from being removed; no check in the code
+  finds one that was never made.
 - Bad, because the long-poll fallback still reads up to 8 MB a request. Dropping it would leave a
   browser whose websocket is blocked without a console; bounding it needs Phoenix to offer a
   limit.
@@ -338,7 +340,11 @@ the ids it names are looked up**.
   suit both. Cut to 64 code points, it would cut what an audit asks about: a manifest's digest
   (71 characters, `sha256:` and 64 hex digits), a credential's audience, an agent's name (up to
   80), an address invited (up to 160), and an activation's diff of roles. A bound high enough to
-  keep all of those whole lets each of a caller's strings keep that much too.
+  keep all of those whole, such as 1,024 code points, cuts none of them, but lets a caller's text
+  keep that much wherever `Audit.given/1` is not called.
+- Neutral: such a bound need not replace the cut at each call site. Kept behind it as a
+  backstop, it would bound a call site that forgot the cut to about 4 KiB a string, instead of
+  what a request may carry. This record does not build it (More information).
 
 ### What a caller sent, refused before the decision when it is too long
 
@@ -361,3 +367,5 @@ the ids it names are looked up**.
 - D-39's "What is recorded" is extended by the table above; its other lists are unchanged.
 - Revisit if an audit asks which address a person had at a time, which would need the addresses
   kept, or if the login page's rows need rate limiting.
+- Left open: whether `Ehos.Audit` also bounds every string in a row's `details`, high enough to
+  keep whole what EHOS holds, as a backstop behind the cut at each call site.
