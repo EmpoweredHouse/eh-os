@@ -8,16 +8,19 @@ Updated at the end of every session. A new session starts here, then reads the s
 | --- | --- | --- |
 | 0 · Decisions D-51–D-57 and this plan | merged: PR #58, `9be1faf`; D-51–D-57 accepted by the user on 29 September 2026 | CI on `9be1faf` (run 36578432194): all five jobs green |
 | 1 · `ehos.yaml` v1 in EHOS: schema, validator, checking page | merged: PR #59, `85fc336` | CI on `85fc336` (run 36588285875): all five jobs green; Check ran 758 tests and 13 doctests, coverage 94.17% (the floor is 94) |
-| 2 · `ehos.manifest/v2` in EHOS: two digests, the check before a deployment | in review on `stage-5/02-manifest-v2`; both pre-PR reviews settled in two rounds, one follow-up filed (#61) | `mix precommit` green locally: 796 tests and 13 doctests, coverage 94.22% |
+| 2 · `ehos.manifest/v2` in EHOS: two digests, the check before a deployment | merged: PR #62, `27c4645`; one follow-up filed (#61) | CI on `27c4645` (run 36614915448): all five jobs green; Check ran 796 tests and 13 doctests, coverage 94.29% (the floor is 94) |
 | 3 · The first client application, created with `ehosctl init` | not started. Its repository is `EmpoweredHouse/ehos-ledger` (private), created by the user on 29 September 2026 | — |
-| 4 · Environments in the console, realised by the operator | not started | — |
+| 4 · Environments in the console, realised by the operator | in progress on `stage-5/04-environments` | — |
 | 5 · Resources, bindings, and a schema with two roles | not started | — |
 | 6 · Deploying by digest | not started; waits for steps 2–5 | — |
 | 7 · Status back, and what the operator undoes | not started | — |
 | 8 · The closing test — P-7, FM-11, FM-28, the recorded digest | not started | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** step 2, on `stage-5/02-manifest-v2`. Built: `Ehos.Applications.Manifest` reads v1
+**Current:** step 4, on `stage-5/04-environments`, started on 29 September 2026 by the default the
+handoff named, since the user had not chosen between steps 3 and 4.
+
+**Step 2, as merged.** Built: `Ehos.Applications.Manifest` reads v1
 and v2, with v2's fields in `Manifest.V2` and its `offers` in `Manifest.Offers`, which v1's
 capabilities and roles share; both digests, the authority form (`Manifest.authority_form/1`), and
 `manifest_versions.authority_digest`, filled for Stage 4's rows by a migration that changes no
@@ -129,10 +132,11 @@ first line the path, line and reason it must be refused with.
 
 **Next:**
 
-1. Finish step 2: the pull request, its CI, and the user's merge.
-2. Step 4 can start beside it. Step 3's template work in `ehos-tools` can start from the schema
-   on `main`; its last check needs step 2's endpoint to accept v2, which this branch does. Its application lives in
-   `EmpoweredHouse/ehos-ledger`, which the user created. Step 4's environments get their default
+1. Step 4, on its branch.
+2. Step 3 can start beside it. Its template work in `ehos-tools` can start from the schema on
+   `main`, and its last check, the manifest validated at step 2's endpoint, is possible now that
+   `main` accepts v2. Its application lives in `EmpoweredHouse/ehos-ledger`, which the user
+   created. Step 4's environments get their default
    binding once step 5's register exists; until then an environment binds nothing, and a
    deployment that needs a database is refused (FM-28).
 3. The user sends `eh-os-contract` the context of D-51 and D-52, so its generator can be built to
@@ -193,8 +197,11 @@ where they stand.
 
 - **`eh-os-contract`**:
   - E10, [EmpoweredHouse/eh-os-contract#43](https://github.com/EmpoweredHouse/eh-os-contract/pull/43),
-    in review. It adds `mix eh_os_contract.manifest`, which writes `ehos.manifest/v1` from v2
-    contracts (commit `97047d5`). It does not read `ehos.yaml` yet;
+    merged at `91c6fbc`. It adds `mix eh_os_contract.manifest`, which writes `ehos.manifest/v1`
+    from v2 contracts. It does not read `ehos.yaml` yet. E11a
+    ([#44](https://github.com/EmpoweredHouse/eh-os-contract/pull/44)), which removes v1 contracts,
+    is merged at `9dc47c6`. On 29 September 2026 its code held no `ehos.manifest/v2`, so step 2's
+    fixture still stands in for the generator;
   - then the same task reads `ehos.yaml` and writes `ehos.manifest/v2` as D-52 says: it validates
     `ehos.yaml` against the schema EHOS publishes, keeps every key but `schema` at its path, records
     `ehos_yaml`, takes the application's name from the domain or from `application` when there are
