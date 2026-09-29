@@ -7,6 +7,19 @@ break what the one before it offered.
 
 ## [Unreleased]
 
+### Added
+
+- `ehos.yaml` has one definition, EHOS's: the JSON Schema `ehos.yaml/v1`, which every installation
+  serves at `/schemas/ehos.yaml/v1.json` and every release carries in `priv/schemas/`, explained in
+  [docs/ehos-yaml.md](docs/ehos-yaml.md) ([D-51](docs/adr/0051-ehos-yaml-is-defined-by-ehos.md)).
+  EHOS refuses a file that is not strict: an unknown or duplicate key, an anchor, an alias or a tag,
+  a value of the wrong type, a missing `schema`, two endpoints with one name or one port, or an
+  endpoint on the health port. Every reason names the value's path and its line.
+- The console's **Check ehos.yaml** page, open to anyone signed in, and
+  `POST /api/ehos-yaml/check` check an `ehos.yaml`, or an application manifest, and record
+  nothing. For a valid file they show what EHOS reads, defaults applied, and the keys the generator
+  adds when it makes the manifest.
+
 ### Changed
 
 - A refused manifest lists at most 50 reasons, sorted, and then a line saying how many more there

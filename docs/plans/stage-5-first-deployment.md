@@ -6,8 +6,8 @@ Updated at the end of every session. A new session starts here, then reads the s
 
 | Step | State | Evidence |
 | --- | --- | --- |
-| 0 · Decisions D-51–D-57 and this plan | PR #58 on `stage-5/00-plan`; D-51–D-57 accepted by the user on 29 September 2026 | both pre-PR reviews of the records settled |
-| 1 · `ehos.yaml` v1 in EHOS: schema, validator, checking page | not started | — |
+| 0 · Decisions D-51–D-57 and this plan | merged: PR #58, `9be1faf`; D-51–D-57 accepted by the user on 29 September 2026 | CI on `9be1faf` (run 36578432194): all five jobs green |
+| 1 · `ehos.yaml` v1 in EHOS: schema, validator, checking page | in progress on `stage-5/01-ehos-yaml` | `mix precommit` green locally: 748 tests and 13 doctests, coverage 94.04% |
 | 2 · `ehos.manifest/v2` in EHOS: two digests, the check before a deployment | not started | — |
 | 3 · The first client application, created with `ehosctl init` | not started. Its repository is `EmpoweredHouse/ehos-ledger` (private), created by the user on 29 September 2026 | — |
 | 4 · Environments in the console, realised by the operator | not started | — |
@@ -17,10 +17,29 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 8 · The closing test — P-7, FM-11, FM-28, the recorded digest | not started | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** step 0. Stage 4 closed on `9f3cbae` as EHOS 0.2.0, and its evidence record now says
-so (this branch's first commit). PR #55 (`139c4ea`) landed Stage 4's review follow-ups after the
-tag; they are unreleased. The Stage 4 plan is removed by this branch, and its notes for the next
-session are in "Notes for the next session" below and in [DEVELOPMENT.md](../DEVELOPMENT.md).
+**Current:** step 1, on `stage-5/01-ehos-yaml`. Built: the schema `priv/schemas/ehos.yaml/v1.json`,
+served at `/schemas/ehos.yaml/v1.json`; `Ehos.Applications.EhosYaml` with its parser `V1` and the
+rules beside the schema; `docs/ehos-yaml.md`, whose table `mix ehos.gen.ehos_yaml_doc --check`
+keeps equal to the schema in `mix check`; the page `/ehos-yaml` and `POST /api/ehos-yaml/check`;
+and the corpus `test/support/fixtures/ehos_yaml/refused/`, one refusal per file, each naming on its
+first line the path, line and reason it must be refused with.
+
+- **Libraries.** YAML is read with yamerl, already locked through `yaml_elixir`: its parser's token
+  function sees anchors, aliases, tags and directives, and its detailed tree with
+  `keep_duplicate_keys` gives every key with its line, so nothing else was added for YAML. The
+  schema is validated with JSV 0.25, the one library on hex.pm that implements draft 2020-12 in
+  full (`ex_json_schema` and `xema` stop at draft 7). Its messages are replaced by EHOS's own,
+  chosen by the kind of failure and the schema's values there.
+- **Choices inside D-51 that v1 freezes when 0.3.0 is released**, for the user to confirm before
+  then: a serve's `name` is a Kubernetes port name (at most 15 characters, lowercase letters,
+  digits and single dashes, starting with a letter); `version` is a PostgreSQL major version,
+  `16` or `>= 16`; at most 16 entries in `serves` and 32 in `migrate`; health paths are printable
+  ASCII from a slash, at most 256 characters; plain values are read by YAML 1.2's core schema, so
+  `yes` is a string; a file is at most 64 KiB; `4000.0` is the integer 4000, as JSON Schema says.
+- v1 has no `dependentRequired` or `if`/`then`: every dependency it has is "required when what
+  holds it is given", which `required` inside that object says, and the generated table shows so.
+- The checking page also takes an `ehos.manifest/v1`, and shows its application, digest and roles;
+  step 2 adds v2.
 
 **Decided by the user on 29 September 2026:**
 
@@ -67,9 +86,9 @@ session are in "Notes for the next session" below and in [DEVELOPMENT.md](../DEV
 
 **Next:**
 
-1. The user merges #58. D-51–D-57 are accepted, so the steps can start.
-2. Steps 1 and 4 can start in parallel. Step 3 needs step 1's published schema, and its last check
-   needs step 2; its work on the template can start beside step 1. Its application lives in
+1. Finish step 1: the pre-PR review, then the pull request.
+2. Step 4 can start beside it. Step 3's template work in `ehos-tools` can start from the schema
+   on this branch; its last check needs step 2. Its application lives in
    `EmpoweredHouse/ehos-ledger`, which the user created. Step 4's environments get their default
    binding once step 5's register exists; until then an environment binds nothing, and a
    deployment that needs a database is refused (FM-28).

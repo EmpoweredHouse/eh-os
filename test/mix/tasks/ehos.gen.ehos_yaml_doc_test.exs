@@ -23,7 +23,7 @@ defmodule Mix.Tasks.Ehos.Gen.EhosYamlDocTest do
   end
 
   test "--check fails on a table edited by hand, and writing puts it back", %{tmp_dir: dir} do
-    page = Path.join(dir, "ehos-yaml.md")
+    page = Path.join(dir, "page.txt")
     committed = File.read!("docs/ehos-yaml.md")
     File.write!(page, String.replace(committed, "| `health.live` |", "| `health.alive` |"))
 
@@ -36,7 +36,7 @@ defmodule Mix.Tasks.Ehos.Gen.EhosYamlDocTest do
   end
 
   test "fails on a page with no place for a table", %{tmp_dir: dir} do
-    page = Path.join(dir, "ehos-yaml.md")
+    page = Path.join(dir, "page.txt")
     File.write!(page, "Nothing generated here.\n")
 
     assert_raise Mix.Error, ~r/no place for the fields of ehos.yaml\/v1/, fn ->

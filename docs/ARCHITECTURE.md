@@ -687,7 +687,8 @@ name is the domain's (a project with several domains names which one, as `applic
 `publishes` or capabilities, which the contract already says. One image has one `ehos.yaml`, however
 many OTP applications it runs; each endpoint that listens is one entry in `serves`. At
 deploy, `eh-os-contract` extends the file with what the contracts offer into the application
-manifest, keeping every key the developer wrote, and the console checks both.
+manifest, keeping every key the developer wrote, and the console checks both. The format is
+explained field by field in [ehos-yaml.md](ehos-yaml.md), which nothing else restates.
 
 Notice what is absent: no host, no vendor, no connection string, no password, and no claim that any
 of it has been granted. **The developer declares intent, EHOS decides policy, the runtime makes it
