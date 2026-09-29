@@ -108,9 +108,15 @@ deploys it, and it carries nothing the operator acts on in Stage 5.
   An init container runs the manifest's `migrate` command as the schema owner. The workload is given
   what [D-56](0056-what-a-workload-is-given-at-start.md) lists;
 - a `Service` per served port: the stable in-cluster address;
-- for each port the manifest marks `public`, where the environment allows exposure, an `Ingress` at
-  `<application>.<environment>.<installation domain>`. Locally that is
-  `ledger.production.ehos.localhost`. The health port is never on a Service the Ingress carries.
+- for each port the manifest marks `public`, where the environment allows exposure, an `Ingress`
+  with one host. The entry named `web` gets `<application>.<environment>.<installation domain>`;
+  any other gets `<application>-<its name>.<environment>.<installation domain>`. Locally that is
+  `ledger.production.ehos.localhost` and, for an entry `api`, `ledger-api.production.ehos.localhost`.
+  Both sit under one wildcard per environment. A host label has at most 63 characters, which
+  bounds an application's and an entry's names together, and a deployment whose host would not fit
+  is refused and recorded. An entry that is not public gets its `Service` and no `Ingress`, so it is
+  reachable inside the installation only. The health port is never on a Service the Ingress
+  carries.
 
 **The certificate for an application's address is not settled here.** A wildcard covers one label,
 so each environment needs `*.<environment>.ehos.localhost`, or each host its own certificate. The
@@ -186,7 +192,8 @@ still names.
   - a Secret in `ehos-data` is created or deleted only under the prefix `ehos-role-` with the
     managed-by label, so CloudNativePG's own Secrets are out of reach;
   - an `Ingress` names one host, `<its name>.<the namespace's environment>.<installation domain>`,
-    so no route claims the console's host or another application's.
+    where the operator names it `<application>` or `<application>-<entry>` as above, so no route
+    claims the console's host or another application's.
 
   One policy matches every requester: a pod in a managed namespace runs only images pinned by
   digest from the registries the chart allows, whoever creates it, since pods are made by the

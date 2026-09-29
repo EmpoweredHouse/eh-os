@@ -683,7 +683,9 @@ health:
 [D-52](adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md)):* the example above is the
 target, and its format has one definition, the JSON Schema `ehos.yaml/v1` EHOS publishes. Version 1
 holds what Stage 5 acts on: `needs.database`, `serves` and `health`. It has no `app`, since the
-name is the domain's, and no `publishes` or capabilities, which the contract already says. At
+name is the domain's (a project with several domains names which one, as `application`), and no
+`publishes` or capabilities, which the contract already says. One image has one `ehos.yaml`, however
+many OTP applications it runs; each endpoint that listens is one entry in `serves`. At
 deploy, `eh-os-contract` extends the file with what the contracts offer into the application
 manifest, keeping every key the developer wrote, and the console checks both.
 

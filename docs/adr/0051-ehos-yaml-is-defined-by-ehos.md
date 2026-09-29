@@ -83,8 +83,15 @@ health:
 
 - The schema's copy in `.ehos/` is the one the release carries, unchanged, as the template writes
   it. It is a copy of the definition, not another one, and a test compares it with the release's.
-- It has no `app`: an application's name is its domain's name
-  ([D-43](0043-verifier-as-built-authorizes-in-the-engine.md)). It has no `publishes` and no
+- **One `ehos.yaml` per image.** A repository holds one Elixir project, which may be an umbrella of
+  many OTP applications, and builds one image: one workload. EHOS never sees the OTP applications
+  inside it. What it sees is what listens: each endpoint that opens a port is one entry in `serves`,
+  public or not, and an OTP application that opens none is not mentioned (§2.5).
+- It names no application by default: an application's name is its domain's name
+  ([D-43](0043-verifier-as-built-authorizes-in-the-engine.md)), and the generator takes it from
+  there. Only a project whose contracts declare more than one domain says which of them this image
+  is, in an optional `application` that must name one of those domains. With several domains and no
+  `application`, the generator refuses rather than guess. It has no `publishes` and no
   capabilities of its own: those are the contract's, and the generator adds them
   ([D-52](0052-one-manifest-generated-at-deploy-offers-and-needs.md)).
 - It is strict. An unknown key, a duplicate key, an anchor or alias, or a value of the wrong type is

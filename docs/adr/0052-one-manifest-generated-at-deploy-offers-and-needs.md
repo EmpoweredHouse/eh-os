@@ -78,7 +78,9 @@ wrote. `schema` names the document's own format, so it is the one key replaced:
 }
 ```
 
-- `application`, `engine`, `contracts` and `offers` come from the contracts. `needs`, `serves` and
+- `application`, `engine`, `contracts` and `offers` come from the contracts. When `ehos.yaml` names
+  its `application`, because the project has several domains, the generator checks that it is one
+  of them and describes that domain alone; the key then keeps its value, as every other key does. `needs`, `serves` and
   `health` are `ehos.yaml`'s, unchanged. `ehos.yaml`'s own `schema` line is replaced by the
   manifest's. When the contract has something to add to `needs`, such as what it `consumes`, it adds
   its own key there.
