@@ -93,7 +93,7 @@ defmodule EhosWeb.EhosYamlLive do
             <span id="check-database">{database(@model.database)}</span>
           </:item>
           <:item title="health">
-            <span id="check-health" class="font-mono">
+            <span id="check-health" class="font-mono text-[12.5px]">
               port {@model.health.port} · ready {@model.health.ready} · live {@model.health.live}
             </span>
           </:item>
