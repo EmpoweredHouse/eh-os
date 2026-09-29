@@ -1,39 +1,45 @@
 defmodule Ehos.Applications.ManifestCostTest do
-  # Not async: the bound below is on time, and has to hold without the rest of the suite beside it.
+  # Not async: the test compares two times, which the rest of the suite beside it would disturb.
   use ExUnit.Case, async: false
 
   alias Ehos.Applications.Manifest
 
-  # The document that asks for the most checks of a role's capabilities against those declared:
-  # 6,000 declared, each named by six roles, 750 KB. Each check against a list of the declared
-  # took over 500 ms for it; against a set, about 50. The bound sits between the two, with room
-  # on both sides for a slower machine.
-  @bound_ms 400
+  # Documents that ask for the most checks of a role's capabilities against those declared: six
+  # roles each naming every capability. Four times the capabilities is four times the document.
+  # Checked against a list of the declared, validating it took about 13 times as long; against a
+  # set, about 5. The ratio does not depend on the machine, or on cover.
+  @most_times_as_long 8
 
-  test "a manifest near the largest is validated in time linear in its size" do
+  defp document(capabilities) do
     capabilities =
-      for i <- 1..6_000,
+      for i <- 1..capabilities,
           do: %{"name" => "t.c#{i}", "command" => "c#{i}", "label" => "C", "principals" => ["h"]}
 
     names = Enum.map(capabilities, & &1["name"])
     roles = for r <- 1..6, do: %{"name" => "t.r#{r}", "label" => "R", "capabilities" => names}
 
-    document =
-      Jason.encode!(%{
-        "schema" => "ehos.manifest/v1",
-        "application" => "t",
-        "capabilities" => capabilities,
-        "roles" => roles
-      })
+    Jason.encode!(%{
+      "schema" => "ehos.manifest/v1",
+      "application" => "t",
+      "capabilities" => capabilities,
+      "roles" => roles
+    })
+  end
 
-    fastest =
-      Enum.min(
-        for _ <- 1..3 do
-          {microseconds, {:ok, _}} = :timer.tc(fn -> Manifest.parse(document) end)
-          div(microseconds, 1000)
-        end
-      )
+  defp fastest(document) do
+    Enum.min(
+      for _ <- 1..3 do
+        {microseconds, {:ok, _}} = :timer.tc(fn -> Manifest.parse(document) end)
+        microseconds
+      end
+    )
+  end
 
-    assert fastest < @bound_ms, "the manifest took #{fastest} ms, more than #{@bound_ms}"
+  test "a manifest four times as large takes about four times as long to validate" do
+    small = fastest(document(1_500))
+    large = fastest(document(6_000))
+
+    assert large < small * @most_times_as_long,
+           "#{div(large, 1000)} ms for 6,000 capabilities, #{div(small, 1000)} ms for 1,500"
   end
 end
