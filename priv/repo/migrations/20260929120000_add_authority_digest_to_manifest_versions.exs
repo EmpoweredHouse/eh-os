@@ -15,7 +15,11 @@ defmodule Ehos.Repo.Migrations.AddAuthorityDigestToManifestVersions do
 
     flush()
 
-    for [id, canonical] <- repo().query!("SELECT id, canonical FROM manifest_versions").rows do
+    # One row at a time, since a canonical form can be 1 MiB.
+    for [id] <- repo().query!("SELECT id FROM manifest_versions").rows do
+      %{rows: [[canonical]]} =
+        repo().query!("SELECT canonical FROM manifest_versions WHERE id = $1", [id])
+
       repo().query!("UPDATE manifest_versions SET authority_digest = $1 WHERE id = $2", [
         authority_digest(Jason.decode!(canonical)),
         id
