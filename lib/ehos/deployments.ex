@@ -36,8 +36,8 @@ defmodule Ehos.Deployments do
   - `digest` and `authority_digest`, the manifest's two digests (D-52);
   - `in_force`, the digest of the version in force in the environment, or nil: the version
     itself, its document and who submitted it, are for holders of `ehos.application.register`,
-    which a deployer need not be. `authority` is `"unchanged"`
-    when its authority digest is the manifest's, `"changed"` otherwise;
+    which a deployer need not be. `authority` is `"unchanged"` when the version in force has the
+    manifest's authority digest, `"changed"` otherwise, and when none is in force;
   - `diff`, what the authority adds and takes away there, as `Ehos.Applications.diff/2` says it;
   - `register`, whether the deployment also needs `ehos.application.register` there, because it
     changes the authority in force, and whether the person holds it (D-52);

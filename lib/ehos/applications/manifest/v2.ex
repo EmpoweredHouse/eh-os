@@ -26,8 +26,9 @@ defmodule Ehos.Applications.Manifest.V2 do
   # capability or a subscription, and so is part of the authority form, or `:runtime` when it asks
   # the environment for something to run with. `ehos.yaml`'s own keys are all `:runtime`. A key the
   # contract adds is marked here before it is accepted: D-41's `consumes`, if it is accepted, would
-  # be the first `:authority` one. A test fails while a key of any `ehos.yaml` version's `needs` is
-  # not marked.
+  # be the first `:authority` one, and the migration that gave stored versions their authority
+  # digest, `20260929120000`, then needs the key too. A test fails while a key of any `ehos.yaml`
+  # version's `needs` is not marked.
   @needs %{"database" => :runtime}
 
   @primary_key false

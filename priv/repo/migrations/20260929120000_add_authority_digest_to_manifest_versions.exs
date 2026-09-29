@@ -4,8 +4,10 @@ defmodule Ehos.Repo.Migrations.AddAuthorityDigestToManifestVersions do
   # D-52: each version keeps the digest of its authority form beside its own. The form is taken
   # from the stored canonical form, already sorted: without `schema` and `engine`, and with v2's
   # capabilities and roles out of `offers`. Every version stored when this first runs is a v1; a v2
-  # is there only when the migration is run again after a rollback, and no key of `needs` was
-  # authority when it was written. The rules are written out here, not taken from the
+  # is there only when the migration is run again after a rollback. No key of `needs` is authority
+  # when it is written, so none is in the form; the change that marks the first one must give this
+  # migration that key too, or a v2 carrying it and stored meanwhile would get another authority
+  # digest on a re-run than on submission. The rules are written out here, not taken from the
   # application's modules, which may change after this migration has run. No stored digest or
   # canonical form changes.
   def up do
