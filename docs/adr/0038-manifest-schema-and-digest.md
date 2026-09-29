@@ -6,6 +6,10 @@ decision-makers: [Emil]
 
 # D-38 · An application manifest is strict JSON whose digest is the SHA-256 of its RFC 8785 form, with its lists of declarations sorted
 
+*Amended by [D-48](0048-manifest-names-are-at-most-63-characters.md) (accepted, 29 September
+2026):* a command, a role's name after `<application>.` and a principal kind are at most 63
+characters; the canonical form and the digest are unchanged.
+
 ## Context and problem statement
 
 [D-32](0032-application-manifest.md) decided that an application tells EHOS what it offers in an

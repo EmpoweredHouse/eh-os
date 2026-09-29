@@ -101,6 +101,18 @@ checks the workflows (`actionlint`, `zizmor`).
   `mix ehos.review record` (`.claude/skills/pre-pr-review`). In Claude Code a hook refuses `gh pr create` until the
   checked-out commit is recorded as reviewed; commits pushed to an open pull request are reviewed
   the same way, though no hook checks them.
+- A pull request gets **at most two rounds** of those reviews: one of the change, and one of the
+  commits that fix what the first found. What the second round finds beyond a defect in those
+  fixes is filed as a follow-up, not fixed in a third round.
+- A finding is settled by its weight. One in the change's own code, or one that breaks a decision
+  or a requirement, is fixed in the pull request. One that is real but outside the change, or of
+  low weight (it needs a crafted request, gains nobody anything, and at worst ends in an error or a
+  missing row), gets no branch of its own: it is filed as a GitHub issue labelled `follow-up`,
+  naming the pull request whose review found it, and follow-ups are taken up together, by
+  priority.
+- Before starting work a review asked for, look for an open pull request or issue about the same
+  fault or the same code. Work that touches what an open pull request touches starts from that
+  branch, or waits for it to be merged, never from `main` beside it.
 - `main` is always releasable. Work happens on branches.
 - Pull requests are merged with a merge commit, never rebased or squashed on merge: evidence records
   cite commits, and rewriting them breaks the citation.

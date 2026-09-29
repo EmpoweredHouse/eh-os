@@ -6,14 +6,18 @@ decision-makers: [Emil]
 
 # D-39 · Every platform decision is one row in an append-only `audit_events` table, and the governance plane runs as a database role that cannot change it
 
-*Amended by [D-46](0046-audit-records-own-account-links-and-api-refusals.md) (proposed, 28 September 2026):*
+*Amended by [D-46](0046-audit-records-own-account-links-and-api-refusals.md) (accepted, 29 September 2026):*
 a person's own email and password changes, sign-in links asked for and refused, a disabled
 person's API call and a refused review of an activation are recorded too, and those rows keep no
 address a person has not been given.
 
-*Amended by [D-49](0049-unstorable-text-is-refused-where-a-request-enters.md) (proposed, 29 September
+*Amended by [D-49](0049-unstorable-text-is-refused-where-a-request-enters.md) (accepted, 29 September
 2026):* a request holding text PostgreSQL cannot hold is refused where it enters, before anything
 decides, and is not recorded, as a request `Plug.Parsers` cannot decode is not.
+
+*Amended by [D-50](0050-a-submission-is-refused-before-its-document-is-read.md) (accepted, 29 September
+2026):* a manifest submission from a caller who may register no application is refused before its
+document is read, and its row keeps nothing from it.
 
 ## Context and problem statement
 

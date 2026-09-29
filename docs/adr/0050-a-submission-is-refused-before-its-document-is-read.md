@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-09-29
-decision-makers: []
+decision-makers: [Emil]
 consulted: [the review of D-48's pull request, and pull request #51, which proposed this with a bound on audit strings that D-46 took instead]
 ---
 
