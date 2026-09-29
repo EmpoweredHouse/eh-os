@@ -3,13 +3,15 @@
 The record that closes Stage 4, per [TESTING.md](../TESTING.md#evidence). Every result cites a
 build, never a date.
 
-**Status: closed** as EHOS 0.2.0 by the pull request that adds this record (#43), once merged and
-tagged `v0.2.0` with the user's yes. Every required result passes: on `cadfd95`, the merge of PR #42
-(the closing test), and for FM-21 in EHOS on `7f94e7f`, the merge of PR #44, which closed four audit
-gaps this record's review found
-([D-46](../adr/0046-audit-records-own-account-links-and-api-refusals.md), proposed). The closing
-pull request also changes documentation, sets the version to 0.2.0, and updates mint to 1.11.0 for
-three advisories published after the run on `cadfd95` (Deviations).
+**Status: closed** on `9f3cbae`, the merge of PR #43, as EHOS 0.2.0, tagged `v0.2.0` with the
+user's yes. Every required result passes: on `cadfd95`, the merge of PR #42 (the closing test), and
+for FM-21 in EHOS on `7f94e7f`, the merge of PR #44, which closed four audit gaps this record's
+review found ([D-46](../adr/0046-audit-records-own-account-links-and-api-refusals.md), accepted by
+the user on 29 September 2026). The closing pull request also changes documentation, sets the
+version to 0.2.0, and updates mint to 1.11.0 for three advisories published after the run on
+`cadfd95` (Deviations). `main`'s run on `9f3cbae`,
+[run 36492078731](https://github.com/EmpoweredHouse/eh-os/actions/runs/36492078731), is the
+release's build: it passed all five jobs and published the image in Build identity.
 
 ## Build identity
 
@@ -19,6 +21,7 @@ three advisories published after the run on `cadfd95` (Deviations).
 | Image digest | `ghcr.io/empoweredhouse/ehos@sha256:fa2209c9888fe7e85bb91c8868934bdc3e8806acb354684be58c0b7aad5352a0` (tags `main`, `sha-cadfd95…`), built, scanned and published by [run 36417465166](https://github.com/EmpoweredHouse/eh-os/actions/runs/36417465166) |
 | Second commit | `7f94e7f` (merge of PR #44 into `main`), for FM-21 in EHOS |
 | Its image digest | `ghcr.io/empoweredhouse/ehos@sha256:c48f6e4102848f95a4e139e750600cfe53fcfa20c98f0ef8f37a2bbf372de040` (tags `main`, `sha-7f94e7f…`), published by [run 36449271070](https://github.com/EmpoweredHouse/eh-os/actions/runs/36449271070) |
+| Release build | `9f3cbae` (merge of PR #43 into `main`, tag `v0.2.0`): `ghcr.io/empoweredhouse/ehos@sha256:ac65a4f390ff628610c7f47e5de95e12666ac91361b961c235dccb4e352a31b4` (tags `main`, `sha-9f3cbae…`), built, scanned and published by [run 36492078731](https://github.com/EmpoweredHouse/eh-os/actions/runs/36492078731) |
 | Toolchain | See `.tool-versions` at that commit. The local cluster is k3s `v1.36.4-k3s1` (`deploy/k3d/ehos.yaml`) with cert-manager v1.21.2 ([D-45](../adr/0045-local-cluster-serves-ehos-over-tls.md)) |
 
 ## Versions
@@ -140,6 +143,7 @@ Every Stage 4 pull request was merged with a merge commit. The runs on `main`:
 | `242248f` (PR #42's head) | [run 36349801546](https://github.com/EmpoweredHouse/eh-os/actions/runs/36349801546), attempt 4 | pass: all five jobs, the closing test in Cluster. The first attempts failed at the token step until the repository secrets `EHOS_CI_APP_ID` and `EHOS_CI_APP_PRIVATE_KEY` existed |
 | `cadfd95` (merge of PR #42) | [run 36417465166](https://github.com/EmpoweredHouse/eh-os/actions/runs/36417465166) | pass: Check, Docs, Workflows, Image and Cluster; published the image in Build identity |
 | `7f94e7f` (merge of PR #44, FM-21's gaps) | [run 36449271070](https://github.com/EmpoweredHouse/eh-os/actions/runs/36449271070) | pass: Check, Docs, Workflows, Image and Cluster; published the second image in Build identity |
+| `9f3cbae` (merge of PR #43, the release) | [run 36492078731](https://github.com/EmpoweredHouse/eh-os/actions/runs/36492078731) | pass: Check (603 tests, 13 of them doctests, 31 excluded; coverage 93.34%, floor 93), Docs, Workflows, Image and Cluster (31 passed); published the release build in Build identity |
 
 ## Deviations
 
@@ -160,8 +164,8 @@ Anything that differs from the plan or from TESTING.md's wording, and who decide
   `Ehos.Applications.review/4`, the console's only way to an activation. By the reading below FM-21
   failed in EHOS on them. The user decided on 28 September 2026 that they close before the tag; PR
   #44 closed them (`7f94e7f`), with a test for each gap tagged FM-21, seen to fail without the
-  change, and [D-46](../adr/0046-audit-records-own-account-links-and-api-refusals.md), proposed,
-  says what the new rows hold.
+  change, and [D-46](../adr/0046-audit-records-own-account-links-and-api-refusals.md), accepted
+  by the user on 29 September 2026, says what the new rows hold.
 
   What still leaves no row, in `ledger`: a credential refused at authentication (FM-19). The plug
   logs the reason and writes no decision, as `eh_os_contract_auth`'s README says, for one EHOS
@@ -233,10 +237,14 @@ Anything that differs from the plan or from TESTING.md's wording, and who decide
   holds when asked; every change to bindings takes one lock first. D-47 names what stays latent.
   #45 settled four smaller points the review found in #44's code. Neither changes a result above,
   though both add tests to the counts; the CI run on the merge of the pull request that adds this
-  record is the release's build.
+  record, run 36492078731 on `9f3cbae`, is the release's build.
+- **After the tag:** PR #55 (`139c4ea`) landed the follow-ups the reviews of #44–#46 found, under
+  D-46 as trimmed, [D-48](../adr/0048-manifest-names-are-at-most-63-characters.md),
+  [D-49](../adr/0049-unstorable-text-is-refused-where-a-request-enters.md) and
+  [D-50](../adr/0050-a-submission-is-refused-before-its-document-is-read.md), all accepted by the
+  user on 29 September 2026. They are not in 0.2.0: `CHANGELOG.md` lists them as unreleased. None
+  changes a result above.
 - **Open, and the user's:**
-  - accepting or rejecting [D-46](../adr/0046-audit-records-own-account-links-and-api-refusals.md),
-    which PR #44 merged as proposed;
   - the audit record has no tamper evidence beyond the trigger and the separate role
     ([G-21](../ADR.md#g-21));
   - [D-40](../adr/0040-queries-in-the-contract-with-scope.md),

@@ -205,6 +205,6 @@ before any row lock of its own, so none can wait on another in a cycle.
 
 ## More information
 
-The three gaps were recorded in [Stage 4's plan](../plans/stage-4-identity-and-console.md) (step 4)
+The three gaps were recorded in [Stage 4's plan](https://github.com/EmpoweredHouse/eh-os/blob/139c4ea/docs/plans/stage-4-identity-and-console.md) (step 4)
 and in the open list of Stage 4's evidence record. Revisit the invitation rule if EHOS gains a
 second channel to a person, such as an upstream identity provider (D-24).

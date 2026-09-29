@@ -1,6 +1,6 @@
 # Roadmap
 
-**Status: Stage 5 (the first deployment) is next; its first step is to write its plan.** Stage 4 closed with EHOS 0.2.0 ([evidence](evidence/stage-4.md)), Stage 3 with EHOS 0.1.0 ([evidence](evidence/stage-3.md)).
+**Status: Stage 5 (the first deployment) is in progress; its plan is [stage-5-first-deployment.md](plans/stage-5-first-deployment.md).** Stage 4 closed with EHOS 0.2.0 ([evidence](evidence/stage-4.md)), Stage 3 with EHOS 0.1.0 ([evidence](evidence/stage-3.md)).
 Stages are ordered by what each one needs from the one before, not by a calendar. A stage ends when
 its "done when" is true and there is evidence for it, per [TESTING.md](TESTING.md). A stage that
 takes longer than hoped is information, not failure.
@@ -143,11 +143,15 @@ on anyone's behalf.
 
 - **The first client application:** a small application in its own repository, as a client's would
   be, with `ehos-contract` as a dependency, one contract, a Docker image built by its CI and an
-  `ehos.yaml` saying what it needs.
+  `ehos.yaml` saying what it needs. It is created with `ehosctl init` from the template built ahead of
+  Stages 6 and 7 in `ehos-tools`, corrected first (the user's choice, 29 September 2026).
+- **`ehos.yaml` has one definition, EHOS's**, checked in the console, and extended at deploy into
+  the application manifest by `ehos-contract`
+  ([D-51](adr/0051-ehos-yaml-is-defined-by-ehos.md), [D-52](adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md)).
 - **Environment, application and deployment** as records in EHOS, written as cluster objects by the
   governance plane and realised by the operator: a namespace with a quota and default-deny network
   rules; a workload pinned to the image digest, with readiness checks from `ehos.yaml`; a stable
-  address; a database schema and user handed over as a binding.
+  address; a database schema with an owner and a runtime role, on a resource registered in the console, handed over as a binding ([D-54](adr/0054-resources-bindings-and-a-schema-with-two-roles.md), [D-57](adr/0057-several-production-environments-and-resources-apart.md)).
 - **Status reported back** from the operator to the console.
 - Production only. Ephemeral environments come in Stage 8.
 
@@ -155,6 +159,10 @@ on anyone's behalf.
 digest, signs in to it at the address EHOS gave it, and the application keeps serving when the
 governance plane is stopped. A pod that is killed comes back, and a manual change made with
 `kubectl` is undone.
+
+*"Signs in to it", for Stage 5 (the user, 29 September 2026):* the application accepts a credential
+EHOS issued, presented at the address EHOS gave it. Signing in to an application in a browser
+through EHOS is a stage of its own.
 
 **Not yet:** promotion, secrets beyond what a binding needs, exposure outside the installation
 beyond the local cluster.
@@ -170,7 +178,7 @@ the one that has now been deployed rather than guessed before it.
   added in the right place by default.
 - CI in the template: the contract gates, the tests and the formatting check run on every change,
   and an image built by digest.
-- `ehos.yaml` read and validated by EHOS.
+- `ehos.yaml` read and validated by EHOS: from Stage 5 ([D-51](adr/0051-ehos-yaml-is-defined-by-ehos.md)).
 
 **Done when** someone outside the team can create a new application from the template, add a
 contract, see CI pass and deploy it through EHOS, without asking us.

@@ -150,3 +150,51 @@ CI's `Cluster` job runs the same `mix ehos.cluster up`, then `mix test --only cl
 | The governance pod stays in `Init` | Its `migrate` init container waits up to three minutes for the database, logging why, then fails and is restarted by the kubelet; `kubectl --context k3d-ehos -n ehos-system logs <pod> -c migrate` shows the reason |
 | `ehos.localhost` does not resolve | Browsers and curl resolve `*.localhost` to this machine; other tools may not. Use `https://127.0.0.1` with `ehos.localhost` as the server name, for example `curl --cacert _build/k3d/ca.crt --connect-to ehos.localhost:443:127.0.0.1:443 https://ehos.localhost` |
 | Anything else | `mix ehos.cluster down`, then `mix ehos.cluster up` |
+
+## Known traps
+
+Found while building Stages 3 and 4, each once at least.
+
+- **Helm values added after a release.** A value added after 0.1.0 is missing under
+  `helm upgrade --reuse-values`. A missing value means the safe default, never `false`
+  ([D-30](adr/0030-distribution-chart-waits-and-encrypts.md)).
+- **Right after a deploy.** Traefik lags a rollout or an Ingress change by a few seconds, so a
+  cluster test run at once can see a 502 or Traefik's own 404. `kubectl exec
+  deployment/ehos-governance` right after `mix ehos.cluster deploy` can reach the old pod as it is
+  killed (exit 137). Run the cluster suite once the old ReplicaSet's pod is gone.
+- **Release commands.** The release does not start distribution, so `bin/ehos rpc` fails;
+  `bin/ehos eval` reads `config/runtime.exs` as the server does. One that needs the database wraps
+  itself in `Ecto.Migrator.with_repo(Ehos.Repo, fn _ -> … end)`, as `Ehos.Release` does.
+- **A migration edited on a branch.** A cluster that already ran it keeps the old one: roll it back
+  there first with `Ehos.Release.rollback/2`, then deploy. The governance container runs as
+  `ehos_app`, which cannot roll back, so give that one command the owner's URL from the Secret
+  `ehos-governance-db-app` (key `uri`) as `DATABASE_URL`
+  ([D-39](adr/0039-audit-record-of-platform-decisions.md)).
+- **Audit rows in tests.** A test that commits outside the sandbox cannot delete its audit rows,
+  because the trigger refuses. Clean up as the tests' superuser inside a transaction with
+  `SET LOCAL session_replication_role = replica`, as `disable_administrators_test.exs` does.
+- **Git over SSH.** When the SSH agent has no key, `git fetch` and `git push` fail. HTTPS with `gh`'s
+  credentials works: `git -c credential.helper='!gh auth git-credential' push
+  https://github.com/EmpoweredHouse/eh-os.git BRANCH`.
+- **Signing keys.** A key file the chart mounts is `-r--r-----` for the image's group. Outside the
+  repository asdf has no kubectl version: run the chart README's rotation with
+  `ASDF_KUBECTL_VERSION=1.36.4`.
+- **Privileged ports in CI.** An unprivileged user cannot listen on a port below 1024 on Linux (CI's
+  runner), while Docker's daemon binds it. `Ehos.Dev.Cluster.port_free?/2` asks by connecting. A
+  cluster test that passes on macOS can still fail there.
+- **Docker's credential helper.** With `credsStore: desktop` (the macOS Keychain) not answering,
+  `docker build` waits forever with no output. When the base image is already local, run
+  `mix ehos.cluster deploy` with `DOCKER_CONFIG` pointing at a scratch directory holding `{}` and a
+  symlink `cli-plugins` to `~/.docker/cli-plugins`, without touching `~/.docker`.
+- **`ledger`'s dependencies.** `test/apps/ledger` has its own `mix.lock`, pinned to one commit of
+  `eh-os-contract`. To move it, change `@ehos_contract` in its `mix.exs`, then run
+  `mix deps.update eh_os_contract eh_os_contract_auth` there. Its image is built from
+  `test/apps/ledger/deps`, fetched on the host, so the build needs no GitHub credentials.
+- **The closing test scales EHOS to zero.** It is `async: false` and runs after the async cluster
+  tests. If it is interrupted, scale it back:
+  `kubectl --context k3d-ehos -n ehos-system scale deployment/ehos-governance --replicas=1`.
+- **Paths with commas.** `kubectl -f` splits a path on commas, and ExUnit's `tmp_dir` puts the
+  test's name, commas included, into the path. Write manifests a cluster test applies elsewhere.
+- **`*.localhost` in pods.** curl resolves `*.localhost` to loopback itself (RFC 6761) and never
+  asks DNS. A pod that must prove what `ehos.localhost` resolves to uses `getent hosts`, then curl
+  with `--connect-to`.

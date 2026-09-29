@@ -647,7 +647,8 @@ systems ([G-13](ADR.md#g-13)).
 Every workload carries an `ehos.yaml`: a short declaration of what it needs in order to run. It is
 the second declaration in the system and answers a different question than the contract. The contract
 is the business agreement and belongs to the process owner. `ehos.yaml` is runtime intent and belongs
-to whoever builds the workload. EHOS reads and validates it from Stage 6.
+to whoever builds the workload. EHOS reads and validates it from Stage 5
+([D-51](adr/0051-ehos-yaml-is-defined-by-ehos.md)).
 
 ```yaml
 # ehos.yaml
@@ -677,6 +678,16 @@ health:
   ready: /health/ready
   live: /health/live
 ```
+
+*Decided on 29 September 2026 ([D-51](adr/0051-ehos-yaml-is-defined-by-ehos.md),
+[D-52](adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md)):* the example above is the
+target, and its format has one definition, the JSON Schema `ehos.yaml/v1` EHOS publishes. Version 1
+holds what Stage 5 acts on: `needs.database`, `serves` and `health`. It has no `app`, since the
+name is the domain's (a project with several domains names which one, as `application`), and no
+`publishes` or capabilities, which the contract already says. One image has one `ehos.yaml`, however
+many OTP applications it runs; each endpoint that listens is one entry in `serves`. At
+deploy, `eh-os-contract` extends the file with what the contracts offer into the application
+manifest, keeping every key the developer wrote, and the console checks both.
 
 Notice what is absent: no host, no vendor, no connection string, no password, and no claim that any
 of it has been granted. **The developer declares intent, EHOS decides policy, the runtime makes it
@@ -991,12 +1002,20 @@ flowchart LR
 | Workload | A workload with a fixed number of copies, pinned to the verified digest, with readiness checks from `ehos.yaml` ([D-16](ADR.md#d-16)) | Stage 5 |
 | Its address | A stable in-cluster name, handed to dependants as a binding. No workload knows it runs on Kubernetes | Stage 5 |
 | Isolation between environments | Network rules that deny everything by default and allow traffic only inside the environment | Stage 5 |
-| A grant to call another application | A network rule allowing exactly that caller to reach exactly that callee | Stage 5 |
+| A grant to call another application | A network rule allowing exactly that caller to reach exactly that callee | With the second application; Stage 5 has one |
 | Exposure to the outside | An entry-point route generated from the registry, with its certificate | Proposed ([G-19](ADR.md#g-19)) |
 | Outbound traffic | Egress rules derived from the declared external dependencies. Rules by domain name need a network layer that supports them | Proposed ([G-1](ADR.md#g-1)) |
 | Runtime identity | A short-lived, audience-bound workload token that the callee verifies locally against the cluster's published keys | Proposed ([G-2](ADR.md#g-2)) |
 | Secrets | A secret in the environment's namespace, filled from the configured backend. EHOS keeps the name, scope and reference (§5.1) | Stage 8 |
 | A database need | A schema and a user on the production or the non-production instance ([D-08](ADR.md#d-08)), injected as a binding | Stage 5 |
+
+*Decided for Stage 5:* how the operator realises these rows, and what it may touch, is
+[D-55](adr/0055-operator-realises-environments-and-deployments.md); the database need is bound per environment to a
+resource EHOS registers, where it gets a schema `<application>_<environment>` with an owner role and
+a runtime role ([D-54](adr/0054-resources-bindings-and-a-schema-with-two-roles.md)), and a resource
+serves production or non-production, never both
+([D-57](adr/0057-several-production-environments-and-resources-apart.md)); what a workload receives at start is
+[D-56](adr/0056-what-a-workload-is-given-at-start.md).
 
 ### One image, two roles
 
@@ -1361,7 +1380,7 @@ rule.
 
 | Rule | Enforced by | Test |
 | --- | --- | --- |
-| Nothing is verified in production | Verification runs in a throwaway environment created for the candidate, and `activating` is reachable only from `approved` ([D-16](ADR.md#d-16)) | [TESTING.md](TESTING.md) A.2 |
+| Nothing is verified in production | Verification runs in a throwaway environment created for the candidate, and `activating` is reachable only from `approved` ([D-16](ADR.md#d-16)). Until Stage 8, deployments go to production directly ([D-53](adr/0053-stage-5-deploys-to-production-without-a-trial.md)) | [TESTING.md](TESTING.md) A.2 |
 | An image is pulled by digest, never by tag | The `EhosDeployment` schema, validated by the API server ([D-28](adr/0028-cluster-api.md)) | `test/cluster`, [evidence/stage-3.md](evidence/stage-3.md) |
 | Promotion moves a digest, not a version | The governance plane compares digests at promotion | [FM-26](TESTING.md#environments-and-promotion) |
 | A test environment cannot reach production's facts | Per-environment stream namespace and credentials, refused by the transport | [FM-22](TESTING.md#environments-and-promotion) |
