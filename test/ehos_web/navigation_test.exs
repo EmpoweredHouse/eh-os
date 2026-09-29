@@ -68,6 +68,8 @@ defmodule EhosWeb.NavigationTest do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
     conn = log_in_person(conn, administrator)
+    # /environments reads what the operator reported.
+    Mox.stub(Ehos.Environments.ClusterMock, :environment_statuses, fn -> {:ok, %{}} end)
 
     for link <- EhosWeb.Navigation.links(administrator) do
       assert {:ok, _view, _html} = live(conn, link.to)

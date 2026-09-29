@@ -46,7 +46,6 @@ defmodule Ehos.Operator.Environment do
   @managed_by "app.kubernetes.io/managed-by"
   @operator "ehos-operator"
   @environment "ehos.empowered.house/environment"
-  @prefix "ehos-env-"
 
   @doc "The label every object the operator makes carries, with its value."
   @spec managed_by() :: {String.t(), String.t()}
@@ -56,14 +55,9 @@ defmodule Ehos.Operator.Environment do
   @spec environment_label() :: String.t()
   def environment_label, do: @environment
 
-  @doc """
-  The namespace of the environment `name`.
-
-      iex> Ehos.Operator.Environment.namespace_name("production")
-      "ehos-env-production"
-  """
+  @doc "The namespace of the environment `name` (`Ehos.Cluster.environment_namespace/1`)."
   @spec namespace_name(String.t()) :: String.t()
-  def namespace_name(name), do: @prefix <> name
+  def namespace_name(name), do: Ehos.Cluster.environment_namespace(name)
 
   @doc """
   Whether `namespace`, a namespace as the API server returned it, is the one the operator made for

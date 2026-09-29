@@ -32,6 +32,16 @@ defmodule Ehos.Cluster do
   @spec namespace() :: String.t()
   def namespace, do: "ehos-system"
 
+  @doc """
+  The namespace the operator realises the environment `name` in (D-55). An environment's name has
+  at most 54 characters, so that this is a DNS label of at most 63.
+
+      iex> Ehos.Cluster.environment_namespace("production")
+      "ehos-env-production"
+  """
+  @spec environment_namespace(String.t()) :: String.t()
+  def environment_namespace(name), do: "ehos-env-" <> name
+
   @doc "The custom resource definitions for every EHOS kind, in a stable order."
   @spec crds() :: [CRD.t()]
   def crds do
@@ -102,18 +112,27 @@ defmodule Ehos.Cluster do
   task that is killed when the time is up.
 
   A `get` or `list` answers `{:ok, object}`, any other verb `:ok`. The API server's reasons that a
-  caller acts on are atoms; a refusal keeps the API server's message.
+  caller acts on are atoms; a refusal keeps the API server's message. The task is linked to the
+  caller, so whatever `k8s` raises or exits with inside it is caught there and returned as an
+  error, rather than taking the caller down with it.
   """
   @spec run(K8s.Conn.t(), K8s.Operation.t(), pos_integer()) ::
           :ok | {:ok, map()} | {:error, error()}
   def run(conn, %K8s.Operation{} = operation, timeout) do
-    task = Task.async(fn -> K8s.Client.run(conn, operation) end)
+    task = Task.async(fn -> contained(fn -> K8s.Client.run(conn, operation) end) end)
 
     case Task.yield(task, timeout) || Task.shutdown(task, :brutal_kill) do
       {:ok, result} -> result(operation.verb, result)
       nil -> {:error, :timeout}
-      {:exit, reason} -> {:error, reason}
     end
+  end
+
+  defp contained(call) do
+    call.()
+  rescue
+    exception -> {:error, exception}
+  catch
+    :exit, reason -> {:error, {:exit, reason}}
   end
 
   defp result(verb, {:ok, object}) when verb in [:get, :list], do: {:ok, object}
@@ -135,6 +154,7 @@ defmodule Ehos.Cluster do
   def describe(:timeout), do: "the Kubernetes API did not answer in time"
   def describe(reason) when is_atom(reason), do: Atom.to_string(reason)
   def describe(%{__exception__: true} = exception), do: Exception.message(exception)
+  def describe({:exit, reason}), do: "the Kubernetes client stopped: " <> inspect(reason)
   def describe(reason), do: inspect(reason)
 
   defp crd(kind, short_names, version) do

@@ -191,6 +191,24 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     assert message =~ "did not answer in time"
   end
 
+  test "a namespace that exists but cannot be read is reported" do
+    KubeMock
+    |> expect(:create, fn _conn, _namespace -> {:error, :already_exists} end)
+    |> expect(:get, fn _conn, _api, _kind, _ns, _name -> {:error, :timeout} end)
+
+    assert %{"reason" => "NamespaceUnreadable"} =
+             ready(run(:add, environment(1, finalizers: [@finalizer])))
+  end
+
+  test "a RoleBinding the API server refuses is reported, and nothing more is written" do
+    KubeMock
+    |> expect(:create, fn _conn, _namespace -> :ok end)
+    |> expect(:create, fn _conn, _binding -> {:error, {:forbidden, "denied request"}} end)
+
+    assert %{"reason" => "RoleBindingNotCreated", "message" => "denied request"} =
+             ready(run(:add, environment(1, finalizers: [@finalizer])))
+  end
+
   test "a finalizer that cannot be added stops the environment before anything is made" do
     expect(KubeMock, :put_finalizers, fn _conn, _object, _finalizers -> {:error, :conflict} end)
 
@@ -260,6 +278,23 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       |> expect(:put_finalizers, fn _conn, _object, [] -> :ok end)
 
       assert run(:modify, environment(2, finalizers: [@finalizer], deleting: true)).halted
+    end
+
+    test "keeps its finalizer when the namespace cannot be read, deleted, or the finalizer removed" do
+      KubeMock
+      |> expect(:get, fn _conn, _api, _kind, _ns, _name -> {:error, :timeout} end)
+      |> expect(:get, fn _conn, _api, _kind, _ns, _name -> {:ok, our_namespace()} end)
+      |> expect(:delete, fn _conn, _api, _kind, _ns, _name -> {:error, {:forbidden, "no"}} end)
+      |> expect(:get, fn _conn, _api, _kind, _ns, _name -> {:error, :not_found} end)
+      |> expect(:put_finalizers, fn _conn, _object, [] -> {:error, :conflict} end)
+
+      deleted = environment(2, finalizers: [@finalizer], deleting: true)
+
+      for _attempt <- 1..3 do
+        result = run(:reconcile, deleted)
+        assert result.halted
+        assert events(result) == []
+      end
     end
 
     test "without the operator's finalizer is not touched" do

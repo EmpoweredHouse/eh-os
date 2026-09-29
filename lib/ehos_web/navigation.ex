@@ -83,6 +83,15 @@ defmodule EhosWeb.Navigation do
          icon: "hero-squares-2x2",
          nested?: true
        }},
+      # Anyone signed in sees the environments; creating one needs ehos.environment.manage.
+      {:signed_in,
+       %{
+         id: "nav-environments",
+         label: "Environments",
+         to: ~p"/environments",
+         icon: "hero-server-stack",
+         nested?: true
+       }},
       {EhosWeb.BindingsLive,
        %{id: "nav-bindings", label: "Bindings", to: ~p"/bindings", icon: "hero-link"}},
       {EhosWeb.AuditLive,

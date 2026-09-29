@@ -1,0 +1,132 @@
+defmodule Ehos.Environments.Cluster.KubernetesTest do
+  # D-55: the governance plane writes EhosEnvironment objects in ehos-system and reads back what the
+  # operator reported, over HTTPS against a fake API server.
+  #
+  # Not async: the connection is read from the application's environment, which the tests set.
+  use ExUnit.Case, async: false
+
+  import Ehos.FakeKubernetes, only: [respond: 3, status: 4]
+  import Plug.Conn, only: [get_req_header: 2]
+
+  alias Ehos.Environments.Cluster.Kubernetes
+  alias Ehos.Environments.Environment
+  alias Ehos.FakeKubernetes
+
+  @moduletag :tmp_dir
+  @moduletag evidence: "D-55"
+
+  @path "/apis/ehos.empowered.house/v1alpha1/namespaces/ehos-system/ehosenvironments"
+
+  defp serve(%{tmp_dir: dir}, handler) do
+    %{kubeconfig: path} = FakeKubernetes.start!(dir, handler)
+    previous = Application.get_env(:ehos, Ehos.Environments.Cluster)
+    Application.put_env(:ehos, Ehos.Environments.Cluster, conn: {:kubeconfig, path, "fake"})
+
+    on_exit(fn ->
+      if previous,
+        do: Application.put_env(:ehos, Ehos.Environments.Cluster, previous),
+        else: Application.delete_env(:ehos, Ehos.Environments.Cluster)
+    end)
+  end
+
+  defp object(name, conditions, extra \\ %{}) do
+    %{
+      "metadata" => Map.merge(%{"name" => name, "namespace" => "ehos-system"}, extra),
+      "spec" => %{"type" => "production"},
+      "status" => %{"conditions" => conditions}
+    }
+  end
+
+  test "writes the environment's object with server-side apply, as the governance plane",
+       context do
+    test = self()
+
+    serve(context, fn conn ->
+      send(
+        test,
+        {conn.method, conn.request_path, conn.query_string, conn.assigns.body,
+         get_req_header(conn, "content-type")}
+      )
+
+      respond(conn, 200, conn.assigns.body)
+    end)
+
+    assert Kubernetes.apply_environment(%Environment{name: "production-eu", type: :production}) ==
+             :ok
+
+    assert_received {"PATCH", path, query, body, ["application/apply-patch+yaml"]}
+    assert path == @path <> "/production-eu"
+    assert URI.decode_query(query) == %{"fieldManager" => "ehos-governance", "force" => "true"}
+
+    assert body == %{
+             "apiVersion" => "ehos.empowered.house/v1alpha1",
+             "kind" => "EhosEnvironment",
+             "metadata" => %{"name" => "production-eu", "namespace" => "ehos-system"},
+             "spec" => %{"type" => "production"}
+           }
+  end
+
+  test "deletes the object, and one that is gone already is no error", context do
+    serve(context, fn
+      %{path_info: [_, _, _, _, _, _, "gone"]} = conn -> status(conn, 404, "NotFound", "gone")
+      %{path_info: [_, _, _, _, _, _, "busy"]} = conn -> status(conn, 403, "Forbidden", "no")
+      conn -> respond(conn, 200, %{"kind" => "Status", "status" => "Success"})
+    end)
+
+    assert Kubernetes.delete_environment("review-1") == :ok
+    assert Kubernetes.delete_environment("gone") == :ok
+    assert Kubernetes.delete_environment("busy") == {:error, {:forbidden, "no"}}
+  end
+
+  test "reads what the operator reported on one object, or on every one", context do
+    ready = %{"type" => "Ready", "status" => "True", "reason" => "Realised", "message" => "ok"}
+
+    failing = %{
+      "type" => "Ready",
+      "status" => "False",
+      "reason" => "NotApplied",
+      "message" => "no"
+    }
+
+    serve(context, fn
+      %{method: "GET", path_info: [_, _, _, _, _, "ehosenvironments"]} = conn ->
+        respond(conn, 200, %{
+          "items" => [
+            object("production", [ready]),
+            object("review-1", [failing], %{"deletionTimestamp" => "2026-09-29T10:00:00Z"}),
+            object("review-2", [])
+          ]
+        })
+
+      %{path_info: [_, _, _, _, _, _, "missing"]} = conn ->
+        status(conn, 404, "NotFound", "not found")
+
+      %{method: "GET"} = conn ->
+        respond(conn, 200, object("production", [%{"type" => "Other"}, ready]))
+    end)
+
+    assert Kubernetes.environment_status("production") ==
+             {:ok, %{ready: true, reason: "Realised", message: "ok", deleting: false}}
+
+    assert Kubernetes.environment_status("missing") == {:error, :not_found}
+
+    assert {:ok, statuses} = Kubernetes.environment_statuses()
+
+    assert statuses["review-1"] == %{
+             ready: false,
+             reason: "NotApplied",
+             message: "no",
+             deleting: true
+           }
+
+    assert statuses["review-2"] == %{ready: :unknown, reason: nil, message: nil, deleting: false}
+  end
+
+  test "is refused when no connection is configured" do
+    previous = Application.get_env(:ehos, Ehos.Environments.Cluster)
+    Application.delete_env(:ehos, Ehos.Environments.Cluster)
+    on_exit(fn -> previous && Application.put_env(:ehos, Ehos.Environments.Cluster, previous) end)
+
+    assert Kubernetes.environment_status("production") == {:error, :not_configured}
+  end
+end

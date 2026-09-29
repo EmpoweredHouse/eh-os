@@ -174,6 +174,11 @@ defmodule Ehos.Environments do
   @spec status(String.t()) :: {:ok, Cluster.status()} | {:error, Ehos.Cluster.error()}
   def status(name), do: Cluster.impl().environment_status(name)
 
+  @doc "A changeset for the form that creates an environment."
+  @spec change_environment(map()) :: Ecto.Changeset.t()
+  def change_environment(attrs \\ %{}),
+    do: Environment.create_changeset(%Environment{}, attrs)
+
   @doc """
   Inserts an environment's row and nothing else: no decision is recorded and no object written.
   For tests' fixtures only; the console and the release command use `create/2`.
