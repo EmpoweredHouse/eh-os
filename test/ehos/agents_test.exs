@@ -18,6 +18,26 @@ defmodule Ehos.AgentsTest do
     assert %Principal{kind: :agent} = Repo.get!(Principal, agent.id)
   end
 
+  describe "a name" do
+    alias Ehos.Agents.Agent
+
+    defp errors(name),
+      do: Agent.changeset(%Agent{}, %{name: name}).errors |> Keyword.get_values(:name)
+
+    test "is at most 80 characters, however many code points each takes" do
+      assert errors(String.duplicate("नि", 42)) == []
+      assert errors(String.duplicate("🇵🇱", 40)) == []
+      assert [{"should be at most %{count} character(s)", _}] = errors(String.duplicate("a", 81))
+    end
+
+    test "is refused when its column could not hold it" do
+      assert errors("a" <> String.duplicate("\u0301", 254)) == []
+      assert [{"is too long to store", []}] = errors("a" <> String.duplicate("\u0301", 255))
+      assert [{"must be UTF-8 text", []}] = errors(<<"a", 0xFF, "b">>)
+      assert [{"cannot hold control characters", []}] = errors("a\u0000b")
+    end
+  end
+
   test "a refused name leaves no principal behind" do
     owner = person_fixture()
     principals = Repo.aggregate(Principal, :count)

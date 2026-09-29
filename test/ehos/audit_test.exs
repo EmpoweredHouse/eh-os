@@ -264,7 +264,9 @@ defmodule Ehos.AuditTest do
       assert %Event{outcome: :refused, reason: "invalid"} = latest("agent.create")
 
       {:error, _} = Agents.create_agent(grace, <<"a", 0xFF, "b">>)
-      assert %Event{details: %{"name" => "a\uFFFDb"}} = latest("agent.create")
+
+      assert %Event{outcome: :refused, reason: "invalid", details: %{"name" => "a\uFFFDb"}} =
+               latest("agent.create")
 
       nul = put_in(manifest_fixture(), ["roles", Access.at(0), "capabilities"], ["a\u0000b"])
       {:error, [_ | _]} = Applications.submit_manifest(c.admin, Jason.encode!(nul))
