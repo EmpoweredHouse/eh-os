@@ -684,3 +684,14 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: contradicts governance.database.caSecretName
+
+  # D-55: only the server's container gets a token, through its volume; any other pod run as the
+  # account gets none.
+  - it: gives no token by default to a pod run as its account
+    documentSelector:
+      path: kind
+      value: ServiceAccount
+    asserts:
+      - equal:
+          path: automountServiceAccountToken
+          value: false
