@@ -90,6 +90,9 @@ defmodule Ehos.Accounts.Person do
   defp validate_password(changeset, opts) do
     changeset
     |> validate_required([:password])
+    # bcrypt reads a password up to its first NUL, so one that began with it would match any other
+    # that did. It is never hashed, so it is not stored, but it is refused as other text is.
+    |> Ehos.Text.validate_storable(:password)
     |> validate_length(:password, min: 12, max: 72)
     # Examples of additional password validation:
     # |> validate_format(:password, ~r/[a-z]/, message: "at least one lower case character")

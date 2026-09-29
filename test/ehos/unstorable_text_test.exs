@@ -123,4 +123,20 @@ defmodule Ehos.UnstorableTextTest do
     for row <- requests,
         do: assert({row.outcome, row.reason, row.subject_id} == {:refused, "invalid", person.id})
   end
+
+  # bcrypt stops at a NUL: "\0" and twelve characters would be the empty password.
+  test "a password holding a NUL is refused, and never hashed" do
+    person = person_fixture()
+
+    assert Bcrypt.verify_pass("\0zzzzzzzzzzzz", Bcrypt.hash_pwd_salt("\0aaaaaaaaaaaa"))
+
+    for password <- ["\0" <> valid_person_password(), valid_person_password() <> "\0"] do
+      assert {:error, changeset} =
+               Accounts.update_person_password(Scope.for_person(person), %{password: password})
+
+      assert "must be UTF-8 text without a NUL character" in errors_on(changeset).password
+    end
+
+    assert Repo.reload!(person).hashed_password == person.hashed_password
+  end
 end
