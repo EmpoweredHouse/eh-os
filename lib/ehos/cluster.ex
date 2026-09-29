@@ -60,6 +60,83 @@ defmodule Ehos.Cluster do
     end
   end
 
+  @typedoc """
+  How a node reaches the Kubernetes API: the pod's own service account, in the cluster, or a
+  kubeconfig file and one of its contexts, in development.
+  """
+  @type connection :: :service_account | {:kubeconfig, Path.t(), String.t()}
+
+  @doc """
+  A connection to the Kubernetes API, built from the pod's service account or a kubeconfig file.
+  Nothing here contacts the API server: a cluster that cannot be reached shows up at the first call.
+  """
+  @spec connect(connection()) :: {:ok, K8s.Conn.t()} | {:error, String.t()}
+  def connect(:service_account) do
+    K8s.Conn.from_service_account()
+    |> connected("the pod's service account (is it in a cluster?)")
+  end
+
+  def connect({:kubeconfig, path, context}) do
+    K8s.Conn.from_file(Path.expand(path), context: context)
+    |> connected("#{path}, context #{context}")
+  end
+
+  defp connected({:ok, conn}, _source), do: {:ok, conn}
+
+  defp connected({:error, reason}, source),
+    do: {:error, "cannot connect to Kubernetes through #{source}: #{inspect(reason)}"}
+
+  @typedoc "Why a call failed: the API server's reason, or `:timeout`."
+  @type error ::
+          :not_found
+          | :already_exists
+          | :conflict
+          | {:forbidden, String.t()}
+          | {:invalid, String.t()}
+          | :timeout
+          | term()
+
+  @doc """
+  Runs `operation` against the API through `conn`, and answers within `timeout` milliseconds or
+  with `{:error, :timeout}`: the `k8s` library sets no timeout of its own, so the request runs in a
+  task that is killed when the time is up.
+
+  A `get` or `list` answers `{:ok, object}`, any other verb `:ok`. The API server's reasons that a
+  caller acts on are atoms; a refusal keeps the API server's message.
+  """
+  @spec run(K8s.Conn.t(), K8s.Operation.t(), pos_integer()) ::
+          :ok | {:ok, map()} | {:error, error()}
+  def run(conn, %K8s.Operation{} = operation, timeout) do
+    task = Task.async(fn -> K8s.Client.run(conn, operation) end)
+
+    case Task.yield(task, timeout) || Task.shutdown(task, :brutal_kill) do
+      {:ok, result} -> result(operation.verb, result)
+      nil -> {:error, :timeout}
+      {:exit, reason} -> {:error, reason}
+    end
+  end
+
+  defp result(verb, {:ok, object}) when verb in [:get, :list], do: {:ok, object}
+  defp result(_verb, {:ok, _object}), do: :ok
+  defp result(_verb, {:error, %K8s.Client.APIError{} = error}), do: {:error, reason(error)}
+  defp result(_verb, {:error, reason}), do: {:error, reason}
+
+  defp reason(%{reason: "NotFound"}), do: :not_found
+  defp reason(%{reason: "AlreadyExists"}), do: :already_exists
+  defp reason(%{reason: "Conflict"}), do: :conflict
+  defp reason(%{reason: "Forbidden", message: message}), do: {:forbidden, message}
+  defp reason(%{reason: "Invalid", message: message}), do: {:invalid, message}
+  defp reason(error), do: error
+
+  @doc "Describes a failure `run/3` returned, for a log line or a condition's message."
+  @spec describe(error()) :: String.t()
+  def describe({:forbidden, message}), do: message
+  def describe({:invalid, message}), do: message
+  def describe(:timeout), do: "the Kubernetes API did not answer in time"
+  def describe(reason) when is_atom(reason), do: Atom.to_string(reason)
+  def describe(%{__exception__: true} = exception), do: Exception.message(exception)
+  def describe(reason), do: inspect(reason)
+
   defp crd(kind, short_names, version) do
     %CRD{
       group: @group,

@@ -33,8 +33,12 @@ config :swoosh, :api_client, false
 # Tests call the health plug directly, and Ehos.HealthMock stands in for the readiness check.
 config :ehos, :health, Ehos.HealthMock
 
-# Tests exercise the operator's controllers directly; no manager talks to a cluster.
-config :ehos, Ehos.Operator, manager: false
+# Tests exercise the operator's controllers directly; no manager talks to a cluster, and their
+# calls to the API go to Ehos.Operator.KubeMock.
+config :ehos, Ehos.Operator, manager: false, kube: Ehos.Operator.KubeMock
+
+# The console's writes of EhosEnvironment objects go to a mock.
+config :ehos, :environments_cluster, Ehos.Environments.ClusterMock
 
 # Print only warnings and errors during test
 config :logger, level: :warning

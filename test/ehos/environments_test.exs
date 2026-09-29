@@ -17,7 +17,7 @@ defmodule Ehos.EnvironmentsTest do
     assert Enum.map(Environments.list_environments(), & &1.name) == ["production", "review-42"]
   end
 
-  test "a name is a DNS label, because the cluster and the credential's audience carry it" do
+  test "a name is a DNS label of at most 54 characters, because the cluster and the credential's audience carry it" do
     for name <- [
           "Production",
           "-staging",
@@ -25,7 +25,7 @@ defmodule Ehos.EnvironmentsTest do
           "stag_ing",
           "a/b",
           "",
-          String.duplicate("a", 64)
+          String.duplicate("a", 55)
         ] do
       assert {:error, changeset} =
                Environments.create_environment(%{name: name, type: "ephemeral"}),
@@ -34,9 +34,10 @@ defmodule Ehos.EnvironmentsTest do
       assert errors_on(changeset)[:name] != nil
     end
 
+    # D-55: `ehos-env-<name>` is a namespace, a DNS label of at most 63 characters.
     assert {:ok, _} =
              Environments.create_environment(%{
-               name: String.duplicate("a", 63),
+               name: String.duplicate("a", 54),
                type: "ephemeral"
              })
   end
@@ -55,7 +56,7 @@ defmodule Ehos.EnvironmentsTest do
     assert {:error, changeset} =
              Environments.create_environment(%{name: environment.name, type: "production"})
 
-    assert "has already been taken" in errors_on(changeset).name
+    assert "is already an environment's name" in errors_on(changeset).name
   end
 
   test "the type is production or ephemeral" do
@@ -80,5 +81,25 @@ defmodule Ehos.EnvironmentsTest do
         [Ecto.UUID.dump!(Ecto.UUID.generate())]
       )
     end
+
+    assert_raise Postgrex.Error, ~r/name_fits_a_namespace/, fn ->
+      Repo.query!(
+        "INSERT INTO environments (id, name, type, inserted_at, updated_at) VALUES ($1, $2, 'ephemeral', now(), now())",
+        [Ecto.UUID.dump!(Ecto.UUID.generate()), String.duplicate("a", 55)]
+      )
+    end
+  end
+
+  # D-58: only environments that are not removed must have different names.
+  test "the database lets a removed environment's name be used again, and no current one's" do
+    removed = environment_fixture(%{name: "review-1"})
+    Repo.update!(Ecto.Changeset.change(removed, removed_at: DateTime.utc_now(:second)))
+
+    assert {:ok, again} = Environments.create_environment(%{name: "review-1", type: "ephemeral"})
+
+    assert {:error, _taken} =
+             Environments.create_environment(%{name: "review-1", type: "ephemeral"})
+
+    assert again.id != removed.id
   end
 end

@@ -25,6 +25,7 @@ defmodule Ehos.Credentials do
   alias Ehos.Audit
   alias Ehos.Authority.RoleBinding
   alias Ehos.Credentials.Keys
+  alias Ehos.Environments
   alias Ehos.Environments.Environment
   alias Ehos.Repo
   alias Ehos.RoleBindings
@@ -97,7 +98,7 @@ defmodule Ehos.Credentials do
     with {:ok, application_id} <- cast(application_id),
          {:ok, environment_id} <- cast(environment_id),
          %Application{} = application <- Repo.get(Application, application_id),
-         %Environment{} = environment <- Repo.get(Environment, environment_id) do
+         %Environment{} = environment <- Repo.get(Environments.current(), environment_id) do
       {:ok, {application, environment}}
     else
       _ -> {:error, :unknown_audience}

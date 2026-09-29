@@ -531,7 +531,11 @@ defmodule Ehos.Dev.Cluster do
           "--set",
           "governance.ingress.tls.secretName=#{@tls_secret}",
           "--set",
-          "governance.ingress.annotations.cert-manager\\.io/issuer=#{@ca_name}"
+          "governance.ingress.annotations.cert-manager\\.io/issuer=#{@ca_name}",
+          # D-55: a pod in an environment runs images from the cluster's own registry, where the
+          # build is pushed, as well as from EmpoweredHouse's.
+          "--set",
+          "environments.allowedImagePrefixes={#{cluster.registry}:#{cluster.registry_port}/,ghcr.io/empoweredhouse/}"
         ])
       end
     end)

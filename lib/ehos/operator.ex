@@ -53,15 +53,10 @@ defmodule Ehos.Operator do
     end
   end
 
-  defp connect!(:service_account),
-    do: ok!(K8s.Conn.from_service_account(), "the pod's service account (is it in a cluster?)")
-
-  defp connect!({:kubeconfig, path, context}),
-    do:
-      ok!(K8s.Conn.from_file(Path.expand(path), context: context), "#{path}, context #{context}")
-
-  defp ok!({:ok, conn}, _source), do: conn
-
-  defp ok!({:error, reason}, source),
-    do: raise("cannot connect to Kubernetes through #{source}: #{inspect(reason)}")
+  defp connect!(connection) do
+    case Ehos.Cluster.connect(connection) do
+      {:ok, conn} -> conn
+      {:error, message} -> raise message
+    end
+  end
 end

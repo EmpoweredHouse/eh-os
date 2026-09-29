@@ -1,0 +1,48 @@
+defmodule Ehos.Operator.Kube.Client do
+  @moduledoc """
+  `Ehos.Operator.Kube` through the `k8s` library, as the operator's field manager, each call
+  bounded by `Ehos.Operator.Kube.timeout/0` (`Ehos.Cluster.run/3`).
+  """
+
+  @behaviour Ehos.Operator.Kube
+
+  @field_manager "ehos-operator"
+
+  @impl true
+  def create(conn, manifest), do: manifest |> K8s.Client.create() |> run(conn)
+
+  @impl true
+  def apply(conn, manifest),
+    do: manifest |> K8s.Client.apply(field_manager: @field_manager, force: true) |> run(conn)
+
+  @impl true
+  def get(conn, api_version, kind, namespace, name) do
+    api_version |> K8s.Client.get(kind, path(namespace, name)) |> run(conn)
+  end
+
+  @impl true
+  def delete(conn, api_version, kind, namespace, name) do
+    api_version |> K8s.Client.delete(kind, path(namespace, name)) |> run(conn)
+  end
+
+  @impl true
+  def put_finalizers(conn, object, finalizers) do
+    patch = %{
+      "apiVersion" => object["apiVersion"],
+      "kind" => object["kind"],
+      "metadata" => %{
+        "name" => object["metadata"]["name"],
+        "namespace" => object["metadata"]["namespace"],
+        "resourceVersion" => object["metadata"]["resourceVersion"],
+        "finalizers" => finalizers
+      }
+    }
+
+    patch |> K8s.Client.patch(:merge) |> run(conn)
+  end
+
+  defp path(nil, name), do: [name: name]
+  defp path(namespace, name), do: [namespace: namespace, name: name]
+
+  defp run(operation, conn), do: Ehos.Cluster.run(conn, operation, Ehos.Operator.Kube.timeout())
+end

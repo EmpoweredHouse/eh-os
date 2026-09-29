@@ -32,11 +32,27 @@ if config_env() == :prod and role == :operator do
     watch_namespace: System.get_env("BONNY_POD_NAMESPACE", Ehos.Cluster.namespace())
 end
 
+# D-55: what the operator makes for every environment, from the chart. In the cluster it cannot
+# realise one without it, so it refuses to start; run by hand in development, it reports each
+# environment `NotConfigured` instead.
+if config_env() != :test and role == :operator do
+  case Ehos.Operator.Environment.from_env(System.get_env()) do
+    {:ok, settings} ->
+      config :ehos, Ehos.Operator, environment: settings
+
+    {:error, message} ->
+      if config_env() == :prod, do: raise("cannot start the operator: #{message}")
+  end
+end
+
 if port = System.get_env("HEALTH_PORT") do
   config :ehos, EhosWeb.Health, port: String.to_integer(port)
 end
 
 if config_env() == :prod and role == :governance do
+  # D-55: the server writes EHOS objects as its own service account.
+  config :ehos, Ehos.Environments.Cluster, conn: :service_account
+
   database_url =
     System.get_env("DATABASE_URL") ||
       raise """

@@ -1,53 +1,260 @@
 defmodule Ehos.Operator.EnvironmentController do
   @moduledoc """
-  Reconciles `EhosEnvironment` objects.
+  Realises `EhosEnvironment` objects (D-55).
 
-  In Stage 3 it only observes: it records the generation it has seen and a `Ready` condition that
-  says realising an environment is not implemented yet. The watch, the status writes, the events
-  and the permissions behind them are real; creating the environment's namespace, quota and network
-  rules arrives in Stage 5.
+  For each environment it makes what `Ehos.Operator.Environment` lists, in that order: the
+  namespace, the `RoleBinding` that gives the operator its rights there, then the quota, the limits
+  and the network rules. Once all of them are in place it reports `Ready: True`, which is
+  ARCHITECTURE's `provisioned`; until then `Ready: False`, with the reason it stopped at. Periodic
+  reconciliation, every 30 seconds, tries again.
+
+  An environment carries the operator's finalizer, since what it made lives in another namespace
+  and an owner reference cannot cross one. When the object is deleted, the operator deletes the
+  namespace, which takes everything in it, and lets the object go once the namespace is gone. It
+  never deletes a namespace it did not make: one that lacks its labels is left, and the object let
+  go.
   """
 
   use Bonny.ControllerV2
 
-  alias Bonny.Axn
-  alias Ehos.Operator.Condition
+  require Logger
 
+  alias Bonny.Axn
+  alias Ehos.Operator.{Condition, Environment, Kube}
+
+  @finalizer "ehos.empowered.house/environment"
+
+  # RBAC takes a moment to see a new RoleBinding, and until it does the operator may not write in
+  # the namespace. It asks again this many times, this far apart, before leaving it to the next
+  # reconciliation.
+  @binding_attempts 5
+  @binding_retry_ms 1_000
+
+  # A deleted environment is handled before anything else, whatever its generation.
+  step(:finalize)
   # Skips a change it has already seen, and records the generation it saw.
   step(Bonny.Pluggable.SkipObservedGenerations)
   step(:handle_event)
+
+  @doc "The finalizer every `EhosEnvironment` carries while the operator holds what it made."
+  @spec finalizer() :: String.t()
+  def finalizer, do: @finalizer
+
+  @doc false
+  @spec finalize(Axn.t(), keyword()) :: Axn.t()
+  def finalize(%Axn{action: action, resource: %{"metadata" => metadata}} = axn, _opts)
+      when action in [:add, :modify, :reconcile] and is_map_key(metadata, "deletionTimestamp") do
+    if @finalizer in List.wrap(metadata["finalizers"]) do
+      axn |> remove() |> Pluggable.Token.halt()
+    else
+      Pluggable.Token.halt(axn)
+    end
+  end
+
+  def finalize(axn, _opts), do: axn
 
   @doc false
   @spec handle_event(Axn.t(), keyword()) :: Axn.t()
   def handle_event(%Axn{action: action} = axn, _opts)
       when action in [:add, :modify, :reconcile] do
+    name = axn.resource["metadata"]["name"]
+
+    result =
+      with {:ok, axn} <- hold(axn),
+           {:ok, settings} <- settings(),
+           :ok <- make_namespace(axn.conn, name),
+           :ok <- make_role_binding(axn.conn, name, settings),
+           :ok <- apply_contents(axn.conn, Environment.contents(name, settings)) do
+        {:ok, axn}
+      else
+        {:error, reason, message} -> {:error, axn, reason, message}
+      end
+
+    case result do
+      {:ok, axn} ->
+        axn
+        |> ready(
+          "True",
+          "Realised",
+          "The environment's namespace, quota and network rules are in place."
+        )
+        |> announce(action)
+
+      {:error, axn, reason, message} ->
+        Logger.warning("Environment #{name} is not realised: #{reason}: #{message}")
+
+        axn
+        |> ready("False", reason, message)
+        |> announce(action, reason: reason, message: message)
+    end
+  end
+
+  def handle_event(%Axn{action: :delete} = axn, _opts), do: axn
+
+  # Adds the finalizer the first time the operator sees the environment.
+  defp hold(%Axn{resource: resource} = axn) do
+    finalizers = List.wrap(resource["metadata"]["finalizers"])
+
+    if @finalizer in finalizers do
+      {:ok, axn}
+    else
+      case Kube.impl().put_finalizers(axn.conn, resource, [@finalizer | finalizers]) do
+        :ok ->
+          {:ok, put_in(axn.resource["metadata"]["finalizers"], [@finalizer | finalizers])}
+
+        {:error, reason} ->
+          {:error, "FinalizerNotAdded", describe(reason)}
+      end
+    end
+  end
+
+  defp settings do
+    case Keyword.fetch(Application.get_env(:ehos, Ehos.Operator, []), :environment) do
+      {:ok, %Environment{} = settings} -> {:ok, settings}
+      _none -> {:error, "NotConfigured", "The operator has no settings for environments."}
+    end
+  end
+
+  # The namespace is created once and never changed (D-55). One that exists already must be the
+  # operator's own for this environment, or the environment is not realised there.
+  defp make_namespace(conn, name) do
+    namespace = Environment.namespace(name)
+
+    case Kube.impl().create(conn, namespace) do
+      :ok ->
+        :ok
+
+      {:error, :already_exists} ->
+        case Kube.impl().get(conn, "v1", "Namespace", nil, Environment.namespace_name(name)) do
+          {:ok, existing} ->
+            cond do
+              not Environment.ours?(existing, name) ->
+                {:error, "NamespaceTaken",
+                 "The namespace #{Environment.namespace_name(name)} exists and is not this environment's."}
+
+              is_map_key(existing["metadata"], "deletionTimestamp") ->
+                {:error, "NamespaceTerminating",
+                 "The namespace #{Environment.namespace_name(name)} is still being deleted."}
+
+              true ->
+                :ok
+            end
+
+          {:error, reason} ->
+            {:error, "NamespaceUnreadable", describe(reason)}
+        end
+
+      {:error, reason} ->
+        {:error, "NamespaceNotCreated", describe(reason)}
+    end
+  end
+
+  defp make_role_binding(conn, name, settings) do
+    case Kube.impl().create(conn, Environment.role_binding(name, settings)) do
+      result when result in [:ok, {:error, :already_exists}] -> :ok
+      {:error, reason} -> {:error, "RoleBindingNotCreated", describe(reason)}
+    end
+  end
+
+  defp apply_contents(conn, manifests), do: apply_contents(conn, manifests, @binding_attempts)
+
+  defp apply_contents(_conn, [], _attempts), do: :ok
+
+  defp apply_contents(conn, [manifest | rest] = manifests, attempts) do
+    case Kube.impl().apply(conn, manifest) do
+      :ok ->
+        apply_contents(conn, rest, attempts)
+
+      # The binding made a moment ago may not be seen yet.
+      {:error, {:forbidden, _message}} when attempts > 1 ->
+        Process.sleep(@binding_retry_ms)
+        apply_contents(conn, manifests, attempts - 1)
+
+      {:error, reason} ->
+        {:error, "NotApplied",
+         "#{manifest["kind"]} #{manifest["metadata"]["name"]}: #{describe(reason)}"}
+    end
+  end
+
+  # Deletes the namespace, and lets the object go once it is gone. While it is being deleted, the
+  # next reconciliation looks again.
+  defp remove(%Axn{resource: resource, conn: conn} = axn) do
+    name = resource["metadata"]["name"]
+    namespace = Environment.namespace_name(name)
+
+    case Kube.impl().get(conn, "v1", "Namespace", nil, namespace) do
+      {:error, :not_found} ->
+        release(axn)
+
+      {:ok, existing} ->
+        cond do
+          not Environment.ours?(existing, name) -> release(axn)
+          is_map_key(existing["metadata"], "deletionTimestamp") -> axn
+          true -> delete_namespace(axn, namespace)
+        end
+
+      {:error, reason} ->
+        Logger.warning("Environment #{name}: cannot read #{namespace}: #{describe(reason)}")
+        axn
+    end
+  end
+
+  defp delete_namespace(axn, namespace) do
+    case Kube.impl().delete(axn.conn, "v1", "Namespace", nil, namespace) do
+      result when result in [:ok, {:error, :not_found}] ->
+        Axn.success_event(axn,
+          reason: "Removing",
+          message: "Deleting the namespace #{namespace}."
+        )
+
+      {:error, reason} ->
+        Logger.warning("Cannot delete #{namespace}: #{describe(reason)}")
+        axn
+    end
+  end
+
+  defp release(%Axn{resource: resource} = axn) do
+    finalizers = List.delete(List.wrap(resource["metadata"]["finalizers"]), @finalizer)
+
+    case Kube.impl().put_finalizers(axn.conn, resource, finalizers) do
+      result when result in [:ok, {:error, :not_found}] ->
+        axn
+
+      {:error, reason} ->
+        Logger.warning(
+          "Cannot remove the finalizer of #{resource["metadata"]["name"]}: #{describe(reason)}"
+        )
+
+        axn
+    end
+  end
+
+  defp ready(axn, status, reason, message) do
     ready = %{
       "type" => "Ready",
-      "status" => "False",
-      "reason" => "NotImplemented",
-      "message" => "Environments are observed but not yet realised; that arrives in Stage 5.",
+      "status" => status,
+      "reason" => reason,
+      "message" => message,
       "observedGeneration" => get_in(axn.resource, ["metadata", "generation"])
     }
 
     now = DateTime.utc_now() |> DateTime.truncate(:second) |> DateTime.to_iso8601()
 
-    axn
-    |> Axn.update_status(fn status ->
+    Axn.update_status(axn, fn status ->
       Map.put(status, "conditions", Condition.put(Map.get(status, "conditions", []), ready, now))
     end)
-    |> announce(action)
   end
-
-  def handle_event(%Axn{action: :delete} = axn, _opts), do: axn
 
   # An event marks a change the operator has seen. Periodic reconciliation changes nothing, and an
   # event for every pass would bury the ones that matter.
-  defp announce(axn, :reconcile), do: axn
+  # A failure that persists is in the status; its event was published when it was first seen.
+  defp announce(axn, action, failure \\ nil)
+  defp announce(axn, :reconcile, _failure), do: axn
 
-  defp announce(axn, _action),
-    do:
-      Axn.success_event(axn,
-        reason: "Observed",
-        message: "The operator has seen this environment."
-      )
+  defp announce(axn, _action, nil),
+    do: Axn.success_event(axn, reason: "Realised", message: "The environment is in place.")
+
+  defp announce(axn, _action, failure), do: Axn.failure_event(axn, failure)
+
+  defp describe(reason), do: Ehos.Cluster.describe(reason)
 end

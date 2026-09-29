@@ -97,3 +97,7 @@ config :swoosh, :api_client, false
 # `mix ehos.cluster up` creates.
 config :ehos, Ehos.Operator,
   conn: {:kubeconfig, System.get_env("KUBECONFIG", "~/.kube/config"), "k3d-ehos"}
+
+# The console writes `EhosEnvironment` objects to the local cluster, as the kubeconfig's user.
+config :ehos, Ehos.Environments.Cluster,
+  conn: {:kubeconfig, System.get_env("KUBECONFIG", "~/.kube/config"), "k3d-ehos"}

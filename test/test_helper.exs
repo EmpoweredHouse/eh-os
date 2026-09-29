@@ -1,5 +1,26 @@
 Mox.defmock(Ehos.Dev.CommandRunnerMock, for: Ehos.Dev.CommandRunner)
 Mox.defmock(Ehos.HealthMock, for: Ehos.Health)
+Mox.defmock(Ehos.Operator.KubeMock, for: Ehos.Operator.Kube)
+Mox.defmock(Ehos.Environments.ClusterMock, for: Ehos.Environments.Cluster)
+
+# What the operator makes for every environment, from the chart's defaults, as the chart hands them
+# to the operator's pod (EHOS_ENVIRONMENT_SETTINGS).
+{:ok, environment_settings} =
+  "deploy/charts/ehos/values.yaml"
+  |> YamlElixir.read_from_file!()
+  |> Map.fetch!("environments")
+  |> Map.take(["quota", "limits", "ingressController", "dns"])
+  |> Jason.encode!()
+  |> Ehos.Operator.Environment.settings(
+    {"ehos-system", "ehos-operator"},
+    "ehos-operator-namespace"
+  )
+
+Application.put_env(
+  :ehos,
+  Ehos.Operator,
+  Keyword.put(Application.get_env(:ehos, Ehos.Operator, []), :environment, environment_settings)
+)
 
 # :cluster tests need a running local cluster and run with `mix test --only cluster`.
 # :known_defect tests assert correct behaviour the code does not have yet; they stay visible and

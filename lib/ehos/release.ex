@@ -165,12 +165,14 @@ defmodule Ehos.Release do
   defp record_first_administrator(_scope, _person, :administrator_exists), do: :ok
 
   @doc """
-  Creates an environment, `production` or `ephemeral`, and prints it.
+  Creates an environment, `production` or `ephemeral`, writes its `EhosEnvironment`, and prints
+  it.
 
       $ bin/ehos eval 'Ehos.Release.create_environment("production", "production")'
 
-  In Stage 4 this is how environments are made. Creating them in the console, and writing them to
-  the cluster, come in Stage 5.
+  The console does the same on `/environments`; this is for an installer before anyone can sign
+  in. It runs where the server does, in the governance pod, since it writes to the cluster as the
+  server's service account (D-55, D-58).
   """
   @spec create_environment(String.t(), String.t()) :: :ok
   def create_environment(name, type) do
@@ -186,26 +188,16 @@ defmodule Ehos.Release do
   # Creates the environment and prints it; raises with the reasons when it is refused.
   @spec print_environment(String.t(), String.t()) :: :ok
   def print_environment(name, type) do
-    entry = [
-      capability: "ehos.environment.manage",
-      # A name and a type refused are only what was typed (D-46); ones accepted are shorter.
-      details: %{"name" => Audit.given(name), "type" => Audit.given(type)}
-    ]
-
-    result =
-      Audit.decide(Scope.release(), "environment.create", entry, fn ->
-        with {:ok, environment} <- Environments.create_environment(%{name: name, type: type}) do
-          {:ok, environment, []}
-        end
-      end)
-
-    case result do
+    case Environments.create(Scope.release(), %{name: name, type: type}) do
       {:ok, environment} ->
         IO.puts("Created the #{environment.type} environment #{environment.name}.")
 
-      {:error, changeset} ->
+      {:error, %Ecto.Changeset{} = changeset} ->
         raise ArgumentError,
               "cannot create environment #{inspect(name)}: #{inspect(errors(changeset))}"
+
+      {:error, reason} ->
+        raise ArgumentError, "cannot create environment #{inspect(name)}: #{reason}"
     end
   end
 

@@ -196,3 +196,41 @@ TLS on rather than failing open.
 true
 {{- end -}}
 {{- end -}}
+
+{{/* The ClusterRole the operator binds in each namespace it makes, and only there (D-55). */}}
+{{- define "ehos.operatorNamespaceRole" -}}
+{{- printf "%s-namespace" (include "ehos.name" (dict "context" . "component" "operator")) -}}
+{{- end -}}
+
+{{/*
+What the operator makes for every environment (D-55), as the JSON it reads at start. These values
+arrived in 0.3.0, so `helm upgrade --reuse-values` from an earlier release lacks them: the chart
+refuses rather than start an operator with no quota or network rules to apply.
+*/}}
+{{- define "ehos.environmentSettings" -}}
+{{- $reuse := "is required; `helm upgrade --reuse-values` from before 0.3.0 leaves it unset, so use --reset-then-reuse-values (D-55)" -}}
+{{- $environments := .Values.environments | default dict -}}
+{{- toJson (dict
+      "quota" (required (printf "environments.quota %s" $reuse) $environments.quota)
+      "limits" (required (printf "environments.limits %s" $reuse) $environments.limits)
+      "ingressController" (required (printf "environments.ingressController %s" $reuse) $environments.ingressController)
+      "dns" (required (printf "environments.dns %s" $reuse) $environments.dns)) -}}
+{{- end -}}
+
+{{/*
+The images a pod in an environment may run, as an RE2 pattern: one of the allowed prefixes, then a
+repository, then a digest, never a tag (D-55, ARCHITECTURE.md §5.8).
+*/}}
+{{- define "ehos.allowedImagesPattern" -}}
+{{- $prefixes := list -}}
+{{- range (required "environments.allowedImagePrefixes is required: the registries a pod in an environment may pull from (D-55)" (.Values.environments | default dict).allowedImagePrefixes) -}}
+{{- if not (hasSuffix "/" .) -}}
+{{- fail (printf "environments.allowedImagePrefixes: %q must end in a slash, so it names a registry or a path within one" .) -}}
+{{- end -}}
+{{- $prefixes = append $prefixes (regexQuoteMeta .) -}}
+{{- end -}}
+{{- if not $prefixes -}}
+{{- fail "environments.allowedImagePrefixes is empty: no pod could run in an environment (D-55)" -}}
+{{- end -}}
+{{- printf "^(%s)[^@]+@sha256:[a-f0-9]{64}$" (join "|" $prefixes) -}}
+{{- end -}}

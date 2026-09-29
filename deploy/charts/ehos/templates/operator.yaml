@@ -1,10 +1,13 @@
 {{- /*
-The operator: it reads EHOS objects and reports their status (D-23, D-26). It opens no port and has
-no Service. Its permissions are namespaced while it only observes; Stage 5 gives it a ClusterRole
-for the namespaces it creates (D-28).
+The operator: it reads EHOS objects, realises them, and reports their status (D-23, D-26, D-55). It
+opens no port and has no Service. Its rights are in three places: its Role here, a ClusterRole to
+make namespaces and read what is not secret, and ehos-operator-namespace, which reaches it only
+through the RoleBinding it makes in each namespace it made. The admission policies in
+operator-admission.yaml confine every write it makes.
 */ -}}
 {{- $name := include "ehos.name" (dict "context" . "component" "operator") -}}
 {{- $namespace := include "ehos.namespace" . -}}
+{{- $namespaceRole := include "ehos.operatorNamespaceRole" . -}}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -23,10 +26,11 @@ metadata:
     {{- include "ehos.labels" . | nindent 4 }}
     app.kubernetes.io/component: operator
 rules:
-  # It watches EHOS objects and never changes what the governance plane wrote.
+  # It watches EHOS objects and never changes what the governance plane wrote: it patches them only
+  # to add and remove its finalizer, which the admission policy holds it to (D-55).
   - apiGroups: ["ehos.empowered.house"]
     resources: ["ehosenvironments", "ehosapplications", "ehosdeployments"]
-    verbs: ["get", "list", "watch"]
+    verbs: ["get", "list", "watch", "patch"]
   # It owns their status (D-28).
   - apiGroups: ["ehos.empowered.house"]
     resources: ["ehosenvironments/status", "ehosapplications/status", "ehosdeployments/status"]
@@ -56,6 +60,78 @@ subjects:
   - kind: ServiceAccount
     name: {{ $name }}
     namespace: {{ $namespace }}
+---
+# D-55: cluster-wide, it makes namespaces and reads what is not secret. No Secret, no ConfigMap.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: operator
+rules:
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["get", "list", "watch", "create", "delete"]
+  - apiGroups: [""]
+    resources: ["pods", "services", "resourcequotas", "limitranges"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingresses", "networkpolicies"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["rolebindings"]
+    verbs: ["get", "list", "watch", "create", "delete"]
+  # The one role it may hand out, and only to itself (the admission policy).
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["clusterroles"]
+    verbs: ["bind"]
+    resourceNames: [{{ $namespaceRole | quote }}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: operator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ $namespace }}
+---
+# D-55: every write it makes in an environment, and Secrets. Bound by no binding of the chart: the
+# operator binds it in each namespace it made, so it holds these rights there and nowhere else.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $namespaceRole }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: operator
+rules:
+  - apiGroups: [""]
+    resources: ["secrets", "configmaps", "serviceaccounts", "services", "resourcequotas", "limitranges"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingresses", "networkpolicies"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -101,6 +177,16 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.name
+            # D-55: the account each environment's RoleBinding names, the role it binds, and what
+            # it makes for every environment.
+            - name: EHOS_OPERATOR_SERVICE_ACCOUNT
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.serviceAccountName
+            - name: EHOS_NAMESPACE_ROLE
+              value: {{ $namespaceRole | quote }}
+            - name: EHOS_ENVIRONMENT_SETTINGS
+              value: {{ include "ehos.environmentSettings" . | quote }}
           resources:
             {{- toYaml .Values.operator.resources | nindent 12 }}
           securityContext:

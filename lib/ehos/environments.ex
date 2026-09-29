@@ -1,19 +1,182 @@
 defmodule Ehos.Environments do
   @moduledoc """
-  The environments EHOS knows about.
+  The environments EHOS knows about, and their objects in the cluster (D-55, D-58).
 
-  In Stage 4 an environment is a row that bindings and credentials name, created with the release
-  command `Ehos.Release.create_environment/2`. Writing it to the cluster as an `EhosEnvironment`,
-  and creating one in the console with `ehos.environment.manage`, come in Stage 5.
+  An environment is a row that bindings and credentials name, and an `EhosEnvironment` object in
+  `ehos-system`, which the operator realises as the namespace `ehos-env-<name>`. Creating one and
+  removing one are decisions that need `ehos.environment.manage` on the whole platform, and each is
+  recorded, allowed or refused. The object is written inside the decision's transaction, so an API
+  server that refuses it or cannot be reached refuses the decision and changes nothing here.
+
+  A removed environment keeps its row, which the audit record references, with `removed_at` set.
+  Every function here that finds or lists environments leaves it out, and its name is free again
+  once its object is gone from the cluster (D-58).
   """
 
   import Ecto.Query, warn: false
 
-  alias Ehos.Environments.Environment
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications.VersionInForce
+  alias Ehos.Audit
+  alias Ehos.Authority
+  alias Ehos.Authority.RoleBinding
+  alias Ehos.Environments.{Cluster, Environment}
   alias Ehos.Repo
 
+  @manage "ehos.environment.manage"
+
+  @typedoc "Why creating or removing an environment was refused."
+  @type refusal ::
+          :forbidden
+          | :not_found
+          | :being_removed
+          | :in_use
+          | :cluster_refused
+          | Ecto.Changeset.t()
+
+  @doc "The environments that are not removed, as a query to build on."
+  @spec current() :: Ecto.Query.t()
+  def current, do: from(e in Environment, where: is_nil(e.removed_at))
+
+  @doc "Whether `scope`'s person may create and remove environments."
+  @spec manage?(Scope.t() | nil) :: boolean()
+  def manage?(%Scope{person: person}), do: Authority.allowed?(person, @manage, :platform)
+  def manage?(nil), do: false
+
   @doc """
-  Creates an environment from its `name` and `type`.
+  Creates an environment from its `name` and `type`, and writes its `EhosEnvironment`, as a
+  decision of `scope` (D-58).
+
+  The console's person needs `ehos.environment.manage` on the whole platform; the release command
+  (`Scope.release/0`) is trusted as the installer. Refused, and recorded as refused, when the name
+  is taken or invalid, when an object of that name is still being removed from the cluster, or
+  when the API server refuses the object or cannot be reached.
+  """
+  @spec create(Scope.t() | nil, map()) :: {:ok, Environment.t()} | {:error, refusal()}
+  def create(scope, attrs) do
+    changeset = Environment.create_changeset(%Environment{}, attrs)
+
+    entry = [
+      capability: @manage,
+      # A name and a type refused are only what was typed (D-46); ones accepted are shorter.
+      details: %{
+        "name" => Audit.given(attrs[:name] || attrs["name"]),
+        "type" => Audit.given(attrs[:type] || attrs["type"])
+      }
+    ]
+
+    Audit.decide(scope, "environment.create", entry, fn ->
+      with :ok <- permitted(scope),
+           {:ok, environment} <- Repo.insert(changeset),
+           :ok <- not_being_removed(environment.name),
+           :ok <- cluster(Cluster.impl().apply_environment(environment)) do
+        {:ok, environment, details: details(environment)}
+      end
+    end)
+  end
+
+  @doc """
+  Removes `environment`, as a decision of `scope` (D-58): marks its row removed and deletes its
+  `EhosEnvironment`, whose finalizer holds it until the operator has deleted the namespace.
+
+  Refused while anything names the environment: a role binding or a version in force. Each is
+  removed first, by its own decision. Refused too when it is already removed, and when the API
+  server refuses the deletion or cannot be reached.
+  """
+  @spec remove(Scope.t() | nil, Environment.t()) :: {:ok, Environment.t()} | {:error, refusal()}
+  def remove(scope, %Environment{} = environment) do
+    entry = [capability: @manage, details: details(environment)]
+
+    Audit.decide(scope, "environment.remove", entry, fn ->
+      with :ok <- permitted(scope),
+           # Serialised with every binding (D-47) and every activation there, which lock the row
+           # to share it: nothing can come to name the environment between the check and the mark.
+           :ok <- Authority.lock_bindings(),
+           %Environment{} = locked <- lock_current(environment.id, :update),
+           :ok <- unused(locked),
+           :ok <- cluster(Cluster.impl().delete_environment(locked.name)) do
+        removed =
+          locked
+          |> Ecto.Changeset.change(removed_at: DateTime.utc_now(:second))
+          |> Repo.update!()
+
+        {:ok, removed, []}
+      else
+        nil -> {:error, :not_found}
+        refused -> refused
+      end
+    end)
+  end
+
+  @doc """
+  Locks the environment with this id for the rest of the transaction, `:share` for a decision
+  that makes something name it, `:update` to remove it, and returns it, or nil when it is removed or does not exist. A
+  removal waits for the transaction, and one that committed first is seen.
+  """
+  @spec lock_current(Ecto.UUID.t(), :share | :update) :: Environment.t() | nil
+  def lock_current(id, mode \\ :share)
+
+  def lock_current(id, :share),
+    do: Repo.one(from e in current(), where: e.id == ^id, lock: "FOR SHARE")
+
+  def lock_current(id, :update),
+    do: Repo.one(from e in current(), where: e.id == ^id, lock: "FOR UPDATE")
+
+  defp permitted(%Scope{via: :release}), do: :ok
+
+  defp permitted(scope) do
+    if manage?(scope), do: :ok, else: {:error, :forbidden}
+  end
+
+  # D-58: a name comes back only once the cluster has removed the environment that had it.
+  defp not_being_removed(name) do
+    case Cluster.impl().environment_status(name) do
+      {:ok, %{deleting: true}} -> {:error, :being_removed}
+      # Left by a creation whose commit failed: the object is written over.
+      {:ok, _status} -> :ok
+      {:error, :not_found} -> :ok
+      error -> cluster(error)
+    end
+  end
+
+  defp unused(%Environment{id: id}) do
+    named_by =
+      for {what, schema} <- [role_bindings: RoleBinding, versions_in_force: VersionInForce],
+          Repo.exists?(from r in schema, where: r.environment_id == ^id),
+          do: Atom.to_string(what)
+
+    if named_by == [],
+      do: :ok,
+      else: {:error, :in_use, details: %{"named_by" => named_by}}
+  end
+
+  defp cluster(:ok), do: :ok
+
+  defp cluster({:error, reason}),
+    do: {:error, :cluster_refused, details: %{"cluster" => Ehos.Cluster.describe(reason)}}
+
+  defp details(%Environment{} = environment) do
+    %{
+      "environment_id" => environment.id,
+      "name" => environment.name,
+      "type" => Atom.to_string(environment.type)
+    }
+  end
+
+  @doc """
+  What the operator last reported about each environment's object, by name, or
+  `{:error, reason}` when the cluster cannot be asked. An environment with no object has no entry.
+  """
+  @spec statuses() :: {:ok, %{String.t() => Cluster.status()}} | {:error, Ehos.Cluster.error()}
+  def statuses, do: Cluster.impl().environment_statuses()
+
+  @doc "What the operator last reported about the environment `name`'s object."
+  @spec status(String.t()) :: {:ok, Cluster.status()} | {:error, Ehos.Cluster.error()}
+  def status(name), do: Cluster.impl().environment_status(name)
+
+  @doc """
+  Inserts an environment's row and nothing else: no decision is recorded and no object written.
+  For tests' fixtures only; the console and the release command use `create/2`.
   """
   @spec create_environment(map()) :: {:ok, Environment.t()} | {:error, Ecto.Changeset.t()}
   def create_environment(attrs) do
@@ -22,24 +185,27 @@ defmodule Ehos.Environments do
     |> Repo.insert()
   end
 
-  @doc "Lists every environment in the order of its name."
+  @doc "Lists every environment that is not removed, in the order of its name."
   @spec list_environments() :: [Environment.t()]
   def list_environments do
-    Repo.all(from e in Environment, order_by: e.name)
+    Repo.all(from e in current(), order_by: e.name)
   end
 
-  @doc "Gets the environment with this id, or nil, also when the id is not a UUID."
+  @doc """
+  Gets the environment with this id, or nil, also when the id is not a UUID or the environment is
+  removed.
+  """
   @spec get_environment(String.t()) :: Environment.t() | nil
   def get_environment(id) when is_binary(id) do
     case Ecto.UUID.cast(id) do
-      {:ok, id} -> Repo.get(Environment, id)
+      {:ok, id} -> Repo.get(current(), id)
       :error -> nil
     end
   end
 
-  @doc "Gets the environment with this name, or nil."
+  @doc "Gets the environment with this name, or nil when there is none or it is removed."
   @spec get_environment_by_name(String.t()) :: Environment.t() | nil
   def get_environment_by_name(name) when is_binary(name) do
-    Repo.get_by(Environment, name: name)
+    Repo.get_by(current(), name: name)
   end
 end
