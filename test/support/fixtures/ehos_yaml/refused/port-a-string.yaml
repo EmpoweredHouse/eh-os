@@ -1,4 +1,4 @@
-# expect: serves[0].port (line 5): must be an integer from 1024 to 65535
+# expect: serves[0].port (line 5): must be an integer
 schema: ehos.yaml/v1
 serves:
   - name: web

@@ -6,7 +6,8 @@ defmodule Ehos.Applications.EhosYaml.Schema do
   # as well.
   #
   # A reason is chosen by the kind of what failed, with the values the schema gives there. A
-  # version may give its own words for a place in its schema, by the location JSV reports it at.
+  # version may give its own words for a place in its schema, by the location JSV reports it at,
+  # for every kind but a wrong type.
 
   alias Ehos.Applications.EhosYaml.Path
 
@@ -47,7 +48,9 @@ defmodule Ehos.Applications.EhosYaml.Schema do
         kind in @enclosing -> []
         kind == :required -> missing(here, value_at(data, path), path)
         kind == :boolean_schema -> [error(path, unknown(unit.evaluationPath, schema, message))]
-        own != nil -> [error(path, own)]
+        # A value of the wrong type is told its type: a version written as 16, a number, is not
+        # told that 16 is an example of what it should be.
+        own != nil and kind != :type -> [error(path, own)]
         true -> [error(path, reason(kind, here, message))]
       end
     end)

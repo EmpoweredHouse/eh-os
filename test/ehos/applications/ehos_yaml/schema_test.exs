@@ -105,5 +105,9 @@ defmodule Ehos.Applications.EhosYaml.SchemaTest do
     assert reasons(%{"name" => "ab", "count" => 9}, root, words) == [
              {["count"], "must be a small number"}
            ]
+
+    assert reasons(%{"name" => "ab", "count" => "9"}, root, words) == [
+             {["count"], "must be an integer"}
+           ]
   end
 end
