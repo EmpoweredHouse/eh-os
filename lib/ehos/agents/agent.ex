@@ -40,8 +40,9 @@ defmodule Ehos.Agents.Agent do
   # PostgreSQL refuses what the name's column cannot hold, and the insert would crash before the
   # decision is recorded (D-49): more than 255 code points, which 80 characters can be when each
   # has marks, bytes that are not UTF-8, and NUL. Other control characters are refused as a rule
-  # of our own. A name of more bytes than 255 code points can take is refused before anything
-  # else reads it, and validity before a Unicode pattern, which raises on bytes that are not UTF-8.
+  # of our own. A name of more bytes than 255 code points can take is refused before its code
+  # points are read, and validity before a Unicode pattern, which raises on bytes that are not
+  # UTF-8.
   @column_codepoints 255
   @column_bytes 4 * @column_codepoints
 

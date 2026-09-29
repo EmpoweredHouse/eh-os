@@ -97,9 +97,9 @@ Chosen: **option 1**.
   - a sign-in with a password, and a request for a sign-in link, both open to anyone: an address
     with NUL makes the lookup raise, and no `session.sign_in` or `session.link_request` row is
     written;
-  - an invitation, and a person's request to change their address: an address with NUL, or of
-    160 characters that are more than 255 code points, makes the lookup or the token's `sent_to`
-    raise, and no `person.invite` or `person.email_change_request` row is written.
+  - an invitation, and a person's request to change their address: an address with NUL makes the
+    lookup raise, and one of 160 characters that are more than 255 code points the insert of the
+    token's `sent_to`, and no `person.invite` or `person.email_change_request` row is written.
 - Bad, because the record no longer has what a long value was. Mitigated by the submitter having
   had every reason in full, and by the value being refused anyway.
 - Bad, because a caller who holds the capability at some application can still write up to about

@@ -197,8 +197,11 @@ defmodule Ehos.Audit do
 
   defp bounded(list) when is_list(list), do: Enum.map(list, &bounded/1)
 
+  # Cut first, so a long string is not scanned whole, and again, since a replacement is longer
+  # than the byte it replaces.
   defp bounded(string) when is_binary(string) do
     string
+    |> cut()
     |> String.replace_invalid("\uFFFD")
     |> String.replace(<<0>>, "\uFFFD")
     |> cut()

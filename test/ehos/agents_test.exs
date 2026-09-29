@@ -26,7 +26,11 @@ defmodule Ehos.AgentsTest do
 
     test "is at most 80 characters, however many code points each takes" do
       assert errors(String.duplicate("नि", 42)) == []
-      assert errors(String.duplicate("🇵🇱", 41)) == []
+      assert errors(String.duplicate("🇵🇱", 80)) == []
+
+      assert [{"should be at most %{count} character(s)", _}] =
+               errors(String.duplicate("🇵🇱", 81))
+
       assert [{"should be at most %{count} character(s)", _}] = errors(String.duplicate("a", 81))
     end
 
@@ -43,13 +47,19 @@ defmodule Ehos.AgentsTest do
     scope = Scope.for_person(person_fixture())
     longest = "a" <> String.duplicate("\u0301", 254)
 
-    assert {:ok, %{name: ^longest}} = Agents.create_agent(scope, longest)
-    assert {:error, _} = Agents.create_agent(scope, "b" <> String.duplicate("\u0301", 255))
+    too_long = "b" <> String.duplicate("\u0301", 255)
 
-    assert Ehos.Repo.exists?(
-             from e in Ehos.Audit.Event,
-               where: e.action == "agent.create" and e.outcome == :refused
-           )
+    assert {:ok, %{name: ^longest}} = Agents.create_agent(scope, longest)
+
+    assert {:error, %Ecto.Changeset{errors: [name: {"is too long to store", []}]}} =
+             Agents.create_agent(scope, too_long)
+
+    refused =
+      Repo.all(
+        from e in Ehos.Audit.Event, where: e.action == "agent.create" and e.outcome == :refused
+      )
+
+    assert [%{details: %{"name" => ^too_long}}] = refused
   end
 
   test "a refused name leaves no principal behind" do
