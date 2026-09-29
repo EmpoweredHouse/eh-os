@@ -70,6 +70,29 @@ defmodule Ehos.Repo.AuthorityDigestMigrationTest do
              stored[hd(parsed).digest].authority_digest
   end
 
+  test "run again after a rollback, it gives a v2 stored meanwhile the authority digest D-52 computes" do
+    migrate(:up)
+    person = person_fixture()
+    application = Repo.insert!(%Application{name: "ledger"})
+    document = File.read!("test/support/fixtures/manifests/ledger.v2.json")
+    {:ok, parsed} = Manifest.parse(document)
+
+    Repo.insert!(%ManifestVersion{
+      application_id: application.id,
+      digest: parsed.digest,
+      authority_digest: parsed.authority_digest,
+      canonical: parsed.canonical,
+      submitted_by_id: person.id
+    })
+
+    migrate(:down)
+    migrate(:up)
+
+    version = Repo.get_by!(ManifestVersion, digest: parsed.digest)
+    assert version.canonical == parsed.canonical
+    assert version.authority_digest == parsed.authority_digest
+  end
+
   defp migrate(:down) do
     Ecto.Migrator.run(Repo, :down, to: @version, log: false, migration_lock: false)
   end
