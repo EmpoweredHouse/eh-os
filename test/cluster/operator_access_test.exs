@@ -65,6 +65,24 @@ defmodule Ehos.Cluster.OperatorAccessTest do
       end
     end
 
+    # Its ClusterRole lets it create RoleBindings everywhere: in its own namespace, a binding of its
+    # namespace role would give it the Secrets there, the signing keys among them.
+    test "is refused, in its own namespace, for anything but its objects, lease and events", %{
+      operator: operator,
+      tmp_dir: dir
+    } do
+      assert create_as(operator, namespace(), role_binding(), dir) == {:denied, @writes}
+
+      assert as(operator, [
+               "-n",
+               namespace(),
+               "delete",
+               "rolebinding",
+               "ehos-governance",
+               "--dry-run=server"
+             ]) == {:denied, @writes}
+    end
+
     test "is allowed in a namespace it made", %{
       operator: operator,
       managed: managed,
@@ -102,7 +120,8 @@ defmodule Ehos.Cluster.OperatorAccessTest do
             %{"pod-security.kubernetes.io/enforce" => "privileged"},
             %{"pod-security.kubernetes.io/enforce-version" => "v1.24"},
             %{"app.kubernetes.io/managed-by" => "Helm"},
-            %{"ehos.empowered.house/environment" => "another"}
+            %{"ehos.empowered.house/environment" => "another"},
+            %{"trusted-by-some-policy" => "yes"}
           ] do
         assert create_as(operator, "default", namespace_manifest("probe", labels), dir) ==
                  {:denied, @writes},
@@ -149,6 +168,23 @@ defmodule Ehos.Cluster.OperatorAccessTest do
 
     assert create_as(operator, managed, ingress("ledger", "ledger.#{name}.ehos.localhost"), dir) ==
              :allowed
+  end
+
+  test "a Service it makes is reachable inside the installation only", %{
+    operator: operator,
+    managed: managed,
+    tmp_dir: dir
+  } do
+    for spec <- [
+          %{"type" => "NodePort"},
+          %{"type" => "LoadBalancer"},
+          %{"externalIPs" => ["203.0.113.7"]}
+        ] do
+      assert create_as(operator, managed, service(spec), dir) == {:denied, @writes},
+             "a Service with #{inspect(spec)} was allowed"
+    end
+
+    assert create_as(operator, managed, service(%{}), dir) == :allowed
   end
 
   test "it changes only the finalizers of an EHOS object, never its spec", %{
@@ -258,6 +294,15 @@ defmodule Ehos.Cluster.OperatorAccessTest do
       "subjects" => [
         %{"kind" => "ServiceAccount", "name" => "ehos-operator", "namespace" => namespace()}
       ]
+    }
+  end
+
+  defp service(spec) do
+    %{
+      "apiVersion" => "v1",
+      "kind" => "Service",
+      "metadata" => %{"name" => "probe"},
+      "spec" => Map.merge(%{"ports" => [%{"port" => 80}], "selector" => %{"a" => "b"}}, spec)
     }
   end
 

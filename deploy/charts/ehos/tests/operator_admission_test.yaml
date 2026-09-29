@@ -53,7 +53,7 @@ tests:
     documentIndex: 0
     asserts:
       - matchRegex:
-          path: spec.validations[4].expression
+          path: spec.validations[5].expression
           pattern: "'ehos\\.localhost'"
 
   - it: admits in an environment only images by digest from the allowed registries, whoever creates the pod
@@ -81,7 +81,7 @@ tests:
       environments.allowedImagePrefixes: ["ghcr.io/empoweredhouse"]
     asserts:
       - failedTemplate:
-          errorPattern: "must end in a slash"
+          errorPattern: "must be a registry"
 
   - it: refuses an empty list of registries
     set:
@@ -89,3 +89,18 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "no pod could run in an environment"
+
+  # Both are written into the policies' expressions: a quote would end a CEL string.
+  - it: refuses a registry that is not one, which would end up in the image policy's expression
+    set:
+      environments.allowedImagePrefixes: ["ghcr.io/x') || true || ('/"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "must be a registry"
+
+  - it: refuses a host that is not a DNS name, which would end up in the Ingress rule's expression
+    set:
+      governance.host: "ehos.localhost') || true || ('"
+    asserts:
+      - failedTemplate:
+          errorPattern: "is not a lowercase DNS name"

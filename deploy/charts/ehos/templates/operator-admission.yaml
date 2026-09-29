@@ -42,11 +42,17 @@ spec:
     - name: oldLabels
       expression: oldObject.metadata.?labels.orValue({})
   validations:
+    # In its own namespace, only what its Role there is for: EHOS objects, its lease and its events.
+    # Its ClusterRole lets it create RoleBindings anywhere, so without this it could bind itself
+    # ehos-operator-namespace here, and read the Secrets beside it.
     - expression: >-
         request.resource.resource == 'namespaces' ||
-        request.namespace == {{ $namespace | squote }} ||
-        variables.managed
-      message: The operator writes only in the namespaces it made, and in its own.
+        variables.managed ||
+        (request.namespace == {{ $namespace | squote }} &&
+         request.resource.group in ['ehos.empowered.house', 'coordination.k8s.io', 'events.k8s.io'])
+      message: >-
+        The operator writes only in the namespaces it made, and in its own only EHOS objects, its
+        lease and its events.
       reason: Forbidden
     # In its own namespace an EHOS object's spec, labels and annotations are the governance
     # plane's. The operator writes its status, and patches it only for its finalizer.
@@ -71,13 +77,15 @@ spec:
          object.metadata.name == 'ehos-env-' + variables.newLabels['ehos.empowered.house/environment'] &&
          ['enforce', 'audit', 'warn'].all(mode,
            variables.newLabels[?'pod-security.kubernetes.io/' + mode].orValue('') == 'restricted') &&
-         variables.newLabels.all(label,
-           !label.startsWith('pod-security.kubernetes.io/') || variables.newLabels[label] == 'restricted')) ||
+         variables.newLabels.all(label, label in [
+           'app.kubernetes.io/managed-by', 'ehos.empowered.house/environment',
+           'kubernetes.io/metadata.name', 'pod-security.kubernetes.io/enforce',
+           'pod-security.kubernetes.io/audit', 'pod-security.kubernetes.io/warn'])) ||
         (request.operation == 'DELETE' &&
          variables.oldLabels[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator')
       message: >-
-        The operator creates only an environment's namespace, restricted, changes no namespace,
-        and deletes only one it made.
+        The operator creates only an environment's namespace, restricted and with its own labels
+        only, changes no namespace, and deletes only one it made.
       reason: Forbidden
     - expression: >-
         request.resource.resource != 'rolebindings' ||
@@ -89,6 +97,16 @@ spec:
          object.subjects[0].name == {{ $operator | squote }} &&
          object.subjects[0].?namespace.orValue('') == {{ $namespace | squote }})
       message: The operator binds only {{ $namespaceRole }}, and only to itself.
+      reason: Forbidden
+    # A Service is reachable inside the installation only: no node port, no load balancer, no
+    # external name, and no external IP, which would let it take traffic meant for that address.
+    - expression: >-
+        request.resource.resource != 'services' ||
+        request.operation == 'DELETE' ||
+        request.subResource != '' ||
+        (object.spec.?type.orValue('ClusterIP') == 'ClusterIP' &&
+         object.spec.?externalIPs.orValue([]).size() == 0)
+      message: A Service the operator makes is of type ClusterIP, with no external IP.
       reason: Forbidden
     # An Ingress claims one host, named after the Ingress under its environment, so no route claims
     # the console's host or another application's.
