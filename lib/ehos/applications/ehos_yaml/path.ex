@@ -5,6 +5,8 @@ defmodule Ehos.Applications.EhosYaml.Path do
 
   @type t :: [String.t() | non_neg_integer()]
 
+  @max_key 64
+
   # A key that could be read as more than one, or as nothing (`a.b`, `a[0]`, ``), is written quoted
   # as JSON writes it, in brackets: `["a.b"]`.
   @spec to_string(t()) :: String.t()
@@ -15,7 +17,11 @@ defmodule Ehos.Applications.EhosYaml.Path do
     end)
   end
 
+  # A key is cut before it is written, so that a quoted one keeps its closing quote when the path
+  # is cut as a whole.
   defp join(written, key) do
+    key = Ehos.Text.cut(key, @max_key)
+
     cond do
       not Regex.match?(~r/\A[A-Za-z_][A-Za-z0-9_-]*\z/, key) ->
         "#{written}[#{Jason.encode!(key)}]"

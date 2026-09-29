@@ -25,17 +25,60 @@ defmodule Ehos.Applications.EhosYaml.Yaml do
   # The longest list the schema allows has 32 entries. A reason about an entry of a list finds it
   # by its index, so a list of tens of thousands, each entry wrong, cost seconds before this.
   @max_items 256
+  # Whatever else makes yamerl work, such as one wide flow collection whose tokens it holds back
+  # and copies for each one it adds (64 KiB of `[a: ,a: ,…]` took it 84 s), it may spend this much
+  # time and memory, in a process of its own, and no more. An ehos.yaml takes it milliseconds.
+  @budget_ms 1_000
+  @max_heap_words 4_000_000
   @directives [:yamerl_yaml_directive, :yamerl_tag_directive, :yamerl_reserved_directive]
   @only_json "ehos.yaml holds only what JSON can"
 
   @spec decode(binary()) :: {:ok, term(), lines()} | {:error, [error()]}
   def decode(text) when is_binary(text) do
-    with :ok <- readable(text),
-         :ok <- plain(text),
+    with :ok <- readable(text), do: within_budget(fn -> parse(text) end)
+  end
+
+  defp parse(text) do
+    with :ok <- plain(text),
          {:ok, root} <- construct(text) do
       data(root)
     end
   end
+
+  # The parse runs in a process killed when it passes the budget. Whatever yamerl raises there, as
+  # it does on a file that starts with `:`, is a file it cannot read. The result comes back as the
+  # process's exit reason, which is not logged.
+  defp within_budget(parse) do
+    {pid, ref} =
+      :erlang.spawn_opt(
+        fn ->
+          result =
+            try do
+              parse.()
+            rescue
+              _exception -> refuse(nil, "the file is not YAML that EHOS can read")
+            end
+
+          exit({__MODULE__, result})
+        end,
+        [:monitor, max_heap_size: %{size: @max_heap_words, kill: true, error_logger: false}]
+      )
+
+    receive do
+      {:DOWN, ^ref, :process, ^pid, {__MODULE__, result}} -> result
+      {:DOWN, ^ref, :process, ^pid, _killed} -> refuse(nil, over_budget())
+    after
+      @budget_ms ->
+        Process.exit(pid, :kill)
+
+        receive do
+          {:DOWN, ^ref, :process, ^pid, _reason} -> refuse(nil, over_budget())
+        end
+    end
+  end
+
+  defp over_budget,
+    do: "the file takes more to parse than an ehos.yaml ever does; it is not read"
 
   # yamerl stops at a raw NUL with a function clause error, and reads bytes that are not UTF-8 as
   # Latin-1; both are refused before it reads anything.
@@ -124,11 +167,9 @@ defmodule Ehos.Applications.EhosYaml.Yaml do
       [] ->
         refuse(nil, "the file holds no YAML document")
 
+      # A second document has been refused by the token function.
       [{:yamerl_doc, root}] ->
         {:ok, root}
-
-      [_first, {:yamerl_doc, second} | _] ->
-        refuse(line(second), "the file holds more than one YAML document")
     end
   catch
     {:yamerl_exception, errors} -> {:error, Enum.map(errors, &parsing_error/1)}
@@ -153,8 +194,16 @@ defmodule Ehos.Applications.EhosYaml.Yaml do
   end
 
   defp node({:yamerl_seq, _module, _tag, _position, _items, count} = seq, path, acc)
-       when count > @max_items,
-       do: {[], add(acc, error(path, line(seq), "lists more than #{@max_items} entries"))}
+       when count > @max_items do
+    # The line of the list's key, where there is one, as for every other reason.
+    {lines, _errors} = acc
+
+    {[],
+     add(
+       acc,
+       error(path, Map.get(lines, path, line(seq)), "lists more than #{@max_items} entries")
+     )}
+  end
 
   defp node({:yamerl_seq, _module, _tag, _position, items, _count}, path, acc) do
     items

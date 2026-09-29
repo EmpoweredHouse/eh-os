@@ -172,6 +172,21 @@ defmodule Ehos.Applications.EhosYamlTest do
       assert microseconds < 1_000_000, "#{div(microseconds, 1000)} ms"
     end
 
+    # yamerl holds back a flow collection's tokens and copies them for each one it adds, so one
+    # wide collection took it up to 84 s. Whatever it spends, it spends a second at most.
+    test "a file the parser would work on for long is refused when its budget runs out" do
+      wide = "[" <> String.duplicate("a: ,", div(EhosYaml.max_bytes(), 4) - 1) <> "]"
+
+      {microseconds, errors} = :timer.tc(fn -> refused(wide) end)
+
+      assert [%{path: "", line: nil, message: "the file takes more to parse" <> _}] = errors
+      assert microseconds < 3_000_000, "#{div(microseconds, 1000)} ms"
+    end
+
+    test "a file yamerl fails on is refused, not raised" do
+      assert [%{path: "", message: "the file is not YAML that EHOS can read"}] = refused(": 1\n")
+    end
+
     test "256 of [ and { are read, wherever they are, and one more is refused" do
       quoted = fn count ->
         "schema: ehos.yaml/v1\n" <> @health <> "x: \"#{String.duplicate("[", count)}\"\n"
@@ -231,12 +246,15 @@ defmodule Ehos.Applications.EhosYamlTest do
              }
     end
 
-    test "a path or a reason that quotes the file is cut to 256 code points" do
-      key = String.duplicate("k", 1000)
+    test "a path or a reason that quotes the file is cut" do
+      long = String.duplicate("k", 1000)
 
-      assert [%{path: path}] = refused("schema: ehos.yaml/v1\n#{key}: x\n" <> @health)
-      assert String.length(path) == 256
-      assert String.ends_with?(path, "…")
+      assert [%{path: path}] = refused("schema: ehos.yaml/v1\n#{long}: x\n" <> @health)
+      assert path == ~s([") <> String.duplicate("k", 63) <> ~s(…"])
+
+      assert [%{message: message}] = refused("schema: ehos.yaml/v1\nhealth: &#{long} x\n")
+      assert String.length(message) == 256
+      assert String.ends_with?(message, "…")
     end
 
     test "a list longer than the schema allows says how long it may be" do
