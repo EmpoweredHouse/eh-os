@@ -208,6 +208,23 @@ defmodule Ehos.Environments do
   @spec status(String.t()) :: {:ok, Cluster.status()} | {:error, Ehos.Cluster.error()}
   def status(name), do: Cluster.impl().environment_status(name)
 
+  @doc """
+  Writes the object of every environment that is not removed, and returns each one's result, by
+  name.
+
+  For an installation upgraded from before 0.3.0, whose environments are rows with no object: nothing
+  else writes one, and such an environment cannot be created again while its name is taken, nor
+  removed while anything names it. Writing is server-side apply, so an object already there is left
+  as it is. It decides nothing, so it records nothing: each environment was decided when it was
+  created (D-58).
+  """
+  @spec write_objects() :: [{String.t(), :ok | {:error, Ehos.Cluster.error()}}]
+  def write_objects do
+    for environment <- list_environments() do
+      {environment.name, Cluster.impl().apply_environment(environment)}
+    end
+  end
+
   @doc "A changeset for the form that creates an environment."
   @spec change_environment(map()) :: Ecto.Changeset.t()
   def change_environment(attrs \\ %{}),

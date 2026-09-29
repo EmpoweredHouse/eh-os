@@ -59,6 +59,9 @@ break what the one before it offered.
   names made before stay.
 - `helm upgrade --reuse-values` from an earlier release fails, naming the `environments` values it
   lacks: use `--reset-then-reuse-values`.
+- An environment created before 0.3.0 has no object in the cluster. After upgrading, run
+  `bin/ehos eval 'Ehos.Release.write_environment_objects()'` in the governance pod's `governance`
+  container once: it writes the object of every environment, and the operator realises each.
 - `governance.host` must be a lowercase DNS name, with no trailing dot, since the admission
   policies name it: a value that rendered before may now be refused.
 

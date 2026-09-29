@@ -187,6 +187,50 @@ defmodule Ehos.Release do
     :ok
   end
 
+  @doc """
+  Writes the `EhosEnvironment` of every environment that is not removed, and prints each one's
+  result.
+
+      $ bin/ehos eval 'Ehos.Release.write_environment_objects()'
+
+  For an installation upgraded from before 0.3.0, whose environments have no object yet
+  (`Ehos.Environments.write_objects/0`). Safe to run again. It runs in the governance pod, as
+  `create_environment/2` does, and raises when any object could not be written.
+  """
+  @spec write_environment_objects() :: :ok
+  def write_environment_objects do
+    :ok = load_app()
+    {:ok, _started} = Application.ensure_all_started(:k8s)
+
+    {:ok, :ok, _} = Ecto.Migrator.with_repo(Ehos.Repo, fn _repo -> print_objects() end)
+
+    :ok
+  end
+
+  @doc false
+  # Writes every environment's object and prints each result; raises when any failed.
+  @spec print_objects() :: :ok
+  def print_objects do
+    results = Environments.write_objects()
+
+    for {name, result} <- results do
+      case result do
+        :ok ->
+          IO.puts("Wrote the object of #{name}.")
+
+        {:error, reason} ->
+          IO.puts("Could not write the object of #{name}: #{Ehos.Cluster.describe(reason)}")
+      end
+    end
+
+    if results == [], do: IO.puts("There are no environments.")
+
+    case for({name, {:error, _reason}} <- results, do: name) do
+      [] -> :ok
+      failed -> raise "could not write the objects of #{Enum.join(failed, ", ")}"
+    end
+  end
+
   @doc false
   # Creates the environment and prints it; raises with the reasons when it is refused.
   @spec print_environment(String.t(), String.t()) :: :ok

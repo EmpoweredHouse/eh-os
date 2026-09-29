@@ -61,4 +61,58 @@ defmodule Ehos.ReleaseEnvironmentTest do
                    end
     end
   end
+
+  describe "writing the objects of environments made before 0.3.0" do
+    import Ehos.AuthorityFixtures
+
+    test "writes every current environment's object, and says so for each" do
+      staging = environment_fixture(%{name: "staging"})
+      production = environment_fixture(%{name: "production", type: "production"})
+
+      removed = environment_fixture(%{name: "old"})
+      Repo.update!(Ecto.Changeset.change(removed, removed_at: DateTime.utc_now(:second)))
+
+      test = self()
+
+      # Replaces the module's stub, so a write of the removed one would be seen too.
+      stub(Ehos.Environments.ClusterMock, :apply_environment, fn environment ->
+        send(test, {:written, environment.id})
+        :ok
+      end)
+
+      output = capture_io(fn -> assert Release.print_objects() == :ok end)
+
+      assert_received {:written, id} when id in [staging.id, production.id]
+      assert_received {:written, id} when id in [staging.id, production.id]
+      refute_received {:written, _removed}
+      assert output =~ "Wrote the object of production."
+      assert output =~ "Wrote the object of staging."
+    end
+
+    test "says which it could not write, and fails" do
+      environment_fixture(%{name: "staging"})
+      environment_fixture(%{name: "production", type: "production"})
+
+      stub(Ehos.Environments.ClusterMock, :apply_environment, fn
+        %{name: "staging"} -> {:error, :timeout}
+        _production -> :ok
+      end)
+
+      output =
+        capture_io(fn ->
+          assert_raise RuntimeError, "could not write the objects of staging", fn ->
+            Release.print_objects()
+          end
+        end)
+
+      assert output =~
+               "Could not write the object of staging: the Kubernetes API did not answer in time"
+
+      assert output =~ "Wrote the object of production."
+    end
+
+    test "says when there is nothing to write" do
+      assert capture_io(fn -> Release.print_objects() end) =~ "There are no environments."
+    end
+  end
 end

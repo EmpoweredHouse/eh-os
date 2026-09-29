@@ -59,8 +59,9 @@ Settled inside D-55, and what goes beyond it:
   network layer that programs a pod before it runs (Calico, Cilium) closes the window; recorded
   here for the evidence record, and for the user to decide whether it is a gap in `ADR.md`.
 - **An environment made before 0.3.0 has no object.** Its row exists and the console shows it "not
-  in the cluster"; nothing writes it. Reconciling rows and objects when the governance plane starts
-  is FM-12's work, deferred with G-20.
+  in the cluster" until `Ehos.Release.write_environment_objects/0` writes the objects of every
+  environment, which CodeRabbit's review asked for (#65). Reconciling rows and objects whenever the
+  governance plane starts is FM-12's work, deferred with G-20.
 - The test database is shared with sessions on `main`, and this branch's migration adds a
   constraint `main`'s tests do not know. Run this branch's tests with `MIX_TEST_PARTITION=_s5env`,
   which gives them `ehos_test_s5env`.
