@@ -105,6 +105,28 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       assert has_element?(view, "#flash-info", "The operator is making its namespace.")
     end
 
+    # One refresh loop per page: creating does not start another beside it.
+    test "shows a new environment as being checked, and asks the cluster no more often", %{
+      conn: conn
+    } do
+      # Once, when the page connects; the refresh after it is five seconds away.
+      expect(ClusterMock, :environment_statuses, 1, fn -> {:ok, %{}} end)
+      stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
+      stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
+
+      {:ok, view, _html} = live(conn, ~p"/environments")
+      render_async(view)
+
+      view
+      |> form("#environment-form", environment: %{name: "review-11", type: "ephemeral"})
+      |> render_submit()
+
+      render_async(view)
+
+      environment = Environments.get_environment_by_name("review-11")
+      assert has_element?(view, "#environments-#{environment.id}-state", "checking")
+    end
+
     test "shows what is wrong with a name before anything is created", %{conn: conn} do
       statuses({:ok, %{}})
       {:ok, view, _html} = live(conn, ~p"/environments")

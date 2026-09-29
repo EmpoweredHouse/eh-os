@@ -99,6 +99,15 @@ defmodule EhosWeb.EnvironmentsLive do
     {:noreply, socket |> assign(:statuses, {:error, reason}) |> load()}
   end
 
+  # A new environment shows as being checked until the next refresh reads it: asking at once would
+  # start a second refresh loop beside the one already waiting on its timer.
+  defp checking(socket, name) do
+    case socket.assigns.statuses do
+      {:ok, statuses} -> assign(socket, :statuses, {:ok, Map.put(statuses, name, :pending)})
+      _pending_or_unknown -> socket
+    end
+  end
+
   # Asks the cluster in a task once the page is connected; the first render shows `:pending`.
   defp ask(socket) do
     if connected?(socket),
@@ -119,8 +128,8 @@ defmodule EhosWeb.EnvironmentsLive do
          socket
          |> put_flash(:info, "Created #{environment.name}. The operator is making its namespace.")
          |> assign(:form, to_form(Environments.change_environment(%{type: "production"})))
-         |> load()
-         |> ask()}
+         |> checking(environment.name)
+         |> load()}
 
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply, assign(socket, :form, to_form(Map.put(changeset, :action, :insert)))}
