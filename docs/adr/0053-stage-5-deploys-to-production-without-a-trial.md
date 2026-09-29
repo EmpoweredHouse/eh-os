@@ -49,7 +49,9 @@ thing D-16 was written to forbid.
 
 - **The lifecycle in Stage 5** is `pending → activating → active`, with `failed` reachable from
   `pending` and `activating`, and `superseded` when a later deployment of the same application ×
-  environment becomes `active`. `verifying`, `verified`, `trialled` and `approved` arrive in
+  environment becomes `active`. A deployment is `pending` from the moment it is decided until the
+  governance plane has written its `EhosDeployment`, and `activating` from then until the
+  operator's status confirms it or reports it stalled. `verifying`, `verified`, `trialled` and `approved` arrive in
   Stage 8 without renaming these states.
 - **What holds instead:**
   - the image is pinned by digest. The `EhosDeployment` schema requires it, and the digest is
@@ -69,14 +71,20 @@ thing D-16 was written to forbid.
 ### Consequences
 
 - Good, because Stage 5 stays the size the roadmap gives it.
-- Good, because the lifecycle states Stage 5 builds are a prefix of the full lifecycle. Nothing is
-  renamed when Stage 8 adds the trial.
+- Good, because the lifecycle states Stage 5 builds all appear, in the same order, in the full
+  lifecycle. Nothing is renamed when Stage 8 adds the states between them.
 - Bad, because a migration that fails in production leaves the database migrated while the old code
   runs, which is exactly D-16's reason. Mitigated only by expand-only migrations and by Stage 5's
   one application having no production data worth losing. It must not be used for a client's
   production before Stage 8.
 - Bad, because nobody watches a candidate run before it serves. A person who can deploy can put any
-  image of the allowed registry into production.
+  image of the registries the installation allows into production, which an admission policy
+  enforces ([D-55](0055-operator-realises-environments-and-deployments.md)).
+- Bad, because a migrate init container that fails is restarted by the kubelet, with back-off, and
+  runs its migrations against production again each time until the rollout is reported stalled.
+  Migrations that are safe to re-run are the application's convention, as they would be anywhere.
+- Bad, because with one replica, a killed pod leaves the application without a ready copy until
+  its replacement passes readiness. The closing test allows for that window and measures it.
 - Neutral: the running instance's specification digests are not compared with the build's until
   verification exists ([D-16](../ADR.md#d-16)).
 

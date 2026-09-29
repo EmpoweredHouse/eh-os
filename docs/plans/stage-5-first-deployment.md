@@ -6,10 +6,10 @@ Updated at the end of every session. A new session starts here, then reads the s
 
 | Step | State | Evidence |
 | --- | --- | --- |
-| 0 · Decisions D-51–D-56 and this plan | on `stage-5/00-plan`; D-51–D-56 proposed | — |
+| 0 · Decisions D-51–D-56 and this plan | on `stage-5/00-plan`; D-51–D-56 proposed | both pre-PR reviews of the records settled |
 | 1 · `ehos.yaml` v1 in EHOS: schema, validator, checking page | not started; waits for D-51 | — |
 | 2 · `ehos.manifest/v2` in EHOS: two digests, the check before a deployment | not started; waits for D-52 | — |
-| 3 · The first client application, created with `ehosctl init` | not started; waits for D-51, D-52 and D-56. Its repository is [EmpoweredHouse/ehos-ledger](https://github.com/EmpoweredHouse/ehos-ledger), created by the user on 29 September 2026 | — |
+| 3 · The first client application, created with `ehosctl init` | not started; waits for D-51, D-52 and D-56. Its repository is `EmpoweredHouse/ehos-ledger` (private), created by the user on 29 September 2026 | — |
 | 4 · Environments in the console, realised by the operator | not started; waits for D-55 | — |
 | 5 · Application data: the shared instance, schemas and two roles | not started; waits for D-54 | — |
 | 6 · Deploying by digest | not started; waits for steps 2–5, D-53, D-56 | — |
@@ -40,12 +40,15 @@ session are in "Notes for the next session" below and in [DEVELOPMENT.md](../DEV
 - A person does not sign in to an application in a browser in Stage 5. They take a credential from
   the console and call the application at the address EHOS gave it. Browser sign-in through EHOS is
   a stage of its own, with a record amending D-24, before the first link is handed to a client.
+  So the "done when" reads "signs in to it" as "is accepted by it with a credential EHOS issued",
+  and the evidence record lists that reading under Deviations.
 
 **Next:**
 
 1. The user decides D-51–D-56. Code that depends on a proposed record waits.
-2. Steps 1, 3 and 4 can start in parallel once their records are accepted. Step 3's application
-   lives in `EmpoweredHouse/ehos-ledger`, which the user created.
+2. Steps 1 and 4 can start in parallel once their records are accepted. Step 3 needs step 1's
+   published schema, and its last check needs step 2; its work on the template can start beside
+   step 1. Its application lives in `EmpoweredHouse/ehos-ledger`, which the user created.
 3. Stage 4's follow-ups in #55 are released with 0.3.0 at the end of this stage, unless the user
    wants a 0.2.1 first.
 
@@ -108,7 +111,7 @@ where they stand.
   - then the same task reads `ehos.yaml` and writes `ehos.manifest/v2` as D-52 says, validating
     `ehos.yaml` against the schema EHOS publishes;
   - the `connect_options` fix `test/apps/ledger/lib/ledger/application.ex` works around is merged
-    there (#35, #38). Moving `ledger`'s pin and removing the workaround is a small change here, in
+    there (#35, #38), and E9, which the TaxVision check below also needs, is merged. Moving `ledger`'s pin and removing the workaround is a small change here, in
     step 3's time;
   - after E10: the TaxVision manifest it generates should equal
     `test/support/fixtures/manifests/taxvision.json`, the rest of D-43's confirmation. The fixture
@@ -179,24 +182,36 @@ In `ehos-tools`, then in the new repository.
 - The governance plane writes `EhosEnvironment` objects. Its pods get a projected service account
   token again, and its `Role` gains nothing. A module on the governance side writes and watches the
   objects; the boundary library keeps it off the operator's modules.
-- The operator makes the namespace `ehos-env-<name>`, labelled, with Pod Security `restricted`, a
-  `ResourceQuota`, a `LimitRange` and the default-deny `NetworkPolicy` set, then reports `Ready`.
-- The chart: the operator's `ClusterRole` and the `ValidatingAdmissionPolicy` that confines it.
-- **Verify:** cluster tests: the operator is refused a write outside its namespaces and in
-  `default`; the governance plane is still refused a pod, a secret, a network policy and a status;
+- The operator makes the namespace `ehos-env-<name>`, labelled, with Pod Security `restricted`, its
+  own `RoleBinding`, a `ResourceQuota` sized for a rollout's extra copy, a `LimitRange` and the
+  default-deny `NetworkPolicy` set, then reports `Ready`. `EhosEnvironment` gets the operator's
+  finalizer, and removing an environment that a deployment names is refused.
+- The chart: the operator's two `ClusterRole`s and the admission policies of D-55. Each policy
+  matches every request and tests the namespace's labels in its expression, since a
+  `namespaceSelector` would skip the namespaces it should refuse.
+- **Verify:** cluster tests: the operator is refused reading a Secret in `ehos-system`, a write
+  outside its namespaces and in `default`, labelling `kube-system`, changing a namespace's Pod
+  Security label and a `RoleBinding` to another role; the governance plane is still refused a pod, a
+  secret, a network policy and a status;
   a pod in the new namespace cannot reach a pod in another; the console shows the environment
   `Ready`.
 
 ### 5 · Application data: the shared instance, schemas and two roles — D-54
 
-- The chart installs the namespace `ehos-data`, the CloudNativePG `Cluster` `ehos-apps-production`
-  (PostgreSQL by digest, TLS) and the `Database` `apps`, with network rules that admit only EHOS's
-  environment namespaces on 5432.
+- The chart installs the namespace `ehos-data` and the CloudNativePG `Cluster`
+  `ehos-apps-production` (PostgreSQL by digest, TLS, superuser access off, `pg_hba` admitting
+  application roles to `apps` only), with network rules that admit EHOS's environment namespaces on
+  5432, CloudNativePG's operator from `cnpg-system`, and the instances' egress to the API server. The
+  operator creates the `Database` `apps` and revokes `CONNECT` and `TEMPORARY` from `PUBLIC`.
 - Providers per environment and bindings per application × environment, as tables in the
   governance database. Production's `postgres` provider is present when the chart installs the
   instance.
-- The operator writes the two roles into `managed.roles` with generated passwords, the schema into
-  `apps`'s `schemas`, and runs the grants Job as the owner.
+- The operator writes the two roles as `DatabaseRole` objects with a connection limit, their
+  passwords as Secrets in `ehos-data` and in the environment's namespace, and the schema into
+  `apps`'s `schemas`, and runs the grants Job as the owner before every rollout.
+- The instance's CA certificate reaches the environment's namespace without the operator reading
+  the Secret that holds the CA's key: choose how here (for example trust-manager), and use the same
+  for `EHOS_CA_FILE`.
 - **Verify:** D-54's confirmation tests, in `test/cluster`, tagged P-3 and FM-28.
 
 ### 6 · Deploying by digest — D-52, D-53, D-55, D-56
@@ -212,9 +227,11 @@ In `ehos-tools`, then in the new repository.
   container, D-56's variables and mounts), a `Service` per port, and an `Ingress` at
   `<application>.<environment>.ehos.localhost` for public ports.
 - Settle, as clarifications of D-45 in this step's pull request:
-  - how an `Ingress` outside `ehos-system` gets a certificate for `*.ehos.localhost`, since D-45
-    keeps the CA's `Issuer` in `ehos-system`;
-  - the CoreDNS rewrite for the new names.
+  - how an `Ingress` outside `ehos-system` gets a certificate for `*.<environment>.ehos.localhost`
+    (a wildcard covers one label), since D-45 keeps the CA's `Issuer` in `ehos-system`, without the
+    CA's key reaching a namespace the operator can read;
+  - the CoreDNS rewrite for the new names, which matches `ehos.localhost` exactly today and needs a
+    pattern.
 - Pulling from a private `ghcr.io`: one pull secret per installation, a chart value the operator
   copies into the namespaces it makes. The user sets it; the plan gives the command.
 - **Verify:** unit tests of what the operator builds from a spec (D-56's confirmation); a cluster
@@ -253,10 +270,20 @@ In `ehos-tools`, then in the new repository.
   the governance plane: a Traefik `errors` middleware on the console's `Ingress`, pointing at a
   small static workload in `ehos-system` (an unprivileged web server pulled by digest, the page
   from a ConfigMap), which the chart installs. The API answers 503 with a JSON body saying the
-  same. The step's pull request says why this needs no record: it is a page and one chart
-  component, reversible in a day.
+  same, through a route of its own. The step's pull request says why this needs no record: it is a
+  page and one chart component, reversible in a day. What the review of this plan found:
+  - k3s runs Traefik with `allowEmptyServices`, so a Service with no ready pod answers 503, which
+    the middleware can catch. A test proves it;
+  - a middleware whose error Service has no endpoints makes the whole route invalid
+    ([traefik/traefik#11078](https://github.com/traefik/traefik/issues/11078)), which would take the
+    console down with the page. The page's workload runs two replicas with a disruption budget, and
+    a test stops it to see the console still answer;
+  - the middleware is Traefik's, so it is optional in the chart, on by default where Traefik is the
+    ingress controller.
 - CI's `Cluster` job pulls the application's image from `ghcr.io` with the `ehos-tools-ci` App's
-  token, which needs `packages: read` on that repository.
+  token, which needs `packages: read` on that repository. Whether an App's installation token can
+  pull from `ghcr.io` is not yet verified; if it cannot, the package is read with a token the user
+  sets as a secret.
 - **Verify:** seen to fail with each mechanism removed (the operator's reconciliation, the network
   rules, the digest check), and pass restored.
 
@@ -318,7 +345,9 @@ Carried from Stage 4's plan. The traps of the local environment are in
   script. Put a release command (`bin/ehos eval …`) or an edit script in a file in the scratchpad
   and run the file.
 - `mix test --only evidence:ID` also runs the cluster tests carrying that tag, against the local
-  cluster. Count unit tests by passing paths: `mix test test/ehos test/ehos_web --only evidence:ID`.
+  cluster: for FM-16, FM-19, FM-21, P-6 or D-34 that is Stage 4's closing test, which rebuilds
+  `ledger` and scales EHOS to zero for a minute. Count unit tests by passing paths:
+  `mix test test/ehos test/ehos_web --only evidence:ID`.
 - The session's in-app browser does not trust the cluster's CA, so walking the console at
   `https://ehos.localhost` needs the user's browser. Port 4000 on this machine may be held by
   another Phoenix program; the desktop preview then runs EHOS on a free port, and a link from

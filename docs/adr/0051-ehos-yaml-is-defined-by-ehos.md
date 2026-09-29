@@ -53,7 +53,9 @@ one owner that also decides what the file asks for, and JSON Schema is what YAML
 tools already validate against.
 
 **The definition.** `ehos.yaml` is YAML whose document satisfies the JSON Schema
-`ehos.yaml/v1`, kept in this repository and published by EHOS at a stable address. The page
+`ehos.yaml/v1`, kept in this repository. Each EHOS installation serves it at
+`/schemas/ehos.yaml/v1.json`, and each EHOS release carries it as a file of the release, so a
+repository, an editor or CI can use a copy pinned to a version without reaching any installation. The page
 `docs/ehos-yaml.md` explains it field by field and is checked against the schema in CI. Nothing
 else describes the format. ARCHITECTURE §5.1 points to it. The template's file and
 `eh-os-contract`'s generator point to it too, and their tests validate what they write against the
@@ -62,7 +64,7 @@ published schema.
 **Version 1 holds what Stage 5 acts on:**
 
 ```yaml
-# yaml-language-server: $schema=https://ehos.localhost/schemas/ehos.yaml/v1.json
+# yaml-language-server: $schema=.ehos/ehos.yaml.v1.json
 schema: ehos.yaml/v1
 needs:
   database:
@@ -79,6 +81,8 @@ health:
   live: /health/live
 ```
 
+- The schema's copy in `.ehos/` is the one the release carries, unchanged, as the template writes
+  it. It is a copy of the definition, not another one, and a test compares it with the release's.
 - It has no `app`: an application's name is its domain's name
   ([D-43](0043-verifier-as-built-authorizes-in-the-engine.md)). It has no `publishes` and no
   capabilities of its own: those are the contract's, and the generator adds them
@@ -95,7 +99,8 @@ health:
 **The developer edits it; the deployment extends it.** `ehos.yaml` is the only file about runtime
 the developer writes. At deploy, `eh-os-contract` reads it together with the contracts and generates
 the application manifest. Every key of `ehos.yaml` appears in the manifest at the same path with the
-same value, and the contract adds keys but never changes one the developer wrote
+same value, `schema` alone replaced by the manifest's, and the contract adds keys but never changes
+one the developer wrote
 ([D-52](0052-one-manifest-generated-at-deploy-offers-and-needs.md)). The developer never edits the
 generated manifest.
 

@@ -647,7 +647,8 @@ systems ([G-13](ADR.md#g-13)).
 Every workload carries an `ehos.yaml`: a short declaration of what it needs in order to run. It is
 the second declaration in the system and answers a different question than the contract. The contract
 is the business agreement and belongs to the process owner. `ehos.yaml` is runtime intent and belongs
-to whoever builds the workload. EHOS reads and validates it from Stage 6.
+to whoever builds the workload. EHOS reads and validates it from Stage 6; from Stage 5 if
+[D-51](adr/0051-ehos-yaml-is-defined-by-ehos.md), proposed, is accepted.
 
 ```yaml
 # ehos.yaml
@@ -999,7 +1000,7 @@ flowchart LR
 | Workload | A workload with a fixed number of copies, pinned to the verified digest, with readiness checks from `ehos.yaml` ([D-16](ADR.md#d-16)) | Stage 5 |
 | Its address | A stable in-cluster name, handed to dependants as a binding. No workload knows it runs on Kubernetes | Stage 5 |
 | Isolation between environments | Network rules that deny everything by default and allow traffic only inside the environment | Stage 5 |
-| A grant to call another application | A network rule allowing exactly that caller to reach exactly that callee | Stage 5 |
+| A grant to call another application | A network rule allowing exactly that caller to reach exactly that callee | With the second application; Stage 5 has one |
 | Exposure to the outside | An entry-point route generated from the registry, with its certificate | Proposed ([G-19](ADR.md#g-19)) |
 | Outbound traffic | Egress rules derived from the declared external dependencies. Rules by domain name need a network layer that supports them | Proposed ([G-1](ADR.md#g-1)) |
 | Runtime identity | A short-lived, audience-bound workload token that the callee verifies locally against the cluster's published keys | Proposed ([G-2](ADR.md#g-2)) |

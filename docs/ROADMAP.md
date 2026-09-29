@@ -160,6 +160,10 @@ digest, signs in to it at the address EHOS gave it, and the application keeps se
 governance plane is stopped. A pod that is killed comes back, and a manual change made with
 `kubectl` is undone.
 
+*"Signs in to it", for Stage 5 (the user, 29 September 2026):* the application accepts a credential
+EHOS issued, presented at the address EHOS gave it. Signing in to an application in a browser
+through EHOS is a stage of its own.
+
 **Not yet:** promotion, secrets beyond what a binding needs, exposure outside the installation
 beyond the local cluster.
 

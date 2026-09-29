@@ -2,7 +2,7 @@
 status: proposed
 date: 2026-09-29
 decision-makers: []
-consulted: [eh-os-contract PLAN.md, "Po E10 — decyzja użytkownika" (commit 8854df2); eh-os-contract commit 97047d5, "Generate the EHOS application manifest"]
+consulted: [eh-os-contract PLAN.md, its decision of 29 September 2026 on one generated descriptor (commit 8854df2); eh-os-contract commit 97047d5, "Generate the EHOS application manifest"]
 ---
 
 # D-52 · At deploy, `eh-os-contract` extends `ehos.yaml` with what the contracts offer into one application manifest, and a deployment records it with the image's digest
@@ -17,7 +17,7 @@ Today an application describes itself to EHOS twice. The application manifest
 its contracts. `ehos.yaml` ([D-51](0051-ehos-yaml-is-defined-by-ehos.md)) says what it **needs**
 and is written by hand. ARCHITECTURE §5.1's example `ehos.yaml` repeated what the contract already
 knows (`publishes`, `needs.capabilities`), and the TaxVision manifest fixture in this repository has
-drifted from the model it was written for (`eh-os-contract`'s PLAN.md, "E10 — co wyszło"). That is
+drifted from the model it was written for (`eh-os-contract`'s PLAN.md, in its account of what E10 found). That is
 the drift [D-15](../ADR.md#d-15) exists to prevent.
 
 `eh-os-contract` recorded a proposal on 29 September 2026: the developer writes only what the
@@ -56,8 +56,9 @@ Chosen option: **"One manifest that extends `ehos.yaml`"**, because each fact is
 derivation stays in the library, and EHOS validates one document without reading code.
 
 **The manifest is `ehos.yaml` extended.** `mix eh_os_contract.manifest` grows to read `ehos.yaml`
-beside the contracts and write `ehos.manifest/v2`. Every key of `ehos.yaml` appears at the same path
-with the same value. The generator adds keys and never changes one the developer wrote:
+beside the contracts and write `ehos.manifest/v2`. Every key of `ehos.yaml` but `schema` appears at
+the same path with the same value. The generator adds keys and never changes one the developer
+wrote. `schema` names the document's own format, so it is the one key replaced:
 
 ```json
 {
@@ -81,15 +82,28 @@ with the same value. The generator adds keys and never changes one the developer
   `health` are `ehos.yaml`'s, unchanged. `ehos.yaml`'s own `schema` line is replaced by the
   manifest's. When the contract has something to add to `needs`, such as what it `consumes`, it adds
   its own key there.
-- D-38 holds for the whole document: strict JSON, RFC 8785, lists of declarations sorted, and a
-  digest EHOS computes and never takes from the sender. `ehos.manifest/v1` stays valid. It has
-  offers only and registers an application as it does today.
+- D-38 holds for the whole document, made precise for v2:
+  - it is strict JSON, canonicalised by RFC 8785, with a digest EHOS computes and never takes from
+    the sender;
+  - the lists of declarations it sorts are `contracts`, `offers.capabilities`, `offers.roles`, each
+    role's `capabilities` and `serves`, by name. `migrate` is a command and its arguments, so its
+    order is kept;
+  - v2 adds integers and booleans (`port`, `public`). D-38 leaned on v1 holding only objects,
+    arrays and strings, so v2's schema allows only integers from 1024 to 65535, which every RFC 8785
+    implementation writes the same way, and the canonical form is tested with them.
+- `ehos.manifest/v1` stays valid. It has offers only and registers an application as it does today.
 - **EHOS computes two digests.** The **manifest digest** covers the whole document. The
-  **authority digest** covers `application`, `contracts` and `offers`. An application version,
-  which D-32 activates per environment and which gives bindings their meaning, is keyed by the
-  authority digest. A new port or health path changes the manifest digest and not the authority
-  digest, so it creates no version and needs no review. A role that grew changes the authority
-  digest, and the console shows the difference before it is activated, as D-32 says.
+  **authority digest** covers everything the document says about authority: `application`,
+  `contracts`, `offers`, and any key the contract adds under `needs` that names a capability or a
+  subscription, such as `consumes` under D-41. The schema marks which keys those are, so a new one
+  cannot be left out by accident. It is computed from the same canonical form for v1 and v2, so a v1
+  and a v2 that offer the same are the same version.
+- An application version, which D-32 activates per environment and which gives bindings their
+  meaning, is keyed by the authority digest. The versions Stage 4 recorded are keyed by the digest
+  of the whole v1 document, `engine` included. The step that builds this computes their authority
+  digests in a migration. A new port or health path changes the manifest digest and not the
+  authority digest, so it creates no version and needs no review. A role that grew changes the
+  authority digest, and the console shows the difference before it is activated, as D-32 says.
 - The additions that [D-40](0040-queries-in-the-contract-with-scope.md) and
   [D-41](0041-integration-events-publish-consumes-and-inbox.md) propose for `ehos.manifest/v2`
   (queries, scope, `publishes`, `consumes`) go into `offers` and `needs` if they are accepted.
@@ -102,10 +116,19 @@ validates the manifest, shows what the authority adds or loses in that environme
 need is bound to what, before the person confirms ([D-51](0051-ehos-yaml-is-defined-by-ehos.md)).
 Stage 5 accepts the request from a person holding `ehos.application.deploy` there, in the console or
 through the API with an `ehos` credential. CI submits it itself once it has a deployment identity,
-which is not designed yet ([FM-17](../TESTING.md#authority)). On confirmation EHOS records the image
-digest and the manifest digest on the deployment. In the same decision it activates the authority
-version the manifest carries, and binds each need, or refuses the deployment and records why when
-the environment cannot bind one ([D-54](0054-application-data-schema-and-two-roles.md), FM-28).
+which is not designed yet ([FM-17](../TESTING.md#authority)).
+
+- A deployment whose authority digest is the version already in force needs
+  `ehos.application.deploy` only.
+- One that would put another version in force also needs what activation needs today,
+  `ehos.application.register` there (D-32). Without it the deployment is refused and recorded. So
+  `ehos.platform_operator`, which holds `deploy` but not `register`, can ship a new image but cannot
+  widen what roles grant.
+
+On confirmation EHOS records the image digest and the manifest digest on the deployment. In the
+same decision it activates the authority version, when that is allowed, and binds each need, or
+refuses the deployment and records why when the environment cannot bind one
+([D-54](0054-application-data-schema-and-two-roles.md), FM-28).
 
 ### Consequences
 
@@ -114,8 +137,8 @@ the environment cannot bind one ([D-54](0054-application-data-schema-and-two-rol
 - Good, because the developer's own keys are recognisable in what EHOS shows and records.
 - Good, because a deployment names one image and one description of it, and the record holds both
   digests.
-- Good, because D-32's rule survives inside the document: authority has its own digest and its own
-  activation.
+- Good, because D-32's rule survives inside the document: authority has its own digest, and
+  changing it still needs the capability that activation needs.
 - Bad, because a deployment depends on `eh-os-contract`'s generator, and on the E10 pull request
   landing first. Until the generator writes v2, a manifest written by hand against the schema is
   valid, as it was for v1. The Stage 5 plan names the generator as a dependency.
@@ -129,15 +152,17 @@ the environment cannot bind one ([D-54](0054-application-data-schema-and-two-rol
 ### Confirmation
 
 - Changing only `serves` or `health` produces a new manifest digest and the same authority digest,
-  and activates nothing. Adding a capability to a role produces a new authority digest, and the
+  and activates nothing. A v1 and a v2 with the same offers have the same authority digest. Adding a capability to a role produces a new authority digest, and the
   difference is shown before activation (unit tests in `test/ehos/applications`).
-- For every key of an `ehos.yaml`, the manifest `eh-os-contract` generates holds the same value at
-  the same path (a property test in `eh-os-contract`). The manifest it generates for the first
+- For every key of an `ehos.yaml` but `schema`, the manifest `eh-os-contract` generates holds the
+  same value at the same path (a property test in `eh-os-contract`). The manifest it generates for the first
   client application equals the fixture this repository keeps for it.
 - A deployment row holds the image digest and the manifest digest, and the workload runs that image
   ([TESTING.md, "What closes each stage"](../TESTING.md#what-closes-each-stage), row 5).
 - A need the environment cannot bind is refused before anything is written to the cluster, and the
   refusal is recorded (FM-28, FM-21).
+- A person holding `ehos.application.deploy` but not `ehos.application.register` is refused a
+  deployment whose authority digest is not the one in force, and the refusal is recorded.
 
 ## Pros and cons of the options
 
@@ -173,8 +198,7 @@ the environment cannot bind one ([D-54](0054-application-data-schema-and-two-rol
 
 ## More information
 
-- `eh-os-contract`, PLAN.md, "Po E10 — decyzja użytkownika: deweloper pisze minimum, deskryptor
-  aplikacji generujemy" (29 September 2026). That proposal put `serves` under `offers`. Here it stays
+- `eh-os-contract`, PLAN.md, the decision of 29 September 2026 that the developer writes the minimum and the build generates the application's descriptor. That proposal put `serves` under `offers`. Here it stays
   at the top level, where `ehos.yaml` has it, so the developer's keys keep their paths. The
   proposal's open questions (AsyncAPI `receive` operations, capabilities named by OpenAPI, a model
   digest on every generated document) stay with that repository.
