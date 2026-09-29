@@ -301,7 +301,7 @@ defmodule Ehos.AuditTest do
   end
 
   describe "what a caller sent" do
-    # Far more than any row should hold, and less than a LiveView frame may carry.
+    # Far more than any row should hold, and within what the console's socket accepts.
     @long 100_000
 
     defp long(char), do: String.duplicate(char, @long)

@@ -182,10 +182,11 @@ the ids it names are looked up**.
   expires, ten minutes after it was issued. Mitigated as D-39 is: nothing the caller typed is
   kept, an address that is nobody's included. Rate limiting is still not built, and it is what
   would bound these.
-- Good, because no row holds more of what a caller sent than an id would take, 20 cut reasons for
-  a manifest, or, once allowed, an agent's name or an address of at most 80 and 160 code points,
-  whoever sends it, a holder of `ehos.role_binding.manage` included, and a
-  websocket frame cannot carry more than 256 KiB of it to the decision.
+- Good, because no row written where this record cuts holds more of what a caller sent than an
+  id would take, 20 cut reasons for a manifest, or, once allowed, an agent's name or an address of
+  at most 80 and 160 code points, whoever sends it, a holder of `ehos.role_binding.manage`
+  included. A websocket frame cannot carry more than 256 KiB of it to the decision, nor a
+  long-poll request more than 8 MB.
 - Good, because what a row keeps of a caller's text can no longer stop the row being written: a
   NUL in it, a placeholder in a manifest or a name of one long grapheme made the insert or the
   decision raise.
@@ -202,10 +203,14 @@ the ids it names are looked up**.
   keeps it whole, and nothing in `Ehos.Audit` notices. The chosen option shares this risk with
   refusing too-long text before the decision; only a cut in `Ehos.Audit` avoids it. Such a text
   is then bounded only by what a request may carry: 256 KiB an event over the console's
-  websocket, but 8 MB over its long-poll fallback, which a client may use directly, and 8 MB for
-  the body of a form or an API call, `Plug.Parsers`' default. The release command's arguments
-  have no bound. The tests keep each cut that is made from being removed; no check in the code
-  finds one that was never made.
+  websocket, but 8 MB over its long-poll fallback, which a client may use directly; a form's body
+  8 MB sent as multipart or JSON and 1 MB urlencoded, `Plug.Parsers`' defaults; and the API's one
+  body, a manifest, 1 MiB, read by `RawBody` (D-38). EHOS sets no bound on the release command's
+  arguments, only the operating system does, and whoever runs it already holds the pod. The
+  record's page shows its newest 200 rows with their `details` whole, so rows that anyone can
+  add, such as the login page's, would then make it heavy for whoever reads it. The tests keep
+  each cut that is made from being removed; no check in the code finds one that was never
+  made.
 - Bad, because the long-poll fallback still reads up to 8 MB a request. Dropping it would leave a
   browser whose websocket is blocked without a console; bounding it needs Phoenix to offer a
   limit.
@@ -344,7 +349,8 @@ the ids it names are looked up**.
   keep that much wherever `Audit.given/1` is not called.
 - Neutral: such a bound need not replace the cut at each call site. Kept behind it as a
   backstop, it would bound a call site that forgot the cut to about 4 KiB a string, instead of
-  what a request may carry. This record does not build it (More information).
+  what a request may carry, though not how many strings or keys a caller's list or map brings,
+  nor a number. This record does not build it (More information).
 
 ### What a caller sent, refused before the decision when it is too long
 
