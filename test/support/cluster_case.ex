@@ -65,19 +65,49 @@ defmodule Ehos.ClusterCase do
   @doc """
   Asks the API server to create `manifest` in `namespace` as `user`, without creating it.
 
-  Returns `:allowed`, `{:forbidden, message}` when authorization refuses `user`, or
-  `{:error, output}` for any other failure. An admission controller's rejection (PodSecurity, a
-  quota) also says "is forbidden", but only after authorization has allowed the request, so it is
-  an error here, not a refusal.
+  Returns `:allowed`, `{:forbidden, message}` when authorization refuses `user`, `{:denied,
+  policy}` when the ValidatingAdmissionPolicy named `policy` refuses the request after
+  authorization allowed it, or `{:error, output}` for any other failure. Another admission
+  controller's rejection (PodSecurity, a quota) also says "is forbidden", but only after
+  authorization has allowed the request, so it is an error here, not a refusal.
   """
   @spec create_as(String.t(), String.t(), map(), Path.t()) ::
-          :allowed | {:forbidden, String.t()} | {:error, String.t()}
-  def create_as(user, namespace, manifest, dir) do
+          :allowed | {:forbidden, String.t()} | {:denied, String.t()} | {:error, String.t()}
+  def create_as(user, namespace, manifest, dir),
+    do: as(user, ["-n", namespace, "create", "--dry-run=server", "-f", write!(manifest, dir)])
+
+  @doc """
+  Runs `kubectl` as `user` with `args`, which should include `--dry-run=server` for a write the
+  test does not want made, and reads the answer as `create_as/4` does. The verb in a refusal is
+  whatever `args` asks for.
+  """
+  @spec as(String.t(), [String.t()]) ::
+          :allowed | {:forbidden, String.t()} | {:denied, String.t()} | {:error, String.t()}
+  def as(user, args), do: kubectl(["--as", user | args]) |> authorization(user)
+
+  @doc """
+  Writes `manifest` as JSON to a new file, for `kubectl -f`, and returns its path: in `dir`, or,
+  when `dir`'s path has a comma, which `kubectl -f` would split it on, in `_build/cluster-tests`.
+  """
+  @spec write!(map(), Path.t()) :: Path.t()
+  def write!(manifest, dir) do
+    dir = if String.contains?(dir, ","), do: Path.expand("_build/cluster-tests"), else: dir
+    File.mkdir_p!(dir)
     path = Path.join(dir, "manifest-#{System.unique_integer([:positive])}.json")
     File.write!(path, Jason.encode!(manifest))
+    path
+  end
 
-    kubectl(["--as", user, "-n", namespace, "create", "--dry-run=server", "-f", path])
-    |> authorization(user)
+  @doc """
+  Polls `fun` once a second, up to `seconds` times, until it returns something truthy, and returns
+  that; fails the test with `what` otherwise.
+  """
+  @spec await(String.t(), pos_integer(), (-> result)) :: result when result: term()
+  def await(what, seconds, fun) do
+    Enum.find_value(1..seconds, fn attempt ->
+      if attempt > 1, do: Process.sleep(1_000)
+      fun.()
+    end) || ExUnit.Assertions.flunk("#{what} within #{seconds} s")
   end
 
   @doc """
@@ -183,8 +213,19 @@ defmodule Ehos.ClusterCase do
   defp authorization({_output, 0}, _user), do: :allowed
 
   defp authorization({output, _status}, user) do
-    if output =~ ~s(User "#{user}" cannot create resource),
-      do: {:forbidden, output},
-      else: {:error, output}
+    cond do
+      output =~ ~r/User "#{Regex.escape(user)}" cannot \w+ resource/ ->
+        {:forbidden, output}
+
+      match =
+          Regex.run(
+            ~r/ValidatingAdmissionPolicy '([^']+)' with binding '[^']+' denied request/,
+            output
+          ) ->
+        {:denied, Enum.at(match, 1)}
+
+      true ->
+        {:error, output}
+    end
   end
 end

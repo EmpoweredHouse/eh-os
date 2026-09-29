@@ -10,7 +10,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 1 · `ehos.yaml` v1 in EHOS: schema, validator, checking page | merged: PR #59, `85fc336` | CI on `85fc336` (run 36588285875): all five jobs green; Check ran 758 tests and 13 doctests, coverage 94.17% (the floor is 94) |
 | 2 · `ehos.manifest/v2` in EHOS: two digests, the check before a deployment | merged: PR #62, `27c4645`; one follow-up filed (#61) | CI on `27c4645` (run 36614915448): all five jobs green; Check ran 796 tests and 13 doctests, coverage 94.29% (the floor is 94) |
 | 3 · The first client application, created with `ehosctl init` | not started. Its repository is `EmpoweredHouse/ehos-ledger` (private), created by the user on 29 September 2026 | — |
-| 4 · Environments in the console, realised by the operator | in progress on `stage-5/04-environments` | — |
+| 4 · Environments in the console, realised by the operator | in progress on `stage-5/04-environments`; D-58 proposed | — |
 | 5 · Resources, bindings, and a schema with two roles | not started | — |
 | 6 · Deploying by digest | not started; waits for steps 2–5 | — |
 | 7 · Status back, and what the operator undoes | not started | — |
@@ -18,7 +18,52 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 9 · Close the stage | not started | — |
 
 **Current:** step 4, on `stage-5/04-environments`, started on 29 September 2026 by the default the
-handoff named, since the user had not chosen between steps 3 and 4.
+handoff named, since the user had not chosen between steps 3 and 4. Built:
+
+- **The operator** (`Ehos.Operator.EnvironmentController`, `Ehos.Operator.Environment`) makes
+  `ehos-env-<name>` labelled as its own and the environment's, with every Pod Security label
+  `restricted`, then its `RoleBinding` to `ehos-operator-namespace`, then a `ResourceQuota`, a
+  `LimitRange` and four `NetworkPolicy`s (deny all; the namespace itself; DNS; the ingress
+  controller's pods on 8443), and reports `Ready`. It holds the `EhosEnvironment` with the finalizer
+  `ehos.empowered.house/environment` and lets it go once the namespace is gone, never deleting a
+  namespace without its labels. Its calls to the API go through `Ehos.Operator.Kube`, each bounded
+  by `Ehos.Cluster.run/3`.
+- **The governance plane** writes the object inside the decision (`Ehos.Environments.create/2`,
+  `remove/2`, through `Ehos.Environments.Cluster`), and its server's container, only it, carries
+  the account's token. `/environments` and `/environments/:name` are open to anyone signed in;
+  creating and removing need `ehos.environment.manage`. They read the operator's `Ready` on opening
+  and every five seconds; the governance plane's watch comes with step 7, where a state change must
+  be recorded.
+- **The chart**: the `ClusterRole`s `ehos-operator` and `ehos-operator-namespace`, `patch` on EHOS
+  objects for the finalizer, the admission policies `ehos-operator-writes` and
+  `ehos-environment-images`, and the values under `environments`.
+- **Tests**: `test/cluster/environment_test.exs` and `operator_access_test.exs`; each policy's
+  refusals were seen to fail with its binding deleted from the live cluster (7 of 12) and pass
+  restored. The Kubernetes clients of both roles are tested over HTTPS against
+  `Ehos.FakeKubernetes`, a Bandit server, since `k8s` sets no timeout and a crash inside it took
+  its caller down; `run/3` now returns it.
+
+Settled inside D-55, and what goes beyond it:
+
+- **D-58, proposed**: a removed environment keeps its row, since the audit record references it;
+  removal is refused while a role binding or a version in force names it; the name is free again
+  once the object is gone. Waits for the user's acceptance before merging.
+- **Left to the steps that bring their data**: the page's sections for what is deployed, the
+  resources an environment binds, and the secrets generated there (steps 5 and 6); the network rule
+  admitting the ingress controller to a deployment's ports (step 6) and egress to data resources
+  (step 5); the operator's `Role` in `ehos-data` with the policies on `DatabaseRole`, `Database`
+  and Secrets there, installed with the role they confine (step 5).
+- **kube-router applies a new pod's rules a moment after the pod starts.** Measured on k3s 1.36.4:
+  a connection at once from a new pod in an environment reached the governance pod in another
+  namespace; every one from two seconds on was refused. The cluster test waits five seconds. A
+  network layer that programs a pod before it runs (Calico, Cilium) closes the window; recorded
+  here for the evidence record, and for the user to decide whether it is a gap in `ADR.md`.
+- **An environment made before 0.3.0 has no object.** Its row exists and the console shows it "not
+  in the cluster"; nothing writes it. Reconciling rows and objects when the governance plane starts
+  is FM-12's work, deferred with G-20.
+- The test database is shared with sessions on `main`, and this branch's migration adds a
+  constraint `main`'s tests do not know. Run this branch's tests with `MIX_TEST_PARTITION=_s5env`,
+  which gives them `ehos_test_s5env`.
 
 **Step 2, as merged.** Built: `Ehos.Applications.Manifest` reads v1
 and v2, with v2's fields in `Manifest.V2` and its `offers` in `Manifest.Offers`, which v1's

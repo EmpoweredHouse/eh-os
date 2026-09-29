@@ -999,7 +999,7 @@ flowchart LR
 
 | EHOS concept | What the operator makes of it | State |
 | --- | --- | --- |
-| Environment | A namespace, with a resource quota. An ephemeral one carries its expiry and is removed when it runs out | Observed only; realised in Stage 5 |
+| Environment | A namespace, with a resource quota. An ephemeral one carries its expiry and is removed when it runs out | Realised: `ehos-env-<name>`, Pod Security `restricted`, a quota, limits and default-deny network rules ([D-55](adr/0055-operator-realises-environments-and-deployments.md)); removed with its object ([D-58](adr/0058-a-removed-environment-keeps-its-row-and-frees-its-name.md)). An ephemeral one's expiry is Stage 8 |
 | Workload | A workload with a fixed number of copies, pinned to the verified digest, with readiness checks from `ehos.yaml` ([D-16](ADR.md#d-16)) | Stage 5 |
 | Its address | A stable in-cluster name, handed to dependants as a binding. No workload knows it runs on Kubernetes | Stage 5 |
 | Isolation between environments | Network rules that deny everything by default and allow traffic only inside the environment | Stage 5 |
@@ -1030,14 +1030,14 @@ network policies or namespaces anywhere; the operator's holds the narrow permiss
 namespaces it manages. Inside the code, the `boundary` library refuses a call from one role's modules
 into the other's at compile time; both depend only on the object definitions.
 
-In EHOS 0.2.0 these have the following names in the cluster, for a release named `ehos`. The
-operator makes nothing from the objects yet; it reports that it saw them.
+In EHOS 0.3.0 these have the following names in the cluster, for a release named `ehos`. The
+operator realises environments; applications and deployments follow later in Stage 5.
 
 | In this document | In the cluster |
 | --- | --- |
 | The environment, application and deployment objects | `EhosEnvironment`, `EhosApplication`, `EhosDeployment`, version `v1alpha1` in API group `ehos.empowered.house`, all in namespace `ehos-system` ([D-28](adr/0028-cluster-api.md)) |
-| The governance plane | Deployment and service account `ehos-governance`. Its Role allows EHOS objects in `ehos-system` and nothing else, not their status. Its pods carry no service account token at all, since nothing writes yet ([D-26](adr/0026-one-image-two-roles.md)) |
-| The operator | Deployment, service account and Role `ehos-operator`. It reads EHOS objects, writes their status, holds a leader-election lease and records events. It opens no port |
+| The governance plane | Deployment and service account `ehos-governance`. Its Role allows EHOS objects in `ehos-system` and nothing else, not their status. Its server's container carries the account's token, since it writes those objects; the migrations' does not ([D-26](adr/0026-one-image-two-roles.md), [D-55](adr/0055-operator-realises-environments-and-deployments.md)) |
+| The operator | Deployment, service account and Role `ehos-operator`. It reads EHOS objects, patches them for its finalizer, writes their status, holds a leader-election lease and records events. It opens no port. The ClusterRole `ehos-operator` lets it make namespaces and read what is not secret; `ehos-operator-namespace`, which it binds in each namespace it made and nowhere else, holds its writes there and Secrets. The admission policies `ehos-operator-writes` and `ehos-environment-images` confine what it writes and what any pod in an environment runs ([D-55](adr/0055-operator-realises-environments-and-deployments.md)) |
 | EHOS's own database | The CloudNativePG cluster `ehos-governance-db`, reached over TLS verified against its CA ([D-30](adr/0030-distribution-chart-waits-and-encrypts.md)). Migrations connect as its owner; the server as `ehos_app`, whose password is in `ehos-governance-db-runtime` ([D-39](adr/0039-audit-record-of-platform-decisions.md)) |
 | The keys that sign credentials | The Secret `ehos-governance-signing-keys`, mounted into the governance plane's server only ([D-33](adr/0033-credential-format-and-keys.md)) |
 

@@ -10,6 +10,15 @@ defmodule Ehos.ExitingHTTPProvider do
   # Test support may reach into anything it sets up for a test.
   use Boundary, top_level?: true, check: [out: false]
 
+  # Every function exits by design, which is what dialyzer's no_return would report.
+  @dialyzer {:nowarn_function,
+             request: 5,
+             stream: 5,
+             stream_to: 6,
+             websocket_request: 3,
+             websocket_stream: 3,
+             websocket_stream_to: 4}
+
   @impl true
   def request(_method, _uri, _body, _headers, _opts), do: exit(:connection_registry_down)
 

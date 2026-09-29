@@ -116,5 +116,8 @@ defmodule EhosWeb.EnvironmentLive do
     assign(socket, :state, state)
   end
 
-  defp schedule_refresh, do: Process.send_after(self(), :refresh, @refresh_ms)
+  defp schedule_refresh do
+    _timer = Process.send_after(self(), :refresh, @refresh_ms)
+    :ok
+  end
 end

@@ -6,6 +6,8 @@ defmodule Ehos.Operator.Kube.Client do
 
   @behaviour Ehos.Operator.Kube
 
+  alias Ehos.Operator.Kube
+
   @field_manager "ehos-operator"
 
   @impl true
@@ -44,5 +46,5 @@ defmodule Ehos.Operator.Kube.Client do
   defp path(nil, name), do: [name: name]
   defp path(namespace, name), do: [namespace: namespace, name: name]
 
-  defp run(operation, conn), do: Ehos.Cluster.run(conn, operation, Ehos.Operator.Kube.timeout())
+  defp run(operation, conn), do: Ehos.Cluster.run(conn, operation, Kube.timeout())
 end

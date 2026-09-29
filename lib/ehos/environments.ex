@@ -23,7 +23,8 @@ defmodule Ehos.Environments do
   alias Ehos.Environments.{Cluster, Environment}
   alias Ehos.Repo
 
-  @manage "ehos.environment.manage"
+  # Checked against the catalogue when this module compiles, so a misspelt name does not compile.
+  @manage Authority.capability!("ehos.environment.manage")
 
   @typedoc "Why creating or removing an environment was refused."
   @type refusal ::

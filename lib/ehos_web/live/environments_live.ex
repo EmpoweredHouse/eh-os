@@ -127,7 +127,10 @@ defmodule EhosWeb.EnvironmentsLive do
     |> stream(:environments, rows, reset: true)
   end
 
-  defp schedule_refresh, do: Process.send_after(self(), :refresh, @refresh_ms)
+  defp schedule_refresh do
+    _timer = Process.send_after(self(), :refresh, @refresh_ms)
+    :ok
+  end
 
   @doc false
   @spec refusal(atom()) :: String.t()

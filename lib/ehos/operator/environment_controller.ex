@@ -118,34 +118,33 @@ defmodule Ehos.Operator.EnvironmentController do
   # The namespace is created once and never changed (D-55). One that exists already must be the
   # operator's own for this environment, or the environment is not realised there.
   defp make_namespace(conn, name) do
-    namespace = Environment.namespace(name)
+    case Kube.impl().create(conn, Environment.namespace(name)) do
+      :ok -> :ok
+      {:error, :already_exists} -> existing_namespace(conn, name)
+      {:error, reason} -> {:error, "NamespaceNotCreated", describe(reason)}
+    end
+  end
 
-    case Kube.impl().create(conn, namespace) do
-      :ok ->
+  defp existing_namespace(conn, name) do
+    namespace = Environment.namespace_name(name)
+
+    case Kube.impl().get(conn, "v1", "Namespace", nil, namespace) do
+      {:ok, existing} -> usable(existing, name, namespace)
+      {:error, reason} -> {:error, "NamespaceUnreadable", describe(reason)}
+    end
+  end
+
+  defp usable(existing, name, namespace) do
+    cond do
+      not Environment.ours?(existing, name) ->
+        {:error, "NamespaceTaken",
+         "The namespace #{namespace} exists and is not this environment's."}
+
+      is_map_key(existing["metadata"], "deletionTimestamp") ->
+        {:error, "NamespaceTerminating", "The namespace #{namespace} is still being deleted."}
+
+      true ->
         :ok
-
-      {:error, :already_exists} ->
-        case Kube.impl().get(conn, "v1", "Namespace", nil, Environment.namespace_name(name)) do
-          {:ok, existing} ->
-            cond do
-              not Environment.ours?(existing, name) ->
-                {:error, "NamespaceTaken",
-                 "The namespace #{Environment.namespace_name(name)} exists and is not this environment's."}
-
-              is_map_key(existing["metadata"], "deletionTimestamp") ->
-                {:error, "NamespaceTerminating",
-                 "The namespace #{Environment.namespace_name(name)} is still being deleted."}
-
-              true ->
-                :ok
-            end
-
-          {:error, reason} ->
-            {:error, "NamespaceUnreadable", describe(reason)}
-        end
-
-      {:error, reason} ->
-        {:error, "NamespaceNotCreated", describe(reason)}
     end
   end
 

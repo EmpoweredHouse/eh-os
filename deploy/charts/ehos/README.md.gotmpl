@@ -94,11 +94,15 @@ holds.
   and the keys that sign credentials, which only the governance plane's server mounts.
 - The governance plane: a Deployment, a Service and an Ingress for the console. Migrations run in
   an init container before the server starts. Its service account
-  may write EHOS objects in `ehos-system` and nothing else, and carries no token until it calls the
-  Kubernetes API. Health endpoints are served on an internal port that neither the Service nor the
-  Ingress carries.
-- The operator: a Deployment with no ports and no Service. It may read EHOS objects, write their
-  status, hold its leader-election lease and record events.
+  may write EHOS objects in `ehos-system` and nothing else, and its token is mounted in the
+  server's container only. Health endpoints are served on an internal port that neither the Service
+  nor the Ingress carries.
+- The operator: a Deployment with no ports and no Service. It may read EHOS objects, patch them for
+  its finalizer, write their status, hold its leader-election lease and record events. It makes
+  each environment's namespace `ehos-env-<name>`, and holds its writes and Secrets there through a
+  `ClusterRole` it binds in that namespace only.
+- The admission policies that confine the operator's writes, and admit in an environment only pods
+  whose images are pinned by digest from `environments.allowedImagePrefixes` (D-55).
 
 {{ template "chart.requirementsSection" . }}
 

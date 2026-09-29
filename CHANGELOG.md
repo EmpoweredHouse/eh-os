@@ -31,8 +31,34 @@ break what the one before it offered.
   versions already stored and changes no digest. Activating a version whose authority digest is the
   one in force is recorded as changing no one's authority, and the console says so instead of
   listing differences. `POST /api/ehos-yaml/check` returns it as `authority_digest`.
+- Environments are real: the operator makes each one's namespace, `ehos-env-<name>`, with Pod
+  Security `restricted`, its own `RoleBinding`, a `ResourceQuota`, a `LimitRange` and network rules
+  that deny everything but traffic inside the namespace, DNS and the ingress controller's TLS port,
+  reports `Ready`, and deletes the namespace before it lets a deleted `EhosEnvironment` go
+  ([D-55](docs/adr/0055-operator-realises-environments-and-deployments.md)). The chart's new
+  `environments` values set the quota, the limits, where DNS and the ingress controller run, and
+  the registries a pod in an environment may pull from, by digest only.
+- The console's **Environments** pages: every environment with what the operator reported, and,
+  for holders of `ehos.environment.manage`, creating one, a second production one included
+  ([D-57](docs/adr/0057-several-production-environments-and-resources-apart.md)), and removing one
+  nothing names. Both are recorded, allowed or refused. A removed environment keeps its row for the
+  record, and its name is free again once the cluster has removed it
+  ([D-58](docs/adr/0058-a-removed-environment-keeps-its-row-and-frees-its-name.md)).
+- Admission policies, installed with the operator's roles, confine every write the operator makes
+  to the namespaces it made, and admit in an environment only pods whose images are pinned by digest
+  from an allowed registry, whoever creates them.
 
 ### Changed
+
+- The governance plane's server writes `EhosEnvironment` objects, so its container carries its
+  service account's token again; the migrations' does not. The operator gains two `ClusterRole`s.
+- Creating an environment, in the console or with `Ehos.Release.create_environment/2`, writes its
+  object to the cluster in the same decision, and is refused when the cluster refuses it or cannot
+  be reached.
+- An environment's name has at most 54 characters, since `ehos-env-<name>` is a namespace. Longer
+  names made before stay.
+- `helm upgrade --reuse-values` from an earlier release fails, naming the `environments` values it
+  lacks: use `--reset-then-reuse-values`.
 
 - A refused manifest lists at most 50 reasons, sorted, and then a line saying how many more there
   were, in the API's `errors.reasons` and on the console. A reason longer than 256 code points, which
