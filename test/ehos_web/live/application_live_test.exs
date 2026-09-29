@@ -211,7 +211,7 @@ defmodule EhosWeb.ApplicationLiveTest do
         ] do
       # Shown escaped: the page sends its flash as JSON, which cannot carry the byte %FF is, and
       # as HTML, which drops a NUL.
-      assert {:ok, redirected} = conn |> live(path) |> follow_redirect(conn)
+      assert {:ok, redirected} = conn |> live(path) |> follow_redirect(conn, ~p"/applications")
       assert {:ok, view, _html} = live(redirected)
       assert has_element?(view, "#flash-error", "No application is named #{shown}.")
 
