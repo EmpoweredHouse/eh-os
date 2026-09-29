@@ -40,6 +40,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       )
 
       {:ok, view, _html} = live(conn, ~p"/environments")
+      render_async(view)
 
       assert has_element?(view, "#environments a[href='/environments/production-eu']")
       assert has_element?(view, "#environments-#{ready.id}-state", "ready")
@@ -48,11 +49,23 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       refute has_element?(view, "#cluster-unknown")
     end
 
+    test "renders without waiting for the cluster, which it asks once connected", %{conn: conn} do
+      environment = environment_fixture()
+
+      # The first render, before the socket connects, asks the cluster nothing.
+      document = conn |> get(~p"/environments") |> html_response(200) |> LazyHTML.from_document()
+
+      assert document
+             |> LazyHTML.query("#environments-#{environment.id}-state")
+             |> LazyHTML.text() =~ "checking"
+    end
+
     test "says so when the cluster cannot be asked", %{conn: conn} do
       environment = environment_fixture()
       statuses({:error, :timeout})
 
       {:ok, view, _html} = live(conn, ~p"/environments")
+      render_async(view)
 
       assert has_element?(view, "#cluster-unknown")
       assert has_element?(view, "#environments-#{environment.id}-state", "unknown")
@@ -62,10 +75,12 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       environment = environment_fixture()
       statuses({:ok, %{}})
       {:ok, view, _html} = live(conn, ~p"/environments")
+      render_async(view)
       assert has_element?(view, "#environments-#{environment.id}-state", "not in the cluster")
 
       statuses({:ok, %{environment.name => @ready}})
       send(view.pid, :refresh)
+      render_async(view)
 
       assert has_element?(view, "#environments-#{environment.id}-state", "ready")
     end
@@ -87,28 +102,26 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       end
 
       assert has_element?(view, "#environments a[href='/environments/production-us']")
-      assert render(view) =~ "The operator is making its namespace."
+      assert has_element?(view, "#flash-info", "The operator is making its namespace.")
     end
 
     test "shows what is wrong with a name before anything is created", %{conn: conn} do
       statuses({:ok, %{}})
       {:ok, view, _html} = live(conn, ~p"/environments")
 
-      html =
-        view
-        |> form("#environment-form", environment: %{name: "Prod", type: "production"})
-        |> render_change()
+      view
+      |> form("#environment-form", environment: %{name: "Prod", type: "production"})
+      |> render_change()
 
-      assert html =~ "must be lowercase letters"
+      assert has_element?(view, "#environment-form", "must be lowercase letters")
 
-      html =
-        view
-        |> form("#environment-form",
-          environment: %{name: String.duplicate("a", 55), type: "production"}
-        )
-        |> render_submit()
+      view
+      |> form("#environment-form",
+        environment: %{name: String.duplicate("a", 55), type: "production"}
+      )
+      |> render_submit()
 
-      assert html =~ "should be at most 54 character(s)"
+      assert has_element?(view, "#environment-form", "should be at most 54 character(s)")
       assert Environments.list_environments() == []
     end
 
@@ -118,12 +131,11 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       {:ok, view, _html} = live(conn, ~p"/environments")
 
-      html =
-        view
-        |> form("#environment-form", environment: %{name: "uat", type: "ephemeral"})
-        |> render_submit()
+      view
+      |> form("#environment-form", environment: %{name: "uat", type: "ephemeral"})
+      |> render_submit()
 
-      assert html =~ "could not be reached, so nothing was changed"
+      assert has_element?(view, "#flash-error", "could not be reached, so nothing was changed")
       assert Environments.get_environment_by_name("uat") == nil
     end
 
@@ -147,10 +159,19 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       end)
 
       {:ok, view, _html} = live(conn, ~p"/environments/production")
+      render_async(view)
 
       assert has_element?(view, "#environment-namespace", "ehos-env-production")
       assert has_element?(view, "#environment-state", "not ready")
       assert has_element?(view, "#environment-message", "Taken.")
+
+      # The message can quote the API server: only those who manage environments see it.
+      {:ok, view, _html} =
+        live(log_in_person(conn, person_fixture()), ~p"/environments/production")
+
+      render_async(view)
+      assert has_element?(view, "#environment-state", "not ready")
+      refute has_element?(view, "#environment-message")
     end
 
     test "shows an object being removed, and one the cluster has not got", %{conn: conn} do
@@ -161,14 +182,17 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       end)
 
       {:ok, view, _html} = live(conn, ~p"/environments/review-5")
+      render_async(view)
       assert has_element?(view, "#environment-state", "removing")
 
       stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
       send(view.pid, :refresh)
+      render_async(view)
       assert has_element?(view, "#environment-state", "not in the cluster")
 
       stub(ClusterMock, :environment_status, fn _name -> {:error, :timeout} end)
       send(view.pid, :refresh)
+      render_async(view)
       assert has_element?(view, "#environment-state", "unknown")
     end
 
@@ -198,8 +222,8 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       {:ok, view, _html} = live(conn, ~p"/environments/review-9")
 
-      assert view |> element("#remove-environment") |> render_click() =~
-               "Remove its role bindings and versions first"
+      view |> element("#remove-environment") |> render_click()
+      assert has_element?(view, "#flash-error", "Remove its role bindings and versions first")
 
       assert Environments.get_environment_by_name("review-9")
     end

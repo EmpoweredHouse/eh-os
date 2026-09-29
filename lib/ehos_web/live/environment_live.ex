@@ -3,8 +3,10 @@ defmodule EhosWeb.EnvironmentLive do
   One environment: its type, its namespace, what the operator reported about it, and its removal
   (D-55, D-58).
 
-  Open to anyone signed in, as the list is. Removing needs `ehos.environment.manage` on the whole
-  platform, and is refused while anything names the environment. Steps 5 and 6 of Stage 5 add what
+  Open to anyone signed in, as the list is; the operator's message, which can quote the API
+  server, only to those who manage environments. Removing needs `ehos.environment.manage` on the
+  whole platform, and is refused while anything names the environment. What the operator reported
+  is read as the list reads it, in a task. Steps 5 and 6 of Stage 5 add what
   is deployed there, the resources it binds, and the secrets the platform generated there.
   """
 
@@ -47,7 +49,7 @@ defmodule EhosWeb.EnvironmentLive do
         <:item title="State">
           <.status_badge id="environment-state" state={@state} />
         </:item>
-        <:item :if={is_map(@state) and @state.message} title="The operator says">
+        <:item :if={@manage? and is_map(@state) and @state.message} title="The operator says">
           <span id="environment-message">{@state.message}</span>
         </:item>
         <:item title="Created">
@@ -68,20 +70,29 @@ defmodule EhosWeb.EnvironmentLive do
          |> push_navigate(to: ~p"/environments")}
 
       environment ->
-        if connected?(socket), do: schedule_refresh()
-
         {:ok,
          socket
          |> assign(:environment, environment)
          |> assign(:manage?, Environments.manage?(socket.assigns.current_scope))
-         |> load()}
+         |> assign(:state, :pending)
+         |> ask()}
     end
   end
 
   @impl true
-  def handle_info(:refresh, socket) do
-    schedule_refresh()
-    {:noreply, load(socket)}
+  def handle_info(:refresh, socket), do: {:noreply, ask(socket)}
+
+  @impl true
+  def handle_async(:status, result, socket) do
+    _timer = Process.send_after(self(), :refresh, @refresh_ms)
+
+    state =
+      case result do
+        {:ok, answer} -> state(answer)
+        {:exit, reason} -> state({:error, reason})
+      end
+
+    {:noreply, assign(socket, :state, state)}
   end
 
   @impl true
@@ -103,21 +114,13 @@ defmodule EhosWeb.EnvironmentLive do
     end
   end
 
-  defp load(socket) do
-    name = socket.assigns.environment.name
-
-    state =
-      case Environments.status(name) do
-        {:ok, status} -> status
-        {:error, :not_found} -> :absent
-        {:error, _reason} -> :unknown
-      end
-
-    assign(socket, :state, state)
-  end
-
-  defp schedule_refresh do
-    _timer = Process.send_after(self(), :refresh, @refresh_ms)
-    :ok
+  # Asks the cluster in a task once the page is connected; the first render shows `:pending`.
+  defp ask(socket) do
+    if connected?(socket) do
+      name = socket.assigns.environment.name
+      start_async(socket, :status, fn -> Environments.status(name) end)
+    else
+      socket
+    end
   end
 end

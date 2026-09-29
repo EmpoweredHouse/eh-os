@@ -6,7 +6,8 @@ defmodule EhosWeb.EnvironmentsLive do
   Anyone signed in may see the environments, since a binding, a credential and a deployment name
   one. Creating one needs `ehos.environment.manage` on the whole platform: the form is shown only
   to its holders, and `Ehos.Environments.create/2` checks it again. What the operator reported is
-  read from the cluster when the page opens and every few seconds while it is open.
+  read from the cluster once the page is connected and every few seconds while it is open, in a
+  task, so a slow cluster never holds the page up.
   """
 
   use EhosWeb, :live_view
@@ -74,19 +75,35 @@ defmodule EhosWeb.EnvironmentsLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    if connected?(socket), do: schedule_refresh()
-
     {:ok,
      socket
      |> assign(:manage?, Environments.manage?(socket.assigns.current_scope))
      |> assign(:form, to_form(Environments.change_environment(%{type: "production"})))
-     |> load()}
+     |> assign(:statuses, :pending)
+     |> load()
+     |> ask()}
   end
 
   @impl true
-  def handle_info(:refresh, socket) do
-    schedule_refresh()
-    {:noreply, load(socket)}
+  def handle_info(:refresh, socket), do: {:noreply, ask(socket)}
+
+  @impl true
+  def handle_async(:statuses, {:ok, statuses}, socket) do
+    _timer = Process.send_after(self(), :refresh, @refresh_ms)
+    {:noreply, socket |> assign(:statuses, statuses) |> load()}
+  end
+
+  # The task itself failed: shown as a cluster that could not be asked, and asked again.
+  def handle_async(:statuses, {:exit, reason}, socket) do
+    _timer = Process.send_after(self(), :refresh, @refresh_ms)
+    {:noreply, socket |> assign(:statuses, {:error, reason}) |> load()}
+  end
+
+  # Asks the cluster in a task once the page is connected; the first render shows `:pending`.
+  defp ask(socket) do
+    if connected?(socket),
+      do: start_async(socket, :statuses, fn -> Environments.statuses() end),
+      else: socket
   end
 
   @impl true
@@ -114,7 +131,7 @@ defmodule EhosWeb.EnvironmentsLive do
 
   defp load(socket) do
     environments = Environments.list_environments()
-    statuses = Environments.statuses()
+    statuses = socket.assigns.statuses
 
     rows =
       for environment <- environments do
@@ -125,11 +142,6 @@ defmodule EhosWeb.EnvironmentsLive do
     |> assign(:count, length(rows))
     |> assign(:unknown?, match?({:error, _}, statuses))
     |> stream(:environments, rows, reset: true)
-  end
-
-  defp schedule_refresh do
-    _timer = Process.send_after(self(), :refresh, @refresh_ms)
-    :ok
   end
 
   @doc false

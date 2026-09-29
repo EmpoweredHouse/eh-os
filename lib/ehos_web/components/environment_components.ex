@@ -9,17 +9,25 @@ defmodule EhosWeb.EnvironmentComponents do
   import EhosWeb.CoreComponents, only: [badge: 1]
 
   @typedoc """
-  What is known of an environment's object: its status, `:absent` when the cluster has none, or
-  `:unknown` when the cluster could not be asked.
+  What is known of an environment's object: its status, `:absent` when the cluster has none,
+  `:unknown` when the cluster could not be asked, or `:pending` while it is being asked.
   """
-  @type state :: Ehos.Environments.Cluster.status() | :absent | :unknown
+  @type state :: Ehos.Environments.Cluster.status() | :absent | :unknown | :pending
 
   @doc """
-  The state of an environment's object, from what `Ehos.Environments.statuses/0` answered.
+  The state of the environment `name`'s object, from what `Ehos.Environments.statuses/0` answered,
+  or `:pending` while it has not answered yet.
   """
-  @spec state({:ok, map()} | {:error, term()}, String.t()) :: state()
+  @spec state({:ok, map()} | {:error, term()} | :pending, String.t()) :: state()
+  def state(:pending, _name), do: :pending
   def state({:ok, statuses}, name), do: Map.get(statuses, name, :absent)
   def state({:error, _reason}, _name), do: :unknown
+
+  @doc "The state of one object, from what `Ehos.Environments.status/1` answered."
+  @spec state({:ok, map()} | {:error, term()}) :: state()
+  def state({:ok, status}), do: status
+  def state({:error, :not_found}), do: :absent
+  def state({:error, _reason}), do: :unknown
 
   @doc "The state as a badge, with the operator's reason when it is not ready."
   attr :state, :any, required: true
@@ -40,6 +48,8 @@ defmodule EhosWeb.EnvironmentComponents do
         <.badge id={@id} kind={:error}>not in the cluster</.badge>
       <% :unknown -> %>
         <.badge id={@id}>unknown</.badge>
+      <% :pending -> %>
+        <.badge id={@id}>checking</.badge>
     <% end %>
     """
   end
