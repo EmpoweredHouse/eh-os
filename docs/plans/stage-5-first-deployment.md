@@ -7,7 +7,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | Step | State | Evidence |
 | --- | --- | --- |
 | 0 · Decisions D-51–D-57 and this plan | merged: PR #58, `9be1faf`; D-51–D-57 accepted by the user on 29 September 2026 | CI on `9be1faf` (run 36578432194): all five jobs green |
-| 1 · `ehos.yaml` v1 in EHOS: schema, validator, checking page | in progress on `stage-5/01-ehos-yaml` | `mix precommit` green locally: 748 tests and 13 doctests, coverage 94.04% |
+| 1 · `ehos.yaml` v1 in EHOS: schema, validator, checking page | in review on `stage-5/01-ehos-yaml`; both pre-PR reviews settled in two rounds | `mix precommit` green locally: 758 tests and 13 doctests, coverage 94.10% (the floor is now 94) |
 | 2 · `ehos.manifest/v2` in EHOS: two digests, the check before a deployment | not started | — |
 | 3 · The first client application, created with `ehosctl init` | not started. Its repository is `EmpoweredHouse/ehos-ledger` (private), created by the user on 29 September 2026 | — |
 | 4 · Environments in the console, realised by the operator | not started | — |
@@ -40,6 +40,11 @@ first line the path, line and reason it must be refused with.
   holds it is given", which `required` inside that object says, and the generated table shows so.
 - The checking page also takes an `ehos.manifest/v1`, and shows its application, digest and roles;
   step 2 adds v2.
+- **yamerl's cost.** The review measured yamerl's work growing with the square of a flow
+  collection's depth and width: 64 KiB took it up to 84 s. The reader now refuses more than 256 of
+  `[` and `{`, nesting past 16, a second document and a list of more than 256 entries as the parser
+  reaches them, and runs the parse in a process killed after a second or 4M words of heap. A
+  parser that is linear on such input would let the budget go; none on hex.pm was checked for it.
 
 **Decided by the user on 29 September 2026:**
 
