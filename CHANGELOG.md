@@ -17,6 +17,9 @@ break what the one before it offered.
   in an address at sign-in, in an invitation or an email change, in an agent's name, in a role or
   id sent to the bindings page, or in an application's name in its page's path failed the request
   or crashed the page, and wrote no audit row.
+- A manifest that holds a NUL (`\u0000`) anywhere is refused, and recorded, with one reason that
+  quotes nothing (D-49). Before, a NUL in a value that a refusal quotes, such as a role's
+  capability, failed the submission with a 500 and wrote no row; one in a label was accepted.
 
 ## [0.2.0] - 2026-09-28
 

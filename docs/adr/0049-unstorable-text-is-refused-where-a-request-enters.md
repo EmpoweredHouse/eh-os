@@ -40,6 +40,7 @@ Every entry point on `main` at `9f3cbae`, probed with a NUL:
 | My roles, `create_agent` | the agent's name | 22021: crashes, no row |
 | Settings, `update_email` | the new address's lookup | 22021: crashes, no row |
 | Bindings, `bind` and `unbind` | the refusal's own row, whose `details` keep the role or the id | 22P05: crashes, no row |
+| `POST /api/applications/manifests` and the console's upload | a refused manifest's reasons, in its row's `details` | 22P05: 500, or the page crashes, no row |
 
 The rest are safe today. A sign-in or email-change token, in a path or posted, is decoded from
 Base64 and hashed to `bytea` before any query. The ids of `disable`, `enable` and `review` are cast
@@ -47,10 +48,16 @@ to UUIDs before a lookup, though a refused review keeps an environment id that i
 row's `details` (found by reading the code, not probed). A credential's audience is parsed in
 memory. The `Authorization` header's `kid` is matched in memory, and its `sub` comes from a signed
 credential. Cookies are signed. `validate_email`, `validate_password` and `update_password` send
-no text to a query; a password is hashed. A manifest, from the API's body or the console's upload,
-is read from its bytes ([D-38](0038-manifest-schema-and-digest.md)). Its names are checked by
-format, and what is kept is canonical JSON text, which escapes a NUL. A request's other headers
-reach no column.
+no text to a query; a password is hashed. A request's other headers reach no column.
+
+One entry point is not a parameter at all. A manifest, from the API's body or the console's upload,
+is read from its bytes ([D-38](0038-manifest-schema-and-digest.md)): `EhosWeb.Plugs.RawBody` keeps
+the body before `Plug.Parsers`, and an upload is a file. What a valid manifest keeps is canonical
+JSON text, which escapes a NUL. A refused one is different: several of its reasons quote the
+manifest's own values (`lists … twice`, `names …, which this manifest does not declare`), and the
+row keeps them in `jsonb`. A NUL in a role's capability or a capability's principals ends the
+decision with 22P05 and no row, and since the manifest is parsed before it is authorized, anyone
+with an `ehos` credential can send one (found by this record's review, and probed).
 
 Pull request #49 guards each field that was found: the Agent and Person changesets, the two
 lookups by name and by address, and escaping in `Ehos.Audit`'s `details`. Its review noted that a
@@ -72,10 +79,12 @@ field is a new chance to miss one. This record decides where the check lives.
 
 ## Considered options
 
-1. **A custom Ecto string type that refuses NUL at cast**, used for every text field of every schema.
+1. **A custom Ecto string type that refuses NUL at cast**, used for every text field of every
+   schema.
 2. **One check where a request enters, which refuses the request.** A plug in the endpoint after
    `Plug.Parsers`, and an `on_mount` hook first in every `live_session`, with hooks on
-   `handle_params` and `handle_event`.
+   `handle_params` and `handle_event`. A document read from its bytes is checked where it is
+   decoded.
 3. **The same check, which normalizes the text instead**: it drops a NUL or replaces it with U+FFFD,
    and lets the request through.
 4. **Guards field by field, as #49 has them, and a test that lists the entry points.**
@@ -83,7 +92,8 @@ field is a new chance to miss one. This record decides where the check lives.
 ## Decision outcome
 
 Chosen option: **"One check where a request enters, which refuses the request"**. It is the only
-option that covers every entry point by construction. Its gaps can be listed and each one pinned by
+option that covers every parameter, path segment, mount, patch and event by construction. What it
+cannot see, a body read as bytes, is few and named, each checked where it is decoded and pinned by
 a test. And it matches the rule EHOS already applies to a request that cannot be parsed.
 
 `EhosWeb.StorableText` holds it:
@@ -101,38 +111,50 @@ a test. And it matches the rule EHOS already applies to a request that cannot be
   the application.
 - **Refused, not recorded.** Nothing has been decided, as with a request `Plug.Parsers` refuses and
   as with a credential `APIAuth` refuses on its own claims. FM-21 is about refusals of decisions,
-  and this is a refusal to read the request.
+  and this is a refusal to read the request. Over HTTP the request's own log line says it was
+  answered 400. Over the websocket, where LiveView logs events only at `:debug`, the check logs a
+  warning naming the page and, after the mount, the person, and nothing of what was sent.
+- **A document read from its bytes is checked where it is decoded.** The one there is, a manifest,
+  is refused by `Ehos.Applications.Manifest` as soon as its JSON is decoded, when it holds a NUL in
+  any key or value, by a reason that quotes nothing. That refusal is a decision about a submission,
+  made inside `decide/4`, and it is recorded like any other refused manifest. Invalid UTF-8 cannot
+  get that far: the JSON decoder refuses it, and says so as a reason.
 
 ### Consequences
 
 - Good, because every route and every LiveView is covered by construction, and the one way to
-  escape it, a live route outside a `live_session` that mounts it, fails a test.
+  escape it, a live route outside a `live_session` that mounts it, fails a test. The dev-only
+  dashboard's `live_session` does not mount it; it exists only in development and writes nothing.
 - Good, because the text is refused before any context function runs. The contexts, their
-  changesets and their queries need no guard for text that comes from the web, and they stay free
-  of a concern that belongs to the edge.
+  changesets and their queries need no guard for text that comes from a parameter, and they stay
+  free of a concern that belongs to the edge.
 - Good, because nothing is silently changed, so no normalized name can land on something real.
-- Good, because it costs one walk over the parameters per request and per event. `Plug.Parsers`
-  and the websocket's frame limit already bound their size.
-- Bad, because a signed-in person who sends such text on purpose leaves no audit row, only the
-  request in the log. Accepted as for `Plug.Parsers`: the request carries nothing a decision could
-  be recorded about. If probing like this ever needs to be visible, a row can be added here, in
-  one place.
+- Good, because it costs one walk over the parameters per request and per event, linear in their
+  size and tail-recursive, so it adds no stack however deep they nest. Their size is bounded only
+  by the libraries' defaults: 8 MB for a body (`Plug.Parsers`) and 10 MB for a websocket frame,
+  whose decoding costs more than the walk.
+- Bad, because a signed-in person who sends such text on purpose leaves no audit row, only a line in
+  the log. Accepted as for `Plug.Parsers`: the request carries nothing a decision could be recorded
+  about. If probing like this ever needs to be visible, a row can be added here, in one place.
 - Bad, because a refused event only shows a flash: the form is not marked invalid on its field. A
   browser does not send a NUL from a form a person types into, so only a crafted request meets it.
 - Bad, because an event sent to a LiveComponent does not pass a `handle_event` hook attached to its
   LiveView. EHOS has no LiveComponent, and a test fails when one is added. Whoever adds one must
   also attach the hook to it (LiveView supports `handle_event` hooks in components).
+- Bad, because a body read from its bytes passes neither the plug nor the hooks, and needs its own
+  check where it is decoded, as the manifest has. A route added to `EhosWeb.Plugs.RawBody`'s paths
+  must bring one. The review of this record found the manifest's gap only after the boundary was
+  built: it is the kind of gap this decision does not close by construction.
 - Bad, because text that does not come from a request is not covered: a release command's
   arguments, or later the operator's Kubernetes objects. An operating system's arguments and
   environment cannot carry a NUL. The operator writes no text to the database yet; when it does,
   it needs its own check where it reads.
-- Neutral: #49's guards become redundant for text from the web. Its escaping in `Ehos.Audit`
-  remains a last defence for the audit's own invariant, for every caller, and is worth keeping
-  there. Its lookups' guards and the escaped flash can go once this is merged; its checks that an
-  event's value is a string are a separate matter and stay.
-- Neutral: a manifest's labels may still hold a NUL, kept escaped in canonical JSON. Whether a
-  label may hold control characters is a question about the manifest's schema (D-38), not about
-  storage.
+- Neutral: #49's guards become redundant for text from parameters. Its escaping in `Ehos.Audit`
+  is not: it is the last defence for the audit's own invariant, for every caller and every source
+  this record does not reach, and would have saved the manifest's refusal. It should stay. Its
+  lookups' guards and the escaped flash can go once this is merged; its checks that an event's
+  value is a string are a separate matter and stay.
+- Neutral: a manifest whose label holds a NUL, accepted before, is now refused with the rest.
 
 ### Confirmation
 
@@ -146,11 +168,16 @@ a test. And it matches the rule EHOS already applies to a request that cannot be
 - **Named entry points**: the application's page with `%00` and `%FF`, over HTTP and when it joins
   over the websocket; a password sign-in with a NUL in the address; a NUL in a key; a patch; and
   the events `invite`, `create_agent`, `bind`, `unbind`, `update_email` and `submit_magic`. Each is
-  refused, and no row is written.
+  refused, and no row is written. A refused event logs who sent it, and nothing it held.
 
-With the plug and the hooks removed from the endpoint and the router, nine of those twelve tests
+With the plug and the hooks removed from the endpoint and the router, ten of those thirteen tests
 fail. Removing the plug alone fails exactly the four over HTTP. The three that pass either way test
 `storable?/1` itself and the absence of LiveComponents.
+
+The manifest, tagged `FM-21` too: `test/ehos/applications/manifest_test.exs` refuses a NUL in a
+principal, a role's capability, a label and a key, by the one reason; and
+`test/ehos_web/controllers/manifest_controller_test.exs` refuses such a manifest over the API and
+finds its refused row. Without the check in `Manifest`, both fail, the second with 22P05.
 
 ## Pros and cons of the options
 
@@ -170,8 +197,8 @@ fail. Removing the plug alone fails exactly the four over HTTP. The three that p
 - Good, because it covers routes, mounts, patches and events alike, before anything decides.
 - Good, because it is the rule `Plug.Parsers` already applies, extended from bytes that are not
   UTF-8 to a NUL, and to the path, which the parsers do not read.
-- Bad, because the refusal is not recorded, and because a LiveComponent or a source that is not a
-  request needs its own check (see the consequences).
+- Bad, because the refusal is not recorded, and because a body read as bytes, a LiveComponent or a
+  source that is not a request needs its own check (see the consequences).
 
 ### The same check, which normalizes the text instead
 
@@ -198,5 +225,5 @@ fail. Removing the plug alone fails exactly the four over HTTP. The three that p
 - Pull request #49 (`fix/nul-and-shape-refusals`) is the per-field version. It records the
   boundary check as a follow-up in its review.
 - Revisit when EHOS takes text from somewhere that is not a request (the operator's Kubernetes
-  objects, a message stream), when a LiveComponent is added, or if a refused request should be
-  recorded after all.
+  objects, a message stream), when a route reads its body as bytes, when a LiveComponent is added,
+  or if a refused request should be recorded after all.
