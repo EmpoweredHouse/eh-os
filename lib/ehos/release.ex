@@ -99,6 +99,7 @@ defmodule Ehos.Release do
   @spec print_invitation(String.t()) :: :ok
   def print_invitation(email) do
     scope = Scope.release()
+    if not Ehos.Text.storable?(email), do: refuse_unstorable(scope, email)
 
     # One transaction: a person is never made administrator without the link that lets them in,
     # and neither is without its row in the audit record (D-39).
@@ -135,6 +136,20 @@ defmodule Ehos.Release do
       {:error, changeset} ->
         raise ArgumentError, "cannot invite #{inspect(email)}: #{inspect(errors(changeset))}"
     end
+  end
+
+  # D-49: the command's argument is Elixir source, which can hold a NUL or bytes that are not UTF-8.
+  # PostgreSQL would refuse either in the address's lookup and end the decision before its row, so
+  # it is refused, and recorded, first, as the changeset refuses an address that is not one.
+  @spec refuse_unstorable(Scope.t(), String.t()) :: no_return()
+  defp refuse_unstorable(scope, email) do
+    _ =
+      Audit.refused(scope, "person.invite", :invalid,
+        details: %{"delivery" => "printed", "invalid" => ["email"]}
+      )
+
+    raise ArgumentError,
+          "cannot invite #{inspect(email)}: it holds a NUL or bytes that are not UTF-8"
   end
 
   defp record_first_administrator(scope, person, :bound) do

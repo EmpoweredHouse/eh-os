@@ -5,8 +5,8 @@ defmodule Ehos.Text do
   PostgreSQL refuses a NUL (U+0000) and bytes that are not UTF-8, in a column, in a `jsonb`
   document and in a query's parameter alike, with an error that would end a decision before its
   refusal is recorded (D-39). What a request sends is checked where it enters, by
-  `EhosWeb.StorableText`; a manifest, read from its bytes, where it is decoded; and a row's
-  `details` by `Ehos.Audit` (D-49).
+  `EhosWeb.StorableText`, and a manifest, read from its bytes, where it is decoded (D-49); a row's
+  `details` are kept writable by `Ehos.Audit` (D-46).
   """
 
   @doc "Whether `value` is a string of UTF-8 without a NUL."

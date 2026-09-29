@@ -172,8 +172,9 @@ the ids it names are looked up**.
   kept, an address that is nobody's included. Rate limiting is still not built, and it is what
   would bound these.
 - Good, because a row keeps no more of a caller's text than an id would take, 20 cut reasons for a
-  manifest, or what the decision found EHOS holds, and no text a caller sends can stop the row
-  being written.
+  manifest, or what the decision found EHOS holds, and nothing a row keeps can stop it being
+  written. Text that reaches a query before the row still can: that is kept out where it enters
+  (D-49).
 - Bad, because a row cannot say all of a long value that was refused, nor tell apart two that
   differ only past the 64th code point. Mitigated by keeping whole what EHOS holds, which is what
   an audit asks about; the person refused was told every reason in full.

@@ -148,17 +148,18 @@ a test. And it matches the rule EHOS already applies to a request that cannot be
   check where it is decoded, as the manifest has. A route added to `EhosWeb.Plugs.RawBody`'s paths
   must bring one. The review of this record found the manifest's gap only after the boundary was
   built: it is the kind of gap this decision does not close by construction.
-- Bad, because text that does not come from a request is not covered: a release command's
-  arguments, or later the operator's Kubernetes objects. An operating system's arguments and
-  environment cannot carry a NUL; bytes that are not UTF-8 in one fail the command with
-  PostgreSQL's error, which whoever runs it, already holding the pod, sees. The operator writes no
-  text to the database yet; when it does, it needs its own check where it reads.
+- Bad, because text that does not come from a request is not covered by the boundary, and needs a
+  check of its own where it enters: the release command's `bin/ehos eval`, whose argument is
+  Elixir source and can hold a NUL, has one in `Ehos.Release.print_invitation/1`, which refuses
+  and records such an address (its other command, `create_environment/2`, refuses anything but a
+  DNS label first); later, the operator's Kubernetes objects, which write no text to the database
+  yet.
 - Neutral: #49's guards become redundant for text from parameters. The last defence for the
   audit's own invariant is D-46's backstop in `Ehos.Audit`, which keeps a NUL in `details` as
   U+FFFD, for every caller and every source this record does not reach; #49's own escaping gave way
   to it. Its changesets' and lookups' guards, the flash that showed such a name escaped, and its
-  tests of them are gone: no such text reaches them from a request, and the release command's
-  arguments cannot carry a NUL. Its checks that an event's value is a string, a separate matter,
+  tests of them are gone: no such text reaches them from a request, and the release command checks
+  its own argument. Its checks that an event's value is a string, a separate matter,
   stay.
 - Neutral: a manifest whose label holds a NUL, accepted before, is now refused with the rest.
 
@@ -176,9 +177,12 @@ a test. And it matches the rule EHOS already applies to a request that cannot be
   the events `invite`, `create_agent`, `bind`, `unbind`, `update_email` and `submit_magic`. Each is
   refused, and no row is written. A refused event logs who sent it, and nothing it held.
 
-With the plug and the hooks removed from the endpoint and the router, ten of those thirteen tests
-fail. Removing the plug alone fails exactly the four over HTTP. The three that pass either way test
-`Ehos.Text.all_storable?/1` itself and the absence of LiveComponents.
+With the plug and the hooks removed from the endpoint and the router, ten of its tests fail.
+Removing the plug alone fails exactly the four over HTTP. The others, which pass either way, test
+`Ehos.Text` itself and the absence of LiveComponents.
+
+`test/ehos/release_invite_test.exs`, tagged `FM-21` too: the release command refuses, and records,
+an address holding a NUL or bytes that are not UTF-8.
 
 The manifest, tagged `FM-21` too: `test/ehos/applications/manifest_test.exs` refuses a NUL in a
 principal, a role's capability, a label and a key, by the one reason; and

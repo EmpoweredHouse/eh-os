@@ -595,8 +595,8 @@ defmodule Ehos.Accounts do
   `:unknown_email`, keeping nothing of the address. The caller tells nobody which it was.
 
   The link is mailed once the request has committed; a relay that refuses returns
-  `{:error, :not_mailed}`. An `email` that is not a string, or that PostgreSQL cannot hold, as a
-  form can send either, is an address that is nobody's.
+  `{:error, :not_mailed}`. An `email` that is not a string, as a form can send, is an address that
+  is nobody's; one that PostgreSQL cannot hold is refused before it gets here (D-49).
   """
   @spec request_login_link(Scope.t() | nil, term(), (String.t() -> String.t())) ::
           {:ok, Person.t()} | {:error, :unknown_email | :disabled | :not_mailed}
