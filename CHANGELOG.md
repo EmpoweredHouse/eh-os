@@ -7,6 +7,17 @@ break what the one before it offered.
 
 ## [Unreleased]
 
+### Fixed
+
+- A NUL character in anything a request sends, or bytes that are not UTF-8 in a page's path, no
+  longer end a decision before its refusal is recorded (FM-21). Such a request is refused before
+  anything decides ([D-49](docs/adr/0049-unstorable-text-is-refused-where-a-request-enters.md)).
+  Over HTTP it is answered 400. In the console, a page is sent home and an event is not handled,
+  each with a message. It is not recorded, as a request that cannot be decoded is not. Before, a NUL
+  in an address at sign-in, in an invitation or an email change, in an agent's name, in a role or
+  id sent to the bindings page, or in an application's name in its page's path failed the request
+  or crashed the page, and wrote no audit row.
+
 ## [0.2.0] - 2026-09-28
 
 Identity and the console, Stage 4 of the [roadmap](docs/ROADMAP.md). People sign in and receive

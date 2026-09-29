@@ -58,6 +58,9 @@ defmodule EhosWeb.Endpoint do
     pass: ["*/*"],
     json_decoder: Phoenix.json_library()
 
+  # D-49: text PostgreSQL cannot hold is refused here, for every route, before anything decides.
+  plug EhosWeb.StorableText
+
   plug Plug.MethodOverride
   plug Plug.Head
   plug :session
