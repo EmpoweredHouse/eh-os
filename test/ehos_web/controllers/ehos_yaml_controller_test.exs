@@ -5,6 +5,7 @@ defmodule EhosWeb.EhosYamlControllerTest do
   import Ehos.AuthorityFixtures
 
   alias Ehos.Accounts.Scope
+  alias Ehos.Applications.Manifest
   alias Ehos.Audit.Event
   alias Ehos.Credentials
   alias Ehos.Repo
@@ -79,8 +80,37 @@ defmodule EhosWeb.EhosYamlControllerTest do
              "version" => "ehos.manifest/v1",
              "application" => "taxvision",
              "digest" => "sha256:" <> _,
-             "roles" => [%{"name" => "taxvision.accountant", "capabilities" => [_ | _]}]
+             "authority_digest" => "sha256:" <> _,
+             "roles" => [%{"name" => "taxvision.accountant", "capabilities" => [_ | _]}],
+             "runtime" => nil
            } = conn |> check(token, body, "application/json") |> json_response(200)
+  end
+
+  @tag evidence: "D-52"
+  test "a v2 manifest gives its two digests, and what EHOS reads from its ehos.yaml keys", %{
+    conn: conn,
+    token: token
+  } do
+    body = File.read!("test/support/fixtures/manifests/ledger.v2.json")
+    {:ok, parsed} = Manifest.parse(body)
+
+    assert %{
+             "valid" => true,
+             "version" => "ehos.manifest/v2",
+             "application" => "ledger",
+             "digest" => digest,
+             "authority_digest" => authority_digest,
+             "roles" => [%{"name" => "ledger.auditor"}, %{"name" => "ledger.clerk"}],
+             "runtime" => %{
+               "ehos_yaml" => "ehos.yaml/v1",
+               "needs" => %{"database" => %{"engine" => "postgres", "version" => ">= 16"}},
+               "serves" => [%{"name" => "web", "port" => 4000, "public" => true}],
+               "health" => %{"port" => 4001}
+             }
+           } = conn |> check(token, body, "application/json") |> json_response(200)
+
+    assert digest == parsed.digest
+    assert authority_digest == parsed.authority_digest
   end
 
   test "a refused manifest gives the manifest's own reasons", %{conn: conn, token: token} do
