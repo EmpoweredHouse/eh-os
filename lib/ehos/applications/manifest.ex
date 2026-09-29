@@ -35,6 +35,10 @@ defmodule Ehos.Applications.Manifest do
     embeds_many :roles, Role
   end
 
+  @doc "The longest a capability's or role's name under `application`'s namespace may be (D-48)."
+  @spec max_name(String.t()) :: pos_integer()
+  def max_name(application), do: Strict.max_name(application)
+
   @doc "The largest document accepted, in bytes."
   @spec max_bytes() :: pos_integer()
   def max_bytes, do: @max_bytes
@@ -80,16 +84,19 @@ defmodule Ehos.Applications.Manifest do
       )
       |> validate_required([:schema, :application])
       |> validate_inclusion(:schema, [@schema], message: "must be #{@schema}")
-      |> validate_length(:application, max: 63)
       |> validate_format(:application, ~r/\A[a-z]([-a-z0-9]*[a-z0-9])?\z/,
         message: "must be lowercase letters, digits and dashes, starting with a letter"
+      )
+      |> Strict.if_field_valid(
+        :application,
+        &validate_length(&1, :application, max: Strict.max_name())
       )
       |> validate_exclusion(:application, ["ehos"], message: "is the platform's own namespace")
 
     # The application's name is every capability's and role's namespace, so it is only passed on
     # once it is valid; otherwise each capability would repeat the same error.
     application =
-      if changeset.errors[:application], do: nil, else: get_field(changeset, :application)
+      if Strict.field_valid?(changeset, :application), do: get_field(changeset, :application)
 
     changeset =
       changeset
@@ -130,12 +137,19 @@ defmodule Ehos.Applications.Manifest do
   defp messages(changeset) do
     changeset
     |> traverse_errors(fn {message, opts} ->
-      Regex.replace(~r"%{(\w+)}", message, fn _, key ->
-        opts |> Keyword.get(String.to_existing_atom(key), key) |> to_string()
-      end)
+      Regex.replace(~r"%{(\w+)}", message, &fill(&1, &2, opts))
     end)
     |> flatten("")
     |> Enum.sort()
+  end
+
+  # A message can quote the document, so a placeholder is filled only from its own options, and
+  # any other is left as written: no atom is made from, or looked up by, the document.
+  defp fill(placeholder, key, opts) do
+    case Enum.find(opts, fn {name, _value} -> Atom.to_string(name) == key end) do
+      {_name, value} -> to_string(value)
+      nil -> placeholder
+    end
   end
 
   defp flatten(errors, prefix) when is_map(errors) do

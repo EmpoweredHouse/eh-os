@@ -171,7 +171,11 @@ defmodule Ehos.Release do
   # Creates the environment and prints it; raises with the reasons when it is refused.
   @spec print_environment(String.t(), String.t()) :: :ok
   def print_environment(name, type) do
-    entry = [capability: "ehos.environment.manage", details: %{"name" => name, "type" => type}]
+    entry = [
+      capability: "ehos.environment.manage",
+      # A name and a type refused are only what was typed (D-46); ones accepted are shorter.
+      details: %{"name" => Audit.given(name), "type" => Audit.given(type)}
+    ]
 
     result =
       Audit.decide(Scope.release(), "environment.create", entry, fn ->

@@ -7,15 +7,44 @@ break what the one before it offered.
 
 ## [Unreleased]
 
+### Changed
+
+- A manifest whose capability's `command`, role's name after `<application>.` or principal kind is
+  longer than 63 characters is refused at submission, with the field named (D-48). Before, a role
+  over 255 characters was accepted and activated, and binding it crashed the bindings page without
+  a row in the audit record.
+
 ### Fixed
 
 - A NUL character in an agent's name, an email address or an application's name in a page's path,
   or bytes that are not UTF-8 in that path, which a crafted request can send, are refused with a
   message, or treated as naming nobody, instead of failing the request with nothing recorded
-  (FM-21, D-46). A row's details keep such text escaped.
+  (FM-21, D-46).
 - A crafted event that sends something other than a string as a credential's audience, an
   invitation's address or an agent's name is refused and recorded, instead of crashing the page
   (D-39). An agent's name that is not a string is recorded as invalid, not as someone signed out.
+
+### Security
+
+- The audit record keeps what a caller sent only as far as an id would go (D-46): a role asked for
+  that is not one, a refused agent's name, the path of an API request refused `disabled` and an
+  environment the release command refused are cut to 64 code points, and each reason a manifest
+  was refused to 256. A role that is one, and an agent's name once created, are kept whole. An
+  unbinding keeps the binding's id only when it is a UUID. Before, a holder of
+  `ehos.role_binding.manage` could have the bindings page keep a crafted id or role of any length
+  in each refused row.
+- Behind those cuts, every string in an audit row's `details`, a map's keys included, is kept to
+  1,024 code points before the row is written, so a call site that forgets to cut what a caller sent
+  keeps at most about 4 KiB of each string. A string the backstop changes, because it is longer,
+  holds a NUL, is not UTF-8 or already ends as a changed one does, ends in `#` and its SHA-256 in
+  hex, so two that differ stay apart. Nothing EHOS holds is that long today.
+- The console's websocket refuses a frame, or a message sent across frames, larger than 256 KiB,
+  where 10 MB and 8 MB were accepted. The long-poll fallback still reads up to 8 MB.
+- What a row keeps of a caller's text can no longer stop it being written: a NUL in it is kept as
+  U+FFFD, since jsonb holds none, and a manifest quoting a placeholder such as `%{x}` is refused
+  rather than raising. An agent's name and an invited address are counted in code points, so one
+  long grapheme is refused, not a crash. An id the bindings page sends, or a refusal keeps in a
+  column, is a UUID only in its 36-character text form.
 
 ## [0.2.0] - 2026-09-28
 

@@ -19,8 +19,8 @@ defmodule Ehos.UnstorableTextTest do
 
   defp rows(action), do: Repo.all(from e in Event, where: e.action == ^action)
 
-  # What was sent is kept escaped, so the row can still say what it was.
-  defp escaped, do: @unstorable |> Enum.map(&inspect/1) |> Enum.sort()
+  # What was sent is kept as D-46 keeps a caller's text, so the row can still say what it was.
+  defp kept, do: @unstorable |> Enum.map(&Ehos.Audit.given/1) |> Enum.sort()
 
   defp administrator do
     person = person_fixture()
@@ -51,10 +51,10 @@ defmodule Ehos.UnstorableTextTest do
             {row.outcome, row.reason, row.details["invalid"]} == {:refused, "invalid", ["name"]}
           )
 
-    assert refusals |> Enum.map(& &1.details["name"]) |> Enum.sort() == escaped()
+    assert refusals |> Enum.map(& &1.details["name"]) |> Enum.sort() == kept()
   end
 
-  test "a refusal whose details carry text PostgreSQL cannot hold is recorded, escaped" do
+  test "a refusal whose details carry text PostgreSQL cannot hold is recorded" do
     scope = administrator()
     principal = person_fixture()
 
@@ -64,7 +64,7 @@ defmodule Ehos.UnstorableTextTest do
 
     assert [_, _] = refusals = rows("role_binding.bind")
     assert Enum.all?(refusals, &(&1.outcome == :refused))
-    assert refusals |> Enum.map(& &1.details["role"]) |> Enum.sort() == escaped()
+    assert refusals |> Enum.map(& &1.details["role"]) |> Enum.sort() == kept()
   end
 
   test "an invitation to an address PostgreSQL cannot hold is refused and recorded" do
