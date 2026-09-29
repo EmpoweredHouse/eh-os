@@ -1,0 +1,234 @@
+defmodule EhosWeb.EhosYamlLive do
+  @moduledoc """
+  Checks an `ehos.yaml`, pasted or uploaded, or an application manifest generated from one, and
+  shows what EHOS makes of it (D-51): each reason it is refused, with its path and line, or what
+  EHOS reads from it, defaults applied, and the keys the generator adds when it makes the manifest.
+
+  It needs no capability and records nothing: it decides nothing, and anyone signed in may use it.
+  `POST /api/ehos-yaml/check` does the same for CI and `ehosctl`.
+
+  Pasting and uploading are two forms, so that choosing a file does not send the pasted text with
+  it. A message over the websocket is at most 256 KiB (`config.exs`); a larger file is uploaded.
+  """
+
+  use EhosWeb, :live_view
+
+  alias Ehos.Applications
+  alias Ehos.Applications.EhosYaml
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
+      <.header>
+        Check ehos.yaml
+        <:subtitle>
+          Paste or upload an ehos.yaml, or a manifest generated from one, to see what EHOS makes
+          of it. Nothing is recorded. The format is described in docs/ehos-yaml.md, and its schema
+          is served at <span class="font-mono">{@schema_path}</span>.
+        </:subtitle>
+      </.header>
+
+      <.form for={@form} id="check-form" phx-submit="check">
+        <.input
+          field={@form[:document]}
+          type="textarea"
+          label="The file"
+          rows="14"
+          spellcheck="false"
+          class="w-full textarea font-mono text-xs"
+        />
+        <.button variant="primary" id="check-pasted" phx-disable-with="Checking...">
+          Check
+        </.button>
+      </.form>
+
+      <.form for={%{}} id="check-upload" phx-change="validate-upload" phx-submit="check-upload">
+        <label for={@uploads.document.ref} class="label">
+          Or upload it: ehos.yaml, or a manifest
+        </label>
+        <.live_file_input upload={@uploads.document} class="file-input" />
+        <%= for entry <- @uploads.document.entries, error <- upload_errors(@uploads.document, entry) do %>
+          <p class="text-[13px] text-error-ink">{upload_error(error)}</p>
+        <% end %>
+        <.button id="check-uploaded" phx-disable-with="Checking...">Check the file</.button>
+      </.form>
+
+      <.notice :if={@outcome == :empty} id="check-empty" kind={:error}>
+        {@empty}
+      </.notice>
+
+      <section :if={@outcome == :refused} id="check-refused" class="space-y-3">
+        <.notice kind={:error}>
+          The file is refused, for {if length(@errors) == 1, do: "this reason", else: "these reasons"}.
+        </.notice>
+        <.table
+          id="check-errors"
+          rows={@errors}
+          row_id={fn {_error, index} -> "check-error-#{index}" end}
+        >
+          <:col :let={{error, _index}} label="Line">
+            <span class="font-mono">{error.line || "—"}</span>
+          </:col>
+          <:col :let={{error, _index}} label="Where">
+            <span class="font-mono">{if error.path == "", do: "the file", else: error.path}</span>
+          </:col>
+          <:col :let={{error, _index}} label="Reason">{error.message}</:col>
+        </.table>
+      </section>
+
+      <section :if={@outcome == :ehos_yaml} id="check-valid" class="space-y-4">
+        <.notice>
+          The file is valid <span class="font-mono">{@model.version}</span>. This is what EHOS
+          reads from it, defaults applied.
+        </.notice>
+
+        <.list>
+          <:item title="application">
+            <span id="check-application" class={@model.application && "font-mono"}>
+              {@model.application || "From the contract, when the manifest is generated"}
+            </span>
+          </:item>
+          <:item title="needs.database">
+            <span id="check-database">{database(@model.database)}</span>
+          </:item>
+          <:item title="health">
+            <span id="check-health" class="font-mono">
+              port {@model.health.port} · ready {@model.health.ready} · live {@model.health.live}
+            </span>
+          </:item>
+        </.list>
+
+        <div :if={@model.serves != []}>
+          <h2 class="eh-eyebrow mb-2">serves</h2>
+          <.table id="check-serves" rows={@model.serves} row_id={&"check-serve-#{&1.name}"}>
+            <:col :let={serve} label="Name"><span class="font-mono">{serve.name}</span></:col>
+            <:col :let={serve} label="Port"><span class="font-mono">{serve.port}</span></:col>
+            <:col :let={serve} label="Exposure">
+              {if serve.public, do: "Asks to be public", else: "Inside the installation only"}
+            </:col>
+          </.table>
+        </div>
+        <p :if={@model.serves == []} id="check-no-serves" class="text-[13.5px] text-fg-secondary">
+          It serves nothing but its health port.
+        </p>
+
+        <div>
+          <h2 class="eh-eyebrow mb-2">What the generator adds to the manifest</h2>
+          <.table
+            id="check-manifest-adds"
+            rows={EhosYaml.manifest_additions(@model)}
+            row_id={fn {key, _source} -> "check-adds-#{key}" end}
+          >
+            <:col :let={{key, _source}} label="Key"><span class="font-mono">{key}</span></:col>
+            <:col :let={{_key, source}} label="Value">{source}</:col>
+          </.table>
+        </div>
+      </section>
+
+      <section :if={@outcome == :manifest} id="check-manifest" class="space-y-4">
+        <.notice>
+          The manifest is valid <span class="font-mono">{@manifest.version}</span>. This is what
+          EHOS would act on.
+        </.notice>
+        <.list>
+          <:item title="application">
+            <span id="check-application" class="font-mono">{@manifest.application}</span>
+          </:item>
+          <:item title="digest">
+            <span id="check-digest" class="font-mono break-all">{@manifest.digest}</span>
+          </:item>
+        </.list>
+        <.table id="check-roles" rows={@manifest.roles} row_id={&"check-role-#{&1.name}"}>
+          <:col :let={role} label="Role"><span class="font-mono">{role.name}</span></:col>
+          <:col :let={role} label="Grants">
+            <span class="font-mono">{Enum.join(role.capabilities, ", ")}</span>
+          </:col>
+        </.table>
+      </section>
+    </Layouts.app>
+    """
+  end
+
+  @impl true
+  def mount(_params, _session, socket) do
+    {:ok,
+     socket
+     |> assign(:form, to_form(%{"document" => ""}, as: :check))
+     |> assign(:schema_path, "/schemas/#{EhosYaml.latest()}.json")
+     |> show_result(nil)
+     # Browsers name YAML's type in different ways, and MIME knows no `.yaml`. Any file is taken:
+     # it is read as text and checked, and never kept.
+     |> allow_upload(:document,
+       accept: :any,
+       max_entries: 1,
+       max_file_size: Applications.max_manifest_bytes()
+     )}
+  end
+
+  @impl true
+  def handle_event("check", params, socket) do
+    pasted =
+      case params do
+        %{"check" => %{"document" => document}} when is_binary(document) -> document
+        # Anything else, which the form never sends, is nothing pasted.
+        _other -> ""
+      end
+
+    socket = assign(socket, :form, to_form(%{"document" => pasted}, as: :check))
+
+    if String.trim(pasted) == "",
+      do: {:noreply, show_result(socket, {:empty, "Paste a file first."})},
+      else: {:noreply, show_result(socket, Applications.check_document(pasted))}
+  end
+
+  def handle_event("validate-upload", _params, socket), do: {:noreply, socket}
+
+  # `path` is the temporary file LiveView wrote the upload to, never a path from the client, so
+  # Sobelow's traversal warning does not apply.
+  # sobelow_skip ["Traversal.FileModule"]
+  def handle_event("check-upload", _params, socket) do
+    uploaded =
+      consume_uploaded_entries(socket, :document, fn %{path: path}, _entry ->
+        {:ok, File.read!(path)}
+      end)
+
+    case uploaded do
+      [] -> {:noreply, show_result(socket, {:empty, "Choose a file to upload first."})}
+      [document] -> {:noreply, show_result(socket, Applications.check_document(document))}
+    end
+  end
+
+  defp show_result(socket, result) do
+    {outcome, assigns} =
+      case result do
+        nil -> {nil, []}
+        {:empty, message} -> {:empty, empty: message}
+        {:error, errors} -> {:refused, errors: Enum.with_index(errors)}
+        {:ok, {:ehos_yaml, model}} -> {:ehos_yaml, model: model}
+        {:ok, {:manifest, manifest}} -> {:manifest, manifest: manifest}
+      end
+
+    socket
+    |> assign(empty: nil, errors: [], model: nil, manifest: nil)
+    |> assign(assigns)
+    |> assign(:outcome, outcome)
+  end
+
+  defp database(nil), do: "None: the workload needs no database."
+
+  defp database(database) do
+    version = if database.version, do: " #{database.version}", else: ", any version"
+
+    migrate =
+      case database.migrate do
+        [] -> "no migration runs"
+        command -> "migrated first by #{Enum.join(command, " ")}"
+      end
+
+    "#{database.engine}#{version}; #{migrate}"
+  end
+
+  defp upload_error(:too_large), do: "The file is larger than 1 MiB."
+  defp upload_error(:too_many_files), do: "Upload one file at a time."
+end

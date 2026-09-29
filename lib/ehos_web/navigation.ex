@@ -103,6 +103,15 @@ defmodule EhosWeb.Navigation do
          to: ~p"/credentials",
          icon: "hero-key",
          section: "Your access"
+       }},
+      # Checking a file decides nothing, so anyone signed in may (D-51).
+      {:signed_in,
+       %{
+         id: "nav-ehos-yaml",
+         label: "Check ehos.yaml",
+         to: ~p"/ehos-yaml",
+         icon: "hero-clipboard-document-check",
+         section: "Tools"
        }}
     ]
   end

@@ -1,0 +1,136 @@
+defmodule EhosWeb.EhosYamlLiveTest do
+  use EhosWeb.ConnCase, async: true
+
+  import Phoenix.LiveViewTest
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+
+  alias Ehos.Audit.Event
+  alias Ehos.Repo
+
+  @moduletag evidence: "D-51"
+
+  @example "schema: ehos.yaml/v1\nneeds:\n  database:\n    engine: postgres\n" <>
+             "    migrate: [/app/bin/migrate]\nserves:\n  - name: web\n    port: 4000\n" <>
+             "    public: true\nhealth:\n  port: 4001\n  ready: /health/ready\n  live: /health/live\n"
+
+  # Anyone signed in may check a file: this person holds no role at all.
+  defp open(conn) do
+    {:ok, view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/ehos-yaml")
+    view
+  end
+
+  defp paste(view, document) do
+    view |> form("#check-form", check: %{document: document}) |> render_submit()
+    view
+  end
+
+  defp text(view, selector),
+    do: view |> element(selector) |> render() |> LazyHTML.from_fragment() |> LazyHTML.text()
+
+  defp rows, do: Repo.aggregate(Event, :count)
+
+  test "someone signed in without any role sees the page and its link", %{conn: conn} do
+    view = open(conn)
+
+    assert has_element?(view, "#check-form")
+    assert has_element?(view, "#check-upload")
+    assert has_element?(view, "#nav-ehos-yaml")
+  end
+
+  test "someone not signed in is sent to sign in", %{conn: conn} do
+    assert {:error, {:redirect, %{to: "/people/log-in"}}} = live(conn, ~p"/ehos-yaml")
+  end
+
+  test "a valid file shows what EHOS reads and what the generator adds, and records nothing",
+       %{conn: conn} do
+    view = open(conn)
+    before = rows()
+
+    paste(view, @example)
+
+    assert has_element?(view, "#check-valid")
+    refute has_element?(view, "#check-refused")
+    assert text(view, "#check-application") =~ "From the contract, when the manifest is generated"
+
+    assert text(view, "#check-database") =~
+             "postgres, any version; migrated first by /app/bin/migrate"
+
+    assert text(view, "#check-serve-web") =~ "Asks to be public"
+    assert has_element?(view, "#check-adds-application")
+    assert has_element?(view, "#check-adds-offers")
+    assert rows() == before
+  end
+
+  test "a file that names its application shows it, and the generator does not add one",
+       %{conn: conn} do
+    view =
+      conn |> open() |> paste(String.replace(@example, "needs:", "application: payroll\nneeds:"))
+
+    assert text(view, "#check-application") =~ "payroll"
+    refute has_element?(view, "#check-adds-application")
+  end
+
+  test "a file with no serves says so", %{conn: conn} do
+    view =
+      conn
+      |> open()
+      |> paste("schema: ehos.yaml/v1\nhealth:\n  port: 4001\n  ready: /r\n  live: /l\n")
+
+    assert has_element?(view, "#check-no-serves")
+    assert text(view, "#check-database") =~ "None"
+  end
+
+  test "a refused file lists each reason with its path and line", %{conn: conn} do
+    view = conn |> open() |> paste(String.replace(@example, "port: 4000", "port: 4001"))
+
+    assert has_element?(view, "#check-refused")
+    refute has_element?(view, "#check-valid")
+    row = text(view, "#check-error-0")
+    assert row =~ "11"
+    assert row =~ "health.port"
+    assert row =~ "is also the port of serves[0]; it is never served"
+  end
+
+  test "a reason about the file as a whole says so", %{conn: conn} do
+    view = conn |> open() |> paste("- not a mapping\n")
+
+    assert text(view, "#check-error-0") =~ "the file"
+  end
+
+  test "nothing pasted is said, not checked", %{conn: conn} do
+    view = conn |> open() |> paste("  \n")
+
+    assert text(view, "#check-empty") =~ "Paste a file first."
+  end
+
+  test "a manifest shows its application and roles", %{conn: conn} do
+    view = conn |> open() |> paste(Jason.encode!(manifest_fixture()))
+
+    assert has_element?(view, "#check-manifest")
+    assert text(view, "#check-application") =~ "taxvision"
+    assert text(view, "#check-digest") =~ "sha256:"
+    assert has_element?(view, "#check-role-taxvision\\.accountant")
+  end
+
+  test "an uploaded file is checked as a pasted one is", %{conn: conn} do
+    view = open(conn)
+
+    file =
+      file_input(view, "#check-upload", :document, [
+        %{name: "ehos.yaml", content: @example, type: "application/yaml"}
+      ])
+
+    assert render_upload(file, "ehos.yaml") =~ "ehos.yaml"
+    view |> form("#check-upload") |> render_submit()
+
+    assert has_element?(view, "#check-valid")
+  end
+
+  test "checking the upload with no file chosen says so", %{conn: conn} do
+    view = open(conn)
+    view |> form("#check-upload") |> render_submit()
+
+    assert text(view, "#check-empty") =~ "Choose a file to upload first."
+  end
+end

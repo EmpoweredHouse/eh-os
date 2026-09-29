@@ -1,0 +1,108 @@
+defmodule EhosWeb.EhosYamlControllerTest do
+  use EhosWeb.ConnCase, async: true
+
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Audit.Event
+  alias Ehos.Credentials
+  alias Ehos.Repo
+
+  @moduletag evidence: "D-51"
+
+  @path "/api/ehos-yaml/check"
+  @valid "schema: ehos.yaml/v1\nserves:\n  - name: web\n    port: 4000\nhealth:\n  port: 4001\n  ready: /r\n  live: /l\n"
+
+  # Anyone with a credential for EHOS's API may check: this person holds no role at all. Issuing
+  # it is recorded, so it is issued before anything is counted.
+  setup do
+    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person_fixture()), :ehos)
+    %{token: token}
+  end
+
+  defp check(conn, token, document, content_type \\ "application/yaml") do
+    conn
+    |> put_req_header("authorization", "Bearer #{token}")
+    |> put_req_header("content-type", content_type)
+    |> post(@path, document)
+  end
+
+  defp rows, do: Repo.aggregate(Event, :count)
+
+  test "a valid file: what EHOS reads, defaults applied, and what the generator adds", %{
+    conn: conn,
+    token: token
+  } do
+    before = rows()
+
+    assert %{
+             "valid" => true,
+             "version" => "ehos.yaml/v1",
+             "latest" => "ehos.yaml/v1",
+             "document" => %{
+               "application" => nil,
+               "needs" => %{"database" => nil},
+               "serves" => [%{"name" => "web", "port" => 4000, "public" => false}],
+               "health" => %{"port" => 4001, "ready" => "/r", "live" => "/l"}
+             },
+             "manifest_adds" => [%{"key" => "schema", "source" => "ehos.manifest/v2" <> _} | _]
+           } = conn |> check(token, @valid) |> json_response(200)
+
+    assert rows() == before
+  end
+
+  test "a refused file: 422, each reason with its path and line, and nothing recorded", %{
+    conn: conn,
+    token: token
+  } do
+    before = rows()
+
+    assert %{
+             "valid" => false,
+             "errors" => [
+               %{"path" => "host", "line" => 2, "message" => "is not a field of ehos.yaml/v1"}
+             ]
+           } =
+             conn
+             |> check(token, String.replace(@valid, "serves:", "host: db.example.com\nserves:"))
+             |> json_response(422)
+
+    assert rows() == before
+  end
+
+  test "a manifest, sent as JSON, shows what EHOS would act on", %{conn: conn, token: token} do
+    body = Jason.encode!(manifest_fixture())
+
+    assert %{
+             "valid" => true,
+             "version" => "ehos.manifest/v1",
+             "application" => "taxvision",
+             "digest" => "sha256:" <> _,
+             "roles" => [%{"name" => "taxvision.accountant", "capabilities" => [_ | _]}]
+           } = conn |> check(token, body, "application/json") |> json_response(200)
+  end
+
+  test "a refused manifest gives the manifest's own reasons", %{conn: conn, token: token} do
+    body = manifest_fixture() |> Map.delete("roles") |> Jason.encode!()
+
+    assert %{
+             "errors" => [
+               %{
+                 "path" => "",
+                 "line" => nil,
+                 "message" => "roles: must declare at least one role"
+               }
+             ]
+           } =
+             conn |> check(token, body, "application/json") |> json_response(422)
+  end
+
+  test "without a credential it is refused, and nothing is read", %{conn: conn} do
+    assert %{"errors" => %{"detail" => _}} =
+             conn
+             |> put_req_header("content-type", "application/yaml")
+             |> post(@path, @valid)
+             |> json_response(401)
+  end
+end

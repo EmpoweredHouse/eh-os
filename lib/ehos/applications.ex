@@ -13,7 +13,7 @@ defmodule Ehos.Applications do
   import Ecto.Query, warn: false
 
   alias Ehos.Accounts.Scope
-  alias Ehos.Applications.{Application, Manifest, ManifestVersion, VersionInForce}
+  alias Ehos.Applications.{Application, EhosYaml, Manifest, ManifestVersion, VersionInForce}
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Environments.Environment
@@ -24,6 +24,60 @@ defmodule Ehos.Applications do
   @doc "The largest manifest accepted, in bytes (D-38)."
   @spec max_manifest_bytes() :: pos_integer()
   def max_manifest_bytes, do: Manifest.max_bytes()
+
+  @typedoc "A manifest as `check_document/1` shows it: what EHOS would act on."
+  @type checked_manifest :: %{
+          version: String.t(),
+          application: String.t(),
+          digest: String.t(),
+          capabilities: [%{name: String.t(), label: String.t()}],
+          roles: [%{name: String.t(), label: String.t(), capabilities: [String.t()]}]
+        }
+
+  @doc """
+  Checks a document and records nothing (D-51): an `ehos.yaml` of a version EHOS accepts, read
+  into its internal model, or an application manifest, with what EHOS would act on. It decides
+  nothing, so it needs no capability, and the console's checking page and the API call it alike.
+
+  A document is a manifest when it is JSON whose `schema` names one; anything else is read as
+  `ehos.yaml`, which is YAML and so may be written as JSON too. A manifest's reasons are those
+  `submit_manifest/2` would give, each about the document as a whole.
+  """
+  @spec check_document(binary()) ::
+          {:ok, {:ehos_yaml, EhosYaml.t()} | {:manifest, checked_manifest()}}
+          | {:error, [EhosYaml.error()]}
+  def check_document(document) when is_binary(document) do
+    case Jason.decode(document) do
+      {:ok, %{"schema" => "ehos.manifest/" <> _}} -> check_manifest(document)
+      _other -> with {:ok, model} <- EhosYaml.validate(document), do: {:ok, {:ehos_yaml, model}}
+    end
+  end
+
+  defp check_manifest(document) do
+    case Manifest.parse(document) do
+      {:ok, %{manifest: manifest, digest: digest}} ->
+        {:ok,
+         {:manifest,
+          %{
+            version: manifest.schema,
+            application: manifest.application,
+            digest: digest,
+            capabilities:
+              manifest.capabilities
+              |> Enum.sort_by(& &1.name)
+              |> Enum.map(&%{name: &1.name, label: &1.label}),
+            roles:
+              manifest.roles
+              |> Enum.sort_by(& &1.name)
+              |> Enum.map(
+                &%{name: &1.name, label: &1.label, capabilities: Enum.sort(&1.capabilities)}
+              )
+          }}}
+
+      {:error, reasons} ->
+        {:error, Enum.map(reasons, &%{path: "", line: nil, message: &1})}
+    end
+  end
 
   @doc """
   Submits a manifest (D-32).
