@@ -50,11 +50,11 @@ defmodule EhosWeb.StorableTextTest do
     end
   end
 
-  describe "storable?/1" do
+  describe "Ehos.Text.all_storable?/1" do
     test "holds for strings of UTF-8 without a NUL, at any depth, and for what is not text" do
-      assert StorableText.storable?(%{"person" => %{"email" => "zoë@example.com", "n" => ["1"]}})
-      assert StorableText.storable?(%Plug.Upload{filename: "ledger.json", path: "/tmp/upload"})
-      assert StorableText.storable?(:not_mounted_at_router)
+      assert Ehos.Text.all_storable?(%{"person" => %{"email" => "zoë@example.com", "n" => ["1"]}})
+      assert Ehos.Text.all_storable?(%Plug.Upload{filename: "ledger.json", path: "/tmp/upload"})
+      assert Ehos.Text.all_storable?(:not_mounted_at_router)
     end
 
     test "fails for a NUL, or bytes that are not UTF-8, in a key as in a value, at any depth" do
@@ -66,7 +66,7 @@ defmodule EhosWeb.StorableTextTest do
             &%{"x" => %{"y" => ["z", &1]}},
             &%Plug.Upload{filename: &1, path: "/tmp/upload"}
           ] do
-        refute StorableText.storable?(shape.(bad)), inspect(shape.(bad))
+        refute Ehos.Text.all_storable?(shape.(bad)), inspect(shape.(bad))
       end
     end
   end

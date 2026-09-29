@@ -300,6 +300,267 @@ defmodule Ehos.AuditTest do
     end
   end
 
+  describe "what a caller sent" do
+    # Far more than any row should hold, and within what the console's socket accepts.
+    @long 100_000
+
+    defp long(char), do: String.duplicate(char, @long)
+
+    # At most 64 code points: what an id that names nothing is kept as.
+    defp cut?(kept, char),
+      do:
+        is_binary(kept) and byte_size(kept) <= 256 and length(String.codepoints(kept)) <= 64 and
+          String.starts_with?(kept, char)
+
+    setup %{administrator: administrator, admin: admin} do
+      version = submit_manifest!(administrator)
+      staging = environment_fixture()
+      {:ok, _} = Applications.activate(admin, version, staging)
+      %{staging: staging, scope: {:application, version.application_id, staging.id}}
+    end
+
+    test "is kept to at most 64 code points, as valid UTF-8" do
+      for {given, char} <- [
+            {long("r"), "r"},
+            {"e" <> String.duplicate("\u{E0100}", 1_000), "e"},
+            {"\xFF" <> long("x"), "<<"},
+            {%{long("k") => long("v")}, "%{"}
+          ] do
+        kept = Audit.given(given)
+        assert cut?(kept, char)
+        assert String.valid?(kept)
+      end
+
+      assert Audit.given("taxvision.accountant") == "taxvision.accountant"
+    end
+
+    test "as a role is cut until it is found to be a role, then kept whole", c do
+      grace = person_fixture()
+
+      for binding_scope <- [c.scope, :platform, :not_offered] do
+        {:error, _} = RoleBindings.bind(c.admin, grace.id, long("r"), binding_scope)
+      end
+
+      {:error, :forbidden} =
+        RoleBindings.bind(Scope.for_person(grace), grace.id, long("r"), c.scope)
+
+      refused = for e <- events("role_binding.bind"), do: {e.reason, e.details["role"]}
+
+      assert length(refused) == 4
+      assert Enum.all?(refused, fn {_reason, role} -> cut?(role, "r") end)
+
+      # A role the version in force has is kept whole, longer than what is cut: the longest D-48
+      # allows.
+      role = "taxvision." <> String.duplicate("a", 63)
+      version = submit_manifest!(c.administrator, with_role(manifest_fixture(), role))
+      {:ok, _} = Applications.activate(c.admin, version, c.staging)
+
+      {:ok, _} = RoleBindings.bind(c.admin, grace.id, role, c.scope)
+      {:error, :already_bound} = RoleBindings.bind(c.admin, grace.id, role, c.scope)
+
+      assert [{:allowed, nil}, {:refused, "already_bound"}] =
+               for(
+                 e <- events("role_binding.bind"),
+                 e.details["role"] == role,
+                 do: {e.outcome, e.reason}
+               )
+    end
+
+    test "as a binding's id is kept only when it is a UUID", c do
+      missing = Ecto.UUID.generate()
+
+      # Sixteen bytes are a UUID's raw form to Ecto, and no binding's id as the console sends one.
+      for id <- [long("b"), "abcdefghijklmnop", <<0::128>>, missing] do
+        {:error, :not_found} = RoleBindings.unbind(c.admin, id)
+      end
+
+      assert for(e <- events("role_binding.unbind"), do: {e.reason, e.details}) == [
+               {"not_found", %{}},
+               {"not_found", %{}},
+               {"not_found", %{}},
+               {"not_found", %{"binding_id" => missing}}
+             ]
+    end
+
+    test "with a NUL, which jsonb cannot hold, is still recorded", c do
+      grace = person_fixture()
+
+      {:error, :unknown_role} = RoleBindings.bind(c.admin, grace.id, "a\0b", c.scope)
+      assert %Event{details: %{"role" => "a\uFFFDb"}} = latest("role_binding.bind")
+    end
+
+    test "as a manifest's field that looks like a message's placeholder is refused, and recorded",
+         c do
+      [role | _] = manifest_fixture()["roles"]
+      placeholder = put_in(manifest_fixture()["roles"], [%{role | "capabilities" => ["%{zz_q}"]}])
+
+      assert {:error, refusals} =
+               Applications.submit_manifest(c.admin, Jason.encode!(placeholder))
+
+      assert Enum.any?(refusals, &(&1 =~ "%{zz_q}"))
+
+      assert %Event{reason: "invalid", details: %{"refusals" => recorded}} =
+               latest("manifest.submit")
+
+      assert Enum.any?(recorded, &(&1 =~ "%{zz_q}"))
+    end
+
+    test "as a principal's id is one only in its text form", c do
+      grace = person_fixture()
+      raw = Ecto.UUID.dump!(grace.id)
+
+      assert {:error, :unknown_principal} =
+               RoleBindings.bind(c.admin, raw, "taxvision.accountant", c.scope)
+
+      assert %Event{reason: "unknown_principal", subject_id: nil} = latest("role_binding.bind")
+    end
+
+    test "as an agent's name is cut when refused, and an agent's own name is kept whole", c do
+      {:error, %Ecto.Changeset{}} = Agents.create_agent(c.admin, long("n"))
+      {:error, :forbidden} = Agents.create_agent(nil, long("n"))
+
+      # One grapheme, of a hundred thousand and one code points.
+      {:error, %Ecto.Changeset{}} = Agents.create_agent(c.admin, "n" <> long("\u0301"))
+
+      eighty = String.duplicate("m", 80)
+      {:ok, _} = Agents.create_agent(c.admin, eighty)
+
+      assert [invalid, forbidden, grapheme, allowed] = events("agent.create")
+      assert cut?(invalid.details["name"], "n")
+      assert cut?(grapheme.details["name"], "n")
+      assert cut?(forbidden.details["name"], "n")
+      assert allowed.details["name"] == eighty
+    end
+
+    test "as an address invited is at most 160 code points, however few graphemes", c do
+      address = "a" <> long("\u0301") <> "@example.com"
+
+      assert {:error, %Ecto.Changeset{}} = Accounts.invite_person(c.admin, address, & &1)
+
+      assert %Event{reason: "invalid", details: %{"delivery" => delivery} = details} =
+               latest("person.invite")
+
+      assert details == %{"delivery" => delivery, "invalid" => ["email"]}
+    end
+
+    test "as a manifest's refusals is cut, each to at most 256 code points", c do
+      {:error, [_ | _]} =
+        Applications.submit_manifest(
+          c.admin,
+          # One field's name of a single grapheme, cut by code points all the same.
+          Jason.encode!(%{long("k") => 1, ("j" <> long("\u0301")) => 2})
+        )
+
+      assert %Event{reason: "invalid", details: %{"refusals" => refusals}} =
+               latest("manifest.submit")
+
+      assert length(refusals) >= 2
+      assert Enum.all?(refusals, &(length(String.codepoints(&1)) <= 256))
+    end
+
+    test "as an environment's name the release command refused is cut" do
+      assert_raise ArgumentError, fn -> Release.print_environment(long("E"), long("t")) end
+
+      assert %Event{reason: "invalid", details: %{"name" => name, "type" => type}} =
+               latest("environment.create")
+
+      assert cut?(name, "E")
+      assert cut?(type, "t")
+    end
+
+    test "a call site kept whole is still cut to 1,024 code points in each string", c do
+      # What EHOS holds is kept whole: a digest, and strings as long as the bound, in code points.
+      digest = "sha256:" <> String.duplicate("0", 64)
+      whole = String.duplicate("w", 1_024)
+      wide = String.duplicate("\u00E9", 1_024)
+      widest = String.duplicate("\u{10FFFF}", 1_024)
+
+      # A string the backstop changes keeps its first 959 code points, then `#` and the hex
+      # SHA-256 of the whole string.
+      stood_in = fn text, kept ->
+        kept <> "#" <> (:sha256 |> :crypto.hash(text) |> Base.encode16(case: :lower))
+      end
+
+      # A text written to look like what another is kept as is changed too; one that only
+      # resembles it is kept whole.
+      forged = stood_in.(long("k") <> "1", String.duplicate("k", 959))
+      forged_nul = stood_in.("a\0b", "a\uFFFDb")
+      hex = :sha256 |> :crypto.hash("x") |> Base.encode16(case: :lower)
+
+      resembling = [
+        "x#" <> String.upcase(hex),
+        "x#" <> hex <> "\n",
+        "x#" <> binary_part(hex, 1, 63)
+      ]
+
+      details = %{
+        "name" => long("n"),
+        "names" => [long("l"), whole, wide, widest, String.duplicate("\u00E9", 1_025)],
+        # Two keys alike for far longer than the bound stay two.
+        (long("k") <> "1") => %{"nested" => long("d")},
+        (long("k") <> "2") => 2,
+        forged => 3,
+        "digest" => digest,
+        "nul" => "a\0b",
+        "forged_nul" => forged_nul,
+        "resembling" => resembling,
+        "bytes" => <<0xFF, ?x>>,
+        "diff" => %{roles_grown: %{"taxvision.accountant" => ["taxvision.close"]}},
+        "count" => 3
+      }
+
+      {:ok, :done} =
+        Audit.decide(c.admin, "agent.create", [details: details], fn -> {:ok, :done, []} end)
+
+      {:error, :forbidden} =
+        Audit.decide(c.admin, "agent.create", [details: details], fn -> {:error, :forbidden} end)
+
+      _ = Audit.refused(nil, "agent.create", :forbidden, details: details)
+
+      cut = %{
+        "name" => stood_in.(long("n"), String.duplicate("n", 959)),
+        "names" => [
+          stood_in.(long("l"), String.duplicate("l", 959)),
+          whole,
+          wide,
+          widest,
+          stood_in.(String.duplicate("\u00E9", 1_025), String.duplicate("\u00E9", 959))
+        ],
+        forged => %{"nested" => stood_in.(long("d"), String.duplicate("d", 959))},
+        stood_in.(long("k") <> "2", String.duplicate("k", 959)) => 2,
+        stood_in.(forged, String.duplicate("k", 959)) => 3,
+        "digest" => digest,
+        "nul" => forged_nul,
+        "forged_nul" => stood_in.(forged_nul, forged_nul),
+        "resembling" => resembling,
+        "bytes" => stood_in.(<<0xFF, ?x>>, inspect(<<0xFF, ?x>>)),
+        "diff" => %{"roles_grown" => %{"taxvision.accountant" => ["taxvision.close"]}},
+        "count" => 3
+      }
+
+      assert for(e <- events("agent.create"), do: {e.outcome, e.details}) == [
+               {:allowed, cut},
+               {:refused, cut},
+               {:refused, cut}
+             ]
+
+      for e <- events("agent.create"), text <- strings(e.details) do
+        assert length(String.codepoints(text)) <= 1_024
+      end
+    end
+  end
+
+  defp strings(map) when is_map(map), do: Enum.flat_map(map, fn {k, v} -> [k | strings(v)] end)
+  defp strings(list) when is_list(list), do: Enum.flat_map(list, &strings/1)
+  defp strings(text) when is_binary(text), do: [text]
+  defp strings(_other), do: []
+
+  # `document` with one more role, which grants what its first role grants.
+  defp with_role(document, name) do
+    [first | _] = document["roles"]
+    Map.update!(document, "roles", &[%{first | "name" => name, "label" => "Long"} | &1])
+  end
+
   describe "the catalogue" do
     test "names every action recorded, and every action is recorded somewhere in the code" do
       sources =

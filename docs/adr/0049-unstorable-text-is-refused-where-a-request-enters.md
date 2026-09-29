@@ -130,9 +130,9 @@ a test. And it matches the rule EHOS already applies to a request that cannot be
   free of a concern that belongs to the edge.
 - Good, because nothing is silently changed, so no normalized name can land on something real.
 - Good, because it costs one walk over the parameters per request and per event, linear in their
-  size and tail-recursive, so it adds no stack however deep they nest. Their size is bounded only
-  by the libraries' defaults: 8 MB for a body (`Plug.Parsers`) and 10 MB for a websocket frame,
-  whose decoding costs more than the walk.
+  size and tail-recursive, so it adds no stack however deep they nest. Their size is bounded by
+  8 MB for a body (`Plug.Parsers`' default) and 256 KiB for a websocket message (D-46), whose
+  decoding costs more than the walk.
 - Bad, because a signed-in person who sends such text on purpose leaves no audit row, only a line in
   the log. Accepted as for `Plug.Parsers`: the request carries nothing a decision could be recorded
   about. If probing like this ever needs to be visible, a row can be added here, in one place.
@@ -149,11 +149,13 @@ a test. And it matches the rule EHOS already applies to a request that cannot be
   arguments, or later the operator's Kubernetes objects. An operating system's arguments and
   environment cannot carry a NUL. The operator writes no text to the database yet; when it does,
   it needs its own check where it reads.
-- Neutral: #49's guards become redundant for text from parameters. Its escaping in `Ehos.Audit`
-  is not: it is the last defence for the audit's own invariant, for every caller and every source
-  this record does not reach, and would have saved the manifest's refusal. It should stay. Its
-  lookups' guards and the escaped flash can go once this is merged; its checks that an event's
-  value is a string are a separate matter and stay.
+- Neutral: #49's guards become redundant for text from parameters. The last defence for the
+  audit's own invariant is D-46's backstop in `Ehos.Audit`, which keeps a NUL in `details` as
+  U+FFFD, for every caller and every source this record does not reach; #49's own escaping gave way
+  to it. The flash that showed such a name escaped is gone, since no such name reaches the page,
+  and so are #49's tests of the web entry points, which the tests below replace. Its changesets'
+  and lookups' guards stay, for a caller that is not a request, and so do its checks that an
+  event's value is a string, a separate matter.
 - Neutral: a manifest whose label holds a NUL, accepted before, is now refused with the rest.
 
 ### Confirmation
@@ -172,7 +174,7 @@ a test. And it matches the rule EHOS already applies to a request that cannot be
 
 With the plug and the hooks removed from the endpoint and the router, ten of those thirteen tests
 fail. Removing the plug alone fails exactly the four over HTTP. The three that pass either way test
-`storable?/1` itself and the absence of LiveComponents.
+`Ehos.Text.all_storable?/1` itself and the absence of LiveComponents.
 
 The manifest, tagged `FM-21` too: `test/ehos/applications/manifest_test.exs` refuses a NUL in a
 principal, a role's capability, a label and a key, by the one reason; and

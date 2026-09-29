@@ -36,11 +36,23 @@ defmodule Ehos.Applications do
           | {:error, :forbidden}
           | {:error, [String.t()]}
   def submit_manifest(scope, document) do
+    with {:ok, parsed} <- parse(scope, document), do: decide_submission(scope, parsed)
+  end
+
+  # Parsed before the decision's transaction opens: a document of up to 1 MiB takes a while to
+  # validate, and anyone with a credential can send one, so it must not hold a connection. A
+  # refused document is recorded as `Audit.decide/4` would record it.
+  defp parse(scope, document) do
+    with {:error, reasons} <- Manifest.parse(document) do
+      _ = Audit.refused(scope, "manifest.submit", reasons, capability: @register)
+      {:error, reasons}
+    end
+  end
+
+  defp decide_submission(scope, parsed) do
     decided =
       Audit.decide(scope, "manifest.submit", [capability: @register], fn ->
-        with {:ok, parsed} <- Manifest.parse(document) do
-          submit_parsed(scope, parsed)
-        end
+        submit_parsed(scope, parsed)
       end)
 
     case decided do
@@ -332,10 +344,13 @@ defmodule Ehos.Applications do
     end
   end
 
-  @doc "Gets the application with this name, or nil."
+  @doc """
+  Gets the application with this name, or nil, also when the name is one PostgreSQL cannot hold,
+  as a page's path can send (FM-21).
+  """
   @spec get_application_by_name(String.t()) :: Application.t() | nil
   def get_application_by_name(name) when is_binary(name) do
-    Repo.get_by(Application, name: name)
+    if Ehos.Text.storable?(name), do: Repo.get_by(Application, name: name)
   end
 
   @doc "The application's versions, newest first."

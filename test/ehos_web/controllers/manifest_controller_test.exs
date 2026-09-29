@@ -200,6 +200,33 @@ defmodule EhosWeb.ManifestControllerTest do
       assert latest_submission() == nil
     end
 
+    @tag evidence: "D-39"
+    test "keeps a disabled person's request path only as far as an id would go", %{conn: conn} do
+      person = registrar()
+      token = credential(person)
+
+      person
+      |> Ecto.Changeset.change(disabled_at: DateTime.utc_now(:second))
+      |> Repo.update!()
+
+      # The router matches the path whatever its empty segments; the request's path keeps them.
+      padded = "/api" <> String.duplicate("/", 10_000) <> "applications/manifests"
+
+      conn =
+        conn
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> put_req_header("content-type", "application/json")
+        |> post(padded, Jason.encode!(manifest_fixture()))
+
+      assert json_response(conn, 401)
+
+      assert [%Event{details: %{"request" => request}}] =
+               Repo.all(from e in Event, where: e.action == "api.call")
+
+      assert String.starts_with?(request, "POST /api//")
+      assert String.length(request) <= 64
+    end
+
     test "refuses a credential whose subject is nobody, as unknown_principal, with no row", %{
       conn: conn
     } do

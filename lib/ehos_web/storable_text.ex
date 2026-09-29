@@ -35,6 +35,8 @@ defmodule EhosWeb.StorableText do
 
   require Logger
 
+  alias Ehos.Text
+
   @refused "The request was refused: it held a NUL character, or bytes that are not UTF-8, " <>
              "which EHOS cannot store."
 
@@ -42,34 +44,12 @@ defmodule EhosWeb.StorableText do
   @spec refused() :: String.t()
   def refused, do: @refused
 
-  @doc """
-  Whether every string in `value` is UTF-8 without a NUL: a map's keys and values, a list's
-  elements and a struct's fields (a `Plug.Upload`), at any depth. Anything else is not text.
-  """
-  @spec storable?(term()) :: boolean()
-  def storable?(value), do: all_storable?([value])
-
-  # Tail-recursive over a list of what is left: a body of 8 MB can nest millions of levels deep,
-  # and the walk must not cost a stack frame for each.
-  defp all_storable?([]), do: true
-
-  defp all_storable?([text | rest]) when is_binary(text),
-    do: String.valid?(text) and not String.contains?(text, <<0>>) and all_storable?(rest)
-
-  defp all_storable?([list | rest]) when is_list(list), do: all_storable?(list ++ rest)
-  defp all_storable?([%_{} = struct | rest]), do: all_storable?([Map.from_struct(struct) | rest])
-
-  defp all_storable?([map | rest]) when is_map(map),
-    do: all_storable?(:maps.fold(fn key, value, left -> [key, value | left] end, rest, map))
-
-  defp all_storable?([_other | rest]), do: all_storable?(rest)
-
   @impl Plug
   def init(opts), do: opts
 
   @impl Plug
   def call(conn, _opts) do
-    if storable?(conn.params) and storable?(path(conn)),
+    if Text.all_storable?(conn.params) and Text.all_storable?(path(conn)),
       do: conn,
       else: raise(Plug.BadRequestError, message: @refused)
   end
@@ -81,7 +61,7 @@ defmodule EhosWeb.StorableText do
   @spec on_mount(:default, map() | :not_mounted_at_router, map(), Phoenix.LiveView.Socket.t()) ::
           {:cont | :halt, Phoenix.LiveView.Socket.t()}
   def on_mount(:default, params, _session, socket) do
-    if storable?(params) do
+    if Text.all_storable?(params) do
       {:cont,
        socket
        |> attach_hook(:storable_params, :handle_params, &params/3)
@@ -92,10 +72,14 @@ defmodule EhosWeb.StorableText do
   end
 
   defp params(params, _uri, socket),
-    do: if(storable?(params), do: {:cont, socket}, else: {:halt, refuse_and_go_home(socket)})
+    do:
+      if(Text.all_storable?(params),
+        do: {:cont, socket},
+        else: {:halt, refuse_and_go_home(socket)}
+      )
 
   defp event(event, params, socket) do
-    if storable?(event) and storable?(params) do
+    if Text.all_storable?(event) and Text.all_storable?(params) do
       {:cont, socket}
     else
       logged(socket, "an event")

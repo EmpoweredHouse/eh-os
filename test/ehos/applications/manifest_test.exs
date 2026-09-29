@@ -171,6 +171,76 @@ defmodule Ehos.Applications.ManifestTest do
       end
     end
 
+    @tag evidence: "D-48"
+    test "a command, a role's name after its namespace or a principal kind over 63 characters is refused" do
+      long = String.duplicate("a", 64)
+
+      command =
+        fixture()
+        |> put_in(["capabilities", Access.at(0), "command"], long)
+        |> put_in(["capabilities", Access.at(0), "name"], "taxvision.#{long}")
+        |> put_in(["roles", Access.at(0), "capabilities"], ["taxvision.#{long}"])
+
+      assert refused(command) == ["capabilities[0].command: should be at most 63 character(s)"]
+
+      role = put_in(fixture(), ["roles", Access.at(0), "name"], "taxvision.#{long}")
+      assert refused(role) == ["roles[0].name: must be at most 63 characters after taxvision."]
+
+      principal = put_in(fixture(), ["capabilities", Access.at(0), "principals"], [long])
+
+      assert refused(principal) == [
+               "capabilities[0].principals: has a kind longer than 63 characters"
+             ]
+    end
+
+    @tag evidence: "D-48"
+    test "a name both too long and badly formed gets one reason, and a long command is not repeated" do
+      upper = String.duplicate("A", 64)
+      lower = String.duplicate("a", 64)
+
+      assert refused(put_in(fixture(), ["capabilities", Access.at(0), "command"], upper)) == [
+               "capabilities[0].command: must be lowercase letters, digits and underscores, starting with a letter"
+             ]
+
+      assert refused(put_in(fixture(), ["capabilities", Access.at(0), "command"], lower)) == [
+               "capabilities[0].command: should be at most 63 character(s)"
+             ]
+
+      assert refused(put_in(fixture(), ["roles", Access.at(0), "name"], "taxvision.#{upper}")) ==
+               [
+                 "roles[0].name: must be taxvision.<name>, in lowercase letters, digits and underscores"
+               ]
+
+      assert refused(Map.put(fixture(), "application", lower)) == [
+               "application: should be at most 63 character(s)"
+             ]
+
+      assert refused(Map.put(fixture(), "application", upper)) == [
+               "application: must be lowercase letters, digits and dashes, starting with a letter"
+             ]
+
+      assert refused(put_in(fixture(), ["capabilities", Access.at(0), "principals"], [upper])) ==
+               ["capabilities[0].principals: #{upper} is not a principal kind"]
+    end
+
+    @tag evidence: "D-48"
+    test "every name at 63 characters is accepted" do
+      name = String.duplicate("a", 63)
+      application = String.duplicate("t", 63)
+
+      document =
+        fixture()
+        |> put_in(["capabilities", Access.at(0), "command"], name)
+        |> put_in(["capabilities", Access.at(0), "name"], "taxvision.#{name}")
+        |> put_in(["capabilities", Access.at(0), "principals"], [name])
+        |> put_in(["roles", Access.at(0), "name"], "taxvision.#{name}")
+        |> put_in(["roles", Access.at(0), "capabilities"], ["taxvision.#{name}"])
+        |> Ehos.AuthorityFixtures.rename_manifest(application)
+
+      assert {:ok, parsed} = parse(document)
+      assert "#{application}.#{name}" in Enum.map(parsed.manifest.roles, & &1.name)
+    end
+
     test "a manifest needs a capability and a role, and a role needs a capability" do
       assert "capabilities: must declare at least one capability" in refused(
                Map.put(fixture(), "capabilities", [])
@@ -222,6 +292,33 @@ defmodule Ehos.Applications.ManifestTest do
              )
     end
 
+    test "a list where a declaration should be is refused, not raised" do
+      for field <- ~w(capabilities roles contracts) do
+        assert "#{field}: is invalid" in refused(Map.put(fixture(), field, [[]])),
+               "#{field} was not refused"
+      end
+    end
+
+    test "declarations are an array and the engine an object, not the other way round" do
+      for field <- ~w(capabilities roles contracts), value <- [%{}, %{"0" => []}] do
+        assert "#{field}: is invalid" in refused(Map.put(fixture(), field, value)),
+               "#{field} was not refused as #{inspect(value)}"
+      end
+
+      indexed = Map.update!(fixture(), "roles", fn [role] -> %{"0" => role} end)
+      assert "roles: is invalid" in refused(indexed)
+
+      assert "engine: is invalid" in refused(Map.put(fixture(), "engine", []))
+    end
+
+    test "null in a list of strings is refused once, not raised" do
+      principals = put_in(fixture(), ["capabilities", Access.at(0), "principals"], [nil, nil])
+      assert ["capabilities[0].principals: must not contain null"] == refused(principals)
+
+      capabilities = put_in(fixture(), ["roles", Access.at(0), "capabilities"], [nil, nil])
+      assert ["roles[0].capabilities: must not contain null"] == refused(capabilities)
+    end
+
     test "a document that is not a JSON object, or is too large, is refused" do
       assert {:error, ["the manifest is not JSON: " <> _]} = Manifest.parse("{not json")
       assert {:error, ["the manifest must be a JSON object"]} = Manifest.parse("[]")
@@ -230,6 +327,99 @@ defmodule Ehos.Applications.ManifestTest do
 
       assert {:error, ["the manifest is 1048577 bytes; at most 1048576 are accepted"]} =
                Manifest.parse(too_large)
+    end
+  end
+
+  describe "a document crafted to be expensive" do
+    # Anyone with a credential for EHOS can send one, before any capability is checked.
+
+    defp capability(i),
+      do: %{"name" => "t.c#{i}", "command" => "c#{i}", "label" => "l", "principals" => ["human"]}
+
+    defp crafted(capabilities, named) do
+      document = %{
+        "schema" => "ehos.manifest/v1",
+        "application" => "t",
+        "capabilities" => Enum.map(1..capabilities, &capability/1),
+        "roles" => [%{"name" => "t.r", "label" => "r", "capabilities" => named}]
+      }
+
+      encoded = Jason.encode!(document)
+      assert byte_size(encoded) <= Manifest.max_bytes()
+      encoded
+    end
+
+    test "is validated in time that grows with its size, not with its size squared" do
+      # 6,000 capabilities and a role naming 50,000 that are not among them: each name was looked
+      # up in a list, and this took about five seconds. It takes a fraction of one now.
+      document = crafted(6_000, Enum.map(1..50_000, &"t.u#{&1}"))
+
+      {microseconds, {:error, _messages}} = :timer.tc(fn -> Manifest.parse(document) end)
+      assert microseconds < 2_000_000, "took #{div(microseconds, 1000)} ms"
+    end
+
+    test "lists the first reasons it is refused, sorted, and counts the rest" do
+      max = Manifest.max_messages()
+      named = Enum.map(1..100_000, &"u#{&1}")
+
+      assert {:error, messages} = Manifest.parse(crafted(1, named))
+      assert length(messages) == max + 1
+
+      {listed, [rest]} = Enum.split(messages, max)
+      assert listed == Enum.sort(listed)
+      assert hd(listed) == "roles[0].capabilities: names u1, which this manifest does not declare"
+      assert rest == "and #{100_000 - max} more reasons, not listed"
+    end
+
+    test "lists every reason when there are no more than that, and counts one more as one" do
+      named = Enum.map(1..Manifest.max_messages(), &"u#{&1}")
+
+      assert {:error, messages} = Manifest.parse(crafted(1, named))
+      assert length(messages) == Manifest.max_messages()
+      refute Enum.any?(messages, &(&1 =~ "not listed"))
+
+      assert {:error, messages} = Manifest.parse(crafted(1, ["u0" | named]))
+      assert List.last(messages) == "and 1 more reason, not listed"
+    end
+
+    test "cuts a reason that quotes a long string, so the refusal is not as large as the document" do
+      long = String.duplicate("é", 200_000)
+      document = crafted(1, [long, long])
+
+      assert {:error, messages} = Manifest.parse(document)
+      assert length(messages) == 3
+
+      for message <- messages do
+        assert length(String.codepoints(message)) == Manifest.max_message_length()
+        assert String.ends_with?(message, "…")
+      end
+
+      assert Enum.any?(messages, &String.starts_with?(&1, "roles[0].capabilities: names éé"))
+
+      prefix = "roles[0].capabilities: names "
+      suffix = ", which this manifest does not declare"
+      exact = String.duplicate("é", Manifest.max_message_length() - 67)
+      assert String.length(prefix <> exact <> suffix) == Manifest.max_message_length()
+      assert {:error, [prefix <> exact <> suffix]} == Manifest.parse(crafted(1, [exact]))
+
+      assert {:error, [cut]} = Manifest.parse(crafted(1, ["é" <> exact]))
+      assert cut == prefix <> "é" <> exact <> String.slice(suffix, 0, 36) <> "…"
+    end
+
+    test "cuts a reason from the JSON decoder, which quotes the token it stopped at" do
+      assert {:error, [reason]} = Manifest.parse(String.duplicate("1", 100_000) <> "x")
+      assert "the manifest is not JSON: " <> _ = reason
+      assert length(String.codepoints(reason)) == Manifest.max_message_length()
+    end
+
+    test "quoting a placeholder is refused like any other name, not taken for one" do
+      for name <- ["%{zqxjkvw}", "%{count}"] do
+        document = put_in(fixture(), ["roles", Access.at(0), "capabilities"], [name])
+
+        assert "roles[0].capabilities: names #{name}, which this manifest does not declare" in refused(
+                 document
+               )
+      end
     end
   end
 

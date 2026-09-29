@@ -28,7 +28,7 @@ defmodule Ehos.RoleBindings do
   alias Ehos.Accounts.{Person, PersonToken, Principal, Scope}
   alias Ehos.Agents.Agent
   alias Ehos.Applications
-  alias Ehos.Applications.Application
+  alias Ehos.Applications.{Application, Manifest}
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Authority.RoleBinding
@@ -76,7 +76,8 @@ defmodule Ehos.RoleBindings do
       capability: @manage,
       scope: binding_scope,
       subject_id: principal_id,
-      details: %{"role" => role}
+      # D-46: until it is found to be a role, it is only what the console sent.
+      details: %{"role" => Audit.given(role)}
     ]
 
     Audit.decide(scope, "role_binding.bind", entry, fn ->
@@ -90,9 +91,24 @@ defmodule Ehos.RoleBindings do
     with :ok <- manages(binder, binding_scope),
          {:ok, binding_scope} <- existing_scope(binding_scope),
          {:ok, principal} <- fetch_principal(principal_id),
-         {:ok, kind, capabilities} <- role_capabilities(role, binding_scope),
-         :ok <- not_escalating(binder, kind, capabilities, binding_scope),
-         :ok <- within_owner(principal, capabilities, binding_scope) do
+         {:ok, kind, capabilities, in_force} <- role_capabilities(role, binding_scope) do
+      binder
+      |> bind_role(principal, role, kind, capabilities, binding_scope, in_force)
+      |> whole_role(role)
+    end
+  end
+
+  # A role that EHOS holds, in its catalogue or in the version in force, is kept whole.
+  defp whole_role({:ok, binding, more}, role),
+    do:
+      {:ok, binding,
+       Keyword.update(more, :details, %{"role" => role}, &Map.put(&1, "role", role))}
+
+  defp whole_role({:error, reason}, role), do: {:error, reason, details: %{"role" => role}}
+
+  defp bind_role(binder, principal, role, kind, capabilities, binding_scope, in_force) do
+    with :ok <- not_escalating(binder, kind, capabilities, binding_scope),
+         :ok <- within_owner(principal, kind, capabilities, binding_scope, in_force) do
       {application_id, environment_id} = ids(binding_scope)
 
       %RoleBinding{
@@ -158,7 +174,10 @@ defmodule Ehos.RoleBindings do
 
   defp valid_scope?(_scope), do: false
 
-  defp uuid?(id), do: is_binary(id) and match?({:ok, _}, Ecto.UUID.cast(id))
+  # Only the text form: Ecto.UUID.cast/1 also takes any 16 bytes as a UUID's raw form, which the
+  # console never sends and a row could not keep as text.
+  defp uuid?(id),
+    do: is_binary(id) and byte_size(id) == 36 and match?({:ok, _}, Ecto.UUID.cast(id))
 
   # The application and the environment are loaded, so the role's namespace can be checked.
   defp existing_scope(:platform), do: {:ok, :platform}
@@ -193,7 +212,7 @@ defmodule Ehos.RoleBindings do
 
   defp role_capabilities("ehos." <> _ = role, _binding_scope) do
     case Map.fetch(Authority.roles(), role) do
-      {:ok, capabilities} -> {:ok, :platform, capabilities}
+      {:ok, capabilities} -> {:ok, :platform, capabilities, nil}
       :error -> {:error, :unknown_role}
     end
   end
@@ -206,11 +225,19 @@ defmodule Ehos.RoleBindings do
       namespace(role) != application.name ->
         {:error, :wrong_application}
 
-      capabilities = in_force(application.id, environment.id)[role] ->
-        {:ok, :application, capabilities}
+      # D-48: only a role a manifest may declare now is bound. A version stored before the limit
+      # is not validated again, and a role of it over 255 characters would also crash the insert.
+      String.length(role) > Manifest.max_name(application.name) ->
+        {:error, :unknown_role}
 
       true ->
-        {:error, :not_in_force}
+        # The roles in force are read once, and the owner's check uses them too.
+        in_force = in_force(application.id, environment.id)
+
+        case Map.fetch(in_force, role) do
+          {:ok, capabilities} -> {:ok, :application, capabilities, in_force}
+          :error -> {:error, :not_in_force}
+        end
     end
   end
 
@@ -234,16 +261,26 @@ defmodule Ehos.RoleBindings do
 
   # FM-18: an agent never holds more than its owner, whatever its role's kind. A disabled owner
   # holds nothing, so their agent can be bound nothing.
-  defp within_owner(%Agent{owner_id: owner_id}, capabilities, binding_scope) do
+  defp within_owner(%Agent{owner_id: owner_id}, kind, capabilities, binding_scope, in_force) do
     owner = Repo.get!(Person, owner_id)
-    authority_scope = authority_scope(binding_scope)
 
-    if Enum.all?(capabilities, &holds?(owner, &1, authority_scope)),
+    if Enum.all?(capabilities, owner_holds(owner, kind, binding_scope, in_force)),
       do: :ok,
       else: {:error, :beyond_owner}
   end
 
-  defp within_owner(_person, _capabilities, _binding_scope), do: :ok
+  defp within_owner(_person, _kind, _capabilities, _binding_scope, _in_force), do: :ok
+
+  # What `holds?/3` says of the owner. An application role's capabilities are checked against
+  # what the owner is bound there, read once from the roles already in hand, not once per
+  # capability; the owner is a person, whose own capabilities no one else's narrow.
+  defp owner_holds(owner, :application, {:application, application, environment}, in_force) do
+    held = bound_capabilities(owner, application.id, environment.id, in_force)
+    &MapSet.member?(held, &1)
+  end
+
+  defp owner_holds(owner, :platform, binding_scope, nil),
+    do: &holds?(owner, &1, authority_scope(binding_scope))
 
   defp authority_scope(:platform), do: :platform
   defp authority_scope({:application, application}), do: {:application, application.id}
@@ -363,7 +400,9 @@ defmodule Ehos.RoleBindings do
   @spec unbind(Scope.t() | nil, String.t()) ::
           {:ok, RoleBinding.t()} | {:error, :forbidden | :not_found | :last_administrator}
   def unbind(scope, binding_id) do
-    entry = [capability: @manage, details: %{"binding_id" => binding_id}]
+    # D-46: an id that is not a UUID names no binding, and is not kept. It is refused `not_found`.
+    details = if uuid?(binding_id), do: %{"binding_id" => binding_id}, else: %{}
+    entry = [capability: @manage, details: details]
 
     Audit.decide(scope, "role_binding.unbind", entry, fn ->
       with true <- uuid?(binding_id),

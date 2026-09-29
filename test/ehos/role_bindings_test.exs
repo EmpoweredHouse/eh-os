@@ -8,6 +8,8 @@ defmodule Ehos.RoleBindingsTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Agents
   alias Ehos.Applications
+  alias Ehos.Applications.ManifestVersion
+  alias Ehos.Audit.Event
   alias Ehos.Authority
   alias Ehos.Authority.RoleBinding
   alias Ehos.Environments.Environment
@@ -56,6 +58,39 @@ defmodule Ehos.RoleBindingsTest do
     }
   end
 
+  # The queries this process makes while `run` runs, from `source` when one is given.
+  defp queries(run, source \\ nil) do
+    test = self()
+    ref = make_ref()
+    handler = {__MODULE__, ref}
+
+    :ok =
+      :telemetry.attach(
+        handler,
+        [:ehos, :repo, :query],
+        fn _event, _measurements, metadata, _config ->
+          if self() == test and source in [nil, metadata.source], do: send(test, {ref, :query})
+        end,
+        nil
+      )
+
+    try do
+      run.()
+    after
+      :telemetry.detach(handler)
+    end
+
+    count(ref, 0)
+  end
+
+  defp count(ref, counted) do
+    receive do
+      {^ref, :query} -> count(ref, counted + 1)
+    after
+      0 -> counted
+    end
+  end
+
   defp app_administrator(scope) do
     person = person_fixture()
     bind_role(person, "ehos.application_administrator", scope)
@@ -93,6 +128,66 @@ defmodule Ehos.RoleBindingsTest do
 
       refute RoleBindings.holds?(grace, "taxvision.open_month", {:application, c.app})
       assert RoleBindings.application_capabilities(grace, c.app, c.production) == MapSet.new()
+    end
+
+    @tag evidence: "D-48"
+    test "the longest role a manifest may declare, in the longest application, is bound", c do
+      application = String.duplicate("t", 63)
+      role = "#{application}.#{String.duplicate("a", 63)}"
+
+      document =
+        manifest_fixture()
+        |> rename_manifest(application)
+        |> put_in(["roles", Access.at(0), "name"], role)
+
+      version = submit_manifest!(c.administrator, document)
+      {:ok, _} = Applications.activate(c.admin, version, Repo.get!(Environment, c.staging))
+      grace = person_fixture()
+
+      assert {:ok, %RoleBinding{role: ^role}} =
+               RoleBindings.bind(
+                 c.admin,
+                 grace.id,
+                 role,
+                 {:application, version.application_id, c.staging}
+               )
+    end
+
+    @tag evidence: "D-48"
+    test "a role longer than a manifest may declare is refused, even from a version stored before",
+         c do
+      # A version stored before D-48 was not refused for them, and is not validated again. One is
+      # just over the limit, and the other would not fit role_bindings.role.
+      roles = for length <- [64, 300], do: "taxvision." <> String.duplicate("a", length)
+      [template | _] = manifest_fixture()["roles"]
+
+      canonical =
+        manifest_fixture()
+        |> Map.put("roles", for(name <- roles, do: %{template | "name" => name}))
+        |> Jason.encode!()
+
+      version =
+        Repo.insert!(%ManifestVersion{
+          application_id: c.app,
+          digest: "sha256:" <> String.duplicate("0", 64),
+          canonical: canonical,
+          submitted_by_id: c.administrator.id
+        })
+
+      {:ok, _} = Applications.activate(c.admin, version, Repo.get!(Environment, c.staging))
+
+      for role <- roles do
+        grace = person_fixture()
+
+        assert RoleBindings.bind(c.admin, grace.id, role, {:application, c.app, c.staging}) ==
+                 {:error, :unknown_role}
+
+        assert %Event{outcome: :refused, reason: "unknown_role"} =
+                 Repo.one!(
+                   from e in Event,
+                     where: e.action == "role_binding.bind" and e.subject_id == ^grace.id
+                 )
+      end
     end
 
     test "the same binding twice is refused", c do
@@ -258,6 +353,70 @@ defmodule Ehos.RoleBindingsTest do
                {:error, :beyond_owner}
     end
 
+    test "is bound a role of fifty capabilities with as many queries as a role of one", c do
+      staging = Repo.get!(Environment, c.staging)
+
+      [one, fifty] =
+        for size <- [1, 50] do
+          application = "wide#{size}"
+          role = "#{application}.all"
+
+          capabilities =
+            for i <- 1..size,
+                do: %{
+                  "name" => "#{application}.c#{i}",
+                  "command" => "c#{i}",
+                  "label" => "C",
+                  "principals" => ["human"]
+                }
+
+          document = %{
+            "schema" => "ehos.manifest/v1",
+            "application" => application,
+            "capabilities" => capabilities,
+            "roles" => [
+              %{
+                "name" => role,
+                "label" => "All",
+                "capabilities" => Enum.map(capabilities, & &1["name"])
+              }
+            ]
+          }
+
+          version = submit_manifest!(c.administrator, document)
+          {:ok, _} = Applications.activate(c.admin, version, staging)
+          scope = {:application, version.application_id, c.staging}
+          owner = person_fixture()
+          {:ok, _} = RoleBindings.bind(c.admin, owner.id, role, scope)
+          {:ok, agent} = Agents.create_agent(Scope.for_person(owner), "wide")
+
+          queries(fn -> {:ok, _} = RoleBindings.bind(c.admin, agent.id, role, scope) end)
+        end
+
+      assert fifty == one
+    end
+
+    test "is bound reading the version in force once for an application role, never for a platform one",
+         c do
+      owner = person_fixture()
+      staging = {:application, c.app, c.staging}
+      {:ok, _} = RoleBindings.bind(c.admin, owner.id, @viewer, staging)
+      bind_role(owner, "ehos.application_administrator", {:application, c.app})
+      {:ok, agent} = Agents.create_agent(Scope.for_person(owner), "reader")
+      reads = &queries(&1, "versions_in_force")
+
+      assert reads.(fn -> {:ok, _} = RoleBindings.bind(c.admin, agent.id, @viewer, staging) end) ==
+               1
+
+      for scope <- [staging, {:application, c.app}] do
+        bind = fn ->
+          {:ok, _} = RoleBindings.bind(c.admin, agent.id, "ehos.application_administrator", scope)
+        end
+
+        assert reads.(bind) == 0
+      end
+    end
+
     test "is refused a platform role its owner does not hold, even by an administrator", c do
       owner = person_fixture()
       {:ok, agent} = Agents.create_agent(Scope.for_person(owner), "operator")
@@ -277,6 +436,28 @@ defmodule Ehos.RoleBindingsTest do
 
       assert RoleBindings.bind(c.admin, agent.id, "ehos.platform_operator", :platform) ==
                {:error, :beyond_owner}
+    end
+
+    test "of a disabled owner is bound no application role either", c do
+      owner = person_fixture()
+      staging = {:application, c.app, c.staging}
+      {:ok, _} = RoleBindings.bind(c.admin, owner.id, @viewer, staging)
+      {:ok, agent} = Agents.create_agent(Scope.for_person(owner), "month-closer")
+      {:ok, _} = Accounts.disable_person(c.admin, owner)
+
+      assert RoleBindings.bind(c.admin, agent.id, @viewer, staging) == {:error, :beyond_owner}
+    end
+
+    test "is bound a platform role in one environment only where its owner holds it", c do
+      owner = person_fixture()
+      {:ok, agent} = Agents.create_agent(Scope.for_person(owner), "administrator")
+      staging = {:application, c.app, c.staging}
+      role = "ehos.application_administrator"
+
+      assert RoleBindings.bind(c.admin, agent.id, role, staging) == {:error, :beyond_owner}
+
+      bind_role(owner, role, staging)
+      assert {:ok, _} = RoleBindings.bind(c.admin, agent.id, role, staging)
     end
 
     @tag evidence: "D-47"

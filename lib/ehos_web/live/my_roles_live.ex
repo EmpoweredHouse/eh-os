@@ -82,7 +82,15 @@ defmodule EhosWeb.MyRolesLive do
   end
 
   @impl true
-  def handle_event("create_agent", %{"agent" => %{"name" => name}}, socket) do
+  def handle_event("create_agent", params, socket) do
+    # D-39: only a string reaches the decision. A crafted event can send anything as the name, or
+    # none, which is refused, and recorded, as a name left blank.
+    name =
+      case params do
+        %{"agent" => %{"name" => name}} when is_binary(name) -> name
+        _malformed -> ""
+      end
+
     case Agents.create_agent(socket.assigns.current_scope, name) do
       {:ok, agent} ->
         {:noreply,
