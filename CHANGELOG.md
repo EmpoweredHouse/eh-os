@@ -16,8 +16,9 @@ break what the one before it offered.
 - A crafted event that sends something other than a string as a credential's audience, an
   invitation's address or an agent's name is refused and recorded, instead of crashing the page
   (D-39). An agent's name that is not a string is recorded as invalid, not as someone signed out.
-- A password holding a NUL character is refused. bcrypt reads a password only up to its first NUL,
-  so one that began with it would have matched any other that did.
+- A password holding a NUL character is refused when it is set, and matches nothing at sign-in.
+  bcrypt reads a password only up to its first NUL and ignores the rest, so one set as a NUL and
+  twelve characters was the empty password, which a NUL alone signed in with.
 
 ## [0.2.0] - 2026-09-28
 
