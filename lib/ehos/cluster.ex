@@ -119,8 +119,9 @@ defmodule Ehos.Cluster do
 
   The request runs in a process of its own, monitored and not linked, so nothing that happens to
   it, or to the connection processes `k8s` links to it, takes the caller down: whatever it raises,
-  exits with or dies of is returned as an error. It needs no supervisor, so a release command can
-  call it too.
+  exits with or dies of is returned as an error. That process watches the caller in turn, and ends
+  the request when the caller is gone, so a page closed while the API server hangs leaves nothing
+  waiting behind it. It needs no supervisor, so a release command can call it too.
   """
   @spec run(K8s.Conn.t(), K8s.Operation.t(), pos_integer()) ::
           :ok | {:ok, map()} | {:error, error()}
@@ -128,10 +129,7 @@ defmodule Ehos.Cluster do
     caller = self()
     tag = make_ref()
 
-    {pid, monitor} =
-      spawn_monitor(fn ->
-        send(caller, {tag, contained(fn -> K8s.Client.run(conn, operation) end)})
-      end)
+    {pid, monitor} = spawn_monitor(fn -> request(caller, tag, conn, operation) end)
 
     receive do
       {^tag, result} ->
@@ -143,9 +141,13 @@ defmodule Ehos.Cluster do
     after
       timeout ->
         Process.exit(pid, :kill)
-        Process.demonitor(monitor, [:flush])
 
-        # An answer sent just before the kill is dropped: the caller has given up on it.
+        # The kill is asynchronous: the process may still answer. Once it is down, any answer it
+        # sent is already here, and is dropped, since the caller has given up on it.
+        receive do
+          {:DOWN, ^monitor, :process, ^pid, _reason} -> :ok
+        end
+
         receive do
           {^tag, _late} -> :ok
         after
@@ -153,6 +155,23 @@ defmodule Ehos.Cluster do
         end
 
         {:error, :timeout}
+    end
+  end
+
+  # Runs the request in a process linked to this one, and waits for it or for the caller to go. On
+  # either exit, the link takes the request down with this process.
+  defp request(caller, tag, conn, operation) do
+    watch = Process.monitor(caller)
+    this = self()
+
+    _worker =
+      spawn_link(fn ->
+        send(this, {:answer, contained(fn -> K8s.Client.run(conn, operation) end)})
+      end)
+
+    receive do
+      {:answer, result} -> send(caller, {tag, result})
+      {:DOWN, ^watch, :process, _caller, _reason} -> exit(:caller_gone)
     end
   end
 

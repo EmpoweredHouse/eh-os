@@ -68,6 +68,32 @@ defmodule Ehos.ClusterClientTest do
       assert Ehos.Cluster.run(conn, namespace("slow"), 200) == {:error, :timeout}
     end
 
+    test "ends the request when its caller is gone, leaving nothing waiting on the API",
+         context do
+      test = self()
+
+      conn =
+        connect(context, fn conn ->
+          send(test, {:serving, self()})
+          Process.sleep(:infinity)
+          conn
+        end)
+
+      caller = spawn(fn -> Ehos.Cluster.run(conn, namespace("slow"), 60_000) end)
+      assert_receive {:serving, _handler}, 5_000
+
+      # The process run/3 monitors, and the one making the request, linked to it.
+      {:monitors, [process: request]} = Process.info(caller, :monitors)
+      {:links, [worker]} = Process.info(request, :links)
+      watched = for pid <- [request, worker], do: {pid, Process.monitor(pid)}
+
+      Process.exit(caller, :kill)
+
+      for {pid, ref} <- watched do
+        assert_receive {:DOWN, ^ref, :process, ^pid, _reason}, 5_000
+      end
+    end
+
     test "returns what the client exits with, and its caller carries on", context do
       conn = connect(context, fn conn -> respond(conn, 200, %{}) end)
       conn = %{conn | http_provider: Ehos.ExitingHTTPProvider}
