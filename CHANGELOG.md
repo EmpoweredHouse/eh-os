@@ -7,6 +7,18 @@ break what the one before it offered.
 
 ## [Unreleased]
 
+### Changed
+
+- A manifest submitted by someone who holds `ehos.application.register` nowhere is refused before
+  it is read: the API answers 403 even for a document that would not parse, which it answered with
+  422 before, and the audit row keeps nothing from the document (D-49).
+
+### Fixed
+
+- A refused manifest's audit row keeps at most 512 bytes of each reason. A reason quoting a long
+  value from the document was kept whole, so a request could add about a megabyte to the
+  append-only record (D-49).
+
 ## [0.2.0] - 2026-09-28
 
 Identity and the console, Stage 4 of the [roadmap](docs/ROADMAP.md). People sign in and receive

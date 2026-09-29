@@ -222,6 +222,31 @@ defmodule Ehos.AuditTest do
       assert {app, env} == {c.app, c.staging.id}
     end
 
+    @tag evidence: "D-49"
+    test "a manifest refused keeps each reason to at most 512 bytes, whatever it quoted", c do
+      chosen = String.duplicate("ą", 100_000)
+
+      document =
+        manifest_fixture()
+        |> Map.put(chosen, true)
+        |> put_in(["roles", Access.at(0), "capabilities"], ["taxvision.#{chosen}"])
+        |> Jason.encode!()
+
+      {:error, messages} = Applications.submit_manifest(c.admin, document)
+      assert Enum.any?(messages, &(byte_size(&1) > 512))
+
+      assert %Event{reason: "invalid", details: %{"refusals" => refusals}} =
+               latest("manifest.submit")
+
+      assert length(refusals) == length(messages)
+      assert Enum.all?(refusals, &(byte_size(&1) <= 512 and String.valid?(&1)))
+      assert Enum.any?(refusals, &String.ends_with?(&1, "…"))
+
+      # 509 bytes end inside the 255th two-byte letter, which is dropped.
+      split = Audit.refused(c.admin, "manifest.submit", [chosen])
+      assert split.details["refusals"] == [String.duplicate("ą", 254) <> "…"]
+    end
+
     test "a submission refused names the application it was for", c do
       app_admin = person_fixture()
       bind_role(app_admin, "ehos.application_administrator", {:application, c.app})

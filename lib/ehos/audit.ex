@@ -54,8 +54,10 @@ defmodule Ehos.Audit do
 
   @read "ehos.audit.read"
 
-  # A row keeps at most this many reasons a document was refused.
+  # A row keeps at most this many reasons a document was refused, and at most this many bytes of
+  # each: a reason can quote whatever the document held (D-49).
   @max_refusals 20
+  @max_refusal_bytes 512
 
   @type action :: String.t()
 
@@ -166,7 +168,15 @@ defmodule Ehos.Audit do
     do: {"invalid", %{"invalid" => changeset.errors |> Keyword.keys() |> Enum.map(&to_string/1)}}
 
   defp reason(refusals) when is_list(refusals),
-    do: {"invalid", %{"refusals" => Enum.take(refusals, @max_refusals)}}
+    do: {"invalid", %{"refusals" => refusals |> Enum.take(@max_refusals) |> Enum.map(&cut/1)}}
+
+  # Cut at a byte count, and the code point the cut splits dropped, so the rest stays UTF-8.
+  defp cut(refusal) when byte_size(refusal) <= @max_refusal_bytes, do: refusal
+
+  defp cut(refusal) do
+    kept = binary_part(refusal, 0, @max_refusal_bytes - byte_size("…"))
+    String.replace_invalid(kept, "") <> "…"
+  end
 
   defp row(scope, action, outcome, reason, entry) do
     {application_id, environment_id} = ids(Keyword.get(entry, :scope, :platform))

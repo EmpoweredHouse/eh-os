@@ -38,7 +38,8 @@ defmodule Ehos.Applications do
   def submit_manifest(scope, document) do
     decided =
       Audit.decide(scope, "manifest.submit", [capability: @register], fn ->
-        with {:ok, parsed} <- Manifest.parse(document) do
+        with :ok <- registers_anywhere(scope),
+             {:ok, parsed} <- Manifest.parse(document) do
           submit_parsed(scope, parsed)
         end
       end)
@@ -47,6 +48,14 @@ defmodule Ehos.Applications do
       {:ok, {version, outcome}} -> {:ok, version, outcome}
       {:error, _reason} = refused -> refused
     end
+  end
+
+  # D-49: someone who may register no application is refused before the document is read, so
+  # nothing they sent reaches the record. Where exactly it is needed depends on the document.
+  defp registers_anywhere(scope) do
+    if Authority.scopes(scope && scope.person, @register) == [],
+      do: {:error, :forbidden},
+      else: :ok
   end
 
   # A refusal names the application it was for, as a submission does.
