@@ -45,7 +45,8 @@ defmodule Ehos.Accounts.Person do
       |> validate_format(:email, ~r/^[^@,;\s]+@[^@,;\s]+$/,
         message: "must have the @ sign and no spaces"
       )
-      |> validate_length(:email, max: 160)
+      # Counted in code points: one grapheme can hold any number of them.
+      |> validate_length(:email, max: 160, count: :codepoints)
 
     if Keyword.get(opts, :validate_unique, true) do
       changeset

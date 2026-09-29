@@ -28,7 +28,7 @@ defmodule Ehos.RoleBindings do
   alias Ehos.Accounts.{Person, PersonToken, Principal, Scope}
   alias Ehos.Agents.Agent
   alias Ehos.Applications
-  alias Ehos.Applications.Application
+  alias Ehos.Applications.{Application, Manifest}
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Authority.RoleBinding
@@ -76,7 +76,8 @@ defmodule Ehos.RoleBindings do
       capability: @manage,
       scope: binding_scope,
       subject_id: principal_id,
-      details: %{"role" => role}
+      # D-46: until it is found to be a role, it is only what the console sent.
+      details: %{"role" => Audit.given(role)}
     ]
 
     Audit.decide(scope, "role_binding.bind", entry, fn ->
@@ -90,8 +91,23 @@ defmodule Ehos.RoleBindings do
     with :ok <- manages(binder, binding_scope),
          {:ok, binding_scope} <- existing_scope(binding_scope),
          {:ok, principal} <- fetch_principal(principal_id),
-         {:ok, kind, capabilities} <- role_capabilities(role, binding_scope),
-         :ok <- not_escalating(binder, kind, capabilities, binding_scope),
+         {:ok, kind, capabilities} <- role_capabilities(role, binding_scope) do
+      binder
+      |> bind_role(principal, role, kind, capabilities, binding_scope)
+      |> whole_role(role)
+    end
+  end
+
+  # A role that EHOS holds, in its catalogue or in the version in force, is kept whole.
+  defp whole_role({:ok, binding, more}, role),
+    do:
+      {:ok, binding,
+       Keyword.update(more, :details, %{"role" => role}, &Map.put(&1, "role", role))}
+
+  defp whole_role({:error, reason}, role), do: {:error, reason, details: %{"role" => role}}
+
+  defp bind_role(binder, principal, role, kind, capabilities, binding_scope) do
+    with :ok <- not_escalating(binder, kind, capabilities, binding_scope),
          :ok <- within_owner(principal, capabilities, binding_scope) do
       {application_id, environment_id} = ids(binding_scope)
 
@@ -158,7 +174,10 @@ defmodule Ehos.RoleBindings do
 
   defp valid_scope?(_scope), do: false
 
-  defp uuid?(id), do: is_binary(id) and match?({:ok, _}, Ecto.UUID.cast(id))
+  # Only the text form: Ecto.UUID.cast/1 also takes any 16 bytes as a UUID's raw form, which the
+  # console never sends and a row could not keep as text.
+  defp uuid?(id),
+    do: is_binary(id) and byte_size(id) == 36 and match?({:ok, _}, Ecto.UUID.cast(id))
 
   # The application and the environment are loaded, so the role's namespace can be checked.
   defp existing_scope(:platform), do: {:ok, :platform}
@@ -205,6 +224,11 @@ defmodule Ehos.RoleBindings do
 
       namespace(role) != application.name ->
         {:error, :wrong_application}
+
+      # D-48: only a role a manifest may declare now is bound. A version stored before the limit
+      # is not validated again, and a role of it over 255 characters would also crash the insert.
+      String.length(role) > Manifest.max_name(application.name) ->
+        {:error, :unknown_role}
 
       capabilities = in_force(application.id, environment.id)[role] ->
         {:ok, :application, capabilities}
@@ -363,7 +387,9 @@ defmodule Ehos.RoleBindings do
   @spec unbind(Scope.t() | nil, String.t()) ::
           {:ok, RoleBinding.t()} | {:error, :forbidden | :not_found | :last_administrator}
   def unbind(scope, binding_id) do
-    entry = [capability: @manage, details: %{"binding_id" => binding_id}]
+    # D-46: an id that is not a UUID names no binding, and is not kept. It is refused `not_found`.
+    details = if uuid?(binding_id), do: %{"binding_id" => binding_id}, else: %{}
+    entry = [capability: @manage, details: details]
 
     Audit.decide(scope, "role_binding.unbind", entry, fn ->
       with true <- uuid?(binding_id),
