@@ -72,7 +72,8 @@ defmodule Ehos.Audit do
   # whole string's hex SHA-256, all 64 digits, since a caller may search for a collision of fewer:
   # an activation's diff is keyed by role, and a manifest does not yet bound a role's name.
   @max_detail_length 1_024
-  @detail_kept_length @max_detail_length - 65
+  @detail_digest_length 64
+  @detail_kept_length @max_detail_length - @detail_digest_length - 1
 
   @type action :: String.t()
 
@@ -301,12 +302,24 @@ defmodule Ehos.Audit do
 
   defp bounded(other), do: other
 
+  # Only the last bytes are read, so it costs the same however long the text.
+  defp digest_ended?(text) when byte_size(text) > @detail_digest_length do
+    case binary_part(text, byte_size(text), -(@detail_digest_length + 1)) do
+      <<?#, hex::binary>> -> hex |> :binary.bin_to_list() |> Enum.all?(&hex?/1)
+      _other -> false
+    end
+  end
+
+  defp digest_ended?(_text), do: false
+
+  defp hex?(byte), do: byte in ?0..?9 or byte in ?a..?f
+
   # A text of more than four bytes a code point has more code points than the bound, so it is
   # never scanned. One that ends as a changed one does is changed too, so no text kept whole is
   # what another is kept as.
   defp storable_whole?(text) do
     byte_size(text) <= 4 * @max_detail_length and String.valid?(text) and
-      not String.contains?(text, <<0>>) and not Regex.match?(~r/#[0-9a-f]{64}\z/, text) and
+      not String.contains?(text, <<0>>) and not digest_ended?(text) and
       (byte_size(text) <= @max_detail_length or
          length(String.codepoints(text)) <= @max_detail_length)
   end

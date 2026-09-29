@@ -487,8 +487,17 @@ defmodule Ehos.AuditTest do
         kept <> "#" <> (:sha256 |> :crypto.hash(text) |> Base.encode16(case: :lower))
       end
 
-      # A text written to look like what another is kept as is changed too.
+      # A text written to look like what another is kept as is changed too; one that only
+      # resembles it is kept whole.
       forged = stood_in.(long("k") <> "1", String.duplicate("k", 959))
+      forged_nul = stood_in.("a\0b", "a\uFFFDb")
+      hex = :sha256 |> :crypto.hash("x") |> Base.encode16(case: :lower)
+
+      resembling = [
+        "x#" <> String.upcase(hex),
+        "x#" <> hex <> "\n",
+        "x#" <> binary_part(hex, 1, 63)
+      ]
 
       details = %{
         "name" => long("n"),
@@ -499,6 +508,8 @@ defmodule Ehos.AuditTest do
         forged => 3,
         "digest" => digest,
         "nul" => "a\0b",
+        "forged_nul" => forged_nul,
+        "resembling" => resembling,
         "bytes" => <<0xFF, ?x>>,
         "diff" => %{roles_grown: %{"taxvision.accountant" => ["taxvision.close"]}},
         "count" => 3
@@ -525,7 +536,9 @@ defmodule Ehos.AuditTest do
         stood_in.(long("k") <> "2", String.duplicate("k", 959)) => 2,
         stood_in.(forged, String.duplicate("k", 959)) => 3,
         "digest" => digest,
-        "nul" => stood_in.("a\0b", "a\uFFFDb"),
+        "nul" => forged_nul,
+        "forged_nul" => stood_in.(forged_nul, forged_nul),
+        "resembling" => resembling,
         "bytes" => stood_in.(<<0xFF, ?x>>, inspect(<<0xFF, ?x>>)),
         "diff" => %{"roles_grown" => %{"taxvision.accountant" => ["taxvision.close"]}},
         "count" => 3

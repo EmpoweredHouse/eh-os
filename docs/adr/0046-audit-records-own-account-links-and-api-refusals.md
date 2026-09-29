@@ -133,11 +133,11 @@ the ids it names are looked up**.
   that, or holding a NUL, or not UTF-8, keeps its first 959 code points, a NUL as U+FFFD, or, when
   those hold bytes that are not UTF-8, what `inspect/1` shows of their first bytes; then `#` and the
   whole string's SHA-256 in hex, all 64 digits, since a caller can search for a collision of fewer.
-  A string that already ends in `#` and 64 hex digits is changed the same way, so no string kept
-  whole is what another is kept as. Two strings that differ are therefore kept apart, as a map's
-  keys must be, unless their SHA-256 collides. It bounds strings, not how many a list or map brings,
-  how deep they nest, a number, or what a struct holds. The user chose it on 29 September 2026,
-  after the review of this record found that nothing caught a forgotten cut.
+  A string that already ends in `#` and 64 lowercase hex digits is changed the same way, so no
+  string kept whole is what another is kept as. Two strings that differ are therefore kept apart, as
+  a map's keys must be, unless their SHA-256 collides. It bounds strings, not how many a list or map
+  brings, how deep they nest, a number, or what a struct holds. The user chose it on 29 September
+  2026, after the review of this record found that nothing caught a forgotten cut.
 - An id the bindings page sends, and one a refusal keeps in a column, is a UUID only in its
   36-character text form, not as the sixteen raw bytes Ecto also takes. A binding's id is kept
   only when it is one; anything else names no binding, is kept nowhere, and is refused

@@ -19,9 +19,9 @@ break what the one before it offered.
 - Behind those cuts, every string in an audit row's `details`, a map's keys included, is kept to
   1,024 code points before the row is written, so a call site that forgets to cut what a caller sent
   keeps at most about 4 KiB of each string. A string the backstop changes, because it is longer,
-  holds a NUL or is not UTF-8, ends in `#` and its SHA-256 in hex, so two that differ stay apart.
-  Nothing EHOS holds is that long today, except a manifest's role or capability name, which no limit
-  bounds yet.
+  holds a NUL, is not UTF-8 or already ends as a changed one does, ends in `#` and its SHA-256 in
+  hex, so two that differ stay apart. Nothing EHOS holds is that long today, except a manifest's
+  role or capability name, which no limit bounds yet.
 - The console's websocket refuses a frame, or a message sent across frames, larger than 256 KiB,
   where 10 MB and 8 MB were accepted. The long-poll fallback still reads up to 8 MB.
 - What a row keeps of a caller's text can no longer stop it being written: a NUL in it is kept as
