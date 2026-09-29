@@ -155,6 +155,12 @@ defmodule Ehos.Applications.ManifestTest do
       end
     end
 
+    test "a field whose name looks like a message's placeholder is refused by that name" do
+      assert "\"a%{zz_not_an_option}\" is not a field of ehos.manifest/v1" in refused(
+               Map.put(fixture(), "a%{zz_not_an_option}", true)
+             )
+    end
+
     test "a manifest needs a capability and a role, and a role needs a capability" do
       assert "capabilities: must declare at least one capability" in refused(
                Map.put(fixture(), "capabilities", [])

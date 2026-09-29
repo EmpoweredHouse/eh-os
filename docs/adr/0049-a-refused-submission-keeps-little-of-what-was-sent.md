@@ -5,11 +5,11 @@ decision-makers: []
 consulted: [the review of D-48's pull request]
 ---
 
-# D-49 · A manifest submission is refused before its document is read when the caller may register nothing, and its row keeps at most 512 bytes of each reason
+# D-49 · A manifest submission is refused before its document is read when the caller may register nothing, and no string an audit row keeps is longer than 512 bytes
 
 Amends [D-39](0039-audit-record-of-platform-decisions.md), which is accepted and is not rewritten.
-D-39's table, its database roles and the way a row is written stay as they are. This record says
-how much of a refused manifest a row keeps, and who can make one.
+D-39's table and its database roles stay as they are. This record says how much of what a caller
+sent a row keeps, and who can make a refused manifest's row.
 
 ## Context and problem statement
 
@@ -31,7 +31,16 @@ that does. So anyone signed in, with a credential for EHOS's API, could `POST
 
 [D-46](0046-audit-records-own-account-links-and-api-refusals.md) accepted that anyone who can
 reach the console can add rows, and mitigated it as D-39 did: nothing the caller typed is kept.
-The manifest's refusals were the exception.
+The manifest's refusals were not the only exception. `agent.create` keeps the name asked for,
+refused or not, and anyone signed in may ask; `role_binding.bind` keeps the role and
+`role_binding.unbind` the binding's id before either is checked. A LiveView event can carry
+8 MB.
+
+A row can also fail to be written, and then the decision is not recorded at all: PostgreSQL's
+`jsonb` refuses a NUL character, so a refusal quoting `"a\u0000b"` raised in the insert. And a
+message was passed through Ecto's placeholder substitution, which called `String.to_existing_atom`
+on any `%{name}` in it, so an unknown field named `a%{anything}` crashed the parse inside the
+transaction, before any row.
 
 ## Decision drivers
 
@@ -53,24 +62,32 @@ The manifest's refusals were the exception.
 
 Chosen: **option 1**.
 
-- A caller who holds `ehos.application.register` in no scope is refused `forbidden` before the
-  document is decoded. The row keeps the capability and nothing from the document. The API answers
+- A caller who holds `ehos.application.register` neither at the whole platform nor at an
+  application is refused `forbidden` before the document is decoded. A binding in one environment
+  counts for nothing here: a submission is never authorized there. The row keeps the capability and nothing from the document. The API answers
   403, as it did for such a caller with a valid document; with a document that would not have
   parsed, it now answers 403 instead of 422.
 - A caller who holds it somewhere is refused, as before, with every reason, and after parsing
   where it is needed. The console's message and the API's 422 body carry each reason in full.
-- The row keeps at most 20 reasons, as before, and at most 512 bytes of each. A longer one is cut
-  at 509 bytes, a code point the cut splits is dropped, and `…` marks the cut.
+- The row keeps at most 20 reasons, as before.
+- Every string a row keeps in `details`, whatever the action, is at most 512 bytes. A longer one
+  keeps its first and its last 254 bytes around `…`, so a reason keeps the field it names and why;
+  a code point a cut splits is dropped. Bytes that are not UTF-8, and NUL, become U+FFFD, so the
+  row can always be written. This is done where every row is built, in `Ehos.Audit`.
+- A placeholder in a message that names no option of the validation is left as it is.
+- An agent's name may not hold control characters, which PostgreSQL would refuse in its column.
 
 ### Consequences
 
 - Good, because nobody without the capability can write to the record anything they chose: their
   row is as small as any `forbidden`.
-- Good, because a row of a refused manifest is at most about 10 KiB, whoever sent it.
-- Good, because the cut is in `Ehos.Audit`, where the row is written, so a message added to the
-  validation later is bounded too.
-- Good, because each reason keeps its start, which names the field and why; only what it quotes
-  loses its end.
+- Good, because a row of a refused manifest is at most about 10 KiB, whoever sent it, and every
+  string in any row is bounded, whichever action wrote it.
+- Good, because the bound is in `Ehos.Audit`, where every row is built, so a message or a detail
+  added later is bounded too.
+- Good, because a reason keeps its start and its end, where the field and why are; only the
+  middle of what it quotes is lost.
+- Good, because no input can make a row fail to be written, so FM-21 holds for it.
 - Bad, because the record no longer has what a long value was. Mitigated by the submitter having
   had every reason in full, and by the value being refused anyway.
 - Bad, because a caller who holds the capability at some application can still write up to about
@@ -80,6 +97,10 @@ Chosen: **option 1**.
 - Bad, for an API client without the capability: a document that would not have parsed is now
   refused with 403, not 422. Nothing it could have fixed in the document would have let it submit.
   Named in the CHANGELOG.
+- Bad, because a row's `details` still has no limit on how many strings it holds. Mitigated by
+  refusals being cut to 20, and by the other lists being validated names: an activation's diff.
+- Neutral: map keys are not cut. They are the code's own, or role names from a validated
+  manifest.
 - Neutral: the parse still runs inside the decision's transaction for a caller who holds the
   capability somewhere. Its cost is separate work.
 
@@ -87,10 +108,14 @@ Chosen: **option 1**.
 
 - `test/ehos_web/controllers/manifest_controller_test.exs`: a caller without the capability who
   sends a document with a 100,000-character unknown field is answered 403, and the row keeps
-  neither refusals nor the field.
+  neither refusals nor the field; a caller who holds it in one environment only is refused the
+  same way.
 - `test/ehos/audit_test.exs`: a manifest refused for a long unknown field and a long undeclared
-  capability keeps each reason to at most 512 bytes of valid UTF-8, one of them cut with `…`; and
-  a reason cut inside a two-byte letter drops that letter.
+  capability keeps each reason to at most 512 bytes of valid UTF-8, and the cut one still says
+  why; cuts inside a two-byte letter drop it; a 100,000-character agent name and binding id are
+  kept to 512 bytes, and an agent name with NUL is refused and recorded.
+- `test/ehos/applications/manifest_test.exs`: an unknown field named like a placeholder is
+  refused by that name.
 - FM-21's tests, which check that each kind of refusal leaves a row, still pass.
 
 ## Pros and cons of the options

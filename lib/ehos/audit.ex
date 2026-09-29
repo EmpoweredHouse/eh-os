@@ -54,10 +54,12 @@ defmodule Ehos.Audit do
 
   @read "ehos.audit.read"
 
-  # A row keeps at most this many reasons a document was refused, and at most this many bytes of
-  # each: a reason can quote whatever the document held (D-49).
+  # A row keeps at most this many reasons a document was refused.
   @max_refusals 20
-  @max_refusal_bytes 512
+
+  # D-49: and at most this many bytes of any string in `details`, which can hold whatever a
+  # document or a form sent.
+  @max_string_bytes 512
 
   @type action :: String.t()
 
@@ -168,15 +170,7 @@ defmodule Ehos.Audit do
     do: {"invalid", %{"invalid" => changeset.errors |> Keyword.keys() |> Enum.map(&to_string/1)}}
 
   defp reason(refusals) when is_list(refusals),
-    do: {"invalid", %{"refusals" => refusals |> Enum.take(@max_refusals) |> Enum.map(&cut/1)}}
-
-  # Cut at a byte count, and the code point the cut splits dropped, so the rest stays UTF-8.
-  defp cut(refusal) when byte_size(refusal) <= @max_refusal_bytes, do: refusal
-
-  defp cut(refusal) do
-    kept = binary_part(refusal, 0, @max_refusal_bytes - byte_size("…"))
-    String.replace_invalid(kept, "") <> "…"
-  end
+    do: {"invalid", %{"refusals" => Enum.take(refusals, @max_refusals)}}
 
   defp row(scope, action, outcome, reason, entry) do
     {application_id, environment_id} = ids(Keyword.get(entry, :scope, :platform))
@@ -191,8 +185,36 @@ defmodule Ehos.Audit do
       application_id: application_id,
       environment_id: environment_id,
       subject_id: Keyword.get(entry, :subject_id),
-      details: Keyword.get(entry, :details, %{})
+      details: entry |> Keyword.get(:details, %{}) |> bounded()
     }
+  end
+
+  # D-49: every string a row keeps is valid UTF-8 without NUL, which jsonb refuses, and at most
+  # @max_string_bytes long, so the row can always be written and is never large. Keys are the
+  # code's own, or names a manifest was validated with, and are left as they are.
+  defp bounded(%{} = map) when not is_struct(map),
+    do: Map.new(map, fn {key, value} -> {key, bounded(value)} end)
+
+  defp bounded(list) when is_list(list), do: Enum.map(list, &bounded/1)
+
+  defp bounded(string) when is_binary(string) do
+    string
+    |> String.replace_invalid("\uFFFD")
+    |> String.replace(<<0>>, "\uFFFD")
+    |> cut()
+  end
+
+  defp bounded(other), do: other
+
+  # A long string keeps its start and its end, where a reason says which field and why, cut at a
+  # byte count; a code point a cut splits is dropped, so what is kept stays UTF-8.
+  defp cut(string) when byte_size(string) <= @max_string_bytes, do: string
+
+  defp cut(string) do
+    half = div(@max_string_bytes - byte_size("…"), 2)
+    head = binary_part(string, 0, half)
+    tail = binary_part(string, byte_size(string) - half, half)
+    String.replace_invalid(head, "") <> "…" <> String.replace_invalid(tail, "")
   end
 
   defp ids({:application, application_id, environment_id}), do: {application_id, environment_id}

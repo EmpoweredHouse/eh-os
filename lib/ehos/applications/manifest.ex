@@ -130,12 +130,18 @@ defmodule Ehos.Applications.Manifest do
   defp messages(changeset) do
     changeset
     |> traverse_errors(fn {message, opts} ->
-      Regex.replace(~r"%{(\w+)}", message, fn _, key ->
-        opts |> Keyword.get(String.to_existing_atom(key), key) |> to_string()
-      end)
+      Regex.replace(~r"%{(\w+)}", message, &option(&1, &2, opts))
     end)
     |> flatten("")
     |> Enum.sort()
+  end
+
+  # A message can quote the document, so a placeholder that names no option is left as it is.
+  defp option(placeholder, key, opts) do
+    case Enum.find(opts, fn {option, _value} -> Atom.to_string(option) == key end) do
+      {_option, value} -> to_string(value)
+      nil -> placeholder
+    end
   end
 
   defp flatten(errors, prefix) when is_map(errors) do

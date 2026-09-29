@@ -15,9 +15,12 @@ break what the one before it offered.
 
 ### Fixed
 
-- A refused manifest's audit row keeps at most 512 bytes of each reason. A reason quoting a long
-  value from the document was kept whole, so a request could add about a megabyte to the
-  append-only record (D-49).
+- No string an audit row keeps is longer than 512 bytes. A refused manifest's reasons, an agent's
+  name and a role or binding id asked for were kept whole, so one request could add megabytes to
+  the append-only record (D-49).
+- A refusal whose reason held NUL, and a manifest with an unknown field named like `a%{x}`,
+  crashed instead of being refused and recorded.
+- An agent's name may not hold control characters; one with NUL crashed its creation.
 
 ## [0.2.0] - 2026-09-28
 

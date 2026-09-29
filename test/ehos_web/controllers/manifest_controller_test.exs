@@ -92,6 +92,26 @@ defmodule EhosWeb.ManifestControllerTest do
       refute Jason.encode!(details) =~ "xxxx"
     end
 
+    @tag evidence: "D-49"
+    test "refuses before reading the document a caller who holds the capability in one environment only",
+         %{conn: conn} do
+      version = submit_manifest!(registrar())
+      environment = environment_fixture()
+      grace = person_fixture()
+
+      bind_role(
+        grace,
+        "ehos.application_administrator",
+        {:application, version.application_id, environment.id}
+      )
+
+      conn = submit(conn, credential(grace), "{not json")
+
+      assert json_response(conn, 403)
+      assert %Event{reason: "forbidden", details: details} = latest_submission()
+      refute Map.has_key?(details, "refusals")
+    end
+
     test "refuses, and records, a document that is not a manifest, naming why", %{conn: conn} do
       conn = submit(conn, credential(registrar()), "{not json")
 

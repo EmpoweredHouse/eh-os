@@ -223,7 +223,7 @@ defmodule Ehos.AuditTest do
     end
 
     @tag evidence: "D-49"
-    test "a manifest refused keeps each reason to at most 512 bytes, whatever it quoted", c do
+    test "a manifest refused keeps each reason to at most 512 bytes, and why it was refused", c do
       chosen = String.duplicate("ą", 100_000)
 
       document =
@@ -240,11 +240,29 @@ defmodule Ehos.AuditTest do
 
       assert length(refusals) == length(messages)
       assert Enum.all?(refusals, &(byte_size(&1) <= 512 and String.valid?(&1)))
-      assert Enum.any?(refusals, &String.ends_with?(&1, "…"))
+      assert Enum.any?(refusals, &(&1 =~ "…" and &1 =~ ", which this manifest does not declare"))
 
-      # 509 bytes end inside the 255th two-byte letter, which is dropped.
-      split = Audit.refused(c.admin, "manifest.submit", [chosen])
-      assert split.details["refusals"] == [String.duplicate("ą", 254) <> "…"]
+      # 254 bytes from each end split a two-byte letter each, and those halves are dropped.
+      split = Audit.refused(c.admin, "manifest.submit", ["x" <> chosen <> "x"])
+      letters = String.duplicate("ą", 126)
+      assert split.details["refusals"] == ["x#{letters}…#{letters}x"]
+    end
+
+    @tag evidence: "D-49"
+    test "any string a row keeps is at most 512 bytes and without NUL, so the row is written",
+         c do
+      grace = Scope.for_person(person_fixture())
+
+      {:error, _} = Agents.create_agent(grace, String.duplicate("n", 100_000))
+      assert %Event{outcome: :refused, details: %{"name" => name}} = latest("agent.create")
+      assert byte_size(name) <= 512 and name =~ "…"
+
+      {:error, _} = Agents.create_agent(grace, "a\u0000b")
+      assert %Event{details: %{"name" => "a\uFFFDb"}} = latest("agent.create")
+
+      {:error, _} = RoleBindings.unbind(c.admin, String.duplicate("i", 100_000))
+      assert %Event{details: %{"binding_id" => id}} = latest("role_binding.unbind")
+      assert byte_size(id) <= 512 and id =~ "…"
     end
 
     test "a submission refused names the application it was for", c do

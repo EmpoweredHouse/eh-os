@@ -32,13 +32,13 @@ curl --fail-with-body -H "Authorization: Bearer $EHOS_CREDENTIAL" \
 | 201 | `application`, `version`, `digest`, `outcome: "created"` | A new version was recorded |
 | 200 | The same, with `outcome: "known"` | The application already has a version with this digest |
 | 401 | `errors.detail`, and a `WWW-Authenticate` challenge | No credential, or one that is expired, signed by another key, or for another audience |
-| 403 | `errors.detail` | The caller does not hold `ehos.application.register` where it is needed, or holds it nowhere, whatever the document is |
+| 403 | `errors.detail` | The caller does not hold `ehos.application.register` where it is needed, or holds it neither at the whole platform nor at an application, whatever the document is |
 | 413 | `errors.detail` | The body is larger than 1 MiB |
 | 422 | `errors.detail`, and `errors.reasons`, each naming a field | The document is refused |
 
 Every submission that reaches a decision is in the audit record, refused or not. A refusal keeps at
-most 512 bytes of each reason, and one for a caller who holds the capability nowhere keeps nothing
-from the document ([D-49](adr/0049-a-refused-submission-keeps-little-of-what-was-sent.md)).
+most 512 bytes of each reason, and one for a caller who holds the capability neither at the whole
+platform nor at an application keeps nothing from the document ([D-49](adr/0049-a-refused-submission-keeps-little-of-what-was-sent.md)).
 
 A version is kept forever, and is in force in no environment until someone with
 `ehos.application.register` in that environment activates it. The console shows first what the

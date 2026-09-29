@@ -51,11 +51,14 @@ defmodule Ehos.Applications do
   end
 
   # D-49: someone who may register no application is refused before the document is read, so
-  # nothing they sent reaches the record. Where exactly it is needed depends on the document.
+  # nothing they sent reaches the record. Where exactly it is needed depends on the document: the
+  # whole platform or the application, never one environment of it.
   defp registers_anywhere(scope) do
-    if Authority.scopes(scope && scope.person, @register) == [],
-      do: {:error, :forbidden},
-      else: :ok
+    scopes = Authority.scopes(scope && scope.person, @register)
+
+    if Enum.any?(scopes, &(&1 == :platform or match?({:application, _}, &1))),
+      do: :ok,
+      else: {:error, :forbidden}
   end
 
   # A refusal names the application it was for, as a submission does.
