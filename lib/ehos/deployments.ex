@@ -76,7 +76,7 @@ defmodule Ehos.Deployments do
       if Authority.allowed?(principal(scope), @deploy, at) do
         {:ok, build(scope, environment, application, parsed, at)}
       else
-        refuse(scope, environment, application, parsed)
+        refuse(scope, environment, parsed, at)
       end
     end
   end
@@ -118,7 +118,7 @@ defmodule Ehos.Deployments do
   defp authority_scope(%Application{id: id}, %Environment{id: environment_id}),
     do: {:application, id, environment_id}
 
-  defp refuse(scope, environment, application, parsed) do
+  defp refuse(scope, environment, parsed, at) do
     details = %{
       "application" => parsed.manifest.application,
       "environment" => environment.name,
@@ -128,7 +128,7 @@ defmodule Ehos.Deployments do
     _ =
       Audit.refused(scope, "deployment.preview", :forbidden,
         capability: @deploy,
-        scope: authority_scope(application, environment),
+        scope: at,
         details: details
       )
 
