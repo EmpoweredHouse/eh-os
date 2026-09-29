@@ -170,6 +170,7 @@ defmodule Ehos.RoleBindingsTest do
         Repo.insert!(%ManifestVersion{
           application_id: c.app,
           digest: "sha256:" <> String.duplicate("0", 64),
+          authority_digest: "sha256:" <> String.duplicate("1", 64),
           canonical: canonical,
           submitted_by_id: c.administrator.id
         })

@@ -94,6 +94,10 @@ Look for these on purpose; each one has already happened here.
   its semantics.
 - credo and sobelow are not silenced without a comment saying why the finding is a false
   positive.
+- Data that arrives already decoded skips the bounds a reader keeps on a file. A manifest's
+  `ehos.yaml` keys reached JSV past the YAML reader's limits, and a reason about a list entry is
+  found by its index: 256k wrong entries took eight minutes. Bound lists, mappings and depth
+  before a validator sees them, and time the worst document the size limit lets through.
 
 **bonny and Kubernetes**
 

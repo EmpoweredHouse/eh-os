@@ -20,11 +20,12 @@ defmodule Ehos.Applications.Manifest.Role do
   end
 
   @doc false
-  @spec changeset(t(), map(), String.t() | nil, MapSet.t(String.t())) :: Ecto.Changeset.t()
-  def changeset(role, params, application, declared) do
+  @spec changeset(t(), map(), String.t() | nil, MapSet.t(String.t()), String.t()) ::
+          Ecto.Changeset.t()
+  def changeset(role, params, application, declared, schema) do
     role
     |> cast(params, [:name, :label, :capabilities])
-    |> Strict.refuse_unknown(params, ~w(name label capabilities))
+    |> Strict.refuse_unknown(params, ~w(name label capabilities), schema)
     |> validate_required([:name, :label, :capabilities])
     |> validate_name(application)
     |> validate_length(:capabilities, min: 1)

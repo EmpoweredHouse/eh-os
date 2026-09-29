@@ -7,8 +7,8 @@ Updated at the end of every session. A new session starts here, then reads the s
 | Step | State | Evidence |
 | --- | --- | --- |
 | 0 · Decisions D-51–D-57 and this plan | merged: PR #58, `9be1faf`; D-51–D-57 accepted by the user on 29 September 2026 | CI on `9be1faf` (run 36578432194): all five jobs green |
-| 1 · `ehos.yaml` v1 in EHOS: schema, validator, checking page | in review on `stage-5/01-ehos-yaml`; both pre-PR reviews settled in two rounds | `mix precommit` green locally: 758 tests and 13 doctests, coverage 94.10% (the floor is now 94) |
-| 2 · `ehos.manifest/v2` in EHOS: two digests, the check before a deployment | not started | — |
+| 1 · `ehos.yaml` v1 in EHOS: schema, validator, checking page | merged: PR #59, `85fc336` | CI on `85fc336` (run 36588285875): all five jobs green; Check ran 758 tests and 13 doctests, coverage 94.17% (the floor is 94) |
+| 2 · `ehos.manifest/v2` in EHOS: two digests, the check before a deployment | in review on `stage-5/02-manifest-v2`; both pre-PR reviews settled in two rounds, one follow-up filed (#61) | `mix precommit` green locally: 796 tests and 13 doctests, coverage 94.22% |
 | 3 · The first client application, created with `ehosctl init` | not started. Its repository is `EmpoweredHouse/ehos-ledger` (private), created by the user on 29 September 2026 | — |
 | 4 · Environments in the console, realised by the operator | not started | — |
 | 5 · Resources, bindings, and a schema with two roles | not started | — |
@@ -17,7 +17,45 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 8 · The closing test — P-7, FM-11, FM-28, the recorded digest | not started | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** step 1, on `stage-5/01-ehos-yaml`. Built: the schema `priv/schemas/ehos.yaml/v1.json`,
+**Current:** step 2, on `stage-5/02-manifest-v2`. Built: `Ehos.Applications.Manifest` reads v1
+and v2, with v2's fields in `Manifest.V2` and its `offers` in `Manifest.Offers`, which v1's
+capabilities and roles share; both digests, the authority form (`Manifest.authority_form/1`), and
+`manifest_versions.authority_digest`, filled for Stage 4's rows by a migration that changes no
+digest; roles, the difference before an activation and the activation's record read the authority
+form, so a v2 in force grants what its `offers` say; `Ehos.Deployments.preview/3`; the fixture
+`test/support/fixtures/manifests/ledger.v2.json`, which is also `docs/manifest.md`'s second
+example; v2 on the checking page and at `POST /api/ehos-yaml/check`. D-52's confirmation tests are
+`test/ehos/applications/manifest_v2_test.exs` and `authority_digest_test.exs`.
+
+The open design points, settled within D-52, so no record was written:
+
+- **Validating v2** extends the Ecto changesets v1 uses, not a JSON Schema of its own. `offers`
+  reuses v1's changesets, whose rules are cross-references (a role names a declared capability, a
+  name repeats its command) that JSON Schema cannot say. `needs`, `serves` and `health` go through
+  `EhosYaml.read/1`, so their structure is the published `ehos.yaml` schema. A published schema of
+  the whole manifest can follow if the generator or editors need one; it would be its own record.
+- **Which keys of `needs` are authority** is marked in `Manifest.V2`'s `@needs`, a map from each
+  key the manifest accepts there to `:authority` or `:runtime`. The authority form takes the
+  `:authority` ones, of which there are none yet. A test fails while a key of any `ehos.yaml`
+  version's `needs` is unmarked, and `docs/manifest.md` has the table.
+- **The preview before step 5** reports every need as refused: `Ehos.Deployments` has one private
+  function, `bind/3`, that answers which resource binds a need, and it refuses every one until
+  step 5 fills it from the register. That is FM-28's refusal, and the preview says it.
+- **Activating a version whose authority digest is in force** still moves the version in force,
+  and still needs `ehos.application.register` in the console; the record says `"authority":
+  "unchanged"`, the difference is empty, and the page says it changes no one's authority. Step 6
+  decides from `Applications.authority_change/2` whether a deployment also needs
+  `ehos.application.register`.
+- `EhosYaml.read/1` returns every reason, uncounted, since the manifest lists them among its own
+  and counts what it leaves out. It first holds decoded data to a file's bounds
+  (`EhosYaml.Yaml.within_bounds/1`: 16 levels, 256 entries, 256 keys): the review found a v2
+  whose `serves` held 256k wrong entries took 497 s to refuse, since each reason finds its entry
+  by index. Declarations in `offers`, and v1's, are still unbounded in number, 340k empty ones
+  taking about 6 s as on `main`: follow-up #61.
+- **Marking the first key of `needs` as authority** must also give it to the migration
+  `20260929120000`, whose v2 rule has none; `Manifest.V2` says so beside the marks.
+
+**Step 1, as merged.** Built: the schema `priv/schemas/ehos.yaml/v1.json`,
 served at `/schemas/ehos.yaml/v1.json`; `Ehos.Applications.EhosYaml` with its parser `V1` and the
 rules beside the schema; `docs/ehos-yaml.md`, whose table `mix ehos.gen.ehos_yaml_doc --check`
 keeps equal to the schema in `mix check`; the page `/ehos-yaml` and `POST /api/ehos-yaml/check`;
@@ -39,7 +77,7 @@ first line the path, line and reason it must be refused with.
 - v1 has no `dependentRequired` or `if`/`then`: every dependency it has is "required when what
   holds it is given", which `required` inside that object says, and the generated table shows so.
 - The checking page also takes an `ehos.manifest/v1`, and shows its application, digest and roles;
-  step 2 adds v2.
+  step 2 added v2.
 - **yamerl's cost.** The review measured yamerl's work growing with the square of a flow
   collection's depth and width: 64 KiB took it up to 84 s. The reader now refuses more than 256 of
   `[` and `{`, nesting past 16, a second document and a list of more than 256 entries as the parser
@@ -91,9 +129,9 @@ first line the path, line and reason it must be refused with.
 
 **Next:**
 
-1. Finish step 1: the pre-PR review, then the pull request.
+1. Finish step 2: the pull request, its CI, and the user's merge.
 2. Step 4 can start beside it. Step 3's template work in `ehos-tools` can start from the schema
-   on this branch; its last check needs step 2. Its application lives in
+   on `main`; its last check needs step 2's endpoint to accept v2, which this branch does. Its application lives in
    `EmpoweredHouse/ehos-ledger`, which the user created. Step 4's environments get their default
    binding once step 5's register exists; until then an environment binds nothing, and a
    deployment that needs a database is refused (FM-28).

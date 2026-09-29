@@ -1,28 +1,34 @@
 defmodule Ehos.Applications.Manifest do
   @moduledoc """
-  An application manifest, `ehos.manifest/v1`: what an application offers, as capabilities and
-  the roles made of them (D-32). The schema is published in `docs/manifest.md`.
+  An application manifest: what an application offers, as capabilities and the roles made of them
+  (D-32), and, from `ehos.manifest/v2` on, what its workload needs, what it serves and where it is
+  probed (D-52). The schemas are published in `docs/manifest.md`.
 
-  `parse/1` takes the document as submitted, validates it strictly, and returns its canonical form
-  and digest (D-38):
+  This module is `ehos.manifest/v1`, and reads every version. `parse/1` takes the document as
+  submitted, validates it strictly as the version its `schema` names (v2 in
+  `Ehos.Applications.Manifest.V2`), and returns its canonical form and two digests (D-38, D-52):
 
   1. the lists that are sets of declarations are sorted by name, and so are the strings in a
-     role's capabilities and a capability's principals;
+     role's capabilities and a capability's principals. In v2 they are under `offers`, `serves` is
+     sorted by name too, and `migrate` keeps its order, since it is a command and its arguments;
   2. the result is serialised with RFC 8785;
-  3. the digest is `sha256:` and the lowercase hex SHA-256 of those bytes.
+  3. the manifest digest is `sha256:` and the lowercase hex SHA-256 of those bytes;
+  4. the authority digest is the same of the authority form (`authority_form/1`), which is built
+     the same way from every version, so a v1 and a v2 that offer the same have the same one.
 
-  EHOS computes the digest itself and never takes one from the document.
+  EHOS computes the digests itself and never takes one from the document.
   """
 
   use Ecto.Schema
 
   import Ecto.Changeset
 
-  alias Ehos.Applications.Manifest.{Capability, Contract, Engine, Role, Strict}
+  alias Ehos.Applications.Manifest.{Capability, Contract, Engine, Offers, Role, Strict, V2}
 
   @type t :: %__MODULE__{}
 
   @schema "ehos.manifest/v1"
+  @versions [@schema, V2.schema()]
   @max_bytes 1_048_576
   @max_messages 50
   @max_message_length 256
@@ -59,25 +65,70 @@ defmodule Ehos.Applications.Manifest do
   @spec max_message_length() :: pos_integer()
   def max_message_length, do: @max_message_length
 
+  @doc "The versions EHOS accepts, oldest first."
+  @spec versions() :: [String.t()]
+  def versions, do: @versions
+
+  @typedoc """
+  A valid manifest: the document as read, its canonical bytes and their digest, and its authority
+  form and that form's digest (D-52).
+  """
+  @type parsed :: %{
+          manifest: t() | V2.t(),
+          canonical: String.t(),
+          digest: String.t(),
+          authority: map(),
+          authority_digest: String.t()
+        }
+
   @doc """
   Parses and validates a submitted document.
 
-  Returns the manifest with its canonical form (a map with string keys, and the RFC 8785 bytes)
-  and its digest, or the reasons it is refused, each naming the field: the first
-  `max_messages/0` in sorted order, and a last line saying how many more there are.
+  Returns the manifest with its canonical form (the RFC 8785 bytes) and its digest, and its
+  authority form and that form's digest, or the reasons it is refused, each naming the field: the
+  first `max_messages/0` in sorted order, and a last line saying how many more there are.
   """
-  @spec parse(binary()) ::
-          {:ok, %{manifest: t(), canonical: String.t(), digest: String.t()}}
-          | {:error, [String.t()]}
+  @spec parse(binary()) :: {:ok, parsed()} | {:error, [String.t()]}
   def parse(document) when byte_size(document) > @max_bytes do
     {:error, ["the manifest is #{byte_size(document)} bytes; at most #{@max_bytes} are accepted"]}
   end
 
   def parse(document) when is_binary(document) do
     with {:ok, params} <- decode(document),
-         {:ok, manifest} <- params |> changeset() |> apply_action(:parse) |> or_messages() do
-      canonical = manifest |> canonical_map() |> Jcs.encode()
-      {:ok, %{manifest: manifest, canonical: canonical, digest: digest(canonical)}}
+         {:ok, manifest} <- validate(params) do
+      canonical_map = canonical_map(manifest)
+      canonical = Jcs.encode(canonical_map)
+      authority = authority_form(canonical_map)
+
+      {:ok,
+       %{
+         manifest: manifest,
+         canonical: canonical,
+         digest: digest(canonical),
+         authority: authority,
+         authority_digest: authority |> Jcs.encode() |> digest()
+       }}
+    end
+  end
+
+  # A document that names no version EHOS accepts is validated as v1, the first, so that every
+  # other reason it is refused for is listed too.
+  defp validate(%{"schema" => "ehos.manifest/v2"} = params) do
+    changeset = V2.changeset(params)
+
+    case {apply_action(changeset, :parse), V2.read_runtime(params)} do
+      {{:ok, manifest}, {:ok, runtime}} ->
+        {:ok, V2.put_runtime(manifest, params, runtime)}
+
+      {applied, runtime} ->
+        {:error, finish(reasons(applied) ++ reasons(runtime))}
+    end
+  end
+
+  defp validate(params) do
+    case params |> changeset() |> apply_action(:parse) do
+      {:ok, manifest} -> {:ok, manifest}
+      {:error, changeset} -> {:error, finish(reasons({:error, changeset}))}
     end
   end
 
@@ -109,96 +160,49 @@ defmodule Ehos.Applications.Manifest do
   @doc false
   @spec changeset(map()) :: Ecto.Changeset.t()
   def changeset(params) do
-    params = as_the_schema_has_them(params)
+    params =
+      Strict.as_the_schema_has_them(params,
+        arrays: ~w(capabilities roles contracts),
+        objects: ~w(engine)
+      )
 
     changeset =
       %__MODULE__{}
       |> cast(params, [:schema, :application])
       |> Strict.refuse_unknown(
         params,
-        ~w(schema application engine contracts capabilities roles)
+        ~w(schema application engine contracts capabilities roles),
+        @schema
       )
       |> validate_required([:schema, :application])
-      |> validate_inclusion(:schema, [@schema], message: "must be #{@schema}")
-      |> validate_format(:application, ~r/\A[a-z]([-a-z0-9]*[a-z0-9])?\z/,
-        message: "must be lowercase letters, digits and dashes, starting with a letter"
+      |> validate_inclusion(:schema, @versions,
+        message: "must be #{Enum.join(@versions, " or ")}"
       )
-      |> Strict.if_field_valid(
-        :application,
-        &validate_length(&1, :application, max: Strict.max_name())
-      )
-      |> validate_exclusion(:application, ["ehos"], message: "is the platform's own namespace")
+      |> Strict.validate_application()
 
-    # The application's name is every capability's and role's namespace, so it is only passed on
-    # once it is valid; otherwise each capability would repeat the same error.
-    application =
-      if Strict.field_valid?(changeset, :application), do: get_field(changeset, :application)
-
-    changeset =
-      changeset
-      |> cast_embed(:engine, with: &Engine.changeset/2)
-      |> cast_embed(:contracts, with: &Contract.changeset/2)
-      |> cast_embed(:capabilities,
-        required: true,
-        required_message: "must declare at least one capability",
-        with: &Capability.changeset(&1, &2, application)
-      )
-
-    # A set, because every role's capabilities are looked up in it: a list made a manifest of
-    # thousands of capabilities and roles naming them cost seconds.
-    declared =
-      changeset
-      |> get_field(:capabilities)
-      |> Enum.map(& &1.name)
-      |> Enum.reject(&is_nil/1)
-      |> MapSet.new()
+    application = Strict.valid_application(changeset)
 
     changeset
-    |> cast_embed(:roles,
-      required: true,
-      required_message: "must declare at least one role",
-      with: &Role.changeset(&1, &2, application, declared)
-    )
-    |> validate_unique_names(:capabilities)
-    |> validate_unique_names(:roles)
-    |> validate_unique_names(:contracts)
+    |> cast_embed(:engine, with: &Engine.changeset(&1, &2, @schema))
+    |> cast_embed(:contracts, with: &Contract.changeset(&1, &2, @schema))
+    |> Offers.cast_declarations(application, @schema)
+    |> Strict.validate_unique_names(:contracts)
   end
 
-  # The schema's declarations are an array of objects, and its engine an object. Ecto also takes an
-  # object whose keys are indexes for the array, and an empty list for the object, and it raises on
-  # a list where one declaration should be. Each of those is made a value Ecto refuses as invalid.
-  defp as_the_schema_has_them(params) do
-    params
-    |> Map.new(fn
-      {field, items} when field in ~w(capabilities roles contracts) -> {field, array(items)}
-      {"engine", engine} when is_list(engine) -> {"engine", :invalid}
-      other -> other
-    end)
-  end
+  # "capabilities[1].name: must be …", one line per error. A changeset that is valid, and
+  # `ehos.yaml`'s keys read without a reason, give none.
+  defp reasons({:ok, _valid}), do: []
+  defp reasons({:error, reasons}) when is_list(reasons), do: reasons
 
-  defp array(items) when is_list(items), do: Enum.map(items, &not_a_list/1)
-  defp array(items) when is_map(items), do: :invalid
-  defp array(items), do: items
-
-  defp not_a_list(item) when is_list(item), do: nil
-  defp not_a_list(item), do: item
-
-  defp validate_unique_names(changeset, field) do
-    names = changeset |> get_field(field) |> Enum.map(& &1.name) |> Enum.reject(&is_nil/1)
-
-    for {name, count} <- Enum.frequencies(names), count > 1, reduce: changeset do
-      changeset -> add_error(changeset, field, "lists #{name} twice")
-    end
-  end
-
-  defp or_messages({:ok, manifest}), do: {:ok, manifest}
-  defp or_messages({:error, changeset}), do: {:error, messages(changeset)}
-
-  # "capabilities[1].name: must be …", one line per error, in a stable order.
-  defp messages(changeset) do
+  defp reasons({:error, %Ecto.Changeset{} = changeset}) do
     changeset
     |> traverse_errors(&interpolate/1)
     |> flatten("")
+  end
+
+  # In a stable order, at most `max_messages/0` of them, each cut.
+  defp finish(reasons) do
+    reasons
     |> Enum.sort()
     |> at_most(@max_messages)
     |> Enum.map(&shorten/1)
@@ -251,10 +255,32 @@ defmodule Ehos.Applications.Manifest do
   defp join(prefix, field), do: "#{prefix}.#{field}"
 
   @doc """
-  The canonical form of a valid manifest before serialisation (D-38): string keys, absent optional
-  fields left out, and every set of declarations sorted.
+  The canonical form of a valid manifest before serialisation (D-38, D-52): string keys, absent
+  optional fields left out, and every set of declarations sorted. `ehos.yaml`'s keys in v2 are
+  kept as written, but for `serves`, sorted by name, and an empty `needs` or `serves`, left out.
   """
-  @spec canonical_map(t()) :: map()
+  @spec canonical_map(t() | V2.t()) :: map()
+  def canonical_map(%V2{} = manifest) do
+    %{
+      "schema" => manifest.schema,
+      "ehos_yaml" => manifest.ehos_yaml,
+      "application" => manifest.application,
+      "offers" => %{
+        "capabilities" =>
+          manifest.offers.capabilities |> Enum.sort_by(& &1.name) |> Enum.map(&capability_map/1),
+        "roles" => manifest.offers.roles |> Enum.sort_by(& &1.name) |> Enum.map(&role_map/1)
+      },
+      "health" => manifest.health
+    }
+    |> put_present("engine", manifest.engine && Map.take(manifest.engine, [:name, :version]))
+    |> put_present(
+      "contracts",
+      manifest.contracts |> Enum.sort_by(& &1.name) |> Enum.map(&contract_map/1)
+    )
+    |> put_present("needs", manifest.needs)
+    |> put_present("serves", manifest.serves && Enum.sort_by(manifest.serves, & &1["name"]))
+  end
+
   def canonical_map(%__MODULE__{} = manifest) do
     %{
       "schema" => manifest.schema,
@@ -288,15 +314,43 @@ defmodule Ehos.Applications.Manifest do
     %{"name" => contract.name, "version" => contract.version, "digest" => contract.digest}
   end
 
-  # An empty list or a missing value means the same as leaving the field out, so neither makes a
-  # new version.
+  # An empty list or object, or a missing value, means the same as leaving the field out, so none
+  # makes a new version.
   defp put_present(map, _key, nil), do: map
   defp put_present(map, _key, []), do: map
+  defp put_present(map, _key, empty) when empty == %{}, do: map
 
   defp put_present(map, key, %{} = value),
     do: Map.put(map, key, Map.new(value, fn {k, v} -> {to_string(k), v} end))
 
   defp put_present(map, key, value), do: Map.put(map, key, value)
+
+  @doc """
+  The authority form of a manifest in its canonical form, of any version: everything it says about
+  authority, and nothing else (D-52). It holds `application`, `contracts` when there are any,
+  `capabilities` and `roles` at its top level, v2's taken out of `offers`, and, under `needs`, the
+  keys of v2's `needs` marked as authority (`V2.authority_needs/0`), left out when there are none.
+  Under `needs` they cannot take the place of the offers, whatever they are named. `engine` is not
+  in it.
+
+  Its lists are sorted because the canonical form's are, so it is built from a canonical form: a
+  version's stored document, or `canonical_map/1`'s.
+  """
+  @spec authority_form(map()) :: map()
+  def authority_form(%{"schema" => "ehos.manifest/v2"} = canonical) do
+    offers = Map.fetch!(canonical, "offers")
+
+    %{
+      "application" => Map.fetch!(canonical, "application"),
+      "capabilities" => Map.fetch!(offers, "capabilities"),
+      "roles" => Map.fetch!(offers, "roles")
+    }
+    |> put_present("contracts", canonical["contracts"])
+    |> put_present("needs", Map.take(canonical["needs"] || %{}, V2.authority_needs()))
+  end
+
+  def authority_form(%{"schema" => @schema} = canonical),
+    do: Map.take(canonical, ~w(application contracts capabilities roles))
 
   @doc "The digest of a manifest's canonical bytes: `sha256:` and the lowercase hex SHA-256."
   @spec digest(String.t()) :: String.t()

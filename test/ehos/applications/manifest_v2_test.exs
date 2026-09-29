@@ -1,0 +1,337 @@
+defmodule Ehos.Applications.ManifestV2Test do
+  use ExUnit.Case, async: true
+
+  alias Ehos.Applications.{EhosYaml, Manifest}
+  alias Ehos.Applications.Manifest.V2
+
+  @moduletag evidence: "D-52"
+
+  @fixture "test/support/fixtures/manifests/ledger.v2.json"
+  @v1 "test/support/fixtures/manifests/ledger.json"
+
+  defp fixture, do: @fixture |> File.read!() |> Jason.decode!()
+  defp parse(document) when is_map(document), do: document |> Jason.encode!() |> Manifest.parse()
+
+  defp parsed(document) do
+    assert {:ok, parsed} = parse(document)
+    parsed
+  end
+
+  defp refused(document) do
+    assert {:error, messages} = parse(document)
+    messages
+  end
+
+  describe "the first client application's manifest, test/support/fixtures/manifests/ledger.v2.json" do
+    # Written by hand until eh-os-contract's generator writes ehos.manifest/v2: ledger.json's offers,
+    # and the ehos.yaml of D-51's example.
+    test "is valid, and EHOS reads its needs, serves and health as ehos.yaml/v1 does" do
+      parsed = parsed(fixture())
+
+      assert parsed.manifest.application == "ledger"
+      assert parsed.manifest.runtime.version == "ehos.yaml/v1"
+      assert parsed.manifest.runtime.database.version == ">= 16"
+      assert parsed.manifest.runtime.database.migrate == ["/app/bin/migrate"]
+      assert [%{name: "web", port: 4000, public: true}] = parsed.manifest.runtime.serves
+      assert parsed.manifest.runtime.health.port == 4001
+    end
+
+    test "has the authority digest of the v1 manifest that offers the same" do
+      {:ok, v1} = @v1 |> File.read!() |> Manifest.parse()
+
+      assert parsed(fixture()).authority_digest == v1.authority_digest
+      refute parsed(fixture()).digest == v1.digest
+    end
+  end
+
+  describe "the canonical form and the two digests" do
+    test "are pinned for the fixture, so a change in their rules or in jcs fails here" do
+      parsed = parsed(fixture())
+
+      assert parsed.canonical ==
+               ~s({"application":"ledger","ehos_yaml":"ehos.yaml/v1",) <>
+                 ~s("health":{"live":"/health/live","port":4001,"ready":"/health/ready"},) <>
+                 ~s("needs":{"database":{"engine":"postgres","migrate":["/app/bin/migrate"],) <>
+                 ~s("version":">= 16"}},"offers":{"capabilities":[{"command":"flag_entry",) <>
+                 ~s("label":"Flag an entry","name":"ledger.flag_entry","principals":["human"],) <>
+                 ~s("process":"entries"},{"command":"record_entry","label":"Record an entry",) <>
+                 ~s("name":"ledger.record_entry","principals":["human"],"process":"entries"}],) <>
+                 ~s("roles":[{"capabilities":["ledger.flag_entry"],"label":"Auditor",) <>
+                 ~s("name":"ledger.auditor"},{"capabilities":["ledger.record_entry"],) <>
+                 ~s("label":"Clerk","name":"ledger.clerk"}]},"schema":"ehos.manifest/v2",) <>
+                 ~s("serves":[{"name":"web","port":4000,"public":true}]})
+
+      assert parsed.digest ==
+               "sha256:491afd0d1fdae7faa8e8c1bd8f88e58f12a3cb2fbf0c2bb9334d75d2d0cb9629"
+
+      assert Jcs.encode(parsed.authority) ==
+               ~s({"application":"ledger","capabilities":[{"command":"flag_entry",) <>
+                 ~s("label":"Flag an entry","name":"ledger.flag_entry","principals":["human"],) <>
+                 ~s("process":"entries"},{"command":"record_entry","label":"Record an entry",) <>
+                 ~s("name":"ledger.record_entry","principals":["human"],"process":"entries"}],) <>
+                 ~s("roles":[{"capabilities":["ledger.flag_entry"],"label":"Auditor",) <>
+                 ~s("name":"ledger.auditor"},{"capabilities":["ledger.record_entry"],) <>
+                 ~s("label":"Clerk","name":"ledger.clerk"}]})
+
+      assert parsed.authority_digest ==
+               "sha256:2fe74184f3c507b45a30efd9c39ddd972e0ee24d67a1c7c7fca840695a875e59"
+    end
+
+    test "sort serves by name, and the declarations and principals under offers" do
+      document =
+        fixture()
+        |> Map.put("serves", [
+          %{"name" => "web", "port" => 4000, "public" => true},
+          %{"name" => "admin", "port" => 4002}
+        ])
+        |> put_in(["offers", "capabilities", Access.at(0), "principals"], ["human", "agent"])
+
+      reordered =
+        document
+        |> Map.update!("serves", &Enum.reverse/1)
+        |> update_in(["offers", "capabilities"], &Enum.reverse/1)
+        |> update_in(["offers", "roles"], &Enum.reverse/1)
+        |> put_in(["offers", "capabilities", Access.at(1), "principals"], ["agent", "human"])
+
+      original = parsed(document)
+      shuffled = parsed(reordered)
+
+      assert shuffled.digest == original.digest
+      assert shuffled.authority_digest == original.authority_digest
+
+      assert original.canonical =~
+               ~s("serves":[{"name":"admin","port":4002},{"name":"web","port":4000,"public":true}])
+
+      assert original.canonical =~ ~s("principals":["agent","human"])
+    end
+
+    test "keep migrate in its order: it is a command and its arguments" do
+      document =
+        put_in(fixture(), ["needs", "database", "migrate"], ["/app/bin/ledger", "migrate"])
+
+      swapped =
+        put_in(fixture(), ["needs", "database", "migrate"], ["migrate", "/app/bin/ledger"])
+
+      refute parsed(document).digest == parsed(swapped).digest
+      assert parsed(document).canonical =~ ~s("migrate":["/app/bin/ledger","migrate"])
+      assert parsed(document).authority_digest == parsed(swapped).authority_digest
+    end
+
+    test "write integers and booleans as every RFC 8785 implementation does" do
+      document =
+        Map.put(fixture(), "serves", [
+          %{"name" => "web", "port" => 4000, "public" => true},
+          %{"name" => "api", "port" => 65_535, "public" => false}
+        ])
+
+      assert parsed(document).canonical =~
+               ~s("serves":[{"name":"api","port":65535,"public":false},) <>
+                 ~s({"name":"web","port":4000,"public":true}])
+
+      # JSON Schema's integer 4000.0 is 4000, and is written so.
+      as_float = put_in(document, ["health", "port"], 4001.0)
+      assert parsed(as_float).digest == parsed(document).digest
+      assert parsed(as_float).canonical =~ ~s("port":4001,)
+    end
+
+    test "leave out an empty needs or serves, and an optional field that is missing, null or empty" do
+      bare = fixture() |> Map.delete("needs") |> Map.delete("serves")
+
+      empty =
+        Map.merge(bare, %{"needs" => %{}, "serves" => [], "engine" => nil, "contracts" => []})
+
+      assert parsed(empty).digest == parsed(bare).digest
+      refute parsed(empty).canonical =~ "serves"
+    end
+
+    test "change only the manifest digest when only serves or health changes" do
+      original = parsed(fixture())
+
+      for changed <- [
+            put_in(fixture(), ["serves", Access.at(0), "port"], 8080),
+            put_in(fixture(), ["serves", Access.at(0), "public"], false),
+            put_in(fixture(), ["health", "ready"], "/ready"),
+            put_in(fixture(), ["health", "port"], 9000),
+            Map.delete(fixture(), "needs")
+          ] do
+        parsed = parsed(changed)
+        refute parsed.digest == original.digest
+        assert parsed.authority_digest == original.authority_digest
+      end
+    end
+
+    test "leave the engine out of the authority form" do
+      engine = Map.put(fixture(), "engine", %{"name" => "eh_os_contract", "version" => "0.3.0"})
+
+      refute parsed(engine).digest == parsed(fixture()).digest
+      assert parsed(engine).authority_digest == parsed(fixture()).authority_digest
+    end
+
+    test "change the authority digest when a role gains a capability, a label or a contract changes" do
+      original = parsed(fixture())
+
+      for changed <- [
+            put_in(fixture(), ["offers", "roles", Access.at(1), "capabilities"], [
+              "ledger.flag_entry",
+              "ledger.record_entry"
+            ]),
+            put_in(fixture(), ["offers", "roles", Access.at(0), "label"], "Reviewer"),
+            put_in(fixture(), ["offers", "capabilities", Access.at(0), "principals"], ["agent"]),
+            Map.put(fixture(), "contracts", [
+              %{"name" => "Entries", "version" => "3a084adae5da", "digest" => "sha256:0123"}
+            ])
+          ] do
+        refute parsed(changed).authority_digest == original.authority_digest
+      end
+    end
+  end
+
+  describe "the authority form" do
+    test "is built alike from a v1 and a v2, and from a stored version's document" do
+      {:ok, v1} = @v1 |> File.read!() |> Manifest.parse()
+      v2 = parsed(fixture())
+
+      assert v1.authority == v2.authority
+      assert Manifest.authority_form(Jason.decode!(v2.canonical)) == v2.authority
+      assert Manifest.authority_form(Jason.decode!(v1.canonical)) == v1.authority
+    end
+
+    test "marks each key a manifest accepts under needs, of every version of ehos.yaml" do
+      # D-52: a key under needs that names a capability or a subscription is authority. The mark is
+      # V2.needs/0; a key a later ehos.yaml adds, or the contract adds, fails here until it is marked.
+      for version <- EhosYaml.versions() do
+        {:ok, schema} = EhosYaml.schema(version)
+        keys = schema |> get_in(["properties", "needs", "properties"]) |> Map.keys()
+
+        for key <- keys do
+          assert Map.has_key?(V2.needs(), key), "needs.#{key} of #{version} is not marked"
+        end
+      end
+
+      assert V2.authority_needs() == []
+    end
+  end
+
+  describe "validation" do
+    test "needs, serves and health are refused as ehos.yaml refuses them, at their paths" do
+      document =
+        fixture()
+        |> put_in(["serves", Access.at(0), "port"], 80)
+        |> put_in(["needs", "database", "engine"], "mysql")
+        |> put_in(["needs", "cache"], %{})
+        |> update_in(["health"], &Map.delete(&1, "live"))
+
+      assert refused(document) == [
+               "health.live: is required",
+               "needs.cache: is not a field of ehos.yaml/v1",
+               "needs.database.engine: must be postgres",
+               "serves[0].port: must be an integer from 1024 to 65535"
+             ]
+    end
+
+    test "ehos.yaml's rules beside its schema hold in a manifest too" do
+      document =
+        Map.put(fixture(), "serves", [
+          %{"name" => "web", "port" => 4001},
+          %{"name" => "web", "port" => 4002}
+        ])
+
+      assert refused(document) == [
+               "health.port: is also the port of serves[0]; it is never served",
+               "serves[1].name: is also the name of serves[0]"
+             ]
+    end
+
+    test "health is required, as ehos.yaml requires it" do
+      assert refused(Map.delete(fixture(), "health")) == ["health: is required"]
+    end
+
+    test "ehos_yaml must name a version EHOS accepts, and then needs, serves and health are not read" do
+      assert refused(Map.delete(fixture(), "ehos_yaml")) == [
+               "ehos_yaml: is required: it names the version of ehos.yaml that needs, serves and " <>
+                 "health are in"
+             ]
+
+      assert refused(fixture() |> Map.put("ehos_yaml", "ehos.yaml/v9") |> Map.delete("health")) ==
+               ["ehos_yaml: must be a version of ehos.yaml EHOS accepts: ehos.yaml/v1"]
+    end
+
+    test "offers is refused as v1's capabilities and roles are" do
+      undeclared =
+        put_in(fixture(), ["offers", "roles", Access.at(0), "capabilities"], ["ledger.close"])
+
+      assert refused(undeclared) == [
+               "offers.roles[0].capabilities: names ledger.close, which this manifest does not declare"
+             ]
+
+      outside =
+        put_in(fixture(), ["offers", "capabilities", Access.at(0), "name"], "tax.flag_entry")
+
+      assert ("offers.capabilities[0].name: must be ledger.flag_entry: the application's namespace " <>
+                "and the command") in refused(outside)
+
+      assert refused(put_in(fixture(), ["offers", "roles"], [])) == [
+               "offers.roles: must declare at least one role"
+             ]
+
+      assert refused(Map.delete(fixture(), "offers")) == [
+               "offers: is required: the capabilities and roles the application offers"
+             ]
+
+      assert refused(Map.put(fixture(), "offers", [])) == ["offers: is invalid"]
+    end
+
+    test "an unknown field is refused at any level, as a field of ehos.manifest/v2" do
+      assert refused(Map.put(fixture(), "capabilities", [])) == [
+               "\"capabilities\" is not a field of ehos.manifest/v2"
+             ]
+
+      assert refused(put_in(fixture(), ["offers", "queries"], [])) == [
+               "offers: \"queries\" is not a field of ehos.manifest/v2"
+             ]
+
+      assert refused(put_in(fixture(), ["offers", "roles", Access.at(0), "inherits"], "x")) == [
+               "offers.roles[0]: \"inherits\" is not a field of ehos.manifest/v2"
+             ]
+    end
+
+    test "the application is refused as v1's is" do
+      assert "application: is the platform's own namespace" in refused(
+               Map.put(fixture(), "application", "ehos")
+             )
+    end
+
+    # needs, serves and health reach ehos.yaml's schema already decoded, past the bounds its file
+    # reader keeps. A reason about an entry of a list finds it by its index, so 256k entries, each
+    # wrong, took over eight minutes; 90k unknown keys took a second and a half.
+    test "a list of more than 256 entries, a mapping of more than 256 keys, or nesting past 16 levels, is refused whole, at once" do
+      entries = List.duplicate(1, div(Manifest.max_bytes(), 2) - 1_000)
+      keys = Map.new(1..90_000, &{"k#{&1}", 1})
+
+      for {document, reason} <- [
+            {Map.put(fixture(), "serves", entries), "serves: lists more than 256 entries"},
+            {put_in(fixture(), ["needs", "database", "migrate"], entries),
+             "needs.database.migrate: lists more than 256 entries"},
+            {Map.update!(fixture(), "health", &Map.merge(&1, keys)),
+             "health: holds more than 256 keys"},
+            {put_in(fixture(), ["health", "ready"], Enum.reduce(1..20, 1, &[&1, &2])),
+             "health.ready[1][1][1][1][1][1][1][1][1][1][1][1][1][1]: nests deeper than 16 levels"}
+          ] do
+        encoded = Jason.encode!(document)
+        assert byte_size(encoded) <= Manifest.max_bytes()
+
+        {microseconds, result} = :timer.tc(fn -> Manifest.parse(encoded) end)
+        assert result == {:error, [reason]}
+        assert microseconds < 1_000_000, "#{reason}: #{div(microseconds, 1000)} ms"
+      end
+
+      assert length(refused(Map.put(fixture(), "serves", List.duplicate(1, 256)))) == 50 + 1
+    end
+
+    test "a document whose schema names no version is read as v1, and told both versions" do
+      assert "schema: must be ehos.manifest/v1 or ehos.manifest/v2" in refused(
+               Map.put(fixture(), "schema", "ehos.manifest/v3")
+             )
+    end
+  end
+end

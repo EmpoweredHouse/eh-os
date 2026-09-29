@@ -25,13 +25,18 @@ defmodule Ehos.Applications do
   @spec max_manifest_bytes() :: pos_integer()
   def max_manifest_bytes, do: Manifest.max_bytes()
 
-  @typedoc "A manifest as `check_document/1` shows it: what EHOS would act on."
+  @typedoc """
+  A manifest as `check_document/1` shows it: what EHOS would act on. `runtime` is what EHOS reads
+  from a v2's `needs`, `serves` and `health`, and nil for a v1, which has none.
+  """
   @type checked_manifest :: %{
           version: String.t(),
           application: String.t(),
           digest: String.t(),
+          authority_digest: String.t(),
           capabilities: [%{name: String.t(), label: String.t()}],
-          roles: [%{name: String.t(), label: String.t(), capabilities: [String.t()]}]
+          roles: [%{name: String.t(), label: String.t(), capabilities: [String.t()]}],
+          runtime: EhosYaml.t() | nil
         }
 
   @doc """
@@ -61,23 +66,23 @@ defmodule Ehos.Applications do
 
   defp check_manifest(document) do
     case Manifest.parse(document) do
-      {:ok, %{manifest: manifest, digest: digest}} ->
+      {:ok, %{manifest: manifest, authority: authority} = parsed} ->
         {:ok,
          {:manifest,
           %{
             version: manifest.schema,
             application: manifest.application,
-            digest: digest,
+            digest: parsed.digest,
+            authority_digest: parsed.authority_digest,
+            # The authority form's lists are sorted, and hold v1's and v2's alike.
             capabilities:
-              manifest.capabilities
-              |> Enum.sort_by(& &1.name)
-              |> Enum.map(&%{name: &1.name, label: &1.label}),
+              Enum.map(authority["capabilities"], &%{name: &1["name"], label: &1["label"]}),
             roles:
-              manifest.roles
-              |> Enum.sort_by(& &1.name)
-              |> Enum.map(
-                &%{name: &1.name, label: &1.label, capabilities: Enum.sort(&1.capabilities)}
-              )
+              Enum.map(
+                authority["roles"],
+                &%{name: &1["name"], label: &1["label"], capabilities: &1["capabilities"]}
+              ),
+            runtime: Map.get(manifest, :runtime)
           }}}
 
       {:error, reasons} ->
@@ -165,7 +170,7 @@ defmodule Ehos.Applications do
 
   # The same document submitted twice at once inserts one row: the second insert does nothing, and
   # both return the row that is there. It is new when its id is the one this call generated.
-  defp record(person, name, %{digest: digest, canonical: canonical}) do
+  defp record(person, name, %{digest: digest, canonical: canonical} = parsed) do
     application = get_or_create_application(name)
 
     candidate =
@@ -174,6 +179,7 @@ defmodule Ehos.Applications do
           id: Ecto.UUID.generate(),
           application_id: application.id,
           digest: digest,
+          authority_digest: parsed.authority_digest,
           canonical: canonical,
           submitted_by_id: person.id
         },
@@ -202,6 +208,10 @@ defmodule Ehos.Applications do
   With `replacing:` it activates only if the version in force there is still that one (its id, or
   nil for none), so a person who reviewed a difference activates exactly what they were shown;
   otherwise it returns `{:error, :changed}`. Without it, whatever is in force is replaced.
+
+  A version whose authority digest is the one in force changes no one's authority (D-52), such as
+  one that changes only a port or a health path: its difference is empty, and the record says the
+  authority is unchanged.
   """
   @spec activate(Scope.t() | nil, ManifestVersion.t(), Environment.t(), keyword()) ::
           {:ok, VersionInForce.t()} | {:error, :forbidden | :changed}
@@ -230,12 +240,27 @@ defmodule Ehos.Applications do
       {:error, :changed}
     else
       # D-32: what the activation changes is recorded with it, a role's growth included.
-      diff = diff(current && ManifestVersion.document(current), ManifestVersion.document(version))
+      diff =
+        diff(current && ManifestVersion.authority(current), ManifestVersion.authority(version))
 
       {:ok, put_in_force(person, version, environment),
-       details: %{"replaced" => current && current.digest, "diff" => recordable(diff)}}
+       details: %{
+         "replaced" => current && current.digest,
+         "authority" => authority_change(current, version.authority_digest),
+         "authority_digest" => version.authority_digest,
+         "diff" => recordable(diff)
+       }}
     end
   end
+
+  @doc """
+  Whether putting in force a version whose authority digest is `authority_digest`, where
+  `current` is, changes anyone's authority (D-52): `"unchanged"` when `current` has that authority
+  digest, `"changed"` otherwise, and when nothing is in force.
+  """
+  @spec authority_change(ManifestVersion.t() | nil, String.t()) :: String.t()
+  def authority_change(%ManifestVersion{authority_digest: digest}, digest), do: "unchanged"
+  def authority_change(_current, _authority_digest), do: "changed"
 
   # The diff as JSON holds it: the pairs of a role and its capabilities become an object, an empty
   # one when no role grew or shrank, so each key has one type.
@@ -349,6 +374,7 @@ defmodule Ehos.Applications do
              version: ManifestVersion.t(),
              environment: Environment.t(),
              in_force: ManifestVersion.t() | nil,
+             authority: String.t(),
              diff: map()
            }}
           | {:error, :forbidden | :not_found}
@@ -398,8 +424,9 @@ defmodule Ehos.Applications do
       version: version,
       environment: environment,
       in_force: in_force,
+      authority: authority_change(in_force, version.authority_digest),
       diff:
-        diff(in_force && ManifestVersion.document(in_force), ManifestVersion.document(version))
+        diff(in_force && ManifestVersion.authority(in_force), ManifestVersion.authority(version))
     }
   end
 
@@ -472,15 +499,25 @@ defmodule Ehos.Applications do
     end
   end
 
-  @doc "The roles of a version, or of a manifest document, each with its capabilities."
+  @doc """
+  The roles of a version, or of a manifest's canonical form or authority form of any version, each
+  with its capabilities.
+  """
   @spec roles(ManifestVersion.t() | map()) :: %{String.t() => [String.t()]}
-  def roles(%ManifestVersion{} = version), do: version |> ManifestVersion.document() |> roles()
-  def roles(%{} = document), do: Map.new(document["roles"], &{&1["name"], &1["capabilities"]})
+  def roles(%ManifestVersion{} = version), do: version |> ManifestVersion.authority() |> roles()
+  def roles(%{} = document), do: document |> authority() |> roles_of()
+
+  defp roles_of(authority), do: Map.new(authority["roles"], &{&1["name"], &1["capabilities"]})
+
+  # A canonical form names its version; an authority form names none and is already one.
+  defp authority(%{"schema" => _version} = canonical), do: Manifest.authority_form(canonical)
+  defp authority(%{} = authority), do: authority
 
   @doc """
   What activating the manifest `to` changes against `from`, the one in force, or nil when none is:
   capabilities and roles added and removed, and roles whose capabilities grew or shrank. A role
-  that grew gives everyone bound to it more than they had (D-10).
+  that grew gives everyone bound to it more than they had (D-10). Each is a manifest's canonical
+  form or authority form, of any version, so a v1 and a v2 are compared by what they grant.
   """
   @spec diff(map() | nil, map()) :: %{
           capabilities_added: [String.t()],
@@ -491,9 +528,10 @@ defmodule Ehos.Applications do
           roles_shrunk: [{String.t(), [String.t()]}]
         }
   def diff(from, to) do
-    from = from || %{"capabilities" => [], "roles" => []}
-    from_roles = roles(from)
-    to_roles = roles(to)
+    from = if from, do: authority(from), else: %{"capabilities" => [], "roles" => []}
+    to = authority(to)
+    from_roles = roles_of(from)
+    to_roles = roles_of(to)
     common = to_roles |> Map.keys() |> Enum.filter(&Map.has_key?(from_roles, &1))
 
     %{

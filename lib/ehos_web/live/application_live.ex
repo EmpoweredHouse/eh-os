@@ -5,8 +5,10 @@ defmodule EhosWeb.ApplicationLive do
 
   Activating shows first what it changes against the version in force there now. A role that
   grows gives everyone bound to it more than they had, and the page says so before anything is
-  changed. If another activation lands in between, the activation is refused and the page asks for
-  a new review, so what is activated is what was shown.
+  changed. A version whose authority digest is the one in force, such as one that changes only a
+  port, changes no one's authority, and the page says that instead (D-52). If another activation
+  lands in between, the activation is refused and the page asks for a new review, so what is
+  activated is what was shown.
   """
 
   use EhosWeb, :live_view
@@ -48,6 +50,11 @@ defmodule EhosWeb.ApplicationLive do
         <h2 class="text-base font-medium tracking-[-0.012em] text-fg">
           Activate {short(@pending.version)} in {@pending.environment.name}
         </h2>
+
+        <.notice :if={@pending.authority == "unchanged"} id="authority-unchanged">
+          This version grants what the version in force grants, so activating it changes no
+          one's authority in {@pending.environment.name}.
+        </.notice>
 
         <p
           :if={@pending.diff.roles_grown != []}

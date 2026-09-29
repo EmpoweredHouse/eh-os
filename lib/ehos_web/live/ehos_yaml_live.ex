@@ -94,29 +94,9 @@ defmodule EhosWeb.EhosYamlLive do
               {@model.application || "From the contract, when the manifest is generated"}
             </span>
           </:item>
-          <:item title="needs.database">
-            <span id="check-database">{database(@model.database)}</span>
-          </:item>
-          <:item title="health">
-            <span id="check-health" class="font-mono text-[12.5px]">
-              port {@model.health.port} · ready {@model.health.ready} · live {@model.health.live}
-            </span>
-          </:item>
         </.list>
 
-        <div :if={@model.serves != []}>
-          <h2 class="eh-eyebrow mb-2">serves</h2>
-          <.table id="check-serves" rows={@model.serves} row_id={&"check-serve-#{&1.name}"}>
-            <:col :let={serve} label="Name"><span class="font-mono">{serve.name}</span></:col>
-            <:col :let={serve} label="Port"><span class="font-mono">{serve.port}</span></:col>
-            <:col :let={serve} label="Exposure">
-              {if serve.public, do: "Asks to be public", else: "Inside the installation only"}
-            </:col>
-          </.table>
-        </div>
-        <p :if={@model.serves == []} id="check-no-serves" class="text-[13.5px] text-fg-secondary">
-          It serves nothing but its health port.
-        </p>
+        <.runtime model={@model} />
 
         <div>
           <h2 class="eh-eyebrow mb-2">What the generator adds to the manifest</h2>
@@ -143,6 +123,14 @@ defmodule EhosWeb.EhosYamlLive do
           <:item title="digest">
             <span id="check-digest" class="font-mono break-all">{@manifest.digest}</span>
           </:item>
+          <:item title="authority digest">
+            <span id="check-authority-digest" class="font-mono break-all">
+              {@manifest.authority_digest}
+            </span>
+          </:item>
+          <:item :if={@manifest.runtime} title="ehos_yaml">
+            <span id="check-ehos-yaml" class="font-mono">{@manifest.runtime.version}</span>
+          </:item>
         </.list>
         <.table id="check-roles" rows={@manifest.roles} row_id={&"check-role-#{&1.name}"}>
           <:col :let={role} label="Role"><span class="font-mono">{role.name}</span></:col>
@@ -150,8 +138,43 @@ defmodule EhosWeb.EhosYamlLive do
             <span class="font-mono">{Enum.join(role.capabilities, ", ")}</span>
           </:col>
         </.table>
+        <.runtime :if={@manifest.runtime} model={@manifest.runtime} />
       </section>
     </Layouts.app>
+    """
+  end
+
+  # What EHOS reads from an ehos.yaml's needs, serves and health, defaults applied: a file's, or
+  # the keys an ehos.manifest/v2 carries. Only one result is shown at a time, so the ids are
+  # unique on the page.
+  attr :model, EhosYaml, required: true
+
+  defp runtime(assigns) do
+    ~H"""
+    <.list>
+      <:item title="needs.database">
+        <span id="check-database">{database(@model.database)}</span>
+      </:item>
+      <:item title="health">
+        <span id="check-health" class="font-mono text-[12.5px]">
+          port {@model.health.port} · ready {@model.health.ready} · live {@model.health.live}
+        </span>
+      </:item>
+    </.list>
+
+    <div :if={@model.serves != []}>
+      <h2 class="eh-eyebrow mb-2">serves</h2>
+      <.table id="check-serves" rows={@model.serves} row_id={&"check-serve-#{&1.name}"}>
+        <:col :let={serve} label="Name"><span class="font-mono">{serve.name}</span></:col>
+        <:col :let={serve} label="Port"><span class="font-mono">{serve.port}</span></:col>
+        <:col :let={serve} label="Exposure">
+          {if serve.public, do: "Asks to be public", else: "Inside the installation only"}
+        </:col>
+      </.table>
+    </div>
+    <p :if={@model.serves == []} id="check-no-serves" class="text-[13.5px] text-fg-secondary">
+      It serves nothing but its health port.
+    </p>
     """
   end
 

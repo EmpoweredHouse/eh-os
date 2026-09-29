@@ -17,11 +17,11 @@ defmodule Ehos.Applications.Manifest.Contract do
   end
 
   @doc false
-  @spec changeset(t(), map()) :: Ecto.Changeset.t()
-  def changeset(contract, params) do
+  @spec changeset(t(), map(), String.t()) :: Ecto.Changeset.t()
+  def changeset(contract, params, schema) do
     contract
     |> cast(params, [:name, :version, :digest])
-    |> Strict.refuse_unknown(params, ~w(name version digest))
+    |> Strict.refuse_unknown(params, ~w(name version digest), schema)
     |> validate_required([:name, :version, :digest])
   end
 end

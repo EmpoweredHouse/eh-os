@@ -7,7 +7,7 @@ defmodule EhosWeb.EhosYamlController do
 
   | Status | When |
   | --- | --- |
-  | 200 | The document is valid. For `ehos.yaml`, `document` is what EHOS reads, defaults applied, and `manifest_adds` the keys the generator adds; for a manifest, what EHOS would act on |
+  | 200 | The document is valid. For `ehos.yaml`, `document` is what EHOS reads, defaults applied, and `manifest_adds` the keys the generator adds; for a manifest, what EHOS would act on: its two digests, its roles and, for a v2, `runtime`, what EHOS reads from its `needs`, `serves` and `health` |
   | 401 | No valid credential for EHOS's API |
   | 413 | The body is larger than a manifest may be (`EhosWeb.Plugs.RawBody`) |
   | 422 | The document is refused; each of `errors` has the `path` of the value it is about, its `line` when known, and a `message` |
@@ -35,12 +35,22 @@ defmodule EhosWeb.EhosYamlController do
         })
 
       {:ok, {:manifest, manifest}} ->
-        json(conn, Map.put(manifest, :valid, true))
+        runtime = manifest.runtime && runtime(manifest.runtime)
+        json(conn, %{manifest | runtime: runtime} |> Map.put(:valid, true))
 
       {:error, errors} ->
         conn
         |> put_status(:unprocessable_entity)
         |> json(%{valid: false, errors: errors})
     end
+  end
+
+  # What EHOS reads from an ehos.manifest/v2's needs, serves and health, defaults applied, and the
+  # version of ehos.yaml they are read as.
+  defp runtime(model) do
+    model
+    |> EhosYaml.to_map()
+    |> Map.take(~w(needs serves health))
+    |> Map.put("ehos_yaml", model.version)
   end
 end

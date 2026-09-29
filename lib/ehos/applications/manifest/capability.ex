@@ -24,11 +24,11 @@ defmodule Ehos.Applications.Manifest.Capability do
   end
 
   @doc false
-  @spec changeset(t(), map(), String.t() | nil) :: Ecto.Changeset.t()
-  def changeset(capability, params, application) do
+  @spec changeset(t(), map(), String.t() | nil, String.t()) :: Ecto.Changeset.t()
+  def changeset(capability, params, application, schema) do
     capability
     |> cast(params, [:name, :command, :label, :process, :principals])
-    |> Strict.refuse_unknown(params, ~w(name command label process principals))
+    |> Strict.refuse_unknown(params, ~w(name command label process principals), schema)
     |> validate_required([:name, :command, :label, :principals])
     |> validate_format(:command, @identifier,
       message: "must be lowercase letters, digits and underscores, starting with a letter"

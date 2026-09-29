@@ -54,7 +54,7 @@ EHOS's side before the manifest task is built.
    `<domain>.<command>` and `<domain>.<query>` for capabilities and `<domain>.<actor>` for roles,
    where `<domain>` is the `name:` of the application's one `EhOsContract.Domain` (v2 §4.1, §16
    D14). D-32 and D-34 say `<application>.<command>`, and EHOS enforces it: the manifest refuses a
-   capability or role outside the application's namespace ([manifest.md](../manifest.md#the-document),
+   capability or role outside the application's namespace ([manifest.md](../manifest.md#ehosmanifestv1),
    [C-2](../ADR.md#c-2)). For TaxVision the two coincide. For an application whose domain is not
    named as the application, a generated manifest would be refused, or EHOS would issue
    capabilities the verifier never matches.

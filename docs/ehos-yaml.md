@@ -98,7 +98,8 @@ know a key refuses it rather than ignore what it was asked for.
 The console's **Check ehos.yaml** page, open to anyone signed in, checks a file pasted or uploaded.
 It shows every reason a file is refused, with the path of the value and its line, or what EHOS reads
 from it, defaults applied, and the keys the generator will add to the manifest. Given a manifest
-instead, it shows the application's name and what EHOS would act on. It records nothing.
+instead, it shows the application's name, its two digests and its roles, and for an
+`ehos.manifest/v2` what EHOS reads from its `needs`, `serves` and `health`. It records nothing.
 
 The API does the same at `POST /api/ehos-yaml/check`, with a credential for the audience `ehos`
 from the console's **Credentials** page, and the file as the body:
@@ -111,7 +112,7 @@ curl --fail-with-body -H "Authorization: Bearer $EHOS_CREDENTIAL" \
 | Status | Body | When |
 | --- | --- | --- |
 | 200 | `valid: true`, `version`, `latest`, `document`: what EHOS reads, defaults applied, and `manifest_adds`: each key the generator adds, with where its value comes from | The file is valid `ehos.yaml` |
-| 200 | `valid: true`, `version`, `application`, `digest`, `capabilities` and `roles` | The document is a valid application manifest |
+| 200 | `valid: true`, `version`, `application`, `digest`, `authority_digest`, `capabilities`, `roles`, and `runtime`: for a v2, `ehos_yaml` and what EHOS reads from its `needs`, `serves` and `health`, defaults applied; `null` for a v1 | The document is a valid application manifest ([docs/manifest.md](manifest.md)) |
 | 401 | `errors.detail` | No valid credential for EHOS's API |
 | 413 | `errors.detail` | The body is larger than 1 MiB |
 | 422 | `valid: false`, and `errors`, each with the `path` of the value it is about (`""` for the file as a whole), its `line` when known, and a `message`: the first 50, sorted by line with those that have none first, then one counting any more | The document is refused |

@@ -5,6 +5,7 @@ defmodule EhosWeb.EhosYamlLiveTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
 
+  alias Ehos.Applications.Manifest
   alias Ehos.Audit.Event
   alias Ehos.Repo
 
@@ -110,7 +111,26 @@ defmodule EhosWeb.EhosYamlLiveTest do
     assert has_element?(view, "#check-manifest")
     assert text(view, "#check-application") =~ "taxvision"
     assert text(view, "#check-digest") =~ "sha256:"
+    assert text(view, "#check-authority-digest") =~ "sha256:"
     assert has_element?(view, "#check-role-taxvision\\.accountant")
+    refute has_element?(view, "#check-health")
+  end
+
+  @tag evidence: "D-52"
+  test "a v2 manifest shows its two digests, its roles and what EHOS reads from its ehos.yaml keys",
+       %{conn: conn} do
+    document = File.read!("test/support/fixtures/manifests/ledger.v2.json")
+    {:ok, parsed} = Manifest.parse(document)
+    view = conn |> open() |> paste(document)
+
+    assert text(view, "#check-application") =~ "ledger"
+    assert text(view, "#check-digest") =~ parsed.digest
+    assert text(view, "#check-authority-digest") =~ parsed.authority_digest
+    assert text(view, "#check-ehos-yaml") =~ "ehos.yaml/v1"
+    assert has_element?(view, "#check-role-ledger\\.clerk")
+    assert text(view, "#check-database") =~ "postgres >= 16; migrated first by /app/bin/migrate"
+    assert has_element?(view, "#check-serve-web", "Asks to be public")
+    assert text(view, "#check-health") =~ "port 4001"
   end
 
   test "an uploaded file is checked as a pasted one is", %{conn: conn} do
