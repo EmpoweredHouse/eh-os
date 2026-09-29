@@ -103,11 +103,11 @@ defmodule Ehos.Accounts.Person do
   # characters would hash as the empty password, and "secret\0…" as "secret".
   defp refuse_nul_password(changeset) do
     validate_change(changeset, :password, fn :password, password ->
-      if String.contains?(password, <<0>>),
-        do: [password: "must not contain a NUL character"],
-        else: []
+      if nul?(password), do: [password: "must not contain a NUL character"], else: []
     end)
   end
+
+  defp nul?(password), do: String.contains?(password, <<0>>)
 
   defp maybe_hash_password(changeset, opts) do
     hash_password? = Keyword.get(opts, :hash_password, true)
@@ -156,7 +156,7 @@ defmodule Ehos.Accounts.Person do
   """
   def valid_password?(%Ehos.Accounts.Person{hashed_password: hashed_password}, password)
       when is_binary(hashed_password) and byte_size(password) > 0 do
-    if String.contains?(password, <<0>>) do
+    if nul?(password) do
       Bcrypt.no_user_verify()
       false
     else

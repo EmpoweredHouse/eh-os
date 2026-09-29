@@ -18,7 +18,9 @@ break what the one before it offered.
   (D-39). An agent's name that is not a string is recorded as invalid, not as someone signed out.
 - A password holding a NUL character is refused when it is set, and matches nothing at sign-in.
   bcrypt reads a password only up to its first NUL and ignores the rest, so one set as a NUL and
-  twelve characters was the empty password, which a NUL alone signed in with.
+  twelve characters was the empty password, which a NUL alone signed in with. A password set in
+  0.2.0 with a NUL later on still signs in with the part before it; only its owner could have set
+  one, with a crafted request, and setting a new password ends it.
 
 ## [0.2.0] - 2026-09-28
 
