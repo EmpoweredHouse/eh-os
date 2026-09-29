@@ -20,7 +20,7 @@ defmodule Ehos.Applications.Manifest.Role do
   end
 
   @doc false
-  @spec changeset(t(), map(), String.t() | nil, [String.t()]) :: Ecto.Changeset.t()
+  @spec changeset(t(), map(), String.t() | nil, MapSet.t(String.t())) :: Ecto.Changeset.t()
   def changeset(role, params, application, declared) do
     role
     |> cast(params, [:name, :label, :capabilities])
@@ -30,7 +30,7 @@ defmodule Ehos.Applications.Manifest.Role do
     |> validate_length(:capabilities, min: 1)
     |> Strict.validate_unique(:capabilities)
     |> validate_change(:capabilities, fn :capabilities, capabilities ->
-      for capability <- capabilities, capability not in declared do
+      for capability <- capabilities, not MapSet.member?(declared, capability) do
         {:capabilities, "names #{capability}, which this manifest does not declare"}
       end
     end)

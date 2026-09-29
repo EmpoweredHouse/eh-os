@@ -101,8 +101,13 @@ defmodule Ehos.Applications.Manifest do
         with: &Capability.changeset(&1, &2, application)
       )
 
+    # A set, so checking every role's capabilities against it is linear in the document.
     declared =
-      changeset |> get_field(:capabilities) |> Enum.map(& &1.name) |> Enum.reject(&is_nil/1)
+      changeset
+      |> get_field(:capabilities)
+      |> Enum.map(& &1.name)
+      |> Enum.reject(&is_nil/1)
+      |> MapSet.new()
 
     changeset
     |> cast_embed(:roles,
