@@ -66,6 +66,22 @@ defmodule EhosWeb.PeopleLiveTest do
       assert html =~ "must have the @ sign and no spaces"
       assert Accounts.get_person_by_email("no-at-sign") == nil
     end
+
+    # D-39: a crafted event can send anything as the address, or none.
+    @tag evidence: "D-39"
+    test "refuses, and records, an address that is not a string", %{conn: conn} do
+      {view, administrator} = administer(conn)
+
+      for params <- [%{"invitation" => %{"email" => %{"x" => "1"}}}, %{"invitation" => "x"}, %{}] do
+        render_submit(view, "invite", params)
+      end
+
+      rows =
+        Ehos.Repo.all_by(Ehos.Audit.Event, action: "person.invite", actor_id: administrator.id)
+
+      assert length(rows) == 3
+      assert Enum.all?(rows, &({&1.outcome, &1.reason} == {:refused, "invalid"}))
+    end
   end
 
   describe "disabling" do

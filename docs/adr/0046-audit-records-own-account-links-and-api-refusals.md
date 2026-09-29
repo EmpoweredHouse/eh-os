@@ -1,8 +1,8 @@
 ---
-status: proposed
+status: accepted
 date: 2026-09-28
-decision-makers: []
-consulted: [the review of Stage 4's evidence record, the review of Stage 4's closing pull request]
+decision-makers: [Emil]
+consulted: [the review of Stage 4's evidence record, the review of Stage 4's closing pull request, a review of what the bindings page lets a row hold]
 ---
 
 # D-46 · A person's own email and password changes, sign-in links, a disabled person's API call and a refused review of an activation are recorded, and the rows keep no address a person has not been given
@@ -59,13 +59,16 @@ differently: whether a new address is kept, and what a refusal that is not about
    `session.sign_in`, a refused review as `manifest.activate`.
 3. **Leave them out, and narrow FM-21's reading** to the actions D-39 listed.
 
-For what the rows keep, three choices were weighed within option 1:
+For what the rows keep, five choices were weighed within option 1:
 
 - **the addresses of an email change**, old and new, kept in `details`, or neither;
 - **a link request for an address that is nobody's**, recorded without the address, or not
   recorded at all;
 - **a review naming a version or environment that does not exist**, looked up before it is
-  authorized and answered `not_found` with no row, or authorized first, as a binding is.
+  authorized and answered `not_found` with no row, or authorized first, as a binding is;
+- **text a caller sent that names nothing EHOS holds**, such as a role asked for that is not one:
+  kept cut to a bound where the call site puts it in `details`, cut centrally by `Ehos.Audit`, or
+  both.
 
 ## Decision outcome
 
@@ -109,6 +112,24 @@ the ids it names are looked up**.
   `session.sign_in`, naming the person, as `disabled` or `invalid_credentials`, when the address
   is a string that is someone's, and nobody otherwise. An id that names nothing is kept in a
   row's `details` cut to 64 characters, since a form can send anything as one.
+- Text PostgreSQL cannot hold, a NUL or bytes that are not UTF-8, is refused where a request
+  enters, before any of this runs ([D-49](0049-unstorable-text-is-refused-where-a-request-enters.md)),
+  and is not recorded, as a request `Plug.Parsers` cannot parse is not a decision.
+- **What a caller sent is kept only as far as an id would go.** Text that names nothing EHOS
+  holds, such as a role asked for that is not one, a refused agent's name, the path of an API
+  request refused `disabled` or an environment the release command refused, is cut to 64 code
+  points by `Ehos.Audit.given/1`, at the call site that puts it in `details`: only that function
+  knows whether the decision found the text to name something. What the decision found is kept
+  whole: a role in the catalogue or the version in force, an agent's name once created. An id is a
+  UUID only in its 36-character text form. Each reason a manifest was refused is cut to 256 code
+  points, and a row keeps at most 20.
+- **Behind that cut, `Ehos.Audit` bounds every string in a row's `details`**, keys included, to
+  1,024 code points, above anything EHOS holds, and keeps it writable: a NUL as U+FFFD, bytes that
+  are not UTF-8 as `inspect/1` shows them. A string it changes ends in its SHA-256, so two that
+  differ are still told apart; `Ehos.Audit`'s moduledoc says how. The user chose this backstop on
+  29 September 2026, after a review found that nothing caught a forgotten cut.
+- The console's websocket refuses a frame, or a message across frames, beyond 256 KiB. Its
+  long-poll fallback reads up to 8 MB a request, which Phoenix offers no option to bound.
 - A refused magic link is recorded by `EhosWeb.PersonAuth.refused_link/1`, which both the
   confirmation page's mount and the session controller call. A refused link redirects from the
   page's first mount, so a link opened once is one row.
@@ -150,6 +171,18 @@ the ids it names are looked up**.
   expires, ten minutes after it was issued. Mitigated as D-39 is: nothing the caller typed is
   kept, an address that is nobody's included. Rate limiting is still not built, and it is what
   would bound these.
+- Good, because a row keeps no more of a caller's text than an id would take, 20 cut reasons for a
+  manifest, or what the decision found EHOS holds, and nothing a row keeps can stop it being
+  written. Text that reaches a query before the row still can: that is kept out where it enters
+  (D-49).
+- Bad, because a row cannot say all of a long value that was refused, nor tell apart two that
+  differ only past the 64th code point. Mitigated by keeping whole what EHOS holds, which is what
+  an audit asks about; the person refused was told every reason in full.
+- Bad, because a call site that forgets `Audit.given/1` still keeps up to 1,024 code points a
+  string, and as many strings as a caller's list or map brings. The tests hold each cut that is
+  made; nothing finds one that was never made.
+- Bad, because the long-poll fallback still reads up to 8 MB a request. Dropping it would leave a
+  browser whose websocket is blocked without a console.
 - Bad, because `api.call` and `manifest.review` are refused-only, as `page.open` is, so the record
   does not count the calls and reviews allowed. The decision each leads to is recorded.
 - Bad, for an API client: a disabled person's credential is now refused as `disabled`, not
@@ -192,6 +225,9 @@ the ids it names are looked up**.
     person and an address that is nobody's, or with no address or one that is not a string; a used
     link opened; an expired link opened and posted; a posted link that is not Base64; a password
     sign-in with a field missing or not a string, naming a disabled person whose address it is;
+  - `test/ehos_web/live/people_live_test.exs` and `test/ehos_web/live/my_roles_live_test.exs`
+    ([D-39](0039-audit-record-of-platform-decisions.md)): an invitation, and an agent, whose
+    address or name an event sends as something other than a string, or not at all;
   - `test/ehos/accounts/link_request_race_test.exs`: a link asked for while the person is being
     disabled, or just before, is refused while they are disabled and after they are re-enabled;
   - `test/ehos/accounts_test.exs`: `Ehos.Accounts` exports none of the generated `deliver_`
@@ -202,6 +238,10 @@ the ids it names are looked up**.
 - `test/ehos_web/controllers/manifest_controller_test.exs`: a credential for a subject who does
   not exist is refused `unknown_principal`, with no row.
 - D-39's catalogue test: every action in the catalogue is recorded somewhere in the code.
+- [D-39](0039-audit-record-of-platform-decisions.md), what a caller sent: `test/ehos/audit_test.exs`
+  ("what a caller sent"), for each cut, what is kept whole, and the backstop;
+  `test/ehos_web/live/bindings_live_test.exs` and `my_roles_live_test.exs`, for crafted values of
+  100,000 characters; and `test/ehos_web/endpoint_test.exs`, for the socket's limits.
 
 ## Pros and cons of the options
 
@@ -239,6 +279,20 @@ the ids it names are looked up**.
 - Good, because nobody at the login page could add rows by asking.
 - Bad, because a refused password for an unknown address is recorded (D-39), and the two ways of
   signing in would then leave different records for the same attempt.
+
+### What a caller sent, cut where it is put in a row
+
+- Good, because the function that decides knows which of its details a caller sent and which the
+  decision found EHOS holds, and keeps the second whole.
+- Bad, because every call site that keeps a caller's text has to remember the cut.
+
+### What a caller sent, cut only by `Ehos.Audit`
+
+- Good, because no call site can forget it.
+- Bad, because `Ehos.Audit` cannot tell a caller's text from what EHOS holds, so one bound must
+  suit both: at 64 code points it would cut a manifest's digest, an address or an activation's
+  diff. As a backstop at 1,024, behind the cut at each call site, it cuts none of those, which is
+  how it is chosen.
 
 ### A review naming nothing looked up first
 

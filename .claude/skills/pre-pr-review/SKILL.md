@@ -37,13 +37,16 @@ hook still asks for the mark: record it once you have checked the change is docu
    Pool what both return, drop duplicates, and settle the pool. A fix is a change like any other:
    review the commits that fix findings the same way, with both reviews, before the pull request
    is opened. On step 8a the second round found that the first fix for plain HTTP made every
-   request loop behind a proxy that ends TLS in front of the Ingress.
+   request loop behind a proxy that ends TLS in front of the Ingress. Two rounds are the most:
+   what the second finds beyond a defect in those fixes is filed as a follow-up
+   (`CONTRIBUTING.md`, "Commits and pull requests").
 4. **Settle every finding** as one of:
    - **fixed**: a real problem. Fix it in its own commit, with a message stating the failure
      scenario, and add a test that fails on the old code. Check that it does, for example by
      reverting the fix and running the test.
    - **no change needed**: the finding is wrong. Write down why in one sentence.
-   - **skipped**: real but out of scope. Say so in the pull request, with why.
+   - **skipped**: real but out of scope, or of low weight. File it as a GitHub issue labelled
+     `follow-up` rather than a branch of its own, and say so in the pull request, with why.
 
    Then report the outcomes with ReportFindings (`fixed` / `no_change_needed` / `skipped`).
 5. **Pass `mix precommit`**, checking its own exit code:

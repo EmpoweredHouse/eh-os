@@ -113,6 +113,23 @@ defmodule Ehos.ReleaseInviteTest do
     end
   end
 
+  # FM-21: `bin/ehos eval` reads Elixir source, so its argument can hold what PostgreSQL refuses.
+  @tag evidence: "FM-21"
+  test "an address PostgreSQL cannot hold is refused, and recorded" do
+    for email <- ["a\0b@example.com", "a" <> <<0xFF>> <> "b@example.com"] do
+      assert_raise ArgumentError, ~r/NUL or bytes that are not UTF-8/, fn ->
+        Release.print_invitation(email)
+      end
+    end
+
+    assert [_, _] = rows = Repo.all_by(Ehos.Audit.Event, action: "person.invite")
+
+    assert Enum.all?(
+             rows,
+             &({&1.outcome, &1.reason, &1.details["invalid"]} == {:refused, "invalid", ["email"]})
+           )
+  end
+
   test "an address that is not one is refused with the reason" do
     assert_raise ArgumentError, ~r/cannot invite "not an address".*must have the @ sign/, fn ->
       Release.print_invitation("not an address")

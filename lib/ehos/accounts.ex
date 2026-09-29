@@ -45,7 +45,7 @@ defmodule Ehos.Accounts do
   """
   def get_person_by_email_and_password(email, password)
       when is_binary(email) and is_binary(password) do
-    person = Repo.get_by(Person, email: email)
+    person = get_person_by_email(email)
     if Person.valid_password?(person, password) and not Person.disabled?(person), do: person
   end
 
@@ -596,7 +596,7 @@ defmodule Ehos.Accounts do
 
   The link is mailed once the request has committed; a relay that refuses returns
   `{:error, :not_mailed}`. An `email` that is not a string, as a form can send, is an address that
-  is nobody's.
+  is nobody's; one that PostgreSQL cannot hold is refused before it gets here (D-49).
   """
   @spec request_login_link(Scope.t() | nil, term(), (String.t() -> String.t())) ::
           {:ok, Person.t()} | {:error, :unknown_email | :disabled | :not_mailed}

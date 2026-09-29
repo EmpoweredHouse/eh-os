@@ -73,12 +73,70 @@ defmodule EhosWeb.ManifestControllerTest do
       assert actor == grace.id
     end
 
+    @tag evidence: "D-50"
+    test "refuses a caller without ehos.application.register anywhere before reading the document",
+         %{conn: conn} do
+      grace = person_fixture()
+      chosen = String.duplicate("x", 100_000)
+      document = Jason.encode!(Map.put(manifest_fixture(), chosen, true))
+
+      conn = submit(conn, credential(grace), document)
+
+      assert %{"errors" => %{"detail" => detail}} = json_response(conn, 403)
+      assert detail =~ "ehos.application.register"
+
+      assert %Event{outcome: :refused, reason: "forbidden", details: details} =
+               latest_submission()
+
+      refute Map.has_key?(details, "refusals")
+      refute Jason.encode!(details) =~ "xxxx"
+    end
+
+    @tag evidence: "D-50"
+    test "refuses before reading the document a caller who holds the capability in one environment only",
+         %{conn: conn} do
+      version = submit_manifest!(registrar())
+      environment = environment_fixture()
+      grace = person_fixture()
+
+      bind_role(
+        grace,
+        "ehos.application_administrator",
+        {:application, version.application_id, environment.id}
+      )
+
+      conn = submit(conn, credential(grace), "{not json")
+
+      assert json_response(conn, 403)
+      assert %Event{reason: "forbidden", details: details} = latest_submission()
+      refute Map.has_key?(details, "refusals")
+    end
+
     test "refuses, and records, a document that is not a manifest, naming why", %{conn: conn} do
       conn = submit(conn, credential(registrar()), "{not json")
 
       assert %{"errors" => %{"reasons" => [reason]}} = json_response(conn, 422)
       assert reason =~ "not JSON"
       assert %Event{outcome: :refused, reason: "invalid", via: :api} = latest_submission()
+    end
+
+    # D-49: a refusal's reasons quote the manifest, and its row is jsonb, which cannot hold a NUL.
+    @tag evidence: "FM-21"
+    test "refuses, and records, a manifest whose refused value holds a NUL", %{conn: conn} do
+      document =
+        manifest_fixture()
+        |> put_in(["capabilities", Access.at(0), "principals"], ["x\u0000"])
+        |> Jason.encode!()
+
+      conn = submit(conn, credential(registrar()), document)
+
+      assert %{"errors" => %{"reasons" => [reason]}} = json_response(conn, 422)
+      assert reason =~ "NUL character"
+
+      assert %Event{outcome: :refused, reason: "invalid", via: :api, details: details} =
+               latest_submission()
+
+      assert details["refusals"] == [reason]
     end
 
     test "takes the document whatever content type it is sent as", %{conn: conn} do
@@ -179,6 +237,33 @@ defmodule EhosWeb.ManifestControllerTest do
       assert row.details == %{"jti" => jti, "request" => "POST #{@path}"}
 
       assert latest_submission() == nil
+    end
+
+    @tag evidence: "D-39"
+    test "keeps a disabled person's request path only as far as an id would go", %{conn: conn} do
+      person = registrar()
+      token = credential(person)
+
+      person
+      |> Ecto.Changeset.change(disabled_at: DateTime.utc_now(:second))
+      |> Repo.update!()
+
+      # The router matches the path whatever its empty segments; the request's path keeps them.
+      padded = "/api" <> String.duplicate("/", 10_000) <> "applications/manifests"
+
+      conn =
+        conn
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> put_req_header("content-type", "application/json")
+        |> post(padded, Jason.encode!(manifest_fixture()))
+
+      assert json_response(conn, 401)
+
+      assert [%Event{details: %{"request" => request}}] =
+               Repo.all(from e in Event, where: e.action == "api.call")
+
+      assert String.starts_with?(request, "POST /api//")
+      assert String.length(request) <= 64
     end
 
     test "refuses a credential whose subject is nobody, as unknown_principal, with no row", %{

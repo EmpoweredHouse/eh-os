@@ -1,0 +1,43 @@
+defmodule Ehos.Text do
+  @moduledoc """
+  Whether a string is text PostgreSQL can hold (FM-21).
+
+  PostgreSQL refuses a NUL (U+0000) and bytes that are not UTF-8, in a column, in a `jsonb`
+  document and in a query's parameter alike, with an error that would end a decision before its
+  refusal is recorded (D-39). What a request sends is checked where it enters, by
+  `EhosWeb.StorableText`, and a manifest, read from its bytes, where it is decoded (D-49); a row's
+  `details` are kept writable by `Ehos.Audit` (D-46).
+  """
+
+  @doc "Whether `value` is a string of UTF-8 without a NUL."
+  @spec storable?(term()) :: boolean()
+  def storable?(value) when is_binary(value),
+    do: String.valid?(value) and not String.contains?(value, <<0>>)
+
+  def storable?(_value), do: false
+
+  @doc """
+  Whether every string in `value` is `storable?/1`: a map's keys and values, a list's elements and
+  a struct's fields (a `Plug.Upload`), at any depth. Anything that is not a string is left alone,
+  so a request's parameters or a decoded document can be checked whole (D-49).
+  """
+  @spec all_storable?(term()) :: boolean()
+  def all_storable?(value), do: all_storable_left?([value])
+
+  # Tail-recursive over a list of what is left: a body of 8 MB can nest millions of levels deep,
+  # and the walk must not cost a stack frame for each.
+  defp all_storable_left?([]), do: true
+
+  defp all_storable_left?([text | rest]) when is_binary(text),
+    do: storable?(text) and all_storable_left?(rest)
+
+  defp all_storable_left?([list | rest]) when is_list(list), do: all_storable_left?(list ++ rest)
+
+  defp all_storable_left?([%_{} = struct | rest]),
+    do: all_storable_left?([Map.from_struct(struct) | rest])
+
+  defp all_storable_left?([map | rest]) when is_map(map),
+    do: all_storable_left?(:maps.fold(fn key, value, left -> [key, value | left] end, rest, map))
+
+  defp all_storable_left?([_other | rest]), do: all_storable_left?(rest)
+end

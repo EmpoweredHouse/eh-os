@@ -36,11 +36,39 @@ defmodule Ehos.Applications do
           | {:error, :forbidden}
           | {:error, [String.t()]}
   def submit_manifest(scope, document) do
+    with :ok <- registers_anywhere(scope),
+         {:ok, parsed} <- parse(scope, document),
+         do: decide_submission(scope, parsed)
+  end
+
+  # D-50: someone who may register no application is refused before the document is read, so
+  # none of it is parsed or reaches the record. Where exactly the capability is needed depends on
+  # the document: the whole platform or the application, never one environment of it.
+  defp registers_anywhere(scope) do
+    scopes = Authority.scopes(scope && scope.person, @register)
+
+    if Enum.any?(scopes, &(&1 == :platform or match?({:application, _}, &1))) do
+      :ok
+    else
+      _ = Audit.refused(scope, "manifest.submit", :forbidden, capability: @register)
+      {:error, :forbidden}
+    end
+  end
+
+  # Parsed before the decision's transaction opens: a document of up to 1 MiB takes a while to
+  # validate, and anyone with a credential can send one, so it must not hold a connection. A
+  # refused document is recorded as `Audit.decide/4` would record it.
+  defp parse(scope, document) do
+    with {:error, reasons} <- Manifest.parse(document) do
+      _ = Audit.refused(scope, "manifest.submit", reasons, capability: @register)
+      {:error, reasons}
+    end
+  end
+
+  defp decide_submission(scope, parsed) do
     decided =
       Audit.decide(scope, "manifest.submit", [capability: @register], fn ->
-        with {:ok, parsed} <- Manifest.parse(document) do
-          submit_parsed(scope, parsed)
-        end
+        submit_parsed(scope, parsed)
       end)
 
     case decided do

@@ -72,11 +72,18 @@ defmodule EhosWeb.Router do
 
   ## Authentication routes
 
+  # D-49: every live_session mounts EhosWeb.StorableText first, since a websocket's mounts, patches
+  # and events never pass the endpoint's plug.
+
   scope "/", EhosWeb do
     pipe_through [:browser, :require_authenticated_person]
 
     live_session :require_authenticated_person,
-      on_mount: [{EhosWeb.PersonAuth, :require_authenticated}, EhosWeb.Navigation] do
+      on_mount: [
+        EhosWeb.StorableText,
+        {EhosWeb.PersonAuth, :require_authenticated},
+        EhosWeb.Navigation
+      ] do
       live "/people/settings", PersonLive.Settings, :edit
       live "/people/settings/confirm-email/:token", PersonLive.Settings, :confirm_email
 
@@ -98,7 +105,11 @@ defmodule EhosWeb.Router do
 
     # EhosWeb.Navigation: someone signed in who is asked to log in again keeps their sidebar.
     live_session :current_person,
-      on_mount: [{EhosWeb.PersonAuth, :mount_current_scope}, EhosWeb.Navigation] do
+      on_mount: [
+        EhosWeb.StorableText,
+        {EhosWeb.PersonAuth, :mount_current_scope},
+        EhosWeb.Navigation
+      ] do
       live "/people/log-in", PersonLive.Login, :new
       live "/people/log-in/:token", PersonLive.Confirmation, :new
     end
