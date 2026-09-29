@@ -9,6 +9,15 @@ defmodule Ehos.Applications.EhosYaml.PathTest do
     assert Path.to_string([]) == ""
     assert Path.to_string(["serves", 1, "port"]) == "serves[1].port"
     assert Path.to_string([0, 2]) == "[0][2]"
+    assert Path.to_string(["needs", "database", "migrate", 0]) == "needs.database.migrate[0]"
+  end
+
+  test "a key that could be read as another path, or as none, is quoted" do
+    assert Path.to_string(["a.b"]) == ~s(["a.b"])
+    assert Path.to_string(["a", "b"]) == "a.b"
+    assert Path.to_string([""]) == ~s([""])
+    assert Path.to_string(["serves", "x[0]", "port"]) == ~s(serves["x[0]"].port)
+    assert Path.to_string(["1st"]) == ~s(["1st"])
   end
 
   test "a pointer's index into a list is an integer, and a key that looks like one is not" do

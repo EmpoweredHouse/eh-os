@@ -5,13 +5,27 @@ defmodule Ehos.Applications.EhosYaml.Path do
 
   @type t :: [String.t() | non_neg_integer()]
 
+  # A key that could be read as more than one, or as nothing (`a.b`, `a[0]`, ``), is written quoted
+  # as JSON writes it, in brackets: `["a.b"]`.
   @spec to_string(t()) :: String.t()
   def to_string(path) do
     Enum.reduce(path, "", fn
       index, written when is_integer(index) -> "#{written}[#{index}]"
-      key, "" -> key
-      key, written -> "#{written}.#{key}"
+      key, written -> join(written, key)
     end)
+  end
+
+  defp join(written, key) do
+    cond do
+      not Regex.match?(~r/\A[A-Za-z_][A-Za-z0-9_-]*\z/, key) ->
+        "#{written}[#{Jason.encode!(key)}]"
+
+      written == "" ->
+        key
+
+      true ->
+        "#{written}.#{key}"
+    end
   end
 
   # A JSON Pointer as a validator writes it (`#/serves/1/port`), read against the document it
