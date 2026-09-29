@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-09-29
-decision-makers: []
+decision-makers: [Emil]
 consulted: [the review of pull request #49, which guards the same text field by field]
 ---
 
@@ -150,15 +150,16 @@ a test. And it matches the rule EHOS already applies to a request that cannot be
   built: it is the kind of gap this decision does not close by construction.
 - Bad, because text that does not come from a request is not covered: a release command's
   arguments, or later the operator's Kubernetes objects. An operating system's arguments and
-  environment cannot carry a NUL. The operator writes no text to the database yet; when it does,
-  it needs its own check where it reads.
+  environment cannot carry a NUL; bytes that are not UTF-8 in one fail the command with
+  PostgreSQL's error, which whoever runs it, already holding the pod, sees. The operator writes no
+  text to the database yet; when it does, it needs its own check where it reads.
 - Neutral: #49's guards become redundant for text from parameters. The last defence for the
   audit's own invariant is D-46's backstop in `Ehos.Audit`, which keeps a NUL in `details` as
   U+FFFD, for every caller and every source this record does not reach; #49's own escaping gave way
-  to it. The flash that showed such a name escaped is gone, since no such name reaches the page,
-  and so are #49's tests of the web entry points, which the tests below replace. Its changesets'
-  and lookups' guards stay, for a caller that is not a request, and so do its checks that an
-  event's value is a string, a separate matter.
+  to it. Its changesets' and lookups' guards, the flash that showed such a name escaped, and its
+  tests of them are gone: no such text reaches them from a request, and the release command's
+  arguments cannot carry a NUL. Its checks that an event's value is a string, a separate matter,
+  stay.
 - Neutral: a manifest whose label holds a NUL, accepted before, is now refused with the rest.
 
 ### Confirmation

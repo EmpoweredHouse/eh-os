@@ -10,7 +10,6 @@ defmodule Ehos.Accounts do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.RoleBindings
-  alias Ehos.Text
 
   @manage "ehos.people.manage"
 
@@ -28,10 +27,8 @@ defmodule Ehos.Accounts do
       nil
 
   """
-  # FM-21: an address PostgreSQL cannot hold, as a form can send, is nobody's; asked for, it would
-  # end the decision that looks it up before the decision is recorded.
   def get_person_by_email(email) when is_binary(email) do
-    if Text.storable?(email), do: Repo.get_by(Person, email: email)
+    Repo.get_by(Person, email: email)
   end
 
   @doc """

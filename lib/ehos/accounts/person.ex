@@ -40,8 +40,6 @@ defmodule Ehos.Accounts.Person do
     changeset =
       changeset
       |> validate_required([:email])
-      # FM-21: before the uniqueness check, whose query PostgreSQL would refuse.
-      |> Ehos.Text.validate_storable(:email)
       |> validate_format(:email, ~r/^[^@,;\s]+@[^@,;\s]+$/,
         message: "must have the @ sign and no spaces"
       )

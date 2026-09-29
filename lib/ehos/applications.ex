@@ -360,13 +360,10 @@ defmodule Ehos.Applications do
     end
   end
 
-  @doc """
-  Gets the application with this name, or nil, also when the name is one PostgreSQL cannot hold,
-  as a page's path can send (FM-21).
-  """
+  @doc "Gets the application with this name, or nil."
   @spec get_application_by_name(String.t()) :: Application.t() | nil
   def get_application_by_name(name) when is_binary(name) do
-    if Ehos.Text.storable?(name), do: Repo.get_by(Application, name: name)
+    Repo.get_by(Application, name: name)
   end
 
   @doc "The application's versions, newest first."

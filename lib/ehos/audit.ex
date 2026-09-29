@@ -24,6 +24,13 @@ defmodule Ehos.Audit do
   longest of all, and a console's input can be anything of any length. Behind that cut, every
   string in a row's `details`, a map's keys included, is kept to 1,024 code points: a backstop for
   a call site that forgot it, above anything EHOS bounds.
+
+  The backstop changes a string that is longer than that, holds a NUL, is not UTF-8, or already
+  ends as a changed one does. It keeps its first 959 code points, a NUL as U+FFFD, or, for bytes
+  that are not UTF-8, what `inspect/1` shows of them, then `#` and the whole string's SHA-256 in
+  hex, all 64 digits. So two strings that differ are kept apart, as a map's keys must be, unless
+  their SHA-256 collides. It bounds strings, not how many a list or map brings, nor how deep they
+  nest.
   """
 
   import Ecto.Query, warn: false

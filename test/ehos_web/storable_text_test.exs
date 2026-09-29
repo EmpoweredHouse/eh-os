@@ -50,7 +50,14 @@ defmodule EhosWeb.StorableTextTest do
     end
   end
 
-  describe "Ehos.Text.all_storable?/1" do
+  describe "Ehos.Text" do
+    test "a string is storable when it is UTF-8 without a NUL" do
+      assert Ehos.Text.storable?("month-closer ✓")
+      refute Ehos.Text.storable?("a\0b")
+      refute Ehos.Text.storable?(<<0xFF>>)
+      refute Ehos.Text.storable?(%{"x" => "1"})
+    end
+
     test "holds for strings of UTF-8 without a NUL, at any depth, and for what is not text" do
       assert Ehos.Text.all_storable?(%{"person" => %{"email" => "zoë@example.com", "n" => ["1"]}})
       assert Ehos.Text.all_storable?(%Plug.Upload{filename: "ledger.json", path: "/tmp/upload"})
