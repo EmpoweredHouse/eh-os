@@ -1,7 +1,6 @@
 defmodule EhosWeb.ApplicationsLiveTest do
   use EhosWeb.ConnCase, async: true
 
-  import Ecto.Query
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -76,12 +75,14 @@ defmodule EhosWeb.ApplicationsLiveTest do
 
     upload(view, Jason.encode!(document))
 
-    assert has_element?(view, "#manifest-refusals li", "holds a NUL character")
+    reason = "the manifest holds a NUL character (\\u0000), which EHOS cannot store"
+    assert view |> element("#manifest-refusals") |> render() =~ reason
+    refute has_element?(view, "#manifest-refusals li:nth-child(2)")
 
-    assert %Ehos.Audit.Event{outcome: :refused, reason: "invalid"} =
-             Ehos.Repo.one(
-               from e in Ehos.Audit.Event, where: e.action == "manifest.submit", limit: 1
-             )
+    assert %Ehos.Audit.Event{outcome: :refused, reason: "invalid", details: details} =
+             Ehos.Repo.get_by!(Ehos.Audit.Event, action: "manifest.submit")
+
+    assert details == %{"refusals" => [reason]}
   end
 
   test "a file that is not JSON, or is too large, is refused before it is read", %{conn: conn} do
