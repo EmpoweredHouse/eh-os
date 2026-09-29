@@ -7,6 +7,14 @@ break what the one before it offered.
 
 ## [Unreleased]
 
+### Fixed
+
+- Validating a manifest checked each role's capabilities against a list of those declared, so a
+  1 MiB manifest took over half a second, inside a database transaction. It now takes about a
+  tenth of that.
+- Binding a role to an agent read and decoded the version in force once for every capability the
+  role grants, to check that the owner holds it. It now reads it once.
+
 ## [0.2.0] - 2026-09-28
 
 Identity and the console, Stage 4 of the [roadmap](docs/ROADMAP.md). People sign in and receive

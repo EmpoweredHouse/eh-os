@@ -236,14 +236,27 @@ defmodule Ehos.RoleBindings do
   # holds nothing, so their agent can be bound nothing.
   defp within_owner(%Agent{owner_id: owner_id}, capabilities, binding_scope) do
     owner = Repo.get!(Person, owner_id)
-    authority_scope = authority_scope(binding_scope)
+    owner_holds? = holder(owner, authority_scope(binding_scope))
 
-    if Enum.all?(capabilities, &holds?(owner, &1, authority_scope)),
+    if Enum.all?(capabilities, owner_holds?),
       do: :ok,
       else: {:error, :beyond_owner}
   end
 
   defp within_owner(_person, _capabilities, _binding_scope), do: :ok
+
+  # What `holds?/3` says of `principal` at `scope`, with its application capabilities there read
+  # once, not once per capability asked about.
+  defp holder(principal, {:application, application_id, environment_id} = scope) do
+    held = application_capabilities(principal, application_id, environment_id)
+
+    fn
+      "ehos." <> _ = capability -> holds?(principal, capability, scope)
+      capability -> MapSet.member?(held, capability)
+    end
+  end
+
+  defp holder(principal, scope), do: &holds?(principal, &1, scope)
 
   defp authority_scope(:platform), do: :platform
   defp authority_scope({:application, application}), do: {:application, application.id}

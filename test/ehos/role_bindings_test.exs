@@ -56,6 +56,39 @@ defmodule Ehos.RoleBindingsTest do
     }
   end
 
+  # The queries this process makes while `run` runs.
+  defp queries(run) do
+    test = self()
+    ref = make_ref()
+    handler = {__MODULE__, ref}
+
+    :ok =
+      :telemetry.attach(
+        handler,
+        [:ehos, :repo, :query],
+        fn _event, _measurements, _metadata, _config ->
+          if self() == test, do: send(test, {ref, :query})
+        end,
+        nil
+      )
+
+    try do
+      run.()
+    after
+      :telemetry.detach(handler)
+    end
+
+    count(ref, 0)
+  end
+
+  defp count(ref, counted) do
+    receive do
+      {^ref, :query} -> count(ref, counted + 1)
+    after
+      0 -> counted
+    end
+  end
+
   defp app_administrator(scope) do
     person = person_fixture()
     bind_role(person, "ehos.application_administrator", scope)
@@ -256,6 +289,49 @@ defmodule Ehos.RoleBindingsTest do
 
       assert RoleBindings.bind(c.admin, agent.id, @viewer, {:application, c.app, c.production}) ==
                {:error, :beyond_owner}
+    end
+
+    test "is bound a role of fifty capabilities with as many queries as a role of one", c do
+      staging = Repo.get!(Environment, c.staging)
+
+      [one, fifty] =
+        for size <- [1, 50] do
+          application = "wide#{size}"
+          role = "#{application}.all"
+
+          capabilities =
+            for i <- 1..size,
+                do: %{
+                  "name" => "#{application}.c#{i}",
+                  "command" => "c#{i}",
+                  "label" => "C",
+                  "principals" => ["human"]
+                }
+
+          document = %{
+            "schema" => "ehos.manifest/v1",
+            "application" => application,
+            "capabilities" => capabilities,
+            "roles" => [
+              %{
+                "name" => role,
+                "label" => "All",
+                "capabilities" => Enum.map(capabilities, & &1["name"])
+              }
+            ]
+          }
+
+          version = submit_manifest!(c.administrator, document)
+          {:ok, _} = Applications.activate(c.admin, version, staging)
+          scope = {:application, version.application_id, c.staging}
+          owner = person_fixture()
+          {:ok, _} = RoleBindings.bind(c.admin, owner.id, role, scope)
+          {:ok, agent} = Agents.create_agent(Scope.for_person(owner), "wide")
+
+          queries(fn -> {:ok, _} = RoleBindings.bind(c.admin, agent.id, role, scope) end)
+        end
+
+      assert fifty == one
     end
 
     test "is refused a platform role its owner does not hold, even by an administrator", c do
