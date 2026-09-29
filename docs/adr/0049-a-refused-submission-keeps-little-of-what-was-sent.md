@@ -75,7 +75,9 @@ Chosen: **option 1**.
   a code point a cut splits is dropped. Bytes that are not UTF-8, and NUL, become U+FFFD, so the
   row can always be written. This is done where every row is built, in `Ehos.Audit`.
 - A placeholder in a message that names no option of the validation is left as it is.
-- An agent's name may not hold control characters, which PostgreSQL would refuse in its column.
+- An agent's name may not hold control characters or bytes that are not UTF-8, which PostgreSQL
+  would refuse in its column, and its 80 characters are counted in code points, as the column
+  counts them.
 
 ### Consequences
 
@@ -87,7 +89,12 @@ Chosen: **option 1**.
   added later is bounded too.
 - Good, because a reason keeps its start and its end, where the field and why are; only the
   middle of what it quotes is lost.
-- Good, because no input can make a row fail to be written, so FM-21 holds for it.
+- Good, because no string in `details` can make a row fail to be written, and the manifest's and
+  the agent's own inputs no longer crash their decision before it is recorded, so FM-21 holds for
+  them.
+- Bad, because other decisions can still crash before their row on input their own validation
+  lets through: an email address with NUL, or of more code points than its column holds, when a
+  person asks to change theirs. Recorded as separate work.
 - Bad, because the record no longer has what a long value was. Mitigated by the submitter having
   had every reason in full, and by the value being refused anyway.
 - Bad, because a caller who holds the capability at some application can still write up to about
@@ -100,7 +107,10 @@ Chosen: **option 1**.
 - Bad, because a row's `details` still has no limit on how many strings it holds. Mitigated by
   refusals being cut to 20, and by the other lists being validated names: an activation's diff.
 - Neutral: map keys are not cut. They are the code's own, or role names from a validated
-  manifest.
+  manifest, which D-48 (proposed, in
+  [EmpoweredHouse/eh-os#48](https://github.com/EmpoweredHouse/eh-os/pull/48)) bounds at 127
+  characters. Until D-48 is in force a role name has no limit, and an activation's diff can carry
+  a long one as a key.
 - Neutral: the parse still runs inside the decision's transaction for a caller who holds the
   capability somewhere. Its cost is separate work.
 

@@ -29,9 +29,15 @@ defmodule Ehos.Agents.Agent do
     |> cast(attrs, [:name])
     |> update_change(:name, &String.trim/1)
     |> validate_required([:name])
-    |> validate_length(:name, max: 80)
-    # PostgreSQL refuses NUL and bytes that are not UTF-8, so such a name would crash the insert.
-    |> validate_format(:name, ~r/\A\P{Cc}*\z/u, message: "cannot hold control characters")
+    # Counted in code points, as its varchar(255) column counts: 80 graphemes can hold far more.
+    |> validate_length(:name, max: 80, count: :codepoints)
+    |> validate_change(:name, fn :name, name ->
+      # PostgreSQL refuses NUL and bytes that are not UTF-8, so such a name would crash the
+      # insert; a Unicode pattern would raise on the second, so they are checked first.
+      if String.valid?(name) and not String.match?(name, ~r/\p{Cc}/u),
+        do: [],
+        else: [name: "must be text without control characters"]
+    end)
     |> unique_constraint(:name,
       name: :agents_owner_id_name_index,
       message: "you have one already"

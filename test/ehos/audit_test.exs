@@ -260,6 +260,18 @@ defmodule Ehos.AuditTest do
       {:error, _} = Agents.create_agent(grace, "a\u0000b")
       assert %Event{details: %{"name" => "a\uFFFDb"}} = latest("agent.create")
 
+      {:error, _} = Agents.create_agent(grace, "a" <> String.duplicate("\u0301", 300))
+      assert %Event{outcome: :refused, reason: "invalid"} = latest("agent.create")
+
+      {:error, _} = Agents.create_agent(grace, <<"a", 0xFF, "b">>)
+      assert %Event{details: %{"name" => "a\uFFFDb"}} = latest("agent.create")
+
+      nul = put_in(manifest_fixture(), ["roles", Access.at(0), "capabilities"], ["a\u0000b"])
+      {:error, [_ | _]} = Applications.submit_manifest(c.admin, Jason.encode!(nul))
+
+      assert %Event{details: %{"refusals" => [refusal]}} = latest("manifest.submit")
+      assert refusal =~ "names a\uFFFDb, which this manifest does not declare"
+
       {:error, _} = RoleBindings.unbind(c.admin, String.duplicate("i", 100_000))
       assert %Event{details: %{"binding_id" => id}} = latest("role_binding.unbind")
       assert byte_size(id) <= 512 and id =~ "…"
