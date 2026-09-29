@@ -7,7 +7,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | Step | State | Evidence |
 | --- | --- | --- |
 | 0 · Decisions D-51–D-57 and this plan | merged: PR #58, `9be1faf`; D-51–D-57 accepted by the user on 29 September 2026 | CI on `9be1faf` (run 36578432194): all five jobs green |
-| 1 · `ehos.yaml` v1 in EHOS: schema, validator, checking page | in review on `stage-5/01-ehos-yaml`; both pre-PR reviews settled in two rounds | `mix precommit` green locally: 758 tests and 13 doctests, coverage 94.10% (the floor is now 94) |
+| 1 · `ehos.yaml` v1 in EHOS: schema, validator, checking page | merged: PR #59, `85fc336` | CI on `85fc336` (run 36588285875): all five jobs green; Check ran 758 tests and 13 doctests, coverage 94.17% (the floor is 94) |
 | 2 · `ehos.manifest/v2` in EHOS: two digests, the check before a deployment | not started | — |
 | 3 · The first client application, created with `ehosctl init` | not started. Its repository is `EmpoweredHouse/ehos-ledger` (private), created by the user on 29 September 2026 | — |
 | 4 · Environments in the console, realised by the operator | not started | — |
