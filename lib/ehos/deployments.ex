@@ -34,7 +34,9 @@ defmodule Ehos.Deployments do
   - `application`, the name the manifest gives, and `known`, whether EHOS has it already; a
     deployment of an unknown one creates it;
   - `digest` and `authority_digest`, the manifest's two digests (D-52);
-  - `in_force`, the version in force in the environment, or nil, and `authority`, `"unchanged"`
+  - `in_force`, the digest of the version in force in the environment, or nil: the version
+    itself, its document and who submitted it, are for holders of `ehos.application.register`,
+    which a deployer need not be. `authority` is `"unchanged"`
     when its authority digest is the manifest's, `"changed"` otherwise;
   - `diff`, what the authority adds and takes away there, as `Ehos.Applications.diff/2` says it;
   - `register`, whether the deployment also needs `ehos.application.register` there, because it
@@ -48,7 +50,7 @@ defmodule Ehos.Deployments do
           environment: Environment.t(),
           digest: String.t(),
           authority_digest: String.t(),
-          in_force: ManifestVersion.t() | nil,
+          in_force: String.t() | nil,
           authority: String.t(),
           diff: map(),
           register: %{needed: boolean(), held: boolean()},
@@ -148,7 +150,7 @@ defmodule Ehos.Deployments do
       environment: environment,
       digest: parsed.digest,
       authority_digest: parsed.authority_digest,
-      in_force: in_force,
+      in_force: in_force && in_force.digest,
       authority: authority,
       diff: Applications.diff(in_force && ManifestVersion.authority(in_force), parsed.authority),
       register: %{needed: register_needed, held: register_held},

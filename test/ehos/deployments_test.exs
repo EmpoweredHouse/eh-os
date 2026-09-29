@@ -106,7 +106,7 @@ defmodule Ehos.DeploymentsTest do
 
       assert preview.application == "ledger"
       assert preview.known
-      assert preview.in_force.id == c.in_force.id
+      assert preview.in_force == c.in_force.digest
       assert preview.authority == "unchanged"
       assert preview.authority_digest == c.in_force.authority_digest
       assert preview.diff == Applications.diff(nil, %{"capabilities" => [], "roles" => []})
