@@ -1,0 +1,169 @@
+---
+status: proposed
+date: 2026-09-29
+decision-makers: []
+consulted: [ehos-tools packages/ehos_app/priv/templates/ehos_app.install/ehos.yaml.eex; eh-os-contract PLAN.md (commit 8854df2)]
+---
+
+# D-51 · `ehos.yaml` is defined by EHOS alone, as a versioned JSON Schema it publishes, and the console checks a file against it before anything is deployed
+
+## Context and problem statement
+
+`ehos.yaml` is how a developer says what their workload needs in order to run
+([ARCHITECTURE.md §5.1](../ARCHITECTURE.md#51-what-a-workload-asks-for)). It is described today in
+three places, and they already differ:
+
+- ARCHITECTURE §5.1 gives an example with `app`, `needs` (database, secrets, capabilities),
+  `publishes`, `serves` and `health`, and says EHOS reads it from Stage 6;
+- the template in `ehos-tools` writes its own copy of that example and calls it a guess
+  (`packages/ehos_app/priv/templates/ehos_app.install/ehos.yaml.eex`);
+- `eh-os-contract` proposes a smaller file that holds only what the contract cannot know, from which
+  the build generates the manifest (PLAN.md, 29 September 2026).
+
+No schema exists anywhere, and nothing validates the file. Stage 5 is the first stage that acts on
+it: a deployment's ports, exposure, health checks and database come from it
+([ROADMAP](../ROADMAP.md#stage-5--the-first-deployment), [FM-28](../TESTING.md#environments-and-promotion)).
+On 29 September 2026 the user asked for one owner and a hard decision: the format belongs to EHOS,
+it is written down in a record, and the console checks a file against it.
+
+## Decision drivers
+
+1. One definition. Everything else (the template, the generator, an editor) refers to it and never
+   restates it.
+2. EHOS decides policy, so the file that asks EHOS for things is EHOS's to define. The contract is
+   the process owner's, and `ehos.yaml` is the developer's runtime intent (§5.1).
+3. A developer finds a mistake before a deployment is refused: in the editor, in CI, or in the
+   console.
+4. Language-neutral: a workload written in Go or Python declares its needs the same way
+   ([§5.4](../ARCHITECTURE.md#54-what-the-platform-already-provides)).
+5. Standard tools: a schema format editors and CI already understand.
+
+## Considered options
+
+1. **EHOS defines it as a versioned JSON Schema, published by EHOS**, and validates with it.
+2. **`eh-os-contract` defines and validates it**, since its generator reads the file first.
+3. **The template defines it**, and EHOS accepts what the template writes.
+4. **No `ehos.yaml`**: runtime intent goes into the application's own configuration, read by the
+   library.
+
+## Decision outcome
+
+Chosen option: **"EHOS defines it as a versioned JSON Schema"**, because it is the only option with
+one owner that also decides what the file asks for, and JSON Schema is what YAML editors and CI
+tools already validate against.
+
+**The definition.** `ehos.yaml` is YAML whose document satisfies the JSON Schema
+`ehos.yaml/v1`, kept in this repository and published by EHOS at a stable address. The page
+`docs/ehos-yaml.md` explains it field by field and is checked against the schema in CI. Nothing
+else describes the format. ARCHITECTURE §5.1 points to it. The template's file and
+`eh-os-contract`'s generator point to it too, and their tests validate what they write against the
+published schema.
+
+**Version 1 holds what Stage 5 acts on:**
+
+```yaml
+# yaml-language-server: $schema=https://ehos.localhost/schemas/ehos.yaml/v1.json
+schema: ehos.yaml/v1
+needs:
+  database:
+    engine: postgres
+    version: ">= 16"
+    migrate: [/app/bin/migrate]   # run before the workload starts, as the schema's owner
+serves:
+  - name: web
+    port: 4000
+    public: true                  # a request; EHOS decides whether to expose it
+health:
+  port: 4001                      # never exposed
+  ready: /health/ready
+  live: /health/live
+```
+
+- It has no `app`: an application's name is its domain's name
+  ([D-43](0043-verifier-as-built-authorizes-in-the-engine.md)). It has no `publishes` and no
+  capabilities of its own: those are the contract's, and the generator adds them
+  ([D-52](0052-one-manifest-generated-at-deploy-offers-and-needs.md)).
+- It is strict. An unknown key, a duplicate key, an anchor or alias, or a value of the wrong type is
+  refused, as a manifest is ([D-38](0038-manifest-schema-and-digest.md)). JSON Schema cannot say
+  some rules, and EHOS checks them beside it: serve names and ports are unique, the health port is
+  not a served port, and a port is between 1024 and 65535.
+- Secrets (Stage 8) and the capabilities a workload needs from another application (the second
+  application) are added to the schema when a stage needs them. A change that would refuse a file
+  `v1` accepted is a new version, `v2`, and EHOS keeps accepting the old one until a record retires
+  it.
+
+**The developer edits it; the deployment extends it.** `ehos.yaml` is the only file about runtime
+the developer writes. At deploy, `eh-os-contract` reads it together with the contracts and generates
+the application manifest. Every key of `ehos.yaml` appears in the manifest at the same path with the
+same value, and the contract adds keys but never changes one the developer wrote
+([D-52](0052-one-manifest-generated-at-deploy-offers-and-needs.md)). The developer never edits the
+generated manifest.
+
+**The console checks it.** Two places, both calling the one validator:
+
+- **A checking page**, open to anyone signed in: paste or upload an `ehos.yaml` and see each error
+  with its path, or that the file is valid, and the manifest keys the generator will add. It
+  decides nothing, so it records nothing. The API offers the same check, for CI and, from Stage 7,
+  for `ehosctl`.
+- **The deployment page**, before a person confirms, validates the submitted manifest as a whole,
+  shows what the application's authority adds or loses in that environment, and shows which need
+  would be bound to what, or refused (FM-28). This is [D-52](0052-one-manifest-generated-at-deploy-offers-and-needs.md)'s
+  check, and it is the only one that decides.
+
+### Consequences
+
+- Good, because there is one definition, and three repositories that disagree today now refer to it.
+- Good, because an editor with a YAML language server validates the file as it is typed, and CI can
+  run the same schema without EHOS.
+- Good, because the checking page lets someone who has never deployed see what EHOS will make of
+  their file.
+- Bad, because a change to the format now needs a pull request here and a matching change to the
+  template and the generator. That is the cost of one owner, and the published schema is what their
+  tests check against.
+- Bad, because EHOS now reads `ehos.yaml` from Stage 5, a stage earlier than ARCHITECTURE said. The
+  corpus of refusals in [TESTING.md A.3](../TESTING.md#a3-testing-the-checkers) starts in Stage 5
+  with what v1 refuses, and Stage 7 completes it.
+- Bad, because a JSON Schema validator becomes a dependency of the governance plane. It is chosen in
+  the step that adds it, from what hex.pm maintains for draft 2020-12.
+- Neutral: YAML is parsed into JSON's data model first, so the schema never sees YAML-only features.
+  They are refused before validation.
+
+### Confirmation
+
+- A unit test validates the example in `docs/ehos-yaml.md` against the schema, and CI fails if they
+  differ.
+- The corpus of `ehos.yaml` refusals (unknown key, duplicate key, alias, a served port equal to the
+  health port, and the rest) is tested one refusal per file, and grows into A.3's corpus in Stage 7.
+- LiveView tests of the checking page by element ID: a valid file, and a refused one with its path.
+- The template's generated `ehos.yaml` and `eh-os-contract`'s fixtures validate against the
+  published schema in their own CI.
+
+## Pros and cons of the options
+
+### EHOS defines it as a JSON Schema
+
+- Good, because the owner of the policy owns the request format, and editors understand the schema.
+- Bad, because two other repositories follow a schema they do not own.
+
+### `eh-os-contract` defines and validates it
+
+- Good, because the generator is the first to read it.
+- Bad, because a workload that is not built on `eh-os-contract` would have no definition to follow.
+- Bad, because EHOS would enforce a format another repository decides.
+
+### The template defines it
+
+- Good, because the developer sees it first there.
+- Bad, because a template is a starting point that gets copied and edited, not a definition.
+
+### No `ehos.yaml`
+
+- Good, because an Elixir application would have one fewer file.
+- Bad, because runtime intent would be Elixir configuration, which a workload in another language
+  cannot write, and which EHOS could only read through the library.
+
+## More information
+
+- Revisit when a field is needed that a workload cannot know before it is built (it belongs in the
+  environment's binding instead), or when `ehosctl verify` (Stage 7) needs to check the file without
+  EHOS, which the published schema already allows.
