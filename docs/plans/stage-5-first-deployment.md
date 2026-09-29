@@ -30,6 +30,22 @@ session are in "Notes for the next session" below and in [DEVELOPMENT.md](../DEV
   checks a file, and checks a deployment before it is confirmed. The developer edits `ehos.yaml`;
   at deploy `eh-os-contract` extends it with what the contracts offer into one manifest, and the
   deployment records the image's digest and that manifest (D-51, D-52).
+- One `ehos.yaml` per image, however many OTP applications the project holds. Each endpoint that
+  listens is one entry in `serves`. It names no application: the name is the contract domain's.
+  Only a project with several domains says which one, in an optional `application` (D-51).
+- The schema says which keys are required, which are optional, and which are required when another
+  is present. Defaults are applied when EHOS reads a file, never written into it (D-51).
+- `ehos.yaml` will evolve. `schema` is required; a released version is frozen; each version has a
+  parser into one internal model, and newer versions are reached by conversions that change no
+  meaning. The console gives an old file converted to the newest. The manifest records the
+  `ehos.yaml` version it came from, as `ehos_yaml` (D-51, D-52).
+- There is one checker, in EHOS behind its API. The console, CI and, from Stage 7, `ehosctl` call
+  it. Offline, the published schema checks structure, required keys and dependencies (D-51).
+- Each public endpoint gets its own host: `web` gets `<application>.<environment>`, any other
+  `<application>-<entry>.<environment>`; a private one gets only its `Service` (D-55).
+- While the governance plane is down, EHOS's address shows a page saying so (step 8).
+- The console gets `/environments` and an environment's tab on each application (steps 4 and 6).
+- Stage 4's follow-ups in #55 ship with 0.3.0.
 - An application's database is a schema `<application>_<environment>`, with an owner role that
   migrates and a runtime role that reads and writes, on the resource its environment binds it to.
   Resources are registered in the console in Stage 5. Each environment has a default one, and an
@@ -52,11 +68,13 @@ session are in "Notes for the next session" below and in [DEVELOPMENT.md](../DEV
 **Next:**
 
 1. The user merges #58. D-51–D-57 are accepted, so the steps can start.
-2. Steps 1 and 4 can start in parallel once their records are accepted. Step 3 needs step 1's
-   published schema, and its last check needs step 2; its work on the template can start beside
-   step 1. Its application lives in `EmpoweredHouse/ehos-ledger`, which the user created.
-3. Stage 4's follow-ups in #55 are released with 0.3.0 at the end of this stage, unless the user
-   wants a 0.2.1 first.
+2. Steps 1 and 4 can start in parallel. Step 3 needs step 1's published schema, and its last check
+   needs step 2; its work on the template can start beside step 1. Its application lives in
+   `EmpoweredHouse/ehos-ledger`, which the user created. Step 4's environments get their default
+   binding once step 5's register exists; until then an environment binds nothing, and a
+   deployment that needs a database is refused (FM-28).
+3. The user sends `eh-os-contract` the context of D-51 and D-52, so its generator can be built to
+   them.
 
 ## Context
 
@@ -83,8 +101,8 @@ Where it starts:
   `EHOS_AUDIENCE`, `EHOS_CA_FILE`, `DATABASE_URL` and `DATABASE_CA_CERT_FILE`. D-56 turns that list
   into the interface.
 - The local cluster runs k3s 1.36.4 with Traefik, the kube-router network policy controller, and
-  CloudNativePG 1.30.1, which manages roles (`Cluster.spec.managed.roles`) and schemas
-  (`Database.spec.schemas`) declaratively.
+  CloudNativePG 1.30.1, which manages roles (`DatabaseRole`) and schemas (`Database.spec.schemas`)
+  declaratively.
 
 Decisions it builds on: [D-26](../adr/0026-one-image-two-roles.md) (one image, two roles),
 [D-28](../adr/0028-cluster-api.md) (the cluster API), [D-30](../adr/0030-distribution-chart-waits-and-encrypts.md)
@@ -115,11 +133,15 @@ where they stand.
   - E10, [EmpoweredHouse/eh-os-contract#43](https://github.com/EmpoweredHouse/eh-os-contract/pull/43),
     in review. It adds `mix eh_os_contract.manifest`, which writes `ehos.manifest/v1` from v2
     contracts (commit `97047d5`). It does not read `ehos.yaml` yet;
-  - then the same task reads `ehos.yaml` and writes `ehos.manifest/v2` as D-52 says, validating
-    `ehos.yaml` against the schema EHOS publishes;
+  - then the same task reads `ehos.yaml` and writes `ehos.manifest/v2` as D-52 says: it validates
+    `ehos.yaml` against the schema EHOS publishes, keeps every key but `schema` at its path, records
+    `ehos_yaml`, takes the application's name from the domain or from `application` when there are
+    several, and refuses when there are several and none is named;
+  - it checks that its own tables and migrations work in a schema other than `public`, with no DDL
+    at run time (D-54, D-56);
   - the `connect_options` fix `test/apps/ledger/lib/ledger/application.ex` works around is merged
-    there (#35, #38), and E9, which the TaxVision check below also needs, is merged. Moving `ledger`'s pin and removing the workaround is a small change here, in
-    step 3's time;
+    there (#35, #38), and E9, which the TaxVision check below also needs, is merged. Moving
+    `ledger`'s pin and removing the workaround is a small change here, in step 3's time;
   - after E10: the TaxVision manifest it generates should equal
     `test/support/fixtures/manifests/taxvision.json`, the rest of D-43's confirmation. The fixture
     is known to be older than the model.
@@ -129,8 +151,8 @@ where they stand.
     endpoints. Its image does not build, because `mix deps.get` cannot read the private
     `eh-os-contract` (`docs/spike.md`), and its `ehos.yaml` is a copy of ARCHITECTURE §5.1;
   - `ehosctl` pins `github:EmpoweredHouse/ehos_app@v0.1.0`, a repository that does not exist yet;
-  - step 3 corrects the template to D-51 and D-56 before the first client application is created
-    with it.
+  - step 3 corrects the template to D-51, D-55 and D-56 before the first client application is
+    created with it.
 
 ## Steps
 
@@ -138,25 +160,33 @@ Each step is a branch `stage-5/NN-short-name`, merged by pull request with a mer
 
 ### 1 · `ehos.yaml` v1 in EHOS: schema, validator, checking page — D-51
 
-- The JSON Schema `ehos.yaml/v1` in `priv/schemas/`, served at `/schemas/ehos.yaml/v1.json`, with
-  D-51's required keys and dependencies in the schema itself, and `docs/ehos-yaml.md`, which
-  explains it field by field, with the table of what is required generated from the schema.
+- The JSON Schema `ehos.yaml/v1` in `priv/schemas/`, served at `/schemas/ehos.yaml/v1.json` and
+  carried by each release as a file, with D-51's required keys and dependencies (`required`,
+  `dependentRequired`, `if`/`then`) and the optional `application` in the schema itself, and
+  `docs/ehos-yaml.md`, which explains it field by field, with the table of what is required
+  generated from the schema.
 - A YAML parser that can refuse duplicate keys, anchors and aliases, and a JSON Schema validator
   for draft 2020-12, both chosen from what hex.pm maintains, each with its version checked when it
   is added. The rules JSON Schema cannot express are checked beside it (D-51).
 - `Ehos.Applications.EhosYaml.validate/1`, which returns every error with its path, dispatching on
   `schema` to that version's schema and parser into one internal model. Only `v1` exists, but the
   shape is there from the start, so `v2` adds a schema and a conversion, not a rewrite (D-51).
-- A console page, open to anyone signed in, that checks a pasted or uploaded file and shows the
-  keys the generator will add. `POST /api/ehos-yaml/check` does the same with an `ehos` credential.
-  Neither records anything: they decide nothing.
+- Defaults are applied when the file is read into the internal model, never into the file.
+- A console page, open to anyone signed in, that checks a pasted or uploaded file, or a generated
+  manifest, and shows the keys the generator will add. For a bare `ehos.yaml` it shows the
+  application's name as coming from the contract. For a file in an older version it gives the file
+  converted to the newest, once there is one. `POST /api/ehos-yaml/check` does the same with an
+  `ehos` credential, and is what `ehosctl` will call. Neither records anything: they decide
+  nothing.
 - **Verify:** the documentation's example validates, a unit test enforced in CI; a corpus of
-  refused files, one refusal each; LiveView tests by element ID.
+  refused files, one refusal each, a missing `schema` and a `database` without `engine` among them;
+  LiveView tests by element ID.
 
 ### 2 · `ehos.manifest/v2` in EHOS: two digests, the check before a deployment — D-52
 
-- Accept v2 beside v1. `needs`, `serves` and `health` are validated as step 1's `ehos.yaml`, and
-  `offers` as v1's capabilities and roles.
+- Accept v2 beside v1. `needs`, `serves` and `health` are validated as step 1's `ehos.yaml`, of the
+  version `ehos_yaml` names, and `offers` as v1's capabilities and roles. The canonical form sorts
+  what D-38 sorts, `principals` included, and `serves` by name, and keeps `migrate`'s order.
 - Compute the manifest digest and the authority digest from the authority form. Store the
   authority digest beside each version, computing it for Stage 4's versions in a migration that
   changes no stored digest. Activating a version with the authority digest in force needs no review.
@@ -173,9 +203,11 @@ In `ehos-tools`, then in the new repository.
   - a v2 example contract, `ledger`'s entries with `clerk` and `auditor`;
   - `eh_os_contract_auth` in front of the engine;
   - health on port 4001 (`/health/ready` once the keys are held);
-  - `ehos.yaml` as D-51's example, validated in the template's tests against the published schema;
-  - configuration read from D-56's variables, `DATABASE_SCHEMA` as the `search_path` and as Oban's
-    prefix;
+  - `ehos.yaml` as D-51's example, with the schema's copy from the release in `.ehos/`, validated in
+    the template's tests against the published schema, and endpoints configured on the same ports
+    as its `serves`;
+  - configuration read from D-56's variables (`PHX_SERVER` among them), `DATABASE_SCHEMA` as the
+    `search_path` and as Oban's prefix;
   - a Dockerfile that reads the private dependency through a BuildKit secret;
   - a CI workflow that builds the image by digest, pushes it to `ghcr.io`, runs
     `mix eh_os_contract.manifest` and publishes the manifest beside the digest.
@@ -195,6 +227,7 @@ In `ehos-tools`, then in the new repository.
   values (as [FM-24](../TESTING.md#environments-and-promotion) requires of every secret).
   Creating an environment (`ehos.environment.manage`) is recorded as every decision is, and so is
   removing one no deployment names. An environment's name has at most 54 characters from now on.
+  An environment of type `production` may be created more than once (D-57).
 - The governance plane writes `EhosEnvironment` objects. Its pods get a projected service account
   token again, and its `Role` gains nothing. A module on the governance side writes and watches the
   objects; the boundary library keeps it off the operator's modules.
@@ -207,8 +240,9 @@ In `ehos-tools`, then in the new repository.
   `namespaceSelector` would skip the namespaces it should refuse.
 - **Verify:** cluster tests: the operator is refused reading a Secret in `ehos-system`, a write
   outside its namespaces and in `default`, labelling `kube-system`, changing a namespace's Pod
-  Security label and a `RoleBinding` to another role; the governance plane is still refused a pod, a
-  secret, a network policy and a status;
+  Security label, a `RoleBinding` to another role, a pod image by tag or from another registry, and
+  an `Ingress` for `ehos.localhost`; the governance plane is still refused a pod, a secret, a network
+  policy and a status;
   a pod in the new namespace cannot reach a pod in another; the console shows the environment
   `Ready`.
 
@@ -229,7 +263,6 @@ In `ehos-tools`, then in the new repository.
   created, and an override per application × environment on the application's environment tab.
   A binding across D-57's line is refused and recorded; a binding a deployment has used does not
   move.
-- An environment of type `production` may be created more than once (D-57).
 - The operator writes the two roles as `DatabaseRole` objects with a connection limit, on the
   resource the binding names, their passwords as Secrets in `ehos-data` and in the environment's
   namespace, and the schema into that resource's `apps` `schemas`, and runs the grants Job as the
@@ -252,10 +285,13 @@ In `ehos-tools`, then in the new repository.
   `EhosApplication` and `EhosDeployment`, or refuses and records why (FM-28, FM-21).
 - `EhosDeployment`'s spec gains the served ports, exposure, health, the migrate command and the data
   binding (D-55), with the CRD regenerated by `mix ehos.gen.crds`.
-- The operator makes the `Deployment` (digest, probes, `maxUnavailable: 0`, the migrate init
-  container, D-56's variables and mounts), a `Service` per port, and an `Ingress` for each public
-  one: `<application>.<environment>.ehos.localhost` for the entry `web`, and
-  `<application>-<entry>.<environment>.ehos.localhost` for any other (D-55).
+- The operator makes the `Deployment` (digest, numeric `runAsUser`, probes, `maxUnavailable: 0`,
+  `progressDeadlineSeconds: 180`, the migrate init container after the grants Job, D-56's variables
+  and mounts), a `Service` per port, and an `Ingress` for each public one:
+  `<application>.<environment>.ehos.localhost` for the entry `web`, and
+  `<application>-<entry>.<environment>.ehos.localhost` for any other (D-55). A deployment whose host
+  label would pass 63 characters is refused and recorded. `EhosDeployment` gets the operator's
+  finalizer, so deleting it removes what was made.
 - Settle, as clarifications of D-45 in this step's pull request:
   - how an `Ingress` outside `ehos-system` gets a certificate for `*.<environment>.ehos.localhost`
     (a wildcard covers one label), since D-45 keeps the CA's `Issuer` in `ehos-system`, without the
@@ -293,8 +329,8 @@ In `ehos-tools`, then in the new repository.
   credential records an entry, an auditor's is refused. A killed pod returns and answers. A
   `kubectl` change is undone. Deploying, granting and creating environments cannot be done: EHOS's
   address answers 503 with the page below (P-7, FM-11);
-- a deployment asking for a need with no provider is refused and recorded, and nothing appears in
-  the cluster (FM-28).
+- a deployment asking for a need its environment has no binding for is refused and recorded, and
+  nothing appears in the cluster (FM-28).
 - **A page for when EHOS is unavailable** (the user's choice, 29 September 2026). While the
   governance plane has no ready pod, `https://ehos.localhost` answers 503 with a page, styled from
   the design system's tokens ([D-42](../adr/0042-console-design-system-vendored-copy.md)), saying
@@ -329,11 +365,15 @@ In `ehos-tools`, then in the new repository.
 
 ## Deliberately later
 
-Ephemeral environments, seeds and promotion (Stage 8) · secrets held by name (Stage 8) · browser
-sign-in to an application through EHOS (its own stage, before the first link for a client) · a
-deployment identity for CI (FM-17) · exposure outside the local cluster (G-19 beyond one
-installation) · a dedicated or external database provider · grants between applications as network
-rules (the second application) · reconciliation after the governance plane returns (FM-12, G-20).
+Ephemeral environments, seeds and promotion (Stage 8) · environment templates, joining resources,
+seeds and secrets' defaults (Stage 8) · secrets held by name (Stage 8) · browser sign-in to an
+application through EHOS (its own stage, before the first link for a client) · a deployment identity
+for CI (FM-17) · exposure outside the local cluster (G-19 beyond one installation) · environments in
+another cluster (G-22) · creating a resource from the console, a client's own database as a
+resource, and moving an application's data between resources (D-54) · a checker shared with
+`ehosctl` for the rules beyond the schema, offline (D-51) · one image carrying several applications
+of EHOS · grants between applications as network rules (the second application) · reconciliation
+after the governance plane returns (FM-12, G-20).
 
 ## Secrets, thought through for Stage 8
 
@@ -378,7 +418,8 @@ From a fresh clone:
 
 1. `mix setup`, then `mix check` green.
 2. `mix ehos.cluster up`.
-3. Invite yourself, sign in at `https://ehos.localhost`, create `production`.
+3. Invite yourself, sign in at `https://ehos.localhost`, set the class of the chart's resource on
+   `/resources`, and create `production` bound to it.
 4. Check the first client application's `ehos.yaml` on the checking page.
 5. Deploy its image by digest with its manifest, and wait for `active`.
 6. Take a credential for it and call it at `https://<application>.production.ehos.localhost`.
