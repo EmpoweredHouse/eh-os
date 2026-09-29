@@ -117,7 +117,10 @@ a test. And it matches the rule EHOS already applies to a request that cannot be
 - **A document read from its bytes is checked where it is decoded.** The one there is, a manifest,
   is refused by `Ehos.Applications.Manifest` as soon as its JSON is decoded, when it holds a NUL in
   any key or value, by a reason that quotes nothing. That refusal is a decision about a submission,
-  made inside `decide/4`, and it is recorded like any other refused manifest. Invalid UTF-8 cannot
+  and it is recorded like any other refused manifest, by `Audit.refused/4`, since a document is
+  parsed before the decision's transaction opens. A caller who may register no application is
+  refused before the document is read at all
+  ([D-50](0050-a-submission-is-refused-before-its-document-is-read.md)). Invalid UTF-8 cannot
   get that far: the JSON decoder refuses it, and says so as a reason.
 
 ### Consequences

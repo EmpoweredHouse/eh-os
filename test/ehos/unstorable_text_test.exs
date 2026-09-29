@@ -104,6 +104,10 @@ defmodule Ehos.UnstorableTextTest do
     end
   end
 
+  test "an application's name PostgreSQL cannot hold names no application" do
+    for name <- @unstorable, do: assert(Ehos.Applications.get_application_by_name(name) == nil)
+  end
+
   test "an address change to one PostgreSQL cannot hold is refused and recorded" do
     person = person_fixture()
 

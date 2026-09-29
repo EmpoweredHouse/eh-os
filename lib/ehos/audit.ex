@@ -318,8 +318,8 @@ defmodule Ehos.Audit do
   # never scanned. One that ends as a changed one does is changed too, so no text kept whole is
   # what another is kept as.
   defp storable_whole?(text) do
-    byte_size(text) <= 4 * @max_detail_length and String.valid?(text) and
-      not String.contains?(text, <<0>>) and not digest_ended?(text) and
+    byte_size(text) <= 4 * @max_detail_length and Ehos.Text.storable?(text) and
+      not digest_ended?(text) and
       (byte_size(text) <= @max_detail_length or
          length(String.codepoints(text)) <= @max_detail_length)
   end

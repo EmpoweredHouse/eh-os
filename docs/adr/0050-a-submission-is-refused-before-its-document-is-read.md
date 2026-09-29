@@ -69,6 +69,10 @@ who holds nothing, with one query and without reading the document at all.
   20 KiB of their choosing kept per refused request. Mitigated by that caller being someone an
   administrator trusted with an application. Rate limiting, still not built, is what would bound
   the number of rows, as D-46 says.
+- Neutral: such a refusal names no application, since the document naming one is not read, so
+  it is recorded at the platform, and only whoever reads the record there sees it. Before, a valid
+  document for an existing application was refused at that application, where its administrators
+  could read the row.
 - Neutral: the check reads the caller's bindings once more, outside the decision's transaction. The
   decision checks the capability again where it is needed, so a binding removed between the two
   only makes the later check refuse.

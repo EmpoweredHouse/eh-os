@@ -47,10 +47,11 @@ break what the one before it offered.
   raised an error instead of being refused, and the refusal was not recorded.
 - `null` in a role's capabilities is refused as "must not contain null", not with reasons naming
   an empty capability.
-- A NUL character in an agent's name, an email address or an application's name in a page's path,
-  or bytes that are not UTF-8 in that path, which a crafted request can send, are refused with a
-  message, or treated as naming nobody, instead of failing the request with nothing recorded
-  (FM-21, D-46).
+- A NUL character in an agent's name or an email address, or in an application's name looked up,
+  or bytes that are not UTF-8 there, are refused with a message, or treated as naming nobody,
+  instead of failing the decision with nothing recorded (FM-21, D-46). From a request, D-49's
+  boundary refuses them first; these guards are for a caller that is not one, such as the release
+  command.
 - A crafted event that sends something other than a string as a credential's audience, an
   invitation's address or an agent's name is refused and recorded, instead of crashing the page
   (D-39). An agent's name that is not a string is recorded as invalid, not as someone signed out.
