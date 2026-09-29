@@ -473,6 +473,44 @@ defmodule Ehos.AuditTest do
       assert cut?(name, "E")
       assert cut?(type, "t")
     end
+
+    test "a call site kept whole is still cut to 1,024 code points in each string", c do
+      # What EHOS holds is kept whole: a digest, and a string as long as the bound.
+      digest = "sha256:" <> String.duplicate("0", 64)
+      whole = String.duplicate("w", 1_024)
+
+      details = %{
+        "name" => long("n"),
+        "names" => [long("l"), whole],
+        long("k") => %{"nested" => long("d")},
+        "digest" => digest,
+        "nul" => "a\0b",
+        "count" => 3
+      }
+
+      {:ok, :done} =
+        Audit.decide(c.admin, "agent.create", [details: details], fn -> {:ok, :done, []} end)
+
+      {:error, :forbidden} =
+        Audit.decide(c.admin, "agent.create", [details: details], fn -> {:error, :forbidden} end)
+
+      _ = Audit.refused(nil, "agent.create", :forbidden, details: details)
+
+      cut = %{
+        "name" => String.duplicate("n", 1_024),
+        "names" => [String.duplicate("l", 1_024), whole],
+        String.duplicate("k", 1_024) => %{"nested" => String.duplicate("d", 1_024)},
+        "digest" => digest,
+        "nul" => "a\uFFFDb",
+        "count" => 3
+      }
+
+      assert for(e <- events("agent.create"), do: {e.outcome, e.details}) == [
+               {:allowed, cut},
+               {:refused, cut},
+               {:refused, cut}
+             ]
+    end
   end
 
   # `document` with one more role, which grants what its first role grants.

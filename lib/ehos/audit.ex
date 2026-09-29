@@ -21,7 +21,9 @@ defmodule Ehos.Audit do
   Reading the record needs `ehos.audit.read`, and shows the scopes where it is held.
 
   A row keeps what a caller sent only as far as `given/1` cuts it (D-46): the record is kept
-  longest of all, and a console's input can be anything of any length.
+  longest of all, and a console's input can be anything of any length. Behind that cut, every
+  string in a row's `details` is cut to 1,024 code points, a backstop for a call site that forgot
+  it, high enough to keep whole what EHOS holds.
   """
 
   import Ecto.Query, warn: false
@@ -64,6 +66,11 @@ defmodule Ehos.Audit do
 
   # What a row keeps of anything a caller sent, in code points: an id takes 36.
   @max_given_length 64
+
+  # What a row keeps of any string in its details, in code points (D-46): far more than anything
+  # EHOS holds, a digest of 71 or an address of 160, so only a caller's text that was not cut
+  # reaches it.
+  @max_detail_length 1_024
 
   @type action :: String.t()
 
@@ -272,7 +279,15 @@ defmodule Ehos.Audit do
 
   defp existing(_schema, _id), do: nil
 
-  defp insert!(%Event{} = event), do: Repo.insert!(event)
+  defp insert!(%Event{} = event), do: Repo.insert!(%{event | details: bounded(event.details)})
+
+  # Every string, a map's keys included; how many there are is left to each call site.
+  defp bounded(map) when is_map(map) and not is_struct(map),
+    do: Map.new(map, fn {key, value} -> {bounded(key), bounded(value)} end)
+
+  defp bounded(list) when is_list(list), do: Enum.map(list, &bounded/1)
+  defp bounded(text) when is_binary(text), do: cut(text, @max_detail_length)
+  defp bounded(other), do: other
 
   ## Reading
 
