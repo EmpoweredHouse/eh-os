@@ -1,0 +1,6 @@
+# expect: health.port (line 4): is a number JSON cannot hold
+schema: ehos.yaml/v1
+health:
+  port: .inf
+  ready: /health/ready
+  live: /health/live

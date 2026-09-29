@@ -1,0 +1,7 @@
+# expect: application (line 3): is the platform's own namespace
+schema: ehos.yaml/v1
+application: ehos
+health:
+  port: 4001
+  ready: /health/ready
+  live: /health/live

@@ -15,6 +15,7 @@ defmodule Ehos do
       Agents.Agent,
       Applications,
       Applications.Application,
+      Applications.EhosYaml,
       Applications.ManifestVersion,
       Audit,
       Audit.Event,

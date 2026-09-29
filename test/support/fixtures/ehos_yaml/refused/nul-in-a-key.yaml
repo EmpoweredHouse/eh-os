@@ -1,0 +1,8 @@
+# expect: - (line 3): has a key that holds a NUL character
+schema: ehos.yaml/v1
+"he\0alth":
+  port: 4001
+health:
+  port: 4001
+  ready: /health/ready
+  live: /health/live

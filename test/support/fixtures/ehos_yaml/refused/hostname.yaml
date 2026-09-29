@@ -1,0 +1,7 @@
+# expect: host (line 3): is not a field of ehos.yaml/v1
+schema: ehos.yaml/v1
+host: ledger.example.com
+health:
+  port: 4001
+  ready: /health/ready
+  live: /health/live

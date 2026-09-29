@@ -1,0 +1,6 @@
+# expect: health.ready (line 5): holds a NUL character
+schema: ehos.yaml/v1
+health:
+  port: 4001
+  ready: "/health/\u0000ready"
+  live: /health/live

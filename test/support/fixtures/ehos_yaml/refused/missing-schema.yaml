@@ -1,0 +1,5 @@
+# expect: schema (line 2): is required: it names the version
+health:
+  port: 4001
+  ready: /health/ready
+  live: /health/live

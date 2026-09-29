@@ -1,0 +1,10 @@
+# expect: needs.database.url (line 6): is not a field of ehos.yaml/v1
+schema: ehos.yaml/v1
+needs:
+  database:
+    engine: postgres
+    url: postgres://ledger:secret@db.example.com/ledger
+health:
+  port: 4001
+  ready: /health/ready
+  live: /health/live

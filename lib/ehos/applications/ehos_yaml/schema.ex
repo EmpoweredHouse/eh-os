@@ -1,0 +1,117 @@
+defmodule Ehos.Applications.EhosYaml.Schema do
+  @moduledoc false
+  # D-51: a version of `ehos.yaml` is its JSON Schema, validated with JSV. What JSV finds is said
+  # again in EHOS's words, each reason at the path of the value it is about, because JSV's own
+  # messages quote the schema ("does not conform to pattern …") and report every enclosing object
+  # as well.
+  #
+  # A reason is chosen by the kind of what failed, with the values the schema gives there. A
+  # version may give its own words for a place in its schema, by the location JSV reports it at,
+  # for every kind but a wrong type.
+
+  alias Ehos.Applications.EhosYaml.Path
+
+  @type error :: %{path: Path.t(), line: nil, message: String.t()}
+
+  # What failed inside a value is reported there; these report it again at every value around it.
+  @enclosing [:properties, :items, :additionalProperties, :"$ref", :allOf]
+
+  @spec build!(map()) :: JSV.Root.t()
+  def build!(schema), do: JSV.build!(schema)
+
+  @spec validate(term(), JSV.Root.t(), map(), %{String.t() => String.t()}) ::
+          {:ok, term()} | {:error, [error()]}
+  def validate(data, root, schema, words) do
+    case JSV.validate(data, root) do
+      {:ok, valid} ->
+        {:ok, valid}
+
+      {:error, error} ->
+        reasons =
+          error
+          |> JSV.normalize_error()
+          |> Map.fetch!(:details)
+          |> Enum.flat_map(&reasons(&1, data, schema, words))
+          |> Enum.uniq()
+
+        {:error, reasons}
+    end
+  end
+
+  defp reasons(unit, data, schema, words) do
+    path = Path.from_pointer(unit.instanceLocation, data)
+    here = resolve(schema, unit.schemaLocation)
+    own = Map.get(words, unit.schemaLocation)
+
+    Enum.flat_map(unit.errors, fn %{kind: kind, message: message} ->
+      cond do
+        kind in @enclosing -> []
+        kind == :required -> missing(here, value_at(data, path), path)
+        kind == :boolean_schema -> [error(path, unknown(unit.evaluationPath, schema, message))]
+        # A value of the wrong type is told its type: a version written as 16, a number, is not
+        # told that 16 is an example of what it should be.
+        own != nil and kind != :type -> [error(path, own)]
+        true -> [error(path, reason(kind, here, message))]
+      end
+    end)
+  end
+
+  # Each missing key is reported where it should be.
+  defp missing(%{"required" => required}, %{} = present, path) do
+    for key <- required, not Map.has_key?(present, key), do: error(path ++ [key], "is required")
+  end
+
+  defp missing(_here, _present, _path), do: []
+
+  # `additionalProperties: false` is the one schema of `false` a version has: a key it does not
+  # know.
+  defp unknown(evaluation_path, schema, message) do
+    if String.ends_with?(evaluation_path, "/additionalProperties"),
+      do: "is not a field of #{schema["title"]}",
+      else: message
+  end
+
+  defp reason(:type, %{"type" => type}, _message), do: "must be #{a(type)}"
+  defp reason(:const, %{"const" => value}, _message), do: "must be #{value}"
+  defp reason(:enum, %{"enum" => values}, _message), do: "must be #{Enum.join(values, " or ")}"
+  defp reason(:pattern, %{"pattern" => pattern}, _message), do: "must match #{pattern}"
+  defp reason(:minimum, %{"minimum" => min}, _message), do: "must be at least #{min}"
+  defp reason(:maximum, %{"maximum" => max}, _message), do: "must be at most #{max}"
+
+  defp reason(:minLength, %{"minLength" => min}, _message),
+    do: "must be at least #{min} #{characters(min)} long"
+
+  defp reason(:maxLength, %{"maxLength" => max}, _message),
+    do: "must be at most #{max} #{characters(max)} long"
+
+  defp reason(:minItems, %{"minItems" => min}, _message), do: "must list at least #{min}"
+  defp reason(:maxItems, %{"maxItems" => max}, _message), do: "must list at most #{max}"
+  defp reason(_kind, _here, message), do: message
+
+  defp a("object"), do: "a mapping of keys to values"
+  defp a("array"), do: "a list"
+  defp a("string"), do: "a string"
+  defp a("integer"), do: "an integer"
+  defp a("boolean"), do: "true or false"
+  defp a(type), do: "of type #{type}"
+
+  defp characters(1), do: "character"
+  defp characters(_count), do: "characters"
+
+  # The schema's own locations: `#`, `#/$defs/port`, `#/properties/application/not`.
+  defp resolve(schema, "#" <> pointer) do
+    pointer
+    |> String.split("/", trim: true)
+    |> Enum.reduce(schema, fn key, here -> if is_map(here), do: Map.get(here, key) end)
+  end
+
+  defp value_at(data, path) do
+    Enum.reduce(path, data, fn
+      index, list when is_integer(index) and is_list(list) -> Enum.at(list, index)
+      key, %{} = map -> Map.get(map, key)
+      _key, _other -> nil
+    end)
+  end
+
+  defp error(path, message), do: %{path: path, line: nil, message: message}
+end

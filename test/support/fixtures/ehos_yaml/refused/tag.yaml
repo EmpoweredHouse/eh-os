@@ -1,0 +1,6 @@
+# expect: - (line 4): a tag (tag:yaml.org,2002:int) is refused
+schema: ehos.yaml/v1
+health:
+  port: !!int 4001
+  ready: /health/ready
+  live: /health/live

@@ -1,0 +1,7 @@
+# expect: schema (line 3): is given twice in one mapping; the first is on line 2
+schema: ehos.yaml/v1
+schema: ehos.yaml/v1
+health:
+  port: 4001
+  ready: /health/ready
+  live: /health/live

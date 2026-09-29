@@ -1,0 +1,11 @@
+# expect: serves[1].name (line 6): is also the name of serves[0]
+schema: ehos.yaml/v1
+serves:
+  - name: web
+    port: 4000
+  - name: web
+    port: 4002
+health:
+  port: 4001
+  ready: /health/ready
+  live: /health/live

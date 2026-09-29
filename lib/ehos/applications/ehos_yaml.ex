@@ -1,0 +1,223 @@
+defmodule Ehos.Applications.EhosYaml do
+  @moduledoc """
+  `ehos.yaml`, what a workload needs in order to run, as its developer states it (D-51), and the
+  one internal model EHOS reads every version of it into.
+
+  EHOS owns the format. Each version is a JSON Schema in `priv/schemas/`, frozen once released,
+  served at `/schemas/<version>.json` and explained in `docs/ehos-yaml.md`, with a parser into
+  this model. `validate/1` reads a file:
+
+  1. the YAML is read into JSON's data model, and whatever JSON cannot say is refused: an anchor
+     or an alias, a tag, a directive, a duplicate key, a key that is not a string, a second
+     document, a number such as `.inf`, a NUL, bytes that are not UTF-8. So is what only makes a
+     parser work: nesting deeper than 16 levels, more than 256 of `[` and `{`, a list of more than
+     256 entries, a file of more than 64 KiB, a file the parser has not read within a second;
+  2. `schema` names the version, and a file without it is refused, never guessed at;
+  3. that version's schema validates the document, required keys and what depends on what
+     included, and the rules it cannot say are checked beside it;
+  4. the document is read into this model, and defaults are applied here, never written into the
+     file or a manifest.
+
+  A refusal lists every reason with the path of the value it is about and the line it is on.
+
+  Only `ehos.yaml/v1` exists. A later version adds a schema, a parser and a conversion from the
+  one before it, which changes no meaning (D-51).
+  """
+
+  alias Ehos.Applications.EhosYaml.{Database, Health, Path, Serve, V1, Yaml}
+
+  @enforce_keys [:version, :health]
+  defstruct [:version, :application, :database, :health, serves: []]
+
+  @typedoc """
+  A file as EHOS reads it: the version it was written in, the application it names, if any, the
+  database it needs, if any, what it serves and where it is probed.
+  """
+  @type t :: %__MODULE__{
+          version: String.t(),
+          application: String.t() | nil,
+          database: Database.t() | nil,
+          serves: [Serve.t()],
+          health: Health.t()
+        }
+
+  @typedoc """
+  One reason a file is refused: the path of the value it is about (`serves[1].port`, or `""` for
+  the file as a whole), the line that value is on when it is known, and what is wrong with it.
+  """
+  @type error :: %{path: String.t(), line: pos_integer() | nil, message: String.t()}
+
+  @versions %{"ehos.yaml/v1" => V1}
+  @latest "ehos.yaml/v1"
+  @max_bytes 65_536
+  @max_errors 50
+  @max_length 256
+
+  @doc "The versions EHOS accepts, oldest first."
+  @spec versions() :: [String.t()]
+  def versions, do: @versions |> Map.keys() |> Enum.sort()
+
+  @doc "The newest version, which a file in an older one is converted to."
+  @spec latest() :: String.t()
+  def latest, do: @latest
+
+  @doc "The largest file read, in bytes."
+  @spec max_bytes() :: pos_integer()
+  def max_bytes, do: @max_bytes
+
+  @doc """
+  The JSON Schema of `version`, byte for byte as the release carries it in
+  `priv/schemas/<version>.json`.
+  """
+  @spec schema_document(String.t()) :: {:ok, String.t()} | :error
+  def schema_document(version) do
+    with {:ok, module} <- Map.fetch(@versions, version), do: {:ok, module.document()}
+  end
+
+  @doc "The JSON Schema of `version`, decoded."
+  @spec schema(String.t()) :: {:ok, map()} | :error
+  def schema(version) do
+    with {:ok, module} <- Map.fetch(@versions, version), do: {:ok, module.schema()}
+  end
+
+  @doc """
+  Reads an `ehos.yaml` file.
+
+  Returns the internal model, or every reason the file is refused, sorted by line, those with no line
+  first: at most 50, then one more saying how many are not listed, each cut to
+  256 code points.
+  """
+  @spec validate(binary()) :: {:ok, t()} | {:error, [error()]}
+  def validate(text) when byte_size(text) > @max_bytes do
+    {:error,
+     finish(
+       [error([], "the file is #{byte_size(text)} bytes; at most #{@max_bytes} are read")],
+       %{}
+     )}
+  end
+
+  def validate(text) when is_binary(text) do
+    case Yaml.decode(text) do
+      {:ok, data, lines} ->
+        with {:error, errors} <- dispatch(data), do: {:error, finish(errors, lines)}
+
+      {:error, errors} ->
+        {:error, finish(errors, %{})}
+    end
+  end
+
+  @doc """
+  Reads a document already decoded into JSON's data model, such as the keys of `ehos.yaml` a
+  manifest carries, with the version it names in `schema`.
+  """
+  @spec read(term()) :: {:ok, t()} | {:error, [error()]}
+  def read(data) do
+    with {:error, errors} <- dispatch(data), do: {:error, finish(errors, %{})}
+  end
+
+  @doc """
+  The model as a JSON document with string keys: every key the version has, defaults applied, and
+  `nil` for what the file does not ask for. It is what EHOS reads, not what the file says, so it
+  is shown and never stored as the file.
+  """
+  @spec to_map(t()) :: map()
+  def to_map(%__MODULE__{} = model) do
+    %{
+      "schema" => model.version,
+      "application" => model.application,
+      "needs" => %{"database" => model.database && Map.from_struct(model.database)},
+      "serves" => Enum.map(model.serves, &Map.from_struct/1),
+      "health" => Map.from_struct(model.health)
+    }
+    |> stringify()
+  end
+
+  defp stringify(%{} = map),
+    do: Map.new(map, fn {key, value} -> {to_string(key), stringify(value)} end)
+
+  defp stringify(list) when is_list(list), do: Enum.map(list, &stringify/1)
+  defp stringify(value), do: value
+
+  @doc """
+  The keys `eh-os-contract`'s generator adds when it extends this file into an application
+  manifest, and where each value comes from (D-52). It changes none of the file's keys but
+  `schema`, whose value it keeps as `ehos_yaml`; an `application` the file names is kept as well.
+  """
+  @spec manifest_additions(t()) :: [{String.t(), String.t()}]
+  def manifest_additions(%__MODULE__{} = model) do
+    [{"schema", "ehos.manifest/v2, in place of #{model.version}"}, {"ehos_yaml", model.version}] ++
+      if(model.application,
+        do: [],
+        else: [{"application", "from the contract, when the manifest is generated"}]
+      ) ++
+      [
+        {"engine", "from the contracts: the library and version that run them"},
+        {"contracts", "from the contracts: each one's name, version and digest"},
+        {"offers", "from the contracts: the capabilities and roles they declare"}
+      ]
+  end
+
+  defp dispatch(%{"schema" => version} = data) when is_map_key(@versions, version),
+    do: Map.fetch!(@versions, version).read(data)
+
+  defp dispatch(%{"schema" => version}) when is_binary(version) do
+    {:error,
+     [
+       error(
+         ["schema"],
+         "#{version} is not a version EHOS accepts; it accepts #{Enum.join(versions(), ", ")}"
+       )
+     ]}
+  end
+
+  defp dispatch(%{"schema" => _other}),
+    do: {:error, [error(["schema"], "must be a string naming a version, such as #{@latest}")]}
+
+  defp dispatch(%{}) do
+    {:error,
+     [
+       error(
+         ["schema"],
+         "is required: it names the version the file is written in, such as #{@latest}"
+       )
+     ]}
+  end
+
+  defp dispatch(_other), do: {:error, [error([], "the file must be a mapping of keys to values")]}
+
+  # Each reason gets the line of its value or, for a key that is missing, of the nearest value
+  # around it.
+  defp finish(errors, lines) do
+    errors
+    |> Enum.map(fn error ->
+      %{
+        path: error.path |> Path.to_string() |> Ehos.Text.cut(@max_length),
+        line: error.line || line(lines, error.path),
+        message: Ehos.Text.cut(error.message, @max_length)
+      }
+    end)
+    |> Enum.uniq()
+    |> Enum.sort_by(&{&1.line || 0, &1.path, &1.message})
+    |> at_most()
+  end
+
+  defp line(lines, path) do
+    case Map.fetch(lines, path) do
+      {:ok, line} -> line
+      :error when path == [] -> nil
+      :error -> line(lines, Enum.drop(path, -1))
+    end
+  end
+
+  defp at_most(errors) do
+    case Enum.split(errors, @max_errors) do
+      {listed, []} -> listed
+      {listed, rest} -> listed ++ [%{path: "", line: nil, message: more(length(rest))}]
+    end
+  end
+
+  defp more(1), do: "and 1 more reason, not listed"
+  defp more(count), do: "and #{count} more reasons, not listed"
+
+  defp error(path, message), do: %{path: path, line: nil, message: message}
+end

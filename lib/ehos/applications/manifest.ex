@@ -229,21 +229,8 @@ defmodule Ehos.Applications.Manifest do
     end
   end
 
-  # Cut by code points, as the audit record cuts what it keeps: one grapheme can hold any number of
-  # them. A message quotes the decoded document or Jason's inspected token, so it is valid UTF-8;
-  # were it not, the cut would stop at the first invalid byte.
-  defp shorten(message) do
-    if leading_bytes(message, @max_message_length, 0) == byte_size(message) do
-      message
-    else
-      binary_part(message, 0, leading_bytes(message, @max_message_length - 1, 0)) <> "…"
-    end
-  end
-
-  defp leading_bytes(<<char::utf8, rest::binary>>, left, bytes) when left > 0,
-    do: leading_bytes(rest, left - 1, bytes + byte_size(<<char::utf8>>))
-
-  defp leading_bytes(_rest, _left, bytes), do: bytes
+  # A message quotes the decoded document or Jason's inspected token, so it is valid UTF-8.
+  defp shorten(message), do: Ehos.Text.cut(message, @max_message_length)
 
   defp flatten(errors, prefix) when is_map(errors) do
     Enum.flat_map(errors, fn {field, value} -> flatten(value, join(prefix, field)) end)

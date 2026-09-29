@@ -1,0 +1,20 @@
+# A project whose contracts declare several domains names the one this image is.
+schema: ehos.yaml/v1
+application: payroll
+needs:
+  database:
+    engine: postgres
+    version: "17"
+serves:
+  - name: web
+    port: 4000
+    public: true
+  - name: api
+    port: 4002
+    public: true
+  - name: metrics
+    port: 9568
+health:
+  port: 4001
+  ready: /health/ready
+  live: /health/live

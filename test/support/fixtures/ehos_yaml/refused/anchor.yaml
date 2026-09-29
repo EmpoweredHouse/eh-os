@@ -1,0 +1,7 @@
+# expect: - (line 3): an anchor (&health) is refused
+schema: ehos.yaml/v1
+health: &health
+  port: 4001
+  ready: /health/ready
+  live: /health/live
+copy: *health

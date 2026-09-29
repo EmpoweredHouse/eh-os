@@ -38,10 +38,16 @@ defmodule EhosWeb.Router do
     get "/jwks.json", JWKSController, :show
   end
 
+  # D-51: the JSON Schema of each version of ehos.yaml, public for the same reason.
+  scope "/schemas", EhosWeb do
+    get "/ehos.yaml/:file", SchemaController, :show
+  end
+
   scope "/api", EhosWeb do
     pipe_through :api
 
     post "/applications/manifests", ManifestController, :create
+    post "/ehos-yaml/check", EhosYamlController, :check
   end
 
   # Enable LiveDashboard and Swoosh mailbox preview in development
@@ -94,6 +100,7 @@ defmodule EhosWeb.Router do
       live "/bindings", BindingsLive, :index
       live "/me", MyRolesLive, :index
       live "/credentials", CredentialsLive, :index
+      live "/ehos-yaml", EhosYamlLive, :index
       live "/audit", AuditLive, :index
     end
 

@@ -1,0 +1,352 @@
+defmodule Ehos.Applications.EhosYamlTest do
+  use ExUnit.Case, async: true
+
+  alias Ehos.Applications.EhosYaml
+  alias Ehos.Applications.EhosYaml.{Database, Health, Serve}
+
+  @moduletag evidence: "D-51"
+
+  @corpus "test/support/fixtures/ehos_yaml"
+  @health "health:\n  port: 4001\n  ready: /health/ready\n  live: /health/live\n"
+
+  # The first ```yaml block of the page that explains the format.
+  defp documented_example do
+    [_before, rest] = "docs/ehos-yaml.md" |> File.read!() |> String.split("```yaml\n", parts: 2)
+    [example, _after] = String.split(rest, "```", parts: 2)
+    example
+  end
+
+  defp refused(text) do
+    assert {:error, errors} = EhosYaml.validate(text)
+    errors
+  end
+
+  describe "the example in docs/ehos-yaml.md" do
+    test "is valid, and reads into the model with every key the page shows" do
+      assert {:ok, model} = EhosYaml.validate(documented_example())
+
+      assert model == %EhosYaml{
+               version: "ehos.yaml/v1",
+               application: nil,
+               database: %Database{
+                 engine: "postgres",
+                 version: ">= 16",
+                 migrate: ["/app/bin/migrate"]
+               },
+               serves: [%Serve{name: "web", port: 4000, public: true}],
+               health: %Health{port: 4001, ready: "/health/ready", live: "/health/live"}
+             }
+    end
+  end
+
+  describe "the corpus of refused files, one refusal each" do
+    # Each file says on its first line what it must be refused for:
+    # `# expect: <path, or - for the file> (line <n>, or -): <the reason's start>`.
+    for file <- Path.wildcard("test/support/fixtures/ehos_yaml/refused/*.yaml") do
+      @file_path file
+      test "refuses #{Path.basename(file, ".yaml")}" do
+        text = File.read!(@file_path)
+
+        [_all, path, line, message] =
+          Regex.run(~r/\A# expect: (\S+) \((?:line )?(\d+|-)\): (.+)\n/, text)
+
+        assert [error] = refused(text)
+        assert error.path == if(path == "-", do: "", else: path)
+        assert error.line == if(line == "-", do: nil, else: String.to_integer(line))
+        assert String.starts_with?(error.message, message), error.message
+      end
+    end
+
+    test "holds the refusals D-51 and A.3 name" do
+      names =
+        "#{@corpus}/refused/*.yaml" |> Path.wildcard() |> Enum.map(&Path.basename(&1, ".yaml"))
+
+      for name <-
+            ~w(missing-schema database-without-engine health-port-served duplicate-key anchor
+               hostname connection-string secret-value grant-claim),
+          do: assert(name in names, "the corpus has no #{name}.yaml")
+    end
+  end
+
+  describe "valid files" do
+    for file <- Path.wildcard("test/support/fixtures/ehos_yaml/valid/*.yaml") do
+      @file_path file
+      test "reads #{Path.basename(file, ".yaml")}" do
+        assert {:ok, %EhosYaml{version: "ehos.yaml/v1"}} =
+                 @file_path |> File.read!() |> EhosYaml.validate()
+      end
+    end
+
+    test "a named application, a version without migration, and endpoints kept in their order" do
+      assert {:ok, model} =
+               "#{@corpus}/valid/several-domains.yaml" |> File.read!() |> EhosYaml.validate()
+
+      assert model.application == "payroll"
+      assert model.database == %Database{engine: "postgres", version: "17", migrate: []}
+
+      assert Enum.map(model.serves, &{&1.name, &1.public}) == [
+               {"web", true},
+               {"api", true},
+               {"metrics", false}
+             ]
+    end
+  end
+
+  describe "defaults" do
+    test "are applied when a file is read, and are the schema's own" do
+      {:ok, schema} = EhosYaml.schema("ehos.yaml/v1")
+      assert get_in(schema, ["$defs", "serve", "properties", "public", "default"]) == false
+
+      assert {:ok, model} =
+               EhosYaml.validate(
+                 "schema: ehos.yaml/v1\nserves:\n  - name: web\n    port: 4000\n" <> @health
+               )
+
+      assert model.serves == [%Serve{name: "web", port: 4000, public: false}]
+      assert model.database == nil
+    end
+
+    test "a file that needs nothing and serves nothing is read as such" do
+      assert {:ok, %EhosYaml{application: nil, database: nil, serves: []}} =
+               EhosYaml.validate("schema: ehos.yaml/v1\n" <> @health)
+    end
+
+    test "an integer written as 4001.0 is read as the integer" do
+      assert {:ok, model} =
+               EhosYaml.validate(
+                 ~s({"schema": "ehos.yaml/v1", "health": {"port": 4001.0, "ready": "/r", "live": "/l"}})
+               )
+
+      assert model.health.port === 4001
+    end
+  end
+
+  describe "YAML is read as YAML 1.2 into JSON's data model" do
+    test "yes, on and no are strings, not booleans" do
+      assert [%{path: "health.ready", message: "must be an HTTP path" <> _}] =
+               refused("schema: ehos.yaml/v1\nhealth:\n  port: 4001\n  ready: yes\n  live: /l\n")
+    end
+
+    test "a tag on a mapping is refused as a tag on a value is" do
+      assert [%{line: 2, message: "a tag (tag:yaml.org,2002:map) is refused" <> _}] =
+               refused("schema: ehos.yaml/v1\nhealth: !!map {port: 4001, ready: /r, live: /l}\n")
+    end
+
+    test "a file nested deeper than the schema could be is refused where the parser passes the limit" do
+      deep = "schema: ehos.yaml/v1\nx:\n" <> String.duplicate("- ", 20) <> "a\n"
+
+      assert [%{message: "nests deeper than 16 levels", line: 3}] = refused(deep)
+    end
+
+    # yamerl's work grows with the square of how deep a file nests: 64 KiB of `[` took it over a
+    # minute, and 64 KiB of `- ` three seconds, before either was refused.
+    test "files crafted to make the parser work are refused at once" do
+      half = div(EhosYaml.max_bytes(), 2) - 16
+
+      for {text, reason} <- [
+            {String.duplicate("[", half) <> String.duplicate("]", half),
+             "the file holds more than 256"},
+            {String.duplicate("{a: ", div(half, 2)) <> "1", "the file holds more than 256"},
+            {String.duplicate("- ", half) <> "x", "nests deeper than 16 levels"},
+            {String.duplicate("---\n", div(half, 2)),
+             "the file holds more than one YAML document"}
+          ] do
+        {microseconds, errors} = :timer.tc(fn -> refused(text) end)
+
+        assert [%{message: message}] = errors
+        assert String.starts_with?(message, reason)
+        assert microseconds < 1_000_000, "#{reason}: #{div(microseconds, 1000)} ms"
+      end
+    end
+
+    test "a list of more than 256 entries is refused whole, at once" do
+      long = fn count ->
+        "schema: ehos.yaml/v1\n" <>
+          @health <> "serves: [#{Enum.join(List.duplicate("1", count), ",")}]\n"
+      end
+
+      assert length(refused(long.(256))) == 51
+
+      {microseconds, errors} = :timer.tc(fn -> refused(long.(30_000)) end)
+      assert [%{path: "serves", line: 6, message: "lists more than 256 entries"}] = errors
+      assert microseconds < 1_000_000, "#{div(microseconds, 1000)} ms"
+    end
+
+    # yamerl holds back a flow collection's tokens and copies them for each one it adds, so one
+    # wide collection took it up to 84 s. Whatever it spends, it spends a second at most.
+    test "a file the parser would work on for long is refused when its budget runs out" do
+      wide = "[" <> String.duplicate("a: ,", div(EhosYaml.max_bytes(), 4) - 1) <> "]"
+
+      {microseconds, errors} = :timer.tc(fn -> refused(wide) end)
+
+      assert [%{path: "", line: nil, message: "the file takes more to parse" <> _}] = errors
+      assert microseconds < 3_000_000, "#{div(microseconds, 1000)} ms"
+    end
+
+    test "a file yamerl fails on is refused, not raised" do
+      assert [%{path: "", message: "the file is not YAML that EHOS can read"}] = refused(": 1\n")
+    end
+
+    test "256 of [ and { are read, wherever they are, and one more is refused" do
+      quoted = fn count ->
+        "schema: ehos.yaml/v1\n" <> @health <> "x: \"#{String.duplicate("[", count)}\"\n"
+      end
+
+      assert [%{path: "x", message: "is not a field of ehos.yaml/v1"}] = refused(quoted.(256))
+      assert [%{path: "", message: "the file holds more than 256" <> _}] = refused(quoted.(257))
+    end
+
+    test "bytes that are not UTF-8, or a NUL, are refused before the file is parsed" do
+      assert [%{path: "", message: "the file is not UTF-8 text"}] = refused("schema: \xff\n")
+      assert [%{path: "", message: "holds a NUL character" <> _}] = refused("schema: a\0b\n")
+    end
+
+    test "a file larger than 64 KiB is refused unread" do
+      text = "schema: ehos.yaml/v1\n" <> String.duplicate("#", EhosYaml.max_bytes())
+
+      assert [%{path: "", message: "the file is " <> _}] = refused(text)
+    end
+  end
+
+  describe "reasons" do
+    test "list every reason, sorted by line, and a missing key at the line of what holds it" do
+      text = """
+      schema: ehos.yaml/v1
+      host: db.example.com
+      serves:
+        - name: web
+          port: 80
+      health:
+        port: 4001
+        ready: /health/ready
+      """
+
+      assert refused(text) == [
+               %{path: "host", line: 2, message: "is not a field of ehos.yaml/v1"},
+               %{
+                 path: "serves[0].port",
+                 line: 5,
+                 message: "must be an integer from 1024 to 65535"
+               },
+               %{path: "health.live", line: 6, message: "is required"}
+             ]
+    end
+
+    test "are at most 50, then one line counting the rest" do
+      keys = for n <- 1..60, into: "", do: "unknown_#{n}: x\n"
+
+      errors = refused("schema: ehos.yaml/v1\n" <> keys <> @health)
+
+      assert length(errors) == 51
+
+      assert List.last(errors) == %{
+               path: "",
+               line: nil,
+               message: "and 10 more reasons, not listed"
+             }
+    end
+
+    test "a path or a reason that quotes the file is cut" do
+      long = String.duplicate("k", 1000)
+
+      assert [%{path: path}] = refused("schema: ehos.yaml/v1\n#{long}: x\n" <> @health)
+      assert path == ~s([") <> String.duplicate("k", 63) <> ~s(…"])
+
+      assert [%{message: message}] = refused("schema: ehos.yaml/v1\nhealth: &#{long} x\n")
+      assert String.length(message) == 256
+      assert String.ends_with?(message, "…")
+    end
+
+    test "a list longer than the schema allows says how long it may be" do
+      serves = for n <- 1..17, into: "", do: "  - name: s#{n}\n    port: #{5000 + n}\n"
+
+      assert [%{path: "serves", message: "must list at most 16"}] =
+               refused("schema: ehos.yaml/v1\nserves:\n" <> serves <> @health)
+    end
+
+    test "an argument of the migrate command longer than the schema allows says so" do
+      long = String.duplicate("a", 1025)
+
+      assert [
+               %{
+                 path: "needs.database.migrate[0]",
+                 message: "must be at most 1024 characters long"
+               }
+             ] =
+               refused(
+                 "schema: ehos.yaml/v1\nneeds:\n  database:\n    engine: postgres\n    migrate: [#{long}]\n" <>
+                   @health
+               )
+    end
+  end
+
+  describe "read/1, for a document already decoded" do
+    test "reads it by the version it names" do
+      assert {:ok, %EhosYaml{health: %Health{port: 4001}}} =
+               EhosYaml.read(%{
+                 "schema" => "ehos.yaml/v1",
+                 "health" => %{"port" => 4001, "ready" => "/r", "live" => "/l"}
+               })
+    end
+
+    test "refuses one that names no version, without lines" do
+      assert {:error, [%{path: "schema", line: nil, message: "is required" <> _}]} =
+               EhosYaml.read(%{"health" => %{}})
+    end
+  end
+
+  describe "versions" do
+    test "v1 is the only one, and the newest" do
+      assert EhosYaml.versions() == ["ehos.yaml/v1"]
+      assert EhosYaml.latest() == "ehos.yaml/v1"
+    end
+
+    test "each version's schema is the file the release carries, byte for byte" do
+      assert EhosYaml.schema_document("ehos.yaml/v1") ==
+               {:ok, File.read!("priv/schemas/ehos.yaml/v1.json")}
+
+      assert EhosYaml.schema_document("ehos.yaml/v2") == :error
+      assert EhosYaml.schema("ehos.yaml/v2") == :error
+    end
+
+    test "every schema in priv/schemas/ehos.yaml is a version EHOS accepts, named by its title" do
+      for file <- Path.wildcard("priv/schemas/ehos.yaml/*.json") do
+        schema = file |> File.read!() |> Jason.decode!()
+        assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
+        assert schema["title"] == "ehos.yaml/" <> Path.basename(file, ".json")
+        assert schema["title"] in EhosYaml.versions()
+      end
+    end
+  end
+
+  describe "what the check shows" do
+    setup do
+      {:ok, model} = EhosYaml.validate(documented_example())
+      %{model: model}
+    end
+
+    test "to_map/1 is the model as JSON, defaults applied", %{model: model} do
+      assert EhosYaml.to_map(model) == %{
+               "schema" => "ehos.yaml/v1",
+               "application" => nil,
+               "needs" => %{
+                 "database" => %{
+                   "engine" => "postgres",
+                   "version" => ">= 16",
+                   "migrate" => ["/app/bin/migrate"]
+                 }
+               },
+               "serves" => [%{"name" => "web", "port" => 4000, "public" => true}],
+               "health" => %{"port" => 4001, "ready" => "/health/ready", "live" => "/health/live"}
+             }
+    end
+
+    test "the generator adds the application only when the file names none", %{model: model} do
+      keys = model |> EhosYaml.manifest_additions() |> Enum.map(&elem(&1, 0))
+      assert keys == ~w(schema ehos_yaml application engine contracts offers)
+
+      named = model |> Map.put(:application, "ledger") |> EhosYaml.manifest_additions()
+      refute List.keymember?(named, "application", 0)
+    end
+  end
+end
