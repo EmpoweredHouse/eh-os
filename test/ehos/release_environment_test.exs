@@ -111,6 +111,28 @@ defmodule Ehos.ReleaseEnvironmentTest do
       assert output =~ "Wrote the object of production."
     end
 
+    test "leaves out an environment removed while it runs, rather than bring its object back" do
+      first = environment_fixture(%{name: "a-first"})
+      second = environment_fixture(%{name: "b-second"})
+      test = self()
+
+      # The second is removed while the first is being written, after the list was read.
+      stub(Ehos.Environments.ClusterMock, :apply_environment, fn environment ->
+        if environment.id == first.id do
+          Repo.update!(Ecto.Changeset.change(second, removed_at: DateTime.utc_now(:second)))
+        end
+
+        send(test, {:written, environment.name})
+        :ok
+      end)
+
+      output = capture_io(fn -> assert Release.print_objects() == :ok end)
+
+      assert_received {:written, "a-first"}
+      refute_received {:written, "b-second"}
+      refute output =~ "b-second"
+    end
+
     test "says when there is nothing to write" do
       assert capture_io(fn -> Release.print_objects() end) =~ "There are no environments."
     end

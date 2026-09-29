@@ -214,14 +214,25 @@ defmodule Ehos.Environments do
 
   For an installation upgraded from before 0.3.0, whose environments are rows with no object: nothing
   else writes one, and such an environment cannot be created again while its name is taken, nor
-  removed while anything names it. Writing is server-side apply, so an object already there is left
-  as it is. It decides nothing, so it records nothing: each environment was decided when it was
-  created (D-58).
+  removed while anything names it. Writing is server-side apply as the governance plane, so an
+  object already there gets back the type its row records, whoever changed it. It decides nothing,
+  so it records nothing: each environment was decided when it was created (D-58).
+
+  Each object is written while its row is share-locked and found not removed, so a removal made
+  while the command runs is either waited for or seen, and an environment removed meanwhile is left
+  out rather than brought back.
   """
   @spec write_objects() :: [{String.t(), :ok | {:error, Ehos.Cluster.error()}}]
   def write_objects do
-    for environment <- list_environments() do
-      {environment.name, Cluster.impl().apply_environment(environment)}
+    for environment <- list_environments(),
+        {:ok, {:written, result}} <- [Repo.transact(fn -> write_current(environment.id) end)],
+        do: {environment.name, result}
+  end
+
+  defp write_current(id) do
+    case lock_current(id, :share) do
+      nil -> {:ok, :removed}
+      environment -> {:ok, {:written, Cluster.impl().apply_environment(environment)}}
     end
   end
 
