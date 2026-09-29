@@ -132,11 +132,40 @@ defmodule Ehos.Applications.EhosYamlTest do
                refused("schema: ehos.yaml/v1\nhealth: !!map {port: 4001, ready: /r, live: /l}\n")
     end
 
-    test "a file nested deeper than the schema could be is refused where it passes the limit" do
-      deep =
-        "schema: ehos.yaml/v1\nx: " <> String.duplicate("[", 5000) <> String.duplicate("]", 5000)
+    test "a file nested deeper than the schema could be is refused where the parser passes the limit" do
+      deep = "schema: ehos.yaml/v1\nx:\n" <> String.duplicate("- ", 20) <> "a\n"
 
-      assert [%{message: "nests deeper than 16 levels"}] = refused(deep)
+      assert [%{message: "nests deeper than 16 levels", line: 3}] = refused(deep)
+    end
+
+    # yamerl's work grows with the square of how deep a file nests: 64 KiB of `[` took it over a
+    # minute, and 64 KiB of `- ` three seconds, before either was refused.
+    test "files crafted to make the parser work are refused at once" do
+      half = div(EhosYaml.max_bytes(), 2) - 16
+
+      for {text, reason} <- [
+            {String.duplicate("[", half) <> String.duplicate("]", half),
+             "the file holds more than 256"},
+            {String.duplicate("{a: ", div(half, 2)) <> "1", "the file holds more than 256"},
+            {String.duplicate("- ", half) <> "x", "nests deeper than 16 levels"},
+            {String.duplicate("---\n", div(half, 2)),
+             "the file holds more than one YAML document"}
+          ] do
+        {microseconds, errors} = :timer.tc(fn -> refused(text) end)
+
+        assert [%{message: message}] = errors
+        assert String.starts_with?(message, reason)
+        assert microseconds < 1_000_000, "#{reason}: #{div(microseconds, 1000)} ms"
+      end
+    end
+
+    test "256 of [ and { are read, wherever they are, and one more is refused" do
+      quoted = fn count ->
+        "schema: ehos.yaml/v1\n" <> @health <> "x: \"#{String.duplicate("[", count)}\"\n"
+      end
+
+      assert [%{path: "x", message: "is not a field of ehos.yaml/v1"}] = refused(quoted.(256))
+      assert [%{path: "", message: "the file holds more than 256" <> _}] = refused(quoted.(257))
     end
 
     test "bytes that are not UTF-8, or a NUL, are refused before the file is parsed" do

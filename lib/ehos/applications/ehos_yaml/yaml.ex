@@ -15,9 +15,13 @@ defmodule Ehos.Applications.EhosYaml.Yaml do
   @type lines :: %{Path.t() => pos_integer()}
 
   @construction [:detailed_constr, {:schema, :core}, {:keep_duplicate_keys, true}]
-  # The schema nests four levels deep. A deeper document is refused where it passes this, before
-  # its paths, each as long as its depth, cost the square of it.
+  # The schema nests four levels deep. yamerl's work grows with the square of how deep a file
+  # nests, so a deeper one is refused as its parser reaches the limit, before anything is built.
   @max_depth 16
+  # yamerl holds back the tokens of a flow collection (`[…]`, `{…}`) until it has read the whole of
+  # it, so the depth of those is bounded before it reads anything, by how many there may be: 64 KiB
+  # of `[` took it more than a minute, and 256 nested take it milliseconds.
+  @max_flow 256
   @directives [:yamerl_yaml_directive, :yamerl_tag_directive, :yamerl_reserved_directive]
   @only_json "ehos.yaml holds only what JSON can"
 
@@ -34,18 +38,55 @@ defmodule Ehos.Applications.EhosYaml.Yaml do
   # Latin-1; both are refused before it reads anything.
   defp readable(text) do
     cond do
-      not String.valid?(text) -> refuse(nil, "the file is not UTF-8 text")
-      String.contains?(text, <<0>>) -> refuse(nil, nul())
-      true -> :ok
+      not String.valid?(text) ->
+        refuse(nil, "the file is not UTF-8 text")
+
+      String.contains?(text, <<0>>) ->
+        refuse(nil, nul())
+
+      length(:binary.matches(text, ["[", "{"])) > @max_flow ->
+        refuse(
+          nil,
+          "the file holds more than #{@max_flow} of [ and {, far more than ehos.yaml needs"
+        )
+
+      true ->
+        :ok
     end
   end
 
   defp plain(text) do
-    _ = :yamerl_parser.string(text, [{:token_fun, &plain_token/1}])
+    _ = :yamerl_parser.string(text, [{:token_fun, token_fun(0, 0)}])
     :ok
   catch
     {__MODULE__, error} -> {:error, [error]}
     {:yamerl_exception, errors} -> {:error, Enum.map(errors, &parsing_error/1)}
+  end
+
+  # The token function carries how deep the parser is and how many documents it has begun, so a
+  # second document, or a collection past the limit, is refused as soon as the parser reaches it.
+  defp token_fun(depth, documents), do: &{:ok, next(&1, depth, documents)}
+
+  defp next({:yamerl_doc_start, line, _column, _version, _tags}, _depth, 1),
+    do: throw_refusal(line, "the file holds more than one YAML document")
+
+  defp next({:yamerl_doc_start, _line, _column, _version, _tags}, depth, documents),
+    do: token_fun(depth, documents + 1)
+
+  defp next({:yamerl_collection_start, line, _column, tag, _style, _kind}, depth, documents) do
+    untagged(tag)
+
+    if depth == @max_depth,
+      do: throw_refusal(line, "nests deeper than #{@max_depth} levels"),
+      else: token_fun(depth + 1, documents)
+  end
+
+  defp next({:yamerl_collection_end, _line, _column, _style, _kind}, depth, documents),
+    do: token_fun(depth - 1, documents)
+
+  defp next(token, depth, documents) do
+    plain_token(token)
+    token_fun(depth, documents)
   end
 
   defp plain_token({:yamerl_anchor, line, _column, name}),
@@ -58,9 +99,6 @@ defmodule Ehos.Applications.EhosYaml.Yaml do
     do: throw_refusal(elem(token, 1), "a directive is refused: ehos.yaml is YAML 1.2 as it is")
 
   defp plain_token({:yamerl_scalar, _line, _column, tag, _style, _substyle, _text}),
-    do: untagged(tag)
-
-  defp plain_token({:yamerl_collection_start, _line, _column, tag, _style, _kind}),
     do: untagged(tag)
 
   defp plain_token(_token), do: :ok
@@ -101,9 +139,6 @@ defmodule Ehos.Applications.EhosYaml.Yaml do
       errors -> {:error, Enum.reverse(errors)}
     end
   end
-
-  defp node(node, path, acc) when length(path) > @max_depth,
-    do: {nil, add(acc, error(path, line(node), "nests deeper than #{@max_depth} levels"))}
 
   defp node({:yamerl_map, _module, _tag, _position, pairs}, path, acc) do
     {entries, _seen, acc} =

@@ -1,4 +1,4 @@
-# expect: - (line 8): the file holds more than one YAML document
+# expect: - (line 7): the file holds more than one YAML document
 schema: ehos.yaml/v1
 health:
   port: 4001
