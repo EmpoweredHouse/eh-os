@@ -9,7 +9,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 0 · Decisions D-51–D-56 and this plan | on `stage-5/00-plan`; D-51–D-56 proposed | — |
 | 1 · `ehos.yaml` v1 in EHOS: schema, validator, checking page | not started; waits for D-51 | — |
 | 2 · `ehos.manifest/v2` in EHOS: two digests, the check before a deployment | not started; waits for D-52 | — |
-| 3 · The first client application, created with `ehosctl init` | not started; waits for D-51, D-52, D-56 and the user's repository | — |
+| 3 · The first client application, created with `ehosctl init` | not started; waits for D-51, D-52 and D-56. Its repository is [EmpoweredHouse/ehos-ledger](https://github.com/EmpoweredHouse/ehos-ledger), created by the user on 29 September 2026 | — |
 | 4 · Environments in the console, realised by the operator | not started; waits for D-55 | — |
 | 5 · Application data: the shared instance, schemas and two roles | not started; waits for D-54 | — |
 | 6 · Deploying by digest | not started; waits for steps 2–5, D-53, D-56 | — |
@@ -44,9 +44,10 @@ session are in "Notes for the next session" below and in [DEVELOPMENT.md](../DEV
 **Next:**
 
 1. The user decides D-51–D-56. Code that depends on a proposed record waits.
-2. The user names the first client application's repository (for example
-   `EmpoweredHouse/ledger`) and creates it, or allows it to be created.
-3. Steps 1, 3 and 4 can start in parallel once their records are accepted.
+2. Steps 1, 3 and 4 can start in parallel once their records are accepted. Step 3's application
+   lives in `EmpoweredHouse/ehos-ledger`, which the user created.
+3. Stage 4's follow-ups in #55 are released with 0.3.0 at the end of this stage, unless the user
+   wants a 0.2.1 first.
 
 ## Context
 
@@ -165,8 +166,9 @@ In `ehos-tools`, then in the new repository.
   - a CI workflow that builds the image by digest, pushes it to `ghcr.io`, runs
     `mix eh_os_contract.manifest` and publishes the manifest beside the digest.
 - Publish the template where `ehosctl` pins it, or point `ehosctl` at the path it lives in.
-- Run `ehosctl init` for the new application, port `ledger`'s behaviour and tests, and see its CI
-  build and publish an image and a manifest.
+- Run `ehosctl init` for the new application in `EmpoweredHouse/ehos-ledger`, port `ledger`'s
+  behaviour and tests, and see its CI build and publish an image and a manifest. The application's
+  name in EHOS is its domain's, `ledger` (D-43); the repository's name does not enter EHOS.
 - **Verify:** from a clean checkout of the new repository, CI green; the image runs locally against
   PostgreSQL with only D-56's variables set; the manifest validates at step 2's endpoint.
 
@@ -239,10 +241,20 @@ In `ehos-tools`, then in the new repository.
 - wait for `active`; the pod's `imageID` equals the recorded digest;
 - scale the governance plane to zero. The application answers at its address: a clerk's
   credential records an entry, an auditor's is refused. A killed pod returns and answers. A
-  `kubectl` change is undone. Deploying, granting and creating environments cannot be done, since
-  EHOS's address answers 503 (FM-11);
+  `kubectl` change is undone. Deploying, granting and creating environments cannot be done: EHOS's
+  address answers 503 with the page below (P-7, FM-11);
 - a deployment asking for a need with no provider is refused and recorded, and nothing appears in
   the cluster (FM-28).
+- **A page for when EHOS is unavailable** (the user's choice, 29 September 2026). While the
+  governance plane has no ready pod, `https://ehos.localhost` answers 503 with a page, styled from
+  the design system's tokens ([D-42](../adr/0042-console-design-system-vendored-copy.md)), saying
+  that EHOS is unavailable, that running applications keep serving, and that deploying, granting
+  and creating environments wait until it returns. It has to be served by something that is not
+  the governance plane: a Traefik `errors` middleware on the console's `Ingress`, pointing at a
+  small static workload in `ehos-system` (an unprivileged web server pulled by digest, the page
+  from a ConfigMap), which the chart installs. The API answers 503 with a JSON body saying the
+  same. The step's pull request says why this needs no record: it is a page and one chart
+  component, reversible in a day.
 - CI's `Cluster` job pulls the application's image from `ghcr.io` with the `ehos-tools-ci` App's
   token, which needs `packages: read` on that repository.
 - **Verify:** seen to fail with each mechanism removed (the operator's reconciliation, the network
@@ -265,11 +277,6 @@ rules (the second application) · reconciliation after the governance plane retu
 ## Open questions, the user's
 
 - Accept or reject D-51–D-56.
-- The first client application's repository: its name, and who creates it.
-- P-7 says deploying, granting and creating environments are "refused with a clear message" while
-  the governance plane is down. Today EHOS's address answers 503. Is that enough, or should the
-  ingress controller serve a page saying EHOS is unavailable?
-- Stage 4's follow-ups in #55 are unreleased: a 0.2.1 now, or with 0.3.0.
 - Carried from Stage 4: D-40, D-41 and D-44 are proposed; whether TESTING.md takes the evidence
   record's reading of FM-21; D-47's trade-off on mailed links.
 
