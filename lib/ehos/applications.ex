@@ -39,17 +39,21 @@ defmodule Ehos.Applications do
   into its internal model, or an application manifest, with what EHOS would act on. It decides
   nothing, so it needs no capability, and the console's checking page and the API call it alike.
 
-  A document is a manifest when it is JSON whose `schema` names one; anything else is read as
-  `ehos.yaml`, which is YAML and so may be written as JSON too. A manifest's reasons are those
-  `submit_manifest/2` would give, each about the document as a whole.
+  A document is a manifest when it names one as JSON does, `"schema": "ehos.manifest/…"`; anything
+  else is read as `ehos.yaml`, which is YAML and so may be written as JSON too. A manifest's reasons
+  are those `submit_manifest/2` would give, each about the document as a whole. It takes no scope:
+  what it answers is the same for anyone.
   """
   @spec check_document(binary()) ::
           {:ok, {:ehos_yaml, EhosYaml.t()} | {:manifest, checked_manifest()}}
           | {:error, [EhosYaml.error()]}
   def check_document(document) when is_binary(document) do
-    case Jason.decode(document) do
-      {:ok, %{"schema" => "ehos.manifest/" <> _}} -> check_manifest(document)
-      _other -> with {:ok, model} <- EhosYaml.validate(document), do: {:ok, {:ehos_yaml, model}}
+    # Found by its text rather than by decoding it, so that a manifest with a syntax error is
+    # refused for that error, and a large one is decoded once.
+    if Regex.match?(~r/"schema"\s*:\s*"ehos\.manifest\//, document) do
+      check_manifest(document)
+    else
+      with {:ok, model} <- EhosYaml.validate(document), do: {:ok, {:ehos_yaml, model}}
     end
   end
 

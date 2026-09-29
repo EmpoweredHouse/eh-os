@@ -98,6 +98,17 @@ defmodule EhosWeb.EhosYamlControllerTest do
              conn |> check(token, body, "application/json") |> json_response(422)
   end
 
+  test "a manifest with a syntax error is refused for it, however large", %{
+    conn: conn,
+    token: token
+  } do
+    body =
+      ~s({"schema": "ehos.manifest/v1", "application": "x",}) <> String.duplicate(" ", 70_000)
+
+    assert %{"errors" => [%{"message" => "the manifest is not JSON" <> _}]} =
+             conn |> check(token, body, "application/json") |> json_response(422)
+  end
+
   test "without a credential it is refused, and nothing is read", %{conn: conn} do
     assert %{"errors" => %{"detail" => _}} =
              conn
