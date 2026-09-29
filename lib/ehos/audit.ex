@@ -166,7 +166,13 @@ defmodule Ehos.Audit do
     do: {"invalid", %{"invalid" => changeset.errors |> Keyword.keys() |> Enum.map(&to_string/1)}}
 
   defp reason(refusals) when is_list(refusals),
-    do: {"invalid", %{"refusals" => Enum.take(refusals, @max_refusals)}}
+    do:
+      {"invalid", %{"refusals" => refusals |> Enum.take(@max_refusals) |> Enum.map(&storable/1)}}
+
+  # A reason can quote the document it refused, and PostgreSQL's jsonb holds any character but NUL:
+  # one would make the insert fail, and the refusal go unrecorded. It is kept as its JSON escape.
+  defp storable(reason) when is_binary(reason), do: String.replace(reason, <<0>>, "\\u0000")
+  defp storable(reason), do: reason
 
   defp row(scope, action, outcome, reason, entry) do
     {application_id, environment_id} = ids(Keyword.get(entry, :scope, :platform))

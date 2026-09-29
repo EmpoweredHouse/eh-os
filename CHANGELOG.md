@@ -10,7 +10,7 @@ break what the one before it offered.
 ### Changed
 
 - A refused manifest lists at most 50 reasons, sorted, and then a line saying how many more there
-  were, in the API's `errors.reasons` and on the console. A reason longer than 300 characters, which
+  were, in the API's `errors.reasons` and on the console. A reason longer than 300 code points, which
   quotes a long string of the document, is cut. A crafted document could have more than 100,000
   reasons, or one as long as itself.
 - A manifest whose `capabilities`, `roles` or `contracts` is an object, such as `{"0": {…}}`, or
@@ -25,8 +25,11 @@ break what the one before it offered.
   decision's database transaction opens, so it holds no connection meanwhile. It is still recorded
   when refused.
 - A manifest naming a capability such as `%{anything}`, holding `null` in a capability's
-  principals, or holding a list where a declaration should be, raised an error instead of being
-  refused, and the refusal was not recorded.
+  principals, holding a list where a declaration should be, or quoted in a reason with a NUL
+  character, which PostgreSQL's `jsonb` cannot hold, raised an error instead of being refused, and
+  the refusal was not recorded. The audit record keeps a NUL as `\u0000`.
+- `null` in a role's capabilities is refused as "must not contain null", not with reasons naming
+  an empty capability.
 
 ## [0.2.0] - 2026-09-28
 

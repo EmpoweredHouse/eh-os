@@ -82,6 +82,22 @@ defmodule Ehos.ApplicationsTest do
       assert event.details["refusals"] == [message]
     end
 
+    @tag evidence: "FM-21"
+    test "a refused document whose reasons quote a NUL is recorded", %{scope: scope} do
+      document =
+        put_in(manifest_fixture(), ["capabilities", Access.at(0), "principals"], ["a\u0000b"])
+
+      assert {:error, [message]} = submit(scope, document)
+      assert message == "capabilities[0].principals: a\u0000b is not a principal kind"
+
+      assert [%Event{outcome: :refused, reason: "invalid"} = event] =
+               Repo.all(from e in Event, where: e.action == "manifest.submit")
+
+      assert event.details["refusals"] == [
+               "capabilities[0].principals: a\\u0000b is not a principal kind"
+             ]
+    end
+
     @tag evidence: "D-31"
     test "creating an application needs ehos.application.register at the whole platform" do
       operator = person_fixture()

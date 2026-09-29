@@ -212,7 +212,8 @@ defmodule Ehos.Applications.Manifest do
   end
 
   # Cut by code points, as the audit record cuts what it keeps: one grapheme can hold any number of
-  # them. The document was decoded from JSON, so every message is valid UTF-8.
+  # them. A message quotes the decoded document or Jason's inspected token, so it is valid UTF-8;
+  # were it not, the cut would stop at the first invalid byte.
   defp shorten(message) do
     if leading_bytes(message, @max_message_length, 0) == byte_size(message) do
       message
