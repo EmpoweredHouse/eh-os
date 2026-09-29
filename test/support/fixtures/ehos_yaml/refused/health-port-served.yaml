@@ -1,0 +1,9 @@
+# expect: health.port (line 7): is also the port of serves[0]; it is never served
+schema: ehos.yaml/v1
+serves:
+  - name: web
+    port: 4001
+health:
+  port: 4001
+  ready: /health/ready
+  live: /health/live

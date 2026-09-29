@@ -1,0 +1,8 @@
+# expect: - (line 2): a directive is refused
+%YAML 1.2
+---
+schema: ehos.yaml/v1
+health:
+  port: 4001
+  ready: /health/ready
+  live: /health/live

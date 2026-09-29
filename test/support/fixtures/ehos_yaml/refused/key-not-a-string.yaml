@@ -1,0 +1,7 @@
+# expect: - (line 3): has a key that is not a string
+schema: ehos.yaml/v1
+4000: web
+health:
+  port: 4001
+  ready: /health/ready
+  live: /health/live

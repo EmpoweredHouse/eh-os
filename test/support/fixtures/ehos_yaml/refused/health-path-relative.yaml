@@ -1,0 +1,6 @@
+# expect: health.ready (line 5): must be an HTTP path
+schema: ehos.yaml/v1
+health:
+  port: 4001
+  ready: health/ready
+  live: /health/live

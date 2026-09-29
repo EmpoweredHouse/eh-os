@@ -1,0 +1,3 @@
+# expect: - (line 3): the file is not YAML
+schema: ehos.yaml/v1
+  health: 4001

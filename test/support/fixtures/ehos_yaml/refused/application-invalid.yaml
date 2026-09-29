@@ -1,0 +1,7 @@
+# expect: application (line 3): must be lowercase letters, digits and dashes
+schema: ehos.yaml/v1
+application: Ledger_App
+health:
+  port: 4001
+  ready: /health/ready
+  live: /health/live

@@ -1,0 +1,9 @@
+# expect: serves[0].name (line 4): must be at most 15 lowercase letters
+schema: ehos.yaml/v1
+serves:
+  - name: administration-api
+    port: 4000
+health:
+  port: 4001
+  ready: /health/ready
+  live: /health/live

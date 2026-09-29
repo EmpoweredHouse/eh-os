@@ -112,7 +112,12 @@ defmodule Ehos.MixProject do
       {:bonny, "~> 1.5"},
       {:k8s, "~> 2.8"},
       # Reads deploy/k3d/ehos.yaml in `mix ehos.cluster`; already a dependency of k8s.
-      {:yaml_elixir, "~> 2.12"}
+      {:yaml_elixir, "~> 2.12"},
+      # D-51: `ehos.yaml` is read with yaml_elixir's parser directly, whose tokens show the anchors,
+      # aliases and tags that are refused, and whose detailed tree keeps duplicate keys.
+      {:yamerl, "~> 0.10"},
+      # D-51: `ehos.yaml`'s JSON Schema is draft 2020-12, which JSV implements in full.
+      {:jsv, "~> 0.25.0"}
     ]
   end
 
@@ -149,6 +154,7 @@ defmodule Ehos.MixProject do
         "deps.unlock --check-unused",
         "compile --force --warnings-as-errors",
         "ehos.gen.crds --check",
+        "ehos.gen.ehos_yaml_doc --check",
         "ehos.chart.check",
         "credo --strict",
         "sobelow --config",

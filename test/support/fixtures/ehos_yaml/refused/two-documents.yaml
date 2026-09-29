@@ -1,0 +1,8 @@
+# expect: - (line 8): the file holds more than one YAML document
+schema: ehos.yaml/v1
+health:
+  port: 4001
+  ready: /health/ready
+  live: /health/live
+---
+schema: ehos.yaml/v1

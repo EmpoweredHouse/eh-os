@@ -1,0 +1,8 @@
+# expect: needs.capabilities (line 4): is not a field of ehos.yaml/v1
+schema: ehos.yaml/v1
+needs:
+  capabilities: [payroll.read_salary]
+health:
+  port: 4001
+  ready: /health/ready
+  live: /health/live

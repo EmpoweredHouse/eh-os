@@ -1,0 +1,2 @@
+# expect: - (line 2): the file must be a mapping of keys to values
+- schema: ehos.yaml/v1

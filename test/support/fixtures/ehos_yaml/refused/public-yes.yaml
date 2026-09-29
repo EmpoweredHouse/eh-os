@@ -1,0 +1,10 @@
+# expect: serves[0].public (line 6): must be true or false
+schema: ehos.yaml/v1
+serves:
+  - name: web
+    port: 4000
+    public: yes
+health:
+  port: 4001
+  ready: /health/ready
+  live: /health/live

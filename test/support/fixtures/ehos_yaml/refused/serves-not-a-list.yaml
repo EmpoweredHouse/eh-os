@@ -1,0 +1,9 @@
+# expect: serves (line 3): must be a list
+schema: ehos.yaml/v1
+serves:
+  name: web
+  port: 4000
+health:
+  port: 4001
+  ready: /health/ready
+  live: /health/live

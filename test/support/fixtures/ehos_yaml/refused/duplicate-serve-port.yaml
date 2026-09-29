@@ -1,0 +1,11 @@
+# expect: serves[1].port (line 7): is also the port of serves[0]
+schema: ehos.yaml/v1
+serves:
+  - name: web
+    port: 4000
+  - name: api
+    port: 4000
+health:
+  port: 4001
+  ready: /health/ready
+  live: /health/live
