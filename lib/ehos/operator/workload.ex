@@ -198,8 +198,7 @@ defmodule Ehos.Operator.Workload do
       "ledger-api"
   """
   @spec name(String.t(), %{name: String.t()}) :: String.t()
-  def name(application, %{name: "web"}), do: application
-  def name(application, %{name: entry}), do: "#{application}-#{entry}"
+  def name(application, %{name: entry}), do: Ehos.Cluster.entry_name(application, entry)
 
   @doc """
   An entry's address: `<name>.<environment>.<domain>` (D-55).

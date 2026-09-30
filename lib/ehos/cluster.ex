@@ -42,6 +42,21 @@ defmodule Ehos.Cluster do
   @spec environment_namespace(String.t()) :: String.t()
   def environment_namespace(name), do: "ehos-env-" <> name
 
+  @doc """
+  What an application's entry is called in its environment, the name of its `Service` and, when it
+  is public, of its `Ingress` and its host's first label (D-55): `<application>` for `web`,
+  `<application>-<entry>` for any other. The governance plane refuses a deployment whose names
+  another application's are there; the operator names its objects so.
+
+      iex> Ehos.Cluster.entry_name("ledger", "web")
+      "ledger"
+      iex> Ehos.Cluster.entry_name("ledger", "api")
+      "ledger-api"
+  """
+  @spec entry_name(String.t(), String.t()) :: String.t()
+  def entry_name(application, "web"), do: application
+  def entry_name(application, entry), do: "#{application}-#{entry}"
+
   @doc "The custom resource definitions for every EHOS kind, in a stable order."
   @spec crds() :: [CRD.t()]
   def crds do

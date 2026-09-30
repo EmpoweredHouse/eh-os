@@ -12,7 +12,7 @@ defmodule Ehos.Applications do
 
   import Ecto.Query, warn: false
 
-  alias Ehos.Accounts.Scope
+  alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Applications.{Application, EhosYaml, Manifest, ManifestVersion, VersionInForce}
   alias Ehos.Audit
   alias Ehos.Authority
@@ -248,17 +248,62 @@ defmodule Ehos.Applications do
     if Keyword.has_key?(opts, :replacing) and opts[:replacing] != current_id do
       {:error, :changed}
     else
-      # D-32: what the activation changes is recorded with it, a role's growth included.
-      diff =
-        diff(current && ManifestVersion.authority(current), ManifestVersion.authority(version))
-
       {:ok, put_in_force(person, version, environment),
-       details: %{
-         "replaced" => current && current.digest,
-         "authority" => authority_change(current, version.authority_digest),
-         "authority_digest" => version.authority_digest,
-         "diff" => recordable(diff)
-       }}
+       details: activation_details(current, version)}
+    end
+  end
+
+  # D-32: what an activation changes is recorded with it, a role's growth included.
+  defp activation_details(current, version) do
+    diff = diff(current && ManifestVersion.authority(current), ManifestVersion.authority(version))
+
+    %{
+      "replaced" => current && current.digest,
+      "authority" => authority_change(current, version.authority_digest),
+      "authority_digest" => version.authority_digest,
+      "diff" => recordable(diff)
+    }
+  end
+
+  @doc """
+  Keeps a parsed manifest as a version of its application, which is created when EHOS does not
+  know it yet, and returns the version, with its application. A document whose digest the
+  application has already returns that version.
+
+  For a decision that has authorized it, inside that decision's transaction: a deployment keeps
+  the manifest it deploys (D-52). It checks no capability and records nothing itself.
+  """
+  @spec record_version(Person.t(), Manifest.parsed()) :: ManifestVersion.t()
+  def record_version(%Person{} = person, parsed) do
+    {:ok, {version, _outcome}} = record(person, parsed.manifest.application, parsed)
+    version
+  end
+
+  @doc """
+  Puts `version` in force in `environment`, as an activation does, and returns what an activation
+  would record of it: the version it replaced, whether the authority changed, and the difference.
+  `{:error, :not_found}` when the environment is removed.
+
+  For a decision that has authorized it, inside that decision's transaction: a deployment whose
+  authority digest is the one in force needs `ehos.application.deploy` only, and one that changes
+  it `ehos.application.register` as well, which the deployment checks (D-52). It checks no
+  capability and records nothing itself.
+  """
+  @spec put_version_in_force(Person.t(), ManifestVersion.t(), Environment.t()) ::
+          {:ok, map()} | {:error, :not_found}
+  def put_version_in_force(%Person{} = person, %ManifestVersion{} = version, %Environment{} = env) do
+    # As an activation is: serialised per application, and never past a removal (D-58).
+    Repo.one!(from a in Application, where: a.id == ^version.application_id, lock: "FOR UPDATE")
+
+    case Ehos.Environments.lock_current(env.id) do
+      %Environment{} ->
+        current = in_force(version.application_id, env.id)
+        details = activation_details(current, version)
+        _in_force = put_in_force(person, version, env)
+        {:ok, details}
+
+      nil ->
+        {:error, :not_found}
     end
   end
 

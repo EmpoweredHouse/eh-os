@@ -355,4 +355,47 @@ defmodule Ehos.ResourcesTest do
                Resources.resolve(schema, "information", "postgres")
     end
   end
+
+  describe "claiming a binding for a deployment (D-54)" do
+    setup do
+      environment = environment_fixture(%{type: "production"})
+      resource = resource_fixture(serves: :production)
+      application = Repo.insert!(%Application{name: "claimed"})
+      %{environment: environment, resource: resource, application: application}
+    end
+
+    test "gives an application with none a binding of its own, used from now on", c do
+      assert {:ok, %Binding{used_at: %DateTime{}} = binding} =
+               Resources.claim(c.environment, c.application, "postgres", c.resource, "claimed_x")
+
+      assert binding.resource_id == c.resource.id
+      assert binding.schema == "claimed_x"
+    end
+
+    test "keeps the time a binding was first used", c do
+      {:ok, first} =
+        Resources.claim(c.environment, c.application, "postgres", c.resource, "claimed_x")
+
+      earlier = DateTime.add(first.used_at, -3600)
+      Repo.update!(Ecto.Changeset.change(first, used_at: earlier))
+
+      assert {:ok, %Binding{used_at: ^earlier}} =
+               Resources.claim(c.environment, c.application, "postgres", c.resource, "claimed_x")
+    end
+
+    test "refuses a binding that moved since it was resolved, and a schema another holds", c do
+      {:ok, _} =
+        Resources.claim(c.environment, c.application, "postgres", c.resource, "claimed_x")
+
+      other = resource_fixture(serves: :production)
+
+      assert Resources.claim(c.environment, c.application, "postgres", other, "claimed_x") ==
+               {:error, :moved}
+
+      another = Repo.insert!(%Application{name: "another"})
+
+      assert Resources.claim(c.environment, another, "postgres", c.resource, "claimed_x") ==
+               {:error, {:schema_taken, "claimed_x"}}
+    end
+  end
 end
