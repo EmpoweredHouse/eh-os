@@ -12,14 +12,20 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 3 · The first client application, created with `ehosctl init` | not started. Its repository is `EmpoweredHouse/ehos-ledger` (private), created by the user on 29 September 2026 | — |
 | 4 · Environments in the console, realised by the operator | merged: PR #67, `572d113`; follow-ups #63, #64, #66 and #68 (#65 fixed there); D-58 accepted by the user on 30 September 2026 | CI on `572d113` (run 36681165847): all five jobs green; Check ran 893 tests and 14 doctests, coverage 94.33% (the floor is 94) |
 | 5a · The register of resources, bindings, and the data instances in the chart | merged: PR #71, `95fa76d`; follow-ups #69, #70 and #72 | CI on `95fa76d` (run 36705355225): green; on the PR's last commit `5a91555` (run 36704800290): green |
-| 5b · The operator provisions a binding: roles, schema, passwords, grants | merged: PR #77, `96b4a36`; follow-ups #74–#76 and #78; #73 in review on `fix/73-both-roles`; D-59, D-60 and D-61 accepted by the user | CI on the PR's last commit `aaad5d6` (run 36766531289): green |
+| 5b · The operator provisions a binding: roles, schema, passwords, grants | merged: PR #77, `96b4a36`; follow-up #73 merged: PR #80, `02a0d0a`; open follow-ups #74–#76, #78 and #79; D-59, D-60 and D-61 accepted by the user | CI on `96b4a36` (run 36769001911): green; on #80's merge `02a0d0a` (run 36773277133): still running when this was written |
 | 6 · Deploying by digest | not started; waits for steps 2–5 | — |
 | 7 · Status back, and what the operator undoes | not started | — |
 | 8 · The closing test — P-7, FM-11, FM-28, the recorded digest | not started | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** 5b was merged on 30 September 2026 (PR #77, `96b4a36`). Follow-up #73 is on
-`fix/73-both-roles`, started that day at the user's request, before step 6:
+**Current:** step 5 is done. 5b was merged on 30 September 2026 (PR #77, `96b4a36`), and its
+follow-up #73 the same day (PR #80, `02a0d0a`). **Next: step 3 or step 6, neither started; the user
+chooses.** Step 6's code, the deploy page and what the operator builds from a spec, can start at
+once, but its cluster test deploys step 3's image, so step 3 comes first unless the user says
+otherwise. Step 3 is worked in `~/Projects/ai/ehos-tools` and `EmpoweredHouse/ehos-ledger`, not
+here.
+
+**#73, as merged** (PR #80):
 
 - `owned/2` reads both roles' `DatabaseRole`s. With neither there, a schema listed in the
   resource's `apps` `Database` is refused: `SchemaLeft` when its owner is this binding's role,
@@ -27,11 +33,11 @@ Updated at the end of every session. A new session starts here, then reads the s
   reports only roles it has objects for, and the operator cannot read PostgreSQL, so the schema
   is what it can see.
 - A deployment's objects in its environment are removed by the binding's labels (`Kube.list/5`),
-  so a Job an earlier image named goes too, and removal no longer needs the operator's settings.
-- Both pre-PR reviews, in two rounds, found that removal by label alone let a relabelled password
-  copy outlive its deployment: the copies and the rule are deleted by name too. A list with no
-  labels is refused. Filed as follow-up #79: a kept role whose `apps` entry was deleted as well,
-  the removal of a deployment whose environment is gone, and the label the operator trusts.
+  so a Job an earlier image named goes too, and by the names the operator knows, so a relabelled
+  password copy does not outlive it. Removal no longer needs the operator's settings; a list with
+  no labels is refused.
+- Filed as follow-up #79: a kept role whose `apps` entry was deleted as well, the removal of a
+  deployment whose environment is gone, and the label the operator trusts inside environments.
 - Not done: removal of a deployment whose binding `Binding.from_deployment/1` refuses. After #77 the
   definition refuses such a spec, and the operator makes nothing for one, so only clusters that
   ran an earlier version of the unmerged 5b branch can hold one.
@@ -875,5 +881,14 @@ Carried from Stage 4's plan. The traps of the local environment are in
   `mix ehos.invite` must have its port swapped.
 - The shared development database (compose PostgreSQL on 5434) holds two platform
   administrators: `design-check@example.com`, a test account, and the user's own.
+- Added on 30 September 2026:
+  - `git push` over SSH fails in the session (`Permission denied (publickey)`). Push over HTTPS
+    with gh's credential, for that one command:
+    `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push https://github.com/EmpoweredHouse/eh-os.git <branch>`.
+  - The `gh pr create` hook runs `mix ehos.review gate` in the directory the session was started
+    in, not the worktree it works in. It checks the right tree, but fails if that directory's
+    `deps/` is stale: run `mix deps.get` there.
+  - Auto mode refuses running the tests on code with a protection taken out, the check that a
+    test fails without its fix. Say so in the pull request rather than working around it.
 - Carried over from Stage 3, and still the user's: the SSH agent key, the Renovate GitHub App (D-30
   relies on it for the image's trust store), and the licence.
