@@ -202,6 +202,14 @@ tests:
         documentSelector:
           path: kind
           value: Namespace
+      # Kept data is kept confined: without them, any pod reaches 5432 and 8000.
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+        documentSelector:
+          path: kind
+          value: NetworkPolicy
+          matchMany: true
 
   # The governance role refuses to start on a list it cannot read: the chart refuses it first.
   - it: refuses a version above 999, which the governance role would refuse at start

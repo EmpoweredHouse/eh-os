@@ -96,8 +96,11 @@ holds.
   and CloudNativePG's operator, and let the instances reach DNS and the Kubernetes API. The
   migrations register each one in the console, where a person sets, once, whether it serves
   production or non-production environments (D-54, D-57). Uninstalling the release, or removing
-  an entry, keeps the namespace and the instances with their data: delete one with `kubectl` once
-  nothing is bound to it.
+  an entry, keeps the namespace, the instances with their data, and their network rules: delete
+  one with `kubectl` once nothing is bound to it. After an uninstall the admission policies are
+  gone, and the kept rules still admit any namespace labelled as the operator's; a reinstall with
+  a new governance database does not know the schemas the kept instances hold, so delete them, or
+  restore that database, before reinstalling.
 - The secrets it generates once and keeps: the session key, the runtime database role's password,
   and the keys that sign credentials, which only the governance plane's server mounts.
 - The governance plane: a Deployment, a Service and an Ingress for the console. Migrations run in
@@ -111,7 +114,8 @@ holds.
   `ClusterRole` it binds in that namespace only.
 - The admission policies that confine the operator's writes, admit in an environment only pods
   whose images are pinned by digest from `environments.allowedImagePrefixes`, and let nobody but
-  the operator label a namespace as an environment's, which `ehos-data` admits (D-54, D-55).
+  the operator label a namespace as an environment's, which `ehos-data` admits, unlabel one, or
+  change its Pod Security labels (D-54, D-55).
 
 ## Requirements
 

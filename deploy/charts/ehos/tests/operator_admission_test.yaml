@@ -122,5 +122,5 @@ tests:
           value:
             - apiGroups: [""]
               apiVersions: ["v1"]
-              resources: ["namespaces"]
+              resources: ["namespaces", "namespaces/status", "namespaces/finalize"]
               operations: ["CREATE", "UPDATE"]

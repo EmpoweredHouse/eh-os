@@ -194,9 +194,11 @@ spec:
   validationActions: ["Deny"]
 ---
 # D-54, D-55: a namespace labelled as the operator's is an environment's: ehos-data admits it on
-# 5432, and the operator's policy trusts its environment label. Whoever else may create or label
-# namespaces, a GitOps controller or a CI deployer, cannot make one: only the operator sets either
-# label, and nobody else changes them once set.
+# 5432, the image policy above applies there, and the operator's policy trusts its environment
+# label. Whoever else may create or label namespaces, a GitOps controller or a CI deployer, may
+# neither make one, nor unmake one: only the operator sets the two labels, nobody else changes or
+# removes them, and nobody else changes an environment's Pod Security labels. The subresources
+# are matched too, since a label written through namespaces/status is kept.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -210,7 +212,7 @@ spec:
     resourceRules:
       - apiGroups: [""]
         apiVersions: ["v1"]
-        resources: ["namespaces"]
+        resources: ["namespaces", "namespaces/status", "namespaces/finalize"]
         operations: ["CREATE", "UPDATE"]
   matchConditions:
     - name: not-the-operator
@@ -220,20 +222,28 @@ spec:
       expression: object.metadata.?labels.orValue({})
     - name: oldLabels
       expression: "request.operation == 'UPDATE' ? oldObject.metadata.?labels.orValue({}) : {}"
-  validations:
-    # Nobody but the operator makes a namespace the operator's; one that already is stays so.
-    - expression: >-
-        variables.newLabels[?'app.kubernetes.io/managed-by'].orValue('') != 'ehos-operator' ||
+    - name: environment
+      expression: >-
         variables.oldLabels[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator'
-      message: >-
-        Only EHOS's operator marks a namespace app.kubernetes.io/managed-by=ehos-operator.
-      reason: Forbidden
-    # Nor names the environment a namespace belongs to: it may only be kept, or removed.
+  validations:
+    # Whether it is the operator's, and which environment it is, stay as they were. managed-by is
+    # a common label, which Helm and others set to their own names: only its value ehos-operator
+    # is the operator's. On a CREATE there is no old namespace, so neither may be given.
     - expression: >-
-        variables.newLabels[?'ehos.empowered.house/environment'].orValue('') in
-          ['', variables.oldLabels[?'ehos.empowered.house/environment'].orValue('')]
+        (variables.newLabels[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator') ==
+          variables.environment &&
+        variables.newLabels[?'ehos.empowered.house/environment'].orValue('') ==
+          variables.oldLabels[?'ehos.empowered.house/environment'].orValue('')
       message: >-
-        Only EHOS's operator sets a namespace's ehos.empowered.house/environment label.
+        Only EHOS's operator sets or removes a namespace's app.kubernetes.io/managed-by=ehos-operator,
+        and sets, changes or removes its ehos.empowered.house/environment label.
+      reason: Forbidden
+    - expression: >-
+        !variables.environment ||
+        ['enforce', 'audit', 'warn'].all(mode,
+          variables.newLabels[?'pod-security.kubernetes.io/' + mode].orValue('') ==
+          variables.oldLabels[?'pod-security.kubernetes.io/' + mode].orValue(''))
+      message: Only EHOS's operator changes an environment namespace's Pod Security labels.
       reason: Forbidden
 ---
 apiVersion: admissionregistration.k8s.io/v1

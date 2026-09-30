@@ -7,9 +7,10 @@ instance listed here (Ehos.Resources.register/1).
 
 The namespace carries Helm's managed-by label, never the operator's: it is not an environment.
 
-The namespace and each Cluster are kept when Helm would delete them: on `helm uninstall`, and when
-an entry is removed from the list or renamed. Bindings may name an instance, and a typo must not
-delete every application's data. Deleting one is a deliberate `kubectl delete`.
+The namespace, each Cluster and the network rules that confine them are kept when Helm would
+delete them: on `helm uninstall`, and when an entry is removed from the list or renamed. Bindings
+may name an instance, and a typo must not delete every application's data, nor leave it open to
+the cluster's network. Deleting one is a deliberate `kubectl delete`.
 */ -}}
 {{- $instances := include "ehos.dataInstances" . | fromJsonArray -}}
 {{- if $instances }}
@@ -80,6 +81,8 @@ kind: NetworkPolicy
 metadata:
   name: ehos-data-default-deny
   namespace: {{ $data }}
+  annotations:
+    helm.sh/resource-policy: keep
   labels:
     {{- include "ehos.labels" . | nindent 4 }}
     app.kubernetes.io/component: data
@@ -94,6 +97,8 @@ kind: NetworkPolicy
 metadata:
   name: ehos-data-same-namespace
   namespace: {{ $data }}
+  annotations:
+    helm.sh/resource-policy: keep
   labels:
     {{- include "ehos.labels" . | nindent 4 }}
     app.kubernetes.io/component: data
@@ -114,6 +119,8 @@ kind: NetworkPolicy
 metadata:
   name: ehos-data-from-environments
   namespace: {{ $data }}
+  annotations:
+    helm.sh/resource-policy: keep
   labels:
     {{- include "ehos.labels" . | nindent 4 }}
     app.kubernetes.io/component: data
@@ -139,6 +146,8 @@ kind: NetworkPolicy
 metadata:
   name: ehos-data-from-cloudnativepg
   namespace: {{ $data }}
+  annotations:
+    helm.sh/resource-policy: keep
   labels:
     {{- include "ehos.labels" . | nindent 4 }}
     app.kubernetes.io/component: data
@@ -171,6 +180,8 @@ kind: NetworkPolicy
 metadata:
   name: ehos-data-to-dns-and-api
   namespace: {{ $data }}
+  annotations:
+    helm.sh/resource-policy: keep
   labels:
     {{- include "ehos.labels" . | nindent 4 }}
     app.kubernetes.io/component: data

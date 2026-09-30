@@ -130,12 +130,51 @@ defmodule Ehos.Cluster.DataTest do
       assert output =~ "Only EHOS's operator"
     end
 
+    # managed-by is a common label: Helm's own value, or any but the operator's, is someone else's.
+    path =
+      write!(
+        put_in(manifest, ["metadata", "labels"], %{"app.kubernetes.io/managed-by" => "Helm"}),
+        dir
+      )
+
+    assert {_output, 0} = kubectl(["create", "--dry-run=server", "-f", path])
+
     plain = namespace!("cluster-test-data-plain", %{}, dir)
 
-    {output, status} =
-      kubectl(["label", "namespace", plain, "app.kubernetes.io/managed-by=ehos-operator"])
+    refused!(["label", "namespace", plain, "app.kubernetes.io/managed-by=ehos-operator"])
 
-    assert status != 0
+    # A label written through the status subresource is kept, so it is refused there too.
+    refused!([
+      "patch",
+      "namespace",
+      plain,
+      "--subresource=status",
+      "--type=merge",
+      "-p",
+      ~s({"metadata":{"labels":{"app.kubernetes.io/managed-by":"ehos-operator"}}})
+    ])
+
+    # Nor is an environment's namespace unmade, or its Pod Security relaxed.
+    environment = environment_namespace!(dir)
+
+    refused!(["label", "namespace", environment, "app.kubernetes.io/managed-by-"])
+    refused!(["label", "namespace", environment, "ehos.empowered.house/environment-"])
+
+    refused!([
+      "label",
+      "--overwrite",
+      "namespace",
+      environment,
+      "pod-security.kubernetes.io/enforce=privileged"
+    ])
+
+    # Any other label is anyone's.
+    assert {_output, 0} = kubectl(["label", "namespace", environment, "example.com/team=data"])
+  end
+
+  defp refused!(args) do
+    {output, status} = kubectl(args)
+    assert status != 0, "kubectl #{Enum.join(args, " ")} was allowed"
     assert output =~ "Only EHOS's operator"
   end
 
