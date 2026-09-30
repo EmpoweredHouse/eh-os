@@ -77,6 +77,12 @@ metadata:
     ehos.empowered.house/resource: {{ .name }}
 spec:
   secretName: {{ .name }}-server
+  # CloudNativePG reloads a Secret it was given only when it carries this label: without it, a
+  # renewed certificate is not served until the instance restarts, and verify-full fails once the
+  # old one expires (D-59).
+  secretTemplate:
+    labels:
+      cnpg.io/reload: "true"
   commonName: {{ .name }}-rw
   dnsNames:
     {{- $instance := .name }}

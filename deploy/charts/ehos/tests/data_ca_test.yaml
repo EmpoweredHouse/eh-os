@@ -51,6 +51,16 @@ tests:
           path: spec.dnsNames
           count: 12
 
+  # CloudNativePG serves a renewal only from a Secret labelled for reload.
+  - it: labels the server certificate's Secret so that CloudNativePG reloads a renewal
+    documentSelector:
+      path: metadata.name
+      value: shared-server
+    asserts:
+      - equal:
+          path: spec.secretTemplate.labels["cnpg.io/reload"]
+          value: "true"
+
   - it: copies the CA's certificate alone into the environments' namespaces
     documentSelector:
       path: kind
