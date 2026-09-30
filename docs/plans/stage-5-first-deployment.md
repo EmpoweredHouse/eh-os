@@ -76,8 +76,8 @@ Settled inside D-55, and what goes beyond it:
 - **kube-router applies a new pod's rules a moment after the pod starts.** Measured on k3s 1.36.4:
   a connection at once from a new pod in an environment reached the governance pod in another
   namespace; every one from two seconds on was refused. The cluster test waits five seconds. A
-  network layer that programs a pod before it runs (Calico, Cilium) closes the window; recorded
-  here for the evidence record, and for the user to decide whether it is a gap in `ADR.md`.
+  network layer that programs a pod before it runs (Calico, Cilium) closes the window. The user
+  decided on 30 September 2026 that it is a gap: [G-23](../ADR.md#g-23).
 - **An environment made before 0.3.0 has no object.** Its row exists and the console shows it "not
   in the cluster" until `Ehos.Release.write_environment_objects/0` writes the objects of every
   environment, which CodeRabbit's review asked for (#65). Reconciling rows and objects whenever the
