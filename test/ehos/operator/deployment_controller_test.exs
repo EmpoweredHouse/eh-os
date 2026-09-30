@@ -57,6 +57,15 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       merged(cluster, object, changes)
     end)
 
+    # As Kube.list/5 answers: an empty selector is refused, never every object.
+    stub(KubeMock, :list, fn
+      _conn, _api, _kind, _namespace, labels when labels == %{} ->
+        {:error, {:invalid, "a list names at least one label"}}
+
+      _conn, _api, kind, namespace, labels ->
+        {:ok, listed(cluster, kind, namespace, labels)}
+    end)
+
     stub(KubeMock, :delete, fn _conn, _api, kind, namespace, name ->
       send(test, {:wrote, :delete, {kind, namespace, name}})
       remove(cluster, kind, namespace, name)
@@ -157,6 +166,24 @@ defmodule Ehos.Operator.DeploymentControllerTest do
         do: {:ok, Map.put(state, key(object), deep_merge(current, changes))},
         else: {{:error, :conflict}, state}
     end)
+  end
+
+  defp flush_writes do
+    receive do
+      {:wrote, _verb, _key} -> flush_writes()
+    after
+      0 -> :ok
+    end
+  end
+
+  defp listed(cluster, kind, namespace, labels) do
+    cluster
+    |> Agent.get(& &1)
+    |> Enum.filter(fn {{k, ns, _name}, object} ->
+      k == kind and ns == namespace and
+        Enum.all?(labels, fn {key, value} -> object["metadata"]["labels"][key] == value end)
+    end)
+    |> Enum.map(fn {_key, object} -> object end)
   end
 
   defp remove(cluster, kind, namespace, name) do
@@ -462,6 +489,46 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert %{"status" => "False", "reason" => "SchemaTaken"} =
                data_ready(run(:add, deployment()))
     end
+
+    # With the roles' objects there, the check before provisioning passes, and adding the schema
+    # is what refuses it.
+    test "is refused when another role owns it, once the roles are this binding's", %{
+      cluster: cluster
+    } do
+      run(:add, deployment())
+      flush_writes()
+
+      update(cluster, "Database", "ehos-data", "shared-apps", fn database ->
+        put_in(database, ["spec", "schemas"], [
+          %{"name" => "ledger_production", "owner" => "payroll_production_owner"}
+        ])
+      end)
+
+      assert %{"status" => "False", "reason" => "SchemaTaken"} =
+               data_ready(run(:reconcile, deployment()))
+
+      # The roles are applied only past the check before provisioning: the schema step refused it.
+      assert_received {:wrote, :apply, {"DatabaseRole", "ehos-data", _name}}
+    end
+
+    test "that cannot be read once the roles are this binding's is said so", %{cluster: cluster} do
+      run(:add, deployment())
+      flush_writes()
+
+      stub(KubeMock, :get, fn
+        _conn, _api, "Database", _namespace, _name ->
+          {:error, :timeout}
+
+        _conn, _api, kind, namespace, name ->
+          case fetch(cluster, kind, namespace, name) do
+            nil -> {:error, :not_found}
+            object -> {:ok, object}
+          end
+      end)
+
+      assert %{"reason" => "SchemaNotAdded"} = data_ready(run(:reconcile, deployment()))
+      assert_received {:wrote, :apply, {"DatabaseRole", "ehos-data", _name}}
+    end
   end
 
   test "a deployment that needs no database is ready, and gets nothing", %{cluster: cluster} do
@@ -599,7 +666,9 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       get.("Database", {:error, :not_found})
 
       stub(KubeMock, :create, fn _conn, manifest ->
-        if manifest["kind"] == "Database", do: {:error, :timeout}, else: :ok
+        if manifest["kind"] == "Database",
+          do: {:error, :timeout},
+          else: Agent.get_and_update(cluster, &created(&1, manifest))
       end)
 
       assert %{"reason" => "SchemaNotAdded"} = data_ready(run(:add, deployment()))
@@ -653,6 +722,75 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-data-ledger")
     end
 
+    # #73: the grants Job is named after the image, so one an earlier image ran kept its name.
+    test "a deletion removes what carries the binding's labels, whatever its name", %{
+      cluster: cluster
+    } do
+      run(:add, deployment())
+      labels = Binding.labels(@binding)
+
+      for {kind, name, labels} <- [
+            {"Job", "ehos-grants-from-an-earlier-image", labels},
+            {"Secret", "ehos-role-named-otherwise", labels},
+            {"Secret", "payroll-secret",
+             %{labels | "ehos.empowered.house/application" => "payroll"}}
+          ] do
+        put(cluster, %{
+          "kind" => kind,
+          "metadata" => %{
+            "name" => name,
+            "namespace" => "ehos-env-production",
+            "labels" => labels
+          }
+        })
+      end
+
+      run(:modify, deployment(deleting: true))
+
+      assert_received {:finalizers, []}
+      refute fetch(cluster, "Job", "ehos-env-production", "ehos-grants-from-an-earlier-image")
+      refute fetch(cluster, "Secret", "ehos-env-production", "ehos-role-named-otherwise")
+      refute fetch(cluster, "Secret", "ehos-env-production", @app_secret)
+      refute fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-data-ledger")
+      assert fetch(cluster, "Secret", "ehos-env-production", "payroll-secret")
+      assert fetch(cluster, "Secret", "ehos-data", @app_secret)
+    end
+
+    # A copy or a rule someone relabelled would otherwise outlive the deployment.
+    test "a deletion removes what it named, whatever its labels", %{cluster: cluster} do
+      run(:add, deployment())
+
+      named = [
+        {"Secret", @app_secret},
+        {"Secret", "ehos-role-ledger-production-owner"},
+        {"NetworkPolicy", "ehos-data-ledger"}
+      ]
+
+      for {kind, name} <- named do
+        update(cluster, kind, "ehos-env-production", name, fn object ->
+          put_in(object, ["metadata", "labels"], %{"relabelled" => "true"})
+        end)
+      end
+
+      run(:modify, deployment(deleting: true))
+
+      assert_received {:finalizers, []}
+
+      for {kind, name} <- named do
+        refute fetch(cluster, kind, "ehos-env-production", name), "#{kind} #{name} is left"
+      end
+    end
+
+    test "a deletion whose objects cannot be listed keeps the finalizer, and says so" do
+      stub(KubeMock, :list, fn _conn, _api, _kind, _ns, _labels -> {:error, :timeout} end)
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn -> run(:modify, deployment(deleting: true)) end)
+
+      refute_received {:finalizers, []}
+      assert log =~ "Listing NetworkPolicy in ehos-env-production"
+    end
+
     test "a deletion already let go is left alone, and a finalizer that will not go is logged" do
       run(:modify, deployment(deleting: true, finalizers: []))
       refute_received {:finalizers, _any}
@@ -701,6 +839,59 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       assert %{"reason" => "RoleTaken"} = data_ready(run(:add, deployment()))
       refute fetch(cluster, "Secret", "ehos-data", "ehos-role-ledger-production-owner")
+    end
+
+    # #73: the owner role's object alone was read, so another binding's runtime role was taken.
+    test "a runtime role labelled for another application is left alone", %{cluster: cluster} do
+      other =
+        put_in(
+          Binding.database_role(@binding, :app, settings()),
+          ["metadata", "labels", "ehos.empowered.house/application"],
+          "payroll"
+        )
+
+      put(cluster, other)
+
+      assert %{"reason" => "RoleTaken"} = data_ready(run(:add, deployment()))
+      refute fetch(cluster, "Secret", "ehos-data", @app_secret)
+    end
+
+    # #73: roles and their data are kept when their objects go (D-54); a binding finding the schema
+    # without them would have CloudNativePG take the kept roles over with its passwords.
+    test "a schema kept without its roles' objects is refused", %{cluster: cluster} do
+      run(:add, deployment())
+
+      for role <- [:owner, :app] do
+        Agent.update(
+          cluster,
+          &Map.delete(&1, {"DatabaseRole", "ehos-data", Binding.role_object_name(@binding, role)})
+        )
+      end
+
+      Agent.update(cluster, &Map.delete(&1, {"Secret", "ehos-env-production", @app_secret}))
+      kept = fetch(cluster, "Secret", "ehos-data", @app_secret)
+
+      assert %{"status" => "False", "reason" => "SchemaLeft"} =
+               data_ready(run(:reconcile, deployment()))
+
+      assert fetch(cluster, "Secret", "ehos-data", @app_secret) == kept
+
+      refute fetch(
+               cluster,
+               "DatabaseRole",
+               "ehos-data",
+               Binding.role_object_name(@binding, :owner)
+             )
+    end
+
+    # One role's object is enough to say whose the schema is: the other is applied again.
+    test "a binding with one of its roles' objects gone is provisioned again", %{cluster: cluster} do
+      run(:add, deployment())
+      name = Binding.role_object_name(@binding, :owner)
+      Agent.update(cluster, &Map.delete(&1, {"DatabaseRole", "ehos-data", name}))
+
+      assert %{"reason" => "Provisioning"} = data_ready(run(:reconcile, deployment()))
+      assert fetch(cluster, "DatabaseRole", "ehos-data", name)
     end
 
     test "a pass that finds the copy made by another stops before ehos-data", %{cluster: cluster} do

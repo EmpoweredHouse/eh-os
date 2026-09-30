@@ -21,6 +21,13 @@ defmodule Ehos.Operator.Kube do
   @callback get(K8s.Conn.t(), String.t(), String.t(), String.t() | nil, String.t()) ::
               {:ok, map()} | {:error, error()}
 
+  @doc """
+  Lists the objects of a kind in a namespace that carry every one of `labels`, of which there is at
+  least one: an empty map is `{:error, {:invalid, _}}`, never every object.
+  """
+  @callback list(K8s.Conn.t(), String.t(), String.t(), String.t(), labels :: map()) ::
+              {:ok, [map()]} | {:error, error()}
+
   @doc "Deletes an object, named as for `get`, and what it owns with it."
   @callback delete(K8s.Conn.t(), String.t(), String.t(), String.t() | nil, String.t()) ::
               :ok | {:error, error()}

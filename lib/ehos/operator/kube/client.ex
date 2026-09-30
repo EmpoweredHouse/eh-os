@@ -22,6 +22,18 @@ defmodule Ehos.Operator.Kube.Client do
     api_version |> K8s.Client.get(kind, path(namespace, name)) |> run(conn)
   end
 
+  @impl true
+  # An empty selector would list every object of the kind in the namespace.
+  def list(_conn, _api_version, _kind, _namespace, labels) when labels == %{},
+    do: {:error, {:invalid, "a list names at least one label"}}
+
+  def list(conn, api_version, kind, namespace, labels) do
+    operation =
+      api_version |> K8s.Client.list(kind, namespace: namespace) |> K8s.Selector.label(labels)
+
+    with {:ok, list} <- run(operation, conn), do: {:ok, list["items"] || []}
+  end
+
   # Background propagation: a Job's pods go with it, where the API's default for Jobs leaves them.
   @impl true
   def delete(conn, api_version, kind, namespace, name) do

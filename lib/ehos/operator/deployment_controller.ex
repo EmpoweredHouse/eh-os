@@ -5,7 +5,8 @@ defmodule Ehos.Operator.DeploymentController do
 
   For a deployment whose `spec.data` names a resource and a schema, it first checks that the
   schema's roles, if they exist, are this application's in this environment (`RoleTaken`
-  otherwise), then makes what `Ehos.Operator.Binding` lists, in this order:
+  otherwise), and that a schema without them is not one kept from an earlier binding
+  (`SchemaLeft`), then makes what `Ehos.Operator.Binding` lists, in this order:
 
     1. each role's password: its copy in the environment's namespace first, which it reads to
        know the password again, marked pending until the Secret in `ehos-data`, which it never
@@ -26,8 +27,9 @@ defmodule Ehos.Operator.DeploymentController do
   ones in both places and runs it again.
 
   A deployment carries the operator's finalizer. When it is deleted, the operator removes what it
-  made in the environment's namespace, the network rule, the grants Job and the passwords' copies,
-  and keeps what holds data in `ehos-data`: the roles, their passwords and the schema are kept, as
+  made in the environment's namespace, the network rules, the grants Jobs and the passwords' copies
+  that carry the binding's labels, whatever their names, and those it names, whatever their labels.
+  It keeps what holds data in `ehos-data`: the roles, their passwords and the schema are kept, as
   their objects' reclaim policies say (D-54). Deploying the application there again writes new
   passwords, which CloudNativePG reloads.
   """
@@ -43,6 +45,8 @@ defmodule Ehos.Operator.DeploymentController do
   @data Binding.data_namespace()
   # On a password's copy until the Secret in ehos-data is known to hold the same password.
   @pending "ehos.empowered.house/pending"
+  # What the operator makes for a binding in the environment's namespace, removed with it.
+  @made [{"networking.k8s.io/v1", "NetworkPolicy"}, {"batch/v1", "Job"}, {"v1", "Secret"}]
 
   step(:finalize)
   step(Bonny.Pluggable.SkipObservedGenerations)
@@ -157,9 +161,17 @@ defmodule Ehos.Operator.DeploymentController do
 
   # D-55: the roles of this schema are this binding's, or nobody's yet. A deployment naming
   # another's schema, which the definition and the governance plane already refuse, would
-  # otherwise replace its password.
+  # otherwise replace its password. Both roles' objects are read: either one labelled for another
+  # binding refuses it, and one labelled for this binding makes the schema this binding's.
   defp owned(conn, binding) do
-    name = Binding.role_object_name(binding, :owner)
+    with {:ok, owner} <- role_object(conn, binding, :owner),
+         {:ok, app} <- role_object(conn, binding, :app) do
+      if owner == :none and app == :none, do: unclaimed(conn, binding), else: :ok
+    end
+  end
+
+  defp role_object(conn, binding, role) do
+    name = Binding.role_object_name(binding, role)
 
     case Kube.impl().get(conn, "postgresql.cnpg.io/v1", "DatabaseRole", @data, name) do
       {:ok, %{"metadata" => metadata}} ->
@@ -167,14 +179,53 @@ defmodule Ehos.Operator.DeploymentController do
 
         if labels[Binding.application_label()] == binding.application and
              labels[Environment.environment_label()] == binding.environment,
-           do: :ok,
+           do: {:ok, :ours},
            else: {:error, "RoleTaken", "The roles of #{binding.schema} are another binding's."}
+
+      {:error, :not_found} ->
+        {:ok, :none}
+
+      {:error, reason} ->
+        {:error, "RoleNotApplied", describe(reason)}
+    end
+  end
+
+  # Neither role has an object, so no binding holds the schema now. The roles, their passwords in
+  # ehos-data and the schema are kept when their objects go (D-54), and the schema is added only
+  # once both roles' objects exist: a schema in the apps Database here is a binding's retained
+  # data, whose roles CloudNativePG would take over with this binding's passwords. The operator
+  # cannot read PostgreSQL, and CloudNativePG reports only the roles it has objects for, so the
+  # schema is what it can see.
+  defp unclaimed(conn, binding) do
+    name = Binding.database_name(binding.resource)
+
+    case Kube.impl().get(conn, "postgresql.cnpg.io/v1", "Database", @data, name) do
+      {:ok, database} ->
+        database |> get_in(["spec", "schemas"]) |> List.wrap() |> left(binding, name)
 
       {:error, :not_found} ->
         :ok
 
       {:error, reason} ->
-        {:error, "RoleNotApplied", describe(reason)}
+        {:error, "SchemaNotAdded", describe(reason)}
+    end
+  end
+
+  defp left(schemas, binding, database) do
+    owner = entry(binding)["owner"]
+
+    case Enum.find(schemas, &(&1["name"] == binding.schema)) do
+      nil ->
+        :ok
+
+      %{"owner" => ^owner} ->
+        {:error, "SchemaLeft",
+         "The schema #{binding.schema} is in #{database} without its roles' objects: its data " <>
+           "was kept from a binding whose DatabaseRoles are gone. A person restores them, " <>
+           "labelled for their binding, before it is provisioned again."}
+
+      _another_owner ->
+        {:error, "SchemaTaken", "The schema #{binding.schema} is owned by another role."}
     end
   end
 
@@ -209,12 +260,7 @@ defmodule Ehos.Operator.DeploymentController do
   # into the environment, which it may. The copy is the one it knows the password by: without it,
   # a new password replaces both.
   defp passwords(conn, binding) do
-    Enum.reduce_while([:owner, :app], :ok, fn role, :ok ->
-      case password(conn, binding, role) do
-        :ok -> {:cont, :ok}
-        error -> {:halt, error}
-      end
-    end)
+    each([:owner, :app], &password(conn, binding, &1))
   end
 
   defp password(conn, binding, role) do
@@ -330,12 +376,10 @@ defmodule Ehos.Operator.DeploymentController do
   end
 
   defp roles(conn, binding, settings) do
-    Enum.reduce_while([:owner, :app], :ok, fn role, :ok ->
-      case applied(conn, Binding.database_role(binding, role, settings), "RoleNotApplied") do
-        :ok -> {:cont, :ok}
-        error -> {:halt, error}
-      end
-    end)
+    each(
+      [:owner, :app],
+      &applied(conn, Binding.database_role(binding, &1, settings), "RoleNotApplied")
+    )
   end
 
   # D-54: the schema is added to the resource's apps Database, whose other entries are other
@@ -515,8 +559,8 @@ defmodule Ehos.Operator.DeploymentController do
   # What it made in the environment's namespace goes; what holds data in ehos-data stays (D-54).
   defp remove(%Axn{resource: resource, conn: conn} = axn) do
     result =
-      case {Binding.from_deployment(resource), settings()} do
-        {{:ok, binding}, {:ok, settings}} -> removed(conn, binding, settings)
+      case Binding.from_deployment(resource) do
+        {:ok, binding} -> removed(conn, binding)
         _nothing_made -> :ok
       end
 
@@ -530,32 +574,51 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
-  defp removed(conn, binding, settings) do
+  # Found by the binding's labels: a grants Job is named after the image that ran it, so one an
+  # earlier version of EHOS made goes too, and so does anything a later version names otherwise.
+  # And by the names it knows, whatever their labels: a password's copy someone relabelled would
+  # otherwise outlive the deployment, and the rule letting pods reach the instance with it. The
+  # operator's settings are not needed, so a deployment still goes when they fail.
+  defp removed(conn, binding) do
     namespace = Binding.namespace(binding)
-    policy = Binding.network_policy(binding)["metadata"]["name"]
+    labels = Binding.labels(binding)
 
-    with :ok <-
-           deleted(conn, "networking.k8s.io/v1", "NetworkPolicy", namespace, policy, "NotRemoved"),
-         :ok <-
-           deleted(
-             conn,
-             "batch/v1",
-             "Job",
-             namespace,
-             Binding.job_name(binding, settings),
-             "NotRemoved"
-           ),
-         :ok <-
-           deleted(
-             conn,
-             "v1",
-             "Secret",
-             namespace,
-             Binding.secret_name(binding, :owner),
-             "NotRemoved"
-           ) do
-      deleted(conn, "v1", "Secret", namespace, Binding.secret_name(binding, :app), "NotRemoved")
+    named = [
+      {"networking.k8s.io/v1", "NetworkPolicy", Binding.network_policy_name(binding)},
+      {"v1", "Secret", Binding.secret_name(binding, :owner)},
+      {"v1", "Secret", Binding.secret_name(binding, :app)}
+    ]
+
+    with :ok <- each(@made, fn {api, kind} -> removed_all(conn, api, kind, namespace, labels) end) do
+      each(named, fn {api, kind, name} ->
+        deleted(conn, api, kind, namespace, name, "NotRemoved")
+      end)
     end
+  end
+
+  defp removed_all(conn, api_version, kind, namespace, labels) do
+    case Kube.impl().list(conn, api_version, kind, namespace, labels) do
+      {:ok, objects} ->
+        each(objects, fn %{"metadata" => %{"name" => name}} ->
+          deleted(conn, api_version, kind, namespace, name, "NotRemoved")
+        end)
+
+      {:error, :not_found} ->
+        :ok
+
+      {:error, reason} ->
+        {:error, "NotRemoved", "Listing #{kind} in #{namespace}: #{describe(reason)}"}
+    end
+  end
+
+  # Runs `fun` on each item in turn, stopping at the first that does not answer :ok.
+  defp each(items, fun) do
+    Enum.reduce_while(items, :ok, fn item, :ok ->
+      case fun.(item) do
+        :ok -> {:cont, :ok}
+        error -> {:halt, error}
+      end
+    end)
   end
 
   defp release(%Axn{resource: resource} = axn) do

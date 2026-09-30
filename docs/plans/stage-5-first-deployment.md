@@ -12,15 +12,32 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 3 · The first client application, created with `ehosctl init` | not started. Its repository is `EmpoweredHouse/ehos-ledger` (private), created by the user on 29 September 2026 | — |
 | 4 · Environments in the console, realised by the operator | merged: PR #67, `572d113`; follow-ups #63, #64, #66 and #68 (#65 fixed there); D-58 accepted by the user on 30 September 2026 | CI on `572d113` (run 36681165847): all five jobs green; Check ran 893 tests and 14 doctests, coverage 94.33% (the floor is 94) |
 | 5a · The register of resources, bindings, and the data instances in the chart | merged: PR #71, `95fa76d`; follow-ups #69, #70 and #72 | CI on `95fa76d` (run 36705355225): green; on the PR's last commit `5a91555` (run 36704800290): green |
-| 5b · The operator provisions a binding: roles, schema, passwords, grants | in review on `stage-5/05b-provisioning`; PR #77; both pre-PR reviews settled in two rounds, CodeRabbit's three comments settled, their fixes reviewed in two rounds; follow-ups #73–#76 and #78; D-59, D-60 and D-61 accepted by the user | `mix precommit` green locally: 997 tests and 18 doctests, coverage 94.67%; `mix test --only cluster` 72 of 72 on the local cluster |
+| 5b · The operator provisions a binding: roles, schema, passwords, grants | merged: PR #77, `96b4a36`; follow-ups #74–#76 and #78; #73 in review on `fix/73-both-roles`; D-59, D-60 and D-61 accepted by the user | CI on the PR's last commit `aaad5d6` (run 36766531289): green |
 | 6 · Deploying by digest | not started; waits for steps 2–5 | — |
 | 7 · Status back, and what the operator undoes | not started | — |
 | 8 · The closing test — P-7, FM-11, FM-28, the recorded digest | not started | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** step 5b, on `stage-5/05b-provisioning`, started on 30 September 2026 once 5a was
-merged (PR #71, `95fa76d`) and the user had accepted D-59. Step 5 was split that day into two
-pull requests:
+**Current:** 5b was merged on 30 September 2026 (PR #77, `96b4a36`). Follow-up #73 is on
+`fix/73-both-roles`, started that day at the user's request, before step 6:
+
+- `owned/2` reads both roles' `DatabaseRole`s. With neither there, a schema listed in the
+  resource's `apps` `Database` is refused: `SchemaLeft` when its owner is this binding's role,
+  data kept from a binding whose objects are gone, or `SchemaTaken` otherwise. CloudNativePG
+  reports only roles it has objects for, and the operator cannot read PostgreSQL, so the schema
+  is what it can see.
+- A deployment's objects in its environment are removed by the binding's labels (`Kube.list/5`),
+  so a Job an earlier image named goes too, and removal no longer needs the operator's settings.
+- Both pre-PR reviews, in two rounds, found that removal by label alone let a relabelled password
+  copy outlive its deployment: the copies and the rule are deleted by name too. A list with no
+  labels is refused. Filed as follow-up #79: a kept role whose `apps` entry was deleted as well,
+  the removal of a deployment whose environment is gone, and the label the operator trusts.
+- Not done: removal of a deployment whose binding `Binding.from_deployment/1` refuses. After #77 the
+  definition refuses such a spec, and the operator makes nothing for one, so only clusters that
+  ran an earlier version of the unmerged 5b branch can hold one.
+
+Step 5b started on 30 September 2026 once 5a was merged (PR #71, `95fa76d`) and the user had
+accepted D-59. Step 5 was split that day into two pull requests:
 
 - **5a**, on `stage-5/05-resources`: the namespace `ehos-data` and the managed PostgreSQL
   instances in the chart, with their network rules; the register of resources, filled at start

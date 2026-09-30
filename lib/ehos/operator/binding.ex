@@ -113,6 +113,10 @@ defmodule Ehos.Operator.Binding do
   @spec secret_name(t(), role()) :: String.t()
   def secret_name(binding, role), do: "ehos-role-" <> dashed(role_name(binding, role))
 
+  @doc "The name of the rule that lets the application's pods reach the instance."
+  @spec network_policy_name(t()) :: String.t()
+  def network_policy_name(binding), do: "ehos-data-" <> binding.application
+
   @doc "The environment's namespace (D-55)."
   @spec namespace(t()) :: String.t()
   def namespace(%__MODULE__{environment: environment}),
@@ -226,7 +230,7 @@ defmodule Ehos.Operator.Binding do
       "apiVersion" => "networking.k8s.io/v1",
       "kind" => "NetworkPolicy",
       "metadata" => %{
-        "name" => "ehos-data-" <> binding.application,
+        "name" => network_policy_name(binding),
         "namespace" => namespace(binding),
         "labels" => labels(binding)
       },
@@ -357,7 +361,9 @@ defmodule Ehos.Operator.Binding do
     }
   end
 
-  defp labels(binding) do
+  @doc "The labels every object made for the binding carries, by which they are found again."
+  @spec labels(t()) :: %{String.t() => String.t()}
+  def labels(binding) do
     {managed_by, operator} = Environment.managed_by()
 
     %{
