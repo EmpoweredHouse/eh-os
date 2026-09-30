@@ -77,7 +77,7 @@ operator no new right, and needs no change to the rule already holding an `Ingre
   `mix ehos.cluster deploy` sets through `governance.ingress.annotations`, as D-45 first wrote it.
 - The chart gains `environments.ingress`: the `className`, the `annotations` and whether to ask for
   `tls`. The operator gives every `Ingress` it makes exactly those, and, with `tls`, one entry for its
-  one host with the Secret `<its name>-tls`. The operator's policy holds each `Ingress` to those
+  one host with the Secret `ehos-tls-<its name>`. The operator's policy holds each `Ingress` to those
   values (follow-up #64). `mix ehos.cluster deploy` sets `cert-manager.io/cluster-issuer:
   ehos-local-ca` there too.
 - cert-manager's ingress-shim then makes a `Certificate` in the environment's namespace for that

@@ -187,7 +187,11 @@ defmodule Ehos.Operator.DeploymentController do
     services = Workload.services(workload)
     ingresses = Workload.ingresses(workload, settings)
 
-    with :ok <- secret_key_base(conn, workload),
+    with {:ok, found_services} <- managed(conn, workload, "v1", "Service"),
+         {:ok, found_ingresses} <- managed(conn, workload, "networking.k8s.io/v1", "Ingress"),
+         :ok <- unclaimed(workload, found_services, names(services)),
+         :ok <- unclaimed(workload, found_ingresses, names(ingresses)),
+         :ok <- secret_key_base(conn, workload),
          :ok <- each(services, &applied(conn, &1, "ServiceNotApplied")),
          :ok <- each(ingresses, &applied(conn, &1, "IngressNotApplied")),
          :ok <- ingress_rule(conn, workload, settings),
@@ -197,11 +201,67 @@ defmodule Ehos.Operator.DeploymentController do
              Workload.deployment(workload, settings, settings.pull_credential != nil),
              "DeploymentNotApplied"
            ),
-         :ok <- pruned(conn, workload, "v1", "Service", names(services)),
-         do: pruned(conn, workload, "networking.k8s.io/v1", "Ingress", names(ingresses))
+         :ok <- stale(conn, workload, "v1", "Service", found_services, names(services)) do
+      stale(conn, workload, "networking.k8s.io/v1", "Ingress", found_ingresses, names(ingresses))
+    end
   end
 
   defp names(manifests), do: Enum.map(manifests, & &1["metadata"]["name"])
+
+  # What the operator made of a kind in the environment, for every application there.
+  defp managed(conn, workload, api_version, kind) do
+    namespace = Workload.namespace(workload)
+    labels = Workload.environment_labels(workload)
+
+    case Kube.impl().list(conn, api_version, kind, namespace, labels) do
+      {:ok, objects} ->
+        {:ok, objects}
+
+      {:error, reason} ->
+        {:error, "#{kind}NotApplied", "Listing #{kind} in #{namespace}: #{describe(reason)}"}
+    end
+  end
+
+  # D-55: an entry's name is <application>-<entry>, so ledger's api and ledger-api's web are both
+  # ledger-api. A name another application's object holds is refused, never taken over: applying
+  # it would send that application's route to this one's pods.
+  defp unclaimed(workload, found, wanted) do
+    case Enum.find(found, &(&1["metadata"]["name"] in wanted and not ours?(&1, workload))) do
+      nil ->
+        :ok
+
+      %{"kind" => kind, "metadata" => %{"name" => name}} = object ->
+        {:error, "NameTaken",
+         "#{kind} #{name} is #{application_of(object)}'s in #{workload.environment}, so " <>
+           "#{workload.application} cannot have an entry of that name."}
+    end
+  end
+
+  defp ours?(object, workload), do: application_of(object) == workload.application
+
+  defp application_of(object),
+    do: get_in(object, ["metadata", "labels", Binding.application_label()])
+
+  # This application's objects of a kind that its spec no longer names, and an Ingress's
+  # certificate with it.
+  defp stale(conn, workload, api_version, kind, found, keep) do
+    namespace = Workload.namespace(workload)
+
+    found
+    |> Enum.filter(&ours?(&1, workload))
+    |> Enum.map(& &1["metadata"]["name"])
+    |> Enum.reject(&(&1 in keep))
+    |> each(fn name ->
+      with :ok <- deleted(conn, api_version, kind, namespace, name, "#{kind}NotApplied") do
+        certificate_removed(conn, kind, namespace, name, "#{kind}NotApplied")
+      end
+    end)
+  end
+
+  defp certificate_removed(conn, "Ingress", namespace, name, reason),
+    do: deleted(conn, "v1", "Secret", namespace, Workload.tls_secret_name(name), reason)
+
+  defp certificate_removed(_conn, _kind, _namespace, _name, _reason), do: :ok
 
   # D-56: made once, and never rewritten, so a restart keeps the sessions it signed.
   defp secret_key_base(conn, workload) do
@@ -695,9 +755,9 @@ defmodule Ehos.Operator.DeploymentController do
   # A deployment whose names are not ones the operator writes had nothing made for it.
   defp remove(%Axn{resource: resource, conn: conn} = axn) do
     result =
-      case Workload.from_deployment(resource) do
-        {:ok, workload} -> removed(conn, workload)
-        {:error, _reason, _message} -> :ok
+      case removal(resource) do
+        {:ok, workload, named} -> removed(conn, workload, named)
+        :none -> :ok
       end
 
     case result do
@@ -710,33 +770,91 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
+  # What removing a deployment takes: everything its spec names, or, for one written before a field
+  # its kind now requires, what its application and environment name, with its binding when it has
+  # a valid one, and its entries by their labels.
+  defp removal(resource) do
+    case Workload.from_deployment(resource) do
+      {:ok, workload} ->
+        {:ok, workload, workload_names(workload) ++ binding_names(workload.binding)}
+
+      {:error, _reason, _message} ->
+        with {:ok, names} <- Workload.names(resource) do
+          binding =
+            case Binding.from_deployment(resource) do
+              {:ok, binding} -> binding
+              _none -> nil
+            end
+
+          {:ok, names, application_names(names) ++ binding_names(binding)}
+        else
+          :error -> :none
+        end
+    end
+  end
+
   # Found by the application's labels: a grants Job is named after the image that ran it, so one
   # an earlier version of EHOS made goes too, and so does anything a later version names otherwise.
   # And by the names it knows, whatever their labels: a workload, a password's copy or a network
-  # rule someone relabelled would otherwise outlive the deployment. The operator's settings are not
-  # needed, so a deployment still goes when they fail.
-  defp removed(conn, workload) do
+  # rule someone relabelled would otherwise outlive the deployment, unless another application's
+  # labels say it is that one's. The operator's settings are not needed, so a deployment still goes
+  # when they fail.
+  defp removed(conn, workload, named) do
     namespace = Workload.namespace(workload)
     labels = Workload.labels(workload)
-    named = workload_names(workload) ++ binding_names(workload.binding)
 
     with :ok <- each(@made, fn {api, kind} -> removed_all(conn, api, kind, namespace, labels) end) do
-      each(named, fn {api, kind, name} ->
-        deleted(conn, api, kind, namespace, name, "NotRemoved")
+      each(named, fn
+        {:entry, name} -> entry_removed(conn, workload, namespace, name)
+        {api, kind, name} -> deleted(conn, api, kind, namespace, name, "NotRemoved")
       end)
     end
   end
 
-  defp workload_names(workload) do
-    serves = for serve <- workload.serves, do: Workload.name(workload.application, serve)
+  defp application_names(names) do
+    [
+      {"apps/v1", "Deployment", names.application},
+      {"networking.k8s.io/v1", "NetworkPolicy", Workload.network_policy_name(names)},
+      {"v1", "Secret", Workload.secret_key_base_name(names)}
+    ]
+  end
 
-    [{"apps/v1", "Deployment", workload.application}] ++
-      for(name <- serves, do: {"networking.k8s.io/v1", "Ingress", name}) ++
-      for(name <- serves, do: {"v1", "Service", name}) ++
-      [
-        {"networking.k8s.io/v1", "NetworkPolicy", Workload.network_policy_name(workload)},
-        {"v1", "Secret", Workload.secret_key_base_name(workload)}
-      ]
+  defp workload_names(workload) do
+    application_names(workload) ++
+      for serve <- workload.serves, do: {:entry, Workload.name(workload.application, serve)}
+  end
+
+  # An entry's Service, route and certificate, named as another application's may be: they go
+  # unless that one's labels are on the Service or the route.
+  defp entry_removed(conn, workload, namespace, name) do
+    objects = [{"networking.k8s.io/v1", "Ingress"}, {"v1", "Service"}]
+
+    with {:ok, owners} <- owners(conn, objects, namespace, name) do
+      if Enum.any?(owners, &(&1 not in [nil, workload.application])) do
+        :ok
+      else
+        each(
+          [{"networking.k8s.io/v1", "Ingress", name}, {"v1", "Service", name}] ++
+            [{"v1", "Secret", Workload.tls_secret_name(name)}],
+          fn {api, kind, name} -> deleted(conn, api, kind, namespace, name, "NotRemoved") end
+        )
+      end
+    end
+  end
+
+  defp owners(conn, objects, namespace, name) do
+    Enum.reduce_while(objects, {:ok, []}, fn {api, kind}, {:ok, owners} ->
+      case Kube.impl().get(conn, api, kind, namespace, name) do
+        {:ok, object} ->
+          {:cont, {:ok, [application_of(object) | owners]}}
+
+        {:error, :not_found} ->
+          {:cont, {:ok, owners}}
+
+        {:error, reason} ->
+          {:halt, {:error, "NotRemoved", "#{kind} #{name}: #{describe(reason)}"}}
+      end
+    end)
   end
 
   defp binding_names(nil), do: []

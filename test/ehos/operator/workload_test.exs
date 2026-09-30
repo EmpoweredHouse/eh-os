@@ -262,7 +262,10 @@ defmodule Ehos.Operator.WorkloadTest do
       assert certified["metadata"]["annotations"] == issuer
 
       assert certified["spec"]["tls"] == [
-               %{"hosts" => ["ledger.production.ehos.localhost"], "secretName" => "ledger-tls"}
+               %{
+                 "hosts" => ["ledger.production.ehos.localhost"],
+                 "secretName" => "ehos-tls-ledger"
+               }
              ]
     end
 

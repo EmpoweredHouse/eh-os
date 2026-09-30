@@ -134,7 +134,7 @@ defmodule Ehos.Cluster.WorkloadTest do
 
     assert [ingress] = ingresses["items"]
     assert [%{"host" => ^host}] = ingress["spec"]["rules"]
-    assert ingress["spec"]["tls"] == [%{"hosts" => [host], "secretName" => "probe-tls"}]
+    assert ingress["spec"]["tls"] == [%{"hosts" => [host], "secretName" => "ehos-tls-probe"}]
   end
 
   @tag evidence: "D-62"
@@ -150,7 +150,7 @@ defmodule Ehos.Cluster.WorkloadTest do
           ns,
           "get",
           "certificate",
-          "probe-tls",
+          "ehos-tls-probe",
           "-o",
           ~s|jsonpath={.status.conditions[?(@.type=="Ready")].status}|
         ])

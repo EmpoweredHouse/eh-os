@@ -242,7 +242,7 @@ environments:
   imagePullSecret: ""
   # -- What every `Ingress` the operator makes for an application carries (D-62): the ingress
   # class, the annotations, which the operator's admission policy holds every such `Ingress` to,
-  # and whether it asks for a certificate for its host in the Secret `<its name>-tls`, which
+  # and whether it asks for a certificate for its host in the Secret `ehos-tls-<its name>`, which
   # something the annotations name, such as cert-manager, issues. The class is k3s's Traefik, as
   # `ingressController` is. Empty means none, which only a cluster without a default class admits:
   # the API server gives an `Ingress` without one the default class, which the policy then refuses.

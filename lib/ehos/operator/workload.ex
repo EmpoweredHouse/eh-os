@@ -76,7 +76,7 @@ defmodule Ehos.Operator.Workload do
   """
   @spec from_deployment(map()) :: {:ok, t()} | {:error, String.t(), String.t()}
   def from_deployment(%{"spec" => spec} = deployment) when is_map(spec) do
-    with {:ok, application, environment} <- names(spec),
+    with {:ok, application, environment} <- spec_names(spec),
          {:ok, image} <- image(spec),
          {:ok, health} <- health(spec["health"]),
          {:ok, serves} <- serves(spec["serves"], application, health),
@@ -97,13 +97,13 @@ defmodule Ehos.Operator.Workload do
 
   def from_deployment(_deployment), do: invalid("The deployment has no spec.")
 
-  defp names(%{"application" => application, "environment" => environment}) do
+  defp spec_names(%{"application" => application, "environment" => environment}) do
     if matches?(application, @application_pattern) and matches?(environment, @environment_pattern),
       do: {:ok, application, environment},
       else: invalid("The deployment's application or environment is not a name EHOS gives.")
   end
 
-  defp names(_spec), do: invalid("The deployment names no application or environment.")
+  defp spec_names(_spec), do: invalid("The deployment names no application or environment.")
 
   defp image(%{"image" => image}) do
     if matches?(image, @image_pattern),
@@ -211,14 +211,54 @@ defmodule Ehos.Operator.Workload do
   def host(application, environment, serve, domain),
     do: "#{name(application, serve)}.#{environment}.#{domain}"
 
+  @typedoc "An application in an environment, which names what is made for it there."
+  @type names :: %{
+          required(:application) => String.t(),
+          required(:environment) => String.t(),
+          optional(atom()) => term()
+        }
+
+  @doc """
+  The application and environment an `EhosDeployment` names, when they are names the operator
+  writes, whatever else its spec holds: what removing it needs, since a deployment written before
+  a field was required may not be one `from_deployment/1` accepts.
+  """
+  @spec names(map()) :: {:ok, %{application: String.t(), environment: String.t()}} | :error
+  def names(%{"spec" => spec}) when is_map(spec) do
+    case spec_names(spec) do
+      {:ok, application, environment} ->
+        {:ok, %{application: application, environment: environment}}
+
+      {:error, _reason, _message} ->
+        :error
+    end
+  end
+
+  def names(_deployment), do: :error
+
   @doc "The environment's namespace (D-55)."
-  @spec namespace(t()) :: String.t()
-  def namespace(%__MODULE__{environment: environment}),
-    do: Environment.namespace_name(environment)
+  @spec namespace(names()) :: String.t()
+  def namespace(%{environment: environment}), do: Environment.namespace_name(environment)
 
   @doc "The labels every object made for the workload carries, by which they are found again."
-  @spec labels(t()) :: %{String.t() => String.t()}
-  def labels(%__MODULE__{} = workload), do: Binding.labels(workload)
+  @spec labels(names()) :: %{String.t() => String.t()}
+  def labels(workload), do: Binding.labels(workload)
+
+  @doc """
+  The labels every object the operator makes in the environment carries, whichever application
+  it is for: how it finds a name another application holds there.
+  """
+  @spec environment_labels(names()) :: %{String.t() => String.t()}
+  def environment_labels(workload),
+    do: Map.delete(labels(workload), Binding.application_label())
+
+  @doc """
+  The Secret an entry's certificate is kept in (D-62). Its prefix is its own, so no application's
+  name makes it another object's: as `<name>-tls`, app `ehos-secret-key-base-foo`'s would be app
+  `foo-tls`'s `SECRET_KEY_BASE`.
+  """
+  @spec tls_secret_name(String.t()) :: String.t()
+  def tls_secret_name(name), do: "ehos-tls-" <> name
 
   @doc """
   The labels of the workload's pods, which its `Service`s and network rule select: the
@@ -230,8 +270,8 @@ defmodule Ehos.Operator.Workload do
     do: %{Binding.application_label() => application, @component => "workload"}
 
   @doc "The name of the Secret holding the workload's `SECRET_KEY_BASE`."
-  @spec secret_key_base_name(t()) :: String.t()
-  def secret_key_base_name(%__MODULE__{application: application}),
+  @spec secret_key_base_name(names()) :: String.t()
+  def secret_key_base_name(%{application: application}),
     do: "ehos-secret-key-base-" <> application
 
   @doc """
@@ -252,8 +292,8 @@ defmodule Ehos.Operator.Workload do
   end
 
   @doc "The name of the rule admitting the ingress controller to the public entries."
-  @spec network_policy_name(t()) :: String.t()
-  def network_policy_name(%__MODULE__{application: application}),
+  @spec network_policy_name(names()) :: String.t()
+  def network_policy_name(%{application: application}),
     do: "ehos-ingress-" <> application
 
   @doc """
@@ -464,7 +504,7 @@ defmodule Ehos.Operator.Workload do
 
   @doc """
   An `Ingress` per public entry, with one host (D-55), the installation's class and annotations,
-  and, when the installation asks for one, a certificate for that host in `<its name>-tls` (D-62).
+  and, when the installation asks for one, a certificate for that host in `ehos-tls-<its name>` (D-62).
   """
   @spec ingresses(t(), settings()) :: [map()]
   def ingresses(%__MODULE__{} = workload, settings) do
@@ -496,7 +536,7 @@ defmodule Ehos.Operator.Workload do
         |> then(&if(class == "", do: &1, else: Map.put(&1, "ingressClassName", class)))
         |> then(
           &if(tls?,
-            do: Map.put(&1, "tls", [%{"hosts" => [host], "secretName" => name <> "-tls"}]),
+            do: Map.put(&1, "tls", [%{"hosts" => [host], "secretName" => tls_secret_name(name)}]),
             else: &1
           )
         )
