@@ -273,8 +273,8 @@ defmodule Ehos.Applications do
   For a decision that has authorized it, inside that decision's transaction: a deployment keeps
   the manifest it deploys (D-52). It checks no capability and records nothing itself.
   """
-  @spec record_version(Person.t(), Manifest.parsed()) :: ManifestVersion.t()
-  def record_version(%Person{} = person, parsed) do
+  @spec record_version(Scope.t(), Manifest.parsed()) :: ManifestVersion.t()
+  def record_version(%Scope{person: %Person{} = person}, parsed) do
     {:ok, {version, _outcome}} = record(person, parsed.manifest.application, parsed)
     version
   end
@@ -289,9 +289,13 @@ defmodule Ehos.Applications do
   it `ehos.application.register` as well, which the deployment checks (D-52). It checks no
   capability and records nothing itself.
   """
-  @spec put_version_in_force(Person.t(), ManifestVersion.t(), Environment.t()) ::
+  @spec put_version_in_force(Scope.t(), ManifestVersion.t(), Environment.t()) ::
           {:ok, map()} | {:error, :not_found}
-  def put_version_in_force(%Person{} = person, %ManifestVersion{} = version, %Environment{} = env) do
+  def put_version_in_force(
+        %Scope{person: %Person{} = person},
+        %ManifestVersion{} = version,
+        %Environment{} = env
+      ) do
     # As an activation is: serialised per application, and never past a removal (D-58).
     Repo.one!(from a in Application, where: a.id == ^version.application_id, lock: "FOR UPDATE")
 

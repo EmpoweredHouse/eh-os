@@ -118,6 +118,7 @@ defmodule EhosWeb.DeploymentControllerTest do
 
     conn = deploy(c.conn, c.administrator, %{environment: c.production.name, image: @image})
 
-    assert json_response(conn, 503)
+    assert %{"state" => "failed", "failure" => "the Kubernetes API did not answer in time"} =
+             json_response(conn, 503)
   end
 end

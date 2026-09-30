@@ -38,7 +38,7 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
 
   alias Ehos.Cluster.Schema
 
-  @image_by_digest ~S"^[^@\s]+@sha256:[a-f0-9]{64}$"
+  @image_by_digest Ehos.Cluster.image_by_digest()
 
   # An application's name (Ehos.Applications.Manifest.Strict) and an environment's
   # (Ehos.Environments.Environment), which reach object names and API paths.
@@ -121,6 +121,7 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
               image: %{
                 type: :string,
                 pattern: @image_by_digest,
+                maxLength: Ehos.Cluster.max_image_length(),
                 description: "The image, pinned by digest: <repository>@sha256:<digest>."
               },
               serves: %{

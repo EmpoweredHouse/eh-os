@@ -29,8 +29,9 @@ defmodule Ehos.Repo.Migrations.CreateDeployments do
       # which no other application's there may have.
       add :names, {:array, :string}, null: false
 
-      # D-53: pending, activating, active, failed or superseded.
+      # D-53: pending, activating, active, failed or superseded, and why it failed, when it did.
       add :state, :string, null: false
+      add :failure, :string, size: 1024
 
       add :deployed_by_id, references(:principals, type: :binary_id, on_delete: :restrict),
         null: false
@@ -45,9 +46,16 @@ defmodule Ehos.Repo.Migrations.CreateDeployments do
              check: "state IN ('pending', 'activating', 'active', 'failed', 'superseded')"
            )
 
+    # Ehos.Cluster.image_by_digest/0, in ASCII alone, so PostgreSQL reads it as Elixir does.
     create constraint(:deployments, :image_is_pinned,
              check:
-               "image ~ '^[^@[:space:]]+@sha256:[a-f0-9]{64}$' AND image LIKE '%@' || image_digest"
+               "image ~ '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?" <>
+                 "(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)+@sha256:[a-f0-9]{64}$' " <>
+                 "AND image LIKE '%@' || image_digest"
+           )
+
+    create constraint(:deployments, :failure_is_a_failed_deployments,
+             check: "(failure IS NULL) OR state = 'failed'"
            )
   end
 end

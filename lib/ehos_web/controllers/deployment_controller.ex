@@ -8,15 +8,16 @@ defmodule EhosWeb.DeploymentController do
 
   | Status | When |
   | --- | --- |
-  | 201 | The deployment was decided: its objects are written, and it is `activating` |
+  | 201 | The deployment was decided, its objects are written, and it is `activating` |
   | 403 | The caller does not hold `ehos.application.deploy` there, or `ehos.application.register` as well for a manifest that puts another authority in force (D-52) |
-  | 404 | No environment has that name |
-  | 409 | The environment cannot take it: a need it cannot bind (FM-28), an entry named as another application's there, a host too long, or a schema another binding holds |
+  | 404 | No environment has that name, or it was removed while the deployment was decided |
+  | 409 | The environment cannot take it: a need it cannot bind (FM-28), a database the application used there and the manifest drops, a name another application's is there, a name or a host too long, a schema another binding holds, or a binding that moved meanwhile |
   | 413 | The body is larger than a manifest may be (`EhosWeb.Plugs.RawBody`) |
   | 422 | The environment or the image is missing, the image is not pinned by digest, or the manifest is refused, with `errors.reasons` as a submission's |
-  | 503 | The cluster did not take the objects: nothing was deployed |
+  | 503 | The deployment was decided, and the cluster did not take its objects: it is `failed`, with `failure` saying why |
 
-  Every refusal but a 404 and a 422 for a missing parameter is recorded, with why.
+  Every refusal is recorded, with why, but a 413, a missing parameter, and a name no environment has.
+  A 503 is a decision recorded, and a deployment that failed.
   """
 
   use EhosWeb, :controller
@@ -26,8 +27,11 @@ defmodule EhosWeb.DeploymentController do
 
   @conflicts %{
     unbound: "the environment cannot bind what the manifest needs; its preview says why",
+    database_kept: "the application used a database in the environment, which stays bound",
     name_taken: "an entry is named as another application's entry in the environment",
+    name_too_long: "an entry's name, <application>-<entry>, would be longer than 63 characters",
     host_too_long: "a public entry's address would be longer than 253 characters",
+    object_taken: "the deployment's object, <application>-<environment>, is another's",
     schema_taken: "the schema the application would get is another binding's",
     binding_moved: "the application's binding moved while the deployment was decided"
   }
@@ -60,17 +64,8 @@ defmodule EhosWeb.DeploymentController do
     end
   end
 
-  defp respond({:ok, deployment}, conn) do
-    conn
-    |> put_status(:created)
-    |> json(%{
-      deployment: deployment.id,
-      image: deployment.image,
-      digest: deployment.manifest_digest,
-      authority_digest: deployment.authority_digest,
-      state: deployment.state
-    })
-  end
+  defp respond({:ok, deployment}, conn),
+    do: conn |> put_status(:created) |> json(body(deployment))
 
   defp respond({:error, reasons}, conn) when is_list(reasons) do
     conn
@@ -94,9 +89,12 @@ defmodule EhosWeb.DeploymentController do
     conn |> put_status(:unprocessable_entity) |> json(%{errors: %{detail: detail}})
   end
 
-  defp respond({:error, :cluster_refused}, conn) do
-    detail = "the cluster did not take the deployment's objects; nothing was deployed"
-    conn |> put_status(:service_unavailable) |> json(%{errors: %{detail: detail}})
+  defp respond({:error, {:cluster_refused, deployment}}, conn) do
+    detail = "the cluster did not take the deployment's objects, so it failed"
+
+    conn
+    |> put_status(:service_unavailable)
+    |> json(Map.put(body(deployment), :errors, %{detail: detail}))
   end
 
   defp respond({:error, reason}, conn) when is_map_key(@conflicts, reason),
@@ -106,5 +104,16 @@ defmodule EhosWeb.DeploymentController do
     conn
     |> put_status(:conflict)
     |> json(%{errors: %{detail: "the deployment could not be recorded"}})
+  end
+
+  defp body(deployment) do
+    %{
+      deployment: deployment.id,
+      image: deployment.image,
+      digest: deployment.manifest_digest,
+      authority_digest: deployment.authority_digest,
+      state: deployment.state,
+      failure: deployment.failure
+    }
   end
 end

@@ -6,8 +6,10 @@ defmodule Ehos.Deployments.Deployment do
   Its state follows D-53's lifecycle: `pending` from the decision until the governance plane has
   written its `EhosDeployment`, `activating` from then until the operator's status confirms it
   (`active`) or reports it stalled (`failed`), and `superseded` once a later deployment of the same
-  application in the same environment is `active`. The decision writes the object inside its own
-  transaction, so a deployment is recorded `activating`; step 7 moves it on.
+  application in the same environment is `active`. The decision records it `pending` and commits;
+  the objects are written after, so no lock is held while the cluster is asked, and the deployment
+  is then `activating`, or `failed` with the cluster's answer as its `failure`. Step 7 moves an
+  activating one on.
 
   `names` are what its entries are called in the environment, `<application>` for `web` and
   `<application>-<entry>` otherwise (D-55), which no other application's there may be.
@@ -35,6 +37,7 @@ defmodule Ehos.Deployments.Deployment do
     field :authority_digest, :string
     field :names, {:array, :string}
     field :state, Ecto.Enum, values: @states
+    field :failure, :string
     belongs_to :deployed_by, Principal
 
     timestamps(type: :utc_datetime)

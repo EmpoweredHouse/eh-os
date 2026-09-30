@@ -458,6 +458,20 @@ defmodule Ehos.Resources do
   end
 
   @doc """
+  Whether `application` has a binding of its own for a need of `kind` in `environment` that a
+  deployment has used, which does not move and stays bound (D-54).
+  """
+  @spec used?(Environment.t(), Application.t(), String.t()) :: boolean()
+  def used?(%Environment{id: environment_id}, %Application{id: application_id}, kind) do
+    Repo.exists?(
+      from b in Binding,
+        where:
+          b.environment_id == ^environment_id and b.application_id == ^application_id and
+            b.kind == ^kind and not is_nil(b.used_at)
+    )
+  end
+
+  @doc """
   Binds a need of `kind` for `application` in `environment` to `resource` and `schema`, as
   `resolve/4` found them, and marks the binding used, for a deployment that has authorized it,
   inside its transaction (D-54). An application with no binding of its own there gets one, the
@@ -498,11 +512,14 @@ defmodule Ehos.Resources do
 
   defp claimed({:ok, binding}, _schema), do: {:ok, binding}
 
-  defp claimed({:error, %Ecto.Changeset{errors: errors} = changeset}, schema) do
-    if Keyword.has_key?(errors, :schema),
-      do: {:error, {:schema_taken, schema}},
-      else: {:error, changeset}
-  end
+  # The unique index on the schema's name, and nothing else a changeset says of the schema.
+  defp claimed(
+         {:error, %Ecto.Changeset{errors: [schema: {_message, [constraint: :unique] ++ _}]}},
+         schema
+       ),
+       do: {:error, {:schema_taken, schema}}
+
+  defp claimed({:error, %Ecto.Changeset{} = changeset}, _schema), do: {:error, changeset}
 
   defp own_or_default(%Binding{resource: resource, schema: schema}, _environment, _app, _kind),
     do: {:ok, resource, schema}

@@ -58,7 +58,6 @@ defmodule Ehos.Operator.Workload do
 
   @application_pattern ~r/\A[a-z]([-a-z0-9]{0,61}[a-z0-9])?\z/
   @environment_pattern ~r/\A[a-z0-9]([-a-z0-9]{0,52}[a-z0-9])?\z/
-  @image_pattern ~r/\A[^@\s]+@sha256:[a-f0-9]{64}\z/
   @serve_pattern ~r/\A[a-z](-?[a-z0-9])*\z/
   @path_pattern ~r/\A\/[!-~]{0,255}\z/
 
@@ -106,7 +105,7 @@ defmodule Ehos.Operator.Workload do
   defp spec_names(_spec), do: invalid("The deployment names no application or environment.")
 
   defp image(%{"image" => image}) do
-    if matches?(image, @image_pattern),
+    if Ehos.Cluster.pinned?(image),
       do: {:ok, image},
       else: invalid("The deployment's image is not pinned by digest.")
   end

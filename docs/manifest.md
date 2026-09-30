@@ -76,13 +76,16 @@ curl --fail-with-body -H "Authorization: Bearer $EHOS_CREDENTIAL" \
 | 201 | `deployment`, `image`, `digest`, `authority_digest`, `state: "activating"` | The deployment was decided, and its objects written |
 | 401 | `errors.detail`, and a `WWW-Authenticate` challenge | As for a submission |
 | 403 | `errors.detail` | The caller does not hold `ehos.application.deploy` there, or `ehos.application.register` too for a manifest that puts another authority in force |
-| 404 | `errors.detail` | No environment has that name |
-| 409 | `errors.detail` | The environment cannot take it: a need it cannot bind, an entry named as another application's entry there, a public address longer than 253 characters, or a schema another binding holds |
+| 404 | `errors.detail` | No environment has that name, or it was removed meanwhile |
+| 409 | `errors.detail` | The environment cannot take it: a need it cannot bind, a database the application used there that the manifest drops, a name another application's there, an entry's name past 63 characters or an address past 253, or a schema another binding holds |
 | 413 | `errors.detail` | The body is larger than 1 MiB |
 | 422 | `errors.detail`, and `errors.reasons` for a manifest | A parameter is missing, the image is not named by digest, or the manifest is refused, or is an `ehos.manifest/v1` |
-| 503 | `errors.detail` | The cluster did not take the objects; nothing was deployed |
+| 503 | The deployment, with `state: "failed"` and `failure`, and `errors.detail` | The deployment was decided, and the cluster did not take its objects |
 
-Each refusal but a 404 and a missing parameter is in the audit record, with why.
+The decision is recorded, allowed or refused, but for a body too large, a missing parameter or a
+name no environment has. A deployment is `pending` once decided, and `activating` once the
+cluster has its objects; the decision holds no lock while the cluster is asked. The version stays
+in force when the cluster does not take them, as an activation's does.
 
 ## `ehos.manifest/v1`
 
