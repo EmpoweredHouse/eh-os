@@ -46,7 +46,7 @@ pod starts (below) becomes a gap in `docs/ADR.md`, G-23.
 
 **5b, built** (on `stage-5/05b-provisioning`):
 
-- **D-60, proposed**: EHOS's own database is never a data resource, and a NetworkPolicy on its
+- **D-60, accepted, built**: EHOS's own database is never a data resource, and a NetworkPolicy on its
   pods admits only the governance plane, its own instances and CloudNativePG's operator. Written
   first, as the user asked, with a cluster test seen to fail without the rule.
 - **D-59, accepted, built**: cert-manager's data CA in its own namespace (`rotationPolicy:

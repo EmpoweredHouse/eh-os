@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-09-30
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-54, ARCHITECTURE.md §5.8, the local cluster's ehos-system on 30 September 2026]
 ---
 
