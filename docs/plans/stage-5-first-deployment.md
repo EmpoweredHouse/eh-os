@@ -35,7 +35,47 @@ decided that day to split it into two pull requests:
   says, so 5b realises that part of the spec and step 6 the workload.
 
 Also decided by the user on 30 September 2026: D-58 is accepted, and kube-router's window after a
-pod starts (below) becomes a gap in `docs/ADR.md`.
+pod starts (below) becomes a gap in `docs/ADR.md`, G-23.
+
+**5a, built:**
+
+- **The chart** (`templates/data.yaml`): `ehos-data`, labelled as Helm's and Pod Security
+  `restricted`, and one CloudNativePG `Cluster` per entry of `dataResources.postgres` (`shared` by
+  default, PostgreSQL 18 by digest), with `enableSuperuserAccess: false`, `apps` owned by
+  `apps_owner`, `CONNECT` on `postgres` and `TEMPORARY` on `apps` revoked from `PUBLIC`, and a
+  `pg_hba` that rejects `apps_owner` and everything but `hostssl apps`, ahead of the catch-all
+  CloudNativePG appends. Network rules: deny all; the namespace itself; 5432 from namespaces
+  labelled managed-by `ehos-operator`; CloudNativePG's operator on 8000 and 5432; DNS and the API
+  server (`dataResources.apiServer`, `0.0.0.0/0` on 6443 by default, since kube-router matches the
+  API server's own address after the Service's translation).
+- **The register** (`Ehos.Resources`, tables `resources` and `resource_bindings`): `bin/migrate`
+  registers the chart's list from `EHOS_DATA_RESOURCES`, recorded as the installation's
+  `resource.register`; `/resources` shows it, and a holder of `ehos.resource.manage` sets a
+  resource's class once (`resource.classify`). `mix ehos.resources.register` does the same for the
+  console run from source.
+- **Bindings**: a default per environment and kind, chosen on the creation form or the
+  environment's page, and an application's own, with its schema, on the environment's page for
+  now; step 6 moves it to the application's environment tab when the tab exists. Refused and
+  recorded: across D-57's line, to a resource with no class, a schema's name taken or longer than
+  57, and a binding with `used_at` (set by step 6's first deployment). A resource binding refuses
+  an environment's removal. `Ehos.Deployments`'s `bind/3` answers from `Ehos.Resources.resolve/4`.
+- **The CA's way to an environment**: [D-59](../adr/0059-trust-manager-distributes-the-cas-an-environment-trusts.md),
+  proposed: trust-manager, with `ehos-data` as its trust namespace. 5b builds it once the user
+  decides.
+- **Tests**: `test/ehos/resources_test.exs` (D-54, D-57, FM-28), the LiveView tests in
+  `resources_live_test.exs`, the chart's `data_test.yaml`, and `test/cluster/data_test.exs`, whose
+  network and `pg_hba` cases were seen to fail with the ingress rule deleted and the reject lines
+  removed on the live cluster, and pass restored.
+
+**Left to 5b, found while building 5a:**
+
+- An environment's pods cannot reach `ehos-data` yet: its default-deny egress needs the rule to
+  the resources its bindings name.
+- The grants Job runs in the environment's namespace, where the image policy admits only images
+  from `environments.allowedImagePrefixes`: CloudNativePG's PostgreSQL image is not among them, so
+  the Job runs EHOS's own image (Postgrex is in it) or the policy names one more image.
+- Which role the `Database` object connects as: CloudNativePG's instance manager applies it over
+  its local socket, so `apps_owner` logs in from nowhere, as `pg_hba` now says.
 
 **Step 4, as merged** (PR #67, `572d113`), started on 29 September 2026 by the default the handoff
 named, since the user had not chosen between steps 3 and 4. Built:
