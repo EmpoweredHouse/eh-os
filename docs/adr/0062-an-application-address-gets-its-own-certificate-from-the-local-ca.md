@@ -1,7 +1,7 @@
 ---
-status: proposed
-date: 2026-09-30
-decision-makers: []
+status: accepted
+date: 2026-10-01
+decision-makers: [Emil]
 consulted: [cert-manager v1.21 ingress-shim and ClusterIssuer, CoreDNS 1.14.6 rewrite plugin on the local cluster, D-59's data CA]
 ---
 

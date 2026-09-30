@@ -7,6 +7,10 @@ consulted: [eh_os_contract_auth as merged, k3s v1.36.4 CoreDNS manifest, cert-ma
 
 # D-45 · The local cluster serves EHOS at `https://ehos.localhost`, with a certificate from cert-manager and a CA of the cluster's own, under the same name from inside the cluster
 
+Clarified by [D-62](0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md) for
+applications' addresses: the CA moves behind a `ClusterIssuer` an admission policy confines, and
+CoreDNS gives pods every name under `ehos.localhost`.
+
 Amends [D-27](0027-local-toolchain-and-cluster.md) on the local cluster's address. Adds an optional
 TLS section to the chart's Ingress ([D-30](0030-distribution-chart-waits-and-encrypts.md)).
 
