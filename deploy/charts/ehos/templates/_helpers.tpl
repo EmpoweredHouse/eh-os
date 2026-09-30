@@ -311,3 +311,15 @@ Ehos.Resources.settings/1).
 {{- end -}}
 {{- toJson $entries -}}
 {{- end -}}
+
+{{/*
+Where CloudNativePG's operator runs (D-54, D-60), as JSON. It arrived in 0.3.0: under
+`helm upgrade --reuse-values` from before it the chart refuses, as for `environments`, rather than
+install network rules that would shut the operator out of its databases.
+*/}}
+{{- define "ehos.cloudnativepgOperator" -}}
+{{- $operator := required "cloudnativepgOperator is required; `helm upgrade --reuse-values` from before 0.3.0 leaves it unset, so use --reset-then-reuse-values (D-60)" .Values.cloudnativepgOperator -}}
+{{- $_ := required "cloudnativepgOperator.namespace is required" $operator.namespace -}}
+{{- $_ := required "cloudnativepgOperator.podLabels is required" $operator.podLabels -}}
+{{- toJson $operator -}}
+{{- end -}}

@@ -8,6 +8,9 @@ set:
 tests:
   - it: declares the runtime role as a managed role of the Cluster, with the generated password
     template: templates/governance-db.yaml
+    documentSelector:
+      path: kind
+      value: Cluster
     asserts:
       - equal:
           path: spec.managed.roles
@@ -157,6 +160,9 @@ tests:
           path: spec.managed.roles[0].passwordSecret.name
           value: my-runtime-role
         template: templates/governance-db.yaml
+        documentSelector:
+          path: kind
+          value: Cluster
       - contains:
           path: spec.template.spec.containers[0].env
           content:

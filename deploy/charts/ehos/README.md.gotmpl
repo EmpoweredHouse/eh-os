@@ -89,7 +89,10 @@ holds.
 ## What it installs
 
 - The definitions of EHOS's cluster objects, kept when the release is uninstalled.
-- The governance database, as a CloudNativePG `Cluster`.
+- The governance database, as a CloudNativePG `Cluster`, with a network rule that admits to it
+  only the governance plane's pods, its own instances and CloudNativePG's operator (D-60). The
+  rule needs a network plugin that enforces NetworkPolicy; an external governance database is
+  the installer's to confine.
 - The namespace `ehos-data` and each data resource `dataResources.postgres` lists, as a
   CloudNativePG `Cluster` with no superuser, whose `pg_hba` admits application roles to the
   database `apps` only, over TLS; network rules there admit EHOS's environment namespaces on 5432

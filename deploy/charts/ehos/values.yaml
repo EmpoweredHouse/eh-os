@@ -166,6 +166,14 @@ operator:
       cpu: 500m
       memory: 256Mi
 
+# -- Where CloudNativePG's operator runs, a prerequisite release (D-30): the governance database
+# and every data resource admit it on their status and PostgreSQL ports, and nothing else but
+# their own clients (D-54, D-60).
+cloudnativepgOperator:
+  namespace: cnpg-system
+  podLabels:
+    app.kubernetes.io/name: cloudnative-pg
+
 # The data resources EHOS manages for applications (D-54), each a CloudNativePG `Cluster` in the
 # namespace `ehos-data`, apart from EHOS's own database. EHOS registers every one listed here on
 # every install and upgrade; a person then sets, once, whether it serves production environments
@@ -191,12 +199,6 @@ dataResources:
           memory: 256Mi
         limits:
           memory: 512Mi
-  # -- Where CloudNativePG's operator runs, which the instances admit on their status and
-  # PostgreSQL ports.
-  cloudnativepg:
-    namespace: cnpg-system
-    podLabels:
-      app.kubernetes.io/name: cloudnative-pg
   # -- Where the instances reach the Kubernetes API, whose Service each instance's manager uses.
   # The API server's own addresses and port, not the Service's: kube-router evaluates a rule after
   # the Service's translation. `0.0.0.0/0` admits any address on that port; name the API server's

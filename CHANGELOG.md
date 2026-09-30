@@ -64,6 +64,12 @@ break what the one before it offered.
   moving a binding a deployment has used are refused and recorded. An environment with a resource
   binding cannot be removed until the binding is. A deployment's preview says which resource and
   schema its database would get, or why it would be refused (FM-28).
+- The governance database admits, in the cluster, only the governance plane's pods, its own
+  instances and CloudNativePG's operator: a NetworkPolicy on its pods refuses every other pod,
+  whatever its own namespace's rules ([D-60](docs/adr/0060-ehos-database-apart-and-confined.md)).
+  The chart's new `cloudnativepgOperator` says where CloudNativePG's operator runs; it replaces
+  `dataResources.cloudnativepg`, and `helm upgrade --reuse-values` from an earlier release fails
+  naming it.
 
 ### Changed
 

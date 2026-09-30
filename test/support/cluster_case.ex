@@ -300,7 +300,10 @@ defmodule Ehos.ClusterCase do
       |> Kernel.in(["Succeeded", "Failed"])
     end)
 
-    kubectl!(["-n", ns, "logs", pod])
+    output = kubectl!(["-n", ns, "logs", pod])
+    # A probe in a namespace that outlives the test, ehos-system among them, is not left behind.
+    kubectl(["-n", ns, "delete", "pod", pod, "--wait=false"])
+    output
   end
 
   @doc "The last line of kubectl's output, after any warnings it merged in; empty when none."
