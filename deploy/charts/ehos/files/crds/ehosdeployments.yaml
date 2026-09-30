@@ -78,6 +78,8 @@ spec:
                   rule: "!has(self.data) || self.data.schema == (self.application + '_' + self.environment).replace('-', '_')"
                 - message: spec.data does not move once given.
                   rule: '!has(oldSelf.data) || (has(self.data) && self.data == oldSelf.data)'
+                - message: A deployment's application and environment do not change.
+                  rule: self.application == oldSelf.application && self.environment == oldSelf.environment
             status:
               description: Written by the operator only.
               properties:

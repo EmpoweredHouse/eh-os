@@ -1,7 +1,8 @@
 # The EHOS image. Both roles run the same image (D-26); it is always referenced by digest, never
 # by tag, so an installation runs exactly the build that was verified (ARCHITECTURE.md §5.5).
 image:
-  # -- Registry and repository of the EHOS image.
+  # -- Registry and repository of the EHOS image. It must be under one of
+  # `environments.allowedImagePrefixes`, since a binding's grants Job runs it in an environment.
   repository: ghcr.io/empoweredhouse/ehos
   # -- Digest of the image to run (`sha256:…`). Required.
   digest: ""

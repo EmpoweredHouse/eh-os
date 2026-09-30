@@ -132,4 +132,11 @@ tests:
       image.repository: quay.io/someone/ehos
     asserts:
       - failedTemplate:
-          errorPattern: "is under none of environments.allowedImagePrefixes"
+          errorPattern: "does not match environments.allowedImagePrefixes"
+
+  - it: refuses an EHOS image named by the prefix alone, which the image policy would refuse
+    set:
+      image.repository: ghcr.io/empoweredhouse
+    asserts:
+      - failedTemplate:
+          errorPattern: "does not match environments.allowedImagePrefixes"

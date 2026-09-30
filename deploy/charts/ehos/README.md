@@ -193,7 +193,7 @@ Kubernetes: `>=1.33.0-0`
 | governance.url.scheme | string | `"https"` | The scheme of the console's public address. It is in the links EHOS sends (sign-in mail, invitations), in the issuer every credential names, and in the one origin the console's socket accepts. After a change, EHOS's API refuses the credentials issued before, and an application configured with the old issuer refuses every new one until its own issuer is changed. The application fetches keys from `<issuer>/.well-known/jwks.json` unless told another URL, and refuses to start when that URL is plain `http` on any host but `localhost`, `127.0.0.1` or `::1`. With `https` the session cookie is `Secure`, and with `ingress.tls.secretName` plain HTTP is redirected and HSTS sent. A missing value means `https`. |
 | image.digest | string | `""` | Digest of the image to run (`sha256:…`). Required. |
 | image.pullPolicy | string | `"IfNotPresent"` | Pull policy. A digest never changes, so the image is pulled once per node. |
-| image.repository | string | `"ghcr.io/empoweredhouse/ehos"` | Registry and repository of the EHOS image. |
+| image.repository | string | `"ghcr.io/empoweredhouse/ehos"` | Registry and repository of the EHOS image. It must be under one of `environments.allowedImagePrefixes`, since a binding's grants Job runs it in an environment. |
 | imagePullSecrets | list | `[]` | Secrets for pulling the image, as `[{name: …}]`. The GHCR package is private until the project is opened. |
 | operator.replicas | int | `1` | Number of operator replicas. Only the leader acts; the others wait on the lease. |
 | operator.resources | object | `{"limits":{"cpu":"500m","memory":"256Mi"},"requests":{"cpu":"50m","memory":"128Mi"}}` | Requests and limits of the operator container. |

@@ -1,0 +1,110 @@
+defmodule Ehos.Cluster.DeploymentDefinitionTest do
+  # D-54, D-55: EhosDeployment's definition holds a deployment to its own application and
+  # environment, whoever writes it: the API server refuses a schema not theirs, an object not named
+  # after them, and a binding, an application or an environment that changes.
+  use Ehos.ClusterCase, async: true
+
+  @moduletag :tmp_dir
+  @moduletag evidence: "D-54"
+
+  defp deployment(application, environment, name, data) do
+    %{
+      "apiVersion" => "ehos.empowered.house/v1alpha1",
+      "kind" => "EhosDeployment",
+      "metadata" => %{"name" => name},
+      "spec" =>
+        %{
+          "application" => application,
+          "environment" => environment,
+          "image" => "ghcr.io/empoweredhouse/#{application}@sha256:" <> String.duplicate("a", 64)
+        }
+        |> then(&if(data, do: Map.put(&1, "data", data), else: &1))
+    }
+  end
+
+  defp as_governance(verb, manifest, dir, opts \\ []) do
+    kubectl(
+      ["--as", service_account("governance"), "-n", namespace(), verb] ++
+        opts ++ ["-f", write!(manifest, dir)]
+    )
+  end
+
+  defp refused(result, why) do
+    {output, status} = result
+    assert status != 0, "#{why} was admitted"
+    output
+  end
+
+  test "a schema other than <application>_<environment>, or a name other than <application>-<environment>, is refused",
+       %{tmp_dir: dir} do
+    for {manifest, why} <- [
+          {deployment("ledger", "production", "ledger-production", %{
+             "resource" => "shared",
+             "schema" => "payroll_production"
+           }), "another application's schema"},
+          {deployment("ledger", "production", "payroll-production", nil),
+           "a name not the application's and environment's"},
+          {deployment("Ledger", "production", "Ledger-production", nil),
+           "an application that is not a DNS label"}
+        ] do
+      assert refused(as_governance("create", manifest, dir, ["--dry-run=server"]), why) =~
+               "Invalid"
+    end
+
+    ok =
+      deployment("ledger", "production-eu", "ledger-production-eu", %{
+        "resource" => "shared",
+        "schema" => "ledger_production_eu"
+      })
+
+    assert {_output, 0} = as_governance("create", ok, dir, ["--dry-run=server"])
+  end
+
+  test "a binding, once given, does not move, and neither do the application and environment", %{
+    tmp_dir: dir
+  } do
+    suffix = System.unique_integer([:positive])
+    application = "def#{suffix}"
+    environment = "nowhere"
+    name = "#{application}-#{environment}"
+    data = %{"resource" => "shared", "schema" => "#{application}_#{environment}"}
+
+    # Its environment does not exist, so the operator provisions nothing for it.
+    assert {_output, 0} =
+             as_governance("create", deployment(application, environment, name, data), dir)
+
+    on_exit(fn ->
+      kubectl(["-n", namespace(), "delete", "ehosdeployment", name, "--wait=false"])
+    end)
+
+    for {changed, why} <- [
+          {deployment(application, environment, name, %{data | "resource" => "other"}),
+           "a binding moved"},
+          {deployment(application, environment, name, nil), "a binding removed"}
+        ] do
+      # A replace, since a server-side apply leaves a field another manager owns.
+      assert refused(as_governance("replace", changed, dir), why) =~ "does not move"
+    end
+
+    # The ambiguous pair: a-b in c and a in b-c share the object's name and the schema's.
+    pair = "a#{suffix}"
+    shared = "#{pair}-b-c"
+
+    first =
+      deployment("#{pair}-b", "c", shared, %{"resource" => "shared", "schema" => "#{pair}_b_c"})
+
+    second = deployment(pair, "b-c", shared, %{"resource" => "shared", "schema" => "#{pair}_b_c"})
+
+    assert {_output, 0} = as_governance("create", first, dir)
+
+    on_exit(fn ->
+      kubectl(["-n", namespace(), "delete", "ehosdeployment", shared, "--wait=false"])
+    end)
+
+    assert refused(
+             as_governance("apply", second, dir, ["--server-side", "--force-conflicts"]),
+             "moving between the pair"
+           ) =~
+             "do not change"
+  end
+end

@@ -60,6 +60,12 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
               %{
                 rule: "!has(oldSelf.data) || (has(self.data) && self.data == oldSelf.data)",
                 message: "spec.data does not move once given."
+              },
+              %{
+                rule:
+                  "self.application == oldSelf.application && " <>
+                    "self.environment == oldSelf.environment",
+                message: "A deployment's application and environment do not change."
               }
             ],
             properties: %{

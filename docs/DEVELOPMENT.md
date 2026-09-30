@@ -210,7 +210,9 @@ Found while building Stages 3 and 4, each once at least.
   `mix ehos.cluster deploy` fails with "conflict with \"kubectl-patch\"". Put the chart's value
   back with the same command, then deploy. After `kubectl replace` kubectl owns the fields the API
   server defaulted as well, which the chart never sets: delete the object, and the deploy makes it
-  again.
+  again. Never delete a CRD, which deletes every object of its kind: render it with `helm template
+  --show-only templates/crds.yaml` and apply it with `kubectl apply --server-side
+  --force-conflicts --field-manager=helm`, which gives its fields back to Helm.
 - **Roles in the shared PostgreSQL.** Every checkout's development and test databases are on the
   one compose PostgreSQL, as the role `ehos`. A role's settings (`ALTER ROLE … SET`) hold in every
   database: a test that changes `ehos`'s `search_path` breaks every other session's queries. A
