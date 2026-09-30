@@ -506,8 +506,21 @@ defmodule Ehos.Dev.Cluster do
       {:ok, pem}
     else
       # A failed command, or `{:error, :not_found}` when kubectl is missing.
-      {_output, _status} = result -> failure("kubectl", result)
-      _not_a_certificate -> {:error, "The secret #{@ca_name} holds no CA certificate"}
+      # D-62: a cluster made before keeps its CA in ehos-system, and only `up` moves it.
+      {output, status} = result when is_integer(status) ->
+        if output =~ "NotFound",
+          do:
+            {:error,
+             "The CA's secret #{@ca_name} is not in #{@cert_manager_namespace}: a cluster made " <>
+               "before D-62 keeps it in #{@namespace}. Run `mix ehos.cluster up` once, then " <>
+               "trust the new #{@ca_file}"},
+          else: failure("kubectl", result)
+
+      {:error, :not_found} = result ->
+        failure("kubectl", result)
+
+      _not_a_certificate ->
+        {:error, "The secret #{@ca_name} holds no CA certificate"}
     end
   end
 

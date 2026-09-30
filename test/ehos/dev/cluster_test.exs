@@ -277,6 +277,16 @@ defmodule Ehos.Dev.ClusterTest do
                Cluster.ca_certificate(runner: CommandRunnerMock)
     end
 
+    test "says to run up when the secret is not where D-62 keeps it" do
+      stub(CommandRunnerMock, :run, fn "kubectl", _args ->
+        {~s|Error from server (NotFound): secrets "ehos-local-ca" not found\n|, 1}
+      end)
+
+      assert {:error, message} = Cluster.ca_certificate(runner: CommandRunnerMock)
+      assert message =~ "a cluster made before D-62 keeps it in ehos-system"
+      assert message =~ "Run `mix ehos.cluster up` once"
+    end
+
     test "fails with kubectl's output when the secret is missing" do
       record_calls(exists: true, fail: {"kubectl", "--context"})
 
