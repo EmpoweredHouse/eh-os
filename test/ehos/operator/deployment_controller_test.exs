@@ -57,8 +57,13 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       merged(cluster, object, changes)
     end)
 
-    stub(KubeMock, :list, fn _conn, _api, kind, namespace, labels ->
-      {:ok, listed(cluster, kind, namespace, labels)}
+    # As Kube.list/5 answers: an empty selector is refused, never every object.
+    stub(KubeMock, :list, fn
+      _conn, _api, _kind, _namespace, labels when labels == %{} ->
+        {:error, {:invalid, "a list names at least one label"}}
+
+      _conn, _api, kind, namespace, labels ->
+        {:ok, listed(cluster, kind, namespace, labels)}
     end)
 
     stub(KubeMock, :delete, fn _conn, _api, kind, namespace, name ->
@@ -161,6 +166,14 @@ defmodule Ehos.Operator.DeploymentControllerTest do
         do: {:ok, Map.put(state, key(object), deep_merge(current, changes))},
         else: {{:error, :conflict}, state}
     end)
+  end
+
+  defp flush_writes do
+    receive do
+      {:wrote, _verb, _key} -> flush_writes()
+    after
+      0 -> :ok
+    end
   end
 
   defp listed(cluster, kind, namespace, labels) do
@@ -483,6 +496,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       cluster: cluster
     } do
       run(:add, deployment())
+      flush_writes()
 
       update(cluster, "Database", "ehos-data", "shared-apps", fn database ->
         put_in(database, ["spec", "schemas"], [
@@ -492,10 +506,14 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       assert %{"status" => "False", "reason" => "SchemaTaken"} =
                data_ready(run(:reconcile, deployment()))
+
+      # The roles are applied only past the check before provisioning: the schema step refused it.
+      assert_received {:wrote, :apply, {"DatabaseRole", "ehos-data", _name}}
     end
 
     test "that cannot be read once the roles are this binding's is said so", %{cluster: cluster} do
       run(:add, deployment())
+      flush_writes()
 
       stub(KubeMock, :get, fn
         _conn, _api, "Database", _namespace, _name ->
@@ -509,6 +527,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       end)
 
       assert %{"reason" => "SchemaNotAdded"} = data_ready(run(:reconcile, deployment()))
+      assert_received {:wrote, :apply, {"DatabaseRole", "ehos-data", _name}}
     end
   end
 
@@ -737,11 +756,17 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert fetch(cluster, "Secret", "ehos-data", @app_secret)
     end
 
-    # Whoever relabelled a password's copy would otherwise keep a working password after it.
+    # A copy or a rule someone relabelled would otherwise outlive the deployment.
     test "a deletion removes what it named, whatever its labels", %{cluster: cluster} do
       run(:add, deployment())
 
-      for {kind, name} <- [{"Secret", @app_secret}, {"NetworkPolicy", "ehos-data-ledger"}] do
+      named = [
+        {"Secret", @app_secret},
+        {"Secret", "ehos-role-ledger-production-owner"},
+        {"NetworkPolicy", "ehos-data-ledger"}
+      ]
+
+      for {kind, name} <- named do
         update(cluster, kind, "ehos-env-production", name, fn object ->
           put_in(object, ["metadata", "labels"], %{"relabelled" => "true"})
         end)
@@ -750,8 +775,10 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       run(:modify, deployment(deleting: true))
 
       assert_received {:finalizers, []}
-      refute fetch(cluster, "Secret", "ehos-env-production", @app_secret)
-      refute fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-data-ledger")
+
+      for {kind, name} <- named do
+        refute fetch(cluster, kind, "ehos-env-production", name), "#{kind} #{name} is left"
+      end
     end
 
     test "a deletion whose objects cannot be listed keeps the finalizer, and says so" do

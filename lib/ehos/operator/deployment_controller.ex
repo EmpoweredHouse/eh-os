@@ -584,8 +584,7 @@ defmodule Ehos.Operator.DeploymentController do
     labels = Binding.labels(binding)
 
     named = [
-      {"networking.k8s.io/v1", "NetworkPolicy",
-       Binding.network_policy(binding)["metadata"]["name"]},
+      {"networking.k8s.io/v1", "NetworkPolicy", Binding.network_policy_name(binding)},
       {"v1", "Secret", Binding.secret_name(binding, :owner)},
       {"v1", "Secret", Binding.secret_name(binding, :app)}
     ]
