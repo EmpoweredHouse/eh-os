@@ -321,10 +321,44 @@ tests:
 
   - it: refuses a pull credential longer than a Secret's name may be
     set:
-      environments.imagePullSecret: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      environments.imagePullSecret: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     asserts:
       - failedTemplate:
           errorPattern: "environments.imagePullSecret"
+
+  # IsDNS1123Subdomain: 253 characters in all, and no limit on a part between dots.
+  - it: accepts a pull credential of 253 characters, and one whose part passes 63
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      environments.imagePullSecret: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_PULL_CREDENTIAL_FILE
+            value: /etc/ehos/pull/.dockerconfigjson
+
+  - it: accepts a pull credential whose one part is 64 characters
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      environments.imagePullSecret: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_PULL_CREDENTIAL_FILE
+            value: /etc/ehos/pull/.dockerconfigjson
+
+  - it: refuses an ingress class with an empty part
+    set:
+      environments.ingress.className: "a..b"
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.ingress.className"
 
   - it: accepts a pull credential named as a DNS subdomain
     documentSelector:

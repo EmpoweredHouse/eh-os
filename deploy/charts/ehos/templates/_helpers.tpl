@@ -260,11 +260,21 @@ given it as EHOS_ISSUER (D-56).
 What every Ingress the operator makes for an application carries (D-62), as JSON. A missing value,
 under `--reuse-values` from before it existed, is no class, no annotation and no certificate.
 */}}
+{{/*
+Whether a value is a Kubernetes object name that is a DNS subdomain (IsDNS1123Subdomain), as a
+Secret's and an IngressClass's are: lowercase alphanumerics, '-' and '.', each part between dots
+starting and ending with an alphanumeric, at most 253 characters. "true" or "".
+*/}}
+{{- define "ehos.dnsSubdomain" -}}
+{{- $name := . | toString -}}
+{{- if and (le (len $name) 253) (regexMatch `^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$` $name) -}}true{{- end -}}
+{{- end -}}
+
 {{- define "ehos.applicationIngress" -}}
 {{- $ingress := (.Values.environments | default dict).ingress | default dict -}}
-{{- $class := $ingress.className | default "" -}}
-{{- if and $class (not (regexMatch `^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$` $class)) -}}
-{{- fail (printf "environments.ingress.className: %q is not a class name" $class) -}}
+{{- $class := $ingress.className | default "" | toString -}}
+{{- if and $class (not (include "ehos.dnsSubdomain" $class)) -}}
+{{- fail (printf "environments.ingress.className: %q is not a class name: a DNS subdomain of at most 253 characters" $class) -}}
 {{- end -}}
 {{- $annotations := $ingress.annotations | default dict -}}
 {{- range $key, $value := $annotations -}}
