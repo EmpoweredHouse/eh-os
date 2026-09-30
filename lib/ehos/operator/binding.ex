@@ -45,8 +45,14 @@ defmodule Ehos.Operator.Binding do
 
   @data "ehos-data"
   @application_label "ehos.empowered.house/application"
+  @application_pattern ~r/\A[a-z]([-a-z0-9]{0,61}[a-z0-9])?\z/
+  @environment_pattern ~r/\A[a-z0-9]([-a-z0-9]{0,52}[a-z0-9])?\z/
   @resource_pattern ~r/\A[a-z]([-a-z0-9]{0,48}[a-z0-9])?\z/
   @schema_pattern ~r/\A[a-z][a-z0-9_]{0,56}\z/
+
+  # A finished grants Job is deleted, with its pod, after this long; the deployment's status
+  # remembers that it succeeded (D-54).
+  @job_ttl_seconds 3_600
 
   @doc "The namespace of the data resources (D-54)."
   @spec data_namespace() :: String.t()
@@ -59,26 +65,36 @@ defmodule Ehos.Operator.Binding do
   @doc """
   The binding an `EhosDeployment`, as the API server returned it, asks for: `{:ok, binding}`,
   `:none` when it needs no database, or `{:error, message}` when its names are not ones the
-  operator writes into SQL and object names, which the definition already checks.
+  operator writes into SQL, object names and API paths, or its schema is not the application's in
+  the environment. The definition checks all of it too; the operator does not rely on that (D-55).
   """
   @spec from_deployment(map()) :: {:ok, t()} | :none | {:error, String.t()}
   def from_deployment(%{"spec" => %{"data" => data} = spec}) when is_map(data) do
     with %{"resource" => resource, "schema" => schema} <- data,
-         true <- is_binary(resource) and resource =~ @resource_pattern,
-         true <- is_binary(schema) and schema =~ @schema_pattern do
+         %{"application" => application, "environment" => environment} <- spec,
+         true <- matches?(application, @application_pattern),
+         true <- matches?(environment, @environment_pattern),
+         true <- matches?(resource, @resource_pattern),
+         true <- matches?(schema, @schema_pattern),
+         true <- schema == String.replace("#{application}_#{environment}", "-", "_") do
       {:ok,
        %__MODULE__{
-         application: spec["application"],
-         environment: spec["environment"],
+         application: application,
+         environment: environment,
          resource: resource,
          schema: schema
        }}
     else
-      _invalid -> {:error, "The deployment's data binding names no valid resource and schema."}
+      _invalid ->
+        {:error,
+         "The deployment's data binding names no valid resource, or a schema that is not " <>
+           "<application>_<environment>."}
     end
   end
 
   def from_deployment(_deployment), do: :none
+
+  defp matches?(value, pattern), do: is_binary(value) and value =~ pattern
 
   @doc """
   A role's name in PostgreSQL.
@@ -88,6 +104,10 @@ defmodule Ehos.Operator.Binding do
   """
   @spec role_name(t(), role()) :: String.t()
   def role_name(%__MODULE__{schema: schema}, role), do: "#{schema}_#{role}"
+
+  @doc "The name of a role's `DatabaseRole` object in `ehos-data`."
+  @spec role_object_name(t(), role()) :: String.t()
+  def role_object_name(binding, role), do: dashed(role_name(binding, role))
 
   @doc "The name of a role's password Secret, the same in `ehos-data` and in the environment."
   @spec secret_name(t(), role()) :: String.t()
@@ -142,7 +162,7 @@ defmodule Ehos.Operator.Binding do
       "apiVersion" => "postgresql.cnpg.io/v1",
       "kind" => "DatabaseRole",
       "metadata" => %{
-        "name" => dashed(role_name(binding, role)),
+        "name" => role_object_name(binding, role),
         "namespace" => @data,
         "labels" => labels(binding)
       },
@@ -242,11 +262,16 @@ defmodule Ehos.Operator.Binding do
   @spec job_name(t(), settings()) :: String.t()
   def job_name(binding, settings) do
     digest =
-      :crypto.hash(:sha256, Enum.join([binding.resource, binding.schema, settings.image], "\n"))
+      :crypto.hash(
+        :sha256,
+        Enum.join([binding.application, binding.resource, binding.schema, settings.image], "\n")
+      )
       |> Base.encode16(case: :lower)
       |> binary_part(0, 10)
 
-    "ehos-grants-#{binding.application}-#{digest}"
+    # A Job's name is at most 63 characters: 12 for the prefix, 40 for the application, 11 for
+    # the digest, which covers the whole name.
+    "ehos-grants-#{String.slice(binding.application, 0, 40)}-#{digest}"
   end
 
   @doc """
@@ -270,6 +295,7 @@ defmodule Ehos.Operator.Binding do
       "spec" => %{
         "backoffLimit" => 6,
         "activeDeadlineSeconds" => 600,
+        "ttlSecondsAfterFinished" => @job_ttl_seconds,
         "template" => %{
           "metadata" => %{"labels" => labels},
           "spec" => %{

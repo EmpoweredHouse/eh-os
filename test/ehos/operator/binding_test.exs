@@ -42,6 +42,34 @@ defmodule Ehos.Operator.BindingTest do
         assert {:error, _message} = Binding.from_deployment(deployment(data))
       end
     end
+
+    # D-55: the schema is the application's in the environment, never another binding's.
+    test "refuses a schema that is not <application>_<environment>, and names that reach API paths" do
+      assert {:error, _message} =
+               Binding.from_deployment(
+                 deployment(%{"resource" => "shared", "schema" => "payroll_production"})
+               )
+
+      for {key, value} <- [{"application", "ledger/../x"}, {"environment", "Production"}] do
+        resource =
+          put_in(
+            deployment(%{"resource" => "shared", "schema" => "ledger_production"}),
+            ["spec", key],
+            value
+          )
+
+        assert {:error, _message} = Binding.from_deployment(resource)
+      end
+
+      assert {:ok, %Binding{schema: "my_app_production_eu"}} =
+               Binding.from_deployment(%{
+                 "spec" => %{
+                   "application" => "my-app",
+                   "environment" => "production-eu",
+                   "data" => %{"resource" => "shared", "schema" => "my_app_production_eu"}
+                 }
+               })
+    end
   end
 
   describe "the roles" do
@@ -168,6 +196,18 @@ defmodule Ehos.Operator.BindingTest do
       assert container["securityContext"]["capabilities"] == %{"drop" => ["ALL"]}
       assert container["resources"]["requests"]["memory"]
       assert container["resources"]["limits"]["memory"]
+    end
+
+    test "is named within a Job's 63 characters, for an application's longest name" do
+      long = %{@binding | application: String.duplicate("a", 63)}
+      assert String.length(Binding.job_name(long, settings())) <= 63
+
+      refute Binding.job_name(long, settings()) ==
+               Binding.job_name(%{long | application: String.duplicate("a", 62)}, settings())
+    end
+
+    test "is deleted, with its pod, an hour after it finishes" do
+      assert Binding.grants_job(@binding, settings())["spec"]["ttlSecondsAfterFinished"] == 3_600
     end
 
     test "is named after what it grants with, so a change runs it again" do
