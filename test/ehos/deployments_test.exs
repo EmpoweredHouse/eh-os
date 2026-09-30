@@ -203,6 +203,43 @@ defmodule Ehos.DeploymentsTest do
              ]
     end
 
+    @tag evidence: "D-57"
+    test "a database bound across the line is refused, whatever put the binding there", c do
+      resource = resource_fixture(serves: :non_production)
+      default_binding_fixture(c.production, resource)
+
+      assert {:ok, preview} = preview(c.admin, c.production, v2())
+
+      assert preview.refusals == [
+               "needs.database: #{resource.name}, bound in #{c.production.name}, does not " <>
+                 "serve production environments"
+             ]
+    end
+
+    test "a database whose schema's name would be another binding's, or too long, is refused",
+         c do
+      default_binding_fixture(c.production, resource_fixture())
+      schema = Ehos.Resources.schema_name("ledger", c.production.name)
+
+      Repo.insert!(%Ehos.Resources.Binding{
+        environment_id: environment_fixture(%{type: "production"}).id,
+        kind: "postgres",
+        resource_id: resource_fixture().id,
+        application_id: Repo.insert!(%Ehos.Applications.Application{name: "other"}).id,
+        schema: schema
+      })
+
+      assert {:ok, preview} = preview(c.admin, c.production, v2())
+      assert preview.refusals == ["needs.database: the schema #{schema} is another binding's"]
+
+      long = environment_fixture(%{type: "production", name: String.duplicate("p", 54)})
+      default_binding_fixture(long, resource_fixture())
+
+      assert {:ok, preview} = preview(c.admin, long, v2())
+      assert [refusal] = preview.refusals
+      assert refusal =~ "is longer than 57 characters"
+    end
+
     test "a workload that needs nothing has nothing to bind, and nothing refuses it", c do
       assert {:ok, preview} = preview(c.admin, c.production, Map.delete(v2(), "needs"))
 

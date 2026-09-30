@@ -115,22 +115,25 @@ defmodule Ehos.Resources do
   @spec settings(String.t()) :: {:ok, [entry()]} | {:error, String.t()}
   def settings(json) when is_binary(json) do
     case Jason.decode(json) do
-      {:ok, list} when is_list(list) ->
-        list
-        |> Enum.with_index()
-        |> Enum.reduce_while({:ok, []}, fn {item, index}, {:ok, entries} ->
-          case entry(item, entries) do
-            {:ok, entry} -> {:cont, {:ok, [entry | entries]}}
-            {:error, why} -> {:halt, {:error, "the data resources' entry #{index} #{why}"}}
-          end
-        end)
-        |> then(fn
-          {:ok, entries} -> {:ok, Enum.reverse(entries)}
-          error -> error
-        end)
+      {:ok, list} when is_list(list) -> entries(list)
+      _not_a_list -> {:error, "the data resources are not a JSON list"}
+    end
+  end
 
-      _not_a_list ->
-        {:error, "the data resources are not a JSON list"}
+  defp entries(list) do
+    list
+    |> Enum.with_index()
+    |> Enum.reduce_while({:ok, []}, &add_entry/2)
+    |> case do
+      {:ok, entries} -> {:ok, Enum.reverse(entries)}
+      error -> error
+    end
+  end
+
+  defp add_entry({item, index}, {:ok, entries}) do
+    case entry(item, entries) do
+      {:ok, entry} -> {:cont, {:ok, [entry | entries]}}
+      {:error, why} -> {:halt, {:error, "the data resources' entry #{index} #{why}"}}
     end
   end
 
@@ -171,7 +174,7 @@ defmodule Ehos.Resources do
   def register(entries) do
     {:ok, results} =
       Repo.transact(fn ->
-        Repo.query!("SELECT pg_advisory_xact_lock($1)", [@register_lock])
+        _locked = Repo.query!("SELECT pg_advisory_xact_lock($1)", [@register_lock])
         {:ok, Enum.map(entries, &register_one/1)}
       end)
 
@@ -238,21 +241,20 @@ defmodule Ehos.Resources do
 
     Audit.decide(scope, "resource.classify", entry, fn ->
       with :ok <- permitted(scope),
-           {:ok, serves} <- cast_serves(serves) do
-        now = DateTime.utc_now(:second)
-
-        # Only a resource whose class is not set: two people setting it at once, one wins.
-        query =
-          from r in Resource,
-            where: r.id == ^resource.id and is_nil(r.serves),
-            select: r
-
-        case Repo.update_all(query, set: [serves: serves, serves_set_at: now, updated_at: now]) do
-          {1, [classified]} -> {:ok, classified, details: details(classified)}
-          {0, []} -> {:error, :already_set}
-        end
-      end
+           {:ok, serves} <- cast_serves(serves),
+           do: set_class(resource, serves)
     end)
+  end
+
+  # Only a resource whose class is not set: two people setting it at once, one wins.
+  defp set_class(resource, serves) do
+    now = DateTime.utc_now(:second)
+    query = from r in Resource, where: r.id == ^resource.id and is_nil(r.serves), select: r
+
+    case Repo.update_all(query, set: [serves: serves, serves_set_at: now, updated_at: now]) do
+      {1, [classified]} -> {:ok, classified, details: details(classified)}
+      {0, []} -> {:error, :already_set}
+    end
   end
 
   defp cast_serves(serves) when serves in [:production, :non_production], do: {:ok, serves}
@@ -290,19 +292,20 @@ defmodule Ehos.Resources do
       with :ok <- permitted(scope),
            {:ok, environment} <- locked(environment),
            {:ok, resource} <- current(resource),
-           :ok <- on_its_side(environment, resource) do
-        existing = locked_binding(environment, resource.kind, nil)
-
-        binding =
-          (existing || %Binding{environment_id: environment.id, kind: resource.kind})
-          |> Binding.changeset(%{resource_id: resource.id})
-          |> Repo.insert_or_update()
-
-        with {:ok, binding} <- binding do
-          {:ok, binding, details: moved(binding_details(environment, resource, nil), existing)}
-        end
-      end
+           :ok <- on_its_side(environment, resource),
+           do: put_default(environment, resource)
     end)
+  end
+
+  defp put_default(environment, resource) do
+    existing = locked_binding(environment, resource.kind, nil)
+
+    with {:ok, binding} <-
+           (existing || %Binding{environment_id: environment.id, kind: resource.kind})
+           |> Binding.changeset(%{resource_id: resource.id})
+           |> Repo.insert_or_update() do
+      {:ok, binding, details: moved(binding_details(environment, resource, nil), existing)}
+    end
   end
 
   @doc """
@@ -334,28 +337,30 @@ defmodule Ehos.Resources do
            :ok <- on_its_side(environment, resource),
            :ok <- fits(schema),
            existing = locked_binding(environment, resource.kind, application.id),
-           :ok <- unused(existing) do
-        (existing ||
-           %Binding{
-             environment_id: environment.id,
-             kind: resource.kind,
-             application_id: application.id,
-             schema: schema
-           })
-        |> Binding.changeset(%{resource_id: resource.id})
-        |> Repo.insert_or_update()
-        |> case do
-          {:ok, binding} ->
-            {:ok, binding,
-             details: moved(binding_details(environment, resource, schema), existing)}
-
-          {:error, %Ecto.Changeset{errors: errors} = changeset} ->
-            if Keyword.has_key?(errors, :schema),
-              do: {:error, :schema_taken},
-              else: {:error, changeset}
-        end
-      end
+           :ok <- unused(existing),
+           do: put_own(existing, environment, application, resource, schema)
     end)
+  end
+
+  defp put_own(existing, environment, application, resource, schema) do
+    (existing ||
+       %Binding{
+         environment_id: environment.id,
+         kind: resource.kind,
+         application_id: application.id,
+         schema: schema
+       })
+    |> Binding.changeset(%{resource_id: resource.id})
+    |> Repo.insert_or_update()
+    |> case do
+      {:ok, binding} ->
+        {:ok, binding, details: moved(binding_details(environment, resource, schema), existing)}
+
+      {:error, %Ecto.Changeset{errors: errors} = changeset} ->
+        if Keyword.has_key?(errors, :schema),
+          do: {:error, :schema_taken},
+          else: {:error, changeset}
+    end
   end
 
   @doc """

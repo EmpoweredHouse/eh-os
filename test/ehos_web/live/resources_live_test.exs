@@ -9,6 +9,7 @@ defmodule EhosWeb.ResourcesLiveTest do
   import Ehos.ResourcesFixtures
   import Mox
 
+  alias Ehos.Accounts.Scope
   alias Ehos.Applications.Application
   alias Ehos.Environments
   alias Ehos.Environments.ClusterMock
@@ -25,7 +26,7 @@ defmodule EhosWeb.ResourcesLiveTest do
     bind_role(operator, "ehos.platform_operator")
     stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
     stub(ClusterMock, :environment_statuses, fn -> {:ok, %{}} end)
-    %{conn: log_in_person(conn, operator), operator: Ehos.Accounts.Scope.for_person(operator)}
+    %{conn: log_in_person(conn, operator), operator: Scope.for_person(operator)}
   end
 
   defp someone(conn), do: log_in_person(conn, person_fixture())
@@ -186,6 +187,86 @@ defmodule EhosWeb.ResourcesLiveTest do
       assert [%{resource_id: resource_id}] = Resources.bindings(environment)
       assert resource_id == other.id
       assert has_element?(view, "#flash-info", "Its default resource is test-db.")
+    end
+  end
+
+  describe "refusals" do
+    test "each reason a decision is refused for is said in words" do
+      for reason <- [
+            :forbidden,
+            :already_set,
+            :invalid,
+            :not_found,
+            :not_classified,
+            :across_the_line,
+            :used,
+            :schema_taken,
+            :schema_too_long,
+            Ecto.Changeset.change(%Resource{})
+          ] do
+        assert EhosWeb.ResourcesLive.refusal(reason) =~ ~r/\w+/
+      end
+    end
+
+    test "setting a class another person set meanwhile says it is set", %{conn: conn} do
+      resource = resource_fixture(serves: nil)
+      {:ok, view, _html} = live(conn, ~p"/resources")
+
+      Repo.update!(
+        Ecto.Changeset.change(resource,
+          serves: :production,
+          serves_set_at: DateTime.utc_now(:second)
+        )
+      )
+
+      render_submit(view, "classify", %{
+        "resource" => %{"id" => resource.id, "serves" => "non_production"}
+      })
+
+      assert has_element?(view, "#flash-error", "set already")
+      assert has_element?(view, "#resources-#{resource.id}-serves", "production environments")
+    end
+
+    test "a resource that is not registered is said to be so", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/resources")
+
+      render_submit(view, "classify", %{
+        "resource" => %{"id" => Ecto.UUID.generate(), "serves" => "production"}
+      })
+
+      assert has_element?(view, "#flash-error", "not registered")
+    end
+
+    test "an application's binding refused is said, and a binding elsewhere is not removed", %{
+      conn: conn,
+      operator: operator
+    } do
+      environment_fixture(%{name: "production", type: "production"})
+      elsewhere = environment_fixture(%{name: "production-us", type: "production"})
+      long = Repo.insert!(%Application{name: String.duplicate("a", 50)})
+      ledger = Repo.insert!(%Application{name: "ledger"})
+      resource = resource_fixture()
+      {:ok, other} = Resources.bind_application(operator, elsewhere, ledger, resource)
+
+      {:ok, view, _html} = live(conn, ~p"/environments/production")
+
+      view
+      |> form("#application-resource-form",
+        override: %{application: long.id, resource: resource.id}
+      )
+      |> render_submit()
+
+      assert has_element?(view, "#flash-error", "longer than 57 characters")
+
+      render_submit(view, "bind_application", %{
+        "override" => %{"application" => Ecto.UUID.generate(), "resource" => resource.id}
+      })
+
+      assert has_element?(view, "#flash-error", "no longer exists")
+
+      render_click(view, "unbind", %{"id" => other.id})
+      assert has_element?(view, "#flash-error", "That binding no longer exists.")
+      assert Resources.get_binding(other.id)
     end
   end
 end
