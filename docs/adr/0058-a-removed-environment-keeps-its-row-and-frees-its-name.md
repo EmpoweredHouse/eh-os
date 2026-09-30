@@ -80,6 +80,10 @@ minutes.
   deleted, which lasts until the operator has deleted its namespace. An object of that name that is
   not being deleted is written over (below). The unique index on `name` covers only rows that are
   not removed.
+- **Writing the objects of environments made before 0.3.0 is not a decision.**
+  `Ehos.Release.write_environment_objects/0` writes the object each current row already decided,
+  and records nothing: what it realises was recorded when the environment was created, or, for an
+  environment made before the audit record, is what the installer made then.
 - **Creating writes the object in the decision too.** The row and the audit row are inserted, then
   the `EhosEnvironment` is applied with server-side apply, all before the transaction commits. If
   the API server refuses, the transaction rolls back and the refusal is recorded. If the commit

@@ -82,8 +82,13 @@ defmodule Ehos.ReleaseEnvironmentTest do
 
       output = capture_io(fn -> assert Release.print_objects() == :ok end)
 
-      assert_received {:written, id} when id in [staging.id, production.id]
-      assert_received {:written, id} when id in [staging.id, production.id]
+      written =
+        for _written <- 1..2 do
+          assert_received {:written, id}
+          id
+        end
+
+      assert Enum.sort(written) == Enum.sort([staging.id, production.id])
       refute_received {:written, _removed}
       assert output =~ "Wrote the object of production."
       assert output =~ "Wrote the object of staging."
@@ -131,6 +136,28 @@ defmodule Ehos.ReleaseEnvironmentTest do
       assert_received {:written, "a-first"}
       refute_received {:written, "b-second"}
       refute output =~ "b-second"
+    end
+
+    test "confirms a write that timed out by the object, as a creation does" do
+      environment_fixture(%{name: "staging"})
+      answers = :counters.new(1, [])
+
+      stub(Ehos.Environments.ClusterMock, :environment_status, fn "staging" ->
+        :counters.add(answers, 1, 1)
+
+        if :counters.get(answers, 1) == 1,
+          do: {:error, :not_found},
+          else:
+            {:ok,
+             %{type: "ephemeral", ready: :unknown, reason: nil, message: nil, deleting: false}}
+      end)
+
+      stub(Ehos.Environments.ClusterMock, :apply_environment, fn _environment ->
+        {:error, :timeout}
+      end)
+
+      assert capture_io(fn -> assert Release.print_objects() == :ok end) =~
+               "Wrote the object of staging."
     end
 
     test "says when there is nothing to write" do

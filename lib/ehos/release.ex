@@ -219,7 +219,7 @@ defmodule Ehos.Release do
           IO.puts("Wrote the object of #{name}.")
 
         {:error, reason} ->
-          IO.puts("Could not write the object of #{name}: #{Ehos.Cluster.describe(reason)}")
+          IO.puts("Could not write the object of #{name}: #{why_not(reason)}")
       end
     end
 
@@ -230,6 +230,17 @@ defmodule Ehos.Release do
       failed -> raise "could not write the objects of #{Enum.join(failed, ", ")}"
     end
   end
+
+  defp why_not(:name_too_long),
+    do:
+      "its name is longer than #{Ehos.Environments.Environment.max_name_length()} characters, " <>
+        "so no namespace can be made for it"
+
+  defp why_not(:being_removed),
+    do: "its object is being deleted; remove the environment again (D-58)"
+
+  defp why_not({:cluster_refused, message}), do: message
+  defp why_not(reason), do: Ehos.Cluster.describe(reason)
 
   @doc false
   # Creates the environment and prints it; raises with the reasons when it is refused.

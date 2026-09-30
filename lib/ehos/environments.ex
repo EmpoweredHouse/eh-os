@@ -220,9 +220,11 @@ defmodule Ehos.Environments do
 
   Each object is written while its row is share-locked and found not removed, so a removal made
   while the command runs is either waited for or seen, and an environment removed meanwhile is left
-  out rather than brought back.
+  out rather than brought back. An environment is refused, and nothing is written for it, when its
+  name is longer than a namespace allows (`:name_too_long`, a name made before D-55) or its object
+  is being deleted (`:being_removed`, D-58); a write that timed out is confirmed as `create/2`'s is.
   """
-  @spec write_objects() :: [{String.t(), :ok | {:error, Ehos.Cluster.error()}}]
+  @spec write_objects() :: [{String.t(), :ok | {:error, term()}}]
   def write_objects do
     for environment <- list_environments(),
         {:ok, {:written, result}} <- [Repo.transact(fn -> write_current(environment.id) end)],
@@ -232,9 +234,24 @@ defmodule Ehos.Environments do
   defp write_current(id) do
     case lock_current(id, :share) do
       nil -> {:ok, :removed}
-      environment -> {:ok, {:written, Cluster.impl().apply_environment(environment)}}
+      environment -> {:ok, {:written, write_object(environment)}}
     end
   end
+
+  defp write_object(%Environment{name: name} = environment) do
+    if String.length(name) > Environment.max_name_length() do
+      {:error, :name_too_long}
+    else
+      with :ok <- not_being_removed(name), do: written(environment)
+    end
+    |> plain()
+  end
+
+  # What the decisions' helpers return, without the details they give the audit record.
+  defp plain({:error, :cluster_refused, details: %{"cluster" => message}}),
+    do: {:error, {:cluster_refused, message}}
+
+  defp plain(result), do: result
 
   @doc "A changeset for the form that creates an environment."
   @spec change_environment(map()) :: Ecto.Changeset.t()
