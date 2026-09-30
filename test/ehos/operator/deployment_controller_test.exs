@@ -594,9 +594,11 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       run(:add, deployment(data: false))
       key = fetch(cluster, "Secret", "ehos-env-production", "ehos-secret-key-base-ledger")
 
+      flush_writes()
       run(:reconcile, deployment(data: false))
 
       assert fetch(cluster, "Secret", "ehos-env-production", "ehos-secret-key-base-ledger") == key
+      refute_received {:wrote, :create, {"Secret", _namespace, "ehos-secret-key-base-ledger"}}
     end
 
     test "gives a password's copy made before it held a connection the connection its password makes",

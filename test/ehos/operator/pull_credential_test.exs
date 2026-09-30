@@ -110,8 +110,12 @@ defmodule Ehos.Operator.PullCredentialTest do
     test = self()
 
     KubeMock
-    |> stub(:get, fn _conn, "v1", "Namespace", nil, name ->
-      {:ok, Environment.namespace(String.replace_prefix(name, "ehos-env-", ""))}
+    |> stub(:get, fn
+      _conn, "v1", "Namespace", nil, name ->
+        {:ok, Environment.namespace(String.replace_prefix(name, "ehos-env-", ""))}
+
+      _conn, _api, _kind, _namespace, _name ->
+        {:error, :not_found}
     end)
     |> stub(:put_finalizers, fn _conn, _object, _finalizers -> :ok end)
     |> stub(:create, fn _conn, _manifest -> :ok end)

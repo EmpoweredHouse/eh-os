@@ -263,11 +263,23 @@ defmodule Ehos.Operator.DeploymentController do
 
   defp certificate_removed(_conn, _kind, _namespace, _name, _reason), do: :ok
 
-  # D-56: made once, and never rewritten, so a restart keeps the sessions it signed.
+  # D-56: made once, and never rewritten, so a restart keeps the sessions it signed. A pass that
+  # finds it reads it, rather than asking to write a new key the API server would refuse.
   defp secret_key_base(conn, workload) do
-    case Kube.impl().create(conn, Workload.secret_key_base(workload)) do
-      result when result in [:ok, {:error, :already_exists}] -> :ok
-      {:error, reason} -> {:error, "SecretNotWritten", describe(reason)}
+    name = Workload.secret_key_base_name(workload)
+
+    case Kube.impl().get(conn, "v1", "Secret", Workload.namespace(workload), name) do
+      {:ok, _secret} ->
+        :ok
+
+      {:error, :not_found} ->
+        case Kube.impl().create(conn, Workload.secret_key_base(workload)) do
+          result when result in [:ok, {:error, :already_exists}] -> :ok
+          {:error, reason} -> {:error, "SecretNotWritten", describe(reason)}
+        end
+
+      {:error, reason} ->
+        {:error, "SecretNotWritten", describe(reason)}
     end
   end
 

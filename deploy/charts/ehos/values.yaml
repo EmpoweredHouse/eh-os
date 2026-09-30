@@ -237,8 +237,9 @@ environments:
   # -- The name of a Secret of type `kubernetes.io/dockerconfigjson` in the release's namespace
   # holding the pull credential for the installation's private registry, or empty for none. It is
   # mounted into the operator as a file, since the operator reads no Secret there, and copied into
-  # every environment's namespace as `ehos-pull`, which the workloads' pods name (D-55). The
-  # installer creates it; EHOS never sets it.
+  # every environment's namespace as `ehos-pull`, which the workloads' pods name (D-55). Whoever
+  # may read Secrets in any environment may read it, so give it a token that may pull and nothing
+  # else. The installer creates it; EHOS never sets it.
   imagePullSecret: ""
   # -- What every `Ingress` the operator makes for an application carries (D-62): the ingress
   # class, the annotations, which the operator's admission policy holds every such `Ingress` to,
