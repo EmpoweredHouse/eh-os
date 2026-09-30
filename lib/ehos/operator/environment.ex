@@ -18,7 +18,17 @@ defmodule Ehos.Operator.Environment do
   for its data resources (step 5) are the deployment's and the binding's, not the environment's.
   """
 
-  @enforce_keys [:service_account, :namespace_role, :quota, :limits, :ingress_controller, :dns]
+  @enforce_keys [
+    :service_account,
+    :namespace_role,
+    :quota,
+    :limits,
+    :ingress_controller,
+    :dns,
+    :image,
+    :owner_connection_limit,
+    :runtime_connection_limit
+  ]
   defstruct @enforce_keys
 
   @typedoc """
@@ -29,7 +39,11 @@ defmodule Ehos.Operator.Environment do
     * `quota` — the `ResourceQuota`'s `hard`;
     * `limits` — the `LimitRange`'s `limits`;
     * `ingress_controller` and `dns` — where they run: `%{"namespace" => …, "podLabels" => …,
-      "ports" => [%{"port" => …, "protocol" => …}]}`.
+      "ports" => [%{"port" => …, "protocol" => …}]}`;
+    * `image` — EHOS's own image, by digest, which a binding's grants Job runs
+      (`Ehos.Operator.Binding`);
+    * `owner_connection_limit` and `runtime_connection_limit` — how many connections each role
+      of a binding may hold at once (D-54).
   """
   @type t :: %__MODULE__{
           service_account: {String.t(), String.t()},
@@ -37,7 +51,10 @@ defmodule Ehos.Operator.Environment do
           quota: map(),
           limits: [map()],
           ingress_controller: peer(),
-          dns: peer()
+          dns: peer(),
+          image: String.t(),
+          owner_connection_limit: pos_integer(),
+          runtime_connection_limit: pos_integer()
         }
 
   @typedoc "Where some pods run, and the ports an environment's pods may reach them on."
@@ -76,14 +93,17 @@ defmodule Ehos.Operator.Environment do
   Every key is required, and the error says which one is missing or of the wrong kind, since the
   operator cannot realise an environment without them.
   """
-  @spec settings(String.t(), {String.t(), String.t()}, String.t()) ::
+  @spec settings(String.t(), {String.t(), String.t()}, String.t(), String.t()) ::
           {:ok, t()} | {:error, String.t()}
-  def settings(json, service_account, namespace_role) do
+  def settings(json, service_account, namespace_role, image) do
     with {:ok, map} <- decode(json),
          {:ok, quota} <- fetch(map, "quota", &is_map/1, "an object"),
          {:ok, limits} <- fetch(map, "limits", &is_list/1, "a list"),
          {:ok, ingress} <- peer(map, "ingressController"),
-         {:ok, dns} <- peer(map, "dns") do
+         {:ok, dns} <- peer(map, "dns"),
+         {:ok, roles} <- fetch(map, "databaseRoles", &is_map/1, "an object"),
+         {:ok, owner} <- limit(roles, "ownerConnectionLimit"),
+         {:ok, runtime} <- limit(roles, "runtimeConnectionLimit") do
       {:ok,
        %__MODULE__{
          service_account: service_account,
@@ -91,28 +111,43 @@ defmodule Ehos.Operator.Environment do
          quota: quota,
          limits: limits,
          ingress_controller: ingress,
-         dns: dns
+         dns: dns,
+         image: image,
+         owner_connection_limit: owner,
+         runtime_connection_limit: runtime
        }}
+    end
+  end
+
+  defp limit(roles, key) do
+    case Map.get(roles, key) do
+      limit when is_integer(limit) and limit > 0 ->
+        {:ok, limit}
+
+      _missing ->
+        {:error, "the environment settings' databaseRoles.#{key} is not a positive integer"}
     end
   end
 
   @doc """
   Reads the settings from the operator pod's environment, as the chart sets it:
   `EHOS_ENVIRONMENT_SETTINGS`, `EHOS_OPERATOR_SERVICE_ACCOUNT` (the pod's own service account),
-  `EHOS_NAMESPACE_ROLE`, and `BONNY_POD_NAMESPACE`, the namespace that service account lives in.
+  `EHOS_NAMESPACE_ROLE`, `BONNY_POD_NAMESPACE`, the namespace that service account lives in, and
+  `EHOS_IMAGE`, the pod's own image.
   `env` is `System.get_env/0`'s map.
   """
   @spec from_env(%{String.t() => String.t()}) :: {:ok, t()} | {:error, String.t()}
   def from_env(env) do
     required = ~w(EHOS_ENVIRONMENT_SETTINGS EHOS_OPERATOR_SERVICE_ACCOUNT EHOS_NAMESPACE_ROLE
-                  BONNY_POD_NAMESPACE)
+                  BONNY_POD_NAMESPACE EHOS_IMAGE)
 
     case Enum.reject(required, &(Map.get(env, &1, "") != "")) do
       [] ->
         settings(
           env["EHOS_ENVIRONMENT_SETTINGS"],
           {env["BONNY_POD_NAMESPACE"], env["EHOS_OPERATOR_SERVICE_ACCOUNT"]},
-          env["EHOS_NAMESPACE_ROLE"]
+          env["EHOS_NAMESPACE_ROLE"],
+          env["EHOS_IMAGE"]
         )
 
       missing ->

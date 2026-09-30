@@ -192,6 +192,9 @@ spec:
               value: {{ $namespaceRole | quote }}
             - name: EHOS_ENVIRONMENT_SETTINGS
               value: {{ include "ehos.environmentSettings" . | quote }}
+            # D-54: the image a binding's grants Job runs, the operator's own, by digest.
+            - name: EHOS_IMAGE
+              value: {{ include "ehos.image" . | quote }}
           resources:
             {{- toYaml .Values.operator.resources | nindent 12 }}
           securityContext:

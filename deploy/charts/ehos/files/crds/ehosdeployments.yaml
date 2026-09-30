@@ -45,6 +45,21 @@ spec:
                   description: The name of the EhosApplication.
                   minLength: 1
                   type: string
+                data:
+                  description: The data binding the governance plane resolved (D-54).
+                  properties:
+                    resource:
+                      description: 'The data resource: a CloudNativePG Cluster in ehos-data.'
+                      pattern: ^[a-z]([-a-z0-9]{0,48}[a-z0-9])?$
+                      type: string
+                    schema:
+                      description: The schema, <application>_<environment>, and its roles' prefix.
+                      pattern: ^[a-z][a-z0-9_]{0,56}$
+                      type: string
+                  required:
+                    - resource
+                    - schema
+                  type: object
                 environment:
                   description: The name of the EhosEnvironment.
                   minLength: 1

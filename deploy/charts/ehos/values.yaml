@@ -259,6 +259,12 @@ environments:
     ports:
       - port: 8443
         protocol: TCP
+  # -- How many connections each of an application's database roles may hold at once (D-54): its
+  # owner, which migrates, and its runtime role, which serves. Every application bound to an
+  # instance shares its `max_connections`, 100 by CloudNativePG's default.
+  databaseRoles:
+    ownerConnectionLimit: 5
+    runtimeConnectionLimit: 20
   # -- Where the cluster's DNS runs, which an environment's pods may reach.
   dns:
     namespace: kube-system

@@ -28,17 +28,22 @@ defmodule Ehos.Operator.Kube.Client do
   end
 
   @impl true
-  def put_finalizers(conn, object, finalizers) do
-    patch = %{
-      "apiVersion" => object["apiVersion"],
-      "kind" => object["kind"],
-      "metadata" => %{
-        "name" => object["metadata"]["name"],
-        "namespace" => object["metadata"]["namespace"],
-        "resourceVersion" => object["metadata"]["resourceVersion"],
-        "finalizers" => finalizers
-      }
-    }
+  def put_finalizers(conn, object, finalizers),
+    do: merge(conn, object, %{"metadata" => %{"finalizers" => finalizers}})
+
+  @impl true
+  def merge(conn, object, changes) do
+    patch =
+      Map.merge(changes, %{
+        "apiVersion" => object["apiVersion"],
+        "kind" => object["kind"],
+        "metadata" =>
+          Map.merge(Map.get(changes, "metadata", %{}), %{
+            "name" => object["metadata"]["name"],
+            "namespace" => object["metadata"]["namespace"],
+            "resourceVersion" => object["metadata"]["resourceVersion"]
+          })
+      })
 
     patch |> K8s.Client.patch(:merge) |> run(conn)
   end

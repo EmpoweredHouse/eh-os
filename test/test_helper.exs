@@ -9,11 +9,12 @@ Mox.defmock(Ehos.Environments.ClusterMock, for: Ehos.Environments.Cluster)
   "deploy/charts/ehos/values.yaml"
   |> YamlElixir.read_from_file!()
   |> Map.fetch!("environments")
-  |> Map.take(["quota", "limits", "ingressController", "dns"])
+  |> Map.take(["quota", "limits", "ingressController", "dns", "databaseRoles"])
   |> Jason.encode!()
   |> Ehos.Operator.Environment.settings(
     {"ehos-system", "ehos-operator"},
-    "ehos-operator-namespace"
+    "ehos-operator-namespace",
+    "ghcr.io/empoweredhouse/ehos@sha256:" <> String.duplicate("e", 64)
   )
 
 Application.put_env(

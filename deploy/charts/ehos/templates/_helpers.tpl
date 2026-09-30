@@ -232,7 +232,8 @@ refuses rather than start an operator with no quota or network rules to apply.
       "quota" (required (printf "environments.quota %s" $reuse) $environments.quota)
       "limits" (required (printf "environments.limits %s" $reuse) $environments.limits)
       "ingressController" (required (printf "environments.ingressController %s" $reuse) $environments.ingressController)
-      "dns" (required (printf "environments.dns %s" $reuse) $environments.dns)) -}}
+      "dns" (required (printf "environments.dns %s" $reuse) $environments.dns)
+      "databaseRoles" (required (printf "environments.databaseRoles %s" $reuse) $environments.databaseRoles)) -}}
 {{- end -}}
 
 {{/*

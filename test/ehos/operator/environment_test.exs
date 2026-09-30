@@ -20,15 +20,22 @@ defmodule Ehos.Operator.EnvironmentTest do
                      "namespace" => "kube-system",
                      "podLabels" => %{"k8s-app" => "kube-dns"},
                      "ports" => [%{"port" => 53, "protocol" => "UDP"}]
+                   },
+                   "databaseRoles" => %{
+                     "ownerConnectionLimit" => 5,
+                     "runtimeConnectionLimit" => 20
                    }
                  })
+
+  @image "ghcr.io/empoweredhouse/ehos@sha256:" <> String.duplicate("e", 64)
 
   defp settings do
     {:ok, settings} =
       Environment.settings(
         @settings_json,
         {"ehos-system", "ehos-operator"},
-        "ehos-operator-namespace"
+        "ehos-operator-namespace",
+        @image
       )
 
     settings
@@ -184,29 +191,35 @@ defmodule Ehos.Operator.EnvironmentTest do
             {&put_in(&1, ["ingressController", "ports"], 8443),
              "ingressController.ports is missing or not a list"},
             {&update_in(&1, ["dns"], fn dns -> Map.delete(dns, "namespace") end),
-             "dns.namespace is missing or not a string"}
+             "dns.namespace is missing or not a string"},
+            {&Map.delete(&1, "databaseRoles"), "have no databaseRoles"},
+            {&put_in(&1, ["databaseRoles", "ownerConnectionLimit"], 0),
+             "databaseRoles.ownerConnectionLimit is not a positive integer"}
           ] do
         json = base |> change.() |> Jason.encode!()
-        assert {:error, reason} = Environment.settings(json, {"ns", "sa"}, "role")
+        assert {:error, reason} = Environment.settings(json, {"ns", "sa"}, "role", @image)
         assert reason =~ message
       end
 
       assert {:error, "the environment settings are not a JSON object"} =
-               Environment.settings("[]", {"ns", "sa"}, "role")
+               Environment.settings("[]", {"ns", "sa"}, "role", @image)
 
-      assert {:error, _} = Environment.settings("{", {"ns", "sa"}, "role")
+      assert {:error, _} = Environment.settings("{", {"ns", "sa"}, "role", @image)
     end
 
-    test "are read from the operator pod's environment, which must name all four variables" do
+    test "are read from the operator pod's environment, which must name all five variables" do
       env = %{
         "EHOS_ENVIRONMENT_SETTINGS" => @settings_json,
         "EHOS_OPERATOR_SERVICE_ACCOUNT" => "ehos-operator",
         "EHOS_NAMESPACE_ROLE" => "ehos-operator-namespace",
-        "BONNY_POD_NAMESPACE" => "ehos-system"
+        "BONNY_POD_NAMESPACE" => "ehos-system",
+        "EHOS_IMAGE" => @image
       }
 
       assert {:ok, settings} = Environment.from_env(env)
       assert settings.service_account == {"ehos-system", "ehos-operator"}
+      assert settings.image == @image
+      assert {settings.owner_connection_limit, settings.runtime_connection_limit} == {5, 20}
 
       assert {:error, message} =
                Environment.from_env(Map.drop(env, ["EHOS_NAMESPACE_ROLE", "BONNY_POD_NAMESPACE"]))

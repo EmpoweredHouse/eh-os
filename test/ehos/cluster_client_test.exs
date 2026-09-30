@@ -172,6 +172,40 @@ defmodule Ehos.ClusterClientTest do
       assert_received {"DELETE", "/api/v1/namespaces/ehos-env-a/resourcequotas/q", _, _, _}
     end
 
+    test "merges changes with a patch that carries the object's version, a list replaced whole",
+         context do
+      test = self()
+
+      conn =
+        connect(context, fn conn ->
+          send(test, {:patch, conn.request_path, conn.assigns.body})
+          respond(conn, 200, %{})
+        end)
+
+      database = %{
+        "apiVersion" => "postgresql.cnpg.io/v1",
+        "kind" => "Database",
+        "metadata" => %{
+          "name" => "shared-apps",
+          "namespace" => "ehos-data",
+          "resourceVersion" => "9"
+        },
+        "spec" => %{"schemas" => [%{"name" => "a"}]}
+      }
+
+      assert Client.merge(conn, database, %{
+               "spec" => %{"schemas" => [%{"name" => "a"}, %{"name" => "b"}]}
+             }) ==
+               :ok
+
+      assert_received {:patch,
+                       "/apis/postgresql.cnpg.io/v1/namespaces/ehos-data/databases/shared-apps",
+                       body}
+
+      assert body["metadata"]["resourceVersion"] == "9"
+      assert body["spec"] == %{"schemas" => [%{"name" => "a"}, %{"name" => "b"}]}
+    end
+
     test "sets finalizers with a merge patch that carries the object's version", context do
       test = self()
 

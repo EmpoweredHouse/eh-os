@@ -12,9 +12,17 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
         application: payroll
         environment: production
         image: registry.example.com/payroll@sha256:<64 hex characters>
+        data:
+          resource: shared
+          schema: payroll_production
 
   The API server rejects an image referenced by tag: what runs must be byte for byte what was
   verified.
+
+  `data` is the binding the governance plane resolved for the manifest's database (D-54): the data
+  resource, a CloudNativePG `Cluster` in `ehos-data`, and the schema, `<application>_<environment>`,
+  which also names its two roles, `<schema>_owner` and `<schema>_app`. The operator provisions it
+  (D-55). Without it the deployment needs no database.
   """
 
   use Bonny.API.Version, hub: true
@@ -22,6 +30,10 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
   alias Ehos.Cluster.Schema
 
   @image_by_digest ~S"^[^@\s]+@sha256:[a-f0-9]{64}$"
+
+  # A CloudNativePG Cluster's name, and a schema's (Ehos.Resources): 57 leaves room for `_owner`.
+  @resource ~S"^[a-z]([-a-z0-9]{0,48}[a-z0-9])?$"
+  @schema ~S"^[a-z][a-z0-9_]{0,56}$"
 
   @impl true
   def manifest do
@@ -46,6 +58,23 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
                 type: :string,
                 pattern: @image_by_digest,
                 description: "The image, pinned by digest: <repository>@sha256:<digest>."
+              },
+              data: %{
+                type: :object,
+                required: ["resource", "schema"],
+                description: "The data binding the governance plane resolved (D-54).",
+                properties: %{
+                  resource: %{
+                    type: :string,
+                    pattern: @resource,
+                    description: "The data resource: a CloudNativePG Cluster in ehos-data."
+                  },
+                  schema: %{
+                    type: :string,
+                    pattern: @schema,
+                    description: "The schema, <application>_<environment>, and its roles' prefix."
+                  }
+                }
               }
             }
           })

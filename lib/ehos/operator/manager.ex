@@ -27,6 +27,15 @@ defmodule Ehos.Operator.Manager do
             namespace: watch_namespace
           ),
         controller: Ehos.Operator.EnvironmentController
+      },
+      %{
+        query:
+          K8s.Client.watch(
+            "#{Ehos.Cluster.group()}/v1alpha1",
+            "EhosDeployment",
+            namespace: watch_namespace
+          ),
+        controller: Ehos.Operator.DeploymentController
       }
     ]
   end
