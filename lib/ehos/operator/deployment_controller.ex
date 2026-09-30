@@ -64,8 +64,9 @@ defmodule Ehos.Operator.DeploymentController do
       with {:ok, axn} <- hold(axn),
            {:ok, binding} <- data_binding(axn.resource),
            {:ok, settings} <- settings(),
-           :ok <- provision(axn.conn, binding, settings) do
-        {:ok, axn, "Provisioned", "The schema, its two roles and their grants are in place."}
+           {:ok, job} <- provision(axn.conn, binding, settings, granted(axn.resource)) do
+        {:ok, granted(axn, job), "Provisioned",
+         "The schema, its two roles and their grants are in place."}
       else
         :none ->
           {:ok, axn, "NoDatabase", "The deployment needs no database."}
@@ -118,14 +119,52 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
-  defp provision(conn, binding, settings) do
+  # The grants Job that last succeeded, which the status keeps once the Job is gone (its TTL).
+  defp granted(%{"status" => %{"grantsJob" => job}}) when is_binary(job), do: job
+  defp granted(_resource), do: nil
+
+  defp granted(axn, job), do: Axn.update_status(axn, &Map.put(&1, "grantsJob", job))
+
+  # Once the grants for this binding and image have succeeded, a pass checks what the operator
+  # made and writes nothing it wrote before, and runs no Job again.
+  defp provision(conn, binding, settings, granted) do
+    job = Binding.job_name(binding, settings)
+    granted? = granted == job
+
     with :ok <- environment(conn, binding),
-         :ok <- passwords(conn, binding),
+         :ok <- owned(conn, binding),
+         :ok <- passwords(conn, binding, granted?),
          :ok <- roles(conn, binding, settings),
          :ok <- schema(conn, binding),
-         :ok <- applied(conn, Binding.network_policy(binding), "NetworkPolicyNotApplied"),
-         :ok <- created_by_cloudnativepg(conn, binding) do
-      grants(conn, binding, settings)
+         :ok <- applied(conn, Binding.network_policy(binding), "NetworkPolicyNotApplied") do
+      if granted?, do: {:ok, job}, else: grant(conn, binding, settings)
+    end
+  end
+
+  defp grant(conn, binding, settings) do
+    with :ok <- created_by_cloudnativepg(conn, binding), do: grants(conn, binding, settings)
+  end
+
+  # D-55: the roles of this schema are this binding's, or nobody's yet. A deployment naming
+  # another's schema, which the definition and the governance plane already refuse, would
+  # otherwise replace its password.
+  defp owned(conn, binding) do
+    name = Binding.role_object_name(binding, :owner)
+
+    case Kube.impl().get(conn, "postgresql.cnpg.io/v1", "DatabaseRole", @data, name) do
+      {:ok, %{"metadata" => metadata}} ->
+        labels = metadata["labels"] || %{}
+
+        if labels[Binding.application_label()] == binding.application and
+             labels[Environment.environment_label()] == binding.environment,
+           do: :ok,
+           else: {:error, "RoleTaken", "The roles of #{binding.schema} are another binding's."}
+
+      {:error, :not_found} ->
+        :ok
+
+      {:error, reason} ->
+        {:error, "RoleNotApplied", describe(reason)}
     end
   end
 
@@ -159,20 +198,24 @@ defmodule Ehos.Operator.DeploymentController do
   # D-55: a password is written once into ehos-data, which the operator may not read, and its copy
   # into the environment, which it may. The copy is the one it knows the password by: without it,
   # a new password replaces both.
-  defp passwords(conn, binding) do
+  defp passwords(conn, binding, granted?) do
     Enum.reduce_while([:owner, :app], :ok, fn role, :ok ->
-      case password(conn, binding, role) do
+      case password(conn, binding, role, granted?) do
         :ok -> {:cont, :ok}
         error -> {:halt, error}
       end
     end)
   end
 
-  defp password(conn, binding, role) do
+  defp password(conn, binding, role, granted?) do
     namespace = Binding.namespace(binding)
     name = Binding.secret_name(binding, role)
 
     case Kube.impl().get(conn, "v1", "Secret", namespace, name) do
+      # The grants logged in with it: the Secret in ehos-data holds it.
+      {:ok, _copy} when granted? ->
+        :ok
+
       {:ok, copy} ->
         with {:ok, password} <- known(copy), do: written(conn, binding, role, password)
 
@@ -202,12 +245,23 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
+  # The copy first: a pass that finds it made by another stops before touching ehos-data, so two
+  # passes at once cannot leave the two holding different passwords.
   defp replaced(conn, binding, role, password) do
     name = Binding.secret_name(binding, role)
+    copy = Binding.password(binding, role, password, Binding.namespace(binding))
 
-    with :ok <- deleted(conn, "v1", "Secret", @data, name, "PasswordNotWritten"),
-         :ok <- created(conn, Binding.password(binding, role, password, @data)) do
-      created(conn, Binding.password(binding, role, password, Binding.namespace(binding)))
+    case Kube.impl().create(conn, copy) do
+      :ok ->
+        with :ok <- deleted(conn, "v1", "Secret", @data, name, "PasswordNotWritten") do
+          created(conn, Binding.password(binding, role, password, @data))
+        end
+
+      {:error, :already_exists} ->
+        {:error, "PasswordNotWritten", "#{name} is being written by another pass."}
+
+      {:error, reason} ->
+        {:error, "PasswordNotWritten", "#{name}: #{describe(reason)}"}
     end
   end
 
@@ -273,38 +327,48 @@ defmodule Ehos.Operator.DeploymentController do
   defp schema_written(:ok), do: :ok
   defp schema_written({:error, reason}), do: {:error, "SchemaNotAdded", describe(reason)}
 
-  # The grants need both roles and the schema to exist: CloudNativePG reports each applied.
+  # The grants need both roles and the schema to exist. A role's status is its own, and counts only
+  # for the object's current generation. The Database's is every binding's: CloudNativePG does not
+  # advance its observed generation while any one schema fails, so the binding's own schema's
+  # entry is what counts, and one broken binding does not hold up the others.
   defp created_by_cloudnativepg(conn, binding) do
     roles_applied? =
       Enum.all?([:owner, :app], fn role ->
-        name = String.replace(Binding.role_name(binding, role), "_", "-")
+        name = Binding.role_object_name(binding, role)
 
-        match?(
-          {:ok, %{"status" => %{"applied" => true}}},
-          Kube.impl().get(conn, "postgresql.cnpg.io/v1", "DatabaseRole", @data, name)
-        )
+        conn
+        |> Kube.impl().get("postgresql.cnpg.io/v1", "DatabaseRole", @data, name)
+        |> current?(&(&1["applied"] == true))
       end)
 
     schema_applied? =
-      case Kube.impl().get(
-             conn,
-             "postgresql.cnpg.io/v1",
-             "Database",
-             @data,
-             Binding.database_name(binding.resource)
-           ) do
-        {:ok, %{"status" => %{"schemas" => schemas}}} when is_list(schemas) ->
-          Enum.any?(schemas, &(&1["name"] == binding.schema and &1["applied"] == true))
-
-        _not_yet ->
-          false
-      end
+      conn
+      |> Kube.impl().get(
+        "postgresql.cnpg.io/v1",
+        "Database",
+        @data,
+        Binding.database_name(binding.resource)
+      )
+      |> schema_applied?(binding.schema)
 
     if roles_applied? and schema_applied?,
       do: :ok,
       else:
         {:error, "Provisioning", "CloudNativePG has not applied the roles and the schema yet."}
   end
+
+  defp current?({:ok, %{"metadata" => metadata, "status" => status}}, applied?)
+       when is_map(status) do
+    status["observedGeneration"] == metadata["generation"] and applied?.(status)
+  end
+
+  defp current?(_not_yet, _applied?), do: false
+
+  defp schema_applied?({:ok, %{"status" => %{"schemas" => schemas}}}, schema)
+       when is_list(schemas),
+       do: Enum.any?(schemas, &(&1["name"] == schema and &1["applied"] == true))
+
+  defp schema_applied?(_not_yet, _schema), do: false
 
   defp grants(conn, binding, settings) do
     namespace = Binding.namespace(binding)
@@ -313,7 +377,7 @@ defmodule Ehos.Operator.DeploymentController do
 
     case Kube.impl().get(conn, "batch/v1", "Job", namespace, name) do
       {:error, :not_found} -> started(Kube.impl().create(conn, job), name)
-      {:ok, found} -> job_state(found["status"] || %{}, name)
+      {:ok, found} -> job_state(conn, binding, found["status"] || %{}, name)
       {:error, reason} -> {:error, "GrantsNotStarted", describe(reason)}
     end
   end
@@ -323,11 +387,42 @@ defmodule Ehos.Operator.DeploymentController do
 
   defp started({:error, reason}, _name), do: {:error, "GrantsNotStarted", describe(reason)}
 
-  defp job_state(status, name) do
+  defp job_state(conn, binding, status, name) do
     cond do
-      (status["succeeded"] || 0) > 0 -> :ok
-      failed?(status) -> {:error, "GrantsFailed", "The grants Job #{name} failed; see its logs."}
+      (status["succeeded"] || 0) > 0 -> {:ok, name}
+      failed?(status) -> retried(conn, binding, name)
       true -> {:error, "Granting", "The grants Job #{name} is running."}
+    end
+  end
+
+  # The Job ran out of its retries and its deadline. Its logs say why; whatever it was, a password
+  # the operator cannot check is the one cause it can remove: the copies go, so the next pass
+  # writes new passwords into both places, and runs the Job again. At most once per Job's life,
+  # ten minutes.
+  defp retried(conn, binding, name) do
+    namespace = Binding.namespace(binding)
+
+    with :ok <- deleted(conn, "batch/v1", "Job", namespace, name, "GrantsFailed"),
+         :ok <-
+           deleted(
+             conn,
+             "v1",
+             "Secret",
+             namespace,
+             Binding.secret_name(binding, :owner),
+             "GrantsFailed"
+           ),
+         :ok <-
+           deleted(
+             conn,
+             "v1",
+             "Secret",
+             namespace,
+             Binding.secret_name(binding, :app),
+             "GrantsFailed"
+           ) do
+      {:error, "GrantsFailed",
+       "The grants Job #{name} failed; its logs say why. It runs again with new passwords."}
     end
   end
 

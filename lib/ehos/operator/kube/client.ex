@@ -22,9 +22,13 @@ defmodule Ehos.Operator.Kube.Client do
     api_version |> K8s.Client.get(kind, path(namespace, name)) |> run(conn)
   end
 
+  # Background propagation: a Job's pods go with it, where the API's default for Jobs leaves them.
   @impl true
   def delete(conn, api_version, kind, namespace, name) do
-    api_version |> K8s.Client.delete(kind, path(namespace, name)) |> run(conn)
+    api_version
+    |> K8s.Client.delete(kind, path(namespace, name))
+    |> K8s.Operation.put_query_param(:propagationPolicy, "Background")
+    |> run(conn)
   end
 
   @impl true

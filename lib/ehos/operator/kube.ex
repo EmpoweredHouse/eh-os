@@ -21,7 +21,7 @@ defmodule Ehos.Operator.Kube do
   @callback get(K8s.Conn.t(), String.t(), String.t(), String.t() | nil, String.t()) ::
               {:ok, map()} | {:error, error()}
 
-  @doc "Deletes an object, named as for `get`."
+  @doc "Deletes an object, named as for `get`, and what it owns with it."
   @callback delete(K8s.Conn.t(), String.t(), String.t(), String.t() | nil, String.t()) ::
               :ok | {:error, error()}
 

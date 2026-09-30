@@ -236,6 +236,26 @@ defmodule Ehos.Cluster.BindingTest do
       ])
     end
 
+    # And its entry among apps's schemas, which CloudNativePG would keep failing on without the
+    # role, holding the Database's status back.
+    with {output, 0} <-
+           kubectl(["-n", @data, "get", "database", "#{@instance}-apps", "-o", "json"]),
+         {start, _length} <- :binary.match(output, "{") do
+      database = output |> binary_part(start, byte_size(output) - start) |> Jason.decode!()
+      schemas = Enum.reject(database["spec"]["schemas"] || [], &(&1["name"] == app.schema))
+
+      kubectl([
+        "-n",
+        @data,
+        "patch",
+        "database",
+        "#{@instance}-apps",
+        "--type=merge",
+        "-p",
+        Jason.encode!(%{"spec" => %{"schemas" => schemas}})
+      ])
+    end
+
     dashed = String.replace(app.schema, "_", "-")
 
     kubectl([
