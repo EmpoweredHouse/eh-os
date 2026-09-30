@@ -60,6 +60,31 @@ are 6b2.
   which the operator's `Workload` now calls.
 - Not in 6b1: the pages, which 6b2 builds; a cluster test of the decision, which 6c's is.
 
+**The pre-PR review of 6b1**, first round (both reviews), found, and the branch fixed:
+
+- the cluster was written inside the decision, so a failure after it rolled the record back and
+  left the objects, with no audit row, and the environment's row was held while the cluster was
+  asked: the decision now commits the deployment `pending`, and the objects are written after;
+- deploy and activation took the environment's and the application's rows in opposite orders;
+- an image the decision took, with a Unicode space, was refused by the table only after the
+  cluster had been written: one ASCII OCI pattern now serves the decision, the table, the
+  definition and the operator;
+- names the cluster would refuse (an entry's past 63, an object another pair makes, a database
+  dropped after use) reached it as a 503: they are refused and recorded, and the preview says so.
+
+**The second round** (both reviews, of those fixes) found, and the branch fixed, each with a test
+seen to fail before where the old code still compiled: an image ending in a newline passed
+Elixir's `$` and not PostgreSQL's; the object's name spans environments and is now locked too;
+writes after the commit could land out of order, and an earlier deployment is now superseded; a
+failed latest deployment freed names its objects still hold; a failure was cut by graphemes.
+
+**Left to step 7**, from that review: a deployment whose writer dies after the commit stays
+`pending`, with its version in force; and a write that timed out may still land after a later one,
+which only the operator's status can show. Step 7's reconciliation owns both. Also answered without
+a change: the preview names the application that holds a name, which only a deployer of an
+application sharing its prefix learns; the decision's host check reads the issuer's host and the
+operator its `domain`, which the chart sets from one value.
+
 **6a, as merged** (PR #83, `affb0a5`), each piece with its tests:
 
 - **The spec.** `EhosDeployment` requires `health` and gains `serves` (name, port, `public`, what
