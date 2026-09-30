@@ -24,7 +24,11 @@ defmodule Ehos.Operator.EnvironmentTest do
                    "databaseRoles" => %{
                      "ownerConnectionLimit" => 5,
                      "runtimeConnectionLimit" => 20
-                   }
+                   },
+                   "domain" => "ehos.localhost",
+                   "issuer" => "https://ehos.localhost",
+                   "ingress" => %{"className" => "", "annotations" => %{}, "tls" => false},
+                   "ehosCa" => true
                  })
 
   @image "ghcr.io/empoweredhouse/ehos@sha256:" <> String.duplicate("e", 64)
@@ -179,6 +183,11 @@ defmodule Ehos.Operator.EnvironmentTest do
       assert settings.namespace_role == "ehos-operator-namespace"
       assert settings.quota == %{"pods" => "20", "requests.cpu" => "2"}
       assert settings.dns["namespace"] == "kube-system"
+      assert settings.domain == "ehos.localhost"
+      assert settings.issuer == "https://ehos.localhost"
+      assert settings.ingress == %{"className" => "", "annotations" => %{}, "tls" => false}
+      assert settings.ehos_ca
+      assert settings.pull_credential == nil
     end
 
     test "are refused, saying why, when a key is missing or of the wrong kind" do
@@ -194,7 +203,20 @@ defmodule Ehos.Operator.EnvironmentTest do
              "dns.namespace is missing or not a string"},
             {&Map.delete(&1, "databaseRoles"), "have no databaseRoles"},
             {&put_in(&1, ["databaseRoles", "ownerConnectionLimit"], 0),
-             "databaseRoles.ownerConnectionLimit is not a positive integer"}
+             "databaseRoles.ownerConnectionLimit is not a positive integer"},
+            {&Map.put(&1, "domain", "EHOS.localhost"), "domain is not a lowercase DNS name"},
+            {&Map.put(&1, "domain", "ehos.localhost/x"), "domain is not a lowercase DNS name"},
+            {&Map.put(&1, "issuer", "ftp://ehos.localhost"),
+             "issuer is not an https or http URL"},
+            {&Map.put(&1, "issuer", "https:ehos.localhost"),
+             "issuer is not an https or http URL"},
+            {&Map.put(&1, "issuer", "https://"), "issuer is not an https or http URL"},
+            {&Map.delete(&1, "ingress"), "have no ingress"},
+            {&put_in(&1, ["ingress", "annotations"], %{"a" => 1}),
+             "ingress.annotations is missing or not a map of strings"},
+            {&put_in(&1, ["ingress", "tls"], "yes"),
+             "ingress.tls is missing or not true or false"},
+            {&Map.put(&1, "ehosCa", "true"), "ehosCa is not true or false"}
           ] do
         json = base |> change.() |> Jason.encode!()
         assert {:error, reason} = Environment.settings(json, {"ns", "sa"}, "role", @image)
@@ -220,6 +242,16 @@ defmodule Ehos.Operator.EnvironmentTest do
       assert settings.service_account == {"ehos-system", "ehos-operator"}
       assert settings.image == @image
       assert {settings.owner_connection_limit, settings.runtime_connection_limit} == {5, 20}
+      assert settings.pull_credential == nil
+
+      # D-55: the chart names the mounted pull credential only when the installation has one.
+      path = "/etc/ehos/pull/.dockerconfigjson"
+
+      assert {:ok, %{pull_credential: ^path}} =
+               Environment.from_env(Map.put(env, "EHOS_PULL_CREDENTIAL_FILE", path))
+
+      assert {:ok, %{pull_credential: nil}} =
+               Environment.from_env(Map.put(env, "EHOS_PULL_CREDENTIAL_FILE", ""))
 
       assert {:error, message} =
                Environment.from_env(Map.drop(env, ["EHOS_NAMESPACE_ROLE", "BONNY_POD_NAMESPACE"]))
@@ -227,6 +259,19 @@ defmodule Ehos.Operator.EnvironmentTest do
       assert message =~ "lacks EHOS_NAMESPACE_ROLE, BONNY_POD_NAMESPACE"
 
       assert {:error, _} = Environment.from_env(Map.put(env, "EHOS_OPERATOR_SERVICE_ACCOUNT", ""))
+    end
+  end
+
+  describe "the pull credential" do
+    test "is copied into the namespace as ehos-pull, a dockerconfigjson Secret, labelled as the operator's" do
+      document = ~s({"auths":{"ghcr.io":{"auth":"dXNlcjp0b2tlbg=="}}})
+      secret = Environment.pull_secret("production", document)
+
+      assert secret["type"] == "kubernetes.io/dockerconfigjson"
+      assert secret["metadata"]["name"] == Environment.pull_secret_name()
+      assert secret["metadata"]["namespace"] == "ehos-env-production"
+      assert labels(secret)["app.kubernetes.io/managed-by"] == "ehos-operator"
+      assert Base.decode64!(secret["data"][".dockerconfigjson"]) == document
     end
   end
 end

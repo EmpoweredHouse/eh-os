@@ -12,17 +12,99 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 3 · The first client application, created with `ehosctl init` | done: the template in `ehos-tools` (PRs #3, #4, #5 with #6, #7; tag `ehos_app-v0.2.1`, `2db1904`), and `EmpoweredHouse/ehos-ledger` generated from it (`d63a27b`, PRs #1–#3, `main` at `341fc19`) | `ehos-ledger` CI on `341fc19` (run 36776955125): `check`, both `image` jobs and `publish` green; image `ghcr.io/empoweredhouse/ehos-ledger@sha256:a31af83691f19fb994c49bc1f5a6460fc6e735dd2b63e1ed6048fba91046ad89`, one index over `linux/amd64` and `linux/arm64`; its manifest and `ehos.yaml` valid at `POST /api/ehos-yaml/check` on the local cluster |
 | 4 · Environments in the console, realised by the operator | merged: PR #67, `572d113`; follow-ups #63, #64, #66 and #68 (#65 fixed there); D-58 accepted by the user on 30 September 2026 | CI on `572d113` (run 36681165847): all five jobs green; Check ran 893 tests and 14 doctests, coverage 94.33% (the floor is 94) |
 | 5a · The register of resources, bindings, and the data instances in the chart | merged: PR #71, `95fa76d`; follow-ups #69, #70 and #72 | CI on `95fa76d` (run 36705355225): green; on the PR's last commit `5a91555` (run 36704800290): green |
-| 5b · The operator provisions a binding: roles, schema, passwords, grants | merged: PR #77, `96b4a36`; follow-up #73 merged: PR #80, `02a0d0a`; open follow-ups #74–#76, #78 and #79; D-59, D-60 and D-61 accepted by the user | CI on `96b4a36` (run 36769001911): green; on #80's merge `02a0d0a` (run 36773277133): still running when this was written |
-| 6 · Deploying by digest | not started; waits for steps 2–5 | — |
+| 5b · The operator provisions a binding: roles, schema, passwords, grants | merged: PR #77, `96b4a36`; follow-up #73 merged: PR #80, `02a0d0a`; open follow-ups #74–#76, #78 and #79; D-59, D-60 and D-61 accepted by the user | CI on `96b4a36` (run 36769001911): green; on #80's merge `02a0d0a` (run 36773277133): green |
+| 6 · Deploying by digest | in progress: 6a in PR #83 (`stage-5/06-deploy-by-digest`); D-62 accepted by the user on 1 October 2026 | — |
 | 7 · Status back, and what the operator undoes | not started | — |
 | 8 · The closing test — P-7, FM-11, FM-28, the recorded digest | not started | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** steps 3 and 5 are done. Step 3 was finished on 30 September 2026: the template in
-`ehos-tools` follows D-51, D-55 and D-56, and `EmpoweredHouse/ehos-ledger` was generated from it,
-with its image and manifest published by its own CI. **Next: step 6**, whose cluster test deploys
-`ehos-ledger`'s image by the digest above. Step 5 ended with 5b (PR #77, `96b4a36`) and its
-follow-up #73 (PR #80, `02a0d0a`), both merged on 30 September 2026.
+**Current:** step 6, started on 30 September 2026. Steps 3 and 5 are done. Step 3 was finished
+that day: the template in `ehos-tools` follows D-51, D-55 and D-56, and
+`EmpoweredHouse/ehos-ledger` was generated from it, with its image and manifest published by its
+own CI. Step 5 ended with 5b (PR #77, `96b4a36`) and its follow-up #73 (PR #80, `02a0d0a`), both
+merged on 30 September 2026.
+
+Step 6 is split into three pull requests, as step 5 was (see "Steps → 6"): 6a, what the operator
+builds from a deployment's spec and the chart around it, with D-62; 6b, the decision, the deploy
+page and `POST /api/deployments`; 6c, the cluster test that deploys `ehos-ledger`'s image by the
+digest above and calls it. 6c also needs the pull credential for `ghcr.io`, which the user sets,
+and an `ehos.manifest/v2`: `ehos-ledger` publishes a v1, which a deployment refuses (step 2), until
+`mix eh_os_contract.manifest` writes v2 (D-52), so 6c deploys with a v2 written from its
+`ehos.yaml` and its v1 until then.
+
+**6a, built** (on `stage-5/06-deploy-by-digest`), each piece with its tests:
+
+- **The spec.** `EhosDeployment` requires `health` and gains `serves` (name, port, `public`, what
+  EHOS exposes) and `migrate`; its CEL rules refuse an entry on the health port, two on one port,
+  `migrate` without `data`, and an entry whose `<application>-<entry>` passes 63 characters.
+- **The operator** (`Ehos.Operator.Workload`, `DeploymentController`): once `DataReady`, so no
+  migration runs before the grants, `SECRET_KEY_BASE`'s Secret (made once), a `Service` per entry,
+  an `Ingress` per public one, `ehos-ingress-<application>` admitting the ingress controller to
+  those ports, and the `Deployment`: the image by digest, user 65534, readiness, liveness and
+  startup probes on the health port, `maxUnavailable: 0`, `progressDeadlineSeconds: 180`,
+  `enableServiceLinks: false`, and the migrate init container. It reports `Ready`; entries the
+  spec drops lose their `Service` and `Ingress`; a deleted deployment takes all of it. D-56's
+  confirmation is `workload_test.exs`: exactly the table's variables, the secret ones from Secrets,
+  the owner's `DATABASE_URL` in the migration and the runtime role's in the workload. The
+  password's copy now holds the role's connection as `uri`, and a copy made before gets it.
+- **The pull credential**: `environments.imagePullSecret` names a Secret in `ehos-system`, which the
+  kubelet mounts into the operator; the operator copies it into every environment as `ehos-pull`,
+  and removes the copy once the installation has none.
+- **The chart**: the settings carry the domain, the issuer (from `governance.url`), `ingress` and
+  whether EHOS's CA is the installation's own. `environments.ingress` defaults to Traefik's class:
+  k3s's `DefaultIngressClass` gives an `Ingress` without one `traefik`, which the pinned policy
+  would then refuse. The operator's policy pins an `Ingress`'s class, annotations and backend, and
+  refuses annotations on a namespace it creates (#64's first two points; its events and extra
+  labels stay open).
+- **D-62, accepted by the user on 1 October 2026**: the local CA in cert-manager's namespace behind the `ClusterIssuer`
+  `ehos-local-ca` and the policy confining it; CoreDNS's pattern, tried on the live cluster first;
+  `mix ehos.cluster up` removes a cluster's old namespaced CA.
+- **Cluster tests**: `local_ca_test.exs` (D-62) and the new cases of `operator_access_test.exs`,
+  each seen to fail with its policy's binding deleted from the live cluster and to pass restored;
+  `workload_test.exs` (what the operator makes, the certificate verifying from this machine, a pod
+  resolving the name to Traefik, and the removal); `deployment_definition_test.exs`'s new CEL
+  cases. Full cluster run before the review's fixes: 81 of 82, the one failure Traefik serving its
+  own certificate for a moment after the Secret appears, which the test now waits out.
+
+**The pre-PR review of 6a**, first round (both reviews), found, and the branch fixed, each with a
+test seen to fail before:
+
+- an entry is `<application>-<entry>`, so `ledger`'s `api` and `ledger-api`'s `web` shared a
+  Service, an Ingress and a host, each pass taking them over: the operator refuses such a name
+  (`NameTaken`), removes by name only what another application's labels are not on, and keeps the
+  certificate in `ehos-tls-<name>`, a prefix no name reaches;
+- a failed workload step lost `DataReady` and `grantsJob`, so the grants ran again every pass;
+- removing a deployment written before `health` was required removed nothing and let it go;
+- the issuer took `https:ehos.localhost`; the `ehos-pull` copy was deleted whoever made it;
+- anyone who may edit a namespace could have cert-manager sign a `CertificateRequest` for
+  `ehos.localhost`, and `literalSubject` slipped past the name check: only cert-manager's
+  controller makes a request now, in a namespace named `ehos-env-<its environment>`;
+- `mix ehos.cluster deploy` on a cluster older than D-62 said nothing useful.
+
+**The second round** (both reviews, of those fixes) found, and the branch fixed:
+
+- a list's items carry no `kind`, so `NameTaken` crashed the pass: the fake cluster now lists as
+  the API server does;
+- two passes that both found a name free could still each take it: the operator's policy refuses
+  an update that changes a Service's or an Ingress's application;
+- a route's certificate outlived its Ingress when removed by labels or after a failed delete:
+  it goes first, and cert-manager now gives each Secret to its Certificate;
+- the local CA's policy refused the garbage collector's update of a request, and let through a
+  subject or a usage beyond serving TLS;
+- a stale entry waited behind the rest of its application's pass.
+
+**On the pull request** (#83), on 1 October 2026: CI's Image job started the operator with settings
+written by hand, which lacked 6a's keys, so it refused for want of them rather than of a cluster;
+they are added. CodeRabbit commented twice, both fixed, each with a test seen to fail before: the
+pull credential's name rendered as a number when it read as one (`123`, also under `--set`), and
+the operator took over an `ehos-pull` Secret it had not made. Both reviews of those commits found
+nothing wrong in them; what they found beyond, a foreign `ehos-pull` still named by the workloads
+and the gap between the check and the write, is follow-up #84.
+
+Left: #76's cost per pass, which 6a raises (a list of every application's Services and Ingresses
+per deployment pass); a race between two first deployments, which 6b's refusal closes. The full
+cluster run after the fixes: 84 of 85, the one failure step 4's environment removal outlasting its
+90 s under the suite's load; it passed alone, 5 of 5.
 
 **#73, as merged** (PR #80):
 
@@ -785,7 +867,9 @@ In `ehos-tools`, then in the new repository.
   `<application>-<entry>.<environment>.ehos.localhost` for any other (D-55). A deployment whose host
   label would pass 63 characters is refused and recorded. `EhosDeployment` gets the operator's
   finalizer, so deleting it removes what was made.
-- Settle, as clarifications of D-45 in this step's pull request:
+- Settle, as clarifications of D-45 in this step's pull request (settled in
+  [D-62](../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md),
+  proposed):
   - how an `Ingress` outside `ehos-system` gets a certificate for `*.<environment>.ehos.localhost`
     (a wildcard covers one label), since D-45 keeps the CA's `Issuer` in `ehos-system`, without the
     CA's key reaching a namespace the operator can read;
@@ -797,6 +881,28 @@ In `ehos-tools`, then in the new repository.
 - **Verify:** unit tests of what the operator builds from a spec (D-56's confirmation); a cluster
   test deploying the first client application's image by digest and calling it with a credential
   at its address.
+
+Split on 30 September 2026 into three pull requests:
+
+- **6a, the workload** (`stage-5/06-deploy-by-digest`): `EhosDeployment`'s spec gains the image's
+  served ports, exposure, health and the migrate command beside `data`; the operator makes the
+  `Deployment`, a `Service` per served port, an `Ingress` per public one, the rule admitting the
+  ingress controller to those ports, `SECRET_KEY_BASE`'s Secret and the pull credential's copy, and
+  removes them with the rest; the chart's `environments.ingress` and pull credential, the operator's
+  policy pinning an `Ingress`'s class and annotations (#64); D-62 and `mix ehos.cluster up`'s CA,
+  issuer policy and CoreDNS pattern. Its cluster tests run EHOS's own image by digest, which the
+  cluster already holds: they test what the operator makes, not what runs, so they need nothing
+  from step 3.
+- **6b, the decision**: the table `deployments`, `Ehos.Deployments.deploy/4`, which records both
+  digests, activates the version, inserts the application's binding and writes `EhosApplication`
+  and `EhosDeployment`, or refuses and records why; the deploy page, `POST /api/deployments`, and an
+  environment's tab on `/applications/:name`. From 6a's review: the decision refuses, and records,
+  an entry whose `<application>-<entry>` is another application's name there, or one of its
+  entries' (`ledger`'s `api` and `ledger-api`'s `web`), and a host longer than 253 characters. The
+  operator refuses such a name as `NameTaken` and its policy refuses taking one over, but two first
+  deployments racing can still split a Service and its Ingress between the two applications.
+- **6c, the first client application**: the cluster test deploying step 3's image by digest, with
+  its manifest, and calling it at its address with a credential EHOS issued.
 
 ### 7 · Status back, and what the operator undoes — D-53, D-55
 

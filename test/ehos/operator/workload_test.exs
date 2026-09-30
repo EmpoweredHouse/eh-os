@@ -1,0 +1,373 @@
+defmodule Ehos.Operator.WorkloadTest do
+  # D-55, D-56: what the operator builds from a deployment's spec: the workload pinned to its
+  # digest, given exactly its variables, a Service per entry, a route per public one, and the rule
+  # admitting the ingress controller to those.
+  use ExUnit.Case, async: true
+
+  alias Ehos.Operator.{Binding, Workload}
+
+  @moduletag evidence: "D-56"
+
+  doctest Workload
+
+  @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+
+  defp settings(changes \\ %{}) do
+    :ehos
+    |> Application.fetch_env!(Ehos.Operator)
+    |> Keyword.fetch!(:environment)
+    |> Map.merge(changes)
+  end
+
+  defp spec(changes) do
+    Map.merge(
+      %{
+        "application" => "ledger",
+        "environment" => "production",
+        "image" => @image,
+        "serves" => [
+          %{"name" => "web", "port" => 4000, "public" => true},
+          %{"name" => "api", "port" => 4002, "public" => false}
+        ],
+        "health" => %{"port" => 4001, "ready" => "/health/ready", "live" => "/health/live"},
+        "migrate" => ["/app/bin/migrate"],
+        "data" => %{"resource" => "shared", "schema" => "ledger_production"}
+      },
+      changes
+    )
+  end
+
+  defp workload!(changes \\ %{}) do
+    {:ok, workload} = Workload.from_deployment(%{"spec" => spec(changes)})
+    workload
+  end
+
+  defp deployment(changes \\ %{}, settings \\ settings(), pull? \\ false),
+    do: Workload.deployment(workload!(changes), settings, pull?)
+
+  defp pod(deployment), do: deployment["spec"]["template"]["spec"]
+  defp container(deployment), do: hd(pod(deployment)["containers"])
+  defp migration(deployment), do: hd(pod(deployment)["initContainers"])
+
+  defp variables(container) do
+    Map.new(container["env"], fn
+      %{"name" => name, "value" => value} -> {name, value}
+      %{"name" => name, "valueFrom" => %{"secretKeyRef" => ref}} -> {name, {:secret, ref}}
+    end)
+  end
+
+  describe "the variables (D-56)" do
+    test "are exactly D-56's, the secret ones from Secrets, for a workload with a database" do
+      assert variables(container(deployment())) == %{
+               "EHOS_APPLICATION" => "ledger",
+               "EHOS_ENVIRONMENT" => "production",
+               "EHOS_ISSUER" => "https://ehos.localhost",
+               "EHOS_AUDIENCE" => "ledger/production",
+               "EHOS_CA_FILE" => "/etc/ehos/ca/ca.crt",
+               "PHX_HOST" => "ledger.production.ehos.localhost",
+               "PHX_SERVER" => "true",
+               "SECRET_KEY_BASE" =>
+                 {:secret, %{"name" => "ehos-secret-key-base-ledger", "key" => "secret_key_base"}},
+               "DATABASE_URL" =>
+                 {:secret, %{"name" => "ehos-role-ledger-production-app", "key" => "uri"}},
+               "DATABASE_SCHEMA" => "ledger_production",
+               "DATABASE_CA_CERT_FILE" => "/etc/ehos/data-ca/ca.crt"
+             }
+    end
+
+    test "give the migration the owner's DATABASE_URL and the serving container the runtime role's" do
+      deployment = deployment()
+
+      assert {:secret, %{"name" => "ehos-role-ledger-production-owner"}} =
+               variables(migration(deployment))["DATABASE_URL"]
+
+      assert {:secret, %{"name" => "ehos-role-ledger-production-app"}} =
+               variables(container(deployment))["DATABASE_URL"]
+
+      assert Map.delete(variables(migration(deployment)), "DATABASE_URL") ==
+               Map.delete(variables(container(deployment)), "DATABASE_URL")
+    end
+
+    test "name no database for a workload that needs none, and no migration runs" do
+      deployment = deployment(%{"data" => nil, "migrate" => nil})
+
+      refute Enum.any?(
+               Map.keys(variables(container(deployment))),
+               &String.starts_with?(&1, "DATABASE_")
+             )
+
+      assert pod(deployment)["initContainers"] == []
+      refute Enum.any?(pod(deployment)["volumes"], &(&1["name"] == "data-ca"))
+    end
+
+    test "name no EHOS_CA_FILE when the installation's CA is not its own, and mount none" do
+      deployment = deployment(%{}, settings(%{ehos_ca: false}))
+
+      refute Map.has_key?(variables(container(deployment)), "EHOS_CA_FILE")
+      refute Enum.any?(pod(deployment)["volumes"], &(&1["name"] == "ehos-ca"))
+    end
+
+    test "name no PHX_HOST without a public entry, and another public entry's host without web" do
+      private = [%{"name" => "web", "port" => 4000, "public" => false}]
+      refute Map.has_key?(variables(container(deployment(%{"serves" => private}))), "PHX_HOST")
+
+      api = [%{"name" => "api", "port" => 4002, "public" => true}]
+
+      assert variables(container(deployment(%{"serves" => api})))["PHX_HOST"] ==
+               "ledger-api.production.ehos.localhost"
+    end
+
+    test "are not joined by one per Service in the namespace" do
+      assert pod(deployment())["enableServiceLinks"] == false
+    end
+  end
+
+  describe "the Deployment (D-55)" do
+    test "runs the image by digest, as a numeric user, with one replica and nothing mounted from the account" do
+      deployment = deployment()
+      pod = pod(deployment)
+
+      assert deployment["metadata"]["name"] == "ledger"
+      assert deployment["metadata"]["namespace"] == "ehos-env-production"
+      assert deployment["spec"]["replicas"] == 1
+      assert container(deployment)["image"] == @image
+      assert migration(deployment)["image"] == @image
+      assert pod["automountServiceAccountToken"] == false
+
+      assert %{"runAsNonRoot" => true, "runAsUser" => 65_534, "runAsGroup" => 65_534} =
+               pod["securityContext"]
+
+      for container <- [container(deployment), migration(deployment)] do
+        assert container["securityContext"] == %{
+                 "allowPrivilegeEscalation" => false,
+                 "readOnlyRootFilesystem" => true,
+                 "capabilities" => %{"drop" => ["ALL"]}
+               }
+      end
+    end
+
+    test "rolls out without taking the running copy down, and is reported stalled after three minutes" do
+      spec = deployment()["spec"]
+
+      assert spec["strategy"]["rollingUpdate"]["maxUnavailable"] == 0
+      assert spec["progressDeadlineSeconds"] == 180
+    end
+
+    test "runs the manifest's migrate command before the workload starts" do
+      assert migration(deployment())["command"] == ["/app/bin/migrate"]
+      assert migration(deployment())["name"] == "migrate"
+    end
+
+    test "is probed on its health port, which it names on no container port" do
+      container = container(deployment())
+
+      assert container["readinessProbe"]["httpGet"] == %{
+               "path" => "/health/ready",
+               "port" => 4001
+             }
+
+      assert container["livenessProbe"]["httpGet"] == %{"path" => "/health/live", "port" => 4001}
+      assert container["startupProbe"]["httpGet"] == %{"path" => "/health/live", "port" => 4001}
+      assert Enum.map(container["ports"], & &1["containerPort"]) == [4000, 4002]
+    end
+
+    test "selects its own pods, never a binding's grants Job, which carries the application's label" do
+      deployment = deployment()
+      selector = deployment["spec"]["selector"]["matchLabels"]
+
+      job_labels =
+        Binding.grants_job(workload!().binding, settings())["spec"]["template"]["metadata"][
+          "labels"
+        ]
+
+      assert selector == Workload.selector(workload!())
+
+      assert Map.take(deployment["spec"]["template"]["metadata"]["labels"], Map.keys(selector)) ==
+               selector
+
+      refute Map.take(job_labels, Map.keys(selector)) == selector
+    end
+
+    test "names the installation's pull credential only when the environment holds it" do
+      refute Map.has_key?(pod(deployment()), "imagePullSecrets")
+
+      assert pod(deployment(%{}, settings(), true))["imagePullSecrets"] == [
+               %{"name" => "ehos-pull"}
+             ]
+    end
+
+    test "mounts the data resource's CA and EHOS's, read-only, from the ConfigMaps trust-manager copies" do
+      pod = pod(deployment())
+
+      assert %{"name" => "data-ca", "configMap" => %{"name" => "ehos-data-ca"}} in pod["volumes"]
+      assert %{"name" => "ehos-ca", "configMap" => %{"name" => "ehos-ca"}} in pod["volumes"]
+
+      assert %{"name" => "data-ca", "mountPath" => "/etc/ehos/data-ca", "readOnly" => true} in container(
+               deployment()
+             )["volumeMounts"]
+    end
+  end
+
+  describe "the Services, routes and rule (D-55)" do
+    test "a Service per entry, <application> for web and <application>-<entry> otherwise, none on the health port" do
+      services = Workload.services(workload!())
+
+      assert Enum.map(services, & &1["metadata"]["name"]) == ["ledger", "ledger-api"]
+
+      for service <- services do
+        assert service["spec"]["type"] == "ClusterIP"
+        assert service["spec"]["selector"] == Workload.selector(workload!())
+        refute Enum.any?(service["spec"]["ports"], &(&1["port"] == 4001))
+      end
+    end
+
+    test "an Ingress per public entry only, with one host under the environment" do
+      assert [ingress] = Workload.ingresses(workload!(), settings())
+
+      assert ingress["metadata"]["name"] == "ledger"
+
+      assert [%{"host" => "ledger.production.ehos.localhost", "http" => http}] =
+               ingress["spec"]["rules"]
+
+      assert [%{"backend" => %{"service" => %{"name" => "ledger", "port" => %{"name" => "web"}}}}] =
+               http["paths"]
+    end
+
+    test "an Ingress carries the installation's class and annotations, and asks for a certificate when told to (D-62)" do
+      plain =
+        hd(
+          Workload.ingresses(
+            workload!(),
+            settings(%{ingress: %{"className" => "", "annotations" => %{}, "tls" => false}})
+          )
+        )
+
+      refute Map.has_key?(plain["spec"], "ingressClassName")
+      refute Map.has_key?(plain["spec"], "tls")
+      refute Map.has_key?(plain["metadata"], "annotations")
+
+      issuer = %{"cert-manager.io/cluster-issuer" => "ehos-local-ca"}
+
+      certified =
+        hd(
+          Workload.ingresses(
+            workload!(),
+            settings(%{
+              ingress: %{"className" => "traefik", "annotations" => issuer, "tls" => true}
+            })
+          )
+        )
+
+      assert certified["spec"]["ingressClassName"] == "traefik"
+      assert certified["metadata"]["annotations"] == issuer
+
+      assert certified["spec"]["tls"] == [
+               %{
+                 "hosts" => ["ledger.production.ehos.localhost"],
+                 "secretName" => "ehos-tls-ledger"
+               }
+             ]
+    end
+
+    test "the rule admits the ingress controller's pods to the public entries' ports, and is absent without one" do
+      rule = Workload.network_policy(workload!(), settings())
+
+      assert rule["metadata"]["name"] == "ehos-ingress-ledger"
+      assert rule["spec"]["podSelector"] == %{"matchLabels" => Workload.selector(workload!())}
+      assert rule["spec"]["policyTypes"] == ["Ingress"]
+
+      assert [%{"from" => [from], "ports" => [%{"port" => 4000, "protocol" => "TCP"}]}] =
+               rule["spec"]["ingress"]
+
+      assert from["podSelector"] == %{"matchLabels" => %{"app.kubernetes.io/name" => "traefik"}}
+
+      private = [%{"name" => "web", "port" => 4000, "public" => false}]
+      assert Workload.network_policy(workload!(%{"serves" => private}), settings()) == nil
+    end
+
+    test "SECRET_KEY_BASE is new each time it is made, 64 random bytes" do
+      first = Workload.secret_key_base(workload!())
+      second = Workload.secret_key_base(workload!())
+
+      assert first["metadata"]["name"] == "ehos-secret-key-base-ledger"
+      refute first["stringData"] == second["stringData"]
+      assert byte_size(first["stringData"]["secret_key_base"]) == 86
+    end
+
+    test "every object carries the managed-by, environment and application labels" do
+      workload = workload!()
+
+      objects =
+        [
+          Workload.deployment(workload, settings(), false),
+          Workload.network_policy(workload, settings())
+        ] ++
+          Workload.services(workload) ++ Workload.ingresses(workload, settings())
+
+      for object <- objects do
+        assert object["metadata"]["labels"] == %{
+                 "app.kubernetes.io/managed-by" => "ehos-operator",
+                 "ehos.empowered.house/environment" => "production",
+                 "ehos.empowered.house/application" => "ledger"
+               }
+      end
+    end
+  end
+
+  describe "a spec the operator makes nothing from" do
+    test "is refused with the reason, whatever the definition let through" do
+      long = String.duplicate("a", 60)
+
+      for {change, message} <- [
+            {%{"image" => "ghcr.io/empoweredhouse/ledger:latest"}, "not pinned by digest"},
+            {%{"application" => "Ledger"}, "not a name EHOS gives"},
+            {%{"health" => nil}, "nowhere to probe"},
+            {%{"health" => %{"port" => 80, "ready" => "/r", "live" => "/l"}},
+             "not a port and two paths"},
+            {%{"serves" => [%{"name" => "web", "port" => 4001, "public" => true}]},
+             "uses the health port"},
+            {%{
+               "serves" => [
+                 %{"name" => "web", "port" => 4000, "public" => true},
+                 %{"name" => "web", "port" => 4002, "public" => false}
+               ]
+             }, "share a name or a port"},
+            {%{"serves" => [%{"name" => "Web", "port" => 4000, "public" => true}]},
+             "is not a name, a port"},
+            {%{
+               "application" => long,
+               "serves" => [%{"name" => "admin", "port" => 4000, "public" => true}]
+             }, "longer than 63 characters"},
+            {%{"data" => nil}, "migrates a schema it is not bound to"},
+            {%{"migrate" => []}, "not a list of arguments"},
+            {%{"migrate" => [1]}, "not a list of arguments"}
+          ] do
+        assert {:error, "InvalidSpec", reason} =
+                 Workload.from_deployment(%{"spec" => spec(change)})
+
+        assert reason =~ message, "#{inspect(change)}: #{reason}"
+      end
+
+      assert {:error, "InvalidBinding", _message} =
+               Workload.from_deployment(%{
+                 "spec" => spec(%{"data" => %{"resource" => "shared", "schema" => "other"}})
+               })
+    end
+
+    test "but a long application's web is its own name, which fits" do
+      long = String.duplicate("a", 63)
+      serves = [%{"name" => "web", "port" => 4000, "public" => true}]
+
+      assert {:ok, %Workload{}} =
+               Workload.from_deployment(%{
+                 "spec" =>
+                   spec(%{
+                     "application" => long,
+                     "serves" => serves,
+                     "data" => nil,
+                     "migrate" => nil
+                   })
+               })
+    end
+  end
+end

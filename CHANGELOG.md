@@ -85,6 +85,29 @@ break what the one before it offered.
   the owner with EHOS's own image, that gives the runtime role its privileges. It reports
   `DataReady`, and a deleted deployment keeps its data. In `ehos-data` the operator may write only
   such roles, `apps`'s schemas and their passwords' Secrets, and reads no Secret there.
+- The operator runs a deployment's workload from `EhosDeployment`'s new `spec.serves`,
+  `spec.health` and `spec.migrate` ([D-55](docs/adr/0055-operator-realises-environments-and-deployments.md),
+  [D-56](docs/adr/0056-what-a-workload-is-given-at-start.md)): once its data is in place, a
+  `Deployment` of the image by digest, run as a numeric user, probed on its health port and rolled
+  out without taking the running copy down, whose init container migrates as the schema's owner; a
+  `Service` per entry; an `Ingress` per public one, at `<application>.<environment>.<domain>` for
+  `web` and `<application>-<entry>.<environment>.<domain>` for another; the rule admitting the
+  ingress controller to them; and a `SECRET_KEY_BASE` made once. The workload is given exactly
+  D-56's variables, the secret ones from Secrets. It reports `Ready`, and a deleted deployment
+  takes all of it away. A spec the operator could not make, such as an entry on the health port or
+  a name longer than a Service's, is refused by the definition.
+- The chart's new `environments.ingress` says what every application's `Ingress` carries: its class
+  (Traefik's by default), its annotations and whether it asks for a certificate, and the operator's
+  admission policy refuses any other class or annotation (#64). The new
+  `environments.imagePullSecret` names a pull credential for a private registry, which the operator
+  is given as a mounted file and copies into every environment's namespace as `ehos-pull`.
+- On the local cluster, an application's address gets a certificate of its own from the cluster's
+  CA, which moves to cert-manager's namespace behind the `ClusterIssuer` `ehos-local-ca`, confined by
+  an admission policy to `ehos-system` for the console and to each environment's namespace for its
+  own names, and pods resolve every name under `ehos.localhost` to Traefik
+  ([D-62](docs/adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md)).
+  `mix ehos.cluster deploy` gives environments the pull credential `ehos-pull-credential` when
+  `ehos-system` holds one.
 
 ### Changed
 
@@ -102,6 +125,10 @@ break what the one before it offered.
   container once: it writes the object of every environment, and the operator realises each.
 - `governance.host` must be a lowercase DNS name, with no trailing dot, since the admission
   policies name it: a value that rendered before may now be refused.
+- `EhosDeployment` requires `spec.health`: an object written before without it is refused on its
+  next change, and the operator reports it `InvalidSpec` and makes nothing for it.
+- The operator creates an environment's namespace with no annotation, and its policy refuses one
+  (#64).
 
 - A refused manifest lists at most 50 reasons, sorted, and then a line saying how many more there
   were, in the API's `errors.reasons` and on the console. A reason longer than 256 code points, which

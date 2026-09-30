@@ -1,7 +1,6 @@
 defmodule Ehos.Operator.DeploymentController do
   @moduledoc """
-  Realises the data binding of `EhosDeployment` objects (D-54, D-55). Step 6 of Stage 5 adds the
-  workload.
+  Realises `EhosDeployment` objects (D-54, D-55, D-56): the data binding first, then the workload.
 
   For a deployment whose `spec.data` names a resource and a schema, it first checks that the
   schema's roles, if they exist, are this application's in this environment (`RoleTaken`
@@ -19,16 +18,24 @@ defmodule Ehos.Operator.DeploymentController do
        applied, the grants Job.
 
   It reports the condition `DataReady`: `True` once the grants Job has succeeded, or for a
-  deployment that needs no database; `False` with the step it stopped at otherwise. Periodic
-  reconciliation, every 30 seconds, tries again. The status keeps the grants Job that succeeded,
+  deployment that needs no database; `False` with the step it stopped at otherwise.
+
+  Once the data is in place, so a migration never runs before the grants, it applies what
+  `Ehos.Operator.Workload` lists: `SECRET_KEY_BASE`'s Secret, made once; a `Service` per entry the
+  deployment serves; an `Ingress` per public one; the rule admitting the ingress controller to
+  them; and the `Deployment`. A `Service` or an `Ingress` carrying the workload's labels that the
+  spec no longer names is removed. It reports the condition `Ready`: `True` once all of it is
+  applied, `False` with the step it stopped at otherwise. Whether the rollout succeeds is the
+  `Deployment`'s to report (step 7). Periodic reconciliation, every 30 seconds, tries again. The status keeps the grants Job that succeeded,
   `grantsJob`, so a later pass writes no password and runs no Job again, and the Job may go with
   its TTL. A Job that failed is removed with the passwords' copies, which is the one cause the
   operator can remove, since it cannot read the passwords in `ehos-data`: the next pass writes new
   ones in both places and runs it again.
 
   A deployment carries the operator's finalizer. When it is deleted, the operator removes what it
-  made in the environment's namespace, the network rules, the grants Jobs and the passwords' copies
-  that carry the binding's labels, whatever their names, and those it names, whatever their labels.
+  made in the environment's namespace, the workload, its Services, routes and key, the network
+  rules, the grants Jobs and the passwords' copies that carry the application's labels, whatever
+  their names, and those it names, whatever their labels.
   It keeps what holds data in `ehos-data`: the roles, their passwords and the schema are kept, as
   their objects' reclaim policies say (D-54). Deploying the application there again writes new
   passwords, which CloudNativePG reloads.
@@ -39,14 +46,22 @@ defmodule Ehos.Operator.DeploymentController do
   require Logger
 
   alias Bonny.Axn
-  alias Ehos.Operator.{Binding, Condition, Environment, Kube}
+  alias Ehos.Operator.{Binding, Condition, Environment, Kube, Workload}
 
   @finalizer "ehos.empowered.house/deployment"
   @data Binding.data_namespace()
   # On a password's copy until the Secret in ehos-data is known to hold the same password.
   @pending "ehos.empowered.house/pending"
-  # What the operator makes for a binding in the environment's namespace, removed with it.
-  @made [{"networking.k8s.io/v1", "NetworkPolicy"}, {"batch/v1", "Job"}, {"v1", "Secret"}]
+  # What the operator makes for a deployment in the environment's namespace, removed with it: the
+  # workload first, so nothing runs while the rest goes.
+  @made [
+    {"apps/v1", "Deployment"},
+    {"networking.k8s.io/v1", "Ingress"},
+    {"v1", "Service"},
+    {"networking.k8s.io/v1", "NetworkPolicy"},
+    {"batch/v1", "Job"},
+    {"v1", "Secret"}
+  ]
 
   step(:finalize)
   step(Bonny.Pluggable.SkipObservedGenerations)
@@ -75,28 +90,37 @@ defmodule Ehos.Operator.DeploymentController do
       when action in [:add, :modify, :reconcile] do
     result =
       with {:ok, axn} <- hold(axn),
-           {:ok, binding} <- data_binding(axn.resource),
            {:ok, settings} <- settings(),
-           {:ok, job} <- provision(axn.conn, binding, settings, granted(axn.resource)) do
-        {:ok, granted(axn, job), "Provisioned",
-         "The schema, its two roles and their grants are in place."}
+           {:ok, workload} <- Workload.from_deployment(axn.resource),
+           :ok <- environment(axn.conn, workload.environment),
+           {:ok, axn} <- data(axn, workload.binding, settings),
+           :ok <- applied_workload(axn, workload, settings) do
+        {:ok, axn}
       else
-        :none ->
-          {:ok, axn, "NoDatabase", "The deployment needs no database."}
-
+        # Before the data was looked at: neither is ready, for the same reason.
         {:error, reason, message} ->
+          {:error, condition(axn, "DataReady", "False", reason, message), reason, message}
+
+        {:error, %Axn{} = axn, reason, message} ->
           {:error, axn, reason, message}
       end
 
     case result do
-      {:ok, axn, reason, message} ->
-        axn |> ready("True", reason, message) |> announce(action)
+      {:ok, axn} ->
+        axn
+        |> condition(
+          "Ready",
+          "True",
+          "Applied",
+          "The workload, its Services and routes are applied."
+        )
+        |> announce(action)
 
       {:error, axn, reason, message} ->
         Logger.info("Deployment #{axn.resource["metadata"]["name"]}: #{reason}: #{message}")
 
         axn
-        |> ready("False", reason, message)
+        |> condition("Ready", "False", reason, message)
         |> announce(action, reason: reason, message: message)
     end
   end
@@ -116,19 +140,195 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
-  # `hold/1` has run first, so a deployment with no database still carries the finalizer.
-  defp data_binding(resource) do
-    case Binding.from_deployment(resource) do
-      {:ok, binding} -> {:ok, binding}
-      :none -> :none
-      {:error, message} -> {:error, "InvalidBinding", message}
-    end
-  end
-
   defp settings do
     case Keyword.fetch(Application.get_env(:ehos, Ehos.Operator, []), :environment) do
       {:ok, %Environment{} = settings} -> {:ok, settings}
-      _none -> {:error, "NotConfigured", "The operator has no settings for bindings."}
+      _none -> {:error, "NotConfigured", "The operator has no settings for deployments."}
+    end
+  end
+
+  # The data binding, reported as DataReady, and done before the workload, whose migration needs
+  # its grants. `hold/1` has run first, so a deployment with no database carries the finalizer too.
+  defp data(axn, nil, _settings),
+    do:
+      {:ok,
+       condition(axn, "DataReady", "True", "NoDatabase", "The deployment needs no database.")}
+
+  defp data(axn, binding, settings) do
+    case provision(axn.conn, binding, settings, granted(axn.resource)) do
+      {:ok, job} ->
+        {:ok,
+         axn
+         |> granted(job)
+         |> condition(
+           "DataReady",
+           "True",
+           "Provisioned",
+           "The schema, its two roles and their grants are in place."
+         )}
+
+      {:error, reason, message} ->
+        {:error, condition(axn, "DataReady", "False", reason, message), reason, message}
+    end
+  end
+
+  # The data is in place by now, and its condition and grants Job stay in the status whatever the
+  # workload's step answers: a pass that loses them would run the grants again.
+  defp applied_workload(axn, workload, settings) do
+    case workload(axn.conn, workload, settings) do
+      :ok -> :ok
+      {:error, reason, message} -> {:error, axn, reason, message}
+    end
+  end
+
+  # D-55, D-56: what the workload runs with first, then its addresses, then the workload itself.
+  # Names the spec no longer carries go, so a removed entry takes its Service and route with it.
+  defp workload(conn, workload, settings) do
+    services = Workload.services(workload)
+    ingresses = Workload.ingresses(workload, settings)
+
+    # Stale names go first, so another application waiting for one is not held up by the rest of
+    # this pass failing.
+    with {:ok, found_services} <- managed(conn, workload, "v1", "Service"),
+         {:ok, found_ingresses} <- managed(conn, workload, "networking.k8s.io/v1", "Ingress"),
+         :ok <-
+           stale(
+             conn,
+             workload,
+             "networking.k8s.io/v1",
+             "Ingress",
+             found_ingresses,
+             object_names(ingresses)
+           ),
+         :ok <- stale(conn, workload, "v1", "Service", found_services, object_names(services)),
+         :ok <- names_free(workload, "Service", found_services, object_names(services)),
+         :ok <- names_free(workload, "Ingress", found_ingresses, object_names(ingresses)),
+         :ok <- secret_key_base(conn, workload),
+         :ok <- each(services, &applied(conn, &1, "ServiceNotApplied")),
+         :ok <- each(ingresses, &applied(conn, &1, "IngressNotApplied")),
+         :ok <- ingress_rule(conn, workload, settings),
+         do:
+           applied(
+             conn,
+             Workload.deployment(workload, settings, settings.pull_credential != nil),
+             "DeploymentNotApplied"
+           )
+  end
+
+  defp object_names(manifests), do: Enum.map(manifests, & &1["metadata"]["name"])
+
+  # What the operator made of a kind in the environment, for every application there.
+  defp managed(conn, workload, api_version, kind) do
+    namespace = Workload.namespace(workload)
+    labels = Workload.environment_labels(workload)
+
+    case Kube.impl().list(conn, api_version, kind, namespace, labels) do
+      {:ok, objects} ->
+        {:ok, objects}
+
+      {:error, reason} ->
+        {:error, "#{kind}NotApplied", "Listing #{kind} in #{namespace}: #{describe(reason)}"}
+    end
+  end
+
+  # D-55: an entry's name is <application>-<entry>, so ledger's api and ledger-api's web are both
+  # ledger-api. A name another application's object holds is refused, never taken over: applying
+  # it would send that application's route to this one's pods. The operator's admission policy
+  # refuses the write too, for two passes that both found the name free. A list's items carry no
+  # kind, so it is the caller's.
+  defp names_free(workload, kind, found, wanted) do
+    case Enum.find(found, &(&1["metadata"]["name"] in wanted and not ours?(&1, workload))) do
+      nil ->
+        :ok
+
+      %{"metadata" => %{"name" => name}} = object ->
+        holder =
+          case application_of(object) do
+            nil -> "held by an object with no application's label"
+            application -> "#{application}'s"
+          end
+
+        {:error, "NameTaken",
+         "#{kind} #{name} is #{holder} in #{workload.environment}, so " <>
+           "#{workload.application} cannot have an entry of that name."}
+    end
+  end
+
+  defp ours?(object, workload), do: application_of(object) == workload.application
+
+  defp application_of(object),
+    do: get_in(object, ["metadata", "labels", Binding.application_label()])
+
+  # This application's objects of a kind that its spec no longer names, and an Ingress's
+  # certificate with it.
+  defp stale(conn, workload, api_version, kind, found, keep) do
+    namespace = Workload.namespace(workload)
+
+    found
+    |> Enum.filter(&ours?(&1, workload))
+    |> Enum.map(& &1["metadata"]["name"])
+    |> Enum.reject(&(&1 in keep))
+    |> each(fn name ->
+      # The certificate first: once its Ingress is gone, nothing names it to be removed again.
+      with :ok <- certificate_removed(conn, kind, namespace, name, "#{kind}NotApplied") do
+        deleted(conn, api_version, kind, namespace, name, "#{kind}NotApplied")
+      end
+    end)
+  end
+
+  defp certificate_removed(conn, "Ingress", namespace, name, reason),
+    do: deleted(conn, "v1", "Secret", namespace, Workload.tls_secret_name(name), reason)
+
+  defp certificate_removed(_conn, _kind, _namespace, _name, _reason), do: :ok
+
+  # D-56: made once, and never rewritten, so a restart keeps the sessions it signed. A pass that
+  # finds it reads it, rather than asking to write a new key the API server would refuse.
+  defp secret_key_base(conn, workload) do
+    name = Workload.secret_key_base_name(workload)
+
+    case Kube.impl().get(conn, "v1", "Secret", Workload.namespace(workload), name) do
+      {:ok, _secret} ->
+        :ok
+
+      {:error, :not_found} ->
+        case Kube.impl().create(conn, Workload.secret_key_base(workload)) do
+          result when result in [:ok, {:error, :already_exists}] -> :ok
+          {:error, reason} -> {:error, "SecretNotWritten", describe(reason)}
+        end
+
+      {:error, reason} ->
+        {:error, "SecretNotWritten", describe(reason)}
+    end
+  end
+
+  # Without a public entry there is no rule, and one an earlier spec had goes; the binding's rule,
+  # which carries the same labels, stays.
+  defp ingress_rule(conn, workload, settings) do
+    case Workload.network_policy(workload, settings) do
+      nil ->
+        pruned(conn, workload, "networking.k8s.io/v1", "NetworkPolicy", fn name ->
+          name != Workload.network_policy_name(workload)
+        end)
+
+      policy ->
+        applied(conn, policy, "NetworkPolicyNotApplied")
+    end
+  end
+
+  # Reads what carries the workload's labels, and removes what `keep?` does not keep: a list, not a
+  # write, on a pass that finds nothing to remove.
+  defp pruned(conn, workload, api_version, kind, keep?) do
+    namespace = Workload.namespace(workload)
+
+    case Kube.impl().list(conn, api_version, kind, namespace, Workload.labels(workload)) do
+      {:ok, objects} ->
+        objects
+        |> Enum.map(& &1["metadata"]["name"])
+        |> Enum.reject(keep?)
+        |> each(&deleted(conn, api_version, kind, namespace, &1, "#{kind}NotApplied"))
+
+      {:error, reason} ->
+        {:error, "#{kind}NotApplied", "Listing #{kind} in #{namespace}: #{describe(reason)}"}
     end
   end
 
@@ -144,8 +344,7 @@ defmodule Ehos.Operator.DeploymentController do
     job = Binding.job_name(binding, settings)
     granted? = granted == job
 
-    with :ok <- environment(conn, binding),
-         :ok <- owned(conn, binding),
+    with :ok <- owned(conn, binding),
          :ok <- passwords(conn, binding),
          :ok <- roles(conn, binding, settings),
          :ok <- schema(conn, binding),
@@ -230,13 +429,13 @@ defmodule Ehos.Operator.DeploymentController do
   end
 
   # The environment's namespace is the operator's, and not being deleted.
-  defp environment(conn, binding) do
-    namespace = Binding.namespace(binding)
+  defp environment(conn, environment) do
+    namespace = Environment.namespace_name(environment)
 
     case Kube.impl().get(conn, "v1", "Namespace", nil, namespace) do
       {:ok, existing} ->
         cond do
-          not Environment.ours?(existing, binding.environment) ->
+          not Environment.ours?(existing, environment) ->
             {:error, "EnvironmentNotReady",
              "The namespace #{namespace} is not the environment's."}
 
@@ -300,15 +499,33 @@ defmodule Ehos.Operator.DeploymentController do
   defp found(conn, binding, role, copy, password) do
     if get_in(copy, ["metadata", "annotations", @pending]) == "true",
       do: confirmed(conn, binding, role, copy, password),
-      else: written(conn, binding, role, password)
+      else: written(conn, binding, role, copy, password)
   end
 
   # The copy is there and confirmed: the Secret in ehos-data holds its password, unless someone
   # deleted it, and a create that finds the name taken says so without reading it.
-  defp written(conn, binding, role, password) do
+  defp written(conn, binding, role, copy, password) do
     case Kube.impl().create(conn, Binding.password(binding, role, password, @data)) do
-      result when result in [:ok, {:error, :already_exists}] -> :ok
-      {:error, reason} -> {:error, "PasswordNotWritten", describe(reason)}
+      result when result in [:ok, {:error, :already_exists}] ->
+        connection(conn, binding, role, copy, password)
+
+      {:error, reason} ->
+        {:error, "PasswordNotWritten", describe(reason)}
+    end
+  end
+
+  # D-56: the copy holds the role's connection, which the workload is given as DATABASE_URL. A copy
+  # made before it did, or holding another, is given the one its password makes.
+  defp connection(conn, binding, role, %{"metadata" => %{"name" => name}} = copy, password) do
+    uri = Base.encode64(Binding.uri(binding, role, password))
+
+    if get_in(copy, ["data", "uri"]) == uri do
+      :ok
+    else
+      case Kube.impl().merge(conn, copy, %{"data" => %{"uri" => uri}}) do
+        :ok -> :ok
+        {:error, reason} -> {:error, "PasswordNotWritten", "#{name}: #{describe(reason)}"}
+      end
     end
   end
 
@@ -356,9 +573,14 @@ defmodule Ehos.Operator.DeploymentController do
   # the copy's password, and only then is the copy confirmed. A pass that stops on the way leaves
   # it pending for the next, which writes the same password again, never a new one.
   defp confirmed(conn, binding, role, %{"metadata" => %{"name" => name}} = copy, password) do
+    confirmation = %{
+      "metadata" => %{"annotations" => %{@pending => nil}},
+      "data" => %{"uri" => Base.encode64(Binding.uri(binding, role, password))}
+    }
+
     with :ok <- deleted(conn, "v1", "Secret", @data, name, "PasswordNotWritten"),
          :ok <- created(conn, Binding.password(binding, role, password, @data)) do
-      case Kube.impl().merge(conn, copy, %{"metadata" => %{"annotations" => %{@pending => nil}}}) do
+      case Kube.impl().merge(conn, copy, confirmation) do
         :ok -> :ok
         {:error, reason} -> {:error, "PasswordNotWritten", "#{name}: #{describe(reason)}"}
       end
@@ -557,11 +779,12 @@ defmodule Ehos.Operator.DeploymentController do
   end
 
   # What it made in the environment's namespace goes; what holds data in ehos-data stays (D-54).
+  # A deployment whose names are not ones the operator writes had nothing made for it.
   defp remove(%Axn{resource: resource, conn: conn} = axn) do
     result =
-      case Binding.from_deployment(resource) do
-        {:ok, binding} -> removed(conn, binding)
-        _nothing_made -> :ok
+      case removal(resource) do
+        {:ok, workload, named} -> removed(conn, workload, named)
+        :none -> :ok
       end
 
     case result do
@@ -574,34 +797,119 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
-  # Found by the binding's labels: a grants Job is named after the image that ran it, so one an
-  # earlier version of EHOS made goes too, and so does anything a later version names otherwise.
-  # And by the names it knows, whatever their labels: a password's copy someone relabelled would
-  # otherwise outlive the deployment, and the rule letting pods reach the instance with it. The
-  # operator's settings are not needed, so a deployment still goes when they fail.
-  defp removed(conn, binding) do
-    namespace = Binding.namespace(binding)
-    labels = Binding.labels(binding)
+  # What removing a deployment takes: everything its spec names, or, for one written before a field
+  # its kind now requires, what its application and environment name, with its binding when it has
+  # a valid one, and its entries by their labels.
+  defp removal(resource) do
+    case Workload.from_deployment(resource) do
+      {:ok, workload} ->
+        {:ok, workload, workload_names(workload) ++ binding_names(workload.binding)}
 
-    named = [
+      {:error, _reason, _message} ->
+        case Workload.names(resource) do
+          {:ok, names} ->
+            {:ok, names, application_names(names) ++ binding_names(valid_binding(resource))}
+
+          :error ->
+            :none
+        end
+    end
+  end
+
+  defp valid_binding(resource) do
+    case Binding.from_deployment(resource) do
+      {:ok, binding} -> binding
+      _none -> nil
+    end
+  end
+
+  # Found by the application's labels: a grants Job is named after the image that ran it, so one
+  # an earlier version of EHOS made goes too, and so does anything a later version names otherwise.
+  # And by the names it knows, whatever their labels: a workload, a password's copy or a network
+  # rule someone relabelled would otherwise outlive the deployment, unless another application's
+  # labels say it is that one's. The operator's settings are not needed, so a deployment still goes
+  # when they fail.
+  defp removed(conn, workload, named) do
+    namespace = Workload.namespace(workload)
+    labels = Workload.labels(workload)
+
+    with :ok <- each(@made, fn {api, kind} -> removed_all(conn, api, kind, namespace, labels) end) do
+      each(named, fn
+        {:entry, name} -> entry_removed(conn, workload, namespace, name)
+        {api, kind, name} -> deleted(conn, api, kind, namespace, name, "NotRemoved")
+      end)
+    end
+  end
+
+  defp application_names(names) do
+    [
+      {"apps/v1", "Deployment", names.application},
+      {"networking.k8s.io/v1", "NetworkPolicy", Workload.network_policy_name(names)},
+      {"v1", "Secret", Workload.secret_key_base_name(names)}
+    ]
+  end
+
+  defp workload_names(workload) do
+    application_names(workload) ++
+      for serve <- workload.serves, do: {:entry, Workload.name(workload.application, serve)}
+  end
+
+  # An entry's Service, route and certificate, named as another application's may be: they go
+  # unless that one's labels are on the Service or the route. Only what it found goes: a name found
+  # free may be another application's by the time it is deleted. The certificate goes with the
+  # Ingress, before it.
+  defp entry_removed(conn, workload, namespace, name) do
+    kinds = [{"networking.k8s.io/v1", "Ingress"}, {"v1", "Service"}]
+
+    with {:ok, found} <- found(conn, kinds, namespace, name) do
+      if Enum.all?(found, &unowned_or_ours?(&1, workload)),
+        do: each(found, &entry_object_removed(conn, namespace, name, &1)),
+        else: :ok
+    end
+  end
+
+  defp unowned_or_ours?({_api, _kind, object}, workload),
+    do: application_of(object) in [nil, workload.application]
+
+  defp entry_object_removed(conn, namespace, name, {api, kind, _object}) do
+    with :ok <- certificate_removed(conn, kind, namespace, name, "NotRemoved"),
+         do: deleted(conn, api, kind, namespace, name, "NotRemoved")
+  end
+
+  defp found(conn, kinds, namespace, name) do
+    Enum.reduce_while(kinds, {:ok, []}, fn {api, kind}, {:ok, found} ->
+      case Kube.impl().get(conn, api, kind, namespace, name) do
+        {:ok, object} ->
+          {:cont, {:ok, [{api, kind, object} | found]}}
+
+        {:error, :not_found} ->
+          {:cont, {:ok, found}}
+
+        {:error, reason} ->
+          {:halt, {:error, "NotRemoved", "#{kind} #{name}: #{describe(reason)}"}}
+      end
+    end)
+  end
+
+  defp binding_names(nil), do: []
+
+  defp binding_names(binding) do
+    [
       {"networking.k8s.io/v1", "NetworkPolicy", Binding.network_policy_name(binding)},
       {"v1", "Secret", Binding.secret_name(binding, :owner)},
       {"v1", "Secret", Binding.secret_name(binding, :app)}
     ]
+  end
 
-    with :ok <- each(@made, fn {api, kind} -> removed_all(conn, api, kind, namespace, labels) end) do
-      each(named, fn {api, kind, name} ->
-        deleted(conn, api, kind, namespace, name, "NotRemoved")
-      end)
-    end
+  defp labelled_removed(conn, api_version, kind, namespace, %{"metadata" => %{"name" => name}}) do
+    with :ok <- certificate_removed(conn, kind, namespace, name, "NotRemoved"),
+         do: deleted(conn, api_version, kind, namespace, name, "NotRemoved")
   end
 
   defp removed_all(conn, api_version, kind, namespace, labels) do
     case Kube.impl().list(conn, api_version, kind, namespace, labels) do
       {:ok, objects} ->
-        each(objects, fn %{"metadata" => %{"name" => name}} ->
-          deleted(conn, api_version, kind, namespace, name, "NotRemoved")
-        end)
+        each(objects, &labelled_removed(conn, api_version, kind, namespace, &1))
 
       {:error, :not_found} ->
         :ok
@@ -637,9 +945,9 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
-  defp ready(axn, status, reason, message) do
+  defp condition(axn, type, status, reason, message) do
     condition = %{
-      "type" => "DataReady",
+      "type" => type,
       "status" => status,
       "reason" => reason,
       "message" => message,
@@ -661,8 +969,7 @@ defmodule Ehos.Operator.DeploymentController do
   defp announce(axn, :reconcile, _failure), do: axn
 
   defp announce(axn, _action, nil),
-    do:
-      Axn.success_event(axn, reason: "Provisioned", message: "The deployment's data is in place.")
+    do: Axn.success_event(axn, reason: "Applied", message: "The deployment is applied.")
 
   defp announce(axn, _action, failure), do: Axn.failure_event(axn, failure)
 

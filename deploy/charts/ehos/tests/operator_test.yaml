@@ -6,6 +6,7 @@ release:
   namespace: ehos-system
 set:
   image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.localhost
 tests:
   # D-26: the operator opens no port and has no Service.
   - it: declares no ports and no probes
@@ -178,13 +179,203 @@ tests:
           path: spec.template.spec.containers[0].env
           content:
             name: EHOS_ENVIRONMENT_SETTINGS
-            value: '{"databaseRoles":{"ownerConnectionLimit":5,"runtimeConnectionLimit":20},"dns":{"namespace":"kube-system","podLabels":{"k8s-app":"kube-dns"},"ports":[{"port":53,"protocol":"UDP"},{"port":53,"protocol":"TCP"}]},"ingressController":{"namespace":"kube-system","podLabels":{"app.kubernetes.io/name":"traefik"},"ports":[{"port":8443,"protocol":"TCP"}]},"limits":[{"default":{"memory":"512Mi"},"defaultRequest":{"cpu":"100m","memory":"256Mi"},"max":{"memory":"2Gi"},"type":"Container"}],"quota":{"limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.memory":"4Gi"}}'
+            value: '{"databaseRoles":{"ownerConnectionLimit":5,"runtimeConnectionLimit":20},"dns":{"namespace":"kube-system","podLabels":{"k8s-app":"kube-dns"},"ports":[{"port":53,"protocol":"UDP"},{"port":53,"protocol":"TCP"}]},"domain":"ehos.localhost","ehosCa":false,"ingress":{"annotations":{},"className":"traefik","tls":false},"ingressController":{"namespace":"kube-system","podLabels":{"app.kubernetes.io/name":"traefik"},"ports":[{"port":8443,"protocol":"TCP"}]},"issuer":"https://ehos.localhost","limits":[{"default":{"memory":"512Mi"},"defaultRequest":{"cpu":"100m","memory":"256Mi"},"max":{"memory":"2Gi"},"type":"Container"}],"quota":{"limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.memory":"4Gi"}}'
       # D-54: the image a binding's grants Job runs is the operator's own, by digest.
       - contains:
           path: spec.template.spec.containers[0].env
           content:
             name: EHOS_IMAGE
             value: ghcr.io/empoweredhouse/ehos@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+  # D-56, D-62: a workload's issuer is EHOS's address, with its port only when it is not the
+  # scheme's own; the Ingresses carry environments.ingress; EHOS_CA_FILE is given when the CA is
+  # the installation's own.
+  - it: gives the settings the issuer, the ingress's class, annotations and certificate, and the CA
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      governance.url.port: 8443
+      environments.caCertificate: "-----BEGIN CERTIFICATE-----"
+      environments.ingress.className: traefik
+      environments.ingress.annotations:
+        cert-manager.io/cluster-issuer: ehos-local-ca
+      environments.ingress.tls: true
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
+          pattern: '"issuer":"https://ehos.localhost:8443"'
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
+          pattern: '"ingress":\{"annotations":\{"cert-manager.io/cluster-issuer":"ehos-local-ca"\},"className":"traefik","tls":true\}'
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
+          pattern: '"ehosCa":true'
+
+  - it: refuses an ingress class or an annotation that is not a string's, which reach the policy
+    set:
+      environments.ingress.className: "a' || true"
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.ingress.className"
+
+  # D-55: the pull credential reaches the operator as a file, which the kubelet mounts; the
+  # operator's account has no right to read it.
+  - it: mounts the installation's pull credential as a file, and names it, only when there is one
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      environments.imagePullSecret: ghcr-pull
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_PULL_CREDENTIAL_FILE
+            value: /etc/ehos/pull/.dockerconfigjson
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: pull-credential
+            secret:
+              secretName: ghcr-pull
+              items:
+                - key: .dockerconfigjson
+                  path: .dockerconfigjson
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: pull-credential
+            mountPath: /etc/ehos/pull
+            readOnly: true
+
+  # A name that reads as a number stays a string.
+  - it: quotes the pull credential's name
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      environments.imagePullSecret: "123"
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: pull-credential
+            secret:
+              secretName: "123"
+              items:
+                - key: .dockerconfigjson
+                  path: .dockerconfigjson
+
+  - it: quotes the pull credential's name when it arrives as a number
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      environments.imagePullSecret: 123
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: pull-credential
+            secret:
+              secretName: "123"
+              items:
+                - key: .dockerconfigjson
+                  path: .dockerconfigjson
+
+  - it: mounts no pull credential without one
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_PULL_CREDENTIAL_FILE
+            value: /etc/ehos/pull/.dockerconfigjson
+      - lengthEqual:
+          path: spec.template.spec.volumes
+          count: 1
+
+  - it: refuses a pull credential that is not a Secret's name
+    set:
+      environments.imagePullSecret: "Not a name"
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.imagePullSecret"
+
+  - it: refuses a pull credential with an empty label
+    set:
+      environments.imagePullSecret: "a..b"
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.imagePullSecret"
+
+  - it: refuses a pull credential whose label starts with a dash
+    set:
+      environments.imagePullSecret: "a.-b"
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.imagePullSecret"
+
+  - it: refuses a pull credential longer than a Secret's name may be
+    set:
+      environments.imagePullSecret: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.imagePullSecret"
+
+  # IsDNS1123Subdomain: 253 characters in all, and no limit on a part between dots.
+  - it: accepts a pull credential of 253 characters, and one whose part passes 63
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      environments.imagePullSecret: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_PULL_CREDENTIAL_FILE
+            value: /etc/ehos/pull/.dockerconfigjson
+
+  - it: accepts a pull credential whose one part is 64 characters
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      environments.imagePullSecret: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_PULL_CREDENTIAL_FILE
+            value: /etc/ehos/pull/.dockerconfigjson
+
+  - it: refuses an ingress class with an empty part
+    set:
+      environments.ingress.className: "a..b"
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.ingress.className"
+
+  - it: accepts a pull credential named as a DNS subdomain
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      environments.imagePullSecret: ghcr.pull-1
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: pull-credential
+            secret:
+              secretName: ghcr.pull-1
+              items:
+                - key: .dockerconfigjson
+                  path: .dockerconfigjson
 
   # D-30: a value added after a release is missing under --reuse-values; the chart refuses rather
   # than start an operator with no quota or network rules to apply.

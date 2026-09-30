@@ -81,6 +81,7 @@ defmodule Ehos.Cluster.BindingTest do
         "application" => app.name,
         "environment" => environment,
         "image" => "ghcr.io/empoweredhouse/#{app.name}@sha256:" <> String.duplicate("a", 64),
+        "health" => %{"port" => 4001, "ready" => "/health/ready", "live" => "/health/live"},
         "data" => %{"resource" => @instance, "schema" => app.schema}
       }
     }

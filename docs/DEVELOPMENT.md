@@ -75,19 +75,24 @@ What it does, in order:
 2. Installs the CloudNativePG operator, a prerequisite release
    ([D-30](adr/0030-distribution-chart-waits-and-encrypts.md)).
 3. Installs cert-manager, pulled by the digest of its chart, and the cluster's own CA from
-   `deploy/k3d/local-ca.yaml`; then trust-manager, pulled the same way, with cert-manager's
+   `deploy/k3d/local-ca.yaml`, in cert-manager's namespace behind the `ClusterIssuer`
+   `ehos-local-ca` and the admission policy that confines it
+   ([D-62](adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md)); then
+   trust-manager, pulled the same way, with cert-manager's
    namespace as its trust namespace. Both are prerequisites of every installation
    ([D-59](adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md)). A cluster made
    before 0.3.0 needs `mix ehos.cluster up` once to get trust-manager, since `deploy` does not
    install it.
-4. Writes `deploy/k3d/coredns-custom.yaml`, so that a pod asking for `ehos.localhost` reaches
-   Traefik, and restarts CoreDNS to read it.
+4. Writes `deploy/k3d/coredns-custom.yaml`, so that a pod asking for `ehos.localhost`, or any
+   name under it, reaches Traefik, and restarts CoreDNS to read it.
 5. Builds the image from the working tree, pushes it to the cluster's registry, and reads its
    digest.
 6. Writes the CA's certificate, never its key, to `_build/k3d/ca.crt`.
 7. Packages the chart in `deploy/charts/ehos` and installs it into `ehos-system` with that digest,
    a TLS secret cert-manager fills from the CA, and the CA's certificate, which trust-manager
    copies into every environment, waiting until every pod is ready and the certificate is issued.
+   Every application's `Ingress` asks the same CA for a certificate of its own, and the pull
+   credential below, when there is one, is given to every environment.
    Since TLS ends at that Ingress, the console redirects plain HTTP and sends HSTS, and its session
    cookie is `Secure`.
 
@@ -100,8 +105,12 @@ machine trusts. A browser warns about it; a tool is given the CA:
 curl --cacert _build/k3d/ca.crt https://ehos.localhost/.well-known/jwks.json
 ```
 
-The CA vouches for as little as it can: its name constraints permit `ehos.localhost` and nothing
-else, and only the namespace `ehos-system` can obtain a certificate from it. To stop the browser's
+The CA vouches for as little as it can: its name constraints permit `ehos.localhost` and the names
+under it, and nothing else, and an admission policy lets only `ehos-system` obtain a certificate
+from it for the console's name, and an environment's namespace for that environment's names
+([D-62](adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md)). An
+application deployed to `production` answers at `https://<application>.production.ehos.localhost`
+with its own certificate, which verifies against the same file. To stop the browser's
 warning, the least trust is an exception in the browser for this one site. If you add
 `_build/k3d/ca.crt` to a trust store instead, do it yourself, and prefer a browser profile to the
 system's: the name constraints are what keeps the CA from vouching for other sites, and they hold
@@ -112,6 +121,25 @@ in the cluster gets the same file as a ConfigMap and names it to `eh_os_contract
 `cacertfile`, as one behind an internal CA does in production.
 
 A cluster created before D-45 keeps its port 8080: run `mix ehos.cluster down` once, then `up`.
+One created before D-62 keeps its CA in `ehos-system` until `mix ehos.cluster up` runs once, which
+makes a new CA in cert-manager's namespace, removes the old one, and has the console's certificate
+issued again: trust the new `_build/k3d/ca.crt` in place of the old.
+
+### A private registry
+
+The first client application's image is in a private package on `ghcr.io`. The cluster pulls it
+with a credential you create once, in `ehos-system`, under the name `mix ehos.cluster deploy`
+looks for; the next deploy mounts it into the operator as a file, which copies it into every
+environment's namespace as `ehos-pull`
+([D-55](adr/0055-operator-realises-environments-and-deployments.md)). Use a token that may read
+packages and nothing else, such as a classic personal access token with `read:packages` only:
+
+```bash
+kubectl --context k3d-ehos -n ehos-system create secret docker-registry ehos-pull-credential --docker-server=ghcr.io --docker-username=<your GitHub user> --docker-password=<a token with read:packages>
+```
+
+Then run `mix ehos.cluster deploy`. Deleting the Secret and deploying again takes the credential
+out of every environment.
 
 Every `helm` and `kubectl` command it runs names the context `k3d-ehos`, so it never acts on
 another cluster, whatever the current context is.

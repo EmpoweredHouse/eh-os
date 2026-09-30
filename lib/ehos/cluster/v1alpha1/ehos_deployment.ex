@@ -12,12 +12,21 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
         application: payroll
         environment: production
         image: registry.example.com/payroll@sha256:<64 hex characters>
+        serves:
+          - {name: web, port: 4000, public: true}
+        health: {port: 4001, ready: /health/ready, live: /health/live}
+        migrate: [/app/bin/migrate]
         data:
           resource: shared
           schema: payroll_production
 
   The API server rejects an image referenced by tag: what runs must be byte for byte what was
   verified.
+
+  `serves`, `health` and `migrate` are the workload's, copied by the governance plane from the
+  manifest it validated (D-55): the operator never reads a manifest. `public` is what EHOS decided
+  to expose, not what the developer asked for. `migrate` runs as the schema's owner before the
+  workload starts, so it needs `data`.
 
   `data` is the binding the governance plane resolved for the manifest's database (D-54): the data
   resource, a CloudNativePG `Cluster` in `ehos-data`, and the schema, `<application>_<environment>`,
@@ -40,6 +49,12 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
   @resource ~S"^[a-z]([-a-z0-9]{0,48}[a-z0-9])?$"
   @schema ~S"^[a-z][a-z0-9_]{0,56}$"
 
+  # ehos.yaml/v1's own bounds (priv/schemas/ehos.yaml/v1.json): a serve's name is a Kubernetes
+  # port name, a port is from 1024, and a path is printable ASCII from a slash.
+  @serve_name ~S"^[a-z](-?[a-z0-9])*$"
+  @path ~S"^/[!-~]*$"
+  @port %{type: :integer, minimum: 1024, maximum: 65_535}
+
   @impl true
   def manifest do
     struct!(defaults(),
@@ -47,7 +62,7 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
         openAPIV3Schema:
           %{
             type: :object,
-            required: ["application", "environment", "image"],
+            required: ["application", "environment", "image", "health"],
             # D-54: the schema is the application's in the environment, and a binding a deployment
             # was given does not move; the operator provisions nothing else (D-55).
             "x-kubernetes-validations": [
@@ -66,6 +81,30 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
                   "self.application == oldSelf.application && " <>
                     "self.environment == oldSelf.environment",
                 message: "A deployment's application and environment do not change."
+              },
+              %{
+                rule: "!has(self.migrate) || has(self.data)",
+                message: "spec.migrate runs as the schema's owner, so it needs spec.data."
+              },
+              %{
+                rule:
+                  "!has(self.serves) || " <>
+                    "self.serves.all(s, self.serves.exists_one(t, t.port == s.port))",
+                message: "Each entry of spec.serves has a port of its own."
+              },
+              %{
+                rule: "!has(self.serves) || self.serves.all(s, s.port != self.health.port)",
+                message: "No entry of spec.serves uses the health port, which is never exposed."
+              },
+              # D-55: an entry's Service, and its Ingress and host label when it is public, are
+              # named <application> for web and <application>-<entry> otherwise.
+              %{
+                rule:
+                  "!has(self.serves) || self.serves.all(s, " <>
+                    "size(self.application) + (s.name == 'web' ? 0 : size(s.name) + 1) <= 63)",
+                message:
+                  "Each entry's name, <application> for web and <application>-<entry> " <>
+                    "otherwise, is at most 63 characters."
               }
             ],
             properties: %{
@@ -83,6 +122,44 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
                 type: :string,
                 pattern: @image_by_digest,
                 description: "The image, pinned by digest: <repository>@sha256:<digest>."
+              },
+              serves: %{
+                type: :array,
+                maxItems: 16,
+                "x-kubernetes-list-type": :map,
+                "x-kubernetes-list-map-keys": ["name"],
+                description:
+                  "Each endpoint the workload listens on, and whether EHOS exposes it.",
+                items: %{
+                  type: :object,
+                  required: ["name", "port", "public"],
+                  properties: %{
+                    name: %{type: :string, maxLength: 15, pattern: @serve_name},
+                    port: @port,
+                    public: %{
+                      type: :boolean,
+                      description: "Whether EHOS exposes it outside the installation (D-55)."
+                    }
+                  }
+                }
+              },
+              health: %{
+                type: :object,
+                required: ["port", "ready", "live"],
+                description: "Where the workload is probed: a port never exposed, and two paths.",
+                properties: %{
+                  port: @port,
+                  ready: %{type: :string, maxLength: 256, pattern: @path},
+                  live: %{type: :string, maxLength: 256, pattern: @path}
+                }
+              },
+              migrate: %{
+                type: :array,
+                minItems: 1,
+                maxItems: 32,
+                description:
+                  "The command and its arguments that migrate the schema, as its owner.",
+                items: %{type: :string, minLength: 1, maxLength: 1024}
               },
               data: %{
                 type: :object,

@@ -56,6 +56,31 @@ tests:
           path: spec.validations[6].expression
           pattern: "'ehos\\.localhost'"
 
+  # D-62, #64: an Ingress carries the installation's class and annotations, and nothing else.
+  - it: holds an Ingress to environments.ingress's class and annotations
+    documentIndex: 0
+    set:
+      environments.ingress.className: traefik
+      environments.ingress.annotations:
+        cert-manager.io/cluster-issuer: ehos-local-ca
+    asserts:
+      - matchRegex:
+          path: spec.validations[7].expression
+          pattern: "ingressClassName.orValue\\(''\\) == 'traefik'"
+      - matchRegex:
+          path: spec.validations[7].expression
+          pattern: 'annotations.orValue\(\{\}\) == \{"cert-manager.io/cluster-issuer":"ehos-local-ca"\}'
+
+  - it: holds an Ingress to Traefik's class and no annotation by default
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: spec.validations[7].expression
+          pattern: "ingressClassName.orValue\\(''\\) == 'traefik' &&"
+      - matchRegex:
+          path: spec.validations[7].expression
+          pattern: 'annotations.orValue\(\{\}\) == \{\}'
+
   - it: admits in an environment only images by digest from the allowed registries, whoever creates the pod
     documentIndex: 2
     asserts:

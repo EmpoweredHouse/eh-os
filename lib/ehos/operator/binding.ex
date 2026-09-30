@@ -10,7 +10,8 @@ defmodule Ehos.Operator.Binding do
       each logging in with a connection limit and nothing more, kept when their object goes;
     * their passwords, each a `kubernetes.io/basic-auth` Secret `ehos-role-…` written once in
       `ehos-data`, which the role names and CloudNativePG reloads, and its copy in the
-      environment's namespace, since a workload reads only its own namespace's Secrets;
+      environment's namespace, since a workload reads only its own namespace's Secrets, which also
+      holds the role's connection as `uri`, the workload's `DATABASE_URL` (D-56);
     * the schema, an entry of the `Database` `shared-apps`, owned by the owner role;
     * in the environment's namespace, the rule that lets the application's pods reach the
       instance on 5432, and nothing else of `ehos-data`;
@@ -124,14 +125,15 @@ defmodule Ehos.Operator.Binding do
 
   @doc """
   A role's password Secret in `namespace`: in `ehos-data`, where the `DatabaseRole` names it and
-  CloudNativePG reloads it, or its copy in the environment's namespace.
+  CloudNativePG reloads it, or its copy in the environment's namespace, which also holds the
+  role's connection as `uri` (`uri/3`).
   """
   @spec password(t(), role(), String.t(), String.t()) :: map()
   def password(binding, role, password, namespace) do
-    labels =
+    {labels, data} =
       if namespace == @data,
-        do: Map.put(labels(binding), "cnpg.io/reload", "true"),
-        else: labels(binding)
+        do: {Map.put(labels(binding), "cnpg.io/reload", "true"), %{}},
+        else: {labels(binding), %{"uri" => uri(binding, role, password)}}
 
     %{
       "apiVersion" => "v1",
@@ -142,9 +144,24 @@ defmodule Ehos.Operator.Binding do
         "namespace" => namespace,
         "labels" => labels
       },
-      "stringData" => %{"username" => role_name(binding, role), "password" => password}
+      "stringData" =>
+        Map.merge(data, %{"username" => role_name(binding, role), "password" => password})
     }
   end
+
+  @doc """
+  A role's connection to its database, the workload's `DATABASE_URL` (D-56): the instance's
+  read-write Service, `apps`, and the role's name and password, which need no escaping. It names no
+  TLS setting: the workload verifies the server against `DATABASE_CA_CERT_FILE`.
+
+      iex> binding = %Ehos.Operator.Binding{application: "ledger", environment: "production", resource: "shared", schema: "ledger_production"}
+      iex> Ehos.Operator.Binding.uri(binding, :app, "secret")
+      "postgresql://ledger_production_app:secret@shared-rw.ehos-data.svc:5432/apps"
+  """
+  @spec uri(t(), role(), String.t()) :: String.t()
+  def uri(binding, role, password),
+    do:
+      "postgresql://#{role_name(binding, role)}:#{password}@#{binding.resource}-rw.#{@data}.svc:5432/apps"
 
   @doc "A new password: 32 random bytes, URL-safe."
   @spec new_password() :: String.t()
@@ -361,8 +378,15 @@ defmodule Ehos.Operator.Binding do
     }
   end
 
-  @doc "The labels every object made for the binding carries, by which they are found again."
-  @spec labels(t()) :: %{String.t() => String.t()}
+  @doc """
+  The labels every object made for an application in an environment carries, for its binding or
+  its workload, by which they are found again.
+  """
+  @spec labels(%{
+          required(:application) => String.t(),
+          required(:environment) => String.t(),
+          optional(atom()) => term()
+        }) :: %{String.t() => String.t()}
   def labels(binding) do
     {managed_by, operator} = Environment.managed_by()
 

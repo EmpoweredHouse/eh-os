@@ -64,14 +64,69 @@ spec:
                   description: The name of the EhosEnvironment.
                   pattern: ^[a-z0-9]([-a-z0-9]{0,52}[a-z0-9])?$
                   type: string
+                health:
+                  description: 'Where the workload is probed: a port never exposed, and two paths.'
+                  properties:
+                    live:
+                      maxLength: 256
+                      pattern: ^/[!-~]*$
+                      type: string
+                    port:
+                      maximum: 65535
+                      minimum: 1024
+                      type: integer
+                    ready:
+                      maxLength: 256
+                      pattern: ^/[!-~]*$
+                      type: string
+                  required:
+                    - port
+                    - ready
+                    - live
+                  type: object
                 image:
                   description: 'The image, pinned by digest: <repository>@sha256:<digest>.'
                   pattern: ^[^@\s]+@sha256:[a-f0-9]{64}$
                   type: string
+                migrate:
+                  description: The command and its arguments that migrate the schema, as its owner.
+                  items:
+                    maxLength: 1024
+                    minLength: 1
+                    type: string
+                  maxItems: 32
+                  minItems: 1
+                  type: array
+                serves:
+                  description: Each endpoint the workload listens on, and whether EHOS exposes it.
+                  items:
+                    properties:
+                      name:
+                        maxLength: 15
+                        pattern: ^[a-z](-?[a-z0-9])*$
+                        type: string
+                      port:
+                        maximum: 65535
+                        minimum: 1024
+                        type: integer
+                      public:
+                        description: Whether EHOS exposes it outside the installation (D-55).
+                        type: boolean
+                    required:
+                      - name
+                      - port
+                      - public
+                    type: object
+                  maxItems: 16
+                  type: array
+                  x-kubernetes-list-map-keys:
+                    - name
+                  x-kubernetes-list-type: map
               required:
                 - application
                 - environment
                 - image
+                - health
               type: object
               x-kubernetes-validations:
                 - message: spec.data.schema must be <application>_<environment>, with - as _.
@@ -80,6 +135,14 @@ spec:
                   rule: '!has(oldSelf.data) || (has(self.data) && self.data == oldSelf.data)'
                 - message: A deployment's application and environment do not change.
                   rule: self.application == oldSelf.application && self.environment == oldSelf.environment
+                - message: spec.migrate runs as the schema's owner, so it needs spec.data.
+                  rule: '!has(self.migrate) || has(self.data)'
+                - message: Each entry of spec.serves has a port of its own.
+                  rule: '!has(self.serves) || self.serves.all(s, self.serves.exists_one(t, t.port == s.port))'
+                - message: No entry of spec.serves uses the health port, which is never exposed.
+                  rule: '!has(self.serves) || self.serves.all(s, s.port != self.health.port)'
+                - message: Each entry's name, <application> for web and <application>-<entry> otherwise, is at most 63 characters.
+                  rule: "!has(self.serves) || self.serves.all(s, size(self.application) + (s.name == 'web' ? 0 : size(s.name) + 1) <= 63)"
             status:
               description: Written by the operator only.
               properties:

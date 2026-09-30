@@ -157,6 +157,18 @@ defmodule Ehos.Cluster.OperatorAccessTest do
       end
     end
 
+    # #64: where PodNodeSelector or PodTolerationRestriction run, an annotation would place an
+    # environment's pods on nodes it should not reach.
+    test "it creates a namespace with no annotation", %{operator: operator, tmp_dir: dir} do
+      annotated =
+        put_in(namespace_manifest("probe", %{}), ["metadata", "annotations"], %{
+          "scheduler.alpha.kubernetes.io/node-selector" =>
+            "node-role.kubernetes.io/control-plane="
+        })
+
+      assert create_as(operator, "default", annotated, dir) == {:denied, @writes}
+    end
+
     test "it deletes only a namespace it made", %{operator: operator, unlabelled: unlabelled} do
       assert as(operator, ["delete", "namespace", unlabelled, "--dry-run=server"]) ==
                {:denied, @writes}
@@ -196,6 +208,73 @@ defmodule Ehos.Cluster.OperatorAccessTest do
 
     assert create_as(operator, managed, ingress("ledger", "ledger.#{name}.ehos.localhost"), dir) ==
              :allowed
+  end
+
+  # Two passes that both found ledger-api free cannot hand ledger-api's Service to ledger.
+  test "a Service it made stays the application's it was made for", %{
+    operator: operator,
+    managed: managed,
+    tmp_dir: dir
+  } do
+    service = fn application ->
+      %{
+        "apiVersion" => "v1",
+        "kind" => "Service",
+        "metadata" => %{
+          "name" => "cluster-test-owned",
+          "labels" => %{
+            "app.kubernetes.io/managed-by" => "ehos-operator",
+            "ehos.empowered.house/application" => application
+          }
+        },
+        "spec" => %{"ports" => [%{"port" => 4000}]}
+      }
+    end
+
+    kubectl!([
+      "--as",
+      operator,
+      "-n",
+      managed,
+      "create",
+      "-f",
+      write!(service.("ledger-api"), dir)
+    ])
+
+    on_exit(fn ->
+      kubectl(["-n", managed, "delete", "service", "cluster-test-owned", "--wait=false"])
+    end)
+
+    path = write!(service.("ledger"), dir)
+    apply = ["apply", "--server-side", "--force-conflicts", "--dry-run=server", "-f", path]
+
+    assert as(operator, ["-n", managed | apply]) == {:denied, @writes}
+  end
+
+  # D-62, #64: `mix ehos.cluster deploy` gives every application's Ingress the local CA's issuer.
+  test "an Ingress carries the installation's class and annotations, and sends to its own Service",
+       %{operator: operator, managed: managed, name: name, tmp_dir: dir} do
+    ingress = ingress("ledger", "ledger.#{name}.ehos.localhost")
+
+    for {change, why} <- [
+          {&put_in(&1, ["spec", "ingressClassName"], "nginx"), "another class"},
+          {&put_in(&1, ["metadata", "annotations"], %{}), "no annotation"},
+          {&put_in(
+             &1,
+             ["metadata", "annotations", "traefik.ingress.kubernetes.io/router.middlewares"],
+             "kube-system-strip@kubernetescrd"
+           ), "one more annotation"},
+          {&put_in(
+             &1,
+             ["metadata", "annotations", "cert-manager.io/cluster-issuer"],
+             "ehos-data"
+           ), "another issuer"},
+          {&update_in(&1, ["spec", "rules"], fn [rule] ->
+             [put_in(rule, ["http", "paths"], [backend("ehos-governance")])]
+           end), "another Service"}
+        ] do
+      assert create_as(operator, managed, change.(ingress), dir) == {:denied, @writes}, why
+    end
   end
 
   test "a Service it makes is reachable inside the installation only", %{
@@ -362,23 +441,21 @@ defmodule Ehos.Cluster.OperatorAccessTest do
     %{
       "apiVersion" => "networking.k8s.io/v1",
       "kind" => "Ingress",
-      "metadata" => %{"name" => name},
+      "metadata" => %{
+        "name" => name,
+        "annotations" => %{"cert-manager.io/cluster-issuer" => "ehos-local-ca"}
+      },
       "spec" => %{
-        "rules" => [
-          %{
-            "host" => host,
-            "http" => %{
-              "paths" => [
-                %{
-                  "path" => "/",
-                  "pathType" => "Prefix",
-                  "backend" => %{"service" => %{"name" => name, "port" => %{"number" => 80}}}
-                }
-              ]
-            }
-          }
-        ]
+        "rules" => [%{"host" => host, "http" => %{"paths" => [backend(name)]}}]
       }
+    }
+  end
+
+  defp backend(service) do
+    %{
+      "path" => "/",
+      "pathType" => "Prefix",
+      "backend" => %{"service" => %{"name" => service, "port" => %{"number" => 80}}}
     }
   end
 

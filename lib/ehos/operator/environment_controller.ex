@@ -4,7 +4,8 @@ defmodule Ehos.Operator.EnvironmentController do
 
   For each environment it makes what `Ehos.Operator.Environment` lists, in that order: the
   namespace, the `RoleBinding` that gives the operator its rights there, then the quota, the limits
-  and the network rules. Once all of them are in place it reports `Ready: True`, which is
+  and the network rules, and the installation's pull credential, read from the file the chart
+  mounts, or removed when the installation has none. Once all of them are in place it reports `Ready: True`, which is
   ARCHITECTURE's `provisioned`; until then `Ready: False`, with the reason it stopped at. Periodic
   reconciliation, every 30 seconds, tries again.
 
@@ -64,7 +65,8 @@ defmodule Ehos.Operator.EnvironmentController do
            {:ok, settings} <- settings(),
            :ok <- make_namespace(axn.conn, name),
            :ok <- make_role_binding(axn.conn, name, settings),
-           :ok <- apply_contents(axn.conn, Environment.contents(name, settings)) do
+           :ok <- apply_contents(axn.conn, Environment.contents(name, settings)),
+           :ok <- pull_credential(axn.conn, name, settings) do
         {:ok, axn}
       else
         {:error, reason, message} -> {:error, axn, reason, message}
@@ -180,6 +182,78 @@ defmodule Ehos.Operator.EnvironmentController do
          "#{manifest["kind"]} #{manifest["metadata"]["name"]}: #{describe(reason)}"}
     end
   end
+
+  # D-55: the operator may read no Secret in ehos-system, so the credential reaches it as a file,
+  # read again on every pass, so a rotated credential reaches every environment. Without one, a copy
+  # made before is removed, so a credential taken away is not kept.
+  defp pull_credential(conn, name, %Environment{pull_credential: nil}) do
+    namespace = Environment.namespace_name(name)
+    secret = Environment.pull_secret_name()
+
+    case Kube.impl().get(conn, "v1", "Secret", namespace, secret) do
+      {:error, :not_found} ->
+        :ok
+
+      # Only a copy the operator made: its labels say so.
+      {:ok, copy} ->
+        if Environment.ours?(copy, name), do: pull_deleted(conn, namespace, secret), else: :ok
+
+      {:error, reason} ->
+        {:error, "PullCredentialNotApplied", describe(reason)}
+    end
+  end
+
+  # The path is EHOS_PULL_CREDENTIAL_FILE, which the chart sets to the file it mounts, never input
+  # from a request or an object.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp pull_credential(conn, name, %Environment{pull_credential: path}) do
+    with {:ok, document} <- File.read(path),
+         {:ok, %{"auths" => auths}} when is_map(auths) <- Jason.decode(document),
+         :ok <- pull_secret_free(conn, name) do
+      case Kube.impl().apply(conn, Environment.pull_secret(name, document)) do
+        :ok -> :ok
+        {:error, reason} -> {:error, "PullCredentialNotApplied", describe(reason)}
+      end
+    else
+      {:error, "PullCredentialNotApplied", _message} = refused -> refused
+      {:error, %Jason.DecodeError{}} -> unreadable(path)
+      {:error, reason} when is_atom(reason) -> unreadable(path, :file.format_error(reason))
+      _no_auths -> unreadable(path)
+    end
+  end
+
+  # A server-side apply would take over a Secret of that name someone else made, and replace its
+  # credential: only one absent, or the operator's, is written.
+  defp pull_secret_free(conn, name) do
+    namespace = Environment.namespace_name(name)
+    secret = Environment.pull_secret_name()
+
+    case Kube.impl().get(conn, "v1", "Secret", namespace, secret) do
+      {:error, :not_found} ->
+        :ok
+
+      {:ok, copy} ->
+        if Environment.ours?(copy, name),
+          do: :ok,
+          else:
+            {:error, "PullCredentialNotApplied",
+             "#{secret} in #{namespace} is not the operator's, so it is left as it is."}
+
+      {:error, reason} ->
+        {:error, "PullCredentialNotApplied", describe(reason)}
+    end
+  end
+
+  defp pull_deleted(conn, namespace, secret) do
+    case Kube.impl().delete(conn, "v1", "Secret", namespace, secret) do
+      result when result in [:ok, {:error, :not_found}] -> :ok
+      {:error, reason} -> {:error, "PullCredentialNotApplied", describe(reason)}
+    end
+  end
+
+  defp unreadable(path, why \\ "it is not a .dockerconfigjson document with auths"),
+    do:
+      {:error, "PullCredentialNotApplied", "The pull credential #{path} cannot be used: #{why}."}
 
   # Deletes the namespace, and lets the object go once it is gone. While it is being deleted, the
   # next reconciliation looks again.
