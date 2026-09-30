@@ -38,16 +38,22 @@ are 6b2.
 - **`deployments`** (`Ehos.Deployments.Deployment`): the application, the environment, the version,
   the image and its digest, both of the manifest's digests, its entries' names there, the state of
   D-53's lifecycle and who deployed it.
-- **`Ehos.Deployments.deploy/4`**, one transaction holding the environment's row, so deployments
-  there follow one another and none passes its removal: `ehos.application.deploy`, and
-  `ehos.application.register` when the authority digest is not the one in force; each need bound
-  as the preview says, or `unbound` (FM-28); no entry named as another application's there
-  (`name_taken`) and no public host past 253 characters; the manifest kept
+- **`Ehos.Deployments.deploy/4`**: a decision, in one transaction that deployments to the
+  environment take one after another (an advisory lock) and that shares the environment's row
+  against its removal: `ehos.application.deploy`, and `ehos.application.register` when the
+  authority digest is not the one in force; each need bound as the preview says, or `unbound`
+  (FM-28), and no database a used binding holds dropped (`database_kept`); no entry named as
+  another application's there (`name_taken`), no name past 63 or host past 253 characters, and no
+  object `<application>-<environment>` another pair makes (`object_taken`); the manifest kept
   (`Applications.record_version/2`) and put in force (`put_version_in_force/3`); the application's
-  own binding made or marked used (`Resources.claim/5`); `EhosApplication` and `EhosDeployment`
-  written through `Ehos.Deployments.Cluster`, a write that timed out confirmed by reading the spec
-  back; the deployment recorded `activating`. A refusal is recorded as `deployment.deploy`, and
-  nothing reaches the cluster.
+  own binding made or marked used (`Resources.claim/5`); the deployment recorded `pending`. Once
+  committed, `EhosApplication` and `EhosDeployment` are written through `Ehos.Deployments.Cluster`,
+  a write that timed out confirmed by reading the spec back, and the deployment is `activating`,
+  or `failed` with the cluster's answer. A refusal is recorded as `deployment.deploy`, and nothing
+  reaches the cluster. The preview says every refusal the decision would make.
+- **An image** is `Ehos.Cluster.image_by_digest/0`, OCI's reference grammar in ASCII, at most 255
+  characters: the decision, the table's constraint, `EhosDeployment`'s definition and the
+  operator read it alike.
 - **`POST /api/deployments?environment=&image=`**, the manifest as its body, read as a submission's
   is; its statuses are in `docs/manifest.md`.
 - The rule naming an entry, `<application>` or `<application>-<entry>`, is `Ehos.Cluster.entry_name/2`,

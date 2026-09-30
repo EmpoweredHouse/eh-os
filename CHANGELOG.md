@@ -99,14 +99,17 @@ break what the one before it offered.
 - Deploying ([D-52](docs/adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md),
   [D-53](docs/adr/0053-stage-5-deploys-to-production-without-a-trial.md)):
   `POST /api/deployments?environment=<name>&image=<repository>@sha256:<digest>`, with an
-  `ehos.manifest/v2` as its body, decides a deployment in one transaction. It keeps the manifest as
-  a version and puts it in force, binds each need and marks the application's binding used, writes
-  the `EhosApplication` and `EhosDeployment` objects, and records the deployment `activating` with
-  the image's digest and both of the manifest's. It needs `ehos.application.deploy` there, and
+  `ehos.manifest/v2` as its body, decides a deployment. It keeps the manifest as a version and
+  puts it in force, binds each need and marks the application's binding used, and records the
+  deployment `pending` with the image's digest and both of the manifest's; then it writes the
+  `EhosApplication` and `EhosDeployment` objects, and the deployment is `activating`, or `failed`
+  with the cluster's answer. It needs `ehos.application.deploy` there, and
   `ehos.application.register` as well when the manifest's authority is not the one in force. It is
   refused and recorded, with nothing written to the cluster, when a need cannot be bound (FM-28),
-  when an entry is named as another application's entry in the environment, when a public address
-  would pass 253 characters, and when the cluster does not take the objects
+  when the manifest drops a database the application used there, when an entry is named as
+  another application's entry in the environment, when an entry's name or a public address would
+  be too long, and when another application's object would have the same name. An image is taken
+  only by digest, in OCI's reference grammar, as `EhosDeployment`'s definition now requires too
   ([docs/manifest.md](docs/manifest.md#deploying-with-one)).
 - The chart's new `environments.ingress` says what every application's `Ingress` carries: its class
   (Traefik's by default), its annotations and whether it asks for a certificate, and the operator's
