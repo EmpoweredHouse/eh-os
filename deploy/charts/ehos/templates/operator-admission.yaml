@@ -95,12 +95,13 @@ spec:
          variables.newLabels.all(label, label in [
            'app.kubernetes.io/managed-by', 'ehos.empowered.house/environment',
            'kubernetes.io/metadata.name', 'pod-security.kubernetes.io/enforce',
-           'pod-security.kubernetes.io/audit', 'pod-security.kubernetes.io/warn'])) ||
+           'pod-security.kubernetes.io/audit', 'pod-security.kubernetes.io/warn']) &&
+         object.metadata.?annotations.orValue({}).size() == 0) ||
         (request.operation == 'DELETE' &&
          variables.oldLabels[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator')
       message: >-
-        The operator creates only an environment's namespace, restricted and with its own labels
-        only, changes no namespace, and deletes only one it made.
+        The operator creates only an environment's namespace, restricted, with its own labels only
+        and no annotation, changes no namespace, and deletes only one it made.
       reason: Forbidden
     - expression: >-
         request.resource.resource != 'rolebindings' ||

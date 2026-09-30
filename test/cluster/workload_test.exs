@@ -1,0 +1,319 @@
+defmodule Ehos.Cluster.WorkloadTest do
+  # D-55, D-56, D-62: from an EhosDeployment the governance plane writes, the operator makes the
+  # workload pinned to its digest, a Service per entry, and a route per public one, whose address
+  # gets a certificate of its own from the local CA and resolves to the ingress controller inside
+  # the cluster; deleting the deployment takes them away.
+  #
+  # The image is EHOS's own, by digest, which the cluster already holds: what runs is not the
+  # subject here, what the operator makes is. The first client application is deployed and called
+  # by the closing test (step 6c).
+  use Ehos.ClusterCase, async: true
+
+  @moduletag :tmp_dir
+  @moduletag evidence: "D-55"
+
+  setup_all do
+    dir = Path.join(System.tmp_dir!(), "ehos-workload-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(dir)
+
+    environment = "cluster-test-wl-#{System.unique_integer([:positive])}"
+    application = "probe"
+    env_namespace = "ehos-env-#{environment}"
+    governance = service_account("governance")
+
+    kubectl!([
+      "--as",
+      governance,
+      "-n",
+      namespace(),
+      "apply",
+      "-f",
+      write!(environment(environment), dir)
+    ])
+
+    image =
+      kubectl!([
+        "-n",
+        namespace(),
+        "get",
+        "deployment",
+        "ehos-operator",
+        "-o",
+        "jsonpath={.spec.template.spec.containers[0].image}"
+      ])
+      |> last_line()
+
+    deployment = %{
+      "apiVersion" => "#{Ehos.Cluster.group()}/v1alpha1",
+      "kind" => "EhosDeployment",
+      "metadata" => %{"name" => "#{application}-#{environment}"},
+      "spec" => %{
+        "application" => application,
+        "environment" => environment,
+        "image" => image,
+        "serves" => [
+          %{"name" => "web", "port" => 4000, "public" => true},
+          %{"name" => "admin", "port" => 4002, "public" => false}
+        ],
+        "health" => %{"port" => 4001, "ready" => "/health/ready", "live" => "/health/live"}
+      }
+    }
+
+    on_exit(fn ->
+      kubectl([
+        "-n",
+        namespace(),
+        "delete",
+        "ehosdeployment",
+        "#{application}-#{environment}",
+        "--ignore-not-found",
+        "--wait=false"
+      ])
+
+      kubectl(["-n", namespace(), "delete", "ehosenvironment", environment, "--wait=false"])
+      File.rm_rf!(dir)
+    end)
+
+    await("#{env_namespace} was not made", 60, fn ->
+      match?({_output, 0}, kubectl(["get", "namespace", env_namespace]))
+    end)
+
+    kubectl!(["--as", governance, "-n", namespace(), "apply", "-f", write!(deployment, dir)])
+
+    await("the operator did not apply the workload", 90, fn ->
+      match?({_output, 0}, kubectl(["-n", env_namespace, "get", "deployment", application]))
+    end)
+
+    %{
+      environment: environment,
+      application: application,
+      env_namespace: env_namespace,
+      image: image,
+      host: "#{application}.#{environment}.ehos.localhost",
+      dir: dir
+    }
+  end
+
+  defp json!(args), do: args |> kubectl!() |> Jason.decode!()
+
+  test "the workload runs the spec's image by digest, a Service per entry, a route per public one",
+       %{env_namespace: ns, application: application, image: image, host: host} do
+    deployment = json!(["-n", ns, "get", "deployment", application, "-o", "json"])
+    [container] = deployment["spec"]["template"]["spec"]["containers"]
+
+    assert container["image"] == image
+    assert image =~ ~r/@sha256:[a-f0-9]{64}$/
+    assert deployment["spec"]["strategy"]["rollingUpdate"]["maxUnavailable"] == 0
+
+    services =
+      json!([
+        "-n",
+        ns,
+        "get",
+        "service",
+        "-l",
+        "ehos.empowered.house/application=#{application}",
+        "-o",
+        "json"
+      ])
+
+    assert services["items"] |> Enum.map(& &1["metadata"]["name"]) |> Enum.sort() ==
+             ["probe", "probe-admin"]
+
+    ingresses =
+      json!([
+        "-n",
+        ns,
+        "get",
+        "ingress",
+        "-l",
+        "ehos.empowered.house/application=#{application}",
+        "-o",
+        "json"
+      ])
+
+    assert [ingress] = ingresses["items"]
+    assert [%{"host" => ^host}] = ingress["spec"]["rules"]
+    assert ingress["spec"]["tls"] == [%{"hosts" => [host], "secretName" => "probe-tls"}]
+  end
+
+  @tag evidence: "D-62"
+  test "the route's address has a certificate of its own from the local CA, which verifies", %{
+    env_namespace: ns,
+    host: host
+  } do
+    await("the certificate for #{host} was not issued", 90, fn ->
+      match?(
+        {"True" <> _, 0},
+        kubectl([
+          "-n",
+          ns,
+          "get",
+          "certificate",
+          "probe-tls",
+          "-o",
+          ~s|jsonpath={.status.conditions[?(@.type=="Ready")].status}|
+        ])
+      )
+    end)
+
+    # Any answer at all means the handshake verified the host's certificate against the CA: the
+    # workload itself never becomes ready, so Traefik has no endpoint to send it to. Traefik serves
+    # its own certificate for a moment after the Secret appears, until it reads it.
+    call = fn ->
+      Req.get("https://127.0.0.1:#{cluster().https_port}/",
+        headers: [host: host],
+        connect_options: [hostname: host, transport_opts: [cacertfile: ca_file()]],
+        retry: false,
+        receive_timeout: 5_000
+      )
+    end
+
+    Enum.find_value(1..30, fn attempt ->
+      if attempt > 1, do: Process.sleep(1_000)
+      match?({:ok, _response}, call.())
+    end)
+
+    assert {:ok, %Req.Response{}} = call.()
+  end
+
+  @tag evidence: "D-62"
+  test "a pod resolves the route's address to the ingress controller", %{host: host, dir: dir} do
+    traefik =
+      kubectl!([
+        "-n",
+        "kube-system",
+        "get",
+        "service",
+        "traefik",
+        "-o",
+        "jsonpath={.spec.clusterIP}"
+      ])
+      |> last_line()
+
+    assert resolve("default", host, dir) == traefik
+    assert resolve("default", "ehos.localhost", dir) == traefik
+    refute resolve("default", "evilehos.localhost", dir) == traefik
+  end
+
+  test "a deleted deployment takes its workload, Services and route with it", %{
+    env_namespace: ns,
+    application: application,
+    environment: environment,
+    dir: dir
+  } do
+    # Its own deployment, so the other tests keep theirs.
+    other = "gone"
+
+    manifest = %{
+      "apiVersion" => "#{Ehos.Cluster.group()}/v1alpha1",
+      "kind" => "EhosDeployment",
+      "metadata" => %{"name" => "#{other}-#{environment}"},
+      "spec" =>
+        kubectl!([
+          "-n",
+          namespace(),
+          "get",
+          "ehosdeployment",
+          "#{application}-#{environment}",
+          "-o",
+          "json"
+        ])
+        |> Jason.decode!()
+        |> Map.fetch!("spec")
+        |> Map.put("application", other)
+    }
+
+    governance = service_account("governance")
+    kubectl!(["--as", governance, "-n", namespace(), "apply", "-f", write!(manifest, dir)])
+
+    await("the operator did not apply #{other}", 90, fn ->
+      match?({_output, 0}, kubectl(["-n", ns, "get", "deployment", other]))
+    end)
+
+    kubectl!([
+      "--as",
+      governance,
+      "-n",
+      namespace(),
+      "delete",
+      "ehosdeployment",
+      "#{other}-#{environment}",
+      "--wait=false"
+    ])
+
+    await("#{other}'s objects were not removed", 60, fn ->
+      Enum.all?(["deployment", "service", "ingress", "networkpolicy", "secret"], fn kind ->
+        {output, 0} =
+          kubectl([
+            "-n",
+            ns,
+            "get",
+            kind,
+            "-l",
+            "ehos.empowered.house/application=#{other}",
+            "-o",
+            "name"
+          ])
+
+        last_line(output) == ""
+      end)
+    end)
+  end
+
+  # What `name` resolves to from a pod in `ns`, by the cluster's DNS: EHOS's own image has getent,
+  # which asks DNS, where curl would resolve *.localhost to loopback itself.
+  defp resolve(ns, name, dir) do
+    image =
+      kubectl!([
+        "-n",
+        namespace(),
+        "get",
+        "deployment",
+        "ehos-operator",
+        "-o",
+        "jsonpath={.spec.template.spec.containers[0].image}"
+      ])
+      |> last_line()
+
+    pod = "resolve-#{System.unique_integer([:positive])}"
+
+    manifest = %{
+      "apiVersion" => "v1",
+      "kind" => "Pod",
+      "metadata" => %{"name" => pod},
+      "spec" => %{
+        "restartPolicy" => "Never",
+        "automountServiceAccountToken" => false,
+        "securityContext" => %{
+          "runAsNonRoot" => true,
+          "runAsUser" => 65_534,
+          "seccompProfile" => %{"type" => "RuntimeDefault"}
+        },
+        "containers" => [
+          %{
+            "name" => "resolve",
+            "image" => image,
+            "command" => ["bash", "-c", "getent ahostsv4 #{name} | head -1 | cut -d' ' -f1; true"],
+            "securityContext" => %{
+              "allowPrivilegeEscalation" => false,
+              "capabilities" => %{"drop" => ["ALL"]}
+            }
+          }
+        ]
+      }
+    }
+
+    kubectl!(["-n", ns, "create", "-f", write!(manifest, dir)])
+
+    await("#{pod} did not finish", 60, fn ->
+      kubectl!(["-n", ns, "get", "pod", pod, "-o", "jsonpath={.status.phase}"])
+      |> last_line()
+      |> Kernel.in(["Succeeded", "Failed"])
+    end)
+
+    address = kubectl!(["-n", ns, "logs", pod]) |> last_line()
+    _deleted = kubectl(["-n", ns, "delete", "pod", pod, "--wait=false"])
+    address
+  end
+end

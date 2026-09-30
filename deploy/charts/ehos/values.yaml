@@ -241,11 +241,13 @@ environments:
   # installer creates it; EHOS never sets it.
   imagePullSecret: ""
   # -- What every `Ingress` the operator makes for an application carries (D-62): the ingress
-  # class (empty for the cluster's default), the annotations, which the operator's admission
-  # policy holds every such `Ingress` to, and whether it asks for a certificate for its host in the
-  # Secret `<its name>-tls`, which something the annotations name, such as cert-manager, issues.
+  # class, the annotations, which the operator's admission policy holds every such `Ingress` to,
+  # and whether it asks for a certificate for its host in the Secret `<its name>-tls`, which
+  # something the annotations name, such as cert-manager, issues. The class is k3s's Traefik, as
+  # `ingressController` is. Empty means none, which only a cluster without a default class admits:
+  # the API server gives an `Ingress` without one the default class, which the policy then refuses.
   ingress:
-    className: ""
+    className: traefik
     annotations: {}
     tls: false
   # -- The `ResourceQuota`'s `hard` limits of each environment's namespace. Sized for the running

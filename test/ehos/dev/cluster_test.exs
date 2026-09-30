@@ -99,6 +99,7 @@ defmodule Ehos.Dev.ClusterTest do
                 ["upgrade", "--install", "trust-manager", @trust_manager | trust_manager]},
                {"kubectl", ["--context", "k3d-ehos", "apply", "-f", "deploy/k3d/local-ca.yaml"]},
                {"kubectl", ["--context", "k3d-ehos", "wait" | wait_ca]},
+               {"kubectl", ["--context", "k3d-ehos", "delete" | old_ca]},
                {"kubectl",
                 ["--context", "k3d-ehos", "apply", "-f", "deploy/k3d/coredns-custom.yaml"]},
                {"kubectl",
@@ -117,6 +118,8 @@ defmodule Ehos.Dev.ClusterTest do
                {"docker", ["build", "--tag", "localhost:5111/ehos:dev", "."]},
                {"docker", ["push", "localhost:5111/ehos:dev"]},
                {"kubectl", ["--context", "k3d-ehos", "get", "secret", "ehos-local-ca" | _ca]},
+               {"kubectl",
+                ["--context", "k3d-ehos", "get", "secret", "ehos-pull-credential" | _pull]},
                {"helm", ["package", "deploy/charts/ehos", "--destination", _dir]},
                {"helm", ["upgrade", "--install", "ehos", "/tmp/x/ehos-0.1.0.tgz" | ehos]},
                {"kubectl", ["--context", "k3d-ehos", "wait" | wait_tls]}
@@ -140,8 +143,20 @@ defmodule Ehos.Dev.ClusterTest do
       assert "--wait" in trust_manager
       assert context_of(trust_manager) == "k3d-ehos"
 
-      assert ["--for=condition=Ready", "certificate/ehos-local-ca", "-n", "ehos-system" | _] =
+      # D-62: the CA is in cert-manager's namespace, behind a ClusterIssuer, and the namespaced
+      # issuers a cluster made before kept in ehos-system go.
+      assert ["--for=condition=Ready", "certificate/ehos-local-ca", "-n", "cert-manager" | _] =
                wait_ca
+
+      assert [
+               "issuer/ehos-local-ca",
+               "issuer/ehos-local-selfsigned",
+               "certificate/ehos-local-ca",
+               "secret/ehos-local-ca",
+               "-n",
+               "ehos-system",
+               "--ignore-not-found"
+             ] = old_ca
 
       assert "--wait" in ehos
       assert context_of(ehos) == "k3d-ehos"
@@ -151,7 +166,12 @@ defmodule Ehos.Dev.ClusterTest do
       assert "governance.host=ehos.localhost" in ehos
       assert "governance.ingress.tls.secretName=ehos-governance-tls" in ehos
 
-      assert "governance.ingress.annotations.cert-manager\\.io/issuer=ehos-local-ca" in ehos
+      assert "governance.ingress.annotations.cert-manager\\.io/cluster-issuer=ehos-local-ca" in ehos
+
+      assert "environments.ingress.annotations.cert-manager\\.io/cluster-issuer=ehos-local-ca" in ehos
+
+      assert "environments.ingress.tls=true" in ehos
+      refute Enum.any?(ehos, &String.starts_with?(&1, "environments.imagePullSecret"))
 
       refute Enum.any?(ehos, &String.starts_with?(&1, "governance.url."))
       assert value_of(ehos, "--set-file") == "environments.caCertificate=#{ca_file}"
@@ -235,7 +255,7 @@ defmodule Ehos.Dev.ClusterTest do
                "secret",
                "ehos-local-ca",
                "-n",
-               "ehos-system",
+               "cert-manager",
                "-o",
                "jsonpath={.data.ca\\.crt}"
              ]
@@ -266,6 +286,21 @@ defmodule Ehos.Dev.ClusterTest do
   end
 
   describe "deploy/1" do
+    @tag :tmp_dir
+    test "gives environments the pull credential the developer made in ehos-system (D-55)", %{
+      tmp_dir: dir
+    } do
+      calls = record_calls(exists: true, pull_credential: true)
+
+      assert {:ok, _message} =
+               Cluster.deploy(runner: CommandRunnerMock, ca_file: Path.join(dir, "ca.crt"))
+
+      assert [ehos] =
+               for({"helm", ["upgrade", "--install", "ehos" | args]} <- calls.(), do: args)
+
+      assert "environments.imagePullSecret=ehos-pull-credential" in ehos
+    end
+
     test "refuses a cluster from before D-45 before building" do
       calls = record_calls(exists: true, published: [8080])
 
@@ -420,6 +455,7 @@ defmodule Ehos.Dev.ClusterTest do
     fail = Keyword.get(opts, :fail)
     push_output = Keyword.get(opts, :push_output, "dev: digest: #{@digest} size: 856\n")
     ca_output = Keyword.get(opts, :ca_output, Base.encode64(@ca_pem))
+    pull? = Keyword.get(opts, :pull_credential, false)
     published = Keyword.get(opts, :published, [443])
 
     stub(CommandRunnerMock, :run, fn program, args ->
@@ -432,6 +468,9 @@ defmodule Ehos.Dev.ClusterTest do
         match?({"k3d", ["cluster", "create" | _]}, {program, args}) ->
           Agent.update(agent, &%{&1 | exists: true})
           {"", 0}
+
+        match?({"kubectl", [_, _, "get", "secret", "ehos-pull-credential" | _]}, {program, args}) ->
+          pull_credential(pull?)
 
         match?({"kubectl", [_, _, "get", "secret" | _]}, {program, args}) ->
           {ca_output, 0}
@@ -446,6 +485,12 @@ defmodule Ehos.Dev.ClusterTest do
 
     fn -> agent |> Agent.get(& &1.calls) |> Enum.reverse() end
   end
+
+  # Whether ehos-system holds the pull credential a developer made, as kubectl answers.
+  defp pull_credential(true), do: {"secret/ehos-pull-credential\n", 0}
+
+  defp pull_credential(false),
+    do: {~s|Error from server (NotFound): secrets "ehos-pull-credential" not found\n|, 1}
 
   defp answer("k3d", ["cluster", "get" | _], exists?, _push),
     do: if(exists?, do: {"", 0}, else: {"not found", 1})

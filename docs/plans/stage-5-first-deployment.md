@@ -816,8 +816,9 @@ Split on 30 September 2026 into three pull requests:
   ingress controller to those ports, `SECRET_KEY_BASE`'s Secret and the pull credential's copy, and
   removes them with the rest; the chart's `environments.ingress` and pull credential, the operator's
   policy pinning an `Ingress`'s class and annotations (#64); D-62 and `mix ehos.cluster up`'s CA,
-  issuer policy and CoreDNS pattern. Its cluster tests run an image built from this repository's
-  `test/apps/ledger`, as Stage 4's closing test does, so they need nothing from step 3.
+  issuer policy and CoreDNS pattern. Its cluster tests run EHOS's own image by digest, which the
+  cluster already holds: they test what the operator makes, not what runs, so they need nothing
+  from step 3.
 - **6b, the decision**: the table `deployments`, `Ehos.Deployments.deploy/4`, which records both
   digests, activates the version, inserts the application's binding and writes `EhosApplication`
   and `EhosDeployment`, or refuses and records why; the deploy page, `POST /api/deployments`, and an

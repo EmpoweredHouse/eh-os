@@ -7,9 +7,10 @@ defmodule Ehos.Dev.Cluster do
   place to change them. Everything runs through `Ehos.Dev.CommandRunner`, and every `helm` and
   `kubectl` call names the cluster's context, so no other cluster is ever touched.
 
-  EHOS answers on `https://ehos.localhost`, on this machine and inside the cluster (D-45). Its
-  certificate comes from cert-manager and a CA of the cluster's own, and a CoreDNS rule gives pods
-  the same name.
+  EHOS answers on `https://ehos.localhost`, on this machine and inside the cluster (D-45), and each
+  application at `https://<name>.<environment>.ehos.localhost` (D-55). Their certificates come
+  from cert-manager and a CA of the cluster's own, and a CoreDNS rule gives pods the same names
+  (D-62).
 
     * `up/1` creates the cluster (after checking its ports are free), installs the CloudNativePG
       operator EHOS needs (D-30), installs cert-manager with the cluster's CA and the CoreDNS rule
@@ -18,7 +19,8 @@ defmodule Ehos.Dev.Cluster do
     * `deploy/1` builds the image, pushes it to the cluster's registry, writes the CA's
       certificate to `_build/k3d/ca.crt`, and installs the packaged chart with that image's digest
       and that certificate for environments, waiting until everything is ready and the console's
-      certificate is issued;
+      certificate is issued. When `ehos-system` holds the Secret `ehos-pull-credential`, which the
+      developer creates, the chart gives it to environments as their pull credential (D-55);
     * `down/1` deletes the cluster and its registry;
     * `status/1` shows EHOS's pods.
 
@@ -51,9 +53,11 @@ defmodule Ehos.Dev.Cluster do
   # ConfigMaps only, and installs no public trust bundle, which nothing here uses.
   @trust_manager_version "v0.25.0"
   @trust_manager_chart "oci://quay.io/jetstack/charts/trust-manager@sha256:ef4540d4c3b7eb8cd498e3420aa5171ccc7434b7fa5e3168f1218d22906dbecb"
-  # The CA's Certificate and Secret, and the Issuer that signs from it, all in EHOS's namespace
-  # (deploy/k3d/local-ca.yaml).
+  # D-62: the CA's Certificate and Secret, in cert-manager's namespace, and the ClusterIssuer that
+  # signs from it (deploy/k3d/local-ca.yaml).
   @ca_name "ehos-local-ca"
+  # The pull credential a developer may create in EHOS's namespace for a private registry.
+  @pull_credential "ehos-pull-credential"
   # The Secret cert-manager issues the console's certificate into, named in the Ingress.
   @tls_secret "ehos-governance-tls"
 
@@ -223,7 +227,8 @@ defmodule Ehos.Dev.Cluster do
          {:ok, digest} <- build_and_push(cluster, runner, progress),
          # D-59: the chart gives environments the CA's certificate, so it is read first.
          :ok <- write_ca_certificate(cluster, runner, ca_file),
-         :ok <- install_ehos(cluster, runner, progress, digest, ca_file),
+         pull? = pull_credential?(cluster, runner),
+         :ok <- install_ehos(cluster, runner, progress, digest, ca_file, pull?),
          :ok <- wait_for_certificate(cluster, runner, progress, @namespace, @tls_secret) do
       {:ok,
        "EHOS is running at #{url(cluster)} (image #{digest}). Its certificate is signed by the " <>
@@ -428,8 +433,19 @@ defmodule Ehos.Dev.Cluster do
   defp create_local_ca(cluster, runner, progress) do
     progress.("Creating the cluster's CA (#{@local_ca})")
 
-    with :ok <- kubectl(cluster, runner, ["apply", "-f", @local_ca]) do
-      wait_for_certificate(cluster, runner, progress, @namespace, @ca_name)
+    with :ok <- kubectl(cluster, runner, ["apply", "-f", @local_ca]),
+         :ok <- wait_for_certificate(cluster, runner, progress, @cert_manager_namespace, @ca_name) do
+      # D-62: a cluster made before kept its CA in ehos-system, behind namespaced issuers.
+      kubectl(cluster, runner, [
+        "delete",
+        "issuer/#{@ca_name}",
+        "issuer/ehos-local-selfsigned",
+        "certificate/#{@ca_name}",
+        "secret/#{@ca_name}",
+        "-n",
+        @namespace,
+        "--ignore-not-found"
+      ])
     end
   end
 
@@ -476,7 +492,7 @@ defmodule Ehos.Dev.Cluster do
       "secret",
       @ca_name,
       "-n",
-      @namespace,
+      @cert_manager_namespace,
       "-o",
       "jsonpath={.data.ca\\.crt}"
     ]
@@ -533,7 +549,25 @@ defmodule Ehos.Dev.Cluster do
     end
   end
 
-  defp install_ehos(cluster, runner, progress, digest, ca_file) do
+  # D-55: whether the developer made a pull credential for a private registry, which the chart then
+  # mounts into the operator. Anything but a clean answer means none.
+  defp pull_credential?(cluster, runner) do
+    args = [
+      "--context",
+      context(cluster),
+      "get",
+      "secret",
+      @pull_credential,
+      "-n",
+      @namespace,
+      "-o",
+      "name"
+    ]
+
+    match?({_output, 0}, runner.run("kubectl", args))
+  end
+
+  defp install_ehos(cluster, runner, progress, digest, ca_file, pull?) do
     TmpDir.with_tmp_dir("ehos-cluster", fn dir ->
       # Installed from the packaged chart, as a distribution is, not from the source directory.
       with {:ok, package} <- package(runner, dir) do
@@ -563,7 +597,12 @@ defmodule Ehos.Dev.Cluster do
           "--set",
           "governance.ingress.tls.secretName=#{@tls_secret}",
           "--set",
-          "governance.ingress.annotations.cert-manager\\.io/issuer=#{@ca_name}",
+          "governance.ingress.annotations.cert-manager\\.io/cluster-issuer=#{@ca_name}",
+          # D-62: every application's address gets a certificate of its own from the same CA.
+          "--set",
+          "environments.ingress.annotations.cert-manager\\.io/cluster-issuer=#{@ca_name}",
+          "--set",
+          "environments.ingress.tls=true",
           # D-55: a pod in an environment runs images from the cluster's own registry, where the
           # build is pushed, as well as from EmpoweredHouse's.
           "--set",
@@ -571,6 +610,7 @@ defmodule Ehos.Dev.Cluster do
           # D-59: the cluster's CA certifies ehos.localhost, so environments are given it.
           "--set-file",
           "environments.caCertificate=#{ca_file}"
+          | if(pull?, do: ["--set", "environments.imagePullSecret=#{@pull_credential}"], else: [])
         ])
       end
     end)

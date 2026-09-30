@@ -71,12 +71,12 @@ tests:
           path: spec.validations[7].expression
           pattern: 'annotations.orValue\(\{\}\) == \{"cert-manager.io/cluster-issuer":"ehos-local-ca"\}'
 
-  - it: holds an Ingress to no class and no annotation by default
+  - it: holds an Ingress to Traefik's class and no annotation by default
     documentIndex: 0
     asserts:
       - matchRegex:
           path: spec.validations[7].expression
-          pattern: "ingressClassName.orValue\\(''\\) == '' &&"
+          pattern: "ingressClassName.orValue\\(''\\) == 'traefik' &&"
       - matchRegex:
           path: spec.validations[7].expression
           pattern: 'annotations.orValue\(\{\}\) == \{\}'

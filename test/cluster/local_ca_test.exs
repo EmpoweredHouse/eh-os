@@ -1,0 +1,149 @@
+defmodule Ehos.Cluster.LocalCaTest do
+  # D-62: the local cluster's CA is behind one ClusterIssuer, which an admission policy confines:
+  # ehos-system may be certified for the console's name, an environment's namespace for its own
+  # environment's names, and nothing else for anything. Each request is made with
+  # --dry-run=server, as the cluster's administrator, so only the policy refuses it.
+  use Ehos.ClusterCase, async: true
+
+  @moduletag :tmp_dir
+  @moduletag evidence: "D-62"
+
+  @policy "ehos-local-ca"
+
+  setup_all do
+    dir = Path.join(System.tmp_dir!(), "ehos-local-ca-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(dir)
+
+    name = "cluster-test-ca-#{System.unique_integer([:positive])}"
+    managed = "ehos-env-#{name}"
+
+    kubectl!(["-n", namespace(), "apply", "-f", write!(environment(name), dir)])
+
+    on_exit(fn ->
+      kubectl(["-n", namespace(), "delete", "ehosenvironment", name, "--wait=false"])
+      File.rm_rf!(dir)
+    end)
+
+    await("#{managed} was not made", 60, fn ->
+      match?({_output, 0}, kubectl(["get", "namespace", managed]))
+    end)
+
+    %{name: name, managed: managed}
+  end
+
+  defp certificate(names, changes \\ %{}) do
+    %{
+      "apiVersion" => "cert-manager.io/v1",
+      "kind" => "Certificate",
+      "metadata" => %{"name" => "cluster-test-#{System.unique_integer([:positive])}"},
+      "spec" =>
+        Map.merge(
+          %{
+            "secretName" => "cluster-test-tls",
+            "dnsNames" => names,
+            "issuerRef" => %{
+              "name" => "ehos-local-ca",
+              "kind" => "ClusterIssuer",
+              "group" => "cert-manager.io"
+            }
+          },
+          changes
+        )
+    }
+  end
+
+  # A real request, since the API server validates one before any policy sees it.
+  defp signing_request(dir) do
+    base = Path.join(dir, "csr-#{System.unique_integer([:positive])}")
+
+    {_progress, 0} =
+      System.cmd(
+        "openssl",
+        [
+          "req",
+          "-new",
+          "-newkey",
+          "ec",
+          "-pkeyopt",
+          "ec_paramgen_curve:prime256v1",
+          "-nodes",
+          "-subj",
+          "/CN=ledger.production.ehos.localhost",
+          "-keyout",
+          base <> ".key",
+          "-out",
+          base <> ".csr"
+        ],
+        stderr_to_stdout: true
+      )
+
+    File.read!(base <> ".csr")
+  end
+
+  # As the cluster's administrator, whom only an admission policy can refuse.
+  defp admitted(namespace, manifest, dir) do
+    case kubectl(["-n", namespace, "create", "--dry-run=server", "-f", write!(manifest, dir)]) do
+      {_output, 0} ->
+        :allowed
+
+      {output, _status} ->
+        case Regex.run(~r/ValidatingAdmissionPolicy '([^']+)' with binding/, output) do
+          [_match, policy] -> {:denied, policy}
+          nil -> {:error, output}
+        end
+    end
+  end
+
+  test "an environment's namespace is certified for its own environment's names", %{
+    name: name,
+    managed: managed,
+    tmp_dir: dir
+  } do
+    assert admitted(managed, certificate(["ledger.#{name}.ehos.localhost"]), dir) == :allowed
+  end
+
+  test "an environment's namespace is refused the console's name, another environment's, a deeper one, and a CA",
+       %{name: name, managed: managed, tmp_dir: dir} do
+    for {manifest, why} <- [
+          {certificate(["ehos.localhost"]), "the console's name"},
+          {certificate(["ledger.staging.ehos.localhost"]), "another environment's"},
+          {certificate(["a.ledger.#{name}.ehos.localhost"]), "a name deeper than one label"},
+          {certificate(["*.#{name}.ehos.localhost"]), "a wildcard"},
+          {certificate(["ledger.#{name}.ehos.localhost"], %{"isCA" => true}), "a CA"},
+          {certificate(["ledger.#{name}.ehos.localhost"], %{"ipAddresses" => ["10.0.0.1"]}),
+           "an IP address"},
+          {certificate(["ledger.#{name}.ehos.localhost"], %{"commonName" => "ehos.localhost"}),
+           "the console's name as its common name"}
+        ] do
+      assert admitted(managed, manifest, dir) == {:denied, @policy}, why
+    end
+  end
+
+  test "ehos-system is certified for the console's name, and nothing else", %{tmp_dir: dir} do
+    assert admitted(namespace(), certificate(["ehos.localhost"]), dir) == :allowed
+
+    assert admitted(namespace(), certificate(["ledger.production.ehos.localhost"]), dir) ==
+             {:denied, @policy}
+  end
+
+  test "any other namespace is certified for nothing, and so is a signing request", %{
+    name: name,
+    tmp_dir: dir
+  } do
+    assert admitted("default", certificate(["ledger.#{name}.ehos.localhost"]), dir) ==
+             {:denied, @policy}
+
+    csr = %{
+      "apiVersion" => "certificates.k8s.io/v1",
+      "kind" => "CertificateSigningRequest",
+      "metadata" => %{"name" => "cluster-test-#{System.unique_integer([:positive])}"},
+      "spec" => %{
+        "request" => Base.encode64(signing_request(dir)),
+        "signerName" => "clusterissuers.cert-manager.io/ehos-local-ca",
+        "usages" => ["server auth"]
+      }
+    }
+
+    assert admitted("default", csr, dir) == {:denied, @policy}
+  end
+end

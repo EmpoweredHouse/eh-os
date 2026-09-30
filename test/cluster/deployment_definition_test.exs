@@ -1,7 +1,9 @@
 defmodule Ehos.Cluster.DeploymentDefinitionTest do
   # D-54, D-55: EhosDeployment's definition holds a deployment to its own application and
   # environment, whoever writes it: the API server refuses a schema not theirs, an object not named
-  # after them, and a binding, an application or an environment that changes.
+  # after them, a binding, an application or an environment that changes, and a workload the
+  # operator could not make: an image by tag, no health, the health port served, a migration with
+  # no schema, or an entry whose name no Service can carry.
   use Ehos.ClusterCase, async: true
 
   @moduletag :tmp_dir
@@ -16,10 +18,46 @@ defmodule Ehos.Cluster.DeploymentDefinitionTest do
         %{
           "application" => application,
           "environment" => environment,
-          "image" => "ghcr.io/empoweredhouse/#{application}@sha256:" <> String.duplicate("a", 64)
+          "image" => "ghcr.io/empoweredhouse/#{application}@sha256:" <> String.duplicate("a", 64),
+          "serves" => [%{"name" => "web", "port" => 4000, "public" => true}],
+          "health" => %{"port" => 4001, "ready" => "/health/ready", "live" => "/health/live"}
         }
         |> then(&if(data, do: Map.put(&1, "data", data), else: &1))
     }
+  end
+
+  @tag evidence: "D-55"
+  test "a workload the operator could not make is refused", %{tmp_dir: dir} do
+    ok = deployment("ledger", "production", "ledger-production", nil)
+    long = String.duplicate("a", 60)
+
+    for {change, why, message} <- [
+          {&put_in(&1, ["spec", "image"], "ghcr.io/empoweredhouse/ledger:1"), "an image by tag",
+           "spec.image"},
+          {&update_in(&1, ["spec"], fn spec -> Map.delete(spec, "health") end), "no health",
+           "health"},
+          {&put_in(&1, ["spec", "serves"], [%{"name" => "web", "port" => 4001, "public" => true}]),
+           "the health port served", "health port"},
+          {&put_in(&1, ["spec", "serves"], [
+             %{"name" => "web", "port" => 4000, "public" => true},
+             %{"name" => "api", "port" => 4000, "public" => false}
+           ]), "two entries on one port", "a port of its own"},
+          {&put_in(&1, ["spec", "migrate"], ["/app/bin/migrate"]), "a migration with no schema",
+           "needs spec.data"},
+          {fn manifest ->
+             manifest
+             |> put_in(["metadata", "name"], "#{long}-production")
+             |> put_in(["spec", "application"], long)
+             |> put_in(["spec", "serves"], [
+               %{"name" => "admin", "port" => 4000, "public" => true}
+             ])
+           end, "an entry whose name is longer than 63", "at most 63 characters"}
+        ] do
+      assert refused(as_governance("create", change.(ok), dir, ["--dry-run=server"]), why) =~
+               message
+    end
+
+    assert {_output, 0} = as_governance("create", ok, dir, ["--dry-run=server"])
   end
 
   defp as_governance(verb, manifest, dir, opts \\ []) do

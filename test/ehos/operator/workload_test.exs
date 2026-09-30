@@ -234,7 +234,13 @@ defmodule Ehos.Operator.WorkloadTest do
     end
 
     test "an Ingress carries the installation's class and annotations, and asks for a certificate when told to (D-62)" do
-      plain = hd(Workload.ingresses(workload!(), settings()))
+      plain =
+        hd(
+          Workload.ingresses(
+            workload!(),
+            settings(%{ingress: %{"className" => "", "annotations" => %{}, "tls" => false}})
+          )
+        )
 
       refute Map.has_key?(plain["spec"], "ingressClassName")
       refute Map.has_key?(plain["spec"], "tls")
