@@ -1,0 +1,191 @@
+defmodule Ehos.Cluster.OperatorDataAccessTest do
+  # D-54, D-55, D-59: in ehos-data the operator writes database roles, the database's schemas and
+  # the roles' passwords, and nothing more; it never reads a Secret there, where the client CA's
+  # key is. Each request is made as its service account, with --dry-run=server where nothing
+  # should be written, and each refusal names the layer that refuses it.
+  use Ehos.ClusterCase, async: true
+
+  @moduletag :tmp_dir
+  @moduletag evidence: "D-55"
+
+  @writes "ehos-operator-writes"
+  @data "ehos-data"
+  @instance "shared"
+
+  setup do
+    %{operator: service_account("operator")}
+  end
+
+  test "reads no Secret in ehos-data, and creates and deletes only its roles' passwords", %{
+    operator: operator,
+    tmp_dir: dir
+  } do
+    refute can_i?(operator, "get", "secrets", @data)
+    refute can_i?(operator, "list", "secrets", @data)
+    refute can_i?(operator, "watch", "secrets", @data)
+    assert can_i?(operator, "create", "secrets", @data)
+
+    assert :allowed = create_as(operator, @data, password("ehos-role-ledger-production-app"), dir)
+
+    # CloudNativePG's own Secrets, the client CA's key among them, are out of its reach.
+    assert {:denied, @writes} = create_as(operator, @data, password("shared-ca"), dir)
+
+    assert {:denied, @writes} =
+             create_as(operator, @data, unlabelled(password("ehos-role-x-app")), dir)
+
+    assert {:denied, @writes} =
+             as(operator, ["-n", @data, "delete", "secret", "#{@instance}-ca", "--dry-run=server"])
+  end
+
+  # CloudNativePG's own validation refuses a role with `ensure: absent`, a reserved role's name
+  # and a database named postgres, before the policy sees them.
+  test "writes a database role that logs in with a connection limit, and nothing more", %{
+    operator: operator,
+    tmp_dir: dir
+  } do
+    assert :allowed = create_as(operator, @data, role("ledger_production_app"), dir)
+    assert :allowed = create_as(operator, @data, role("ledger_production_owner"), dir)
+
+    for {why, manifest} <- [
+          superuser: role("x_app", %{"superuser" => true}),
+          createrole: role("x_app", %{"createrole" => true}),
+          createdb: role("x_app", %{"createdb" => true}),
+          replication: role("x_app", %{"replication" => true}),
+          bypassrls: role("x_app", %{"bypassrls" => true}),
+          membership: role("x_app", %{"inRoles" => ["apps_owner"]}),
+          client_certificate: role("x_app", %{"clientCertificate" => %{}}),
+          no_limit: Map.update!(role("x_app"), "spec", &Map.delete(&1, "connectionLimit")),
+          no_login: role("x_app", %{"login" => false}),
+          dropped_with_its_object: role("x_app", %{"databaseRoleReclaimPolicy" => "delete"}),
+          another_password: role("x_app", %{"passwordSecret" => %{"name" => "shared-app"}}),
+          apps_owner: role("apps_owner"),
+          not_an_applications: role("reader"),
+          unlabelled: unlabelled(role("x_app"))
+        ] do
+      assert {:denied, @writes} == create_as(operator, @data, manifest, dir),
+             "a database role with #{why} was admitted"
+    end
+
+    # CloudNativePG reserves these names itself; the policy refuses them too, whichever answers.
+    for name <- [
+          "streaming_replica",
+          "postgres",
+          "pg_database_owner",
+          "cnpg_pooler_pgbouncer_app"
+        ] do
+      refute create_as(operator, @data, role(name), dir) == :allowed, "#{name} was admitted"
+    end
+  end
+
+  test "writes only apps, and never drops a schema", %{operator: operator, tmp_dir: dir} do
+    assert :allowed = create_as(operator, @data, database(["ledger_production"]), dir)
+
+    for {why, manifest} <- [
+          another_database: put_in(database([]), ["spec", "name"], "ledger"),
+          another_owner: put_in(database([]), ["spec", "owner"], "ledger_production_owner"),
+          template: put_in(database([]), ["spec", "isTemplate"], true),
+          dropped: put_in(database([]), ["spec", "ensure"], "absent"),
+          dropped_with_its_object:
+            put_in(database([]), ["spec", "databaseReclaimPolicy"], "delete"),
+          extension: put_in(database([]), ["spec", "extensions"], [%{"name" => "dblink"}]),
+          schema_dropped:
+            put_in(database([]), ["spec", "schemas"], [
+              %{
+                "name" => "ledger_production",
+                "owner" => "ledger_production_owner",
+                "ensure" => "absent"
+              }
+            ]),
+          schema_given_away:
+            put_in(database([]), ["spec", "schemas"], [
+              %{"name" => "ledger_production", "owner" => "payroll_production_owner"}
+            ])
+        ] do
+      assert {:denied, @writes} == create_as(operator, @data, manifest, dir),
+             "a database with #{why} was admitted"
+    end
+
+    # An update may add a schema and must keep every one there was. The object is made for the
+    # test, for a cluster that does not exist, so CloudNativePG touches no real database.
+    name = "cluster-test-#{System.unique_integer([:positive])}"
+    existing = put_in(database(["a_x"]), ["metadata", "name"], name)
+    existing = put_in(existing, ["spec", "cluster", "name"], name)
+
+    assert {_output, 0} =
+             kubectl(["--as", operator, "-n", @data, "create", "-f", write!(existing, dir)])
+
+    on_exit(fn -> kubectl(["-n", @data, "delete", "database", name, "--wait=false"]) end)
+
+    added = put_in(existing, ["spec", "schemas"], schemas(["a_x", "b_x"]))
+    removed = put_in(existing, ["spec", "schemas"], schemas(["b_x"]))
+
+    assert :allowed = replace_as(operator, added, dir)
+    assert {:denied, @writes} = replace_as(operator, removed, dir)
+  end
+
+  defp replace_as(user, manifest, dir),
+    do:
+      as(user, [
+        "-n",
+        @data,
+        "apply",
+        "--server-side",
+        "--force-conflicts",
+        "--dry-run=server",
+        "--field-manager",
+        "ehos-operator",
+        "-f",
+        write!(manifest, dir)
+      ])
+
+  defp password(name) do
+    %{
+      "apiVersion" => "v1",
+      "kind" => "Secret",
+      "type" => "kubernetes.io/basic-auth",
+      "metadata" => %{"name" => name, "labels" => labels()},
+      "stringData" => %{"username" => "x", "password" => "not-a-password"}
+    }
+  end
+
+  defp role(name, spec \\ %{}) do
+    %{
+      "apiVersion" => "postgresql.cnpg.io/v1",
+      "kind" => "DatabaseRole",
+      "metadata" => %{"name" => String.replace(name, "_", "-"), "labels" => labels()},
+      "spec" =>
+        Map.merge(
+          %{
+            "cluster" => %{"name" => @instance},
+            "name" => name,
+            "login" => true,
+            "connectionLimit" => 10,
+            "databaseRoleReclaimPolicy" => "retain",
+            "passwordSecret" => %{"name" => "ehos-role-" <> String.replace(name, "_", "-")}
+          },
+          spec
+        )
+    }
+  end
+
+  defp database(schemas) do
+    %{
+      "apiVersion" => "postgresql.cnpg.io/v1",
+      "kind" => "Database",
+      "metadata" => %{"name" => "#{@instance}-apps-test", "labels" => labels()},
+      "spec" => %{
+        "cluster" => %{"name" => @instance},
+        "name" => "apps",
+        "owner" => "apps_owner",
+        "databaseReclaimPolicy" => "retain",
+        "schemas" => schemas(schemas)
+      }
+    }
+  end
+
+  defp schemas(names), do: for(name <- names, do: %{"name" => name, "owner" => name <> "_owner"})
+
+  defp labels, do: %{"app.kubernetes.io/managed-by" => "ehos-operator"}
+
+  defp unlabelled(manifest), do: put_in(manifest, ["metadata", "labels"], %{})
+end

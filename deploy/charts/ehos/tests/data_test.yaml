@@ -81,7 +81,7 @@ tests:
           storageClass: fast
     asserts:
       - hasDocuments:
-          count: 8
+          count: 10
       - equal:
           path: spec.storage.storageClass
           value: fast
