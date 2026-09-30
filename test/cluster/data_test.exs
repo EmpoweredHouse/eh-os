@@ -105,18 +105,62 @@ defmodule Ehos.Cluster.DataTest do
       ])
       |> last_line()
 
-    # Labelled as an environment's, with no network rules of its own, so only ehos-data's apply.
-    environment =
-      namespace!(
-        "cluster-test-data-env",
-        %{"app.kubernetes.io/managed-by" => "ehos-operator"},
-        dir
-      )
-
+    # An environment's namespace as the operator makes it, but with no network rules of its own,
+    # so only ehos-data's apply. Only the operator may label one so.
+    environment = environment_namespace!(dir)
     other = namespace!("cluster-test-data-other", %{}, dir)
 
     assert probe(environment, target, 5432, dir) =~ "reached"
     assert probe(other, target, 5432, dir) =~ "blocked"
+  end
+
+  # D-54, D-55: ehos-data admits a namespace labelled as the operator's, so nobody else, a
+  # cluster administrator included, may make one or label one so.
+  test "only the operator marks a namespace as an environment's", %{tmp_dir: dir} do
+    name = "cluster-test-data-#{System.unique_integer([:positive])}"
+    managed = %{"app.kubernetes.io/managed-by" => "ehos-operator"}
+
+    manifest = %{"apiVersion" => "v1", "kind" => "Namespace", "metadata" => %{"name" => name}}
+
+    for labels <- [managed, %{"ehos.empowered.house/environment" => "production"}] do
+      path = write!(put_in(manifest, ["metadata", "labels"], labels), dir)
+      {output, status} = kubectl(["create", "--dry-run=server", "-f", path])
+
+      assert status != 0
+      assert output =~ "Only EHOS's operator"
+    end
+
+    plain = namespace!("cluster-test-data-plain", %{}, dir)
+
+    {output, status} =
+      kubectl(["label", "namespace", plain, "app.kubernetes.io/managed-by=ehos-operator"])
+
+    assert status != 0
+    assert output =~ "Only EHOS's operator"
+  end
+
+  defp environment_namespace!(dir) do
+    environment = "cluster-test-data-#{System.unique_integer([:positive])}"
+    name = "ehos-env-" <> environment
+
+    manifest = %{
+      "apiVersion" => "v1",
+      "kind" => "Namespace",
+      "metadata" => %{
+        "name" => name,
+        "labels" => %{
+          "app.kubernetes.io/managed-by" => "ehos-operator",
+          "ehos.empowered.house/environment" => environment,
+          "pod-security.kubernetes.io/enforce" => "restricted",
+          "pod-security.kubernetes.io/audit" => "restricted",
+          "pod-security.kubernetes.io/warn" => "restricted"
+        }
+      }
+    }
+
+    kubectl!(["--as", service_account("operator"), "create", "-f", write!(manifest, dir)])
+    on_exit(fn -> kubectl(["delete", "namespace", name, "--wait=false"]) end)
+    name
   end
 
   defp namespace!(prefix, labels, dir) do

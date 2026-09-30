@@ -63,6 +63,8 @@ defmodule Ehos.Repo.Migrations.CreateResourcesAndResourceBindings do
 
     # Two bindings never share a schema's name, on any resource (D-54).
     create unique_index(:resource_bindings, [:schema], where: "schema IS NOT NULL")
+    # An environment's bindings, and whether any names it (D-58): the unique indexes are partial.
+    create index(:resource_bindings, [:environment_id])
     create index(:resource_bindings, [:resource_id])
     create index(:resource_bindings, [:application_id])
 

@@ -192,3 +192,57 @@ metadata:
 spec:
   policyName: {{ include "ehos.name" (dict "context" . "component" "environment-images") }}
   validationActions: ["Deny"]
+---
+# D-54, D-55: a namespace labelled as the operator's is an environment's: ehos-data admits it on
+# 5432, and the operator's policy trusts its environment label. Whoever else may create or label
+# namespaces, a GitOps controller or a CI deployer, cannot make one: only the operator sets either
+# label, and nobody else changes them once set.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ include "ehos.name" (dict "context" . "component" "environment-namespaces") }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: operator
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        resources: ["namespaces"]
+        operations: ["CREATE", "UPDATE"]
+  matchConditions:
+    - name: not-the-operator
+      expression: request.userInfo.username != {{ $user | squote }}
+  variables:
+    - name: newLabels
+      expression: object.metadata.?labels.orValue({})
+    - name: oldLabels
+      expression: "request.operation == 'UPDATE' ? oldObject.metadata.?labels.orValue({}) : {}"
+  validations:
+    # Nobody but the operator makes a namespace the operator's; one that already is stays so.
+    - expression: >-
+        variables.newLabels[?'app.kubernetes.io/managed-by'].orValue('') != 'ehos-operator' ||
+        variables.oldLabels[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator'
+      message: >-
+        Only EHOS's operator marks a namespace app.kubernetes.io/managed-by=ehos-operator.
+      reason: Forbidden
+    # Nor names the environment a namespace belongs to: it may only be kept, or removed.
+    - expression: >-
+        variables.newLabels[?'ehos.empowered.house/environment'].orValue('') in
+          ['', variables.oldLabels[?'ehos.empowered.house/environment'].orValue('')]
+      message: >-
+        Only EHOS's operator sets a namespace's ehos.empowered.house/environment label.
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ include "ehos.name" (dict "context" . "component" "environment-namespaces") }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: operator
+spec:
+  policyName: {{ include "ehos.name" (dict "context" . "component" "environment-namespaces") }}
+  validationActions: ["Deny"]
