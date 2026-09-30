@@ -81,17 +81,27 @@ defmodule Ehos.Cluster do
   Nothing here contacts the API server: a cluster that cannot be reached shows up at the first call.
   """
   #
-  # The `k8s` application must be running: a service account's token is renewed by a process it
-  # supervises. What `k8s` exits with here is returned, like any other failure.
+  # It starts the `k8s` application first: a service account's token is renewed by a process it
+  # supervises, and a release command run with `bin/ehos eval` starts no application of its own.
+  # What `k8s` exits with here is returned, like any other failure.
   @spec connect(connection()) :: {:ok, K8s.Conn.t()} | {:error, String.t()}
   def connect(:service_account) do
-    contained(fn -> K8s.Conn.from_service_account() end)
+    contained(fn -> started(fn -> K8s.Conn.from_service_account() end) end)
     |> connected("the pod's service account (is it in a cluster?)")
   end
 
   def connect({:kubeconfig, path, context}) do
-    contained(fn -> K8s.Conn.from_file(Path.expand(path), context: context) end)
+    contained(fn ->
+      started(fn -> K8s.Conn.from_file(Path.expand(path), context: context) end)
+    end)
     |> connected("#{path}, context #{context}")
+  end
+
+  defp started(connect) do
+    case Application.ensure_all_started(:k8s) do
+      {:ok, _started} -> connect.()
+      {:error, reason} -> {:error, {:k8s_not_started, reason}}
+    end
   end
 
   defp connected({:ok, conn}, _source), do: {:ok, conn}

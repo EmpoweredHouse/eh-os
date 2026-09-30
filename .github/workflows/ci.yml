@@ -191,7 +191,10 @@ jobs:
           # Without the chart's settings for environments the operator refuses to start, naming
           # them (D-55).
           if docker run --rm "${run[@]}" -e EHOS_ROLE=operator ehos:ci >unset.log 2>&1; then exit 1; fi
-          grep -q "the operator's environment lacks EHOS_ENVIRONMENT_SETTINGS" unset.log
+          grep -q "the operator's environment lacks EHOS_ENVIRONMENT_SETTINGS" unset.log || {
+            cat unset.log
+            exit 1
+          }
 
           # With them, but without a cluster, it refuses to start, naming what it tried.
           settings='{"quota":{},"limits":[],"ingressController":{"namespace":"kube-system","podLabels":{},"ports":[]},"dns":{"namespace":"kube-system","podLabels":{},"ports":[]}}'

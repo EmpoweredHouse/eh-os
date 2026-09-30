@@ -9,7 +9,12 @@ defmodule Ehos.Cluster.EnvironmentTest do
   # loaded cluster uses them: ExUnit's own minute would end it first.
   @moduletag timeout: :timer.minutes(5)
 
-  setup %{tmp_dir: dir} do
+  # Every test but those that make their own gets an environment written as the console writes one.
+  setup %{tmp_dir: dir} = context do
+    if context[:own_environment], do: {:ok, %{}}, else: {:ok, written_environment(dir)}
+  end
+
+  defp written_environment(dir) do
     name = "cluster-test-#{System.unique_integer([:positive])}"
 
     # Written as the governance plane's own account, which is how the console writes it.
@@ -124,6 +129,7 @@ defmodule Ehos.Cluster.EnvironmentTest do
   # D-58: the installer's way to the first environment writes its object as the console does. The
   # release command starts nothing, so it must start the Kubernetes client itself.
   @tag evidence: "D-58"
+  @tag :own_environment
   test "the release command creates an environment the operator realises, and it is removed" do
     name = "cluster-test-release-#{System.unique_integer([:positive])}"
 
@@ -139,6 +145,7 @@ defmodule Ehos.Cluster.EnvironmentTest do
   # Stage 4's closing test creates `staging` so, from a script that starts nothing but the
   # database: on a fresh cluster, where it did not exist yet, that failed with cluster_refused.
   @tag evidence: "D-58"
+  @tag :own_environment
   test "creating an environment from a script that starts nothing writes its object" do
     name = "cluster-test-script-#{System.unique_integer([:positive])}"
 
@@ -163,8 +170,6 @@ defmodule Ehos.Cluster.EnvironmentTest do
   # cluster has let its object go, so the tests leave no current row behind.
   defp remove!(name) do
     release!("""
-    {:ok, _started} = Application.ensure_all_started(:k8s)
-
     {:ok, _result, _apps} =
       Ecto.Migrator.with_repo(Ehos.Repo, fn _repo ->
         environment = Ehos.Environments.get_environment_by_name("#{name}")
