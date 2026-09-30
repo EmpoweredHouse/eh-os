@@ -15,6 +15,7 @@ defmodule Ehos.Release do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Environments
+  alias Ehos.Environments.Environment
   alias Ehos.Health.Database
 
   @app :ehos
@@ -233,7 +234,7 @@ defmodule Ehos.Release do
 
   defp why_not(:name_too_long),
     do:
-      "its name is longer than #{Ehos.Environments.Environment.max_name_length()} characters, " <>
+      "its name is longer than #{Environment.max_name_length()} characters, " <>
         "so no namespace can be made for it"
 
   defp why_not(:being_removed),
