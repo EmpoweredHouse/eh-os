@@ -106,7 +106,13 @@ Settled inside D-55, and what goes beyond it:
   `staging`, so the closing test's script created it, from `bin/ehos eval`, without the Kubernetes
   client started, and was refused; and the image job's operator refused first for lacking its
   settings. `Ehos.Cluster.connect/1` now starts the client, a cluster test creates an environment
-  as that script does, and the image job checks both refusals.
+  as that script does, and the image job checks both refusals. Its second run found that
+  `config/runtime.exs` raised for an operator without its settings on every command in the role,
+  so `bin/migrate` there never reached its own refusal: `runtime.exs` now records the reason as
+  `:environment_error`, and `Ehos.Operator.children/1` refuses to start the manager with it. The
+  job's checks were run against a local build of the image. Its `Cluster` job also failed to fetch
+  `eh-os-contract` with the App's token, "Repository not found", where the run before had fetched
+  it: not this branch's code, and the next run shows whether the App's access changed.
 - **Stage 4's closing test and a loaded machine.** One full cluster run failed four of the closing
   test's cases with `expired`: at a load average near 25, its `setup_all`, which builds and deploys
   `ledger`, outlasted the credentials' ten minutes. Run alone it passed, 8 of 8, in 33 s. A slow

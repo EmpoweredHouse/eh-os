@@ -12,7 +12,11 @@ defmodule Ehos.Operator do
 
     * `conn: :service_account` — the pod's own service account, in the cluster;
     * `conn: {:kubeconfig, path, context}` — a kubeconfig file, in development;
-    * `manager: false` — no manager at all, in tests that only need the tree.
+    * `manager: false` — no manager at all, in tests that only need the tree;
+    * `environment:` — what it makes for every environment (`Ehos.Operator.Environment`), read
+      from the chart's variables in `config/runtime.exs`;
+    * `environment_error:` — why those variables were refused, in production, which stops the
+      manager from starting (D-55).
   """
 
   use Boundary, top_level?: true, deps: [Ehos.Cluster]
