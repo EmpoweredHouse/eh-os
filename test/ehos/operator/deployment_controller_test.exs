@@ -653,6 +653,25 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       refute fetch(cluster, "Deployment", "ehos-env-production", "ledger")
     end
 
+    test "that the API refuses keeps the data's condition and its grants Job in the status", %{
+      cluster: cluster
+    } do
+      run(:add, deployment())
+      applied_by_cloudnativepg(cluster)
+      run(:reconcile, deployment())
+      job_succeeded(cluster)
+
+      stub(KubeMock, :apply, fn _conn, manifest ->
+        if manifest["kind"] == "Deployment", do: {:error, {:invalid, "no"}}, else: :ok
+      end)
+
+      result = run(:reconcile, deployment())
+
+      assert %{"status" => "True", "reason" => "Provisioned"} = data_ready(result)
+      assert %{"status" => "False", "reason" => "DeploymentNotApplied"} = ready(result)
+      assert status(result)["grantsJob"] == Binding.job_name(@binding, settings())
+    end
+
     test "that the API refuses stops at its step, and says which", %{cluster: cluster} do
       stub(KubeMock, :apply, fn _conn, manifest ->
         if manifest["kind"] == "Deployment", do: {:error, {:invalid, "no"}}, else: :ok

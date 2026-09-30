@@ -94,7 +94,7 @@ defmodule Ehos.Operator.DeploymentController do
            {:ok, workload} <- Workload.from_deployment(axn.resource),
            :ok <- environment(axn.conn, workload.environment),
            {:ok, axn} <- data(axn, workload.binding, settings),
-           :ok <- workload(axn.conn, workload, settings) do
+           :ok <- applied_workload(axn, workload, settings) do
         {:ok, axn}
       else
         # Before the data was looked at: neither is ready, for the same reason.
@@ -169,6 +169,15 @@ defmodule Ehos.Operator.DeploymentController do
 
       {:error, reason, message} ->
         {:error, condition(axn, "DataReady", "False", reason, message), reason, message}
+    end
+  end
+
+  # The data is in place by now, and its condition and grants Job stay in the status whatever the
+  # workload's step answers: a pass that loses them would run the grants again.
+  defp applied_workload(axn, workload, settings) do
+    case workload(axn.conn, workload, settings) do
+      :ok -> :ok
+      {:error, reason, message} -> {:error, axn, reason, message}
     end
   end
 
