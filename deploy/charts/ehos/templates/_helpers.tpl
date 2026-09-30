@@ -280,8 +280,9 @@ environment has nothing to bind a database to, which refuses a deployment that n
 {{- end -}}
 {{- $_ := set $names $name true -}}
 {{- $version := required (printf "dataResources.postgres %s: version, the major version its image runs, is required" $name) .version -}}
-{{- if not (and (kindIs "float64" $version) (ge (int $version) 1) (eq (float64 (int $version)) $version)) -}}
-{{- fail (printf "dataResources.postgres %s: version must be a PostgreSQL major version, such as 18" $name) -}}
+{{- /* A values file gives a float64, `--set` an int64. Ehos.Resources.settings/1 takes 1 to 999. */ -}}
+{{- if not (and (or (kindIs "float64" $version) (kindIs "int64" $version) (kindIs "int" $version)) (eq (float64 (int $version)) (float64 $version)) (ge (int $version) 1) (le (int $version) 999)) -}}
+{{- fail (printf "dataResources.postgres %s: version must be a PostgreSQL major version from 1 to 999, such as 18" $name) -}}
 {{- end -}}
 {{- $image := required (printf "dataResources.postgres %s: imageName is required" $name) .imageName -}}
 {{- if not (regexMatch "@sha256:[a-f0-9]{64}$" $image) -}}

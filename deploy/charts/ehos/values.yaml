@@ -176,7 +176,8 @@ dataResources:
   # its `instances`, `storageSize`, `storageClass` and `resources`, as for the governance
   # database. An application gets a schema on one of them, with two roles. A second instance, for
   # a region or for one application, is another entry. An entry removed stays registered, since
-  # bindings may name it; its Cluster, and its data, are deleted with the entry.
+  # bindings may name it, and its Cluster and data are kept, as they are on `helm uninstall`:
+  # delete one with `kubectl` once nothing is bound to it.
   postgres:
     - name: shared
       version: 18

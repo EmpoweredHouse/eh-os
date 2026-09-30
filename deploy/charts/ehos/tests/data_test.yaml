@@ -186,3 +186,31 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "is listed twice"
+
+  # Removing an entry, or uninstalling, must not delete what bindings name.
+  - it: keeps the namespace and every instance when Helm would delete them
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+        documentSelector:
+          path: kind
+          value: Cluster
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+        documentSelector:
+          path: kind
+          value: Namespace
+
+  # The governance role refuses to start on a list it cannot read: the chart refuses it first.
+  - it: refuses a version above 999, which the governance role would refuse at start
+    set:
+      dataResources.postgres:
+        - name: shared
+          version: 1000
+          imageName: ghcr.io/cloudnative-pg/postgresql:18@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          storageSize: 1Gi
+    asserts:
+      - failedTemplate:
+          errorPattern: "from 1 to 999"
