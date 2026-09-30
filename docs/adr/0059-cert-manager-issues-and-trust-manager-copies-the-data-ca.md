@@ -39,8 +39,9 @@ to environments the operator makes.
 
 ## Decision drivers
 
-1. Nothing that is not CloudNativePG reads a Secret in `ehos-data`: the client CA's key there
-   gives every instance's data (D-54, D-55).
+1. Nothing reads a Secret in `ehos-data` but the controllers that must write there, CloudNativePG
+   and whatever issues its certificates: the client CA's key there gives every instance's data
+   (D-54, D-55).
 2. Neither of EHOS's service accounts reads a Secret that holds a CA's key (D-45, D-55).
 3. A certificate that is renewed reaches every environment before it is used, with nobody acting.
 4. Standard, maintained tools before anything EHOS writes (`CONTRIBUTING.md`).
@@ -62,22 +63,34 @@ to environments the operator makes.
 ## Decision outcome
 
 Chosen option: **"cert-manager issues the server certificates, trust-manager copies the CA's
-certificate"**, because it is the only option in which nothing but CloudNativePG reads a Secret in
-`ehos-data`, the CA a workload trusts changes only when a person rotates it, and every copy is made
-by a maintained tool.
+certificate"**, because it keeps the copy's reader, trust-manager, out of `ehos-data`, keeps the
+key a workload's trust rests on unchanged until a person rotates it, and has every copy made by a
+maintained tool.
 
 - **cert-manager and trust-manager are prerequisite releases**, as CloudNativePG is (D-30), each
   pinned by the digest of its chart in `mix ehos.cluster up`. trust-manager keeps its default
   trust namespace, cert-manager's own, with Secret targets off, so it writes ConfigMaps only.
 - **One CA for the data resources**, a `Certificate` with `isCA: true` in cert-manager's namespace,
-  valid for ten years, and a `ClusterIssuer` `ehos-data` that signs with it. The chart writes them.
+  valid for ten years, with `privateKey.rotationPolicy: Never`, and a `ClusterIssuer` `ehos-data`
+  that signs with it. The chart writes them. cert-manager renews the CA's certificate at two
+  thirds of its life, and since the key stays, a server certificate signed before verifies
+  against the renewed one too; a new key is a rotation, below.
 - **Each instance's server certificate** is a `Certificate` in `ehos-data` issued by `ehos-data`,
-  for the instance's Services (`<instance>-rw`, `-ro`, `-r`, with and without
-  `.ehos-data.svc`), renewed by cert-manager. CloudNativePG is given it as `serverTLSSecret`, and
-  the same Secret, whose `ca.crt` is the CA's certificate, as `serverCASecret`. CloudNativePG keeps
-  its own client CA in `<instance>-ca`, which only it reads.
-- **An admission policy** lets a `Certificate` name the `ClusterIssuer` `ehos-data` only in
-  `ehos-data`, so no other namespace can have a certificate the workloads trust for a database.
+  for each of the instance's Services (`<instance>-rw`, `-ro` and `-r`) in all four of its forms:
+  the bare name, `.ehos-data`, `.ehos-data.svc` and `.ehos-data.svc.cluster.local`, as
+  CloudNativePG's own certificate does. cert-manager renews it. CloudNativePG is given it as
+  `serverTLSSecret`, and the same Secret, whose `ca.crt` is the CA's certificate, as
+  `serverCASecret`. CloudNativePG keeps its own client CA in `<instance>-ca`, which trust-manager
+  never reads.
+- **An admission policy** lets a `Certificate` or a `CertificateRequest` name the `ClusterIssuer`
+  `ehos-data` (`kind: ClusterIssuer`, group `cert-manager.io`) only in `ehos-data`, and refuses a
+  Kubernetes `CertificateSigningRequest` for the signer `clusterissuers.cert-manager.io/ehos-data`
+  from anyone. cert-manager signs a `CertificateRequest` its default approver approves, which is
+  every one, so a policy on `Certificate` alone would leave any namespace a way to a certificate
+  the workloads trust for a database.
+- **A workload connects with `channel_binding=require`** (D-56's `DATABASE_URL`, step 6), so a
+  certificate for the database's name, however obtained, cannot relay its SCRAM login to the real
+  server.
 - **One `Bundle`, `ehos-data-ca`**, from the key `ca.crt` of the CA's Secret, to the key `ca.crt`
   of a ConfigMap of that name in every namespace labelled `app.kubernetes.io/managed-by:
   ehos-operator`, which only the operator may set. Every instance's certificate verifies against
@@ -91,24 +104,30 @@ by a maintained tool.
 
 ### Consequences
 
-- Good, because nothing but CloudNativePG reads a Secret in `ehos-data`: the client CA's key, the
-  roles' passwords and `apps_owner`'s stay where only the database's own operator sees them.
-- Good, because the CA workloads trust lasts ten years while the server certificates it signs are
-  renewed, so no renewal changes what a workload verifies against: CloudNativePG's own CA, of three
-  months, would have, and a lagging copy would have failed connections.
+- Good, because trust-manager, which copies into every environment, reads no Secret in
+  `ehos-data`: the client CA's key and the roles' passwords are read only by the two controllers
+  that write there.
+- Good, because the key workloads trust stays while cert-manager renews the certificates, so no
+  renewal breaks what a workload verifies against: CloudNativePG's own CA, of three months, would
+  have, and a lagging copy would have failed connections.
 - Good, because the operator's rights stay as D-55 wrote them.
 - Bad, because cert-manager becomes a prerequisite of every installation, not of the local cluster
   only, and so does trust-manager: two releases with their own upgrades.
+- Bad, because cert-manager's controller may read Secrets in every namespace, as its chart grants
+  by default, since it writes certificates there: `ehos-data`'s client CA key among them, which
+  gives every instance's data. It is trusted as CloudNativePG is. Mitigation: none beyond that
+  trust, which every installation running cert-manager already gives it; the operator's
+  confinement is unchanged.
 - Bad, because cert-manager and trust-manager read the Secrets in cert-manager's namespace, the
-  data CA's key among them. Its holder can impersonate a database to a workload, from a position
-  on the network, though not read the database, whose client CA is elsewhere. Mitigation: both are
-  maintained by the cert-manager project, and the key is in no namespace EHOS or an application
-  runs in.
+  data CA's key among them. Its holder, on the network path, can present a certificate for a
+  database; `channel_binding=require` keeps it from relaying a workload's login, so it learns no
+  data. Mitigation: the key is in no namespace EHOS or an application runs in.
 - Bad, because rotating the data CA, once in ten years or after a compromise, is a person's work:
   the new CA's certificate is added to the Bundle beside the old one, the server certificates are
   reissued, then the old one is removed. The chart documents it.
 - Bad, because a `ClusterIssuer` can be named from any namespace; only the admission policy keeps
-  it to `ehos-data`, and a cluster test fails without it.
+  it to `ehos-data`, over `Certificate`, `CertificateRequest` and `CertificateSigningRequest`, and
+  a cluster test fails without each.
 - Bad, because trust-manager's `Bundle` API is `v1alpha1`: trust-manager is introducing a
   `ClusterBundle` in another group, and EHOS's objects will move to it when it is released.
 - Neutral: the certificates are public, and a person who may label a namespace as an environment's
@@ -122,7 +141,9 @@ Cluster tests in step 5b:
   `ehos-ca` when the chart names EHOS's CA;
 - a workload's connection to its database verifies the server's certificate against the mounted
   file (`sslmode=verify-full`);
-- a `Certificate` naming the `ClusterIssuer` `ehos-data` outside `ehos-data` is refused;
+- a `Certificate` and a `CertificateRequest` naming the `ClusterIssuer` `ehos-data` outside
+  `ehos-data` are refused, and so is a `CertificateSigningRequest` for its signer;
+- a workload's connection without channel binding is refused by its own configuration;
 - the operator's service account is refused `get` on every Secret in `ehos-data` (D-55), and
   trust-manager's has no right to read one there.
 
@@ -141,10 +162,9 @@ Cluster tests in step 5b:
 
 ### cert-manager issues the server certificates, trust-manager copies the CA's certificate
 
-- Good, because `ehos-data`'s Secrets are read by CloudNativePG alone, and the CA workloads trust
-  is stable.
-- Bad, because it is two prerequisites, and a `ClusterIssuer` needs an admission policy to stay in
-  `ehos-data`.
+- Good, because trust-manager reads nothing in `ehos-data`, and the key workloads trust is stable.
+- Bad, because it is two prerequisites, cert-manager still reads `ehos-data`'s Secrets, and a
+  `ClusterIssuer` needs an admission policy to stay in `ehos-data`.
 
 ### CA certificates the chart makes
 
@@ -169,7 +189,9 @@ Cluster tests in step 5b:
 - CloudNativePG 1.30, "Certificates": `serverTLSSecret` and `serverCASecret` may be given, the
   latter holding `ca.crt` alone; CloudNativePG then still manages the client CA. Its fixed
   `pg_hba` rules admit `streaming_replica` by certificate.
-- The finding that changed this record: the pre-PR security review of step 5a, 30 September 2026,
-  read on the local cluster that `shared`'s client CA is `shared-ca`.
+- The findings that changed this record, in the pre-PR reviews of step 5a on 30 September 2026:
+  `shared`'s client CA is `shared-ca` (first round); cert-manager signs a `CertificateRequest` as
+  well as a `Certificate`, reads Secrets in every namespace, renews a CA with a new key unless told
+  not to, and a server certificate lets a relay log in without channel binding (second round).
 - Revisit when the installation runs on Kubernetes 1.37 or later, where a ClusterTrustBundle could
   replace the copies, or when trust-manager's `ClusterBundle` is released.
