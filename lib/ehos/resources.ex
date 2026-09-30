@@ -227,6 +227,21 @@ defmodule Ehos.Resources do
     Repo.all(from r in Resource, where: r.serves == ^serves, order_by: r.name)
   end
 
+  @doc "Gets the resource with this id, or nil, also when the id is not a UUID."
+  @spec get_resource(String.t()) :: Resource.t() | nil
+  def get_resource(id) when is_binary(id), do: get(Resource, id)
+
+  @doc "Gets the application with this id, to bind, or nil, also when the id is not a UUID."
+  @spec get_application(String.t()) :: Application.t() | nil
+  def get_application(id) when is_binary(id), do: get(Application, id)
+
+  defp get(schema, id) do
+    case Ecto.UUID.cast(id) do
+      {:ok, id} -> Repo.get(schema, id)
+      :error -> nil
+    end
+  end
+
   @doc "Gets the resource with this name, or nil."
   @spec get_resource_by_name(String.t()) :: Resource.t() | nil
   def get_resource_by_name(name) when is_binary(name), do: Repo.get_by(Resource, name: name)
@@ -409,12 +424,7 @@ defmodule Ehos.Resources do
 
   @doc "Gets the binding with this id, or nil, also when the id is not a UUID."
   @spec get_binding(String.t()) :: Binding.t() | nil
-  def get_binding(id) when is_binary(id) do
-    case Ecto.UUID.cast(id) do
-      {:ok, id} -> Repo.get(Binding, id)
-      :error -> nil
-    end
-  end
+  def get_binding(id) when is_binary(id), do: get(Binding, id)
 
   @doc """
   Which resource, and which schema, a need of `kind` would get for the application named

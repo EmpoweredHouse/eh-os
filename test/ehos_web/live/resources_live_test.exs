@@ -8,9 +8,11 @@ defmodule EhosWeb.ResourcesLiveTest do
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
   import Mox
+  import Ecto.Query
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications.Application
+  alias Ehos.Audit.Event
   alias Ehos.Environments
   alias Ehos.Environments.ClusterMock
   alias Ehos.Repo
@@ -95,7 +97,7 @@ defmodule EhosWeb.ResourcesLiveTest do
     end
 
     @tag evidence: "D-57"
-    test "refuses a resource across the line, even one the page did not offer", %{conn: conn} do
+    test "refuses, and records, a resource across the line the page did not offer", %{conn: conn} do
       environment_fixture(%{name: "production", type: "production"})
       resource_fixture(name: "prod-db")
       other = resource_fixture(name: "test-db", serves: :non_production)
@@ -104,8 +106,31 @@ defmodule EhosWeb.ResourcesLiveTest do
 
       render_submit(view, "bind_default", %{"default" => %{"resource" => other.id}})
 
-      assert has_element?(view, "#flash-error", "Choose a resource")
+      assert has_element?(view, "#flash-error", "(D-57)")
       assert has_element?(view, "#default-resource", "None")
+
+      assert [%{outcome: :refused, reason: "across_the_line"}] =
+               Repo.all(from e in Event, where: e.action == "resource.bind")
+
+      render_submit(view, "bind_default", %{"default" => %{"resource" => "not-an-id"}})
+      assert has_element?(view, "#flash-error", "Choose a resource")
+    end
+
+    # D-58: a default binding names the environment, so it must be removable where it is shown.
+    test "removes the default, after which the environment can be removed", %{conn: conn} do
+      stub(ClusterMock, :delete_environment, fn "production" -> :ok end)
+      environment = environment_fixture(%{name: "production", type: "production"})
+      default_binding_fixture(environment, resource_fixture(name: "prod-db"))
+
+      {:ok, view, _html} = live(conn, ~p"/environments/production")
+
+      view |> element("#unbind-default") |> render_click()
+
+      assert has_element?(view, "#default-resource", "None")
+      assert Resources.bindings(environment) == []
+
+      view |> element("#remove-environment") |> render_click()
+      assert Environments.get_environment_by_name("production") == nil
     end
 
     test "gives an application its own resource, and removes it", %{conn: conn} do
@@ -147,15 +172,40 @@ defmodule EhosWeb.ResourcesLiveTest do
       assert has_element?(view, "#flash-error", "does not move")
     end
 
-    test "shows the bindings, and no form, to someone who may not bind", %{conn: conn} do
+    test "shows the default, and no form and no application, to someone who may not bind", %{
+      conn: conn,
+      operator: operator
+    } do
       environment = environment_fixture(%{name: "production", type: "production"})
       default_binding_fixture(environment, resource_fixture(name: "prod-db"))
+      ledger = Repo.insert!(%Application{name: "ledger"})
+
+      {:ok, _binding} =
+        Resources.bind_application(operator, environment, ledger, resource_fixture())
 
       {:ok, view, _html} = live(someone(conn), ~p"/environments/production")
 
       assert has_element?(view, "#default-resource", "prod-db")
+      refute has_element?(view, "#unbind-default")
       refute has_element?(view, "#default-resource-form")
       refute has_element?(view, "#application-resource-form")
+
+      # The list of applications needs ehos.application.register; their bindings here do too.
+      refute has_element?(view, "#application-resources")
+      refute render(view) =~ "ledger_production"
+
+      # A binding asked for all the same is refused, and recorded.
+      render_submit(view, "bind_application", %{
+        "override" => %{"application" => ledger.id, "resource" => resource_fixture().id}
+      })
+
+      assert has_element?(view, "#flash-error", "needs ehos.resource.manage")
+
+      assert %{outcome: :refused, reason: "forbidden"} =
+               Repo.one(
+                 from e in Event,
+                   where: e.action == "resource.bind" and e.outcome == :refused
+               )
     end
   end
 

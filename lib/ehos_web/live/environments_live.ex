@@ -161,13 +161,22 @@ defmodule EhosWeb.EnvironmentsLive do
     end
   end
 
-  # The resources an environment of `type` may take as its default (D-57).
+  # The resources an environment of `type` may take as its default (D-57), read again only when
+  # the type changes, and only for someone who is offered them.
   defp choosing(socket, type) do
     environment = %Environment{type: type}
+    serves = Resources.serves(environment)
 
-    socket
-    |> assign(:serves, Resources.serves(environment))
-    |> assign(:bindable, Resources.bindable(environment))
+    cond do
+      socket.assigns[:serves] == serves ->
+        socket
+
+      socket.assigns.manage_resources? ->
+        assign(socket, serves: serves, bindable: Resources.bindable(environment))
+
+      true ->
+        assign(socket, serves: serves, bindable: [])
+    end
   end
 
   # D-54: the default is chosen with the environment, and bound as a decision of its own once the
@@ -176,7 +185,7 @@ defmodule EhosWeb.EnvironmentsLive do
   defp created(socket, environment, id) do
     made = "Created #{environment.name}. The operator is making its namespace."
 
-    case Enum.find(socket.assigns.bindable, &(&1.id == id)) do
+    case id && Resources.get_resource(id) do
       nil ->
         made
 

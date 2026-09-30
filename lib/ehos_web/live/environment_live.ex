@@ -77,6 +77,15 @@ defmodule EhosWeb.EnvironmentLive do
               {@default.resource.name}
             </span>
             <span :if={is_nil(@default)} id="default-resource">None: a database is refused here</span>
+            <.button
+              :if={(@manage_resources? and @default) && is_nil(@default.used_at)}
+              id="unbind-default"
+              phx-click="unbind"
+              phx-value-id={@default.id}
+              data-confirm="Remove the default? A deployment that needs a database is then refused here."
+            >
+              Remove
+            </.button>
           </:item>
         </.list>
 
@@ -97,7 +106,9 @@ defmodule EhosWeb.EnvironmentLive do
           <.button id="bind-default" phx-disable-with="Binding...">Bind</.button>
         </.form>
 
-        <.table id="application-resources" rows={@streams.overrides}>
+        <%!-- An application's name is for those who manage its bindings: the list of applications
+        needs ehos.application.register. --%>
+        <.table :if={@manage_resources?} id="application-resources" rows={@streams.overrides}>
           <:col :let={{_id, binding}} label="Application">{binding.application.name}</:col>
           <:col :let={{_id, binding}} label="Resource">
             <span class="font-mono">{binding.resource.name}</span>
@@ -121,7 +132,11 @@ defmodule EhosWeb.EnvironmentLive do
           </:col>
         </.table>
 
-        <p :if={@override_count == 0} id="no-application-resources" class="text-sm">
+        <p
+          :if={@manage_resources? and @override_count == 0}
+          id="no-application-resources"
+          class="text-sm"
+        >
           No application has a resource of its own here.
         </p>
 
@@ -233,7 +248,8 @@ defmodule EhosWeb.EnvironmentLive do
       ) do
     environment = socket.assigns.environment
 
-    case Enum.find(socket.assigns.applications, &(&1.id == application_id)) do
+    # Looked up among every application, so a refusal for someone who may not bind is recorded.
+    case Resources.get_application(application_id) do
       nil ->
         {:noreply, put_flash(socket, :error, "That application no longer exists.")}
 
@@ -269,9 +285,10 @@ defmodule EhosWeb.EnvironmentLive do
     end
   end
 
-  # A resource is chosen among those the page offered, so an id from elsewhere names nothing.
+  # Any registered resource is handed to Ehos.Resources, which refuses one across D-57's line and
+  # records the refusal; an id that names none is not a decision.
   defp decide(socket, bind, id, done) do
-    case Enum.find(socket.assigns.bindable, &(&1.id == id)) do
+    case Resources.get_resource(id) do
       nil ->
         {:noreply, put_flash(socket, :error, "Choose a resource this environment may bind.")}
 

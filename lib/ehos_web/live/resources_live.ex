@@ -39,7 +39,7 @@ defmodule EhosWeb.ResourcesLive do
           </span>
           <.form
             :if={is_nil(resource.serves) and @manage?}
-            for={to_form(%{}, as: :resource)}
+            for={@classify_form}
             id={"#{id}-classify"}
             phx-submit="classify"
             class="flex items-end gap-2"
@@ -80,12 +80,13 @@ defmodule EhosWeb.ResourcesLive do
     {:ok,
      socket
      |> assign(:manage?, Resources.manage?(socket.assigns.current_scope))
+     |> assign(:classify_form, to_form(%{}, as: :resource))
      |> load()}
   end
 
   @impl true
   def handle_event("classify", %{"resource" => %{"id" => id, "serves" => serves}}, socket) do
-    case Enum.find(Resources.list_resources(), &(&1.id == id)) do
+    case Resources.get_resource(id) do
       nil ->
         {:noreply, put_flash(socket, :error, "That resource is not registered.")}
 
