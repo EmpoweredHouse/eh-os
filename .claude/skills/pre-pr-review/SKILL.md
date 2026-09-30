@@ -116,6 +116,16 @@ Look for these on purpose; each one has already happened here.
 - Database connections use TLS, verified against a CA (`DATABASE_CA_CERT_FILE`). From
   CloudNativePG's `<cluster>-ca` secret, mount only `ca.crt`, never the private key beside it.
 - A required value is checked in one helper, not in several templates.
+- Objects that hold data (a database `Cluster`, its namespace) carry
+  `helm.sh/resource-policy: keep`: removing an entry from a list, or `helm uninstall`, must not
+  delete what bindings name.
+- A number from values is a float64 in a values file and an int64 with `--set`: accept both, and
+  refuse in the chart what the application would refuse at start.
+- CloudNativePG's `<cluster>-ca` is the server CA and the client CA: its key signs a
+  `streaming_replica` certificate, which its own `pg_hba` admits. Nothing but CloudNativePG reads
+  it.
+- A label another policy or network rule trusts (`managed-by: ehos-operator`) is set by one
+  principal only, and an admission policy says so.
 
 **Tests against a cluster**
 

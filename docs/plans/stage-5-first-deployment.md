@@ -78,6 +78,37 @@ pod starts (below) becomes a gap in `docs/ADR.md`, G-23.
   the Job runs EHOS's own image (Postgrex is in it) or the policy names one more image.
 - Which role the `Database` object connects as: CloudNativePG's instance manager applies it over
   its local socket, so `apps_owner` logs in from nowhere, as `pg_hba` now says.
+- `ehos-data` admits every environment namespace on 5432, production's resources included: D-57's
+  line holds by credentials there. The environment's egress rule, one per resource its bindings
+  name, is what keeps a non-production environment's pods from production's instances on the
+  network too; its cluster test proves it.
+- Step 6's first deployment inserts the application's own binding, with its schema, before
+  anything is provisioned: the unique index on the schema's name is what keeps two applications on
+  a default from sharing a derived name (`a-b` in `c`, `a` in `b-c`). A binding that fails there is
+  refused and recorded.
+
+**The pre-PR review of 5a** (both reviews, first round) found, and the branch fixed, each with a
+test seen to fail before:
+
+- the data instances were deleted with an entry removed from the chart's list, or on
+  `helm uninstall`: they are kept (`helm.sh/resource-policy: keep`);
+- D-59's first choice gave trust-manager the client CA's key, with which it could replicate every
+  instance: D-59 was rewritten;
+- anyone who may label namespaces could make one an environment's, which `ehos-data` admits: an
+  admission policy lets only the operator;
+- an environment with a default resource could not be removed from the console;
+- a used default could move, a schema could start with `pg_`, and a rebinding was recorded as a
+  move;
+- the environment page showed application names to anyone signed in;
+- the chart refused a version given with `--set` and took one above 999, which stopped the
+  governance role;
+- refusals the pages made themselves were not recorded; a plain index on the environment was
+  missing; the creation form queried on every keystroke.
+
+Filed as a follow-up: #69, `ehos-data`'s egress to the API server is open to any address on 6443
+by default. Answered without a change: the default resource's select on the creation form is
+named by hand, since it is not a field of the environment's changeset, and a virtual field there
+would mix a binding into the environment.
 
 **Step 4, as merged** (PR #67, `572d113`), started on 29 September 2026 by the default the handoff
 named, since the user had not chosen between steps 3 and 4. Built:
