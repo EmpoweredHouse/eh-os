@@ -7,6 +7,9 @@ exclude = [
   "^https?://registry\\.example\\.com",
   # This repository is private until it is opened; anonymous requests to it return 404.
   "^https://github\\.com/EmpoweredHouse/eh-os",
+  # So are the tools and the first client application, which the plans cite by pull request.
+  "^https://github\\.com/EmpoweredHouse/ehos-tools",
+  "^https://github\\.com/EmpoweredHouse/ehos-ledger",
 ]
 exclude_path = ["(^|/)(deps|_build|cover|node_modules)/"]
 include_fragments = "anchor-only"
