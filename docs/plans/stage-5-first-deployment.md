@@ -13,7 +13,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 4 · Environments in the console, realised by the operator | merged: PR #67, `572d113`; follow-ups #63, #64, #66 and #68 (#65 fixed there); D-58 accepted by the user on 30 September 2026 | CI on `572d113` (run 36681165847): all five jobs green; Check ran 893 tests and 14 doctests, coverage 94.33% (the floor is 94) |
 | 5a · The register of resources, bindings, and the data instances in the chart | merged: PR #71, `95fa76d`; follow-ups #69, #70 and #72 | CI on `95fa76d` (run 36705355225): green; on the PR's last commit `5a91555` (run 36704800290): green |
 | 5b · The operator provisions a binding: roles, schema, passwords, grants | merged: PR #77, `96b4a36`; follow-up #73 merged: PR #80, `02a0d0a`; open follow-ups #74–#76, #78 and #79; D-59, D-60 and D-61 accepted by the user | CI on `96b4a36` (run 36769001911): green; on #80's merge `02a0d0a` (run 36773277133): green |
-| 6 · Deploying by digest | 6a merged: PR #83, `affb0a5`, on 1 October 2026; follow-up #84; D-62 accepted by the user on 1 October 2026. 6b in progress on `stage-5/06b-deploy-decision` | CI on #83's last commit `63aee2d` (run 36788201478): Check, Docs, Image and Workflows green, Cluster still running when merged; on `affb0a5` (run 36788775363): running when this was written |
+| 6 · Deploying by digest | 6a merged: PR #83, `affb0a5`, on 1 October 2026; follow-up #84; D-62 accepted by the user on 1 October 2026. 6b1 (the decision and the API) in progress on `stage-5/06b-deploy-decision`, 6b2 (the console) after it | CI on #83's last commit `63aee2d` (run 36788201478): Check, Docs, Image and Workflows green, Cluster still running when merged; on `affb0a5` (run 36788775363): all five jobs green, Cluster included |
 | 7 · Status back, and what the operator undoes | not started | — |
 | 8 · The closing test — P-7, FM-11, FM-28, the recorded digest | not started | — |
 | 9 · Close the stage | not started | — |
@@ -31,6 +31,28 @@ digest above and calls it. 6c also needs the pull credential for `ghcr.io`, whic
 and an `ehos.manifest/v2`: `ehos-ledger` publishes a v1, which a deployment refuses (step 2), until
 `mix eh_os_contract.manifest` writes v2 (D-52), so 6c deploys with a v2 written from its
 `ehos.yaml` and its v1 until then.
+
+**6b1, built** (on `stage-5/06b-deploy-decision`): the decision and the API; the console's pages
+are 6b2.
+
+- **`deployments`** (`Ehos.Deployments.Deployment`): the application, the environment, the version,
+  the image and its digest, both of the manifest's digests, its entries' names there, the state of
+  D-53's lifecycle and who deployed it.
+- **`Ehos.Deployments.deploy/4`**, one transaction holding the environment's row, so deployments
+  there follow one another and none passes its removal: `ehos.application.deploy`, and
+  `ehos.application.register` when the authority digest is not the one in force; each need bound
+  as the preview says, or `unbound` (FM-28); no entry named as another application's there
+  (`name_taken`) and no public host past 253 characters; the manifest kept
+  (`Applications.record_version/2`) and put in force (`put_version_in_force/3`); the application's
+  own binding made or marked used (`Resources.claim/5`); `EhosApplication` and `EhosDeployment`
+  written through `Ehos.Deployments.Cluster`, a write that timed out confirmed by reading the spec
+  back; the deployment recorded `activating`. A refusal is recorded as `deployment.deploy`, and
+  nothing reaches the cluster.
+- **`POST /api/deployments?environment=&image=`**, the manifest as its body, read as a submission's
+  is; its statuses are in `docs/manifest.md`.
+- The rule naming an entry, `<application>` or `<application>-<entry>`, is `Ehos.Cluster.entry_name/2`,
+  which the operator's `Workload` now calls.
+- Not in 6b1: the pages, which 6b2 builds; a cluster test of the decision, which 6c's is.
 
 **6a, as merged** (PR #83, `affb0a5`), each piece with its tests:
 
