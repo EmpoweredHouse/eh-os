@@ -249,6 +249,24 @@ tests:
             mountPath: /etc/ehos/pull
             readOnly: true
 
+  # A name that reads as a number stays a string.
+  - it: quotes the pull credential's name
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      environments.imagePullSecret: "123"
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: pull-credential
+            secret:
+              secretName: "123"
+              items:
+                - key: .dockerconfigjson
+                  path: .dockerconfigjson
+
   - it: mounts no pull credential without one
     documentSelector:
       path: kind

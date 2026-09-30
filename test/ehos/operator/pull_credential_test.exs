@@ -56,8 +56,9 @@ defmodule Ehos.Operator.PullCredentialTest do
 
   defp ready(result), do: Enum.find(status(result)["conditions"], &(&1["type"] == "Ready"))
 
-  defp realised(test) do
+  defp realised(test, pull_copy \\ {:error, :not_found}) do
     KubeMock
+    |> stub(:get, fn _conn, "v1", "Secret", "ehos-env-production", "ehos-pull" -> pull_copy end)
     |> stub(:create, fn _conn, _manifest -> :ok end)
     |> stub(:apply, fn _conn, manifest ->
       send(test, {:applied, manifest})
@@ -83,6 +84,16 @@ defmodule Ehos.Operator.PullCredentialTest do
 
     assert_received {:applied, %{"kind" => "Secret"} = secret}
     assert Base.decode64!(secret["data"][".dockerconfigjson"]) == rotated
+  end
+
+  test "a Secret of that name the operator did not make is left as it is, and said so" do
+    realised(self(), {:ok, %{"metadata" => %{"name" => "ehos-pull", "labels" => %{}}}})
+
+    assert %{"reason" => "PullCredentialNotApplied", "message" => message} =
+             ready(run(EnvironmentController, environment()))
+
+    assert message =~ "is not the operator's"
+    refute_received {:applied, %{"kind" => "Secret"}}
   end
 
   test "a file that is gone or is no credential leaves the environment not ready, saying so", %{

@@ -225,7 +225,7 @@ spec:
         # The kubelet mounts it: the operator's account has no right to Secrets in its namespace.
         - name: pull-credential
           secret:
-            secretName: {{ $pullSecret }}
+            secretName: {{ $pullSecret | quote }}
             items:
               - key: .dockerconfigjson
                 path: .dockerconfigjson

@@ -208,15 +208,39 @@ defmodule Ehos.Operator.EnvironmentController do
   # sobelow_skip ["Traversal.FileModule"]
   defp pull_credential(conn, name, %Environment{pull_credential: path}) do
     with {:ok, document} <- File.read(path),
-         {:ok, %{"auths" => auths}} when is_map(auths) <- Jason.decode(document) do
+         {:ok, %{"auths" => auths}} when is_map(auths) <- Jason.decode(document),
+         :ok <- pull_secret_free(conn, name) do
       case Kube.impl().apply(conn, Environment.pull_secret(name, document)) do
         :ok -> :ok
         {:error, reason} -> {:error, "PullCredentialNotApplied", describe(reason)}
       end
     else
+      {:error, "PullCredentialNotApplied", _message} = refused -> refused
       {:error, %Jason.DecodeError{}} -> unreadable(path)
       {:error, reason} when is_atom(reason) -> unreadable(path, :file.format_error(reason))
       _no_auths -> unreadable(path)
+    end
+  end
+
+  # A server-side apply would take over a Secret of that name someone else made, and replace its
+  # credential: only one absent, or the operator's, is written.
+  defp pull_secret_free(conn, name) do
+    namespace = Environment.namespace_name(name)
+    secret = Environment.pull_secret_name()
+
+    case Kube.impl().get(conn, "v1", "Secret", namespace, secret) do
+      {:error, :not_found} ->
+        :ok
+
+      {:ok, copy} ->
+        if Environment.ours?(copy, name),
+          do: :ok,
+          else:
+            {:error, "PullCredentialNotApplied",
+             "#{secret} in #{namespace} is not the operator's, so it is left as it is."}
+
+      {:error, reason} ->
+        {:error, "PullCredentialNotApplied", describe(reason)}
     end
   end
 
