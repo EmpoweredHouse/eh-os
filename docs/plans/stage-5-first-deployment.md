@@ -12,7 +12,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 3 · The first client application, created with `ehosctl init` | not started. Its repository is `EmpoweredHouse/ehos-ledger` (private), created by the user on 29 September 2026 | — |
 | 4 · Environments in the console, realised by the operator | merged: PR #67, `572d113`; follow-ups #63, #64, #66 and #68 (#65 fixed there); D-58 accepted by the user on 30 September 2026 | CI on `572d113` (run 36681165847): all five jobs green; Check ran 893 tests and 14 doctests, coverage 94.33% (the floor is 94) |
 | 5a · The register of resources, bindings, and the data instances in the chart | merged: PR #71, `95fa76d`; follow-ups #69, #70 and #72 | CI on `95fa76d` (run 36705355225): green; on the PR's last commit `5a91555` (run 36704800290): green |
-| 5b · The operator provisions a binding: roles, schema, passwords, grants | in review on `stage-5/05b-provisioning`; both pre-PR reviews settled in two rounds; follow-ups #73–#76; D-59 and D-61 accepted, D-60 proposed, waiting for the user | `mix precommit` green locally: 993 tests and 18 doctests, coverage 94.64%; `mix test --only cluster` 72 of 72 on the local cluster |
+| 5b · The operator provisions a binding: roles, schema, passwords, grants | in review on `stage-5/05b-provisioning`; PR #77; both pre-PR reviews settled in two rounds, CodeRabbit's three comments settled; follow-ups #73–#76; D-59, D-60 and D-61 accepted by the user | `mix precommit` green locally: 995 tests and 18 doctests, coverage 94.65%; `mix test --only cluster` 72 of 72 on the local cluster |
 | 6 · Deploying by digest | not started; waits for steps 2–5 | — |
 | 7 · Status back, and what the operator undoes | not started | — |
 | 8 · The closing test — P-7, FM-11, FM-28, the recorded digest | not started | — |
@@ -107,6 +107,18 @@ branch fixed, each with a test seen to fail before:
 Filed as follow-ups: #73 (check both roles, and clean up by label), #74 (`cnpg_` names in the
 governance plane), #75 (one derivation of a schema's name), #76 (API calls per deployment, Jobs
 after an upgrade, the reload after a rotation).
+
+**CodeRabbit** reviewed the pull request (#77) on 30 September 2026 with three comments, all
+settled, each fix with a test seen to fail before:
+
+- each instance's server certificate went to a Secret without `cnpg.io/reload`, so CloudNativePG
+  would have served a renewal only after a restart, and `verify-full` would have failed once the
+  old certificate expired: cert-manager labels it through `secretTemplate`, seen on the live
+  cluster;
+- when replacing a password's Secret in `ehos-data` failed after its new copy was written, the
+  copy stayed, the next pass took it for the password `ehos-data` holds, and a granted binding
+  kept a role and a copy that differ: the copy goes again, and a condition says so if it cannot;
+- D-60 was proposed: the user accepted it that day.
 
 **D-54's confirmation, as 5b covers it:** the runtime role's and the owner's refusals, `postgres`
 and temporary tables refused, and a first migration's table the runtime role's, are
