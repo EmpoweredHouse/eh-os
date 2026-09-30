@@ -11,7 +11,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 2 · `ehos.manifest/v2` in EHOS: two digests, the check before a deployment | merged: PR #62, `27c4645`; one follow-up filed (#61) | CI on `27c4645` (run 36614915448): all five jobs green; Check ran 796 tests and 13 doctests, coverage 94.29% (the floor is 94) |
 | 3 · The first client application, created with `ehosctl init` | not started. Its repository is `EmpoweredHouse/ehos-ledger` (private), created by the user on 29 September 2026 | — |
 | 4 · Environments in the console, realised by the operator | merged: PR #67, `572d113`; follow-ups #63, #64, #66 and #68 (#65 fixed there); D-58 accepted by the user on 30 September 2026 | CI on `572d113` (run 36681165847): all five jobs green; Check ran 893 tests and 14 doctests, coverage 94.33% (the floor is 94) |
-| 5a · The register of resources, bindings, and the data instances in the chart | in progress on `stage-5/05-resources` | — |
+| 5a · The register of resources, bindings, and the data instances in the chart | in review: PR #71, on `stage-5/05-resources`; both pre-PR reviews settled in two rounds, CodeRabbit's two comments fixed; follow-ups #69, #70 and #72; D-59 proposed, waiting for the user | `mix precommit` green locally; `mix test --only cluster` 56 of 56 on the local cluster; CI on `380aa30` (run 36698719733): all five jobs green |
 | 5b · The operator provisions a binding: roles, schema, passwords, grants | not started; waits for 5a | — |
 | 6 · Deploying by digest | not started; waits for steps 2–5 | — |
 | 7 · Status back, and what the operator undoes | not started | — |
@@ -120,6 +120,13 @@ branch fixed:
 Filed as follow-ups: #69, `ehos-data`'s egress to the API server is open to any address on 6443
 by default; #70, the older operator policy's `oldLabels` has no guard on a CREATE. Answered
 without a change: a crafted refusal writes one audit row, as every refused decision does.
+
+**CodeRabbit** reviewed the pull request (#71) on 30 September 2026 with two comments, both
+fixed: a malformed `classify` event crashed `/resources`, and G-23 pointed at the test file the
+probe's wait had left. Both reviews of that fix found that its fallback skipped the decision, so
+a crafted classification was not recorded and was refused for the wrong reason, and that the
+binding events and the creation form's resource crashed the same way; fixed, each with a test seen
+to fail before. The older handlers with the same crash are follow-up #72.
 
 For 5b, from the second round: after `helm uninstall` and a reinstall with a new governance
 database, the kept instances still hold the schemas and roles of bindings the new database does
