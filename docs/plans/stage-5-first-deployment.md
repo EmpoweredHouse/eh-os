@@ -12,7 +12,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 3 · The first client application, created with `ehosctl init` | not started. Its repository is `EmpoweredHouse/ehos-ledger` (private), created by the user on 29 September 2026 | — |
 | 4 · Environments in the console, realised by the operator | merged: PR #67, `572d113`; follow-ups #63, #64, #66 and #68 (#65 fixed there); D-58 accepted by the user on 30 September 2026 | CI on `572d113` (run 36681165847): all five jobs green; Check ran 893 tests and 14 doctests, coverage 94.33% (the floor is 94) |
 | 5a · The register of resources, bindings, and the data instances in the chart | merged: PR #71, `95fa76d`; follow-ups #69, #70 and #72 | CI on `95fa76d` (run 36705355225): green; on the PR's last commit `5a91555` (run 36704800290): green |
-| 5b · The operator provisions a binding: roles, schema, passwords, grants | in progress on `stage-5/05b-provisioning`; D-59 accepted by the user on 30 September 2026 | — |
+| 5b · The operator provisions a binding: roles, schema, passwords, grants | in review on `stage-5/05b-provisioning`; both pre-PR reviews settled in two rounds; follow-ups #73–#76; D-59 and D-61 accepted, D-60 proposed, waiting for the user | `mix precommit` green locally: 993 tests and 18 doctests, coverage 94.64%; `mix test --only cluster` 72 of 72 on the local cluster |
 | 6 · Deploying by digest | not started; waits for steps 2–5 | — |
 | 7 · Status back, and what the operator undoes | not started | — |
 | 8 · The closing test — P-7, FM-11, FM-28, the recorded digest | not started | — |
@@ -90,6 +90,23 @@ The first version of the generation check also counted the `Database`'s, which C
 while any one schema fails: the cluster test's cleanup, which drops its roles and left their
 entries, then held every later binding back. The binding's own entry counts now, and the test
 removes its entries.
+
+**The second round** (both reviews, of the first round's fixes) found defects in them, which the
+branch fixed, each with a test seen to fail before:
+
+- a failed grants Job rotated both passwords whatever the cause, so a Job failing after an upgrade
+  of EHOS's image would have rotated every working binding's passwords every ten minutes: only a
+  binding never granted rotates now, and a granted one keeps its Job and its logs until the TTL;
+- once granted, a pass stopped putting back a password's Secret gone from `ehos-data`;
+- the pair `a-b` in `c` and `a` in `b-c` could swap on an update: the application and the
+  environment no longer change;
+- the chart's image check tested a prefix: it matches the image against the policy's pattern;
+- the definition's CEL rules had no test: `deployment_definition_test.exs`, seen to fail with the
+  rules removed from the live CRD.
+
+Filed as follow-ups: #73 (check both roles, and clean up by label), #74 (`cnpg_` names in the
+governance plane), #75 (one derivation of a schema's name), #76 (API calls per deployment, Jobs
+after an upgrade, the reload after a rotation).
 
 **D-54's confirmation, as 5b covers it:** the runtime role's and the owner's refusals, `postgres`
 and temporary tables refused, and a first migration's table the runtime role's, are
