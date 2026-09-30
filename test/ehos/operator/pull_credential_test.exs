@@ -86,6 +86,22 @@ defmodule Ehos.Operator.PullCredentialTest do
     assert Base.decode64!(secret["data"][".dockerconfigjson"]) == rotated
   end
 
+  test "the operator's own copy is written again, so a rotated credential reaches it" do
+    realised(self(), {:ok, Environment.pull_secret("production", "{}")})
+
+    assert %{"status" => "True"} = ready(run(EnvironmentController, environment()))
+    assert_received {:applied, %{"kind" => "Secret", "metadata" => %{"name" => "ehos-pull"}}}
+  end
+
+  test "a copy that cannot be read is said so, and nothing is written" do
+    realised(self(), {:error, :timeout})
+
+    assert %{"reason" => "PullCredentialNotApplied"} =
+             ready(run(EnvironmentController, environment()))
+
+    refute_received {:applied, %{"kind" => "Secret"}}
+  end
+
   test "a Secret of that name the operator did not make is left as it is, and said so" do
     realised(self(), {:ok, %{"metadata" => %{"name" => "ehos-pull", "labels" => %{}}}})
 
