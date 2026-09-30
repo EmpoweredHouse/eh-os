@@ -203,4 +203,6 @@ Found while building Stages 3 and 4, each once at least.
 - **A chart object changed with `kubectl`.** Helm applies the chart server-side, so a field
   changed with `kubectl patch` or `kubectl edit` belongs to kubectl afterwards, and the next
   `mix ehos.cluster deploy` fails with "conflict with \"kubectl-patch\"". Put the chart's value
-  back with the same command, then deploy.
+  back with the same command, then deploy. After `kubectl replace` kubectl owns the fields the API
+  server defaulted as well, which the chart never sets: delete the object, and the deploy makes it
+  again.
