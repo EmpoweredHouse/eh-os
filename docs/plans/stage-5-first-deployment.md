@@ -10,15 +10,35 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 1 · `ehos.yaml` v1 in EHOS: schema, validator, checking page | merged: PR #59, `85fc336` | CI on `85fc336` (run 36588285875): all five jobs green; Check ran 758 tests and 13 doctests, coverage 94.17% (the floor is 94) |
 | 2 · `ehos.manifest/v2` in EHOS: two digests, the check before a deployment | merged: PR #62, `27c4645`; one follow-up filed (#61) | CI on `27c4645` (run 36614915448): all five jobs green; Check ran 796 tests and 13 doctests, coverage 94.29% (the floor is 94) |
 | 3 · The first client application, created with `ehosctl init` | not started. Its repository is `EmpoweredHouse/ehos-ledger` (private), created by the user on 29 September 2026 | — |
-| 4 · Environments in the console, realised by the operator | in review on `stage-5/04-environments`; both pre-PR reviews settled in two rounds, follow-ups #63, #64 and #66 (#65 fixed here after CodeRabbit's review); D-58 proposed, waiting for the user | `mix precommit` green locally: 885 tests and 14 doctests, coverage 94.44%; `mix test --only cluster` 50 of 50 on the local cluster |
-| 5 · Resources, bindings, and a schema with two roles | not started | — |
+| 4 · Environments in the console, realised by the operator | merged: PR #67, `572d113`; follow-ups #63, #64, #66 and #68 (#65 fixed there); D-58 accepted by the user on 30 September 2026 | CI on `572d113` (run 36681165847): all five jobs green; Check ran 893 tests and 14 doctests, coverage 94.33% (the floor is 94) |
+| 5a · The register of resources, bindings, and the data instances in the chart | in progress on `stage-5/05-resources` | — |
+| 5b · The operator provisions a binding: roles, schema, passwords, grants | not started; waits for 5a | — |
 | 6 · Deploying by digest | not started; waits for steps 2–5 | — |
 | 7 · Status back, and what the operator undoes | not started | — |
 | 8 · The closing test — P-7, FM-11, FM-28, the recorded digest | not started | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** step 4, on `stage-5/04-environments`, started on 29 September 2026 by the default the
-handoff named, since the user had not chosen between steps 3 and 4. Built:
+**Current:** step 5, started on 30 September 2026 by the default the handoff named. The user
+decided that day to split it into two pull requests:
+
+- **5a**, on `stage-5/05-resources`: the namespace `ehos-data` and the managed PostgreSQL
+  instances in the chart, with their network rules; the register of resources, filled at start
+  from the chart's list, and `/resources` with the capability `ehos.resource.manage`; bindings per
+  environment and per application × environment, refusing D-57's line, a taken name and one too
+  long; resource bindings among what refuses an environment's removal (D-58); the section of
+  `/environments/:name` that shows them; `Ehos.Deployments`'s `bind/3` answering from the register;
+  and the record of how an instance's CA certificate reaches an environment's namespace.
+- **5b**: the operator's `Role` in `ehos-data` and the admission rules on `DatabaseRole`,
+  `Database` and Secrets there; the two roles, the schema and the passwords; the grants Job; the
+  environment's egress to the resources its bindings name; and D-54's cluster tests (P-3, FM-28).
+  The operator provisions a binding from the data binding `EhosDeployment`'s spec carries, as D-55
+  says, so 5b realises that part of the spec and step 6 the workload.
+
+Also decided by the user on 30 September 2026: D-58 is accepted, and kube-router's window after a
+pod starts (below) becomes a gap in `docs/ADR.md`.
+
+**Step 4, as merged** (PR #67, `572d113`), started on 29 September 2026 by the default the handoff
+named, since the user had not chosen between steps 3 and 4. Built:
 
 - **The operator** (`Ehos.Operator.EnvironmentController`, `Ehos.Operator.Environment`) makes
   `ehos-env-<name>` labelled as its own and the environment's, with every Pod Security label
@@ -45,9 +65,9 @@ handoff named, since the user had not chosen between steps 3 and 4. Built:
 
 Settled inside D-55, and what goes beyond it:
 
-- **D-58, proposed**: a removed environment keeps its row, since the audit record references it;
-  removal is refused while a role binding or a version in force names it; the name is free again
-  once the object is gone. Waits for the user's acceptance before merging.
+- **D-58**: a removed environment keeps its row, since the audit record references it; removal is
+  refused while a role binding or a version in force names it; the name is free again once the
+  object is gone. Merged while proposed, and accepted by the user on 30 September 2026.
 - **Left to the steps that bring their data**: the page's sections for what is deployed, the
   resources an environment binds, and the secrets generated there (steps 5 and 6); the network rule
   admitting the ingress controller to a deployment's ports (step 6) and egress to data resources
@@ -230,8 +250,8 @@ first line the path, line and reason it must be refused with.
 
 **Next:**
 
-1. Step 4, on its branch.
-2. Step 3 can start beside it. Its template work in `ehos-tools` can start from the schema on
+1. Step 5a, then 5b.
+2. Step 3 can start beside them. Its template work in `ehos-tools` can start from the schema on
    `main`, and its last check, the manifest validated at step 2's endpoint, is possible now that
    `main` accepts v2. Its application lives in `EmpoweredHouse/ehos-ledger`, which the user
    created. Step 4's environments get their default
