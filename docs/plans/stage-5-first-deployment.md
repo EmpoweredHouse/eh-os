@@ -856,7 +856,11 @@ Split on 30 September 2026 into three pull requests:
 - **6b, the decision**: the table `deployments`, `Ehos.Deployments.deploy/4`, which records both
   digests, activates the version, inserts the application's binding and writes `EhosApplication`
   and `EhosDeployment`, or refuses and records why; the deploy page, `POST /api/deployments`, and an
-  environment's tab on `/applications/:name`.
+  environment's tab on `/applications/:name`. From 6a's review: the decision refuses, and records,
+  an entry whose `<application>-<entry>` is another application's name there, or one of its
+  entries' (`ledger`'s `api` and `ledger-api`'s `web`), and a host longer than 253 characters. The
+  operator refuses such a name as `NameTaken` and its policy refuses taking one over, but two first
+  deployments racing can still split a Service and its Ingress between the two applications.
 - **6c, the first client application**: the cluster test deploying step 3's image by digest, with
   its manifest, and calling it at its address with a credential EHOS issued.
 
