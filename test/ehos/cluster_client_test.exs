@@ -123,6 +123,41 @@ defmodule Ehos.ClusterClientTest do
     assert Ehos.Cluster.describe({:other, 1}) == "{:other, 1}"
   end
 
+  # A request that cannot be encoded, a password's invalid bytes for one, fails in a middleware
+  # after the token is in its headers.
+  test "describe/1 never says the request, its token or its body" do
+    request = %K8s.Middleware.Request{
+      headers: [Authorization: "Bearer the-operators-token"],
+      body: %{"stringData" => %{"password" => "a-password"}}
+    }
+
+    error = %K8s.Middleware.Error{
+      middleware: K8s.Middleware.Request.EncodeBody,
+      request: request,
+      error: %Jason.EncodeError{message: "invalid byte"}
+    }
+
+    stack = [{K8s.Client.Runner.Base, :run, [request], []}]
+
+    for reason <- [
+          error,
+          request,
+          {:exit, {:function_clause, stack}},
+          {:exit, {%RuntimeError{message: "boom"}, stack}}
+        ] do
+      described = Ehos.Cluster.describe(reason)
+
+      refute described =~ "the-operators-token", described
+      refute described =~ "a-password", described
+    end
+
+    assert Ehos.Cluster.describe(error) ==
+             "K8s.Middleware.Request.EncodeBody failed: invalid byte"
+
+    assert Ehos.Cluster.describe({:exit, {%RuntimeError{message: "boom"}, stack}}) ==
+             "the Kubernetes client stopped: boom"
+  end
+
   describe "the operator's client" do
     alias Ehos.Operator.Kube.Client
 
@@ -170,6 +205,40 @@ defmodule Ehos.ClusterClientTest do
 
       assert Client.delete(conn, "v1", "ResourceQuota", "ehos-env-a", "q") == :ok
       assert_received {"DELETE", "/api/v1/namespaces/ehos-env-a/resourcequotas/q", _, _, _}
+    end
+
+    test "merges changes with a patch that carries the object's version, a list replaced whole",
+         context do
+      test = self()
+
+      conn =
+        connect(context, fn conn ->
+          send(test, {:patch, conn.request_path, conn.assigns.body})
+          respond(conn, 200, %{})
+        end)
+
+      database = %{
+        "apiVersion" => "postgresql.cnpg.io/v1",
+        "kind" => "Database",
+        "metadata" => %{
+          "name" => "shared-apps",
+          "namespace" => "ehos-data",
+          "resourceVersion" => "9"
+        },
+        "spec" => %{"schemas" => [%{"name" => "a"}]}
+      }
+
+      assert Client.merge(conn, database, %{
+               "spec" => %{"schemas" => [%{"name" => "a"}, %{"name" => "b"}]}
+             }) ==
+               :ok
+
+      assert_received {:patch,
+                       "/apis/postgresql.cnpg.io/v1/namespaces/ehos-data/databases/shared-apps",
+                       body}
+
+      assert body["metadata"]["resourceVersion"] == "9"
+      assert body["spec"] == %{"schemas" => [%{"name" => "a"}, %{"name" => "b"}]}
     end
 
     test "sets finalizers with a merge patch that carries the object's version", context do

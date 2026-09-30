@@ -178,7 +178,13 @@ tests:
           path: spec.template.spec.containers[0].env
           content:
             name: EHOS_ENVIRONMENT_SETTINGS
-            value: '{"dns":{"namespace":"kube-system","podLabels":{"k8s-app":"kube-dns"},"ports":[{"port":53,"protocol":"UDP"},{"port":53,"protocol":"TCP"}]},"ingressController":{"namespace":"kube-system","podLabels":{"app.kubernetes.io/name":"traefik"},"ports":[{"port":8443,"protocol":"TCP"}]},"limits":[{"default":{"memory":"512Mi"},"defaultRequest":{"cpu":"100m","memory":"256Mi"},"max":{"memory":"2Gi"},"type":"Container"}],"quota":{"limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.memory":"4Gi"}}'
+            value: '{"databaseRoles":{"ownerConnectionLimit":5,"runtimeConnectionLimit":20},"dns":{"namespace":"kube-system","podLabels":{"k8s-app":"kube-dns"},"ports":[{"port":53,"protocol":"UDP"},{"port":53,"protocol":"TCP"}]},"ingressController":{"namespace":"kube-system","podLabels":{"app.kubernetes.io/name":"traefik"},"ports":[{"port":8443,"protocol":"TCP"}]},"limits":[{"default":{"memory":"512Mi"},"defaultRequest":{"cpu":"100m","memory":"256Mi"},"max":{"memory":"2Gi"},"type":"Container"}],"quota":{"limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.memory":"4Gi"}}'
+      # D-54: the image a binding's grants Job runs is the operator's own, by digest.
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_IMAGE
+            value: ghcr.io/empoweredhouse/ehos@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 
   # D-30: a value added after a release is missing under --reuse-values; the chart refuses rather
   # than start an operator with no quota or network rules to apply.

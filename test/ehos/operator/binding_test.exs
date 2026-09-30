@@ -1,0 +1,226 @@
+defmodule Ehos.Operator.BindingTest do
+  # D-54, D-55, D-59: what the operator makes for a deployment's data binding.
+  use ExUnit.Case, async: true
+
+  alias Ehos.Operator.Binding
+
+  @moduletag evidence: "D-54"
+
+  doctest Binding
+
+  @binding %Binding{
+    application: "ledger",
+    environment: "production",
+    resource: "shared",
+    schema: "ledger_production"
+  }
+
+  defp settings, do: Application.fetch_env!(:ehos, Ehos.Operator)[:environment]
+
+  defp deployment(data) do
+    %{"spec" => %{"application" => "ledger", "environment" => "production", "data" => data}}
+  end
+
+  describe "reading a deployment's binding" do
+    test "takes its resource and schema" do
+      assert Binding.from_deployment(
+               deployment(%{"resource" => "shared", "schema" => "ledger_production"})
+             ) == {:ok, @binding}
+    end
+
+    test "is none for a deployment that needs no database" do
+      assert Binding.from_deployment(%{"spec" => %{"application" => "ledger"}}) == :none
+    end
+
+    test "refuses names the operator would not write into SQL or an object's name" do
+      for data <- [
+            %{"resource" => "shared"},
+            %{"resource" => "Shared", "schema" => "ledger_production"},
+            %{"resource" => "shared", "schema" => ~s|x"; DROP SCHEMA public; --|},
+            %{"resource" => "shared", "schema" => String.duplicate("a", 58)}
+          ] do
+        assert {:error, _message} = Binding.from_deployment(deployment(data))
+      end
+    end
+
+    # D-55: the schema is the application's in the environment, never another binding's.
+    test "refuses a schema that is not <application>_<environment>, and names that reach API paths" do
+      assert {:error, _message} =
+               Binding.from_deployment(
+                 deployment(%{"resource" => "shared", "schema" => "payroll_production"})
+               )
+
+      for {key, value} <- [{"application", "ledger/../x"}, {"environment", "Production"}] do
+        resource =
+          put_in(
+            deployment(%{"resource" => "shared", "schema" => "ledger_production"}),
+            ["spec", key],
+            value
+          )
+
+        assert {:error, _message} = Binding.from_deployment(resource)
+      end
+
+      assert {:ok, %Binding{schema: "my_app_production_eu"}} =
+               Binding.from_deployment(%{
+                 "spec" => %{
+                   "application" => "my-app",
+                   "environment" => "production-eu",
+                   "data" => %{"resource" => "shared", "schema" => "my_app_production_eu"}
+                 }
+               })
+    end
+  end
+
+  describe "the roles" do
+    test "log in with their connection limit, are kept when their object goes, and are nothing more" do
+      for {role, limit} <- [owner: 5, app: 20] do
+        manifest = Binding.database_role(@binding, role, settings())
+
+        assert manifest["metadata"]["namespace"] == "ehos-data"
+        assert manifest["metadata"]["labels"]["app.kubernetes.io/managed-by"] == "ehos-operator"
+
+        assert %{
+                 "cluster" => %{"name" => "shared"},
+                 "name" => name,
+                 "login" => true,
+                 "connectionLimit" => ^limit,
+                 "databaseRoleReclaimPolicy" => "retain",
+                 "passwordSecret" => %{"name" => secret}
+               } = manifest["spec"]
+
+        assert name == "ledger_production_#{role}"
+        assert secret == "ehos-role-ledger-production-#{role}"
+
+        # Every attribute the admission policy refuses is absent.
+        for key <-
+              ~w(superuser createrole createdb replication bypassrls inRoles clientCertificate) do
+          refute Map.has_key?(manifest["spec"], key)
+        end
+      end
+    end
+
+    test "have their passwords in ehos-data, reloaded by CloudNativePG, and a copy in the environment" do
+      data = Binding.password(@binding, :app, "secret", "ehos-data")
+      copy = Binding.password(@binding, :app, "secret", "ehos-env-production")
+
+      assert data["type"] == "kubernetes.io/basic-auth"
+      assert data["metadata"]["labels"]["cnpg.io/reload"] == "true"
+      refute Map.has_key?(copy["metadata"]["labels"], "cnpg.io/reload")
+
+      for secret <- [data, copy] do
+        assert secret["metadata"]["name"] == "ehos-role-ledger-production-app"
+
+        assert secret["stringData"] == %{
+                 "username" => "ledger_production_app",
+                 "password" => "secret"
+               }
+      end
+    end
+
+    test "get a new, random password each time" do
+      refute Binding.new_password() == Binding.new_password()
+      assert byte_size(Binding.new_password()) >= 43
+    end
+  end
+
+  test "the schema is an entry of the resource's apps, owned by its owner role, which is kept" do
+    database = Binding.database("shared", [Binding.schema_entry(@binding)])
+
+    assert database["metadata"]["name"] == "shared-apps"
+
+    assert %{
+             "cluster" => %{"name" => "shared"},
+             "name" => "apps",
+             "owner" => "apps_owner",
+             "databaseReclaimPolicy" => "retain",
+             "schemas" => [%{"name" => "ledger_production", "owner" => "ledger_production_owner"}]
+           } = database["spec"]
+  end
+
+  test "the application's pods reach its instance on 5432, and nothing else of ehos-data" do
+    policy = Binding.network_policy(@binding)
+
+    assert policy["metadata"]["namespace"] == "ehos-env-production"
+
+    assert policy["spec"]["podSelector"] == %{
+             "matchLabels" => %{"ehos.empowered.house/application" => "ledger"}
+           }
+
+    assert [%{"to" => [to], "ports" => [%{"port" => 5432, "protocol" => "TCP"}]}] =
+             policy["spec"]["egress"]
+
+    assert to["namespaceSelector"]["matchLabels"] == %{
+             "kubernetes.io/metadata.name" => "ehos-data"
+           }
+
+    assert to["podSelector"]["matchLabels"]["cnpg.io/cluster"] == "shared"
+  end
+
+  describe "the grants Job" do
+    test "runs EHOS's image by digest, as the owner, verifying the server against the data CA" do
+      job = Binding.grants_job(@binding, settings())
+      [container] = job["spec"]["template"]["spec"]["containers"]
+      env = Map.new(container["env"], &{&1["name"], &1["value"] || &1["valueFrom"]})
+
+      assert container["image"] == settings().image
+      assert env["PGUSER"] == "ledger_production_owner"
+      assert env["PGHOST"] == "shared-rw.ehos-data.svc"
+
+      assert env["PGPASSWORD"] == %{
+               "secretKeyRef" => %{
+                 "name" => "ehos-role-ledger-production-owner",
+                 "key" => "password"
+               }
+             }
+
+      assert env["PGSSLROOTCERT"] == "/etc/ehos/data-ca/ca.crt"
+
+      assert %{"name" => "data-ca", "configMap" => %{"name" => "ehos-data-ca"}} in job["spec"][
+               "template"
+             ]["spec"]["volumes"]
+
+      # Its pod is the application's, which the network rule admits to the instance.
+      assert job["spec"]["template"]["metadata"]["labels"]["ehos.empowered.house/application"] ==
+               "ledger"
+    end
+
+    test "runs as Pod Security restricted requires, with no service account token" do
+      spec = Binding.grants_job(@binding, settings())["spec"]["template"]["spec"]
+      [container] = spec["containers"]
+
+      assert spec["automountServiceAccountToken"] == false
+      assert spec["securityContext"]["runAsNonRoot"] == true
+      assert spec["securityContext"]["seccompProfile"] == %{"type" => "RuntimeDefault"}
+      assert container["securityContext"]["allowPrivilegeEscalation"] == false
+      assert container["securityContext"]["capabilities"] == %{"drop" => ["ALL"]}
+      assert container["resources"]["requests"]["memory"]
+      assert container["resources"]["limits"]["memory"]
+    end
+
+    test "is named within a Job's 63 characters, for an application's longest name" do
+      long = %{@binding | application: String.duplicate("a", 63)}
+      assert String.length(Binding.job_name(long, settings())) <= 63
+
+      refute Binding.job_name(long, settings()) ==
+               Binding.job_name(%{long | application: String.duplicate("a", 62)}, settings())
+    end
+
+    test "is deleted, with its pod, an hour after it finishes" do
+      assert Binding.grants_job(@binding, settings())["spec"]["ttlSecondsAfterFinished"] == 3_600
+    end
+
+    test "is named after what it grants with, so a change runs it again" do
+      name = Binding.job_name(@binding, settings())
+
+      assert name =~ ~r/\Aehos-grants-ledger-[0-9a-f]{10}\z/
+      assert Binding.job_name(@binding, settings()) == name
+      refute Binding.job_name(%{@binding | resource: "other"}, settings()) == name
+
+      refute Binding.job_name(@binding, %{
+               settings()
+               | image: "x@sha256:" <> String.duplicate("f", 64)
+             }) == name
+    end
+  end
+end

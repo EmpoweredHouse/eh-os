@@ -211,9 +211,21 @@ defmodule Ehos.Cluster do
   def describe({:invalid, message}), do: message
   def describe(:timeout), do: "the Kubernetes API did not answer in time"
   def describe(reason) when is_atom(reason), do: Atom.to_string(reason)
+  # A middleware's error carries the request, whose headers hold the operator's token and whose
+  # body may hold a password: only the error itself is said.
+  def describe(%K8s.Middleware.Error{middleware: middleware, error: error}),
+    do: "#{inspect(middleware)} failed: #{describe(error)}"
+
   def describe(%{__exception__: true} = exception), do: Exception.message(exception)
-  def describe({:exit, reason}), do: "the Kubernetes client stopped: " <> inspect(reason)
+  def describe({:exit, reason}), do: "the Kubernetes client stopped: " <> exited(reason)
+  # Any other struct may hold the connection or the request, so it is named, never inspected.
+  def describe(%module{}), do: inspect(module)
   def describe(reason), do: inspect(reason)
+
+  # A stack's frames may carry their arguments, the connection among them.
+  defp exited({%{__exception__: true} = exception, _stack}), do: Exception.message(exception)
+  defp exited(reason) when is_atom(reason), do: inspect(reason)
+  defp exited(_reason), do: "for a reason not shown, since it may hold the request"
 
   defp crd(kind, short_names, version) do
     %CRD{

@@ -43,11 +43,26 @@ spec:
               properties:
                 application:
                   description: The name of the EhosApplication.
-                  minLength: 1
+                  pattern: ^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
                   type: string
+                data:
+                  description: The data binding the governance plane resolved (D-54).
+                  properties:
+                    resource:
+                      description: 'The data resource: a CloudNativePG Cluster in ehos-data.'
+                      pattern: ^[a-z]([-a-z0-9]{0,48}[a-z0-9])?$
+                      type: string
+                    schema:
+                      description: The schema, <application>_<environment>, and its roles' prefix.
+                      pattern: ^[a-z][a-z0-9_]{0,56}$
+                      type: string
+                  required:
+                    - resource
+                    - schema
+                  type: object
                 environment:
                   description: The name of the EhosEnvironment.
-                  minLength: 1
+                  pattern: ^[a-z0-9]([-a-z0-9]{0,52}[a-z0-9])?$
                   type: string
                 image:
                   description: 'The image, pinned by digest: <repository>@sha256:<digest>.'
@@ -58,6 +73,13 @@ spec:
                 - environment
                 - image
               type: object
+              x-kubernetes-validations:
+                - message: spec.data.schema must be <application>_<environment>, with - as _.
+                  rule: "!has(self.data) || self.data.schema == (self.application + '_' + self.environment).replace('-', '_')"
+                - message: spec.data does not move once given.
+                  rule: '!has(oldSelf.data) || (has(self.data) && self.data == oldSelf.data)'
+                - message: A deployment's application and environment do not change.
+                  rule: self.application == oldSelf.application && self.environment == oldSelf.environment
             status:
               description: Written by the operator only.
               properties:
@@ -92,6 +114,9 @@ spec:
                   x-kubernetes-list-map-keys:
                     - type
                   x-kubernetes-list-type: map
+                grantsJob:
+                  description: The grants Job that last succeeded for this binding (D-54).
+                  type: string
                 observedGeneration:
                   format: int64
                   type: integer
@@ -99,6 +124,9 @@ spec:
           required:
             - spec
           type: object
+          x-kubernetes-validations:
+            - message: An EhosDeployment is named <application>-<environment>.
+              rule: "self.metadata.name == self.spec.application + '-' + self.spec.environment"
       served: true
       storage: true
       subresources:

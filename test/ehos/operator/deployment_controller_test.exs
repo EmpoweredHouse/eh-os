@@ -1,0 +1,818 @@
+defmodule Ehos.Operator.DeploymentControllerTest do
+  # D-54, D-55: the operator provisions a deployment's data binding, in order, reports each step,
+  # and removes what it made in the environment when the deployment goes, keeping the data.
+  #
+  # The API is a small in-memory cluster behind Ehos.Operator.KubeMock, so each test states what
+  # the cluster holds and reads back what the operator wrote.
+  use ExUnit.Case, async: true
+  use Bonny.Axn.Test
+
+  import Mox
+
+  alias Ehos.Operator.{Binding, DeploymentController, Environment, KubeMock}
+
+  @moduletag evidence: "D-54"
+  @moduletag :capture_log
+
+  @binding %Binding{
+    application: "ledger",
+    environment: "production",
+    resource: "shared",
+    schema: "ledger_production"
+  }
+
+  @app_secret "ehos-role-ledger-production-app"
+  # A password as the operator makes them, 43 URL-safe characters, written before a pass stopped.
+  @stopped String.duplicate("s", 43)
+
+  setup :verify_on_exit!
+
+  setup do
+    {:ok, cluster} = Agent.start_link(fn -> %{} end)
+    test = self()
+
+    stub(KubeMock, :get, fn _conn, _api, kind, namespace, name ->
+      case Agent.get(cluster, &Map.get(&1, {kind, namespace, name})) do
+        nil -> {:error, :not_found}
+        object -> {:ok, object}
+      end
+    end)
+
+    stub(KubeMock, :create, fn _conn, manifest ->
+      send(test, {:wrote, :create, key(manifest)})
+      Agent.get_and_update(cluster, &created(&1, manifest))
+    end)
+
+    stub(KubeMock, :apply, fn _conn, manifest ->
+      send(test, {:wrote, :apply, key(manifest)})
+
+      Agent.update(
+        cluster,
+        &Map.update(&1, key(manifest), stored(manifest), fn old -> deep_merge(old, manifest) end)
+      )
+    end)
+
+    stub(KubeMock, :merge, fn _conn, object, changes ->
+      send(test, {:wrote, :merge, key(object)})
+      merged(cluster, object, changes)
+    end)
+
+    stub(KubeMock, :delete, fn _conn, _api, kind, namespace, name ->
+      send(test, {:wrote, :delete, {kind, namespace, name}})
+      remove(cluster, kind, namespace, name)
+    end)
+
+    stub(KubeMock, :put_finalizers, fn _conn, _object, finalizers ->
+      send(test, {:finalizers, finalizers})
+      :ok
+    end)
+
+    put(cluster, Environment.namespace("production"))
+    %{cluster: cluster}
+  end
+
+  defp key(%{"kind" => kind, "metadata" => metadata}),
+    do: {kind, metadata["namespace"], metadata["name"]}
+
+  # The API server keeps stringData as base64 data, and versions every object.
+  defp stored(%{"stringData" => string_data} = manifest) do
+    data = Map.new(string_data, fn {key, value} -> {key, Base.encode64(value)} end)
+    manifest |> Map.delete("stringData") |> Map.put("data", data) |> stored()
+  end
+
+  defp stored(manifest) do
+    manifest
+    |> put_in([Access.key("metadata", %{}), "resourceVersion"], "1")
+    |> put_in(["metadata", "generation"], 1)
+  end
+
+  defp deep_merge(left, right) when is_map(left) and is_map(right),
+    do: Map.merge(left, right, fn _key, l, r -> deep_merge(l, r) end)
+
+  defp deep_merge(_left, right), do: right
+
+  defp put(cluster, manifest),
+    do: Agent.update(cluster, &Map.put(&1, key(manifest), stored(manifest)))
+
+  defp fetch(cluster, kind, namespace, name),
+    do: Agent.get(cluster, &Map.get(&1, {kind, namespace, name}))
+
+  defp created(state, manifest) do
+    if Map.has_key?(state, key(manifest)),
+      do: {{:error, :already_exists}, state},
+      else: {:ok, Map.put(state, key(manifest), stored(manifest))}
+  end
+
+  defp pending?(copy),
+    do: get_in(copy, ["metadata", "annotations", "ehos.empowered.house/pending"]) == "true"
+
+  # The app role's Secret in ehos-data refuses the given call; the copy's merge is the confirmation.
+  defp failing_on(cluster, :delete) do
+    working(cluster)
+
+    stub(KubeMock, :delete, fn
+      _conn, _api, "Secret", "ehos-data", @app_secret -> {:error, :timeout}
+      _conn, _api, kind, namespace, name -> remove(cluster, kind, namespace, name)
+    end)
+  end
+
+  defp failing_on(cluster, :create) do
+    working(cluster)
+
+    stub(KubeMock, :create, fn
+      _conn, %{"metadata" => %{"namespace" => "ehos-data", "name" => @app_secret}} ->
+        {:error, :timeout}
+
+      _conn, manifest ->
+        Agent.get_and_update(cluster, &created(&1, manifest))
+    end)
+  end
+
+  defp failing_on(cluster, :merge) do
+    working(cluster)
+
+    stub(KubeMock, :merge, fn
+      _conn, %{"kind" => "Secret"}, _changes -> {:error, :timeout}
+      _conn, object, changes -> merged(cluster, object, changes)
+    end)
+  end
+
+  defp working(cluster) do
+    stub(KubeMock, :create, fn _conn, manifest ->
+      Agent.get_and_update(cluster, &created(&1, manifest))
+    end)
+
+    stub(KubeMock, :delete, fn _conn, _api, kind, namespace, name ->
+      remove(cluster, kind, namespace, name)
+    end)
+
+    stub(KubeMock, :merge, fn _conn, object, changes -> merged(cluster, object, changes) end)
+  end
+
+  defp merged(cluster, object, changes) do
+    Agent.get_and_update(cluster, fn state ->
+      current = Map.get(state, key(object))
+
+      if current["metadata"]["resourceVersion"] == object["metadata"]["resourceVersion"],
+        do: {:ok, Map.put(state, key(object), deep_merge(current, changes))},
+        else: {{:error, :conflict}, state}
+    end)
+  end
+
+  defp remove(cluster, kind, namespace, name) do
+    Agent.get_and_update(cluster, fn state ->
+      if Map.has_key?(state, {kind, namespace, name}),
+        do: {:ok, Map.delete(state, {kind, namespace, name})},
+        else: {{:error, :not_found}, state}
+    end)
+  end
+
+  defp update(cluster, kind, namespace, name, fun),
+    do: Agent.update(cluster, &Map.update!(&1, {kind, namespace, name}, fun))
+
+  defp deployment(opts \\ []) do
+    metadata =
+      %{
+        "name" => "ledger-production",
+        "namespace" => "ehos-system",
+        "generation" => 1,
+        "resourceVersion" => "3",
+        "finalizers" => opts[:finalizers] || [DeploymentController.finalizer()]
+      }
+      |> then(
+        &if(opts[:deleting],
+          do: Map.put(&1, "deletionTimestamp", "2026-09-30T10:00:00Z"),
+          else: &1
+        )
+      )
+
+    spec = %{
+      "application" => "ledger",
+      "environment" => "production",
+      "image" => "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+    }
+
+    spec =
+      if Keyword.get(opts, :data, true),
+        do: Map.put(spec, "data", %{"resource" => "shared", "schema" => "ledger_production"}),
+        else: spec
+
+    %{
+      "apiVersion" => "ehos.empowered.house/v1alpha1",
+      "kind" => "EhosDeployment",
+      "metadata" => metadata,
+      "spec" => spec,
+      "status" => %{}
+    }
+  end
+
+  defp run(action, resource) do
+    action
+    |> axn(resource: resource, conn: %K8s.Conn{})
+    |> DeploymentController.call(DeploymentController.init([]))
+  end
+
+  defp data_ready(result),
+    do: Enum.find(status(result)["conditions"], &(&1["type"] == "DataReady"))
+
+  defp settings, do: Application.fetch_env!(:ehos, Ehos.Operator)[:environment]
+
+  # What CloudNativePG does once the operator has written the roles and the schema.
+  defp applied_by_cloudnativepg(cluster, generation \\ 1) do
+    for role <- ["ledger-production-owner", "ledger-production-app"] do
+      update(
+        cluster,
+        "DatabaseRole",
+        "ehos-data",
+        role,
+        &Map.put(&1, "status", %{"applied" => true, "observedGeneration" => generation})
+      )
+    end
+
+    update(cluster, "Database", "ehos-data", "shared-apps", fn database ->
+      Map.put(database, "status", %{
+        "observedGeneration" => generation,
+        "schemas" =>
+          for(s <- database["spec"]["schemas"], do: %{"name" => s["name"], "applied" => true})
+      })
+    end)
+  end
+
+  defp job_succeeded(cluster) do
+    name = Binding.job_name(@binding, settings())
+
+    update(
+      cluster,
+      "Job",
+      "ehos-env-production",
+      name,
+      &Map.put(&1, "status", %{"succeeded" => 1})
+    )
+  end
+
+  describe "a new binding" do
+    test "gets its passwords, roles, schema and network rule, then waits for CloudNativePG", %{
+      cluster: cluster
+    } do
+      result = run(:add, deployment())
+
+      assert %{"status" => "False", "reason" => "Provisioning"} = data_ready(result)
+
+      for role <- ["owner", "app"] do
+        name = "ehos-role-ledger-production-#{role}"
+        data = fetch(cluster, "Secret", "ehos-data", name)
+        copy = fetch(cluster, "Secret", "ehos-env-production", name)
+
+        assert data["data"]["password"] == copy["data"]["password"]
+        assert fetch(cluster, "DatabaseRole", "ehos-data", "ledger-production-#{role}")
+      end
+
+      refute fetch(cluster, "Secret", "ehos-data", "ehos-role-ledger-production-owner")["data"][
+               "password"
+             ] ==
+               fetch(cluster, "Secret", "ehos-data", "ehos-role-ledger-production-app")["data"][
+                 "password"
+               ]
+
+      assert fetch(cluster, "Database", "ehos-data", "shared-apps")["spec"]["schemas"] == [
+               %{"name" => "ledger_production", "owner" => "ledger_production_owner"}
+             ]
+
+      assert fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-data-ledger")
+
+      # No grants before the roles and the schema exist.
+      refute fetch(cluster, "Job", "ehos-env-production", Binding.job_name(@binding, settings()))
+    end
+
+    test "runs the grants Job once CloudNativePG has applied them, and is ready when it succeeds",
+         %{
+           cluster: cluster
+         } do
+      run(:add, deployment())
+      applied_by_cloudnativepg(cluster)
+
+      assert %{"status" => "False", "reason" => "Granting"} =
+               data_ready(run(:reconcile, deployment()))
+
+      assert fetch(cluster, "Job", "ehos-env-production", Binding.job_name(@binding, settings()))
+
+      job_succeeded(cluster)
+
+      assert %{"status" => "True", "reason" => "Provisioned"} =
+               data_ready(run(:reconcile, deployment()))
+    end
+
+    test "says so when the grants Job failed", %{cluster: cluster} do
+      run(:add, deployment())
+      applied_by_cloudnativepg(cluster)
+      run(:reconcile, deployment())
+
+      update(
+        cluster,
+        "Job",
+        "ehos-env-production",
+        Binding.job_name(@binding, settings()),
+        fn job ->
+          Map.put(job, "status", %{"conditions" => [%{"type" => "Failed", "status" => "True"}]})
+        end
+      )
+
+      assert %{"status" => "False", "reason" => "GrantsFailed"} =
+               data_ready(run(:reconcile, deployment()))
+    end
+
+    test "waits for its environment's namespace", %{cluster: cluster} do
+      Agent.update(cluster, &Map.delete(&1, {"Namespace", nil, "ehos-env-production"}))
+
+      assert %{"status" => "False", "reason" => "EnvironmentNotReady"} =
+               data_ready(run(:add, deployment()))
+
+      refute fetch(cluster, "Secret", "ehos-data", "ehos-role-ledger-production-owner")
+    end
+
+    test "gets the finalizer the first time the operator sees it" do
+      run(:add, deployment(finalizers: []))
+      assert_received {:finalizers, ["ehos.empowered.house/deployment"]}
+    end
+  end
+
+  describe "a password" do
+    test "is kept while its copy is there, and not written twice", %{cluster: cluster} do
+      run(:add, deployment())
+      first = fetch(cluster, "Secret", "ehos-env-production", "ehos-role-ledger-production-app")
+
+      run(:reconcile, deployment())
+
+      assert fetch(cluster, "Secret", "ehos-env-production", "ehos-role-ledger-production-app") ==
+               first
+    end
+
+    # The operator cannot read the Secret in ehos-data: without the copy it knows no password, so
+    # a new one replaces both, and CloudNativePG reloads it.
+    test "is replaced in both places when its copy is gone", %{cluster: cluster} do
+      run(:add, deployment())
+      old = fetch(cluster, "Secret", "ehos-data", @app_secret)
+      Agent.update(cluster, &Map.delete(&1, {"Secret", "ehos-env-production", @app_secret}))
+
+      run(:reconcile, deployment())
+
+      data = fetch(cluster, "Secret", "ehos-data", @app_secret)
+      copy = fetch(cluster, "Secret", "ehos-env-production", @app_secret)
+
+      refute data["data"]["password"] == old["data"]["password"]
+      assert data["data"]["password"] == copy["data"]["password"]
+      refute pending?(copy)
+    end
+
+    # Taken as confirmed, the new copy would be the workload's password while ehos-data, and so the
+    # role, kept the old one; a new password each pass instead would rotate a working role.
+    test "whose replacement stops in ehos-data stays pending, and the next pass writes that password there",
+         %{cluster: cluster} do
+      run(:add, deployment())
+      old = fetch(cluster, "Secret", "ehos-data", @app_secret)
+
+      for failing <- [:delete, :create, :merge] do
+        Agent.update(cluster, &Map.delete(&1, {"Secret", "ehos-env-production", @app_secret}))
+        failing_on(cluster, failing)
+
+        assert %{"reason" => "PasswordNotWritten"} = data_ready(run(:reconcile, deployment()))
+        copy = fetch(cluster, "Secret", "ehos-env-production", @app_secret)
+        assert pending?(copy)
+
+        working(cluster)
+        assert data_ready(run(:reconcile, deployment()))["reason"] != "PasswordNotWritten"
+
+        data = fetch(cluster, "Secret", "ehos-data", @app_secret)
+        confirmed = fetch(cluster, "Secret", "ehos-env-production", @app_secret)
+
+        refute pending?(confirmed), "#{failing}: the copy is still pending"
+        assert confirmed["data"] == copy["data"], "#{failing}: the copy's password changed"
+        assert data["data"]["password"] == copy["data"]["password"], "#{failing}: they differ"
+        refute data["data"]["password"] == old["data"]["password"]
+      end
+    end
+
+    # Another pass, after the copy was deleted between this one's create and its read, made its own:
+    # ehos-data is written from the copy there, never from what this pass made.
+    test "read back after another pass replaced it writes that pass's password", %{
+      cluster: cluster
+    } do
+      run(:add, deployment())
+      Agent.update(cluster, &Map.delete(&1, {"Secret", "ehos-env-production", @app_secret}))
+      theirs = Base.encode64(String.duplicate("t", 43))
+
+      stub(KubeMock, :create, fn _conn, manifest ->
+        result = Agent.get_and_update(cluster, &created(&1, manifest))
+
+        if key(manifest) == {"Secret", "ehos-env-production", @app_secret} do
+          update(cluster, "Secret", "ehos-env-production", @app_secret, fn copy ->
+            put_in(copy, ["data", "password"], theirs)
+          end)
+        end
+
+        result
+      end)
+
+      run(:reconcile, deployment())
+
+      assert fetch(cluster, "Secret", "ehos-data", @app_secret)["data"]["password"] == theirs
+
+      assert fetch(cluster, "Secret", "ehos-env-production", @app_secret)["data"]["password"] ==
+               theirs
+    end
+
+    # A pass that stopped after the copy, or a create that timed out but landed, leaves a pending
+    # copy whose password ehos-data may not hold.
+    test "found pending is written into ehos-data before it is confirmed", %{cluster: cluster} do
+      run(:add, deployment())
+      old = fetch(cluster, "Secret", "ehos-data", @app_secret)
+
+      update(cluster, "Secret", "ehos-env-production", @app_secret, fn copy ->
+        copy
+        |> put_in(["data", "password"], Base.encode64(@stopped))
+        |> put_in(["metadata", "annotations"], %{"ehos.empowered.house/pending" => "true"})
+      end)
+
+      run(:reconcile, deployment())
+
+      data = fetch(cluster, "Secret", "ehos-data", @app_secret)
+      refute data == old
+      assert data["data"]["password"] == Base.encode64(@stopped)
+      refute pending?(fetch(cluster, "Secret", "ehos-env-production", @app_secret))
+    end
+  end
+
+  describe "the schema" do
+    test "is added to the schemas other bindings put there, which stay", %{cluster: cluster} do
+      other = %{"name" => "payroll_production", "owner" => "payroll_production_owner"}
+      put(cluster, Binding.database("shared", [other]))
+
+      run(:add, deployment())
+
+      assert fetch(cluster, "Database", "ehos-data", "shared-apps")["spec"]["schemas"] == [
+               other,
+               %{"name" => "ledger_production", "owner" => "ledger_production_owner"}
+             ]
+    end
+
+    test "is refused when another role owns a schema of that name", %{cluster: cluster} do
+      taken = %{"name" => "ledger_production", "owner" => "payroll_production_owner"}
+      put(cluster, Binding.database("shared", [taken]))
+
+      assert %{"status" => "False", "reason" => "SchemaTaken"} =
+               data_ready(run(:add, deployment()))
+    end
+  end
+
+  test "a deployment that needs no database is ready, and gets nothing", %{cluster: cluster} do
+    assert %{"status" => "True", "reason" => "NoDatabase"} =
+             data_ready(run(:add, deployment(data: false)))
+
+    refute fetch(cluster, "Secret", "ehos-data", "ehos-role-ledger-production-owner")
+  end
+
+  describe "a deleted deployment" do
+    test "loses what the operator made in the environment, keeps its data, and is let go", %{
+      cluster: cluster
+    } do
+      run(:add, deployment())
+      applied_by_cloudnativepg(cluster)
+      run(:reconcile, deployment())
+
+      run(:modify, deployment(deleting: true))
+
+      assert_received {:finalizers, []}
+
+      for name <- ["ehos-role-ledger-production-owner", "ehos-role-ledger-production-app"] do
+        refute fetch(cluster, "Secret", "ehos-env-production", name)
+        assert fetch(cluster, "Secret", "ehos-data", name)
+      end
+
+      refute fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-data-ledger")
+      refute fetch(cluster, "Job", "ehos-env-production", Binding.job_name(@binding, settings()))
+      assert fetch(cluster, "DatabaseRole", "ehos-data", "ledger-production-owner")
+      assert fetch(cluster, "Database", "ehos-data", "shared-apps")["spec"]["schemas"] != []
+    end
+  end
+
+  describe "when the API refuses or the cluster holds something else" do
+    test "a namespace not the environment's, or being deleted, or unreadable, waits", %{
+      cluster: cluster
+    } do
+      put(cluster, %{"kind" => "Namespace", "metadata" => %{"name" => "ehos-env-production"}})
+      assert %{"reason" => "EnvironmentNotReady"} = data_ready(run(:add, deployment()))
+
+      put(
+        cluster,
+        put_in(Environment.namespace("production"), ["metadata", "deletionTimestamp"], "now")
+      )
+
+      assert %{"reason" => "EnvironmentNotReady", "message" => message} =
+               data_ready(run(:add, deployment()))
+
+      assert message =~ "being deleted"
+
+      stub(KubeMock, :get, fn _conn, _api, "Namespace", _ns, _name -> {:error, :timeout} end)
+      assert %{"reason" => "EnvironmentNotReady"} = data_ready(run(:add, deployment()))
+    end
+
+    # Invalid bytes would fail the request's encoding, whose error carries the request itself.
+    test "a password's copy that holds no password, not base64 or not one the operator made is said so",
+         %{cluster: cluster} do
+      name = "ehos-role-ledger-production-owner"
+
+      for data <- [
+            %{},
+            %{"password" => "%%%"},
+            %{"password" => Base.encode64(<<0xFF>>)},
+            %{"password" => Base.encode64("chosen")}
+          ] do
+        put(cluster, %{
+          "kind" => "Secret",
+          "metadata" => %{"name" => name, "namespace" => "ehos-env-production"},
+          "data" => data
+        })
+
+        Agent.update(cluster, fn state ->
+          update_in(state[{"Secret", "ehos-env-production", name}], &Map.put(&1, "data", data))
+        end)
+
+        assert %{"reason" => "PasswordNotWritten", "message" => message} =
+                 data_ready(run(:add, deployment()))
+
+        refute message =~ "chosen"
+      end
+
+      refute_received {:wrote, :create, {"Secret", "ehos-data", ^name}}
+    end
+
+    test "a write the API refuses stops at its step, and says which", %{cluster: cluster} do
+      stub(KubeMock, :create, fn _conn, _manifest -> {:error, {:forbidden, "denied"}} end)
+      assert %{"reason" => "PasswordNotWritten"} = data_ready(run(:add, deployment()))
+
+      stub(KubeMock, :get, fn _conn, _api, kind, namespace, name ->
+        case {kind, Agent.get(cluster, &Map.get(&1, {kind, namespace, name}))} do
+          {"Secret", _any} -> {:error, :timeout}
+          {_kind, nil} -> {:error, :not_found}
+          {_kind, object} -> {:ok, object}
+        end
+      end)
+
+      assert %{"reason" => "PasswordNotWritten"} = data_ready(run(:add, deployment()))
+    end
+
+    test "a role, a schema or the network rule the API refuses stops there", %{cluster: cluster} do
+      stub(KubeMock, :apply, fn _conn, _manifest -> {:error, {:invalid, "no"}} end)
+      assert %{"reason" => "RoleNotApplied"} = data_ready(run(:add, deployment()))
+
+      stub(KubeMock, :apply, fn _conn, manifest ->
+        if manifest["kind"] == "NetworkPolicy", do: {:error, :timeout}, else: :ok
+      end)
+
+      put(cluster, Binding.database("shared", []))
+
+      stub(KubeMock, :merge, fn _conn, _object, _changes -> {:error, :conflict} end)
+      assert %{"reason" => "SchemaNotAdded"} = data_ready(run(:add, deployment()))
+
+      stub(KubeMock, :merge, fn _conn, _object, _changes -> :ok end)
+      assert %{"reason" => "NetworkPolicyNotApplied"} = data_ready(run(:add, deployment()))
+    end
+
+    test "a Database that cannot be read or made, or a grants Job that cannot, stops there", %{
+      cluster: cluster
+    } do
+      get = fn kind, result ->
+        stub(KubeMock, :get, fn _conn, _api, k, namespace, name ->
+          if k == kind,
+            do: result,
+            else:
+              (case Agent.get(cluster, &Map.get(&1, {k, namespace, name})) do
+                 nil -> {:error, :not_found}
+                 object -> {:ok, object}
+               end)
+        end)
+      end
+
+      get.("Database", {:error, :timeout})
+      assert %{"reason" => "SchemaNotAdded"} = data_ready(run(:add, deployment()))
+
+      get.("Database", {:error, :not_found})
+
+      stub(KubeMock, :create, fn _conn, manifest ->
+        if manifest["kind"] == "Database", do: {:error, :timeout}, else: :ok
+      end)
+
+      assert %{"reason" => "SchemaNotAdded"} = data_ready(run(:add, deployment()))
+    end
+
+    test "a grants Job that cannot be read or made, or has no status yet, is said so", %{
+      cluster: cluster
+    } do
+      run(:add, deployment())
+      applied_by_cloudnativepg(cluster)
+      name = Binding.job_name(@binding, settings())
+
+      stub(KubeMock, :create, fn _conn, manifest ->
+        if manifest["kind"] == "Job",
+          do: {:error, {:forbidden, "no"}},
+          else: {:error, :already_exists}
+      end)
+
+      assert %{"reason" => "GrantsNotStarted"} = data_ready(run(:reconcile, deployment()))
+
+      put(cluster, %{
+        "kind" => "Job",
+        "metadata" => %{"name" => name, "namespace" => "ehos-env-production"}
+      })
+
+      assert %{"reason" => "Granting"} = data_ready(run(:reconcile, deployment()))
+    end
+
+    test "a binding with names the operator would not write is refused" do
+      resource = put_in(deployment(), ["spec", "data", "schema"], "Not A Schema")
+
+      assert %{"status" => "False", "reason" => "InvalidBinding"} =
+               data_ready(run(:add, resource))
+    end
+
+    test "a finalizer that cannot be added is said so" do
+      stub(KubeMock, :put_finalizers, fn _conn, _object, _finalizers -> {:error, :conflict} end)
+
+      assert %{"reason" => "FinalizerNotAdded"} =
+               data_ready(run(:add, deployment(finalizers: [])))
+    end
+
+    test "a deletion whose objects cannot be removed keeps the finalizer, to try again", %{
+      cluster: cluster
+    } do
+      run(:add, deployment())
+      stub(KubeMock, :delete, fn _conn, _api, _kind, _ns, _name -> {:error, :timeout} end)
+
+      run(:modify, deployment(deleting: true))
+      refute_received {:finalizers, []}
+      assert fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-data-ledger")
+    end
+
+    test "a deletion already let go is left alone, and a finalizer that will not go is logged" do
+      run(:modify, deployment(deleting: true, finalizers: []))
+      refute_received {:finalizers, _any}
+
+      stub(KubeMock, :put_finalizers, fn _conn, _object, _finalizers -> {:error, :timeout} end)
+      run(:modify, deployment(deleting: true, data: false))
+    end
+  end
+
+  describe "after the review" do
+    test "a status CloudNativePG wrote for an earlier generation is not taken as applied", %{
+      cluster: cluster
+    } do
+      run(:add, deployment())
+      applied_by_cloudnativepg(cluster, 0)
+
+      assert %{"reason" => "Provisioning"} = data_ready(run(:reconcile, deployment()))
+      refute fetch(cluster, "Job", "ehos-env-production", Binding.job_name(@binding, settings()))
+    end
+
+    # CloudNativePG keeps the Database's observed generation while any binding's schema fails.
+    test "a Database another binding's schema holds back still lets this binding's through", %{
+      cluster: cluster
+    } do
+      run(:add, deployment())
+      applied_by_cloudnativepg(cluster)
+
+      update(cluster, "Database", "ehos-data", "shared-apps", fn database ->
+        put_in(database, ["status", "observedGeneration"], 0)
+      end)
+
+      assert %{"reason" => "Granting"} = data_ready(run(:reconcile, deployment()))
+    end
+
+    # D-55: a deployment naming another binding's schema, which the definition refuses, would
+    # otherwise replace that binding's password.
+    test "roles labelled for another application are left alone", %{cluster: cluster} do
+      other =
+        put_in(
+          Binding.database_role(@binding, :owner, settings()),
+          ["metadata", "labels", "ehos.empowered.house/application"],
+          "payroll"
+        )
+
+      put(cluster, other)
+
+      assert %{"reason" => "RoleTaken"} = data_ready(run(:add, deployment()))
+      refute fetch(cluster, "Secret", "ehos-data", "ehos-role-ledger-production-owner")
+    end
+
+    test "a pass that finds the copy made by another stops before ehos-data", %{cluster: cluster} do
+      test = self()
+
+      stub(KubeMock, :get, fn _conn, _api, kind, namespace, name ->
+        case Agent.get(cluster, &Map.get(&1, {kind, namespace, name})) do
+          nil -> {:error, :not_found}
+          object -> {:ok, object}
+        end
+      end)
+
+      # Another pass writes the copy between this one's read and its create.
+      stub(KubeMock, :create, fn _conn, %{"kind" => "Secret"} = manifest ->
+        send(test, {:created, manifest["metadata"]["namespace"]})
+        {:error, :already_exists}
+      end)
+
+      assert %{"reason" => "PasswordNotWritten"} = data_ready(run(:add, deployment()))
+      assert_received {:created, "ehos-env-production"}
+      refute_received {:created, "ehos-data"}
+      refute_received {:wrote, :delete, {"Secret", "ehos-data", _name}}
+    end
+
+    test "once granted, a pass runs no Job again, and puts back a password gone from ehos-data",
+         %{cluster: cluster} do
+      run(:add, deployment())
+      applied_by_cloudnativepg(cluster)
+      run(:reconcile, deployment())
+      job_succeeded(cluster)
+      result = run(:reconcile, deployment())
+
+      assert status(result)["grantsJob"] == Binding.job_name(@binding, settings())
+
+      # The Job's TTL deletes it; the status remembers it succeeded.
+      Agent.update(
+        cluster,
+        &Map.delete(&1, {"Job", "ehos-env-production", Binding.job_name(@binding, settings())})
+      )
+
+      flush()
+
+      granted =
+        put_in(deployment(), ["status"], %{"grantsJob" => Binding.job_name(@binding, settings())})
+
+      Agent.update(
+        cluster,
+        &Map.delete(&1, {"Secret", "ehos-data", "ehos-role-ledger-production-app"})
+      )
+
+      assert %{"status" => "True", "reason" => "Provisioned"} =
+               data_ready(run(:reconcile, granted))
+
+      refute_received {:wrote, :create, {"Job", _namespace, _name}}
+      assert fetch(cluster, "Secret", "ehos-data", "ehos-role-ledger-production-app")
+    end
+
+    # An upgrade of EHOS's image makes a new Job for every binding: one that fails must not rotate
+    # the passwords a working binding logs in with.
+    test "a granted binding's failed Job is kept, with its logs and its passwords", %{
+      cluster: cluster
+    } do
+      run(:add, deployment())
+      applied_by_cloudnativepg(cluster)
+      run(:reconcile, deployment())
+      name = Binding.job_name(@binding, settings())
+      copy = fetch(cluster, "Secret", "ehos-env-production", "ehos-role-ledger-production-app")
+
+      update(cluster, "Job", "ehos-env-production", name, fn job ->
+        Map.put(job, "status", %{"conditions" => [%{"type" => "Failed", "status" => "True"}]})
+      end)
+
+      # Granted before, by the Job of an earlier image.
+      earlier =
+        put_in(deployment(), ["status"], %{"grantsJob" => "ehos-grants-ledger-0123456789"})
+
+      assert %{"reason" => "GrantsFailed", "message" => message} =
+               data_ready(run(:reconcile, earlier))
+
+      assert message =~ "once its TTL removes it"
+      assert fetch(cluster, "Job", "ehos-env-production", name)
+
+      assert fetch(cluster, "Secret", "ehos-env-production", "ehos-role-ledger-production-app") ==
+               copy
+    end
+
+    test "a failed Job is removed with the passwords' copies, so the next pass starts over", %{
+      cluster: cluster
+    } do
+      run(:add, deployment())
+      applied_by_cloudnativepg(cluster)
+      run(:reconcile, deployment())
+      name = Binding.job_name(@binding, settings())
+
+      update(cluster, "Job", "ehos-env-production", name, fn job ->
+        Map.put(job, "status", %{"conditions" => [%{"type" => "Failed", "status" => "True"}]})
+      end)
+
+      assert %{"reason" => "GrantsFailed", "message" => message} =
+               data_ready(run(:reconcile, deployment()))
+
+      assert message =~ "It runs again with new passwords"
+      refute fetch(cluster, "Job", "ehos-env-production", name)
+      refute fetch(cluster, "Secret", "ehos-env-production", "ehos-role-ledger-production-owner")
+    end
+  end
+
+  defp flush do
+    receive do
+      _message -> flush()
+    after
+      0 -> :ok
+    end
+  end
+end

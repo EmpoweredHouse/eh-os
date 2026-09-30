@@ -197,11 +197,12 @@ jobs:
           }
 
           # With them, but without a cluster, it refuses to start, naming what it tried.
-          settings='{"quota":{},"limits":[],"ingressController":{"namespace":"kube-system","podLabels":{},"ports":[]},"dns":{"namespace":"kube-system","podLabels":{},"ports":[]}}'
+          settings='{"quota":{},"limits":[],"ingressController":{"namespace":"kube-system","podLabels":{},"ports":[]},"dns":{"namespace":"kube-system","podLabels":{},"ports":[]},"databaseRoles":{"ownerConnectionLimit":5,"runtimeConnectionLimit":20}}'
+          # D-54: the image a binding's grants Job runs, which the chart sets to the operator's own.
           operator=(
             -e EHOS_ROLE=operator -e EHOS_ENVIRONMENT_SETTINGS="$settings"
             -e EHOS_OPERATOR_SERVICE_ACCOUNT=ehos-operator -e EHOS_NAMESPACE_ROLE=ehos-operator-namespace
-            -e BONNY_POD_NAMESPACE=ehos-system
+            -e BONNY_POD_NAMESPACE=ehos-system -e EHOS_IMAGE=ehos:ci
           )
           if docker run --name operator "${run[@]}" "${operator[@]}" ehos:ci; then exit 1; fi
           # Through a file: `grep -q` stops at the first match, and under pipefail the SIGPIPE it leaves

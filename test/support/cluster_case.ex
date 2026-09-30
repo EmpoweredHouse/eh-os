@@ -232,15 +232,15 @@ defmodule Ehos.ClusterCase do
   @doc """
   Runs EHOS's own image, by digest, restricted, in `ns`: it resolves the API server's name and
   tries `target`'s `port` directly, then returns what it printed: `dns-ok`, then `reached` or
-  `blocked`.
+  `blocked`. The pod carries `labels`, which network rules may select it by.
 
   kube-router programs a new pod's rules a moment after the pod starts, and a connection in that
   moment gets through (G-23): measured on k3s 1.36.4, the first attempt, at once, did; every one
   from two seconds on was refused. The probe waits five seconds, so it tests the rules, not the
   race.
   """
-  @spec probe(String.t(), String.t(), pos_integer(), Path.t()) :: String.t()
-  def probe(ns, target, port, dir) do
+  @spec probe(String.t(), String.t(), pos_integer(), Path.t(), map()) :: String.t()
+  def probe(ns, target, port, dir, labels \\ %{}) do
     image =
       kubectl!([
         "-n",
@@ -264,7 +264,7 @@ defmodule Ehos.ClusterCase do
     manifest = %{
       "apiVersion" => "v1",
       "kind" => "Pod",
-      "metadata" => %{"name" => pod},
+      "metadata" => %{"name" => pod, "labels" => labels},
       "spec" => %{
         "restartPolicy" => "Never",
         "automountServiceAccountToken" => false,
@@ -300,7 +300,10 @@ defmodule Ehos.ClusterCase do
       |> Kernel.in(["Succeeded", "Failed"])
     end)
 
-    kubectl!(["-n", ns, "logs", pod])
+    output = kubectl!(["-n", ns, "logs", pod])
+    # A probe in a namespace that outlives the test, ehos-system among them, is not left behind.
+    _deleted = kubectl(["-n", ns, "delete", "pod", pod, "--wait=false"])
+    output
   end
 
   @doc "The last line of kubectl's output, after any warnings it merged in; empty when none."

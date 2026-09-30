@@ -9,9 +9,10 @@ fails when it is out of date.
 
 ## Installing
 
-EHOS needs the CloudNativePG operator, installed first as its own release (D-30): the chart creates
-a CloudNativePG `Cluster` for the governance database, which only an installed operator can
-define.
+EHOS needs cert-manager and trust-manager, with cert-manager's namespace as trust-manager's trust
+namespace (D-59), as well as the CloudNativePG operator, each installed first as its own release
+(D-30). The chart creates a CloudNativePG `Cluster` for the governance database, which only an
+installed operator can define.
 
 ```bash
 helm install cnpg cloudnative-pg --repo https://cloudnative-pg.github.io/charts --version 0.29.1 \
@@ -86,10 +87,27 @@ secret, `ehos-governance-signing-keys`, or the one named in `governance.signingK
 An upgrade in the middle of a rotation keeps both keys: the chart copies back every key the secret
 holds.
 
+## Rotating the data resources' CA
+
+cert-manager renews the data CA's certificate (`dataResources.ca.duration`, ten years by default)
+with the same key, so every server certificate it signed keeps verifying (D-59). A new key, after
+a compromise or at the end of its life, is a rotation: copy the old CA's `ca.crt` into a
+ConfigMap in cert-manager's namespace and add it to the `Bundle` `ehos-data-ca` as a second
+source, delete the Secret `ehos-data-ca` in cert-manager's namespace so cert-manager makes a new
+key, delete each `<instance>-server` Secret in `ehos-data` so the instances get certificates from
+the new key, and once every workload has restarted with both certificates, remove the old one.
+
 ## What it installs
 
 - The definitions of EHOS's cluster objects, kept when the release is uninstalled.
-- The governance database, as a CloudNativePG `Cluster`.
+- The governance database, as a CloudNativePG `Cluster`, with a network rule that admits to it
+  only the governance plane's pods, its own instances and CloudNativePG's operator (D-60). The
+  rule needs a network plugin that enforces NetworkPolicy; an external governance database is
+  the installer's to confine.
+- The data resources' CA in cert-manager's namespace, the `ClusterIssuer` `ehos-data` that signs
+  each instance's server certificate, an admission policy that lets nobody outside `ehos-data`
+  be issued a certificate from it, and trust-manager `Bundle`s that copy its certificate, and
+  `environments.caCertificate` when given, into every environment's namespace (D-59).
 - The namespace `ehos-data` and each data resource `dataResources.postgres` lists, as a
   CloudNativePG `Cluster` with no superuser, whose `pg_hba` admits application roles to the
   database `apps` only, over TLS; network rules there admit EHOS's environment namespaces on 5432
@@ -112,6 +130,8 @@ holds.
   its finalizer, write their status, hold its leader-election lease and record events. It makes
   each environment's namespace `ehos-env-<name>`, and holds its writes and Secrets there through a
   `ClusterRole` it binds in that namespace only.
+- In `ehos-data`, a `Role` for the operator: the database roles and the `apps` database of each
+  binding, and their passwords' Secrets, which it may create and delete but never read (D-55).
 - The admission policies that confine the operator's writes, admit in an environment only pods
   whose images are pinned by digest from `environments.allowedImagePrefixes`, and let nobody but
   the operator label a namespace as an environment's, which `ehos-data` admits, unlabel one, or

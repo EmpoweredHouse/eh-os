@@ -1,7 +1,8 @@
 # The EHOS image. Both roles run the same image (D-26); it is always referenced by digest, never
 # by tag, so an installation runs exactly the build that was verified (ARCHITECTURE.md §5.5).
 image:
-  # -- Registry and repository of the EHOS image.
+  # -- Registry and repository of the EHOS image. It must be under one of
+  # `environments.allowedImagePrefixes`, since a binding's grants Job runs it in an environment.
   repository: ghcr.io/empoweredhouse/ehos
   # -- Digest of the image to run (`sha256:…`). Required.
   digest: ""
@@ -166,6 +167,14 @@ operator:
       cpu: 500m
       memory: 256Mi
 
+# -- Where CloudNativePG's operator runs, a prerequisite release (D-30): the governance database
+# and every data resource admit it on their status and PostgreSQL ports, and nothing else but
+# their own clients (D-54, D-60).
+cloudnativepgOperator:
+  namespace: cnpg-system
+  podLabels:
+    app.kubernetes.io/name: cloudnative-pg
+
 # The data resources EHOS manages for applications (D-54), each a CloudNativePG `Cluster` in the
 # namespace `ehos-data`, apart from EHOS's own database. EHOS registers every one listed here on
 # every install and upgrade; a person then sets, once, whether it serves production environments
@@ -191,12 +200,16 @@ dataResources:
           memory: 256Mi
         limits:
           memory: 512Mi
-  # -- Where CloudNativePG's operator runs, which the instances admit on their status and
-  # PostgreSQL ports.
-  cloudnativepg:
-    namespace: cnpg-system
-    podLabels:
-      app.kubernetes.io/name: cloudnative-pg
+  ca:
+    # -- The namespace cert-manager keeps the data CA's key in: never ehos-data (D-59). It must be
+    # cert-manager's cluster resource namespace, where the ClusterIssuer reads its CA, and
+    # trust-manager's trust namespace, which copies the CA's certificate from there. Anyone who
+    # may create an Issuer there, or a ClusterIssuer, can issue from the same key: keep both to
+    # the cluster's administrators.
+    namespace: cert-manager
+    # -- How long the data CA's certificate lasts. cert-manager renews it with the same key, so
+    # certificates it signed still verify; a new key is a rotation the chart's README describes.
+    duration: 87600h
   # -- Where the instances reach the Kubernetes API, whose Service each instance's manager uses.
   # The API server's own addresses and port, not the Service's: kube-router evaluates a rule after
   # the Service's translation. `0.0.0.0/0` admits any address on that port; name the API server's
@@ -216,6 +229,11 @@ environments:
   # creates it.
   allowedImagePrefixes:
     - ghcr.io/empoweredhouse/
+  # -- The certificate, in PEM, of the CA that certifies EHOS's address, when it is the
+  # installation's own (D-45): trust-manager copies it into every environment's namespace as the
+  # ConfigMap `ehos-ca`, which a workload mounts as `EHOS_CA_FILE` (D-56, D-59). Empty: the address
+  # is certified by a CA the image already trusts, and no ConfigMap is made.
+  caCertificate: ""
   # -- The `ResourceQuota`'s `hard` limits of each environment's namespace. Sized for the running
   # copies of its applications and one extra copy each during a rollout (`maxUnavailable: 0`).
   quota:
@@ -244,6 +262,12 @@ environments:
     ports:
       - port: 8443
         protocol: TCP
+  # -- How many connections each of an application's database roles may hold at once (D-54): its
+  # owner, which migrates, and its runtime role, which serves. Every application bound to an
+  # instance shares its `max_connections`, 100 by CloudNativePG's default.
+  databaseRoles:
+    ownerConnectionLimit: 5
+    runtimeConnectionLimit: 20
   # -- Where the cluster's DNS runs, which an environment's pods may reach.
   dns:
     namespace: kube-system

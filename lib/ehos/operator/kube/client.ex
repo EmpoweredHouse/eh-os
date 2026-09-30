@@ -22,23 +22,32 @@ defmodule Ehos.Operator.Kube.Client do
     api_version |> K8s.Client.get(kind, path(namespace, name)) |> run(conn)
   end
 
+  # Background propagation: a Job's pods go with it, where the API's default for Jobs leaves them.
   @impl true
   def delete(conn, api_version, kind, namespace, name) do
-    api_version |> K8s.Client.delete(kind, path(namespace, name)) |> run(conn)
+    api_version
+    |> K8s.Client.delete(kind, path(namespace, name))
+    |> K8s.Operation.put_query_param(:propagationPolicy, "Background")
+    |> run(conn)
   end
 
   @impl true
-  def put_finalizers(conn, object, finalizers) do
-    patch = %{
-      "apiVersion" => object["apiVersion"],
-      "kind" => object["kind"],
-      "metadata" => %{
-        "name" => object["metadata"]["name"],
-        "namespace" => object["metadata"]["namespace"],
-        "resourceVersion" => object["metadata"]["resourceVersion"],
-        "finalizers" => finalizers
-      }
-    }
+  def put_finalizers(conn, object, finalizers),
+    do: merge(conn, object, %{"metadata" => %{"finalizers" => finalizers}})
+
+  @impl true
+  def merge(conn, object, changes) do
+    patch =
+      Map.merge(changes, %{
+        "apiVersion" => object["apiVersion"],
+        "kind" => object["kind"],
+        "metadata" =>
+          Map.merge(Map.get(changes, "metadata", %{}), %{
+            "name" => object["metadata"]["name"],
+            "namespace" => object["metadata"]["namespace"],
+            "resourceVersion" => object["metadata"]["resourceVersion"]
+          })
+      })
 
     patch |> K8s.Client.patch(:merge) |> run(conn)
   end

@@ -10,6 +10,9 @@ set:
 tests:
   # D-30: a CloudNativePG Cluster; the operator itself is a prerequisite release.
   - it: creates a CloudNativePG Cluster whose app secret the governance plane reads
+    documentSelector:
+      path: kind
+      value: Cluster
     asserts:
       - isKind:
           of: Cluster
@@ -25,12 +28,18 @@ tests:
             owner: ehos
 
   - it: runs PostgreSQL from an image pinned by digest
+    documentSelector:
+      path: kind
+      value: Cluster
     asserts:
       - matchRegex:
           path: spec.imageName
           pattern: "^ghcr.io/cloudnative-pg/postgresql:18[^@]*@sha256:[a-f0-9]{64}$"
 
   - it: uses the cluster's default storage class unless one is named
+    documentSelector:
+      path: kind
+      value: Cluster
     asserts:
       - notExists:
           path: spec.storage.storageClass
@@ -41,6 +50,9 @@ tests:
   - it: uses a named storage class
     set:
       governance.database.cloudnativepg.storageClass: fast
+    documentSelector:
+      path: kind
+      value: Cluster
     asserts:
       - equal:
           path: spec.storage.storageClass
@@ -53,3 +65,51 @@ tests:
     asserts:
       - hasDocuments:
           count: 0
+
+  # D-60: the store of the platform's authority admits only its own clients.
+  - it: admits to the database only the governance plane, its own instances and CloudNativePG
+    documentSelector:
+      path: kind
+      value: NetworkPolicy
+    asserts:
+      - equal:
+          path: spec.podSelector.matchLabels
+          value:
+            cnpg.io/cluster: ehos-governance-db
+      - equal:
+          path: spec.policyTypes
+          value: ["Ingress"]
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - podSelector:
+                    matchLabels:
+                      app.kubernetes.io/instance: ehos
+                      app.kubernetes.io/component: governance
+              ports:
+                - port: 5432
+                  protocol: TCP
+            - from:
+                - podSelector:
+                    matchLabels:
+                      cnpg.io/cluster: ehos-governance-db
+            - from:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: cnpg-system
+                  podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: cloudnative-pg
+              ports:
+                - port: 8000
+                  protocol: TCP
+                - port: 5432
+                  protocol: TCP
+
+  - it: refuses rather than shut CloudNativePG out when its location is unset
+    set:
+      cloudnativepgOperator: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "cloudnativepgOperator is required"

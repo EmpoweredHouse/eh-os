@@ -74,17 +74,22 @@ What it does, in order:
    It checks both ports are free first. An existing cluster is kept.
 2. Installs the CloudNativePG operator, a prerequisite release
    ([D-30](adr/0030-distribution-chart-waits-and-encrypts.md)).
-3. Installs cert-manager, a prerequisite of the local cluster only, pulled by the digest of its
-   chart, and the cluster's own CA from `deploy/k3d/local-ca.yaml`.
+3. Installs cert-manager, pulled by the digest of its chart, and the cluster's own CA from
+   `deploy/k3d/local-ca.yaml`; then trust-manager, pulled the same way, with cert-manager's
+   namespace as its trust namespace. Both are prerequisites of every installation
+   ([D-59](adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md)). A cluster made
+   before 0.3.0 needs `mix ehos.cluster up` once to get trust-manager, since `deploy` does not
+   install it.
 4. Writes `deploy/k3d/coredns-custom.yaml`, so that a pod asking for `ehos.localhost` reaches
    Traefik, and restarts CoreDNS to read it.
 5. Builds the image from the working tree, pushes it to the cluster's registry, and reads its
    digest.
-6. Packages the chart in `deploy/charts/ehos` and installs it into `ehos-system` with that digest
-   and a TLS secret cert-manager fills from the CA, waiting until every pod is ready and the
-   certificate is issued. Since TLS ends at that Ingress, the console redirects plain HTTP and
-   sends HSTS, and its session cookie is `Secure`.
-7. Writes the CA's certificate, never its key, to `_build/k3d/ca.crt`.
+6. Writes the CA's certificate, never its key, to `_build/k3d/ca.crt`.
+7. Packages the chart in `deploy/charts/ehos` and installs it into `ehos-system` with that digest,
+   a TLS secret cert-manager fills from the CA, and the CA's certificate, which trust-manager
+   copies into every environment, waiting until every pod is ready and the certificate is issued.
+   Since TLS ends at that Ingress, the console redirects plain HTTP and sends HSTS, and its session
+   cookie is `Secure`.
 
 ### The certificate
 
@@ -205,4 +210,10 @@ Found while building Stages 3 and 4, each once at least.
   `mix ehos.cluster deploy` fails with "conflict with \"kubectl-patch\"". Put the chart's value
   back with the same command, then deploy. After `kubectl replace` kubectl owns the fields the API
   server defaulted as well, which the chart never sets: delete the object, and the deploy makes it
-  again.
+  again. Never delete a CRD, which deletes every object of its kind: render it with `helm template
+  --show-only templates/crds.yaml` and apply it with `kubectl apply --server-side
+  --force-conflicts --field-manager=helm`, which gives its fields back to Helm.
+- **Roles in the shared PostgreSQL.** Every checkout's development and test databases are on the
+  one compose PostgreSQL, as the role `ehos`. A role's settings (`ALTER ROLE … SET`) hold in every
+  database: a test that changes `ehos`'s `search_path` breaks every other session's queries. A
+  test that needs a role makes its own, logs in as it, and drops it.

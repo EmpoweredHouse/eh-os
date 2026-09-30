@@ -21,7 +21,7 @@ defmodule Ehos.Operator.Kube do
   @callback get(K8s.Conn.t(), String.t(), String.t(), String.t() | nil, String.t()) ::
               {:ok, map()} | {:error, error()}
 
-  @doc "Deletes an object, named as for `get`."
+  @doc "Deletes an object, named as for `get`, and what it owns with it."
   @callback delete(K8s.Conn.t(), String.t(), String.t(), String.t() | nil, String.t()) ::
               :ok | {:error, error()}
 
@@ -31,6 +31,13 @@ defmodule Ehos.Operator.Kube do
   """
   @callback put_finalizers(K8s.Conn.t(), object :: map(), finalizers :: [String.t()]) ::
               :ok | {:error, error()}
+
+  @doc """
+  Merges `changes` into `object` with a merge patch that carries the object's `resourceVersion`, so
+  a change made since it was read is a `:conflict`, never overwritten. A list in `changes` replaces
+  the object's whole list.
+  """
+  @callback merge(K8s.Conn.t(), object :: map(), changes :: map()) :: :ok | {:error, error()}
 
   @doc "How long a call may take, in milliseconds."
   @spec timeout() :: pos_integer()

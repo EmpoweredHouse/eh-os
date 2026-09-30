@@ -29,6 +29,9 @@ defmodule Ehos.FakeKubernetes do
     ],
     "ehos.empowered.house/v1alpha1" => [
       %{"name" => "ehosenvironments", "kind" => "EhosEnvironment", "namespaced" => true}
+    ],
+    "postgresql.cnpg.io/v1" => [
+      %{"name" => "databases", "kind" => "Database", "namespaced" => true}
     ]
   }
 

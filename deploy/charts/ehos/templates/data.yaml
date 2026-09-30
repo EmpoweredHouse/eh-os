@@ -47,6 +47,11 @@ spec:
   imageName: {{ .imageName }}
   # Nothing at run time needs the superuser: CloudNativePG makes no Secret for it (D-54).
   enableSuperuserAccess: false
+  # D-59: the server's certificate is cert-manager's, from the data CA kept outside ehos-data;
+  # CloudNativePG keeps its own client CA.
+  certificates:
+    serverTLSSecret: {{ .name }}-server
+    serverCASecret: {{ .name }}-server
   bootstrap:
     initdb:
       database: apps
@@ -74,6 +79,48 @@ spec:
   resources:
     {{- toYaml .resources | nindent 4 }}
 {{- end }}
+---
+# D-55: the operator writes, in ehos-data, the roles and the schemas of each binding (D-54), and
+# the roles' passwords. It reads what holds no secret, and may create and delete Secrets but never
+# read one: the client CA's key is here, and it gives every instance's data (D-59). The admission
+# policy ehos-operator-writes confines what it writes, and is installed with this Role.
+{{- $operator := include "ehos.name" (dict "context" . "component" "operator") }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $operator }}
+  namespace: {{ $data }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: operator
+rules:
+  # Never delete: a role and a schema are kept with their data (D-54).
+  - apiGroups: ["postgresql.cnpg.io"]
+    resources: ["databaseroles", "databases"]
+    verbs: ["get", "list", "watch", "create", "patch"]
+  - apiGroups: ["postgresql.cnpg.io"]
+    resources: ["clusters"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $operator }}
+  namespace: {{ $data }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: operator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $operator }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $operator }}
+    namespace: {{ include "ehos.namespace" . }}
 ---
 # Every pod in ehos-data: nothing in or out but what the policies below allow.
 apiVersion: networking.k8s.io/v1
@@ -140,7 +187,7 @@ spec:
 ---
 # CloudNativePG's operator asks each instance's manager for its status, on 8000, and reaches
 # PostgreSQL on 5432.
-{{- $cnpg := required "dataResources.cloudnativepg is required" $settings.cloudnativepg }}
+{{- $cnpg := include "ehos.cloudnativepgOperator" . | fromJson }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

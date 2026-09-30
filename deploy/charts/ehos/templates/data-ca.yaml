@@ -1,0 +1,192 @@
+{{- /*
+D-59: the CA that certifies the data resources, and how its certificate, and EHOS's own, reach
+every environment's namespace.
+
+cert-manager issues each instance's server certificate from a CA whose key is kept in
+cert-manager's namespace, never in ehos-data; CloudNativePG is given the certificate, and keeps
+its own client CA, which nothing but it and cert-manager can read. trust-manager, whose trust
+namespace is cert-manager's, copies the CA's certificate alone into a ConfigMap in every namespace
+labelled as the operator's, which only the operator may label (step 5a). The CA keeps its key when
+cert-manager renews it, so what a workload verifies against does not change underneath it.
+*/ -}}
+{{- $instances := include "ehos.dataInstances" . | fromJsonArray -}}
+{{- $ca := include "ehos.dataCa" . | fromJson -}}
+{{- $data := include "ehos.dataNamespace" . -}}
+{{- $environments := dict "matchLabels" (dict "app.kubernetes.io/managed-by" "ehos-operator") -}}
+{{- if $instances }}
+# Signs the CA's own certificate once; nothing else is issued from it.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: ehos-data-ca-root
+  namespace: {{ $ca.namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: data
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: ehos-data-ca
+  namespace: {{ $ca.namespace }}
+  annotations:
+    # Every server certificate verifies against it: it outlives an uninstall, as the data does.
+    helm.sh/resource-policy: keep
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: data
+spec:
+  isCA: true
+  commonName: EHOS data resources CA
+  secretName: ehos-data-ca
+  duration: {{ $ca.duration }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    # A renewal keeps the key, so certificates it signed before still verify (D-59).
+    rotationPolicy: Never
+  issuerRef:
+    name: ehos-data-ca-root
+    kind: Issuer
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: ehos-data
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: data
+spec:
+  ca:
+    secretName: ehos-data-ca
+{{- range $instances }}
+---
+# The instance's server certificate, for every form of its Services' names, as CloudNativePG's
+# own is. CloudNativePG is given it as serverTLSSecret and serverCASecret.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ .name }}-server
+  namespace: {{ $data }}
+  labels:
+    {{- include "ehos.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: data
+    ehos.empowered.house/resource: {{ .name }}
+spec:
+  secretName: {{ .name }}-server
+  # CloudNativePG reloads a Secret it was given only when it carries this label: without it, a
+  # renewed certificate is not served until the instance restarts, and verify-full fails once the
+  # old one expires. D-59 counts on cert-manager's renewals being served.
+  secretTemplate:
+    labels:
+      cnpg.io/reload: "true"
+  commonName: {{ .name }}-rw
+  dnsNames:
+    {{- $instance := .name }}
+    {{- range $service := list "rw" "ro" "r" }}
+    {{- $host := printf "%s-%s" $instance $service }}
+    - {{ $host }}
+    - {{ $host }}.{{ $data }}
+    - {{ $host }}.{{ $data }}.svc
+    - {{ $host }}.{{ $data }}.svc.cluster.local
+    {{- end }}
+  usages: ["server auth"]
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: ehos-data
+    kind: ClusterIssuer
+    group: cert-manager.io
+{{- end }}
+---
+apiVersion: trust.cert-manager.io/v1alpha1
+kind: Bundle
+metadata:
+  name: ehos-data-ca
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: data
+spec:
+  sources:
+    - secret:
+        name: ehos-data-ca
+        key: ca.crt
+  target:
+    configMap:
+      key: ca.crt
+    namespaceSelector:
+      {{- toYaml $environments | nindent 6 }}
+---
+# D-59: only ehos-data's Certificates may be issued from the data CA. cert-manager reads a group
+# that is missing or empty as its own. It signs a
+# CertificateRequest its approver approves, which is every one by default, and a Kubernetes
+# CertificateSigningRequest for the issuer's signer, so a rule on Certificate alone would leave
+# any namespace a certificate the workloads trust for a database.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ include "ehos.name" (dict "context" . "component" "data-ca") }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: data
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["cert-manager.io"]
+        apiVersions: ["*"]
+        resources: ["certificates", "certificaterequests"]
+        operations: ["CREATE", "UPDATE"]
+      - apiGroups: ["certificates.k8s.io"]
+        apiVersions: ["*"]
+        resources: ["certificatesigningrequests"]
+        operations: ["CREATE", "UPDATE"]
+  validations:
+    - expression: >-
+        request.resource.group != 'cert-manager.io' ||
+        request.namespace == {{ $data | squote }} ||
+        !(object.spec.issuerRef.name == 'ehos-data' &&
+          object.spec.issuerRef.?kind.orValue('') == 'ClusterIssuer' &&
+          object.spec.issuerRef.?group.orValue('') in ['', 'cert-manager.io'])
+      message: Only {{ $data }} may be issued a certificate from the data resources' CA.
+      reason: Forbidden
+    - expression: >-
+        request.resource.group != 'certificates.k8s.io' ||
+        object.spec.signerName != 'clusterissuers.cert-manager.io/ehos-data'
+      message: Nobody is issued a certificate from the data resources' CA by a signing request.
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ include "ehos.name" (dict "context" . "component" "data-ca") }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: data
+spec:
+  policyName: {{ include "ehos.name" (dict "context" . "component" "data-ca") }}
+  validationActions: ["Deny"]
+{{- end }}
+{{- with (.Values.environments | default dict).caCertificate }}
+---
+# D-59: EHOS's own CA, when the installation's address is certified by a CA of its own (D-45),
+# for EHOS_CA_FILE (D-56). A certificate is public, so it is given inline.
+apiVersion: trust.cert-manager.io/v1alpha1
+kind: Bundle
+metadata:
+  name: ehos-ca
+  labels:
+    {{- include "ehos.labels" $ | nindent 4 }}
+spec:
+  sources:
+    - inLine: {{ . | quote }}
+  target:
+    configMap:
+      key: ca.crt
+    namespaceSelector:
+      {{- toYaml $environments | nindent 6 }}
+{{- end }}

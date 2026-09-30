@@ -13,10 +13,12 @@ defmodule Ehos.Dev.Cluster do
 
     * `up/1` creates the cluster (after checking its ports are free), installs the CloudNativePG
       operator EHOS needs (D-30), installs cert-manager with the cluster's CA and the CoreDNS rule
-      (D-45), then deploys;
-    * `deploy/1` builds the image, pushes it to the cluster's registry, and installs the packaged
-      chart with that image's digest, waiting until everything is ready and the console's
-      certificate is issued. It writes the CA's certificate to `_build/k3d/ca.crt`;
+      (D-45), and trust-manager, which copies CA certificates into environments (D-59), then
+      deploys;
+    * `deploy/1` builds the image, pushes it to the cluster's registry, writes the CA's
+      certificate to `_build/k3d/ca.crt`, and installs the packaged chart with that image's digest
+      and that certificate for environments, waiting until everything is ready and the console's
+      certificate is issued;
     * `down/1` deletes the cluster and its registry;
     * `status/1` shows EHOS's pods.
 
@@ -43,6 +45,12 @@ defmodule Ehos.Dev.Cluster do
   @cert_manager_version "v1.21.2"
   @cert_manager_chart "oci://quay.io/jetstack/charts/cert-manager@sha256:634dce9c13b56677a2c05e2ab76c312d0be2664022d5dd05815da67e1fd5f610"
   @cert_manager_namespace "cert-manager"
+
+  # D-59: trust-manager copies the data CA's certificate, and EHOS's, into every environment's
+  # namespace. Its trust namespace is cert-manager's, where the data CA's key is kept; it writes
+  # ConfigMaps only, and installs no public trust bundle, which nothing here uses.
+  @trust_manager_version "v0.25.0"
+  @trust_manager_chart "oci://quay.io/jetstack/charts/trust-manager@sha256:ef4540d4c3b7eb8cd498e3420aa5171ccc7434b7fa5e3168f1218d22906dbecb"
   # The CA's Certificate and Secret, and the Issuer that signs from it, all in EHOS's namespace
   # (deploy/k3d/local-ca.yaml).
   @ca_name "ehos-local-ca"
@@ -193,6 +201,7 @@ defmodule Ehos.Dev.Cluster do
     with :ok <- create(cluster, runner, progress, port_free?),
          :ok <- install_cloudnativepg(cluster, runner, progress),
          :ok <- install_cert_manager(cluster, runner, progress),
+         :ok <- install_trust_manager(cluster, runner, progress),
          :ok <- create_local_ca(cluster, runner, progress),
          :ok <- name_ehos_in_cluster(cluster, runner, progress) do
       deploy(opts)
@@ -212,9 +221,10 @@ defmodule Ehos.Dev.Cluster do
 
     with :ok <- require_cluster(cluster, runner),
          {:ok, digest} <- build_and_push(cluster, runner, progress),
-         :ok <- install_ehos(cluster, runner, progress, digest),
-         :ok <- wait_for_certificate(cluster, runner, progress, @namespace, @tls_secret),
-         :ok <- write_ca_certificate(cluster, runner, ca_file) do
+         # D-59: the chart gives environments the CA's certificate, so it is read first.
+         :ok <- write_ca_certificate(cluster, runner, ca_file),
+         :ok <- install_ehos(cluster, runner, progress, digest, ca_file),
+         :ok <- wait_for_certificate(cluster, runner, progress, @namespace, @tls_secret) do
       {:ok,
        "EHOS is running at #{url(cluster)} (image #{digest}). Its certificate is signed by the " <>
          "cluster's CA, in #{ca_file}"}
@@ -393,6 +403,28 @@ defmodule Ehos.Dev.Cluster do
     ])
   end
 
+  defp install_trust_manager(cluster, runner, progress) do
+    progress.("Installing trust-manager (chart #{@trust_manager_version})")
+
+    run(runner, "helm", [
+      "upgrade",
+      "--install",
+      "trust-manager",
+      @trust_manager_chart,
+      "--namespace",
+      @cert_manager_namespace,
+      "--set",
+      "app.trust.namespace=#{@cert_manager_namespace}",
+      "--set",
+      "secretTargets.enabled=false",
+      "--set",
+      "defaultPackage.enabled=false",
+      "--wait",
+      "--kube-context",
+      context(cluster)
+    ])
+  end
+
   defp create_local_ca(cluster, runner, progress) do
     progress.("Creating the cluster's CA (#{@local_ca})")
 
@@ -501,7 +533,7 @@ defmodule Ehos.Dev.Cluster do
     end
   end
 
-  defp install_ehos(cluster, runner, progress, digest) do
+  defp install_ehos(cluster, runner, progress, digest, ca_file) do
     TmpDir.with_tmp_dir("ehos-cluster", fn dir ->
       # Installed from the packaged chart, as a distribution is, not from the source directory.
       with {:ok, package} <- package(runner, dir) do
@@ -535,7 +567,10 @@ defmodule Ehos.Dev.Cluster do
           # D-55: a pod in an environment runs images from the cluster's own registry, where the
           # build is pushed, as well as from EmpoweredHouse's.
           "--set",
-          "environments.allowedImagePrefixes={#{cluster.registry}:#{cluster.registry_port}/,ghcr.io/empoweredhouse/}"
+          "environments.allowedImagePrefixes={#{cluster.registry}:#{cluster.registry_port}/,ghcr.io/empoweredhouse/}",
+          # D-59: the cluster's CA certifies ehos.localhost, so environments are given it.
+          "--set-file",
+          "environments.caCertificate=#{ca_file}"
         ])
       end
     end)

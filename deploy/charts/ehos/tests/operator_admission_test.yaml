@@ -124,3 +124,19 @@ tests:
               apiVersions: ["v1"]
               resources: ["namespaces", "namespaces/status", "namespaces/finalize"]
               operations: ["CREATE", "UPDATE"]
+
+  # D-54: a binding's grants Job runs EHOS's image in an environment, where the image policy
+  # admits only the allowed registries.
+  - it: refuses an EHOS image an environment would not run
+    set:
+      image.repository: quay.io/someone/ehos
+    asserts:
+      - failedTemplate:
+          errorPattern: "does not match environments.allowedImagePrefixes"
+
+  - it: refuses an EHOS image named by the prefix alone, which the image policy would refuse
+    set:
+      image.repository: ghcr.io/empoweredhouse
+    asserts:
+      - failedTemplate:
+          errorPattern: "does not match environments.allowedImagePrefixes"

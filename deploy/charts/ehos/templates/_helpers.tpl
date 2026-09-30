@@ -232,7 +232,8 @@ refuses rather than start an operator with no quota or network rules to apply.
       "quota" (required (printf "environments.quota %s" $reuse) $environments.quota)
       "limits" (required (printf "environments.limits %s" $reuse) $environments.limits)
       "ingressController" (required (printf "environments.ingressController %s" $reuse) $environments.ingressController)
-      "dns" (required (printf "environments.dns %s" $reuse) $environments.dns)) -}}
+      "dns" (required (printf "environments.dns %s" $reuse) $environments.dns)
+      "databaseRoles" (required (printf "environments.databaseRoles %s" $reuse) $environments.databaseRoles)) -}}
 {{- end -}}
 
 {{/*
@@ -250,7 +251,12 @@ repository, then a digest, never a tag (D-55, ARCHITECTURE.md §5.8).
 {{- if not $prefixes -}}
 {{- fail "environments.allowedImagePrefixes is empty: no pod could run in an environment (D-55)" -}}
 {{- end -}}
-{{- printf "^(%s)[^@]+@sha256:[a-f0-9]{64}$" (join "|" $prefixes) -}}
+{{- $pattern := printf "^(%s)[^@]+@sha256:[a-f0-9]{64}$" (join "|" $prefixes) -}}
+{{- /* D-54: a binding's grants Job runs EHOS's own image in the environment, by this pattern. */ -}}
+{{- if not (regexMatch $pattern (include "ehos.image" .)) -}}
+{{- fail (printf "the image %s does not match environments.allowedImagePrefixes: a binding's grants Job, which runs it in an environment, would be refused (D-54)" (include "ehos.image" .)) -}}
+{{- end -}}
+{{- $pattern -}}
 {{- end -}}
 
 {{/*
@@ -310,4 +316,28 @@ Ehos.Resources.settings/1).
 {{- $entries = append $entries (dict "name" .name "kind" "postgres" "provider" "cloudnativepg" "version" (int .version)) -}}
 {{- end -}}
 {{- toJson $entries -}}
+{{- end -}}
+
+{{/*
+Where CloudNativePG's operator runs (D-54, D-60), as JSON. It arrived in 0.3.0: under
+`helm upgrade --reuse-values` from before it the chart refuses, as for `environments`, rather than
+install network rules that would shut the operator out of its databases.
+*/}}
+{{- define "ehos.cloudnativepgOperator" -}}
+{{- $operator := required "cloudnativepgOperator is required; `helm upgrade --reuse-values` from before 0.3.0 leaves it unset, so use --reset-then-reuse-values (D-60)" .Values.cloudnativepgOperator -}}
+{{- $_ := required "cloudnativepgOperator.namespace is required" $operator.namespace -}}
+{{- $_ := required "cloudnativepgOperator.podLabels is required" $operator.podLabels -}}
+{{- toJson $operator -}}
+{{- end -}}
+
+{{/*
+The data resources' CA (D-59), as JSON: the namespace cert-manager keeps its key in, which is
+trust-manager's trust namespace, and how long its certificate lasts before cert-manager renews it
+with the same key.
+*/}}
+{{- define "ehos.dataCa" -}}
+{{- $ca := (.Values.dataResources | default dict).ca | default dict -}}
+{{- toJson (dict
+      "namespace" ($ca.namespace | default "cert-manager")
+      "duration" ($ca.duration | default "87600h")) -}}
 {{- end -}}

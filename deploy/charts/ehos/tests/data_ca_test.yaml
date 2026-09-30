@@ -1,0 +1,123 @@
+suite: the data resources' CA (D-59)
+templates:
+  - templates/data-ca.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+tests:
+  # The key stays outside ehos-data, and a renewal keeps it, so what a workload trusts holds.
+  - it: keeps the CA's key in cert-manager's namespace, for ten years, with the same key on renewal
+    documentSelector:
+      path: spec.isCA
+      value: true
+    asserts:
+      - equal:
+          path: metadata.name
+          value: ehos-data-ca
+      - equal:
+          path: metadata.namespace
+          value: cert-manager
+      - equal:
+          path: spec.privateKey.rotationPolicy
+          value: Never
+      - equal:
+          path: spec.duration
+          value: 87600h
+
+  - it: issues each instance's server certificate, for every form of its Services' names
+    documentSelector:
+      path: metadata.name
+      value: shared-server
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-data
+      - equal:
+          path: spec.issuerRef
+          value:
+            name: ehos-data
+            kind: ClusterIssuer
+            group: cert-manager.io
+      - contains:
+          path: spec.dnsNames
+          content: shared-rw.ehos-data.svc.cluster.local
+      - contains:
+          path: spec.dnsNames
+          content: shared-ro
+      - lengthEqual:
+          path: spec.dnsNames
+          count: 12
+
+  # CloudNativePG serves a renewal only from a Secret labelled for reload.
+  - it: labels the server certificate's Secret so that CloudNativePG reloads a renewal
+    documentSelector:
+      path: metadata.name
+      value: shared-server
+    asserts:
+      - equal:
+          path: spec.secretTemplate.labels["cnpg.io/reload"]
+          value: "true"
+
+  - it: copies the CA's certificate alone into the environments' namespaces
+    documentSelector:
+      path: kind
+      value: Bundle
+    asserts:
+      - equal:
+          path: spec.sources
+          value:
+            - secret:
+                name: ehos-data-ca
+                key: ca.crt
+      - equal:
+          path: spec.target
+          value:
+            configMap:
+              key: ca.crt
+            namespaceSelector:
+              matchLabels:
+                app.kubernetes.io/managed-by: ehos-operator
+
+  - it: keeps the data CA's issuer to ehos-data, and refuses signing requests for it
+    documentSelector:
+      path: kind
+      value: ValidatingAdmissionPolicy
+    asserts:
+      - equal:
+          path: spec.failurePolicy
+          value: Fail
+      - contains:
+          path: spec.matchConstraints.resourceRules
+          content:
+            apiGroups: ["cert-manager.io"]
+            apiVersions: ["*"]
+            resources: ["certificates", "certificaterequests"]
+            operations: ["CREATE", "UPDATE"]
+      - contains:
+          path: spec.matchConstraints.resourceRules
+          content:
+            apiGroups: ["certificates.k8s.io"]
+            apiVersions: ["*"]
+            resources: ["certificatesigningrequests"]
+            operations: ["CREATE", "UPDATE"]
+
+  - it: gives environments EHOS's CA only when the chart names it
+    set:
+      environments.caCertificate: "-----BEGIN CERTIFICATE-----\nx\n-----END CERTIFICATE-----\n"
+    documentSelector:
+      path: metadata.name
+      value: ehos-ca
+    asserts:
+      - equal:
+          path: spec.sources[0].inLine
+          value: "-----BEGIN CERTIFICATE-----\nx\n-----END CERTIFICATE-----\n"
+
+  - it: makes no CA, issuer or bundle when no instance is listed, nor EHOS's without its CA
+    set:
+      dataResources.postgres: []
+    asserts:
+      - hasDocuments:
+          count: 0

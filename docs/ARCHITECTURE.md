@@ -1280,7 +1280,9 @@ holds business data, and neither reads the other's store directly.
 The governance database is PostgreSQL, run in the cluster by CloudNativePG or supplied externally,
 and reached only over TLS with its certificate verified unless the installer turns that off for an
 external one ([D-30](adr/0030-distribution-chart-waits-and-encrypts.md)). It is EHOS's own store
-and is distinct from the data services bound to applications (§5.4).
+and is distinct from the data services bound to applications (§5.4): never one of them, and
+reachable in the cluster only from the governance plane, its own instances and CloudNativePG's
+operator ([D-60](adr/0060-ehos-database-apart-and-confined.md)).
 
 **Redaction is a mechanism, not a hope.** A field marked for dropping is transformed once, before
 anything else, so the log, the handlers and any queued job arguments all hold the same redacted

@@ -64,6 +64,27 @@ break what the one before it offered.
   moving a binding a deployment has used are refused and recorded. An environment with a resource
   binding cannot be removed until the binding is. A deployment's preview says which resource and
   schema its database would get, or why it would be refused (FM-28).
+- The governance database admits, in the cluster, only the governance plane's pods, its own
+  instances and CloudNativePG's operator: a NetworkPolicy on its pods refuses every other pod,
+  whatever its own namespace's rules ([D-60](docs/adr/0060-ehos-database-apart-and-confined.md)).
+  The chart's new `cloudnativepgOperator` says where CloudNativePG's operator runs; it replaces
+  `dataResources.cloudnativepg`, and `helm upgrade --reuse-values` from an earlier release fails
+  naming it.
+- cert-manager and trust-manager are prerequisites of every installation
+  ([D-59](docs/adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md)): each data
+  resource's server certificate comes from a CA the chart makes in cert-manager's namespace, and
+  trust-manager copies that CA's certificate, and EHOS's own from the new
+  `environments.caCertificate`, into every environment's namespace as the ConfigMaps
+  `ehos-data-ca` and `ehos-ca`. Nobody outside `ehos-data` may be issued a certificate from it.
+- The operator provisions a deployment's database from the binding `EhosDeployment` names in its
+  new `spec.data` ([D-54](docs/adr/0054-resources-bindings-and-a-schema-with-two-roles.md)): a
+  schema `<application>_<environment>` on the bound instance, an owner role that migrates and a
+  runtime role that reads and writes, each logging in with a connection limit from the new
+  `environments.databaseRoles`, their passwords in `ehos-data` and in the environment's namespace,
+  a network rule letting only the application's pods reach the instance, and a grants Job, run as
+  the owner with EHOS's own image, that gives the runtime role its privileges. It reports
+  `DataReady`, and a deleted deployment keeps its data. In `ehos-data` the operator may write only
+  such roles, `apps`'s schemas and their passwords' Secrets, and reads no Secret there.
 
 ### Changed
 

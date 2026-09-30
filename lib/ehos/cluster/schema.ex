@@ -3,13 +3,16 @@ defmodule Ehos.Cluster.Schema do
   # OpenAPI schema pieces every EHOS kind shares: an object with a required spec and a status the
   # operator writes, holding the observed generation and standard Kubernetes conditions (D-28).
 
-  @doc "The schema of a whole object, given the schema of its `spec`."
-  @spec object(map()) :: map()
-  def object(spec) do
+  @doc """
+  The schema of a whole object, given the schema of its `spec`, and the fields a kind's status
+  holds beyond the observed generation and the conditions.
+  """
+  @spec object(map(), map()) :: map()
+  def object(spec, status_fields \\ %{}) do
     %{
       type: :object,
       required: ["spec"],
-      properties: %{spec: spec, status: status()}
+      properties: %{spec: spec, status: status(status_fields)}
     }
   end
 
@@ -23,19 +26,21 @@ defmodule Ehos.Cluster.Schema do
   @spec age_column() :: map()
   def age_column, do: %{name: "Age", type: :date, jsonPath: ".metadata.creationTimestamp"}
 
-  defp status do
+  defp status(fields) do
     %{
       type: :object,
       description: "Written by the operator only.",
-      properties: %{
-        observedGeneration: %{type: :integer, format: :int64},
-        conditions: %{
-          type: :array,
-          "x-kubernetes-list-type": :map,
-          "x-kubernetes-list-map-keys": ["type"],
-          items: condition()
+      properties:
+        %{
+          observedGeneration: %{type: :integer, format: :int64},
+          conditions: %{
+            type: :array,
+            "x-kubernetes-list-type": :map,
+            "x-kubernetes-list-map-keys": ["type"],
+            items: condition()
+          }
         }
-      }
+        |> Map.merge(fields)
     }
   end
 

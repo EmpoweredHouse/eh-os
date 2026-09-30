@@ -11,15 +11,16 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 2 · `ehos.manifest/v2` in EHOS: two digests, the check before a deployment | merged: PR #62, `27c4645`; one follow-up filed (#61) | CI on `27c4645` (run 36614915448): all five jobs green; Check ran 796 tests and 13 doctests, coverage 94.29% (the floor is 94) |
 | 3 · The first client application, created with `ehosctl init` | not started. Its repository is `EmpoweredHouse/ehos-ledger` (private), created by the user on 29 September 2026 | — |
 | 4 · Environments in the console, realised by the operator | merged: PR #67, `572d113`; follow-ups #63, #64, #66 and #68 (#65 fixed there); D-58 accepted by the user on 30 September 2026 | CI on `572d113` (run 36681165847): all five jobs green; Check ran 893 tests and 14 doctests, coverage 94.33% (the floor is 94) |
-| 5a · The register of resources, bindings, and the data instances in the chart | in review: PR #71, on `stage-5/05-resources`; both pre-PR reviews settled in two rounds, CodeRabbit's two comments fixed; follow-ups #69, #70 and #72; D-59 proposed, waiting for the user | `mix precommit` green locally; `mix test --only cluster` 56 of 56 on the local cluster; CI on `380aa30` (run 36698719733): all five jobs green |
-| 5b · The operator provisions a binding: roles, schema, passwords, grants | not started; waits for 5a | — |
+| 5a · The register of resources, bindings, and the data instances in the chart | merged: PR #71, `95fa76d`; follow-ups #69, #70 and #72 | CI on `95fa76d` (run 36705355225): green; on the PR's last commit `5a91555` (run 36704800290): green |
+| 5b · The operator provisions a binding: roles, schema, passwords, grants | in review on `stage-5/05b-provisioning`; PR #77; both pre-PR reviews settled in two rounds, CodeRabbit's three comments settled, their fixes reviewed in two rounds; follow-ups #73–#76 and #78; D-59, D-60 and D-61 accepted by the user | `mix precommit` green locally: 997 tests and 18 doctests, coverage 94.67%; `mix test --only cluster` 72 of 72 on the local cluster |
 | 6 · Deploying by digest | not started; waits for steps 2–5 | — |
 | 7 · Status back, and what the operator undoes | not started | — |
 | 8 · The closing test — P-7, FM-11, FM-28, the recorded digest | not started | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** step 5, started on 30 September 2026 by the default the handoff named. The user
-decided that day to split it into two pull requests:
+**Current:** step 5b, on `stage-5/05b-provisioning`, started on 30 September 2026 once 5a was
+merged (PR #71, `95fa76d`) and the user had accepted D-59. Step 5 was split that day into two
+pull requests:
 
 - **5a**, on `stage-5/05-resources`: the namespace `ehos-data` and the managed PostgreSQL
   instances in the chart, with their network rules; the register of resources, filled at start
@@ -33,9 +34,122 @@ decided that day to split it into two pull requests:
   environment's egress to the resources its bindings name; and D-54's cluster tests (P-3, FM-28).
   The operator provisions a binding from the data binding `EhosDeployment`'s spec carries, as D-55
   says, so 5b realises that part of the spec and step 6 the workload.
+- **Also 5b, decided by the user on 30 September 2026:** a record, D-60, that EHOS's own database
+  is apart from the data resources and never one of them, with its reasons (D-54 says so in one
+  sentence, ARCHITECTURE.md in another), and the network rules it needs: `ehos-system` has none,
+  so any pod in a namespace without rules of its own reaches `ehos-governance-db` on 5432, with
+  only TLS and the roles' passwords in the way. The chart admits there only the governance pods,
+  their migrations and CloudNativePG's operator, with a cluster test seen to fail without it.
 
 Also decided by the user on 30 September 2026: D-58 is accepted, and kube-router's window after a
 pod starts (below) becomes a gap in `docs/ADR.md`, G-23.
+
+**5b, built** (on `stage-5/05b-provisioning`):
+
+- **D-60, accepted, built**: EHOS's own database is never a data resource, and a NetworkPolicy on its
+  pods admits only the governance plane, its own instances and CloudNativePG's operator. Written
+  first, as the user asked, with a cluster test seen to fail without the rule.
+- **D-59, accepted, built**: cert-manager's data CA in its own namespace (`rotationPolicy:
+  Never`), the `ClusterIssuer` `ehos-data`, each instance's server certificate for all twelve
+  forms of its Services' names, trust-manager `Bundle`s giving every environment `ehos-data-ca`
+  and `ehos-ca`, and a policy refusing the issuer outside `ehos-data`, through `Certificate`,
+  `CertificateRequest` and `CertificateSigningRequest`. `mix ehos.cluster up` installs
+  trust-manager v0.25.0 by digest.
+- **D-61, accepted**: Postgrex 0.22.4 has no channel binding, so D-59's `channel_binding=require`
+  cannot hold; the user accepted the relay risk until it does.
+- **The operator in `ehos-data`**: a `Role` for `DatabaseRole`, `Database` and Secrets (create and
+  delete only), and rules in `ehos-operator-writes` holding each to D-55. CloudNativePG's own
+  validation already refuses reserved role names and `ensure: absent` on a role.
+- **Provisioning** (`Ehos.Operator.DeploymentController`, `Binding`, `Grants`): from
+  `EhosDeployment.spec.data`, the passwords, the two roles, the schema in `<resource>-apps`, the
+  application's egress rule, and the grants Job once CloudNativePG reports them applied; the
+  condition `DataReady`; a finalizer that removes what it made in the environment and keeps the
+  data.
+- **Tests**: unit tests of each piece, the grants' SQL against PostgreSQL, and the cluster tests
+  `governance_database_test.exs` (D-60), `operator_data_access_test.exs` (D-55),
+  `data_ca_test.exs` (D-59) and `binding_test.exs` (D-54's confirmation, P-3), each seen to fail
+  with its mechanism removed on the live cluster.
+
+**The pre-PR review of 5b**, first round (both reviews), found, and the branch fixed, each with a
+test seen to fail before:
+
+- a deployment could name another binding's schema, and the operator would replace its password
+  and copy it into its own environment: the definition and the operator now hold the schema to
+  `<application>_<environment>`, the object to `<application>-<environment>`, the binding to
+  never move, and the operator leaves roles labelled for another binding alone;
+- `application` and `environment` were free strings reaching API paths;
+- an empty `issuerRef.group` got a certificate from the data CA anywhere;
+- the operator could add the schema `public` or `information_schema`, a tablespace, a connection
+  limit or an expiry, and delete roles and databases;
+- two passes could leave the passwords apart for good, and a failed grants Job was never retried:
+  the copy is written first, and a failed Job goes with the copies so the next pass starts over;
+- grants Jobs piled up, their pods were orphaned, and a long application's Job name was refused;
+- a stale role status could start the grants early, and every pass wrote the passwords again.
+
+The first version of the generation check also counted the `Database`'s, which CloudNativePG holds
+while any one schema fails: the cluster test's cleanup, which drops its roles and left their
+entries, then held every later binding back. The binding's own entry counts now, and the test
+removes its entries.
+
+**The second round** (both reviews, of the first round's fixes) found defects in them, which the
+branch fixed, each with a test seen to fail before:
+
+- a failed grants Job rotated both passwords whatever the cause, so a Job failing after an upgrade
+  of EHOS's image would have rotated every working binding's passwords every ten minutes: only a
+  binding never granted rotates now, and a granted one keeps its Job and its logs until the TTL;
+- once granted, a pass stopped putting back a password's Secret gone from `ehos-data`;
+- the pair `a-b` in `c` and `a` in `b-c` could swap on an update: the application and the
+  environment no longer change;
+- the chart's image check tested a prefix: it matches the image against the policy's pattern;
+- the definition's CEL rules had no test: `deployment_definition_test.exs`, seen to fail with the
+  rules removed from the live CRD.
+
+Filed as follow-ups: #73 (check both roles, and clean up by label), #74 (`cnpg_` names in the
+governance plane), #75 (one derivation of a schema's name), #76 (API calls per deployment, Jobs
+after an upgrade, the reload after a rotation).
+
+**CodeRabbit** reviewed the pull request (#77) on 30 September 2026 with three comments, all
+settled, each fix with a test seen to fail before:
+
+- each instance's server certificate went to a Secret without `cnpg.io/reload`, so CloudNativePG
+  would have served a renewal only after a restart, and `verify-full` would have failed once the
+  old certificate expired: cert-manager labels it through `secretTemplate`, seen on the live
+  cluster;
+- when replacing a password's Secret in `ehos-data` failed after its new copy was written, the
+  copy stayed, the next pass took it for the password `ehos-data` holds, and a granted binding
+  kept a role and a copy that differ;
+- D-60 was proposed: the user accepted it that day.
+
+The first fix took the copy back on a failure. Both pre-PR reviews of it found that this could
+rotate a granted binding's working role each pass, when a create timed out but landed, and that the
+root was wider: the operator took any copy it found for the password in `ehos-data`, which it
+cannot read, so a pass stopped between the two, or a failed undo, left them apart for good. A new
+copy now carries `ehos.empowered.house/pending` until `ehos-data` is written from it: a pass that
+finds it pending writes the copy's password there again, never a new one, then removes the mark.
+
+The second round found, and the branch fixed:
+
+- a pass that read back a copy another pass had made since wrote its own password into
+  `ehos-data`, not the copy's: `ehos-data` is written only from the copy now;
+- `Ehos.Cluster.describe/1` inspected a `K8s.Middleware.Error` whole, request included, with the
+  operator's bearer token and a password in its body: a copy holding invalid UTF-8 put them in the
+  condition, an Event and the log. It says only the middleware's error, names other structs, and
+  gives only an exit's exception message; and a copy's password is taken only in the form the
+  operator makes.
+
+Filed as a follow-up: #78, anyone who writes Secrets in an environment can set the pending mark
+and choose that binding's password. The check that each second-round test fails without its fix
+was not run: auto mode refused running the tests with the fixes removed.
+
+**D-54's confirmation, as 5b covers it:** the runtime role's and the owner's refusals, `postgres`
+and temporary tables refused, and a first migration's table the runtime role's, are
+`binding_test.exs`. A deployment refused for a need with no binding, or `postgres >= 99`, is
+refused by the preview (`deployments_test.exs`, FM-28); step 6's deployment decision records it,
+and the closing test proves nothing reaches the cluster. The line between production and the rest
+is refused by the bindings (`resources_test.exs`). An override's schema on its own resource is the
+binding's resource in `spec.data`, tested in `resources_test.exs` and `binding_test.exs`'s
+provisioning; the local cluster runs one instance, so the cluster tests do not put a second one
+up.
 
 **5a, built:**
 
@@ -60,10 +174,10 @@ pod starts (below) becomes a gap in `docs/ADR.md`, G-23.
   57, and a binding with `used_at` (set by step 6's first deployment). A resource binding refuses
   an environment's removal. `Ehos.Deployments`'s `bind/3` answers from `Ehos.Resources.resolve/4`.
 - **The CA's way to an environment**: [D-59](../adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md),
-  proposed: cert-manager issues each instance's server certificate from a CA kept in its own
+  accepted by the user on 30 September 2026: cert-manager issues each instance's server certificate from a CA kept in its own
   namespace, and trust-manager copies that CA's certificate. Its first version made `ehos-data`
   trust-manager's trust namespace, until the security review found that the client CA's key there
-  lets its reader replicate every instance. 5b builds it once the user decides.
+  lets its reader replicate every instance. 5b builds it.
 - **Tests**: `test/ehos/resources_test.exs` (D-54, D-57, FM-28), the LiveView tests in
   `resources_live_test.exs`, the chart's `data_test.yaml`, and `test/cluster/data_test.exs`, whose
   network and `pg_hba` cases were seen to fail with the ingress rule deleted and the reject lines
