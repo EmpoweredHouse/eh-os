@@ -70,6 +70,27 @@ pod starts (below) becomes a gap in `docs/ADR.md`, G-23.
   `data_ca_test.exs` (D-59) and `binding_test.exs` (D-54's confirmation, P-3), each seen to fail
   with its mechanism removed on the live cluster.
 
+**The pre-PR review of 5b**, first round (both reviews), found, and the branch fixed, each with a
+test seen to fail before:
+
+- a deployment could name another binding's schema, and the operator would replace its password
+  and copy it into its own environment: the definition and the operator now hold the schema to
+  `<application>_<environment>`, the object to `<application>-<environment>`, the binding to
+  never move, and the operator leaves roles labelled for another binding alone;
+- `application` and `environment` were free strings reaching API paths;
+- an empty `issuerRef.group` got a certificate from the data CA anywhere;
+- the operator could add the schema `public` or `information_schema`, a tablespace, a connection
+  limit or an expiry, and delete roles and databases;
+- two passes could leave the passwords apart for good, and a failed grants Job was never retried:
+  the copy is written first, and a failed Job goes with the copies so the next pass starts over;
+- grants Jobs piled up, their pods were orphaned, and a long application's Job name was refused;
+- a stale role status could start the grants early, and every pass wrote the passwords again.
+
+The first version of the generation check also counted the `Database`'s, which CloudNativePG holds
+while any one schema fails: the cluster test's cleanup, which drops its roles and left their
+entries, then held every later binding back. The binding's own entry counts now, and the test
+removes its entries.
+
 **D-54's confirmation, as 5b covers it:** the runtime role's and the owner's refusals, `postgres`
 and temporary tables refused, and a first migration's table the runtime role's, are
 `binding_test.exs`. A deployment refused for a need with no binding, or `postgres >= 99`, is

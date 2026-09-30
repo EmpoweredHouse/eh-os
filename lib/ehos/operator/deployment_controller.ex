@@ -3,20 +3,26 @@ defmodule Ehos.Operator.DeploymentController do
   Realises the data binding of `EhosDeployment` objects (D-54, D-55). Step 6 of Stage 5 adds the
   workload.
 
-  For a deployment whose `spec.data` names a resource and a schema, it makes what
-  `Ehos.Operator.Binding` lists, in this order:
+  For a deployment whose `spec.data` names a resource and a schema, it first checks that the
+  schema's roles, if they exist, are this application's in this environment (`RoleTaken`
+  otherwise), then makes what `Ehos.Operator.Binding` lists, in this order:
 
-    1. each role's password, written once as a Secret in `ehos-data`, which it never reads, and
-       its copy in the environment's namespace, which it reads to know the password again;
+    1. each role's password: its copy in the environment's namespace first, which it reads to
+       know the password again, then the Secret in `ehos-data`, which it never reads;
     2. the two `DatabaseRole`s;
     3. the schema, as an entry of the resource's `apps` `Database`, which it adds to and never
        removes from;
     4. the rule that lets the application's pods reach the instance;
-    5. once CloudNativePG reports the roles and the schema applied, the grants Job.
+    5. once CloudNativePG reports the roles applied for their current generation, and the schema
+       applied, the grants Job.
 
   It reports the condition `DataReady`: `True` once the grants Job has succeeded, or for a
   deployment that needs no database; `False` with the step it stopped at otherwise. Periodic
-  reconciliation, every 30 seconds, tries again.
+  reconciliation, every 30 seconds, tries again. The status keeps the grants Job that succeeded,
+  `grantsJob`, so a later pass writes no password and runs no Job again, and the Job may go with
+  its TTL. A Job that failed is removed with the passwords' copies, which is the one cause the
+  operator can remove, since it cannot read the passwords in `ehos-data`: the next pass writes new
+  ones in both places and runs it again.
 
   A deployment carries the operator's finalizer. When it is deleted, the operator removes what it
   made in the environment's namespace, the network rule, the grants Job and the passwords' copies,
