@@ -22,6 +22,14 @@ defmodule Ehos.Operator.Kube.Client do
     api_version |> K8s.Client.get(kind, path(namespace, name)) |> run(conn)
   end
 
+  @impl true
+  def list(conn, api_version, kind, namespace, labels) do
+    operation =
+      api_version |> K8s.Client.list(kind, namespace: namespace) |> K8s.Selector.label(labels)
+
+    with {:ok, list} <- run(operation, conn), do: {:ok, list["items"] || []}
+  end
+
   # Background propagation: a Job's pods go with it, where the API's default for Jobs leaves them.
   @impl true
   def delete(conn, api_version, kind, namespace, name) do

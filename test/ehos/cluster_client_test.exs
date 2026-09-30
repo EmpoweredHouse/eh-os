@@ -207,6 +207,28 @@ defmodule Ehos.ClusterClientTest do
       assert_received {"DELETE", "/api/v1/namespaces/ehos-env-a/resourcequotas/q", _, _, _}
     end
 
+    test "lists a kind's objects in a namespace by their labels", context do
+      test = self()
+
+      conn =
+        connect(context, fn conn ->
+          send(test, {conn.method, conn.request_path, conn.query_string})
+          respond(conn, 200, %{"items" => [%{"metadata" => %{"name" => "s"}}]})
+        end)
+
+      labels = %{"app.kubernetes.io/managed-by" => "ehos-operator", "a" => "b"}
+
+      assert {:ok, [%{"metadata" => %{"name" => "s"}}]} =
+               Client.list(conn, "v1", "ResourceQuota", "ehos-env-a", labels)
+
+      assert_received {"GET", "/api/v1/namespaces/ehos-env-a/resourcequotas", query}
+
+      selector = URI.decode_query(query)["labelSelector"]
+
+      assert selector |> String.split(",") |> Enum.sort() ==
+               ["a=b", "app.kubernetes.io/managed-by=ehos-operator"]
+    end
+
     test "merges changes with a patch that carries the object's version, a list replaced whole",
          context do
       test = self()

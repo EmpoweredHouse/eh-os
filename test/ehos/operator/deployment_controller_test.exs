@@ -57,6 +57,10 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       merged(cluster, object, changes)
     end)
 
+    stub(KubeMock, :list, fn _conn, _api, kind, namespace, labels ->
+      {:ok, listed(cluster, kind, namespace, labels)}
+    end)
+
     stub(KubeMock, :delete, fn _conn, _api, kind, namespace, name ->
       send(test, {:wrote, :delete, {kind, namespace, name}})
       remove(cluster, kind, namespace, name)
@@ -157,6 +161,16 @@ defmodule Ehos.Operator.DeploymentControllerTest do
         do: {:ok, Map.put(state, key(object), deep_merge(current, changes))},
         else: {{:error, :conflict}, state}
     end)
+  end
+
+  defp listed(cluster, kind, namespace, labels) do
+    cluster
+    |> Agent.get(& &1)
+    |> Enum.filter(fn {{k, ns, _name}, object} ->
+      k == kind and ns == namespace and
+        Enum.all?(labels, fn {key, value} -> object["metadata"]["labels"][key] == value end)
+    end)
+    |> Enum.map(fn {_key, object} -> object end)
   end
 
   defp remove(cluster, kind, namespace, name) do
@@ -653,6 +667,50 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       run(:modify, deployment(deleting: true))
       refute_received {:finalizers, []}
       assert fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-data-ledger")
+    end
+
+    # #73: the grants Job is named after the image, so one an earlier image ran kept its name.
+    test "a deletion removes what carries the binding's labels, whatever its name", %{
+      cluster: cluster
+    } do
+      run(:add, deployment())
+      labels = Binding.labels(@binding)
+
+      for {kind, name, labels} <- [
+            {"Job", "ehos-grants-from-an-earlier-image", labels},
+            {"Secret", "ehos-role-named-otherwise", labels},
+            {"Secret", "payroll-secret",
+             %{labels | "ehos.empowered.house/application" => "payroll"}}
+          ] do
+        put(cluster, %{
+          "kind" => kind,
+          "metadata" => %{
+            "name" => name,
+            "namespace" => "ehos-env-production",
+            "labels" => labels
+          }
+        })
+      end
+
+      run(:modify, deployment(deleting: true))
+
+      assert_received {:finalizers, []}
+      refute fetch(cluster, "Job", "ehos-env-production", "ehos-grants-from-an-earlier-image")
+      refute fetch(cluster, "Secret", "ehos-env-production", "ehos-role-named-otherwise")
+      refute fetch(cluster, "Secret", "ehos-env-production", @app_secret)
+      refute fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-data-ledger")
+      assert fetch(cluster, "Secret", "ehos-env-production", "payroll-secret")
+      assert fetch(cluster, "Secret", "ehos-data", @app_secret)
+    end
+
+    test "a deletion whose objects cannot be listed keeps the finalizer, and says so" do
+      stub(KubeMock, :list, fn _conn, _api, _kind, _ns, _labels -> {:error, :timeout} end)
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn -> run(:modify, deployment(deleting: true)) end)
+
+      refute_received {:finalizers, []}
+      assert log =~ "Listing NetworkPolicy in ehos-env-production"
     end
 
     test "a deletion already let go is left alone, and a finalizer that will not go is logged" do

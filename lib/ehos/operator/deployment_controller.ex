@@ -27,8 +27,8 @@ defmodule Ehos.Operator.DeploymentController do
   ones in both places and runs it again.
 
   A deployment carries the operator's finalizer. When it is deleted, the operator removes what it
-  made in the environment's namespace, the network rule, the grants Job and the passwords' copies,
-  and keeps what holds data in `ehos-data`: the roles, their passwords and the schema are kept, as
+  made in the environment's namespace, the network rules, the grants Jobs and the passwords' copies
+  that carry the binding's labels, whatever their names, and keeps what holds data in `ehos-data`: the roles, their passwords and the schema are kept, as
   their objects' reclaim policies say (D-54). Deploying the application there again writes new
   passwords, which CloudNativePG reloads.
   """
@@ -44,6 +44,8 @@ defmodule Ehos.Operator.DeploymentController do
   @data Binding.data_namespace()
   # On a password's copy until the Secret in ehos-data is known to hold the same password.
   @pending "ehos.empowered.house/pending"
+  # What the operator makes for a binding in the environment's namespace, removed with it.
+  @made [{"networking.k8s.io/v1", "NetworkPolicy"}, {"batch/v1", "Job"}, {"v1", "Secret"}]
 
   step(:finalize)
   step(Bonny.Pluggable.SkipObservedGenerations)
@@ -563,8 +565,8 @@ defmodule Ehos.Operator.DeploymentController do
   # What it made in the environment's namespace goes; what holds data in ehos-data stays (D-54).
   defp remove(%Axn{resource: resource, conn: conn} = axn) do
     result =
-      case {Binding.from_deployment(resource), settings()} do
-        {{:ok, binding}, {:ok, settings}} -> removed(conn, binding, settings)
+      case Binding.from_deployment(resource) do
+        {:ok, binding} -> removed(conn, binding)
         _nothing_made -> :ok
       end
 
@@ -578,32 +580,40 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
-  defp removed(conn, binding, settings) do
+  # Found by the binding's labels, not by name: a grants Job is named after the image that ran it,
+  # so one an earlier version of EHOS made goes too, and so does anything a later version names
+  # otherwise. The operator's settings are not needed, so a deployment still goes when they fail.
+  defp removed(conn, binding) do
     namespace = Binding.namespace(binding)
-    policy = Binding.network_policy(binding)["metadata"]["name"]
 
-    with :ok <-
-           deleted(conn, "networking.k8s.io/v1", "NetworkPolicy", namespace, policy, "NotRemoved"),
-         :ok <-
-           deleted(
-             conn,
-             "batch/v1",
-             "Job",
-             namespace,
-             Binding.job_name(binding, settings),
-             "NotRemoved"
-           ),
-         :ok <-
-           deleted(
-             conn,
-             "v1",
-             "Secret",
-             namespace,
-             Binding.secret_name(binding, :owner),
-             "NotRemoved"
-           ) do
-      deleted(conn, "v1", "Secret", namespace, Binding.secret_name(binding, :app), "NotRemoved")
+    each(@made, fn {api_version, kind} ->
+      removed_all(conn, api_version, kind, namespace, Binding.labels(binding))
+    end)
+  end
+
+  defp removed_all(conn, api_version, kind, namespace, labels) do
+    case Kube.impl().list(conn, api_version, kind, namespace, labels) do
+      {:ok, objects} ->
+        each(objects, fn %{"metadata" => %{"name" => name}} ->
+          deleted(conn, api_version, kind, namespace, name, "NotRemoved")
+        end)
+
+      {:error, :not_found} ->
+        :ok
+
+      {:error, reason} ->
+        {:error, "NotRemoved", "Listing #{kind} in #{namespace}: #{describe(reason)}"}
     end
+  end
+
+  # Runs `fun` on each item in turn, stopping at the first that does not answer :ok.
+  defp each(items, fun) do
+    Enum.reduce_while(items, :ok, fn item, :ok ->
+      case fun.(item) do
+        :ok -> {:cont, :ok}
+        error -> {:halt, error}
+      end
+    end)
   end
 
   defp release(%Axn{resource: resource} = axn) do

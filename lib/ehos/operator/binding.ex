@@ -357,7 +357,9 @@ defmodule Ehos.Operator.Binding do
     }
   end
 
-  defp labels(binding) do
+  @doc "The labels every object made for the binding carries, by which they are found again."
+  @spec labels(t()) :: %{String.t() => String.t()}
+  def labels(binding) do
     {managed_by, operator} = Environment.managed_by()
 
     %{
