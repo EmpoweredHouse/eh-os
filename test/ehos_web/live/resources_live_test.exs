@@ -290,6 +290,19 @@ defmodule EhosWeb.ResourcesLiveTest do
       assert has_element?(view, "#resources-#{resource.id}-serves", "production environments")
     end
 
+    test "a classification sent without its fields is refused, and the page keeps working", %{
+      conn: conn
+    } do
+      resource = resource_fixture(serves: nil)
+      {:ok, view, _html} = live(conn, ~p"/resources")
+
+      render_submit(view, "classify", %{"resource" => %{"id" => resource.id}})
+      assert has_element?(view, "#flash-error", "production environments or non-production")
+
+      render_submit(view, "classify", %{})
+      assert has_element?(view, "#resources-#{resource.id}-classify")
+    end
+
     test "a resource that is not registered is said to be so", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/resources")
 

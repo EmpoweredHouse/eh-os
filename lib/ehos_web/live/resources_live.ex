@@ -104,6 +104,10 @@ defmodule EhosWeb.ResourcesLive do
     end
   end
 
+  # A request that is not the form's, as a crafted one can be, names no resource and no class.
+  def handle_event("classify", _params, socket),
+    do: {:noreply, put_flash(socket, :error, refusal(:invalid))}
+
   defp load(socket) do
     resources = Resources.list_resources()
 
