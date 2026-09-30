@@ -247,7 +247,7 @@ defmodule Ehos.DeploymentsTest do
       assert {:ok, preview} = preview(c.admin, database, rename_v2(v2(), "pg"))
 
       assert preview.refusals == [
-               "needs.database: the schema pg_database starts with pg_, which PostgreSQL reserves"
+               "needs.database: the schema pg_database is a name PostgreSQL reserves"
              ]
     end
 

@@ -199,7 +199,7 @@ defmodule Ehos.Deployments do
         {:refused, "the schema #{schema} is another binding's"}
 
       {:error, {:schema_reserved, schema}} ->
-        {:refused, "the schema #{schema} starts with pg_, which PostgreSQL reserves"}
+        {:refused, "the schema #{schema} is a name PostgreSQL reserves"}
 
       {:error, {:schema_too_long, schema}} ->
         {:refused,

@@ -77,6 +77,13 @@ defmodule EhosWeb.EnvironmentLive do
               {@default.resource.name}
             </span>
             <span :if={is_nil(@default)} id="default-resource">None: a database is refused here</span>
+            <span
+              :if={@default && @default.used_at}
+              id="default-used"
+              class="text-sm text-fg-tertiary"
+            >
+              Used by a deployment, so it does not move
+            </span>
             <.button
               :if={(@manage_resources? and @default) && is_nil(@default.used_at)}
               id="unbind-default"
@@ -184,7 +191,7 @@ defmodule EhosWeb.EnvironmentLive do
          |> assign(:state, :pending)
          |> assign(:manage_resources?, Resources.manage?(socket.assigns.current_scope))
          |> assign(:serves, Resources.serves(environment))
-         |> assign(:bindable, Resources.bindable(environment))
+         |> assign(:bindable, bindable(socket.assigns.current_scope, environment))
          |> assign(:applications, Resources.applications(socket.assigns.current_scope))
          |> assign(:default_form, to_form(%{}, as: :default))
          |> assign(:override_form, to_form(%{}, as: :override))
@@ -303,6 +310,10 @@ defmodule EhosWeb.EnvironmentLive do
         end
     end
   end
+
+  # Only someone who is offered the resources has them read.
+  defp bindable(scope, environment),
+    do: if(Resources.manage?(scope), do: Resources.bindable(environment), else: [])
 
   defp load_bindings(socket) do
     {defaults, overrides} =

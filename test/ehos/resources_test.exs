@@ -347,6 +347,12 @@ defmodule Ehos.ResourcesTest do
 
       assert {:error, {:schema_reserved, "pg_database"}} =
                Resources.resolve(reserved, "pg", "postgres")
+
+      schema = environment_fixture(%{type: "production", name: "schema"})
+      default_binding_fixture(schema, resource)
+
+      assert {:error, {:schema_reserved, "information_schema"}} =
+               Resources.resolve(schema, "information", "postgres")
     end
   end
 end

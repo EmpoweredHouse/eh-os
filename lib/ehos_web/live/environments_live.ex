@@ -149,6 +149,7 @@ defmodule EhosWeb.EnvironmentsLive do
          |> put_flash(:info, created(socket, environment, params["resource"]))
          |> assign(:form, to_form(Environments.change_environment(%{type: "production"})))
          |> assign(:resource, "")
+         |> assign(:serves, nil)
          |> choosing(:production)
          |> checking(environment.name)
          |> load()}

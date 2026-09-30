@@ -13,7 +13,7 @@ defmodule Ehos.Resources do
   default and carries the schema's name, `<application>_<environment>`. A binding across D-57's
   line, a production environment to a non-production resource or the reverse, is refused. So is
   an application's binding whose schema's name another binding has, that is longer than 57
-  characters, or that starts with `pg_`, which PostgreSQL reserves. Once a deployment has used a
+  characters, or that PostgreSQL reserves (`pg_…`, `information_schema`). Once a deployment has used a
   binding it does not move. Every one of these is a decision, recorded allowed or refused.
 
   `resolve/4` answers which resource, and which schema, a deployment's need would get. An
@@ -69,7 +69,7 @@ defmodule Ehos.Resources do
           | :schema_too_long
           | :schema_reserved
 
-  @typedoc "Why a need cannot be bound, as `resolve/3` answers it."
+  @typedoc "Why a need cannot be bound, as `resolve/4` answers it."
   @type unresolved ::
           :unbound
           | {:across_the_line, Resource.t()}
@@ -228,19 +228,22 @@ defmodule Ehos.Resources do
   end
 
   @doc "Gets the resource with this id, or nil, also when the id is not a UUID."
-  @spec get_resource(String.t()) :: Resource.t() | nil
-  def get_resource(id) when is_binary(id), do: get(Resource, id)
+  @spec get_resource(term()) :: Resource.t() | nil
+  def get_resource(id), do: get(Resource, id)
 
   @doc "Gets the application with this id, to bind, or nil, also when the id is not a UUID."
-  @spec get_application(String.t()) :: Application.t() | nil
-  def get_application(id) when is_binary(id), do: get(Application, id)
+  @spec get_application(term()) :: Application.t() | nil
+  def get_application(id), do: get(Application, id)
 
-  defp get(schema, id) do
+  # A form's value may be anything a request sends: only a UUID's string names a row.
+  defp get(schema, id) when is_binary(id) do
     case Ecto.UUID.cast(id) do
       {:ok, id} -> Repo.get(schema, id)
       :error -> nil
     end
   end
+
+  defp get(_schema, _id), do: nil
 
   @doc "Gets the resource with this name, or nil."
   @spec get_resource_by_name(String.t()) :: Resource.t() | nil
@@ -423,8 +426,8 @@ defmodule Ehos.Resources do
   end
 
   @doc "Gets the binding with this id, or nil, also when the id is not a UUID."
-  @spec get_binding(String.t()) :: Binding.t() | nil
-  def get_binding(id) when is_binary(id), do: get(Binding, id)
+  @spec get_binding(term()) :: Binding.t() | nil
+  def get_binding(id), do: get(Binding, id)
 
   @doc """
   Which resource, and which schema, a need of `kind` would get for the application named
@@ -550,8 +553,10 @@ defmodule Ehos.Resources do
     end
   end
 
-  # PostgreSQL reserves `pg_` for its own schemas and roles.
-  defp reserved?(schema), do: String.starts_with?(schema, "pg_")
+  # PostgreSQL reserves `pg_` for its own schemas and roles, and every database has
+  # `information_schema`.
+  defp reserved?(schema),
+    do: String.starts_with?(schema, "pg_") or schema == "information_schema"
 
   defp unused(%Binding{used_at: %DateTime{}}), do: {:error, :used}
   defp unused(_binding), do: :ok

@@ -143,7 +143,8 @@ defmodule EhosWeb.ResourcesLive do
         "#{Resources.max_schema_length()} characters."
 
   def refusal(:schema_reserved),
-    do: "The schema's name would start with pg_, which PostgreSQL reserves for itself."
+    do:
+      "The schema's name would be one PostgreSQL reserves for itself: pg_… or information_schema."
 
   def refusal(%Ecto.Changeset{}), do: "The binding changed meanwhile. Try again."
 end

@@ -114,6 +114,18 @@ defmodule EhosWeb.ResourcesLiveTest do
 
       render_submit(view, "bind_default", %{"default" => %{"resource" => "not-an-id"}})
       assert has_element?(view, "#flash-error", "Choose a resource")
+
+      # A form's value may be a list or a map, as a crafted request sends it: nothing crashes.
+      render_submit(view, "bind_default", %{"default" => %{"resource" => ["x"]}})
+      assert has_element?(view, "#flash-error", "Choose a resource")
+
+      render_submit(view, "bind_application", %{
+        "override" => %{"application" => %{"x" => "y"}, "resource" => ["x"]}
+      })
+
+      assert has_element?(view, "#flash-error", "no longer exists")
+      render_click(view, "unbind", %{"id" => ["x"]})
+      assert has_element?(view, "#flash-error", "That binding no longer exists.")
     end
 
     # D-58: a default binding names the environment, so it must be removable where it is shown.
