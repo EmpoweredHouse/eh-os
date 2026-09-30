@@ -71,6 +71,21 @@ defmodule Ehos.OperatorTest do
                    end
     end
 
+    # D-55: runtime.exs records why the chart's settings were refused, and only starting the manager
+    # fails on it, so bin/migrate in the operator role still gives its own refusal.
+    test "refuses to start the manager, saying why, when its settings for environments were refused" do
+      assert_raise RuntimeError,
+                   "cannot start the operator: the operator's environment lacks EHOS_NAMESPACE_ROLE",
+                   fn ->
+                     Ehos.Operator.children(
+                       conn: :service_account,
+                       environment_error: "the operator's environment lacks EHOS_NAMESPACE_ROLE"
+                     )
+                   end
+
+      assert Ehos.Operator.children(manager: false, environment_error: "ignored") == []
+    end
+
     test "refuses to start outside a cluster when told to use the pod's service account" do
       assert_raise RuntimeError, ~r/through the pod's service account/, fn ->
         Ehos.Operator.children(conn: :service_account)

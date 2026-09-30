@@ -66,7 +66,9 @@ defmodule Ehos.Cluster.GovernanceAccessTest do
     assert create_as(governance, namespace(), environment("allowed"), dir) == :allowed
   end
 
-  test "the governance plane's pods carry no service account token" do
+  # D-55: the server writes EHOS objects, so its container carries the token; the migrations', which
+  # need no API, do not.
+  test "the governance plane's token is mounted in the server's container only" do
     pods =
       kubectl!([
         "-n",
@@ -91,12 +93,16 @@ defmodule Ehos.Cluster.GovernanceAccessTest do
             Map.has_key?(source, "serviceAccountToken"),
             do: volume["name"]
 
-      assert token_volumes == []
+      assert [token_volume] = token_volumes
 
-      for container <- pod["spec"]["containers"] ++ (pod["spec"]["initContainers"] || []) do
-        mounts = Enum.map(container["volumeMounts"] || [], & &1["mountPath"])
-        refute "/var/run/secrets/kubernetes.io/serviceaccount" in mounts
-      end
+      mounting =
+        for container <- pod["spec"]["containers"] ++ (pod["spec"]["initContainers"] || []),
+            mount <- container["volumeMounts"] || [],
+            mount["name"] == token_volume or
+              mount["mountPath"] == "/var/run/secrets/kubernetes.io/serviceaccount",
+            do: container["name"]
+
+      assert mounting == ["governance"]
     end
   end
 end

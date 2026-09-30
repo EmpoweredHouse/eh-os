@@ -43,7 +43,9 @@ defmodule Ehos.Cluster.OperatorTest do
   end
 
   @tag evidence: "D-28"
-  test "an EhosEnvironment receives its observed generation from the operator", %{tmp_dir: dir} do
+  test "an EhosEnvironment receives its observed generation and Ready from the operator", %{
+    tmp_dir: dir
+  } do
     name = "cluster-test-#{System.unique_integer([:positive])}"
     path = Path.join(dir, "environment.json")
     File.write!(path, Jason.encode!(environment(name)))
@@ -58,8 +60,9 @@ defmodule Ehos.Cluster.OperatorTest do
 
     assert status["observedGeneration"] == 1
 
-    assert [%{"type" => "Ready", "status" => "False", "reason" => "NotImplemented"}] =
-             status["conditions"]
+    assert [%{"type" => "Ready", "reason" => reason}] = status["conditions"]
+    # D-55: realised, or on its way; never the Stage 3 placeholder.
+    assert reason != "NotImplemented"
   end
 
   # The socket table rows of the operator's pod, from /proc/net/<protocol>, split into columns.

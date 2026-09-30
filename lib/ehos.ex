@@ -5,7 +5,7 @@ defmodule Ehos do
   """
 
   use Boundary,
-    deps: [],
+    deps: [Ehos.Cluster],
     exports: [
       Accounts,
       Accounts.Person,

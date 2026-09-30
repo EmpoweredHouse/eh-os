@@ -214,7 +214,7 @@ defmodule Ehos.Applications do
   authority is unchanged.
   """
   @spec activate(Scope.t() | nil, ManifestVersion.t(), Environment.t(), keyword()) ::
-          {:ok, VersionInForce.t()} | {:error, :forbidden | :changed}
+          {:ok, VersionInForce.t()} | {:error, :forbidden | :changed | :not_found}
   def activate(scope, %ManifestVersion{} = version, %Environment{} = environment, opts \\ []) do
     entry = [
       capability: @register,
@@ -233,6 +233,15 @@ defmodule Ehos.Applications do
     # Activations of one application are serialised, so what is in force cannot change between
     # the check below and the write.
     Repo.one!(from a in Application, where: a.id == ^version.application_id, lock: "FOR UPDATE")
+
+    # D-58: and none passes a removal of the environment, which it would come to be named by.
+    case Ehos.Environments.lock_current(environment.id) do
+      %Environment{} -> activate_in(person, version, environment, opts)
+      nil -> {:error, :not_found}
+    end
+  end
+
+  defp activate_in(person, version, environment, opts) do
     current = in_force(version.application_id, environment.id)
     current_id = current && current.id
 
@@ -329,7 +338,7 @@ defmodule Ehos.Applications do
 
       # Someone bound in some environments sees only those.
       environments =
-        for environment <- Repo.all(from e in Environment, order_by: e.name),
+        for environment <- Ehos.Environments.list_environments(),
             Enum.any?(
               held,
               &Authority.contains?(&1, {:application, application_id, environment.id})

@@ -188,8 +188,22 @@ jobs:
           }
           test "$(listening governance)" -eq 2 # the endpoint and the probes, nothing else
 
-          # Without a cluster the operator refuses to start, naming what it tried.
-          if docker run --name operator "${run[@]}" -e EHOS_ROLE=operator ehos:ci; then exit 1; fi
+          # Without the chart's settings for environments the operator refuses to start, naming
+          # them (D-55).
+          if docker run --rm "${run[@]}" -e EHOS_ROLE=operator ehos:ci >unset.log 2>&1; then exit 1; fi
+          grep -q "the operator's environment lacks EHOS_ENVIRONMENT_SETTINGS" unset.log || {
+            cat unset.log
+            exit 1
+          }
+
+          # With them, but without a cluster, it refuses to start, naming what it tried.
+          settings='{"quota":{},"limits":[],"ingressController":{"namespace":"kube-system","podLabels":{},"ports":[]},"dns":{"namespace":"kube-system","podLabels":{},"ports":[]}}'
+          operator=(
+            -e EHOS_ROLE=operator -e EHOS_ENVIRONMENT_SETTINGS="$settings"
+            -e EHOS_OPERATOR_SERVICE_ACCOUNT=ehos-operator -e EHOS_NAMESPACE_ROLE=ehos-operator-namespace
+            -e BONNY_POD_NAMESPACE=ehos-system
+          )
+          if docker run --name operator "${run[@]}" "${operator[@]}" ehos:ci; then exit 1; fi
           # Through a file: `grep -q` stops at the first match, and under pipefail the SIGPIPE it leaves
           # `docker logs` with (exit 141) failed the step whenever the logs were long enough.
           docker logs operator >operator.log 2>&1

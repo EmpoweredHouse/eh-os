@@ -68,15 +68,16 @@ tests:
           path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
           value: true
 
-  # D-28: the operator owns status and never writes what the governance plane wrote.
-  - it: may only read EHOS objects, and write their status
+  # D-28: the operator owns status and never writes what the governance plane wrote. D-55: it
+  # patches EHOS objects for its finalizer, which the admission policy holds it to.
+  - it: may only read and patch EHOS objects, and write their status
     documentSelector:
       path: kind
       value: Role
     asserts:
       - equal:
           path: rules[0].verbs
-          value: ["get", "list", "watch"]
+          value: ["get", "list", "watch", "patch"]
       - equal:
           path: rules[1].resources
           value: ["ehosenvironments/status", "ehosapplications/status", "ehosdeployments/status"]
@@ -96,3 +97,114 @@ tests:
           content:
             apiGroups: ["networking.k8s.io"]
           any: true
+
+  # D-55: cluster-wide it makes namespaces and reads what is not secret.
+  - it: may make namespaces cluster-wide and read what is not secret, but no Secret or ConfigMap
+    asserts:
+      - isKind:
+          of: ClusterRole
+        documentIndex: 3
+      - contains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: ["namespaces"]
+            verbs: ["get", "list", "watch", "create", "delete"]
+        documentIndex: 3
+      - notContains:
+          path: rules
+          content:
+            resources: ["secrets"]
+          any: true
+        documentIndex: 3
+      - notContains:
+          path: rules
+          content:
+            resources: ["configmaps"]
+          any: true
+        documentIndex: 3
+      - contains:
+          path: rules
+          content:
+            apiGroups: ["rbac.authorization.k8s.io"]
+            resources: ["clusterroles"]
+            verbs: ["bind"]
+            resourceNames: ["ehos-operator-namespace"]
+        documentIndex: 3
+
+  - it: holds Secrets only through the role it binds in each namespace it made, which no binding of the chart names
+    asserts:
+      - isKind:
+          of: ClusterRole
+        documentIndex: 5
+      - equal:
+          path: metadata.name
+          value: ehos-operator-namespace
+        documentIndex: 5
+      - contains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: ["secrets", "configmaps", "serviceaccounts", "services", "resourcequotas", "limitranges"]
+            verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+        documentIndex: 5
+      - equal:
+          path: roleRef.name
+          value: ehos-operator
+        documentIndex: 4
+      - equal:
+          path: roleRef.name
+          value: ehos-operator
+        documentIndex: 2
+
+  - it: is given its account, the role it binds, and the chart's settings for every environment
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_OPERATOR_SERVICE_ACCOUNT
+            valueFrom:
+              fieldRef:
+                fieldPath: spec.serviceAccountName
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_NAMESPACE_ROLE
+            value: ehos-operator-namespace
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_ENVIRONMENT_SETTINGS
+            value: '{"dns":{"namespace":"kube-system","podLabels":{"k8s-app":"kube-dns"},"ports":[{"port":53,"protocol":"UDP"},{"port":53,"protocol":"TCP"}]},"ingressController":{"namespace":"kube-system","podLabels":{"app.kubernetes.io/name":"traefik"},"ports":[{"port":8443,"protocol":"TCP"}]},"limits":[{"default":{"memory":"512Mi"},"defaultRequest":{"cpu":"100m","memory":"256Mi"},"max":{"memory":"2Gi"},"type":"Container"}],"quota":{"limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.memory":"4Gi"}}'
+
+  # D-30: a value added after a release is missing under --reuse-values; the chart refuses rather
+  # than start an operator with no quota or network rules to apply.
+  - it: refuses to render without the settings for environments
+    set:
+      environments: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.quota is required"
+
+  # Its lease and no other: CloudNativePG's lease in ehos-system elects the database's primary.
+  - it: may update its own leader-election lease only, bonny's name for it
+    documentSelector:
+      path: kind
+      value: Role
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: ["coordination.k8s.io"]
+            resources: ["leases"]
+            resourceNames: ["ehos-system-ehos-operator-a7727b994d96e84c85f4f4d03f9f605d"]
+            verbs: ["get", "update", "patch"]
+      - contains:
+          path: rules
+          content:
+            apiGroups: ["coordination.k8s.io"]
+            resources: ["leases"]
+            verbs: ["create"]

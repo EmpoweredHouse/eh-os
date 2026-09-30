@@ -33,7 +33,8 @@ tests:
           path: rules[0].resources
           content: ehosenvironments/status
 
-  - it: carries no service account token
+  # D-55: the server writes EHOS objects, so its container carries the token, and only it.
+  - it: carries its service account's token in the server's container only
     documentSelector:
       path: kind
       value: Deployment
@@ -41,6 +42,37 @@ tests:
       - equal:
           path: spec.template.spec.automountServiceAccountToken
           value: false
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: kube-api
+            projected:
+              defaultMode: 292
+              sources:
+                - serviceAccountToken:
+                    path: token
+                    expirationSeconds: 3607
+                - configMap:
+                    name: kube-root-ca.crt
+                    items:
+                      - key: ca.crt
+                        path: ca.crt
+                - downwardAPI:
+                    items:
+                      - path: namespace
+                        fieldRef:
+                          fieldPath: metadata.namespace
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: kube-api
+            mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+            readOnly: true
+      - notContains:
+          path: spec.template.spec.initContainers[0].volumeMounts
+          content:
+            name: kube-api
+          any: true
 
   - it: runs the image by digest
     documentSelector:
@@ -409,10 +441,10 @@ tests:
           content:
             name: DATABASE_TLS
             value: disable
-      # /tmp and the signing keys, and no CA.
+      # /tmp, the signing keys and the API token, and no CA.
       - lengthEqual:
           path: spec.template.spec.volumes
-          count: 2
+          count: 3
 
   - it: connects to an external database unencrypted only when TLS is turned off
     set:
@@ -652,3 +684,14 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: contradicts governance.database.caSecretName
+
+  # D-55: only the server's container gets a token, through its volume; any other pod run as the
+  # account gets none.
+  - it: gives no token by default to a pod run as its account
+    documentSelector:
+      path: kind
+      value: ServiceAccount
+    asserts:
+      - equal:
+          path: automountServiceAccountToken
+          value: false

@@ -8,16 +8,117 @@ Updated at the end of every session. A new session starts here, then reads the s
 | --- | --- | --- |
 | 0 · Decisions D-51–D-57 and this plan | merged: PR #58, `9be1faf`; D-51–D-57 accepted by the user on 29 September 2026 | CI on `9be1faf` (run 36578432194): all five jobs green |
 | 1 · `ehos.yaml` v1 in EHOS: schema, validator, checking page | merged: PR #59, `85fc336` | CI on `85fc336` (run 36588285875): all five jobs green; Check ran 758 tests and 13 doctests, coverage 94.17% (the floor is 94) |
-| 2 · `ehos.manifest/v2` in EHOS: two digests, the check before a deployment | in review on `stage-5/02-manifest-v2`; both pre-PR reviews settled in two rounds, one follow-up filed (#61) | `mix precommit` green locally: 796 tests and 13 doctests, coverage 94.22% |
+| 2 · `ehos.manifest/v2` in EHOS: two digests, the check before a deployment | merged: PR #62, `27c4645`; one follow-up filed (#61) | CI on `27c4645` (run 36614915448): all five jobs green; Check ran 796 tests and 13 doctests, coverage 94.29% (the floor is 94) |
 | 3 · The first client application, created with `ehosctl init` | not started. Its repository is `EmpoweredHouse/ehos-ledger` (private), created by the user on 29 September 2026 | — |
-| 4 · Environments in the console, realised by the operator | not started | — |
+| 4 · Environments in the console, realised by the operator | in review on `stage-5/04-environments`; both pre-PR reviews settled in two rounds, follow-ups #63, #64 and #66 (#65 fixed here after CodeRabbit's review); D-58 proposed, waiting for the user | `mix precommit` green locally: 885 tests and 14 doctests, coverage 94.44%; `mix test --only cluster` 50 of 50 on the local cluster |
 | 5 · Resources, bindings, and a schema with two roles | not started | — |
 | 6 · Deploying by digest | not started; waits for steps 2–5 | — |
 | 7 · Status back, and what the operator undoes | not started | — |
 | 8 · The closing test — P-7, FM-11, FM-28, the recorded digest | not started | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** step 2, on `stage-5/02-manifest-v2`. Built: `Ehos.Applications.Manifest` reads v1
+**Current:** step 4, on `stage-5/04-environments`, started on 29 September 2026 by the default the
+handoff named, since the user had not chosen between steps 3 and 4. Built:
+
+- **The operator** (`Ehos.Operator.EnvironmentController`, `Ehos.Operator.Environment`) makes
+  `ehos-env-<name>` labelled as its own and the environment's, with every Pod Security label
+  `restricted`, then its `RoleBinding` to `ehos-operator-namespace`, then a `ResourceQuota`, a
+  `LimitRange` and four `NetworkPolicy`s (deny all; the namespace itself; DNS; the ingress
+  controller's pods on 8443), and reports `Ready`. It holds the `EhosEnvironment` with the finalizer
+  `ehos.empowered.house/environment` and lets it go once the namespace is gone, never deleting a
+  namespace without its labels. Its calls to the API go through `Ehos.Operator.Kube`, each bounded
+  by `Ehos.Cluster.run/3`.
+- **The governance plane** writes the object inside the decision (`Ehos.Environments.create/2`,
+  `remove/2`, through `Ehos.Environments.Cluster`), and its server's container, only it, carries
+  the account's token. `/environments` and `/environments/:name` are open to anyone signed in;
+  creating and removing need `ehos.environment.manage`. They read the operator's `Ready` on opening
+  and every five seconds; the governance plane's watch comes with step 7, where a state change must
+  be recorded.
+- **The chart**: the `ClusterRole`s `ehos-operator` and `ehos-operator-namespace`, `patch` on EHOS
+  objects for the finalizer, the admission policies `ehos-operator-writes` and
+  `ehos-environment-images`, and the values under `environments`.
+- **Tests**: `test/cluster/environment_test.exs` and `operator_access_test.exs`; each policy's
+  refusals were seen to fail with its binding deleted from the live cluster (7 of 12) and pass
+  restored. The Kubernetes clients of both roles are tested over HTTPS against
+  `Ehos.FakeKubernetes`, a Bandit server, since `k8s` sets no timeout and a crash inside it took
+  its caller down; `run/3` now returns it.
+
+Settled inside D-55, and what goes beyond it:
+
+- **D-58, proposed**: a removed environment keeps its row, since the audit record references it;
+  removal is refused while a role binding or a version in force names it; the name is free again
+  once the object is gone. Waits for the user's acceptance before merging.
+- **Left to the steps that bring their data**: the page's sections for what is deployed, the
+  resources an environment binds, and the secrets generated there (steps 5 and 6); the network rule
+  admitting the ingress controller to a deployment's ports (step 6) and egress to data resources
+  (step 5); the operator's `Role` in `ehos-data` with the policies on `DatabaseRole`, `Database`
+  and Secrets there, installed with the role they confine (step 5).
+- **kube-router applies a new pod's rules a moment after the pod starts.** Measured on k3s 1.36.4:
+  a connection at once from a new pod in an environment reached the governance pod in another
+  namespace; every one from two seconds on was refused. The cluster test waits five seconds. A
+  network layer that programs a pod before it runs (Calico, Cilium) closes the window; recorded
+  here for the evidence record, and for the user to decide whether it is a gap in `ADR.md`.
+- **An environment made before 0.3.0 has no object.** Its row exists and the console shows it "not
+  in the cluster" until `Ehos.Release.write_environment_objects/0` writes the objects of every
+  environment, which CodeRabbit's review asked for (#65). Reconciling rows and objects whenever the
+  governance plane starts is FM-12's work, deferred with G-20.
+- The test database is shared with sessions on `main`, and this branch's migration adds a
+  constraint `main`'s tests do not know. Run this branch's tests with `MIX_TEST_PARTITION=_s5env`,
+  which gives them `ehos_test_s5env`.
+
+**The pre-PR review, in two rounds** (both reviews each round):
+
+- Round one found, and the branch fixed, each with a test seen to fail before its fix:
+  - the operator could bind itself `ehos-operator-namespace` in `ehos-system`, and so read the
+    signing keys: in its own namespace it now writes only EHOS objects, its own lease and its
+    events;
+  - a Service could be `NodePort`, `LoadBalancer` or carry external IPs;
+  - `Ehos.Release.create_environment/2` exited with `noproc` in the pod, since a release command
+    starts no `k8s`;
+  - a request crashing inside `k8s` took its caller down;
+  - a write that timed out was taken as not made;
+  - activating in an environment removed since the review crashed the page;
+  - the operator retried admission policies' final refusals;
+  - the pages asked the cluster while rendering.
+- Round two found defects in those fixes, which the branch fixed:
+  - every lease in `ehos-system` was writable, CloudNativePG's among them;
+  - a request outlived a caller that died;
+  - a late reply could race a timeout;
+  - a timed-out creation was confirmed by any object of the name.
+- Filed as follow-ups:
+  - #63, capability and action names checked at compile time (asked by the user);
+  - #64, an Ingress's class and annotations and a namespace's annotations in the operator's policy,
+    before step 6 writes Ingresses;
+  - #65, the objects of environments created before 0.3.0;
+  - #66, polling per tab, decisions that wait for the cluster, and a binding waiting behind a
+    removal.
+- **CodeRabbit** reviewed the pull request on 29 September 2026 with three comments, all fixed:
+  - D-58 said any object of a name refused its creation, where only one being deleted does;
+  - creating an environment started a second refresh loop;
+  - environments created before 0.3.0 had no object: `Ehos.Release.write_environment_objects/0`,
+    and `mix ehos.environment.write_objects`, write them, which closes #65. It was run on the
+    local cluster's `staging`, which Stage 4 made, and the operator realised it.
+- Both reviews of those commits then found that the command could bring back the object of an
+  environment removed while it ran, wrote objects no namespace could hold or that were being
+  deleted, and reported a timed-out write that had landed as failed; all fixed, each with a test
+  seen to fail before.
+- **CI on the pull request** failed where the local cluster could not: its fresh cluster has no
+  `staging`, so the closing test's script created it, from `bin/ehos eval`, without the Kubernetes
+  client started, and was refused; and the image job's operator refused first for lacking its
+  settings. `Ehos.Cluster.connect/1` now starts the client, a cluster test creates an environment
+  as that script does, and the image job checks both refusals. Its second run found that
+  `config/runtime.exs` raised for an operator without its settings on every command in the role,
+  so `bin/migrate` there never reached its own refusal: `runtime.exs` now records the reason as
+  `:environment_error`, and `Ehos.Operator.children/1` refuses to start the manager with it. The
+  job's checks were run against a local build of the image. Its `Cluster` job also failed to fetch
+  `eh-os-contract` with the App's token, "Repository not found", where the run before had fetched
+  it: not this branch's code, and the next run shows whether the App's access changed.
+- **Stage 4's closing test and a loaded machine.** One full cluster run failed four of the closing
+  test's cases with `expired`: at a load average near 25, its `setup_all`, which builds and deploys
+  `ledger`, outlasted the credentials' ten minutes. Run alone it passed, 8 of 8, in 33 s. A slow
+  machine can make it fail again; its credentials could be issued after the deployment's wait.
+
+**Step 2, as merged.** Built: `Ehos.Applications.Manifest` reads v1
 and v2, with v2's fields in `Manifest.V2` and its `offers` in `Manifest.Offers`, which v1's
 capabilities and roles share; both digests, the authority form (`Manifest.authority_form/1`), and
 `manifest_versions.authority_digest`, filled for Stage 4's rows by a migration that changes no
@@ -129,10 +230,11 @@ first line the path, line and reason it must be refused with.
 
 **Next:**
 
-1. Finish step 2: the pull request, its CI, and the user's merge.
-2. Step 4 can start beside it. Step 3's template work in `ehos-tools` can start from the schema
-   on `main`; its last check needs step 2's endpoint to accept v2, which this branch does. Its application lives in
-   `EmpoweredHouse/ehos-ledger`, which the user created. Step 4's environments get their default
+1. Step 4, on its branch.
+2. Step 3 can start beside it. Its template work in `ehos-tools` can start from the schema on
+   `main`, and its last check, the manifest validated at step 2's endpoint, is possible now that
+   `main` accepts v2. Its application lives in `EmpoweredHouse/ehos-ledger`, which the user
+   created. Step 4's environments get their default
    binding once step 5's register exists; until then an environment binds nothing, and a
    deployment that needs a database is refused (FM-28).
 3. The user sends `eh-os-contract` the context of D-51 and D-52, so its generator can be built to
@@ -193,8 +295,11 @@ where they stand.
 
 - **`eh-os-contract`**:
   - E10, [EmpoweredHouse/eh-os-contract#43](https://github.com/EmpoweredHouse/eh-os-contract/pull/43),
-    in review. It adds `mix eh_os_contract.manifest`, which writes `ehos.manifest/v1` from v2
-    contracts (commit `97047d5`). It does not read `ehos.yaml` yet;
+    merged at `91c6fbc`. It adds `mix eh_os_contract.manifest`, which writes `ehos.manifest/v1`
+    from v2 contracts. It does not read `ehos.yaml` yet. E11a
+    ([#44](https://github.com/EmpoweredHouse/eh-os-contract/pull/44)), which removes v1 contracts,
+    is merged at `9dc47c6`. On 29 September 2026 its code held no `ehos.manifest/v2`, so step 2's
+    fixture still stands in for the generator;
   - then the same task reads `ehos.yaml` and writes `ehos.manifest/v2` as D-52 says: it validates
     `ehos.yaml` against the schema EHOS publishes, keeps every key but `schema` at its path, records
     `ehos_yaml`, takes the application's name from the domain or from `application` when there are

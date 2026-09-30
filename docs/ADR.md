@@ -254,6 +254,7 @@ under validation, not a fixed dependency.
 | [D-55](adr/0055-operator-realises-environments-and-deployments.md) | Building | Extends D-26 and D-28: a namespace `ehos-env-<name>` with a quota, Pod Security `restricted` and default-deny network rules; a `Deployment` by digest, a `Service`, an `Ingress` for public ports; status back through the object; the operator's `ClusterRole` confined by a `ValidatingAdmissionPolicy`; not a proxy (P-7) |
 | [D-56](adr/0056-what-a-workload-is-given-at-start.md) | Building | Part of G-20: the environment variables and mounted files every workload receives (`EHOS_ISSUER`, `EHOS_AUDIENCE`, `EHOS_CA_FILE`, `DATABASE_URL`, `DATABASE_SCHEMA`, …), none of which needs the governance plane afterwards |
 | [D-57](adr/0057-several-production-environments-and-resources-apart.md) | Governance | Amends D-08: several production environments (one per region) in one installation; a data resource serves production or non-production, never both, refused at binding; environments in other clusters are G-22 |
+| [D-58](adr/0058-a-removed-environment-keeps-its-row-and-frees-its-name.md) | Governance | Refines D-55: a removed environment keeps its row, which the audit record references; removal is refused while a binding, a version in force or a deployment names it; the name is free again once the cluster has removed the `EhosEnvironment` |
 
 From `D-24` onwards every decision is one file in [adr/](adr/README.md), in the MADR format; this
 table lists them so the sequence stays in one place.

@@ -62,9 +62,16 @@ capabilities:
   drop: ["ALL"]
 {{- end -}}
 
-{{/* The console's public host name, which the chart cannot run without. */}}
+{{/*
+The console's public host name, which the chart cannot run without. It is also written into the
+admission policy's expressions (D-55), so it must be a DNS name and nothing else.
+*/}}
 {{- define "ehos.host" -}}
-{{- required "governance.host is required: the public host name of the console" .Values.governance.host -}}
+{{- $host := required "governance.host is required: the public host name of the console" .Values.governance.host -}}
+{{- if not (regexMatch `^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$` $host) -}}
+{{- fail (printf "governance.host: %q is not a lowercase DNS name" $host) -}}
+{{- end -}}
+{{- $host -}}
 {{- end -}}
 
 {{/*
@@ -195,4 +202,53 @@ TLS on rather than failing open.
 {{- end -}}
 true
 {{- end -}}
+{{- end -}}
+
+{{/*
+The operator's leader-election lease. bonny names it `<namespace>-<operator name>-<hash>`, where the
+operator name is config/config.exs's `operator_name` and the hash is the first 16 bytes of the
+SHA-1 of the operator module's name, in hex (Bonny.Operator.LeaderElector). The chart names it so
+the operator may write that lease and no other, CloudNativePG's among them; if it named another,
+the operator could not take its lease, and the cluster tests of realising an environment fail.
+*/}}
+{{- define "ehos.operatorLease" -}}
+{{- printf "%s-ehos-operator-%s" (include "ehos.namespace" .) (sha1sum "Elixir.Ehos.Operator.Manager" | trunc 32) -}}
+{{- end -}}
+
+{{/* The ClusterRole the operator binds in each namespace it makes, and only there (D-55). */}}
+{{- define "ehos.operatorNamespaceRole" -}}
+{{- printf "%s-namespace" (include "ehos.name" (dict "context" . "component" "operator")) -}}
+{{- end -}}
+
+{{/*
+What the operator makes for every environment (D-55), as the JSON it reads at start. These values
+arrived in 0.3.0, so `helm upgrade --reuse-values` from an earlier release lacks them: the chart
+refuses rather than start an operator with no quota or network rules to apply.
+*/}}
+{{- define "ehos.environmentSettings" -}}
+{{- $reuse := "is required; `helm upgrade --reuse-values` from before 0.3.0 leaves it unset, so use --reset-then-reuse-values (D-55)" -}}
+{{- $environments := .Values.environments | default dict -}}
+{{- toJson (dict
+      "quota" (required (printf "environments.quota %s" $reuse) $environments.quota)
+      "limits" (required (printf "environments.limits %s" $reuse) $environments.limits)
+      "ingressController" (required (printf "environments.ingressController %s" $reuse) $environments.ingressController)
+      "dns" (required (printf "environments.dns %s" $reuse) $environments.dns)) -}}
+{{- end -}}
+
+{{/*
+The images a pod in an environment may run, as an RE2 pattern: one of the allowed prefixes, then a
+repository, then a digest, never a tag (D-55, ARCHITECTURE.md §5.8).
+*/}}
+{{- define "ehos.allowedImagesPattern" -}}
+{{- $prefixes := list -}}
+{{- range (required "environments.allowedImagePrefixes is required: the registries a pod in an environment may pull from (D-55)" (.Values.environments | default dict).allowedImagePrefixes) -}}
+{{- if not (regexMatch "^[a-z0-9]([a-z0-9._-]*[a-z0-9])?(:[0-9]+)?(/[a-z0-9._-]+)*/$" .) -}}
+{{- fail (printf "environments.allowedImagePrefixes: %q must be a registry, with an optional port and path, ending in a slash" .) -}}
+{{- end -}}
+{{- $prefixes = append $prefixes (regexQuoteMeta .) -}}
+{{- end -}}
+{{- if not $prefixes -}}
+{{- fail "environments.allowedImagePrefixes is empty: no pod could run in an environment (D-55)" -}}
+{{- end -}}
+{{- printf "^(%s)[^@]+@sha256:[a-f0-9]{64}$" (join "|" $prefixes) -}}
 {{- end -}}

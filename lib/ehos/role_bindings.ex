@@ -32,6 +32,7 @@ defmodule Ehos.RoleBindings do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Authority.RoleBinding
+  alias Ehos.Environments
   alias Ehos.Environments.Environment
   alias Ehos.Repo
 
@@ -189,9 +190,11 @@ defmodule Ehos.RoleBindings do
     end
   end
 
+  # D-58: an environment is shared-locked, so a removal cannot pass between this check and the
+  # binding, and a removed one is no scope.
   defp existing_scope({:application, application_id, environment_id}) do
     with %Application{} = application <- Repo.get(Application, application_id),
-         %Environment{} = environment <- Repo.get(Environment, environment_id) do
+         %Environment{} = environment <- Environments.lock_current(environment_id) do
       {:ok, {:application, application, environment}}
     else
       nil -> {:error, :unknown_scope}
@@ -603,7 +606,7 @@ defmodule Ehos.RoleBindings do
   def scope_options(scope) do
     managed = Authority.scopes(scope && scope.person, @manage)
     applications = Repo.all(from a in Application, order_by: a.name)
-    environments = Repo.all(from e in Environment, order_by: e.name)
+    environments = Environments.list_environments()
 
     candidates =
       [{"the whole platform", :platform}] ++

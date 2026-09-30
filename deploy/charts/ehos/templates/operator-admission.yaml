@@ -1,0 +1,194 @@
+{{- /*
+D-55: admission policies that confine what the operator writes, whatever its code does, and what
+any pod in an environment runs. They are installed with the roles they confine: without them the
+operator's ClusterRole would let it bind and delete anywhere.
+
+Each policy matches every request and tests the namespace's labels in its expressions, since a
+namespaceSelector would skip the namespaces it must refuse. A policy never sees a read: reads are
+bounded by the roles in operator.yaml.
+*/ -}}
+{{- $namespace := include "ehos.namespace" . -}}
+{{- $operator := include "ehos.name" (dict "context" . "component" "operator") -}}
+{{- $user := printf "system:serviceaccount:%s:%s" $namespace $operator -}}
+{{- $namespaceRole := include "ehos.operatorNamespaceRole" . -}}
+{{- $host := include "ehos.host" . -}}
+{{- $lease := include "ehos.operatorLease" . -}}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $operator }}-writes
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: operator
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["*"]
+        apiVersions: ["*"]
+        # Every resource and every subresource.
+        resources: ["*/*"]
+        operations: ["CREATE", "UPDATE", "DELETE"]
+  matchConditions:
+    - name: from-the-operator
+      expression: request.userInfo.username == {{ $user | squote }}
+  variables:
+    # Whether the request's namespace is one the operator made.
+    - name: managed
+      expression: >-
+        namespaceObject != null &&
+        namespaceObject.metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator'
+    - name: newLabels
+      expression: object.metadata.?labels.orValue({})
+    - name: oldLabels
+      expression: oldObject.metadata.?labels.orValue({})
+  validations:
+    # In its own namespace, only what its Role there is for: EHOS objects, its lease and its events.
+    # Its ClusterRole lets it create RoleBindings anywhere, so without this it could bind itself
+    # ehos-operator-namespace here, and read the Secrets beside it.
+    - expression: >-
+        request.resource.resource == 'namespaces' ||
+        variables.managed ||
+        (request.namespace == {{ $namespace | squote }} &&
+         request.resource.group in ['ehos.empowered.house', 'coordination.k8s.io', 'events.k8s.io'])
+      message: >-
+        The operator writes only in the namespaces it made, and in its own only EHOS objects, its
+        lease and its events.
+      reason: Forbidden
+    # Its lease, and no other: CloudNativePG's lease in the same namespace elects the database's
+    # primary.
+    - expression: >-
+        request.resource.resource != 'leases' || variables.managed ||
+        request.name == {{ $lease | squote }}
+      message: The operator writes no lease but its own, {{ $lease }}.
+      reason: Forbidden
+    # In its own namespace an EHOS object's spec, labels and annotations are the governance
+    # plane's. The operator writes its status, and patches it only for its finalizer.
+    - expression: >-
+        request.namespace != {{ $namespace | squote }} ||
+        request.resource.group != 'ehos.empowered.house' ||
+        request.subResource == 'status' ||
+        (request.operation == 'UPDATE' &&
+         object.?spec.orValue({}) == oldObject.?spec.orValue({}) &&
+         variables.newLabels == variables.oldLabels &&
+         object.metadata.?annotations.orValue({}) == oldObject.metadata.?annotations.orValue({}) &&
+         object.metadata.?ownerReferences.orValue([]) == oldObject.metadata.?ownerReferences.orValue([]))
+      message: The operator changes only the finalizers and the status of an EHOS object.
+      reason: Forbidden
+    # A namespace is created as an environment's, restricted, and never changed afterwards; only
+    # one the operator made may be deleted.
+    - expression: >-
+        request.resource.resource != 'namespaces' ||
+        (request.operation == 'CREATE' &&
+         variables.newLabels[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator' &&
+         variables.newLabels[?'ehos.empowered.house/environment'].orValue('') != '' &&
+         object.metadata.name == 'ehos-env-' + variables.newLabels['ehos.empowered.house/environment'] &&
+         ['enforce', 'audit', 'warn'].all(mode,
+           variables.newLabels[?'pod-security.kubernetes.io/' + mode].orValue('') == 'restricted') &&
+         variables.newLabels.all(label, label in [
+           'app.kubernetes.io/managed-by', 'ehos.empowered.house/environment',
+           'kubernetes.io/metadata.name', 'pod-security.kubernetes.io/enforce',
+           'pod-security.kubernetes.io/audit', 'pod-security.kubernetes.io/warn'])) ||
+        (request.operation == 'DELETE' &&
+         variables.oldLabels[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator')
+      message: >-
+        The operator creates only an environment's namespace, restricted and with its own labels
+        only, changes no namespace, and deletes only one it made.
+      reason: Forbidden
+    - expression: >-
+        request.resource.resource != 'rolebindings' ||
+        request.operation == 'DELETE' ||
+        (object.roleRef.kind == 'ClusterRole' &&
+         object.roleRef.name == {{ $namespaceRole | squote }} &&
+         object.?subjects.orValue([]).size() == 1 &&
+         object.subjects[0].kind == 'ServiceAccount' &&
+         object.subjects[0].name == {{ $operator | squote }} &&
+         object.subjects[0].?namespace.orValue('') == {{ $namespace | squote }})
+      message: The operator binds only {{ $namespaceRole }}, and only to itself.
+      reason: Forbidden
+    # A Service is reachable inside the installation only: no node port, no load balancer, no
+    # external name, and no external IP, which would let it take traffic meant for that address.
+    - expression: >-
+        request.resource.resource != 'services' ||
+        request.operation == 'DELETE' ||
+        request.subResource != '' ||
+        (object.spec.?type.orValue('ClusterIP') == 'ClusterIP' &&
+         object.spec.?externalIPs.orValue([]).size() == 0)
+      message: A Service the operator makes is of type ClusterIP, with no external IP.
+      reason: Forbidden
+    # An Ingress claims one host, named after the Ingress under its environment, so no route claims
+    # the console's host or another application's.
+    - expression: >-
+        request.resource.resource != 'ingresses' ||
+        request.operation == 'DELETE' ||
+        (variables.managed &&
+         !has(object.spec.defaultBackend) &&
+         object.spec.?rules.orValue([]).size() == 1 &&
+         object.spec.rules[0].?host.orValue('') ==
+           object.metadata.name + '.' +
+           namespaceObject.metadata.labels[?'ehos.empowered.house/environment'].orValue('') +
+           '.' + {{ $host | squote }} &&
+         object.spec.?tls.orValue([]).all(tls,
+           tls.?hosts.orValue([]).all(host, host == object.spec.rules[0].host)))
+      message: >-
+        An Ingress names one host, <its name>.<its environment>.{{ $host }}.
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $operator }}-writes
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: operator
+spec:
+  policyName: {{ $operator }}-writes
+  validationActions: ["Deny"]
+---
+# Whoever creates it, since pods are made by the ReplicaSet and Job controllers, not the operator:
+# a pod in an environment runs only images pinned by digest, from the registries the chart allows
+# (ARCHITECTURE.md §5.8).
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ include "ehos.name" (dict "context" . "component" "environment-images") }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: operator
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        resources: ["pods", "pods/ephemeralcontainers"]
+        operations: ["CREATE", "UPDATE"]
+  variables:
+    - name: managed
+      expression: >-
+        namespaceObject != null &&
+        namespaceObject.metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator'
+    - name: images
+      expression: >-
+        object.spec.containers.map(c, c.image) +
+        object.spec.?initContainers.orValue([]).map(c, c.image) +
+        object.spec.?ephemeralContainers.orValue([]).map(c, c.image)
+  validations:
+    - expression: >-
+        !variables.managed ||
+        variables.images.all(image, image.matches(r'{{ include "ehos.allowedImagesPattern" . }}'))
+      message: >-
+        A pod in an environment runs only images pinned by digest from
+        {{ join ", " .Values.environments.allowedImagePrefixes }}.
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ include "ehos.name" (dict "context" . "component" "environment-images") }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: operator
+spec:
+  policyName: {{ include "ehos.name" (dict "context" . "component" "environment-images") }}
+  validationActions: ["Deny"]

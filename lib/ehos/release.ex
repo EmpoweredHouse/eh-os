@@ -15,6 +15,7 @@ defmodule Ehos.Release do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Environments
+  alias Ehos.Environments.Environment
   alias Ehos.Health.Database
 
   @app :ehos
@@ -165,12 +166,14 @@ defmodule Ehos.Release do
   defp record_first_administrator(_scope, _person, :administrator_exists), do: :ok
 
   @doc """
-  Creates an environment, `production` or `ephemeral`, and prints it.
+  Creates an environment, `production` or `ephemeral`, writes its `EhosEnvironment`, and prints
+  it.
 
       $ bin/ehos eval 'Ehos.Release.create_environment("production", "production")'
 
-  In Stage 4 this is how environments are made. Creating them in the console, and writing them to
-  the cluster, come in Stage 5.
+  The console does the same on `/environments`; this is for an installer before anyone can sign
+  in. It runs where the server does, in the governance pod, since it writes to the cluster as the
+  server's service account (D-55, D-58).
   """
   @spec create_environment(String.t(), String.t()) :: :ok
   def create_environment(name, type) do
@@ -182,30 +185,74 @@ defmodule Ehos.Release do
     :ok
   end
 
+  @doc """
+  Writes the `EhosEnvironment` of every environment that is not removed, and prints each one's
+  result.
+
+      $ bin/ehos eval 'Ehos.Release.write_environment_objects()'
+
+  For an installation upgraded from before 0.3.0, whose environments have no object yet
+  (`Ehos.Environments.write_objects/0`). Safe to run again. It runs in the governance pod, as
+  `create_environment/2` does, and raises when any object could not be written.
+  """
+  @spec write_environment_objects() :: :ok
+  def write_environment_objects do
+    :ok = load_app()
+
+    {:ok, :ok, _} = Ecto.Migrator.with_repo(Ehos.Repo, fn _repo -> print_objects() end)
+
+    :ok
+  end
+
+  @doc false
+  # Writes every environment's object and prints each result; raises when any failed.
+  @spec print_objects() :: :ok
+  def print_objects do
+    results = Environments.write_objects()
+
+    for {name, result} <- results do
+      case result do
+        :ok ->
+          IO.puts("Wrote the object of #{name}.")
+
+        {:error, reason} ->
+          IO.puts("Could not write the object of #{name}: #{why_not(reason)}")
+      end
+    end
+
+    if results == [], do: IO.puts("There are no environments.")
+
+    case for({name, {:error, _reason}} <- results, do: name) do
+      [] -> :ok
+      failed -> raise "could not write the objects of #{Enum.join(failed, ", ")}"
+    end
+  end
+
+  defp why_not(:name_too_long),
+    do:
+      "its name is longer than #{Environment.max_name_length()} characters, " <>
+        "so no namespace can be made for it"
+
+  defp why_not(:being_removed),
+    do: "its object is being deleted; remove the environment again (D-58)"
+
+  defp why_not({:cluster_refused, message}), do: message
+  defp why_not(reason), do: Ehos.Cluster.describe(reason)
+
   @doc false
   # Creates the environment and prints it; raises with the reasons when it is refused.
   @spec print_environment(String.t(), String.t()) :: :ok
   def print_environment(name, type) do
-    entry = [
-      capability: "ehos.environment.manage",
-      # A name and a type refused are only what was typed (D-46); ones accepted are shorter.
-      details: %{"name" => Audit.given(name), "type" => Audit.given(type)}
-    ]
-
-    result =
-      Audit.decide(Scope.release(), "environment.create", entry, fn ->
-        with {:ok, environment} <- Environments.create_environment(%{name: name, type: type}) do
-          {:ok, environment, []}
-        end
-      end)
-
-    case result do
+    case Environments.create(Scope.release(), %{name: name, type: type}) do
       {:ok, environment} ->
         IO.puts("Created the #{environment.type} environment #{environment.name}.")
 
-      {:error, changeset} ->
+      {:error, %Ecto.Changeset{} = changeset} ->
         raise ArgumentError,
               "cannot create environment #{inspect(name)}: #{inspect(errors(changeset))}"
+
+      {:error, reason} ->
+        raise ArgumentError, "cannot create environment #{inspect(name)}: #{reason}"
     end
   end
 

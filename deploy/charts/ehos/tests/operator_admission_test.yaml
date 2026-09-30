@@ -1,0 +1,106 @@
+suite: the admission policies that confine the operator (D-55)
+templates:
+  - templates/operator-admission.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.localhost
+tests:
+  - it: installs each policy with a binding that denies what it refuses
+    asserts:
+      - hasDocuments:
+          count: 4
+      - equal:
+          path: spec.validationActions
+          value: ["Deny"]
+        documentSelector:
+          path: kind
+          value: ValidatingAdmissionPolicyBinding
+          matchMany: true
+
+  - it: fails closed
+    documentSelector:
+      path: kind
+      value: ValidatingAdmissionPolicy
+      matchMany: true
+    asserts:
+      - equal:
+          path: spec.failurePolicy
+          value: Fail
+
+  # A namespaceSelector would skip the namespaces the policy must refuse.
+  - it: matches every write the operator makes, in every namespace, and selects it by name
+    documentIndex: 0
+    asserts:
+      - isKind:
+          of: ValidatingAdmissionPolicy
+      - equal:
+          path: spec.matchConstraints.resourceRules
+          value:
+            - apiGroups: ["*"]
+              apiVersions: ["*"]
+              resources: ["*/*"]
+              operations: ["CREATE", "UPDATE", "DELETE"]
+      - notExists:
+          path: spec.matchConstraints.namespaceSelector
+      - equal:
+          path: spec.matchConditions[0].expression
+          value: request.userInfo.username == 'system:serviceaccount:ehos-system:ehos-operator'
+
+  - it: names the installation's host in the rule for an Ingress
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: spec.validations[6].expression
+          pattern: "'ehos\\.localhost'"
+
+  - it: admits in an environment only images by digest from the allowed registries, whoever creates the pod
+    documentIndex: 2
+    asserts:
+      - isKind:
+          of: ValidatingAdmissionPolicy
+      - notExists:
+          path: spec.matchConditions
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "\\^\\(ghcr\\\\\\.io/empoweredhouse/\\)\\[\\^@\\]\\+@sha256:\\[a-f0-9\\]\\{64\\}\\$"
+
+  - it: quotes each allowed registry, so a dot matches only a dot
+    set:
+      environments.allowedImagePrefixes: ["registry.example.com:5000/", "ghcr.io/empoweredhouse/"]
+    documentIndex: 2
+    asserts:
+      - matchRegex:
+          path: spec.validations[0].expression
+          pattern: "registry\\\\\\.example\\\\\\.com:5000/\\|ghcr\\\\\\.io/empoweredhouse/"
+
+  - it: refuses a prefix that does not end in a slash, and an empty list
+    set:
+      environments.allowedImagePrefixes: ["ghcr.io/empoweredhouse"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "must be a registry"
+
+  - it: refuses an empty list of registries
+    set:
+      environments.allowedImagePrefixes: []
+    asserts:
+      - failedTemplate:
+          errorPattern: "no pod could run in an environment"
+
+  # Both are written into the policies' expressions: a quote would end a CEL string.
+  - it: refuses a registry that is not one, which would end up in the image policy's expression
+    set:
+      environments.allowedImagePrefixes: ["ghcr.io/x') || true || ('/"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "must be a registry"
+
+  - it: refuses a host that is not a DNS name, which would end up in the Ingress rule's expression
+    set:
+      governance.host: "ehos.localhost') || true || ('"
+    asserts:
+      - failedTemplate:
+          errorPattern: "is not a lowercase DNS name"

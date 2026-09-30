@@ -5,6 +5,8 @@ defmodule Ehos.ClusterTest do
 
   @moduletag evidence: "D-28"
 
+  doctest Cluster
+
   test "defines the three EHOS kinds, namespaced, in the ehos.empowered.house group" do
     crds = Cluster.crds()
 

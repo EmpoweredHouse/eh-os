@@ -1,24 +1,43 @@
 defmodule Ehos.Operator.EnvironmentControllerTest do
+  # D-55: the operator realises an environment as its namespace, binding, quota, limits and network
+  # rules, holds it with a finalizer, and removes the namespace before letting the object go.
   use ExUnit.Case, async: true
   use Bonny.Axn.Test
 
-  alias Ehos.Operator.EnvironmentController
+  import Mox
 
-  @moduletag evidence: "D-28"
+  alias Ehos.Operator.{Environment, EnvironmentController, KubeMock}
 
-  defp environment(generation, status \\ %{}) do
+  @moduletag evidence: "D-55"
+  # A refused write is logged as a warning, which the tests expect.
+  @moduletag :capture_log
+
+  @finalizer "ehos.empowered.house/environment"
+
+  setup :verify_on_exit!
+
+  defp environment(generation, opts \\ []) do
+    metadata =
+      %{
+        "name" => "production",
+        "namespace" => "ehos-system",
+        "generation" => generation,
+        "resourceVersion" => "7"
+      }
+      |> maybe_put("finalizers", opts[:finalizers])
+      |> maybe_put("deletionTimestamp", opts[:deleting] && "2026-09-29T10:00:00Z")
+
     %{
       "apiVersion" => "ehos.empowered.house/v1alpha1",
       "kind" => "EhosEnvironment",
-      "metadata" => %{
-        "name" => "production",
-        "namespace" => "ehos-system",
-        "generation" => generation
-      },
+      "metadata" => metadata,
       "spec" => %{"type" => "production"},
-      "status" => status
+      "status" => opts[:status] || %{}
     }
   end
+
+  defp maybe_put(map, _key, nil), do: map
+  defp maybe_put(map, key, value), do: Map.put(map, key, value)
 
   defp run(action, resource) do
     action
@@ -26,41 +45,286 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     |> EnvironmentController.call(EnvironmentController.init([]))
   end
 
-  test "records the generation it observed and says realising is not implemented yet" do
-    result = run(:add, environment(3))
+  defp ready(result), do: Enum.find(status(result)["conditions"], &(&1["type"] == "Ready"))
 
-    assert status(result)["observedGeneration"] == 3
-    assert [ready] = status(result)["conditions"]
-    assert ready["type"] == "Ready"
-    assert ready["status"] == "False"
-    assert ready["reason"] == "NotImplemented"
-    assert ready["observedGeneration"] == 3
-    assert {:ok, _time, 0} = DateTime.from_iso8601(ready["lastTransitionTime"])
+  defp our_namespace(opts \\ []) do
+    namespace = Environment.namespace("production")
+
+    if opts[:deleting],
+      do: put_in(namespace, ["metadata", "deletionTimestamp"], "2026-09-29T10:00:00Z"),
+      else: namespace
   end
 
-  test "publishes an event saying the environment was observed" do
-    assert [event] = events(run(:add, environment(1)))
-    assert event.reason == "Observed"
+  # Every write succeeds; `made` receives each manifest in the order it was written.
+  defp expect_realised(made) do
+    KubeMock
+    |> expect(:create, 2, fn _conn, manifest ->
+      send(made, {:made, manifest["kind"], manifest["metadata"]["name"]})
+      :ok
+    end)
+    |> expect(:apply, 6, fn _conn, manifest ->
+      send(made, {:made, manifest["kind"], manifest["metadata"]["name"]})
+      :ok
+    end)
   end
 
-  test "keeps the status current on periodic reconciliation, without publishing an event" do
-    result = run(:reconcile, environment(5, %{"observedGeneration" => 5}))
+  defp made do
+    receive do
+      {:made, kind, name} -> [{kind, name} | made()]
+    after
+      0 -> []
+    end
+  end
 
-    assert [%{"reason" => "NotImplemented"}] = status(result)["conditions"]
+  describe "a new environment" do
+    test "gets the finalizer, then its namespace, its binding and the rest, in that order" do
+      test = self()
+
+      expect(KubeMock, :put_finalizers, fn _conn, object, finalizers ->
+        assert object["metadata"]["resourceVersion"] == "7"
+        assert finalizers == [@finalizer]
+        :ok
+      end)
+
+      expect_realised(test)
+
+      result = run(:add, environment(3))
+
+      assert [
+               {"Namespace", "ehos-env-production"},
+               {"RoleBinding", "ehos-operator"},
+               {"ResourceQuota", "ehos-environment"},
+               {"LimitRange", "ehos-environment"} | policies
+             ] = made()
+
+      assert length(policies) == 4
+
+      assert %{"status" => "True", "reason" => "Realised", "observedGeneration" => 3} =
+               ready(result)
+
+      assert status(result)["observedGeneration"] == 3
+      assert [%{reason: "Realised"}] = events(result)
+    end
+  end
+
+  test "periodic reconciliation finds everything in place, and publishes no event" do
+    KubeMock
+    |> expect(:create, 2, fn _conn, _manifest -> {:error, :already_exists} end)
+    |> expect(:get, fn _conn, "v1", "Namespace", nil, "ehos-env-production" ->
+      {:ok, our_namespace()}
+    end)
+    |> expect(:apply, 6, fn _conn, _manifest -> :ok end)
+
+    result =
+      run(
+        :reconcile,
+        environment(5, finalizers: [@finalizer], status: %{"observedGeneration" => 5})
+      )
+
+    assert %{"status" => "True", "reason" => "Realised"} = ready(result)
     assert events(result) == []
   end
 
+  test "a namespace of that name that is not this environment's is left alone" do
+    KubeMock
+    |> expect(:create, fn _conn, _namespace -> {:error, :already_exists} end)
+    |> expect(:get, fn _conn, "v1", "Namespace", nil, "ehos-env-production" ->
+      {:ok, %{"metadata" => %{"name" => "ehos-env-production", "labels" => %{}}}}
+    end)
+
+    result = run(:add, environment(1, finalizers: [@finalizer]))
+
+    assert %{"status" => "False", "reason" => "NamespaceTaken"} = ready(result)
+    assert [%{reason: "NamespaceTaken", event_type: :Warning}] = events(result)
+  end
+
+  test "a namespace still being deleted is waited for" do
+    KubeMock
+    |> expect(:create, fn _conn, _namespace -> {:error, :already_exists} end)
+    |> expect(:get, fn _conn, _api, _kind, _ns, _name -> {:ok, our_namespace(deleting: true)} end)
+
+    result = run(:add, environment(1, finalizers: [@finalizer]))
+
+    assert %{"status" => "False", "reason" => "NamespaceTerminating"} = ready(result)
+  end
+
+  test "a write refused until the new binding takes effect is asked again" do
+    test = self()
+    attempts = :counters.new(1, [])
+
+    KubeMock
+    |> expect(:create, 2, fn _conn, _manifest -> :ok end)
+    |> stub(:apply, fn _conn, manifest ->
+      :counters.add(attempts, 1, 1)
+
+      if manifest["kind"] == "ResourceQuota" and :counters.get(attempts, 1) == 1 do
+        {:error,
+         {:forbidden,
+          ~s(resourcequotas "ehos-environment" is forbidden: User "system:serviceaccount:) <>
+            ~s(ehos-system:ehos-operator" cannot patch resource "resourcequotas")}}
+      else
+        send(test, {:made, manifest["kind"], manifest["metadata"]["name"]})
+        :ok
+      end
+    end)
+
+    result = run(:add, environment(1, finalizers: [@finalizer]))
+
+    assert %{"status" => "True"} = ready(result)
+    assert {"ResourceQuota", "ehos-environment"} in made()
+  end
+
+  test "an admission policy's refusal is final, and is not asked again" do
+    KubeMock
+    |> expect(:create, 2, fn _conn, _manifest -> :ok end)
+    |> expect(:apply, fn _conn, _quota ->
+      {:error, {:forbidden, "ValidatingAdmissionPolicy 'x' with binding 'x' denied request: no"}}
+    end)
+
+    result = run(:add, environment(1, finalizers: [@finalizer]))
+
+    assert %{"reason" => "NotApplied", "message" => message} = ready(result)
+    assert message =~ "denied request"
+  end
+
+  test "a write the API server refuses leaves the environment not ready, saying which" do
+    KubeMock
+    |> expect(:create, 2, fn _conn, _manifest -> :ok end)
+    |> expect(:apply, fn _conn, _quota -> {:error, {:invalid, "spec.hard: Invalid value"}} end)
+
+    result = run(:modify, environment(2, finalizers: [@finalizer]))
+
+    assert %{"status" => "False", "reason" => "NotApplied", "message" => message} = ready(result)
+    assert message == "ResourceQuota ehos-environment: spec.hard: Invalid value"
+  end
+
+  test "a namespace the API server does not create is reported, and nothing else is tried" do
+    expect(KubeMock, :create, fn _conn, _namespace -> {:error, :timeout} end)
+
+    result = run(:add, environment(1, finalizers: [@finalizer]))
+
+    assert %{"reason" => "NamespaceNotCreated", "message" => message} = ready(result)
+    assert message =~ "did not answer in time"
+  end
+
+  test "a namespace that exists but cannot be read is reported" do
+    KubeMock
+    |> expect(:create, fn _conn, _namespace -> {:error, :already_exists} end)
+    |> expect(:get, fn _conn, _api, _kind, _ns, _name -> {:error, :timeout} end)
+
+    assert %{"reason" => "NamespaceUnreadable"} =
+             ready(run(:add, environment(1, finalizers: [@finalizer])))
+  end
+
+  test "a RoleBinding the API server refuses is reported, and nothing more is written" do
+    KubeMock
+    |> expect(:create, fn _conn, _namespace -> :ok end)
+    |> expect(:create, fn _conn, _binding -> {:error, {:forbidden, "denied request"}} end)
+
+    assert %{"reason" => "RoleBindingNotCreated", "message" => "denied request"} =
+             ready(run(:add, environment(1, finalizers: [@finalizer])))
+  end
+
+  test "a finalizer that cannot be added stops the environment before anything is made" do
+    expect(KubeMock, :put_finalizers, fn _conn, _object, _finalizers -> {:error, :conflict} end)
+
+    result = run(:add, environment(1))
+
+    assert %{"status" => "False", "reason" => "FinalizerNotAdded"} = ready(result)
+  end
+
   test "does nothing for a generation it has already observed" do
-    result = run(:modify, environment(2, %{"observedGeneration" => 2}))
+    result =
+      run(
+        :modify,
+        environment(2, finalizers: [@finalizer], status: %{"observedGeneration" => 2})
+      )
 
     assert result.halted
     assert events(result) == []
   end
 
-  test "writes no condition and publishes no event when an environment is deleted" do
-    result = run(:delete, environment(4))
+  describe "a deleted environment" do
+    test "has its namespace deleted, and keeps its finalizer until the namespace is gone" do
+      KubeMock
+      |> expect(:get, fn _conn, "v1", "Namespace", nil, "ehos-env-production" ->
+        {:ok, our_namespace()}
+      end)
+      |> expect(:delete, fn _conn, "v1", "Namespace", nil, "ehos-env-production" -> :ok end)
 
-    assert events(result) == []
-    refute Map.has_key?(status(result) || %{}, "conditions")
+      result = run(:modify, environment(2, finalizers: [@finalizer], deleting: true))
+
+      assert result.halted
+      assert events(result) == []
+    end
+
+    test "waits while its namespace is being deleted" do
+      expect(KubeMock, :get, fn _conn, _api, _kind, _ns, _name ->
+        {:ok, our_namespace(deleting: true)}
+      end)
+
+      result = run(:reconcile, environment(2, finalizers: [@finalizer], deleting: true))
+
+      assert result.halted
+      assert events(result) == []
+    end
+
+    test "is let go once its namespace is gone, keeping anyone else's finalizers" do
+      KubeMock
+      |> expect(:get, fn _conn, _api, _kind, _ns, _name -> {:error, :not_found} end)
+      |> expect(:put_finalizers, fn _conn, _object, finalizers ->
+        assert finalizers == ["example.com/other"]
+        :ok
+      end)
+
+      result =
+        run(
+          :reconcile,
+          environment(2, finalizers: ["example.com/other", @finalizer], deleting: true)
+        )
+
+      assert result.halted
+    end
+
+    test "never deletes a namespace it did not make" do
+      KubeMock
+      |> expect(:get, fn _conn, _api, _kind, _ns, _name ->
+        {:ok, %{"metadata" => %{"name" => "ehos-env-production", "labels" => %{}}}}
+      end)
+      |> expect(:put_finalizers, fn _conn, _object, [] -> :ok end)
+
+      assert run(:modify, environment(2, finalizers: [@finalizer], deleting: true)).halted
+    end
+
+    test "keeps its finalizer when the namespace cannot be read, deleted, or the finalizer removed" do
+      KubeMock
+      |> expect(:get, fn _conn, _api, _kind, _ns, _name -> {:error, :timeout} end)
+      |> expect(:get, fn _conn, _api, _kind, _ns, _name -> {:ok, our_namespace()} end)
+      |> expect(:delete, fn _conn, _api, _kind, _ns, _name -> {:error, {:forbidden, "no"}} end)
+      |> expect(:get, fn _conn, _api, _kind, _ns, _name -> {:error, :not_found} end)
+      |> expect(:put_finalizers, fn _conn, _object, [] -> {:error, :conflict} end)
+
+      deleted = environment(2, finalizers: [@finalizer], deleting: true)
+
+      for _attempt <- 1..3 do
+        result = run(:reconcile, deleted)
+        assert result.halted
+        assert events(result) == []
+      end
+    end
+
+    test "without the operator's finalizer is not touched" do
+      result = run(:modify, environment(2, finalizers: ["example.com/other"], deleting: true))
+
+      assert result.halted
+      assert events(result) == []
+    end
+
+    test "that is gone writes no condition and publishes no event" do
+      result = run(:delete, environment(4))
+
+      assert events(result) == []
+      refute Map.has_key?(status(result) || %{}, "conditions")
+    end
   end
 end

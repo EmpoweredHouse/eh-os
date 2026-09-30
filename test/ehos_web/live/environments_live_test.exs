@@ -1,0 +1,276 @@
+defmodule EhosWeb.EnvironmentsLiveTest do
+  # D-55, D-57 and D-58 in the console: the environments with what the operator reported, the form
+  # that creates one, and removing one.
+  use EhosWeb.ConnCase, async: true
+
+  import Phoenix.LiveViewTest
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Mox
+
+  alias Ehos.Environments
+  alias Ehos.Environments.ClusterMock
+
+  @moduletag evidence: "D-55"
+
+  setup :verify_on_exit!
+
+  @ready %{ready: true, reason: "Realised", message: "In place.", deleting: false}
+
+  setup %{conn: conn} do
+    operator = person_fixture()
+    bind_role(operator, "ehos.platform_operator")
+    %{conn: log_in_person(conn, operator), operator: operator}
+  end
+
+  defp statuses(statuses), do: stub(ClusterMock, :environment_statuses, fn -> statuses end)
+
+  describe "/environments" do
+    test "lists every environment with its type and what the operator reported", %{conn: conn} do
+      ready = environment_fixture(%{name: "production-eu", type: "production"})
+      failing = environment_fixture(%{name: "review-3"})
+      absent = environment_fixture(%{name: "review-4"})
+
+      statuses(
+        {:ok,
+         %{
+           "production-eu" => @ready,
+           "review-3" => %{ready: false, reason: "NotApplied", message: "no", deleting: false}
+         }}
+      )
+
+      {:ok, view, _html} = live(conn, ~p"/environments")
+      render_async(view)
+
+      assert has_element?(view, "#environments a[href='/environments/production-eu']")
+      assert has_element?(view, "#environments-#{ready.id}-state", "ready")
+      assert has_element?(view, "#environments-#{failing.id}-state", "not ready")
+      assert has_element?(view, "#environments-#{absent.id}-state", "not in the cluster")
+      refute has_element?(view, "#cluster-unknown")
+    end
+
+    test "renders without waiting for the cluster, which it asks once connected", %{conn: conn} do
+      environment = environment_fixture()
+
+      # The first render, before the socket connects, asks the cluster nothing.
+      document = conn |> get(~p"/environments") |> html_response(200) |> LazyHTML.from_document()
+
+      assert document
+             |> LazyHTML.query("#environments-#{environment.id}-state")
+             |> LazyHTML.text() =~ "checking"
+    end
+
+    test "says so when the cluster cannot be asked", %{conn: conn} do
+      environment = environment_fixture()
+      statuses({:error, :timeout})
+
+      {:ok, view, _html} = live(conn, ~p"/environments")
+      render_async(view)
+
+      assert has_element?(view, "#cluster-unknown")
+      assert has_element?(view, "#environments-#{environment.id}-state", "unknown")
+    end
+
+    test "reads the operator's reports again while it is open", %{conn: conn} do
+      environment = environment_fixture()
+      statuses({:ok, %{}})
+      {:ok, view, _html} = live(conn, ~p"/environments")
+      render_async(view)
+      assert has_element?(view, "#environments-#{environment.id}-state", "not in the cluster")
+
+      statuses({:ok, %{environment.name => @ready}})
+      send(view.pid, :refresh)
+      render_async(view)
+
+      assert has_element?(view, "#environments-#{environment.id}-state", "ready")
+    end
+
+    @tag evidence: "D-57"
+    test "creates an environment, a second production one included", %{conn: conn} do
+      statuses({:ok, %{}})
+      stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
+      stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
+
+      {:ok, view, _html} = live(conn, ~p"/environments")
+
+      for name <- ["production-eu", "production-us"] do
+        view
+        |> form("#environment-form", environment: %{name: name, type: "production"})
+        |> render_submit()
+
+        assert Environments.get_environment_by_name(name).type == :production
+      end
+
+      assert has_element?(view, "#environments a[href='/environments/production-us']")
+      assert has_element?(view, "#flash-info", "The operator is making its namespace.")
+    end
+
+    # One refresh loop per page: creating does not start another beside it.
+    test "shows a new environment as being checked, and asks the cluster no more often", %{
+      conn: conn
+    } do
+      # Once, when the page connects; the refresh after it is five seconds away.
+      expect(ClusterMock, :environment_statuses, 1, fn -> {:ok, %{}} end)
+      stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
+      stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
+
+      {:ok, view, _html} = live(conn, ~p"/environments")
+      render_async(view)
+
+      view
+      |> form("#environment-form", environment: %{name: "review-11", type: "ephemeral"})
+      |> render_submit()
+
+      render_async(view)
+
+      environment = Environments.get_environment_by_name("review-11")
+      assert has_element?(view, "#environments-#{environment.id}-state", "checking")
+    end
+
+    test "shows what is wrong with a name before anything is created", %{conn: conn} do
+      statuses({:ok, %{}})
+      {:ok, view, _html} = live(conn, ~p"/environments")
+
+      view
+      |> form("#environment-form", environment: %{name: "Prod", type: "production"})
+      |> render_change()
+
+      assert has_element?(view, "#environment-form", "must be lowercase letters")
+
+      view
+      |> form("#environment-form",
+        environment: %{name: String.duplicate("a", 55), type: "production"}
+      )
+      |> render_submit()
+
+      assert has_element?(view, "#environment-form", "should be at most 54 character(s)")
+      assert Environments.list_environments() == []
+    end
+
+    test "says the cluster refused, and creates nothing", %{conn: conn} do
+      statuses({:ok, %{}})
+      stub(ClusterMock, :environment_status, fn _name -> {:error, :timeout} end)
+
+      {:ok, view, _html} = live(conn, ~p"/environments")
+
+      view
+      |> form("#environment-form", environment: %{name: "uat", type: "ephemeral"})
+      |> render_submit()
+
+      assert has_element?(view, "#flash-error", "could not be reached, so nothing was changed")
+      assert Environments.get_environment_by_name("uat") == nil
+    end
+
+    test "shows no form to someone who may not create environments", %{conn: conn} do
+      statuses({:ok, %{}})
+      person = person_fixture()
+
+      {:ok, view, _html} = live(log_in_person(conn, person), ~p"/environments")
+
+      assert has_element?(view, "#no-environments")
+      refute has_element?(view, "#environment-form")
+    end
+  end
+
+  describe "/environments/:name" do
+    test "shows the environment, its namespace and what the operator said", %{conn: conn} do
+      environment_fixture(%{name: "production", type: "production"})
+
+      stub(ClusterMock, :environment_status, fn "production" ->
+        {:ok, %{ready: false, reason: "NamespaceTaken", message: "Taken.", deleting: false}}
+      end)
+
+      {:ok, view, _html} = live(conn, ~p"/environments/production")
+      render_async(view)
+
+      assert has_element?(view, "#environment-namespace", "ehos-env-production")
+      assert has_element?(view, "#environment-state", "not ready")
+      assert has_element?(view, "#environment-message", "Taken.")
+
+      # The message can quote the API server: only those who manage environments see it.
+      {:ok, view, _html} =
+        live(log_in_person(conn, person_fixture()), ~p"/environments/production")
+
+      render_async(view)
+      assert has_element?(view, "#environment-state", "not ready")
+      refute has_element?(view, "#environment-message")
+    end
+
+    test "shows an object being removed, and one the cluster has not got", %{conn: conn} do
+      environment_fixture(%{name: "review-5"})
+
+      stub(ClusterMock, :environment_status, fn _name ->
+        {:ok, %{@ready | deleting: true}}
+      end)
+
+      {:ok, view, _html} = live(conn, ~p"/environments/review-5")
+      render_async(view)
+      assert has_element?(view, "#environment-state", "removing")
+
+      stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
+      send(view.pid, :refresh)
+      render_async(view)
+      assert has_element?(view, "#environment-state", "not in the cluster")
+
+      stub(ClusterMock, :environment_status, fn _name -> {:error, :timeout} end)
+      send(view.pid, :refresh)
+      render_async(view)
+      assert has_element?(view, "#environment-state", "unknown")
+    end
+
+    test "removes it, and goes back to the list", %{conn: conn} do
+      environment_fixture(%{name: "review-6"})
+      stub(ClusterMock, :environment_status, fn _name -> {:ok, @ready} end)
+      expect(ClusterMock, :delete_environment, fn "review-6" -> :ok end)
+
+      {:ok, view, _html} = live(conn, ~p"/environments/review-6")
+      view |> element("#remove-environment") |> render_click()
+
+      assert assert_redirect(view, "/environments")["info"] =~ "Removed review-6"
+      assert Environments.get_environment_by_name("review-6") == nil
+    end
+
+    test "says why removing it was refused", %{conn: conn} do
+      environment = environment_fixture(%{name: "review-9"})
+      version = submit_manifest!(admin())
+
+      bind_role(
+        person_fixture(),
+        "ehos.audit.read",
+        {:application, version.application_id, environment.id}
+      )
+
+      stub(ClusterMock, :environment_status, fn _name -> {:ok, @ready} end)
+
+      {:ok, view, _html} = live(conn, ~p"/environments/review-9")
+
+      view |> element("#remove-environment") |> render_click()
+      assert has_element?(view, "#flash-error", "Remove its role bindings and versions first")
+
+      assert Environments.get_environment_by_name("review-9")
+    end
+
+    test "shows no removal to someone who may not remove it", %{conn: conn} do
+      environment_fixture(%{name: "review-10"})
+      stub(ClusterMock, :environment_status, fn _name -> {:ok, @ready} end)
+
+      {:ok, view, _html} =
+        live(log_in_person(conn, person_fixture()), ~p"/environments/review-10")
+
+      refute has_element?(view, "#remove-environment")
+    end
+
+    test "sends an unknown or removed environment back to the list", %{conn: conn} do
+      assert {:error, {:live_redirect, %{to: "/environments", flash: flash}}} =
+               live(conn, ~p"/environments/nowhere")
+
+      assert flash["error"] =~ "There is no environment nowhere."
+    end
+  end
+
+  defp admin do
+    person = person_fixture()
+    bind_role(person, "ehos.administrator")
+    person
+  end
+end

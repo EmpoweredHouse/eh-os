@@ -1,0 +1,415 @@
+defmodule Ehos.Cluster.OperatorAccessTest do
+  # D-55: the operator's power is bounded by the API server, for reads and for writes. Each request
+  # is made as its service account, with --dry-run=server, so the API server authorizes and admits
+  # it in full and nothing is written. Each refusal names the layer that refuses it: RBAC
+  # (`:forbidden`) or the chart's admission policy (`{:denied, policy}`).
+  use Ehos.ClusterCase, async: true
+
+  @moduletag :tmp_dir
+  @moduletag evidence: "D-55"
+
+  @writes "ehos-operator-writes"
+  @images "ehos-environment-images"
+
+  setup_all do
+    dir =
+      Path.join(System.tmp_dir!(), "ehos-operator-access-#{System.unique_integer([:positive])}")
+
+    File.mkdir_p!(dir)
+
+    name = "cluster-test-#{System.unique_integer([:positive])}"
+    managed = "ehos-env-#{name}"
+    unlabelled = "cluster-test-plain-#{System.unique_integer([:positive])}"
+
+    kubectl!(["-n", namespace(), "apply", "-f", write!(environment(name), dir)])
+    kubectl!(["create", "namespace", unlabelled])
+
+    on_exit(fn ->
+      kubectl(["-n", namespace(), "delete", "ehosenvironment", name, "--wait=false"])
+      kubectl(["delete", "namespace", unlabelled, "--wait=false"])
+      File.rm_rf!(dir)
+    end)
+
+    await("#{managed} was not made", 60, fn ->
+      match?({_output, 0}, kubectl(["get", "namespace", managed]))
+    end)
+
+    %{name: name, managed: managed, unlabelled: unlabelled, operator: service_account("operator")}
+  end
+
+  describe "reading Secrets" do
+    test "is refused in ehos-system, and allowed in a namespace it made", %{
+      operator: operator,
+      managed: managed
+    } do
+      refute can_i?(operator, "get", "secrets", namespace())
+      refute can_i?(operator, "list", "secrets", namespace())
+      refute can_i?(operator, "get", "secrets", "default")
+      refute can_i?(operator, "get", "configmaps", namespace())
+
+      assert can_i?(operator, "get", "secrets", managed)
+    end
+  end
+
+  describe "writing where it did not make the namespace" do
+    test "is refused in default and in a namespace without its label", %{
+      operator: operator,
+      unlabelled: unlabelled,
+      tmp_dir: dir
+    } do
+      for ns <- ["default", unlabelled] do
+        # RoleBindings it may create anywhere, so only the policy stands between.
+        assert create_as(operator, ns, role_binding(), dir) == {:denied, @writes}
+        # A ConfigMap it may write only where it bound its namespace role.
+        assert {:forbidden, _} = create_as(operator, ns, config_map(), dir)
+      end
+    end
+
+    # Its ClusterRole lets it create RoleBindings everywhere: in its own namespace, a binding of its
+    # namespace role would give it the Secrets there, the signing keys among them.
+    test "is refused, in its own namespace, for anything but its objects, lease and events", %{
+      operator: operator,
+      tmp_dir: dir
+    } do
+      assert create_as(operator, namespace(), role_binding(), dir) == {:denied, @writes}
+
+      assert as(operator, [
+               "-n",
+               namespace(),
+               "delete",
+               "rolebinding",
+               "ehos-governance",
+               "--dry-run=server"
+             ]) == {:denied, @writes}
+    end
+
+    # CloudNativePG's lease in ehos-system elects the governance database's primary.
+    test "is refused on any lease but its own", %{operator: operator} do
+      patch = fn lease ->
+        as(operator, [
+          "-n",
+          namespace(),
+          "patch",
+          "lease",
+          lease,
+          "--type",
+          "merge",
+          "-p",
+          ~s({"spec":{"holderIdentity":"someone-else"}}),
+          "--dry-run=server"
+        ])
+      end
+
+      own =
+        kubectl!(["-n", namespace(), "get", "leases", "-o", "name"])
+        |> String.split("\n", trim: true)
+        |> Enum.map(&String.replace_prefix(&1, "lease.coordination.k8s.io/", ""))
+        |> Enum.find(&String.starts_with?(&1, "ehos-system-ehos-operator-"))
+
+      assert own, "the operator holds no lease"
+      assert {:forbidden, _} = patch.("ehos-governance-db")
+      assert patch.(own) == :allowed
+    end
+
+    test "is allowed in a namespace it made", %{
+      operator: operator,
+      managed: managed,
+      tmp_dir: dir
+    } do
+      assert create_as(operator, managed, config_map(), dir) == :allowed
+      assert create_as(operator, managed, role_binding(), dir) == :allowed
+    end
+  end
+
+  describe "namespaces" do
+    test "it may not label kube-system, nor change a namespace it made", %{
+      operator: operator,
+      managed: managed
+    } do
+      for ns <- ["kube-system", managed] do
+        assert {:forbidden, _} =
+                 as(operator, [
+                   "label",
+                   "namespace",
+                   ns,
+                   "app.kubernetes.io/managed-by=ehos-operator",
+                   "pod-security.kubernetes.io/enforce=privileged",
+                   "--overwrite",
+                   "--dry-run=server"
+                 ])
+      end
+    end
+
+    test "it creates only an environment's namespace, with every Pod Security label restricted",
+         %{operator: operator, tmp_dir: dir} do
+      assert create_as(operator, "default", namespace_manifest("probe", %{}), dir) == :allowed
+
+      for labels <- [
+            %{"pod-security.kubernetes.io/enforce" => "privileged"},
+            %{"pod-security.kubernetes.io/enforce-version" => "v1.24"},
+            %{"app.kubernetes.io/managed-by" => "Helm"},
+            %{"ehos.empowered.house/environment" => "another"},
+            %{"trusted-by-some-policy" => "yes"}
+          ] do
+        assert create_as(operator, "default", namespace_manifest("probe", labels), dir) ==
+                 {:denied, @writes},
+               "a namespace labelled #{inspect(labels)} was allowed"
+      end
+    end
+
+    test "it deletes only a namespace it made", %{operator: operator, unlabelled: unlabelled} do
+      assert as(operator, ["delete", "namespace", unlabelled, "--dry-run=server"]) ==
+               {:denied, @writes}
+    end
+  end
+
+  test "it binds only its namespace role, and only to itself", %{
+    operator: operator,
+    managed: managed,
+    tmp_dir: dir
+  } do
+    to_another_account =
+      put_in(role_binding(), ["subjects"], [
+        %{"kind" => "ServiceAccount", "name" => "default", "namespace" => managed}
+      ])
+
+    assert create_as(operator, managed, to_another_account, dir) == {:denied, @writes}
+
+    # To another role, RBAC's escalation check refuses first: it has `bind` on its namespace role
+    # alone, and holds none of what `admin` grants.
+    to_another_role = put_in(role_binding(), ["roleRef", "name"], "admin")
+    assert {:error, output} = create_as(operator, managed, to_another_role, dir)
+    assert output =~ "is attempting to grant RBAC permissions not currently held"
+  end
+
+  test "an Ingress names only <its name>.<its environment>.<the installation's host>", %{
+    operator: operator,
+    managed: managed,
+    name: name,
+    tmp_dir: dir
+  } do
+    assert create_as(operator, managed, ingress("ledger", "ehos.localhost"), dir) ==
+             {:denied, @writes}
+
+    assert create_as(operator, managed, ingress("ledger", "other.#{name}.ehos.localhost"), dir) ==
+             {:denied, @writes}
+
+    assert create_as(operator, managed, ingress("ledger", "ledger.#{name}.ehos.localhost"), dir) ==
+             :allowed
+  end
+
+  test "a Service it makes is reachable inside the installation only", %{
+    operator: operator,
+    managed: managed,
+    tmp_dir: dir
+  } do
+    for spec <- [
+          %{"type" => "NodePort"},
+          %{"type" => "LoadBalancer"},
+          %{"externalIPs" => ["203.0.113.7"]}
+        ] do
+      assert create_as(operator, managed, service(spec), dir) == {:denied, @writes},
+             "a Service with #{inspect(spec)} was allowed"
+    end
+
+    assert create_as(operator, managed, service(%{}), dir) == :allowed
+  end
+
+  test "it changes only the finalizers of an EHOS object, never its spec", %{
+    operator: operator,
+    name: name
+  } do
+    patch = fn body ->
+      as(operator, [
+        "-n",
+        namespace(),
+        "patch",
+        "ehosenvironment",
+        name,
+        "--type",
+        "merge",
+        "-p",
+        Jason.encode!(body),
+        "--dry-run=server"
+      ])
+    end
+
+    assert patch.(%{"spec" => %{"type" => "production"}}) == {:denied, @writes}
+    assert patch.(%{"metadata" => %{"labels" => %{"a" => "b"}}}) == {:denied, @writes}
+
+    assert patch.(%{
+             "metadata" => %{
+               "finalizers" => ["ehos.empowered.house/environment", "example.com/other"]
+             }
+           }) == :allowed
+  end
+
+  describe "a pod in an environment, whoever creates it" do
+    setup do
+      image =
+        kubectl!([
+          "-n",
+          namespace(),
+          "get",
+          "deployment",
+          "ehos-operator",
+          "-o",
+          "jsonpath={.spec.template.spec.containers[0].image}"
+        ])
+        |> String.split("\n", trim: true)
+        |> List.last()
+
+      %{image: image}
+    end
+
+    test "runs an image by digest from an allowed registry", %{
+      image: image,
+      managed: managed,
+      tmp_dir: dir
+    } do
+      assert {_output, 0} =
+               kubectl([
+                 "-n",
+                 managed,
+                 "create",
+                 "--dry-run=server",
+                 "-f",
+                 write!(pod(image), dir)
+               ])
+    end
+
+    test "is refused an image by tag, or from another registry, in a container or an init one",
+         %{image: image, managed: managed, tmp_dir: dir} do
+      [repository, digest] = String.split(image, "@")
+
+      for bad <- [
+            repository <> ":dev",
+            "docker.io/library/busybox@" <> digest,
+            "busybox"
+          ],
+          manifest <- [pod(bad), pod(image, init: bad)] do
+        {output, status} =
+          kubectl(["-n", managed, "create", "--dry-run=server", "-f", write!(manifest, dir)])
+
+        assert status != 0 and output =~ "ValidatingAdmissionPolicy '#{@images}'",
+               "#{bad} was not refused: #{output}"
+      end
+    end
+
+    test "outside an environment is not the policy's", %{unlabelled: unlabelled, tmp_dir: dir} do
+      assert {_output, 0} =
+               kubectl([
+                 "-n",
+                 unlabelled,
+                 "create",
+                 "--dry-run=server",
+                 "-f",
+                 write!(pod("busybox:1.36"), dir)
+               ])
+    end
+  end
+
+  defp role_binding do
+    %{
+      "apiVersion" => "rbac.authorization.k8s.io/v1",
+      "kind" => "RoleBinding",
+      "metadata" => %{"name" => "probe"},
+      "roleRef" => %{
+        "apiGroup" => "rbac.authorization.k8s.io",
+        "kind" => "ClusterRole",
+        "name" => "ehos-operator-namespace"
+      },
+      "subjects" => [
+        %{"kind" => "ServiceAccount", "name" => "ehos-operator", "namespace" => namespace()}
+      ]
+    }
+  end
+
+  defp service(spec) do
+    %{
+      "apiVersion" => "v1",
+      "kind" => "Service",
+      "metadata" => %{"name" => "probe"},
+      "spec" => Map.merge(%{"ports" => [%{"port" => 80}], "selector" => %{"a" => "b"}}, spec)
+    }
+  end
+
+  defp config_map,
+    do: %{"apiVersion" => "v1", "kind" => "ConfigMap", "metadata" => %{"name" => "probe"}}
+
+  defp namespace_manifest(environment, labels) do
+    %{
+      "apiVersion" => "v1",
+      "kind" => "Namespace",
+      "metadata" => %{
+        "name" => "ehos-env-#{environment}",
+        "labels" =>
+          Map.merge(
+            %{
+              "app.kubernetes.io/managed-by" => "ehos-operator",
+              "ehos.empowered.house/environment" => environment,
+              "pod-security.kubernetes.io/enforce" => "restricted",
+              "pod-security.kubernetes.io/audit" => "restricted",
+              "pod-security.kubernetes.io/warn" => "restricted"
+            },
+            labels
+          )
+      }
+    }
+  end
+
+  defp ingress(name, host) do
+    %{
+      "apiVersion" => "networking.k8s.io/v1",
+      "kind" => "Ingress",
+      "metadata" => %{"name" => name},
+      "spec" => %{
+        "rules" => [
+          %{
+            "host" => host,
+            "http" => %{
+              "paths" => [
+                %{
+                  "path" => "/",
+                  "pathType" => "Prefix",
+                  "backend" => %{"service" => %{"name" => name, "port" => %{"number" => 80}}}
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  end
+
+  # A pod Pod Security `restricted` admits, so only the image decides.
+  defp pod(image, opts \\ []) do
+    container = fn name, image ->
+      %{
+        "name" => name,
+        "image" => image,
+        "securityContext" => %{
+          "allowPrivilegeEscalation" => false,
+          "capabilities" => %{"drop" => ["ALL"]}
+        }
+      }
+    end
+
+    spec = %{
+      "securityContext" => %{
+        "runAsNonRoot" => true,
+        "runAsUser" => 65_534,
+        "seccompProfile" => %{"type" => "RuntimeDefault"}
+      },
+      "containers" => [container.("main", image)]
+    }
+
+    spec =
+      case opts[:init] do
+        nil -> spec
+        init -> Map.put(spec, "initContainers", [container.("init", init)])
+      end
+
+    %{"apiVersion" => "v1", "kind" => "Pod", "metadata" => %{"name" => "probe"}, "spec" => spec}
+  end
+end

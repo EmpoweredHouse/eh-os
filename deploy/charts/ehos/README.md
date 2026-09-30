@@ -94,11 +94,15 @@ holds.
   and the keys that sign credentials, which only the governance plane's server mounts.
 - The governance plane: a Deployment, a Service and an Ingress for the console. Migrations run in
   an init container before the server starts. Its service account
-  may write EHOS objects in `ehos-system` and nothing else, and carries no token until it calls the
-  Kubernetes API. Health endpoints are served on an internal port that neither the Service nor the
-  Ingress carries.
-- The operator: a Deployment with no ports and no Service. It may read EHOS objects, write their
-  status, hold its leader-election lease and record events.
+  may write EHOS objects in `ehos-system` and nothing else, and its token is mounted in the
+  server's container only. Health endpoints are served on an internal port that neither the Service
+  nor the Ingress carries.
+- The operator: a Deployment with no ports and no Service. It may read EHOS objects, patch them for
+  its finalizer, write their status, hold its leader-election lease and record events. It makes
+  each environment's namespace `ehos-env-<name>`, and holds its writes and Secrets there through a
+  `ClusterRole` it binds in that namespace only.
+- The admission policies that confine the operator's writes, and admit in an environment only pods
+  whose images are pinned by digest from `environments.allowedImagePrefixes` (D-55).
 
 ## Requirements
 
@@ -109,6 +113,11 @@ Kubernetes: `>=1.33.0-0`
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | crds.enabled | bool | `true` | Install the definitions of EHOS's cluster objects. They are kept when the release is uninstalled, because deleting a definition deletes every object of its kind (D-30). |
+| environments.allowedImagePrefixes | list | `["ghcr.io/empoweredhouse/"]` | Where a pod in an environment may pull its image from, each prefix ending in a slash. Every image must also be pinned by digest. An admission policy refuses any other pod there, whoever creates it. |
+| environments.dns | object | `{"namespace":"kube-system","podLabels":{"k8s-app":"kube-dns"},"ports":[{"port":53,"protocol":"UDP"},{"port":53,"protocol":"TCP"}]}` | Where the cluster's DNS runs, which an environment's pods may reach. |
+| environments.ingressController | object | `{"namespace":"kube-system","podLabels":{"app.kubernetes.io/name":"traefik"},"ports":[{"port":8443,"protocol":"TCP"}]}` | Where the ingress controller's pods run, and their TLS port, which an environment's pods may reach to fetch EHOS's keys. The pods' own port, not the Service's: kube-router evaluates a rule after the Service's translation. k3s's Traefik listens on 8443. |
+| environments.limits | list | `[{"default":{"memory":"512Mi"},"defaultRequest":{"cpu":"100m","memory":"256Mi"},"max":{"memory":"2Gi"},"type":"Container"}]` | The `LimitRange`'s `limits`: what a container gets when it asks for nothing, and the most it may ask for. The quota counts requests and memory limits, so every container must have them. |
+| environments.quota | object | `{"limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.memory":"4Gi"}` | The `ResourceQuota`'s `hard` limits of each environment's namespace. Sized for the running copies of its applications and one extra copy each during a rollout (`maxUnavailable: 0`). |
 | governance.database.caSecretKey | string | `"ca.crt"` | With `cloudnativepg.enabled` false: the key of the CA certificate in that secret. |
 | governance.database.caSecretName | string | `""` | With `cloudnativepg.enabled` false: a secret holding the CA certificate to verify the database's TLS certificate with. Empty means the image's trust store of public CAs. With CloudNativePG the chart uses the CA CloudNativePG creates. |
 | governance.database.cloudnativepg.enabled | bool | `true` | Create the governance database as a CloudNativePG `Cluster` and connect through the secret CloudNativePG generates for it. The CloudNativePG operator must already be installed: it is a prerequisite release, not part of this chart (D-30). |

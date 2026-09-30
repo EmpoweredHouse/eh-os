@@ -1,6 +1,7 @@
 {{- /*
 The governance plane: the console and the API (D-23, D-26). It is the most exposed component, so it
-may write EHOS objects in ehos-system and nothing else (ARCHITECTURE.md §5.8).
+may write EHOS objects in ehos-system and nothing else, and not their status (ARCHITECTURE.md §5.8,
+D-55).
 */ -}}
 {{- $name := include "ehos.name" (dict "context" . "component" "governance") -}}
 {{- $namespace := include "ehos.namespace" . -}}
@@ -14,7 +15,8 @@ metadata:
   labels:
     {{- include "ehos.labels" . | nindent 4 }}
     app.kubernetes.io/component: governance
-# It does not call the Kubernetes API yet (Stage 5), so it carries no token.
+# Only the server's container gets a token, through the volume below: any other pod run as this
+# account, a Job or a debugging pod, gets none.
 automountServiceAccountToken: false
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -69,6 +71,8 @@ spec:
         app.kubernetes.io/component: governance
     spec:
       serviceAccountName: {{ $name }}
+      # D-55: the server writes EHOS objects, so it carries its account's token again, but only in
+      # its own container (the kube-api volume below), not in the migrations'.
       automountServiceAccountToken: false
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
@@ -157,10 +161,33 @@ spec:
             - name: signing-keys
               mountPath: {{ include "ehos.signingKeysDir" . }}
               readOnly: true
+            # Where a pod's token is mounted by default, so the Kubernetes client finds it there.
+            - name: kube-api
+              mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+              readOnly: true
       volumes:
         # The release writes only under /tmp (rel/env.sh.eex); the root filesystem is read-only.
         - name: tmp
           emptyDir: {}
+        # What the kubelet mounts when it mounts the token itself: a token for the API server's
+        # audience that it renews, the cluster's CA, and the namespace.
+        - name: kube-api
+          projected:
+            defaultMode: 292
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 3607
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt
+              - downwardAPI:
+                  items:
+                    - path: namespace
+                      fieldRef:
+                        fieldPath: metadata.namespace
         # current.pem, and previous.pem during a rotation, readable by the owner and the group
         # only: 288 is 0440 in octal, and the pod's fsGroup owns the files.
         - name: signing-keys
