@@ -124,8 +124,12 @@ Look for these on purpose; each one has already happened here.
 - CloudNativePG's `<cluster>-ca` is the server CA and the client CA: its key signs a
   `streaming_replica` certificate, which its own `pg_hba` admits. Nothing but CloudNativePG reads
   it.
-- A label another policy or network rule trusts (`managed-by: ehos-operator`) is set by one
-  principal only, and an admission policy says so.
+- A label another policy or network rule trusts (`managed-by: ehos-operator`) is set, changed and
+  removed by one principal only, and the admission policy that says so matches the subresources:
+  a namespace's labels written through `namespaces/status` are kept. A common key such as
+  `app.kubernetes.io/managed-by` is guarded by its value only.
+- A policy on cert-manager's `Certificate` leaves `CertificateRequest` and Kubernetes'
+  `CertificateSigningRequest`, which cert-manager signs too.
 
 **Tests against a cluster**
 

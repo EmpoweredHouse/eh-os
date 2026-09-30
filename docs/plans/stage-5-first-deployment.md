@@ -105,8 +105,25 @@ test seen to fail before:
 - refusals the pages made themselves were not recorded; a plain index on the environment was
   missing; the creation form queried on every keystroke.
 
-Filed as a follow-up: #69, `ehos-data`'s egress to the API server is open to any address on 6443
-by default. Answered without a change: the default resource's select on the creation form is
+**The second round** (both reviews, of the first round's fixes) found defects in them, which the
+branch fixed:
+
+- the kept instances lost their network rules on `helm uninstall`: the rules are kept too;
+- the label policy let others remove the environment's labels or change its Pod Security labels,
+  and a label written through `namespaces/status` passed it: it now matches the subresources and
+  keeps all of them as they were, while `managed-by`'s other values (Helm's) stay anyone's;
+- a crafted form value crashed the pages; `information_schema` was not reserved;
+- D-59 missed that cert-manager signs `CertificateRequest`s and reads Secrets everywhere, renews
+  a CA with a new key by default, and that a server certificate can relay a login without
+  channel binding: D-59 was corrected.
+
+Filed as follow-ups: #69, `ehos-data`'s egress to the API server is open to any address on 6443
+by default; #70, the older operator policy's `oldLabels` has no guard on a CREATE. Answered
+without a change: a crafted refusal writes one audit row, as every refused decision does.
+
+For 5b, from the second round: after `helm uninstall` and a reinstall with a new governance
+database, the kept instances still hold the schemas and roles of bindings the new database does
+not know, so provisioning refuses a schema or role that exists without the binding that made it. Answered without a change: the default resource's select on the creation form is
 named by hand, since it is not a field of the environment's changeset, and a virtual field there
 would mix a binding into the environment.
 
