@@ -123,6 +123,41 @@ defmodule Ehos.ClusterClientTest do
     assert Ehos.Cluster.describe({:other, 1}) == "{:other, 1}"
   end
 
+  # A request that cannot be encoded, a password's invalid bytes for one, fails in a middleware
+  # after the token is in its headers.
+  test "describe/1 never says the request, its token or its body" do
+    request = %K8s.Middleware.Request{
+      headers: [Authorization: "Bearer the-operators-token"],
+      body: %{"stringData" => %{"password" => "a-password"}}
+    }
+
+    error = %K8s.Middleware.Error{
+      middleware: K8s.Middleware.Request.EncodeBody,
+      request: request,
+      error: %Jason.EncodeError{message: "invalid byte"}
+    }
+
+    stack = [{K8s.Client.Runner.Base, :run, [request], []}]
+
+    for reason <- [
+          error,
+          request,
+          {:exit, {:function_clause, stack}},
+          {:exit, {%RuntimeError{message: "boom"}, stack}}
+        ] do
+      described = Ehos.Cluster.describe(reason)
+
+      refute described =~ "the-operators-token", described
+      refute described =~ "a-password", described
+    end
+
+    assert Ehos.Cluster.describe(error) ==
+             "K8s.Middleware.Request.EncodeBody failed: invalid byte"
+
+    assert Ehos.Cluster.describe({:exit, {%RuntimeError{message: "boom"}, stack}}) ==
+             "the Kubernetes client stopped: boom"
+  end
+
   describe "the operator's client" do
     alias Ehos.Operator.Kube.Client
 
