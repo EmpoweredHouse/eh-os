@@ -93,6 +93,14 @@ test seen to fail before:
   subject or a usage beyond serving TLS;
 - a stale entry waited behind the rest of its application's pass.
 
+**On the pull request** (#83), on 1 October 2026: CI's Image job started the operator with settings
+written by hand, which lacked 6a's keys, so it refused for want of them rather than of a cluster;
+they are added. CodeRabbit commented twice, both fixed, each with a test seen to fail before: the
+pull credential's name rendered as a number when it read as one (`123`, also under `--set`), and
+the operator took over an `ehos-pull` Secret it had not made. Both reviews of those commits found
+nothing wrong in them; what they found beyond, a foreign `ehos-pull` still named by the workloads
+and the gap between the check and the write, is follow-up #84.
+
 Left: #76's cost per pass, which 6a raises (a list of every application's Services and Ingresses
 per deployment pass); a race between two first deployments, which 6b's refusal closes. The full
 cluster run after the fixes: 84 of 85, the one failure step 4's environment removal outlasting its
