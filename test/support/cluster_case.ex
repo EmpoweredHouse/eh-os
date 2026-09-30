@@ -302,7 +302,7 @@ defmodule Ehos.ClusterCase do
 
     output = kubectl!(["-n", ns, "logs", pod])
     # A probe in a namespace that outlives the test, ehos-system among them, is not left behind.
-    kubectl(["-n", ns, "delete", "pod", pod, "--wait=false"])
+    _deleted = kubectl(["-n", ns, "delete", "pod", pod, "--wait=false"])
     output
   end
 

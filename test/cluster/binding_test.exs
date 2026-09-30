@@ -6,6 +6,8 @@ defmodule Ehos.Cluster.BindingTest do
   # reaches psql on stdin, never in a command's arguments.
   use Ehos.ClusterCase, async: false
 
+  alias Ehos.Dev.Cluster
+
   @moduletag :tmp_dir
   @moduletag evidence: "P-3"
   @moduletag timeout: :timer.minutes(8)
@@ -133,7 +135,7 @@ defmodule Ehos.Cluster.BindingTest do
 
     local =
       ~s|printf '%s\\n%s\\n' "$PASSWORD" "$QUERY" \| | <>
-        "kubectl --context #{Ehos.Dev.Cluster.context(cluster())} -n #{@data} " <>
+        "kubectl --context #{Cluster.context(cluster())} -n #{@data} " <>
         "exec -i #{@instance}-1 -c postgres -- sh -c '#{remote}'"
 
     System.cmd("sh", ["-c", local],

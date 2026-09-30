@@ -211,3 +211,7 @@ Found while building Stages 3 and 4, each once at least.
   back with the same command, then deploy. After `kubectl replace` kubectl owns the fields the API
   server defaulted as well, which the chart never sets: delete the object, and the deploy makes it
   again.
+- **Roles in the shared PostgreSQL.** Every checkout's development and test databases are on the
+  one compose PostgreSQL, as the role `ehos`. A role's settings (`ALTER ROLE … SET`) hold in every
+  database: a test that changes `ehos`'s `search_path` breaks every other session's queries. A
+  test that needs a role makes its own, logs in as it, and drops it.

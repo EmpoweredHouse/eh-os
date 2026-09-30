@@ -83,8 +83,16 @@ defmodule Ehos.Operator.GrantsTest do
   end
 
   test "refuses a name the binding would not derive, rather than quote it into SQL" do
-    assert_raise ArgumentError, fn -> Grants.statements(~s|x"; DROP|, "o", "a") end
-    assert_raise ArgumentError, fn -> Grants.statements("s", "Owner", "a") end
+    assert_raise ArgumentError, fn ->
+      Grants.statements(~s|x"; DROP|, ~s|x"; DROP_owner|, ~s|x"; DROP_app|)
+    end
+  end
+
+  # Its last statement changes the connecting role's settings: never another role's.
+  test "refuses roles that are not the schema's own" do
+    for {owner, runtime} <- [{"ehos", "s_app"}, {"s_owner", "ehos"}, {"t_owner", "t_app"}] do
+      assert_raise ArgumentError, fn -> Grants.statements("s", owner, runtime) end
+    end
   end
 
   test "connects with TLS verified against the data CA's copy, and waits a bounded time" do
@@ -101,5 +109,73 @@ defmodule Ehos.Operator.GrantsTest do
     assert options[:hostname] == "shared-rw.ehos-data.svc"
     assert options[:port] == 5432
     assert options[:connect_timeout] == 10_000
+  end
+
+  describe "run/2" do
+    # Outside the sandbox, as the Job connects: the test database has no TLS, so the connection
+    # the Job would make is changed only in that.
+    @describetag :tmp_dir
+    test "grants, in one transaction, with the connection the Job's variables describe" do
+      suffix = System.unique_integer([:positive])
+      schema = "grants_run_#{suffix}"
+
+      config =
+        Ehos.Repo.config()
+        |> Keyword.take([:hostname, :port, :database, :username, :password])
+
+      {:ok, admin} = Postgrex.start_link(Keyword.merge(config, pool_size: 1))
+
+      on_exit(fn ->
+        {:ok, admin} = Postgrex.start_link(Keyword.merge(config, pool_size: 1))
+
+        for sql <- [
+              "DROP SCHEMA IF EXISTS #{schema} CASCADE",
+              "DROP ROLE IF EXISTS #{schema}_app",
+              "DROP ROLE IF EXISTS #{schema}_owner"
+            ],
+            do: Postgrex.query!(admin, sql, [])
+      end)
+
+      password = Base.url_encode64(:crypto.strong_rand_bytes(18))
+
+      for sql <- [
+            "CREATE ROLE #{schema}_owner LOGIN PASSWORD '#{password}'",
+            "CREATE ROLE #{schema}_app NOLOGIN",
+            "CREATE SCHEMA #{schema} AUTHORIZATION #{schema}_owner"
+          ],
+          do: Postgrex.query!(admin, sql, [])
+
+      env = %{
+        "PGHOST" => config[:hostname],
+        "PGPORT" => Integer.to_string(config[:port] || 5432),
+        "PGDATABASE" => config[:database],
+        # As the Job connects: the schema's owner, which changes only its own settings.
+        "PGUSER" => "#{schema}_owner",
+        "PGPASSWORD" => password,
+        "PGSSLROOTCERT" => "/nonexistent/ca.crt",
+        "EHOS_SCHEMA" => schema,
+        "EHOS_RUNTIME_ROLE" => "#{schema}_app"
+      }
+
+      test = self()
+
+      connect = fn options ->
+        send(test, {:options, options})
+        Postgrex.start_link(Keyword.put(options, :ssl, false))
+      end
+
+      output = ExUnit.CaptureIO.capture_io(fn -> assert Grants.run(env, connect) == :ok end)
+
+      assert output =~ "Granted #{schema}_app its privileges in #{schema}."
+      assert_received {:options, options}
+      assert options[:ssl] == [cacertfile: "/nonexistent/ca.crt"]
+
+      assert %{rows: [[true]]} =
+               Postgrex.query!(
+                 admin,
+                 "SELECT has_schema_privilege('#{schema}_app', '#{schema}', 'USAGE')",
+                 []
+               )
+    end
   end
 end

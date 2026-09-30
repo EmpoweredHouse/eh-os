@@ -26,24 +26,27 @@ defmodule Ehos.Operator.Grants do
 
   @doc "Runs the grants from the environment's variables, and raises when any fails."
   @spec run() :: :ok
-  def run do
+  def run, do: run(System.get_env(), &Postgrex.start_link/1)
+
+  @doc false
+  # `env` as System.get_env/0 returns it, and how to connect with connection/1's options.
+  @spec run(%{String.t() => String.t()}, (keyword() -> GenServer.on_start())) :: :ok
+  def run(env, connect) do
     {:ok, _started} = Application.ensure_all_started(:postgrex)
-    env = System.get_env()
+    {:ok, conn} = connect.(connection(env))
 
-    {:ok, conn} = Postgrex.start_link(connection(env))
+    statements =
+      statements(
+        Map.fetch!(env, "EHOS_SCHEMA"),
+        Map.fetch!(env, "PGUSER"),
+        Map.fetch!(env, "EHOS_RUNTIME_ROLE")
+      )
 
-    statements(
-      Map.fetch!(env, "EHOS_SCHEMA"),
-      Map.fetch!(env, "PGUSER"),
-      Map.fetch!(env, "EHOS_RUNTIME_ROLE")
-    )
-    |> then(fn statements ->
-      {:ok, :ok} =
-        Postgrex.transaction(conn, fn conn ->
-          Enum.each(statements, &Postgrex.query!(conn, &1, []))
-          :ok
-        end)
-    end)
+    {:ok, :ok} =
+      Postgrex.transaction(conn, fn conn ->
+        Enum.each(statements, &Postgrex.query!(conn, &1, []))
+        :ok
+      end)
 
     IO.puts("Granted #{env["EHOS_RUNTIME_ROLE"]} its privileges in #{env["EHOS_SCHEMA"]}.")
     :ok
@@ -80,6 +83,13 @@ defmodule Ehos.Operator.Grants do
   """
   @spec statements(String.t(), String.t(), String.t()) :: [String.t()]
   def statements(schema, owner, runtime) do
+    # The Job changes its own role's settings: it must be the schema's owner, and grant to that
+    # schema's runtime role, never to or for a role the binding did not make.
+    if owner != schema <> "_owner" or runtime != schema <> "_app" do
+      raise ArgumentError,
+            "#{inspect(owner)} and #{inspect(runtime)} are not the schema #{inspect(schema)}'s roles"
+    end
+
     [schema, owner, runtime] = Enum.map([schema, owner, runtime], &quoted!/1)
 
     [

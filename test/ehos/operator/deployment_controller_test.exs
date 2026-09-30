@@ -360,4 +360,161 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert fetch(cluster, "Database", "ehos-data", "shared-apps")["spec"]["schemas"] != []
     end
   end
+
+  describe "when the API refuses or the cluster holds something else" do
+    test "a namespace not the environment's, or being deleted, or unreadable, waits", %{
+      cluster: cluster
+    } do
+      put(cluster, %{"kind" => "Namespace", "metadata" => %{"name" => "ehos-env-production"}})
+      assert %{"reason" => "EnvironmentNotReady"} = data_ready(run(:add, deployment()))
+
+      put(
+        cluster,
+        put_in(Environment.namespace("production"), ["metadata", "deletionTimestamp"], "now")
+      )
+
+      assert %{"reason" => "EnvironmentNotReady", "message" => message} =
+               data_ready(run(:add, deployment()))
+
+      assert message =~ "being deleted"
+
+      stub(KubeMock, :get, fn _conn, _api, "Namespace", _ns, _name -> {:error, :timeout} end)
+      assert %{"reason" => "EnvironmentNotReady"} = data_ready(run(:add, deployment()))
+    end
+
+    test "a password's copy that holds no password, or not base64, is said so", %{
+      cluster: cluster
+    } do
+      name = "ehos-role-ledger-production-owner"
+
+      for data <- [%{}, %{"password" => "%%%"}] do
+        put(cluster, %{
+          "kind" => "Secret",
+          "metadata" => %{"name" => name, "namespace" => "ehos-env-production"},
+          "data" => data
+        })
+
+        Agent.update(cluster, fn state ->
+          update_in(state[{"Secret", "ehos-env-production", name}], &Map.put(&1, "data", data))
+        end)
+
+        assert %{"reason" => "PasswordNotWritten"} = data_ready(run(:add, deployment()))
+      end
+    end
+
+    test "a write the API refuses stops at its step, and says which", %{cluster: cluster} do
+      stub(KubeMock, :create, fn _conn, _manifest -> {:error, {:forbidden, "denied"}} end)
+      assert %{"reason" => "PasswordNotWritten"} = data_ready(run(:add, deployment()))
+
+      stub(KubeMock, :get, fn _conn, _api, kind, namespace, name ->
+        case {kind, Agent.get(cluster, &Map.get(&1, {kind, namespace, name}))} do
+          {"Secret", _any} -> {:error, :timeout}
+          {_kind, nil} -> {:error, :not_found}
+          {_kind, object} -> {:ok, object}
+        end
+      end)
+
+      assert %{"reason" => "PasswordNotWritten"} = data_ready(run(:add, deployment()))
+    end
+
+    test "a role, a schema or the network rule the API refuses stops there", %{cluster: cluster} do
+      stub(KubeMock, :apply, fn _conn, _manifest -> {:error, {:invalid, "no"}} end)
+      assert %{"reason" => "RoleNotApplied"} = data_ready(run(:add, deployment()))
+
+      stub(KubeMock, :apply, fn _conn, manifest ->
+        if manifest["kind"] == "NetworkPolicy", do: {:error, :timeout}, else: :ok
+      end)
+
+      put(cluster, Binding.database("shared", []))
+
+      stub(KubeMock, :merge, fn _conn, _object, _changes -> {:error, :conflict} end)
+      assert %{"reason" => "SchemaNotAdded"} = data_ready(run(:add, deployment()))
+
+      stub(KubeMock, :merge, fn _conn, _object, _changes -> :ok end)
+      assert %{"reason" => "NetworkPolicyNotApplied"} = data_ready(run(:add, deployment()))
+    end
+
+    test "a Database that cannot be read or made, or a grants Job that cannot, stops there", %{
+      cluster: cluster
+    } do
+      get = fn kind, result ->
+        stub(KubeMock, :get, fn _conn, _api, k, namespace, name ->
+          if k == kind,
+            do: result,
+            else:
+              (case Agent.get(cluster, &Map.get(&1, {k, namespace, name})) do
+                 nil -> {:error, :not_found}
+                 object -> {:ok, object}
+               end)
+        end)
+      end
+
+      get.("Database", {:error, :timeout})
+      assert %{"reason" => "SchemaNotAdded"} = data_ready(run(:add, deployment()))
+
+      get.("Database", {:error, :not_found})
+
+      stub(KubeMock, :create, fn _conn, manifest ->
+        if manifest["kind"] == "Database", do: {:error, :timeout}, else: :ok
+      end)
+
+      assert %{"reason" => "SchemaNotAdded"} = data_ready(run(:add, deployment()))
+    end
+
+    test "a grants Job that cannot be read or made, or has no status yet, is said so", %{
+      cluster: cluster
+    } do
+      run(:add, deployment())
+      applied_by_cloudnativepg(cluster)
+      name = Binding.job_name(@binding, settings())
+
+      stub(KubeMock, :create, fn _conn, manifest ->
+        if manifest["kind"] == "Job",
+          do: {:error, {:forbidden, "no"}},
+          else: {:error, :already_exists}
+      end)
+
+      assert %{"reason" => "GrantsNotStarted"} = data_ready(run(:reconcile, deployment()))
+
+      put(cluster, %{
+        "kind" => "Job",
+        "metadata" => %{"name" => name, "namespace" => "ehos-env-production"}
+      })
+
+      assert %{"reason" => "Granting"} = data_ready(run(:reconcile, deployment()))
+    end
+
+    test "a binding with names the operator would not write is refused" do
+      resource = put_in(deployment(), ["spec", "data", "schema"], "Not A Schema")
+
+      assert %{"status" => "False", "reason" => "InvalidBinding"} =
+               data_ready(run(:add, resource))
+    end
+
+    test "a finalizer that cannot be added is said so" do
+      stub(KubeMock, :put_finalizers, fn _conn, _object, _finalizers -> {:error, :conflict} end)
+
+      assert %{"reason" => "FinalizerNotAdded"} =
+               data_ready(run(:add, deployment(finalizers: [])))
+    end
+
+    test "a deletion whose objects cannot be removed keeps the finalizer, to try again", %{
+      cluster: cluster
+    } do
+      run(:add, deployment())
+      stub(KubeMock, :delete, fn _conn, _api, _kind, _ns, _name -> {:error, :timeout} end)
+
+      run(:modify, deployment(deleting: true))
+      refute_received {:finalizers, []}
+      assert fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-data-ledger")
+    end
+
+    test "a deletion already let go is left alone, and a finalizer that will not go is logged" do
+      run(:modify, deployment(deleting: true, finalizers: []))
+      refute_received {:finalizers, _any}
+
+      stub(KubeMock, :put_finalizers, fn _conn, _object, _finalizers -> {:error, :timeout} end)
+      run(:modify, deployment(deleting: true, data: false))
+    end
+  end
 end

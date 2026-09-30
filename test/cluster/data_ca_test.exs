@@ -4,6 +4,8 @@ defmodule Ehos.Cluster.DataCaTest do
   # and nobody else is issued a certificate from it.
   use Ehos.ClusterCase, async: true
 
+  alias Ehos.Dev.Cluster
+
   @moduletag :tmp_dir
   @moduletag evidence: "D-59"
   @moduletag timeout: :timer.minutes(3)
@@ -95,7 +97,7 @@ defmodule Ehos.Cluster.DataCaTest do
         "sh",
         [
           "-c",
-          "printf '%s' \"$CA\" | kubectl --context #{Ehos.Dev.Cluster.context(cluster())} -n #{@data} " <>
+          "printf '%s' \"$CA\" | kubectl --context #{Cluster.context(cluster())} -n #{@data} " <>
             "exec -i #{@instance}-1 -c postgres -- sh -c \"$SCRIPT\""
         ],
         env: [{"CA", ca}, {"SCRIPT", script}],

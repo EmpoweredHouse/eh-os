@@ -206,10 +206,8 @@ defmodule Ehos.Operator.DeploymentController do
     name = Binding.secret_name(binding, role)
 
     with :ok <- deleted(conn, "v1", "Secret", @data, name, "PasswordNotWritten"),
-         :ok <- created(conn, Binding.password(binding, role, password, @data)),
-         :ok <-
-           created(conn, Binding.password(binding, role, password, Binding.namespace(binding))) do
-      :ok
+         :ok <- created(conn, Binding.password(binding, role, password, @data)) do
+      created(conn, Binding.password(binding, role, password, Binding.namespace(binding)))
     end
   end
 
@@ -236,37 +234,44 @@ defmodule Ehos.Operator.DeploymentController do
   # bindings': it is read, and written back with its version, so no entry is lost to a race.
   defp schema(conn, binding) do
     name = Binding.database_name(binding.resource)
-    entry = Binding.schema_entry(binding)
-    owner = entry["owner"]
 
     case Kube.impl().get(conn, "postgresql.cnpg.io/v1", "Database", @data, name) do
       {:error, :not_found} ->
-        case Kube.impl().create(conn, Binding.database(binding.resource, [entry])) do
-          :ok -> :ok
-          {:error, reason} -> {:error, "SchemaNotAdded", describe(reason)}
-        end
+        schema_written(
+          Kube.impl().create(conn, Binding.database(binding.resource, [entry(binding)]))
+        )
 
       {:ok, database} ->
-        schemas = get_in(database, ["spec", "schemas"]) || []
-
-        case Enum.find(schemas, &(&1["name"] == binding.schema)) do
-          nil ->
-            case Kube.impl().merge(conn, database, %{"spec" => %{"schemas" => schemas ++ [entry]}}) do
-              :ok -> :ok
-              {:error, reason} -> {:error, "SchemaNotAdded", describe(reason)}
-            end
-
-          %{"owner" => ^owner} ->
-            :ok
-
-          _another_owner ->
-            {:error, "SchemaTaken", "The schema #{binding.schema} is owned by another role."}
-        end
+        add_schema(conn, database, binding)
 
       {:error, reason} ->
         {:error, "SchemaNotAdded", describe(reason)}
     end
   end
+
+  defp add_schema(conn, database, binding) do
+    schemas = get_in(database, ["spec", "schemas"]) || []
+    entry = entry(binding)
+    owner = entry["owner"]
+
+    case Enum.find(schemas, &(&1["name"] == binding.schema)) do
+      nil ->
+        schema_written(
+          Kube.impl().merge(conn, database, %{"spec" => %{"schemas" => schemas ++ [entry]}})
+        )
+
+      %{"owner" => ^owner} ->
+        :ok
+
+      _another_owner ->
+        {:error, "SchemaTaken", "The schema #{binding.schema} is owned by another role."}
+    end
+  end
+
+  defp entry(binding), do: Binding.schema_entry(binding)
+
+  defp schema_written(:ok), do: :ok
+  defp schema_written({:error, reason}), do: {:error, "SchemaNotAdded", describe(reason)}
 
   # The grants need both roles and the schema to exist: CloudNativePG reports each applied.
   defp created_by_cloudnativepg(conn, binding) do
@@ -307,32 +312,22 @@ defmodule Ehos.Operator.DeploymentController do
     name = job["metadata"]["name"]
 
     case Kube.impl().get(conn, "batch/v1", "Job", namespace, name) do
-      {:error, :not_found} ->
-        case Kube.impl().create(conn, job) do
-          result when result in [:ok, {:error, :already_exists}] ->
-            {:error, "Granting", "The grants Job #{name} is starting."}
+      {:error, :not_found} -> started(Kube.impl().create(conn, job), name)
+      {:ok, found} -> job_state(found["status"] || %{}, name)
+      {:error, reason} -> {:error, "GrantsNotStarted", describe(reason)}
+    end
+  end
 
-          {:error, reason} ->
-            {:error, "GrantsNotStarted", describe(reason)}
-        end
+  defp started(result, name) when result in [:ok, {:error, :already_exists}],
+    do: {:error, "Granting", "The grants Job #{name} is starting."}
 
-      {:ok, %{"status" => status}} ->
-        cond do
-          (status["succeeded"] || 0) > 0 ->
-            :ok
+  defp started({:error, reason}, _name), do: {:error, "GrantsNotStarted", describe(reason)}
 
-          failed?(status) ->
-            {:error, "GrantsFailed", "The grants Job #{name} failed; see its logs."}
-
-          true ->
-            {:error, "Granting", "The grants Job #{name} is running."}
-        end
-
-      {:ok, _no_status} ->
-        {:error, "Granting", "The grants Job #{name} is starting."}
-
-      {:error, reason} ->
-        {:error, "GrantsNotStarted", describe(reason)}
+  defp job_state(status, name) do
+    cond do
+      (status["succeeded"] || 0) > 0 -> :ok
+      failed?(status) -> {:error, "GrantsFailed", "The grants Job #{name} failed; see its logs."}
+      true -> {:error, "Granting", "The grants Job #{name} is running."}
     end
   end
 
