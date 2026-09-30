@@ -59,9 +59,11 @@ pod starts (below) becomes a gap in `docs/ADR.md`, G-23.
   recorded: across D-57's line, to a resource with no class, a schema's name taken or longer than
   57, and a binding with `used_at` (set by step 6's first deployment). A resource binding refuses
   an environment's removal. `Ehos.Deployments`'s `bind/3` answers from `Ehos.Resources.resolve/4`.
-- **The CA's way to an environment**: [D-59](../adr/0059-trust-manager-distributes-the-cas-an-environment-trusts.md),
-  proposed: trust-manager, with `ehos-data` as its trust namespace. 5b builds it once the user
-  decides.
+- **The CA's way to an environment**: [D-59](../adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md),
+  proposed: cert-manager issues each instance's server certificate from a CA kept in its own
+  namespace, and trust-manager copies that CA's certificate. Its first version made `ehos-data`
+  trust-manager's trust namespace, until the security review found that the client CA's key there
+  lets its reader replicate every instance. 5b builds it once the user decides.
 - **Tests**: `test/ehos/resources_test.exs` (D-54, D-57, FM-28), the LiveView tests in
   `resources_live_test.exs`, the chart's `data_test.yaml`, and `test/cluster/data_test.exs`, whose
   network and `pg_hba` cases were seen to fail with the ingress rule deleted and the reject lines
