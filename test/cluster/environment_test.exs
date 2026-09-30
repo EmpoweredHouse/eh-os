@@ -133,6 +133,35 @@ defmodule Ehos.Cluster.EnvironmentTest do
     assert output =~ "Created the ephemeral environment #{name}."
     assert await_ready(name)["status"] == "True"
 
+    remove!(name)
+  end
+
+  # Stage 4's closing test creates `staging` so, from a script that starts nothing but the
+  # database: on a fresh cluster, where it did not exist yet, that failed with cluster_refused.
+  @tag evidence: "D-58"
+  test "creating an environment from a script that starts nothing writes its object" do
+    name = "cluster-test-script-#{System.unique_integer([:positive])}"
+
+    output =
+      release!("""
+      {:ok, _started} = Application.ensure_all_started(:ssl)
+      :ok = Application.ensure_loaded(:ehos)
+
+      {:ok, :ok, _apps} =
+        Ecto.Migrator.with_repo(Ehos.Repo, fn _repo ->
+          Ehos.Release.print_environment("#{name}", "ephemeral")
+        end)
+      """)
+
+    assert output =~ "Created the ephemeral environment #{name}."
+    assert await_ready(name)["status"] == "True"
+
+    remove!(name)
+  end
+
+  # Removes the environment as the release scope, as the console removes one, and waits until the
+  # cluster has let its object go, so the tests leave no current row behind.
+  defp remove!(name) do
     release!("""
     {:ok, _started} = Application.ensure_all_started(:k8s)
 

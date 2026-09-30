@@ -178,9 +178,6 @@ defmodule Ehos.Release do
   @spec create_environment(String.t(), String.t()) :: :ok
   def create_environment(name, type) do
     :ok = load_app()
-    # The release command starts nothing of its own: the Kubernetes client's supervisors, which
-    # renew the service account's token and hold its connections, are started here.
-    {:ok, _started} = Application.ensure_all_started(:k8s)
 
     {:ok, :ok, _} =
       Ecto.Migrator.with_repo(Ehos.Repo, fn _repo -> print_environment(name, type) end)
@@ -201,7 +198,6 @@ defmodule Ehos.Release do
   @spec write_environment_objects() :: :ok
   def write_environment_objects do
     :ok = load_app()
-    {:ok, _started} = Application.ensure_all_started(:k8s)
 
     {:ok, :ok, _} = Ecto.Migrator.with_repo(Ehos.Repo, fn _repo -> print_objects() end)
 
@@ -212,6 +208,7 @@ defmodule Ehos.Release do
   # Writes every environment's object and prints each result; raises when any failed.
   @spec print_objects() :: :ok
   def print_objects do
+    :ok = start_kubernetes_client()
     results = Environments.write_objects()
 
     for {name, result} <- results do
@@ -247,6 +244,8 @@ defmodule Ehos.Release do
   # Creates the environment and prints it; raises with the reasons when it is refused.
   @spec print_environment(String.t(), String.t()) :: :ok
   def print_environment(name, type) do
+    :ok = start_kubernetes_client()
+
     case Environments.create(Scope.release(), %{name: name, type: type}) do
       {:ok, environment} ->
         IO.puts("Created the #{environment.type} environment #{environment.name}.")
@@ -292,6 +291,15 @@ defmodule Ehos.Release do
 
   defp repos do
     Application.fetch_env!(@app, :ecto_repos)
+  end
+
+  # A release command starts no application of its own. Writing an environment's object needs the
+  # Kubernetes client's supervisors, which renew the service account's token and hold its
+  # connections, so the functions that write start them, whoever calls them: the commands above,
+  # and scripts run with `bin/ehos eval`, such as the closing test's.
+  defp start_kubernetes_client do
+    {:ok, _started} = Application.ensure_all_started(:k8s)
+    :ok
   end
 
   # Fails loudly: a release task that cannot load the application must not carry on.
