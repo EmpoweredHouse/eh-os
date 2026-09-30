@@ -5,6 +5,9 @@ defmodule Ehos.Cluster.EnvironmentTest do
 
   @moduletag :tmp_dir
   @moduletag evidence: "D-55"
+  # A test waits up to a minute for Ready and a minute and a half for a namespace to go, and a
+  # loaded cluster uses them: ExUnit's own minute would end it first.
+  @moduletag timeout: :timer.minutes(5)
 
   setup %{tmp_dir: dir} do
     name = "cluster-test-#{System.unique_integer([:positive])}"

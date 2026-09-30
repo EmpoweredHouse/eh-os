@@ -10,7 +10,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 1 · `ehos.yaml` v1 in EHOS: schema, validator, checking page | merged: PR #59, `85fc336` | CI on `85fc336` (run 36588285875): all five jobs green; Check ran 758 tests and 13 doctests, coverage 94.17% (the floor is 94) |
 | 2 · `ehos.manifest/v2` in EHOS: two digests, the check before a deployment | merged: PR #62, `27c4645`; one follow-up filed (#61) | CI on `27c4645` (run 36614915448): all five jobs green; Check ran 796 tests and 13 doctests, coverage 94.29% (the floor is 94) |
 | 3 · The first client application, created with `ehosctl init` | not started. Its repository is `EmpoweredHouse/ehos-ledger` (private), created by the user on 29 September 2026 | — |
-| 4 · Environments in the console, realised by the operator | in review on `stage-5/04-environments`; both pre-PR reviews settled in two rounds, follow-ups #63–#66; D-58 proposed, waiting for the user | `mix precommit` green locally: 885 tests and 14 doctests, coverage 94.44%; `mix test --only cluster` 50 of 50 on the local cluster |
+| 4 · Environments in the console, realised by the operator | in review on `stage-5/04-environments`; both pre-PR reviews settled in two rounds, follow-ups #63, #64 and #66 (#65 fixed here after CodeRabbit's review); D-58 proposed, waiting for the user | `mix precommit` green locally: 885 tests and 14 doctests, coverage 94.44%; `mix test --only cluster` 50 of 50 on the local cluster |
 | 5 · Resources, bindings, and a schema with two roles | not started | — |
 | 6 · Deploying by digest | not started; waits for steps 2–5 | — |
 | 7 · Status back, and what the operator undoes | not started | — |
@@ -92,6 +92,20 @@ Settled inside D-55, and what goes beyond it:
   - #65, the objects of environments created before 0.3.0;
   - #66, polling per tab, decisions that wait for the cluster, and a binding waiting behind a
     removal.
+- **CodeRabbit** reviewed the pull request on 29 September 2026 with three comments, all fixed:
+  - D-58 said any object of a name refused its creation, where only one being deleted does;
+  - creating an environment started a second refresh loop;
+  - environments created before 0.3.0 had no object: `Ehos.Release.write_environment_objects/0`,
+    and `mix ehos.environment.write_objects`, write them, which closes #65. It was run on the
+    local cluster's `staging`, which Stage 4 made, and the operator realised it.
+- Both reviews of those commits then found that the command could bring back the object of an
+  environment removed while it ran, wrote objects no namespace could hold or that were being
+  deleted, and reported a timed-out write that had landed as failed; all fixed, each with a test
+  seen to fail before.
+- **Stage 4's closing test and a loaded machine.** One full cluster run failed four of the closing
+  test's cases with `expired`: at a load average near 25, its `setup_all`, which builds and deploys
+  `ledger`, outlasted the credentials' ten minutes. Run alone it passed, 8 of 8, in 33 s. A slow
+  machine can make it fail again; its credentials could be issued after the deployment's wait.
 
 **Step 2, as merged.** Built: `Ehos.Applications.Manifest` reads v1
 and v2, with v2's fields in `Manifest.V2` and its `offers` in `Manifest.Offers`, which v1's
