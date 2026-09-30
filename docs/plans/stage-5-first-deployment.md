@@ -32,6 +32,40 @@ and an `ehos.manifest/v2`: `ehos-ledger` publishes a v1, which a deployment refu
 `mix eh_os_contract.manifest` writes v2 (D-52), so 6c deploys with a v2 written from its
 `ehos.yaml` and its v1 until then.
 
+**6a, built** (on `stage-5/06-deploy-by-digest`), each piece with its tests:
+
+- **The spec.** `EhosDeployment` requires `health` and gains `serves` (name, port, `public`, what
+  EHOS exposes) and `migrate`; its CEL rules refuse an entry on the health port, two on one port,
+  `migrate` without `data`, and an entry whose `<application>-<entry>` passes 63 characters.
+- **The operator** (`Ehos.Operator.Workload`, `DeploymentController`): once `DataReady`, so no
+  migration runs before the grants, `SECRET_KEY_BASE`'s Secret (made once), a `Service` per entry,
+  an `Ingress` per public one, `ehos-ingress-<application>` admitting the ingress controller to
+  those ports, and the `Deployment`: the image by digest, user 65534, readiness, liveness and
+  startup probes on the health port, `maxUnavailable: 0`, `progressDeadlineSeconds: 180`,
+  `enableServiceLinks: false`, and the migrate init container. It reports `Ready`; entries the
+  spec drops lose their `Service` and `Ingress`; a deleted deployment takes all of it. D-56's
+  confirmation is `workload_test.exs`: exactly the table's variables, the secret ones from Secrets,
+  the owner's `DATABASE_URL` in the migration and the runtime role's in the workload. The
+  password's copy now holds the role's connection as `uri`, and a copy made before gets it.
+- **The pull credential**: `environments.imagePullSecret` names a Secret in `ehos-system`, which the
+  kubelet mounts into the operator; the operator copies it into every environment as `ehos-pull`,
+  and removes the copy once the installation has none.
+- **The chart**: the settings carry the domain, the issuer (from `governance.url`), `ingress` and
+  whether EHOS's CA is the installation's own. `environments.ingress` defaults to Traefik's class:
+  k3s's `DefaultIngressClass` gives an `Ingress` without one `traefik`, which the pinned policy
+  would then refuse. The operator's policy pins an `Ingress`'s class, annotations and backend, and
+  refuses annotations on a namespace it creates (#64's first two points; its events and extra
+  labels stay open).
+- **D-62, proposed**: the local CA in cert-manager's namespace behind the `ClusterIssuer`
+  `ehos-local-ca` and the policy confining it; CoreDNS's pattern, tried on the live cluster first;
+  `mix ehos.cluster up` removes a cluster's old namespaced CA.
+- **Cluster tests**: `local_ca_test.exs` (D-62) and the new cases of `operator_access_test.exs`,
+  each seen to fail with its policy's binding deleted from the live cluster and to pass restored;
+  `workload_test.exs` (what the operator makes, the certificate verifying from this machine, a pod
+  resolving the name to Traefik, and the removal); `deployment_definition_test.exs`'s new CEL
+  cases. Full cluster run before the review's fixes: 81 of 82, the one failure Traefik serving its
+  own certificate for a moment after the Secret appears, which the test now waits out.
+
 **#73, as merged** (PR #80):
 
 - `owned/2` reads both roles' `DatabaseRole`s. With neither there, a schema listed in the
