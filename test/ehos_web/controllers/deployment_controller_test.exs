@@ -1,0 +1,123 @@
+defmodule EhosWeb.DeploymentControllerTest do
+  # D-52, D-53: POST /api/deployments deploys an image by digest with its manifest, as the console
+  # does, for a caller with an ehos credential, and answers each refusal with its own status.
+  use EhosWeb.ConnCase, async: true
+
+  import Ecto.Query
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.ResourcesFixtures
+  import Mox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Audit.Event
+  alias Ehos.Credentials
+  alias Ehos.Deployments.ClusterMock
+  alias Ehos.Repo
+
+  @moduletag evidence: "D-52"
+
+  @v2 "test/support/fixtures/manifests/ledger.v2.json"
+  @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+
+  setup :verify_on_exit!
+
+  setup do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    production = environment_fixture(%{type: "production"})
+    default_binding_fixture(production, resource_fixture(serves: :production))
+    %{administrator: administrator, production: production}
+  end
+
+  defp credential(person) do
+    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person), :ehos)
+    token
+  end
+
+  defp deploy(conn, person, query, document \\ File.read!(@v2)) do
+    conn
+    |> put_req_header("authorization", "Bearer #{credential(person)}")
+    |> put_req_header("content-type", "application/json")
+    |> post("/api/deployments?" <> URI.encode_query(query), document)
+  end
+
+  defp cluster_takes_it do
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _deployment -> :ok end)
+  end
+
+  defp refusals do
+    Repo.all(from e in Event, where: e.action == "deployment.deploy" and e.outcome == :refused)
+  end
+
+  test "deploys the image, and answers with the deployment and its digests", c do
+    cluster_takes_it()
+
+    conn = deploy(c.conn, c.administrator, %{environment: c.production.name, image: @image})
+
+    assert %{
+             "deployment" => _id,
+             "image" => @image,
+             "digest" => "sha256:" <> _,
+             "authority_digest" => "sha256:" <> _,
+             "state" => "activating"
+           } = json_response(conn, 201)
+
+    assert [%Event{via: :api}] =
+             Repo.all(from e in Event, where: e.action == "deployment.deploy")
+  end
+
+  test "is 403 for a caller who may not deploy there, and records it", c do
+    conn = deploy(c.conn, person_fixture(), %{environment: c.production.name, image: @image})
+
+    assert %{"errors" => %{"detail" => "this needs ehos.application.deploy" <> _}} =
+             json_response(conn, 403)
+
+    assert [_] = refusals()
+  end
+
+  test "is 404 for an environment of no name EHOS has, and 422 without the parameters", c do
+    conn = deploy(c.conn, c.administrator, %{environment: "nowhere", image: @image})
+    assert json_response(conn, 404)
+
+    conn = deploy(build_conn(), c.administrator, %{image: @image})
+
+    assert %{"errors" => %{"detail" => "this needs the parameters" <> _}} =
+             json_response(conn, 422)
+  end
+
+  test "is 422 for an image by tag, or a manifest refused, with its reasons", c do
+    by_tag = deploy(c.conn, c.administrator, %{environment: c.production.name, image: "x:1"})
+
+    assert %{"errors" => %{"detail" => "the image is named by digest" <> _}} =
+             json_response(by_tag, 422)
+
+    refused =
+      deploy(build_conn(), c.administrator, %{environment: c.production.name, image: @image}, "{")
+
+    assert %{"errors" => %{"reasons" => [_ | _]}} = json_response(refused, 422)
+  end
+
+  @tag evidence: "FM-28"
+  test "is 409 when the environment cannot bind what the manifest needs", c do
+    staging = environment_fixture()
+
+    conn = deploy(c.conn, c.administrator, %{environment: staging.name, image: @image})
+
+    assert %{"errors" => %{"detail" => "the environment cannot bind" <> _}} =
+             json_response(conn, 409)
+
+    assert [%Event{reason: "unbound"}] = refusals()
+  end
+
+  test "is 503 when the cluster does not take the objects", c do
+    ClusterMock
+    |> stub(:apply_application, fn _name -> {:error, :timeout} end)
+
+    conn = deploy(c.conn, c.administrator, %{environment: c.production.name, image: @image})
+
+    assert json_response(conn, 503)
+  end
+end

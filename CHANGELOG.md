@@ -96,6 +96,18 @@ break what the one before it offered.
   D-56's variables, the secret ones from Secrets. It reports `Ready`, and a deleted deployment
   takes all of it away. A spec the operator could not make, such as an entry on the health port or
   a name longer than a Service's, is refused by the definition.
+- Deploying ([D-52](docs/adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md),
+  [D-53](docs/adr/0053-stage-5-deploys-to-production-without-a-trial.md)):
+  `POST /api/deployments?environment=<name>&image=<repository>@sha256:<digest>`, with an
+  `ehos.manifest/v2` as its body, decides a deployment in one transaction. It keeps the manifest as
+  a version and puts it in force, binds each need and marks the application's binding used, writes
+  the `EhosApplication` and `EhosDeployment` objects, and records the deployment `activating` with
+  the image's digest and both of the manifest's. It needs `ehos.application.deploy` there, and
+  `ehos.application.register` as well when the manifest's authority is not the one in force. It is
+  refused and recorded, with nothing written to the cluster, when a need cannot be bound (FM-28),
+  when an entry is named as another application's entry in the environment, when a public address
+  would pass 253 characters, and when the cluster does not take the objects
+  ([docs/manifest.md](docs/manifest.md#deploying-with-one)).
 - The chart's new `environments.ingress` says what every application's `Ingress` carries: its class
   (Traefik's by default), its annotations and whether it asks for a certificate, and the operator's
   admission policy refuses any other class or annotation (#64). The new

@@ -48,6 +48,7 @@ defmodule EhosWeb.Router do
 
     post "/applications/manifests", ManifestController, :create
     post "/ehos-yaml/check", EhosYamlController, :check
+    post "/deployments", DeploymentController, :create
   end
 
   # Enable LiveDashboard and Swoosh mailbox preview in development

@@ -51,6 +51,39 @@ A role that grew gives everyone bound to it more than they had. A version whose 
 below, is the one in force changes no one's authority, such as one that changes only a port or a
 health path, and the console says so instead.
 
+## Deploying with one
+
+From Stage 5 an `ehos.manifest/v2` goes with an image to an environment in one decision, a
+deployment ([D-52](adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md),
+[D-53](adr/0053-stage-5-deploys-to-production-without-a-trial.md)). It needs
+`ehos.application.deploy` in the environment, and `ehos.application.register` there as well when
+the manifest's authority digest is not the one in force: a new image, a port or a health path
+changes no one's authority. The deployment keeps the manifest as a version and puts it in force,
+binds each need, gives the operator the objects it realises, and records the image's digest and
+both of the manifest's; or it is refused, recorded, and nothing reaches the cluster.
+
+The API takes the manifest as the body of `POST /api/deployments`, read as it was sent, with the
+environment's name and the image, pinned by digest, as parameters:
+
+```bash
+curl --fail-with-body -H "Authorization: Bearer $EHOS_CREDENTIAL" \
+  -H "Content-Type: application/json" --data-binary @manifest.json \
+  "https://ehos.example.com/api/deployments?environment=production&image=ghcr.io/example/ledger@sha256:$DIGEST"
+```
+
+| Status | Body | When |
+| --- | --- | --- |
+| 201 | `deployment`, `image`, `digest`, `authority_digest`, `state: "activating"` | The deployment was decided, and its objects written |
+| 401 | `errors.detail`, and a `WWW-Authenticate` challenge | As for a submission |
+| 403 | `errors.detail` | The caller does not hold `ehos.application.deploy` there, or `ehos.application.register` too for a manifest that puts another authority in force |
+| 404 | `errors.detail` | No environment has that name |
+| 409 | `errors.detail` | The environment cannot take it: a need it cannot bind, an entry named as another application's entry there, a public address longer than 253 characters, or a schema another binding holds |
+| 413 | `errors.detail` | The body is larger than 1 MiB |
+| 422 | `errors.detail`, and `errors.reasons` for a manifest | A parameter is missing, the image is not named by digest, or the manifest is refused, or is an `ehos.manifest/v1` |
+| 503 | `errors.detail` | The cluster did not take the objects; nothing was deployed |
+
+Each refusal but a 404 and a missing parameter is in the audit record, with why.
+
 ## `ehos.manifest/v1`
 
 A JSON object of at most 1 MiB. Every field below is the whole list: any other field, at any level,
