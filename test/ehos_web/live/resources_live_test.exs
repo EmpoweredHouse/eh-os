@@ -290,7 +290,9 @@ defmodule EhosWeb.ResourcesLiveTest do
       assert has_element?(view, "#resources-#{resource.id}-serves", "production environments")
     end
 
-    test "a classification sent without its fields is refused, and the page keeps working", %{
+    # D-39: a crafted request that names a resource is a decision like the form's: its capability
+    # is checked, and its refusal recorded.
+    test "a classification sent without its fields is refused, recorded, and crashes nothing", %{
       conn: conn
     } do
       resource = resource_fixture(serves: nil)
@@ -299,8 +301,52 @@ defmodule EhosWeb.ResourcesLiveTest do
       render_submit(view, "classify", %{"resource" => %{"id" => resource.id}})
       assert has_element?(view, "#flash-error", "production environments or non-production")
 
+      assert [%{outcome: :refused, reason: "invalid"}] =
+               Repo.all(from e in Event, where: e.action == "resource.classify")
+
       render_submit(view, "classify", %{})
-      assert has_element?(view, "#resources-#{resource.id}-classify")
+      assert has_element?(view, "#flash-error", "not registered")
+
+      render_submit(view, "classify", %{"resource" => "x"})
+      assert has_element?(view, "#flash-error", "not registered")
+
+      # Someone who may not classify is refused for that, whatever the request lacks.
+      {:ok, view, _html} = live(someone(conn), ~p"/resources")
+      render_submit(view, "classify", %{"resource" => %{"id" => resource.id}})
+      assert has_element?(view, "#flash-error", "needs ehos.resource.manage")
+      assert Repo.get!(Resource, resource.id).serves == nil
+    end
+
+    test "a binding's event sent without its fields crashes nothing", %{conn: conn} do
+      environment_fixture(%{name: "production", type: "production"})
+      {:ok, view, _html} = live(conn, ~p"/environments/production")
+
+      render_submit(view, "bind_default", %{})
+      assert has_element?(view, "#flash-error", "Choose a resource")
+
+      render_submit(view, "bind_application", %{"override" => %{"resource" => "x"}})
+      assert has_element?(view, "#flash-error", "no longer exists")
+
+      render_click(view, "unbind", %{})
+      assert has_element?(view, "#flash-error", "That binding no longer exists.")
+    end
+
+    test "the creation form takes only text as its resource", %{conn: conn} do
+      stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
+      {:ok, view, _html} = live(conn, ~p"/environments")
+
+      render_change(view, "validate", %{
+        "environment" => %{"name" => "review-2", "type" => "ephemeral", "resource" => %{"x" => 1}}
+      })
+
+      assert has_element?(view, "#environment-form")
+
+      render_submit(view, "create", %{
+        "environment" => %{"name" => "review-2", "type" => "ephemeral", "resource" => false}
+      })
+
+      assert Environments.get_environment_by_name("review-2")
+      assert has_element?(view, "#flash-info", "The operator is making its namespace.")
     end
 
     test "a resource that is not registered is said to be so", %{conn: conn} do

@@ -85,13 +85,15 @@ defmodule EhosWeb.ResourcesLive do
   end
 
   @impl true
-  def handle_event("classify", %{"resource" => %{"id" => id, "serves" => serves}}, socket) do
-    case Resources.get_resource(id) do
+  # A crafted request may lack a field or give one of another type: a resource it names is still
+  # classified as a decision, which checks the capability and records a refusal (D-39).
+  def handle_event("classify", params, socket) do
+    case Resources.get_resource(given(params, "id")) do
       nil ->
         {:noreply, put_flash(socket, :error, "That resource is not registered.")}
 
       resource ->
-        case Resources.classify(socket.assigns.current_scope, resource, serves) do
+        case Resources.classify(socket.assigns.current_scope, resource, given(params, "serves")) do
           {:ok, classified} ->
             {:noreply,
              socket
@@ -104,9 +106,14 @@ defmodule EhosWeb.ResourcesLive do
     end
   end
 
-  # A request that is not the form's, as a crafted one can be, names no resource and no class.
-  def handle_event("classify", _params, socket),
-    do: {:noreply, put_flash(socket, :error, refusal(:invalid))}
+  defp given(%{"resource" => %{} = resource}, field) do
+    case resource[field] do
+      value when is_binary(value) -> value
+      _missing_or_not_text -> ""
+    end
+  end
+
+  defp given(_params, _field), do: ""
 
   defp load(socket) do
     resources = Resources.list_resources()

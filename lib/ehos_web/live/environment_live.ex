@@ -235,8 +235,11 @@ defmodule EhosWeb.EnvironmentLive do
     end
   end
 
-  def handle_event("bind_default", %{"default" => %{"resource" => id}}, socket) do
+  # A crafted request may lack a field or give one of another type: it then names nothing, and
+  # what it does name is handed to Ehos.Resources as the form's would be.
+  def handle_event("bind_default", params, socket) do
     environment = socket.assigns.environment
+    id = given(params, "default", "resource")
 
     decide(
       socket,
@@ -248,15 +251,12 @@ defmodule EhosWeb.EnvironmentLive do
     )
   end
 
-  def handle_event(
-        "bind_application",
-        %{"override" => %{"application" => application_id, "resource" => id}},
-        socket
-      ) do
+  def handle_event("bind_application", params, socket) do
     environment = socket.assigns.environment
+    id = given(params, "override", "resource")
 
     # Looked up among every application, so a refusal for someone who may not bind is recorded.
-    case Resources.get_application(application_id) do
+    case Resources.get_application(given(params, "override", "application")) do
       nil ->
         {:noreply, put_flash(socket, :error, "That application no longer exists.")}
 
@@ -277,7 +277,9 @@ defmodule EhosWeb.EnvironmentLive do
     end
   end
 
-  def handle_event("unbind", %{"id" => id}, socket) do
+  def handle_event("unbind", params, socket) do
+    id = if is_map(params), do: params["id"]
+
     with %Resources.Binding{environment_id: environment_id} = binding <- Resources.get_binding(id),
          true <- environment_id == socket.assigns.environment.id,
          {:ok, _removed} <- Resources.unbind(socket.assigns.current_scope, binding) do
@@ -310,6 +312,15 @@ defmodule EhosWeb.EnvironmentLive do
         end
     end
   end
+
+  defp given(%{} = params, form, field) do
+    case params[form] do
+      %{} = fields -> fields[field]
+      _missing -> nil
+    end
+  end
+
+  defp given(_params, _form, _field), do: nil
 
   # Only someone who is offered the resources has them read.
   defp bindable(scope, environment),

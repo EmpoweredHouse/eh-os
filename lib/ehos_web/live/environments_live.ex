@@ -137,7 +137,7 @@ defmodule EhosWeb.EnvironmentsLive do
     {:noreply,
      socket
      |> assign(:form, to_form(changeset))
-     |> assign(:resource, params["resource"] || "")
+     |> assign(:resource, chosen(params))
      |> choosing(Ecto.Changeset.get_field(changeset, :type) || :production)}
   end
 
@@ -146,7 +146,7 @@ defmodule EhosWeb.EnvironmentsLive do
       {:ok, environment} ->
         {:noreply,
          socket
-         |> put_flash(:info, created(socket, environment, params["resource"]))
+         |> put_flash(:info, created(socket, environment, chosen(params)))
          |> assign(:form, to_form(Environments.change_environment(%{type: "production"})))
          |> assign(:resource, "")
          |> assign(:serves, nil)
@@ -183,10 +183,14 @@ defmodule EhosWeb.EnvironmentsLive do
   # D-54: the default is chosen with the environment, and bound as a decision of its own once the
   # environment exists. A refused binding leaves the environment without one, which its page can
   # bind.
+  # The resource the form chose, as text: a crafted request may send anything there.
+  defp chosen(%{"resource" => id}) when is_binary(id), do: id
+  defp chosen(_params), do: ""
+
   defp created(socket, environment, id) do
     made = "Created #{environment.name}. The operator is making its namespace."
 
-    case id && Resources.get_resource(id) do
+    case Resources.get_resource(id) do
       nil ->
         made
 
