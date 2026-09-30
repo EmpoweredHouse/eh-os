@@ -28,6 +28,9 @@ defmodule Ehos do
       Health,
       Mailer,
       Repo,
+      Resources,
+      Resources.Binding,
+      Resources.Resource,
       Role,
       RoleBindings,
       Text

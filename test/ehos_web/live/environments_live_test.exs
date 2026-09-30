@@ -245,7 +245,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       {:ok, view, _html} = live(conn, ~p"/environments/review-9")
 
       view |> element("#remove-environment") |> render_click()
-      assert has_element?(view, "#flash-error", "Remove its role bindings and versions first")
+      assert has_element?(view, "#flash-error", "Remove its role bindings, versions and resource")
 
       assert Environments.get_environment_by_name("review-9")
     end

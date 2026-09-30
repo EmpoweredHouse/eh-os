@@ -5,6 +5,7 @@ defmodule Ehos.EnvironmentDecisionsTest do
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.ResourcesFixtures
   import Mox
 
   alias Ehos.Accounts.Scope
@@ -275,6 +276,16 @@ defmodule Ehos.EnvironmentDecisionsTest do
       assert {:error, :in_use} = Environments.remove(operator, environment)
 
       assert [%{details: %{"named_by" => ["versions_in_force"]}}] = events("environment.remove")
+    end
+
+    @tag evidence: "D-54"
+    test "is refused while a resource binding names it", %{operator: operator} do
+      environment = environment_fixture()
+      default_binding_fixture(environment, resource_fixture(serves: :non_production))
+
+      assert {:error, :in_use} = Environments.remove(operator, environment)
+
+      assert [%{details: %{"named_by" => ["resource_bindings"]}}] = events("environment.remove")
     end
 
     test "is refused without ehos.environment.manage, and when already removed", %{

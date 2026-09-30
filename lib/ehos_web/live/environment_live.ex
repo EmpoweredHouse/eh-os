@@ -6,8 +6,13 @@ defmodule EhosWeb.EnvironmentLive do
   Open to anyone signed in, as the list is; the operator's message, which can quote the API
   server, only to those who manage environments. Removing needs `ehos.environment.manage` on the
   whole platform, and is refused while anything names the environment. What the operator reported
-  is read as the list reads it, in a task. Steps 5 and 6 of Stage 5 add what
-  is deployed there, the resources it binds, and the secrets the platform generated there.
+  is read as the list reads it, in a task.
+
+  Its resources (D-54): the default resource for a database there, and each application's own,
+  with its schema. Binding and removing a binding need `ehos.resource.manage` on the whole
+  platform, and only resources serving the environment's class are offered (D-57);
+  `Ehos.Resources` checks both again. Step 6 of Stage 5 adds what is deployed there and the
+  secrets the platform generated there.
   """
 
   use EhosWeb, :live_view
@@ -15,7 +20,8 @@ defmodule EhosWeb.EnvironmentLive do
   import EhosWeb.EnvironmentComponents
 
   alias Ehos.Environments
-  alias EhosWeb.EnvironmentsLive
+  alias Ehos.Resources
+  alias EhosWeb.{EnvironmentsLive, ResourcesLive}
 
   # How often the operator's report is read again while the page is open.
   @refresh_ms 5_000
@@ -56,6 +62,92 @@ defmodule EhosWeb.EnvironmentLive do
           {Calendar.strftime(@environment.inserted_at, "%Y-%m-%d %H:%M UTC")}
         </:item>
       </.list>
+
+      <section id="environment-resources" class="space-y-3">
+        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Resources</h2>
+        <p class="text-sm text-fg-tertiary">
+          What satisfies an application's database here: the environment's default, unless the
+          application has its own. Each application gets a schema on it, with an owner role and a
+          runtime role.
+        </p>
+
+        <.list>
+          <:item title="Default for postgres">
+            <span :if={@default} id="default-resource" class="font-mono">
+              {@default.resource.name}
+            </span>
+            <span :if={is_nil(@default)} id="default-resource">None: a database is refused here</span>
+          </:item>
+        </.list>
+
+        <.form
+          :if={@manage_resources?}
+          for={@default_form}
+          id="default-resource-form"
+          phx-submit="bind_default"
+          class="flex items-end gap-2"
+        >
+          <.input
+            field={@default_form[:resource]}
+            type="select"
+            label={"Default for postgres, among those serving #{EhosWeb.ResourcesLive.serves(@serves)}"}
+            options={Enum.map(@bindable, &{&1.name, &1.id})}
+            prompt="Choose a resource"
+          />
+          <.button id="bind-default" phx-disable-with="Binding...">Bind</.button>
+        </.form>
+
+        <.table id="application-resources" rows={@streams.overrides}>
+          <:col :let={{_id, binding}} label="Application">{binding.application.name}</:col>
+          <:col :let={{_id, binding}} label="Resource">
+            <span class="font-mono">{binding.resource.name}</span>
+          </:col>
+          <:col :let={{_id, binding}} label="Schema">
+            <span class="font-mono">{binding.schema}</span>
+          </:col>
+          <:col :let={{id, binding}} label="">
+            <span :if={binding.used_at} id={"#{id}-used"} class="text-sm text-fg-tertiary">
+              Used by a deployment
+            </span>
+            <.button
+              :if={@manage_resources? and is_nil(binding.used_at)}
+              id={"#{id}-unbind"}
+              phx-click="unbind"
+              phx-value-id={binding.id}
+              data-confirm={"Remove #{binding.application.name}'s own binding? It then gets the default."}
+            >
+              Remove
+            </.button>
+          </:col>
+        </.table>
+
+        <p :if={@override_count == 0} id="no-application-resources" class="text-sm">
+          No application has a resource of its own here.
+        </p>
+
+        <.form
+          :if={@manage_resources? and @applications != []}
+          for={@override_form}
+          id="application-resource-form"
+          phx-submit="bind_application"
+          class="flex items-end gap-2"
+        >
+          <.input
+            field={@override_form[:application]}
+            type="select"
+            label="Application"
+            options={Enum.map(@applications, &{&1.name, &1.id})}
+          />
+          <.input
+            field={@override_form[:resource]}
+            type="select"
+            label="Its own resource"
+            options={Enum.map(@bindable, &{&1.name, &1.id})}
+            prompt="Choose a resource"
+          />
+          <.button id="bind-application" phx-disable-with="Binding...">Bind</.button>
+        </.form>
+      </section>
     </Layouts.app>
     """
   end
@@ -75,6 +167,13 @@ defmodule EhosWeb.EnvironmentLive do
          |> assign(:environment, environment)
          |> assign(:manage?, Environments.manage?(socket.assigns.current_scope))
          |> assign(:state, :pending)
+         |> assign(:manage_resources?, Resources.manage?(socket.assigns.current_scope))
+         |> assign(:serves, Resources.serves(environment))
+         |> assign(:bindable, Resources.bindable(environment))
+         |> assign(:applications, Resources.applications(socket.assigns.current_scope))
+         |> assign(:default_form, to_form(%{}, as: :default))
+         |> assign(:override_form, to_form(%{}, as: :override))
+         |> load_bindings()
          |> ask()}
     end
   end
@@ -112,6 +211,92 @@ defmodule EhosWeb.EnvironmentLive do
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, EnvironmentsLive.refusal(reason))}
     end
+  end
+
+  def handle_event("bind_default", %{"default" => %{"resource" => id}}, socket) do
+    environment = socket.assigns.environment
+
+    decide(
+      socket,
+      fn resource ->
+        Resources.bind_default(socket.assigns.current_scope, environment, resource)
+      end,
+      id,
+      "#{environment.name}'s default is now"
+    )
+  end
+
+  def handle_event(
+        "bind_application",
+        %{"override" => %{"application" => application_id, "resource" => id}},
+        socket
+      ) do
+    environment = socket.assigns.environment
+
+    case Enum.find(socket.assigns.applications, &(&1.id == application_id)) do
+      nil ->
+        {:noreply, put_flash(socket, :error, "That application no longer exists.")}
+
+      application ->
+        decide(
+          socket,
+          fn resource ->
+            Resources.bind_application(
+              socket.assigns.current_scope,
+              environment,
+              application,
+              resource
+            )
+          end,
+          id,
+          "#{application.name}'s own resource here is now"
+        )
+    end
+  end
+
+  def handle_event("unbind", %{"id" => id}, socket) do
+    with %Resources.Binding{environment_id: environment_id} = binding <- Resources.get_binding(id),
+         true <- environment_id == socket.assigns.environment.id,
+         {:ok, _removed} <- Resources.unbind(socket.assigns.current_scope, binding) do
+      {:noreply, socket |> put_flash(:info, "Removed the binding.") |> load_bindings()}
+    else
+      {:error, reason} ->
+        {:noreply, socket |> put_flash(:error, ResourcesLive.refusal(reason)) |> load_bindings()}
+
+      _gone ->
+        {:noreply,
+         socket |> put_flash(:error, "That binding no longer exists.") |> load_bindings()}
+    end
+  end
+
+  # A resource is chosen among those the page offered, so an id from elsewhere names nothing.
+  defp decide(socket, bind, id, done) do
+    case Enum.find(socket.assigns.bindable, &(&1.id == id)) do
+      nil ->
+        {:noreply, put_flash(socket, :error, "Choose a resource this environment may bind.")}
+
+      resource ->
+        case bind.(resource) do
+          {:ok, _binding} ->
+            {:noreply, socket |> put_flash(:info, "#{done} #{resource.name}.") |> load_bindings()}
+
+          {:error, reason} ->
+            {:noreply,
+             socket |> put_flash(:error, ResourcesLive.refusal(reason)) |> load_bindings()}
+        end
+    end
+  end
+
+  defp load_bindings(socket) do
+    {defaults, overrides} =
+      socket.assigns.environment
+      |> Resources.bindings()
+      |> Enum.split_with(&is_nil(&1.application_id))
+
+    socket
+    |> assign(:default, Enum.find(defaults, &(&1.kind == "postgres")))
+    |> assign(:override_count, length(overrides))
+    |> stream(:overrides, overrides, reset: true)
   end
 
   # Asks the cluster in a task once the page is connected; the first render shows `:pending`.

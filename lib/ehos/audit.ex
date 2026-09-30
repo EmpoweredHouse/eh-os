@@ -63,6 +63,10 @@ defmodule Ehos.Audit do
     "deployment.preview" => "Preview what deploying a manifest to an environment would change",
     "environment.create" => "Create an environment",
     "environment.remove" => "Remove an environment",
+    "resource.register" => "Register a data resource the chart installs",
+    "resource.classify" => "Set whether a data resource serves production or non-production",
+    "resource.bind" => "Bind a data resource in an environment",
+    "resource.unbind" => "Remove a data resource's binding",
     "credential.issue" => "Issue a credential"
   }
 

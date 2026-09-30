@@ -1,7 +1,7 @@
 defmodule EhosWeb.EnvironmentsLive do
   @moduledoc """
   Every environment, with its type and what the operator reported about it, and the form that
-  creates one (D-55, D-57, D-58).
+  creates one (D-55, D-57, D-58), with its default resource for a database (D-54).
 
   Anyone signed in may see the environments, since a binding, a credential and a deployment name
   one. Creating one needs `ehos.environment.manage` on the whole platform: the form is shown only
@@ -16,6 +16,8 @@ defmodule EhosWeb.EnvironmentsLive do
 
   alias Ehos.Environments
   alias Ehos.Environments.Environment
+  alias Ehos.Resources
+  alias EhosWeb.ResourcesLive
 
   # How often the operator's reports are read again while the page is open.
   @refresh_ms 5_000
@@ -64,6 +66,16 @@ defmodule EhosWeb.EnvironmentsLive do
             label="Type"
             options={[Production: "production", Ephemeral: "ephemeral"]}
           />
+          <.input
+            :if={@manage_resources?}
+            name="environment[resource]"
+            id="environment-resource"
+            type="select"
+            value={@resource}
+            label={"Default resource for a database, among those serving #{EhosWeb.ResourcesLive.serves(@serves)}"}
+            options={Enum.map(@bindable, &{&1.name, &1.id})}
+            prompt="None yet"
+          />
           <.button variant="primary" id="create-environment" phx-disable-with="Creating...">
             Create
           </.button>
@@ -78,6 +90,9 @@ defmodule EhosWeb.EnvironmentsLive do
     {:ok,
      socket
      |> assign(:manage?, Environments.manage?(socket.assigns.current_scope))
+     |> assign(:manage_resources?, Resources.manage?(socket.assigns.current_scope))
+     |> assign(:resource, "")
+     |> choosing(:production)
      |> assign(:form, to_form(Environments.change_environment(%{type: "production"})))
      |> assign(:statuses, :pending)
      |> load()
@@ -118,7 +133,12 @@ defmodule EhosWeb.EnvironmentsLive do
   @impl true
   def handle_event("validate", %{"environment" => params}, socket) do
     changeset = params |> Environments.change_environment() |> Map.put(:action, :validate)
-    {:noreply, assign(socket, :form, to_form(changeset))}
+
+    {:noreply,
+     socket
+     |> assign(:form, to_form(changeset))
+     |> assign(:resource, params["resource"] || "")
+     |> choosing(Ecto.Changeset.get_field(changeset, :type) || :production)}
   end
 
   def handle_event("create", %{"environment" => params}, socket) do
@@ -126,8 +146,10 @@ defmodule EhosWeb.EnvironmentsLive do
       {:ok, environment} ->
         {:noreply,
          socket
-         |> put_flash(:info, "Created #{environment.name}. The operator is making its namespace.")
+         |> put_flash(:info, created(socket, environment, params["resource"]))
          |> assign(:form, to_form(Environments.change_environment(%{type: "production"})))
+         |> assign(:resource, "")
+         |> choosing(:production)
          |> checking(environment.name)
          |> load()}
 
@@ -136,6 +158,36 @@ defmodule EhosWeb.EnvironmentsLive do
 
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, refusal(reason))}
+    end
+  end
+
+  # The resources an environment of `type` may take as its default (D-57).
+  defp choosing(socket, type) do
+    environment = %Environment{type: type}
+
+    socket
+    |> assign(:serves, Resources.serves(environment))
+    |> assign(:bindable, Resources.bindable(environment))
+  end
+
+  # D-54: the default is chosen with the environment, and bound as a decision of its own once the
+  # environment exists. A refused binding leaves the environment without one, which its page can
+  # bind.
+  defp created(socket, environment, id) do
+    made = "Created #{environment.name}. The operator is making its namespace."
+
+    case Enum.find(socket.assigns.bindable, &(&1.id == id)) do
+      nil ->
+        made
+
+      resource ->
+        case Resources.bind_default(socket.assigns.current_scope, environment, resource) do
+          {:ok, _binding} ->
+            made <> " Its default resource is #{resource.name}."
+
+          {:error, reason} ->
+            made <> " Its default resource was not bound: " <> ResourcesLive.refusal(reason)
+        end
     end
   end
 
@@ -162,7 +214,9 @@ defmodule EhosWeb.EnvironmentsLive do
     do: "An environment of that name is still being removed from the cluster. Try again shortly."
 
   def refusal(:in_use),
-    do: "Something still names this environment. Remove its role bindings and versions first."
+    do:
+      "Something still names this environment. Remove its role bindings, versions and resource " <>
+        "bindings first."
 
   def refusal(:not_found), do: "That environment no longer exists."
 

@@ -28,7 +28,8 @@ defmodule Ehos.Release do
   @wait_interval 2_000
 
   @doc """
-  Runs every pending migration for every repository.
+  Runs every pending migration for every repository, then registers the chart's data resources
+  (`register_resources/0`).
 
   It first waits, for up to three minutes, until the database answers, so an init container that
   starts beside a new database waits for it instead of crashing into the kubelet's back-off.
@@ -54,7 +55,25 @@ defmodule Ehos.Release do
         @wait_interval
       )
 
-    Ecto.Migrator.run(repo, :up, all: true)
+    migrated = Ecto.Migrator.run(repo, :up, all: true)
+    if repo == Ehos.Repo, do: :ok = register_resources()
+    migrated
+  end
+
+  @doc """
+  Registers the data resources the chart lists (`Ehos.Resources.register/1`), and prints what each
+  one was. `bin/migrate` runs it after the migrations, so an installation's register follows its
+  chart on every install and upgrade (D-54).
+  """
+  @spec register_resources() :: :ok
+  def register_resources do
+    entries = :ehos |> Application.get_env(Ehos.Resources, []) |> Keyword.get(:entries, [])
+
+    for {name, result} <- Ehos.Resources.register(entries) do
+      Logger.info("Data resource #{name}: #{result}")
+    end
+
+    :ok
   end
 
   @doc false

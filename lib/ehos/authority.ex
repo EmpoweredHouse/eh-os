@@ -57,6 +57,11 @@ defmodule Ehos.Authority do
     },
     %{name: "ehos.environment.manage", description: "Create and remove environments", stage: 5},
     %{
+      name: "ehos.resource.manage",
+      description: "Set a data resource's class, and bind resources to environments",
+      stage: 5
+    },
+    %{
       name: "ehos.release.approve",
       description: "Approve a permission expansion or a promotion",
       stage: 8
@@ -75,6 +80,7 @@ defmodule Ehos.Authority do
     ],
     "ehos.platform_operator" => [
       "ehos.environment.manage",
+      "ehos.resource.manage",
       "ehos.application.deploy",
       "ehos.audit.read"
     ]

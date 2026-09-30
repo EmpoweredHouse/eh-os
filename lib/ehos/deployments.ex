@@ -14,6 +14,7 @@ defmodule Ehos.Deployments do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Environments.Environment
+  alias Ehos.Resources
 
   @deploy "ehos.application.deploy"
   @register "ehos.application.register"
@@ -174,11 +175,33 @@ defmodule Ehos.Deployments do
   end
 
   # D-54: a need is bound to a resource of its kind in the register, the one the application is
-  # bound to in the environment or else the environment's default. No resource is registered
-  # before the register exists, so every need is refused, before anything is written to the
-  # cluster (FM-28).
-  defp bind(%Environment{name: name}, _application, %EhosYaml.Database{engine: engine}) do
-    {:refused, "#{name} has no resource bound for a #{engine} database"}
+  # bound to in the environment or else the environment's default, and a deployment whose need
+  # cannot be bound is refused before anything is written to the cluster (FM-28).
+  defp bind(%Environment{name: name} = environment, application, %EhosYaml.Database{} = asks) do
+    case Resources.resolve(environment, application, asks.engine, asks.version) do
+      {:ok, resource, schema} ->
+        {:bound, "#{resource.name}, PostgreSQL #{resource.version}, schema #{schema}"}
+
+      {:error, :unbound} ->
+        {:refused, "#{name} has no resource bound for a #{asks.engine} database"}
+
+      {:error, {:version, resource}} ->
+        {:refused,
+         "#{resource.name}, bound in #{name}, runs PostgreSQL #{resource.version}, and the " <>
+           "manifest asks for #{asks.version}"}
+
+      {:error, {:across_the_line, resource}} ->
+        {:refused,
+         "#{resource.name}, bound in #{name}, does not serve #{Resources.serves(environment)} " <>
+           "environments"}
+
+      {:error, {:schema_taken, schema}} ->
+        {:refused, "the schema #{schema} is another binding's"}
+
+      {:error, {:schema_too_long, schema}} ->
+        {:refused,
+         "the schema #{schema} is longer than #{Resources.max_schema_length()} characters"}
+    end
   end
 
   defp principal(scope), do: scope && scope.person

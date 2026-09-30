@@ -28,7 +28,7 @@ defmodule Ehos.AuthorityTest do
       end
     end
 
-    test "the administrator holds every capability, and the other roles hold D-31's" do
+    test "the administrator holds every capability, and the other roles hold D-31's and D-54's" do
       roles = Authority.roles()
 
       assert Enum.sort(roles["ehos.administrator"]) ==
@@ -44,7 +44,8 @@ defmodule Ehos.AuthorityTest do
       assert Enum.sort(roles["ehos.platform_operator"]) == [
                "ehos.application.deploy",
                "ehos.audit.read",
-               "ehos.environment.manage"
+               "ehos.environment.manage",
+               "ehos.resource.manage"
              ]
     end
 
