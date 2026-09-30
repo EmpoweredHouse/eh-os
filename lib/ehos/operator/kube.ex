@@ -22,7 +22,8 @@ defmodule Ehos.Operator.Kube do
               {:ok, map()} | {:error, error()}
 
   @doc """
-  Lists the objects of a kind in a namespace that carry every one of `labels`.
+  Lists the objects of a kind in a namespace that carry every one of `labels`, of which there is at
+  least one: an empty map is `{:error, {:invalid, _}}`, never every object.
   """
   @callback list(K8s.Conn.t(), String.t(), String.t(), String.t(), labels :: map()) ::
               {:ok, [map()]} | {:error, error()}

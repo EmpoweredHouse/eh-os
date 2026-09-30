@@ -207,6 +207,13 @@ defmodule Ehos.ClusterClientTest do
       assert_received {"DELETE", "/api/v1/namespaces/ehos-env-a/resourcequotas/q", _, _, _}
     end
 
+    test "lists nothing by an empty selector, which would match every object", context do
+      conn = connect(context, fn conn -> respond(conn, 200, %{"items" => []}) end)
+
+      assert {:error, {:invalid, _message}} =
+               Client.list(conn, "v1", "ResourceQuota", "ehos-env-a", %{})
+    end
+
     test "lists a kind's objects in a namespace by their labels", context do
       test = self()
 

@@ -28,7 +28,8 @@ defmodule Ehos.Operator.DeploymentController do
 
   A deployment carries the operator's finalizer. When it is deleted, the operator removes what it
   made in the environment's namespace, the network rules, the grants Jobs and the passwords' copies
-  that carry the binding's labels, whatever their names, and keeps what holds data in `ehos-data`: the roles, their passwords and the schema are kept, as
+  that carry the binding's labels, whatever their names, and those it names, whatever their labels.
+  It keeps what holds data in `ehos-data`: the roles, their passwords and the schema are kept, as
   their objects' reclaim policies say (D-54). Deploying the application there again writes new
   passwords, which CloudNativePG reloads.
   """
@@ -259,12 +260,7 @@ defmodule Ehos.Operator.DeploymentController do
   # into the environment, which it may. The copy is the one it knows the password by: without it,
   # a new password replaces both.
   defp passwords(conn, binding) do
-    Enum.reduce_while([:owner, :app], :ok, fn role, :ok ->
-      case password(conn, binding, role) do
-        :ok -> {:cont, :ok}
-        error -> {:halt, error}
-      end
-    end)
+    each([:owner, :app], &password(conn, binding, &1))
   end
 
   defp password(conn, binding, role) do
@@ -380,12 +376,10 @@ defmodule Ehos.Operator.DeploymentController do
   end
 
   defp roles(conn, binding, settings) do
-    Enum.reduce_while([:owner, :app], :ok, fn role, :ok ->
-      case applied(conn, Binding.database_role(binding, role, settings), "RoleNotApplied") do
-        :ok -> {:cont, :ok}
-        error -> {:halt, error}
-      end
-    end)
+    each(
+      [:owner, :app],
+      &applied(conn, Binding.database_role(binding, &1, settings), "RoleNotApplied")
+    )
   end
 
   # D-54: the schema is added to the resource's apps Database, whose other entries are other
@@ -580,15 +574,27 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
-  # Found by the binding's labels, not by name: a grants Job is named after the image that ran it,
-  # so one an earlier version of EHOS made goes too, and so does anything a later version names
-  # otherwise. The operator's settings are not needed, so a deployment still goes when they fail.
+  # Found by the binding's labels: a grants Job is named after the image that ran it, so one an
+  # earlier version of EHOS made goes too, and so does anything a later version names otherwise.
+  # And by the names it knows, whatever their labels: a password's copy someone relabelled would
+  # otherwise outlive the deployment, and the rule letting pods reach the instance with it. The
+  # operator's settings are not needed, so a deployment still goes when they fail.
   defp removed(conn, binding) do
     namespace = Binding.namespace(binding)
+    labels = Binding.labels(binding)
 
-    each(@made, fn {api_version, kind} ->
-      removed_all(conn, api_version, kind, namespace, Binding.labels(binding))
-    end)
+    named = [
+      {"networking.k8s.io/v1", "NetworkPolicy",
+       Binding.network_policy(binding)["metadata"]["name"]},
+      {"v1", "Secret", Binding.secret_name(binding, :owner)},
+      {"v1", "Secret", Binding.secret_name(binding, :app)}
+    ]
+
+    with :ok <- each(@made, fn {api, kind} -> removed_all(conn, api, kind, namespace, labels) end) do
+      each(named, fn {api, kind, name} ->
+        deleted(conn, api, kind, namespace, name, "NotRemoved")
+      end)
+    end
   end
 
   defp removed_all(conn, api_version, kind, namespace, labels) do

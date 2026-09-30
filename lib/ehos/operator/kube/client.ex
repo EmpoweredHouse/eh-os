@@ -23,6 +23,10 @@ defmodule Ehos.Operator.Kube.Client do
   end
 
   @impl true
+  # An empty selector would list every object of the kind in the namespace.
+  def list(_conn, _api_version, _kind, _namespace, labels) when labels == %{},
+    do: {:error, {:invalid, "a list names at least one label"}}
+
   def list(conn, api_version, kind, namespace, labels) do
     operation =
       api_version |> K8s.Client.list(kind, namespace: namespace) |> K8s.Selector.label(labels)
