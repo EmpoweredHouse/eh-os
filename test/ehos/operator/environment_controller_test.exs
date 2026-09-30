@@ -134,6 +134,31 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
     assert events(result) == []
   end
 
+  describe "without a pull credential" do
+    test "a copy the operator made before is removed, so a credential taken away is not kept" do
+      KubeMock
+      |> expect(:create, 2, fn _conn, _manifest -> :ok end)
+      |> expect(:apply, 6, fn _conn, _manifest -> :ok end)
+      |> expect(:get, fn _conn, "v1", "Secret", "ehos-env-production", "ehos-pull" ->
+        {:ok, Environment.pull_secret("production", "{}")}
+      end)
+      |> expect(:delete, fn _conn, "v1", "Secret", "ehos-env-production", "ehos-pull" -> :ok end)
+
+      assert %{"status" => "True"} = ready(run(:add, environment(1, finalizers: [@finalizer])))
+    end
+
+    test "a Secret of that name the operator did not make is left alone" do
+      KubeMock
+      |> expect(:create, 2, fn _conn, _manifest -> :ok end)
+      |> expect(:apply, 6, fn _conn, _manifest -> :ok end)
+      |> expect(:get, fn _conn, "v1", "Secret", "ehos-env-production", "ehos-pull" ->
+        {:ok, %{"kind" => "Secret", "metadata" => %{"name" => "ehos-pull"}}}
+      end)
+
+      assert %{"status" => "True"} = ready(run(:add, environment(1, finalizers: [@finalizer])))
+    end
+  end
+
   test "a namespace of that name that is not this environment's is left alone" do
     KubeMock
     |> expect(:create, fn _conn, _namespace -> {:error, :already_exists} end)

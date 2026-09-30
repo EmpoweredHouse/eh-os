@@ -194,11 +194,9 @@ defmodule Ehos.Operator.EnvironmentController do
       {:error, :not_found} ->
         :ok
 
-      {:ok, _copy} ->
-        case Kube.impl().delete(conn, "v1", "Secret", namespace, secret) do
-          result when result in [:ok, {:error, :not_found}] -> :ok
-          {:error, reason} -> {:error, "PullCredentialNotApplied", describe(reason)}
-        end
+      # Only a copy the operator made: its labels say so.
+      {:ok, copy} ->
+        if Environment.ours?(copy, name), do: pull_deleted(conn, namespace, secret), else: :ok
 
       {:error, reason} ->
         {:error, "PullCredentialNotApplied", describe(reason)}
@@ -208,6 +206,13 @@ defmodule Ehos.Operator.EnvironmentController do
   # The path is EHOS_PULL_CREDENTIAL_FILE, which the chart sets to the file it mounts, never input
   # from a request or an object.
   # sobelow_skip ["Traversal.FileModule"]
+  defp pull_deleted(conn, namespace, secret) do
+    case Kube.impl().delete(conn, "v1", "Secret", namespace, secret) do
+      result when result in [:ok, {:error, :not_found}] -> :ok
+      {:error, reason} -> {:error, "PullCredentialNotApplied", describe(reason)}
+    end
+  end
+
   defp pull_credential(conn, name, %Environment{pull_credential: path}) do
     with {:ok, document} <- File.read(path),
          {:ok, %{"auths" => auths}} when is_map(auths) <- Jason.decode(document) do

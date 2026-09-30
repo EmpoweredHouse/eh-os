@@ -158,11 +158,13 @@ defmodule Ehos.Operator.Environment do
   end
 
   defp issuer?(issuer) do
-    is_binary(issuer) and
-      match?(
-        %URI{scheme: scheme, host: host} when scheme in ["https", "http"] and host != "",
-        URI.parse(issuer)
-      )
+    case is_binary(issuer) && URI.new(issuer) do
+      {:ok, %URI{scheme: scheme, host: host}} when scheme in ["https", "http"] ->
+        is_binary(host) and host != ""
+
+      _not_a_url ->
+        false
+    end
   end
 
   defp ingress(map) do
