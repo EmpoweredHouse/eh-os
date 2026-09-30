@@ -113,9 +113,38 @@ defmodule Ehos.Cluster.LocalCaTest do
           {certificate(["ledger.#{name}.ehos.localhost"], %{"ipAddresses" => ["10.0.0.1"]}),
            "an IP address"},
           {certificate(["ledger.#{name}.ehos.localhost"], %{"commonName" => "ehos.localhost"}),
-           "the console's name as its common name"}
+           "the console's name as its common name"},
+          {certificate(["ledger.#{name}.ehos.localhost"], %{
+             "literalSubject" => "CN=ehos.localhost"
+           }), "a literal subject"}
         ] do
       assert admitted(managed, manifest, dir) == {:denied, @policy}, why
+    end
+  end
+
+  # cert-manager's roles let whoever may edit a namespace create a request, and its approver
+  # approves every one; its CSR could name anything under ehos.localhost.
+  test "a request to the local CA is refused from anyone but cert-manager's controller", %{
+    managed: managed,
+    tmp_dir: dir
+  } do
+    request = %{
+      "apiVersion" => "cert-manager.io/v1",
+      "kind" => "CertificateRequest",
+      "metadata" => %{"name" => "cluster-test-#{System.unique_integer([:positive])}"},
+      "spec" => %{
+        "request" => Base.encode64(signing_request(dir)),
+        "issuerRef" => %{
+          "name" => "ehos-local-ca",
+          "kind" => "ClusterIssuer",
+          "group" => "cert-manager.io"
+        },
+        "usages" => ["server auth"]
+      }
+    }
+
+    for ns <- [managed, namespace()] do
+      assert admitted(ns, request, dir) == {:denied, @policy}, ns
     end
   end
 

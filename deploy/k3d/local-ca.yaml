@@ -54,10 +54,12 @@ spec:
     secretName: ehos-local-ca
 ---
 # D-62: a `ClusterIssuer` serves any namespace that names it, so this policy says which may, and
-# for which names, whoever asks. A `CertificateRequest`'s CSR is not read: in the namespaces it is
-# admitted to, the ones cert-manager makes come from a `Certificate` the first rule checked, and
-# nobody else there may create one. A Kubernetes `CertificateSigningRequest` for the issuer's
-# signer is refused, as D-59 refuses one for the data CA.
+# for which names, whoever asks. An environment's namespace is the one named after it, not any that
+# carries its labels. A `CertificateRequest`'s CSR, which CEL cannot read, is admitted only from
+# cert-manager's own controller, which makes it from a `Certificate` these rules checked: cert-
+# manager's roles let anyone who may edit a namespace create one, and its approver approves every
+# one. A Kubernetes `CertificateSigningRequest` for the issuer's signer is refused, as D-59 refuses
+# one for the data CA.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -85,7 +87,9 @@ spec:
       expression: >-
         namespaceObject != null &&
         namespaceObject.metadata.?labels[?'app.kubernetes.io/managed-by'].orValue('') ==
-          'ehos-operator'
+          'ehos-operator' &&
+        request.namespace == 'ehos-env-' +
+          namespaceObject.metadata.labels[?'ehos.empowered.house/environment'].orValue('')
           ? namespaceObject.metadata.labels[?'ehos.empowered.house/environment'].orValue('')
           : ''
     - name: names
@@ -102,8 +106,14 @@ spec:
       message: Only ehos-system and an environment's namespace may be issued a certificate from the local CA.
       reason: Forbidden
     - expression: >-
+        !variables.local || request.resource.resource != 'certificaterequests' ||
+        request.userInfo.username == 'system:serviceaccount:cert-manager:cert-manager'
+      message: Only cert-manager's controller makes a request to the local CA, from a Certificate.
+      reason: Forbidden
+    - expression: >-
         !variables.local || request.resource.resource != 'certificates' ||
         (!object.spec.?isCA.orValue(false) &&
+         !has(object.spec.literalSubject) &&
          !has(object.spec.ipAddresses) && !has(object.spec.uris) &&
          !has(object.spec.emailAddresses) && !has(object.spec.otherNames) &&
          variables.names.size() > 0 &&

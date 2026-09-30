@@ -85,12 +85,14 @@ operator no new right, and needs no change to the rule already holding an `Ingre
   and one application's key certifies no other's.
 - **The admission policy** `ehos-local-ca`, in `deploy/k3d/local-ca.yaml`, matches every requester:
   - a `Certificate` naming the `ClusterIssuer` is admitted in `ehos-system` only for
-    `ehos.localhost`, and in a namespace labelled managed-by `ehos-operator` only for names of the
-    form `<label>.<that namespace's environment>.ehos.localhost`; it is never a CA, and carries no
-    IP address, URI or email address;
-  - a `CertificateRequest` naming it is admitted only in those namespaces. Its CSR is not read: the
-    ones cert-manager makes come from a `Certificate` the rule above checked, and nobody else there
-    may create one;
+    `ehos.localhost`, and in an environment's namespace, `ehos-env-<environment>` labelled
+    managed-by `ehos-operator` and as that environment's, only for names of the form
+    `<label>.<environment>.ehos.localhost`; it is never a CA, and carries no IP address, URI, email
+    address or literal subject;
+  - a `CertificateRequest` naming it is admitted only in those namespaces, and only from
+    cert-manager's own controller, which makes it from a `Certificate` the rule above checked. Its
+    CSR, which CEL cannot read, is not: cert-manager's roles let anyone who may edit a namespace
+    create a request, and its approver approves every one;
   - a Kubernetes `CertificateSigningRequest` for its signer is refused, as D-59 refuses one for the
     data CA.
 
@@ -122,9 +124,9 @@ rewritten.
 - Bad, because a `ClusterIssuer` is usable from any namespace unless the policy refuses it. The
   policy is one more object whose absence widens what can be certified; a cluster test fails
   without it.
-- Bad, because a `CertificateRequest` written by hand in an environment's namespace, by someone with
-  the rights to write one there, is not checked by name. Only cluster administrators hold such
-  rights; the operator does not.
+- Bad, because a request is trusted by who makes it, cert-manager's controller, not by what its CSR
+  names: a compromised controller could have any name under `ehos.localhost` signed. It holds the
+  CA's key already.
 - Bad, because the CA changes: a cluster made before this change gets a new CA on its next
   `mix ehos.cluster up`, and a developer who trusted the old one trusts the new file again.
 - Bad, because one certificate per host is issued per application and entry, which on a large
