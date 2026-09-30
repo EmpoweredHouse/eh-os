@@ -66,6 +66,38 @@ and an `ehos.manifest/v2`: `ehos-ledger` publishes a v1, which a deployment refu
   cases. Full cluster run before the review's fixes: 81 of 82, the one failure Traefik serving its
   own certificate for a moment after the Secret appears, which the test now waits out.
 
+**The pre-PR review of 6a**, first round (both reviews), found, and the branch fixed, each with a
+test seen to fail before:
+
+- an entry is `<application>-<entry>`, so `ledger`'s `api` and `ledger-api`'s `web` shared a
+  Service, an Ingress and a host, each pass taking them over: the operator refuses such a name
+  (`NameTaken`), removes by name only what another application's labels are not on, and keeps the
+  certificate in `ehos-tls-<name>`, a prefix no name reaches;
+- a failed workload step lost `DataReady` and `grantsJob`, so the grants ran again every pass;
+- removing a deployment written before `health` was required removed nothing and let it go;
+- the issuer took `https:ehos.localhost`; the `ehos-pull` copy was deleted whoever made it;
+- anyone who may edit a namespace could have cert-manager sign a `CertificateRequest` for
+  `ehos.localhost`, and `literalSubject` slipped past the name check: only cert-manager's
+  controller makes a request now, in a namespace named `ehos-env-<its environment>`;
+- `mix ehos.cluster deploy` on a cluster older than D-62 said nothing useful.
+
+**The second round** (both reviews, of those fixes) found, and the branch fixed:
+
+- a list's items carry no `kind`, so `NameTaken` crashed the pass: the fake cluster now lists as
+  the API server does;
+- two passes that both found a name free could still each take it: the operator's policy refuses
+  an update that changes a Service's or an Ingress's application;
+- a route's certificate outlived its Ingress when removed by labels or after a failed delete:
+  it goes first, and cert-manager now gives each Secret to its Certificate;
+- the local CA's policy refused the garbage collector's update of a request, and let through a
+  subject or a usage beyond serving TLS;
+- a stale entry waited behind the rest of its application's pass.
+
+Left: #76's cost per pass, which 6a raises (a list of every application's Services and Ingresses
+per deployment pass); a race between two first deployments, which 6b's refusal closes. The full
+cluster run after the fixes: 84 of 85, the one failure step 4's environment removal outlasting its
+90 s under the suite's load; it passed alone, 5 of 5.
+
 **#73, as merged** (PR #80):
 
 - `owned/2` reads both roles' `DatabaseRole`s. With neither there, a schema listed in the
