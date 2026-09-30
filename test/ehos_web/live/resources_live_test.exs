@@ -1,0 +1,394 @@
+defmodule EhosWeb.ResourcesLiveTest do
+  # D-54 and D-57 in the console: the register of resources, setting a resource's class once, and
+  # the bindings on an environment's page.
+  use EhosWeb.ConnCase, async: true
+
+  import Phoenix.LiveViewTest
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.ResourcesFixtures
+  import Mox
+  import Ecto.Query
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications.Application
+  alias Ehos.Audit.Event
+  alias Ehos.Environments
+  alias Ehos.Environments.ClusterMock
+  alias Ehos.Repo
+  alias Ehos.Resources
+  alias Ehos.Resources.Resource
+
+  @moduletag evidence: "D-54"
+
+  setup :verify_on_exit!
+
+  setup %{conn: conn} do
+    operator = person_fixture()
+    bind_role(operator, "ehos.platform_operator")
+    stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
+    stub(ClusterMock, :environment_statuses, fn -> {:ok, %{}} end)
+    %{conn: log_in_person(conn, operator), operator: Scope.for_person(operator)}
+  end
+
+  defp someone(conn), do: log_in_person(conn, person_fixture())
+
+  describe "/resources" do
+    test "lists every resource with its kind, version and class", %{conn: conn} do
+      shared = resource_fixture(name: "shared", serves: :non_production)
+
+      {:ok, view, _html} = live(conn, ~p"/resources")
+
+      assert has_element?(view, "#resources-#{shared.id}", "shared")
+      assert has_element?(view, "#resources-#{shared.id}", "PostgreSQL 18")
+      assert has_element?(view, "#resources-#{shared.id}-serves", "non-production")
+      refute has_element?(view, "#resources-#{shared.id}-classify")
+    end
+
+    @tag evidence: "D-57"
+    test "sets an unclassified resource's class, once", %{conn: conn} do
+      resource = resource_fixture(serves: nil)
+
+      {:ok, view, _html} = live(conn, ~p"/resources")
+
+      view
+      |> form("#resources-#{resource.id}-classify",
+        resource: %{id: resource.id, serves: "production"}
+      )
+      |> render_submit()
+
+      assert Repo.get!(Resource, resource.id).serves == :production
+      assert has_element?(view, "#resources-#{resource.id}-serves", "production environments")
+      refute has_element?(view, "#resources-#{resource.id}-classify")
+    end
+
+    test "shows the register, and no form, to someone who may not classify", %{conn: conn} do
+      resource = resource_fixture(serves: nil)
+
+      {:ok, view, _html} = live(someone(conn), ~p"/resources")
+
+      assert has_element?(view, "#resources-#{resource.id}-serves", "Not set yet")
+      refute has_element?(view, "#resources-#{resource.id}-classify")
+    end
+
+    test "says when nothing is registered", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/resources")
+      assert has_element?(view, "#no-resources")
+    end
+  end
+
+  describe "an environment's resources" do
+    test "binds its default among the resources of its class", %{conn: conn} do
+      environment_fixture(%{name: "production", type: "production"})
+      production = resource_fixture(name: "prod-db")
+      other = resource_fixture(name: "test-db", serves: :non_production)
+
+      {:ok, view, _html} = live(conn, ~p"/environments/production")
+
+      assert has_element?(view, "#default-resource", "None")
+      assert has_element?(view, "#default-resource-form option[value='#{production.id}']")
+      refute has_element?(view, "#default-resource-form option[value='#{other.id}']")
+
+      view
+      |> form("#default-resource-form", default: %{resource: production.id})
+      |> render_submit()
+
+      assert has_element?(view, "#default-resource", "prod-db")
+    end
+
+    @tag evidence: "D-57"
+    test "refuses, and records, a resource across the line the page did not offer", %{conn: conn} do
+      environment_fixture(%{name: "production", type: "production"})
+      resource_fixture(name: "prod-db")
+      other = resource_fixture(name: "test-db", serves: :non_production)
+
+      {:ok, view, _html} = live(conn, ~p"/environments/production")
+
+      render_submit(view, "bind_default", %{"default" => %{"resource" => other.id}})
+
+      assert has_element?(view, "#flash-error", "(D-57)")
+      assert has_element?(view, "#default-resource", "None")
+
+      assert [%{outcome: :refused, reason: "across_the_line"}] =
+               Repo.all(from e in Event, where: e.action == "resource.bind")
+
+      render_submit(view, "bind_default", %{"default" => %{"resource" => "not-an-id"}})
+      assert has_element?(view, "#flash-error", "Choose a resource")
+
+      # A form's value may be a list or a map, as a crafted request sends it: nothing crashes.
+      render_submit(view, "bind_default", %{"default" => %{"resource" => ["x"]}})
+      assert has_element?(view, "#flash-error", "Choose a resource")
+
+      render_submit(view, "bind_application", %{
+        "override" => %{"application" => %{"x" => "y"}, "resource" => ["x"]}
+      })
+
+      assert has_element?(view, "#flash-error", "no longer exists")
+      render_click(view, "unbind", %{"id" => ["x"]})
+      assert has_element?(view, "#flash-error", "That binding no longer exists.")
+    end
+
+    # D-58: a default binding names the environment, so it must be removable where it is shown.
+    test "removes the default, after which the environment can be removed", %{conn: conn} do
+      stub(ClusterMock, :delete_environment, fn "production" -> :ok end)
+      environment = environment_fixture(%{name: "production", type: "production"})
+      default_binding_fixture(environment, resource_fixture(name: "prod-db"))
+
+      {:ok, view, _html} = live(conn, ~p"/environments/production")
+
+      view |> element("#unbind-default") |> render_click()
+
+      assert has_element?(view, "#default-resource", "None")
+      assert Resources.bindings(environment) == []
+
+      view |> element("#remove-environment") |> render_click()
+      assert Environments.get_environment_by_name("production") == nil
+    end
+
+    test "gives an application its own resource, and removes it", %{conn: conn} do
+      environment = environment_fixture(%{name: "production", type: "production"})
+      ledger = Repo.insert!(%Application{name: "ledger"})
+      own = resource_fixture(name: "ledger-db")
+
+      {:ok, view, _html} = live(conn, ~p"/environments/production")
+      assert has_element?(view, "#no-application-resources")
+
+      view
+      |> form("#application-resource-form", override: %{application: ledger.id, resource: own.id})
+      |> render_submit()
+
+      [binding] = Resources.bindings(environment)
+      assert has_element?(view, "#overrides-#{binding.id}", "ledger_production")
+
+      view |> element("#overrides-#{binding.id}-unbind") |> render_click()
+
+      assert Resources.bindings(environment) == []
+      assert has_element?(view, "#no-application-resources")
+    end
+
+    test "says why a binding was refused", %{conn: conn, operator: operator} do
+      environment = environment_fixture(%{name: "production", type: "production"})
+      ledger = Repo.insert!(%Application{name: "ledger"})
+
+      {:ok, binding} =
+        Resources.bind_application(operator, environment, ledger, resource_fixture())
+
+      Repo.update!(Ecto.Changeset.change(binding, used_at: DateTime.utc_now(:second)))
+
+      {:ok, view, _html} = live(conn, ~p"/environments/production")
+
+      assert has_element?(view, "#overrides-#{binding.id}-used")
+      refute has_element?(view, "#overrides-#{binding.id}-unbind")
+
+      render_click(view, "unbind", %{"id" => binding.id})
+      assert has_element?(view, "#flash-error", "does not move")
+    end
+
+    test "shows the default, and no form and no application, to someone who may not bind", %{
+      conn: conn,
+      operator: operator
+    } do
+      environment = environment_fixture(%{name: "production", type: "production"})
+      default_binding_fixture(environment, resource_fixture(name: "prod-db"))
+      ledger = Repo.insert!(%Application{name: "ledger"})
+
+      {:ok, _binding} =
+        Resources.bind_application(operator, environment, ledger, resource_fixture())
+
+      {:ok, view, _html} = live(someone(conn), ~p"/environments/production")
+
+      assert has_element?(view, "#default-resource", "prod-db")
+      refute has_element?(view, "#unbind-default")
+      refute has_element?(view, "#default-resource-form")
+      refute has_element?(view, "#application-resource-form")
+
+      # The list of applications needs ehos.application.register; their bindings here do too.
+      refute has_element?(view, "#application-resources")
+      refute render(view) =~ "ledger_production"
+
+      # A binding asked for all the same is refused, and recorded.
+      render_submit(view, "bind_application", %{
+        "override" => %{"application" => ledger.id, "resource" => resource_fixture().id}
+      })
+
+      assert has_element?(view, "#flash-error", "needs ehos.resource.manage")
+
+      assert %{outcome: :refused, reason: "forbidden"} =
+               Repo.one(
+                 from e in Event,
+                   where: e.action == "resource.bind" and e.outcome == :refused
+               )
+    end
+  end
+
+  describe "creating an environment" do
+    test "binds the default chosen with it", %{conn: conn} do
+      stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
+      production = resource_fixture(name: "prod-db")
+      other = resource_fixture(name: "test-db", serves: :non_production)
+
+      {:ok, view, _html} = live(conn, ~p"/environments")
+
+      # The resources offered follow the type chosen (D-57).
+      assert has_element?(view, "#environment-resource option[value='#{production.id}']")
+
+      view
+      |> form("#environment-form", environment: %{name: "review-1", type: "ephemeral"})
+      |> render_change()
+
+      assert has_element?(view, "#environment-resource option[value='#{other.id}']")
+      refute has_element?(view, "#environment-resource option[value='#{production.id}']")
+
+      view
+      |> form("#environment-form",
+        environment: %{name: "review-1", type: "ephemeral", resource: other.id}
+      )
+      |> render_submit()
+
+      environment = Environments.get_environment_by_name("review-1")
+      assert [%{resource_id: resource_id}] = Resources.bindings(environment)
+      assert resource_id == other.id
+      assert has_element?(view, "#flash-info", "Its default resource is test-db.")
+    end
+  end
+
+  describe "refusals" do
+    test "each reason a decision is refused for is said in words" do
+      for reason <- [
+            :forbidden,
+            :already_set,
+            :invalid,
+            :not_found,
+            :not_classified,
+            :across_the_line,
+            :used,
+            :schema_taken,
+            :schema_too_long,
+            :schema_reserved,
+            Ecto.Changeset.change(%Resource{})
+          ] do
+        assert EhosWeb.ResourcesLive.refusal(reason) =~ ~r/\w+/
+      end
+    end
+
+    test "setting a class another person set meanwhile says it is set", %{conn: conn} do
+      resource = resource_fixture(serves: nil)
+      {:ok, view, _html} = live(conn, ~p"/resources")
+
+      Repo.update!(
+        Ecto.Changeset.change(resource,
+          serves: :production,
+          serves_set_at: DateTime.utc_now(:second)
+        )
+      )
+
+      render_submit(view, "classify", %{
+        "resource" => %{"id" => resource.id, "serves" => "non_production"}
+      })
+
+      assert has_element?(view, "#flash-error", "set already")
+      assert has_element?(view, "#resources-#{resource.id}-serves", "production environments")
+    end
+
+    # D-39: a crafted request that names a resource is a decision like the form's: its capability
+    # is checked, and its refusal recorded.
+    test "a classification sent without its fields is refused, recorded, and crashes nothing", %{
+      conn: conn
+    } do
+      resource = resource_fixture(serves: nil)
+      {:ok, view, _html} = live(conn, ~p"/resources")
+
+      render_submit(view, "classify", %{"resource" => %{"id" => resource.id}})
+      assert has_element?(view, "#flash-error", "production environments or non-production")
+
+      assert [%{outcome: :refused, reason: "invalid"}] =
+               Repo.all(from e in Event, where: e.action == "resource.classify")
+
+      render_submit(view, "classify", %{})
+      assert has_element?(view, "#flash-error", "not registered")
+
+      render_submit(view, "classify", %{"resource" => "x"})
+      assert has_element?(view, "#flash-error", "not registered")
+
+      # Someone who may not classify is refused for that, whatever the request lacks.
+      {:ok, view, _html} = live(someone(conn), ~p"/resources")
+      render_submit(view, "classify", %{"resource" => %{"id" => resource.id}})
+      assert has_element?(view, "#flash-error", "needs ehos.resource.manage")
+      assert Repo.get!(Resource, resource.id).serves == nil
+    end
+
+    test "a binding's event sent without its fields crashes nothing", %{conn: conn} do
+      environment_fixture(%{name: "production", type: "production"})
+      {:ok, view, _html} = live(conn, ~p"/environments/production")
+
+      render_submit(view, "bind_default", %{})
+      assert has_element?(view, "#flash-error", "Choose a resource")
+
+      render_submit(view, "bind_application", %{"override" => %{"resource" => "x"}})
+      assert has_element?(view, "#flash-error", "no longer exists")
+
+      render_click(view, "unbind", %{})
+      assert has_element?(view, "#flash-error", "That binding no longer exists.")
+    end
+
+    test "the creation form takes only text as its resource", %{conn: conn} do
+      stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
+      {:ok, view, _html} = live(conn, ~p"/environments")
+
+      render_change(view, "validate", %{
+        "environment" => %{"name" => "review-2", "type" => "ephemeral", "resource" => %{"x" => 1}}
+      })
+
+      assert has_element?(view, "#environment-form")
+
+      render_submit(view, "create", %{
+        "environment" => %{"name" => "review-2", "type" => "ephemeral", "resource" => false}
+      })
+
+      assert Environments.get_environment_by_name("review-2")
+      assert has_element?(view, "#flash-info", "The operator is making its namespace.")
+    end
+
+    test "a resource that is not registered is said to be so", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/resources")
+
+      render_submit(view, "classify", %{
+        "resource" => %{"id" => Ecto.UUID.generate(), "serves" => "production"}
+      })
+
+      assert has_element?(view, "#flash-error", "not registered")
+    end
+
+    test "an application's binding refused is said, and a binding elsewhere is not removed", %{
+      conn: conn,
+      operator: operator
+    } do
+      environment_fixture(%{name: "production", type: "production"})
+      elsewhere = environment_fixture(%{name: "production-us", type: "production"})
+      long = Repo.insert!(%Application{name: String.duplicate("a", 50)})
+      ledger = Repo.insert!(%Application{name: "ledger"})
+      resource = resource_fixture()
+      {:ok, other} = Resources.bind_application(operator, elsewhere, ledger, resource)
+
+      {:ok, view, _html} = live(conn, ~p"/environments/production")
+
+      view
+      |> form("#application-resource-form",
+        override: %{application: long.id, resource: resource.id}
+      )
+      |> render_submit()
+
+      assert has_element?(view, "#flash-error", "longer than 57 characters")
+
+      render_submit(view, "bind_application", %{
+        "override" => %{"application" => Ecto.UUID.generate(), "resource" => resource.id}
+      })
+
+      assert has_element?(view, "#flash-error", "no longer exists")
+
+      render_click(view, "unbind", %{"id" => other.id})
+      assert has_element?(view, "#flash-error", "That binding no longer exists.")
+      assert Resources.get_binding(other.id)
+    end
+  end
+end

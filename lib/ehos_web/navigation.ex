@@ -92,6 +92,14 @@ defmodule EhosWeb.Navigation do
          icon: "hero-server-stack",
          nested?: true
        }},
+      # Anyone signed in sees the register; classifying and binding need ehos.resource.manage.
+      {:signed_in,
+       %{
+         id: "nav-resources",
+         label: "Resources",
+         to: ~p"/resources",
+         icon: "hero-circle-stack"
+       }},
       {EhosWeb.BindingsLive,
        %{id: "nav-bindings", label: "Bindings", to: ~p"/bindings", icon: "hero-link"}},
       {EhosWeb.AuditLive,

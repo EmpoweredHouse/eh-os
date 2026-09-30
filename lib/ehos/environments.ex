@@ -80,8 +80,8 @@ defmodule Ehos.Environments do
   Removes `environment`, as a decision of `scope` (D-58): marks its row removed and deletes its
   `EhosEnvironment`, whose finalizer holds it until the operator has deleted the namespace.
 
-  Refused while anything names the environment: a role binding or a version in force. Each is
-  removed first, by its own decision. Refused too when it is already removed, and when the API
+  Refused while anything names the environment: a role binding, a version in force or a resource
+  binding. Each is removed first, by its own decision. Refused too when it is already removed, and when the API
   server refuses the deletion or cannot be reached.
   """
   @spec remove(Scope.t() | nil, Environment.t()) :: {:ok, Environment.t()} | {:error, refusal()}
@@ -175,7 +175,11 @@ defmodule Ehos.Environments do
 
   defp unused(%Environment{id: id}) do
     named_by =
-      for {what, schema} <- [role_bindings: RoleBinding, versions_in_force: VersionInForce],
+      for {what, schema} <- [
+            role_bindings: RoleBinding,
+            versions_in_force: VersionInForce,
+            resource_bindings: Ehos.Resources.Binding
+          ],
           Repo.exists?(from r in schema, where: r.environment_id == ^id),
           do: Atom.to_string(what)
 

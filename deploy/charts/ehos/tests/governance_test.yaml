@@ -338,6 +338,8 @@ tests:
               value: "4001"
             - name: POOL_SIZE
               value: "10"
+            - name: EHOS_DATA_RESOURCES
+              value: '[{"kind":"postgres","name":"shared","provider":"cloudnativepg","version":18}]'
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:
@@ -363,10 +365,10 @@ tests:
     asserts:
       - lengthEqual:
           path: spec.template.spec.initContainers[0].env
-          count: 10
+          count: 11
       - lengthEqual:
           path: spec.template.spec.containers[0].env
-          count: 12
+          count: 13
 
   - it: verifies the database with CloudNativePG's CA, mounting only its certificate
     documentSelector:
@@ -695,3 +697,33 @@ tests:
       - equal:
           path: automountServiceAccountToken
           value: false
+
+  # D-54: bin/migrate registers the chart's data resources, and reads them from the same variable.
+  - it: gives the migrations and the server the data resources to register
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: EHOS_DATA_RESOURCES
+            value: '[{"kind":"postgres","name":"shared","provider":"cloudnativepg","version":18}]'
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_DATA_RESOURCES
+            value: '[{"kind":"postgres","name":"shared","provider":"cloudnativepg","version":18}]'
+
+  - it: gives an empty list when no data resource is listed
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      dataResources: null
+    asserts:
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: EHOS_DATA_RESOURCES
+            value: "[]"

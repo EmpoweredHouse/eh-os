@@ -3,6 +3,7 @@ defmodule Ehos.DeploymentsTest do
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.ResourcesFixtures
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
@@ -170,6 +171,83 @@ defmodule Ehos.DeploymentsTest do
 
       assert preview.refusals == [
                "needs.database: #{c.production.name} has no resource bound for a postgres database"
+             ]
+    end
+
+    @tag evidence: "D-54"
+    test "a database is bound to the environment's default, with the schema a deployment would get",
+         c do
+      resource = resource_fixture(version: 18)
+      default_binding_fixture(c.production, resource)
+
+      assert {:ok, preview} = preview(c.admin, c.production, v2())
+
+      schema = Ehos.Resources.schema_name("ledger", c.production.name)
+
+      assert [%{binding: {:bound, bound}}] = preview.needs
+      assert bound == "#{resource.name}, PostgreSQL 18, schema #{schema}"
+      assert preview.refusals == []
+    end
+
+    @tag evidence: "FM-28"
+    test "a database the bound resource does not run the version of is refused", c do
+      resource = resource_fixture(version: 18)
+      default_binding_fixture(c.production, resource)
+      document = put_in(v2(), ["needs", "database", "version"], ">= 99")
+
+      assert {:ok, preview} = preview(c.admin, c.production, document)
+
+      assert preview.refusals == [
+               "needs.database: #{resource.name}, bound in #{c.production.name}, runs " <>
+                 "PostgreSQL 18, and the manifest asks for >= 99"
+             ]
+    end
+
+    @tag evidence: "D-57"
+    test "a database bound across the line is refused, whatever put the binding there", c do
+      resource = resource_fixture(serves: :non_production)
+      default_binding_fixture(c.production, resource)
+
+      assert {:ok, preview} = preview(c.admin, c.production, v2())
+
+      assert preview.refusals == [
+               "needs.database: #{resource.name}, bound in #{c.production.name}, does not " <>
+                 "serve production environments"
+             ]
+    end
+
+    test "a database whose schema's name would be another binding's, or too long, is refused",
+         c do
+      default_binding_fixture(c.production, resource_fixture())
+      schema = Ehos.Resources.schema_name("ledger", c.production.name)
+
+      Repo.insert!(%Ehos.Resources.Binding{
+        environment_id: environment_fixture(%{type: "production"}).id,
+        kind: "postgres",
+        resource_id: resource_fixture().id,
+        application_id: Repo.insert!(%Ehos.Applications.Application{name: "other"}).id,
+        schema: schema
+      })
+
+      assert {:ok, preview} = preview(c.admin, c.production, v2())
+      assert preview.refusals == ["needs.database: the schema #{schema} is another binding's"]
+
+      long = environment_fixture(%{type: "production", name: String.duplicate("p", 54)})
+      default_binding_fixture(long, resource_fixture())
+
+      assert {:ok, preview} = preview(c.admin, long, v2())
+      assert [refusal] = preview.refusals
+      assert refusal =~ "is longer than 57 characters"
+    end
+
+    test "a database whose schema's name PostgreSQL reserves is refused", c do
+      database = environment_fixture(%{type: "production", name: "database"})
+      default_binding_fixture(database, resource_fixture())
+
+      assert {:ok, preview} = preview(c.admin, database, rename_v2(v2(), "pg"))
+
+      assert preview.refusals == [
+               "needs.database: the schema pg_database is a name PostgreSQL reserves"
              ]
     end
 

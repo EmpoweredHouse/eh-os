@@ -1,0 +1,224 @@
+suite: data resources
+templates:
+  - templates/data.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+tests:
+  # D-54: ehos-data is the chart's, not an environment's, and runs nothing privileged.
+  - it: makes ehos-data restricted and labelled as Helm's, not the operator's
+    documentSelector:
+      path: kind
+      value: Namespace
+    asserts:
+      - equal:
+          path: metadata.name
+          value: ehos-data
+      - equal:
+          path: metadata.labels["app.kubernetes.io/managed-by"]
+          value: Helm
+      - equal:
+          path: metadata.labels["pod-security.kubernetes.io/enforce"]
+          value: restricted
+
+  - it: makes each instance a Cluster with superuser access off, apps owned by apps_owner
+    documentSelector:
+      path: kind
+      value: Cluster
+    asserts:
+      - equal:
+          path: metadata.name
+          value: shared
+      - equal:
+          path: metadata.namespace
+          value: ehos-data
+      - equal:
+          path: spec.enableSuperuserAccess
+          value: false
+      - equal:
+          path: spec.bootstrap.initdb.database
+          value: apps
+      - equal:
+          path: spec.bootstrap.initdb.owner
+          value: apps_owner
+      - equal:
+          path: spec.bootstrap.initdb.postInitSQL
+          value: ["REVOKE CONNECT ON DATABASE postgres FROM PUBLIC"]
+      - equal:
+          path: spec.bootstrap.initdb.postInitApplicationSQL
+          value: ["REVOKE TEMPORARY ON DATABASE apps FROM PUBLIC"]
+      - matchRegex:
+          path: spec.imageName
+          pattern: "@sha256:[a-f0-9]{64}$"
+
+  # CloudNativePG appends `host all all all scram-sha-256`: the chart's rules must refuse first.
+  - it: admits application roles to apps only, over TLS, and apps_owner from nowhere
+    documentSelector:
+      path: kind
+      value: Cluster
+    asserts:
+      - equal:
+          path: spec.postgresql.pg_hba
+          value:
+            - host all apps_owner all reject
+            - hostssl apps all all scram-sha-256
+            - host all all all reject
+
+  - it: makes a Cluster for every instance listed
+    set:
+      dataResources.postgres:
+        - name: shared
+          version: 18
+          imageName: ghcr.io/cloudnative-pg/postgresql:18@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          storageSize: 1Gi
+        - name: payroll-eu
+          version: 17
+          imageName: ghcr.io/cloudnative-pg/postgresql:17@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          storageSize: 5Gi
+          storageClass: fast
+    asserts:
+      - hasDocuments:
+          count: 8
+      - equal:
+          path: spec.storage.storageClass
+          value: fast
+        documentSelector:
+          path: metadata.name
+          value: payroll-eu
+
+  - it: admits environments on 5432, CloudNativePG on 8000 and 5432, and nothing else in
+    documentSelector:
+      path: metadata.name
+      value: ehos-data-from-environments
+    asserts:
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - namespaceSelector:
+                    matchLabels:
+                      app.kubernetes.io/managed-by: ehos-operator
+              ports:
+                - port: 5432
+                  protocol: TCP
+
+  - it: lets CloudNativePG's operator reach each instance's manager
+    documentSelector:
+      path: metadata.name
+      value: ehos-data-from-cloudnativepg
+    asserts:
+      - equal:
+          path: spec.ingress[0].from[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]
+          value: cnpg-system
+      - equal:
+          path: spec.ingress[0].ports
+          value:
+            - port: 8000
+              protocol: TCP
+            - port: 5432
+              protocol: TCP
+
+  - it: denies everything else to every pod in ehos-data
+    documentSelector:
+      path: metadata.name
+      value: ehos-data-default-deny
+    asserts:
+      - equal:
+          path: spec
+          value:
+            podSelector: {}
+            policyTypes: ["Ingress", "Egress"]
+
+  - it: installs nothing when no instance is listed
+    set:
+      dataResources.postgres: []
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: refuses an image by tag
+    set:
+      dataResources.postgres:
+        - name: shared
+          version: 18
+          imageName: ghcr.io/cloudnative-pg/postgresql:18
+          storageSize: 1Gi
+    asserts:
+      - failedTemplate:
+          errorPattern: "must be pinned by digest"
+
+  - it: refuses a name that is not a DNS label
+    set:
+      dataResources.postgres:
+        - name: Shared
+          version: 18
+          imageName: ghcr.io/cloudnative-pg/postgresql:18@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          storageSize: 1Gi
+    asserts:
+      - failedTemplate:
+          errorPattern: "must be a DNS label"
+
+  - it: refuses a version that is not a major version
+    set:
+      dataResources.postgres:
+        - name: shared
+          version: 18.6
+          imageName: ghcr.io/cloudnative-pg/postgresql:18@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          storageSize: 1Gi
+    asserts:
+      - failedTemplate:
+          errorPattern: "must be a PostgreSQL major version"
+
+  - it: refuses a name listed twice
+    set:
+      dataResources.postgres:
+        - name: shared
+          version: 18
+          imageName: ghcr.io/cloudnative-pg/postgresql:18@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          storageSize: 1Gi
+        - name: shared
+          version: 18
+          imageName: ghcr.io/cloudnative-pg/postgresql:18@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          storageSize: 1Gi
+    asserts:
+      - failedTemplate:
+          errorPattern: "is listed twice"
+
+  # Removing an entry, or uninstalling, must not delete what bindings name.
+  - it: keeps the namespace and every instance when Helm would delete them
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+        documentSelector:
+          path: kind
+          value: Cluster
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+        documentSelector:
+          path: kind
+          value: Namespace
+      # Kept data is kept confined: without them, any pod reaches 5432 and 8000.
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+        documentSelector:
+          path: kind
+          value: NetworkPolicy
+          matchMany: true
+
+  # The governance role refuses to start on a list it cannot read: the chart refuses it first.
+  - it: refuses a version above 999, which the governance role would refuse at start
+    set:
+      dataResources.postgres:
+        - name: shared
+          version: 1000
+          imageName: ghcr.io/cloudnative-pg/postgresql:18@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          storageSize: 1Gi
+    asserts:
+      - failedTemplate:
+          errorPattern: "from 1 to 999"

@@ -11,7 +11,7 @@ tests:
   - it: installs each policy with a binding that denies what it refuses
     asserts:
       - hasDocuments:
-          count: 4
+          count: 6
       - equal:
           path: spec.validationActions
           value: ["Deny"]
@@ -104,3 +104,23 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "is not a lowercase DNS name"
+
+  # D-54: ehos-data admits a namespace labelled as the operator's; only the operator labels one.
+  - it: lets nobody but the operator mark a namespace as an environment's
+    documentIndex: 4
+    asserts:
+      - isKind:
+          of: ValidatingAdmissionPolicy
+      - equal:
+          path: metadata.name
+          value: ehos-environment-namespaces
+      - equal:
+          path: spec.matchConditions[0].expression
+          value: request.userInfo.username != 'system:serviceaccount:ehos-system:ehos-operator'
+      - equal:
+          path: spec.matchConstraints.resourceRules
+          value:
+            - apiGroups: [""]
+              apiVersions: ["v1"]
+              resources: ["namespaces", "namespaces/status", "namespaces/finalize"]
+              operations: ["CREATE", "UPDATE"]

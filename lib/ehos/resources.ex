@@ -1,0 +1,615 @@
+defmodule Ehos.Resources do
+  @moduledoc """
+  The register of resources, and which of them satisfies a need in each environment (D-54, D-57).
+
+  A resource is registered from the chart's list when EHOS is installed or upgraded
+  (`register/1`, run by `bin/migrate`): in Stage 5, each managed PostgreSQL instance in `ehos-data`.
+  A person holding `ehos.resource.manage` then sets, once, whether it serves production
+  environments or non-production ones (`classify/3`), and a resource whose class is not set is
+  bound nowhere.
+
+  A binding says which resource satisfies a kind of need in an environment: its default
+  (`bind_default/3`), or one application's own there (`bind_application/4`), which overrides the
+  default and carries the schema's name, `<application>_<environment>`. A binding across D-57's
+  line, a production environment to a non-production resource or the reverse, is refused. So is
+  an application's binding whose schema's name another binding has, that is longer than 57
+  characters, or that PostgreSQL reserves (`pg_…`, `information_schema`). Once a deployment has used a
+  binding it does not move. Every one of these is a decision, recorded allowed or refused.
+
+  `resolve/4` answers which resource, and which schema, a deployment's need would get. An
+  application served by the environment's default has no binding of its own until its first
+  deployment, which inserts it with the schema's name (step 6): the unique index on that name is
+  what keeps two applications, `a-b` in `c` and `a` in `b-c`, from sharing `a_b_c`.
+  """
+
+  import Ecto.Query, warn: false
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications.Application
+  alias Ehos.Audit
+  alias Ehos.Authority
+  alias Ehos.Environments
+  alias Ehos.Environments.Environment
+  alias Ehos.Repo
+  alias Ehos.Resources.{Binding, Resource}
+
+  @manage Authority.capability!("ehos.resource.manage")
+
+  # The kinds of resource there are, and the providers of each. Stage 5 has one of each.
+  @kinds %{"postgres" => ["cloudnativepg"]}
+
+  # A CloudNativePG Cluster's name, which its Services and pods extend.
+  @max_name_length 50
+
+  # PostgreSQL's 63 less `_owner`, the longer of the two roles' suffixes (D-54).
+  @max_schema_length 57
+
+  # An arbitrary key for PostgreSQL's advisory lock: "EHRS" in ASCII. Two governance pods started
+  # together register the chart's list one after the other.
+  @register_lock 0x45485253
+
+  @typedoc "A resource as the chart lists it."
+  @type entry :: %{
+          name: String.t(),
+          kind: String.t(),
+          provider: String.t(),
+          version: pos_integer()
+        }
+
+  @typedoc "Why a decision about a resource or a binding was refused."
+  @type refusal ::
+          :forbidden
+          | :not_found
+          | :invalid
+          | :already_set
+          | :not_classified
+          | :across_the_line
+          | :used
+          | :schema_taken
+          | :schema_too_long
+          | :schema_reserved
+
+  @typedoc "Why a need cannot be bound, as `resolve/4` answers it."
+  @type unresolved ::
+          :unbound
+          | {:across_the_line, Resource.t()}
+          | {:version, Resource.t()}
+          | {:schema_taken, String.t()}
+          | {:schema_too_long, String.t()}
+          | {:schema_reserved, String.t()}
+
+  @doc "The longest name a resource may have."
+  @spec max_name_length() :: pos_integer()
+  def max_name_length, do: @max_name_length
+
+  @doc "The longest name an application's schema may have (D-54)."
+  @spec max_schema_length() :: pos_integer()
+  def max_schema_length, do: @max_schema_length
+
+  @doc "Whether `scope`'s person may classify resources and bind them."
+  @spec manage?(Scope.t() | nil) :: boolean()
+  def manage?(%Scope{person: person}), do: Authority.allowed?(person, @manage, :platform)
+  def manage?(nil), do: false
+
+  @doc """
+  The schema an application gets in an environment, and the prefix of its two roles' names:
+  `<application>_<environment>`, with `-` written as `_` (D-54).
+
+      iex> Ehos.Resources.schema_name("ledger", "production-eu")
+      "ledger_production_eu"
+  """
+  @spec schema_name(String.t(), String.t()) :: String.t()
+  def schema_name(application, environment),
+    do: String.replace(application <> "_" <> environment, "-", "_")
+
+  @doc """
+  The class of resource an environment may be bound to (D-57): a production environment to a
+  resource serving production, any other to one serving non-production.
+  """
+  @spec serves(Environment.t()) :: Resource.serves()
+  def serves(%Environment{type: :production}), do: :production
+  def serves(%Environment{}), do: :non_production
+
+  ## The register
+
+  @doc """
+  Reads the chart's list of resources, `EHOS_DATA_RESOURCES`: a JSON list of objects, each with a
+  `name`, a `kind`, a `provider` and the major `version` it runs. The error says which entry is
+  wrong and why.
+  """
+  @spec settings(String.t()) :: {:ok, [entry()]} | {:error, String.t()}
+  def settings(json) when is_binary(json) do
+    case Jason.decode(json) do
+      {:ok, list} when is_list(list) -> entries(list)
+      _not_a_list -> {:error, "the data resources are not a JSON list"}
+    end
+  end
+
+  defp entries(list) do
+    list
+    |> Enum.with_index()
+    |> Enum.reduce_while({:ok, []}, &add_entry/2)
+    |> case do
+      {:ok, entries} -> {:ok, Enum.reverse(entries)}
+      error -> error
+    end
+  end
+
+  defp add_entry({item, index}, {:ok, entries}) do
+    case entry(item, entries) do
+      {:ok, entry} -> {:cont, {:ok, [entry | entries]}}
+      {:error, why} -> {:halt, {:error, "the data resources' entry #{index} #{why}"}}
+    end
+  end
+
+  defp entry(
+         %{"name" => name, "kind" => kind, "provider" => provider, "version" => version},
+         entries
+       ) do
+    cond do
+      not (is_binary(name) and String.length(name) <= @max_name_length and
+               name =~ ~r/\A[a-z]([-a-z0-9]*[a-z0-9])?\z/) ->
+        {:error,
+         "has a name that is not a DNS label starting with a letter, of at most " <>
+           "#{@max_name_length} characters"}
+
+      Enum.any?(entries, &(&1.name == name)) ->
+        {:error, "repeats the name #{name}"}
+
+      provider not in Map.get(@kinds, kind, []) ->
+        {:error, "is not one of the kinds and providers EHOS knows: #{inspect(@kinds)}"}
+
+      not (is_integer(version) and version in 1..999) ->
+        {:error, "has a version that is not a PostgreSQL major version"}
+
+      true ->
+        {:ok, %{name: name, kind: kind, provider: provider, version: version}}
+    end
+  end
+
+  defp entry(_item, _entries), do: {:error, "lacks a name, a kind, a provider or a version"}
+
+  @doc """
+  Registers each resource the chart lists, as the installation (`Scope.release/0`): a new one is
+  inserted with no class, and one whose kind, provider or version changed is updated. Each is
+  recorded as `resource.register`; one that is unchanged records nothing. A resource the chart no
+  longer lists stays registered, since bindings may name it.
+  """
+  @spec register([entry()]) :: [{String.t(), :registered | :changed | :unchanged}]
+  def register(entries) do
+    {:ok, results} =
+      Repo.transact(fn ->
+        _locked = Repo.query!("SELECT pg_advisory_xact_lock($1)", [@register_lock])
+        {:ok, Enum.map(entries, &register_one/1)}
+      end)
+
+    results
+  end
+
+  defp register_one(%{name: name} = entry) do
+    fields = Map.take(entry, [:kind, :provider, :version])
+
+    case Repo.get_by(Resource, name: name) do
+      nil ->
+        resource = Repo.insert!(struct(Resource, entry))
+        _ = Audit.allowed!(Scope.release(), "resource.register", details: details(resource))
+        {name, :registered}
+
+      %Resource{} = resource ->
+        if Map.take(resource, [:kind, :provider, :version]) == fields do
+          {name, :unchanged}
+        else
+          changed = resource |> Ecto.Changeset.change(fields) |> Repo.update!()
+
+          _ =
+            Audit.allowed!(Scope.release(), "resource.register",
+              details:
+                Map.put(details(changed), "previous", %{
+                  "kind" => resource.kind,
+                  "provider" => resource.provider,
+                  "version" => resource.version
+                })
+            )
+
+          {name, :changed}
+        end
+    end
+  end
+
+  @doc "Every registered resource, in the order of its name."
+  @spec list_resources() :: [Resource.t()]
+  def list_resources, do: Repo.all(from r in Resource, order_by: r.name)
+
+  @doc "The resources `environment` may be bound to: its class's, of any kind, in name order."
+  @spec bindable(Environment.t()) :: [Resource.t()]
+  def bindable(%Environment{} = environment) do
+    serves = serves(environment)
+    Repo.all(from r in Resource, where: r.serves == ^serves, order_by: r.name)
+  end
+
+  @doc "Gets the resource with this id, or nil, also when the id is not a UUID."
+  @spec get_resource(term()) :: Resource.t() | nil
+  def get_resource(id), do: get(Resource, id)
+
+  @doc "Gets the application with this id, to bind, or nil, also when the id is not a UUID."
+  @spec get_application(term()) :: Application.t() | nil
+  def get_application(id), do: get(Application, id)
+
+  # A form's value may be anything a request sends: only a UUID's string names a row.
+  defp get(schema, id) when is_binary(id) do
+    case Ecto.UUID.cast(id) do
+      {:ok, id} -> Repo.get(schema, id)
+      :error -> nil
+    end
+  end
+
+  defp get(_schema, _id), do: nil
+
+  @doc "Gets the resource with this name, or nil."
+  @spec get_resource_by_name(String.t()) :: Resource.t() | nil
+  def get_resource_by_name(name) when is_binary(name), do: Repo.get_by(Resource, name: name)
+
+  @doc """
+  Sets whether `resource` serves production environments or non-production ones, as a decision of
+  `scope` (D-57). `serves` is `"production"` or `"non_production"`. It is set once: refused, and
+  recorded, when it is set already, since every binding was checked against it.
+  """
+  @spec classify(Scope.t() | nil, Resource.t(), String.t() | atom()) ::
+          {:ok, Resource.t()} | {:error, refusal()}
+  def classify(scope, %Resource{} = resource, serves) do
+    entry = [
+      capability: @manage,
+      details: Map.put(details(resource), "serves", Audit.given(serves))
+    ]
+
+    Audit.decide(scope, "resource.classify", entry, fn ->
+      with :ok <- permitted(scope),
+           {:ok, serves} <- cast_serves(serves),
+           do: set_class(resource, serves)
+    end)
+  end
+
+  # Only a resource whose class is not set: two people setting it at once, one wins.
+  defp set_class(resource, serves) do
+    now = DateTime.utc_now(:second)
+    query = from r in Resource, where: r.id == ^resource.id and is_nil(r.serves), select: r
+
+    case Repo.update_all(query, set: [serves: serves, serves_set_at: now, updated_at: now]) do
+      {1, [classified]} -> {:ok, classified, details: details(classified)}
+      {0, []} -> {:error, :already_set}
+    end
+  end
+
+  defp cast_serves(serves) when serves in [:production, :non_production], do: {:ok, serves}
+  defp cast_serves("production"), do: {:ok, :production}
+  defp cast_serves("non_production"), do: {:ok, :non_production}
+  defp cast_serves(_serves), do: {:error, :invalid}
+
+  ## Bindings
+
+  @doc """
+  The bindings in `environment`, defaults first, then each application's, with their resource and
+  application.
+  """
+  @spec bindings(Environment.t()) :: [Binding.t()]
+  def bindings(%Environment{id: id}) do
+    Repo.all(
+      from b in Binding,
+        where: b.environment_id == ^id,
+        left_join: a in assoc(b, :application),
+        order_by: [asc: not is_nil(b.application_id), asc: b.kind, asc: a.name],
+        preload: [:resource, application: a]
+    )
+  end
+
+  @doc """
+  Binds `resource` as `environment`'s default for its kind, as a decision of `scope`, in place of
+  the default there was. Refused across D-57's line, to a resource whose class is not set, and
+  when a deployment has used the default there was.
+  """
+  @spec bind_default(Scope.t() | nil, Environment.t(), Resource.t()) ::
+          {:ok, Binding.t()} | {:error, refusal() | Ecto.Changeset.t()}
+  def bind_default(scope, %Environment{} = environment, %Resource{} = resource) do
+    entry = [capability: @manage, details: binding_details(environment, resource, nil)]
+
+    Audit.decide(scope, "resource.bind", entry, fn ->
+      with :ok <- permitted(scope),
+           {:ok, environment} <- locked(environment),
+           {:ok, resource} <- current(resource),
+           :ok <- on_its_side(environment, resource),
+           do: put_default(environment, resource)
+    end)
+  end
+
+  defp put_default(environment, resource) do
+    existing = locked_binding(environment, resource.kind, nil)
+
+    with :ok <- unused(existing),
+         {:ok, binding} <-
+           (existing || %Binding{environment_id: environment.id, kind: resource.kind})
+           |> Binding.changeset(%{resource_id: resource.id})
+           |> Repo.insert_or_update() do
+      {:ok, binding, details: moved(binding_details(environment, resource, nil), existing)}
+    end
+  end
+
+  @doc """
+  Binds `resource` as `application`'s own in `environment`, as a decision of `scope`: its schema
+  there, `<application>_<environment>`, goes on that resource rather than on the default's. Refused
+  across D-57's line, to a resource whose class is not set, when the application's binding there
+  has been used by a deployment, and when the schema's name is another binding's or too long.
+  """
+  @spec bind_application(Scope.t() | nil, Environment.t(), Application.t(), Resource.t()) ::
+          {:ok, Binding.t()} | {:error, refusal() | Ecto.Changeset.t()}
+  def bind_application(
+        scope,
+        %Environment{} = environment,
+        %Application{} = application,
+        resource
+      ) do
+    schema = schema_name(application.name, environment.name)
+
+    entry = [
+      capability: @manage,
+      scope: {:application, application.id, environment.id},
+      details: binding_details(environment, resource, schema)
+    ]
+
+    Audit.decide(scope, "resource.bind", entry, fn ->
+      with :ok <- permitted(scope),
+           {:ok, environment} <- locked(environment),
+           {:ok, resource} <- current(resource),
+           :ok <- on_its_side(environment, resource),
+           :ok <- fits(schema),
+           existing = locked_binding(environment, resource.kind, application.id),
+           :ok <- unused(existing),
+           do: put_own(existing, environment, application, resource, schema)
+    end)
+  end
+
+  defp put_own(existing, environment, application, resource, schema) do
+    (existing ||
+       %Binding{
+         environment_id: environment.id,
+         kind: resource.kind,
+         application_id: application.id,
+         schema: schema
+       })
+    |> Binding.changeset(%{resource_id: resource.id})
+    |> Repo.insert_or_update()
+    |> case do
+      {:ok, binding} ->
+        {:ok, binding, details: moved(binding_details(environment, resource, schema), existing)}
+
+      # The unique index on the schema's name; its length was checked before.
+      {:error, %Ecto.Changeset{errors: [schema: {_message, [constraint: :unique] ++ _}]}} ->
+        {:error, :schema_taken}
+
+      {:error, changeset} ->
+        {:error, changeset}
+    end
+  end
+
+  @doc """
+  Removes `binding`, as a decision of `scope`. Refused once a deployment has used it: moving an
+  application's data is its own decision (D-54).
+  """
+  @spec unbind(Scope.t() | nil, Binding.t()) :: {:ok, Binding.t()} | {:error, refusal()}
+  def unbind(scope, %Binding{} = binding) do
+    binding = Repo.preload(binding, [:environment, :resource, :application])
+
+    entry = [
+      capability: @manage,
+      scope: binding_scope(binding),
+      details: binding_details(binding.environment, binding.resource, binding.schema)
+    ]
+
+    Audit.decide(scope, "resource.unbind", entry, fn ->
+      with :ok <- permitted(scope),
+           {:ok, _environment} <- locked(binding.environment),
+           %Binding{} = current <-
+             Repo.one(from b in Binding, where: b.id == ^binding.id, lock: "FOR UPDATE") ||
+               {:error, :not_found},
+           :ok <- unused(current) do
+        {:ok, Repo.delete!(current), []}
+      end
+    end)
+  end
+
+  @doc """
+  The applications `scope`'s person may give a binding of their own, in the order of their name:
+  every application for a holder of `ehos.resource.manage`, none for anyone else.
+  """
+  @spec applications(Scope.t() | nil) :: [Application.t()]
+  def applications(scope) do
+    if manage?(scope), do: Repo.all(from a in Application, order_by: a.name), else: []
+  end
+
+  @doc "Gets the binding with this id, or nil, also when the id is not a UUID."
+  @spec get_binding(term()) :: Binding.t() | nil
+  def get_binding(id), do: get(Binding, id)
+
+  @doc """
+  Which resource, and which schema, a need of `kind` would get for the application named
+  `application` in `environment`, whose manifest asks for `version` (`"16"`, `">= 16"` or nil):
+  the application's own binding there, or else the environment's default, with the schema's name
+  derived as a deployment would (D-54). Refused, with the reason, when neither exists, when the
+  resource is across D-57's line or does not run that version, and when the schema's name would be
+  another binding's or too long. It decides nothing.
+  """
+  @spec resolve(Environment.t(), String.t(), String.t(), String.t() | nil) ::
+          {:ok, Resource.t(), String.t()} | {:error, unresolved()}
+  def resolve(%Environment{} = environment, application, kind, version \\ nil) do
+    own =
+      Repo.one(
+        from b in Binding,
+          join: a in assoc(b, :application),
+          where:
+            b.environment_id == ^environment.id and b.kind == ^kind and a.name == ^application,
+          preload: :resource
+      )
+
+    with {:ok, resource, schema} <- own_or_default(own, environment, application, kind),
+         :ok <- resolved_side(environment, resource) do
+      if runs?(resource, version),
+        do: {:ok, resource, schema},
+        else: {:error, {:version, resource}}
+    end
+  end
+
+  defp own_or_default(%Binding{resource: resource, schema: schema}, _environment, _app, _kind),
+    do: {:ok, resource, schema}
+
+  defp own_or_default(nil, environment, application, kind) do
+    default =
+      Repo.one(
+        from b in Binding,
+          where:
+            b.environment_id == ^environment.id and b.kind == ^kind and is_nil(b.application_id),
+          preload: :resource
+      )
+
+    schema = schema_name(application, environment.name)
+
+    cond do
+      default == nil ->
+        {:error, :unbound}
+
+      String.length(schema) > @max_schema_length ->
+        {:error, {:schema_too_long, schema}}
+
+      reserved?(schema) ->
+        {:error, {:schema_reserved, schema}}
+
+      Repo.exists?(from b in Binding, where: b.schema == ^schema) ->
+        {:error, {:schema_taken, schema}}
+
+      true ->
+        {:ok, default.resource, schema}
+    end
+  end
+
+  defp resolved_side(environment, resource) do
+    if resource.serves == serves(environment),
+      do: :ok,
+      else: {:error, {:across_the_line, resource}}
+  end
+
+  @doc """
+  Whether `resource` runs the PostgreSQL major version a manifest asks for: `"16"` for exactly 16,
+  `">= 16"` for 16 or later, nil for any.
+
+      iex> Ehos.Resources.runs?(%Ehos.Resources.Resource{version: 17}, ">= 16")
+      true
+      iex> Ehos.Resources.runs?(%Ehos.Resources.Resource{version: 17}, "16")
+      false
+  """
+  @spec runs?(Resource.t(), String.t() | nil) :: boolean()
+  def runs?(%Resource{}, nil), do: true
+
+  def runs?(%Resource{version: version}, asks) do
+    case Regex.run(~r/\A(>= ?)?([1-9][0-9]{0,2})\z/, asks) do
+      [_all, "", major] -> version == String.to_integer(major)
+      [_all, _at_least, major] -> version >= String.to_integer(major)
+      nil -> false
+    end
+  end
+
+  defp permitted(%Scope{via: :release}), do: :ok
+
+  defp permitted(scope) do
+    if manage?(scope), do: :ok, else: {:error, :forbidden}
+  end
+
+  # D-58: a binding is made while the environment's row is share-locked and found not removed, so
+  # a removal waits for it or is seen by it.
+  defp locked(%Environment{id: id}) do
+    case Environments.lock_current(id, :share) do
+      nil -> {:error, :not_found}
+      environment -> {:ok, environment}
+    end
+  end
+
+  defp current(%Resource{id: id}) do
+    case Repo.get(Resource, id) do
+      nil -> {:error, :not_found}
+      resource -> {:ok, resource}
+    end
+  end
+
+  # D-57: a production environment binds only a resource serving production, any other only one
+  # serving non-production; a resource whose class is not set binds nowhere.
+  defp on_its_side(_environment, %Resource{serves: nil}), do: {:error, :not_classified}
+
+  defp on_its_side(environment, %Resource{serves: serves}) do
+    if serves == serves(environment), do: :ok, else: {:error, :across_the_line}
+  end
+
+  defp fits(schema) do
+    cond do
+      String.length(schema) > @max_schema_length -> {:error, :schema_too_long}
+      reserved?(schema) -> {:error, :schema_reserved}
+      true -> :ok
+    end
+  end
+
+  # PostgreSQL reserves `pg_` for its own schemas and roles, and every database has
+  # `information_schema`.
+  defp reserved?(schema),
+    do: String.starts_with?(schema, "pg_") or schema == "information_schema"
+
+  defp unused(%Binding{used_at: %DateTime{}}), do: {:error, :used}
+  defp unused(_binding), do: :ok
+
+  defp locked_binding(environment, kind, application_id) do
+    query =
+      from b in Binding,
+        where: b.environment_id == ^environment.id and b.kind == ^kind,
+        lock: "FOR UPDATE"
+
+    query =
+      if application_id,
+        do: where(query, [b], b.application_id == ^application_id),
+        else: where(query, [b], is_nil(b.application_id))
+
+    Repo.one(query)
+  end
+
+  defp binding_scope(%Binding{application_id: nil}), do: :platform
+
+  defp binding_scope(%Binding{application_id: application_id, environment_id: environment_id}),
+    do: {:application, application_id, environment_id}
+
+  # A binding to another resource than before says which; one to the same says nothing moved.
+  defp moved(%{"resource" => current} = details, %Binding{resource_id: previous}) do
+    case Repo.get(Resource, previous) do
+      %Resource{name: name} when name != current -> Map.put(details, "previous", name)
+      _same_or_gone -> details
+    end
+  end
+
+  defp moved(details, nil), do: details
+
+  defp binding_details(environment, resource, schema) do
+    %{
+      "environment_id" => environment.id,
+      "environment" => environment.name,
+      "kind" => resource.kind,
+      "resource" => resource.name
+    }
+    |> then(&if(schema, do: Map.put(&1, "schema", schema), else: &1))
+  end
+
+  defp details(%Resource{} = resource) do
+    %{
+      "resource_id" => resource.id,
+      "name" => resource.name,
+      "kind" => resource.kind,
+      "provider" => resource.provider,
+      "version" => resource.version
+    }
+    |> then(
+      &if(resource.serves, do: Map.put(&1, "serves", Atom.to_string(resource.serves)), else: &1)
+    )
+  end
+end

@@ -5,11 +5,13 @@ defmodule EhosWeb.AuthorizeTest do
   @moduletag evidence: "D-31"
 
   # The pages that need no capability: signing in, a person's own account, roles and credentials,
-  # checking an ehos.yaml, which decides nothing (D-51), and the environments, which anyone signed
-  # in may see and only a holder of ehos.environment.manage may change (Ehos.Environments).
+  # checking an ehos.yaml, which decides nothing (D-51), the environments, which anyone signed in
+  # may see and only a holder of ehos.environment.manage may change (Ehos.Environments), and the
+  # register of resources, likewise with ehos.resource.manage (Ehos.Resources).
   @no_capability [
     EhosWeb.EnvironmentsLive,
     EhosWeb.EnvironmentLive,
+    EhosWeb.ResourcesLive,
     EhosWeb.PersonLive.Login,
     EhosWeb.PersonLive.Confirmation,
     EhosWeb.PersonLive.Settings,

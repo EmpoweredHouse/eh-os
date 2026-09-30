@@ -50,6 +50,18 @@ if port = System.get_env("HEALTH_PORT") do
   config :ehos, EhosWeb.Health, port: String.to_integer(port)
 end
 
+# D-54: the data resources the chart installs, which bin/migrate registers. A list that cannot be
+# read stops the governance role, since a register that disagreed with the chart would bind
+# environments to what is not there.
+if role == :governance do
+  if json = System.get_env("EHOS_DATA_RESOURCES") do
+    case Ehos.Resources.settings(json) do
+      {:ok, entries} -> config :ehos, Ehos.Resources, entries: entries
+      {:error, message} -> raise "EHOS_DATA_RESOURCES: #{message}"
+    end
+  end
+end
+
 if config_env() == :prod and role == :governance do
   # D-55: the server writes EHOS objects as its own service account.
   config :ehos, Ehos.Environments.Cluster, conn: :service_account

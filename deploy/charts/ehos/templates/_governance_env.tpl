@@ -27,6 +27,9 @@ the migrations and `runtime` for the server: only the database role differs (D-3
   value: "4001"
 - name: POOL_SIZE
   value: {{ .Values.governance.database.poolSize | quote }}
+{{- /* D-54: the data resources bin/migrate registers. */}}
+- name: EHOS_DATA_RESOURCES
+  value: {{ include "ehos.dataResourcesSettings" . | quote }}
 {{ include "ehos.databaseUrlEnv" (dict "context" . "as" $as) }}
 {{- if include "ehos.databaseCa" . }}
 - name: DATABASE_CA_CERT_FILE

@@ -1,0 +1,358 @@
+defmodule Ehos.ResourcesTest do
+  # D-54 and D-57: the register of resources, their class, and the bindings that choose one per
+  # environment and per application there, each a decision recorded allowed or refused.
+  use Ehos.DataCase, async: true
+
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.ResourcesFixtures
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications.Application
+  alias Ehos.Audit.Event
+  alias Ehos.Resources
+  alias Ehos.Resources.{Binding, Resource}
+
+  @moduletag evidence: "D-54"
+
+  doctest Ehos.Resources
+
+  setup do
+    operator = person_fixture()
+    bind_role(operator, "ehos.platform_operator")
+    %{operator: Scope.for_person(operator), someone: Scope.for_person(person_fixture())}
+  end
+
+  defp events(action),
+    do: Repo.all(from e in Event, where: e.action == ^action, order_by: e.occurred_at)
+
+  defp application(name \\ "ledger"), do: Repo.insert!(%Application{name: name})
+
+  describe "the chart's list" do
+    test "is read with every entry's name, kind, provider and version" do
+      json =
+        ~s([{"name":"shared","kind":"postgres","provider":"cloudnativepg","version":18}])
+
+      assert Resources.settings(json) ==
+               {:ok,
+                [%{name: "shared", kind: "postgres", provider: "cloudnativepg", version: 18}]}
+    end
+
+    test "is refused, naming the entry, when an entry is wrong" do
+      entry = %{"name" => "shared", "kind" => "postgres", "provider" => "cloudnativepg"}
+
+      for {entries, why} <- [
+            {[Map.put(entry, "version", 18), Map.put(entry, "version", 18)], "repeats the name"},
+            {[entry], "lacks a name"},
+            {[Map.merge(entry, %{"version" => 18, "name" => "Shared"})], "not a DNS label"},
+            {[Map.merge(entry, %{"version" => 18, "kind" => "redis"})], "kinds and providers"},
+            {[Map.put(entry, "version", "18")], "not a PostgreSQL major version"}
+          ] do
+        assert {:error, message} = Resources.settings(Jason.encode!(entries))
+        assert message =~ "entry #{length(entries) - 1}"
+        assert message =~ why
+      end
+
+      assert {:error, "the data resources are not a JSON list"} = Resources.settings("{}")
+    end
+  end
+
+  describe "registering the chart's resources" do
+    @entry %{name: "shared", kind: "postgres", provider: "cloudnativepg", version: 18}
+
+    test "inserts a new one with no class, and records it as the installation's" do
+      assert Resources.register([@entry]) == [{"shared", :registered}]
+
+      assert %Resource{version: 18, serves: nil} = Resources.get_resource_by_name("shared")
+
+      assert [%Event{via: :release, actor_id: nil, outcome: :allowed} = event] =
+               events("resource.register")
+
+      assert event.details["name"] == "shared"
+    end
+
+    test "records nothing for one unchanged, and records a changed version with the previous" do
+      Resources.register([@entry])
+
+      assert Resources.register([@entry]) == [{"shared", :unchanged}]
+      assert Resources.register([%{@entry | version: 19}]) == [{"shared", :changed}]
+
+      assert [_registered, changed] = events("resource.register")
+      assert changed.details["version"] == 19
+      assert changed.details["previous"]["version"] == 18
+    end
+
+    test "keeps a resource the chart no longer lists" do
+      Resources.register([@entry])
+      assert Resources.register([]) == []
+      assert Resources.get_resource_by_name("shared")
+    end
+  end
+
+  describe "setting a resource's class" do
+    @tag evidence: "D-57"
+    test "is set once, and recorded; setting it again is refused and recorded", c do
+      resource = resource_fixture(serves: nil)
+
+      assert {:ok, %Resource{serves: :non_production, serves_set_at: %DateTime{}}} =
+               Resources.classify(c.operator, resource, "non_production")
+
+      assert {:error, :already_set} = Resources.classify(c.operator, resource, "production")
+      assert Repo.get!(Resource, resource.id).serves == :non_production
+
+      assert [%{outcome: :allowed}, %{outcome: :refused, reason: "already_set"}] =
+               events("resource.classify")
+    end
+
+    test "is refused, and recorded, without ehos.resource.manage, or for a class that is none",
+         c do
+      resource = resource_fixture(serves: nil)
+
+      assert {:error, :forbidden} = Resources.classify(c.someone, resource, "production")
+      assert {:error, :invalid} = Resources.classify(c.operator, resource, "staging")
+      assert Repo.get!(Resource, resource.id).serves == nil
+
+      assert [%{reason: "forbidden"}, %{reason: "invalid"} = invalid] =
+               events("resource.classify")
+
+      assert invalid.details["serves"] == "staging"
+    end
+  end
+
+  describe "an environment's default" do
+    test "is bound, recorded, and replaced by another of the same class", c do
+      production = environment_fixture(%{type: "production"})
+      first = resource_fixture()
+      second = resource_fixture()
+
+      assert {:ok, %Binding{application_id: nil, schema: nil}} =
+               Resources.bind_default(c.operator, production, first)
+
+      assert {:ok, _binding} = Resources.bind_default(c.operator, production, second)
+
+      assert [%Binding{resource: %{name: name}}] = Resources.bindings(production)
+      assert name == second.name
+
+      assert [%{outcome: :allowed}, %{outcome: :allowed} = moved] = events("resource.bind")
+      assert moved.details["previous"] == first.name
+      assert moved.details["environment_id"] == production.id
+    end
+
+    test "that a deployment has used does not move", c do
+      production = environment_fixture(%{type: "production"})
+      first = resource_fixture()
+      binding = default_binding_fixture(production, first)
+      Repo.update!(Ecto.Changeset.change(binding, used_at: DateTime.utc_now(:second)))
+
+      assert {:error, :used} = Resources.bind_default(c.operator, production, resource_fixture())
+      assert Repo.get!(Binding, binding.id).resource_id == first.id
+      assert [%{outcome: :refused, reason: "used"}] = events("resource.bind")
+    end
+
+    test "bound again to the same resource is not recorded as a move", c do
+      production = environment_fixture(%{type: "production"})
+      resource = resource_fixture()
+
+      {:ok, _binding} = Resources.bind_default(c.operator, production, resource)
+      {:ok, _binding} = Resources.bind_default(c.operator, production, resource)
+
+      assert [first, again] = events("resource.bind")
+      refute Map.has_key?(first.details, "previous")
+      refute Map.has_key?(again.details, "previous")
+    end
+
+    @tag evidence: "D-57"
+    test "across the line between production and the rest is refused, and recorded", c do
+      production = environment_fixture(%{type: "production"})
+      ephemeral = environment_fixture(%{type: "ephemeral"})
+
+      assert {:error, :across_the_line} =
+               Resources.bind_default(
+                 c.operator,
+                 production,
+                 resource_fixture(serves: :non_production)
+               )
+
+      assert {:error, :across_the_line} =
+               Resources.bind_default(
+                 c.operator,
+                 ephemeral,
+                 resource_fixture(serves: :production)
+               )
+
+      assert {:error, :not_classified} =
+               Resources.bind_default(c.operator, ephemeral, resource_fixture(serves: nil))
+
+      assert Resources.bindings(production) == []
+      assert Resources.bindings(ephemeral) == []
+
+      assert [
+               %{outcome: :refused, reason: "across_the_line"},
+               %{outcome: :refused, reason: "across_the_line"},
+               %{outcome: :refused, reason: "not_classified"}
+             ] = events("resource.bind")
+    end
+
+    test "is refused, and recorded, without ehos.resource.manage, and in a removed environment",
+         c do
+      production = environment_fixture(%{type: "production"})
+      resource = resource_fixture()
+
+      assert {:error, :forbidden} = Resources.bind_default(c.someone, production, resource)
+
+      Repo.update!(Ecto.Changeset.change(production, removed_at: DateTime.utc_now(:second)))
+      assert {:error, :not_found} = Resources.bind_default(c.operator, production, resource)
+
+      assert [%{reason: "forbidden"}, %{reason: "not_found"}] = events("resource.bind")
+    end
+  end
+
+  describe "an application's own binding" do
+    test "overrides the default: its schema goes on that resource", c do
+      production = environment_fixture(%{type: "production", name: "production-eu"})
+      ledger = application()
+      shared = resource_fixture()
+      own = resource_fixture()
+      default_binding_fixture(production, shared)
+
+      assert {:ok, %Binding{schema: "ledger_production_eu"}} =
+               Resources.bind_application(c.operator, production, ledger, own)
+
+      assert {:ok, resource, "ledger_production_eu"} =
+               Resources.resolve(production, "ledger", "postgres")
+
+      assert resource.id == own.id
+
+      assert [%{outcome: :allowed} = event] = events("resource.bind")
+      assert event.application_id == ledger.id
+      assert event.environment_id == production.id
+      assert event.details["schema"] == "ledger_production_eu"
+    end
+
+    test "whose schema's name another binding has is refused, and recorded", c do
+      production = environment_fixture(%{type: "production", name: "b-c"})
+      other = environment_fixture(%{type: "production", name: "c"})
+      resource = resource_fixture()
+
+      # `a-b` in `c` and `a` in `b-c` would both be `a_b_c`.
+      assert {:ok, _binding} =
+               Resources.bind_application(c.operator, other, application("a-b"), resource)
+
+      assert {:error, :schema_taken} =
+               Resources.bind_application(c.operator, production, application("a"), resource)
+
+      assert [%{outcome: :allowed}, %{outcome: :refused, reason: "schema_taken"}] =
+               events("resource.bind")
+    end
+
+    test "whose schema's name is longer than 57 characters is refused, and recorded", c do
+      production = environment_fixture(%{type: "production", name: String.duplicate("p", 40)})
+      application = application(String.duplicate("a", 17))
+
+      assert {:error, :schema_too_long} =
+               Resources.bind_application(c.operator, production, application, resource_fixture())
+
+      assert [%{reason: "schema_too_long"} = event] = events("resource.bind")
+      assert String.length(event.details["schema"]) == 58
+    end
+
+    # PostgreSQL reserves `pg_` for its own schemas and roles: `pg` in `database` would be
+    # `pg_database`, with the owner role `pg_database_owner`, one of PostgreSQL's own.
+    test "whose schema's name PostgreSQL reserves is refused, and recorded", c do
+      production = environment_fixture(%{type: "production", name: "database"})
+
+      assert {:error, :schema_reserved} =
+               Resources.bind_application(
+                 c.operator,
+                 production,
+                 application("pg"),
+                 resource_fixture()
+               )
+
+      assert [%{reason: "schema_reserved"}] = events("resource.bind")
+    end
+
+    test "that a deployment has used does not move, and is not removed", c do
+      production = environment_fixture(%{type: "production"})
+      ledger = application()
+
+      {:ok, binding} =
+        Resources.bind_application(c.operator, production, ledger, resource_fixture())
+
+      Repo.update!(Ecto.Changeset.change(binding, used_at: DateTime.utc_now(:second)))
+
+      assert {:error, :used} =
+               Resources.bind_application(c.operator, production, ledger, resource_fixture())
+
+      assert {:error, :used} = Resources.unbind(c.operator, binding)
+      assert Repo.get!(Binding, binding.id).resource_id == binding.resource_id
+
+      assert [%{reason: "used"}] = events("resource.unbind")
+    end
+
+    test "that no deployment has used is removed, and recorded", c do
+      production = environment_fixture(%{type: "production"})
+
+      {:ok, binding} =
+        Resources.bind_application(c.operator, production, application(), resource_fixture())
+
+      assert {:ok, _removed} = Resources.unbind(c.operator, binding)
+      assert Resources.bindings(production) == []
+      assert [%{outcome: :allowed} = event] = events("resource.unbind")
+      assert event.details["schema"] == binding.schema
+    end
+  end
+
+  describe "resolving a need" do
+    test "takes the environment's default, with the schema derived as a deployment would" do
+      production = environment_fixture(%{type: "production", name: "production"})
+      resource = resource_fixture(version: 18)
+      default_binding_fixture(production, resource)
+
+      assert {:ok, %Resource{}, "ledger_production"} =
+               Resources.resolve(production, "ledger", "postgres", ">= 16")
+    end
+
+    @tag evidence: "FM-28"
+    test "is refused with no binding for the kind, or a version the resource does not run" do
+      production = environment_fixture(%{type: "production"})
+      assert {:error, :unbound} = Resources.resolve(production, "ledger", "postgres")
+
+      default_binding_fixture(production, resource_fixture(version: 18))
+      assert {:error, :unbound} = Resources.resolve(production, "ledger", "cache")
+
+      assert {:error, {:version, _resource}} =
+               Resources.resolve(production, "ledger", "postgres", ">= 99")
+
+      assert {:error, {:version, _resource}} =
+               Resources.resolve(production, "ledger", "postgres", "16")
+    end
+
+    test "is refused when the derived schema is another binding's or too long", c do
+      production = environment_fixture(%{type: "production", name: "b-c"})
+      other = environment_fixture(%{type: "production", name: "c"})
+      resource = resource_fixture()
+      default_binding_fixture(production, resource)
+
+      {:ok, _binding} =
+        Resources.bind_application(c.operator, other, application("a-b"), resource)
+
+      assert {:error, {:schema_taken, "a_b_c"}} = Resources.resolve(production, "a", "postgres")
+
+      assert {:error, {:schema_too_long, _schema}} =
+               Resources.resolve(production, String.duplicate("a", 60), "postgres")
+
+      reserved = environment_fixture(%{type: "production", name: "database"})
+      default_binding_fixture(reserved, resource)
+
+      assert {:error, {:schema_reserved, "pg_database"}} =
+               Resources.resolve(reserved, "pg", "postgres")
+
+      schema = environment_fixture(%{type: "production", name: "schema"})
+      default_binding_fixture(schema, resource)
+
+      assert {:error, {:schema_reserved, "information_schema"}} =
+               Resources.resolve(schema, "information", "postgres")
+    end
+  end
+end

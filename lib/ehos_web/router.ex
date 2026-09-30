@@ -99,6 +99,7 @@ defmodule EhosWeb.Router do
       live "/applications/:name", ApplicationLive, :show
       live "/environments", EnvironmentsLive, :index
       live "/environments/:name", EnvironmentLive, :show
+      live "/resources", ResourcesLive, :index
       live "/bindings", BindingsLive, :index
       live "/me", MyRolesLive, :index
       live "/credentials", CredentialsLive, :index

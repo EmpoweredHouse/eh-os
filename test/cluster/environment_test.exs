@@ -119,9 +119,9 @@ defmodule Ehos.Cluster.EnvironmentTest do
       ])
       |> last_line()
 
-    assert probe(elsewhere, target, dir) =~ "reached"
+    assert probe(elsewhere, target, 4000, dir) =~ "reached"
 
-    output = probe(ns, target, dir)
+    output = probe(ns, target, 4000, dir)
     assert output =~ "dns-ok"
     assert output =~ "blocked"
   end
@@ -207,73 +207,6 @@ defmodule Ehos.Cluster.EnvironmentTest do
     end)
   end
 
-  # Runs EHOS's own image, by digest, restricted, in `ns`: it resolves the API server's name and
-  # tries the governance pod's port 4000 directly, then prints what happened.
-  #
-  # kube-router programs a new pod's rules a moment after the pod starts, and a connection in that
-  # moment gets through: measured on k3s 1.36.4, the first attempt, at once, did; every one from
-  # two seconds on was refused. The probe waits five seconds, so it tests the rules, not the race.
-  defp probe(ns, target, dir) do
-    image =
-      kubectl!([
-        "-n",
-        namespace(),
-        "get",
-        "deployment",
-        "ehos-operator",
-        "-o",
-        "jsonpath={.spec.template.spec.containers[0].image}"
-      ])
-      |> last_line()
-
-    pod = "probe-#{System.unique_integer([:positive])}"
-
-    script = """
-    sleep 5
-    getent hosts kubernetes.default.svc.cluster.local > /dev/null && echo dns-ok
-    if timeout 3 bash -c '< /dev/tcp/#{target}/4000'; then echo reached; else echo blocked; fi
-    """
-
-    manifest = %{
-      "apiVersion" => "v1",
-      "kind" => "Pod",
-      "metadata" => %{"name" => pod},
-      "spec" => %{
-        "restartPolicy" => "Never",
-        "automountServiceAccountToken" => false,
-        "securityContext" => %{
-          "runAsNonRoot" => true,
-          "runAsUser" => 65_534,
-          "seccompProfile" => %{"type" => "RuntimeDefault"}
-        },
-        "containers" => [
-          %{
-            "name" => "probe",
-            "image" => image,
-            "command" => ["bash", "-c", script],
-            "securityContext" => %{
-              "allowPrivilegeEscalation" => false,
-              "capabilities" => %{"drop" => ["ALL"]}
-            }
-          }
-        ]
-      }
-    }
-
-    path = write!(manifest, dir)
-
-    # A new namespace's default service account appears a moment after it.
-    await("the probe could not be created in #{ns}", 20, fn ->
-      match?({_output, 0}, kubectl(["-n", ns, "create", "-f", path]))
-    end)
-
-    await("the probe in #{ns} did not finish", 60, fn ->
-      get!(["-n", ns, "pod", pod])["status"]["phase"] in ["Succeeded", "Failed"]
-    end)
-
-    kubectl!(["-n", ns, "logs", pod])
-  end
-
   defp get!(args), do: kubectl!(["get" | args] ++ ["-o", "json"]) |> json()
 
   # kubectl merges its warnings into the output: the object is what follows them.
@@ -281,6 +214,4 @@ defmodule Ehos.Cluster.EnvironmentTest do
     {start, _length} = :binary.match(output, "{")
     output |> binary_part(start, byte_size(output) - start) |> Jason.decode!()
   end
-
-  defp last_line(output), do: output |> String.split("\n", trim: true) |> List.last()
 end

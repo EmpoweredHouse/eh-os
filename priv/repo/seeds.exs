@@ -9,3 +9,6 @@
 #
 # We recommend using the bang functions (`insert!`, `update!`
 # and so on) as they will fail if something goes wrong.
+
+# D-54: the data resources the local cluster's chart installs, as bin/migrate registers them there.
+Ehos.Release.register_resources()

@@ -1,0 +1,29 @@
+defmodule Ehos.Resources.Resource do
+  @moduledoc """
+  Something real that satisfies a kind of need (D-54): in Stage 5, a PostgreSQL instance EHOS
+  manages as a CloudNativePG `Cluster` in `ehos-data`, which the chart installs and EHOS registers
+  when it starts.
+
+  `serves` says whether it serves production environments or non-production ones (D-57). It is
+  nil until a person sets it, once, and a resource whose class is not set is bound nowhere.
+  """
+
+  use Ecto.Schema
+
+  @type t :: %__MODULE__{}
+
+  @typedoc "The class of environments a resource serves (D-57)."
+  @type serves :: :production | :non_production
+
+  @primary_key {:id, :binary_id, autogenerate: true}
+  schema "resources" do
+    field :name, :string
+    field :kind, :string
+    field :provider, :string
+    field :version, :integer
+    field :serves, Ecto.Enum, values: [:production, :non_production]
+    field :serves_set_at, :utc_datetime
+
+    timestamps(type: :utc_datetime)
+  end
+end

@@ -1,0 +1,208 @@
+{{- /*
+D-54: the managed data resources, each a CloudNativePG Cluster in ehos-data, apart from EHOS's own
+database in ehos-system. The chart owns each Cluster, its bootstrap and its pg_hba; the operator
+owns the roles and the `apps` Database object that manages its schemas (step 5b), so each object
+has one writer and an upgrade never undoes what the operator wrote. bin/migrate registers every
+instance listed here (Ehos.Resources.register/1).
+
+The namespace carries Helm's managed-by label, never the operator's: it is not an environment.
+
+The namespace, each Cluster and the network rules that confine them are kept when Helm would
+delete them: on `helm uninstall`, and when an entry is removed from the list or renamed. Bindings
+may name an instance, and a typo must not delete every application's data, nor leave it open to
+the cluster's network. Deleting one is a deliberate `kubectl delete`.
+*/ -}}
+{{- $instances := include "ehos.dataInstances" . | fromJsonArray -}}
+{{- if $instances }}
+{{- $data := include "ehos.dataNamespace" . -}}
+{{- $settings := .Values.dataResources | default dict -}}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ $data }}
+  annotations:
+    helm.sh/resource-policy: keep
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: data
+    # CloudNativePG's pods run as restricted requires.
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+{{- range $instances }}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ .name }}
+  namespace: {{ $data }}
+  annotations:
+    helm.sh/resource-policy: keep
+  labels:
+    {{- include "ehos.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: data
+    ehos.empowered.house/resource: {{ .name }}
+spec:
+  instances: {{ .instances }}
+  imageName: {{ .imageName }}
+  # Nothing at run time needs the superuser: CloudNativePG makes no Secret for it (D-54).
+  enableSuperuserAccess: false
+  bootstrap:
+    initdb:
+      database: apps
+      owner: apps_owner
+      # Run as the superuser while the instance is made, and never again. Every application role
+      # needs CONNECT on apps, so PUBLIC keeps it there.
+      postInitSQL:
+        - REVOKE CONNECT ON DATABASE postgres FROM PUBLIC
+      postInitApplicationSQL:
+        - REVOKE TEMPORARY ON DATABASE apps FROM PUBLIC
+  postgresql:
+    # After CloudNativePG's own rules (its local socket and streaming_replica's certificate), and
+    # before the catch-all it appends: application roles reach apps only, over TLS. apps_owner,
+    # whose password CloudNativePG generates, logs in from nowhere; the operator's Database
+    # object manages the database through the instance itself.
+    pg_hba:
+      - host all apps_owner all reject
+      - hostssl apps all all scram-sha-256
+      - host all all all reject
+  storage:
+    size: {{ .storageSize }}
+    {{- with .storageClass }}
+    storageClass: {{ . }}
+    {{- end }}
+  resources:
+    {{- toYaml .resources | nindent 4 }}
+{{- end }}
+---
+# Every pod in ehos-data: nothing in or out but what the policies below allow.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ehos-data-default-deny
+  namespace: {{ $data }}
+  annotations:
+    helm.sh/resource-policy: keep
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: data
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]
+---
+# An instance's pods reach each other (replication, and the join of a new replica) and nothing
+# else in ehos-data.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ehos-data-same-namespace
+  namespace: {{ $data }}
+  annotations:
+    helm.sh/resource-policy: keep
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: data
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from:
+        - podSelector: {}
+  egress:
+    - to:
+        - podSelector: {}
+---
+# D-54: EHOS's environment namespaces reach PostgreSQL. Each environment's own egress rule narrows
+# it to the resources its bindings name (step 5b).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ehos-data-from-environments
+  namespace: {{ $data }}
+  annotations:
+    helm.sh/resource-policy: keep
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: data
+spec:
+  podSelector:
+    matchLabels:
+      cnpg.io/podRole: instance
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              app.kubernetes.io/managed-by: ehos-operator
+      ports:
+        - port: 5432
+          protocol: TCP
+---
+# CloudNativePG's operator asks each instance's manager for its status, on 8000, and reaches
+# PostgreSQL on 5432.
+{{- $cnpg := required "dataResources.cloudnativepg is required" $settings.cloudnativepg }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ehos-data-from-cloudnativepg
+  namespace: {{ $data }}
+  annotations:
+    helm.sh/resource-policy: keep
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: data
+spec:
+  podSelector:
+    matchLabels:
+      cnpg.io/podRole: instance
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $cnpg.namespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml $cnpg.podLabels | nindent 14 }}
+      ports:
+        - port: 8000
+          protocol: TCP
+        - port: 5432
+          protocol: TCP
+---
+# Every pod in ehos-data resolves names, and reaches the Kubernetes API, which each instance's
+# manager watches its Cluster through. kube-router evaluates after the Service's translation, so
+# the rule names the API server's own address and port, not the Service's 443.
+{{- $dns := required "environments.dns is required" (.Values.environments | default dict).dns }}
+{{- $api := required "dataResources.apiServer is required" $settings.apiServer }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ehos-data-to-dns-and-api
+  namespace: {{ $data }}
+  annotations:
+    helm.sh/resource-policy: keep
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: data
+spec:
+  podSelector: {}
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $dns.namespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml $dns.podLabels | nindent 14 }}
+      ports:
+        {{- toYaml $dns.ports | nindent 8 }}
+    - to:
+        {{- range $api.cidrs }}
+        - ipBlock:
+            cidr: {{ . }}
+        {{- end }}
+      ports:
+        {{- toYaml $api.ports | nindent 8 }}
+{{- end }}

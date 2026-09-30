@@ -101,3 +101,8 @@ config :ehos, Ehos.Operator,
 # The console writes `EhosEnvironment` objects to the local cluster, as the kubeconfig's user.
 config :ehos, Ehos.Environments.Cluster,
   conn: {:kubeconfig, System.get_env("KUBECONFIG", "~/.kube/config"), "k3d-ehos"}
+
+# D-54: the data resource the chart installs by default in the local cluster, which
+# `mix ehos.resources.register` registers in the console running from source.
+config :ehos, Ehos.Resources,
+  entries: [%{name: "shared", kind: "postgres", provider: "cloudnativepg", version: 18}]

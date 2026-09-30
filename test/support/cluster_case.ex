@@ -228,4 +228,82 @@ defmodule Ehos.ClusterCase do
         {:error, output}
     end
   end
+
+  @doc """
+  Runs EHOS's own image, by digest, restricted, in `ns`: it resolves the API server's name and
+  tries `target`'s `port` directly, then returns what it printed: `dns-ok`, then `reached` or
+  `blocked`.
+
+  kube-router programs a new pod's rules a moment after the pod starts, and a connection in that
+  moment gets through (G-23): measured on k3s 1.36.4, the first attempt, at once, did; every one
+  from two seconds on was refused. The probe waits five seconds, so it tests the rules, not the
+  race.
+  """
+  @spec probe(String.t(), String.t(), pos_integer(), Path.t()) :: String.t()
+  def probe(ns, target, port, dir) do
+    image =
+      kubectl!([
+        "-n",
+        namespace(),
+        "get",
+        "deployment",
+        "ehos-operator",
+        "-o",
+        "jsonpath={.spec.template.spec.containers[0].image}"
+      ])
+      |> last_line()
+
+    pod = "probe-#{System.unique_integer([:positive])}"
+
+    script = """
+    sleep 5
+    getent hosts kubernetes.default.svc.cluster.local > /dev/null && echo dns-ok
+    if timeout 3 bash -c '< /dev/tcp/#{target}/#{port}'; then echo reached; else echo blocked; fi
+    """
+
+    manifest = %{
+      "apiVersion" => "v1",
+      "kind" => "Pod",
+      "metadata" => %{"name" => pod},
+      "spec" => %{
+        "restartPolicy" => "Never",
+        "automountServiceAccountToken" => false,
+        "securityContext" => %{
+          "runAsNonRoot" => true,
+          "runAsUser" => 65_534,
+          "seccompProfile" => %{"type" => "RuntimeDefault"}
+        },
+        "containers" => [
+          %{
+            "name" => "probe",
+            "image" => image,
+            "command" => ["bash", "-c", script],
+            "securityContext" => %{
+              "allowPrivilegeEscalation" => false,
+              "capabilities" => %{"drop" => ["ALL"]}
+            }
+          }
+        ]
+      }
+    }
+
+    path = write!(manifest, dir)
+
+    # A new namespace's default service account appears a moment after it.
+    await("the probe could not be created in #{ns}", 20, fn ->
+      match?({_output, 0}, kubectl(["-n", ns, "create", "-f", path]))
+    end)
+
+    await("the probe in #{ns} did not finish", 60, fn ->
+      kubectl!(["-n", ns, "get", "pod", pod, "-o", "jsonpath={.status.phase}"])
+      |> last_line()
+      |> Kernel.in(["Succeeded", "Failed"])
+    end)
+
+    kubectl!(["-n", ns, "logs", pod])
+  end
+
+  @doc "The last line of kubectl's output, after any warnings it merged in; empty when none."
+  @spec last_line(String.t()) :: String.t()
+  def last_line(output), do: output |> String.split("\n", trim: true) |> List.last("")
 end

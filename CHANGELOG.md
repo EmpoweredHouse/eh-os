@@ -47,6 +47,23 @@ break what the one before it offered.
 - Admission policies, installed with the operator's roles, confine every write the operator makes
   to the namespaces it made, and admit in an environment only pods whose images are pinned by digest
   from an allowed registry, whoever creates them.
+- Data resources ([D-54](docs/adr/0054-resources-bindings-and-a-schema-with-two-roles.md)): the
+  chart installs each PostgreSQL instance its new `dataResources.postgres` lists, one called
+  `shared` by default, as a CloudNativePG `Cluster` in the namespace `ehos-data`, with no
+  superuser, application roles admitted to the database `apps` only and over TLS, and network rules
+  that admit only EHOS's environment namespaces on 5432. `bin/migrate` registers each one.
+- The console's **Resources** page, open to anyone signed in: every registered resource, with its
+  kind and PostgreSQL version. A holder of the new capability `ehos.resource.manage`, which
+  administrators and platform operators hold, sets once whether a resource serves production
+  environments or non-production ones
+  ([D-57](docs/adr/0057-several-production-environments-and-resources-apart.md)).
+- Bindings: an environment's default resource for a database, chosen when it is created or on its
+  page, and an application's own resource there, which gives it the schema
+  `<application>_<environment>` on that resource instead. A binding across the line between
+  production and the rest, a schema's name another binding has or longer than 57 characters, and
+  moving a binding a deployment has used are refused and recorded. An environment with a resource
+  binding cannot be removed until the binding is. A deployment's preview says which resource and
+  schema its database would get, or why it would be refused (FM-28).
 
 ### Changed
 

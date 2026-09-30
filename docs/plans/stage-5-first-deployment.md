@@ -10,15 +10,132 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 1 · `ehos.yaml` v1 in EHOS: schema, validator, checking page | merged: PR #59, `85fc336` | CI on `85fc336` (run 36588285875): all five jobs green; Check ran 758 tests and 13 doctests, coverage 94.17% (the floor is 94) |
 | 2 · `ehos.manifest/v2` in EHOS: two digests, the check before a deployment | merged: PR #62, `27c4645`; one follow-up filed (#61) | CI on `27c4645` (run 36614915448): all five jobs green; Check ran 796 tests and 13 doctests, coverage 94.29% (the floor is 94) |
 | 3 · The first client application, created with `ehosctl init` | not started. Its repository is `EmpoweredHouse/ehos-ledger` (private), created by the user on 29 September 2026 | — |
-| 4 · Environments in the console, realised by the operator | in review on `stage-5/04-environments`; both pre-PR reviews settled in two rounds, follow-ups #63, #64 and #66 (#65 fixed here after CodeRabbit's review); D-58 proposed, waiting for the user | `mix precommit` green locally: 885 tests and 14 doctests, coverage 94.44%; `mix test --only cluster` 50 of 50 on the local cluster |
-| 5 · Resources, bindings, and a schema with two roles | not started | — |
+| 4 · Environments in the console, realised by the operator | merged: PR #67, `572d113`; follow-ups #63, #64, #66 and #68 (#65 fixed there); D-58 accepted by the user on 30 September 2026 | CI on `572d113` (run 36681165847): all five jobs green; Check ran 893 tests and 14 doctests, coverage 94.33% (the floor is 94) |
+| 5a · The register of resources, bindings, and the data instances in the chart | in review: PR #71, on `stage-5/05-resources`; both pre-PR reviews settled in two rounds, CodeRabbit's two comments fixed; follow-ups #69, #70 and #72; D-59 proposed, waiting for the user | `mix precommit` green locally; `mix test --only cluster` 56 of 56 on the local cluster; CI on `380aa30` (run 36698719733): all five jobs green |
+| 5b · The operator provisions a binding: roles, schema, passwords, grants | not started; waits for 5a | — |
 | 6 · Deploying by digest | not started; waits for steps 2–5 | — |
 | 7 · Status back, and what the operator undoes | not started | — |
 | 8 · The closing test — P-7, FM-11, FM-28, the recorded digest | not started | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** step 4, on `stage-5/04-environments`, started on 29 September 2026 by the default the
-handoff named, since the user had not chosen between steps 3 and 4. Built:
+**Current:** step 5, started on 30 September 2026 by the default the handoff named. The user
+decided that day to split it into two pull requests:
+
+- **5a**, on `stage-5/05-resources`: the namespace `ehos-data` and the managed PostgreSQL
+  instances in the chart, with their network rules; the register of resources, filled at start
+  from the chart's list, and `/resources` with the capability `ehos.resource.manage`; bindings per
+  environment and per application × environment, refusing D-57's line, a taken name and one too
+  long; resource bindings among what refuses an environment's removal (D-58); the section of
+  `/environments/:name` that shows them; `Ehos.Deployments`'s `bind/3` answering from the register;
+  and the record of how an instance's CA certificate reaches an environment's namespace.
+- **5b**: the operator's `Role` in `ehos-data` and the admission rules on `DatabaseRole`,
+  `Database` and Secrets there; the two roles, the schema and the passwords; the grants Job; the
+  environment's egress to the resources its bindings name; and D-54's cluster tests (P-3, FM-28).
+  The operator provisions a binding from the data binding `EhosDeployment`'s spec carries, as D-55
+  says, so 5b realises that part of the spec and step 6 the workload.
+
+Also decided by the user on 30 September 2026: D-58 is accepted, and kube-router's window after a
+pod starts (below) becomes a gap in `docs/ADR.md`, G-23.
+
+**5a, built:**
+
+- **The chart** (`templates/data.yaml`): `ehos-data`, labelled as Helm's and Pod Security
+  `restricted`, and one CloudNativePG `Cluster` per entry of `dataResources.postgres` (`shared` by
+  default, PostgreSQL 18 by digest), with `enableSuperuserAccess: false`, `apps` owned by
+  `apps_owner`, `CONNECT` on `postgres` and `TEMPORARY` on `apps` revoked from `PUBLIC`, and a
+  `pg_hba` that rejects `apps_owner` and everything but `hostssl apps`, ahead of the catch-all
+  CloudNativePG appends. Network rules: deny all; the namespace itself; 5432 from namespaces
+  labelled managed-by `ehos-operator`; CloudNativePG's operator on 8000 and 5432; DNS and the API
+  server (`dataResources.apiServer`, `0.0.0.0/0` on 6443 by default, since kube-router matches the
+  API server's own address after the Service's translation).
+- **The register** (`Ehos.Resources`, tables `resources` and `resource_bindings`): `bin/migrate`
+  registers the chart's list from `EHOS_DATA_RESOURCES`, recorded as the installation's
+  `resource.register`; `/resources` shows it, and a holder of `ehos.resource.manage` sets a
+  resource's class once (`resource.classify`). `mix ehos.resources.register` does the same for the
+  console run from source.
+- **Bindings**: a default per environment and kind, chosen on the creation form or the
+  environment's page, and an application's own, with its schema, on the environment's page for
+  now; step 6 moves it to the application's environment tab when the tab exists. Refused and
+  recorded: across D-57's line, to a resource with no class, a schema's name taken or longer than
+  57, and a binding with `used_at` (set by step 6's first deployment). A resource binding refuses
+  an environment's removal. `Ehos.Deployments`'s `bind/3` answers from `Ehos.Resources.resolve/4`.
+- **The CA's way to an environment**: [D-59](../adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md),
+  proposed: cert-manager issues each instance's server certificate from a CA kept in its own
+  namespace, and trust-manager copies that CA's certificate. Its first version made `ehos-data`
+  trust-manager's trust namespace, until the security review found that the client CA's key there
+  lets its reader replicate every instance. 5b builds it once the user decides.
+- **Tests**: `test/ehos/resources_test.exs` (D-54, D-57, FM-28), the LiveView tests in
+  `resources_live_test.exs`, the chart's `data_test.yaml`, and `test/cluster/data_test.exs`, whose
+  network and `pg_hba` cases were seen to fail with the ingress rule deleted and the reject lines
+  removed on the live cluster, and pass restored.
+
+**Left to 5b, found while building 5a:**
+
+- An environment's pods cannot reach `ehos-data` yet: its default-deny egress needs the rule to
+  the resources its bindings name.
+- The grants Job runs in the environment's namespace, where the image policy admits only images
+  from `environments.allowedImagePrefixes`: CloudNativePG's PostgreSQL image is not among them, so
+  the Job runs EHOS's own image (Postgrex is in it) or the policy names one more image.
+- Which role the `Database` object connects as: CloudNativePG's instance manager applies it over
+  its local socket, so `apps_owner` logs in from nowhere, as `pg_hba` now says.
+- `ehos-data` admits every environment namespace on 5432, production's resources included: D-57's
+  line holds by credentials there. The environment's egress rule, one per resource its bindings
+  name, is what keeps a non-production environment's pods from production's instances on the
+  network too; its cluster test proves it.
+- Step 6's first deployment inserts the application's own binding, with its schema, before
+  anything is provisioned: the unique index on the schema's name is what keeps two applications on
+  a default from sharing a derived name (`a-b` in `c`, `a` in `b-c`). A binding that fails there is
+  refused and recorded.
+
+**The pre-PR review of 5a** (both reviews, first round) found, and the branch fixed, each with a
+test seen to fail before:
+
+- the data instances were deleted with an entry removed from the chart's list, or on
+  `helm uninstall`: they are kept (`helm.sh/resource-policy: keep`);
+- D-59's first choice gave trust-manager the client CA's key, with which it could replicate every
+  instance: D-59 was rewritten;
+- anyone who may label namespaces could make one an environment's, which `ehos-data` admits: an
+  admission policy lets only the operator;
+- an environment with a default resource could not be removed from the console;
+- a used default could move, a schema could start with `pg_`, and a rebinding was recorded as a
+  move;
+- the environment page showed application names to anyone signed in;
+- the chart refused a version given with `--set` and took one above 999, which stopped the
+  governance role;
+- refusals the pages made themselves were not recorded; a plain index on the environment was
+  missing; the creation form queried on every keystroke.
+
+**The second round** (both reviews, of the first round's fixes) found defects in them, which the
+branch fixed:
+
+- the kept instances lost their network rules on `helm uninstall`: the rules are kept too;
+- the label policy let others remove the environment's labels or change its Pod Security labels,
+  and a label written through `namespaces/status` passed it: it now matches the subresources and
+  keeps all of them as they were, while `managed-by`'s other values (Helm's) stay anyone's;
+- a crafted form value crashed the pages; `information_schema` was not reserved;
+- D-59 missed that cert-manager signs `CertificateRequest`s and reads Secrets everywhere, renews
+  a CA with a new key by default, and that a server certificate can relay a login without
+  channel binding: D-59 was corrected.
+
+Filed as follow-ups: #69, `ehos-data`'s egress to the API server is open to any address on 6443
+by default; #70, the older operator policy's `oldLabels` has no guard on a CREATE. Answered
+without a change: a crafted refusal writes one audit row, as every refused decision does.
+
+**CodeRabbit** reviewed the pull request (#71) on 30 September 2026 with two comments, both
+fixed: a malformed `classify` event crashed `/resources`, and G-23 pointed at the test file the
+probe's wait had left. Both reviews of that fix found that its fallback skipped the decision, so
+a crafted classification was not recorded and was refused for the wrong reason, and that the
+binding events and the creation form's resource crashed the same way; fixed, each with a test seen
+to fail before. The older handlers with the same crash are follow-up #72.
+
+For 5b, from the second round: after `helm uninstall` and a reinstall with a new governance
+database, the kept instances still hold the schemas and roles of bindings the new database does
+not know, so provisioning refuses a schema or role that exists without the binding that made it. Answered without a change: the default resource's select on the creation form is
+named by hand, since it is not a field of the environment's changeset, and a virtual field there
+would mix a binding into the environment.
+
+**Step 4, as merged** (PR #67, `572d113`), started on 29 September 2026 by the default the handoff
+named, since the user had not chosen between steps 3 and 4. Built:
 
 - **The operator** (`Ehos.Operator.EnvironmentController`, `Ehos.Operator.Environment`) makes
   `ehos-env-<name>` labelled as its own and the environment's, with every Pod Security label
@@ -45,9 +162,9 @@ handoff named, since the user had not chosen between steps 3 and 4. Built:
 
 Settled inside D-55, and what goes beyond it:
 
-- **D-58, proposed**: a removed environment keeps its row, since the audit record references it;
-  removal is refused while a role binding or a version in force names it; the name is free again
-  once the object is gone. Waits for the user's acceptance before merging.
+- **D-58**: a removed environment keeps its row, since the audit record references it; removal is
+  refused while a role binding or a version in force names it; the name is free again once the
+  object is gone. Merged while proposed, and accepted by the user on 30 September 2026.
 - **Left to the steps that bring their data**: the page's sections for what is deployed, the
   resources an environment binds, and the secrets generated there (steps 5 and 6); the network rule
   admitting the ingress controller to a deployment's ports (step 6) and egress to data resources
@@ -56,8 +173,8 @@ Settled inside D-55, and what goes beyond it:
 - **kube-router applies a new pod's rules a moment after the pod starts.** Measured on k3s 1.36.4:
   a connection at once from a new pod in an environment reached the governance pod in another
   namespace; every one from two seconds on was refused. The cluster test waits five seconds. A
-  network layer that programs a pod before it runs (Calico, Cilium) closes the window; recorded
-  here for the evidence record, and for the user to decide whether it is a gap in `ADR.md`.
+  network layer that programs a pod before it runs (Calico, Cilium) closes the window. The user
+  decided on 30 September 2026 that it is a gap: [G-23](../ADR.md#g-23).
 - **An environment made before 0.3.0 has no object.** Its row exists and the console shows it "not
   in the cluster" until `Ehos.Release.write_environment_objects/0` writes the objects of every
   environment, which CodeRabbit's review asked for (#65). Reconciling rows and objects whenever the
@@ -230,8 +347,8 @@ first line the path, line and reason it must be refused with.
 
 **Next:**
 
-1. Step 4, on its branch.
-2. Step 3 can start beside it. Its template work in `ehos-tools` can start from the schema on
+1. Step 5a, then 5b.
+2. Step 3 can start beside them. Its template work in `ehos-tools` can start from the schema on
    `main`, and its last check, the manifest validated at step 2's endpoint, is possible now that
    `main` accepts v2. Its application lives in `EmpoweredHouse/ehos-ledger`, which the user
    created. Step 4's environments get their default

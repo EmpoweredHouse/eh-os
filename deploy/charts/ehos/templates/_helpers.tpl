@@ -252,3 +252,62 @@ repository, then a digest, never a tag (D-55, ARCHITECTURE.md §5.8).
 {{- end -}}
 {{- printf "^(%s)[^@]+@sha256:[a-f0-9]{64}$" (join "|" $prefixes) -}}
 {{- end -}}
+
+{{/*
+The namespace of the managed data resources (D-54), fixed as ehos-system is: the operator's
+admission policies name it.
+*/}}
+{{- define "ehos.dataNamespace" -}}
+ehos-data
+{{- end -}}
+
+{{/*
+The managed PostgreSQL instances, checked, as a JSON list: each with its name, the major version
+its image runs, and what its Cluster needs. `dataResources` arrived in 0.3.0; under
+`helm upgrade --reuse-values` from before it the list is empty, so nothing is installed and an
+environment has nothing to bind a database to, which refuses a deployment that needs one (FM-28).
+*/}}
+{{- define "ehos.dataInstances" -}}
+{{- $instances := list -}}
+{{- $names := dict -}}
+{{- range ((.Values.dataResources | default dict).postgres | default list) -}}
+{{- $name := required "dataResources.postgres[].name is required" .name -}}
+{{- if not (regexMatch "^[a-z]([-a-z0-9]{0,48}[a-z0-9])?$" $name) -}}
+{{- fail (printf "dataResources.postgres: %q must be a DNS label starting with a letter, of at most 50 characters (D-54)" $name) -}}
+{{- end -}}
+{{- if hasKey $names $name -}}
+{{- fail (printf "dataResources.postgres: %q is listed twice" $name) -}}
+{{- end -}}
+{{- $_ := set $names $name true -}}
+{{- $version := required (printf "dataResources.postgres %s: version, the major version its image runs, is required" $name) .version -}}
+{{- /* A values file gives a float64, `--set` an int64. Ehos.Resources.settings/1 takes 1 to 999. */ -}}
+{{- if not (and (or (kindIs "float64" $version) (kindIs "int64" $version) (kindIs "int" $version)) (eq (float64 (int $version)) (float64 $version)) (ge (int $version) 1) (le (int $version) 999)) -}}
+{{- fail (printf "dataResources.postgres %s: version must be a PostgreSQL major version from 1 to 999, such as 18" $name) -}}
+{{- end -}}
+{{- $image := required (printf "dataResources.postgres %s: imageName is required" $name) .imageName -}}
+{{- if not (regexMatch "@sha256:[a-f0-9]{64}$" $image) -}}
+{{- fail (printf "dataResources.postgres %s: imageName must be pinned by digest (D-54)" $name) -}}
+{{- end -}}
+{{- $instances = append $instances (dict
+      "name" $name
+      "version" (int $version)
+      "imageName" $image
+      "instances" (.instances | default 1)
+      "storageSize" (required (printf "dataResources.postgres %s: storageSize is required" $name) .storageSize)
+      "storageClass" (.storageClass | default "")
+      "resources" (.resources | default dict)) -}}
+{{- end -}}
+{{- toJson $instances -}}
+{{- end -}}
+
+{{/*
+The register's entries, as the governance role reads them (`EHOS_DATA_RESOURCES`,
+Ehos.Resources.settings/1).
+*/}}
+{{- define "ehos.dataResourcesSettings" -}}
+{{- $entries := list -}}
+{{- range (include "ehos.dataInstances" . | fromJsonArray) -}}
+{{- $entries = append $entries (dict "name" .name "kind" "postgres" "provider" "cloudnativepg" "version" (int .version)) -}}
+{{- end -}}
+{{- toJson $entries -}}
+{{- end -}}
