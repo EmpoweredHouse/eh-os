@@ -7,6 +7,9 @@ consulted: [cert-manager trust-manager v0.25.0, CloudNativePG 1.30 certificates,
 
 # D-59 · cert-manager issues each data resource's server certificate from a CA kept outside ehos-data, and trust-manager copies that CA's certificate, and EHOS's own, into every environment's namespace
 
+Amended by [D-61](0061-no-channel-binding-until-postgrex-has-it.md): workloads connect without
+channel binding, which Postgrex does not offer, and the relay below is an accepted risk.
+
 Settles what [D-54](0054-resources-bindings-and-a-schema-with-two-roles.md) leaves to Stage 5's
 step 5, and gives [D-56](0056-what-a-workload-is-given-at-start.md)'s `DATABASE_CA_CERT_FILE` and
 `EHOS_CA_FILE` their source. Makes cert-manager a prerequisite of every installation, where
