@@ -21,6 +21,8 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     schema: "ledger_production"
   }
 
+  @app_secret "ehos-role-ledger-production-app"
+
   setup :verify_on_exit!
 
   setup do
@@ -50,14 +52,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
     stub(KubeMock, :merge, fn _conn, object, changes ->
       send(test, {:wrote, :merge, key(object)})
-
-      Agent.get_and_update(cluster, fn state ->
-        current = Map.get(state, key(object))
-
-        if current["metadata"]["resourceVersion"] == object["metadata"]["resourceVersion"],
-          do: {:ok, Map.put(state, key(object), deep_merge(current, changes))},
-          else: {{:error, :conflict}, state}
-      end)
+      merged(cluster, object, changes)
     end)
 
     stub(KubeMock, :delete, fn _conn, _api, kind, namespace, name ->
@@ -104,6 +99,62 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     if Map.has_key?(state, key(manifest)),
       do: {{:error, :already_exists}, state},
       else: {:ok, Map.put(state, key(manifest), stored(manifest))}
+  end
+
+  defp pending?(copy),
+    do: get_in(copy, ["metadata", "annotations", "ehos.empowered.house/pending"]) == "true"
+
+  # The app role's Secret in ehos-data refuses the given call; the copy's merge is the confirmation.
+  defp failing_on(cluster, :delete) do
+    working(cluster)
+
+    stub(KubeMock, :delete, fn
+      _conn, _api, "Secret", "ehos-data", @app_secret -> {:error, :timeout}
+      _conn, _api, kind, namespace, name -> remove(cluster, kind, namespace, name)
+    end)
+  end
+
+  defp failing_on(cluster, :create) do
+    working(cluster)
+
+    stub(KubeMock, :create, fn
+      _conn, %{"metadata" => %{"namespace" => "ehos-data", "name" => @app_secret}} ->
+        {:error, :timeout}
+
+      _conn, manifest ->
+        Agent.get_and_update(cluster, &created(&1, manifest))
+    end)
+  end
+
+  defp failing_on(cluster, :merge) do
+    working(cluster)
+
+    stub(KubeMock, :merge, fn
+      _conn, %{"kind" => "Secret"}, _changes -> {:error, :timeout}
+      _conn, object, changes -> merged(cluster, object, changes)
+    end)
+  end
+
+  defp working(cluster) do
+    stub(KubeMock, :create, fn _conn, manifest ->
+      Agent.get_and_update(cluster, &created(&1, manifest))
+    end)
+
+    stub(KubeMock, :delete, fn _conn, _api, kind, namespace, name ->
+      remove(cluster, kind, namespace, name)
+    end)
+
+    stub(KubeMock, :merge, fn _conn, object, changes -> merged(cluster, object, changes) end)
+  end
+
+  defp merged(cluster, object, changes) do
+    Agent.get_and_update(cluster, fn state ->
+      current = Map.get(state, key(object))
+
+      if current["metadata"]["resourceVersion"] == object["metadata"]["resourceVersion"],
+        do: {:ok, Map.put(state, key(object), deep_merge(current, changes))},
+        else: {{:error, :conflict}, state}
+    end)
   end
 
   defp remove(cluster, kind, namespace, name) do
@@ -298,96 +349,65 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     # a new one replaces both, and CloudNativePG reloads it.
     test "is replaced in both places when its copy is gone", %{cluster: cluster} do
       run(:add, deployment())
-      old = fetch(cluster, "Secret", "ehos-data", "ehos-role-ledger-production-app")
-
-      Agent.update(
-        cluster,
-        &Map.delete(&1, {"Secret", "ehos-env-production", "ehos-role-ledger-production-app"})
-      )
+      old = fetch(cluster, "Secret", "ehos-data", @app_secret)
+      Agent.update(cluster, &Map.delete(&1, {"Secret", "ehos-env-production", @app_secret}))
 
       run(:reconcile, deployment())
 
-      data = fetch(cluster, "Secret", "ehos-data", "ehos-role-ledger-production-app")
-      copy = fetch(cluster, "Secret", "ehos-env-production", "ehos-role-ledger-production-app")
+      data = fetch(cluster, "Secret", "ehos-data", @app_secret)
+      copy = fetch(cluster, "Secret", "ehos-env-production", @app_secret)
 
       refute data["data"]["password"] == old["data"]["password"]
       assert data["data"]["password"] == copy["data"]["password"]
+      refute pending?(copy)
     end
 
-    # Left, the new copy would be taken for the password ehos-data holds, which is still the old one.
-    test "whose old Secret in ehos-data cannot be deleted loses its new copy, and the next pass replaces both",
+    # Taken as confirmed, the new copy would be the workload's password while ehos-data, and so the
+    # role, kept the old one; a new password each pass instead would rotate a working role.
+    test "whose replacement stops in ehos-data stays pending, and the next pass writes that password there",
          %{cluster: cluster} do
-      name = "ehos-role-ledger-production-app"
       run(:add, deployment())
-      old = fetch(cluster, "Secret", "ehos-data", name)
-      Agent.update(cluster, &Map.delete(&1, {"Secret", "ehos-env-production", name}))
+      old = fetch(cluster, "Secret", "ehos-data", @app_secret)
 
-      stub(KubeMock, :delete, fn
-        _conn, _api, "Secret", "ehos-data", ^name -> {:error, :timeout}
-        _conn, _api, kind, namespace, name -> remove(cluster, kind, namespace, name)
-      end)
+      for failing <- [:delete, :create, :merge] do
+        Agent.update(cluster, &Map.delete(&1, {"Secret", "ehos-env-production", @app_secret}))
+        failing_on(cluster, failing)
 
-      assert %{"reason" => "PasswordNotWritten"} = data_ready(run(:reconcile, deployment()))
-      refute fetch(cluster, "Secret", "ehos-env-production", name)
-      assert fetch(cluster, "Secret", "ehos-data", name) == old
+        assert %{"reason" => "PasswordNotWritten"} = data_ready(run(:reconcile, deployment()))
+        copy = fetch(cluster, "Secret", "ehos-env-production", @app_secret)
+        assert pending?(copy)
 
-      stub(KubeMock, :delete, fn _conn, _api, kind, namespace, name ->
-        remove(cluster, kind, namespace, name)
+        working(cluster)
+        assert data_ready(run(:reconcile, deployment()))["reason"] != "PasswordNotWritten"
+
+        data = fetch(cluster, "Secret", "ehos-data", @app_secret)
+        confirmed = fetch(cluster, "Secret", "ehos-env-production", @app_secret)
+
+        refute pending?(confirmed), "#{failing}: the copy is still pending"
+        assert confirmed["data"] == copy["data"], "#{failing}: the copy's password changed"
+        assert data["data"]["password"] == copy["data"]["password"], "#{failing}: they differ"
+        refute data["data"]["password"] == old["data"]["password"]
+      end
+    end
+
+    # A pass that stopped after the copy, or a create that timed out but landed, leaves a pending
+    # copy whose password ehos-data may not hold.
+    test "found pending is written into ehos-data before it is confirmed", %{cluster: cluster} do
+      run(:add, deployment())
+      old = fetch(cluster, "Secret", "ehos-data", @app_secret)
+
+      update(cluster, "Secret", "ehos-env-production", @app_secret, fn copy ->
+        copy
+        |> put_in(["data", "password"], Base.encode64("written-before-a-stop"))
+        |> put_in(["metadata", "annotations"], %{"ehos.empowered.house/pending" => "true"})
       end)
 
       run(:reconcile, deployment())
 
-      data = fetch(cluster, "Secret", "ehos-data", name)
-      copy = fetch(cluster, "Secret", "ehos-env-production", name)
-
-      refute data["data"]["password"] == old["data"]["password"]
-      assert data["data"]["password"] == copy["data"]["password"]
-    end
-
-    test "whose new copy cannot be taken back after a failure says it is left", %{
-      cluster: cluster
-    } do
-      name = "ehos-role-ledger-production-app"
-      run(:add, deployment())
-      Agent.update(cluster, &Map.delete(&1, {"Secret", "ehos-env-production", name}))
-
-      stub(KubeMock, :delete, fn _conn, _api, "Secret", _namespace, _name ->
-        {:error, :timeout}
-      end)
-
-      assert %{"reason" => "PasswordNotWritten", "message" => message} =
-               data_ready(run(:reconcile, deployment()))
-
-      assert message =~ "its copy is left"
-    end
-
-    # A create that timed out may have landed: a new password each pass would rotate a working role.
-    test "whose new Secret in ehos-data is not made keeps its copy, which the next pass writes there",
-         %{cluster: cluster} do
-      name = "ehos-role-ledger-production-app"
-      run(:add, deployment())
-      Agent.update(cluster, &Map.delete(&1, {"Secret", "ehos-env-production", name}))
-      create = fn manifest -> Agent.get_and_update(cluster, &created(&1, manifest)) end
-
-      stub(KubeMock, :create, fn
-        _conn, %{"metadata" => %{"namespace" => "ehos-data", "name" => ^name}} ->
-          {:error, :timeout}
-
-        _conn, manifest ->
-          create.(manifest)
-      end)
-
-      assert %{"reason" => "PasswordNotWritten"} = data_ready(run(:reconcile, deployment()))
-      copy = fetch(cluster, "Secret", "ehos-env-production", name)
-      refute fetch(cluster, "Secret", "ehos-data", name)
-
-      stub(KubeMock, :create, fn _conn, manifest -> create.(manifest) end)
-      run(:reconcile, deployment())
-
-      assert fetch(cluster, "Secret", "ehos-env-production", name) == copy
-
-      assert fetch(cluster, "Secret", "ehos-data", name)["data"]["password"] ==
-               copy["data"]["password"]
+      data = fetch(cluster, "Secret", "ehos-data", @app_secret)
+      refute data == old
+      assert data["data"]["password"] == Base.encode64("written-before-a-stop")
+      refute pending?(fetch(cluster, "Secret", "ehos-env-production", @app_secret))
     end
   end
 

@@ -8,7 +8,8 @@ defmodule Ehos.Operator.DeploymentController do
   otherwise), then makes what `Ehos.Operator.Binding` lists, in this order:
 
     1. each role's password: its copy in the environment's namespace first, which it reads to
-       know the password again, then the Secret in `ehos-data`, which it never reads;
+       know the password again, marked pending until the Secret in `ehos-data`, which it never
+       reads, is written with the same password;
     2. the two `DatabaseRole`s;
     3. the schema, as an entry of the resource's `apps` `Database`, which it adds to and never
        removes from;
@@ -40,6 +41,8 @@ defmodule Ehos.Operator.DeploymentController do
 
   @finalizer "ehos.empowered.house/deployment"
   @data Binding.data_namespace()
+  # On a password's copy until the Secret in ehos-data is known to hold the same password.
+  @pending "ehos.empowered.house/pending"
 
   step(:finalize)
   step(Bonny.Pluggable.SkipObservedGenerations)
@@ -220,7 +223,7 @@ defmodule Ehos.Operator.DeploymentController do
 
     case Kube.impl().get(conn, "v1", "Secret", namespace, name) do
       {:ok, copy} ->
-        with {:ok, password} <- known(copy), do: written(conn, binding, role, password)
+        with {:ok, password} <- known(copy), do: kept(conn, binding, role, copy, password)
 
       {:error, :not_found} ->
         replaced(conn, binding, role, Binding.new_password())
@@ -239,8 +242,14 @@ defmodule Ehos.Operator.DeploymentController do
 
   defp known(_copy), do: {:error, "PasswordNotWritten", "A password's copy holds no password."}
 
-  # The copy is there: the Secret in ehos-data is too, unless someone deleted it, and a create that
-  # finds the name taken says so without reading it.
+  defp kept(conn, binding, role, copy, password) do
+    if get_in(copy, ["metadata", "annotations", @pending]) == "true",
+      do: confirmed(conn, binding, role, copy, password),
+      else: written(conn, binding, role, password)
+  end
+
+  # The copy is there and confirmed: the Secret in ehos-data holds its password, unless someone
+  # deleted it, and a create that finds the name taken says so without reading it.
   defp written(conn, binding, role, password) do
     case Kube.impl().create(conn, Binding.password(binding, role, password, @data)) do
       result when result in [:ok, {:error, :already_exists}] -> :ok
@@ -248,23 +257,27 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
-  # The copy first: a pass that finds it made by another stops before touching ehos-data, so two
-  # passes at once cannot leave the two holding different passwords. If the old Secret in ehos-data
-  # cannot be deleted, the copy goes again: left, the next pass would take it for the password
-  # ehos-data holds, and a granted binding would keep a role and a copy that differ. Once it is
-  # deleted, a failed create keeps the copy, which the next pass writes there (written/4): a create
-  # that timed out may have landed, and a new password each pass would rotate a working role.
+  # The copy first, marked pending: a pass that finds it made by another stops before touching
+  # ehos-data, so two passes at once cannot leave the two holding different passwords.
   defp replaced(conn, binding, role, password) do
     namespace = Binding.namespace(binding)
     name = Binding.secret_name(binding, role)
-    copy = Binding.password(binding, role, password, namespace)
 
+    copy =
+      binding
+      |> Binding.password(role, password, namespace)
+      |> put_in(["metadata", "annotations"], %{@pending => "true"})
+
+    with :ok <- copied(conn, copy),
+         {:ok, copy} <- read_back(conn, namespace, name) do
+      confirmed(conn, binding, role, copy, password)
+    end
+  end
+
+  defp copied(conn, %{"metadata" => %{"name" => name}} = copy) do
     case Kube.impl().create(conn, copy) do
       :ok ->
-        case deleted(conn, "v1", "Secret", @data, name, "PasswordNotWritten") do
-          :ok -> created(conn, Binding.password(binding, role, password, @data))
-          error -> undone(conn, namespace, name, error)
-        end
+        :ok
 
       {:error, :already_exists} ->
         {:error, "PasswordNotWritten", "#{name} is being written by another pass."}
@@ -274,10 +287,24 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
-  defp undone(conn, namespace, name, {:error, reason, message} = error) do
-    case deleted(conn, "v1", "Secret", namespace, name, reason) do
-      :ok -> error
-      {:error, ^reason, left} -> {:error, reason, "#{message}; its copy is left: #{left}"}
+  defp read_back(conn, namespace, name) do
+    case Kube.impl().get(conn, "v1", "Secret", namespace, name) do
+      {:ok, copy} -> {:ok, copy}
+      {:error, reason} -> {:error, "PasswordNotWritten", "#{name}: #{describe(reason)}"}
+    end
+  end
+
+  # A pending copy's password may not be the one ehos-data holds: a pass stopped, or a call timed
+  # out, between writing the copy and writing ehos-data. Whatever ehos-data holds is replaced with
+  # the copy's password, and only then is the copy confirmed. A pass that stops on the way leaves
+  # it pending for the next, which writes the same password again, never a new one.
+  defp confirmed(conn, binding, role, %{"metadata" => %{"name" => name}} = copy, password) do
+    with :ok <- deleted(conn, "v1", "Secret", @data, name, "PasswordNotWritten"),
+         :ok <- created(conn, Binding.password(binding, role, password, @data)) do
+      case Kube.impl().merge(conn, copy, %{"metadata" => %{"annotations" => %{@pending => nil}}}) do
+        :ok -> :ok
+        {:error, reason} -> {:error, "PasswordNotWritten", "#{name}: #{describe(reason)}"}
+      end
     end
   end
 
