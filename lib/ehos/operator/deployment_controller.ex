@@ -855,20 +855,20 @@ defmodule Ehos.Operator.DeploymentController do
   end
 
   # An entry's Service, route and certificate, named as another application's may be: they go
-  # unless that one's labels are on the Service or the route.
-  # Only what it found: a name found free may be another application's by the time it is deleted.
-  # The certificate goes with the Ingress, before it.
+  # unless that one's labels are on the Service or the route. Only what it found goes: a name found
+  # free may be another application's by the time it is deleted. The certificate goes with the
+  # Ingress, before it.
   defp entry_removed(conn, workload, namespace, name) do
     kinds = [{"networking.k8s.io/v1", "Ingress"}, {"v1", "Service"}]
 
     with {:ok, found} <- found(conn, kinds, namespace, name) do
-      if Enum.any?(found, fn {_api, _kind, object} -> not unowned_or_ours?(object, workload) end),
-        do: :ok,
-        else: each(found, &entry_object_removed(conn, namespace, name, &1))
+      if Enum.all?(found, &unowned_or_ours?(&1, workload)),
+        do: each(found, &entry_object_removed(conn, namespace, name, &1)),
+        else: :ok
     end
   end
 
-  defp unowned_or_ours?(object, workload),
+  defp unowned_or_ours?({_api, _kind, object}, workload),
     do: application_of(object) in [nil, workload.application]
 
   defp entry_object_removed(conn, namespace, name, {api, kind, _object}) do
@@ -901,13 +901,15 @@ defmodule Ehos.Operator.DeploymentController do
     ]
   end
 
+  defp labelled_removed(conn, api_version, kind, namespace, %{"metadata" => %{"name" => name}}) do
+    with :ok <- certificate_removed(conn, kind, namespace, name, "NotRemoved"),
+         do: deleted(conn, api_version, kind, namespace, name, "NotRemoved")
+  end
+
   defp removed_all(conn, api_version, kind, namespace, labels) do
     case Kube.impl().list(conn, api_version, kind, namespace, labels) do
       {:ok, objects} ->
-        each(objects, fn %{"metadata" => %{"name" => name}} ->
-          with :ok <- certificate_removed(conn, kind, namespace, name, "NotRemoved"),
-               do: deleted(conn, api_version, kind, namespace, name, "NotRemoved")
-        end)
+        each(objects, &labelled_removed(conn, api_version, kind, namespace, &1))
 
       {:error, :not_found} ->
         :ok
