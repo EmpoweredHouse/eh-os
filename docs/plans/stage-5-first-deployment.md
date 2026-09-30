@@ -28,6 +28,10 @@ Updated at the end of every session. A new session starts here, then reads the s
   is what it can see.
 - A deployment's objects in its environment are removed by the binding's labels (`Kube.list/5`),
   so a Job an earlier image named goes too, and removal no longer needs the operator's settings.
+- Both pre-PR reviews, in two rounds, found that removal by label alone let a relabelled password
+  copy outlive its deployment: the copies and the rule are deleted by name too. A list with no
+  labels is refused. Filed as follow-up #79: a kept role whose `apps` entry was deleted as well,
+  the removal of a deployment whose environment is gone, and the label the operator trusts.
 - Not done: removal of a deployment whose binding `Binding.from_deployment/1` refuses. After #77 the
   definition refuses such a spec, and the operator makes nothing for one, so only clusters that
   ran an earlier version of the unmerged 5b branch can hold one.
