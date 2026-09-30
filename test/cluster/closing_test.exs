@@ -371,9 +371,6 @@ defmodule Ehos.Cluster.ClosingTest do
     end
   end
 
-  # kubectl merges its warnings into the output, before the value.
-  defp last_line(output), do: output |> String.split("\n", trim: true) |> List.last("")
-
   # Only ever given values this test made or EHOS issued (ids, capability names), quoted anyway.
   defp literal(value), do: "'" <> String.replace(value, "'", "''") <> "'"
 end

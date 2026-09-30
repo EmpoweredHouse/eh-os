@@ -200,3 +200,7 @@ Found while building Stages 3 and 4, each once at least.
 - **`*.localhost` in pods.** curl resolves `*.localhost` to loopback itself (RFC 6761) and never
   asks DNS. A pod that must prove what `ehos.localhost` resolves to uses `getent hosts`, then curl
   with `--connect-to`.
+- **A chart object changed with `kubectl`.** Helm applies the chart server-side, so a field
+  changed with `kubectl patch` or `kubectl edit` belongs to kubectl afterwards, and the next
+  `mix ehos.cluster deploy` fails with "conflict with \"kubectl-patch\"". Put the chart's value
+  back with the same command, then deploy.

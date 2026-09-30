@@ -90,6 +90,13 @@ holds.
 
 - The definitions of EHOS's cluster objects, kept when the release is uninstalled.
 - The governance database, as a CloudNativePG `Cluster`.
+- The namespace `ehos-data` and each data resource `dataResources.postgres` lists, as a
+  CloudNativePG `Cluster` with no superuser, whose `pg_hba` admits application roles to the
+  database `apps` only, over TLS; network rules there admit EHOS's environment namespaces on 5432
+  and CloudNativePG's operator, and let the instances reach DNS and the Kubernetes API. The
+  migrations register each one in the console, where a person sets, once, whether it serves
+  production or non-production environments (D-54, D-57). Uninstalling the release deletes them
+  and their data, as it deletes the governance database.
 - The secrets it generates once and keeps: the session key, the runtime database role's password,
   and the keys that sign credentials, which only the governance plane's server mounts.
 - The governance plane: a Deployment, a Service and an Ingress for the console. Migrations run in
@@ -113,6 +120,9 @@ Kubernetes: `>=1.33.0-0`
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | crds.enabled | bool | `true` | Install the definitions of EHOS's cluster objects. They are kept when the release is uninstalled, because deleting a definition deletes every object of its kind (D-30). |
+| dataResources.apiServer | object | `{"cidrs":["0.0.0.0/0"],"ports":[{"port":6443,"protocol":"TCP"}]}` | Where the instances reach the Kubernetes API, whose Service each instance's manager uses. The API server's own addresses and port, not the Service's: kube-router evaluates a rule after the Service's translation. `0.0.0.0/0` admits any address on that port; name the API server's addresses to narrow it. |
+| dataResources.cloudnativepg | object | `{"namespace":"cnpg-system","podLabels":{"app.kubernetes.io/name":"cloudnative-pg"}}` | Where CloudNativePG's operator runs, which the instances admit on their status and PostgreSQL ports. |
+| dataResources.postgres | list | `[{"imageName":"ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb","instances":1,"name":"shared","resources":{"limits":{"memory":"512Mi"},"requests":{"cpu":"100m","memory":"256Mi"}},"storageClass":"","storageSize":"1Gi","version":18}]` | The PostgreSQL instances. Each entry is a `name` (a DNS label of at most 50 characters, starting with a letter), the major `version` its image runs, its `imageName` by digest, and its `instances`, `storageSize`, `storageClass` and `resources`, as for the governance database. An application gets a schema on one of them, with two roles. A second instance, for a region or for one application, is another entry. An entry removed stays registered, since bindings may name it; its Cluster, and its data, are deleted with the entry. |
 | environments.allowedImagePrefixes | list | `["ghcr.io/empoweredhouse/"]` | Where a pod in an environment may pull its image from, each prefix ending in a slash. Every image must also be pinned by digest. An admission policy refuses any other pod there, whoever creates it. |
 | environments.dns | object | `{"namespace":"kube-system","podLabels":{"k8s-app":"kube-dns"},"ports":[{"port":53,"protocol":"UDP"},{"port":53,"protocol":"TCP"}]}` | Where the cluster's DNS runs, which an environment's pods may reach. |
 | environments.ingressController | object | `{"namespace":"kube-system","podLabels":{"app.kubernetes.io/name":"traefik"},"ports":[{"port":8443,"protocol":"TCP"}]}` | Where the ingress controller's pods run, and their TLS port, which an environment's pods may reach to fetch EHOS's keys. The pods' own port, not the Service's: kube-router evaluates a rule after the Service's translation. k3s's Traefik listens on 8443. |

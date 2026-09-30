@@ -90,6 +90,13 @@ holds.
 
 - The definitions of EHOS's cluster objects, kept when the release is uninstalled.
 - The governance database, as a CloudNativePG `Cluster`.
+- The namespace `ehos-data` and each data resource `dataResources.postgres` lists, as a
+  CloudNativePG `Cluster` with no superuser, whose `pg_hba` admits application roles to the
+  database `apps` only, over TLS; network rules there admit EHOS's environment namespaces on 5432
+  and CloudNativePG's operator, and let the instances reach DNS and the Kubernetes API. The
+  migrations register each one in the console, where a person sets, once, whether it serves
+  production or non-production environments (D-54, D-57). Uninstalling the release deletes them
+  and their data, as it deletes the governance database.
 - The secrets it generates once and keeps: the session key, the runtime database role's password,
   and the keys that sign credentials, which only the governance plane's server mounts.
 - The governance plane: a Deployment, a Service and an Ingress for the console. Migrations run in
