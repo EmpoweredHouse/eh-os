@@ -249,15 +249,19 @@ defmodule Ehos.Operator.DeploymentController do
   end
 
   # The copy first: a pass that finds it made by another stops before touching ehos-data, so two
-  # passes at once cannot leave the two holding different passwords.
+  # passes at once cannot leave the two holding different passwords. If ehos-data is not then
+  # written, the copy goes again: left, the next pass would take it for the password ehos-data
+  # holds, and a granted binding would keep a role and a copy that differ.
   defp replaced(conn, binding, role, password) do
+    namespace = Binding.namespace(binding)
     name = Binding.secret_name(binding, role)
-    copy = Binding.password(binding, role, password, Binding.namespace(binding))
+    copy = Binding.password(binding, role, password, namespace)
 
     case Kube.impl().create(conn, copy) do
       :ok ->
-        with :ok <- deleted(conn, "v1", "Secret", @data, name, "PasswordNotWritten") do
-          created(conn, Binding.password(binding, role, password, @data))
+        case written_to_data(conn, binding, role, password) do
+          :ok -> :ok
+          error -> undone(conn, namespace, name, error)
         end
 
       {:error, :already_exists} ->
@@ -265,6 +269,21 @@ defmodule Ehos.Operator.DeploymentController do
 
       {:error, reason} ->
         {:error, "PasswordNotWritten", "#{name}: #{describe(reason)}"}
+    end
+  end
+
+  defp written_to_data(conn, binding, role, password) do
+    name = Binding.secret_name(binding, role)
+
+    with :ok <- deleted(conn, "v1", "Secret", @data, name, "PasswordNotWritten") do
+      created(conn, Binding.password(binding, role, password, @data))
+    end
+  end
+
+  defp undone(conn, namespace, name, {:error, reason, message} = error) do
+    case deleted(conn, "v1", "Secret", namespace, name, reason) do
+      :ok -> error
+      {:error, ^reason, left} -> {:error, reason, "#{message}; its copy is left: #{left}"}
     end
   end
 

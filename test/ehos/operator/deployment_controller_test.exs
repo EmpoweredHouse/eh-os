@@ -68,12 +68,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
     stub(KubeMock, :delete, fn _conn, _api, kind, namespace, name ->
       send(test, {:wrote, :delete, {kind, namespace, name}})
-
-      Agent.get_and_update(cluster, fn state ->
-        if Map.has_key?(state, {kind, namespace, name}),
-          do: {:ok, Map.delete(state, {kind, namespace, name})},
-          else: {{:error, :not_found}, state}
-      end)
+      remove(cluster, kind, namespace, name)
     end)
 
     stub(KubeMock, :put_finalizers, fn _conn, _object, finalizers ->
@@ -110,6 +105,14 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
   defp fetch(cluster, kind, namespace, name),
     do: Agent.get(cluster, &Map.get(&1, {kind, namespace, name}))
+
+  defp remove(cluster, kind, namespace, name) do
+    Agent.get_and_update(cluster, fn state ->
+      if Map.has_key?(state, {kind, namespace, name}),
+        do: {:ok, Map.delete(state, {kind, namespace, name})},
+        else: {{:error, :not_found}, state}
+    end)
+  end
 
   defp update(cluster, kind, namespace, name, fun),
     do: Agent.update(cluster, &Map.update!(&1, {kind, namespace, name}, fun))
@@ -309,6 +312,62 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       refute data["data"]["password"] == old["data"]["password"]
       assert data["data"]["password"] == copy["data"]["password"]
+    end
+
+    # Left, the new copy would be taken for the password ehos-data holds, which is still the old one.
+    test "whose replacement fails in ehos-data loses its new copy, and the next pass replaces both",
+         %{cluster: cluster} do
+      name = "ehos-role-ledger-production-app"
+      run(:add, deployment())
+      old = fetch(cluster, "Secret", "ehos-data", name)
+      Agent.update(cluster, &Map.delete(&1, {"Secret", "ehos-env-production", name}))
+
+      stub(KubeMock, :delete, fn
+        _conn, _api, "Secret", "ehos-data", ^name -> {:error, :timeout}
+        _conn, _api, kind, namespace, name -> remove(cluster, kind, namespace, name)
+      end)
+
+      assert %{"reason" => "PasswordNotWritten"} = data_ready(run(:reconcile, deployment()))
+      refute fetch(cluster, "Secret", "ehos-env-production", name)
+      assert fetch(cluster, "Secret", "ehos-data", name) == old
+
+      stub(KubeMock, :delete, fn _conn, _api, kind, namespace, name ->
+        remove(cluster, kind, namespace, name)
+      end)
+
+      run(:reconcile, deployment())
+
+      data = fetch(cluster, "Secret", "ehos-data", name)
+      copy = fetch(cluster, "Secret", "ehos-env-production", name)
+
+      refute data["data"]["password"] == old["data"]["password"]
+      assert data["data"]["password"] == copy["data"]["password"]
+    end
+
+    test "whose new copy cannot be taken back after a failure says it is left", %{
+      cluster: cluster
+    } do
+      name = "ehos-role-ledger-production-app"
+      run(:add, deployment())
+      Agent.update(cluster, &Map.delete(&1, {"Secret", "ehos-env-production", name}))
+
+      stub(KubeMock, :create, fn
+        _conn, %{"metadata" => %{"namespace" => "ehos-data", "name" => ^name}} ->
+          {:error, :timeout}
+
+        _conn, _manifest ->
+          :ok
+      end)
+
+      stub(KubeMock, :delete, fn
+        _conn, _api, "Secret", "ehos-data", _name -> :ok
+        _conn, _api, "Secret", _namespace, _name -> {:error, :timeout}
+      end)
+
+      assert %{"reason" => "PasswordNotWritten", "message" => message} =
+               data_ready(run(:reconcile, deployment()))
+
+      assert message =~ "its copy is left"
     end
   end
 
