@@ -79,7 +79,7 @@ spec:
   secretName: {{ .name }}-server
   # CloudNativePG reloads a Secret it was given only when it carries this label: without it, a
   # renewed certificate is not served until the instance restarts, and verify-full fails once the
-  # old one expires (D-59).
+  # old one expires. D-59 counts on cert-manager's renewals being served.
   secretTemplate:
     labels:
       cnpg.io/reload: "true"
