@@ -12,7 +12,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 3 · The first client application, created with `ehosctl init` | not started. Its repository is `EmpoweredHouse/ehos-ledger` (private), created by the user on 29 September 2026 | — |
 | 4 · Environments in the console, realised by the operator | merged: PR #67, `572d113`; follow-ups #63, #64, #66 and #68 (#65 fixed there); D-58 accepted by the user on 30 September 2026 | CI on `572d113` (run 36681165847): all five jobs green; Check ran 893 tests and 14 doctests, coverage 94.33% (the floor is 94) |
 | 5a · The register of resources, bindings, and the data instances in the chart | merged: PR #71, `95fa76d`; follow-ups #69, #70 and #72 | CI on `95fa76d` (run 36705355225): green; on the PR's last commit `5a91555` (run 36704800290): green |
-| 5b · The operator provisions a binding: roles, schema, passwords, grants | in review on `stage-5/05b-provisioning`; PR #77; both pre-PR reviews settled in two rounds, CodeRabbit's three comments settled; follow-ups #73–#76; D-59, D-60 and D-61 accepted by the user | `mix precommit` green locally: 995 tests and 18 doctests, coverage 94.65%; `mix test --only cluster` 72 of 72 on the local cluster |
+| 5b · The operator provisions a binding: roles, schema, passwords, grants | in review on `stage-5/05b-provisioning`; PR #77; both pre-PR reviews settled in two rounds, CodeRabbit's three comments settled, their fixes reviewed in two rounds; follow-ups #73–#76 and #78; D-59, D-60 and D-61 accepted by the user | `mix precommit` green locally: 997 tests and 18 doctests, coverage 94.67%; `mix test --only cluster` 72 of 72 on the local cluster |
 | 6 · Deploying by digest | not started; waits for steps 2–5 | — |
 | 7 · Status back, and what the operator undoes | not started | — |
 | 8 · The closing test — P-7, FM-11, FM-28, the recorded digest | not started | — |
@@ -117,8 +117,29 @@ settled, each fix with a test seen to fail before:
   cluster;
 - when replacing a password's Secret in `ehos-data` failed after its new copy was written, the
   copy stayed, the next pass took it for the password `ehos-data` holds, and a granted binding
-  kept a role and a copy that differ: the copy goes again, and a condition says so if it cannot;
+  kept a role and a copy that differ;
 - D-60 was proposed: the user accepted it that day.
+
+The first fix took the copy back on a failure. Both pre-PR reviews of it found that this could
+rotate a granted binding's working role each pass, when a create timed out but landed, and that the
+root was wider: the operator took any copy it found for the password in `ehos-data`, which it
+cannot read, so a pass stopped between the two, or a failed undo, left them apart for good. A new
+copy now carries `ehos.empowered.house/pending` until `ehos-data` is written from it: a pass that
+finds it pending writes the copy's password there again, never a new one, then removes the mark.
+
+The second round found, and the branch fixed:
+
+- a pass that read back a copy another pass had made since wrote its own password into
+  `ehos-data`, not the copy's: `ehos-data` is written only from the copy now;
+- `Ehos.Cluster.describe/1` inspected a `K8s.Middleware.Error` whole, request included, with the
+  operator's bearer token and a password in its body: a copy holding invalid UTF-8 put them in the
+  condition, an Event and the log. It says only the middleware's error, names other structs, and
+  gives only an exit's exception message; and a copy's password is taken only in the form the
+  operator makes.
+
+Filed as a follow-up: #78, anyone who writes Secrets in an environment can set the pending mark
+and choose that binding's password. The check that each second-round test fails without its fix
+was not run: auto mode refused running the tests with the fixes removed.
 
 **D-54's confirmation, as 5b covers it:** the runtime role's and the owner's refusals, `postgres`
 and temporary tables refused, and a first migration's table the runtime role's, are
