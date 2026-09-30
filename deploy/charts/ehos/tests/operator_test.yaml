@@ -305,6 +305,44 @@ tests:
       - failedTemplate:
           errorPattern: "environments.imagePullSecret"
 
+  - it: refuses a pull credential with an empty label
+    set:
+      environments.imagePullSecret: "a..b"
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.imagePullSecret"
+
+  - it: refuses a pull credential whose label starts with a dash
+    set:
+      environments.imagePullSecret: "a.-b"
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.imagePullSecret"
+
+  - it: refuses a pull credential longer than a Secret's name may be
+    set:
+      environments.imagePullSecret: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    asserts:
+      - failedTemplate:
+          errorPattern: "environments.imagePullSecret"
+
+  - it: accepts a pull credential named as a DNS subdomain
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      environments.imagePullSecret: ghcr.pull-1
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: pull-credential
+            secret:
+              secretName: ghcr.pull-1
+              items:
+                - key: .dockerconfigjson
+                  path: .dockerconfigjson
+
   # D-30: a value added after a release is missing under --reuse-values; the chart refuses rather
   # than start an operator with no quota or network rules to apply.
   - it: refuses to render without the settings for environments

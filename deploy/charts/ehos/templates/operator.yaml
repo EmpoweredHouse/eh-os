@@ -10,7 +10,8 @@ operator-admission.yaml confine every write it makes.
 {{- $namespaceRole := include "ehos.operatorNamespaceRole" . -}}
 {{- /* A name that reads as a number is a number under --set: it is read as the string it is. */ -}}
 {{- $pullSecret := (.Values.environments | default dict).imagePullSecret | default "" | toString -}}
-{{- if and $pullSecret (not (regexMatch `^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$` $pullSecret)) -}}
+{{- /* A Secret's name is a DNS subdomain: labels of at most 63 characters, 253 in all. */ -}}
+{{- if and $pullSecret (or (gt (len $pullSecret) 253) (not (regexMatch `^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?(\.[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)*$` $pullSecret))) -}}
 {{- fail (printf "environments.imagePullSecret: %q is not a Secret's name" $pullSecret) -}}
 {{- end -}}
 apiVersion: v1
