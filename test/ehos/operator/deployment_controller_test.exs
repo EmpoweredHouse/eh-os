@@ -22,6 +22,8 @@ defmodule Ehos.Operator.DeploymentControllerTest do
   }
 
   @app_secret "ehos-role-ledger-production-app"
+  # A password as the operator makes them, 43 URL-safe characters, written before a pass stopped.
+  @stopped String.duplicate("s", 43)
 
   setup :verify_on_exit!
 
@@ -390,6 +392,35 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       end
     end
 
+    # Another pass, after the copy was deleted between this one's create and its read, made its own:
+    # ehos-data is written from the copy there, never from what this pass made.
+    test "read back after another pass replaced it writes that pass's password", %{
+      cluster: cluster
+    } do
+      run(:add, deployment())
+      Agent.update(cluster, &Map.delete(&1, {"Secret", "ehos-env-production", @app_secret}))
+      theirs = Base.encode64(String.duplicate("t", 43))
+
+      stub(KubeMock, :create, fn _conn, manifest ->
+        result = Agent.get_and_update(cluster, &created(&1, manifest))
+
+        if key(manifest) == {"Secret", "ehos-env-production", @app_secret} do
+          update(cluster, "Secret", "ehos-env-production", @app_secret, fn copy ->
+            put_in(copy, ["data", "password"], theirs)
+          end)
+        end
+
+        result
+      end)
+
+      run(:reconcile, deployment())
+
+      assert fetch(cluster, "Secret", "ehos-data", @app_secret)["data"]["password"] == theirs
+
+      assert fetch(cluster, "Secret", "ehos-env-production", @app_secret)["data"]["password"] ==
+               theirs
+    end
+
     # A pass that stopped after the copy, or a create that timed out but landed, leaves a pending
     # copy whose password ehos-data may not hold.
     test "found pending is written into ehos-data before it is confirmed", %{cluster: cluster} do
@@ -398,7 +429,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       update(cluster, "Secret", "ehos-env-production", @app_secret, fn copy ->
         copy
-        |> put_in(["data", "password"], Base.encode64("written-before-a-stop"))
+        |> put_in(["data", "password"], Base.encode64(@stopped))
         |> put_in(["metadata", "annotations"], %{"ehos.empowered.house/pending" => "true"})
       end)
 
@@ -406,7 +437,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       data = fetch(cluster, "Secret", "ehos-data", @app_secret)
       refute data == old
-      assert data["data"]["password"] == Base.encode64("written-before-a-stop")
+      assert data["data"]["password"] == Base.encode64(@stopped)
       refute pending?(fetch(cluster, "Secret", "ehos-env-production", @app_secret))
     end
   end
@@ -485,12 +516,17 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert %{"reason" => "EnvironmentNotReady"} = data_ready(run(:add, deployment()))
     end
 
-    test "a password's copy that holds no password, or not base64, is said so", %{
-      cluster: cluster
-    } do
+    # Invalid bytes would fail the request's encoding, whose error carries the request itself.
+    test "a password's copy that holds no password, not base64 or not one the operator made is said so",
+         %{cluster: cluster} do
       name = "ehos-role-ledger-production-owner"
 
-      for data <- [%{}, %{"password" => "%%%"}] do
+      for data <- [
+            %{},
+            %{"password" => "%%%"},
+            %{"password" => Base.encode64(<<0xFF>>)},
+            %{"password" => Base.encode64("chosen")}
+          ] do
         put(cluster, %{
           "kind" => "Secret",
           "metadata" => %{"name" => name, "namespace" => "ehos-env-production"},
@@ -501,8 +537,13 @@ defmodule Ehos.Operator.DeploymentControllerTest do
           update_in(state[{"Secret", "ehos-env-production", name}], &Map.put(&1, "data", data))
         end)
 
-        assert %{"reason" => "PasswordNotWritten"} = data_ready(run(:add, deployment()))
+        assert %{"reason" => "PasswordNotWritten", "message" => message} =
+                 data_ready(run(:add, deployment()))
+
+        refute message =~ "chosen"
       end
+
+      refute_received {:wrote, :create, {"Secret", "ehos-data", ^name}}
     end
 
     test "a write the API refuses stops at its step, and says which", %{cluster: cluster} do

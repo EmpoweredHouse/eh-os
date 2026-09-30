@@ -223,7 +223,7 @@ defmodule Ehos.Operator.DeploymentController do
 
     case Kube.impl().get(conn, "v1", "Secret", namespace, name) do
       {:ok, copy} ->
-        with {:ok, password} <- known(copy), do: kept(conn, binding, role, copy, password)
+        with {:ok, password} <- known(copy), do: found(conn, binding, role, copy, password)
 
       {:error, :not_found} ->
         replaced(conn, binding, role, Binding.new_password())
@@ -233,16 +233,25 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
+  # Anyone who writes in the environment writes the copy: only a password the operator could have
+  # made is taken, and never said, since it goes on into ehos-data and into a request's body.
   defp known(%{"data" => %{"password" => encoded}}) do
     case Base.decode64(encoded) do
-      {:ok, password} -> {:ok, password}
-      :error -> {:error, "PasswordNotWritten", "A password's copy is not base64."}
+      {:ok, password} ->
+        if password =~ ~r/\A[A-Za-z0-9_-]{43}\z/,
+          do: {:ok, password},
+          else:
+            {:error, "PasswordNotWritten",
+             "A password's copy holds no password the operator made."}
+
+      :error ->
+        {:error, "PasswordNotWritten", "A password's copy is not base64."}
     end
   end
 
   defp known(_copy), do: {:error, "PasswordNotWritten", "A password's copy holds no password."}
 
-  defp kept(conn, binding, role, copy, password) do
+  defp found(conn, binding, role, copy, password) do
     if get_in(copy, ["metadata", "annotations", @pending]) == "true",
       do: confirmed(conn, binding, role, copy, password),
       else: written(conn, binding, role, password)
@@ -257,8 +266,9 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
-  # The copy first, marked pending: a pass that finds it made by another stops before touching
-  # ehos-data, so two passes at once cannot leave the two holding different passwords.
+  # The copy first, marked pending, then what it holds once read back: a pass whose create finds the
+  # copy made by another stops before ehos-data, and one that reads back a copy another pass made
+  # since writes that copy's password, never its own, so ehos-data is only ever written from a copy.
   defp replaced(conn, binding, role, password) do
     namespace = Binding.namespace(binding)
     name = Binding.secret_name(binding, role)
@@ -269,8 +279,9 @@ defmodule Ehos.Operator.DeploymentController do
       |> put_in(["metadata", "annotations"], %{@pending => "true"})
 
     with :ok <- copied(conn, copy),
-         {:ok, copy} <- read_back(conn, namespace, name) do
-      confirmed(conn, binding, role, copy, password)
+         {:ok, copy} <- read_back(conn, namespace, name),
+         {:ok, password} <- known(copy) do
+      found(conn, binding, role, copy, password)
     end
   end
 
