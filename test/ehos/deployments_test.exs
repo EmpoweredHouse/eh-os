@@ -240,6 +240,17 @@ defmodule Ehos.DeploymentsTest do
       assert refusal =~ "is longer than 57 characters"
     end
 
+    test "a database whose schema's name PostgreSQL reserves is refused", c do
+      database = environment_fixture(%{type: "production", name: "database"})
+      default_binding_fixture(database, resource_fixture())
+
+      assert {:ok, preview} = preview(c.admin, database, rename_v2(v2(), "pg"))
+
+      assert preview.refusals == [
+               "needs.database: the schema pg_database starts with pg_, which PostgreSQL reserves"
+             ]
+    end
+
     test "a workload that needs nothing has nothing to bind, and nothing refuses it", c do
       assert {:ok, preview} = preview(c.admin, c.production, Map.delete(v2(), "needs"))
 

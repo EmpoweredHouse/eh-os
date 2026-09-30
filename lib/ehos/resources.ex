@@ -12,11 +12,14 @@ defmodule Ehos.Resources do
   (`bind_default/3`), or one application's own there (`bind_application/4`), which overrides the
   default and carries the schema's name, `<application>_<environment>`. A binding across D-57's
   line, a production environment to a non-production resource or the reverse, is refused. So is
-  an application's binding whose schema's name another binding has, or that is longer than 57
-  characters. Once a deployment has used a binding it does not move. Every one of these is a
-  decision, recorded allowed or refused.
+  an application's binding whose schema's name another binding has, that is longer than 57
+  characters, or that starts with `pg_`, which PostgreSQL reserves. Once a deployment has used a
+  binding it does not move. Every one of these is a decision, recorded allowed or refused.
 
-  `resolve/3` answers which resource, and which schema, a deployment's need would get.
+  `resolve/4` answers which resource, and which schema, a deployment's need would get. An
+  application served by the environment's default has no binding of its own until its first
+  deployment, which inserts it with the schema's name (step 6): the unique index on that name is
+  what keeps two applications, `a-b` in `c` and `a` in `b-c`, from sharing `a_b_c`.
   """
 
   import Ecto.Query, warn: false
@@ -64,6 +67,7 @@ defmodule Ehos.Resources do
           | :used
           | :schema_taken
           | :schema_too_long
+          | :schema_reserved
 
   @typedoc "Why a need cannot be bound, as `resolve/3` answers it."
   @type unresolved ::
@@ -72,6 +76,7 @@ defmodule Ehos.Resources do
           | {:version, Resource.t()}
           | {:schema_taken, String.t()}
           | {:schema_too_long, String.t()}
+          | {:schema_reserved, String.t()}
 
   @doc "The longest name a resource may have."
   @spec max_name_length() :: pos_integer()
@@ -281,7 +286,8 @@ defmodule Ehos.Resources do
 
   @doc """
   Binds `resource` as `environment`'s default for its kind, as a decision of `scope`, in place of
-  the default there was. Refused across D-57's line, or to a resource whose class is not set.
+  the default there was. Refused across D-57's line, to a resource whose class is not set, and
+  when a deployment has used the default there was.
   """
   @spec bind_default(Scope.t() | nil, Environment.t(), Resource.t()) ::
           {:ok, Binding.t()} | {:error, refusal() | Ecto.Changeset.t()}
@@ -300,7 +306,8 @@ defmodule Ehos.Resources do
   defp put_default(environment, resource) do
     existing = locked_binding(environment, resource.kind, nil)
 
-    with {:ok, binding} <-
+    with :ok <- unused(existing),
+         {:ok, binding} <-
            (existing || %Binding{environment_id: environment.id, kind: resource.kind})
            |> Binding.changeset(%{resource_id: resource.id})
            |> Repo.insert_or_update() do
@@ -356,10 +363,12 @@ defmodule Ehos.Resources do
       {:ok, binding} ->
         {:ok, binding, details: moved(binding_details(environment, resource, schema), existing)}
 
-      {:error, %Ecto.Changeset{errors: errors} = changeset} ->
-        if Keyword.has_key?(errors, :schema),
-          do: {:error, :schema_taken},
-          else: {:error, changeset}
+      # The unique index on the schema's name; its length was checked before.
+      {:error, %Ecto.Changeset{errors: [schema: {_message, [constraint: :unique] ++ _}]}} ->
+        {:error, :schema_taken}
+
+      {:error, changeset} ->
+        {:error, changeset}
     end
   end
 
@@ -456,6 +465,9 @@ defmodule Ehos.Resources do
       String.length(schema) > @max_schema_length ->
         {:error, {:schema_too_long, schema}}
 
+      reserved?(schema) ->
+        {:error, {:schema_reserved, schema}}
+
       Repo.exists?(from b in Binding, where: b.schema == ^schema) ->
         {:error, {:schema_taken, schema}}
 
@@ -521,8 +533,15 @@ defmodule Ehos.Resources do
   end
 
   defp fits(schema) do
-    if String.length(schema) <= @max_schema_length, do: :ok, else: {:error, :schema_too_long}
+    cond do
+      String.length(schema) > @max_schema_length -> {:error, :schema_too_long}
+      reserved?(schema) -> {:error, :schema_reserved}
+      true -> :ok
+    end
   end
+
+  # PostgreSQL reserves `pg_` for its own schemas and roles.
+  defp reserved?(schema), do: String.starts_with?(schema, "pg_")
 
   defp unused(%Binding{used_at: %DateTime{}}), do: {:error, :used}
   defp unused(_binding), do: :ok
@@ -546,10 +565,11 @@ defmodule Ehos.Resources do
   defp binding_scope(%Binding{application_id: application_id, environment_id: environment_id}),
     do: {:application, application_id, environment_id}
 
-  defp moved(details, %Binding{resource_id: previous}) do
+  # A binding to another resource than before says which; one to the same says nothing moved.
+  defp moved(%{"resource" => current} = details, %Binding{resource_id: previous}) do
     case Repo.get(Resource, previous) do
-      %Resource{name: name} -> Map.put(details, "previous", name)
-      nil -> details
+      %Resource{name: name} when name != current -> Map.put(details, "previous", name)
+      _same_or_gone -> details
     end
   end
 

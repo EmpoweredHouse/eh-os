@@ -198,6 +198,9 @@ defmodule Ehos.Deployments do
       {:error, {:schema_taken, schema}} ->
         {:refused, "the schema #{schema} is another binding's"}
 
+      {:error, {:schema_reserved, schema}} ->
+        {:refused, "the schema #{schema} starts with pg_, which PostgreSQL reserves"}
+
       {:error, {:schema_too_long, schema}} ->
         {:refused,
          "the schema #{schema} is longer than #{Resources.max_schema_length()} characters"}

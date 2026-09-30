@@ -138,6 +138,29 @@ defmodule Ehos.ResourcesTest do
       assert moved.details["environment_id"] == production.id
     end
 
+    test "that a deployment has used does not move", c do
+      production = environment_fixture(%{type: "production"})
+      first = resource_fixture()
+      binding = default_binding_fixture(production, first)
+      Repo.update!(Ecto.Changeset.change(binding, used_at: DateTime.utc_now(:second)))
+
+      assert {:error, :used} = Resources.bind_default(c.operator, production, resource_fixture())
+      assert Repo.get!(Binding, binding.id).resource_id == first.id
+      assert [%{outcome: :refused, reason: "used"}] = events("resource.bind")
+    end
+
+    test "bound again to the same resource is not recorded as a move", c do
+      production = environment_fixture(%{type: "production"})
+      resource = resource_fixture()
+
+      {:ok, _binding} = Resources.bind_default(c.operator, production, resource)
+      {:ok, _binding} = Resources.bind_default(c.operator, production, resource)
+
+      assert [first, again] = events("resource.bind")
+      refute Map.has_key?(first.details, "previous")
+      refute Map.has_key?(again.details, "previous")
+    end
+
     @tag evidence: "D-57"
     test "across the line between production and the rest is refused, and recorded", c do
       production = environment_fixture(%{type: "production"})
@@ -233,6 +256,22 @@ defmodule Ehos.ResourcesTest do
       assert String.length(event.details["schema"]) == 58
     end
 
+    # PostgreSQL reserves `pg_` for its own schemas and roles: `pg` in `database` would be
+    # `pg_database`, with the owner role `pg_database_owner`, one of PostgreSQL's own.
+    test "whose schema's name PostgreSQL reserves is refused, and recorded", c do
+      production = environment_fixture(%{type: "production", name: "database"})
+
+      assert {:error, :schema_reserved} =
+               Resources.bind_application(
+                 c.operator,
+                 production,
+                 application("pg"),
+                 resource_fixture()
+               )
+
+      assert [%{reason: "schema_reserved"}] = events("resource.bind")
+    end
+
     test "that a deployment has used does not move, and is not removed", c do
       production = environment_fixture(%{type: "production"})
       ledger = application()
@@ -302,6 +341,12 @@ defmodule Ehos.ResourcesTest do
 
       assert {:error, {:schema_too_long, _schema}} =
                Resources.resolve(production, String.duplicate("a", 60), "postgres")
+
+      reserved = environment_fixture(%{type: "production", name: "database"})
+      default_binding_fixture(reserved, resource)
+
+      assert {:error, {:schema_reserved, "pg_database"}} =
+               Resources.resolve(reserved, "pg", "postgres")
     end
   end
 end

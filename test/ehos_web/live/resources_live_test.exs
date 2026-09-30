@@ -202,6 +202,7 @@ defmodule EhosWeb.ResourcesLiveTest do
             :used,
             :schema_taken,
             :schema_too_long,
+            :schema_reserved,
             Ecto.Changeset.change(%Resource{})
           ] do
         assert EhosWeb.ResourcesLive.refusal(reason) =~ ~r/\w+/
