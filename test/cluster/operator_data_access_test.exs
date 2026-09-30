@@ -57,6 +57,7 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
           no_limit: Map.update!(role("x_app"), "spec", &Map.delete(&1, "connectionLimit")),
           no_login: role("x_app", %{"login" => false}),
           dropped_with_its_object: role("x_app", %{"databaseRoleReclaimPolicy" => "delete"}),
+          expiring: role("x_app", %{"validUntil" => "2026-10-01T00:00:00Z"}),
           another_password: role("x_app", %{"passwordSecret" => %{"name" => "shared-app"}}),
           apps_owner: role("apps_owner"),
           not_an_applications: role("reader"),
@@ -96,6 +97,13 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
                 "ensure" => "absent"
               }
             ]),
+          # CloudNativePG would give PostgreSQL's own schemas to the role named.
+          public: put_in(database([]), ["spec", "schemas"], schemas(["public"])),
+          information_schema:
+            put_in(database([]), ["spec", "schemas"], schemas(["information_schema"])),
+          reserved_schema: put_in(database([]), ["spec", "schemas"], schemas(["pg_x"])),
+          tablespace: put_in(database([]), ["spec", "tablespace"], "elsewhere"),
+          connection_limit: put_in(database([]), ["spec", "connectionLimit"], 0),
           schema_given_away:
             put_in(database([]), ["spec", "schemas"], [
               %{"name" => "ledger_production", "owner" => "payroll_production_owner"}
@@ -121,6 +129,11 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
 
     assert :allowed = replace_as(operator, added, dir)
     assert {:denied, @writes} = replace_as(operator, removed, dir)
+
+    # A role and a schema are kept with their data: the operator deletes neither.
+    for kind <- ["database", "databaserole"] do
+      refute can_i?(operator, "delete", "#{kind}s.postgresql.cnpg.io", @data)
+    end
   end
 
   defp replace_as(user, manifest, dir),

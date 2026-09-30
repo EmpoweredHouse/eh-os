@@ -115,7 +115,8 @@ spec:
     namespaceSelector:
       {{- toYaml $environments | nindent 6 }}
 ---
-# D-59: only ehos-data's Certificates may be issued from the data CA. cert-manager signs a
+# D-59: only ehos-data's Certificates may be issued from the data CA. cert-manager reads a group
+# that is missing or empty as its own. It signs a
 # CertificateRequest its approver approves, which is every one by default, and a Kubernetes
 # CertificateSigningRequest for the issuer's signer, so a rule on Certificate alone would leave
 # any namespace a certificate the workloads trust for a database.
@@ -143,8 +144,8 @@ spec:
         request.resource.group != 'cert-manager.io' ||
         request.namespace == {{ $data | squote }} ||
         !(object.spec.issuerRef.name == 'ehos-data' &&
-          object.spec.issuerRef.?kind.orValue('Issuer') == 'ClusterIssuer' &&
-          object.spec.issuerRef.?group.orValue('cert-manager.io') == 'cert-manager.io')
+          object.spec.issuerRef.?kind.orValue('') == 'ClusterIssuer' &&
+          object.spec.issuerRef.?group.orValue('') in ['', 'cert-manager.io'])
       message: Only {{ $data }} may be issued a certificate from the data resources' CA.
       reason: Forbidden
     - expression: >-

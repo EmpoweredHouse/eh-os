@@ -114,7 +114,9 @@ defmodule Ehos.Cluster.DataCaTest do
         ],
         issuer <- [
           %{"name" => "ehos-data", "kind" => "ClusterIssuer"},
-          %{"name" => "ehos-data", "kind" => "ClusterIssuer", "group" => "cert-manager.io"}
+          %{"name" => "ehos-data", "kind" => "ClusterIssuer", "group" => "cert-manager.io"},
+          # cert-manager reads an empty group as its own.
+          %{"name" => "ehos-data", "kind" => "ClusterIssuer", "group" => ""}
         ] do
       manifest = certificate(kind, Map.put(spec, "issuerRef", issuer))
       assert create_as_admin("default", manifest, dir) =~ @policy, "a #{kind} was admitted"

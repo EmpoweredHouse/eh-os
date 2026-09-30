@@ -154,7 +154,7 @@ spec:
          !object.spec.?createdb.orValue(false) && !object.spec.?replication.orValue(false) &&
          !object.spec.?bypassrls.orValue(false) &&
          object.spec.?inRoles.orValue([]).size() == 0 &&
-         !has(object.spec.clientCertificate) &&
+         !has(object.spec.clientCertificate) && !has(object.spec.validUntil) &&
          object.spec.?login.orValue(false) &&
          object.spec.?connectionLimit.orValue(-1) > 0 &&
          object.spec.?ensure.orValue('present') == 'present' &&
@@ -175,6 +175,7 @@ spec:
         (object.metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator' &&
          object.spec.name == 'apps' && object.spec.owner == 'apps_owner' &&
          !object.spec.?isTemplate.orValue(false) && !has(object.spec.template) &&
+         !has(object.spec.tablespace) && object.spec.?connectionLimit.orValue(-1) == -1 &&
          object.spec.?ensure.orValue('present') == 'present' &&
          object.spec.?databaseReclaimPolicy.orValue('') == 'retain' &&
          object.spec.?allowConnections.orValue(true) &&
@@ -183,7 +184,10 @@ spec:
          object.spec.?servers.orValue([]).size() == 0 &&
          object.spec.?schemas.orValue([]).all(schema,
            schema.?ensure.orValue('present') == 'present' &&
-           schema.?owner.orValue('') == schema.name + '_owner') &&
+           schema.?owner.orValue('') == schema.name + '_owner' &&
+           schema.name.matches('^[a-z][a-z0-9_]{0,56}$') && schema.name.contains('_') &&
+           !schema.name.startsWith('pg_') &&
+           !(schema.name in ['public', 'information_schema'])) &&
          (request.operation == 'CREATE' ||
           (object.spec.cluster == oldObject.spec.cluster &&
            oldObject.spec.?schemas.orValue([]).all(old,

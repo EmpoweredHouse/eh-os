@@ -251,6 +251,15 @@ repository, then a digest, never a tag (D-55, ARCHITECTURE.md §5.8).
 {{- if not $prefixes -}}
 {{- fail "environments.allowedImagePrefixes is empty: no pod could run in an environment (D-55)" -}}
 {{- end -}}
+{{- /* D-54: a binding's grants Job runs EHOS's own image in the environment. */ -}}
+{{- $ehos := printf "%s/" .Values.image.repository -}}
+{{- $allowed := false -}}
+{{- range .Values.environments.allowedImagePrefixes -}}
+{{- if hasPrefix . $ehos -}}{{- $allowed = true -}}{{- end -}}
+{{- end -}}
+{{- if not $allowed -}}
+{{- fail (printf "image.repository %s is under none of environments.allowedImagePrefixes: a binding's grants Job, which runs it in an environment, would be refused (D-54)" .Values.image.repository) -}}
+{{- end -}}
 {{- printf "^(%s)[^@]+@sha256:[a-f0-9]{64}$" (join "|" $prefixes) -}}
 {{- end -}}
 

@@ -200,9 +200,11 @@ dataResources:
         limits:
           memory: 512Mi
   ca:
-    # -- The namespace cert-manager keeps the data CA's key in: never ehos-data, whose Secrets
-    # only CloudNativePG and cert-manager read (D-59). It must be trust-manager's trust namespace,
-    # which copies the CA's certificate from there.
+    # -- The namespace cert-manager keeps the data CA's key in: never ehos-data (D-59). It must be
+    # cert-manager's cluster resource namespace, where the ClusterIssuer reads its CA, and
+    # trust-manager's trust namespace, which copies the CA's certificate from there. Anyone who
+    # may create an Issuer there, or a ClusterIssuer, can issue from the same key: keep both to
+    # the cluster's administrators.
     namespace: cert-manager
     # -- How long the data CA's certificate lasts. cert-manager renews it with the same key, so
     # certificates it signed still verify; a new key is a rotation the chart's README describes.
