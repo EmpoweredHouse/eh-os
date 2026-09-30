@@ -110,12 +110,15 @@ defmodule Ehos.Operator.BindingTest do
 
       for secret <- [data, copy] do
         assert secret["metadata"]["name"] == "ehos-role-ledger-production-app"
-
-        assert secret["stringData"] == %{
-                 "username" => "ledger_production_app",
-                 "password" => "secret"
-               }
+        assert secret["stringData"]["username"] == "ledger_production_app"
+        assert secret["stringData"]["password"] == "secret"
       end
+
+      # D-56: the copy also holds the workload's DATABASE_URL; ehos-data's holds only the password.
+      refute Map.has_key?(data["stringData"], "uri")
+
+      assert copy["stringData"]["uri"] ==
+               "postgresql://ledger_production_app:secret@shared-rw.ehos-data.svc:5432/apps"
     end
 
     test "get a new, random password each time" do

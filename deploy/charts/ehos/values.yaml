@@ -234,6 +234,20 @@ environments:
   # ConfigMap `ehos-ca`, which a workload mounts as `EHOS_CA_FILE` (D-56, D-59). Empty: the address
   # is certified by a CA the image already trusts, and no ConfigMap is made.
   caCertificate: ""
+  # -- The name of a Secret of type `kubernetes.io/dockerconfigjson` in the release's namespace
+  # holding the pull credential for the installation's private registry, or empty for none. It is
+  # mounted into the operator as a file, since the operator reads no Secret there, and copied into
+  # every environment's namespace as `ehos-pull`, which the workloads' pods name (D-55). The
+  # installer creates it; EHOS never sets it.
+  imagePullSecret: ""
+  # -- What every `Ingress` the operator makes for an application carries (D-62): the ingress
+  # class (empty for the cluster's default), the annotations, which the operator's admission
+  # policy holds every such `Ingress` to, and whether it asks for a certificate for its host in the
+  # Secret `<its name>-tls`, which something the annotations name, such as cert-manager, issues.
+  ingress:
+    className: ""
+    annotations: {}
+    tls: false
   # -- The `ResourceQuota`'s `hard` limits of each environment's namespace. Sized for the running
   # copies of its applications and one extra copy each during a rollout (`maxUnavailable: 0`).
   quota:

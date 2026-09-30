@@ -216,7 +216,9 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     spec = %{
       "application" => "ledger",
       "environment" => "production",
-      "image" => "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+      "image" => "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64),
+      "serves" => [%{"name" => "web", "port" => 4000, "public" => true}],
+      "health" => %{"port" => 4001, "ready" => "/health/ready", "live" => "/health/live"}
     }
 
     spec =
@@ -538,17 +540,152 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     refute fetch(cluster, "Secret", "ehos-data", "ehos-role-ledger-production-owner")
   end
 
+  defp ready(result), do: Enum.find(status(result)["conditions"], &(&1["type"] == "Ready"))
+
+  defp granted(cluster) do
+    run(:add, deployment())
+    applied_by_cloudnativepg(cluster)
+    run(:reconcile, deployment())
+    job_succeeded(cluster)
+    run(:reconcile, deployment())
+  end
+
+  describe "the workload (D-55, D-56)" do
+    test "waits for its data: nothing of it is made before the grants have succeeded", %{
+      cluster: cluster
+    } do
+      result = run(:add, deployment())
+
+      assert %{"status" => "False", "reason" => "Provisioning"} = ready(result)
+      refute fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+      refute fetch(cluster, "Service", "ehos-env-production", "ledger")
+
+      applied_by_cloudnativepg(cluster)
+      assert %{"status" => "False", "reason" => "Granting"} = ready(run(:reconcile, deployment()))
+      refute fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+    end
+
+    test "is applied once its data is in place: its key, Service, route, rule and Deployment", %{
+      cluster: cluster
+    } do
+      result = granted(cluster)
+
+      assert %{"status" => "True", "reason" => "Provisioned"} = data_ready(result)
+      assert %{"status" => "True", "reason" => "Applied"} = ready(result)
+
+      assert fetch(cluster, "Secret", "ehos-env-production", "ehos-secret-key-base-ledger")
+      assert fetch(cluster, "Service", "ehos-env-production", "ledger")
+      assert fetch(cluster, "Ingress", "ehos-env-production", "ledger")
+      assert fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-ingress-ledger")
+
+      deployment = fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+      assert hd(deployment["spec"]["template"]["spec"]["containers"])["image"] =~ "@sha256:"
+    end
+
+    test "of a deployment that needs no database is applied at once", %{cluster: cluster} do
+      result = run(:add, deployment(data: false))
+
+      assert %{"status" => "True", "reason" => "NoDatabase"} = data_ready(result)
+      assert %{"status" => "True", "reason" => "Applied"} = ready(result)
+      assert fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+    end
+
+    test "keeps its SECRET_KEY_BASE: a later pass never writes another", %{cluster: cluster} do
+      run(:add, deployment(data: false))
+      key = fetch(cluster, "Secret", "ehos-env-production", "ehos-secret-key-base-ledger")
+
+      run(:reconcile, deployment(data: false))
+
+      assert fetch(cluster, "Secret", "ehos-env-production", "ehos-secret-key-base-ledger") == key
+    end
+
+    test "gives a password's copy made before it held a connection the connection its password makes",
+         %{cluster: cluster} do
+      granted(cluster)
+      name = "ehos-role-ledger-production-app"
+
+      update(cluster, "Secret", "ehos-env-production", name, fn copy ->
+        update_in(copy["data"], &Map.delete(&1, "uri"))
+      end)
+
+      run(:reconcile, deployment())
+
+      copy = fetch(cluster, "Secret", "ehos-env-production", name)
+      password = Base.decode64!(copy["data"]["password"])
+
+      assert Base.decode64!(copy["data"]["uri"]) == Binding.uri(@binding, :app, password)
+    end
+
+    test "loses the Service and route of an entry its spec no longer names, and the rule with the last public one",
+         %{cluster: cluster} do
+      two = [
+        %{"name" => "web", "port" => 4000, "public" => true},
+        %{"name" => "admin", "port" => 4002, "public" => true}
+      ]
+
+      run(:add, put_in(deployment(data: false), ["spec", "serves"], two))
+      assert fetch(cluster, "Ingress", "ehos-env-production", "ledger-admin")
+
+      run(:modify, deployment(data: false))
+
+      refute fetch(cluster, "Service", "ehos-env-production", "ledger-admin")
+      refute fetch(cluster, "Ingress", "ehos-env-production", "ledger-admin")
+      assert fetch(cluster, "Ingress", "ehos-env-production", "ledger")
+
+      private = [%{"name" => "web", "port" => 4000, "public" => false}]
+      run(:modify, put_in(deployment(data: false), ["spec", "serves"], private))
+
+      refute fetch(cluster, "Ingress", "ehos-env-production", "ledger")
+      refute fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-ingress-ledger")
+      assert fetch(cluster, "Service", "ehos-env-production", "ledger")
+    end
+
+    test "of a spec the operator makes nothing from is refused, and nothing is written", %{
+      cluster: cluster
+    } do
+      invalid =
+        put_in(deployment(data: false), ["spec", "image"], "ghcr.io/empoweredhouse/ledger:1")
+
+      result = run(:add, invalid)
+
+      assert %{"status" => "False", "reason" => "InvalidSpec"} = ready(result)
+      assert %{"status" => "False", "reason" => "InvalidSpec"} = data_ready(result)
+      refute fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+    end
+
+    test "that the API refuses stops at its step, and says which", %{cluster: cluster} do
+      stub(KubeMock, :apply, fn _conn, manifest ->
+        if manifest["kind"] == "Deployment", do: {:error, {:invalid, "no"}}, else: :ok
+      end)
+
+      assert %{"status" => "False", "reason" => "DeploymentNotApplied", "message" => message} =
+               ready(run(:add, deployment(data: false)))
+
+      assert message =~ "Deployment ledger"
+      refute fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+    end
+  end
+
   describe "a deleted deployment" do
     test "loses what the operator made in the environment, keeps its data, and is let go", %{
       cluster: cluster
     } do
-      run(:add, deployment())
-      applied_by_cloudnativepg(cluster)
-      run(:reconcile, deployment())
+      granted(cluster)
+      assert fetch(cluster, "Deployment", "ehos-env-production", "ledger")
 
       run(:modify, deployment(deleting: true))
 
       assert_received {:finalizers, []}
+
+      for {kind, name} <- [
+            {"Deployment", "ledger"},
+            {"Service", "ledger"},
+            {"Ingress", "ledger"},
+            {"NetworkPolicy", "ehos-ingress-ledger"},
+            {"Secret", "ehos-secret-key-base-ledger"}
+          ] do
+        refute fetch(cluster, kind, "ehos-env-production", name), "#{kind} #{name} is left"
+      end
 
       for name <- ["ehos-role-ledger-production-owner", "ehos-role-ledger-production-app"] do
         refute fetch(cluster, "Secret", "ehos-env-production", name)
@@ -758,12 +895,17 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
     # A copy or a rule someone relabelled would otherwise outlive the deployment.
     test "a deletion removes what it named, whatever its labels", %{cluster: cluster} do
-      run(:add, deployment())
+      granted(cluster)
 
       named = [
         {"Secret", @app_secret},
         {"Secret", "ehos-role-ledger-production-owner"},
-        {"NetworkPolicy", "ehos-data-ledger"}
+        {"NetworkPolicy", "ehos-data-ledger"},
+        {"Deployment", "ledger"},
+        {"Service", "ledger"},
+        {"Ingress", "ledger"},
+        {"NetworkPolicy", "ehos-ingress-ledger"},
+        {"Secret", "ehos-secret-key-base-ledger"}
       ]
 
       for {kind, name} <- named do
@@ -788,7 +930,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
         ExUnit.CaptureLog.capture_log(fn -> run(:modify, deployment(deleting: true)) end)
 
       refute_received {:finalizers, []}
-      assert log =~ "Listing NetworkPolicy in ehos-env-production"
+      assert log =~ "Listing Deployment in ehos-env-production"
     end
 
     test "a deletion already let go is left alone, and a finalizer that will not go is logged" do

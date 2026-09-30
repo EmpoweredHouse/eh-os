@@ -11,12 +11,15 @@ defmodule Ehos.Operator.Environment do
     3. the rest, which it may only write once that binding has taken effect: a `ResourceQuota` and
        a `LimitRange` from the chart's settings, and the `NetworkPolicy` set: deny everything, then
        allow traffic inside the namespace, DNS, and the ingress controller's TLS port, which is how
-       a workload fetches EHOS's keys.
+       a workload fetches EHOS's keys; and, when the installation has one, the pull credential for
+       its private registry, copied from the file the chart mounts into the operator (D-55).
 
   Everything is labelled managed-by `ehos-operator` and with the environment's name, which is how
   the admission policies of the chart recognise it. The rules for a deployment's ports (step 6) and
   for its data resources (step 5) are the deployment's and the binding's, not the environment's.
   """
+
+  @pull_secret "ehos-pull"
 
   @enforce_keys [
     :service_account,
@@ -27,7 +30,12 @@ defmodule Ehos.Operator.Environment do
     :dns,
     :image,
     :owner_connection_limit,
-    :runtime_connection_limit
+    :runtime_connection_limit,
+    :domain,
+    :issuer,
+    :ingress,
+    :ehos_ca,
+    :pull_credential
   ]
   defstruct @enforce_keys
 
@@ -43,7 +51,17 @@ defmodule Ehos.Operator.Environment do
     * `image` — EHOS's own image, by digest, which a binding's grants Job runs
       (`Ehos.Operator.Binding`);
     * `owner_connection_limit` and `runtime_connection_limit` — how many connections each role
-      of a binding may hold at once (D-54).
+      of a binding may hold at once (D-54);
+    * `domain` — the installation's host name, under which each application's address is
+      `<name>.<environment>.<domain>` (D-55);
+    * `issuer` — EHOS's public address, the issuer of the credentials a workload accepts (D-56);
+    * `ingress` — what every `Ingress` the operator makes carries: `%{"className" => …,
+      "annotations" => …, "tls" => …}`, the class (`""` for the cluster's default), the
+      annotations, and whether it asks for a certificate for its host (D-62);
+    * `ehos_ca` — whether the installation's CA is its own, so a workload is given it as
+      `EHOS_CA_FILE` from the `ehos-ca` ConfigMap (D-56, D-59);
+    * `pull_credential` — the path of the mounted file holding the pull credential for the
+      installation's private registry, in `.dockerconfigjson`'s form, or nil when there is none.
   """
   @type t :: %__MODULE__{
           service_account: {String.t(), String.t()},
@@ -54,7 +72,12 @@ defmodule Ehos.Operator.Environment do
           dns: peer(),
           image: String.t(),
           owner_connection_limit: pos_integer(),
-          runtime_connection_limit: pos_integer()
+          runtime_connection_limit: pos_integer(),
+          domain: String.t(),
+          issuer: String.t(),
+          ingress: %{required(String.t()) => term()},
+          ehos_ca: boolean(),
+          pull_credential: Path.t() | nil
         }
 
   @typedoc "Where some pods run, and the ports an environment's pods may reach them on."
@@ -88,36 +111,70 @@ defmodule Ehos.Operator.Environment do
 
   @doc """
   Reads the settings from the chart's JSON (`EHOS_ENVIRONMENT_SETTINGS`), with the operator's own
-  service account and the `ClusterRole` it binds in each namespace.
+  service account and the `ClusterRole` it binds in each namespace, EHOS's image, and the path of
+  the mounted pull credential (`pull_credential:`, nil when the installation has none).
 
   Every key is required, and the error says which one is missing or of the wrong kind, since the
   operator cannot realise an environment without them.
   """
-  @spec settings(String.t(), {String.t(), String.t()}, String.t(), String.t()) ::
+  @spec settings(String.t(), {String.t(), String.t()}, String.t(), String.t(), keyword()) ::
           {:ok, t()} | {:error, String.t()}
-  def settings(json, service_account, namespace_role, image) do
+  def settings(json, service_account, namespace_role, image, opts \\ []) do
     with {:ok, map} <- decode(json),
          {:ok, quota} <- fetch(map, "quota", &is_map/1, "an object"),
          {:ok, limits} <- fetch(map, "limits", &is_list/1, "a list"),
-         {:ok, ingress} <- peer(map, "ingressController"),
+         {:ok, ingress_controller} <- peer(map, "ingressController"),
          {:ok, dns} <- peer(map, "dns"),
          {:ok, roles} <- fetch(map, "databaseRoles", &is_map/1, "an object"),
          {:ok, owner} <- limit(roles, "ownerConnectionLimit"),
-         {:ok, runtime} <- limit(roles, "runtimeConnectionLimit") do
+         {:ok, runtime} <- limit(roles, "runtimeConnectionLimit"),
+         {:ok, domain} <- fetch(map, "domain", &domain?/1, "a lowercase DNS name"),
+         {:ok, issuer} <- fetch(map, "issuer", &issuer?/1, "an https or http URL"),
+         {:ok, ingress} <- ingress(map),
+         {:ok, ehos_ca} <- fetch(map, "ehosCa", &is_boolean/1, "true or false") do
       {:ok,
        %__MODULE__{
          service_account: service_account,
          namespace_role: namespace_role,
          quota: quota,
          limits: limits,
-         ingress_controller: ingress,
+         ingress_controller: ingress_controller,
          dns: dns,
          image: image,
          owner_connection_limit: owner,
-         runtime_connection_limit: runtime
+         runtime_connection_limit: runtime,
+         domain: domain,
+         issuer: issuer,
+         ingress: ingress,
+         ehos_ca: ehos_ca,
+         pull_credential: opts[:pull_credential]
        }}
     end
   end
+
+  defp domain?(domain) do
+    is_binary(domain) and
+      domain =~ ~r/\A[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\z/
+  end
+
+  defp issuer?(issuer) do
+    is_binary(issuer) and
+      match?(
+        %URI{scheme: scheme, host: host} when scheme in ["https", "http"] and host != "",
+        URI.parse(issuer)
+      )
+  end
+
+  defp ingress(map) do
+    with {:ok, ingress} <- fetch(map, "ingress", &is_map/1, "an object"),
+         :ok <- field(ingress, "ingress", "className", &is_binary/1, "a string"),
+         :ok <- field(ingress, "ingress", "annotations", &string_map?/1, "a map of strings"),
+         :ok <- field(ingress, "ingress", "tls", &is_boolean/1, "true or false"),
+         do: {:ok, Map.take(ingress, ["className", "annotations", "tls"])}
+  end
+
+  defp string_map?(map),
+    do: is_map(map) and Enum.all?(map, fn {key, value} -> is_binary(key) and is_binary(value) end)
 
   defp limit(roles, key) do
     case Map.get(roles, key) do
@@ -132,8 +189,9 @@ defmodule Ehos.Operator.Environment do
   @doc """
   Reads the settings from the operator pod's environment, as the chart sets it:
   `EHOS_ENVIRONMENT_SETTINGS`, `EHOS_OPERATOR_SERVICE_ACCOUNT` (the pod's own service account),
-  `EHOS_NAMESPACE_ROLE`, `BONNY_POD_NAMESPACE`, the namespace that service account lives in, and
-  `EHOS_IMAGE`, the pod's own image.
+  `EHOS_NAMESPACE_ROLE`, `BONNY_POD_NAMESPACE`, the namespace that service account lives in,
+  `EHOS_IMAGE`, the pod's own image, and `EHOS_PULL_CREDENTIAL_FILE`, when the installation has a
+  pull credential, the path it is mounted at.
   `env` is `System.get_env/0`'s map.
   """
   @spec from_env(%{String.t() => String.t()}) :: {:ok, t()} | {:error, String.t()}
@@ -147,7 +205,12 @@ defmodule Ehos.Operator.Environment do
           env["EHOS_ENVIRONMENT_SETTINGS"],
           {env["BONNY_POD_NAMESPACE"], env["EHOS_OPERATOR_SERVICE_ACCOUNT"]},
           env["EHOS_NAMESPACE_ROLE"],
-          env["EHOS_IMAGE"]
+          env["EHOS_IMAGE"],
+          pull_credential:
+            if(env["EHOS_PULL_CREDENTIAL_FILE"] in [nil, ""],
+              do: nil,
+              else: env["EHOS_PULL_CREDENTIAL_FILE"]
+            )
         )
 
       missing ->
@@ -261,6 +324,27 @@ defmodule Ehos.Operator.Environment do
         "egress" => [egress_to(settings.ingress_controller)]
       })
     ]
+  end
+
+  @doc "The name of the pull credential's copy in each environment's namespace."
+  @spec pull_secret_name() :: String.t()
+  def pull_secret_name, do: @pull_secret
+
+  @doc """
+  The pull credential's copy in the environment's namespace, from the `.dockerconfigjson`
+  document the installation mounts into the operator, which a workload's pod names in
+  `imagePullSecrets` (D-55). The operator reads it from its file, since it may read no Secret in
+  `ehos-system`.
+  """
+  @spec pull_secret(String.t(), binary()) :: map()
+  def pull_secret(name, dockerconfigjson) do
+    %{
+      "apiVersion" => "v1",
+      "kind" => "Secret",
+      "type" => "kubernetes.io/dockerconfigjson",
+      "metadata" => metadata(@pull_secret, name),
+      "data" => %{".dockerconfigjson" => Base.encode64(dockerconfigjson)}
+    }
   end
 
   defp network_policy(name, policy, spec) do

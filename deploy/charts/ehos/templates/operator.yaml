@@ -8,6 +8,10 @@ operator-admission.yaml confine every write it makes.
 {{- $name := include "ehos.name" (dict "context" . "component" "operator") -}}
 {{- $namespace := include "ehos.namespace" . -}}
 {{- $namespaceRole := include "ehos.operatorNamespaceRole" . -}}
+{{- $pullSecret := (.Values.environments | default dict).imagePullSecret | default "" -}}
+{{- if and $pullSecret (not (regexMatch `^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$` $pullSecret)) -}}
+{{- fail (printf "environments.imagePullSecret: %q is not a Secret's name" $pullSecret) -}}
+{{- end -}}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -195,6 +199,12 @@ spec:
             # D-54: the image a binding's grants Job runs, the operator's own, by digest.
             - name: EHOS_IMAGE
               value: {{ include "ehos.image" . | quote }}
+            {{- if $pullSecret }}
+            # D-55: the installation's pull credential, as a file, which it copies into every
+            # environment's namespace.
+            - name: EHOS_PULL_CREDENTIAL_FILE
+              value: /etc/ehos/pull/.dockerconfigjson
+            {{- end }}
           resources:
             {{- toYaml .Values.operator.resources | nindent 12 }}
           securityContext:
@@ -202,7 +212,21 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            {{- if $pullSecret }}
+            - name: pull-credential
+              mountPath: /etc/ehos/pull
+              readOnly: true
+            {{- end }}
       volumes:
         # The release writes only under /tmp (rel/env.sh.eex); the root filesystem is read-only.
         - name: tmp
           emptyDir: {}
+        {{- if $pullSecret }}
+        # The kubelet mounts it: the operator's account has no right to Secrets in its namespace.
+        - name: pull-credential
+          secret:
+            secretName: {{ $pullSecret }}
+            items:
+              - key: .dockerconfigjson
+                path: .dockerconfigjson
+        {{- end }}

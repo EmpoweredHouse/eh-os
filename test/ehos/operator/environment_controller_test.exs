@@ -66,6 +66,14 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       send(made, {:made, manifest["kind"], manifest["metadata"]["name"]})
       :ok
     end)
+    |> expect_no_pull_credential()
+  end
+
+  # The installation has no pull credential (the tests' settings), and the namespace holds no copy.
+  defp expect_no_pull_credential(mock) do
+    expect(mock, :get, fn _conn, "v1", "Secret", "ehos-env-production", "ehos-pull" ->
+      {:error, :not_found}
+    end)
   end
 
   defp made do
@@ -114,6 +122,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       {:ok, our_namespace()}
     end)
     |> expect(:apply, 6, fn _conn, _manifest -> :ok end)
+    |> expect_no_pull_credential()
 
     result =
       run(
@@ -167,6 +176,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
         :ok
       end
     end)
+    |> expect_no_pull_credential()
 
     result = run(:add, environment(1, finalizers: [@finalizer]))
 

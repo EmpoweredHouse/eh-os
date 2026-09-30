@@ -9,7 +9,13 @@ Mox.defmock(Ehos.Environments.ClusterMock, for: Ehos.Environments.Cluster)
   "deploy/charts/ehos/values.yaml"
   |> YamlElixir.read_from_file!()
   |> Map.fetch!("environments")
-  |> Map.take(["quota", "limits", "ingressController", "dns", "databaseRoles"])
+  |> Map.take(["quota", "limits", "ingressController", "dns", "databaseRoles", "ingress"])
+  # What the chart derives from governance.host, governance.url and environments.caCertificate.
+  |> Map.merge(%{
+    "domain" => "ehos.localhost",
+    "issuer" => "https://ehos.localhost",
+    "ehosCa" => true
+  })
   |> Jason.encode!()
   |> Ehos.Operator.Environment.settings(
     {"ehos-system", "ehos-operator"},

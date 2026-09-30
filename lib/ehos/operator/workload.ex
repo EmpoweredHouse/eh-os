@@ -1,0 +1,559 @@
+defmodule Ehos.Operator.Workload do
+  @moduledoc """
+  What the operator makes for a deployment's workload (D-55, D-56), as Kubernetes manifests. The
+  governance plane copied what it needs from the manifest it validated into the `EhosDeployment`'s
+  spec: the image by digest, the entries it serves and which of them EHOS exposes, where it is
+  probed, and the command that migrates its schema. The operator never reads a manifest.
+
+  For application `ledger` in environment `production`, serving `web` publicly and `api` inside
+  the installation, in `ehos-env-production`:
+
+    * the `Deployment` `ledger`, one replica of the image by digest, run as a numeric user, probed
+      on its health port, rolled out without taking the running copy down first
+      (`maxUnavailable: 0`) and reported stalled after three minutes, with an init container that
+      runs `migrate` as the schema's owner;
+    * a `Service` per entry: `ledger` for `web`, `ledger-api` for `api`;
+    * an `Ingress` per public entry, with one host: `ledger.production.<domain>` for `web`,
+      `ledger-<entry>.production.<domain>` for another, carrying the installation's class and
+      annotations and, when it asks for one, a certificate for that host (D-62);
+    * the rule that admits the ingress controller to the public entries' ports, and nothing else,
+      since an environment denies all ingress otherwise;
+    * `SECRET_KEY_BASE`, generated once and kept in the namespace (D-56).
+
+  The workload is given exactly what D-56 lists, the secret values from Secrets: the runtime
+  role's `DATABASE_URL` to the serving container, the owner's to the migration. The health port is
+  on no `Service`.
+
+  Every object carries the managed-by label, which the admission policies recognise, and the
+  environment's and application's labels, by which the operator finds them again.
+  """
+
+  alias Ehos.Operator.{Binding, Environment}
+
+  @enforce_keys [:application, :environment, :image, :serves, :health, :migrate, :binding]
+  defstruct @enforce_keys
+
+  @typedoc "An endpoint the workload listens on, and whether EHOS exposes it."
+  @type serve :: %{name: String.t(), port: 1024..65_535, public: boolean()}
+
+  @typedoc "Where the workload is probed: a port never exposed, and two HTTP paths."
+  @type health :: %{port: 1024..65_535, ready: String.t(), live: String.t()}
+
+  @typedoc """
+  A deployment's workload: its application and environment, the image by digest, what it serves,
+  where it is probed, the migrate command (empty when none runs) and its data binding, if any.
+  """
+  @type t :: %__MODULE__{
+          application: String.t(),
+          environment: String.t(),
+          image: String.t(),
+          serves: [serve()],
+          health: health(),
+          migrate: [String.t()],
+          binding: Binding.t() | nil
+        }
+
+  @typedoc "The installation's settings (`Ehos.Operator.Environment`)."
+  @type settings :: Environment.t()
+
+  @application_pattern ~r/\A[a-z]([-a-z0-9]{0,61}[a-z0-9])?\z/
+  @environment_pattern ~r/\A[a-z0-9]([-a-z0-9]{0,52}[a-z0-9])?\z/
+  @image_pattern ~r/\A[^@\s]+@sha256:[a-f0-9]{64}\z/
+  @serve_pattern ~r/\A[a-z](-?[a-z0-9])*\z/
+  @path_pattern ~r/\A\/[!-~]{0,255}\z/
+
+  # D-55: a release built by `mix phx.gen.release` runs as `nobody`, and Pod Security `restricted`
+  # needs its number.
+  @user 65_534
+  @component "app.kubernetes.io/component"
+  @ca_dir "/etc/ehos/ca"
+  @data_ca_dir "/etc/ehos/data-ca"
+
+  @doc """
+  The workload an `EhosDeployment`, as the API server returned it, asks for: `{:ok, workload}`,
+  or `{:error, reason, message}` when its spec is not one the operator makes objects from. The
+  definition checks all of it too; the operator does not rely on that (D-55).
+  """
+  @spec from_deployment(map()) :: {:ok, t()} | {:error, String.t(), String.t()}
+  def from_deployment(%{"spec" => spec} = deployment) when is_map(spec) do
+    with {:ok, application, environment} <- names(spec),
+         {:ok, image} <- image(spec),
+         {:ok, health} <- health(spec["health"]),
+         {:ok, serves} <- serves(spec["serves"], application, health),
+         {:ok, binding} <- data_binding(deployment),
+         {:ok, migrate} <- migrate(spec["migrate"], binding) do
+      {:ok,
+       %__MODULE__{
+         application: application,
+         environment: environment,
+         image: image,
+         serves: serves,
+         health: health,
+         migrate: migrate,
+         binding: binding
+       }}
+    end
+  end
+
+  def from_deployment(_deployment), do: invalid("The deployment has no spec.")
+
+  defp names(%{"application" => application, "environment" => environment}) do
+    if matches?(application, @application_pattern) and matches?(environment, @environment_pattern),
+      do: {:ok, application, environment},
+      else: invalid("The deployment's application or environment is not a name EHOS gives.")
+  end
+
+  defp names(_spec), do: invalid("The deployment names no application or environment.")
+
+  defp image(%{"image" => image}) do
+    if matches?(image, @image_pattern),
+      do: {:ok, image},
+      else: invalid("The deployment's image is not pinned by digest.")
+  end
+
+  defp image(_spec), do: invalid("The deployment names no image.")
+
+  defp health(%{"port" => port, "ready" => ready, "live" => live}) do
+    if port?(port) and matches?(ready, @path_pattern) and matches?(live, @path_pattern),
+      do: {:ok, %{port: port, ready: ready, live: live}},
+      else: invalid("The deployment's health is not a port and two paths.")
+  end
+
+  defp health(_health), do: invalid("The deployment says nowhere to probe it.")
+
+  defp serves(nil, _application, _health), do: {:ok, []}
+
+  defp serves(serves, application, health) when is_list(serves) and length(serves) <= 16 do
+    parsed = Enum.map(serves, &serve/1)
+
+    cond do
+      Enum.any?(parsed, &(&1 == :error)) ->
+        invalid("An entry of the deployment's serves is not a name, a port and whether public.")
+
+      not unique?(parsed, & &1.name) or not unique?(parsed, & &1.port) ->
+        invalid("Two entries of the deployment's serves share a name or a port.")
+
+      Enum.any?(parsed, &(&1.port == health.port)) ->
+        invalid("An entry of the deployment's serves uses the health port.")
+
+      Enum.any?(parsed, &(String.length(name(application, &1)) > 63)) ->
+        invalid(
+          "An entry's name, <application>-<entry>, is longer than 63 characters, so no " <>
+            "Service, Ingress or host label can carry it."
+        )
+
+      true ->
+        {:ok, parsed}
+    end
+  end
+
+  defp serves(_serves, _application, _health),
+    do: invalid("The deployment's serves is not a list of at most 16 entries.")
+
+  defp serve(%{"name" => name, "port" => port, "public" => public}) do
+    if matches?(name, @serve_pattern) and String.length(name) <= 15 and port?(port) and
+         is_boolean(public),
+       do: %{name: name, port: port, public: public},
+       else: :error
+  end
+
+  defp serve(_serve), do: :error
+
+  defp data_binding(deployment) do
+    case Binding.from_deployment(deployment) do
+      {:ok, binding} -> {:ok, binding}
+      :none -> {:ok, nil}
+      {:error, message} -> {:error, "InvalidBinding", message}
+    end
+  end
+
+  defp migrate(nil, _binding), do: {:ok, []}
+
+  defp migrate(command, nil) when is_list(command),
+    do: invalid("The deployment migrates a schema it is not bound to.")
+
+  defp migrate(command, _binding)
+       when is_list(command) and command != [] and length(command) <= 32 do
+    if Enum.all?(command, &(is_binary(&1) and &1 != "" and String.length(&1) <= 1024)),
+      do: {:ok, command},
+      else: invalid("The deployment's migrate command is not a list of arguments.")
+  end
+
+  defp migrate(_command, _binding),
+    do: invalid("The deployment's migrate command is not a list of arguments.")
+
+  defp invalid(message), do: {:error, "InvalidSpec", message}
+
+  defp matches?(value, pattern), do: is_binary(value) and value =~ pattern
+  defp port?(port), do: is_integer(port) and port in 1024..65_535
+  defp unique?(items, key), do: items |> Enum.uniq_by(key) |> length() == length(items)
+
+  @doc """
+  The name of an entry's `Service`, and of its `Ingress` and host label when it is public:
+  `<application>` for `web`, `<application>-<entry>` for any other (D-55).
+
+      iex> Ehos.Operator.Workload.name("ledger", %{name: "web"})
+      "ledger"
+      iex> Ehos.Operator.Workload.name("ledger", %{name: "api"})
+      "ledger-api"
+  """
+  @spec name(String.t(), %{name: String.t()}) :: String.t()
+  def name(application, %{name: "web"}), do: application
+  def name(application, %{name: entry}), do: "#{application}-#{entry}"
+
+  @doc """
+  An entry's address: `<name>.<environment>.<domain>` (D-55).
+
+      iex> Ehos.Operator.Workload.host("ledger", "production", %{name: "api"}, "ehos.localhost")
+      "ledger-api.production.ehos.localhost"
+  """
+  @spec host(String.t(), String.t(), %{name: String.t()}, String.t()) :: String.t()
+  def host(application, environment, serve, domain),
+    do: "#{name(application, serve)}.#{environment}.#{domain}"
+
+  @doc "The environment's namespace (D-55)."
+  @spec namespace(t()) :: String.t()
+  def namespace(%__MODULE__{environment: environment}),
+    do: Environment.namespace_name(environment)
+
+  @doc "The labels every object made for the workload carries, by which they are found again."
+  @spec labels(t()) :: %{String.t() => String.t()}
+  def labels(%__MODULE__{} = workload), do: Binding.labels(workload)
+
+  @doc """
+  The labels of the workload's pods, which its `Service`s and network rule select: the
+  application's, and the component, so a binding's grants Job, which carries the application's
+  label too, is never among them.
+  """
+  @spec selector(t()) :: %{String.t() => String.t()}
+  def selector(%__MODULE__{application: application}),
+    do: %{Binding.application_label() => application, @component => "workload"}
+
+  @doc "The name of the Secret holding the workload's `SECRET_KEY_BASE`."
+  @spec secret_key_base_name(t()) :: String.t()
+  def secret_key_base_name(%__MODULE__{application: application}),
+    do: "ehos-secret-key-base-" <> application
+
+  @doc """
+  The Secret holding `SECRET_KEY_BASE` (D-56), made once and never read by anyone but the
+  workload: 64 random bytes, URL-safe.
+  """
+  @spec secret_key_base(t()) :: map()
+  def secret_key_base(%__MODULE__{} = workload) do
+    key = 64 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false)
+
+    %{
+      "apiVersion" => "v1",
+      "kind" => "Secret",
+      "type" => "Opaque",
+      "metadata" => metadata(secret_key_base_name(workload), workload),
+      "stringData" => %{"secret_key_base" => key}
+    }
+  end
+
+  @doc "The name of the rule admitting the ingress controller to the public entries."
+  @spec network_policy_name(t()) :: String.t()
+  def network_policy_name(%__MODULE__{application: application}),
+    do: "ehos-ingress-" <> application
+
+  @doc """
+  The `Deployment` (D-55, D-56). `pull_secret?` says whether the environment holds the
+  installation's pull credential, which its pods then name.
+  """
+  @spec deployment(t(), settings(), boolean()) :: map()
+  def deployment(%__MODULE__{} = workload, settings, pull_secret?) do
+    pod_labels = Map.merge(labels(workload), selector(workload))
+
+    %{
+      "apiVersion" => "apps/v1",
+      "kind" => "Deployment",
+      "metadata" => metadata(workload.application, workload),
+      "spec" => %{
+        "replicas" => 1,
+        "revisionHistoryLimit" => 3,
+        "progressDeadlineSeconds" => 180,
+        "strategy" => %{
+          "type" => "RollingUpdate",
+          "rollingUpdate" => %{"maxUnavailable" => 0, "maxSurge" => 1}
+        },
+        "selector" => %{"matchLabels" => selector(workload)},
+        "template" => %{
+          "metadata" => %{"labels" => pod_labels},
+          "spec" => pod(workload, settings, pull_secret?)
+        }
+      }
+    }
+  end
+
+  defp pod(workload, settings, pull_secret?) do
+    %{
+      "automountServiceAccountToken" => false,
+      # D-56: the workload is given exactly its variables, not one per Service in its namespace.
+      "enableServiceLinks" => false,
+      "securityContext" => %{
+        "runAsNonRoot" => true,
+        "runAsUser" => @user,
+        "runAsGroup" => @user,
+        "fsGroup" => @user,
+        "seccompProfile" => %{"type" => "RuntimeDefault"}
+      },
+      "initContainers" => migration(workload, settings),
+      "containers" => [serving(workload, settings)],
+      "volumes" => volumes(workload, settings)
+    }
+    |> then(
+      &if(pull_secret?,
+        do: Map.put(&1, "imagePullSecrets", [%{"name" => Environment.pull_secret_name()}]),
+        else: &1
+      )
+    )
+  end
+
+  defp migration(%__MODULE__{migrate: []}, _settings), do: []
+
+  defp migration(workload, settings) do
+    [
+      %{
+        "name" => "migrate",
+        "image" => workload.image,
+        "command" => workload.migrate,
+        "env" => env(workload, settings, :owner),
+        "securityContext" => container_security(),
+        "volumeMounts" => mounts(workload, settings)
+      }
+    ]
+  end
+
+  defp serving(workload, settings) do
+    health = workload.health
+
+    %{
+      "name" => "app",
+      "image" => workload.image,
+      "env" => env(workload, settings, :app),
+      "ports" =>
+        for serve <- workload.serves do
+          %{"name" => serve.name, "containerPort" => serve.port, "protocol" => "TCP"}
+        end,
+      "readinessProbe" => probe(health.ready, health.port, %{"periodSeconds" => 5}),
+      "livenessProbe" => probe(health.live, health.port, %{"periodSeconds" => 10}),
+      # A release may take a while to start: liveness waits for it, within the rollout's deadline.
+      "startupProbe" =>
+        probe(health.live, health.port, %{"periodSeconds" => 2, "failureThreshold" => 60}),
+      "securityContext" => container_security(),
+      "volumeMounts" => mounts(workload, settings)
+    }
+  end
+
+  defp probe(path, port, timing) do
+    Map.merge(
+      %{"httpGet" => %{"path" => path, "port" => port}, "timeoutSeconds" => 2},
+      timing
+    )
+  end
+
+  defp container_security do
+    %{
+      "allowPrivilegeEscalation" => false,
+      "readOnlyRootFilesystem" => true,
+      "capabilities" => %{"drop" => ["ALL"]}
+    }
+  end
+
+  @doc """
+  The variables a container of the workload is given (D-56): `role` is `:app` for the serving
+  container and `:owner` for the migration, whose `DATABASE_URL` is the owner's.
+  """
+  @spec env(t(), settings(), Binding.role()) :: [map()]
+  def env(%__MODULE__{} = workload, settings, role) do
+    [
+      value("EHOS_APPLICATION", workload.application),
+      value("EHOS_ENVIRONMENT", workload.environment),
+      value("EHOS_ISSUER", settings.issuer),
+      value("EHOS_AUDIENCE", "#{workload.application}/#{workload.environment}")
+    ] ++
+      if(settings.ehos_ca, do: [value("EHOS_CA_FILE", @ca_dir <> "/ca.crt")], else: []) ++
+      phx_host(workload, settings) ++
+      [
+        value("PHX_SERVER", "true"),
+        secret("SECRET_KEY_BASE", secret_key_base_name(workload), "secret_key_base")
+      ] ++ database(workload.binding, role)
+  end
+
+  # D-56: the host of its public address; `web`'s when it is public, else the first public one's.
+  defp phx_host(workload, settings) do
+    public = Enum.filter(workload.serves, & &1.public)
+
+    case Enum.find(public, &(&1.name == "web")) || List.first(public) do
+      nil ->
+        []
+
+      serve ->
+        [
+          value(
+            "PHX_HOST",
+            host(workload.application, workload.environment, serve, settings.domain)
+          )
+        ]
+    end
+  end
+
+  defp database(nil, _role), do: []
+
+  defp database(binding, role) do
+    [
+      secret("DATABASE_URL", Binding.secret_name(binding, role), "uri"),
+      value("DATABASE_SCHEMA", binding.schema),
+      value("DATABASE_CA_CERT_FILE", @data_ca_dir <> "/ca.crt")
+    ]
+  end
+
+  defp value(name, value), do: %{"name" => name, "value" => value}
+
+  defp secret(name, secret, key),
+    do: %{"name" => name, "valueFrom" => %{"secretKeyRef" => %{"name" => secret, "key" => key}}}
+
+  defp mounts(workload, settings) do
+    [%{"name" => "tmp", "mountPath" => "/tmp"}] ++
+      if(settings.ehos_ca,
+        do: [%{"name" => "ehos-ca", "mountPath" => @ca_dir, "readOnly" => true}],
+        else: []
+      ) ++
+      if(workload.binding,
+        do: [%{"name" => "data-ca", "mountPath" => @data_ca_dir, "readOnly" => true}],
+        else: []
+      )
+  end
+
+  # The CAs' certificates are the ConfigMaps trust-manager copies into every environment (D-59).
+  defp volumes(workload, settings) do
+    [%{"name" => "tmp", "emptyDir" => %{}}] ++
+      if(settings.ehos_ca,
+        do: [%{"name" => "ehos-ca", "configMap" => %{"name" => "ehos-ca"}}],
+        else: []
+      ) ++
+      if(workload.binding,
+        do: [%{"name" => "data-ca", "configMap" => %{"name" => "ehos-data-ca"}}],
+        else: []
+      )
+  end
+
+  @doc "A `Service` per entry: the stable address inside the installation (D-55)."
+  @spec services(t()) :: [map()]
+  def services(%__MODULE__{} = workload) do
+    for serve <- workload.serves do
+      %{
+        "apiVersion" => "v1",
+        "kind" => "Service",
+        "metadata" => metadata(name(workload.application, serve), workload),
+        "spec" => %{
+          "type" => "ClusterIP",
+          "selector" => selector(workload),
+          "ports" => [
+            %{
+              "name" => serve.name,
+              "port" => serve.port,
+              "targetPort" => serve.name,
+              "protocol" => "TCP"
+            }
+          ]
+        }
+      }
+    end
+  end
+
+  @doc """
+  An `Ingress` per public entry, with one host (D-55), the installation's class and annotations,
+  and, when the installation asks for one, a certificate for that host in `<its name>-tls` (D-62).
+  """
+  @spec ingresses(t(), settings()) :: [map()]
+  def ingresses(%__MODULE__{} = workload, settings) do
+    %{"className" => class, "annotations" => annotations, "tls" => tls?} = settings.ingress
+
+    for serve <- workload.serves, serve.public do
+      name = name(workload.application, serve)
+      host = host(workload.application, workload.environment, serve, settings.domain)
+
+      spec =
+        %{
+          "rules" => [
+            %{
+              "host" => host,
+              "http" => %{
+                "paths" => [
+                  %{
+                    "path" => "/",
+                    "pathType" => "Prefix",
+                    "backend" => %{
+                      "service" => %{"name" => name, "port" => %{"name" => serve.name}}
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+        |> then(&if(class == "", do: &1, else: Map.put(&1, "ingressClassName", class)))
+        |> then(
+          &if(tls?,
+            do: Map.put(&1, "tls", [%{"hosts" => [host], "secretName" => name <> "-tls"}]),
+            else: &1
+          )
+        )
+
+      metadata = metadata(name, workload)
+
+      %{
+        "apiVersion" => "networking.k8s.io/v1",
+        "kind" => "Ingress",
+        "metadata" =>
+          if(annotations == %{},
+            do: metadata,
+            else: Map.put(metadata, "annotations", annotations)
+          ),
+        "spec" => spec
+      }
+    end
+  end
+
+  @doc """
+  The rule that admits the ingress controller's pods to the public entries' ports, or nil when
+  none is public: an environment denies all ingress otherwise (D-55).
+  """
+  @spec network_policy(t(), settings()) :: map() | nil
+  def network_policy(%__MODULE__{} = workload, settings) do
+    case for(serve <- workload.serves, serve.public, do: serve.port) do
+      [] ->
+        nil
+
+      ports ->
+        %{"namespace" => namespace, "podLabels" => pod_labels} = settings.ingress_controller
+
+        %{
+          "apiVersion" => "networking.k8s.io/v1",
+          "kind" => "NetworkPolicy",
+          "metadata" => metadata(network_policy_name(workload), workload),
+          "spec" => %{
+            "podSelector" => %{"matchLabels" => selector(workload)},
+            "policyTypes" => ["Ingress"],
+            "ingress" => [
+              %{
+                "from" => [
+                  %{
+                    "namespaceSelector" => %{
+                      "matchLabels" => %{"kubernetes.io/metadata.name" => namespace}
+                    },
+                    "podSelector" => %{"matchLabels" => pod_labels}
+                  }
+                ],
+                "ports" => for(port <- ports, do: %{"port" => port, "protocol" => "TCP"})
+              }
+            ]
+          }
+        }
+    end
+  end
+
+  defp metadata(name, workload),
+    do: %{"name" => name, "namespace" => namespace(workload), "labels" => labels(workload)}
+end

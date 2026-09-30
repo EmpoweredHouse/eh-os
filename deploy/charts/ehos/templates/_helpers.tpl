@@ -233,7 +233,46 @@ refuses rather than start an operator with no quota or network rules to apply.
       "limits" (required (printf "environments.limits %s" $reuse) $environments.limits)
       "ingressController" (required (printf "environments.ingressController %s" $reuse) $environments.ingressController)
       "dns" (required (printf "environments.dns %s" $reuse) $environments.dns)
-      "databaseRoles" (required (printf "environments.databaseRoles %s" $reuse) $environments.databaseRoles)) -}}
+      "databaseRoles" (required (printf "environments.databaseRoles %s" $reuse) $environments.databaseRoles)
+      "domain" (include "ehos.host" .)
+      "issuer" (include "ehos.issuer" .)
+      "ingress" (include "ehos.applicationIngress" . | fromJson)
+      "ehosCa" (not (empty $environments.caCertificate))) -}}
+{{- end -}}
+
+{{/*
+The issuer credentials carry, EHOS's public address, as the governance plane forms it from
+governance.url (config/runtime.exs): the port only when it is not the scheme's own. A workload is
+given it as EHOS_ISSUER (D-56).
+*/}}
+{{- define "ehos.issuer" -}}
+{{- $url := .Values.governance.url | default dict -}}
+{{- $scheme := $url.scheme | default "https" -}}
+{{- $port := $url.port | default 443 | int -}}
+{{- if or (and (eq $scheme "https") (eq $port 443)) (and (eq $scheme "http") (eq $port 80)) -}}
+{{- printf "%s://%s" $scheme (include "ehos.host" .) -}}
+{{- else -}}
+{{- printf "%s://%s:%d" $scheme (include "ehos.host" .) $port -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+What every Ingress the operator makes for an application carries (D-62), as JSON. A missing value,
+under `--reuse-values` from before it existed, is no class, no annotation and no certificate.
+*/}}
+{{- define "ehos.applicationIngress" -}}
+{{- $ingress := (.Values.environments | default dict).ingress | default dict -}}
+{{- $class := $ingress.className | default "" -}}
+{{- if and $class (not (regexMatch `^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$` $class)) -}}
+{{- fail (printf "environments.ingress.className: %q is not a class name" $class) -}}
+{{- end -}}
+{{- $annotations := $ingress.annotations | default dict -}}
+{{- range $key, $value := $annotations -}}
+{{- if not (kindIs "string" $value) -}}
+{{- fail (printf "environments.ingress.annotations.%s must be a string" $key) -}}
+{{- end -}}
+{{- end -}}
+{{- toJson (dict "className" $class "annotations" $annotations "tls" (eq ($ingress.tls | toString) "true")) -}}
 {{- end -}}
 
 {{/*
