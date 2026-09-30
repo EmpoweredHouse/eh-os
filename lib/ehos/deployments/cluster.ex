@@ -8,7 +8,7 @@ defmodule Ehos.Deployments.Cluster do
   A behaviour, so the decisions and their tests need no cluster (`Ehos.Deployments.ClusterMock` in
   tests). The implementation is `Ehos.Deployments.Cluster.Kubernetes`, chosen with
   `config :ehos, :deployments_cluster`. Every call answers within `timeout/0`: they are made while
-  a person waits, inside a decision's transaction.
+  a person waits, once the decision has committed.
   """
 
   alias Ehos.Applications.EhosYaml

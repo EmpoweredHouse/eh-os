@@ -80,6 +80,7 @@ curl --fail-with-body -H "Authorization: Bearer $EHOS_CREDENTIAL" \
 | 409 | `errors.detail` | The environment cannot take it: a need it cannot bind, a database the application used there that the manifest drops, a name another application's there, an entry's name past 63 characters or an address past 253, or a schema another binding holds |
 | 413 | `errors.detail` | The body is larger than 1 MiB |
 | 422 | `errors.detail`, and `errors.reasons` for a manifest | A parameter is missing, the image is not named by digest, or the manifest is refused, or is an `ehos.manifest/v1` |
+| 409 | The deployment, with `state: "superseded"`, and `errors.detail` | A later deployment of the application there was decided before this one's objects were written, so they are not |
 | 503 | The deployment, with `state: "failed"` and `failure`, and `errors.detail` | The deployment was decided, and the cluster did not take its objects |
 
 The decision is recorded, allowed or refused, but for a body too large, a missing parameter or a

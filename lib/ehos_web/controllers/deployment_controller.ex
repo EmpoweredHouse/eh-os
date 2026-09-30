@@ -11,7 +11,7 @@ defmodule EhosWeb.DeploymentController do
   | 201 | The deployment was decided, its objects are written, and it is `activating` |
   | 403 | The caller does not hold `ehos.application.deploy` there, or `ehos.application.register` as well for a manifest that puts another authority in force (D-52) |
   | 404 | No environment has that name, or it was removed while the deployment was decided |
-  | 409 | The environment cannot take it: a need it cannot bind (FM-28), a database the application used there and the manifest drops, a name another application's is there, a name or a host too long, a schema another binding holds, or a binding that moved meanwhile |
+  | 409 | The environment cannot take it: a need it cannot bind (FM-28), a database the application used there and the manifest drops, a name another application's is there, a name or a host too long, a schema another binding holds, or a binding that moved meanwhile; or a later deployment of the application there was decided first, and this one is `superseded` |
   | 413 | The body is larger than a manifest may be (`EhosWeb.Plugs.RawBody`) |
   | 422 | The environment or the image is missing, the image is not pinned by digest, or the manifest is refused, with `errors.reasons` as a submission's |
   | 503 | The deployment was decided, and the cluster did not take its objects: it is `failed`, with `failure` saying why |
@@ -85,7 +85,10 @@ defmodule EhosWeb.DeploymentController do
     do: conn |> put_status(:not_found) |> json(%{errors: %{detail: "the environment is removed"}})
 
   defp respond({:error, :invalid_image}, conn) do
-    detail = "the image is named by digest, <repository>@sha256:<64 hexadecimal digits>"
+    detail =
+      "the image is named by digest, <registry>[:<port>]/<repository>@sha256:<64 hexadecimal " <>
+        "digits>, in lowercase ASCII"
+
     conn |> put_status(:unprocessable_entity) |> json(%{errors: %{detail: detail}})
   end
 
@@ -94,6 +97,14 @@ defmodule EhosWeb.DeploymentController do
 
     conn
     |> put_status(:service_unavailable)
+    |> json(Map.put(body(deployment), :errors, %{detail: detail}))
+  end
+
+  defp respond({:error, {:superseded, deployment}}, conn) do
+    detail = "a later deployment of the application there was decided first, so this one is not"
+
+    conn
+    |> put_status(:conflict)
     |> json(Map.put(body(deployment), :errors, %{detail: detail}))
   end
 

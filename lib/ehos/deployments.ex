@@ -8,9 +8,10 @@ defmodule Ehos.Deployments do
   not recorded; one refused for want of `ehos.application.deploy` is (D-46).
 
   `deploy/4` is the decision: in one transaction it keeps the manifest as a version, puts it in
-  force, binds each need, writes the `EhosApplication` and `EhosDeployment` objects the operator
-  realises, and records the deployment `activating` with both digests; or it refuses and records
-  why, and nothing reaches the cluster (FM-28).
+  force, binds each need and records the deployment `pending` with both digests; or it refuses and
+  records why, and nothing reaches the cluster (FM-28). Once it has committed, the `EhosApplication`
+  and `EhosDeployment` objects the operator realises are written, and the deployment is
+  `activating`, or `failed` with the cluster's answer.
   """
 
   alias Ehos.Accounts.Scope
@@ -276,12 +277,15 @@ defmodule Ehos.Deployments do
   `EhosApplication` and the `EhosDeployment` are written, a write that timed out confirmed by
   reading it back, and the deployment is `activating`: `{:ok, deployment}`. When the cluster does
   not take them, it is `failed`, with the cluster's answer: `{:error, {:cluster_refused,
-  deployment}}`. The version stays in force, as an activation's does.
+  deployment}}`. When a later deployment of the application there was decided first, it is
+  `superseded`, and its objects are not written: `{:error, {:superseded, deployment}}`. The writes
+  hold the object's lock, and no row: deployments of other objects go on meanwhile. The version
+  stays in force, as an activation's does.
   """
   @spec deploy(Scope.t() | nil, Environment.t(), String.t(), binary()) ::
           {:ok, Deployment.t()}
           | {:error, refusal()}
-          | {:error, {:cluster_refused, Deployment.t()}}
+          | {:error, {:cluster_refused | :superseded, Deployment.t()}}
   def deploy(scope, %Environment{} = environment, image, document)
       when is_binary(image) and is_binary(document) do
     about = %{"environment" => environment.name}
@@ -340,7 +344,7 @@ defmodule Ehos.Deployments do
     name = parsed.manifest.application
     runtime = parsed.manifest.runtime
 
-    with {:ok, environment} <- held(environment),
+    with {:ok, environment} <- held(environment, Cluster.name(name, environment.name)),
          application = Applications.get_application_by_name(name),
          at = authority_scope(application, environment),
          :ok <- allowed(scope, @deploy, at),
@@ -378,22 +382,23 @@ defmodule Ehos.Deployments do
   # An arbitrary key for PostgreSQL's advisory locks, "EHDP" in ASCII, with the environment's.
   @deploy_lock 0x45484450
 
-  # Deployments to an environment follow one another: what makes a name or a binding free cannot
-  # change between the check and the write. They share the environment's row, as an activation and
-  # a binding do, so a removal waits for them or is seen by them (D-58), and none deadlocks with an
-  # activation, which takes the application's row before the environment's.
-  defp held(environment) do
-    _locked =
-      Repo.query!("SELECT pg_advisory_xact_lock($1, hashtext($2))", [
-        @deploy_lock,
-        environment.id
-      ])
+  # Deployments to an environment follow one another, and so do those making one object, whose
+  # name another pair's may be: what makes a name or a binding free cannot change between the check
+  # and the write. The environment's lock is always taken first. They share the environment's row,
+  # as an activation and a binding do, so a removal waits for them or is seen by them (D-58), and
+  # none deadlocks with an activation, which takes the application's row before the environment's.
+  defp held(environment, object) do
+    _locked = locked(environment.id)
+    _locked = locked(object)
 
     case Environments.lock_current(environment.id, :share) do
       nil -> {:error, :not_found}
       environment -> {:ok, environment}
     end
   end
+
+  defp locked(key),
+    do: Repo.query!("SELECT pg_advisory_xact_lock($1, hashtext($2))", [@deploy_lock, key])
 
   defp allowed(scope, capability, at) do
     if Authority.allowed?(principal(scope), capability, at),
@@ -463,20 +468,21 @@ defmodule Ehos.Deployments do
       hosts ++ taken(environment, application, names) ++ object(environment, application)
   end
 
-  # Another application's latest deployment there, unless it failed, holds its names.
+  # Another application's latest deployment there that did not fail holds its names: one that
+  # failed left the objects of the one before it, which still has them.
   defp taken(_environment, _application, []), do: []
 
   defp taken(environment, application, names) do
     latest =
       from d in Deployment,
         join: a in assoc(d, :application),
-        where: d.environment_id == ^environment.id and a.name != ^application,
+        where:
+          d.environment_id == ^environment.id and a.name != ^application and d.state != :failed,
         distinct: d.application_id,
         order_by: [asc: d.application_id, desc: d.inserted_at],
-        select: %{application: a.name, names: d.names, state: d.state}
+        select: %{application: a.name, names: d.names}
 
-    for %{state: state, names: theirs, application: other} <- Repo.all(latest),
-        state != :failed,
+    for %{names: theirs, application: other} <- Repo.all(latest),
         shared = Enum.filter(names, &(&1 in theirs)),
         shared != [] do
       {:name_taken, %{"names" => shared, "application" => other},
@@ -484,7 +490,8 @@ defmodule Ehos.Deployments do
     end
   end
 
-  # The object is `<application>-<environment>`, which another pair may make too.
+  # The object is `<application>-<environment>`, which another pair may make too: one whose
+  # deployment did not fail, in an environment not removed.
   defp object(environment, application) do
     name = Cluster.name(application, environment.name)
 
@@ -494,7 +501,7 @@ defmodule Ehos.Deployments do
           join: a in assoc(d, :application),
           join: e in assoc(d, :environment),
           where:
-            fragment("? || '-' || ?", a.name, e.name) == ^name and
+            d.object == ^name and d.state != :failed and is_nil(e.removed_at) and
               (a.name != ^application or e.name != ^environment.name),
           distinct: true,
           select: {a.name, e.name}
@@ -543,14 +550,43 @@ defmodule Ehos.Deployments do
       manifest_digest: version.digest,
       authority_digest: version.authority_digest,
       names: names,
+      object: Cluster.name(application.name, environment.name),
       state: :pending,
       deployed_by_id: scope.person.id
     })
   end
 
-  # After the decision: the objects, then the state they leave the deployment in. The cluster's
-  # answer is kept as the failure, as the operator's status will be (D-55).
+  # After the decision: the objects, then the state they leave the deployment in, under the
+  # object's lock, so a deployment's objects are never written after a later one's. One a later
+  # deployment was decided before is superseded, and its objects not written. The cluster's answer
+  # is kept as the failure, as the operator's status will be (D-55). A deployment whose writer dies
+  # before this stays pending: step 7 finds it.
   defp realised(deployment, objects) do
+    {:ok, result} =
+      Repo.transact(fn ->
+        _locked = locked(deployment.object)
+
+        if later?(deployment) do
+          {:ok, {:error, {:superseded, moved(deployment, :superseded, nil)}}}
+        else
+          {:ok, written_and_moved(deployment, objects)}
+        end
+      end)
+
+    result
+  end
+
+  defp later?(%Deployment{} = deployment) do
+    Repo.exists?(
+      from d in Deployment,
+        where:
+          d.application_id == ^deployment.application_id and
+            d.environment_id == ^deployment.environment_id and
+            d.inserted_at > ^deployment.inserted_at
+    )
+  end
+
+  defp written_and_moved(deployment, objects) do
     case written(objects) do
       :ok ->
         {:ok, moved(deployment, :activating, nil)}
@@ -560,10 +596,23 @@ defmodule Ehos.Deployments do
     end
   end
 
+  # The column holds 1024 code points, as PostgreSQL counts them, and no NUL.
+  @max_failure_length 1024
+
   defp moved(deployment, state, failure) do
     deployment
-    |> Ecto.Changeset.change(state: state, failure: failure && String.slice(failure, 0, 1024))
+    |> Ecto.Changeset.change(state: state, failure: failure && storable(failure))
     |> Repo.update!()
+  end
+
+  defp storable(text) do
+    text = if String.valid?(text), do: text, else: inspect(text)
+
+    text
+    |> String.replace(<<0>>, "\uFFFD")
+    |> String.codepoints()
+    |> Enum.take(@max_failure_length)
+    |> Enum.join()
   end
 
   # A write that timed out may have been made all the same: the object says whether it was.

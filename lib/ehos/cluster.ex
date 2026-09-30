@@ -31,6 +31,14 @@ defmodule Ehos.Cluster do
                      "(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)+@sha256:[a-f0-9]{64}$"
   @max_image_length 255
 
+  # Anchored at the text's very ends: PCRE's `$` also matches before a final newline, which
+  # PostgreSQL's and RE2's do not.
+  @image_regex Regex.compile!(
+                 "\\A" <>
+                   (@image_by_digest |> String.trim_leading("^") |> String.trim_trailing("$")) <>
+                   "\\z"
+               )
+
   @doc """
   The pattern an image by digest matches, as a regular expression every engine EHOS uses reads
   alike: `<registry>[:<port>]/<repository>@sha256:<64 hexadecimal digits>`, lowercase ASCII.
@@ -54,7 +62,7 @@ defmodule Ehos.Cluster do
   @spec pinned?(term()) :: boolean()
   def pinned?(image) do
     is_binary(image) and byte_size(image) <= @max_image_length and
-      Regex.match?(~r/#{@image_by_digest}/, image)
+      Regex.match?(@image_regex, image)
   end
 
   @doc "The API group of every EHOS object."

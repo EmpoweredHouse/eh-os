@@ -26,8 +26,10 @@ defmodule Ehos.Repo.Migrations.CreateDeployments do
       add :authority_digest, :string, null: false
 
       # D-55: the names its entries' Services, routes and host labels have in the environment,
-      # which no other application's there may have.
+      # which no other application's there may have, and its object's in ehos-system,
+      # `<application>-<environment>`, which no other pair's may be.
       add :names, {:array, :string}, null: false
+      add :object, :string, null: false
 
       # D-53: pending, activating, active, failed or superseded, and why it failed, when it did.
       add :state, :string, null: false
@@ -36,11 +38,13 @@ defmodule Ehos.Repo.Migrations.CreateDeployments do
       add :deployed_by_id, references(:principals, type: :binary_id, on_delete: :restrict),
         null: false
 
-      timestamps(type: :utc_datetime)
+      # To the microsecond: which of two deployments is the later decides what holds a name.
+      timestamps(type: :utc_datetime_usec)
     end
 
     create index(:deployments, [:application_id, :environment_id, :inserted_at])
     create index(:deployments, [:environment_id, :state])
+    create index(:deployments, [:object])
 
     create constraint(:deployments, :state_is_known,
              check: "state IN ('pending', 'activating', 'active', 'failed', 'superseded')"

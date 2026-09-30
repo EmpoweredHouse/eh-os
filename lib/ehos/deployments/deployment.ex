@@ -12,7 +12,9 @@ defmodule Ehos.Deployments.Deployment do
   activating one on.
 
   `names` are what its entries are called in the environment, `<application>` for `web` and
-  `<application>-<entry>` otherwise (D-55), which no other application's there may be.
+  `<application>-<entry>` otherwise (D-55), which no other application's there may be; `object` is
+  its `EhosDeployment`'s name in `ehos-system`, `<application>-<environment>`, which no other
+  pair's may be.
   """
 
   use Ecto.Schema
@@ -36,11 +38,12 @@ defmodule Ehos.Deployments.Deployment do
     field :manifest_digest, :string
     field :authority_digest, :string
     field :names, {:array, :string}
+    field :object, :string
     field :state, Ecto.Enum, values: @states
     field :failure, :string
     belongs_to :deployed_by, Principal
 
-    timestamps(type: :utc_datetime)
+    timestamps(type: :utc_datetime_usec)
   end
 
   @doc "The states a deployment moves through (D-53)."

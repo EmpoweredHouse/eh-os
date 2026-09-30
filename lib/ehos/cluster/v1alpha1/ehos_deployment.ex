@@ -122,7 +122,8 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
                 type: :string,
                 pattern: @image_by_digest,
                 maxLength: Ehos.Cluster.max_image_length(),
-                description: "The image, pinned by digest: <repository>@sha256:<digest>."
+                description:
+                  "The image, pinned by digest: <registry>[:<port>]/<repository>@sha256:<digest>."
               },
               serves: %{
                 type: :array,

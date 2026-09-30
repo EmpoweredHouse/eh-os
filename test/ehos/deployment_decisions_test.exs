@@ -78,6 +78,15 @@ defmodule Ehos.DeploymentDecisionsTest do
 
   defp deployments, do: Repo.all(Deployment)
 
+  defp flush_cluster do
+    receive do
+      {kind, _} when kind in [:application] -> flush_cluster()
+      {:deployment, _, _} -> flush_cluster()
+    after
+      0 -> :ok
+    end
+  end
+
   describe "a deployment allowed" do
     test "keeps the manifest, puts it in force, binds its database and writes both objects", c do
       cluster_takes_it()
@@ -200,6 +209,8 @@ defmodule Ehos.DeploymentDecisionsTest do
             "ghcr.io/empoweredhouse/led\u2003ger@sha256:" <> String.duplicate("a", 64),
             "GHCR.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64),
             "ledger@sha256:" <> String.duplicate("a", 64),
+            # PCRE's $ matches before a final newline; PostgreSQL's does not.
+            "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64) <> "\n",
             "ghcr.io/" <> String.duplicate("a", 200) <> "@sha256:" <> String.duplicate("a", 64)
           ] do
         assert deploy(c.admin, c.production, v2(), image) == {:error, :invalid_image}, image
@@ -287,6 +298,39 @@ defmodule Ehos.DeploymentDecisionsTest do
       assert events(:refused) == []
     end
 
+    test "keeps what the cluster answered within what its column holds, and no NUL", c do
+      answer = String.duplicate("e\u0301", 1100) <> <<0>>
+
+      ClusterMock
+      |> stub(:apply_application, fn _name -> {:error, {:invalid, answer}} end)
+
+      assert {:error, {:cluster_refused, %Deployment{failure: failure}}} =
+               deploy(c.admin, c.production, v2())
+
+      assert length(String.codepoints(failure)) == 1024
+      refute String.contains?(failure, <<0>>)
+    end
+
+    test "decided before a later one of the application there is superseded, and not written",
+         c do
+      cluster_takes_it()
+      {:ok, first} = deploy(c.admin, c.production, v2())
+
+      # A deployment decided after this one's decision, before its objects are written.
+      Repo.insert!(%{
+        first
+        | id: Ecto.UUID.generate(),
+          inserted_at: DateTime.add(DateTime.utc_now(), 3600, :second)
+      })
+
+      flush_cluster()
+
+      assert {:error, {:superseded, %Deployment{state: :superseded}}} =
+               deploy(c.admin, c.production, v2(), String.replace(@image, "aaaa", "cccc"))
+
+      refute_received {:deployment, _objects, _states}
+    end
+
     test "whose write timed out and is not what the cluster holds fails", c do
       ClusterMock
       |> stub(:apply_application, fn _name -> :ok end)
@@ -336,6 +380,40 @@ defmodule Ehos.DeploymentDecisionsTest do
 
       assert [event] = events(:refused)
       assert event.details["object"] == "a-b-c"
+    end
+
+    test "held by another application whose latest deployment failed, since its objects stay",
+         c do
+      cluster_takes_it()
+      {:ok, _} = deploy(c.admin, c.production, rename_v2(v2(), "ledger-api"))
+
+      ClusterMock
+      |> stub(:apply_application, fn _name -> {:error, {:invalid, "no"}} end)
+
+      assert {:error, {:cluster_refused, _}} =
+               deploy(
+                 c.admin,
+                 c.production,
+                 rename_v2(v2(), "ledger-api"),
+                 String.replace(@image, "aaaa", "dddd")
+               )
+
+      with_api = update_in(v2(), ["serves"], &(&1 ++ [%{"name" => "api", "port" => 4002}]))
+      assert deploy(c.admin, c.production, with_api) == {:error, :name_taken}
+    end
+
+    test "but not by a pair whose only deployment failed", c do
+      c_env = environment_fixture(%{name: "c", type: "production"})
+      b_c = environment_fixture(%{name: "b-c", type: "production"})
+
+      ClusterMock
+      |> stub(:apply_application, fn _name -> {:error, {:invalid, "no"}} end)
+
+      assert {:error, {:cluster_refused, _}} =
+               deploy(c.admin, c_env, v2() |> rename_v2("a-b") |> Map.delete("needs"))
+
+      assert {:error, {:cluster_refused, _}} =
+               deploy(c.admin, b_c, v2() |> rename_v2("a") |> Map.delete("needs"))
     end
 
     test "when a manifest drops the database the application used there", c do
