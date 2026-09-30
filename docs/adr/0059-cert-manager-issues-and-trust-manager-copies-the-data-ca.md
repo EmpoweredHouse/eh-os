@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-09-30
-decision-makers: []
+decision-makers: [Emil]
 consulted: [cert-manager trust-manager v0.25.0, CloudNativePG 1.30 certificates, the pre-PR security review of step 5a]
 ---
 

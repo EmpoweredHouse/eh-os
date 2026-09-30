@@ -11,15 +11,16 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 2 · `ehos.manifest/v2` in EHOS: two digests, the check before a deployment | merged: PR #62, `27c4645`; one follow-up filed (#61) | CI on `27c4645` (run 36614915448): all five jobs green; Check ran 796 tests and 13 doctests, coverage 94.29% (the floor is 94) |
 | 3 · The first client application, created with `ehosctl init` | not started. Its repository is `EmpoweredHouse/ehos-ledger` (private), created by the user on 29 September 2026 | — |
 | 4 · Environments in the console, realised by the operator | merged: PR #67, `572d113`; follow-ups #63, #64, #66 and #68 (#65 fixed there); D-58 accepted by the user on 30 September 2026 | CI on `572d113` (run 36681165847): all five jobs green; Check ran 893 tests and 14 doctests, coverage 94.33% (the floor is 94) |
-| 5a · The register of resources, bindings, and the data instances in the chart | in review: PR #71, on `stage-5/05-resources`; both pre-PR reviews settled in two rounds, CodeRabbit's two comments fixed; follow-ups #69, #70 and #72; D-59 proposed, waiting for the user | `mix precommit` green locally; `mix test --only cluster` 56 of 56 on the local cluster; CI on `380aa30` (run 36698719733): all five jobs green |
-| 5b · The operator provisions a binding: roles, schema, passwords, grants | not started; waits for 5a | — |
+| 5a · The register of resources, bindings, and the data instances in the chart | merged: PR #71, `95fa76d`; follow-ups #69, #70 and #72 | CI on `95fa76d` (run 36705355225): green; on the PR's last commit `5a91555` (run 36704800290): green |
+| 5b · The operator provisions a binding: roles, schema, passwords, grants | in progress on `stage-5/05b-provisioning`; D-59 accepted by the user on 30 September 2026 | — |
 | 6 · Deploying by digest | not started; waits for steps 2–5 | — |
 | 7 · Status back, and what the operator undoes | not started | — |
 | 8 · The closing test — P-7, FM-11, FM-28, the recorded digest | not started | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** step 5, started on 30 September 2026 by the default the handoff named. The user
-decided that day to split it into two pull requests:
+**Current:** step 5b, on `stage-5/05b-provisioning`, started on 30 September 2026 once 5a was
+merged (PR #71, `95fa76d`) and the user had accepted D-59. Step 5 was split that day into two
+pull requests:
 
 - **5a**, on `stage-5/05-resources`: the namespace `ehos-data` and the managed PostgreSQL
   instances in the chart, with their network rules; the register of resources, filled at start
@@ -66,10 +67,10 @@ pod starts (below) becomes a gap in `docs/ADR.md`, G-23.
   57, and a binding with `used_at` (set by step 6's first deployment). A resource binding refuses
   an environment's removal. `Ehos.Deployments`'s `bind/3` answers from `Ehos.Resources.resolve/4`.
 - **The CA's way to an environment**: [D-59](../adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md),
-  proposed: cert-manager issues each instance's server certificate from a CA kept in its own
+  accepted by the user on 30 September 2026: cert-manager issues each instance's server certificate from a CA kept in its own
   namespace, and trust-manager copies that CA's certificate. Its first version made `ehos-data`
   trust-manager's trust namespace, until the security review found that the client CA's key there
-  lets its reader replicate every instance. 5b builds it once the user decides.
+  lets its reader replicate every instance. 5b builds it.
 - **Tests**: `test/ehos/resources_test.exs` (D-54, D-57, FM-28), the LiveView tests in
   `resources_live_test.exs`, the chart's `data_test.yaml`, and `test/cluster/data_test.exs`, whose
   network and `pg_hba` cases were seen to fail with the ingress rule deleted and the reject lines
