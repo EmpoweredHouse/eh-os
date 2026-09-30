@@ -36,13 +36,16 @@ defmodule Ehos.Operator do
   The processes the tree starts for `config`, the keyword list described above.
 
   The connection is built here, from the pod's service account or a kubeconfig file, so a node
-  without those credentials refuses to start and says through what it tried. Nothing here
-  contacts the API server: a cluster that cannot be reached shows up later, when the manager
-  starts watching.
+  without those credentials refuses to start and says through what it tried. So does a node whose
+  settings for environments were refused when the configuration was read (`:environment_error`,
+  D-55). Nothing here contacts the API server: a cluster that cannot be reached shows up later,
+  when the manager starts watching.
   """
   @spec children(keyword()) :: [{module(), keyword()}]
   def children(config) do
     if Keyword.get(config, :manager, true) do
+      if message = config[:environment_error], do: raise("cannot start the operator: #{message}")
+
       [
         {Ehos.Operator.Manager,
          conn: connect!(Keyword.fetch!(config, :conn)),

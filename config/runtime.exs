@@ -33,15 +33,16 @@ if config_env() == :prod and role == :operator do
 end
 
 # D-55: what the operator makes for every environment, from the chart. In the cluster it cannot
-# realise one without it, so it refuses to start; run by hand in development, it reports each
-# environment `NotConfigured` instead.
+# realise one without it, so its manager refuses to start and says why (Ehos.Operator.children/1);
+# any other command in the role, such as bin/migrate's refusal, still runs. Run by hand in
+# development, it reports each environment `NotConfigured` instead.
 if config_env() != :test and role == :operator do
   case Ehos.Operator.Environment.from_env(System.get_env()) do
     {:ok, settings} ->
       config :ehos, Ehos.Operator, environment: settings
 
     {:error, message} ->
-      if config_env() == :prod, do: raise("cannot start the operator: #{message}")
+      if config_env() == :prod, do: config(:ehos, Ehos.Operator, environment_error: message)
   end
 end
 
