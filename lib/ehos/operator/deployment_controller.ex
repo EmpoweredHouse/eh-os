@@ -299,9 +299,6 @@ defmodule Ehos.Operator.DeploymentController do
 
   # Reads what carries the workload's labels, and removes what `keep?` does not keep: a list, not a
   # write, on a pass that finds nothing to remove.
-  defp pruned(conn, workload, api_version, kind, keep) when is_list(keep),
-    do: pruned(conn, workload, api_version, kind, &(&1 in keep))
-
   defp pruned(conn, workload, api_version, kind, keep?) do
     namespace = Workload.namespace(workload)
 
@@ -791,17 +788,20 @@ defmodule Ehos.Operator.DeploymentController do
         {:ok, workload, workload_names(workload) ++ binding_names(workload.binding)}
 
       {:error, _reason, _message} ->
-        with {:ok, names} <- Workload.names(resource) do
-          binding =
-            case Binding.from_deployment(resource) do
-              {:ok, binding} -> binding
-              _none -> nil
-            end
+        case Workload.names(resource) do
+          {:ok, names} ->
+            {:ok, names, application_names(names) ++ binding_names(valid_binding(resource))}
 
-          {:ok, names, application_names(names) ++ binding_names(binding)}
-        else
-          :error -> :none
+          :error ->
+            :none
         end
+    end
+  end
+
+  defp valid_binding(resource) do
+    case Binding.from_deployment(resource) do
+      {:ok, binding} -> binding
+      _none -> nil
     end
   end
 
@@ -841,18 +841,21 @@ defmodule Ehos.Operator.DeploymentController do
   defp entry_removed(conn, workload, namespace, name) do
     objects = [{"networking.k8s.io/v1", "Ingress"}, {"v1", "Service"}]
 
+    entry = [
+      {"networking.k8s.io/v1", "Ingress", name},
+      {"v1", "Service", name},
+      {"v1", "Secret", Workload.tls_secret_name(name)}
+    ]
+
     with {:ok, owners} <- owners(conn, objects, namespace, name) do
-      if Enum.any?(owners, &(&1 not in [nil, workload.application])) do
-        :ok
-      else
-        each(
-          [{"networking.k8s.io/v1", "Ingress", name}, {"v1", "Service", name}] ++
-            [{"v1", "Secret", Workload.tls_secret_name(name)}],
-          fn {api, kind, name} -> deleted(conn, api, kind, namespace, name, "NotRemoved") end
-        )
-      end
+      if Enum.any?(owners, &(&1 not in [nil, workload.application])),
+        do: :ok,
+        else: each(entry, &entry_object_removed(conn, namespace, &1))
     end
   end
+
+  defp entry_object_removed(conn, namespace, {api, kind, name}),
+    do: deleted(conn, api, kind, namespace, name, "NotRemoved")
 
   defp owners(conn, objects, namespace, name) do
     Enum.reduce_while(objects, {:ok, []}, fn {api, kind}, {:ok, owners} ->
