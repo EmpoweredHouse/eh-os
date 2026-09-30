@@ -9,7 +9,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 0 · Decisions D-51–D-57 and this plan | merged: PR #58, `9be1faf`; D-51–D-57 accepted by the user on 29 September 2026 | CI on `9be1faf` (run 36578432194): all five jobs green |
 | 1 · `ehos.yaml` v1 in EHOS: schema, validator, checking page | merged: PR #59, `85fc336` | CI on `85fc336` (run 36588285875): all five jobs green; Check ran 758 tests and 13 doctests, coverage 94.17% (the floor is 94) |
 | 2 · `ehos.manifest/v2` in EHOS: two digests, the check before a deployment | merged: PR #62, `27c4645`; one follow-up filed (#61) | CI on `27c4645` (run 36614915448): all five jobs green; Check ran 796 tests and 13 doctests, coverage 94.29% (the floor is 94) |
-| 3 · The first client application, created with `ehosctl init` | not started. Its repository is `EmpoweredHouse/ehos-ledger` (private), created by the user on 29 September 2026 | — |
+| 3 · The first client application, created with `ehosctl init` | done: the template in `ehos-tools` (PRs #3, #4, #5 with #6, #7; tag `ehos_app-v0.2.1`, `2db1904`), and `EmpoweredHouse/ehos-ledger` generated from it (`d63a27b`, PRs #1–#3, `main` at `341fc19`) | `ehos-ledger` CI on `341fc19` (run 36776955125): `check`, both `image` jobs and `publish` green; image `ghcr.io/empoweredhouse/ehos-ledger@sha256:a31af83691f19fb994c49bc1f5a6460fc6e735dd2b63e1ed6048fba91046ad89`, one index over `linux/amd64` and `linux/arm64`; its manifest and `ehos.yaml` valid at `POST /api/ehos-yaml/check` on the local cluster |
 | 4 · Environments in the console, realised by the operator | merged: PR #67, `572d113`; follow-ups #63, #64, #66 and #68 (#65 fixed there); D-58 accepted by the user on 30 September 2026 | CI on `572d113` (run 36681165847): all five jobs green; Check ran 893 tests and 14 doctests, coverage 94.33% (the floor is 94) |
 | 5a · The register of resources, bindings, and the data instances in the chart | merged: PR #71, `95fa76d`; follow-ups #69, #70 and #72 | CI on `95fa76d` (run 36705355225): green; on the PR's last commit `5a91555` (run 36704800290): green |
 | 5b · The operator provisions a binding: roles, schema, passwords, grants | merged: PR #77, `96b4a36`; follow-up #73 merged: PR #80, `02a0d0a`; open follow-ups #74–#76, #78 and #79; D-59, D-60 and D-61 accepted by the user | CI on `96b4a36` (run 36769001911): green; on #80's merge `02a0d0a` (run 36773277133): still running when this was written |
@@ -18,12 +18,11 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 8 · The closing test — P-7, FM-11, FM-28, the recorded digest | not started | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** step 5 is done. 5b was merged on 30 September 2026 (PR #77, `96b4a36`), and its
-follow-up #73 the same day (PR #80, `02a0d0a`). **Next: step 3 or step 6, neither started; the user
-chooses.** Step 6's code, the deploy page and what the operator builds from a spec, can start at
-once, but its cluster test deploys step 3's image, so step 3 comes first unless the user says
-otherwise. Step 3 is worked in `~/Projects/ai/ehos-tools` and `EmpoweredHouse/ehos-ledger`, not
-here.
+**Current:** steps 3 and 5 are done. Step 3 was finished on 30 September 2026: the template in
+`ehos-tools` follows D-51, D-55 and D-56, and `EmpoweredHouse/ehos-ledger` was generated from it,
+with its image and manifest published by its own CI. **Next: step 6**, whose cluster test deploys
+`ehos-ledger`'s image by the digest above. Step 5 ended with 5b (PR #77, `96b4a36`) and its
+follow-up #73 (PR #80, `02a0d0a`), both merged on 30 September 2026.
 
 **#73, as merged** (PR #80):
 
@@ -270,6 +269,81 @@ database, the kept instances still hold the schemas and roles of bindings the ne
 not know, so provisioning refuses a schema or role that exists without the binding that made it. Answered without a change: the default resource's select on the creation form is
 named by hand, since it is not a field of the environment's changeset, and a virtual field there
 would mix a binding into the environment.
+
+**Step 3, as done** (30 September 2026), in two repositories and none of this one.
+
+- **The template**, `ehos_app` 0.2.1 in `ehos-tools`
+  ([#3](https://github.com/EmpoweredHouse/ehos-tools/pull/3),
+  [#5](https://github.com/EmpoweredHouse/ehos-tools/pull/5) with #6,
+  [#7](https://github.com/EmpoweredHouse/ehos-tools/pull/7); tag `ehos_app-v0.2.1` at `2db1904`),
+  writes:
+  - `eh_os_contract` and `eh_os_contract_auth` from one commit, `50eb771`, with
+    `EhOsContract.Auth` as the authorizer;
+  - a v2 example: domain `ledger`, `clerk` and `auditor`, `record_entry` and `flag_entry`, at
+    `POST /api/commands/<capability>` behind `EhOsContract.Auth.Plug`;
+  - `/health/live` and `/health/ready` on 4001, ready once EHOS's keys are held, and the endpoint on
+    4000, with no `PORT`;
+  - D-51's `ehos.yaml`, with the schema copied into `.ehos/` and tests that validate it and compare
+    its ports with the configuration;
+  - production configuration from D-56's variables only, `DATABASE_SCHEMA` as the connection's
+    `search_path` and as Oban's prefix, its migration included;
+  - a Dockerfile that reads `eh-os-contract` through the BuildKit secret `github_token`;
+  - a CI workflow that runs the gates, builds the image natively for amd64 and arm64, pushes one
+    index to `ghcr.io` by digest, and publishes it beside the manifest of the same commit as the
+    artifact `ehos-deployment`.
+- **Where `ehosctl` finds it** (the user's choice, 30 September 2026): `packages/ehos_app` of
+  `ehos-tools` itself, at an `ehos_app-v*` tag, installed in the new project through
+  `Igniter.Util.Install.install/2` with a `sparse:` dependency
+  ([#4](https://github.com/EmpoweredHouse/ehos-tools/pull/4)). A mirror repository was chosen
+  first and dropped the same day.
+- **`ehos-ledger`**: `ehosctl init ledger`, built from `ehos-tools` `main`, took 68 s and made one
+  commit, `d63a27b`. Then:
+  - [#1](https://github.com/EmpoweredHouse/ehos-ledger/pull/1) and
+    [#3](https://github.com/EmpoweredHouse/ehos-ledger/pull/3) carry the two CI fixes that 0.2.1
+    brought to the template;
+  - [#2](https://github.com/EmpoweredHouse/ehos-ledger/pull/2) ports what the Stage 4 closing test
+    asserts of `ledger`, 16 tests in all: `missing_capability` with a `refused` row, `allowed` for
+    the clerk, `expired`, `unknown_key`, `bad_signature` and `wrong_audience` with no row, and no
+    health path on 4000.
+- **Verified:**
+  - CI on `341fc19` (run 36776955125) green, from a clean checkout.
+  - The image, pulled by digest and run natively on arm64 against PostgreSQL 17.11 over TLS with
+    its own authority, with `--read-only --tmpfs /tmp --user 65534:65534` and only D-56's
+    variables set:
+    - `/app/bin/migrate` ran the three migrations as the schema's owner;
+    - all 14 tables are in `ledger_production`, owned by the owner, and none are in `public`;
+    - the runtime role was refused `CREATE TABLE` in both schemas;
+    - the application was ready in about 2 s, with EHOS's key fetched from
+      `https://ehos.localhost` through `EHOS_CA_FILE`;
+    - `/health/live` and `/health/ready` answered 200 on 4001, and 404 on 4000;
+    - `/api` answered 401 `no_credential`.
+  - `POST https://ehos.localhost/api/ehos-yaml/check`, with a credential from the local cluster:
+    - the manifest is valid, `ehos.manifest/v1`, `application: ledger`, digest
+      `sha256:4a3edef7eb28f2d32d60c7af8a917ab1f260c0885a75a4d2e2d04262c7044c6d`, authority digest
+      `sha256:2fe74184f3c507b45a30efd9c39ddd972e0ee24d67a1c7c7fca840695a875e59`. It equals
+      `test/support/fixtures/manifests/ledger.json` in meaning;
+    - `ehos.yaml` is valid as `ehos.yaml/v1`.
+  - CI in `ehos-tools` on its last two merges, `00d57d0` (#5) and `2db1904` (#7), was still
+    running when this was recorded.
+
+Deviations from the step as planned, and why:
+
+- **The manifest is `ehos.manifest/v1`**, since `mix eh_os_contract.manifest` does not yet read
+  `ehos.yaml` or write v2 (D-52). The workflow's command stays the same when it does.
+- **The schema's copy in `.ehos/` is from `main` here** (`eeb732a`), not from a release: `ehos.yaml/v1`
+  is frozen with 0.3.0. Replace the copy with the release's then.
+- **`eh-os-contract` is pinned to a commit** (`50eb771`), since it has tagged no release with
+  contracts v2.
+- **The image is one index over two architectures**, which the step did not ask for. An amd64
+  image alone does not start on Apple silicon, where Erlang/OTP 28 fails under emulation, so the
+  local cluster could not have run it.
+- **`ehosctl` was built from source**, since it has published no release yet.
+- **An application's name has no underscore in EHOS.** `ehosctl init my_shop` names it `my-shop`,
+  and such a domain cannot publish until
+  [eh-os-contract#50](https://github.com/EmpoweredHouse/eh-os-contract/issues/50) is fixed.
+  `ledger` is not affected.
+- **Not ported:** the closing test's assertions on the log of refusals, since the application's
+  tests log at `:warning` and the plug logs at `:info`.
 
 **Step 4, as merged** (PR #67, `572d113`), started on 29 September 2026 by the default the handoff
 named, since the user had not chosen between steps 3 and 4. Built:
@@ -558,22 +632,20 @@ where they stand.
     `ehos.yaml` against the schema EHOS publishes, keeps every key but `schema` at its path, records
     `ehos_yaml`, takes the application's name from the domain or from `application` when there are
     several, and refuses when there are several and none is named;
-  - it checks that its own tables and migrations work in a schema other than `public`, with no DDL
-    at run time (D-54, D-56);
+  - its tables and migrations work in a schema other than `public`: fixed in
+    [#53](https://github.com/EmpoweredHouse/eh-os-contract/pull/53), merged as `50eb771`, which
+    closed [#51](https://github.com/EmpoweredHouse/eh-os-contract/issues/51) and is what the
+    template pins. Open: [#50](https://github.com/EmpoweredHouse/eh-os-contract/issues/50), no dash
+    in a publication's name;
   - the `connect_options` fix `test/apps/ledger/lib/ledger/application.ex` works around is merged
     there (#35, #38), and E9, which the TaxVision check below also needs, is merged. Moving
     `ledger`'s pin and removing the workaround is a small change here, in step 3's time;
   - after E10: the TaxVision manifest it generates should equal
     `test/support/fixtures/manifests/taxvision.json`, the rest of D-43's confirmation. The fixture
     is known to be older than the model.
-- **`ehos-tools`**, where `ehosctl init` and the `ehos_app` template were built ahead of the
-  roadmap:
-  - the template writes a v1 contract, has no `eh_os_contract_auth` and serves no health
-    endpoints. Its image does not build, because `mix deps.get` cannot read the private
-    `eh-os-contract` (`docs/spike.md`), and its `ehos.yaml` is a copy of ARCHITECTURE §5.1;
-  - `ehosctl` pins `github:EmpoweredHouse/ehos_app@v0.1.0`, a repository that does not exist yet;
-  - step 3 corrects the template to D-51, D-55 and D-56 before the first client application is
-    created with it.
+- **`ehos-tools`**: the template follows D-51, D-55 and D-56 since `ehos_app` 0.2.1 (step 3, as
+  done). `ehosctl` installs it from `packages/ehos_app` at the tag `ehos_app-v0.2.1`. `ehosctl`
+  itself has no release yet.
 
 ## Steps
 
