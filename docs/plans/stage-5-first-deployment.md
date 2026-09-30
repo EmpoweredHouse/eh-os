@@ -12,17 +12,25 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 3 · The first client application, created with `ehosctl init` | done: the template in `ehos-tools` (PRs #3, #4, #5 with #6, #7; tag `ehos_app-v0.2.1`, `2db1904`), and `EmpoweredHouse/ehos-ledger` generated from it (`d63a27b`, PRs #1–#3, `main` at `341fc19`) | `ehos-ledger` CI on `341fc19` (run 36776955125): `check`, both `image` jobs and `publish` green; image `ghcr.io/empoweredhouse/ehos-ledger@sha256:a31af83691f19fb994c49bc1f5a6460fc6e735dd2b63e1ed6048fba91046ad89`, one index over `linux/amd64` and `linux/arm64`; its manifest and `ehos.yaml` valid at `POST /api/ehos-yaml/check` on the local cluster |
 | 4 · Environments in the console, realised by the operator | merged: PR #67, `572d113`; follow-ups #63, #64, #66 and #68 (#65 fixed there); D-58 accepted by the user on 30 September 2026 | CI on `572d113` (run 36681165847): all five jobs green; Check ran 893 tests and 14 doctests, coverage 94.33% (the floor is 94) |
 | 5a · The register of resources, bindings, and the data instances in the chart | merged: PR #71, `95fa76d`; follow-ups #69, #70 and #72 | CI on `95fa76d` (run 36705355225): green; on the PR's last commit `5a91555` (run 36704800290): green |
-| 5b · The operator provisions a binding: roles, schema, passwords, grants | merged: PR #77, `96b4a36`; follow-up #73 merged: PR #80, `02a0d0a`; open follow-ups #74–#76, #78 and #79; D-59, D-60 and D-61 accepted by the user | CI on `96b4a36` (run 36769001911): green; on #80's merge `02a0d0a` (run 36773277133): still running when this was written |
-| 6 · Deploying by digest | not started; waits for steps 2–5 | — |
+| 5b · The operator provisions a binding: roles, schema, passwords, grants | merged: PR #77, `96b4a36`; follow-up #73 merged: PR #80, `02a0d0a`; open follow-ups #74–#76, #78 and #79; D-59, D-60 and D-61 accepted by the user | CI on `96b4a36` (run 36769001911): green; on #80's merge `02a0d0a` (run 36773277133): green |
+| 6 · Deploying by digest | in progress: 6a on `stage-5/06-deploy-by-digest`; D-62 proposed | — |
 | 7 · Status back, and what the operator undoes | not started | — |
 | 8 · The closing test — P-7, FM-11, FM-28, the recorded digest | not started | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** steps 3 and 5 are done. Step 3 was finished on 30 September 2026: the template in
-`ehos-tools` follows D-51, D-55 and D-56, and `EmpoweredHouse/ehos-ledger` was generated from it,
-with its image and manifest published by its own CI. **Next: step 6**, whose cluster test deploys
-`ehos-ledger`'s image by the digest above. Step 5 ended with 5b (PR #77, `96b4a36`) and its
-follow-up #73 (PR #80, `02a0d0a`), both merged on 30 September 2026.
+**Current:** step 6, started on 30 September 2026. Steps 3 and 5 are done. Step 3 was finished
+that day: the template in `ehos-tools` follows D-51, D-55 and D-56, and
+`EmpoweredHouse/ehos-ledger` was generated from it, with its image and manifest published by its
+own CI. Step 5 ended with 5b (PR #77, `96b4a36`) and its follow-up #73 (PR #80, `02a0d0a`), both
+merged on 30 September 2026.
+
+Step 6 is split into three pull requests, as step 5 was (see "Steps → 6"): 6a, what the operator
+builds from a deployment's spec and the chart around it, with D-62; 6b, the decision, the deploy
+page and `POST /api/deployments`; 6c, the cluster test that deploys `ehos-ledger`'s image by the
+digest above and calls it. 6c also needs the pull credential for `ghcr.io`, which the user sets,
+and an `ehos.manifest/v2`: `ehos-ledger` publishes a v1, which a deployment refuses (step 2), until
+`mix eh_os_contract.manifest` writes v2 (D-52), so 6c deploys with a v2 written from its
+`ehos.yaml` and its v1 until then.
 
 **#73, as merged** (PR #80):
 
@@ -785,7 +793,9 @@ In `ehos-tools`, then in the new repository.
   `<application>-<entry>.<environment>.ehos.localhost` for any other (D-55). A deployment whose host
   label would pass 63 characters is refused and recorded. `EhosDeployment` gets the operator's
   finalizer, so deleting it removes what was made.
-- Settle, as clarifications of D-45 in this step's pull request:
+- Settle, as clarifications of D-45 in this step's pull request (settled in
+  [D-62](../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md),
+  proposed):
   - how an `Ingress` outside `ehos-system` gets a certificate for `*.<environment>.ehos.localhost`
     (a wildcard covers one label), since D-45 keeps the CA's `Issuer` in `ehos-system`, without the
     CA's key reaching a namespace the operator can read;
@@ -797,6 +807,23 @@ In `ehos-tools`, then in the new repository.
 - **Verify:** unit tests of what the operator builds from a spec (D-56's confirmation); a cluster
   test deploying the first client application's image by digest and calling it with a credential
   at its address.
+
+Split on 30 September 2026 into three pull requests:
+
+- **6a, the workload** (`stage-5/06-deploy-by-digest`): `EhosDeployment`'s spec gains the image's
+  served ports, exposure, health and the migrate command beside `data`; the operator makes the
+  `Deployment`, a `Service` per served port, an `Ingress` per public one, the rule admitting the
+  ingress controller to those ports, `SECRET_KEY_BASE`'s Secret and the pull credential's copy, and
+  removes them with the rest; the chart's `environments.ingress` and pull credential, the operator's
+  policy pinning an `Ingress`'s class and annotations (#64); D-62 and `mix ehos.cluster up`'s CA,
+  issuer policy and CoreDNS pattern. Its cluster tests run an image built from this repository's
+  `test/apps/ledger`, as Stage 4's closing test does, so they need nothing from step 3.
+- **6b, the decision**: the table `deployments`, `Ehos.Deployments.deploy/4`, which records both
+  digests, activates the version, inserts the application's binding and writes `EhosApplication`
+  and `EhosDeployment`, or refuses and records why; the deploy page, `POST /api/deployments`, and an
+  environment's tab on `/applications/:name`.
+- **6c, the first client application**: the cluster test deploying step 3's image by digest, with
+  its manifest, and calling it at its address with a credential EHOS issued.
 
 ### 7 · Status back, and what the operator undoes — D-53, D-55
 
