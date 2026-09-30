@@ -70,6 +70,12 @@ break what the one before it offered.
   The chart's new `cloudnativepgOperator` says where CloudNativePG's operator runs; it replaces
   `dataResources.cloudnativepg`, and `helm upgrade --reuse-values` from an earlier release fails
   naming it.
+- cert-manager and trust-manager are prerequisites of every installation
+  ([D-59](docs/adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md)): each data
+  resource's server certificate comes from a CA the chart makes in cert-manager's namespace, and
+  trust-manager copies that CA's certificate, and EHOS's own from the new
+  `environments.caCertificate`, into every environment's namespace as the ConfigMaps
+  `ehos-data-ca` and `ehos-ca`. Nobody outside `ehos-data` may be issued a certificate from it.
 
 ### Changed
 

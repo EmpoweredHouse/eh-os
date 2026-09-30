@@ -13,6 +13,7 @@ defmodule Ehos.Dev.ClusterTest do
   @digest "sha256:" <> String.duplicate("ab", 32)
   @ca_pem "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
   @cert_manager "oci://quay.io/jetstack/charts/cert-manager@sha256:634dce9c13b56677a2c05e2ab76c312d0be2664022d5dd05815da67e1fd5f610"
+  @trust_manager "oci://quay.io/jetstack/charts/trust-manager@sha256:ef4540d4c3b7eb8cd498e3420aa5171ccc7434b7fa5e3168f1218d22906dbecb"
 
   describe "deploy/k3d/ehos.yaml" do
     test "reads the name, the ingress port and the registry the cluster is created with" do
@@ -78,7 +79,7 @@ defmodule Ehos.Dev.ClusterTest do
 
   describe "up/1 on a machine without the cluster" do
     @tag :tmp_dir
-    test "creates it, installs CloudNativePG and cert-manager, then builds, pushes and installs EHOS",
+    test "creates it, installs CloudNativePG, cert-manager and trust-manager, then builds, pushes and installs EHOS",
          %{tmp_dir: dir} do
       calls = record_calls(exists: false)
       ca_file = Path.join(dir, "k3d/ca.crt")
@@ -94,6 +95,7 @@ defmodule Ehos.Dev.ClusterTest do
                {"k3d", ["cluster", "create", "--config", "deploy/k3d/ehos.yaml"]},
                {"helm", ["upgrade", "--install", "cnpg", "cloudnative-pg" | cnpg]},
                {"helm", ["upgrade", "--install", "cert-manager", @cert_manager | cert_manager]},
+               {"helm", ["upgrade", "--install", "trust-manager", @trust_manager | trust_manager]},
                {"kubectl", ["--context", "k3d-ehos", "apply", "-f", "deploy/k3d/local-ca.yaml"]},
                {"kubectl", ["--context", "k3d-ehos", "wait" | wait_ca]},
                {"kubectl",
@@ -113,10 +115,10 @@ defmodule Ehos.Dev.ClusterTest do
                {"k3d", ["cluster", "get", "ehos", "--output", "json"]},
                {"docker", ["build", "--tag", "localhost:5111/ehos:dev", "."]},
                {"docker", ["push", "localhost:5111/ehos:dev"]},
+               {"kubectl", ["--context", "k3d-ehos", "get", "secret", "ehos-local-ca" | _ca]},
                {"helm", ["package", "deploy/charts/ehos", "--destination", _dir]},
                {"helm", ["upgrade", "--install", "ehos", "/tmp/x/ehos-0.1.0.tgz" | ehos]},
-               {"kubectl", ["--context", "k3d-ehos", "wait" | wait_tls]},
-               {"kubectl", ["--context", "k3d-ehos", "get", "secret", "ehos-local-ca" | _ca]}
+               {"kubectl", ["--context", "k3d-ehos", "wait" | wait_tls]}
              ] = calls.()
 
       assert ["--repo", "https://cloudnative-pg.github.io/charts", "--version", "0.29.1" | _] =
@@ -129,6 +131,13 @@ defmodule Ehos.Dev.ClusterTest do
       assert "crds.enabled=true" in cert_manager
       assert "--wait" in cert_manager
       assert context_of(cert_manager) == "k3d-ehos"
+
+      # D-59: its trust namespace is cert-manager's, and it writes ConfigMaps only.
+      assert ["--namespace", "cert-manager" | _] = trust_manager
+      assert "app.trust.namespace=cert-manager" in trust_manager
+      assert "secretTargets.enabled=false" in trust_manager
+      assert "--wait" in trust_manager
+      assert context_of(trust_manager) == "k3d-ehos"
 
       assert ["--for=condition=Ready", "certificate/ehos-local-ca", "-n", "ehos-system" | _] =
                wait_ca
@@ -144,6 +153,7 @@ defmodule Ehos.Dev.ClusterTest do
       assert "governance.ingress.annotations.cert-manager\\.io/issuer=ehos-local-ca" in ehos
 
       refute Enum.any?(ehos, &String.starts_with?(&1, "governance.url."))
+      assert value_of(ehos, "--set-file") == "environments.caCertificate=#{ca_file}"
 
       assert ["--for=condition=Ready", "certificate/ehos-governance-tls", "-n", "ehos-system" | _] =
                wait_tls

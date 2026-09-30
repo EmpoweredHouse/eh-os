@@ -9,9 +9,10 @@ fails when it is out of date.
 
 ## Installing
 
-EHOS needs the CloudNativePG operator, installed first as its own release (D-30): the chart creates
-a CloudNativePG `Cluster` for the governance database, which only an installed operator can
-define.
+EHOS needs cert-manager and trust-manager, with cert-manager's namespace as trust-manager's trust
+namespace (D-59), as well as the CloudNativePG operator, each installed first as its own release
+(D-30). The chart creates a CloudNativePG `Cluster` for the governance database, which only an
+installed operator can define.
 
 ```bash
 helm install cnpg cloudnative-pg --repo https://cloudnative-pg.github.io/charts --version 0.29.1 \
@@ -86,6 +87,16 @@ secret, `ehos-governance-signing-keys`, or the one named in `governance.signingK
 An upgrade in the middle of a rotation keeps both keys: the chart copies back every key the secret
 holds.
 
+## Rotating the data resources' CA
+
+cert-manager renews the data CA's certificate (`dataResources.ca.duration`, ten years by default)
+with the same key, so every server certificate it signed keeps verifying (D-59). A new key, after
+a compromise or at the end of its life, is a rotation: copy the old CA's `ca.crt` into a
+ConfigMap in cert-manager's namespace and add it to the `Bundle` `ehos-data-ca` as a second
+source, delete the Secret `ehos-data-ca` in cert-manager's namespace so cert-manager makes a new
+key, delete each `<instance>-server` Secret in `ehos-data` so the instances get certificates from
+the new key, and once every workload has restarted with both certificates, remove the old one.
+
 ## What it installs
 
 - The definitions of EHOS's cluster objects, kept when the release is uninstalled.
@@ -93,6 +104,10 @@ holds.
   only the governance plane's pods, its own instances and CloudNativePG's operator (D-60). The
   rule needs a network plugin that enforces NetworkPolicy; an external governance database is
   the installer's to confine.
+- The data resources' CA in cert-manager's namespace, the `ClusterIssuer` `ehos-data` that signs
+  each instance's server certificate, an admission policy that lets nobody outside `ehos-data`
+  be issued a certificate from it, and trust-manager `Bundle`s that copy its certificate, and
+  `environments.caCertificate` when given, into every environment's namespace (D-59).
 - The namespace `ehos-data` and each data resource `dataResources.postgres` lists, as a
   CloudNativePG `Cluster` with no superuser, whose `pg_hba` admits application roles to the
   database `apps` only, over TLS; network rules there admit EHOS's environment namespaces on 5432
@@ -131,8 +146,11 @@ Kubernetes: `>=1.33.0-0`
 | cloudnativepgOperator | object | `{"namespace":"cnpg-system","podLabels":{"app.kubernetes.io/name":"cloudnative-pg"}}` | Where CloudNativePG's operator runs, a prerequisite release (D-30): the governance database and every data resource admit it on their status and PostgreSQL ports, and nothing else but their own clients (D-54, D-60). |
 | crds.enabled | bool | `true` | Install the definitions of EHOS's cluster objects. They are kept when the release is uninstalled, because deleting a definition deletes every object of its kind (D-30). |
 | dataResources.apiServer | object | `{"cidrs":["0.0.0.0/0"],"ports":[{"port":6443,"protocol":"TCP"}]}` | Where the instances reach the Kubernetes API, whose Service each instance's manager uses. The API server's own addresses and port, not the Service's: kube-router evaluates a rule after the Service's translation. `0.0.0.0/0` admits any address on that port; name the API server's addresses to narrow it. |
+| dataResources.ca.duration | string | `"87600h"` | How long the data CA's certificate lasts. cert-manager renews it with the same key, so certificates it signed still verify; a new key is a rotation the chart's README describes. |
+| dataResources.ca.namespace | string | `"cert-manager"` | The namespace cert-manager keeps the data CA's key in: never ehos-data, whose Secrets only CloudNativePG and cert-manager read (D-59). It must be trust-manager's trust namespace, which copies the CA's certificate from there. |
 | dataResources.postgres | list | `[{"imageName":"ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb","instances":1,"name":"shared","resources":{"limits":{"memory":"512Mi"},"requests":{"cpu":"100m","memory":"256Mi"}},"storageClass":"","storageSize":"1Gi","version":18}]` | The PostgreSQL instances. Each entry is a `name` (a DNS label of at most 50 characters, starting with a letter), the major `version` its image runs, its `imageName` by digest, and its `instances`, `storageSize`, `storageClass` and `resources`, as for the governance database. An application gets a schema on one of them, with two roles. A second instance, for a region or for one application, is another entry. An entry removed stays registered, since bindings may name it, and its Cluster and data are kept, as they are on `helm uninstall`: delete one with `kubectl` once nothing is bound to it. |
 | environments.allowedImagePrefixes | list | `["ghcr.io/empoweredhouse/"]` | Where a pod in an environment may pull its image from, each prefix ending in a slash. Every image must also be pinned by digest. An admission policy refuses any other pod there, whoever creates it. |
+| environments.caCertificate | string | `""` | The certificate, in PEM, of the CA that certifies EHOS's address, when it is the installation's own (D-45): trust-manager copies it into every environment's namespace as the ConfigMap `ehos-ca`, which a workload mounts as `EHOS_CA_FILE` (D-56, D-59). Empty: the address is certified by a CA the image already trusts, and no ConfigMap is made. |
 | environments.dns | object | `{"namespace":"kube-system","podLabels":{"k8s-app":"kube-dns"},"ports":[{"port":53,"protocol":"UDP"},{"port":53,"protocol":"TCP"}]}` | Where the cluster's DNS runs, which an environment's pods may reach. |
 | environments.ingressController | object | `{"namespace":"kube-system","podLabels":{"app.kubernetes.io/name":"traefik"},"ports":[{"port":8443,"protocol":"TCP"}]}` | Where the ingress controller's pods run, and their TLS port, which an environment's pods may reach to fetch EHOS's keys. The pods' own port, not the Service's: kube-router evaluates a rule after the Service's translation. k3s's Traefik listens on 8443. |
 | environments.limits | list | `[{"default":{"memory":"512Mi"},"defaultRequest":{"cpu":"100m","memory":"256Mi"},"max":{"memory":"2Gi"},"type":"Container"}]` | The `LimitRange`'s `limits`: what a container gets when it asks for nothing, and the most it may ask for. The quota counts requests and memory limits, so every container must have them. |

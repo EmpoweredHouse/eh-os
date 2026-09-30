@@ -47,6 +47,11 @@ spec:
   imageName: {{ .imageName }}
   # Nothing at run time needs the superuser: CloudNativePG makes no Secret for it (D-54).
   enableSuperuserAccess: false
+  # D-59: the server's certificate is cert-manager's, from the data CA kept outside ehos-data;
+  # CloudNativePG keeps its own client CA.
+  certificates:
+    serverTLSSecret: {{ .name }}-server
+    serverCASecret: {{ .name }}-server
   bootstrap:
     initdb:
       database: apps

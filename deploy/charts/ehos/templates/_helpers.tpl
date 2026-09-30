@@ -323,3 +323,15 @@ install network rules that would shut the operator out of its databases.
 {{- $_ := required "cloudnativepgOperator.podLabels is required" $operator.podLabels -}}
 {{- toJson $operator -}}
 {{- end -}}
+
+{{/*
+The data resources' CA (D-59), as JSON: the namespace cert-manager keeps its key in, which is
+trust-manager's trust namespace, and how long its certificate lasts before cert-manager renews it
+with the same key.
+*/}}
+{{- define "ehos.dataCa" -}}
+{{- $ca := (.Values.dataResources | default dict).ca | default dict -}}
+{{- toJson (dict
+      "namespace" ($ca.namespace | default "cert-manager")
+      "duration" ($ca.duration | default "87600h")) -}}
+{{- end -}}

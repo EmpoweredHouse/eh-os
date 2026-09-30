@@ -50,6 +50,12 @@ tests:
       - equal:
           path: spec.bootstrap.initdb.postInitApplicationSQL
           value: ["REVOKE TEMPORARY ON DATABASE apps FROM PUBLIC"]
+      # D-59: cert-manager's certificate, from the data CA kept outside ehos-data.
+      - equal:
+          path: spec.certificates
+          value:
+            serverTLSSecret: shared-server
+            serverCASecret: shared-server
       - matchRegex:
           path: spec.imageName
           pattern: "@sha256:[a-f0-9]{64}$"

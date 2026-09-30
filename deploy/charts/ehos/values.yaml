@@ -199,6 +199,14 @@ dataResources:
           memory: 256Mi
         limits:
           memory: 512Mi
+  ca:
+    # -- The namespace cert-manager keeps the data CA's key in: never ehos-data, whose Secrets
+    # only CloudNativePG and cert-manager read (D-59). It must be trust-manager's trust namespace,
+    # which copies the CA's certificate from there.
+    namespace: cert-manager
+    # -- How long the data CA's certificate lasts. cert-manager renews it with the same key, so
+    # certificates it signed still verify; a new key is a rotation the chart's README describes.
+    duration: 87600h
   # -- Where the instances reach the Kubernetes API, whose Service each instance's manager uses.
   # The API server's own addresses and port, not the Service's: kube-router evaluates a rule after
   # the Service's translation. `0.0.0.0/0` admits any address on that port; name the API server's
@@ -218,6 +226,11 @@ environments:
   # creates it.
   allowedImagePrefixes:
     - ghcr.io/empoweredhouse/
+  # -- The certificate, in PEM, of the CA that certifies EHOS's address, when it is the
+  # installation's own (D-45): trust-manager copies it into every environment's namespace as the
+  # ConfigMap `ehos-ca`, which a workload mounts as `EHOS_CA_FILE` (D-56, D-59). Empty: the address
+  # is certified by a CA the image already trusts, and no ConfigMap is made.
+  caCertificate: ""
   # -- The `ResourceQuota`'s `hard` limits of each environment's namespace. Sized for the running
   # copies of its applications and one extra copy each during a rollout (`maxUnavailable: 0`).
   quota:
