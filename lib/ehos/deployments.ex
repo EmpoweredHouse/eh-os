@@ -237,6 +237,7 @@ defmodule Ehos.Deployments do
           | :schema_taken
           | :binding_moved
           | :cluster_refused
+          | Ecto.Changeset.t()
 
   @doc """
   Deploys `image`, pinned by digest, with `document`, an `ehos.manifest/v2`, to `environment`, as
