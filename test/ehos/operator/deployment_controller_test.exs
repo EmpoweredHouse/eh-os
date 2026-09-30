@@ -585,7 +585,8 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       refute_received {:wrote, :delete, {"Secret", "ehos-data", _name}}
     end
 
-    test "once granted, a pass writes no password and runs no Job again", %{cluster: cluster} do
+    test "once granted, a pass runs no Job again, and puts back a password gone from ehos-data",
+         %{cluster: cluster} do
       run(:add, deployment())
       applied_by_cloudnativepg(cluster)
       run(:reconcile, deployment())
@@ -605,10 +606,45 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       granted =
         put_in(deployment(), ["status"], %{"grantsJob" => Binding.job_name(@binding, settings())})
 
+      Agent.update(
+        cluster,
+        &Map.delete(&1, {"Secret", "ehos-data", "ehos-role-ledger-production-app"})
+      )
+
       assert %{"status" => "True", "reason" => "Provisioned"} =
                data_ready(run(:reconcile, granted))
 
-      refute_received {:wrote, :create, _any}
+      refute_received {:wrote, :create, {"Job", _namespace, _name}}
+      assert fetch(cluster, "Secret", "ehos-data", "ehos-role-ledger-production-app")
+    end
+
+    # An upgrade of EHOS's image makes a new Job for every binding: one that fails must not rotate
+    # the passwords a working binding logs in with.
+    test "a granted binding's failed Job is kept, with its logs and its passwords", %{
+      cluster: cluster
+    } do
+      run(:add, deployment())
+      applied_by_cloudnativepg(cluster)
+      run(:reconcile, deployment())
+      name = Binding.job_name(@binding, settings())
+      copy = fetch(cluster, "Secret", "ehos-env-production", "ehos-role-ledger-production-app")
+
+      update(cluster, "Job", "ehos-env-production", name, fn job ->
+        Map.put(job, "status", %{"conditions" => [%{"type" => "Failed", "status" => "True"}]})
+      end)
+
+      # Granted before, by the Job of an earlier image.
+      earlier =
+        put_in(deployment(), ["status"], %{"grantsJob" => "ehos-grants-ledger-0123456789"})
+
+      assert %{"reason" => "GrantsFailed", "message" => message} =
+               data_ready(run(:reconcile, earlier))
+
+      assert message =~ "once its TTL removes it"
+      assert fetch(cluster, "Job", "ehos-env-production", name)
+
+      assert fetch(cluster, "Secret", "ehos-env-production", "ehos-role-ledger-production-app") ==
+               copy
     end
 
     test "a failed Job is removed with the passwords' copies, so the next pass starts over", %{
@@ -626,7 +662,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert %{"reason" => "GrantsFailed", "message" => message} =
                data_ready(run(:reconcile, deployment()))
 
-      assert message =~ "runs again with new passwords"
+      assert message =~ "It runs again with new passwords"
       refute fetch(cluster, "Job", "ehos-env-production", name)
       refute fetch(cluster, "Secret", "ehos-env-production", "ehos-role-ledger-production-owner")
     end

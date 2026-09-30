@@ -139,16 +139,17 @@ defmodule Ehos.Operator.DeploymentController do
 
     with :ok <- environment(conn, binding),
          :ok <- owned(conn, binding),
-         :ok <- passwords(conn, binding, granted?),
+         :ok <- passwords(conn, binding),
          :ok <- roles(conn, binding, settings),
          :ok <- schema(conn, binding),
          :ok <- applied(conn, Binding.network_policy(binding), "NetworkPolicyNotApplied") do
-      if granted?, do: {:ok, job}, else: grant(conn, binding, settings)
+      if granted?, do: {:ok, job}, else: grant(conn, binding, settings, granted)
     end
   end
 
-  defp grant(conn, binding, settings) do
-    with :ok <- created_by_cloudnativepg(conn, binding), do: grants(conn, binding, settings)
+  defp grant(conn, binding, settings, granted) do
+    with :ok <- created_by_cloudnativepg(conn, binding),
+         do: grants(conn, binding, settings, granted)
   end
 
   # D-55: the roles of this schema are this binding's, or nobody's yet. A deployment naming
@@ -204,24 +205,20 @@ defmodule Ehos.Operator.DeploymentController do
   # D-55: a password is written once into ehos-data, which the operator may not read, and its copy
   # into the environment, which it may. The copy is the one it knows the password by: without it,
   # a new password replaces both.
-  defp passwords(conn, binding, granted?) do
+  defp passwords(conn, binding) do
     Enum.reduce_while([:owner, :app], :ok, fn role, :ok ->
-      case password(conn, binding, role, granted?) do
+      case password(conn, binding, role) do
         :ok -> {:cont, :ok}
         error -> {:halt, error}
       end
     end)
   end
 
-  defp password(conn, binding, role, granted?) do
+  defp password(conn, binding, role) do
     namespace = Binding.namespace(binding)
     name = Binding.secret_name(binding, role)
 
     case Kube.impl().get(conn, "v1", "Secret", namespace, name) do
-      # The grants logged in with it: the Secret in ehos-data holds it.
-      {:ok, _copy} when granted? ->
-        :ok
-
       {:ok, copy} ->
         with {:ok, password} <- known(copy), do: written(conn, binding, role, password)
 
@@ -376,14 +373,14 @@ defmodule Ehos.Operator.DeploymentController do
 
   defp schema_applied?(_not_yet, _schema), do: false
 
-  defp grants(conn, binding, settings) do
+  defp grants(conn, binding, settings, granted) do
     namespace = Binding.namespace(binding)
     job = Binding.grants_job(binding, settings)
     name = job["metadata"]["name"]
 
     case Kube.impl().get(conn, "batch/v1", "Job", namespace, name) do
       {:error, :not_found} -> started(Kube.impl().create(conn, job), name)
-      {:ok, found} -> job_state(conn, binding, found["status"] || %{}, name)
+      {:ok, found} -> job_state(conn, binding, found["status"] || %{}, name, granted)
       {:error, reason} -> {:error, "GrantsNotStarted", describe(reason)}
     end
   end
@@ -393,18 +390,27 @@ defmodule Ehos.Operator.DeploymentController do
 
   defp started({:error, reason}, _name), do: {:error, "GrantsNotStarted", describe(reason)}
 
-  defp job_state(conn, binding, status, name) do
+  defp job_state(conn, binding, status, name, granted) do
     cond do
       (status["succeeded"] || 0) > 0 -> {:ok, name}
-      failed?(status) -> retried(conn, binding, name)
+      failed?(status) and is_nil(granted) -> retried(conn, binding, name)
+      failed?(status) -> kept(name)
       true -> {:error, "Granting", "The grants Job #{name} is running."}
     end
   end
 
-  # The Job ran out of its retries and its deadline. Its logs say why; whatever it was, a password
-  # the operator cannot check is the one cause it can remove: the copies go, so the next pass
-  # writes new passwords into both places, and runs the Job again. At most once per Job's life,
-  # ten minutes.
+  # A binding whose grants once succeeded logs in with its passwords: a Job that fails now, after
+  # an upgrade of EHOS's image for instance, is kept with its logs, and the passwords with it. Its
+  # TTL removes it in an hour, and the next pass runs it again.
+  defp kept(name) do
+    {:error, "GrantsFailed",
+     "The grants Job #{name} failed; its logs say why. It runs again once its TTL removes it."}
+  end
+
+  # A binding that never logged in: its Job ran out of its retries and its deadline, and a password
+  # the operator cannot check is the one cause it can remove. The Job and the copies go, so the
+  # next pass writes new passwords into both places and runs the Job again, at most once per Job's
+  # life, ten minutes. Nothing uses these passwords yet.
   defp retried(conn, binding, name) do
     namespace = Binding.namespace(binding)
 
@@ -428,7 +434,8 @@ defmodule Ehos.Operator.DeploymentController do
              "GrantsFailed"
            ) do
       {:error, "GrantsFailed",
-       "The grants Job #{name} failed; its logs say why. It runs again with new passwords."}
+       "The grants Job #{name} failed before this binding was ever granted. It runs again " <>
+         "with new passwords."}
     end
   end
 
