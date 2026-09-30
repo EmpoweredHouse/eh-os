@@ -44,6 +44,42 @@ pull requests:
 Also decided by the user on 30 September 2026: D-58 is accepted, and kube-router's window after a
 pod starts (below) becomes a gap in `docs/ADR.md`, G-23.
 
+**5b, built** (on `stage-5/05b-provisioning`):
+
+- **D-60, proposed**: EHOS's own database is never a data resource, and a NetworkPolicy on its
+  pods admits only the governance plane, its own instances and CloudNativePG's operator. Written
+  first, as the user asked, with a cluster test seen to fail without the rule.
+- **D-59, accepted, built**: cert-manager's data CA in its own namespace (`rotationPolicy:
+  Never`), the `ClusterIssuer` `ehos-data`, each instance's server certificate for all twelve
+  forms of its Services' names, trust-manager `Bundle`s giving every environment `ehos-data-ca`
+  and `ehos-ca`, and a policy refusing the issuer outside `ehos-data`, through `Certificate`,
+  `CertificateRequest` and `CertificateSigningRequest`. `mix ehos.cluster up` installs
+  trust-manager v0.25.0 by digest.
+- **D-61, accepted**: Postgrex 0.22.4 has no channel binding, so D-59's `channel_binding=require`
+  cannot hold; the user accepted the relay risk until it does.
+- **The operator in `ehos-data`**: a `Role` for `DatabaseRole`, `Database` and Secrets (create and
+  delete only), and rules in `ehos-operator-writes` holding each to D-55. CloudNativePG's own
+  validation already refuses reserved role names and `ensure: absent` on a role.
+- **Provisioning** (`Ehos.Operator.DeploymentController`, `Binding`, `Grants`): from
+  `EhosDeployment.spec.data`, the passwords, the two roles, the schema in `<resource>-apps`, the
+  application's egress rule, and the grants Job once CloudNativePG reports them applied; the
+  condition `DataReady`; a finalizer that removes what it made in the environment and keeps the
+  data.
+- **Tests**: unit tests of each piece, the grants' SQL against PostgreSQL, and the cluster tests
+  `governance_database_test.exs` (D-60), `operator_data_access_test.exs` (D-55),
+  `data_ca_test.exs` (D-59) and `binding_test.exs` (D-54's confirmation, P-3), each seen to fail
+  with its mechanism removed on the live cluster.
+
+**D-54's confirmation, as 5b covers it:** the runtime role's and the owner's refusals, `postgres`
+and temporary tables refused, and a first migration's table the runtime role's, are
+`binding_test.exs`. A deployment refused for a need with no binding, or `postgres >= 99`, is
+refused by the preview (`deployments_test.exs`, FM-28); step 6's deployment decision records it,
+and the closing test proves nothing reaches the cluster. The line between production and the rest
+is refused by the bindings (`resources_test.exs`). An override's schema on its own resource is the
+binding's resource in `spec.data`, tested in `resources_test.exs` and `binding_test.exs`'s
+provisioning; the local cluster runs one instance, so the cluster tests do not put a second one
+up.
+
 **5a, built:**
 
 - **The chart** (`templates/data.yaml`): `ehos-data`, labelled as Helm's and Pod Security

@@ -130,6 +130,8 @@ the new key, and once every workload has restarted with both certificates, remov
   its finalizer, write their status, hold its leader-election lease and record events. It makes
   each environment's namespace `ehos-env-<name>`, and holds its writes and Secrets there through a
   `ClusterRole` it binds in that namespace only.
+- In `ehos-data`, a `Role` for the operator: the database roles and the `apps` database of each
+  binding, and their passwords' Secrets, which it may create and delete but never read (D-55).
 - The admission policies that confine the operator's writes, admit in an environment only pods
   whose images are pinned by digest from `environments.allowedImagePrefixes`, and let nobody but
   the operator label a namespace as an environment's, which `ehos-data` admits, unlabel one, or

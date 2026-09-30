@@ -76,6 +76,15 @@ break what the one before it offered.
   trust-manager copies that CA's certificate, and EHOS's own from the new
   `environments.caCertificate`, into every environment's namespace as the ConfigMaps
   `ehos-data-ca` and `ehos-ca`. Nobody outside `ehos-data` may be issued a certificate from it.
+- The operator provisions a deployment's database from the binding `EhosDeployment` names in its
+  new `spec.data` ([D-54](docs/adr/0054-resources-bindings-and-a-schema-with-two-roles.md)): a
+  schema `<application>_<environment>` on the bound instance, an owner role that migrates and a
+  runtime role that reads and writes, each logging in with a connection limit from the new
+  `environments.databaseRoles`, their passwords in `ehos-data` and in the environment's namespace,
+  a network rule letting only the application's pods reach the instance, and a grants Job, run as
+  the owner with EHOS's own image, that gives the runtime role its privileges. It reports
+  `DataReady`, and a deleted deployment keeps its data. In `ehos-data` the operator may write only
+  such roles, `apps`'s schemas and their passwords' Secrets, and reads no Secret there.
 
 ### Changed
 
