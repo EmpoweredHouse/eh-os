@@ -599,7 +599,9 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       get.("Database", {:error, :not_found})
 
       stub(KubeMock, :create, fn _conn, manifest ->
-        if manifest["kind"] == "Database", do: {:error, :timeout}, else: :ok
+        if manifest["kind"] == "Database",
+          do: {:error, :timeout},
+          else: Agent.get_and_update(cluster, &created(&1, manifest))
       end)
 
       assert %{"reason" => "SchemaNotAdded"} = data_ready(run(:add, deployment()))
@@ -701,6 +703,59 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       assert %{"reason" => "RoleTaken"} = data_ready(run(:add, deployment()))
       refute fetch(cluster, "Secret", "ehos-data", "ehos-role-ledger-production-owner")
+    end
+
+    # #73: the owner role's object alone was read, so another binding's runtime role was taken.
+    test "a runtime role labelled for another application is left alone", %{cluster: cluster} do
+      other =
+        put_in(
+          Binding.database_role(@binding, :app, settings()),
+          ["metadata", "labels", "ehos.empowered.house/application"],
+          "payroll"
+        )
+
+      put(cluster, other)
+
+      assert %{"reason" => "RoleTaken"} = data_ready(run(:add, deployment()))
+      refute fetch(cluster, "Secret", "ehos-data", @app_secret)
+    end
+
+    # #73: roles and their data are kept when their objects go (D-54); a binding finding the schema
+    # without them would have CloudNativePG take the kept roles over with its passwords.
+    test "a schema kept without its roles' objects is refused", %{cluster: cluster} do
+      run(:add, deployment())
+
+      for role <- [:owner, :app] do
+        Agent.update(
+          cluster,
+          &Map.delete(&1, {"DatabaseRole", "ehos-data", Binding.role_object_name(@binding, role)})
+        )
+      end
+
+      Agent.update(cluster, &Map.delete(&1, {"Secret", "ehos-env-production", @app_secret}))
+      kept = fetch(cluster, "Secret", "ehos-data", @app_secret)
+
+      assert %{"status" => "False", "reason" => "SchemaLeft"} =
+               data_ready(run(:reconcile, deployment()))
+
+      assert fetch(cluster, "Secret", "ehos-data", @app_secret) == kept
+
+      refute fetch(
+               cluster,
+               "DatabaseRole",
+               "ehos-data",
+               Binding.role_object_name(@binding, :owner)
+             )
+    end
+
+    # One role's object is enough to say whose the schema is: the other is applied again.
+    test "a binding with one of its roles' objects gone is provisioned again", %{cluster: cluster} do
+      run(:add, deployment())
+      name = Binding.role_object_name(@binding, :owner)
+      Agent.update(cluster, &Map.delete(&1, {"DatabaseRole", "ehos-data", name}))
+
+      refute data_ready(run(:reconcile, deployment()))["reason"] in ["SchemaLeft", "RoleTaken"]
+      assert fetch(cluster, "DatabaseRole", "ehos-data", name)
     end
 
     test "a pass that finds the copy made by another stops before ehos-data", %{cluster: cluster} do

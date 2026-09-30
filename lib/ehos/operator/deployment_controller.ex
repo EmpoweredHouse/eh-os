@@ -5,7 +5,8 @@ defmodule Ehos.Operator.DeploymentController do
 
   For a deployment whose `spec.data` names a resource and a schema, it first checks that the
   schema's roles, if they exist, are this application's in this environment (`RoleTaken`
-  otherwise), then makes what `Ehos.Operator.Binding` lists, in this order:
+  otherwise), and that a schema without them is not one kept from an earlier binding
+  (`SchemaLeft`), then makes what `Ehos.Operator.Binding` lists, in this order:
 
     1. each role's password: its copy in the environment's namespace first, which it reads to
        know the password again, marked pending until the Secret in `ehos-data`, which it never
@@ -157,9 +158,17 @@ defmodule Ehos.Operator.DeploymentController do
 
   # D-55: the roles of this schema are this binding's, or nobody's yet. A deployment naming
   # another's schema, which the definition and the governance plane already refuse, would
-  # otherwise replace its password.
+  # otherwise replace its password. Both roles' objects are read: either one labelled for another
+  # binding refuses it, and one labelled for this binding makes the schema this binding's.
   defp owned(conn, binding) do
-    name = Binding.role_object_name(binding, :owner)
+    with {:ok, owner} <- role_object(conn, binding, :owner),
+         {:ok, app} <- role_object(conn, binding, :app) do
+      if owner == :none and app == :none, do: unclaimed(conn, binding), else: :ok
+    end
+  end
+
+  defp role_object(conn, binding, role) do
+    name = Binding.role_object_name(binding, role)
 
     case Kube.impl().get(conn, "postgresql.cnpg.io/v1", "DatabaseRole", @data, name) do
       {:ok, %{"metadata" => metadata}} ->
@@ -167,14 +176,53 @@ defmodule Ehos.Operator.DeploymentController do
 
         if labels[Binding.application_label()] == binding.application and
              labels[Environment.environment_label()] == binding.environment,
-           do: :ok,
+           do: {:ok, :ours},
            else: {:error, "RoleTaken", "The roles of #{binding.schema} are another binding's."}
+
+      {:error, :not_found} ->
+        {:ok, :none}
+
+      {:error, reason} ->
+        {:error, "RoleNotApplied", describe(reason)}
+    end
+  end
+
+  # Neither role has an object, so no binding holds the schema now. The roles, their passwords in
+  # ehos-data and the schema are kept when their objects go (D-54), and the schema is added only
+  # once both roles' objects exist: a schema in the apps Database here is a binding's retained
+  # data, whose roles CloudNativePG would take over with this binding's passwords. The operator
+  # cannot read PostgreSQL, and CloudNativePG reports only the roles it has objects for, so the
+  # schema is what it can see.
+  defp unclaimed(conn, binding) do
+    name = Binding.database_name(binding.resource)
+
+    case Kube.impl().get(conn, "postgresql.cnpg.io/v1", "Database", @data, name) do
+      {:ok, database} ->
+        database |> get_in(["spec", "schemas"]) |> List.wrap() |> left(binding, name)
 
       {:error, :not_found} ->
         :ok
 
       {:error, reason} ->
-        {:error, "RoleNotApplied", describe(reason)}
+        {:error, "SchemaNotAdded", describe(reason)}
+    end
+  end
+
+  defp left(schemas, binding, database) do
+    owner = entry(binding)["owner"]
+
+    case Enum.find(schemas, &(&1["name"] == binding.schema)) do
+      nil ->
+        :ok
+
+      %{"owner" => ^owner} ->
+        {:error, "SchemaLeft",
+         "The schema #{binding.schema} is in #{database} without its roles' objects: its data " <>
+           "was kept from a binding whose DatabaseRoles are gone. A person restores them, " <>
+           "labelled for their binding, before it is provisioned again."}
+
+      _another_owner ->
+        {:error, "SchemaTaken", "The schema #{binding.schema} is owned by another role."}
     end
   end
 
