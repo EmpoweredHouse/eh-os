@@ -33,6 +33,12 @@ decided that day to split it into two pull requests:
   environment's egress to the resources its bindings name; and D-54's cluster tests (P-3, FM-28).
   The operator provisions a binding from the data binding `EhosDeployment`'s spec carries, as D-55
   says, so 5b realises that part of the spec and step 6 the workload.
+- **Also 5b, decided by the user on 30 September 2026:** a record, D-60, that EHOS's own database
+  is apart from the data resources and never one of them, with its reasons (D-54 says so in one
+  sentence, ARCHITECTURE.md in another), and the network rules it needs: `ehos-system` has none,
+  so any pod in a namespace without rules of its own reaches `ehos-governance-db` on 5432, with
+  only TLS and the roles' passwords in the way. The chart admits there only the governance pods,
+  their migrations and CloudNativePG's operator, with a cluster test seen to fail without it.
 
 Also decided by the user on 30 September 2026: D-58 is accepted, and kube-router's window after a
 pod starts (below) becomes a gap in `docs/ADR.md`, G-23.
