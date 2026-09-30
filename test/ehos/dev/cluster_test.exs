@@ -133,6 +133,7 @@ defmodule Ehos.Dev.ClusterTest do
 
       assert ["--namespace", "cert-manager", "--create-namespace" | _] = cert_manager
       assert "crds.enabled=true" in cert_manager
+      assert "enableCertificateOwnerRef=true" in cert_manager
       assert "--wait" in cert_manager
       assert context_of(cert_manager) == "k3d-ehos"
 

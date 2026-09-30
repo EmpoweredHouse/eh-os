@@ -402,6 +402,10 @@ defmodule Ehos.Dev.Cluster do
       "--create-namespace",
       "--set",
       "crds.enabled=true",
+      # D-62: a certificate's Secret belongs to its Certificate, which an Ingress's belongs to, so
+      # a route removed takes its key with it, whoever removes it.
+      "--set",
+      "enableCertificateOwnerRef=true",
       "--wait",
       "--kube-context",
       context(cluster)
@@ -508,7 +512,7 @@ defmodule Ehos.Dev.Cluster do
       # A failed command, or `{:error, :not_found}` when kubectl is missing.
       # D-62: a cluster made before keeps its CA in ehos-system, and only `up` moves it.
       {output, status} = result when is_integer(status) ->
-        if output =~ "NotFound",
+        if output =~ ~s(secrets "#{@ca_name}" not found),
           do:
             {:error,
              "The CA's secret #{@ca_name} is not in #{@cert_manager_namespace}: a cluster made " <>

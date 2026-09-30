@@ -116,7 +116,12 @@ defmodule Ehos.Cluster.LocalCaTest do
            "the console's name as its common name"},
           {certificate(["ledger.#{name}.ehos.localhost"], %{
              "literalSubject" => "CN=ehos.localhost"
-           }), "a literal subject"}
+           }), "a literal subject"},
+          {certificate(["ledger.#{name}.ehos.localhost"], %{
+             "subject" => %{"organizations" => ["EmpoweredHouse"]}
+           }), "a subject"},
+          {certificate(["ledger.#{name}.ehos.localhost"], %{"usages" => ["client auth"]}),
+           "client authentication"}
         ] do
       assert admitted(managed, manifest, dir) == {:denied, @policy}, why
     end
@@ -146,6 +151,22 @@ defmodule Ehos.Cluster.LocalCaTest do
     for ns <- [managed, namespace()] do
       assert admitted(ns, request, dir) == {:denied, @policy}, ns
     end
+
+    # Its CSR is fixed when it is made: a label written on cert-manager's own is not refused.
+    [existing | _] =
+      kubectl!(["-n", namespace(), "get", "certificaterequest", "-o", "name"])
+      |> String.split("\n", trim: true)
+      |> Enum.filter(&String.starts_with?(&1, "certificaterequest"))
+
+    assert {_output, 0} =
+             kubectl([
+               "-n",
+               namespace(),
+               "label",
+               existing,
+               "cluster-test=yes",
+               "--dry-run=server"
+             ])
   end
 
   test "ehos-system is certified for the console's name, and nothing else", %{tmp_dir: dir} do

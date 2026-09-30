@@ -153,6 +153,15 @@ spec:
       message: >-
         An Ingress has the class and the annotations of environments.ingress, and no others.
       reason: Forbidden
+    # D-55: an entry's Service or route stays the application's it was made for, so two passes
+    # that both found a name free cannot hand one application's route to the other's pods.
+    - expression: >-
+        !(request.resource.resource in ['services', 'ingresses']) ||
+        request.operation != 'UPDATE' ||
+        oldObject.metadata.?labels.orValue({})[?'ehos.empowered.house/application'].orValue('') ==
+          object.metadata.?labels.orValue({})[?'ehos.empowered.house/application'].orValue('')
+      message: A Service or an Ingress stays the application's it was made for.
+      reason: Forbidden
     # D-54, D-55: a database role is an application's owner or runtime role, able to log in and
     # nothing more: not PostgreSQL's, CloudNativePG's or apps_owner, with no superuser, role or
     # database creation, replication, bypass of row security, membership, or client certificate,

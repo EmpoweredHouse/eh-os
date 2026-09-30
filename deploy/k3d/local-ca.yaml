@@ -107,13 +107,16 @@ spec:
       reason: Forbidden
     - expression: >-
         !variables.local || request.resource.resource != 'certificaterequests' ||
+        request.operation != 'CREATE' ||
         request.userInfo.username == 'system:serviceaccount:cert-manager:cert-manager'
       message: Only cert-manager's controller makes a request to the local CA, from a Certificate.
       reason: Forbidden
     - expression: >-
         !variables.local || request.resource.resource != 'certificates' ||
         (!object.spec.?isCA.orValue(false) &&
-         !has(object.spec.literalSubject) &&
+         !has(object.spec.literalSubject) && !has(object.spec.subject) &&
+         object.spec.?usages.orValue([]).all(usage,
+           usage in ['digital signature', 'key encipherment', 'server auth']) &&
          !has(object.spec.ipAddresses) && !has(object.spec.uris) &&
          !has(object.spec.emailAddresses) && !has(object.spec.otherNames) &&
          variables.names.size() > 0 &&
@@ -124,7 +127,8 @@ spec:
                  variables.environment + '\\.ehos\\.localhost$'))))
       message: >-
         A certificate from the local CA names ehos.localhost in ehos-system, and
-        <label>.<its environment>.ehos.localhost in an environment's namespace, and is no CA.
+        <label>.<its environment>.ehos.localhost in an environment's namespace, serves TLS only,
+        and is no CA.
       reason: Forbidden
     - expression: >-
         request.resource.group != 'certificates.k8s.io' ||

@@ -210,6 +210,47 @@ defmodule Ehos.Cluster.OperatorAccessTest do
              :allowed
   end
 
+  # Two passes that both found ledger-api free cannot hand ledger-api's Service to ledger.
+  test "a Service it made stays the application's it was made for", %{
+    operator: operator,
+    managed: managed,
+    tmp_dir: dir
+  } do
+    service = fn application ->
+      %{
+        "apiVersion" => "v1",
+        "kind" => "Service",
+        "metadata" => %{
+          "name" => "cluster-test-owned",
+          "labels" => %{
+            "app.kubernetes.io/managed-by" => "ehos-operator",
+            "ehos.empowered.house/application" => application
+          }
+        },
+        "spec" => %{"ports" => [%{"port" => 4000}]}
+      }
+    end
+
+    kubectl!([
+      "--as",
+      operator,
+      "-n",
+      managed,
+      "create",
+      "-f",
+      write!(service.("ledger-api"), dir)
+    ])
+
+    on_exit(fn ->
+      kubectl(["-n", managed, "delete", "service", "cluster-test-owned", "--wait=false"])
+    end)
+
+    path = write!(service.("ledger"), dir)
+    apply = ["apply", "--server-side", "--force-conflicts", "--dry-run=server", "-f", path]
+
+    assert as(operator, ["-n", managed | apply]) == {:denied, @writes}
+  end
+
   # D-62, #64: `mix ehos.cluster deploy` gives every application's Ingress the local CA's issuer.
   test "an Ingress carries the installation's class and annotations, and sends to its own Service",
        %{operator: operator, managed: managed, name: name, tmp_dir: dir} do
