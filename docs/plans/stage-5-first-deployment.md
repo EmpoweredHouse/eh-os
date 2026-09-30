@@ -102,6 +102,11 @@ Settled inside D-55, and what goes beyond it:
   environment removed while it ran, wrote objects no namespace could hold or that were being
   deleted, and reported a timed-out write that had landed as failed; all fixed, each with a test
   seen to fail before.
+- **CI on the pull request** failed where the local cluster could not: its fresh cluster has no
+  `staging`, so the closing test's script created it, from `bin/ehos eval`, without the Kubernetes
+  client started, and was refused; and the image job's operator refused first for lacking its
+  settings. `Ehos.Cluster.connect/1` now starts the client, a cluster test creates an environment
+  as that script does, and the image job checks both refusals.
 - **Stage 4's closing test and a loaded machine.** One full cluster run failed four of the closing
   test's cases with `expired`: at a load average near 25, its `setup_all`, which builds and deploys
   `ledger`, outlasted the credentials' ten minutes. Run alone it passed, 8 of 8, in 33 s. A slow
