@@ -183,7 +183,8 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       k == kind and ns == namespace and
         Enum.all?(labels, fn {key, value} -> object["metadata"]["labels"][key] == value end)
     end)
-    |> Enum.map(fn {_key, object} -> object end)
+    # As the API server lists built-in kinds: the items carry no kind or apiVersion.
+    |> Enum.map(fn {_key, object} -> Map.drop(object, ["kind", "apiVersion"]) end)
   end
 
   defp remove(cluster, kind, namespace, name) do
@@ -722,6 +723,23 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       refute fetch(cluster, "Secret", "ehos-env-production", "ehos-tls-ledger")
     end
 
+    test "loses a dropped entry even when a later step of the pass fails", %{cluster: cluster} do
+      two = [
+        %{"name" => "web", "port" => 4000, "public" => true},
+        %{"name" => "admin", "port" => 4002, "public" => true}
+      ]
+
+      run(:add, put_in(deployment(data: false), ["spec", "serves"], two))
+
+      stub(KubeMock, :apply, fn _conn, manifest ->
+        if manifest["kind"] == "Deployment", do: {:error, :timeout}, else: :ok
+      end)
+
+      assert %{"reason" => "DeploymentNotApplied"} = ready(run(:modify, deployment(data: false)))
+      refute fetch(cluster, "Ingress", "ehos-env-production", "ledger-admin")
+      refute fetch(cluster, "Service", "ehos-env-production", "ledger-admin")
+    end
+
     test "that the API refuses keeps the data's condition and its grants Job in the status", %{
       cluster: cluster
     } do
@@ -982,6 +1000,39 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     end
 
     # A copy or a rule someone relabelled would otherwise outlive the deployment.
+    test "takes the certificate of every route it finds by its labels, named in the spec or not",
+         %{
+           cluster: cluster
+         } do
+      run(:add, deployment(data: false))
+
+      put(cluster, %{
+        "kind" => "Ingress",
+        "metadata" => %{
+          "name" => "ledger-old",
+          "namespace" => "ehos-env-production",
+          "labels" => Binding.labels(%{application: "ledger", environment: "production"})
+        }
+      })
+
+      for name <- ["ledger", "ledger-old"] do
+        put(cluster, %{
+          "kind" => "Secret",
+          "metadata" => %{"name" => "ehos-tls-#{name}", "namespace" => "ehos-env-production"}
+        })
+      end
+
+      run(
+        :modify,
+        update_in(deployment(data: false, deleting: true), ["spec"], &Map.delete(&1, "health"))
+      )
+
+      assert_received {:finalizers, []}
+      refute fetch(cluster, "Ingress", "ehos-env-production", "ledger-old")
+      refute fetch(cluster, "Secret", "ehos-env-production", "ehos-tls-ledger-old")
+      refute fetch(cluster, "Secret", "ehos-env-production", "ehos-tls-ledger")
+    end
+
     test "of a deployment written before health was required still removes its binding's objects",
          %{cluster: cluster} do
       granted(cluster)
