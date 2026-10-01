@@ -5,9 +5,9 @@ defmodule Ehos.Application do
   """
 
   use Application
+  use Boundary, top_level?: true, deps: [Ehos, EhosWeb, Ehos.Operator]
 
   require Logger
-  use Boundary, top_level?: true, deps: [Ehos, EhosWeb, Ehos.Operator]
 
   alias Ehos.Deployments.Poller
 
@@ -22,7 +22,7 @@ defmodule Ehos.Application do
         |> Supervisor.start_link(strategy: :one_for_one, name: Ehos.Supervisor)
 
       {:error, reason} ->
-        # The kernel reports only the exit term; the reason is what an operator must read.
+        # Said in a line of its own, not only inside the kernel's report of a failed start.
         Logger.error("EHOS does not start: " <> reason)
         {:error, reason}
     end

@@ -82,7 +82,11 @@ defmodule Ehos.Credentials do
   refuse every credential EHOS issued.
   """
   @spec check_lifetime(pos_integer(), term()) :: :ok | {:error, String.t()}
-  def check_lifetime(issued \\ @lifetime_seconds, published \\ max_lifetime_seconds())
+  # Read without fetch!, so that a maximum left out is refused with this reason, not a KeyError.
+  def check_lifetime(
+        issued \\ @lifetime_seconds,
+        published \\ Keyword.get(config(), :max_lifetime)
+      )
 
   def check_lifetime(issued, published) when is_integer(published) and published >= issued,
     do: :ok

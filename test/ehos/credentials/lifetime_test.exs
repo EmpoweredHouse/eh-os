@@ -44,6 +44,8 @@ defmodule Ehos.Credentials.LifetimeTest do
 
     configure(:max_lifetime, :unset)
     assert_raise KeyError, fn -> Credentials.max_lifetime_seconds() end
+    assert {:error, reason} = Ehos.Application.preflight(:governance)
+    assert reason =~ "nil"
   end
 
   test "the operator does not check what only the governance plane publishes" do
