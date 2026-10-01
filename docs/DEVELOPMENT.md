@@ -176,17 +176,17 @@ auditor a credential each. Then it calls the application at `https://ledger.prod
 and reads its schema, `ehos_ledger_production`, in `shared`. The application stays deployed, and
 the next run deploys it again, with two new people and their credentials, as Stage 4's test
 invites its own: a cluster you keep gathers them, and `mix ehos.cluster down` takes them all. A
-class is set once: on a cluster where `shared` serves
-non-production environments, the test stops and says so.
+class is set once: on a cluster where `shared` serves non-production environments, the test stops
+and says so.
 
 CI's `Cluster` job runs the same `mix ehos.cluster up`, then `mix test --only cluster`, then
 `mix ehos.cluster down`. Before them it fetches `ledger`'s dependencies with a token from the
 `ehos-tools-ci` GitHub App that may read `eh-os-contract` only, from the repository secrets
-`EHOS_CI_APP_ID` and `EHOS_CI_APP_PRIVATE_KEY`. After `up`, it writes the job's own token, with `packages: read`,
-into the cluster as `ehos-pull-credential` before deploying EHOS again. That token may pull
-`ehos-ledger`'s image because the package grants this repository's workflows read access ("Manage
-Actions access" in the package's settings on GitHub); ghcr.io refused an installation token of the
-App.
+`EHOS_CI_APP_ID` and `EHOS_CI_APP_PRIVATE_KEY`. After `up`, it writes the job's own token, with
+`packages: read`, into the cluster as `ehos-pull-credential` before deploying EHOS again. That token
+may pull `ehos-ledger`'s image because the package grants this repository's workflows read access
+("Manage Actions access" in the package's settings on GitHub). GitHub Packages takes that token or
+a classic personal one, not an installation token of the App.
 
 ## Troubleshooting
 

@@ -278,6 +278,9 @@ jobs:
   cluster:
     name: Cluster
     runs-on: ubuntu-24.04
+    # A run takes about twenty minutes. The bound also ends the job's token, which the cluster holds
+    # (below), sooner than GitHub's six hours.
+    timeout-minutes: 60
     permissions:
       contents: read
       # Step 6c's test pulls ehos-ledger's private image, whose package grants this repository's
@@ -354,15 +357,20 @@ jobs:
         run: mix ehos.cluster up
 
       # Step 6c's test deploys ehos-ledger's image, which is private on ghcr.io. The job's own token
-      # may read it, as the package grants this repository's workflows, and nothing else of
-      # GitHub Packages; it expires when the job ends, and the kubelet pulls the image once. An
-      # installation token of the ehos-tools-ci App was tried first and refused by ghcr.io. Only
-      # the next step holds the token, and evaluates no `mix.exs`: it writes the Secret
-      # docs/DEVELOPMENT.md has a developer create, from stdin, so the token is in no command's
-      # arguments, and masks its encoded form. From then on it is in the cluster, where the
-      # operator copies it into every environment, so the tests below, the pull request's code and
-      # the dependencies it locks may read it, as they may the eh-os-contract token above: whoever
-      # may push a branch here may pull ehos-ledger's image until the job ends.
+      # pulls it, since the package grants this repository's workflows read access ("Manage Actions
+      # access" in its settings); GitHub Packages takes that token or a classic personal one, and
+      # refused an installation token of the ehos-tools-ci App. With `packages: read` it reads
+      # every package this repository's workflows may: today `ehos`, which the Image job
+      # publishes, and `ehos-ledger`. It ends with the job.
+      #
+      # The step below writes the Secret docs/DEVELOPMENT.md has a developer create, from stdin, so
+      # the token is in no command's arguments, with its encoded form masked, and first asks the
+      # registry whether the token may pull, which says in seconds what a stuck rollout would say
+      # in minutes. It evaluates no `mix.exs`, but that is no boundary: the token exists from the
+      # job's first step, and once in the cluster the operator copies it into every environment.
+      # The pull request's code and the dependencies it locks may read it, as they may the
+      # eh-os-contract token above: whoever may push a branch here, or publishes a dependency it
+      # locks, may pull those packages until the job ends.
       - name: Give the cluster the pull credential for ghcr.io
         env:
           ACTOR: ${{ github.actor }}
@@ -371,6 +379,20 @@ jobs:
           set -euo pipefail
           auth=$(printf '%s:%s' "$ACTOR" "$TOKEN" | base64 -w0)
           echo "::add-mask::$auth"
+          pulls=false
+          if bearer=$(printf 'user = "%s:%s"\n' "$ACTOR" "$TOKEN" |
+            curl --fail --silent --show-error --config - \
+              "https://ghcr.io/token?service=ghcr.io&scope=repository:empoweredhouse/ehos-ledger:pull" |
+            jq --exit-status --raw-output .token); then
+            echo "::add-mask::$bearer"
+            printf 'header = "Authorization: Bearer %s"\n' "$bearer" |
+              curl --fail --silent --show-error --output /dev/null --config - \
+                https://ghcr.io/v2/empoweredhouse/ehos-ledger/tags/list && pulls=true
+          fi
+          if [ "$pulls" != true ]; then
+            echo "::error::This job's token may not pull ghcr.io/empoweredhouse/ehos-ledger: its package must grant eh-os read access under Manage Actions access"
+            exit 1
+          fi
           printf '{"auths":{"ghcr.io":{"auth":"%s"}}}' "$auth" |
             kubectl --context k3d-ehos -n ehos-system create secret generic ehos-pull-credential \
               --type=kubernetes.io/dockerconfigjson --from-file=.dockerconfigjson=/dev/stdin
@@ -402,7 +424,7 @@ jobs:
           kubectl --context k3d-ehos -n ledger-staging describe pods || true
           kubectl --context k3d-ehos -n ledger-staging logs deploy/ledger --all-containers || true
           kubectl --context k3d-ehos -n ehos-env-production describe pods || true
-          kubectl --context k3d-ehos -n ehos-env-production get events --sort-by=.lastTimestamp || true
+          kubectl --context k3d-ehos get events -A --sort-by=.lastTimestamp || true
           kubectl --context k3d-ehos -n ehos-env-production logs deploy/ledger --all-containers || true
 
       - name: Tear it down, leaving nothing
