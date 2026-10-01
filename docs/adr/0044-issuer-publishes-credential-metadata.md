@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-09-27
-decision-makers: []
+decision-makers: [Emil]
 consulted: [eh_os_contract_auth as merged, RFC 8414, RFC 7517, RFC 8615]
 ---
 

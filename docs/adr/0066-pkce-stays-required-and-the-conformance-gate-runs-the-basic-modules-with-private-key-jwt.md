@@ -7,8 +7,8 @@ consulted: [Stage 9 spike (spike/attesto-gate, never merged), OpenID Foundation 
 
 # D-66 · PKCE stays required of every client, the conformance gate runs the Basic OP modules with private_key_jwt, and only a conformance build lets the suite's clients omit PKCE
 
-Amends [D-64](0064-people-sign-in-to-applications-through-ehos-with-oidc.md): its gate 3, and the
-details it left to the spike.
+Amends [D-64](0064-people-sign-in-to-applications-through-ehos-with-oidc.md): its gate 3, the
+details it left to the spike, and the numbers it left to the stage's plan.
 
 ## Context and problem statement
 
@@ -105,6 +105,19 @@ production serves exactly as D-64 decided and still let the suite test everythin
   skips, listed the same way.
 
 EHOS does not claim the Basic OP certification profile: it needs shared secrets that D-64 rules out.
+
+**The numbers D-64 left to the stage's plan**, agreed by the user on 1 October 2026:
+
+- a sign-in's **absolute limit is 12 hours** from `auth_time`: a working day, then the person signs
+  in again;
+- a refresh token's **idle limit is 1 hour**;
+- the `ehos.yaml` key naming the other applications a workload's pages get credentials for is
+  **`sign_in.applications`**, a list of application names, in `ehos.yaml/v2`; `ehos.yaml/v1` means
+  only the workload's own application.
+
+**D-44 is accepted** (the user, 1 October 2026), so `ehos-issuer` is served beside
+`/.well-known/openid-configuration` from step 4, with `issuer` and `jwks_uri` identical in both, as
+D-64 says.
 
 **What the spike settled, recorded here.**
 

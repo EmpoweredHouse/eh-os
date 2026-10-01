@@ -15,7 +15,7 @@ dimension.
 by a rotated refresh token, each renewal decided again from the bindings in force. One obtained
 through sign-in also carries `client_id`, the client it was issued to (RFC 9068 §2.2).
 
-*Extended by [D-44](0044-issuer-publishes-credential-metadata.md) (proposed, 27 September 2026):*
+*Extended by [D-44](0044-issuer-publishes-credential-metadata.md) (accepted, 1 October 2026):*
 EHOS publishes the longest lifetime it issues in an issuer document, and applications bound `exp`
 by it.
 

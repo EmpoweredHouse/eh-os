@@ -22,8 +22,7 @@ user's choice). The spike is done: attesto's core stays the provider, and D-66 r
 settled. Steps 2 onwards wait for Stage 5 to close, since they change the operator, `ehos.yaml` and
 the console that its steps 7 and 8 are still changing.
 
-**Next:** once Stage 5 closes, step 2. Before it: the three numbers in *Context* and D-44
-(*Open questions*).
+**Next:** once Stage 5 closes, step 2. Nothing is waiting on the user.
 
 ## Context
 
@@ -50,7 +49,7 @@ Where it starts:
   status, and the governance plane reads it (D-55). A workload is given its environment variables at
   start (D-56), `EHOS_ISSUER` and `EHOS_AUDIENCE` among them.
 - `eh_os_contract_auth` verifies a bearer credential locally and refuses one without `cap`.
-- D-44, the `ehos-issuer` document, is proposed and not implemented.
+- D-44, the `ehos-issuer` document, is accepted (1 October 2026) and not implemented.
 
 Decisions it builds on: [D-24](../adr/0024-identity-issued-by-ehos.md),
 [D-31](../adr/0031-roles-and-the-union-credential.md),
@@ -63,10 +62,10 @@ Decisions it builds on: [D-24](../adr/0024-identity-issued-by-ehos.md),
 [D-55](../adr/0055-operator-realises-environments-and-deployments.md) and
 [D-56](../adr/0056-what-a-workload-is-given-at-start.md).
 
-What D-64 leaves to this plan, and what this plan proposes (the user's to agree; see *Open
-questions*):
+What D-64 left to this plan, agreed by the user on 1 October 2026 and recorded in
+[D-66](../adr/0066-pkce-stays-required-and-the-conformance-gate-runs-the-basic-modules-with-private-key-jwt.md):
 
-| What | Proposed |
+| What | Agreed |
 | --- | --- |
 | A sign-in's absolute limit, from `auth_time` | 12 hours: a working day, then sign in again |
 | A refresh token's idle limit | 1 hour |
@@ -315,12 +314,8 @@ without a contract (D-19, D-22).
 
 ## Open questions, the user's
 
-- The three numbers in *Context*: 12 hours absolute, 1 hour idle, and the key
-  `sign_in.applications` in `ehos.yaml/v2`.
-- Whether D-44 is accepted before step 4, so that `ehos-issuer` is served beside discovery from
-  the start.
-
-Decided on 1 October 2026, in
+None open. Decided on 1 October 2026: the three numbers in *Context*, and D-44 accepted, so
+`ehos-issuer` is served beside discovery from step 4; and, in
 [D-66](../adr/0066-pkce-stays-required-and-the-conformance-gate-runs-the-basic-modules-with-private-key-jwt.md):
 PKCE stays required, with a conformance build; gate 3 runs the Basic OP modules with
 `private_key_jwt` and the Config OP plan.
