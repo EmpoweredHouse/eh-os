@@ -71,33 +71,28 @@ defmodule EhosWeb.EnvironmentLive do
       <section id="environment-deployments" class="space-y-3">
         <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Deployed here</h2>
 
-        <.table
-          :if={@deployed != []}
-          id="deployed"
-          rows={@deployed}
-          row_id={&"deployed-#{&1.application.name}"}
-        >
-          <:col :let={row} label="Application">
+        <.table :if={@deployed?} id="deployed" rows={@streams.deployed}>
+          <:col :let={{_id, row}} label="Application">
             <.link navigate={
               ~p"/applications/#{row.application.name}?#{[environment: @environment.name]}"
             }>
               {row.application.name}
             </.link>
           </:col>
-          <:col :let={row} label="Image">
+          <:col :let={{_id, row}} label="Image">
             <span class="font-mono text-xs break-all">{row.deployment.image}</span>
           </:col>
-          <:col :let={row} label="State">
+          <:col :let={{_id, row}} label="State">
             <.badge>{row.deployment.state}</.badge>
           </:col>
-          <:col :let={row} label="Deployed">
+          <:col :let={{_id, row}} label="Deployed">
             <span class="eh-record whitespace-nowrap">
               {Calendar.strftime(row.deployment.inserted_at, "%Y-%m-%d %H:%M UTC")}
             </span>
           </:col>
         </.table>
 
-        <p :if={@deployed == []} id="nothing-deployed" class="text-sm">
+        <p :if={not @deployed?} id="nothing-deployed" class="text-sm">
           Nothing you may see is deployed here.
         </p>
       </section>
@@ -227,7 +222,7 @@ defmodule EhosWeb.EnvironmentLive do
          socket
          |> assign(:environment, environment)
          |> assign(:manage?, Environments.manage?(socket.assigns.current_scope))
-         |> assign(:deployed, Deployments.deployed(socket.assigns.current_scope, environment))
+         |> deployed(environment)
          |> assign(:state, :pending)
          |> assign(:manage_resources?, Resources.manage?(socket.assigns.current_scope))
          |> assign(:serves, Resources.serves(environment))
@@ -376,6 +371,15 @@ defmodule EhosWeb.EnvironmentLive do
     |> assign(:default, Enum.find(defaults, &(&1.kind == "postgres")))
     |> assign(:override_count, length(overrides))
     |> stream(:overrides, overrides, reset: true)
+  end
+
+  defp deployed(socket, environment) do
+    deployed = Deployments.deployed(socket.assigns.current_scope, environment)
+
+    socket
+    |> assign(:deployed?, deployed != [])
+    |> stream_configure(:deployed, dom_id: &"deployed-#{&1.application.name}")
+    |> stream(:deployed, deployed)
   end
 
   # Asks the cluster in a task once the page is connected; the first render shows `:pending`.

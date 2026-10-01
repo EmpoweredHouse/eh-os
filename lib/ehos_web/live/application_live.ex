@@ -213,17 +213,17 @@ defmodule EhosWeb.ApplicationLive do
           <.state id="in-force-state" state={@history.in_force.deployment.state} />
         </:item>
         <:item title="Address">
-          <span :if={@history.addresses == []} id="in-force-address">
-            None: it serves nothing public
+          <span id="in-force-addresses">
+            <span :if={@history.addresses == []}>None: it serves nothing public</span>
+            <a
+              :for={{address, index} <- Enum.with_index(@history.addresses)}
+              id={"in-force-address-#{index}"}
+              href={address}
+              class="block font-mono text-xs text-accent-ink break-all"
+            >
+              {address}
+            </a>
           </span>
-          <a
-            :for={address <- @history.addresses}
-            id="in-force-address"
-            href={address}
-            class="block font-mono text-xs text-accent-ink break-all"
-          >
-            {address}
-          </a>
         </:item>
         <:item title="Deployed">
           <span class="flex flex-wrap gap-x-2">
@@ -260,7 +260,7 @@ defmodule EhosWeb.ApplicationLive do
         <:col :let={{_id, past}} label="By">{past.by}</:col>
       </.table>
 
-      <p :if={@history.before == []} id="no-past-deployments" class="text-sm">
+      <p :if={not @history.past?} id="no-past-deployments" class="text-sm">
         Nothing before it.
       </p>
     </section>
@@ -361,7 +361,11 @@ defmodule EhosWeb.ApplicationLive do
         socket
         |> assign(:tab, environment.id)
         |> assign(:environment, environment)
-        |> assign(:history, history)
+        # The list is streamed, and only whether there is one is kept.
+        |> assign(
+          :history,
+          history |> Map.delete(:before) |> Map.put(:past?, history.before != [])
+        )
         |> assign(
           :deploy?,
           Authority.allowed?(

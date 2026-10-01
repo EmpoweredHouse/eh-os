@@ -507,8 +507,7 @@ defmodule Ehos.Deployments do
     hosts =
       for serve <- runtime.serves,
           serve.public,
-          host =
-            "#{Ehos.Cluster.entry_name(application, serve.name)}.#{environment.name}.#{domain}",
+          host = host(application, serve.name, environment, domain),
           String.length(host) > @max_host_length do
         {:host_too_long, %{"host" => host}}
       end
@@ -894,17 +893,19 @@ defmodule Ehos.Deployments do
     end
   end
 
-  # D-55: a public entry is served at `<entry's name>.<environment>.<domain>`, as the operator's
-  # Ingress names it.
+  # D-55: a public entry is served at `<entry's name>.<environment>.<domain>`.
   defp addresses(nil, _application, _environment), do: []
 
   defp addresses(%Deployment{manifest_version: version}, application, environment) do
     domain = URI.parse(Credentials.issuer()).host
 
     for %{"name" => name, "public" => true} <- ManifestVersion.document(version)["serves"] || [],
-        do:
-          "https://#{Ehos.Cluster.entry_name(application.name, name)}.#{environment.name}.#{domain}"
+        do: "https://" <> host(application.name, name, environment, domain)
   end
+
+  # D-55: as the operator's Ingress names it, from the domain the chart sets for both.
+  defp host(application, entry, environment, domain),
+    do: "#{Ehos.Cluster.entry_name(application, entry)}.#{environment.name}.#{domain}"
 
   @doc """
   What is deployed in `environment`, as `scope` may see it: each application whose deployments

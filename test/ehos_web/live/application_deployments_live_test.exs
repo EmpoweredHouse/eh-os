@@ -76,7 +76,7 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     assert has_element?(view, "#in-force-image", @image)
     assert has_element?(view, "#in-force-manifest", c.in_force.manifest_digest)
     assert has_element?(view, "#in-force-state", "activating")
-    assert has_element?(view, "#in-force-address", "https://ledger.#{c.production.name}.")
+    assert has_element?(view, "#in-force-address-0", "https://ledger.#{c.production.name}.")
     assert has_element?(view, "#deployment-#{c.failed.id}-state", "failed")
     assert has_element?(view, "#deployment-#{c.failed.id}-failure", "spec.image")
 
@@ -162,5 +162,28 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
              live(operator(c.conn), ~p"/applications/nothing")
 
     assert flash["error"] == "No application is named nothing."
+  end
+
+  test "gives each public address of the deployment in force its own element", c do
+    with_api =
+      File.read!(@v2)
+      |> Jason.decode!()
+      |> update_in(["serves"], &(&1 ++ [%{"name" => "api", "port" => 4002, "public" => true}]))
+      |> Jason.encode!()
+
+    {:ok, _} = Deployments.deploy(c.admin, c.production, @image, with_api)
+
+    {:ok, view, _html} =
+      live(operator(c.conn), ~p"/applications/ledger?environment=#{c.production.name}")
+
+    # The manifest's canonical form orders its entries.
+    for host <- ["ledger", "ledger-api"],
+        do:
+          assert(
+            has_element?(view, "#in-force-addresses a", "https://#{host}.#{c.production.name}.")
+          )
+
+    assert has_element?(view, "#in-force-address-0")
+    assert has_element?(view, "#in-force-address-1")
   end
 end
