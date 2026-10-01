@@ -61,6 +61,7 @@ defmodule Ehos.MixProject do
         Ehos.DataCase,
         Ehos.ExitingHTTPProvider,
         Ehos.FakeKubernetes,
+        Ehos.FirstDeployment,
         Ehos.Unboxed,
         EhosWeb.ConnCase
       ]

@@ -93,7 +93,8 @@ defmodule Ehos.FirstDeployment do
       match?({_output, 0}, kubectl(["-n", @env_namespace, "get", "deployment", "ledger"]))
     end)
 
-    kubectl!(["-n", @env_namespace, "rollout", "status", "deployment/ledger", "--timeout=6m"])
+    _ready =
+      kubectl!(["-n", @env_namespace, "rollout", "status", "deployment/ledger", "--timeout=6m"])
 
     # On a cluster that ran an earlier image, its pods go once the new ones are ready, and the
     # operator may not have applied the new spec when the rollout above returned.
