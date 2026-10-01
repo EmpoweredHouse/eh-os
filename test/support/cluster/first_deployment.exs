@@ -1,8 +1,9 @@
 # Run by test/cluster/first_deployment_test.exs in the governance pod, with `bin/ehos eval`, after a
 # prelude that binds `manifest` (an `ehos.manifest/v2`), `image` (pinned by digest) and `run` (a
 # number unique to the test run), and after administrator.exs, which binds `invite` and
-# `administrator`. The release is not started there, so this reads the signing keys the server
-# reads and opens the repository itself, as Ehos.Release does.
+# `administrator`, and environment.exs, which binds `served_by_shared`. The release is not started
+# there, so this reads the signing keys the server reads and opens the repository itself, as
+# Ehos.Release does.
 #
 # It goes through the functions the console calls, as an administrator, so every step is decided
 # and recorded as it is there:
@@ -23,9 +24,7 @@ alias Ehos.Accounts.Scope
 alias Ehos.Credentials
 alias Ehos.Credentials.Keys
 alias Ehos.Deployments
-alias Ehos.Environments
 alias Ehos.Repo
-alias Ehos.Resources
 alias Ehos.RoleBindings
 
 {:ok, _started} = Application.ensure_all_started(:ssl)
@@ -37,48 +36,7 @@ alias Ehos.RoleBindings
   Ecto.Migrator.with_repo(Repo, fn _repo ->
     admin = Scope.for_person(administrator.())
 
-    resource =
-      case Resources.get_resource_by_name("shared") do
-        %{serves: nil} = unclassified ->
-          {:ok, classified} = Resources.classify(admin, unclassified, :production)
-          classified
-
-        %{serves: :production} = classified ->
-          classified
-
-        nil ->
-          raise "the chart registered no resource shared"
-
-        other ->
-          raise "the resource shared serves #{other.serves}, not production, and a class is set once"
-      end
-
-    environment =
-      case Environments.get_environment_by_name("production") do
-        nil ->
-          {:ok, created} = Environments.create(admin, %{name: "production", type: "production"})
-          created
-
-        %{type: :production} = existing ->
-          existing
-
-        other ->
-          raise "the environment production is #{other.type}, not production"
-      end
-
-    # ledger's schema goes on shared: as the environment's default, and with no binding of its own
-    # there to another instance.
-    bindings = for b <- Resources.bindings(environment), b.kind == resource.kind, do: b
-
-    case Enum.find(bindings, &is_nil(&1.application_id)) do
-      nil -> {:ok, _bound} = Resources.bind_default(admin, environment, resource)
-      %{resource_id: id} when id == resource.id -> :ok
-      other -> raise "production's default #{other.kind} is #{other.resource.name}, not shared"
-    end
-
-    for %{application: %{name: "ledger"}, resource: %{name: name}} <- bindings,
-        name != "shared",
-        do: raise("ledger has a binding of its own in production, to #{name}")
+    environment = served_by_shared.(admin, "production")
 
     deployment =
       case Deployments.deploy(admin, environment, image, manifest) do

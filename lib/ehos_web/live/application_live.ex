@@ -16,7 +16,8 @@ defmodule EhosWeb.ApplicationLive do
   they hold it. An environment's tab, `?environment=<name>`, is for holders of either there: the
   deployment in force, with its image and manifest digests, its state and its address, then the
   deployments and refusals before it, with why each failed or was refused, and "Deploy" for a
-  holder of `ehos.application.deploy` there.
+  holder of `ehos.application.deploy` there. The open tab is read again when one of the
+  application's deployments there moves (D-65).
   """
 
   use EhosWeb, :live_view
@@ -294,6 +295,9 @@ defmodule EhosWeb.ApplicationLive do
   def mount(_params, _session, socket) do
     %{current_scope: scope, application: application} = socket.assigns
 
+    :ok =
+      if connected?(socket), do: Deployments.subscribe({:application, application.id}), else: :ok
+
     {:ok,
      socket
      |> assign(:activation_form, to_form(%{}))
@@ -404,6 +408,18 @@ defmodule EhosWeb.ApplicationLive do
   defp short_image(nil), do: "none"
 
   defp at(%DateTime{} = at), do: Calendar.strftime(at, "%Y-%m-%d %H:%M UTC")
+
+  @impl true
+  # D-65: a deployment moved, by the poller or a decision. Only the open tab shows it.
+  def handle_info({Deployments, :moved, deployment}, socket) do
+    case socket.assigns.environment do
+      %{id: id} = environment when id == deployment.environment_id ->
+        {:noreply, open_tab(socket, environment)}
+
+      _other ->
+        {:noreply, socket}
+    end
+  end
 
   @impl true
   # An event can carry anything, or nothing, for either id: the review authorizes it first all the

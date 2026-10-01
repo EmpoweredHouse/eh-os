@@ -1,6 +1,7 @@
 defmodule Ehos.Deployments.Cluster.KubernetesTest do
-  # D-55: the governance plane writes EhosApplication and EhosDeployment objects in ehos-system,
-  # and reads a deployment's spec back, over HTTPS against a fake API server.
+  # D-55, D-65: the governance plane writes EhosApplication and EhosDeployment objects in
+  # ehos-system, reads a deployment's spec back, and lists them all, over HTTPS against a fake API
+  # server.
   #
   # Not async: the connection is read from the application's environment, which the tests set.
   use ExUnit.Case, async: false
@@ -18,6 +19,7 @@ defmodule Ehos.Deployments.Cluster.KubernetesTest do
 
   @group "/apis/ehos.empowered.house/v1alpha1/namespaces/ehos-system"
   @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+  @id "0b6b3a52-8d47-4d7e-a0a5-3c1d2b4e5f60"
 
   defp serve(%{tmp_dir: dir}, handler) do
     %{kubeconfig: path} = FakeKubernetes.start!(dir, handler)
@@ -82,12 +84,36 @@ defmodule Ehos.Deployments.Cluster.KubernetesTest do
        context do
     recording(context)
 
-    assert Kubernetes.apply_deployment(deployment()) == :ok
+    spec = Cluster.spec(deployment(), @id)
+    assert Kubernetes.apply_deployment(spec) == :ok
 
     assert_received {"PATCH", path, _query, body, _type}
     assert path == @group <> "/ehosdeployments/ledger-production"
     assert body["metadata"] == %{"name" => "ledger-production", "namespace" => "ehos-system"}
-    assert body["spec"] == Cluster.spec(deployment())
+    assert body["spec"] == spec
+    assert body["spec"]["deployment"] == @id
+  end
+
+  test "lists every deployment's object in ehos-system, by name", context do
+    test = self()
+
+    serve(context, fn conn ->
+      send(test, {conn.method, conn.request_path})
+
+      respond(conn, 200, %{
+        "kind" => "EhosDeploymentList",
+        "items" => [
+          %{"metadata" => %{"name" => "ledger-production"}, "status" => %{"image" => "a"}},
+          %{"metadata" => %{"name" => "payroll-staging"}}
+        ]
+      })
+    end)
+
+    assert {:ok, objects} = Kubernetes.deployment_objects()
+    assert Map.keys(objects) == ["ledger-production", "payroll-staging"]
+    assert objects["ledger-production"]["status"] == %{"image" => "a"}
+    assert_received {"GET", path}
+    assert path == @group <> "/ehosdeployments"
   end
 
   test "reads a deployment's spec back, and says when there is none", context do
@@ -104,6 +130,14 @@ defmodule Ehos.Deployments.Cluster.KubernetesTest do
 
     assert Kubernetes.deployment_spec("ledger-production") == {:ok, %{"a" => 1}}
     assert Kubernetes.deployment_spec("missing") == {:error, :not_found}
+  end
+
+  test "lists no deployment's object when the API server gives no items", context do
+    serve(context, fn conn ->
+      respond(conn, 200, %{"kind" => "EhosDeploymentList", "items" => nil})
+    end)
+
+    assert Kubernetes.deployment_objects() == {:ok, %{}}
   end
 
   test "says so when no connection is configured" do

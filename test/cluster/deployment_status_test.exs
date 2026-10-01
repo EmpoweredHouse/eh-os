@@ -1,0 +1,136 @@
+defmodule Ehos.Cluster.DeploymentStatusTest do
+  # D-65, on the local cluster: the governance plane's poller moves a deployment from what the
+  # operator reports. A deployment whose writer died after the decision is written by the poller,
+  # becomes active once its pods run its digest, and stays active when the next deployment's
+  # rollout stalls, which ends failed while the previous copy answers.
+  #
+  # ehos-ledger's image (first_deployment_test.exs) in the environment `fallback`, served by
+  # `shared` as `production` is, through the functions the console calls, in the governance pod
+  # (test/support/cluster/deployments.exs). The stalled deployment's manifest is ledger's with a
+  # readiness path that never answers. The environment stays afterwards, as `production` does, and
+  # the next run deploys there again.
+  #
+  # Not async: the image is pulled and migrated, and one rollout waits out its progress deadline.
+  use Ehos.ClusterCase, async: false
+
+  @moduletag timeout: :timer.minutes(20)
+
+  @image "ghcr.io/empoweredhouse/ehos-ledger@sha256:a31af83691f19fb994c49bc1f5a6460fc6e735dd2b63e1ed6048fba91046ad89"
+  @manifest "test/support/fixtures/manifests/ledger.v2.json"
+  @script "test/support/cluster/deployments.exs"
+
+  @environment "fallback"
+  @host "ledger.fallback.ehos.localhost"
+
+  # The poller writes a pending deployment's objects once it is 30 s old, on a pass every 5 s.
+  @written_within 45
+
+  setup_all do
+    require_pull_credential!(@image)
+    manifest = File.read!(@manifest)
+
+    abandoned = deployments!(action: "abandon", manifest: manifest)
+    assert abandoned["state"] == "pending"
+
+    written_in =
+      seconds_until("the poller did not write #{abandoned["id"]}'s object", @written_within, fn ->
+        spec()["deployment"] == abandoned["id"]
+      end)
+
+    # The pull, the migration and the rollout, when an earlier run left no copy of the image.
+    await_deployment(abandoned, "active", 480)
+
+    stalling = deployments!(action: "deploy", manifest: never_ready(manifest))
+
+    %{abandoned: abandoned, written_in: written_in, stalling: stalling}
+  end
+
+  @tag evidence: "D-65"
+  test "a deployment whose writer died after the decision is written by the poller, within #{@written_within} s",
+       %{abandoned: abandoned, written_in: written_in} do
+    assert written_in <= @written_within
+    assert spec()["image"] == @image
+    assert spec()["deployment"] == abandoned["id"]
+  end
+
+  @tag evidence: "D-65"
+  test "a deployment whose rollout stalls ends failed, and the one before it stays active, its copy answering",
+       %{abandoned: abandoned, stalling: stalling} do
+    assert stalling["state"] == "activating"
+
+    # The deadline is three minutes, and the operator's pass and the poller's come after it.
+    failed =
+      Enum.find_value(1..90, fn attempt ->
+        if attempt > 1, do: Process.sleep(5_000)
+        assert {:ok, %Req.Response{status: status}} = call(@host)
+        assert status < 500, "#{@host} answered #{status} while the stalled spec rolled out"
+        state = deployment_states([stalling])[stalling["id"]]
+        if state["state"] == "failed", do: state
+      end)
+
+    assert failed, "#{stalling["id"]} did not end failed"
+    assert failed["failure"] =~ "ProgressDeadlineExceeded"
+    assert deployment_states([abandoned])[abandoned["id"]]["state"] == "active"
+
+    assert {:ok, %Req.Response{status: answered}} = call(@host)
+    assert answered < 500
+  end
+
+  defp deployments!(bindings) do
+    governance_eval!(
+      @script,
+      "DEPLOYMENTS",
+      Keyword.merge([environment: @environment, image: @image], bindings)
+    )
+  end
+
+  # ledger's manifest, with a readiness path its server does not answer, so its rollout stalls.
+  defp never_ready(manifest) do
+    manifest
+    |> Jason.decode!()
+    |> put_in(["health", "ready"], "/health/never-ready")
+    |> Jason.encode!()
+  end
+
+  # The spec of ledger's object in `fallback`, or none while it is not there.
+  defp spec do
+    case kubectl([
+           "-n",
+           namespace(),
+           "get",
+           "ehosdeployment",
+           "ledger-#{@environment}",
+           "-o",
+           "json"
+         ]) do
+      {output, 0} -> output |> json() |> Map.get("spec", %{})
+      {_output, _status} -> %{}
+    end
+  end
+
+  defp json(output) do
+    # kubectl merges its warnings into the output: the object starts at the first brace.
+    {start, _length} = :binary.match(output, "{")
+    output |> binary_part(start, byte_size(output) - start) |> Jason.decode!()
+  end
+
+  # Seconds until `fun` holds, polled every half second, failing past `bound`.
+  defp seconds_until(what, bound, fun) do
+    started = System.monotonic_time(:millisecond)
+
+    Enum.find_value(1..(bound * 2), fn attempt ->
+      if attempt > 1, do: Process.sleep(500)
+      if fun.(), do: (System.monotonic_time(:millisecond) - started) / 1000
+    end) || flunk("#{what} within #{bound} s")
+  end
+
+  # A GET at the application's address, through the cluster's ingress, verified against its CA.
+  defp call(host) do
+    Req.get("https://127.0.0.1:#{cluster().https_port}/",
+      headers: [host: host],
+      connect_options: [hostname: host, transport_opts: [cacertfile: ca_file()]],
+      retry: false,
+      receive_timeout: 10_000
+    )
+  end
+end

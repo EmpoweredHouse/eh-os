@@ -309,7 +309,8 @@ defmodule Ehos.ClusterCase do
   @doc """
   Runs `script`, a path from the repository's root, in the governance container with
   `bin/ehos eval`, which holds the signing keys and reads `config/runtime.exs` as the server
-  does. Before it come `bindings`, each a variable bound to its value, and `administrator.exs`.
+  does. Before it come `bindings`, each a variable bound to its value, `administrator.exs` and
+  `environment.exs`.
   The script prints one line, `<marker> <json>`: the JSON, decoded, is returned.
 
   What a failure prints can reach CI's log, so its output is shown without that line, credentials
@@ -335,7 +336,9 @@ defmodule Ehos.ClusterCase do
         "--",
         "bin/ehos",
         "eval",
-        prelude <> File.read!(Path.join(support, "administrator.exs")) <> File.read!(script)
+        prelude <>
+          File.read!(Path.join(support, "administrator.exs")) <>
+          File.read!(Path.join(support, "environment.exs")) <> File.read!(script)
       ])
 
     line = ~r/^#{Regex.escape(marker)} (.+)$/m
@@ -353,6 +356,52 @@ defmodule Ehos.ClusterCase do
 
         ExUnit.Assertions.flunk("#{script} failed (exit #{status}):\n#{redacted}")
     end
+  end
+
+  @doc """
+  Fails the test unless the cluster holds the pull credential for `image`, a private image on
+  ghcr.io, which `mix ehos.cluster deploy` copies into each environment's namespace.
+  """
+  @spec require_pull_credential!(String.t()) :: :ok
+  def require_pull_credential!(image) do
+    case kubectl(["-n", namespace(), "get", "secret", "ehos-pull-credential", "-o", "name"]) do
+      {_output, 0} ->
+        :ok
+
+      {_output, _status} ->
+        ExUnit.Assertions.flunk(
+          "#{image} is private: create the Secret ehos-pull-credential in #{namespace()}, then " <>
+            "run mix ehos.cluster deploy (docs/DEVELOPMENT.md, \"A private registry\")"
+        )
+    end
+  end
+
+  @doc """
+  The state and failure of each of `deployments`, maps with an `"id"` as
+  `test/support/cluster/deployments.exs` prints them, read from the governance plane's database
+  in its pod, by id.
+  """
+  @spec deployment_states([map()]) :: %{String.t() => map()}
+  def deployment_states(deployments) do
+    governance_eval!("test/support/cluster/deployments.exs", "DEPLOYMENTS",
+      action: "states",
+      ids: Enum.map(deployments, & &1["id"])
+    )
+  end
+
+  @doc """
+  Waits until `deployment` is in `state`, looking every five seconds, since each look is a release
+  command in the governance pod; fails the test past `bound` seconds.
+  """
+  @spec await_deployment(map(), String.t(), pos_integer()) :: true
+  def await_deployment(deployment, state, bound) do
+    found =
+      Enum.find_value(1..div(bound, 5), fn attempt ->
+        if attempt > 1, do: Process.sleep(5_000)
+        deployment_states([deployment])[deployment["id"]]["state"] == state
+      end)
+
+    found || ExUnit.Assertions.flunk("#{deployment["id"]} was not #{state} within #{bound} s")
   end
 
   @doc "`value` as an SQL string literal, for psql: quoted, with its quotes doubled."

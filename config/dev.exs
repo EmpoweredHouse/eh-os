@@ -102,6 +102,11 @@ config :ehos, Ehos.Operator,
 config :ehos, Ehos.Environments.Cluster,
   conn: {:kubeconfig, System.get_env("KUBECONFIG", "~/.kube/config"), "k3d-ehos"}
 
+# D-65: not polled from source. The governance plane running in the local cluster polls the same
+# EhosDeployment objects from its own database, and a second poller, comparing them with this
+# one's, would write back what this database decided over what the cluster's did.
+config :ehos, Ehos.Deployments.Poller, enabled: false
+
 # D-54: the data resource the chart installs by default in the local cluster, which
 # `mix ehos.resources.register` registers in the console running from source.
 config :ehos, Ehos.Resources,

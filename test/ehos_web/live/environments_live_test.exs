@@ -337,6 +337,44 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       assert has_element?(view, "#nothing-deployed")
     end
 
+    # D-65: a deployment there moved, by the poller, while the page was open.
+    test "reads what is deployed there again when a deployment there moves", %{conn: conn} do
+      production = environment_fixture(%{type: "production"})
+      default_binding_fixture(production, resource_fixture(serves: :production))
+      stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
+
+      Deployments.ClusterMock
+      |> stub(:apply_application, fn _name -> :ok end)
+      |> stub(:apply_deployment, fn _spec -> :ok end)
+
+      image = "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+
+      {:ok, deployment} =
+        Deployments.deploy(
+          Scope.for_person(admin()),
+          production,
+          image,
+          File.read!("test/support/fixtures/manifests/ledger.v2.json")
+        )
+
+      {:ok, view, _html} = live(conn, ~p"/environments/#{production.name}")
+      assert has_element?(view, "#deployed-ledger-state", "activating")
+
+      status = %{
+        "deployment" => deployment.id,
+        "image" => deployment.image_digest,
+        "conditions" => [%{"type" => "Available", "status" => "True"}]
+      }
+
+      assert [_active] =
+               Deployments.reconcile(
+                 %{deployment.object => %{"spec" => deployment.spec, "status" => status}},
+                 pending_after: 30_000
+               )
+
+      assert has_element?(view, "#deployed-ledger-state", "active")
+    end
+
     test "sends an unknown or removed environment back to the list", %{conn: conn} do
       assert {:error, {:live_redirect, %{to: "/environments", flash: flash}}} =
                live(conn, ~p"/environments/nowhere")

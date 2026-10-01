@@ -13,7 +13,7 @@ defmodule Ehos.DeploymentDecisionsTest do
   alias Ehos.Applications
   alias Ehos.Audit.Event
   alias Ehos.Deployments
-  alias Ehos.Deployments.{Cluster, ClusterMock, Deployment}
+  alias Ehos.Deployments.{ClusterMock, Deployment}
   alias Ehos.Resources.Binding
 
   @moduletag evidence: "D-52"
@@ -118,9 +118,13 @@ defmodule Ehos.DeploymentDecisionsTest do
       assert_received {:application, "ledger"}
       assert_received {:deployment, written, [:pending]}
 
-      assert Cluster.spec(written) == %{
+      # D-65: the spec carries the deployment's id, and is kept on its row as it was written.
+      assert written == deployment.spec
+
+      assert written == %{
                "application" => "ledger",
                "environment" => c.production.name,
+               "deployment" => deployment.id,
                "image" => @image,
                "serves" => [%{"name" => "web", "port" => 4000, "public" => true}],
                "health" => %{"port" => 4001, "ready" => "/health/ready", "live" => "/health/live"},
@@ -180,7 +184,7 @@ defmodule Ehos.DeploymentDecisionsTest do
       end)
       |> stub(:deployment_spec, fn _name ->
         receive do
-          {:deployment, deployment} -> {:ok, Cluster.spec(deployment)}
+          {:deployment, spec} -> {:ok, spec}
         end
       end)
 

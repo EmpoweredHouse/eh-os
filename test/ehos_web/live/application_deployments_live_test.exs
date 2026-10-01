@@ -35,7 +35,7 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     ClusterMock
     |> stub(:apply_application, fn _name -> :ok end)
     |> stub(:apply_deployment, fn
-      %{image: @failing} -> {:error, {:invalid, "spec.image: no"}}
+      %{"image" => @failing} -> {:error, {:invalid, "spec.image: no"}}
       _deployment -> :ok
     end)
 
@@ -84,6 +84,25 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
              view,
              "#deploy[href='/deploy?environment=#{c.production.name}']"
            )
+  end
+
+  # D-65: the deployment in force moved, by the poller, while its tab was open.
+  test "reads the open tab again when one of the application's deployments there moves", c do
+    {:ok, view, _html} =
+      live(operator(c.conn), ~p"/applications/ledger?environment=#{c.production.name}")
+
+    assert has_element?(view, "#in-force-state", "activating")
+
+    status = %{
+      "deployment" => c.in_force.id,
+      "image" => c.in_force.image_digest,
+      "conditions" => [%{"type" => "Available", "status" => "True"}]
+    }
+
+    objects = %{c.in_force.object => %{"spec" => c.in_force.spec, "status" => status}}
+    assert [_active] = Deployments.reconcile(objects, pending_after: 30_000)
+
+    assert has_element?(view, "#in-force-state", "active")
   end
 
   test "shows a refusal from the record, with why", c do

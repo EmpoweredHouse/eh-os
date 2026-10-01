@@ -8,8 +8,13 @@ defmodule Ehos.Deployments.Deployment do
   (`active`) or reports it stalled (`failed`), and `superseded` once a later deployment of the same
   application in the same environment is `active`. The decision records it `pending` and commits;
   the objects are written after, so no lock is held while the cluster is asked, and the deployment
-  is then `activating`, or `failed` with the cluster's answer as its `failure`. Step 7 moves an
-  activating one on.
+  is then `activating`, or `failed` with the cluster's answer as its `failure`. The governance
+  plane's poller moves an activating one on from the status the operator writes, and writes the
+  objects of a pending one whose writer died (D-65, `Ehos.Deployments.Poller`).
+
+  `spec` is the spec the decision wrote to its `EhosDeployment`, with its own id as
+  `deployment`, which the poller writes again exactly. A deployment decided before Stage 5's step
+  7b has none.
 
   `names` are what its entries are called in the environment, `<application>` for `web` and
   `<application>-<entry>` otherwise (D-55), which no other application's there may be; `object` is
@@ -41,12 +46,25 @@ defmodule Ehos.Deployments.Deployment do
     field :object, :string
     field :state, Ecto.Enum, values: @states
     field :failure, :string
+    field :spec, :map
     belongs_to :deployed_by, Principal
 
     timestamps(type: :utc_datetime_usec)
   end
 
+  # A deployment the cluster has, or is being given: the latest of these is the one in force. One
+  # that failed left the objects of the one before it, and one superseded was never written or has
+  # been replaced.
+  @in_force [:pending, :activating, :active]
+
   @doc "The states a deployment moves through (D-53)."
   @spec states() :: [atom()]
   def states, do: @states
+
+  @doc """
+  The states of a deployment that may be in force: the latest of an application's deployments in
+  an environment in one of these is (D-65).
+  """
+  @spec in_force() :: [atom()]
+  def in_force, do: @in_force
 end

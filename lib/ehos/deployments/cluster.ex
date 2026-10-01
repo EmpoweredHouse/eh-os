@@ -1,14 +1,14 @@
 defmodule Ehos.Deployments.Cluster do
   @moduledoc """
   The governance plane's side of a deployment in the cluster: it writes the `EhosApplication` and
-  `EhosDeployment` objects a deployment decision makes, and reads a deployment's object back
-  (D-28, D-55). It writes EHOS objects in `ehos-system` and nothing else, which is all its `Role`
-  allows. The operator never reads a manifest: what it needs of one is copied into the spec here.
+  `EhosDeployment` objects a deployment decision makes, and reads them back (D-28, D-55, D-65).
+  It writes EHOS objects in `ehos-system` and nothing else, which is all its `Role` allows. The
+  operator never reads a manifest: what it needs of one is copied into the spec here.
 
   A behaviour, so the decisions and their tests need no cluster (`Ehos.Deployments.ClusterMock` in
   tests). The implementation is `Ehos.Deployments.Cluster.Kubernetes`, chosen with
   `config :ehos, :deployments_cluster`. Every call answers within `timeout/0`: they are made while
-  a person waits, once the decision has committed.
+  a person waits, once the decision has committed, or by the poller, every few seconds.
   """
 
   alias Ehos.Applications.EhosYaml
@@ -29,14 +29,23 @@ defmodule Ehos.Deployments.Cluster do
   @doc "Writes the application's object, creating it or making it equal to what EHOS knows."
   @callback apply_application(name :: String.t()) :: :ok | {:error, Ehos.Cluster.error()}
 
-  @doc "Writes the deployment's object, `<application>-<environment>`, with `spec/1`'s spec."
-  @callback apply_deployment(deployment()) :: :ok | {:error, Ehos.Cluster.error()}
+  @doc """
+  Writes the deployment's object, `<application>-<environment>` as the spec names them, with
+  `spec`, which `spec/2` made.
+  """
+  @callback apply_deployment(spec :: map()) :: :ok | {:error, Ehos.Cluster.error()}
 
   @doc """
   The spec of the deployment's object, `<application>-<environment>`, or `{:error, :not_found}`:
   how a write that timed out is confirmed.
   """
   @callback deployment_spec(name :: String.t()) :: {:ok, map()} | {:error, Ehos.Cluster.error()}
+
+  @doc """
+  Every `EhosDeployment` in `ehos-system`, as the API server returns it, by name: what the poller
+  compares the deployments' rows with (D-65). One request.
+  """
+  @callback deployment_objects() :: {:ok, %{String.t() => map()}} | {:error, Ehos.Cluster.error()}
 
   @doc "How long a call may take, in milliseconds."
   @spec timeout() :: pos_integer()
@@ -52,15 +61,18 @@ defmodule Ehos.Deployments.Cluster do
   def name(application, environment), do: "#{application}-#{environment}"
 
   @doc """
-  The `EhosDeployment` spec for `deployment` (D-55): every entry the manifest serves, exposed as
-  the developer asked, since every environment in Stage 5 allows exposure; the health port and
-  paths; the migrate command when there is a database to migrate; and the data binding.
+  The `EhosDeployment` spec for `deployment` (D-55), decided as the deployment with the id `id`:
+  every entry the manifest serves, exposed as the developer asked, since every environment in
+  Stage 5 allows exposure; the health port and paths; the migrate command when there is a database
+  to migrate; and the data binding. `deployment` is the id, which the operator reports its status
+  under and ignores when it builds the workload (D-65).
   """
-  @spec spec(deployment()) :: map()
-  def spec(%{runtime: %EhosYaml{} = runtime} = deployment) do
+  @spec spec(deployment(), Ecto.UUID.t()) :: map()
+  def spec(%{runtime: %EhosYaml{} = runtime} = deployment, id) when is_binary(id) do
     %{
       "application" => deployment.application,
       "environment" => deployment.environment,
+      "deployment" => id,
       "image" => deployment.image,
       "serves" =>
         for serve <- runtime.serves do
