@@ -9,8 +9,9 @@ defmodule Ehos.SignIn.CodeStore do
   `mark_consumed/2` keeps what it issued, so a code presented again is reported as reused, with
   the refresh family to revoke (RFC 9700 §4.14).
 
-  `take/1` commits on its own: called inside a transaction that then rolls back, a code it spent
-  would be unspent again. The token endpoint therefore redeems a code outside any transaction.
+  `take/1` is one statement, and joins any transaction it is called in: one that then rolls back
+  would unspend the code it spent. The token endpoint therefore redeems a code outside any
+  transaction.
 
   Rows are removed ten minutes after their code expired, by `prune/0`, which sign-in calls before
   it issues a code: after expiry a code is refused anyway, and its reuse no longer revokes

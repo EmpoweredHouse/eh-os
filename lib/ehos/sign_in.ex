@@ -16,9 +16,10 @@ defmodule Ehos.SignIn do
   - the person signs in at EHOS when nobody is signed in, when `prompt=login` asks it, and when the
     sign-in is past `max_age` or past the absolute limit of twelve hours from `auth_time` (D-66);
     so a fresh code never extends a sign-in;
-  - a person with no role in any application of the granted set is refused, on EHOS's page, and the
-    refusal is recorded (FM-16, FM-21); otherwise a code is issued, recorded in the same
-    transaction, and the response carries `iss` (RFC 9207).
+  - a person with no role in any application of the granted set is refused, on EHOS's page, or
+    sent back `access_denied` when the request asked `prompt=none`, and the refusal is recorded
+    (FM-16, FM-21); otherwise a code is issued, recorded in the same transaction, and the response
+    carries `iss` (RFC 9207).
   """
 
   alias Attesto.AuthorizationCode
@@ -45,7 +46,7 @@ defmodule Ehos.SignIn do
 
   - `{:redirect, url}`: to the client's redirect URI, with a code or an error;
   - `{:sign_in, why}`: the person signs in at EHOS (`:required`) or again (`:again`), then the
-    request is made again, without `prompt=login`;
+    request is made again, without what that sign-in satisfied (`EhosWeb.SignInController`);
   - `{:refused, refusal}`: EHOS's page says why, and nothing is redirected.
   """
   @type outcome ::
@@ -205,12 +206,11 @@ defmodule Ehos.SignIn do
   defp auth_time(%Person{authenticated_at: %DateTime{} = at}), do: DateTime.to_unix(at)
   defp auth_time(_person), do: nil
 
-  # D-64, D-47: who may sign in is decided under the lock every change to role bindings holds, so
-  # a binding removed meanwhile cannot still yield a code; the code and the allowed row commit
-  # together. Nothing encloses this transaction, so a refusal's row is kept after it rolls back.
+  # D-64, D-47: who may sign in is decided under the lock every change to role bindings holds,
+  # shared with other sign-ins, so a binding removed meanwhile cannot still yield a code; the code
+  # and the allowed row commit together. Nothing encloses this transaction, so a refusal's row is
+  # kept after it rolls back.
   defp issue_code(scope, person, client, request, granted, none?) do
-    :ok = CodeStore.prune()
-
     about = [
       subject_id: person.id,
       details: %{"client_id" => client.client_id, "granted" => granted}
@@ -218,12 +218,15 @@ defmodule Ehos.SignIn do
 
     result =
       Audit.decide(scope, "sign_in.authorize", about ++ client_scope(client), fn ->
-        :ok = Authority.lock_bindings()
+        :ok = Authority.lock_bindings(:shared)
         code_for(person, client, request, granted)
       end)
 
     case result do
       {:ok, code} ->
+        # Outside the transaction, so the rows it deletes are not locked until it commits.
+        :ok = CodeStore.prune()
+
         {:redirect,
          append(request.redirect_uri, code: code, state: request.state, iss: Credentials.issuer())}
 
