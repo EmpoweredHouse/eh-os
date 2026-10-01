@@ -114,6 +114,18 @@ config :logger, :default_formatter,
 # Use Jason for JSON parsing in Phoenix
 config :phoenix, :json_library, Jason
 
+# What Phoenix's logs never show of a request's parameters: passwords, and the secrets of sign-in
+# (D-64), which a log at debug level would otherwise keep.
+config :phoenix, :filter_parameters, [
+  "password",
+  "code",
+  "code_verifier",
+  "refresh_token",
+  "access_token",
+  "client_assertion",
+  "id_token_hint"
+]
+
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.
 import_config "#{config_env()}.exs"

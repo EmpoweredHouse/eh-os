@@ -57,8 +57,20 @@ defmodule EhosWeb.SignIn.TokenTest do
       resources: %{own_address => own, other_address => other}
     }
 
+    # A second client, another workload of the same environment, with a key of its own.
+    other_key = JOSE.JWK.generate_key({:okp, :Ed25519})
+    {_modules, other_public} = other_key |> JOSE.JWK.to_public() |> JOSE.JWK.to_map()
+
+    other_client = %Client{
+      client
+      | client_id: "pages/#{production.name}",
+        jwks: %{"keys" => [Map.put(other_public, "alg", "Ed25519")]},
+        own: nil
+    }
+
     stub(ClientsMock, :fetch, fn
       id when id == own -> {:ok, client}
+      id when id == other_client.client_id -> {:ok, other_client}
       _other -> :error
     end)
 
@@ -73,6 +85,8 @@ defmodule EhosWeb.SignIn.TokenTest do
     %{
       client: client,
       key: key,
+      other_client: other_client,
+      other_key: other_key,
       grace: grace,
       own: own,
       other: other,
@@ -329,6 +343,34 @@ defmodule EhosWeb.SignIn.TokenTest do
                context |> refresh(first["refresh_token"]) |> json_response(400)
     end
 
+    @tag evidence: "FM-16"
+    test "a resource of the granted set where the person has no role is invalid_target, recorded",
+         context do
+      code = code(context, nil, %{"resource" => context.other_address})
+
+      assert %{"error" => "invalid_target"} =
+               context
+               |> exchange(code, %{"resource" => context.other_address})
+               |> json_response(400)
+
+      assert [refused] = issuances(:refused)
+      assert refused.details["audience"] == context.other
+    end
+
+    test "a code issued to one client is refused to another, and its sign-in stays the first's",
+         context do
+      code = code(context)
+      body = context |> exchange(code) |> json_response(200)
+      thief = %{context | client: context.other_client, key: context.other_key}
+
+      assert %{"error" => "invalid_grant"} =
+               thief
+               |> exchange(code, %{"redirect_uri" => context.client.redirect_uri})
+               |> json_response(400)
+
+      assert json_response(refresh(context, body["refresh_token"]), 200)
+    end
+
     test "a code from a sign-in past the absolute limit is refused", context do
       code = code(context)
       %Ehos.SignIn.Code{data: data} = Repo.get(Ehos.SignIn.Code, Secret.hash(code))
@@ -384,6 +426,33 @@ defmodule EhosWeb.SignIn.TokenTest do
                ),
                200
              )
+    end
+
+    test "an assertion or a code sent in the URL is not read", context do
+      code = code(context)
+
+      query =
+        URI.encode_query(
+          Map.merge(client_auth(context), %{
+            "grant_type" => "authorization_code",
+            "code" => code,
+            "redirect_uri" => context.client.redirect_uri,
+            "code_verifier" => @verifier
+          })
+        )
+
+      assert %{"error" => "invalid_client"} =
+               build_conn() |> post("/oauth/token?" <> query) |> json_response(401)
+
+      # Unread, the code is still unspent.
+      assert json_response(exchange(context, code), 200)
+    end
+
+    test "an assertion whose jti is longer than EHOS keeps is refused", context do
+      long = client_auth(context, %{"jti" => String.duplicate("j", 256)})
+
+      assert %{"error" => "invalid_client"} =
+               context |> exchange(code(context), long) |> json_response(401)
     end
 
     test "a request without an assertion, or naming another client, is refused", context do
@@ -472,7 +541,8 @@ defmodule EhosWeb.SignIn.TokenTest do
       assert {:error, :wrong_audience} = Credentials.verify(renewed["access_token"], context.own)
     end
 
-    test "a resource outside the granted set is invalid_target, and the refresh token is kept",
+    @tag evidence: "FM-21"
+    test "a resource outside the granted set is invalid_target, recorded, and the refresh token is kept",
          context do
       body = signed_in(context)
 
@@ -481,6 +551,8 @@ defmodule EhosWeb.SignIn.TokenTest do
                |> refresh(body["refresh_token"], %{"resource" => context.other_address})
                |> json_response(400)
 
+      assert [refused] = Repo.all(from e in Event, where: e.reason == "invalid_target")
+      assert refused.details["resource"] == context.other_address
       assert json_response(refresh(context, body["refresh_token"]), 200)
     end
 
@@ -528,15 +600,38 @@ defmodule EhosWeb.SignIn.TokenTest do
     end
 
     @tag evidence: "FM-20"
-    test "a person disabled while the session lives is refused every renewal", context do
+    test "a person disabled while the session lives is refused every renewal, recorded",
+         context do
       body = signed_in(context)
 
       Repo.update_all(from(p in Accounts.Person, where: p.id == ^context.grace.id),
         set: [disabled_at: DateTime.utc_now()]
       )
 
-      assert %{"error" => "invalid_grant"} =
+      for resource <- [nil, context.own_address] do
+        extra = if resource, do: %{"resource" => resource}, else: %{}
+
+        assert %{"error" => "invalid_grant"} =
+                 context |> refresh(body["refresh_token"], extra) |> json_response(400)
+      end
+
+      assert [_first, _second] = issuances(:refused)
+    end
+
+    test "an expired refresh token is refused as expired, before anything about the person",
+         context do
+      body = signed_in(context)
+      Repo.delete_all(from b in RoleBinding, where: b.principal_id == ^context.grace.id)
+
+      Repo.update_all(
+        from(t in RefreshToken, where: t.token_hash == ^Secret.hash(body["refresh_token"])),
+        set: [expires_at: System.os_time(:second) - 1]
+      )
+
+      assert %{"error" => "invalid_grant", "error_description" => "expired"} =
                context |> refresh(body["refresh_token"]) |> json_response(400)
+
+      assert issuances(:refused) == []
     end
 
     test "a refresh token idle past an hour is refused", context do
@@ -593,7 +688,7 @@ defmodule EhosWeb.SignIn.TokenTest do
       body = signed_in(context)
       expected = %{"sub" => context.grace.id}
 
-      bearer = build_conn() |> put_req_header("authorization", "Bearer " <> body["access_token"])
+      bearer = build_conn() |> put_req_header("authorization", "bearer " <> body["access_token"])
       assert bearer |> get("/oauth/userinfo") |> json_response(200) == expected
       assert bearer |> post("/oauth/userinfo") |> json_response(200) == expected
 
@@ -623,7 +718,15 @@ defmodule EhosWeb.SignIn.TokenTest do
         assert get_resp_header(conn, "www-authenticate") == [~s(Bearer error="invalid_token")]
       end
 
-      assert json_response(get(build_conn(), "/oauth/userinfo"), 401)
+      conn = get(build_conn(), "/oauth/userinfo")
+      assert json_response(conn, 401) == %{}
+      assert get_resp_header(conn, "www-authenticate") == ["Bearer"]
+
+      # Not from the URL.
+      assert json_response(
+               post(build_conn(), "/oauth/userinfo?access_token=" <> body["access_token"]),
+               401
+             )
     end
   end
 

@@ -114,11 +114,15 @@ defmodule EhosWeb.SignInController do
   end
 
   @doc false
-  def discovery(conn, _params), do: conn |> no_store() |> json(SignIn.discovery())
+  # Cached as the JWKS is: never answered from before a change.
+  def discovery(conn, _params),
+    do: conn |> put_resp_header("cache-control", "no-cache") |> json(SignIn.discovery())
 
   @doc false
-  def token(conn, params) do
-    case SignIn.token(params) do
+  # RFC 6749 §2.3.1, §3.2: the request's parameters in its form body, never in the URL, where
+  # logs in front of EHOS would keep a refresh token or an assertion.
+  def token(conn, _params) do
+    case SignIn.token(conn.body_params) do
       {:ok, body} ->
         conn |> no_store() |> json(body)
 
@@ -134,12 +138,22 @@ defmodule EhosWeb.SignInController do
   def userinfo(conn, _params), do: userinfo_for(conn, bearer(conn))
 
   @doc false
-  def userinfo_form(conn, params), do: userinfo_for(conn, bearer(conn) || params["access_token"])
+  # RFC 6750 §2.2: from the form body only.
+  def userinfo_form(conn, _params),
+    do: userinfo_for(conn, bearer(conn) || conn.body_params["access_token"])
 
   defp userinfo_for(conn, access_token) do
     case SignIn.userinfo(access_token) do
       {:ok, claims} ->
         conn |> no_store() |> json(claims)
+
+      # RFC 6750 §3.1: a request with no token is told only the scheme.
+      :error when is_nil(access_token) ->
+        conn
+        |> no_store()
+        |> put_resp_header("www-authenticate", "Bearer")
+        |> put_status(:unauthorized)
+        |> json(%{})
 
       :error ->
         conn
@@ -157,10 +171,13 @@ defmodule EhosWeb.SignInController do
       |> put_resp_header("cache-control", "no-store")
       |> put_resp_header("pragma", "no-cache")
 
-  # RFC 6750 §2.1: the access token in the header.
+  # RFC 6750 §2.1: the access token in the header, its scheme in any case (RFC 7235 §2.1).
   defp bearer(conn) do
-    case get_req_header(conn, "authorization") do
-      ["Bearer " <> token] -> token
+    with [header] <- get_req_header(conn, "authorization"),
+         [scheme, token] <- String.split(header, " ", parts: 2),
+         "bearer" <- String.downcase(scheme) do
+      token
+    else
       _none -> nil
     end
   end
