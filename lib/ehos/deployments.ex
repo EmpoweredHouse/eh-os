@@ -643,18 +643,24 @@ defmodule Ehos.Deployments do
       Repo.transact(fn ->
         _locked = locked(deployment.object)
 
-        case Repo.reload!(deployment) do
-          %Deployment{state: :pending} = pending -> {:ok, {:moved, realise(pending)}}
-          moved -> {:ok, {:already, moved}}
+        with %Deployment{state: :pending} = pending <- Repo.reload!(deployment),
+             {:error, {:superseded, nil}} <- realise(pending) do
+          {:ok, {:already, Repo.reload!(deployment)}}
+        else
+          %Deployment{} = moved -> {:ok, {:already, moved}}
+          result -> {:ok, {:moved, result}}
         end
       end)
 
     realised
   end
 
+  # A later deployment there that becomes active supersedes this one without its lock
+  # (superseded_before/1), so that move may find it superseded already: nil. The other moves
+  # cannot: no later deployment there can be decided while the lock is held, and none was.
   defp realise(deployment) do
     if later?(deployment) do
-      {:error, {:superseded, moved!(deployment, :pending, :superseded, nil)}}
+      {:error, {:superseded, moved(deployment, :pending, :superseded, nil)}}
     else
       written_and_moved(deployment)
     end
@@ -707,7 +713,7 @@ defmodule Ehos.Deployments do
     end
   end
 
-  # Under the object's lock, which every move from pending is, it is still pending.
+  # Under the object's lock, with no later deployment there, it is still pending.
   defp moved!(deployment, from, to, failure),
     do: moved(deployment, from, to, failure) || raise("#{deployment.id} was moved under its lock")
 
