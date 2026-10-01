@@ -203,6 +203,15 @@ break what the one before it offered.
 
 ### Security
 
+- The image takes Debian's security fixes when it is built, so it carries libpcre2-8-0
+  10.46-1~deb13u3 and OpenSSL 3.5.7-1~deb13u3 rather than the deb13u2 the pinned
+  `debian:trixie-20260918-slim` ships, for CVE-2026-103111 (high, an out-of-bounds write through a
+  crafted regular expression in pcre2), CVE-2026-75804 (high, denial of service through OpenSSL's
+  unenforced QUIC flow control) and CVE-2026-84782 (high, information disclosure through DTLS
+  handshake retransmission). CI upgrades once per run, and the image it pushes reuses the layer it
+  scanned. The image's packages now depend on when it is built as well as on the base image's
+  digest.
+
 - The audit record keeps what a caller sent only as far as an id would go (D-46): a role asked for
   that is not one, a refused agent's name, the path of an API request refused `disabled` and an
   environment the release command refused are cut to 64 code points, and each reason a manifest

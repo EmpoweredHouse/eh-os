@@ -111,6 +111,10 @@ jobs:
       contents: read
       # Publishing to GHCR, which only happens on main.
       packages: write
+    env:
+      # A new value per run makes the image take Debian's fixes again (the Dockerfile's final
+      # stage). Both builds below pass it, so the push reuses the layer the scan saw.
+      APT_REFRESH: ${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -128,6 +132,7 @@ jobs:
           context: .
           load: true
           tags: ehos:ci
+          build-args: APT_REFRESH=${{ env.APT_REFRESH }}
           cache-from: type=gha
 
       - name: Start PostgreSQL
@@ -259,6 +264,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           sbom: true
           provenance: mode=max
+          build-args: APT_REFRESH=${{ env.APT_REFRESH }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 

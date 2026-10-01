@@ -42,7 +42,9 @@ RUN mix release
 
 FROM ${RUNNER_IMAGE} AS final
 
+# Debian's security fixes, taken at build time as EHOS's image takes them.
 RUN apt-get update \
+  && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
   && apt-get install -y --no-install-recommends libstdc++6 openssl libncurses6 locales ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 
