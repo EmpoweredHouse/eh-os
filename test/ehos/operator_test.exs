@@ -57,7 +57,9 @@ defmodule Ehos.OperatorTest do
     test "watches the namespace it is configured with", %{tmp_dir: dir} do
       config = [conn: {:kubeconfig, kubeconfig(dir), "local"}, watch_namespace: "elsewhere"]
 
-      assert [{Ehos.Operator.Taken, []}, {Ehos.Operator.Manager, opts}] = Ehos.Operator.children(config)
+      assert [{Ehos.Operator.Taken, []}, {Ehos.Operator.Manager, opts}] =
+               Ehos.Operator.children(config)
+
       assert opts[:watch_namespace] == "elsewhere"
     end
 
