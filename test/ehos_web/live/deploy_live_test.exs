@@ -288,4 +288,35 @@ defmodule EhosWeb.DeployLiveTest do
     refute has_element?(view, "#deploy-preview")
     refute has_element?(view, "#confirm-deploy")
   end
+
+  test "drops a preview of a file once another is chosen, and says there is nothing to confirm",
+       c do
+    {:ok, view, _html} = live(c.conn, ~p"/deploy")
+
+    view
+    |> form("#deploy-form", deployment: %{environment: c.production.name, image: @image})
+    |> render_change()
+
+    upload = fn name ->
+      manifest =
+        file_input(view, "#deploy-upload", :manifest, [
+          %{name: name, content: v2(), type: "application/json"}
+        ])
+
+      render_upload(manifest, name)
+      # Choosing a file is a change of the form, as the browser sends it.
+      view |> form("#deploy-upload") |> render_change()
+    end
+
+    upload.("first.json")
+    view |> form("#deploy-upload") |> render_submit()
+    assert has_element?(view, "#confirm-deploy")
+
+    upload.("second.json")
+    refute has_element?(view, "#deploy-preview")
+
+    render_click(view, "deploy", %{})
+    assert has_element?(view, "#deploy-refused", "nothing to confirm")
+    assert Repo.all(Deployment) == []
+  end
 end

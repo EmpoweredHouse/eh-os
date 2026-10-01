@@ -186,4 +186,20 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     assert has_element?(view, "#in-force-address-0")
     assert has_element?(view, "#in-force-address-1")
   end
+
+  test "says a deployment in force serves nothing public", c do
+    private =
+      File.read!(@v2)
+      |> Jason.decode!()
+      |> put_in(["serves"], [%{"name" => "web", "port" => 4000, "public" => false}])
+      |> Jason.encode!()
+
+    {:ok, _} = Deployments.deploy(c.admin, c.production, @image, private)
+
+    {:ok, view, _html} =
+      live(operator(c.conn), ~p"/applications/ledger?environment=#{c.production.name}")
+
+    assert has_element?(view, "#no-address")
+    refute has_element?(view, "#in-force-address-0")
+  end
 end

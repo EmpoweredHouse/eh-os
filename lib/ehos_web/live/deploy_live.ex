@@ -267,7 +267,13 @@ defmodule EhosWeb.DeployLive do
     {:noreply, assign(socket, :form, deploy_form(fields))}
   end
 
-  def handle_event("validate-upload", _params, socket), do: {:noreply, socket}
+  # Another file chosen is not the one previewed.
+  def handle_event("validate-upload", _params, socket) do
+    case uploaded_entries(socket, :manifest) do
+      {[], []} -> {:noreply, socket}
+      _chosen -> {:noreply, assign(socket, :pending, nil)}
+    end
+  end
 
   def handle_event("preview", params, socket) do
     fields = fields(params)
@@ -314,7 +320,8 @@ defmodule EhosWeb.DeployLive do
   def handle_event("cancel", _params, socket), do: {:noreply, assign(socket, :pending, nil)}
 
   def handle_event("deploy", _params, %{assigns: %{pending: nil}} = socket),
-    do: {:noreply, socket}
+    do:
+      {:noreply, refused(socket, ["Preview the deployment first: there is nothing to confirm."])}
 
   def handle_event("deploy", _params, socket) do
     %{image: image, document: document, preview: preview} = socket.assigns.pending

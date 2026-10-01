@@ -214,7 +214,9 @@ defmodule EhosWeb.ApplicationLive do
         </:item>
         <:item title="Address">
           <span id="in-force-addresses">
-            <span :if={@history.addresses == []}>None: it serves nothing public</span>
+            <span :if={@history.addresses == []} id="no-address">
+              None: it serves nothing public
+            </span>
             <a
               :for={{address, index} <- Enum.with_index(@history.addresses)}
               id={"in-force-address-#{index}"}
