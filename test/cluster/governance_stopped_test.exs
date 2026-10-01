@@ -94,6 +94,26 @@ defmodule Ehos.Cluster.GovernanceStoppedTest do
     assert %{"errors" => %{"detail" => "EHOS is unavailable." <> _}} = api.body
   end
 
+  # Traefik fetches the page with the original request's headers, which nginx would answer with
+  # part of the page, or none, on a 200: it answers 503, so the whole page, whatever they ask.
+  @tag evidence: "P-7"
+  test "a conditional or partial request gets the whole page all the same" do
+    for {name, value} <- [
+          {"if-none-match", "*"},
+          {"if-match", ~s("x")},
+          {"if-unmodified-since", "Thu, 01 Jan 1970 00:00:00 GMT"},
+          {"range", "bytes=0-3"}
+        ] do
+      {:ok, api} = request("/api/deployments", headers: [{name, value}], retry: false)
+      assert api.status == 503, "#{name}: #{api.status}"
+      assert %{"errors" => %{"detail" => "EHOS is unavailable." <> _}} = api.body
+
+      {:ok, page} = request("/", headers: [{name, value}], retry: false)
+      assert page.status == 503, "#{name}: #{page.status}"
+      assert page.body =~ "EHOS is unavailable"
+    end
+  end
+
   # FM-11: applications serve, and credentials are verified locally.
   @tag evidence: "FM-11"
   test "at ledger's address, the clerk's credential records an entry and the auditor's is refused",

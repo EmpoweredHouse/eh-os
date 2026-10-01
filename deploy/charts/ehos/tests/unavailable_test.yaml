@@ -62,7 +62,10 @@ tests:
     asserts:
       - matchRegex:
           path: data["nginx.conf"]
-          pattern: "etag off;\\s+if_modified_since off;\\s+max_ranges 0;"
+          pattern: "location = /unavailable.html \\{\\s+error_page 503 /pages/unavailable.html;\\s+return 503;"
+      - matchRegex:
+          path: data["nginx.conf"]
+          pattern: "location = /unavailable.json \\{\\s+error_page 503 /pages/unavailable.json;\\s+return 503;"
       - matchRegex:
           path: data["nginx.conf"]
           pattern: "Content-Security-Policy \"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"

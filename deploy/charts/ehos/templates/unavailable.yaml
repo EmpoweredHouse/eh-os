@@ -3,13 +3,17 @@ The page for when EHOS is unavailable (P-7, FM-11). While the governance plane h
 Traefik answers the console's address with 503, which the errors middlewares on the console's
 Ingresses catch and answer with a page from this workload: HTML at the console's paths, JSON under
 /api, /.well-known and /schemas, both under the original 503. It is not the governance plane, so it
-is there when the governance plane is not; and a route whose error Service has no endpoint stays valid on
-k3s's Traefik (traefik/traefik#11078, tested on 3.7.8), so the console does not go down with it.
+is there when the governance plane is not; and a route whose error Service has no endpoint stays
+valid on k3s's Traefik (traefik/traefik#11078, tested on 3.7.8), so the console does not go down
+with it.
 */ -}}
 {{- if and (include "ehos.unavailablePageEnabled" .) .Values.governance.ingress.enabled }}
 {{- $name := include "ehos.name" (dict "context" . "component" "unavailable") -}}
 {{- $namespace := include "ehos.namespace" . -}}
-{{- $page := include "ehos.unavailablePage" . -}}
+{{- $files := dict
+  "nginx.conf" (.Files.Get "files/unavailable/nginx.conf")
+  "unavailable.html" (include "ehos.unavailablePage" .)
+  "unavailable.json" (.Files.Get "files/unavailable/unavailable.json") -}}
 {{- $image := required "unavailablePage.imageName is required: the page's web server, by digest" .Values.unavailablePage.imageName -}}
 {{- if not (regexMatch "@sha256:[a-f0-9]{64}$" $image) -}}
 {{- fail (printf "unavailablePage.imageName must be pinned by digest, <image>@sha256:<64 hex digits>, not %q" $image) -}}
@@ -23,12 +27,10 @@ metadata:
     {{- include "ehos.labels" . | nindent 4 }}
     app.kubernetes.io/component: unavailable
 data:
-  nginx.conf: |
-    {{- .Files.Get "files/unavailable/nginx.conf" | nindent 4 }}
-  unavailable.html: |
-    {{- $page | nindent 4 }}
-  unavailable.json: |
-    {{- .Files.Get "files/unavailable/unavailable.json" | nindent 4 }}
+  {{- range $key, $content := $files }}
+  {{ $key }}: |
+    {{- $content | nindent 4 }}
+  {{- end }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -50,7 +52,7 @@ spec:
         app.kubernetes.io/component: unavailable
       annotations:
         # nginx reads its files once: a changed page or configuration is a new pod.
-        checksum/page: {{ printf "%s%s%s" (.Files.Get "files/unavailable/nginx.conf") $page (.Files.Get "files/unavailable/unavailable.json") | sha256sum }}
+        checksum/page: {{ toJson $files | sha256sum }}
     spec:
       # It talks to nothing, the Kubernetes API included.
       automountServiceAccountToken: false
@@ -68,11 +70,11 @@ spec:
               containerPort: 8080
           readinessProbe:
             httpGet:
-              path: /unavailable.html
+              path: /ready
               port: http
           livenessProbe:
             httpGet:
-              path: /unavailable.html
+              path: /ready
               port: http
           resources:
             {{- toYaml .Values.unavailablePage.resources | nindent 12 }}
@@ -85,7 +87,7 @@ spec:
               mountPath: /etc/nginx/ehos
               readOnly: true
             - name: page
-              mountPath: /usr/share/nginx/html
+              mountPath: /usr/share/nginx/html/pages
               readOnly: true
       volumes:
         - name: tmp
