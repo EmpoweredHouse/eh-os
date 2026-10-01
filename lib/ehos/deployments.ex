@@ -776,6 +776,10 @@ defmodule Ehos.Deployments do
 
   ## Status back (D-65)
 
+  # The reason the operator reports a stalled rollout under, Kubernetes' own (D-55's
+  # progressDeadlineSeconds).
+  @stalled "ProgressDeadlineExceeded"
+
   @doc """
   Subscribes the caller to the moves of the deployments of an application, `{:application, id}`,
   or in an environment, `{:environment, id}`: each arrives as `{Ehos.Deployments, :moved,
@@ -806,7 +810,8 @@ defmodule Ehos.Deployments do
   nodes comparing at once one moves a deployment and the other finds it moved:
 
     * an `activating` one whose object's status is about it (`status.deployment` its id) becomes
-      `failed` when `Progressing` is `False`, with the condition's reason and message. This is
+      `failed` when `Progressing` is `False` with `ProgressDeadlineExceeded`, the stall the
+      operator puts the last available spec back for, with the condition's message. This is
       checked first: a spec put back after a stall is `Available`, with the previous digest,
       under the stalled deployment's id;
     * it becomes `active` when `Available` is `True` and `status.image` is its image's digest,
@@ -863,7 +868,9 @@ defmodule Ehos.Deployments do
       available = condition(status, "Available")
 
       cond do
-        progressing["status"] == "False" ->
+        # Only the deadline is a stall the operator acts on (D-65). Progressing is False for other
+        # reasons too, a ReplicaSet refused for a while by a quota, which Kubernetes retries.
+        progressing["status"] == "False" and progressing["reason"] == @stalled ->
           failure = "#{progressing["reason"]}: #{progressing["message"]}"
           List.wrap(failed(deployment, failure))
 

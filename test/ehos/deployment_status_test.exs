@@ -155,6 +155,14 @@ defmodule Ehos.DeploymentStatusTest do
                "ProgressDeadlineExceeded: The rollout did not become ready in time."
     end
 
+    test "stays activating while Progressing is False for another reason, which Kubernetes retries",
+         c do
+      refused = status(c.deployment, progressing: {"False", "ReplicaSetCreateError"})
+
+      assert reconcile(object(c.deployment, refused)) == []
+      assert state(c.deployment) == :activating
+    end
+
     # D-65: once a stalled spec is put back, the previous copy is Available under the stalled
     # deployment's id, with its digest, which may be the same image.
     test "becomes failed, not active, when the spec put back after a stall is available", c do
