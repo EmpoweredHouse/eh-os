@@ -270,6 +270,18 @@ defmodule Ehos.Release do
         raise ArgumentError,
               "cannot create environment #{inspect(name)}: #{inspect(errors(changeset))}"
 
+      {:error, :schema_too_long} ->
+        schemas =
+          case Ehos.Resources.too_long_in(name) do
+            [] -> "an application's schema"
+            schemas -> Ehos.Resources.listed(schemas)
+          end
+
+        raise ArgumentError,
+              "cannot create environment #{inspect(name)}: #{schemas} would be longer than " <>
+                "#{Ehos.Resources.max_schema_length()} characters; name it with at most " <>
+                "#{Ehos.Resources.longest_environment_name()} characters (D-63)"
+
       {:error, reason} ->
         raise ArgumentError, "cannot create environment #{inspect(name)}: #{reason}"
     end

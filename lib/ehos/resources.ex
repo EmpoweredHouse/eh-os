@@ -10,16 +10,23 @@ defmodule Ehos.Resources do
 
   A binding says which resource satisfies a kind of need in an environment: its default
   (`bind_default/3`), or one application's own there (`bind_application/4`), which overrides the
-  default and carries the schema's name, `<application>_<environment>`. A binding across D-57's
-  line, a production environment to a non-production resource or the reverse, is refused. So is
-  an application's binding whose schema's name another binding has, that is longer than 57
-  characters, or that PostgreSQL reserves (`pg_…`, `information_schema`). Once a deployment has used a
-  binding it does not move. Every one of these is a decision, recorded allowed or refused.
+  default and carries the schema's name, `ehos_<application>_<environment>` (D-63). A binding
+  across D-57's line, a production environment to a non-production resource or the reverse, is
+  refused. So is an application's binding whose schema's name another binding has or that is
+  longer than 57 characters, and an application's first binding when its schema would be longer
+  than 57 characters in another environment there is (D-63). A name PostgreSQL reserves (`pg_…`,
+  `information_schema`) is refused too, though the prefix means none can be derived any more: the
+  check stays in case the name's form changes. Once a deployment has used a binding it does not
+  move. Every one of these is a decision, recorded allowed or refused.
 
   `resolve/4` answers which resource, and which schema, a deployment's need would get. An
   application served by the environment's default has no binding of its own until its first
   deployment, which inserts it with the schema's name (step 6): the unique index on that name is
-  what keeps two applications, `a-b` in `c` and `a` in `b-c`, from sharing `a_b_c`.
+  what keeps two applications, `a-b` in `c` and `a` in `b-c`, from sharing `ehos_a_b_c`.
+
+  An environment is checked from the other side: `too_long_in/1` names the applications with a
+  binding of their own whose schema would not fit in it, which `Ehos.Environments.create/2` refuses
+  (D-63).
   """
 
   import Ecto.Query, warn: false
@@ -44,6 +51,17 @@ defmodule Ehos.Resources do
   # PostgreSQL's 63 less `_owner`, the longer of the two roles' suffixes (D-54).
   @max_schema_length 57
 
+  # What every schema EHOS makes, and so every role, starts with (D-63): roles are the whole
+  # instance's, and the prefix tells EHOS's from others'.
+  @schema_prefix "ehos_"
+
+  # What an application's and an environment's names may take together in a schema's name: 57 less
+  # the prefix and the `_` between them. `-` is written as `_`, which keeps the length.
+  @room @max_schema_length - String.length(@schema_prefix) - 1
+
+  # The most names a refusal's details or message lists; it says how many there are in all.
+  @max_listed 10
+
   # An arbitrary key for PostgreSQL's advisory lock: "EHRS" in ASCII. Two governance pods started
   # together register the chart's list one after the other.
   @register_lock 0x45485253
@@ -67,6 +85,7 @@ defmodule Ehos.Resources do
           | :used
           | :schema_taken
           | :schema_too_long
+          | :schema_too_long_elsewhere
           | :schema_reserved
 
   @typedoc "Why a need cannot be bound, as `resolve/4` answers it."
@@ -76,6 +95,7 @@ defmodule Ehos.Resources do
           | {:version, Resource.t()}
           | {:schema_taken, String.t()}
           | {:schema_too_long, String.t()}
+          | {:schema_too_long_elsewhere, environments :: [String.t()]}
           | {:schema_reserved, String.t()}
 
   @doc "The longest name a resource may have."
@@ -93,14 +113,96 @@ defmodule Ehos.Resources do
 
   @doc """
   The schema an application gets in an environment, and the prefix of its two roles' names:
-  `<application>_<environment>`, with `-` written as `_` (D-54).
+  `ehos_<application>_<environment>`, with `-` written as `_` (D-54, D-63). The `EhosDeployment`
+  definition and the operator check a deployment's schema against the same form.
 
       iex> Ehos.Resources.schema_name("ledger", "production-eu")
-      "ledger_production_eu"
+      "ehos_ledger_production_eu"
   """
   @spec schema_name(String.t(), String.t()) :: String.t()
   def schema_name(application, environment),
-    do: String.replace(application <> "_" <> environment, "-", "_")
+    do: String.replace(@schema_prefix <> application <> "_" <> environment, "-", "_")
+
+  @doc """
+  The schemas that would be longer than `max_schema_length/0` in an environment named
+  `environment`, of the applications that have a binding of their own, in their order (D-63).
+  Creating the environment is refused while there is one.
+  """
+  @spec too_long_in(String.t()) :: [String.t()]
+  def too_long_in(environment) do
+    # A schema is too long exactly when its application's name is longer than what the
+    # environment's leaves, so the query keeps only those.
+    room = @room - String.length(environment)
+
+    Repo.all(
+      from a in with_binding(),
+        where: fragment("length(?)", a.name) > ^room,
+        order_by: a.name,
+        select: a.name
+    )
+    |> Enum.map(&schema_name(&1, environment))
+  end
+
+  @doc """
+  The environments where `application`'s schema would be longer than `max_schema_length/0`, in
+  their order, while it has no binding of its own; none once it has one, since a new environment
+  is then checked against it instead (D-63). Its first binding is refused while there is one.
+  """
+  @spec too_long_elsewhere(String.t()) :: [String.t()]
+  def too_long_elsewhere(application) do
+    if Repo.exists?(from a in with_binding(), where: a.name == ^application) do
+      []
+    else
+      room = @room - String.length(application)
+
+      Repo.all(
+        from e in Environments.current(),
+          where: fragment("length(?)", e.name) > ^room,
+          order_by: e.name,
+          select: e.name
+      )
+    end
+  end
+
+  @doc """
+  `names`, the first #{@max_listed} of them joined, and how many more there are.
+
+      iex> Ehos.Resources.listed(["a", "b"])
+      "a, b"
+  """
+  @spec listed([String.t()]) :: String.t()
+  def listed(names) do
+    case Enum.split(names, @max_listed) do
+      {shown, []} -> Enum.join(shown, ", ")
+      {shown, rest} -> Enum.join(shown, ", ") <> " and #{length(rest)} more"
+    end
+  end
+
+  @doc "The details a refusal keeps of `names`, under `key`: the first few, and how many in all."
+  @spec listed_details(String.t(), [String.t()]) :: map()
+  def listed_details(key, names),
+    do: %{key => Enum.take(names, @max_listed), "count" => length(names)}
+
+  # The applications that have a binding of their own, and so a schema.
+  defp with_binding do
+    from a in Application,
+      where: a.id in subquery(from b in Binding, select: b.application_id)
+  end
+
+  @doc """
+  The longest name an environment may have so that the schema of every application with a binding
+  of its own fits in it, at most `Ehos.Environments.Environment.max_name_length/0` (D-63).
+  """
+  @spec longest_environment_name() :: non_neg_integer()
+  def longest_environment_name do
+    case Repo.one(from a in with_binding(), select: max(fragment("length(?)", a.name))) do
+      nil ->
+        Environment.max_name_length()
+
+      longest when is_integer(longest) ->
+        (@room - longest) |> max(0) |> min(Environment.max_name_length())
+    end
+  end
 
   @doc """
   The class of resource an environment may be bound to (D-57): a production environment to a
@@ -335,9 +437,11 @@ defmodule Ehos.Resources do
 
   @doc """
   Binds `resource` as `application`'s own in `environment`, as a decision of `scope`: its schema
-  there, `<application>_<environment>`, goes on that resource rather than on the default's. Refused
-  across D-57's line, to a resource whose class is not set, when the application's binding there
-  has been used by a deployment, and when the schema's name is another binding's or too long.
+  there, `ehos_<application>_<environment>`, goes on that resource rather than on the default's.
+  Refused across D-57's line, to a resource whose class is not set, when the application's binding
+  there has been used by a deployment, when the schema's name is another binding's or too long, and,
+  for the application's first binding, when its schema would be too long in another environment
+  (D-63).
   """
   @spec bind_application(Scope.t() | nil, Environment.t(), Application.t(), Resource.t()) ::
           {:ok, Binding.t()} | {:error, refusal() | Ecto.Changeset.t()}
@@ -361,6 +465,7 @@ defmodule Ehos.Resources do
            {:ok, resource} <- current(resource),
            :ok <- on_its_side(environment, resource),
            :ok <- fits(schema),
+           :ok <- fits_elsewhere(application),
            existing = locked_binding(environment, resource.kind, application.id),
            :ok <- unused(existing),
            do: put_own(existing, environment, application, resource, schema)
@@ -548,6 +653,9 @@ defmodule Ehos.Resources do
       Repo.exists?(from b in Binding, where: b.schema == ^schema) ->
         {:error, {:schema_taken, schema}}
 
+      (elsewhere = too_long_elsewhere(application)) != [] ->
+        {:error, {:schema_too_long_elsewhere, elsewhere}}
+
       true ->
         {:ok, default.resource, schema}
     end
@@ -614,6 +722,16 @@ defmodule Ehos.Resources do
       String.length(schema) > @max_schema_length -> {:error, :schema_too_long}
       reserved?(schema) -> {:error, :schema_reserved}
       true -> :ok
+    end
+  end
+
+  defp fits_elsewhere(%Application{name: name}) do
+    case too_long_elsewhere(name) do
+      [] ->
+        :ok
+
+      names ->
+        {:error, :schema_too_long_elsewhere, details: listed_details("environments", names)}
     end
   end
 

@@ -78,8 +78,8 @@ defmodule Ehos.Operator.Grants do
   @doc """
   The statements, for `schema`, its `owner` and its `runtime` role.
 
-      iex> Ehos.Operator.Grants.statements("ledger_production", "ledger_production_owner", "ledger_production_app") |> hd()
-      ~s|GRANT USAGE ON SCHEMA "ledger_production" TO "ledger_production_app"|
+      iex> Ehos.Operator.Grants.statements("ehos_ledger_production", "ehos_ledger_production_owner", "ehos_ledger_production_app") |> hd()
+      ~s|GRANT USAGE ON SCHEMA "ehos_ledger_production" TO "ehos_ledger_production_app"|
   """
   @spec statements(String.t(), String.t(), String.t()) :: [String.t()]
   def statements(schema, owner, runtime) do

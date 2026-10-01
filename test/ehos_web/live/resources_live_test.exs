@@ -158,7 +158,7 @@ defmodule EhosWeb.ResourcesLiveTest do
       |> render_submit()
 
       [binding] = Resources.bindings(environment)
-      assert has_element?(view, "#overrides-#{binding.id}", "ledger_production")
+      assert has_element?(view, "#overrides-#{binding.id}", "ehos_ledger_production")
 
       view |> element("#overrides-#{binding.id}-unbind") |> render_click()
 
@@ -204,7 +204,7 @@ defmodule EhosWeb.ResourcesLiveTest do
 
       # The list of applications needs ehos.application.register; their bindings here do too.
       refute has_element?(view, "#application-resources")
-      refute render(view) =~ "ledger_production"
+      refute render(view) =~ "ehos_ledger_production"
 
       # A binding asked for all the same is refused, and recorded.
       render_submit(view, "bind_application", %{
@@ -264,6 +264,8 @@ defmodule EhosWeb.ResourcesLiveTest do
             :used,
             :schema_taken,
             :schema_too_long,
+            :schema_too_long_elsewhere,
+            {:schema_too_long_elsewhere, ["review-1"]},
             :schema_reserved,
             Ecto.Changeset.change(%Resource{})
           ] do
@@ -389,6 +391,24 @@ defmodule EhosWeb.ResourcesLiveTest do
       render_click(view, "unbind", %{"id" => other.id})
       assert has_element?(view, "#flash-error", "That binding no longer exists.")
       assert Resources.get_binding(other.id)
+    end
+
+    # D-63: fits here, but not in the other environment, which the refusal names.
+    test "an application's first binding refused for another environment names it", %{conn: conn} do
+      environment_fixture(%{name: "production", type: "production"})
+      long = environment_fixture(%{name: String.duplicate("e", 40), type: "production"})
+      application = Repo.insert!(%Application{name: String.duplicate("a", 20)})
+      resource = resource_fixture()
+
+      {:ok, view, _html} = live(conn, ~p"/environments/production")
+
+      view
+      |> form("#application-resource-form",
+        override: %{application: application.id, resource: resource.id}
+      )
+      |> render_submit()
+
+      assert has_element?(view, "#flash-error", "longer than 57 characters in #{long.name}.")
     end
   end
 end

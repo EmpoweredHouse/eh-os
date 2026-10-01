@@ -13,6 +13,7 @@ defmodule Ehos.EnvironmentDecisionsTest do
   alias Ehos.Audit.Event
   alias Ehos.Environments
   alias Ehos.Environments.{ClusterMock, Environment}
+  alias Ehos.Resources
 
   @moduletag evidence: "D-58"
 
@@ -215,6 +216,49 @@ defmodule Ehos.EnvironmentDecisionsTest do
                Environments.create(Scope.release(), %{name: "production", type: "production"})
 
       assert [%{outcome: :allowed, via: :release, actor_id: nil}] = events("environment.create")
+    end
+  end
+
+  # D-63: an environment is checked against the applications that already have a database, so a
+  # name PostgreSQL would cut is refused where it is chosen.
+  describe "creating an environment beside an application with a database" do
+    setup %{operator: operator} do
+      # `ehos_` and 40 characters and `_` leave the environment 11 of the schema's 57.
+      application = Repo.insert!(%Applications.Application{name: String.duplicate("a", 40)})
+      home = environment_fixture(%{type: "production", name: "p"})
+
+      {:ok, _binding} =
+        Resources.bind_application(operator, home, application, resource_fixture())
+
+      %{application: application}
+    end
+
+    test "is refused, and recorded, when the application's schema would be too long in it", c do
+      name = String.duplicate("e", 12)
+
+      assert {:error, :schema_too_long} =
+               Environments.create(c.operator, %{name: name, type: "ephemeral"})
+
+      assert Environments.get_environment_by_name(name) == nil
+
+      assert [%{outcome: :refused, reason: "schema_too_long"} = event] =
+               events("environment.create")
+
+      assert event.details["too_long"] == ["ehos_#{c.application.name}_#{name}"]
+      assert event.details["longest_name"] == 11
+    end
+
+    test "is allowed with a name one character shorter", c do
+      no_object()
+      written(self())
+
+      assert {:ok, %Environment{}} =
+               Environments.create(c.operator, %{
+                 name: String.duplicate("e", 11),
+                 type: "ephemeral"
+               })
+
+      assert Resources.longest_environment_name() == 11
     end
   end
 

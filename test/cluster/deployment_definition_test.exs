@@ -73,13 +73,17 @@ defmodule Ehos.Cluster.DeploymentDefinitionTest do
     output
   end
 
-  test "a schema other than <application>_<environment>, or a name other than <application>-<environment>, is refused",
+  test "a schema other than ehos_<application>_<environment>, or a name other than <application>-<environment>, is refused",
        %{tmp_dir: dir} do
     for {manifest, why} <- [
           {deployment("ledger", "production", "ledger-production", %{
              "resource" => "shared",
-             "schema" => "payroll_production"
+             "schema" => "ehos_payroll_production"
            }), "another application's schema"},
+          {deployment("ledger", "production", "ledger-production", %{
+             "resource" => "shared",
+             "schema" => "ledger_production"
+           }), "the schema's form before D-63"},
           {deployment("ledger", "production", "payroll-production", nil),
            "a name not the application's and environment's"},
           {deployment("Ledger", "production", "Ledger-production", nil),
@@ -92,7 +96,7 @@ defmodule Ehos.Cluster.DeploymentDefinitionTest do
     ok =
       deployment("ledger", "production-eu", "ledger-production-eu", %{
         "resource" => "shared",
-        "schema" => "ledger_production_eu"
+        "schema" => "ehos_ledger_production_eu"
       })
 
     assert {_output, 0} = as_governance("create", ok, dir, ["--dry-run=server"])
@@ -105,7 +109,7 @@ defmodule Ehos.Cluster.DeploymentDefinitionTest do
     application = "def#{suffix}"
     environment = "nowhere"
     name = "#{application}-#{environment}"
-    data = %{"resource" => "shared", "schema" => "#{application}_#{environment}"}
+    data = %{"resource" => "shared", "schema" => "ehos_#{application}_#{environment}"}
 
     # Its environment does not exist, so the operator provisions nothing for it.
     assert {_output, 0} =

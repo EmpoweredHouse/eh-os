@@ -135,6 +135,16 @@ break what the one before it offered.
 
 ### Changed
 
+- **Breaking, for developers:** an application's schema is `ehos_<application>_<environment>`, and
+  its roles `<schema>_owner` and `<schema>_app`, so every schema and role EHOS makes on a
+  PostgreSQL server says it is EHOS's ([D-63](docs/adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md)).
+  The `EhosDeployment` definition and the operator refuse the old form, so a binding made before
+  is refused at its next deployment: run `mix ecto.reset` for the compose database, and
+  `mix ehos.cluster down` and `up` for the local cluster. A name PostgreSQL would cut is refused
+  when it is chosen: creating an environment, when an application with a database would get a
+  schema longer than 57 characters in it, with the longest name that would fit; and an
+  application's first database binding, when its schema would be too long in another environment.
+  Each refusal is recorded.
 - The governance plane's server writes `EhosEnvironment` objects, so its container carries its
   service account's token again; the migrations' does not. The operator gains two `ClusterRole`s.
 - Creating an environment, in the console or with `Ehos.Release.create_environment/2`, writes its

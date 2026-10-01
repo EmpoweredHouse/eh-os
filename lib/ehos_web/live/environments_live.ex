@@ -157,6 +157,15 @@ defmodule EhosWeb.EnvironmentsLive do
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply, assign(socket, :form, to_form(Map.put(changeset, :action, :insert)))}
 
+      # D-63: says which schemas, read again for the name refused.
+      {:error, :schema_too_long} ->
+        {:noreply,
+         put_flash(
+           socket,
+           :error,
+           refusal({:schema_too_long, Resources.too_long_in(params["name"])})
+         )}
+
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, refusal(reason))}
     end
@@ -221,7 +230,7 @@ defmodule EhosWeb.EnvironmentsLive do
   end
 
   @doc false
-  @spec refusal(atom()) :: String.t()
+  @spec refusal(atom() | {:schema_too_long, [String.t()]}) :: String.t()
   def refusal(:forbidden), do: "Creating and removing environments needs ehos.environment.manage."
 
   def refusal(:being_removed),
@@ -236,4 +245,15 @@ defmodule EhosWeb.EnvironmentsLive do
 
   def refusal(:cluster_refused),
     do: "The cluster refused the change or could not be reached, so nothing was changed."
+
+  def refusal({:schema_too_long, schemas}),
+    do:
+      "An application with a database has a name too long for an environment of that name" <>
+        if(schemas == [],
+          do: "",
+          else:
+            ": #{Resources.listed(schemas)} would be longer than " <>
+              "#{Resources.max_schema_length()} characters"
+        ) <>
+        ". Name it with at most #{Resources.longest_environment_name()} characters."
 end

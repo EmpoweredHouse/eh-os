@@ -53,7 +53,7 @@ spec:
                       pattern: ^[a-z]([-a-z0-9]{0,48}[a-z0-9])?$
                       type: string
                     schema:
-                      description: The schema, <application>_<environment>, and its roles' prefix.
+                      description: The schema, ehos_<application>_<environment>, and its roles' prefix.
                       pattern: ^[a-z][a-z0-9_]{0,56}$
                       type: string
                   required:
@@ -130,8 +130,8 @@ spec:
                 - health
               type: object
               x-kubernetes-validations:
-                - message: spec.data.schema must be <application>_<environment>, with - as _.
-                  rule: "!has(self.data) || self.data.schema == (self.application + '_' + self.environment).replace('-', '_')"
+                - message: spec.data.schema must be ehos_<application>_<environment>, with - as _.
+                  rule: "!has(self.data) || self.data.schema == ('ehos_' + self.application + '_' + self.environment).replace('-', '_')"
                 - message: spec.data does not move once given.
                   rule: '!has(oldSelf.data) || (has(self.data) && self.data == oldSelf.data)'
                 - message: A deployment's application and environment do not change.

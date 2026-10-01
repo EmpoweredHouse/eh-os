@@ -129,7 +129,8 @@ defmodule EhosWeb.ResourcesLive do
   def serves(:non_production), do: "non-production environments"
 
   @doc false
-  @spec refusal(atom() | Ecto.Changeset.t()) :: String.t()
+  @spec refusal(atom() | {:schema_too_long_elsewhere, [String.t()]} | Ecto.Changeset.t()) ::
+          String.t()
   def refusal(:forbidden), do: "Classifying and binding resources needs ehos.resource.manage."
   def refusal(:already_set), do: "That resource's class is set already, and never changes."
   def refusal(:invalid), do: "A resource serves production environments or non-production ones."
@@ -150,12 +151,23 @@ defmodule EhosWeb.ResourcesLive do
 
   def refusal(:schema_too_long),
     do:
-      "The schema's name, <application>_<environment>, would be longer than " <>
+      "The schema's name, ehos_<application>_<environment>, would be longer than " <>
         "#{Resources.max_schema_length()} characters."
 
   def refusal(:schema_reserved),
     do:
       "The schema's name would be one PostgreSQL reserves for itself: pg_… or information_schema."
+
+  def refusal(:schema_too_long_elsewhere), do: refusal({:schema_too_long_elsewhere, []})
+
+  def refusal({:schema_too_long_elsewhere, environments}),
+    do:
+      "This is the application's first binding, and its schema would be longer than " <>
+        "#{Resources.max_schema_length()} characters in " <>
+        if(environments == [],
+          do: "another environment.",
+          else: Resources.listed(environments) <> "."
+        )
 
   def refusal(%Ecto.Changeset{}), do: "The binding changed meanwhile. Try again."
 end

@@ -240,15 +240,26 @@ defmodule Ehos.DeploymentsTest do
       assert refusal =~ "is longer than 57 characters"
     end
 
-    test "a database whose schema's name PostgreSQL reserves is refused", c do
+    test "a database is refused when its schema would be too long in another environment", c do
+      default_binding_fixture(c.production, resource_fixture(version: 18))
+      long = environment_fixture(%{type: "ephemeral", name: String.duplicate("e", 51)})
+
+      assert {:ok, preview} = preview(c.admin, c.production, v2())
+
+      assert preview.refusals == [
+               "needs.database: its schema would be longer than 57 characters in #{long.name}"
+             ]
+    end
+
+    # Under D-54 `pg` in `database` was `pg_database`, a name PostgreSQL reserves (D-63).
+    test "a database never gets a schema's name PostgreSQL reserves", c do
       database = environment_fixture(%{type: "production", name: "database"})
       default_binding_fixture(database, resource_fixture())
 
       assert {:ok, preview} = preview(c.admin, database, rename_v2(v2(), "pg"))
-
-      assert preview.refusals == [
-               "needs.database: the schema pg_database is a name PostgreSQL reserves"
-             ]
+      assert preview.refusals == []
+      assert [%{binding: {:bound, bound}}] = preview.needs
+      assert bound =~ "schema ehos_pg_database"
     end
 
     test "a workload that needs nothing has nothing to bind, and nothing refuses it", c do
