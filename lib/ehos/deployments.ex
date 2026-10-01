@@ -14,10 +14,12 @@ defmodule Ehos.Deployments do
   `activating`, or `failed` with the cluster's answer.
   """
 
+  alias Ehos.Accounts
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Applications.{Application, EhosYaml, Manifest, ManifestVersion}
   alias Ehos.Audit
+  alias Ehos.Audit.Event
   alias Ehos.Authority
   alias Ehos.Credentials
   alias Ehos.Deployments.{Cluster, Deployment}
@@ -164,11 +166,13 @@ defmodule Ehos.Deployments do
     runtime = parsed.manifest.runtime
     needs = needs(environment, name, runtime)
 
-    # What the decision would refuse the names or the data for, said as it would say it.
+    # What the decision would refuse the names or the data for, said as its record says it.
+    about = %{"application" => name, "environment" => environment.name}
+
     naming =
-      for {_reason, _details, sentence} <-
+      for {reason, details} <-
             naming(environment, name, runtime) ++ kept(environment, application, runtime),
-          do: sentence
+          do: sentence(reason, details, about)
 
     %{
       application: parsed.manifest.application,
@@ -248,6 +252,7 @@ defmodule Ehos.Deployments do
           | :database_kept
           | :schema_taken
           | :binding_moved
+          | :changed
           | Ecto.Changeset.t()
 
   @doc """
@@ -281,13 +286,17 @@ defmodule Ehos.Deployments do
   `superseded`, and its objects are not written: `{:error, {:superseded, deployment}}`. The writes
   hold the object's lock, and no row: deployments of other objects go on meanwhile. The version
   stays in force, as an activation's does.
+
+  With `in_force:`, the digest of the version in force there that a preview showed, or nil for
+  none, the decision is refused as `:changed`, and recorded, when another is in force by then: what
+  is deployed is what the person confirmed, as an activation's `replacing:` makes it.
   """
-  @spec deploy(Scope.t() | nil, Environment.t(), String.t(), binary()) ::
+  @spec deploy(Scope.t() | nil, Environment.t(), String.t(), binary(), keyword()) ::
           {:ok, Deployment.t()}
           | {:error, refusal()}
           | {:error, {:cluster_refused | :superseded, Deployment.t()}}
-  def deploy(scope, %Environment{} = environment, image, document)
-      when is_binary(image) and is_binary(document) do
+  def deploy(scope, %Environment{} = environment, image, document, opts \\ [])
+      when is_binary(image) and is_binary(document) and is_list(opts) do
     about = %{"environment" => environment.name}
 
     with :ok <- deploys_there(scope, environment, "deployment.deploy"),
@@ -302,7 +311,7 @@ defmodule Ehos.Deployments do
 
       decided =
         Audit.decide(scope, "deployment.deploy", [capability: @deploy, details: details], fn ->
-          decided(scope, environment, image, parsed)
+          decided(scope, environment, image, parsed, opts)
         end)
 
       with {:ok, {deployment, objects}} <- decided, do: realised(deployment, objects)
@@ -340,7 +349,7 @@ defmodule Ehos.Deployments do
     end
   end
 
-  defp decided(scope, environment, image, parsed) do
+  defp decided(scope, environment, image, parsed, opts) do
     name = parsed.manifest.application
     runtime = parsed.manifest.runtime
 
@@ -349,6 +358,7 @@ defmodule Ehos.Deployments do
          at = authority_scope(application, environment),
          :ok <- allowed(scope, @deploy, at),
          :ok <- authority_allowed(scope, application, environment, parsed, at),
+         :ok <- as_previewed(application, environment, opts),
          {:ok, bound} <- bound(environment, name, runtime),
          :ok <- first_refusal(naming(environment, name, runtime)),
          :ok <- first_refusal(kept(environment, application, runtime)) do
@@ -416,6 +426,16 @@ defmodule Ehos.Deployments do
     end
   end
 
+  defp as_previewed(application, environment, opts) do
+    with {:ok, shown} <- Keyword.fetch(opts, :in_force),
+         in_force = application && Applications.version_in_force(application, environment),
+         now when now != shown <- in_force && in_force.digest do
+      {:error, :changed, details: %{"previewed" => shown, "in_force" => now}}
+    else
+      _same_or_unasked -> :ok
+    end
+  end
+
   # FM-28: a need the environment cannot bind refuses the deployment before anything is written.
   defp bound(environment, application, runtime) do
     needs = needs(environment, application, runtime)
@@ -435,7 +455,7 @@ defmodule Ehos.Deployments do
 
   defp first_refusal([]), do: :ok
 
-  defp first_refusal([{reason, details, _sentence} | _rest]),
+  defp first_refusal([{reason, details} | _rest]),
     do: {:error, reason, details: details}
 
   defp entry_names(application, runtime),
@@ -443,15 +463,14 @@ defmodule Ehos.Deployments do
 
   # D-55: what the deployment's objects are called is its own, and within the bounds of the names
   # it becomes: an entry's name is a DNS label, and a public one's host a host name. Each is a
-  # refusal, its details and the sentence a preview says it with.
+  # refusal and its details, which sentence/3 says.
   defp naming(environment, application, runtime) do
     names = entry_names(application, runtime)
     domain = URI.parse(Credentials.issuer()).host
 
     too_long =
       for name <- names, String.length(name) > @max_label_length do
-        {:name_too_long, %{"name" => name},
-         "the entry's name #{name} is longer than #{@max_label_length} characters"}
+        {:name_too_long, %{"name" => name}}
       end
 
     hosts =
@@ -460,8 +479,7 @@ defmodule Ehos.Deployments do
           host =
             "#{Ehos.Cluster.entry_name(application, serve.name)}.#{environment.name}.#{domain}",
           String.length(host) > @max_host_length do
-        {:host_too_long, %{"host" => host},
-         "the address #{host} is longer than #{@max_host_length} characters"}
+        {:host_too_long, %{"host" => host}}
       end
 
     too_long ++
@@ -485,8 +503,7 @@ defmodule Ehos.Deployments do
     for %{names: theirs, application: other} <- Repo.all(latest),
         shared = Enum.filter(names, &(&1 in theirs)),
         shared != [] do
-      {:name_taken, %{"names" => shared, "application" => other},
-       "#{Enum.join(shared, ", ")} is #{other}'s in #{environment.name}"}
+      {:name_taken, %{"names" => shared, "held_by" => other}}
     end
   end
 
@@ -508,8 +525,7 @@ defmodule Ehos.Deployments do
       )
 
     for {other, elsewhere} <- held_by do
-      {:object_taken, %{"object" => name, "application" => other, "environment" => elsewhere},
-       "the object #{name} is #{other}'s in #{elsewhere}"}
+      {:object_taken, %{"object" => name, "held_by" => other, "held_in" => elsewhere}}
     end
   end
 
@@ -520,10 +536,7 @@ defmodule Ehos.Deployments do
 
   defp kept(environment, application, _runtime) do
     if Resources.used?(environment, application, "postgres"),
-      do: [
-        {:database_kept, %{"need" => "database"},
-         "#{application.name} used a database in #{environment.name}, which stays bound"}
-      ],
+      do: [{:database_kept, %{"need" => "database"}}],
       else: []
   end
 
@@ -631,6 +644,269 @@ defmodule Ehos.Deployments do
   end
 
   defp confirmed(result, _name, _objects), do: result
+
+  # What a refusal says, from its reason, its details and what it was about: the application's
+  # name and the environment's. The preview says it so, and an application's page from the record,
+  # whose details are what this module put there; anything else is said by its reason alone.
+  defp sentence(:forbidden, %{"needs" => capability}, %{"environment" => environment})
+       when is_binary(capability),
+       do: "it needs #{capability} in #{environment}"
+
+  defp sentence(:unbound, %{"needs" => [_ | _] = reasons}, _about), do: Enum.join(reasons, "; ")
+
+  defp sentence(:name_too_long, %{"name" => name}, _about),
+    do: "the entry's name #{name} is longer than #{@max_label_length} characters"
+
+  defp sentence(:host_too_long, %{"host" => host}, _about),
+    do: "the address #{host} is longer than #{@max_host_length} characters"
+
+  defp sentence(:name_taken, %{"names" => [_ | _] = names, "held_by" => other}, about),
+    do: "#{Enum.join(names, ", ")} is #{other}'s in #{about["environment"]}"
+
+  defp sentence(:object_taken, %{"object" => name, "held_by" => other, "held_in" => there}, _),
+    do: "the object #{name} is #{other}'s in #{there}"
+
+  defp sentence(:database_kept, _details, about),
+    do: "#{about["application"]} used a database in #{about["environment"]}, which stays bound"
+
+  defp sentence(:schema_taken, %{"schema" => schema}, _about),
+    do: "the schema #{schema} is another binding's"
+
+  defp sentence(:binding_moved, _details, _about),
+    do: "the application's binding moved while the deployment was decided"
+
+  defp sentence(:changed, _details, about),
+    do: "the version in force in #{about["environment"]} changed after the preview"
+
+  defp sentence(:not_found, _details, about), do: "#{about["environment"]} was removed meanwhile"
+  defp sentence(reason, _details, _about), do: "refused: #{reason}"
+
+  ## Reading
+
+  # The reasons the decision records, as sentence/3 knows them; the record keeps them as text.
+  @recorded ~w(forbidden unbound name_too_long host_too_long name_taken object_taken
+               database_kept schema_taken binding_moved changed not_found)a
+            |> Map.new(&{Atom.to_string(&1), &1})
+
+  # A deployment the cluster has, or is being given: the latest of these is the one in force. One
+  # that failed left the objects of the one before it, and one superseded was never written.
+  @in_force_states [:pending, :activating, :active]
+
+  # How many deployments, and how many refusals, an application's page shows in an environment.
+  @history_limit 50
+
+  @doc """
+  The environments `scope` may deploy to, in the order of their names: those its
+  `ehos.application.deploy` reaches. Whether it may deploy a manifest's application there is for
+  `preview/3` to say, once the manifest names it.
+  """
+  @spec environments(Scope.t() | nil) :: [Environment.t()]
+  def environments(scope) do
+    held = Authority.scopes(principal(scope), @deploy)
+
+    for environment <- Environments.list_environments(),
+        Enum.any?(held, &reaches?(&1, environment)),
+        do: environment
+  end
+
+  @doc """
+  The environments where `scope` may see the application's deployments, in the order of their
+  names: those where it holds `ehos.application.deploy` or `ehos.application.register` for the
+  application.
+  """
+  @spec visible_environments(Scope.t() | nil, Application.t()) :: [Environment.t()]
+  def visible_environments(scope, %Application{id: id}) do
+    held = held(scope)
+
+    for environment <- Environments.list_environments(),
+        Enum.any?(held, &Authority.contains?(&1, {:application, id, environment.id})),
+        do: environment
+  end
+
+  defp held(scope),
+    do: Enum.flat_map([@deploy, @register], &Authority.scopes(principal(scope), &1))
+
+  @typedoc """
+  A deployment as an application's page lists it, with who decided it, or a deployment refused,
+  from the audit record (FM-21), with who asked for it and why it was refused.
+  """
+  @type past ::
+          %{kind: :deployment, at: DateTime.t(), deployment: Deployment.t(), by: String.t() | nil}
+          | %{
+              kind: :refused,
+              at: DateTime.t(),
+              id: Ecto.UUID.t(),
+              image: String.t() | nil,
+              digest: String.t() | nil,
+              by: String.t() | nil,
+              why: String.t()
+            }
+
+  @typedoc """
+  An application's deployments in an environment: the one in force, the addresses of its public
+  entries, and the deployments and refusals before it, newest first.
+  """
+  @type history :: %{in_force: past() | nil, addresses: [String.t()], before: [past()]}
+
+  @doc """
+  The application's deployments in `environment`, for someone who holds `ehos.application.deploy`
+  or `ehos.application.register` for it there: the latest that the cluster has or is being given,
+  which is in force, and the addresses of its public entries (D-55); then the other deployments
+  and the deployments refused, newest first, at most 50 of each. A refusal is listed when the
+  decision refused it, which is once the manifest named the application.
+  """
+  @spec history(Scope.t() | nil, Application.t(), Environment.t()) ::
+          {:ok, history()} | {:error, :forbidden}
+  def history(scope, %Application{} = application, %Environment{} = environment) do
+    at = {:application, application.id, environment.id}
+
+    if Enum.any?(held(scope), &Authority.contains?(&1, at)) do
+      {:ok, read_history(application, environment)}
+    else
+      {:error, :forbidden}
+    end
+  end
+
+  defp read_history(application, environment) do
+    ours = from d in Deployment, where: d.application_id == ^application.id
+
+    ours =
+      from d in ours,
+        where: d.environment_id == ^environment.id,
+        order_by: [desc: d.inserted_at, desc: d.id]
+
+    in_force =
+      Repo.one(
+        from d in ours,
+          where: d.state in ^@in_force_states,
+          limit: 1,
+          preload: :manifest_version
+      )
+
+    deployments =
+      Repo.all(
+        from d in ours,
+          where: d.id != ^((in_force && in_force.id) || Ecto.UUID.generate()),
+          limit: ^@history_limit
+      )
+
+    refused = refused(application, environment)
+
+    labels =
+      [in_force | deployments]
+      |> Enum.reject(&is_nil/1)
+      |> Enum.map(& &1.deployed_by_id)
+      |> Enum.concat(for event <- refused, event.actor_id, do: event.actor_id)
+      |> Accounts.principal_labels()
+
+    about = %{"application" => application.name, "environment" => environment.name}
+
+    before =
+      Enum.map(deployments, &listed(&1, labels)) ++
+        Enum.map(refused, &listed_refusal(&1, labels, about))
+
+    %{
+      in_force: in_force && listed(in_force, labels),
+      addresses: addresses(in_force, application, environment),
+      before: Enum.sort_by(before, & &1.at, {:desc, DateTime})
+    }
+  end
+
+  # D-39: what the decision refused once it knew the application. An environment of the same name
+  # removed before this one was created is not this one.
+  defp refused(application, environment) do
+    Repo.all(
+      from e in Event,
+        where:
+          e.action == "deployment.deploy" and e.outcome == :refused and
+            fragment("(?->>'application')", e.details) == ^application.name and
+            fragment("(?->>'environment')", e.details) == ^environment.name and
+            e.occurred_at >= ^environment.inserted_at,
+        order_by: [desc: e.occurred_at, desc: e.id],
+        limit: ^@history_limit
+    )
+  end
+
+  defp listed(deployment, labels),
+    do: %{
+      kind: :deployment,
+      at: deployment.inserted_at,
+      deployment: deployment,
+      by: label(labels, deployment.deployed_by_id)
+    }
+
+  defp listed_refusal(event, labels, about) do
+    why =
+      case Map.fetch(@recorded, event.reason) do
+        {:ok, reason} -> sentence(reason, event.details, about)
+        :error -> "refused: #{event.reason}"
+      end
+
+    %{
+      kind: :refused,
+      at: event.occurred_at,
+      id: event.id,
+      image: text(event.details["image"]),
+      digest: text(event.details["digest"]),
+      by: label(labels, event.actor_id),
+      why: why
+    }
+  end
+
+  defp text(value) when is_binary(value), do: value
+  defp text(_value), do: nil
+
+  defp label(labels, id) do
+    case Map.fetch(labels, id) do
+      {:ok, %{label: label}} -> label
+      :error -> nil
+    end
+  end
+
+  # D-55: a public entry is served at `<entry's name>.<environment>.<domain>`, as the operator's
+  # Ingress names it.
+  defp addresses(nil, _application, _environment), do: []
+
+  defp addresses(%Deployment{manifest_version: version}, application, environment) do
+    domain = URI.parse(Credentials.issuer()).host
+
+    for %{"name" => name, "public" => true} <- ManifestVersion.document(version)["serves"] || [],
+        do:
+          "https://#{Ehos.Cluster.entry_name(application.name, name)}.#{environment.name}.#{domain}"
+  end
+
+  @doc """
+  What is deployed in `environment`, as `scope` may see it: each application whose deployments
+  there it may see (`history/3`), with the deployment in force, in the order of the applications'
+  names. Applications it may not see are left out, so it does not learn they are there.
+  """
+  @spec deployed(Scope.t() | nil, Environment.t()) :: [
+          %{application: Application.t(), deployment: Deployment.t()}
+        ]
+  def deployed(scope, %Environment{id: environment_id}) do
+    case held(scope) do
+      [] ->
+        []
+
+      held ->
+        Repo.all(
+          from d in Deployment,
+            join: a in assoc(d, :application),
+            where: d.environment_id == ^environment_id and d.state in ^@in_force_states,
+            distinct: d.application_id,
+            order_by: [asc: d.application_id, desc: d.inserted_at, desc: d.id],
+            preload: [application: a]
+        )
+        |> Enum.filter(fn deployment ->
+          Enum.any?(
+            held,
+            &Authority.contains?(&1, {:application, deployment.application_id, environment_id})
+          )
+        end)
+        |> Enum.map(&%{application: &1.application, deployment: &1})
+        |> Enum.sort_by(& &1.application.name)
+    end
+  end
 
   defp principal(scope), do: scope && scope.person
 end
