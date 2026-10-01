@@ -14,6 +14,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 5a · The register of resources, bindings, and the data instances in the chart | merged: PR #71, `95fa76d`; follow-ups #69, #70 and #72 | CI on `95fa76d` (run 36705355225): green; on the PR's last commit `5a91555` (run 36704800290): green |
 | 5b · The operator provisions a binding: roles, schema, passwords, grants | merged: PR #77, `96b4a36`; follow-up #73 merged: PR #80, `02a0d0a`; open follow-ups #74–#76, #78 and #79; D-59, D-60 and D-61 accepted by the user | CI on `96b4a36` (run 36769001911): green; on #80's merge `02a0d0a` (run 36773277133): green |
 | 6 · Deploying by digest | 6a merged: PR #83, `affb0a5`, on 1 October 2026; follow-up #84; D-62 accepted by the user on 1 October 2026. 6b1 (the decision and the API) merged: PR #85, `e77f44e`, on 1 October 2026. 6b2 (the console) in review: PR #87 from `stage-5/06b2-deploy-console`, follow-ups #88 and #89 | CI on `affb0a5` (run 36788775363): all five jobs green, Cluster included; on #85's last commit `eecfe10` (run 36793692708): all five green; on `e77f44e` (run 36824728288): running when 6b2 started |
+| 6x · Schema names `ehos_<application>_<environment>`, refused when chosen — D-63 | in progress on `adr/schema-names` (PR #86); D-63 accepted by the user on 1 October 2026 | — |
 | 7 · Status back, and what the operator undoes | not started | — |
 | 8 · The closing test — P-7, FM-11, FM-28, the recorded digest | not started | — |
 | 9 · Close the stage | not started | — |
@@ -987,6 +988,20 @@ Split on 30 September 2026 into three pull requests:
   deployments racing can still split a Service and its Ingress between the two applications.
 - **6c, the first client application**: the cluster test deploying step 3's image by digest, with
   its manifest, and calling it at its address with a credential EHOS issued.
+
+### 6x · Schema names that say EHOS's, refused when chosen — D-63
+
+Asked by the user on 1 October 2026, between 6b and 6c, and done before 6c deploys the first client
+application, so that no binding is made in the form D-63 replaces.
+
+- `Ehos.Resources.schema_name/2` gives `ehos_<application>_<environment>`; the `EhosDeployment`
+  rule (and the CRD generated from it) and `Ehos.Operator.Binding.from_deployment/1` check it.
+- Creating an environment is refused when an application that has a database binding would not
+  fit in it; an application's first database binding when it would not fit in an environment that
+  exists. Both are recorded, with the longest name that would fit or the environments where it
+  would not.
+- The tests that use literal schema names change; `mix ecto.reset` and a new local cluster clear
+  bindings in the old form.
 
 ### 7 · Status back, and what the operator undoes — D-53, D-55
 

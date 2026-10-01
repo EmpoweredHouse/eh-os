@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-01
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-54, D-55, D-56, D-57, D-58]
 ---
 
@@ -248,10 +248,8 @@ unit tests use change.
   - the moduledocs of `Ehos.Resources` and `Ehos.Resources.Binding`;
   - the console's resources page;
   - the tests that use literal schema names.
-- When accepted:
-  - D-54 gets a note under its title pointing here;
-  - [ARCHITECTURE.md](../ARCHITECTURE.md#what-the-operator-makes-of-each-concept), which quotes
-    `<application>_<environment>`, says the new form;
-  - the Stage 5 plan gets the step that implements it.
+- Accepted by the user on 1 October 2026. D-54 has a note under its title pointing here,
+  [ARCHITECTURE.md](../ARCHITECTURE.md#what-the-operator-makes-of-each-concept) says the new form,
+  and the Stage 5 plan has the step that implements it.
 - Revisit when a client's own database is registered as a resource (D-54), since another system
   may already use the prefix there.

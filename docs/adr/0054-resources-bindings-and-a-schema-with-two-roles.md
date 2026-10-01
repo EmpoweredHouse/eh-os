@@ -7,6 +7,11 @@ consulted: [ehos-knowledge decisions/0007-shared-postgres-with-schema-isolation.
 
 # D-54 · An application's need is bound, per environment, to a resource EHOS registers, and a need for PostgreSQL gets a schema `<application>_<environment>` on it, with an owner role that migrates and a runtime role that reads and writes
 
+*Amended by [D-63](0063-schema-names-carry-ehos-and-fit-when-chosen.md) (accepted, 1 October
+2026):* the schema is `ehos_<application>_<environment>`, which the `EhosDeployment` definition and
+the operator check exactly, and a name too long for PostgreSQL is refused when the second of its
+two halves is chosen, not only when a binding is made. The rest of this record stands.
+
 ## Context and problem statement
 
 Stage 5 hands a deployed application "a database schema and user … as a binding"
