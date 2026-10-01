@@ -10,6 +10,10 @@ decision-makers: [Emil]
 credential with a scoped capability also carries `scp`, the allowed values per capability and
 dimension.
 
+*Amended by [D-64](0064-people-sign-in-to-applications-through-ehos-with-oidc.md) (accepted, 1 October
+2026):* a credential is also the access token of OpenID Connect sign-in, renewed behind a session
+by a rotated refresh token, each renewal decided again from the bindings in force.
+
 *Extended by [D-44](0044-issuer-publishes-credential-metadata.md) (proposed, 27 September 2026):*
 EHOS publishes the longest lifetime it issues in an issuer document, and applications bound `exp`
 by it.

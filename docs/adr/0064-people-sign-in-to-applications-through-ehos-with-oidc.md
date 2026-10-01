@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-01
-decision-makers: []
+decision-makers: [Emil]
 consulted: [issue 95, RFC 6749, RFC 7636, RFC 8707, RFC 9700, OpenID Connect Core 1.0, OpenID Connect RP-Initiated Logout 1.0]
 ---
 
@@ -12,7 +12,8 @@ applications it deploys and for nobody else) and [D-33](0033-credential-format-a
 credential is renewed behind a session, not only asked for by hand). Bears on
 [D-51](0051-ehos-yaml-is-defined-by-ehos.md) (`ehos.yaml` gains a key) and on
 [D-44](0044-issuer-publishes-credential-metadata.md), which is proposed and says EHOS "is not an
-OAuth authorization server".
+OAuth authorization server": its issuer document stays, beside the provider's (below,
+*Discovery*).
 
 ## Context and problem statement
 
@@ -208,9 +209,22 @@ software.
   the person out of every application on that browser; that is what one sign-in means.
   Back-channel logout to the other clients is deferred: they cannot renew, so their sessions end
   within ten minutes.
-- **Discovery.** EHOS publishes `/.well-known/openid-configuration`. Whether D-44's
-  `ehos-issuer` document stays beside it or becomes members of it is for D-44, which is proposed,
-  to decide again in the light of this record.
+- **Discovery: two documents, side by side.** EHOS publishes `/.well-known/openid-configuration`
+  for the clients of sign-in, and keeps D-44's `/.well-known/ehos-issuer` for the verifier of
+  credentials, unchanged.
+  - The verifier in `eh_os_contract_auth` reads only `ehos-issuer`, as D-44 says, so an
+    application that never signs a browser in never depends on OpenID Connect, and a credential
+    copied from the console is checked exactly as one obtained by sign-in.
+  - `credential_max_lifetime` stays in `ehos-issuer` alone. It is an agreement between EHOS and the
+    verifier about what a leaked key can mint, not part of signing in, and it keeps D-44's
+    versioning: a member an older verifier must not ignore comes with `ehos.issuer/v2`, which that
+    verifier refuses. Discovery has no such rule; unknown members are ignored.
+  - `issuer` and `jwks_uri` appear in both, with the same values, served from one function and
+    pinned by a test, so they cannot drift.
+  - D-44 rejected RFC 8414's document partly because EHOS was not an authorization server. That
+    reason is gone. Its other two stand: a lifetime member would be an extension in a registry EHOS
+    does not own, and it would lose `ehos-issuer`'s versioning. D-44 itself expected this: when EHOS
+    offers an OAuth flow, it publishes the standard metadata for it, and the shared fields agree.
 
 **The provider's library: attesto, held to a gate.** attesto is the only Elixir provider that
 has, in a stable release, Ed25519 signing, keys supplied through a behaviour (`Attesto.Keystore`,
@@ -293,8 +307,8 @@ oidcc is also what EHOS uses when it becomes a relying party of a client's own i
   requests already holding a credential are decided, and a session whose credential expires cannot
   be renewed: its person is signed out of the application until EHOS returns, and nobody new can
   sign in. [§6.4](../ARCHITECTURE.md#64-when-something-breaks) says EHOS is not on the path of a
-  call; it is now on the path of a session every ten minutes, and §6.4 says so when this record is
-  accepted. A longer credential would loosen it at the cost of FM-20, and is not chosen.
+  call; it is now on the path of a session every ten minutes, and §6.4 now says so. A longer
+  credential would loosen it at the cost of FM-20, and is not chosen.
 - Bad, because a workload that may get credentials for other applications is worth more to an
   attacker: compromised, it acts in each of them as everyone who signs in. Mitigated by the
   agreement on the application's side, one audience per credential, and the audit record of each
@@ -324,6 +338,8 @@ Tests the stage must have, each in the suite and listed in its evidence:
   refused;
 - a binding removed, or a person disabled, while a session lives: the next renewal is refused and
   the application stops accepting the person within ten minutes ([FM-20](../TESTING.md#authority));
+- `issuer` and `jwks_uri` are identical in `/.well-known/openid-configuration` and
+  `/.well-known/ehos-issuer`;
 - a refresh token used twice revokes the sign-in, and two LiveView processes of one session whose
   credentials expire together renew without revoking it;
 - a client asking for a credential for an application it has not declared, or has declared without
@@ -380,9 +396,10 @@ Tests the stage must have, each in the suite and listed in its evidence:
   through `Attesto.Keystore`, refresh rotation with family revocation through
   `Attesto.RefreshStore`, PKCE required, end-session. Its stores are behaviours, with Ecto
   implementations to start from.
-- Good, because the OpenID Foundation lists attesto 1.0.0 as certified for the Basic OP,
-  RP-Initiated Logout OP and Back-Channel Logout OP profiles, as the research found it; to be
-  checked again before this record is accepted.
+- Good, because the research found attesto 1.0.0 listed by the OpenID Foundation as certified for
+  the Basic OP, RP-Initiated Logout OP and Back-Channel Logout OP profiles. That listing was not
+  confirmed independently when this record was accepted (the page renders its list with a script);
+  the spike's own conformance run is what counts.
 - Bad, because it is young and narrowly held: first release 30 May 2026, 57 releases and three
   major versions since, nearly every commit by one author. Its surface (OpenID for Verifiable
   Credentials, CIBA, FAPI) is far wider than what EHOS uses. This is what the gate is for.

@@ -7,6 +7,10 @@ consulted: [ehos-tools packages/ehos_app/priv/templates/ehos_app.install/ehos.ya
 
 # D-51 · `ehos.yaml` is defined by EHOS alone, as a versioned JSON Schema it publishes, and the console checks a file against it before anything is deployed
 
+*Extended by [D-64](0064-people-sign-in-to-applications-through-ehos-with-oidc.md) (accepted, 1 October
+2026):* a new version of `ehos.yaml` gains a key naming the other applications a workload's pages
+get a signed-in person's credentials for.
+
 ## Context and problem statement
 
 `ehos.yaml` is how a developer says what their workload needs in order to run
