@@ -53,6 +53,23 @@ tests:
           path: data["unavailable.json"]
           pattern: '^\{"errors":\{"detail":"EHOS is unavailable\.'
 
+  # Traefik's request for the page may carry the original request's headers, and the page runs and
+  # loads nothing, so it says so.
+  - it: answers with the whole page whatever the request asks, and allows it nothing
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["nginx.conf"]
+          pattern: "etag off;\\s+if_modified_since off;\\s+max_ranges 0;"
+      - matchRegex:
+          path: data["nginx.conf"]
+          pattern: "Content-Security-Policy \"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"
+      - matchRegex:
+          path: data["nginx.conf"]
+          pattern: "add_header Cache-Control \"no-store\" always;"
+
   - it: runs the web server as the chart's other pods run, with no token, and restarts it on a new page
     documentSelector:
       path: kind

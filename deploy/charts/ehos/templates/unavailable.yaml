@@ -50,7 +50,7 @@ spec:
         app.kubernetes.io/component: unavailable
       annotations:
         # nginx reads its files once: a changed page or configuration is a new pod.
-        checksum/page: {{ printf "%s%s" (.Files.Get "files/unavailable/nginx.conf") $page | sha256sum }}
+        checksum/page: {{ printf "%s%s%s" (.Files.Get "files/unavailable/nginx.conf") $page (.Files.Get "files/unavailable/unavailable.json") | sha256sum }}
     spec:
       # It talks to nothing, the Kubernetes API included.
       automountServiceAccountToken: false

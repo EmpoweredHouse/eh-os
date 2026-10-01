@@ -62,6 +62,8 @@ defmodule Ehos.Cluster.GovernanceStoppedTest do
 
     assert ["text/html" <> _] = Req.Response.get_header(page, "content-type")
     assert ["no-store"] = Req.Response.get_header(page, "cache-control")
+    assert ["nosniff"] = Req.Response.get_header(page, "x-content-type-options")
+    assert ["default-src 'none';" <> _] = Req.Response.get_header(page, "content-security-policy")
 
     document = LazyHTML.from_document(page.body)
     assert document |> LazyHTML.query("main#ehos-unavailable") |> Enum.count() == 1
