@@ -392,6 +392,14 @@ with the same key.
 {{- end -}}
 
 {{/*
+Whether the page for when EHOS is unavailable is served: "true", or empty. The value is missing
+under `--reuse-values` from before it existed, which means the page is off, as before.
+*/}}
+{{- define "ehos.unavailablePageEnabled" -}}
+{{- if (.Values.unavailablePage | default dict).enabled -}}true{{- end -}}
+{{- end -}}
+
+{{/*
 The page for when EHOS is unavailable, with the design system's tokens inline (D-42): a stylesheet
 of its own would be fetched from EHOS's address, and answered with the page.
 */}}
@@ -417,7 +425,7 @@ removal deleting it.
 {{- end -}}
 {{- end -}}
 {{- end -}}
-{{- if $context.Values.unavailablePage.enabled -}}
+{{- if include "ehos.unavailablePageEnabled" $context -}}
 {{- $key := "traefik.ingress.kubernetes.io/router.middlewares" -}}
 {{- $namespace := include "ehos.namespace" $context -}}
 {{- $middleware := printf "%s-%s-%s@kubernetescrd" $namespace (include "ehos.name" (dict "context" $context "component" "unavailable")) .kind -}}

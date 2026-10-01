@@ -310,6 +310,13 @@ tests:
                   name: ehos-governance
                   port:
                     name: http
+            - path: /schemas
+              pathType: Prefix
+              backend:
+                service:
+                  name: ehos-governance
+                  port:
+                    name: http
 
   - it: puts the page's middleware ahead of the installer's, and keeps their other annotations
     set:
@@ -368,6 +375,23 @@ tests:
           path: metadata.annotations
           value:
             cert-manager.io/cluster-issuer: local
+        documentSelector:
+          path: kind
+          value: Ingress
+
+  # D-45's pattern: a value missing under --reuse-values from before it existed means the page is
+  # off, as before, rather than a nil pointer.
+  - it: has one Ingress when the page's values are missing, as under --reuse-values
+    set:
+      unavailablePage: null
+    asserts:
+      - containsDocument:
+          kind: Ingress
+          apiVersion: networking.k8s.io/v1
+          name: ehos-governance-api
+        not: true
+      - notExists:
+          path: metadata.annotations
         documentSelector:
           path: kind
           value: Ingress

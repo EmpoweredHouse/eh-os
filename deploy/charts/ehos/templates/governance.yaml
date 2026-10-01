@@ -226,8 +226,8 @@ answered with its HTML, and those programs call, answered with its JSON (templat
 Traefik's router for the longer path wins.
 */}}
 {{- $paths := list (dict "kind" "page" "suffix" "" "paths" (list "/")) }}
-{{- if .Values.unavailablePage.enabled }}
-{{- $paths = append $paths (dict "kind" "api" "suffix" "-api" "paths" (list "/api" "/.well-known")) }}
+{{- if include "ehos.unavailablePageEnabled" . }}
+{{- $paths = append $paths (dict "kind" "api" "suffix" "-api" "paths" (list "/api" "/.well-known" "/schemas")) }}
 {{- end }}
 {{- range $paths }}
 {{- $annotations := include "ehos.ingressAnnotations" (dict "context" $ "kind" .kind) }}

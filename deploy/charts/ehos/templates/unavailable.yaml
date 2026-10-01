@@ -2,11 +2,11 @@
 The page for when EHOS is unavailable (P-7, FM-11). While the governance plane has no ready pod,
 Traefik answers the console's address with 503, which the errors middlewares on the console's
 Ingresses catch and answer with a page from this workload: HTML at the console's paths, JSON under
-/api and /.well-known, both under the original 503. It is not the governance plane, so it is there
-when the governance plane is not; and a route whose error Service has no endpoint stays valid on
+/api, /.well-known and /schemas, both under the original 503. It is not the governance plane, so it
+is there when the governance plane is not; and a route whose error Service has no endpoint stays valid on
 k3s's Traefik (traefik/traefik#11078, tested on 3.7.8), so the console does not go down with it.
 */ -}}
-{{- if and .Values.unavailablePage.enabled .Values.governance.ingress.enabled }}
+{{- if and (include "ehos.unavailablePageEnabled" .) .Values.governance.ingress.enabled }}
 {{- $name := include "ehos.name" (dict "context" . "component" "unavailable") -}}
 {{- $namespace := include "ehos.namespace" . -}}
 {{- $page := include "ehos.unavailablePage" . -}}

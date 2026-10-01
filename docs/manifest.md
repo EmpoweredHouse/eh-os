@@ -98,9 +98,9 @@ cluster has its objects; the decision holds no lock while the cluster is asked. 
 in force when the cluster does not take them, as an activation's does.
 
 EHOS never answers 503 itself. A 503 at its address is the installation's page for a governance
-plane with no ready pod: HTML at the console's paths, and under `/api` and `/.well-known` a JSON
-body, `errors.detail`, saying that EHOS is unavailable. Nothing was decided; try again once it
-returns.
+plane with no ready pod: HTML at the console's paths, and under `/api`, `/.well-known` and
+`/schemas` a JSON body, `errors.detail`, saying that EHOS is unavailable. Nothing was decided; try
+again once it returns.
 
 ## `ehos.manifest/v1`
 

@@ -136,6 +136,13 @@ tests:
       - failedTemplate:
           errorPattern: "unavailablePage.imageName must be pinned by digest"
 
+  - it: renders nothing when its values are missing, as under --reuse-values
+    set:
+      unavailablePage: null
+    asserts:
+      - hasDocuments:
+          count: 0
+
   - it: renders nothing when it is off
     set:
       unavailablePage.enabled: false
