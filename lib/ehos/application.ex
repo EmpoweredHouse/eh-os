@@ -7,15 +7,34 @@ defmodule Ehos.Application do
   use Application
   use Boundary, top_level?: true, deps: [Ehos, EhosWeb, Ehos.Operator]
 
+  require Logger
+
   alias Ehos.Deployments.Poller
 
   @impl true
   def start(_type, _args) do
-    :ehos
-    |> Application.fetch_env!(:role)
-    |> children()
-    |> Supervisor.start_link(strategy: :one_for_one, name: Ehos.Supervisor)
+    role = Application.fetch_env!(:ehos, :role)
+
+    case preflight(role) do
+      :ok ->
+        role
+        |> children()
+        |> Supervisor.start_link(strategy: :one_for_one, name: Ehos.Supervisor)
+
+      {:error, reason} ->
+        # Said in a line of its own, not only inside the kernel's report of a failed start.
+        Logger.error("EHOS does not start: " <> reason)
+        {:error, reason}
+    end
   end
+
+  @doc """
+  What must hold before a node in `role` starts: for the governance plane, that the longest
+  credential it publishes covers the lifetime it issues (D-44).
+  """
+  @spec preflight(Ehos.Role.t()) :: :ok | {:error, String.t()}
+  def preflight(:governance), do: Ehos.Credentials.check_lifetime()
+  def preflight(:operator), do: :ok
 
   @doc """
   The processes a node starts in `role`.

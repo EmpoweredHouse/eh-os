@@ -31,6 +31,7 @@ defmodule Ehos.Credentials do
   alias Ehos.RoleBindings
 
   @lifetime_seconds 600
+  @schema "ehos.issuer/v1"
   # RFC 9864's fully specified name, which deprecates the polymorphic `EdDSA`.
   @alg "Ed25519"
   @ehos "ehos"
@@ -63,7 +64,66 @@ defmodule Ehos.Credentials do
 
   @doc "The issuer every credential names, EHOS's public URL."
   @spec issuer() :: String.t()
-  def issuer, do: :ehos |> Elixir.Application.fetch_env!(__MODULE__) |> Keyword.fetch!(:issuer)
+  def issuer, do: config() |> Keyword.fetch!(:issuer)
+
+  @doc """
+  The longest credential EHOS says it issues, in seconds, as `/.well-known/ehos-issuer` publishes
+  it (D-44): `config :ehos, Ehos.Credentials, max_lifetime: seconds`, in `config/config.exs`. It is
+  a value of its own so that a change of lifetime can be choreographed: a longer maximum is
+  published before longer credentials are issued, and a shorter one only after the longer ones
+  have expired.
+  """
+  @spec max_lifetime_seconds() :: pos_integer()
+  def max_lifetime_seconds, do: config() |> Keyword.fetch!(:max_lifetime)
+
+  @doc """
+  `:ok` when the published maximum covers the lifetime EHOS issues, or why it does not. The
+  governance plane does not start otherwise (D-44): an application that read the maximum would
+  refuse every credential EHOS issued.
+  """
+  @spec check_lifetime(pos_integer(), term()) :: :ok | {:error, String.t()}
+  # Read without fetch!, so that a maximum left out is refused with this reason, not a KeyError.
+  def check_lifetime(
+        issued \\ @lifetime_seconds,
+        published \\ Keyword.get(config(), :max_lifetime)
+      )
+
+  def check_lifetime(issued, published) when is_integer(published) and published >= issued,
+    do: :ok
+
+  def check_lifetime(issued, published) do
+    {:error,
+     "credentials are issued for #{issued} seconds, but the longest published in " <>
+       "/.well-known/ehos-issuer is #{inspect(published)} (D-44): publish a maximum of at " <>
+       "least #{issued}"}
+  end
+
+  @doc """
+  What both of EHOS's discovery documents say about where credentials come from: `issuer` and
+  `jwks_uri`, from this one function, so that `/.well-known/ehos-issuer` (D-44) and
+  `/.well-known/openid-configuration` (D-64) cannot disagree.
+  """
+  @spec published() :: %{String.t() => String.t()}
+  def published do
+    issuer = issuer()
+    %{"issuer" => issuer, "jwks_uri" => issuer <> "/.well-known/jwks.json"}
+  end
+
+  @doc """
+  The issuer document, for `GET /.well-known/ehos-issuer` (D-44): where the keys are, the format
+  credentials have, and the longest one EHOS issues, for applications to bound a credential's
+  lifetime by.
+  """
+  @spec issuer_document() :: %{String.t() => String.t() | pos_integer()}
+  def issuer_document do
+    Map.merge(published(), %{
+      "schema" => @schema,
+      "credential_signing_alg" => @alg,
+      "credential_max_lifetime" => max_lifetime_seconds()
+    })
+  end
+
+  defp config, do: Elixir.Application.fetch_env!(:ehos, __MODULE__)
 
   ## Issuing
 
