@@ -7,6 +7,11 @@ consulted: [issue 95, RFC 6749, RFC 7523, RFC 7636, RFC 8707, RFC 9068, RFC 9207
 
 # D-64 · A person signs in to an application's pages through EHOS with OpenID Connect, and the pages get the credential EHOS already issues, one for each application they call
 
+*Amended by [D-66](0066-pkce-stays-required-and-the-conformance-gate-runs-the-basic-modules-with-private-key-jwt.md) (accepted, 1 October 2026):* gate 3 runs the Basic
+OP modules in the suite's generic plan with `private_key_jwt`, and the Config OP plan, with named
+expected failures; PKCE stays required, and only a conformance build lets the suite's clients omit
+it; ID tokens carry no `at_hash`; `attesto_phoenix` is not used.
+
 Amends [D-24](0024-identity-issued-by-ehos.md) (EHOS becomes an OpenID Connect provider, for the
 workloads it deploys and for nobody else), [D-33](0033-credential-format-and-keys.md) (a
 credential is renewed behind a session, not only asked for by hand, and names the client it was

@@ -332,6 +332,7 @@ its evidence record.
 | 6 · Application template | The Stage 2 empty-project test, run from the template · P-2 |
 | 7 · `ehosctl` | P-4 for CLI and API · the `ehos.yaml` corpus in A.3 · a refusal through the CLI leaves the same record as through the API (FM-21) |
 | 8 · Environments and promotion | FM-22 to FM-28 · P-6 across environments · P-3 across workloads · FM-24 |
+| 9 · Browser sign-in | FM-16, FM-19, FM-20 and FM-21 through a browser session · the OpenID Foundation's suite as [D-66](adr/0066-pkce-stays-required-and-the-conformance-gate-runs-the-basic-modules-with-private-key-jwt.md) words gate 3: the Basic OP modules with `private_key_jwt` and the Config OP plan, with its named expected failures · the tests in [D-64](adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md)'s and D-66's *Confirmation* |
 | Second application | FM-01 to FM-09 in full · the second Delivery implementation · C-1 to C-4 in A.3 · [PE-03](REQUIREMENTS.md#pe-03), [PE-06](REQUIREMENTS.md#pe-06) · bet 5 |
 | Safe change | DR-07 · C-5 surfaced, not failed · [PE-04](REQUIREMENTS.md#pe-04) including what the platform cannot check |
 | Running without us | P-7 · FM-11 to FM-15 · FM-20 with an agreed bound |
