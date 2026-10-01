@@ -46,11 +46,13 @@ and an `ehos.manifest/v2`: `ehos-ledger` publishes a v1, which a deployment refu
 - **The image**, read from the registry on 1 October 2026: `sha256:a31af836…` is the tag
   `sha-341fc19` of the private package `ehos-ledger`. **The v2** is `ledger.v2.json`: ehos-ledger's
   `ehos.yaml` at `341fc19` and its published v1's offers are exactly that fixture's.
-- **CI's pull from `ghcr.io`** (the user's choice, 1 October 2026): the `ehos-tools-ci` App mints a
-  token for `ehos-ledger`'s packages after `mix ehos.cluster up`, written into the cluster as
-  `ehos-pull-credential`, then EHOS is deployed again. The App had only `contents` and `metadata`;
-  the user adds `packages: read` and the repository. Whether `ghcr.io` takes an installation token
-  is what the pull request's `Cluster` job shows; if not, a token the user sets as a secret.
+- **CI's pull from `ghcr.io`** (the user's choices, 1 October 2026): first an installation token of
+  the `ehos-tools-ci` App, with `packages: read` the user added; the PR's `Cluster` job (run
+  36850249402) left the pod in `Init:ImagePullBackOff` with it, while a personal token pulled the
+  same image locally. Now the job's own `GITHUB_TOKEN`, with `packages: read`, which the package
+  admits once its "Manage Actions access" grants `eh-os` read: written into the cluster as
+  `ehos-pull-credential` after `mix ehos.cluster up`, then EHOS is deployed again. It expires with
+  the job, and needs no secret.
 - `administrator.exs` holds what the Stage 4 script and this one share: inviting without printing
   the link, and finding the administrator. `Ehos.ClusterCase.governance_eval!/3` runs either script
   in the governance pod and redacts a failure's output; `sql_literal/1` quotes for psql.
@@ -1083,8 +1085,9 @@ application, so that no binding is made in the form D-63 replaces.
     step is merged, since two replicas would not cover a crash or a bad rollout of the page;
   - the middleware is Traefik's, so it is optional in the chart, on by default where Traefik is the
     ingress controller.
-- CI's `Cluster` job pulls the application's image from `ghcr.io` with the `ehos-tools-ci` App's
-  token, which needs `packages: read` on that repository: built in 6c, which says whether it works.
+- CI's `Cluster` job pulls the application's image from `ghcr.io` with the job's own
+  `GITHUB_TOKEN`, which the package admits (built in 6c); the `ehos-tools-ci` App's installation
+  token was refused.
 - **Verify:** seen to fail with each mechanism removed (the operator's reconciliation, the network
   rules, the digest check), and pass restored.
 

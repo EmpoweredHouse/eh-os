@@ -182,10 +182,11 @@ non-production environments, the test stops and says so.
 CI's `Cluster` job runs the same `mix ehos.cluster up`, then `mix test --only cluster`, then
 `mix ehos.cluster down`. Before them it fetches `ledger`'s dependencies with a token from the
 `ehos-tools-ci` GitHub App that may read `eh-os-contract` only, from the repository secrets
-`EHOS_CI_APP_ID` and `EHOS_CI_APP_PRIVATE_KEY`. After `up`, the same App mints a token that may read
-`ehos-ledger`'s packages only, which the job writes into the cluster as `ehos-pull-credential` before
-deploying EHOS again. The App needs the `packages: read` permission and `ehos-ledger` among its
-installation's repositories for that.
+`EHOS_CI_APP_ID` and `EHOS_CI_APP_PRIVATE_KEY`. After `up`, it writes the job's own token, with `packages: read`,
+into the cluster as `ehos-pull-credential` before deploying EHOS again. That token may pull
+`ehos-ledger`'s image because the package grants this repository's workflows read access ("Manage
+Actions access" in the package's settings on GitHub); ghcr.io refused an installation token of the
+App.
 
 ## Troubleshooting
 

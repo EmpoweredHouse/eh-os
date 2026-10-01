@@ -278,6 +278,11 @@ jobs:
   cluster:
     name: Cluster
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      # Step 6c's test pulls ehos-ledger's private image, whose package grants this repository's
+      # workflows read access ("Manage Actions access" in the package's settings).
+      packages: read
     env:
       MIX_ENV: test
     steps:
@@ -348,30 +353,23 @@ jobs:
       - name: Bring up the cluster
         run: mix ehos.cluster up
 
-      # Step 6c's test deploys ehos-ledger's image, which is private on ghcr.io. The same App mints a
-      # second token, which may only read ehos-ledger's packages and expires within the hour; the
-      # job's tests take minutes, and the kubelet pulls the image once. Only the next step holds it,
-      # and evaluates no `mix.exs`: it writes the Secret docs/DEVELOPMENT.md has a developer create,
-      # from stdin, so the token is in no command's arguments, and masks its encoded form. From
-      # then on it is in the cluster, where the operator copies it into every environment, so the
-      # tests below, the pull request's code and the dependencies it locks may read it, as they may
-      # the eh-os-contract token above: whoever may push a branch here may pull ehos-ledger's image
-      # until the job ends and the token is revoked.
-      - id: ehos-ledger
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
-        with:
-          app-id: ${{ secrets.EHOS_CI_APP_ID }}
-          private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: ehos-ledger
-          permission-packages: read
-
+      # Step 6c's test deploys ehos-ledger's image, which is private on ghcr.io. The job's own token
+      # may read it, as the package grants this repository's workflows, and nothing else of
+      # GitHub Packages; it expires when the job ends, and the kubelet pulls the image once. An
+      # installation token of the ehos-tools-ci App was tried first and refused by ghcr.io. Only
+      # the next step holds the token, and evaluates no `mix.exs`: it writes the Secret
+      # docs/DEVELOPMENT.md has a developer create, from stdin, so the token is in no command's
+      # arguments, and masks its encoded form. From then on it is in the cluster, where the
+      # operator copies it into every environment, so the tests below, the pull request's code and
+      # the dependencies it locks may read it, as they may the eh-os-contract token above: whoever
+      # may push a branch here may pull ehos-ledger's image until the job ends.
       - name: Give the cluster the pull credential for ghcr.io
         env:
-          TOKEN: ${{ steps.ehos-ledger.outputs.token }}
+          ACTOR: ${{ github.actor }}
+          TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          auth=$(printf '%s:%s' "$ACTOR" "$TOKEN" | base64 -w0)
           echo "::add-mask::$auth"
           printf '{"auths":{"ghcr.io":{"auth":"%s"}}}' "$auth" |
             kubectl --context k3d-ehos -n ehos-system create secret generic ehos-pull-credential \
@@ -404,6 +402,7 @@ jobs:
           kubectl --context k3d-ehos -n ledger-staging describe pods || true
           kubectl --context k3d-ehos -n ledger-staging logs deploy/ledger --all-containers || true
           kubectl --context k3d-ehos -n ehos-env-production describe pods || true
+          kubectl --context k3d-ehos -n ehos-env-production get events --sort-by=.lastTimestamp || true
           kubectl --context k3d-ehos -n ehos-env-production logs deploy/ledger --all-containers || true
 
       - name: Tear it down, leaving nothing
