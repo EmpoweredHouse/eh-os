@@ -8,6 +8,8 @@ decision-makers: [Emil]
 
 Partly superseded by [D-31](0031-roles-and-the-union-credential.md) (roles bound to principals replace identities a person holds and chooses), [D-33](0033-credential-format-and-keys.md) (the algorithm, library and lifetime) and [D-34](0034-verifier-in-ehos-contract.md) (the seam in `ehos-contract` is a command check, not the dashboard's resolver).
 
+*Amended by [D-64](0064-people-sign-in-to-applications-through-ehos-with-oidc.md) (accepted, 1 October 2026):* EHOS is an OpenID Connect provider for the workloads it deploys that serve pages, and for nobody else; a general provider for third parties stays excluded.
+
 ## Context and problem statement
 
 Almost every later part of EHOS starts with "who is asking?" ([ROADMAP.md](../ROADMAP.md), the

@@ -18,7 +18,7 @@ skill in `.claude/skills/`, which holds the template.
 
 | # | Decision | Status |
 | --- | --- | --- |
-| [D-24](0024-identity-issued-by-ehos.md) | EHOS signs people in and issues the credentials applications verify locally | accepted |
+| [D-24](0024-identity-issued-by-ehos.md) | EHOS signs people in and issues the credentials applications verify locally | accepted; amended by [D-64](0064-people-sign-in-to-applications-through-ehos-with-oidc.md) |
 | [D-25](0025-one-repository-for-specification-and-code.md) | The specification and the code of EHOS live in one repository | accepted |
 | [D-26](0026-one-image-two-roles.md) | The governance plane and the operator ship as one image with two roles | accepted |
 | [D-27](0027-local-toolchain-and-cluster.md) | Tools are pinned with asdf, the local cluster is k3d, and Mix is the only entry point | accepted |
@@ -27,7 +27,7 @@ skill in `.claude/skills/`, which holds the template.
 | [D-30](0030-distribution-chart-waits-and-encrypts.md) | The distribution chart installs CRDs as templates, expects CloudNativePG, migrates once the database answers, and reaches it encrypted unless told otherwise | accepted |
 | [D-31](0031-roles-and-the-union-credential.md) | Authority is granted by binding roles to principals, and a credential carries the union of what they grant | accepted |
 | [D-32](0032-application-manifest.md) | An application tells EHOS what it offers in a manifest generated from its contracts, and each environment runs one version of it | accepted |
-| [D-33](0033-credential-format-and-keys.md) | A credential is a ten-minute Ed25519-signed JWT carrying its capabilities, signed with keys the chart keeps in a Secret | accepted |
+| [D-33](0033-credential-format-and-keys.md) | A credential is a ten-minute Ed25519-signed JWT carrying its capabilities, signed with keys the chart keeps in a Secret | accepted; amended by [D-64](0064-people-sign-in-to-applications-through-ehos-with-oidc.md) |
 | [D-34](0034-verifier-in-ehos-contract.md) | Applications verify credentials and authorize commands with a package of `ehos-contract`, which keeps the last keys it saw in the application's own database | accepted |
 | [D-35](0035-people-join-by-invitation.md) | People join EHOS by invitation only; the generated public registration is removed | accepted |
 | [D-36](0036-mail-over-verified-smtp.md) | EHOS sends mail over SMTP with verified TLS, and without SMTP it says it sends none | accepted |
@@ -50,7 +50,7 @@ skill in `.claude/skills/`, which holds the template.
 | [D-53](0053-stage-5-deploys-to-production-without-a-trial.md) | Until Stage 8, a deployment goes straight to production by digest, without the trial in an ephemeral environment that D-16 requires | accepted |
 | [D-54](0054-resources-bindings-and-a-schema-with-two-roles.md) | An application's need is bound, per environment, to a resource EHOS registers, and a need for PostgreSQL gets a schema `<application>_<environment>` on it, with an owner role that migrates and a runtime role that reads and writes | accepted; amended by [D-63](0063-schema-names-carry-ehos-and-fit-when-chosen.md) |
 | [D-55](0055-operator-realises-environments-and-deployments.md) | The operator realises an environment as a namespace EHOS labels as its own and a deployment as a workload pinned to its digest behind a route EHOS assigns, holding cluster-wide permissions that an admission policy confines to those namespaces | accepted |
-| [D-56](0056-what-a-workload-is-given-at-start.md) | A workload is given, at start, its environment variables, a mounted CA and the database role for its purpose, and nothing that needs the governance plane afterwards | accepted |
+| [D-56](0056-what-a-workload-is-given-at-start.md) | A workload is given, at start, its environment variables, a mounted CA and the database role for its purpose, and nothing that needs the governance plane afterwards | accepted; amended by [D-64](0064-people-sign-in-to-applications-through-ehos-with-oidc.md) |
 | [D-57](0057-several-production-environments-and-resources-apart.md) | An installation may have several production environments, and a data resource serves production environments or non-production ones, never both | accepted |
 | [D-58](0058-a-removed-environment-keeps-its-row-and-frees-its-name.md) | Removing an environment keeps its row for the record, is refused while anything names it, and frees its name once the cluster has removed it | accepted |
 | [D-59](0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md) | cert-manager issues each data resource's server certificate from a CA kept outside ehos-data, and trust-manager copies that CA's certificate, and EHOS's own, into every environment's namespace | accepted |
@@ -58,3 +58,4 @@ skill in `.claude/skills/`, which holds the template.
 | [D-61](0061-no-channel-binding-until-postgrex-has-it.md) | Workloads connect to their database without channel binding, since Postgrex does not offer it, and the risk D-59 meant to close is accepted until it does | accepted |
 | [D-62](0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md) | On the local cluster, each application's address gets a certificate of its own from the cluster's CA, through a `ClusterIssuer` an admission policy confines to EHOS's namespaces and their names, and CoreDNS gives pods every name under `ehos.localhost` | accepted |
 | [D-63](0063-schema-names-carry-ehos-and-fit-when-chosen.md) | An application's schema is `ehos_<application>_<environment>`, and a name too long for PostgreSQL is refused when the second of its two halves is chosen | accepted |
+| [D-64](0064-people-sign-in-to-applications-through-ehos-with-oidc.md) | A person signs in to an application's pages through EHOS with OpenID Connect, and the pages get the credential EHOS already issues, one for each application they call | accepted |

@@ -574,6 +574,10 @@ that carries a credential, and which records each decision about a credential th
 application's own schema
 ([D-34](adr/0034-verifier-in-ehos-contract.md), as amended by
 [D-43](adr/0043-verifier-as-built-authorizes-in-the-engine.md)), so no request waits on EHOS. A
+person reaches an application's pages through EHOS too: the workload serving them is an OpenID
+Connect client of EHOS, gets the same credential, one for each application it calls, and renews it
+behind the session with a refresh token that EHOS decides again from the bindings in force
+([D-64](adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md)). A
 client's own identity provider, when it arrives, sits upstream of EHOS's sign-in and changes nothing
 about tokens. Agents and applications have identity records of their own and never sign in.
 
@@ -1217,6 +1221,13 @@ not looked up per call ([D-33](adr/0033-credential-format-and-keys.md)). The cos
 removed binding takes effect when the credential expires, not instantly. For a person that is at
 most ten minutes. For a workload's own grants the bound is unset, because its credential is not
 designed yet ([G-20](ADR.md#g-20), [FM-20](TESTING.md#authority)).
+
+EHOS is not on the path of a call, but it is on the path of a browser session every ten minutes
+([D-64](adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md)). While the governance
+plane is down, a request that carries a credential is still decided, and a session whose credential
+expires cannot be renewed: its person is signed out of the application's pages until EHOS returns,
+and nobody new signs in. A longer credential would soften that at the cost of the bound above, and
+was not chosen.
 
 ```mermaid
 flowchart TB

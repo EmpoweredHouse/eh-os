@@ -7,6 +7,11 @@ consulted: [test/apps/ledger/deploy/ledger.yaml; ehos-tools docs/spike.md]
 
 # D-56 · A workload is given, at start, its environment variables, a mounted CA and the database role for its purpose, and nothing that needs the governance plane afterwards
 
+*Amended by [D-64](0064-people-sign-in-to-applications-through-ehos-with-oidc.md) (accepted, 1 October
+2026):* a workload that serves pages is also given `EHOS_CLIENT_ID`, its OpenID Connect client
+identifier, and `EHOS_CLIENT_KEY_FILE`, the path of a private key the operator generated for it in
+its own namespace, whose public half the operator reports in the deployment's status.
+
 Part of [G-20](../ADR.md#g-20): what a workload must be given at deployment to survive without the
 governance plane.
 

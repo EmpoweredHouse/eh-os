@@ -10,6 +10,11 @@ consulted: [eh_os_contract_auth as merged, RFC 8414, RFC 7517, RFC 8615]
 Extends [D-33](0033-credential-format-and-keys.md) and [D-34](0034-verifier-in-ehos-contract.md),
 as amended by [D-43](0043-verifier-as-built-authorizes-in-the-engine.md).
 
+*Bears on it: [D-64](0064-people-sign-in-to-applications-through-ehos-with-oidc.md) (accepted, 1
+October 2026)* makes EHOS an OpenID Connect provider, which removes one of the reasons given here
+against RFC 8414's document. `ehos-issuer` stays as decided here, beside
+`/.well-known/openid-configuration`, with `issuer` and `jwks_uri` identical in both.
+
 ## Context and problem statement
 
 Some parameters must be agreed by EHOS, which issues credentials, and by every application, which
