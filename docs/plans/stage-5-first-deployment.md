@@ -75,6 +75,15 @@ one that the developer creates; in CI the job's own token, which the package mus
   Filed as #104: coalescing events per owner, the periodic lists of the owned kinds, and a policy
   on `ehosdeployments/status`. For 7b: in restore, `Available` is `True` with the previous digest
   under the stalled decision's id, as D-65 says, so the poller checks `failed` first.
+- **The second round** found, in those fixes, and the branch fixed: the lock waited inside bonny's
+  watch streams, holding every deployment's events behind one busy object, and inside the
+  periodic round's five seconds (a pass now never waits: it marks the object taken, held by
+  `Ehos.Operator.Taken`, and the holder passes over it once more); a re-rollout of an available
+  spec that stalled was reported progressing; the Deployment's reason was read before its
+  controller saw the template. Filed as #105: two leaders at a handover, bonny's unbounded calls
+  and five seconds, and objects others label.
+- **Verified after both rounds**: `mix precommit`, 1169 tests and 24 doctests, coverage 94.20%;
+  `mix ehos.cluster deploy` of the tree, then `mix test --only cluster`, 95 of 95.
 
 **6c, as merged** (PR #99, `f7b2330`, from `e1a3af9`, after D-63's code was merged):
 
