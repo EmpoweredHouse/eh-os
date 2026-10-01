@@ -429,7 +429,14 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
       assert html_response(conn, 400) =~ ~s(data-refusal="unknown_client")
     end
 
-    test "a release knows no client" do
+    test "a release knows no client: its configuration names no source of clients" do
+      for env <- [:prod, :dev] do
+        config = Config.Reader.read!("config/config.exs", env: env, target: :host)
+        assert get_in(config, [:ehos, Ehos.SignIn, :clients]) == nil
+      end
+
+      # So it compiles with this one; config/runtime.exs cannot change it, since a value read with
+      # compile_env that differs at boot stops the release.
       assert Clients.None.fetch("ledger/production") == :error
       assert Clients.implementation() == ClientsMock
     end
