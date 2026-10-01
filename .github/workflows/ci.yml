@@ -381,16 +381,17 @@ jobs:
           echo "::add-mask::$auth"
           pulls=false
           if bearer=$(printf 'user = "%s:%s"\n' "$ACTOR" "$TOKEN" |
-            curl --fail --silent --show-error --config - \
+            curl -q --fail --silent --show-error --retry 3 --retry-all-errors --config - \
               "https://ghcr.io/token?service=ghcr.io&scope=repository:empoweredhouse/ehos-ledger:pull" |
-            jq --exit-status --raw-output .token); then
+            jq --exit-status --raw-output '.token | strings'); then
             echo "::add-mask::$bearer"
             printf 'header = "Authorization: Bearer %s"\n' "$bearer" |
-              curl --fail --silent --show-error --output /dev/null --config - \
+              curl -q --fail --silent --show-error --retry 3 --retry-all-errors --output /dev/null \
+                --config - \
                 https://ghcr.io/v2/empoweredhouse/ehos-ledger/tags/list && pulls=true
           fi
           if [ "$pulls" != true ]; then
-            echo "::error::This job's token may not pull ghcr.io/empoweredhouse/ehos-ledger: its package must grant eh-os read access under Manage Actions access"
+            echo "::error::This job's token could not read ghcr.io/empoweredhouse/ehos-ledger (curl's error above): a 401 or 403 means its package does not grant eh-os read access under Manage Actions access"
             exit 1
           fi
           printf '{"auths":{"ghcr.io":{"auth":"%s"}}}' "$auth" |
@@ -413,8 +414,9 @@ jobs:
       - name: Cluster tests
         run: mix test --only cluster
 
+      # Also when the job's bound cancels it, the hang the bound is for.
       - name: Show the cluster's state
-        if: failure()
+        if: failure() || cancelled()
         run: |
           kubectl --context k3d-ehos get all,cluster.postgresql.cnpg.io -A || true
           kubectl --context k3d-ehos get certificates,certificaterequests -A || true
@@ -424,7 +426,7 @@ jobs:
           kubectl --context k3d-ehos -n ledger-staging describe pods || true
           kubectl --context k3d-ehos -n ledger-staging logs deploy/ledger --all-containers || true
           kubectl --context k3d-ehos -n ehos-env-production describe pods || true
-          kubectl --context k3d-ehos get events -A --sort-by=.lastTimestamp || true
+          kubectl --context k3d-ehos get events -A --sort-by=.metadata.creationTimestamp || true
           kubectl --context k3d-ehos -n ehos-env-production logs deploy/ledger --all-containers || true
 
       - name: Tear it down, leaving nothing
