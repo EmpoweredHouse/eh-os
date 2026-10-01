@@ -336,6 +336,22 @@ defmodule Ehos.DeploymentStatusTest do
       assert state(in_force) == :activating
     end
 
+    test "is logged when the cluster does not take the spec written again", c do
+      earlier = deploy(c)
+      in_force = deploy(c, @later)
+
+      ClusterMock
+      |> expect(:apply_deployment, fn _spec -> {:error, :timeout} end)
+      |> expect(:deployment_spec, fn _name -> {:ok, earlier.spec} end)
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          assert reconcile(object(earlier, status(earlier, []))) == []
+        end)
+
+      assert log =~ "#{in_force.id}'s could not be written again"
+    end
+
     test "is not written again when it carries the deployment in force", c do
       in_force = deploy(c)
 
