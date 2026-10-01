@@ -10,7 +10,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 1 · The spike: attesto against D-64's six gates | done on 1 October 2026, on `spike/attesto-gate` (local, never merged): gates 1, 2, 4, 5 and 6 pass with attesto's core behind EHOS's own controllers; gate 3 passes apart from what D-64 accepts; its two findings decided by the user in D-66 | the spike's result under step 1: 21 tests on the branch, and the OpenID Foundation's suite (image `sha256:0c9f3245…`) run against it, plans `J3sonmWiGSIlG`, `B0uZUXm9QtmFc` and `qzMFkIjc8JeJa` |
 | 2 · Clients: a key pair per workload × environment, from the operator | not started; waits for Stage 5's step 8 | — |
 | 3 · Which applications a client may get credentials for | not started; after step 4 | — |
-| 4 · The provider in the governance plane | in progress, alongside Stage 5's step 8: 4a in PR #117, 4b on `stage-9/04b-authorize` | — |
+| 4 · The provider in the governance plane | in progress, alongside Stage 5's step 8: 4a merged (PR #117, `cdf1452`, 2 October 2026); 4b in review | 4a: CI on PR #117's last commit `eac5e79`, all five jobs green |
 | 5 · The conformance suite in CI | not started | — |
 | 6 · The browser-session Plug in `eh_os_contract_auth` | not started, in `eh-os-contract`; may start alongside step 4 | — |
 | 7 · The template and `ehos-ledger` sign people in | not started, in `ehos-tools` and `ehos-ledger` | — |
