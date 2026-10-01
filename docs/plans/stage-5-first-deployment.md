@@ -33,6 +33,27 @@ and an `ehos.manifest/v2`: `ehos-ledger` publishes a v1, which a deployment refu
 `mix eh_os_contract.manifest` writes v2 (D-52), so 6c deploys with a v2 written from its
 `ehos.yaml` and its v1 until then.
 
+**6c, in progress** (on `stage-5/06c-first-client`, from `e1a3af9`, after D-63's code was merged):
+
+- **`test/cluster/first_deployment_test.exs`**, which step 8's closing test can grow from: through
+  the functions the console calls, in the governance pod (`test/support/cluster/first_deployment.exs`),
+  `shared` classified to serve production unless it does, `production` created with `shared` as its
+  default database, `ehos-ledger`'s image deployed there by digest with its v2, a clerk and an
+  auditor bound with a credential each. It asserts the decision's digests, the pod running the
+  image pulled by its digest with `ehos-pull`, the schema `ehos_ledger_production` and its tables
+  owned by its owner role, and, at `https://ledger.production.ehos.localhost`, 401 without a
+  credential, the clerk's entry recorded and the auditor refused, each decision a row in that schema.
+- **The image**, read from the registry on 1 October 2026: `sha256:a31af836…` is the tag
+  `sha-341fc19` of the private package `ehos-ledger`. **The v2** is `ledger.v2.json`: ehos-ledger's
+  `ehos.yaml` at `341fc19` and its published v1's offers are exactly that fixture's.
+- **CI's pull from `ghcr.io`** (the user's choice, 1 October 2026): the `ehos-tools-ci` App mints a
+  token for `ehos-ledger`'s packages after `mix ehos.cluster up`, written into the cluster as
+  `ehos-pull-credential`, then EHOS is deployed again. The App had only `contents` and `metadata`;
+  the user adds `packages: read` and the repository. Whether `ghcr.io` takes an installation token
+  is what the pull request's `Cluster` job shows; if not, a token the user sets as a secret.
+- `administrator.exs` holds what the Stage 4 script and this one share: inviting without printing
+  the link, and finding the administrator.
+
 **6b2, as merged** (PR #87, `c2ea39f`): the console's side of 6b1. Two rounds of the pre-PR
 review are in the pull request; the second's lock fix is below.
 
@@ -1049,9 +1070,7 @@ application, so that no binding is made in the form D-63 replaces.
   - the middleware is Traefik's, so it is optional in the chart, on by default where Traefik is the
     ingress controller.
 - CI's `Cluster` job pulls the application's image from `ghcr.io` with the `ehos-tools-ci` App's
-  token, which needs `packages: read` on that repository. Whether an App's installation token can
-  pull from `ghcr.io` is not yet verified; if it cannot, the package is read with a token the user
-  sets as a secret.
+  token, which needs `packages: read` on that repository: built in 6c, which says whether it works.
 - **Verify:** seen to fail with each mechanism removed (the operator's reconciliation, the network
   rules, the digest check), and pass restored.
 

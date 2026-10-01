@@ -166,10 +166,24 @@ image is built from them without reaching GitHub. On a cluster of your own that 
 administrator, the test submits `ledger`'s manifest and binds its roles as that person, and the
 audit record says so.
 
+Stage 5's first deployment (`test/cluster/first_deployment_test.exs`) deploys the first client
+application, [`ehos-ledger`](https://github.com/EmpoweredHouse/ehos-ledger), from the image its own
+CI pushed to `ghcr.io`, pinned by digest, so it needs the pull credential above. Through the
+functions the console calls, in the governance pod, it classifies the chart's instance `shared` to
+serve production, unless it already does, creates the environment `production` with `shared` as
+its default database, deploys the image there with its `ehos.manifest/v2`, and issues a clerk and an
+auditor a credential each. Then it calls the application at `https://ledger.production.ehos.localhost`
+and reads its schema, `ehos_ledger_production`, in `shared`. The application stays deployed, and
+the next run deploys it again. A class is set once: on a cluster where `shared` serves
+non-production environments, the test stops and says so.
+
 CI's `Cluster` job runs the same `mix ehos.cluster up`, then `mix test --only cluster`, then
 `mix ehos.cluster down`. Before them it fetches `ledger`'s dependencies with a token from the
 `ehos-tools-ci` GitHub App that may read `eh-os-contract` only, from the repository secrets
-`EHOS_CI_APP_ID` and `EHOS_CI_APP_PRIVATE_KEY`.
+`EHOS_CI_APP_ID` and `EHOS_CI_APP_PRIVATE_KEY`. After `up`, the same App mints a token that may read
+`ehos-ledger`'s packages only, which the job writes into the cluster as `ehos-pull-credential` before
+deploying EHOS again. The App needs the `packages: read` permission and `ehos-ledger` among its
+installation's repositories for that.
 
 ## Troubleshooting
 

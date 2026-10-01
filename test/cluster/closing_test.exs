@@ -21,6 +21,7 @@ defmodule Ehos.Cluster.ClosingTest do
 
   @governance ["-n", "ehos-system", "deployment/ehos-governance"]
   @manifest "test/support/fixtures/manifests/ledger.json"
+  @administrator "test/support/cluster/administrator.exs"
   @script "test/support/cluster/ledger_credentials.exs"
 
   setup_all do
@@ -194,7 +195,7 @@ defmodule Ehos.Cluster.ClosingTest do
         "--",
         "bin/ehos",
         "eval",
-        prelude <> File.read!(@script)
+        prelude <> File.read!(@administrator) <> File.read!(@script)
       ])
 
     case {status, Regex.run(~r/^CREDENTIALS (.+)$/m, output, capture: :all_but_first)} do

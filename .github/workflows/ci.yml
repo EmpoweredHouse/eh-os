@@ -348,13 +348,40 @@ jobs:
       - name: Bring up the cluster
         run: mix ehos.cluster up
 
+      # Step 6c's test deploys ehos-ledger's image, which is private on ghcr.io. The same App mints a
+      # second token, which may only read ehos-ledger's packages and expires within the hour; the
+      # job's tests take minutes, and the kubelet pulls the image once. The Secret is the one
+      # docs/DEVELOPMENT.md has a developer create, written from stdin so the token is in no
+      # command's arguments, and the second deploy, whose image the first one's build has cached,
+      # gives it to the operator.
+      - id: ehos-ledger
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          app-id: ${{ secrets.EHOS_CI_APP_ID }}
+          private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ehos-ledger
+          permission-packages: read
+
+      - name: Give the cluster the pull credential for ghcr.io
+        env:
+          TOKEN: ${{ steps.ehos-ledger.outputs.token }}
+        run: |
+          set -euo pipefail
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          printf '{"auths":{"ghcr.io":{"auth":"%s"}}}' "$auth" |
+            kubectl --context k3d-ehos -n ehos-system create secret generic ehos-pull-credential \
+              --type=kubernetes.io/dockerconfigjson --from-file=.dockerconfigjson=/dev/stdin
+          mix ehos.cluster deploy
+
       # The test alias creates the test database first, so the suite needs PostgreSQL even when
       # it runs only the cluster tests.
       - name: Start PostgreSQL
         run: docker compose up --detach --wait
 
-      # D-26's role checks, the rest of Stage 3's cluster checks, and Stage 4's closing test, which
-      # builds and deploys the ledger application itself (test/cluster).
+      # D-26's role checks, the rest of Stage 3's cluster checks, Stage 4's closing test, which
+      # builds and deploys the ledger application itself, and step 6c's, which deploys ehos-ledger's
+      # image by digest (test/cluster).
       - name: Cluster tests
         run: mix test --only cluster
 
@@ -368,6 +395,8 @@ jobs:
           kubectl --context k3d-ehos -n ehos-system logs deploy/ehos-operator || true
           kubectl --context k3d-ehos -n ledger-staging describe pods || true
           kubectl --context k3d-ehos -n ledger-staging logs deploy/ledger --all-containers || true
+          kubectl --context k3d-ehos -n ehos-env-production describe pods || true
+          kubectl --context k3d-ehos -n ehos-env-production logs deploy/ledger --all-containers || true
 
       - name: Tear it down, leaving nothing
         run: |

@@ -1,7 +1,8 @@
 # Run by test/cluster/closing_test.exs in the governance pod, with `bin/ehos eval`, after a prelude
 # that binds `manifest` (the JSON of test/support/fixtures/manifests/ledger.json) and `run` (a
-# number unique to the test run). The release is not started there, so this reads the signing keys
-# the server reads and opens the repository itself, as Ehos.Release does.
+# number unique to the test run), and after administrator.exs, which binds `invite` and
+# `administrator`. The release is not started there, so this reads the signing keys the server
+# reads and opens the repository itself, as Ehos.Release does.
 #
 # It goes through the functions the console calls, so every step is decided and recorded as it is
 # there: the environment `staging`, the manifest submitted and put in force there by an
@@ -12,9 +13,8 @@
 import Ecto.Query
 
 alias Ehos.Accounts
-alias Ehos.Accounts.{Person, Scope}
+alias Ehos.Accounts.Scope
 alias Ehos.Applications
-alias Ehos.Authority.RoleBinding
 alias Ehos.Credentials
 alias Ehos.Credentials.Keys
 alias Ehos.Environments
@@ -27,23 +27,6 @@ alias Ehos.RoleBindings
 {:ok, keys} = Keys.load(System.fetch_env!("SIGNING_KEYS_DIR"))
 :ok = Keys.put(keys)
 
-# Invited as the release command invites, so every invitation is recorded, but without printing
-# the one-time sign-in link it prints: this script's output can reach CI's log.
-invite = fn email ->
-  {:ok, discarded} = StringIO.open("")
-  leader = Process.group_leader()
-  Process.group_leader(self(), discarded)
-
-  try do
-    :ok = Release.print_invitation(email)
-  after
-    Process.group_leader(self(), leader)
-    StringIO.close(discarded)
-  end
-
-  Accounts.get_person_by_email(email)
-end
-
 {:ok, printed, _apps} =
   Ecto.Migrator.with_repo(Repo, fn _repo ->
     environment =
@@ -53,25 +36,7 @@ end
           Environments.get_environment_by_name("staging")
         )
 
-    # The platform's administrator: an enabled one, if the cluster has any administrator, or, in a
-    # new cluster, the first person invited, who becomes it (D-37). A developer's own cluster may
-    # already have one, and this then acts, and is recorded, as that person.
-    administrators =
-      Repo.all(
-        from p in Person,
-          join: b in RoleBinding,
-          on: b.principal_id == p.id,
-          where: b.role == "ehos.administrator" and is_nil(b.application_id)
-      )
-
-    administrator =
-      case {Enum.find(administrators, &is_nil(&1.disabled_at)), administrators} do
-        {%Person{} = enabled, _all} -> enabled
-        {nil, []} -> invite.("administrator@ledger.test")
-        {nil, _disabled} -> raise "every administrator of this cluster's EHOS is disabled"
-      end
-
-    admin = Scope.for_person(administrator)
+    admin = Scope.for_person(administrator.())
 
     {:ok, version, _created_or_known} = Applications.submit_manifest(admin, manifest)
     {:ok, _in_force} = Applications.activate(admin, version, environment)
