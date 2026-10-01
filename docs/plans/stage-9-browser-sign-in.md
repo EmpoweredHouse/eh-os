@@ -7,7 +7,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | Step | State | Evidence |
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md and TESTING.md | in review on `plan/browser-sign-in` | — |
-| 1 · The spike: attesto against D-64's six gates | started on `spike/attesto-gate`, never merged | — |
+| 1 · The spike: attesto against D-64's six gates | desk part done on 1 October 2026: gates 1, 2, 4, 5 and 6 likely pass with attesto's core behind EHOS's own controllers, and `attesto_phoenix` is not used; gate 3 needs the code, on `spike/attesto-gate`, never merged | the desk result under step 1, from the released packages attesto 2.1.0, attesto_phoenix 3.3.3, oidcc 3.9.0 and jose 1.11.12 |
 | 2 · Clients: a key pair per workload × environment, from the operator | not started | — |
 | 3 · Which applications a client may get credentials for | not started | — |
 | 4 · The provider in the governance plane | not started | — |
@@ -22,7 +22,8 @@ user's choice). Steps 2 onwards wait for two things: Stage 5 closed, since they 
 `ehos.yaml` and the console that its steps 7 and 8 are still changing; and the spike's result, which
 decides whether the provider is attesto or Hydra.
 
-**Next:** finish the spike (step 1) and record its result here, gate by gate.
+**Next:** the code part of the spike: the endpoints on attesto's core, then the conformance suite
+against them (gate 3), and the gates checked by tests (1, 2, 4, 5, 6).
 
 ## Context
 
@@ -126,6 +127,39 @@ endpoints. Sign-in reuses the console's session. A throwaway relying party in th
 
 **If any gate fails,** the provider is Ory Hydra, D-64 is amended before anything depends on it,
 and this plan's steps 4 and 5 are rewritten.
+
+**Desk result, 1 October 2026.** Read from the released packages (attesto 2.1.0, attesto_phoenix
+3.3.3, oidcc 3.9.0, jose 1.11.12), not from a branch:
+
+| Gate | Verdict | Why |
+| --- | --- | --- |
+| 1 · EHOS's credential | likely pass, with the core only | `Attesto.AuthorizationCode.redeem/4` checks and spends a code and returns the grant, and `Attesto.RefreshToken.rotate/3` rotates and returns the context; neither mints an access token, so EHOS mints its own. `attesto_phoenix`'s token controller always calls `Attesto.Token.mint/3`, which adds `typ`, `scope` and a prefixed `sub` that EHOS's credential does not have, and has no hook to replace it: it fails this gate |
+| 2 · EHOS's tables and transactions | likely pass, with two rules | The core's stores (`CodeStore`, `RefreshStore`, `LogoutSessionStore`, `Keystore`) are behaviours EHOS implements; the core opens no transaction and starts no process, so its calls join EHOS's. `attesto_phoenix`'s Ecto stores roll back nested transactions, another reason not to use them |
+| 3 · The conformance suite | needs the code | attesto's certification covers attesto with `attesto_phoenix`, not its core behind EHOS's controllers, so EHOS earns its own result |
+| 4 · `resource` | likely pass, handled by EHOS | `Attesto.ResourceIndicator` validates absolute URIs and checks an allowlist; the code carries the list into the grant |
+| 5 · `private_key_jwt` | likely pass, with replay kept by EHOS | `Attesto.ClientAssertion.verify/5` checks `iss`, `sub`, `aud`, `exp` without leeway, `iat`, and takes the keys from the caller; it does not remember `jti`, so EHOS does |
+| 6 · Nothing else reachable | likely pass, without `attesto_phoenix` | its router macro always mounts PAR, revocation and introspection; EHOS's own routes mount only what D-64 lists |
+
+What it means for step 4, each to be proved by the code part:
+
+- EHOS writes the endpoints itself, on the core's primitives: about 1,000 to 1,200 lines (authorize,
+  token, discovery and JWKS, userinfo, end-session), plus tests. Conformance is then EHOS's own, not
+  borrowed: the suite in CI (step 5) is what stands behind it.
+- On a detected reuse, `rotate/3` revokes the family and then returns `{:error, :reuse_detected}`;
+  `redeem/4` spends a code before checking it. EHOS commits on both paths: rolling back would undo
+  the revocation, or bring a spent code back.
+- `rotate/3` is not given `:resource`: that would narrow the successor refresh token for good.
+  EHOS checks the one requested `resource` against the rotated grant and sets `aud` itself.
+- `rotation_grace_seconds: 0`, so the store never keeps a successor token's plaintext.
+- A client assertion's `jti` goes into a table with a unique constraint, not `attesto_phoenix`'s
+  single-node ETS cache.
+- `max_age` against `auth_time` is EHOS's to enforce: the core passes it through.
+- **ID tokens keep `alg: "Ed25519"` and carry no `at_hash`.** The keystore can sign with that name
+  (`signing_alg` and `key_algs`), and jose 1.11.12 verifies it, so oidcc accepts the signature;
+  but oidcc maps only `EdDSA` to a digest for `at_hash` and refuses an ID token that has one.
+  `at_hash` is optional in the code flow (OpenID Connect Core §3.1.3.6), so EHOS leaves it out, and
+  the JWKS and discovery keep saying `Ed25519`. This settles D-64's open detail without a second
+  algorithm name.
 
 ### 2 · Clients: a key pair per workload × environment, from the operator — D-64, D-56
 
