@@ -2,6 +2,7 @@ defmodule EhosWeb.DeployLiveTest do
   # D-52 and D-53 in the console: an image by digest and its manifest, previewed, then deployed.
   use EhosWeb.ConnCase, async: true
 
+  import Ecto.Query
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -211,5 +212,65 @@ defmodule EhosWeb.DeployLiveTest do
 
     assert has_element?(view, "#deploy-refused", "needs ehos.application.deploy")
     assert Repo.get_by(Event, action: "deployment.preview", outcome: :refused)
+  end
+
+  test "cancels a preview, and deploys nothing without one", c do
+    {:ok, view, _html} = live(c.conn, ~p"/deploy")
+
+    render_click(view, "deploy", %{})
+    assert Repo.all(Deployment) == []
+
+    preview(view, c.production, %{image: @image, manifest: v2()})
+    view |> element("#cancel-deploy") |> render_click()
+
+    refute has_element?(view, "#deploy-preview")
+    assert Repo.all(Deployment) == []
+  end
+
+  test "is refused, and recorded, when the deployer lost the capability after the preview", c do
+    owner = person_fixture()
+    bind_role(owner, "ehos.application_administrator")
+
+    {:ok, view, _html} = live(log_in_person(c.conn, owner), ~p"/deploy")
+    preview(view, c.production, %{image: @image, manifest: v2()})
+    assert has_element?(view, "#confirm-deploy")
+
+    Repo.delete_all(from b in Ehos.Authority.RoleBinding, where: b.principal_id == ^owner.id)
+    view |> element("#confirm-deploy") |> render_click()
+
+    assert has_element?(view, "#deploy-refused", "needs ehos.application.deploy")
+    assert Repo.get_by(Event, action: "deployment.deploy", outcome: :refused)
+  end
+
+  test "says the environment was removed after the preview", c do
+    {:ok, view, _html} = live(c.conn, ~p"/deploy")
+    preview(view, c.production, %{image: @image, manifest: v2()})
+
+    Repo.update_all(from(e in Ehos.Environments.Environment, where: e.id == ^c.production.id),
+      set: [removed_at: DateTime.utc_now()]
+    )
+
+    view |> element("#confirm-deploy") |> render_click()
+    assert has_element?(view, "#deploy-refused", "was removed meanwhile")
+  end
+
+  test "says why an upload was refused, and previews nothing", c do
+    {:ok, view, _html} = live(c.conn, ~p"/deploy")
+
+    view |> form("#deploy-upload") |> render_submit()
+    assert has_element?(view, "#deploy-refused", "Choose a manifest")
+
+    large = String.duplicate(" ", Applications.max_manifest_bytes() + 1)
+
+    manifest =
+      file_input(view, "#deploy-upload", :manifest, [
+        %{name: "manifest.json", content: large, type: "application/json"}
+      ])
+
+    assert {:error, [[_ref, :too_large]]} = render_upload(manifest, "manifest.json")
+    view |> form("#deploy-upload") |> render_submit()
+
+    assert has_element?(view, "#deploy-refused", "larger than 1 MiB")
+    refute has_element?(view, "#deploy-preview")
   end
 end

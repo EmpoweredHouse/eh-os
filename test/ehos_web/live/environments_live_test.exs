@@ -6,8 +6,11 @@ defmodule EhosWeb.EnvironmentsLiveTest do
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.ResourcesFixtures
   import Mox
 
+  alias Ehos.Accounts.Scope
+  alias Ehos.Deployments
   alias Ehos.Environments
   alias Ehos.Environments.ClusterMock
 
@@ -265,22 +268,22 @@ defmodule EhosWeb.EnvironmentsLiveTest do
          %{conn: conn} do
       production = environment_fixture(%{type: "production"})
 
-      Ehos.ResourcesFixtures.default_binding_fixture(
+      default_binding_fixture(
         production,
-        Ehos.ResourcesFixtures.resource_fixture(serves: :production)
+        resource_fixture(serves: :production)
       )
 
       stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
 
-      Ehos.Deployments.ClusterMock
+      Deployments.ClusterMock
       |> stub(:apply_application, fn _name -> :ok end)
       |> stub(:apply_deployment, fn _deployment -> :ok end)
 
       image = "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
 
       {:ok, _} =
-        Ehos.Deployments.deploy(
-          Ehos.Accounts.Scope.for_person(admin()),
+        Deployments.deploy(
+          Scope.for_person(admin()),
           production,
           image,
           File.read!("test/support/fixtures/manifests/ledger.v2.json")

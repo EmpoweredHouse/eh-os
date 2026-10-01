@@ -264,7 +264,7 @@ defmodule EhosWeb.DeployLive do
 
     if String.trim(fields["manifest"]) == "",
       do: {:noreply, refused(socket, ["Paste the manifest, or upload it, first."])},
-      else: {:noreply, preview(socket, fields["manifest"])}
+      else: {:noreply, preview_form(socket, fields["manifest"])}
   end
 
   # `path` is the temporary file LiveView wrote the upload to, never a path from the client, so
@@ -296,7 +296,7 @@ defmodule EhosWeb.DeployLive do
             {:ok, File.read!(path)}
           end)
 
-        {:noreply, preview(socket, document)}
+        {:noreply, preview_form(socket, document)}
     end
   end
 
@@ -330,10 +330,14 @@ defmodule EhosWeb.DeployLive do
     end
   end
 
-  defp preview(socket, document) do
-    %{form: form, environments: environments, current_scope: scope} = socket.assigns
-    name = form.params["environment"]
-    image = String.trim(form.params["image"])
+  # The environment and the image the form names now.
+  defp preview_form(socket, document) do
+    %{form: form} = socket.assigns
+    preview(socket, form.params["environment"], String.trim(form.params["image"]), document)
+  end
+
+  defp preview(socket, name, image, document) do
+    %{environments: environments, current_scope: scope} = socket.assigns
 
     with {:environment, %{} = environment} <-
            {:environment, Enum.find(environments, &(&1.name == name))},
@@ -398,21 +402,16 @@ defmodule EhosWeb.DeployLive do
   defp deployed({:error, :not_found}, socket, preview),
     do: {:noreply, refused(socket, ["#{preview.environment.name} was removed meanwhile."])}
 
-  defp deployed({:error, :invalid_image}, socket, _preview),
-    do: {:noreply, refused(socket, [image_refused()])}
-
-  defp deployed({:error, reasons}, socket, _preview) when is_list(reasons),
-    do: {:noreply, refused(socket, reasons)}
-
   # The environment could not take it after all: something changed since the preview, which a
-  # new one shows.
-  defp deployed({:error, _reason}, socket, _preview) do
-    %{document: document} = socket.assigns.pending
+  # new one of the same shows. The image and the document were checked by the preview, so they
+  # are not what is refused.
+  defp deployed({:error, _reason}, socket, preview) do
+    %{image: image, document: document} = socket.assigns.pending
 
     {:noreply,
      socket
      |> put_flash(:error, "The deployment was refused. This is what it would be refused for now.")
-     |> preview(document)}
+     |> preview(preview.environment.name, image, document)}
   end
 
   defp tab(preview),

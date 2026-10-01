@@ -156,4 +156,11 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
 
     assert details["or"] == ["ehos.application.deploy"]
   end
+
+  test "sends a deployer to the home page for an application that does not exist", c do
+    assert {:error, {:redirect, %{to: "/", flash: flash}}} =
+             live(operator(c.conn), ~p"/applications/nothing")
+
+    assert flash["error"] == "No application is named nothing."
+  end
 end

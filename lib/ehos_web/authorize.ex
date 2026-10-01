@@ -97,10 +97,10 @@ defmodule EhosWeb.Authorize do
 
     case Applications.get_application_by_name(name) do
       nil ->
-        # Only someone who could see every application learns that this one does not exist.
+        # Only someone who could see every application learns that this one does not exist, and
+        # is sent to the list of them when they may open it.
         if Enum.any?(capabilities, &Authority.allowed?(person, &1, :platform)),
-          do:
-            {:halt, redirect_with(socket, "No application is named #{name}.", ~p"/applications")},
+          do: {:halt, redirect_with(socket, "No application is named #{name}.", list(person))},
           else: refuse(socket, capability)
 
       application ->
@@ -110,6 +110,12 @@ defmodule EhosWeb.Authorize do
            do: {:cont, Phoenix.Component.assign(socket, :application, application)},
            else: refuse(socket, capability, scope: {:application, application.id})
     end
+  end
+
+  defp list(person) do
+    if permits?(person, EhosWeb.ApplicationsLive.__authorize__()),
+      do: ~p"/applications",
+      else: ~p"/"
   end
 
   # A page outside a live_session that mounts the scope has none, and is refused.
