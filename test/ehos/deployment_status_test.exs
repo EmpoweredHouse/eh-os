@@ -1,0 +1,410 @@
+defmodule Ehos.DeploymentStatusTest do
+  # D-65: the governance plane compares the deployments that may be in force with their objects'
+  # status, as the operator writes it, and moves them: activating to active or failed, the earlier
+  # ones superseded, a pending one whose writer died written, and an object a late write overwrote
+  # put right. Each move is a conditional update, so two nodes move a deployment once.
+  use Ehos.DataCase, async: true
+
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.ResourcesFixtures
+  import Mox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Audit.Event
+  alias Ehos.Deployments
+  alias Ehos.Deployments.{ClusterMock, Deployment, Poller}
+  alias Ehos.Environments.Environment
+
+  @moduletag evidence: "D-65"
+
+  @v2 "test/support/fixtures/manifests/ledger.v2.json"
+  @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+  @later "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("b", 64)
+  @pending_after 30_000
+
+  setup :verify_on_exit!
+
+  setup do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    production = environment_fixture(%{type: "production"})
+    default_binding_fixture(production, resource_fixture(serves: :production))
+
+    %{admin: Scope.for_person(administrator), production: production}
+  end
+
+  # The cluster takes every write, and tells the test each deployment's spec it was given.
+  defp cluster_takes_it do
+    test = self()
+
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn spec ->
+      send(test, {:written, spec})
+      :ok
+    end)
+  end
+
+  defp deploy(c, image \\ @image) do
+    {:ok, deployment} = Deployments.deploy(c.admin, c.production, image, File.read!(@v2))
+    assert_received {:written, _spec}
+    deployment
+  end
+
+  # A deployment whose writer died after the decision: the decision committed it pending, and the
+  # writer went before it wrote anything.
+  defp decided_and_abandoned(c, image \\ @image) do
+    ClusterMock |> expect(:apply_application, fn _name -> exit(:killed) end)
+
+    assert catch_exit(Deployments.deploy(c.admin, c.production, image, File.read!(@v2))) ==
+             :killed
+
+    Repo.one!(from d in Deployment, order_by: [desc: d.inserted_at], limit: 1)
+  end
+
+  # The deployment's object as the API server returns it, with `status` the operator wrote, by
+  # default about `about`.
+  defp object(%Deployment{} = written, status) do
+    %{
+      written.object => %{
+        "metadata" => %{"name" => written.object, "namespace" => "ehos-system"},
+        "spec" => written.spec,
+        "status" => status
+      }
+    }
+  end
+
+  defp status(about, opts) do
+    {available, available_reason} = Keyword.get(opts, :available, {"False", "RollingOut"})
+    {progressing, progressing_reason} = Keyword.get(opts, :progressing, {"True", "Rolling"})
+
+    %{
+      "deployment" => about.id,
+      "conditions" => [
+        %{"type" => "Available", "status" => available, "reason" => available_reason},
+        %{
+          "type" => "Progressing",
+          "status" => progressing,
+          "reason" => progressing_reason,
+          "message" => Keyword.get(opts, :message, "Rolling out.")
+        }
+      ]
+    }
+    |> then(&if(image = Keyword.get(opts, :image), do: Map.put(&1, "image", image), else: &1))
+  end
+
+  defp available(deployment, image \\ nil),
+    do:
+      status(deployment,
+        available: {"True", "Available"},
+        image: image || deployment.image_digest
+      )
+
+  defp reconcile(objects, opts \\ []),
+    do: Deployments.reconcile(objects, Keyword.put_new(opts, :pending_after, @pending_after))
+
+  defp state(deployment), do: Repo.reload!(deployment).state
+
+  defp after_bound(deployment),
+    do: DateTime.add(deployment.inserted_at, @pending_after + 1_000, :millisecond)
+
+  describe "an activating deployment" do
+    setup c do
+      cluster_takes_it()
+      %{deployment: deploy(c)}
+    end
+
+    test "becomes active once its object's status says its pods run its digest", c do
+      assert [%Deployment{state: :active, id: id}] =
+               reconcile(object(c.deployment, available(c.deployment)))
+
+      assert id == c.deployment.id
+      assert state(c.deployment) == :active
+    end
+
+    test "stays activating while its rollout goes on", c do
+      assert reconcile(object(c.deployment, status(c.deployment, []))) == []
+      assert state(c.deployment) == :activating
+    end
+
+    test "stays activating while what is available runs another digest", c do
+      other = "sha256:" <> String.duplicate("c", 64)
+      assert reconcile(object(c.deployment, available(c.deployment, other))) == []
+      assert state(c.deployment) == :activating
+    end
+
+    test "stays activating while its object's status is about another deployment", c do
+      earlier = %Deployment{id: Ecto.UUID.generate()}
+      objects = object(c.deployment, available(earlier, c.deployment.image_digest))
+
+      assert reconcile(objects) == []
+      assert state(c.deployment) == :activating
+    end
+
+    test "becomes failed when its rollout stalled, with the operator's reason and message", c do
+      stalled =
+        status(c.deployment,
+          progressing: {"False", "ProgressDeadlineExceeded"},
+          message: "The rollout did not become ready in time."
+        )
+
+      assert [%Deployment{state: :failed} = failed] = reconcile(object(c.deployment, stalled))
+
+      assert failed.failure ==
+               "ProgressDeadlineExceeded: The rollout did not become ready in time."
+    end
+
+    # D-65: once a stalled spec is put back, the previous copy is Available under the stalled
+    # deployment's id, with its digest, which may be the same image.
+    test "becomes failed, not active, when the spec put back after a stall is available", c do
+      restored =
+        status(c.deployment,
+          available: {"True", "Restored"},
+          progressing: {"False", "ProgressDeadlineExceeded"},
+          image: c.deployment.image_digest
+        )
+
+      assert [%Deployment{state: :failed}] = reconcile(object(c.deployment, restored))
+    end
+
+    test "is left alone when its object is not there", c do
+      assert reconcile(%{}) == []
+      assert state(c.deployment) == :activating
+    end
+
+    test "is moved in its row only, and not in the audit record", c do
+      events = Repo.aggregate(Event, :count)
+      assert [_active] = reconcile(object(c.deployment, available(c.deployment)))
+      assert Repo.aggregate(Event, :count) == events
+    end
+  end
+
+  describe "a deployment that becomes active" do
+    setup do
+      cluster_takes_it()
+      :ok
+    end
+
+    test "supersedes every earlier deployment of the application there that may be in force", c do
+      first = deploy(c)
+      assert [_active] = reconcile(object(first, available(first)))
+      abandoned = decided_and_abandoned(c, @later)
+      cluster_takes_it()
+      latest = deploy(c, @later)
+
+      assert [%{state: :active} | superseded] = reconcile(object(latest, available(latest)))
+
+      assert Enum.sort(Enum.map(superseded, & &1.id)) == Enum.sort([first.id, abandoned.id])
+      assert state(first) == :superseded
+      assert state(abandoned) == :superseded
+      assert state(latest) == :active
+    end
+
+    test "leaves a failed deployment failed, and a later one as it is", c do
+      first = deploy(c)
+
+      ClusterMock |> expect(:apply_deployment, fn _spec -> {:error, {:invalid, "no"}} end)
+
+      {:error, {:cluster_refused, refused}} =
+        Deployments.deploy(c.admin, c.production, @later, File.read!(@v2))
+
+      assert [%{id: id, state: :active}] = reconcile(object(first, available(first)))
+      assert id == first.id
+      assert state(refused) == :failed
+    end
+
+    test "is broadcast, to the application's and to the environment's subscribers", c do
+      deployment = deploy(c)
+      :ok = Deployments.subscribe({:application, deployment.application_id})
+      :ok = Deployments.subscribe({:environment, c.production.id})
+
+      assert [_active] = reconcile(object(deployment, available(deployment)))
+
+      for _topic <- 1..2 do
+        assert_receive {Deployments, :moved, %Deployment{state: :active, id: id}}
+        assert id == deployment.id
+      end
+    end
+  end
+
+  describe "two nodes comparing the same status" do
+    setup do
+      cluster_takes_it()
+      :ok
+    end
+
+    test "move a deployment once, and only the one that moved it broadcasts", c do
+      deployment = deploy(c)
+      :ok = Deployments.subscribe({:environment, c.production.id})
+      objects = object(deployment, available(deployment))
+
+      moved =
+        [fn -> reconcile(objects) end, fn -> reconcile(objects) end]
+        |> Enum.map(&Task.async/1)
+        |> Task.await_many()
+
+      assert Enum.sort_by(moved, &length/1) |> Enum.map(&length/1) == [0, 1]
+      assert_receive {Deployments, :moved, %Deployment{state: :active}}
+      refute_receive {Deployments, :moved, _deployment}, 50
+    end
+
+    test "fail a deployment once", c do
+      deployment = deploy(c)
+
+      stalled =
+        object(deployment, status(deployment, progressing: {"False", "ProgressDeadlineExceeded"}))
+
+      assert [_failed] = reconcile(stalled)
+      assert reconcile(stalled) == []
+    end
+  end
+
+  describe "a pending deployment" do
+    test "whose writer died is written from its kept spec once the bound has passed", c do
+      abandoned = decided_and_abandoned(c)
+      cluster_takes_it()
+
+      assert reconcile(%{}, now: DateTime.add(abandoned.inserted_at, 1, :second)) == []
+      refute_received {:written, _spec}
+      assert state(abandoned) == :pending
+
+      assert [%Deployment{state: :activating}] = reconcile(%{}, now: after_bound(abandoned))
+      assert_received {:written, spec}
+      assert spec == abandoned.spec
+      assert spec["deployment"] == abandoned.id
+    end
+
+    test "whose writer died is failed when the cluster refuses its objects", c do
+      abandoned = decided_and_abandoned(c)
+
+      ClusterMock
+      |> stub(:apply_application, fn _name -> :ok end)
+      |> stub(:apply_deployment, fn _spec -> {:error, {:invalid, "spec.image: no"}} end)
+
+      assert [%Deployment{state: :failed, failure: failure}] =
+               reconcile(%{}, now: after_bound(abandoned))
+
+      assert failure =~ "spec.image"
+    end
+
+    test "is superseded, and not written, when a later deployment there was decided", c do
+      abandoned = decided_and_abandoned(c)
+      cluster_takes_it()
+      later = deploy(c, @later)
+
+      assert [%Deployment{state: :superseded, id: id}] =
+               reconcile(object(later, status(later, [])), now: after_bound(abandoned))
+
+      assert id == abandoned.id
+      refute_received {:written, _spec}
+      assert state(later) == :activating
+    end
+
+    test "that its writer moved meanwhile is left as the writer left it", c do
+      abandoned = decided_and_abandoned(c)
+
+      {1, _} =
+        Repo.update_all(from(d in Deployment, where: d.id == ^abandoned.id),
+          set: [state: :activating]
+        )
+
+      stale = %{abandoned | state: :pending}
+      cluster_takes_it()
+
+      assert reconcile(%{}, now: after_bound(stale)) == []
+      refute_received {:written, _spec}
+    end
+  end
+
+  describe "an object a late write overwrote" do
+    setup do
+      cluster_takes_it()
+      :ok
+    end
+
+    test "is written again with the spec of the deployment in force, which does not move", c do
+      earlier = deploy(c)
+      in_force = deploy(c, @later)
+
+      # The earlier deployment's write timed out, and landed after the later one's.
+      overwritten = object(earlier, status(earlier, []))
+
+      assert reconcile(overwritten) == []
+      assert_received {:written, spec}
+      assert spec == in_force.spec
+      assert state(in_force) == :activating
+    end
+
+    test "is not written again when it carries the deployment in force", c do
+      in_force = deploy(c)
+
+      assert reconcile(object(in_force, status(in_force, []))) == []
+      refute_received {:written, _spec}
+    end
+
+    test "is written again with the active deployment's spec once a later one failed", c do
+      active = deploy(c)
+      assert [_active] = reconcile(object(active, available(active)))
+      stalled = deploy(c, @later)
+
+      stall = status(stalled, progressing: {"False", "ProgressDeadlineExceeded"})
+      assert [%Deployment{state: :failed}] = reconcile(object(stalled, stall))
+      refute_received {:written, _spec}
+
+      # The next pass: the object still carries the failed deployment's spec.
+      assert reconcile(object(stalled, stall)) == []
+      assert_received {:written, spec}
+      assert spec == active.spec
+    end
+  end
+
+  describe "deployments left alone" do
+    setup do
+      cluster_takes_it()
+      :ok
+    end
+
+    test "in an environment removed", c do
+      deployment = deploy(c)
+
+      {1, _} =
+        Repo.update_all(from(e in Environment, where: e.id == ^c.production.id),
+          set: [removed_at: DateTime.utc_now(:second)]
+        )
+
+      assert reconcile(object(deployment, available(deployment))) == []
+      assert state(deployment) == :activating
+    end
+
+    test "decided before their spec was kept", c do
+      deployment = deploy(c)
+
+      {1, _} =
+        Repo.update_all(from(d in Deployment, where: d.id == ^deployment.id), set: [spec: nil])
+
+      assert reconcile(object(deployment, available(deployment))) == []
+      assert state(deployment) == :activating
+    end
+  end
+
+  describe "a pass of the poller" do
+    test "lists the objects once, and compares them", c do
+      cluster_takes_it()
+      deployment = deploy(c)
+      objects = object(deployment, available(deployment))
+      ClusterMock |> expect(:deployment_objects, fn -> {:ok, objects} end)
+
+      assert {:ok, [%Deployment{state: :active}]} = Poller.pass()
+    end
+
+    test "moves nothing when the objects cannot be listed", c do
+      cluster_takes_it()
+      deployment = deploy(c)
+      ClusterMock |> expect(:deployment_objects, fn -> {:error, :timeout} end)
+
+      assert Poller.pass() == {:error, :timeout}
+      assert state(deployment) == :activating
+    end
+  end
+end

@@ -23,6 +23,7 @@ defmodule Ehos do
       Credentials,
       Credentials.Keys,
       Deployments,
+      Deployments.Poller,
       Environments,
       Environments.Environment,
       Health,

@@ -15,8 +15,8 @@ defmodule EhosWeb.EnvironmentLive do
 
   What is deployed there (D-53): each application's deployment in force, for those who may see
   that application's deployments there (`Ehos.Deployments.deployed/2`), so an application's name
-  is shown only to whom its page would show it. The secrets the platform generated there come
-  later.
+  is shown only to whom its page would show it, read again when a deployment there moves (D-65).
+  The secrets the platform generated there come later.
   """
 
   use EhosWeb, :live_view
@@ -83,7 +83,7 @@ defmodule EhosWeb.EnvironmentLive do
             <span class="font-mono text-xs break-all">{row.deployment.image}</span>
           </:col>
           <:col :let={{_id, row}} label="State">
-            <.badge>{row.deployment.state}</.badge>
+            <.badge id={"deployed-#{row.application.name}-state"}>{row.deployment.state}</.badge>
           </:col>
           <:col :let={{_id, row}} label="Deployed">
             <span class="eh-record whitespace-nowrap">
@@ -218,10 +218,16 @@ defmodule EhosWeb.EnvironmentLive do
          |> push_navigate(to: ~p"/environments")}
 
       environment ->
+        :ok =
+          if connected?(socket),
+            do: Deployments.subscribe({:environment, environment.id}),
+            else: :ok
+
         {:ok,
          socket
          |> assign(:environment, environment)
          |> assign(:manage?, Environments.manage?(socket.assigns.current_scope))
+         |> stream_configure(:deployed, dom_id: &"deployed-#{&1.application.name}")
          |> deployed(environment)
          |> assign(:state, :pending)
          |> assign(:manage_resources?, Resources.manage?(socket.assigns.current_scope))
@@ -237,6 +243,10 @@ defmodule EhosWeb.EnvironmentLive do
 
   @impl true
   def handle_info(:refresh, socket), do: {:noreply, ask(socket)}
+
+  # D-65: a deployment there moved, by the poller or a decision.
+  def handle_info({Deployments, :moved, _deployment}, socket),
+    do: {:noreply, deployed(socket, socket.assigns.environment)}
 
   @impl true
   def handle_async(:status, result, socket) do
@@ -382,8 +392,7 @@ defmodule EhosWeb.EnvironmentLive do
 
     socket
     |> assign(:deployed?, deployed != [])
-    |> stream_configure(:deployed, dom_id: &"deployed-#{&1.application.name}")
-    |> stream(:deployed, deployed)
+    |> stream(:deployed, deployed, reset: true)
   end
 
   # Asks the cluster in a task once the page is connected; the first render shows `:pending`.

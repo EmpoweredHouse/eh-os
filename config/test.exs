@@ -41,6 +41,9 @@ config :ehos, Ehos.Operator, manager: false, kube: Ehos.Operator.KubeMock
 config :ehos, :environments_cluster, Ehos.Environments.ClusterMock
 config :ehos, :deployments_cluster, Ehos.Deployments.ClusterMock
 
+# Tests make the poller's passes themselves (Ehos.Deployments.Poller.pass/1).
+config :ehos, Ehos.Deployments.Poller, enabled: false
+
 # Print only warnings and errors during test
 config :logger, level: :warning
 

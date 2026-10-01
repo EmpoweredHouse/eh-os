@@ -7,6 +7,8 @@ defmodule Ehos.Application do
   use Application
   use Boundary, top_level?: true, deps: [Ehos, EhosWeb, Ehos.Operator]
 
+  alias Ehos.Deployments.Poller
+
   @impl true
   def start(_type, _args) do
     :ehos
@@ -31,7 +33,7 @@ defmodule Ehos.Application do
       Ehos.Credentials.Keys,
       {Phoenix.PubSub, name: Ehos.PubSub},
       EhosWeb.Endpoint
-    ] ++ health_server()
+    ] ++ health_server() ++ poller()
   end
 
   def children(:operator), do: [Ehos.Operator]
@@ -46,6 +48,11 @@ defmodule Ehos.Application do
     else
       []
     end
+  end
+
+  # D-65: one on each governance node, unless configured off, as tests and development are.
+  defp poller do
+    if Poller.enabled?(), do: [Poller], else: []
   end
 
   # Tells Phoenix to update the endpoint configuration whenever the application is updated.

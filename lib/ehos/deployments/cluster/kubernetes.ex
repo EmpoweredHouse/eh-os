@@ -26,15 +26,15 @@ defmodule Ehos.Deployments.Cluster.Kubernetes do
   end
 
   @impl true
-  def apply_deployment(deployment) do
+  def apply_deployment(%{"application" => application, "environment" => environment} = spec) do
     %{
       "apiVersion" => @api_version,
       "kind" => "EhosDeployment",
       "metadata" => %{
-        "name" => Cluster.name(deployment.application, deployment.environment),
+        "name" => Cluster.name(application, environment),
         "namespace" => Ehos.Cluster.namespace()
       },
-      "spec" => Cluster.spec(deployment)
+      "spec" => spec
     }
     |> K8s.Client.apply(field_manager: @field_manager, force: true)
     |> run()
@@ -49,6 +49,16 @@ defmodule Ehos.Deployments.Cluster.Kubernetes do
       )
 
     with {:ok, object} <- run(operation), do: {:ok, object["spec"] || %{}}
+  end
+
+  @impl true
+  def deployment_objects do
+    operation =
+      K8s.Client.list(@api_version, "EhosDeployment", namespace: Ehos.Cluster.namespace())
+
+    with {:ok, %{"items" => items}} <- run(operation) do
+      {:ok, Map.new(items, &{get_in(&1, ["metadata", "name"]), &1})}
+    end
   end
 
   defp run(operation) do
