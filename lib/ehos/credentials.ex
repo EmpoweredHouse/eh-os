@@ -187,6 +187,62 @@ defmodule Ehos.Credentials do
     end
   end
 
+  @doc """
+  Issues a credential through sign-in (D-64): for `person`, for `audience`,
+  `<application>/<environment>` by their names, naming `client_id`, the client it was issued to,
+  in a claim of its own (RFC 9068 §2.2). The same decision as `issue/2`, recorded the same way,
+  as a call by that client.
+
+  Called inside a transaction, it must not be refused there: a refusal's row would roll back with
+  that transaction. Decide `capable?/2` first, under `Ehos.Authority.lock_bindings(:shared)`.
+  """
+  @spec issue_for_client(Person.t(), String.t(), String.t()) ::
+          {:ok, issued()} | {:error, refusal()}
+  def issue_for_client(%Person{} = person, audience, client_id) do
+    scope = Scope.api(person)
+
+    Audit.decide(scope, "credential.issue", [details: %{"client_id" => client_id}], fn ->
+      with {:ok, person} <- signed_in(scope),
+           {:ok, target} <- target_by_name(audience) do
+        issue_decided(person, target, %{"client_id" => client_id})
+      end
+    end)
+  end
+
+  @doc """
+  Records that a credential for `audience` was refused to `person` through sign-in, naming
+  `client_id`: what `issue_for_client/3` records when it refuses, for a refusal decided before a
+  transaction, which `issue_for_client/3` must not make inside one (D-66).
+  """
+  @spec record_refusal_for_client(Person.t(), String.t(), String.t()) :: :ok
+  def record_refusal_for_client(%Person{} = person, audience, client_id) do
+    details = %{"audience" => audience, "client_id" => client_id}
+
+    about =
+      case target_by_name(audience) do
+        {:ok, {application, environment}} ->
+          roles = RoleBindings.application_roles(person, application.id, environment.id)
+
+          [
+            scope: {:application, application.id, environment.id},
+            details: Map.put(details, "roles", roles)
+          ]
+
+        {:error, :unknown_audience} ->
+          [details: details]
+      end
+
+    _ =
+      Audit.refused(
+        Scope.api(person),
+        "credential.issue",
+        :no_capability,
+        [subject_id: person.id] ++ about
+      )
+
+    :ok
+  end
+
   defp entry(:ehos), do: [details: %{"audience" => @ehos}]
   defp entry({:application, a, e}), do: [scope: {:application, a, e}]
   defp entry(_audience), do: []
@@ -212,12 +268,14 @@ defmodule Ehos.Credentials do
   defp cast(id) when is_binary(id), do: Ecto.UUID.cast(id)
   defp cast(_id), do: :error
 
-  defp issue_decided(person, :ehos) do
-    issued = sign(person, @ehos, [])
+  defp issue_decided(person, target, extra \\ %{})
+
+  defp issue_decided(person, :ehos, _extra) do
+    issued = sign(person, @ehos, [], %{})
     {:ok, issued, subject_id: person.id, details: details(issued)}
   end
 
-  defp issue_decided(person, {application, environment}) do
+  defp issue_decided(person, {application, environment}, extra) do
     roles = RoleBindings.application_roles(person, application.id, environment.id)
 
     capabilities = person |> capabilities(application, environment) |> Enum.sort()
@@ -231,7 +289,7 @@ defmodule Ehos.Credentials do
     if capabilities == [] do
       {:error, :no_capability, about}
     else
-      issued = sign(person, audience(application, environment), capabilities)
+      issued = sign(person, audience(application, environment), capabilities, extra)
       {:ok, issued, Keyword.update!(about, :details, &Map.merge(&1, details(issued)))}
     end
   end
@@ -252,7 +310,8 @@ defmodule Ehos.Credentials do
 
   defp audience(application, environment), do: "#{application.name}/#{environment.name}"
 
-  defp sign(person, audience, capabilities) do
+  # `extra` adds claims beside D-33's, never in place of one.
+  defp sign(person, audience, capabilities, extra) do
     %{current: %{signer: signer}} = Keys.get()
     issued_at = System.os_time(:second)
     jti = Ecto.UUID.generate()
@@ -267,7 +326,7 @@ defmodule Ehos.Credentials do
       "cap" => capabilities
     }
 
-    {:ok, token, _claims} = Joken.encode_and_sign(claims, signer)
+    {:ok, token, _claims} = Joken.encode_and_sign(Map.merge(extra, claims), signer)
 
     %{
       token: token,
