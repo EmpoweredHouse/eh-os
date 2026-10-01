@@ -109,6 +109,24 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
     {"#{uri.scheme}://#{uri.host}#{uri.path}", URI.decode_query(uri.query || "")}
   end
 
+  # Where a sign-in at EHOS returns: the page that makes the request again, and that request.
+  defp continue_page(conn, signed_in) do
+    return_to = get_session(conn, :person_return_to)
+    assert "/oauth/authorize/continue?" <> _query = return_to
+
+    page = get(signed_in, return_to)
+    document = page |> html_response(200) |> LazyHTML.from_document()
+
+    [content] =
+      document |> LazyHTML.query(~s(meta[http-equiv="refresh"])) |> LazyHTML.attribute("content")
+
+    "0;url=" <> authorize = content
+
+    {authorize, document}
+  end
+
+  defp has_element?(document, selector), do: document |> LazyHTML.query(selector) |> Enum.any?()
+
   defp events(action, outcome) do
     Repo.all(from e in Event, where: e.action == ^action and e.outcome == ^outcome)
   end
@@ -244,11 +262,15 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
   describe "signing in at EHOS" do
     test "nobody signed in is sent to sign in, and returns to the same request", context do
       conn = authorize(build_conn(), context)
-
       assert redirected_to(conn) == ~p"/people/log-in"
-      return_to = get_session(conn, :person_return_to)
-      assert "/oauth/authorize?" <> query = return_to
+
+      {authorize, page} = continue_page(conn, signed_in(context))
+      assert has_element?(page, "#sign-in-continue-link")
+      assert "/oauth/authorize?" <> query = authorize
       assert URI.decode_query(query) == request(context)
+
+      assert {address, %{"code" => _code}} = signed_in(context) |> get(authorize) |> returned()
+      assert address == context.client.redirect_uri
     end
 
     test "prompt=none with nobody signed in is login_required, sent back", context do
@@ -258,13 +280,30 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
       assert %{"error" => "login_required", "state" => "the-state", "iss" => _} = query
     end
 
-    test "prompt=login signs the person in again, and the request returned to no longer asks it",
+    test "prompt=login signs the person in again, and the code names the later sign-in",
          context do
-      conn = context |> signed_in() |> authorize(context, %{"prompt" => "login"})
+      hour_ago = DateTime.add(DateTime.utc_now(:second), -3600)
+
+      conn =
+        context
+        |> signed_in(token_authenticated_at: hour_ago)
+        |> authorize(context, %{"prompt" => "login"})
 
       assert redirected_to(conn) == ~p"/people/log-in"
-      "/oauth/authorize?" <> query = get_session(conn, :person_return_to)
-      refute Map.has_key?(URI.decode_query(query), "prompt")
+
+      # Signing in at EHOS makes a session of its own, from now.
+      again = signed_in(context)
+      {authorize, _page} = continue_page(conn, again)
+
+      refute authorize
+             |> URI.parse()
+             |> Map.get(:query)
+             |> URI.decode_query()
+             |> Map.has_key?("prompt")
+
+      {_address, %{"code" => code}} = again |> get(authorize) |> returned()
+      {:ok, grant} = take(code, context)
+      assert grant.claims["auth_time"] > DateTime.to_unix(hour_ago)
     end
 
     test "a sign-in past the absolute limit of twelve hours signs the person in again", context do

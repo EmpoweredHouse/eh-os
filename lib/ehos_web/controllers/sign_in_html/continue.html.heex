@@ -1,0 +1,14 @@
+<Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
+  <%!-- A navigation of its own, not a redirect of the sign-in form's: see SignInController.continue/2. --%>
+  <meta http-equiv="refresh" content={"0;url=" <> @authorize} />
+  <section id="sign-in-continue" class="flex max-w-[64ch] flex-col gap-3">
+    <.header>Signed in</.header>
+    <p class="text-[15px] leading-relaxed text-fg-secondary">
+      Returning you to the application.
+      <.link id="sign-in-continue-link" href={@authorize} class="text-fg underline">
+        Continue
+      </.link>
+      if nothing happens.
+    </p>
+  </section>
+</Layouts.app>

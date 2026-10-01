@@ -23,38 +23,46 @@ defmodule EhosWeb.SignInController do
 
       {:sign_in, _why} ->
         conn
-        |> put_session(:person_return_to, return_path(params))
+        |> put_session(:person_return_to, ~p"/oauth/authorize/continue?#{again(params)}")
         |> redirect(to: ~p"/people/log-in")
 
       {:refused, refusal, details} ->
-        person = conn.assigns.current_scope && conn.assigns.current_scope.person
-
         conn
         |> put_status(if(refusal == :no_role, do: :forbidden, else: :bad_request))
         |> render(:refused,
           refusal: refusal,
           granted: details[:granted] || [],
-          navigation: EhosWeb.Navigation.links(person)
+          navigation: EhosWeb.Navigation.links(person(conn))
         )
     end
   end
 
+  @doc false
+  # Where a sign-in at EHOS returns: a page that makes the request again, as a navigation of its
+  # own. Returned to directly, the redirect to the application would end the redirects that
+  # followed the sign-in form, and the console's `form-action 'self'` makes the browser refuse it.
+  def continue(conn, params) do
+    render(conn, :continue,
+      authorize: ~p"/oauth/authorize?#{params}",
+      navigation: EhosWeb.Navigation.links(person(conn))
+    )
+  end
+
+  defp person(conn), do: conn.assigns.current_scope && conn.assigns.current_scope.person
+
   # The request, made again once the person has signed in. Without `prompt=login`, which that
   # sign-in has satisfied: asked again, it would send them to sign in for ever.
-  defp return_path(params) do
+  defp again(params) do
     prompt =
       case params["prompt"] do
         prompt when is_binary(prompt) -> String.split(prompt, " ", trim: true)
         _none -> []
       end
 
-    params =
-      case prompt -- ["login"] do
-        [] -> Map.delete(params, "prompt")
-        rest -> Map.put(params, "prompt", Enum.join(rest, " "))
-      end
-
-    ~p"/oauth/authorize?#{params}"
+    case prompt -- ["login"] do
+      [] -> Map.delete(params, "prompt")
+      rest -> Map.put(params, "prompt", Enum.join(rest, " "))
+    end
   end
 
   # RFC 8707 §2: a request names several applications by repeating `resource`, where Plug keeps

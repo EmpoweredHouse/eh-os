@@ -47,6 +47,7 @@ defmodule EhosWeb.Router do
     pipe_through :browser
 
     get "/authorize", SignInController, :authorize
+    get "/authorize/continue", SignInController, :continue
   end
 
   # D-51: the JSON Schema of each version of ehos.yaml, public for the same reason.
