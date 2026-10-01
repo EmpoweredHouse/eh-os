@@ -188,6 +188,12 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       |> render_submit()
 
       assert has_element?(view, "#flash-error", "Name it with at most 11 characters.")
+      assert has_element?(view, "#flash-error", "ehos_#{application.name}_eeeeeeeeeeee would be")
+
+      # A binding gone between the refusal and the message leaves nothing to name.
+      assert EhosWeb.EnvironmentsLive.refusal({:schema_too_long, []}) =~
+               "an environment of that name. Name it with at most"
+
       assert Environments.get_environment_by_name(String.duplicate("e", 12)) == nil
     end
 

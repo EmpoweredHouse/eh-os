@@ -64,6 +64,8 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
           not_an_applications: role("reader"),
           # D-63: a role EHOS did not name, which a server it does not run may already have.
           not_ehos: role("billing_app"),
+          # Nor one schema_name/2 could not make: an application's name starts with a letter.
+          nothing_after_the_prefix: role("ehos__app"),
           unlabelled: unlabelled(role("ehos_x_app"))
         ] do
       assert {:denied, @writes} == create_as(operator, @data, manifest, dir),

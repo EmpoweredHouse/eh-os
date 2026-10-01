@@ -171,7 +171,7 @@ spec:
         request.resource.resource != 'databaseroles' ||
         request.operation == 'DELETE' ||
         (object.metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator' &&
-         object.spec.name.matches('^ehos_[a-z0-9_]{1,52}_(owner|app)$') &&
+         object.spec.name.matches('^ehos_[a-z0-9][a-z0-9_]{0,51}_(owner|app)$') &&
          !object.spec.?superuser.orValue(false) && !object.spec.?createrole.orValue(false) &&
          !object.spec.?createdb.orValue(false) && !object.spec.?replication.orValue(false) &&
          !object.spec.?bypassrls.orValue(false) &&
@@ -208,7 +208,7 @@ spec:
          object.spec.?schemas.orValue([]).all(schema,
            schema.?ensure.orValue('present') == 'present' &&
            schema.?owner.orValue('') == schema.name + '_owner' &&
-           schema.name.matches('^ehos_[a-z0-9_]{1,52}$')) &&
+           schema.name.matches('^ehos_[a-z0-9][a-z0-9_]{0,51}$')) &&
          (request.operation == 'CREATE' ||
           (object.spec.cluster == oldObject.spec.cluster &&
            oldObject.spec.?schemas.orValue([]).all(old,

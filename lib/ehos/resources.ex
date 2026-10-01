@@ -16,8 +16,8 @@ defmodule Ehos.Resources do
   longer than 57 characters, and an application's first binding when its schema would be longer
   than 57 characters in another environment there is (D-63). A name PostgreSQL reserves (`pg_…`,
   `information_schema`) is refused too, though the prefix means none can be derived any more: the
-  check stays in case the name's form changes. Once a deployment has used a binding it does not move. Every one of
-  these is a decision, recorded allowed or refused.
+  check stays in case the name's form changes. Once a deployment has used a binding it does not
+  move. Every one of these is a decision, recorded allowed or refused.
 
   `resolve/4` answers which resource, and which schema, a deployment's need would get. An
   application served by the environment's default has no binding of its own until its first

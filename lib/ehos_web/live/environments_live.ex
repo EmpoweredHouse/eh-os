@@ -248,7 +248,12 @@ defmodule EhosWeb.EnvironmentsLive do
 
   def refusal({:schema_too_long, schemas}),
     do:
-      "An application with a database has a name too long for an environment of that name: " <>
-        "#{Resources.listed(schemas)} would be longer than #{Resources.max_schema_length()} " <>
-        "characters. Name it with at most #{Resources.longest_environment_name()} characters."
+      "An application with a database has a name too long for an environment of that name" <>
+        if(schemas == [],
+          do: "",
+          else:
+            ": #{Resources.listed(schemas)} would be longer than " <>
+              "#{Resources.max_schema_length()} characters"
+        ) <>
+        ". Name it with at most #{Resources.longest_environment_name()} characters."
 end
