@@ -55,10 +55,11 @@ defmodule Ehos.Operator.OneAtATime do
   # Once the status is written: the object goes back, and is passed over once more if another
   # pass found it taken.
   defp given_back(%Axn{} = axn, key) do
-    with :again <- Taken.give_back(key),
-         %Axn{controller: {_module, _opts} = controller} <- axn do
-      Bonny.Operator.run({:reconcile, axn.resource}, controller, axn.operator, axn.conn)
-    end
+    _passed =
+      with :again <- Taken.give_back(key),
+           %Axn{controller: {_module, _opts} = controller} <- axn do
+        Bonny.Operator.run({:reconcile, axn.resource}, controller, axn.operator, axn.conn)
+      end
 
     axn
   end
