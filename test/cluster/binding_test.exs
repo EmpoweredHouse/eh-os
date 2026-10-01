@@ -46,7 +46,7 @@ defmodule Ehos.Cluster.BindingTest do
       end
 
       kubectl(["-n", namespace(), "delete", "ehosenvironment", environment, "--wait=false"])
-      for app <- apps, do: drop_data(app)
+      for app <- apps, do: drop_binding_data(app.schema)
       File.rm_rf!(dir)
     end)
 
@@ -211,71 +211,5 @@ defmodule Ehos.Cluster.BindingTest do
              "reached"
 
     assert probe(ns, target, 5432, dir) =~ "blocked"
-  end
-
-  # Superuser cleanup of what the operator keeps on purpose (D-54): roles and schemas outlive
-  # their deployment.
-  defp drop_data(app) do
-    for sql <- [
-          "DROP SCHEMA IF EXISTS #{app.schema} CASCADE",
-          "DROP ROLE IF EXISTS #{app.schema}_app",
-          "DROP ROLE IF EXISTS #{app.schema}_owner"
-        ] do
-      kubectl([
-        "-n",
-        @data,
-        "exec",
-        "#{@instance}-1",
-        "-c",
-        "postgres",
-        "--",
-        "psql",
-        "-d",
-        "apps",
-        "-c",
-        sql
-      ])
-    end
-
-    # And its entry among apps's schemas, which CloudNativePG would keep failing on without the
-    # role, holding the Database's status back.
-    with {output, 0} <-
-           kubectl(["-n", @data, "get", "database", "#{@instance}-apps", "-o", "json"]),
-         {start, _length} <- :binary.match(output, "{") do
-      database = output |> binary_part(start, byte_size(output) - start) |> Jason.decode!()
-      schemas = Enum.reject(database["spec"]["schemas"] || [], &(&1["name"] == app.schema))
-
-      kubectl([
-        "-n",
-        @data,
-        "patch",
-        "database",
-        "#{@instance}-apps",
-        "--type=merge",
-        "-p",
-        Jason.encode!(%{"spec" => %{"schemas" => schemas}})
-      ])
-    end
-
-    dashed = String.replace(app.schema, "_", "-")
-
-    kubectl([
-      "-n",
-      @data,
-      "delete",
-      "databaserole",
-      "#{dashed}-owner",
-      "#{dashed}-app",
-      "--wait=false"
-    ])
-
-    kubectl([
-      "-n",
-      @data,
-      "delete",
-      "secret",
-      "ehos-role-#{dashed}-owner",
-      "ehos-role-#{dashed}-app"
-    ])
   end
 end

@@ -359,6 +359,78 @@ defmodule Ehos.ClusterCase do
   @spec sql_literal(String.t()) :: String.t()
   def sql_literal(value), do: "'" <> String.replace(value, "'", "''") <> "'"
 
+  @doc """
+  Removes, as PostgreSQL's own superuser and with `kubectl`, what the operator keeps on purpose
+  for a binding to the chart's instance `shared` (D-54): the schema `schema`, its two roles, their
+  entries in CloudNativePG's objects, which it would otherwise keep failing on without the roles,
+  holding the `apps` `Database`'s status back, and their passwords in `ehos-data`.
+  """
+  @spec drop_binding_data(String.t()) :: :ok
+  def drop_binding_data(schema) do
+    data = "ehos-data"
+
+    for sql <- [
+          "DROP SCHEMA IF EXISTS #{schema} CASCADE",
+          "DROP ROLE IF EXISTS #{schema}_app",
+          "DROP ROLE IF EXISTS #{schema}_owner"
+        ] do
+      kubectl([
+        "-n",
+        data,
+        "exec",
+        "shared-1",
+        "-c",
+        "postgres",
+        "--",
+        "psql",
+        "-d",
+        "apps",
+        "-c",
+        sql
+      ])
+    end
+
+    with {output, 0} <- kubectl(["-n", data, "get", "database", "shared-apps", "-o", "json"]),
+         {start, _length} <- :binary.match(output, "{") do
+      database = output |> binary_part(start, byte_size(output) - start) |> Jason.decode!()
+      schemas = Enum.reject(database["spec"]["schemas"] || [], &(&1["name"] == schema))
+
+      kubectl([
+        "-n",
+        data,
+        "patch",
+        "database",
+        "shared-apps",
+        "--type=merge",
+        "-p",
+        Jason.encode!(%{"spec" => %{"schemas" => schemas}})
+      ])
+    end
+
+    dashed = String.replace(schema, "_", "-")
+
+    kubectl([
+      "-n",
+      data,
+      "delete",
+      "databaserole",
+      "#{dashed}-owner",
+      "#{dashed}-app",
+      "--wait=false"
+    ])
+
+    kubectl([
+      "-n",
+      data,
+      "delete",
+      "secret",
+      "ehos-role-#{dashed}-owner",
+      "ehos-role-#{dashed}-app"
+    ])
+
+    :ok
+  end
+
   @doc "The last line of kubectl's output, after any warnings it merged in; empty when none."
   @spec last_line(String.t()) :: String.t()
   def last_line(output), do: output |> String.split("\n", trim: true) |> List.last("")
