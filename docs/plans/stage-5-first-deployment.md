@@ -53,11 +53,15 @@ one that the developer creates; in CI the job's own token, which the package mus
   or two nodes, move a deployment once, and whichever takes the object's lock second finds it
   moved. A move is broadcast on `Ehos.PubSub` (`Deployments.subscribe/1`, by application and by
   environment), and goes into the row only, not the audit record.
-- **What the last rule also does**: once the deployment after an active one fails, the one in
-  force is the active one, and its object still carries the failed spec, which the operator
-  replaced with the last available one: the poller writes the active one's spec back, which the
-  operator applies without a rollout (the same workload, its annotation on the `Deployment`
-  only). The object then says what serves.
+- **Only an earlier deployment's spec is a late write**: the one in force is written again when
+  its object carries a deployment of the pair decided before it. One that carries a later
+  deployment's, which failed, is left as the operator handled it: it put the last available spec
+  back, or scaled the workload to zero when that spec could not be put back, as one with other
+  data cannot. Writing the spec in force over that would undo the operator's choice, and a spec
+  that drops `data` is refused by the definition every pass.
+- **`failed` is the stall the operator acts on**: `Progressing` `False` with
+  `ProgressDeadlineExceeded`. `False` for another reason, a ReplicaSet a quota refuses for a
+  while, is retried by Kubernetes, and the deployment stays `activating`.
 - **The console**: the application's open tab and `/environments/:name` read again on a move.
 - **Bounded queries**: `taken/3` and `object/2` read the deployments in force, as `history/3` and
   `deployed/2` did, so a superseded one, never written or replaced, no longer holds a name or the

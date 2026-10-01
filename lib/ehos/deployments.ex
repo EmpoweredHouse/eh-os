@@ -820,8 +820,9 @@ defmodule Ehos.Deployments do
     * a `pending` one decided more than `pending_after` milliseconds before `now` has lost its
       writer: its kept spec is written as the decision would have, under the object's lock, or it
       is `superseded` when a later deployment of the application there was decided;
-    * the one in force whose object carries another deployment's spec was overwritten by a write
-      that landed late: its kept spec is written again, and it does not move.
+    * the one in force whose object carries an earlier deployment's spec was overwritten by a
+      write that landed late: its kept spec is written again, and it does not move. A later
+      deployment's spec, one that failed, is left as the operator handles it.
 
   A move goes into the deployment's row, with when it was made, and not into the audit record: it
   is an observation, not a decision (D-55). A deployment in a removed environment, or decided
@@ -930,28 +931,43 @@ defmodule Ehos.Deployments do
   end
 
   # A write that timed out may land after a later one's, and put the older spec back: the one in
-  # force is written again, under the object's lock, once it is still the one in force there.
+  # force is written again, under the object's lock, once it is still the one in force there. Only
+  # an earlier deployment's spec is a late write. A later one's that failed is the operator's to
+  # handle: it put back the last available spec, or scaled the workload to zero when that spec
+  # cannot be put back, as one with other data cannot (D-65), and writing it from here would
+  # undo that.
   defp put_right(%Deployment{state: state} = deployment, %{} = object)
        when state in [:activating, :active] do
-    if get_in(object, ["spec", "deployment"]) == deployment.id do
-      :ok
-    else
-      {:ok, written} =
-        Repo.transact(fn ->
-          _locked = locked(deployment.object)
-          {:ok, if(in_force?(deployment), do: written(deployment.spec), else: :ok)}
-        end)
+    with carried when carried != deployment.id <- get_in(object, ["spec", "deployment"]),
+         {:ok, carried} <- Ecto.UUID.cast(carried),
+         {:ok, {:error, reason}} <-
+           Repo.transact(fn ->
+             _locked = locked(deployment.object)
 
-      with {:error, reason} <- written do
-        Logger.warning(
-          "#{deployment.object} carries another deployment's spec, and #{deployment.id}'s " <>
-            "could not be written again: #{Ehos.Cluster.describe(reason)}"
-        )
-      end
+             if in_force?(deployment) and earlier?(carried, deployment),
+               do: {:ok, written(deployment.spec)},
+               else: {:ok, :ok}
+           end) do
+      Logger.warning(
+        "#{deployment.object} carries an earlier deployment's spec, and #{deployment.id}'s " <>
+          "could not be written again: #{Ehos.Cluster.describe(reason)}"
+      )
+    else
+      _put_right_or_not_late -> :ok
     end
   end
 
   defp put_right(_deployment, _object), do: :ok
+
+  defp earlier?(id, %Deployment{} = deployment) do
+    Repo.exists?(
+      from d in Deployment,
+        where:
+          d.id == ^id and d.application_id == ^deployment.application_id and
+            d.environment_id == ^deployment.environment_id and
+            d.inserted_at < ^deployment.inserted_at
+    )
+  end
 
   defp in_force?(%Deployment{} = deployment) do
     latest =

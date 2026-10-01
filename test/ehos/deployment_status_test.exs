@@ -367,19 +367,30 @@ defmodule Ehos.DeploymentStatusTest do
       refute_received {:written, _spec}
     end
 
-    test "is written again with the active deployment's spec once a later one failed", c do
+    # D-65: the operator put the last available spec back, or scaled the workload to zero when it
+    # could not, as for a spec that adds a database.
+    test "is not written again when it carries a later deployment's that failed", c do
       active = deploy(c)
       assert [_active] = reconcile(object(active, available(active)))
       stalled = deploy(c, @later)
 
       stall = status(stalled, progressing: {"False", "ProgressDeadlineExceeded"})
       assert [%Deployment{state: :failed}] = reconcile(object(stalled, stall))
-      refute_received {:written, _spec}
-
-      # The next pass: the object still carries the failed deployment's spec.
       assert reconcile(object(stalled, stall)) == []
-      assert_received {:written, spec}
-      assert spec == active.spec
+      refute_received {:written, _spec}
+      assert state(active) == :active
+    end
+
+    test "is not written again when it carries what no deployment of it is", c do
+      in_force = deploy(c)
+
+      for carried <- ["not-an-id", Ecto.UUID.generate()] do
+        objects = object(in_force, status(in_force, []))
+        objects = put_in(objects, [in_force.object, "spec", "deployment"], carried)
+        assert reconcile(objects) == []
+      end
+
+      refute_received {:written, _spec}
     end
   end
 
