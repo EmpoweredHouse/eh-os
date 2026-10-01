@@ -14,10 +14,13 @@ defmodule EhosWeb.DeploymentController do
   | 409 | The environment cannot take it: a need it cannot bind (FM-28), a database the application used there and the manifest drops, a name another application's is there, a name or a host too long, a schema another binding holds, or a binding that moved meanwhile; or a later deployment of the application there was decided first, and this one is `superseded` |
   | 413 | The body is larger than a manifest may be (`EhosWeb.Plugs.RawBody`) |
   | 422 | The environment or the image is missing, the image is not pinned by digest, or the manifest is refused, with `errors.reasons` as a submission's |
-  | 503 | The deployment was decided, and the cluster did not take its objects: it is `failed`, with `failure` saying why |
+  | 502 | The deployment was decided, and the cluster did not take its objects: it is `failed`, with `failure` saying why |
 
   Every refusal is recorded, with why, but a 413, a missing parameter, and a name no environment has.
-  A 503 is a decision recorded, and a deployment that failed.
+  A 502 is a decision recorded, and a deployment that failed: the Kubernetes API, which EHOS stands
+  in front of, did not take what it was given. It is never a 503, which at EHOS's address is the
+  edge's alone: the chart's page for a governance plane with no ready pod replaces any 503's body,
+  and with it the failed deployment's id.
   """
 
   use EhosWeb, :controller
@@ -85,7 +88,7 @@ defmodule EhosWeb.DeploymentController do
     detail = "the cluster did not take the deployment's objects, so it failed"
 
     conn
-    |> put_status(:service_unavailable)
+    |> put_status(:bad_gateway)
     |> json(Map.put(body(deployment), :errors, %{detail: detail}))
   end
 

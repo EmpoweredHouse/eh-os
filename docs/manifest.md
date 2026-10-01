@@ -90,12 +90,17 @@ curl --fail-with-body -H "Authorization: Bearer $EHOS_CREDENTIAL" \
 | 413 | `errors.detail` | The body is larger than 1 MiB |
 | 422 | `errors.detail`, and `errors.reasons` for a manifest | A parameter is missing, the image is not named by digest, or the manifest is refused, or is an `ehos.manifest/v1` |
 | 409 | The deployment, with `state: "superseded"`, and `errors.detail` | A later deployment of the application there was decided before this one's objects were written, so they are not |
-| 503 | The deployment, with `state: "failed"` and `failure`, and `errors.detail` | The deployment was decided, and the cluster did not take its objects |
+| 502 | The deployment, with `state: "failed"` and `failure`, and `errors.detail` | The deployment was decided, and the cluster did not take its objects |
 
 The decision is recorded, allowed or refused, but for a body too large, a missing parameter or a
 name no environment has. A deployment is `pending` once decided, and `activating` once the
 cluster has its objects; the decision holds no lock while the cluster is asked. The version stays
 in force when the cluster does not take them, as an activation's does.
+
+EHOS never answers 503 itself. A 503 at its address is the installation's page for a governance
+plane with no ready pod: HTML at the console's paths, and under `/api` and `/.well-known` a JSON
+body, `errors.detail`, saying that EHOS is unavailable. Nothing was decided; try again once it
+returns.
 
 ## `ehos.manifest/v1`
 

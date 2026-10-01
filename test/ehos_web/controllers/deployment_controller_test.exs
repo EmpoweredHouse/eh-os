@@ -112,13 +112,13 @@ defmodule EhosWeb.DeploymentControllerTest do
     assert [%Event{reason: "unbound"}] = refusals()
   end
 
-  test "is 503 when the cluster does not take the objects", c do
+  test "is 502 when the cluster does not take the objects", c do
     ClusterMock
     |> stub(:apply_application, fn _name -> {:error, :timeout} end)
 
     conn = deploy(c.conn, c.administrator, %{environment: c.production.name, image: @image})
 
     assert %{"state" => "failed", "failure" => "the Kubernetes API did not answer in time"} =
-             json_response(conn, 503)
+             json_response(conn, 502)
   end
 end
