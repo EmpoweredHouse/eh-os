@@ -60,6 +60,16 @@ defmodule Ehos.Operator.OwnedControllerTest do
     |> OwnedController.call(OwnedController.init([]))
   end
 
+  test "an owner being deleted is left to its own pass, which removes what it made" do
+    expect(KubeMock, :get, fn _conn, _api, "EhosDeployment", "ehos-system", "ledger-production" ->
+      {:ok, %{"metadata" => %{"name" => "ledger-production", "deletionTimestamp" => "now"}}}
+    end)
+
+    :delete
+    |> axn(resource: object(@labels), conn: %K8s.Conn{})
+    |> OwnedController.call(OwnedController.init([]))
+  end
+
   test "an object of another application's labels is not read for an owner" do
     :modify
     |> axn(resource: object(%{}), conn: %K8s.Conn{})

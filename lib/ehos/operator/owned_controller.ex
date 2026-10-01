@@ -62,7 +62,7 @@ defmodule Ehos.Operator.OwnedController do
 
   def owner(_object), do: :none
 
-  # Gone already, the owner has nothing left to reconcile: its finalizer removes what it made.
+  # Gone already, the owner has nothing left to reconcile: its finalizer removed what it made.
   defp fetched(conn, name) do
     case Kube.impl().get(
            conn,
@@ -71,6 +71,10 @@ defmodule Ehos.Operator.OwnedController do
            Ehos.Cluster.namespace(),
            name
          ) do
+      # Being deleted, its own pass removes what it made: each removal it sees is not another.
+      {:ok, %{"metadata" => %{"deletionTimestamp" => _when}}} ->
+        :none
+
       {:ok, owner} ->
         {:ok, owner}
 
