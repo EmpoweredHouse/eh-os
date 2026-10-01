@@ -13,7 +13,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 4 · Environments in the console, realised by the operator | merged: PR #67, `572d113`; follow-ups #63, #64, #66 and #68 (#65 fixed there); D-58 accepted by the user on 30 September 2026 | CI on `572d113` (run 36681165847): all five jobs green; Check ran 893 tests and 14 doctests, coverage 94.33% (the floor is 94) |
 | 5a · The register of resources, bindings, and the data instances in the chart | merged: PR #71, `95fa76d`; follow-ups #69, #70 and #72 | CI on `95fa76d` (run 36705355225): green; on the PR's last commit `5a91555` (run 36704800290): green |
 | 5b · The operator provisions a binding: roles, schema, passwords, grants | merged: PR #77, `96b4a36`; follow-up #73 merged: PR #80, `02a0d0a`; open follow-ups #74–#76, #78 and #79; D-59, D-60 and D-61 accepted by the user | CI on `96b4a36` (run 36769001911): green; on #80's merge `02a0d0a` (run 36773277133): green |
-| 6 · Deploying by digest | 6a merged: PR #83, `affb0a5`, on 1 October 2026; follow-up #84; D-62 accepted by the user on 1 October 2026. 6b1 (the decision and the API) merged: PR #85, `e77f44e`, on 1 October 2026. 6b2 (the console) in progress on `stage-5/06b2-deploy-console` | CI on `affb0a5` (run 36788775363): all five jobs green, Cluster included; on #85's last commit `eecfe10` (run 36793692708): all five green; on `e77f44e` (run 36824728288): running when 6b2 started |
+| 6 · Deploying by digest | 6a merged: PR #83, `affb0a5`, on 1 October 2026; follow-up #84; D-62 accepted by the user on 1 October 2026. 6b1 (the decision and the API) merged: PR #85, `e77f44e`, on 1 October 2026. 6b2 (the console) in review: PR #87 from `stage-5/06b2-deploy-console`, follow-ups #88 and #89 | CI on `affb0a5` (run 36788775363): all five jobs green, Cluster included; on #85's last commit `eecfe10` (run 36793692708): all five green; on `e77f44e` (run 36824728288): running when 6b2 started |
 | 7 · Status back, and what the operator undoes | not started | — |
 | 8 · The closing test — P-7, FM-11, FM-28, the recorded digest | not started | — |
 | 9 · Close the stage | not started | — |
@@ -32,7 +32,8 @@ and an `ehos.manifest/v2`: `ehos-ledger` publishes a v1, which a deployment refu
 `mix eh_os_contract.manifest` writes v2 (D-52), so 6c deploys with a v2 written from its
 `ehos.yaml` and its v1 until then.
 
-**6b2, built** (on `stage-5/06b2-deploy-console`, from `e77f44e`): the console's side of 6b1.
+**6b2, built** (PR #87, from `e77f44e`): the console's side of 6b1. Two rounds of the pre-PR
+review are in the pull request; the second's lock fix is below.
 
 - **`/deploy`** (`EhosWeb.DeployLive`, `ehos.application.deploy` at any scope, in the navigation):
   one of the environments the person's capability reaches (`Deployments.environments/1`), the
@@ -52,6 +53,13 @@ and an `ehos.manifest/v2`: `ehos-ledger` publishes a v1, which a deployment refu
   decided before the application existed has no `application_id`.
 - **`/environments/:name`** lists what is deployed there (`Deployments.deployed/2`), to whom those
   tabs would show it.
+- **The application's row** is locked `FOR NO KEY UPDATE`, by activations and deployments alike
+  (`Applications.lock_application/1`), before a deployment checks what is in force; `FOR UPDATE`
+  deadlocked with a submission of the same manifest, whose foreign key waits for the row. One the
+  deployment created is locked and checked again once its version is recorded.
+- **Left to step 7**, from 6b2's review: until a deployment moves past `activating`, every one
+  not `failed` stays in `deployed/2`'s and `history/3`'s query for the one in force, which grows
+  with the environment's history; marking the previous one `superseded` bounds it.
 - **Found while building it**, and fixed: a `name_taken` or `object_taken` refusal recorded the
   holder under `details.application` (and `details.environment`), over the deploying
   application's own; the holder is now `held_by` (and `held_in`).
