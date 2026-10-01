@@ -314,8 +314,8 @@ without a contract (D-19, D-22).
 
 ## Open questions, the user's
 
-None open. Decided on 1 October 2026: the three numbers in *Context*, and D-44 accepted, so
-`ehos-issuer` is served beside discovery from step 4; and, in
+None open. Decided on 1 October 2026: the two limits and the `ehos.yaml` key in *Context*, and D-44
+accepted, so `ehos-issuer` is served beside discovery from step 4; and, in
 [D-66](../adr/0066-pkce-stays-required-and-the-conformance-gate-runs-the-basic-modules-with-private-key-jwt.md):
 PKCE stays required, with a conformance build; gate 3 runs the Basic OP modules with
 `private_key_jwt` and the Config OP plan.
