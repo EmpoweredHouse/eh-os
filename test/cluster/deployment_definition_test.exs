@@ -131,11 +131,10 @@ defmodule Ehos.Cluster.DeploymentDefinitionTest do
     # The ambiguous pair: a-b in c and a in b-c share the object's name and the schema's.
     pair = "a#{suffix}"
     shared = "#{pair}-b-c"
+    pair_data = %{"resource" => "shared", "schema" => "ehos_#{pair}_b_c"}
 
-    first =
-      deployment("#{pair}-b", "c", shared, %{"resource" => "shared", "schema" => "#{pair}_b_c"})
-
-    second = deployment(pair, "b-c", shared, %{"resource" => "shared", "schema" => "#{pair}_b_c"})
+    first = deployment("#{pair}-b", "c", shared, pair_data)
+    second = deployment(pair, "b-c", shared, pair_data)
 
     assert {_output, 0} = as_governance("create", first, dir)
 
