@@ -37,20 +37,23 @@ defmodule Ehos.Cluster.DeploymentStatusTest do
         spec()["deployment"] == abandoned["id"]
       end)
 
+    # As the poller wrote it: the next deployment below writes its own.
+    written = spec()
+
     # The pull, the migration and the rollout, when an earlier run left no copy of the image.
     await_deployment(abandoned, "active", 480)
 
     stalling = deployments!(action: "deploy", manifest: never_ready(manifest))
 
-    %{abandoned: abandoned, written_in: written_in, stalling: stalling}
+    %{abandoned: abandoned, written_in: written_in, written: written, stalling: stalling}
   end
 
   @tag evidence: "D-65"
   test "a deployment whose writer died after the decision is written by the poller, within #{@written_within} s",
-       %{abandoned: abandoned, written_in: written_in} do
+       %{abandoned: abandoned, written_in: written_in, written: written} do
     assert written_in <= @written_within
-    assert spec()["image"] == @image
-    assert spec()["deployment"] == abandoned["id"]
+    assert written["image"] == @image
+    assert written["deployment"] == abandoned["id"]
   end
 
   @tag evidence: "D-65"

@@ -31,6 +31,11 @@ alias Ehos.RoleBindings
 :ok = Application.ensure_loaded(:ehos)
 {:ok, keys} = Keys.load(System.fetch_env!("SIGNING_KEYS_DIR"))
 :ok = Keys.put(keys)
+# The release is not started here: the decision broadcasts its moves on Ehos.PubSub (D-65).
+{:ok, _started} = Application.ensure_all_started(:phoenix_pubsub)
+
+{:ok, _pubsub} =
+  Supervisor.start_link([{Phoenix.PubSub, name: Ehos.PubSub}], strategy: :one_for_one)
 
 {:ok, printed, _apps} =
   Ecto.Migrator.with_repo(Repo, fn _repo ->
