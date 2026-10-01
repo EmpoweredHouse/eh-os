@@ -344,6 +344,24 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
       assert grant.claims["auth_time"] > DateTime.to_unix(hour_ago)
     end
 
+    test "a request naming several resources keeps them all through signing in", context do
+      own_address =
+        Enum.find_value(context.client.resources, fn {a, aud} -> aud == context.own && a end)
+
+      query =
+        URI.encode_query(request(context)) <>
+          "&resource=" <>
+          URI.encode_www_form(context.other_address) <>
+          "&resource=" <> URI.encode_www_form(own_address)
+
+      conn = get(build_conn(), "/oauth/authorize?" <> query)
+      {authorize, _page} = continue_page(conn, signed_in(context))
+
+      assert {_address, %{"code" => code}} = signed_in(context) |> get(authorize) |> returned()
+      assert {:ok, grant} = take(code, context)
+      assert grant.resource == [context.other_address, own_address]
+    end
+
     test "a request returned to after signing in asks neither prompt=login nor max_age",
          context do
       conn =
@@ -409,6 +427,25 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
 
       assert html_response(conn, 400) =~ ~s(data-refusal="too_large")
       assert get_session(conn, :person_return_to) == nil
+    end
+
+    test "a request that would outgrow the session cookie once kept is refused on EHOS's page",
+         context do
+      # Sent raw, each "/" is one byte; kept, it is "%2F", three.
+      params = request(context, %{"state" => String.duplicate("/", 700)})
+      query = params |> URI.encode_query() |> String.replace("%2F", "/")
+
+      conn = get(build_conn(), "/oauth/authorize?" <> query)
+
+      assert html_response(conn, 400) =~ ~s(data-refusal="too_large")
+      assert get_session(conn, :person_return_to) == nil
+    end
+
+    test "a parameter named with brackets is refused on EHOS's page", context do
+      query = URI.encode_query(request(context)) <> "&prompt%5B%5D=none"
+      conn = get(signed_in(context), "/oauth/authorize?" <> query)
+
+      assert html_response(conn, 400) =~ ~s(data-refusal="repeated_parameter")
     end
 
     test "a request naming a parameter twice is refused on EHOS's page", context do
