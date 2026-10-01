@@ -220,23 +220,34 @@ spec:
       port: 80
       targetPort: http
 {{- if .Values.governance.ingress.enabled }}
+{{- /*
+Two Ingresses for one host when the page for when EHOS is unavailable is on: the console's paths,
+answered with its HTML, and those programs call, answered with its JSON (templates/unavailable.yaml).
+Traefik's router for the longer path wins.
+*/}}
+{{- $paths := list (dict "kind" "page" "suffix" "" "paths" (list "/")) }}
+{{- if .Values.unavailablePage.enabled }}
+{{- $paths = append $paths (dict "kind" "api" "suffix" "-api" "paths" (list "/api" "/.well-known")) }}
+{{- end }}
+{{- range $paths }}
+{{- $annotations := include "ehos.ingressAnnotations" (dict "context" $ "kind" .kind) }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: {{ $name }}
+  name: {{ printf "%s%s" $name .suffix }}
   namespace: {{ $namespace }}
   labels:
-    {{- include "ehos.labels" . | nindent 4 }}
+    {{- include "ehos.labels" $ | nindent 4 }}
     app.kubernetes.io/component: governance
-  {{- with .Values.governance.ingress.annotations }}
+  {{- with $annotations }}
   annotations:
-    {{- toYaml . | nindent 4 }}
+    {{- . | nindent 4 }}
   {{- end }}
 spec:
-  ingressClassName: {{ .Values.governance.ingress.className }}
+  ingressClassName: {{ $.Values.governance.ingress.className }}
   {{- /* D-45: a missing value, as under --reuse-values, is no TLS section, as before. */}}
-  {{- with (.Values.governance.ingress.tls | default dict).secretName }}
+  {{- with ($.Values.governance.ingress.tls | default dict).secretName }}
   tls:
     - hosts:
         - {{ $host | quote }}
@@ -246,11 +257,14 @@ spec:
     - host: {{ $host | quote }}
       http:
         paths:
-          - path: /
+          {{- range .paths }}
+          - path: {{ . }}
             pathType: Prefix
             backend:
               service:
                 name: {{ $name }}
                 port:
                   name: http
+          {{- end }}
+{{- end }}
 {{- end }}

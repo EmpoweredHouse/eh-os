@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>EHOS is unavailable</title>
+    <style>
+/* colors_and_type.css */
+
+      /* The page's own rules: the design system's tokens and classes, nothing raw (D-42). It loads
+         nothing, since anything it asked EHOS's address for would be answered with this page. */
+      html {
+        background: var(--canvas);
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: var(--gutter-mobile);
+        box-sizing: border-box;
+        background: var(--canvas);
+      }
+
+      main {
+        max-width: 560px;
+        padding: var(--gutter);
+        border: 1px solid var(--border-faint);
+        border-radius: var(--radius-xl);
+        background: var(--surface-1);
+      }
+
+      h1 {
+        margin: 8px 0 16px;
+      }
+
+      p {
+        margin: 0 0 12px;
+      }
+
+      p:last-child {
+        margin-bottom: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="ehos-unavailable">
+      <p class="eh-eyebrow">EHOS · 503</p>
+      <h1 class="eh-h3">EHOS is unavailable</h1>
+      <p class="eh-body">
+        Running applications keep serving. They check the credentials people already hold
+        themselves, and need nothing from EHOS to do it.
+      </p>
+      <p class="eh-body">
+        Deploying, granting roles and creating environments wait until EHOS returns. Nothing was
+        decided by the request that brought you here.
+      </p>
+      <p class="eh-caption">Reload this page to try again.</p>
+    </main>
+  </body>
+</html>

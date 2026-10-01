@@ -1,3 +1,5 @@
 # D-42: the design system's copy is checked byte for byte against the hash in its SOURCE.md, so
 # git must never convert its line endings.
 assets/vendor/empoweredhouse/colors_and_type.css -text
+# The chart's copy of it, inlined in the page for when EHOS is unavailable, is checked against it.
+deploy/charts/ehos/files/unavailable/colors_and_type.css -text

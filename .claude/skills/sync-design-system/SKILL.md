@@ -31,11 +31,13 @@ whole product family shares. A test (`test/ehos_web/design_system_test.exs`) fai
    added, removed and changed in each theme. A removed or renamed token that `assets/css/app.css`
    uses must be handled there in the same commit.
 7. **Replace the copy and rewrite `SOURCE.md`**: the new etag, today's date, the SHA-256 and size as
-   published, and the SHA-256 as committed.
+   published, and the SHA-256 as committed. Copy the new file over the chart's copy too,
+   `deploy/charts/ehos/files/unavailable/colors_and_type.css`, which the page for when EHOS is
+   unavailable inlines; the same test fails while the two differ.
 8. **Prove it.** `mix test test/ehos_web/design_system_test.exs`, then `mix precommit`, checking each
    exit code. Look at the console in both themes (`preview_start` with `ehos`) for anything a
    changed token moved.
-9. **Commit** the copy, `SOURCE.md` and any change to `app.css` together, saying what changed in the
+9. **Commit** both copies, `SOURCE.md` and any change to `app.css` together, saying what changed in the
    design system and why the console follows.
 
 ## What not to do

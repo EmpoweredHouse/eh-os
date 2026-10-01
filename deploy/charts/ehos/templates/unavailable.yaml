@@ -1,0 +1,170 @@
+{{- /*
+The page for when EHOS is unavailable (P-7, FM-11). While the governance plane has no ready pod,
+Traefik answers the console's address with 503, which the errors middlewares on the console's
+Ingresses catch and answer with a page from this workload: HTML at the console's paths, JSON under
+/api and /.well-known, both under the original 503. It is not the governance plane, so it is there
+when the governance plane is not; and a route whose error Service has no endpoint stays valid on
+k3s's Traefik (traefik/traefik#11078, tested on 3.7.8), so the console does not go down with it.
+*/ -}}
+{{- if and .Values.unavailablePage.enabled .Values.governance.ingress.enabled }}
+{{- $name := include "ehos.name" (dict "context" . "component" "unavailable") -}}
+{{- $namespace := include "ehos.namespace" . -}}
+{{- $page := include "ehos.unavailablePage" . -}}
+{{- $image := required "unavailablePage.imageName is required: the page's web server, by digest" .Values.unavailablePage.imageName -}}
+{{- if not (regexMatch "@sha256:[a-f0-9]{64}$" $image) -}}
+{{- fail (printf "unavailablePage.imageName must be pinned by digest, <image>@sha256:<64 hex digits>, not %q" $image) -}}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: unavailable
+data:
+  nginx.conf: |
+    {{- .Files.Get "files/unavailable/nginx.conf" | nindent 4 }}
+  unavailable.html: |
+    {{- $page | nindent 4 }}
+  unavailable.json: |
+    {{- .Files.Get "files/unavailable/unavailable.json" | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: unavailable
+spec:
+  replicas: {{ .Values.unavailablePage.replicas }}
+  selector:
+    matchLabels:
+      {{- include "ehos.selectorLabels" (dict "context" . "component" "unavailable") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ehos.labels" . | nindent 8 }}
+        app.kubernetes.io/component: unavailable
+      annotations:
+        # nginx reads its files once: a changed page or configuration is a new pod.
+        checksum/page: {{ printf "%s%s" (.Files.Get "files/unavailable/nginx.conf") $page | sha256sum }}
+    spec:
+      # It talks to nothing, the Kubernetes API included.
+      automountServiceAccountToken: false
+      securityContext:
+        {{- include "ehos.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: unavailable
+          image: {{ $image }}
+          imagePullPolicy: IfNotPresent
+          # nginx itself, without the image's entrypoint scripts, which would edit its default
+          # configuration on a read-only root.
+          command: ["nginx", "-c", "/etc/nginx/ehos/nginx.conf", "-g", "daemon off;"]
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /unavailable.html
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /unavailable.html
+              port: http
+          resources:
+            {{- toYaml .Values.unavailablePage.resources | nindent 12 }}
+          securityContext:
+            {{- include "ehos.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: configuration
+              mountPath: /etc/nginx/ehos
+              readOnly: true
+            - name: page
+              mountPath: /usr/share/nginx/html
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: configuration
+          configMap:
+            name: {{ $name }}
+            items:
+              - key: nginx.conf
+                path: nginx.conf
+        - name: page
+          configMap:
+            name: {{ $name }}
+            items:
+              - key: unavailable.html
+                path: unavailable.html
+              - key: unavailable.json
+                path: unavailable.json
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: unavailable
+spec:
+  selector:
+    {{- include "ehos.selectorLabels" (dict "context" . "component" "unavailable") | nindent 4 }}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+# Only the ingress controller reaches the page, and the page reaches nothing.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: unavailable
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "ehos.selectorLabels" (dict "context" . "component" "unavailable") | nindent 6 }}
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.environments.ingressController.namespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.environments.ingressController.podLabels | nindent 14 }}
+      ports:
+        - port: 8080
+          protocol: TCP
+  egress: []
+{{- range $kind := list "page" "api" }}
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ printf "%s-%s" $name $kind }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: unavailable
+spec:
+  errors:
+    # What Traefik answers for a Service with no ready endpoint. EHOS never answers 503 itself
+    # (EhosWeb.DeploymentController), so no answer of EHOS's is replaced.
+    status: ["503"]
+    service:
+      name: {{ $name }}
+      port: 80
+    query: {{ if eq $kind "page" }}/unavailable.html{{ else }}/unavailable.json{{ end }}
+{{- end }}
+{{- end }}

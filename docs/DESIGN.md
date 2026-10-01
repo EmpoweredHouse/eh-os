@@ -12,6 +12,7 @@ this way is [D-42](adr/0042-console-design-system-vendored-copy.md).
 | --- | --- | --- |
 | The design system's tokens: colour, type, radii, motion, both themes | `assets/vendor/empoweredhouse/colors_and_type.css` | Nobody by hand. A refresh from Claude Design replaces it, and a test fails if it differs from `SOURCE.md` |
 | Where the copy came from, and its hash | `assets/vendor/empoweredhouse/SOURCE.md` | The refresh |
+| The page for when EHOS is unavailable, served by the chart beside the console, with the tokens inline | `deploy/charts/ehos/files/unavailable/`, its copy of the tokens kept equal to the one above by a test | Anyone, but its copy of the tokens only by the refresh |
 | The console's styles: tokens as Tailwind utilities, the daisyUI theme, the fonts, adjustments to daisyUI's components | `assets/css/app.css` | Anyone |
 | Components | `lib/ehos_web/components/core_components.ex`, the shell in `layouts.ex` | Anyone |
 | Fonts, with their licence | `priv/static/fonts/` | Rarely: Albert Sans and JetBrains Mono, 400 and 500 |

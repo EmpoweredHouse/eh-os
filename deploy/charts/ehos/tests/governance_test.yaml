@@ -161,6 +161,7 @@ tests:
     documentSelector:
       path: kind
       value: Ingress
+      matchMany: true
     asserts:
       - equal:
           path: spec.rules[0].host
@@ -217,6 +218,7 @@ tests:
     documentSelector:
       path: kind
       value: Ingress
+      matchMany: true
     asserts:
       - equal:
           path: spec.tls
@@ -253,6 +255,7 @@ tests:
     documentSelector:
       path: kind
       value: Ingress
+      matchMany: true
     asserts:
       - notExists:
           path: spec.tls
@@ -263,9 +266,84 @@ tests:
     documentSelector:
       path: kind
       value: Ingress
+      matchMany: true
     asserts:
       - notExists:
           path: spec.tls
+
+  # The page for when EHOS is unavailable (templates/unavailable.yaml): its HTML at the console's
+  # paths, its JSON at those programs call, each through its errors middleware.
+  - it: routes the console's paths through the page's middleware
+    documentSelector:
+      path: metadata.annotations["traefik.ingress.kubernetes.io/router.middlewares"]
+      value: ehos-system-ehos-unavailable-page@kubernetescrd
+    asserts:
+      - equal:
+          path: metadata.name
+          value: ehos-governance
+      - equal:
+          path: spec.rules[0].http.paths[*].path
+          value: /
+
+  - it: routes the API's paths through the middleware that answers with JSON
+    documentSelector:
+      path: metadata.name
+      value: ehos-governance-api
+    asserts:
+      - equal:
+          path: metadata.annotations["traefik.ingress.kubernetes.io/router.middlewares"]
+          value: ehos-system-ehos-unavailable-api@kubernetescrd
+      - equal:
+          path: spec.rules[0].http.paths
+          value:
+            - path: /api
+              pathType: Prefix
+              backend:
+                service:
+                  name: ehos-governance
+                  port:
+                    name: http
+            - path: /.well-known
+              pathType: Prefix
+              backend:
+                service:
+                  name: ehos-governance
+                  port:
+                    name: http
+
+  - it: puts the page's middleware ahead of the installer's, and keeps their other annotations
+    set:
+      governance.ingress.annotations:
+        traefik.ingress.kubernetes.io/router.middlewares: ehos-system-headers@kubernetescrd
+        cert-manager.io/cluster-issuer: local
+    documentSelector:
+      path: metadata.name
+      value: ehos-governance-api
+    asserts:
+      - equal:
+          path: metadata.annotations
+          value:
+            traefik.ingress.kubernetes.io/router.middlewares: ehos-system-ehos-unavailable-api@kubernetescrd,ehos-system-headers@kubernetescrd
+            cert-manager.io/cluster-issuer: local
+
+  - it: has one Ingress, with the installer's annotations alone, without the page
+    set:
+      unavailablePage.enabled: false
+      governance.ingress.annotations:
+        cert-manager.io/cluster-issuer: local
+    asserts:
+      - containsDocument:
+          kind: Ingress
+          apiVersion: networking.k8s.io/v1
+          name: ehos-governance-api
+        not: true
+      - equal:
+          path: metadata.annotations
+          value:
+            cert-manager.io/cluster-issuer: local
+        documentSelector:
+          path: kind
+          value: Ingress
 
   - it: has no Ingress when it is disabled
     set:

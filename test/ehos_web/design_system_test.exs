@@ -10,6 +10,7 @@ defmodule EhosWeb.DesignSystemTest do
 
   @root Path.expand("../..", __DIR__)
   @copy Path.join(@root, "assets/vendor/empoweredhouse/colors_and_type.css")
+  @chart_copy Path.join(@root, "deploy/charts/ehos/files/unavailable/colors_and_type.css")
   @source Path.join(@root, "assets/vendor/empoweredhouse/SOURCE.md")
   @console Path.join(@root, "assets/css/app.css")
   @fonts Path.join(@root, "priv/static/fonts")
@@ -39,6 +40,14 @@ defmodule EhosWeb.DesignSystemTest do
     attributes = @root |> Path.join(".gitattributes") |> File.read!() |> String.split("\n")
 
     assert "assets/vendor/empoweredhouse/colors_and_type.css -text" in attributes
+    assert "deploy/charts/ehos/files/unavailable/colors_and_type.css -text" in attributes
+  end
+
+  # A chart is packaged alone, so the page for when EHOS is unavailable carries its own copy.
+  test "the chart's copy, inlined in the page for when EHOS is unavailable, is the same file" do
+    assert File.read!(@chart_copy) == File.read!(@copy),
+           "deploy/charts/ehos/files/unavailable/colors_and_type.css differs from the design " <>
+             "system's copy. Copy assets/vendor/empoweredhouse/colors_and_type.css over it."
   end
 
   test "neither the copy nor the console's styles name another origin" do

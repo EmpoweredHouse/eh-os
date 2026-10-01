@@ -1,0 +1,1 @@
+{"errors":{"detail":"EHOS is unavailable. Running applications keep serving; deploying, granting and creating environments wait until it returns. Nothing was decided: try again later."}}

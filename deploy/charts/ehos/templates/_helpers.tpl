@@ -390,3 +390,30 @@ with the same key.
       "namespace" ($ca.namespace | default "cert-manager")
       "duration" ($ca.duration | default "87600h")) -}}
 {{- end -}}
+
+{{/*
+The page for when EHOS is unavailable, with the design system's tokens inline (D-42): a stylesheet
+of its own would be fetched from EHOS's address, and answered with the page.
+*/}}
+{{- define "ehos.unavailablePage" -}}
+{{- .Files.Get "files/unavailable/unavailable.html" | replace "/* colors_and_type.css */" (.Files.Get "files/unavailable/colors_and_type.css") -}}
+{{- end -}}
+
+{{/*
+The annotations of one of the console's Ingresses: the installer's, and with the page for when EHOS
+is unavailable, its errors middleware first, ahead of any middlewares the installer names. `.kind`
+is `page` for the console's paths or `api` for the paths programs call.
+*/}}
+{{- define "ehos.ingressAnnotations" -}}
+{{- $context := .context -}}
+{{- $annotations := deepCopy ($context.Values.governance.ingress.annotations | default dict) -}}
+{{- if $context.Values.unavailablePage.enabled -}}
+{{- $key := "traefik.ingress.kubernetes.io/router.middlewares" -}}
+{{- $namespace := include "ehos.namespace" $context -}}
+{{- $middleware := printf "%s-%s-%s@kubernetescrd" $namespace (include "ehos.name" (dict "context" $context "component" "unavailable")) .kind -}}
+{{- $_ := set $annotations $key (compact (list $middleware (get $annotations $key)) | join ",") -}}
+{{- end -}}
+{{- with $annotations -}}
+{{- toYaml . -}}
+{{- end -}}
+{{- end -}}
