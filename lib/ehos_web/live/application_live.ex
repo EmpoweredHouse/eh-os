@@ -1,7 +1,8 @@
 defmodule EhosWeb.ApplicationLive do
   @moduledoc """
   One application: its manifest versions, the version in force in each environment, and the
-  activation of a version in an environment (D-32).
+  activation of a version in an environment (D-32); and a tab for each environment, with what is
+  deployed there (D-52, D-53).
 
   Activating shows first what it changes against the version in force there now. A role that
   grows gives everyone bound to it more than they had, and the page says so before anything is
@@ -9,13 +10,25 @@ defmodule EhosWeb.ApplicationLive do
   port, changes no one's authority, and the page says that instead (D-52). If another activation
   lands in between, the activation is refused and the page asks for a new review, so what is
   activated is what was shown.
+
+  The page opens to anyone who holds `ehos.application.register` or `ehos.application.deploy`
+  within the application. The versions and their activation are for holders of the first, where
+  they hold it. An environment's tab, `?environment=<name>`, is for holders of either there: the
+  deployment in force, with its image and manifest digests, its state and its address, then the
+  deployments and refusals before it, with why each failed or was refused, and "Deploy" for a
+  holder of `ehos.application.deploy` there.
   """
 
   use EhosWeb, :live_view
-  use EhosWeb.Authorize, capability: "ehos.application.register", scope: :within_application
+
+  use EhosWeb.Authorize,
+    capability: ["ehos.application.register", "ehos.application.deploy"],
+    scope: :within_application
 
   alias Ehos.Applications
   alias Ehos.Applications.ManifestVersion
+  alias Ehos.Authority
+  alias Ehos.Deployments
 
   @impl true
   def render(assigns) do
@@ -23,105 +36,374 @@ defmodule EhosWeb.ApplicationLive do
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
       <.header>
         {@application.name}
-        <:subtitle>Its manifest versions, and which one is in force in each environment.</:subtitle>
+        <:subtitle>
+          Its manifest versions, which one is in force in each environment, and what is deployed
+          there.
+        </:subtitle>
       </.header>
 
-      <.table id="environments" rows={@streams.environments}>
-        <:col :let={{_id, row}} label="Environment">
-          {row.environment.name} ({row.environment.type})
-        </:col>
-        <:col :let={{_id, row}} label="In force">{digest_or_none(row.in_force)}</:col>
-        <:col :let={{_id, row}} label="Activate">
-          <.form for={@activation_form} id={"review-#{row.id}"} phx-submit="review">
-            <input type="hidden" name="environment_id" value={row.id} />
-            <select name="version_id" class="select select-sm" aria-label="Version">
-              <option :for={{label, id} <- @version_options} value={id}>{label}</option>
-            </select>
-            <.button id={"review-button-#{row.id}"}>Review</.button>
-          </.form>
-        </:col>
-      </.table>
+      <nav id="application-tabs" class="flex flex-wrap gap-1 border-b border-line-faint">
+        <.tab
+          :if={@register?}
+          id="tab-versions"
+          patch={~p"/applications/#{@application.name}"}
+          active={@tab == :versions}
+        >
+          Versions
+        </.tab>
+        <.tab
+          :for={environment <- @tabs}
+          id={"tab-#{environment.name}"}
+          patch={~p"/applications/#{@application.name}?#{[environment: environment.name]}"}
+          active={@tab == environment.id}
+        >
+          {environment.name}
+        </.tab>
+      </nav>
 
-      <p :if={not @environments?} id="no-environments" class="text-sm">
-        There are no environments yet. Create one with Ehos.Release.create_environment/2.
+      <p :if={not @register? and @tabs == []} id="no-tabs" class="text-sm">
+        You may deploy this application, but in no environment there is yet.
       </p>
 
-      <section :if={@pending} id="activation-review" class="space-y-2">
-        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">
-          Activate {short(@pending.version)} in {@pending.environment.name}
-        </h2>
+      <.deployments
+        :if={@tab not in [:versions, nil]}
+        application={@application}
+        environment={@environment}
+        history={@history}
+        streams={@streams}
+        deploy?={@deploy?}
+      />
 
-        <.notice :if={@pending.authority == "unchanged"} id="authority-unchanged">
-          This version grants what the version in force grants, so activating it changes no
-          one's authority in {@pending.environment.name}.
-        </.notice>
+      <div :if={@tab == :versions} id="versions-tab" class="space-y-6">
+        <.table id="environments" rows={@streams.environments}>
+          <:col :let={{_id, row}} label="Environment">
+            {row.environment.name} ({row.environment.type})
+          </:col>
+          <:col :let={{_id, row}} label="In force">{digest_or_none(row.in_force)}</:col>
+          <:col :let={{_id, row}} label="Activate">
+            <.form for={@activation_form} id={"review-#{row.id}"} phx-submit="review">
+              <input type="hidden" name="environment_id" value={row.id} />
+              <select name="version_id" class="select select-sm" aria-label="Version">
+                <option :for={{label, id} <- @version_options} value={id}>{label}</option>
+              </select>
+              <.button id={"review-button-#{row.id}"}>Review</.button>
+            </.form>
+          </:col>
+        </.table>
 
-        <p
-          :if={@pending.diff.roles_grown != []}
-          id="roles-grown"
-          class="rounded-lg border border-line-soft bg-surface-1 px-4 py-3.5 text-[13.5px] leading-relaxed text-fg-secondary"
-        >
-          Everyone bound to these roles in {@pending.environment.name} gains capabilities:
-          <span :for={{role, added} <- @pending.diff.roles_grown} class="block">
-            {role} gains {Enum.join(added, ", ")}
-          </span>
+        <p :if={not @environments?} id="no-environments" class="text-sm">
+          There are no environments yet. Create one with Ehos.Release.create_environment/2.
         </p>
 
-        <.list>
-          <:item title="In force now">{digest_or_none(@pending.in_force)}</:item>
-          <:item title="Capabilities added">{none_or(@pending.diff.capabilities_added)}</:item>
-          <:item title="Capabilities removed">{none_or(@pending.diff.capabilities_removed)}</:item>
-          <:item title="Roles added">{none_or(@pending.diff.roles_added)}</:item>
-          <:item title="Roles removed">{none_or(@pending.diff.roles_removed)}</:item>
-          <:item title="Roles that shrink">
-            {none_or(
-              Enum.map(@pending.diff.roles_shrunk, fn {role, removed} ->
-                "#{role} loses #{Enum.join(removed, ", ")}"
-              end)
-            )}
-          </:item>
-        </.list>
+        <section :if={@pending} id="activation-review" class="space-y-2">
+          <h2 class="text-base font-medium tracking-[-0.012em] text-fg">
+            Activate {short(@pending.version)} in {@pending.environment.name}
+          </h2>
 
-        <.button variant="primary" id="confirm-activation" phx-click="activate">Activate</.button>
-        <.button id="cancel-activation" phx-click="cancel">Cancel</.button>
-      </section>
+          <.notice :if={@pending.authority == "unchanged"} id="authority-unchanged">
+            This version grants what the version in force grants, so activating it changes no
+            one's authority in {@pending.environment.name}.
+          </.notice>
 
-      <.table id="versions" rows={@streams.versions}>
-        <:col :let={{_id, row}} label="Version">
-          <span class="font-mono text-xs break-all">{row.version.digest}</span>
-        </:col>
-        <:col :let={{_id, row}} label="Submitted">{row.version.inserted_at}</:col>
-        <:col :let={{_id, row}} label="Roles">
-          <span :for={{role, capabilities} <- row.roles} class="block">
-            <span class="font-medium text-fg">{role}</span>: {Enum.join(capabilities, ", ")}
-          </span>
-        </:col>
-      </.table>
+          <p
+            :if={@pending.diff.roles_grown != []}
+            id="roles-grown"
+            class="rounded-lg border border-line-soft bg-surface-1 px-4 py-3.5 text-[13.5px] leading-relaxed text-fg-secondary"
+          >
+            Everyone bound to these roles in {@pending.environment.name} gains capabilities:
+            <span :for={{role, added} <- @pending.diff.roles_grown} class="block">
+              {role} gains {Enum.join(added, ", ")}
+            </span>
+          </p>
+
+          <.list>
+            <:item title="In force now">{digest_or_none(@pending.in_force)}</:item>
+            <:item title="Capabilities added">{none_or(@pending.diff.capabilities_added)}</:item>
+            <:item title="Capabilities removed">{none_or(@pending.diff.capabilities_removed)}</:item>
+            <:item title="Roles added">{none_or(@pending.diff.roles_added)}</:item>
+            <:item title="Roles removed">{none_or(@pending.diff.roles_removed)}</:item>
+            <:item title="Roles that shrink">
+              {none_or(
+                Enum.map(@pending.diff.roles_shrunk, fn {role, removed} ->
+                  "#{role} loses #{Enum.join(removed, ", ")}"
+                end)
+              )}
+            </:item>
+          </.list>
+
+          <.button variant="primary" id="confirm-activation" phx-click="activate">Activate</.button>
+          <.button id="cancel-activation" phx-click="cancel">Cancel</.button>
+        </section>
+
+        <.table id="versions" rows={@streams.versions}>
+          <:col :let={{_id, row}} label="Version">
+            <span class="font-mono text-xs break-all">{row.version.digest}</span>
+          </:col>
+          <:col :let={{_id, row}} label="Submitted">{row.version.inserted_at}</:col>
+          <:col :let={{_id, row}} label="Roles">
+            <span :for={{role, capabilities} <- row.roles} class="block">
+              <span class="font-medium text-fg">{role}</span>: {Enum.join(capabilities, ", ")}
+            </span>
+          </:col>
+        </.table>
+      </div>
     </Layouts.app>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :patch, :string, required: true
+  attr :active, :boolean, required: true
+  slot :inner_block, required: true
+
+  defp tab(assigns) do
+    ~H"""
+    <.link
+      id={@id}
+      patch={@patch}
+      aria-current={@active && "page"}
+      class={[
+        "-mb-px border-b-2 px-3 py-2 text-[13.5px] transition-colors duration-200 ease-eh",
+        if(@active,
+          do: "border-accent-border text-fg",
+          else: "border-transparent text-fg-tertiary hover:text-fg-secondary"
+        )
+      ]}
+    >
+      {render_slot(@inner_block)}
+    </.link>
+    """
+  end
+
+  attr :application, :map, required: true
+  attr :environment, :map, required: true
+  attr :history, :map, required: true
+  attr :streams, :map, required: true
+  attr :deploy?, :boolean, required: true
+
+  defp deployments(assigns) do
+    ~H"""
+    <section id="deployments" class="space-y-6">
+      <div class="flex items-center justify-between gap-6">
+        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">
+          In force in {@environment.name}
+        </h2>
+        <.button
+          :if={@deploy?}
+          id="deploy"
+          variant="primary"
+          navigate={~p"/deploy?#{[environment: @environment.name]}"}
+        >
+          Deploy
+        </.button>
+      </div>
+
+      <.list :if={@history.in_force}>
+        <:item title="Image">
+          <span id="in-force-image" class="font-mono text-xs break-all">
+            {@history.in_force.deployment.image}
+          </span>
+        </:item>
+        <:item title="Manifest">
+          <span id="in-force-manifest" class="font-mono text-xs break-all">
+            {@history.in_force.deployment.manifest_digest}
+          </span>
+        </:item>
+        <:item title="State">
+          <.state id="in-force-state" state={@history.in_force.deployment.state} />
+        </:item>
+        <:item title="Address">
+          <span id="in-force-addresses">
+            <span :if={@history.addresses == []} id="no-address">
+              None: it serves nothing public
+            </span>
+            <a
+              :for={{address, index} <- Enum.with_index(@history.addresses)}
+              id={"in-force-address-#{index}"}
+              href={address}
+              class="block font-mono text-xs text-accent-ink break-all"
+            >
+              {address}
+            </a>
+          </span>
+        </:item>
+        <:item title="Deployed">
+          <span class="flex flex-wrap gap-x-2">
+            <span class="eh-record">{at(@history.in_force.at)}</span>
+            <span :if={@history.in_force.by} class="text-fg-tertiary">by {@history.in_force.by}</span>
+          </span>
+        </:item>
+      </.list>
+
+      <p :if={is_nil(@history.in_force)} id="no-deployment" class="text-sm">
+        Nothing of {@application.name} is deployed in {@environment.name}.
+      </p>
+
+      <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Before</h2>
+
+      <.table id="past-deployments" rows={@streams.past}>
+        <:col :let={{_id, past}} label="When">
+          <span class="eh-record whitespace-nowrap">{at(past.at)}</span>
+        </:col>
+        <:col :let={{_id, past}} label="Image">
+          <span class="font-mono text-xs" title={image(past)}>{short_image(image(past))}</span>
+        </:col>
+        <:col :let={{id, past}} label="Outcome">
+          <%= if past.kind == :refused do %>
+            <.badge kind={:error}>refused</.badge>
+            <span id={"#{id}-why"} class="mt-1 block">{past.why}</span>
+          <% else %>
+            <.state id={"#{id}-state"} state={past.deployment.state} />
+            <span :if={past.deployment.failure} id={"#{id}-failure"} class="mt-1 block break-words">
+              {past.deployment.failure}
+            </span>
+          <% end %>
+        </:col>
+        <:col :let={{_id, past}} label="By">{past.by}</:col>
+      </.table>
+
+      <p :if={not @history.past?} id="no-past-deployments" class="text-sm">
+        Nothing before it.
+      </p>
+    </section>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :state, :atom, required: true
+
+  # D-53's states; one that failed is the error colour, and active the one a reader looks for.
+  defp state(assigns) do
+    ~H"""
+    <.badge
+      id={@id}
+      kind={
+        case @state do
+          :active -> :accent
+          :failed -> :error
+          _other -> :neutral
+        end
+      }
+    >
+      {@state}
+    </.badge>
     """
   end
 
   @impl true
   def mount(_params, _session, socket) do
+    %{current_scope: scope, application: application} = socket.assigns
+
     {:ok,
      socket
      |> assign(:activation_form, to_form(%{}))
      |> assign(:pending, nil)
+     |> assign(:tabs, Deployments.visible_environments(scope, application))
+     |> assign(:tab, nil)
+     |> assign(:environment, nil)
+     |> assign(:history, nil)
+     |> assign(:deploy?, false)
+     |> stream_configure(:past, dom_id: &past_id/1)
+     |> stream(:past, [])
      |> load()}
   end
 
-  # EhosWeb.Authorize has let only a holder of ehos.application.register within this application
-  # this far, which is what the overview asks for. It lists only the environments they hold it in.
+  # EhosWeb.Authorize has let in a holder of ehos.application.register or ehos.application.deploy
+  # within this application. The overview is for the first, and lists only the environments they
+  # hold it in; a holder of the second alone sees the environments' tabs.
   defp load(socket) do
-    {:ok, overview} =
-      Applications.overview(socket.assigns.current_scope, socket.assigns.application)
+    case Applications.overview(socket.assigns.current_scope, socket.assigns.application) do
+      {:ok, overview} ->
+        socket
+        |> assign(:register?, true)
+        |> assign(:version_options, Enum.map(overview.versions, &{short(&1.version), &1.id}))
+        |> assign(:environments?, overview.environments != [])
+        |> stream(:versions, overview.versions, reset: true)
+        |> stream(:environments, overview.environments, reset: true)
 
-    socket
-    |> assign(:version_options, Enum.map(overview.versions, &{short(&1.version), &1.id}))
-    |> assign(:environments?, overview.environments != [])
-    |> stream(:versions, overview.versions, reset: true)
-    |> stream(:environments, overview.environments, reset: true)
+      {:error, :forbidden} ->
+        socket
+        |> assign(:register?, false)
+        |> assign(:version_options, [])
+        |> assign(:environments?, false)
+        |> stream(:versions, [], reset: true)
+        |> stream(:environments, [], reset: true)
+    end
   end
+
+  @impl true
+  def handle_params(%{"environment" => name}, _uri, socket) when is_binary(name) do
+    case Enum.find(socket.assigns.tabs, &(&1.name == name)) do
+      nil ->
+        {:noreply,
+         socket
+         |> put_flash(:error, "You may not see #{socket.assigns.application.name} in #{name}.")
+         |> push_patch(to: ~p"/applications/#{socket.assigns.application.name}")}
+
+      environment ->
+        {:noreply, open_tab(socket, environment)}
+    end
+  end
+
+  # Without an environment, a holder of ehos.application.register sees the versions, and anyone
+  # else their first environment.
+  def handle_params(_params, _uri, socket) do
+    case socket.assigns do
+      %{register?: true} -> {:noreply, assign(socket, tab: :versions, environment: nil)}
+      %{tabs: [environment | _]} -> {:noreply, open_tab(socket, environment)}
+      %{tabs: []} -> {:noreply, assign(socket, tab: nil, environment: nil)}
+    end
+  end
+
+  defp open_tab(socket, environment) do
+    %{current_scope: scope, application: application} = socket.assigns
+
+    case Deployments.history(scope, application, environment) do
+      {:ok, history} ->
+        socket
+        |> assign(:tab, environment.id)
+        |> assign(:environment, environment)
+        # The list is streamed, and only whether there is one is kept.
+        |> assign(
+          :history,
+          history |> Map.delete(:before) |> Map.put(:past?, history.before != [])
+        )
+        |> assign(
+          :deploy?,
+          Authority.allowed?(
+            scope.person,
+            "ehos.application.deploy",
+            {:application, application.id, environment.id}
+          )
+        )
+        |> stream(:past, history.before, reset: true)
+
+      # A binding removed since the page opened.
+      {:error, :forbidden} ->
+        socket
+        |> put_flash(:error, "You may no longer see #{application.name} in #{environment.name}.")
+        |> assign(:tabs, Enum.reject(socket.assigns.tabs, &(&1.id == environment.id)))
+        |> push_patch(to: ~p"/applications/#{application.name}")
+    end
+  end
+
+  defp past_id(%{kind: :deployment, deployment: deployment}), do: "deployment-#{deployment.id}"
+  defp past_id(%{kind: :refused, id: id}), do: "refusal-#{id}"
+
+  defp image(%{kind: :deployment, deployment: deployment}), do: deployment.image
+  defp image(%{kind: :refused, image: image}), do: image
+
+  # The digest is the record; the repository is in the title.
+  defp short_image(image) when is_binary(image) do
+    case String.split(image, "@sha256:", parts: 2) do
+      [_repository, hex] -> "sha256:" <> String.slice(hex, 0, 12)
+      _other -> image
+    end
+  end
+
+  defp short_image(nil), do: "none"
+
+  defp at(%DateTime{} = at), do: Calendar.strftime(at, "%Y-%m-%d %H:%M UTC")
 
   @impl true
   # An event can carry anything, or nothing, for either id: the review authorizes it first all the

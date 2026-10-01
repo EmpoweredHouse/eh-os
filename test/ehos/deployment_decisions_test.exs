@@ -271,7 +271,8 @@ defmodule Ehos.DeploymentDecisionsTest do
 
       assert [event] = events(:refused)
       assert event.details["names"] == ["ledger-api"]
-      assert event.details["application"] == "ledger-api"
+      assert event.details["held_by"] == "ledger-api"
+      assert event.details["application"] == "ledger"
     end
 
     test "whose objects the cluster refuses fails, with the cluster's answer, the decision kept",
@@ -380,6 +381,13 @@ defmodule Ehos.DeploymentDecisionsTest do
 
       assert [event] = events(:refused)
       assert event.details["object"] == "a-b-c"
+
+      assert Map.take(event.details, ~w(application environment held_by held_in)) == %{
+               "application" => "a",
+               "environment" => "b-c",
+               "held_by" => "a-b",
+               "held_in" => "c"
+             }
     end
 
     test "held by another application whose latest deployment failed, since its objects stay",

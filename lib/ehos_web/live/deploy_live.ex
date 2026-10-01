@@ -1,0 +1,464 @@
+defmodule EhosWeb.DeployLive do
+  @moduledoc """
+  Deploying an application's image, by digest, with its `ehos.manifest/v2`, to an environment
+  (D-52, D-53), as `POST /api/deployments` does.
+
+  The person chooses one of the environments their `ehos.application.deploy` reaches, names the
+  image and pastes or uploads the manifest. `Ehos.Deployments.preview/3` then shows what the
+  deployment would do: the application, both digests, what its authority adds and takes away
+  against the version in force, whether that also needs `ehos.application.register`, each need's
+  binding, and every reason it would be refused. Only a preview with no refusals can be confirmed,
+  and what is deployed is what was shown: the document and the image are kept on the server, and
+  the decision is refused when another version has come into force since (`in_force:`). Every
+  refusal of the decision is recorded; an allowed preview is not.
+
+  As on `EhosWeb.EhosYamlLive`, pasting and uploading are two forms, so that choosing a file does
+  not send the pasted text with it: a message over the websocket is at most 256 KiB, and a larger
+  manifest is uploaded.
+  """
+
+  use EhosWeb, :live_view
+  use EhosWeb.Authorize, capability: "ehos.application.deploy", scope: :anywhere
+
+  alias Ehos.Applications
+  alias Ehos.Deployments
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
+      <.header>
+        Deploy
+        <:subtitle>
+          An image, by digest, with its ehos.manifest/v2, to an environment. See
+          docs/manifest.md for the manifest.
+        </:subtitle>
+      </.header>
+
+      <p :if={@environments == []} id="no-environments" class="text-sm">
+        There is no environment you may deploy to.
+      </p>
+
+      <.form
+        :if={@environments != []}
+        for={@form}
+        id="deploy-form"
+        phx-change="validate"
+        phx-submit="preview"
+        class="space-y-4"
+      >
+        <.input
+          field={@form[:environment]}
+          type="select"
+          label="Environment"
+          options={Enum.map(@environments, &{"#{&1.name} (#{&1.type})", &1.name})}
+        />
+        <.input
+          field={@form[:image]}
+          type="text"
+          label="Image, by digest: <registry>/<repository>@sha256:<digest>"
+          spellcheck="false"
+          phx-debounce="blur"
+          autocomplete="off"
+          class="w-full input font-mono text-xs"
+        />
+        <.input
+          field={@form[:manifest]}
+          type="textarea"
+          label="The manifest"
+          rows="12"
+          spellcheck="false"
+          phx-debounce="blur"
+          class="w-full textarea font-mono text-xs"
+        />
+        <%!-- The one primary action: Preview, until there is a preview to deploy. --%>
+        <.button
+          variant={if(is_nil(@pending), do: "primary")}
+          id="preview-pasted"
+          phx-disable-with="Checking..."
+        >
+          Preview
+        </.button>
+      </.form>
+
+      <.form
+        :if={@environments != []}
+        for={@upload_form}
+        id="deploy-upload"
+        phx-change="validate-upload"
+        phx-submit="preview-upload"
+      >
+        <label for={@uploads.manifest.ref} class="label">Or upload the manifest (JSON)</label>
+        <.live_file_input upload={@uploads.manifest} class="file-input" />
+        <%= for entry <- @uploads.manifest.entries, error <- upload_errors(@uploads.manifest, entry) do %>
+          <p class="text-[13px] text-error-ink">{upload_error(error)}.</p>
+        <% end %>
+        <.button id="preview-uploaded" phx-disable-with="Checking...">Preview the file</.button>
+      </.form>
+
+      <section :if={@refused != []} id="deploy-refused" class="space-y-2">
+        <.notice kind={:error}>
+          <span :for={reason <- @refused} class="block">{reason}</span>
+        </.notice>
+      </section>
+
+      <.preview :if={@pending} pending={@pending} />
+    </Layouts.app>
+    """
+  end
+
+  attr :pending, :map, required: true
+
+  defp preview(assigns) do
+    ~H"""
+    <section id="deploy-preview" class="space-y-4">
+      <h2 class="text-base font-medium tracking-[-0.012em] text-fg">
+        Deploy {@pending.preview.application} to {@pending.preview.environment.name}
+      </h2>
+
+      <.notice :if={not @pending.preview.known} id="deploy-new-application">
+        EHOS does not know {@pending.preview.application} yet: this deployment registers it, with
+        this manifest as its first version.
+      </.notice>
+
+      <.notice :if={@pending.preview.authority == "unchanged"} id="deploy-authority-unchanged">
+        This manifest grants what the version in force grants, so deploying it changes no one's
+        authority in {@pending.preview.environment.name}.
+      </.notice>
+
+      <.notice
+        :if={@pending.preview.register.needed and @pending.preview.register.held}
+        id="deploy-register-needed"
+      >
+        It puts another authority in force in {@pending.preview.environment.name}, which also
+        needs ehos.application.register there. You hold it.
+      </.notice>
+
+      <p
+        :if={@pending.preview.diff.roles_grown != []}
+        id="deploy-roles-grown"
+        class="rounded-lg border border-line-soft bg-surface-1 px-4 py-3.5 text-[13.5px] leading-relaxed text-fg-secondary"
+      >
+        Everyone bound to these roles in {@pending.preview.environment.name} gains capabilities:
+        <span :for={{role, added} <- @pending.preview.diff.roles_grown} class="block">
+          {role} gains {Enum.join(added, ", ")}
+        </span>
+      </p>
+
+      <.list>
+        <:item title="Image">
+          <span id="deploy-image" class="font-mono text-xs break-all">{@pending.image}</span>
+        </:item>
+        <:item title="Manifest">
+          <span id="deploy-digest" class="font-mono text-xs break-all">
+            {@pending.preview.digest}
+          </span>
+        </:item>
+        <:item title="Authority">
+          <span class="font-mono text-xs break-all">{@pending.preview.authority_digest}</span>
+        </:item>
+        <:item title="In force now">
+          <span id="deploy-in-force" class="font-mono text-xs break-all">
+            {@pending.preview.in_force || "none"}
+          </span>
+        </:item>
+        <:item title="Capabilities added">
+          {none_or(@pending.preview.diff.capabilities_added)}
+        </:item>
+        <:item title="Capabilities removed">
+          {none_or(@pending.preview.diff.capabilities_removed)}
+        </:item>
+        <:item title="Roles added">{none_or(@pending.preview.diff.roles_added)}</:item>
+        <:item title="Roles removed">{none_or(@pending.preview.diff.roles_removed)}</:item>
+        <:item title="Roles that shrink">
+          {none_or(
+            Enum.map(@pending.preview.diff.roles_shrunk, fn {role, removed} ->
+              "#{role} loses #{Enum.join(removed, ", ")}"
+            end)
+          )}
+        </:item>
+      </.list>
+
+      <.table
+        :if={@pending.preview.needs != []}
+        id="deploy-needs"
+        rows={@pending.preview.needs}
+        row_id={&"deploy-need-#{&1.need}"}
+      >
+        <:col :let={need} label="Needs"><span class="font-mono">{need.need}</span></:col>
+        <:col :let={need} label="Asks for">
+          <span class="font-mono">{need.asks.engine} {need.asks.version}</span>
+        </:col>
+        <:col :let={need} label="Bound to">
+          <%= case need.binding do %>
+            <% {:bound, bound} -> %>
+              {bound}
+            <% {:refused, why} -> %>
+              <span class="text-error-ink">{why}</span>
+          <% end %>
+        </:col>
+      </.table>
+
+      <section :if={@pending.preview.refusals != []} id="deploy-refusals" class="space-y-2">
+        <.notice kind={:error}>
+          The deployment would be refused, for {if length(@pending.preview.refusals) == 1,
+            do: "this reason",
+            else: "these reasons"}:
+          <span :for={refusal <- @pending.preview.refusals} class="block">{refusal}</span>
+        </.notice>
+      </section>
+
+      <div class="flex gap-2">
+        <.button
+          :if={@pending.preview.refusals == []}
+          variant="primary"
+          id="confirm-deploy"
+          phx-click="deploy"
+          phx-disable-with="Deploying..."
+        >
+          Deploy
+        </.button>
+        <.button id="cancel-deploy" phx-click="cancel">Cancel</.button>
+      </div>
+    </section>
+    """
+  end
+
+  @impl true
+  def mount(params, _session, socket) do
+    environments = Deployments.environments(socket.assigns.current_scope)
+
+    # "Deploy" on an application's page names the environment.
+    chosen =
+      case params do
+        %{"environment" => name} when is_binary(name) -> name
+        _none -> nil
+      end
+
+    chosen = Enum.find_value(environments, &(&1.name == chosen && chosen))
+
+    {:ok,
+     socket
+     |> assign(:environments, environments)
+     |> assign(:form, deploy_form(%{"environment" => chosen, "image" => "", "manifest" => ""}))
+     |> assign(:upload_form, to_form(%{}))
+     |> assign(:refused, [])
+     |> assign(:pending, nil)
+     |> allow_upload(:manifest,
+       accept: ~w(.json),
+       max_entries: 1,
+       max_file_size: Applications.max_manifest_bytes()
+     )}
+  end
+
+  defp deploy_form(params), do: to_form(params, as: :deployment)
+
+  @impl true
+  # A preview is of what the form held: once it changes, there is nothing to confirm until the
+  # next one.
+  def handle_event("validate", params, socket) do
+    fields = fields(params)
+
+    socket =
+      if fields == socket.assigns.form.params,
+        do: socket,
+        else: assign(socket, :pending, nil)
+
+    {:noreply, assign(socket, :form, deploy_form(fields))}
+  end
+
+  # Another file chosen is not the one previewed.
+  def handle_event("validate-upload", _params, socket) do
+    case uploaded_entries(socket, :manifest) do
+      {[], []} -> {:noreply, socket}
+      _chosen -> {:noreply, assign(socket, :pending, nil)}
+    end
+  end
+
+  def handle_event("preview", params, socket) do
+    fields = fields(params)
+    socket = assign(socket, :form, deploy_form(fields))
+
+    if String.trim(fields["manifest"]) == "",
+      do: {:noreply, refused(socket, ["Paste the manifest, or upload it, first."])},
+      else: {:noreply, preview_form(socket, fields["manifest"])}
+  end
+
+  # `path` is the temporary file LiveView wrote the upload to, never a path from the client, so
+  # Sobelow's traversal warning does not apply.
+  # sobelow_skip ["Traversal.FileModule"]
+  def handle_event("preview-upload", _params, socket) do
+    case uploaded_entries(socket, :manifest) do
+      {[], []} ->
+        {:noreply, refused(socket, ["Choose a manifest to upload first."])}
+
+      # An entry refused, as too large for one, is never completed, and consuming it would raise.
+      # It is cancelled, so that another file can be chosen; one still uploading is left to finish.
+      {_completed, [_ | _] = pending} ->
+        config = socket.assigns.uploads.manifest
+        refused = Enum.filter(pending, &(upload_errors(config, &1) != []))
+
+        message =
+          case Enum.flat_map(refused, &upload_errors(config, &1)) do
+            [] -> "The file has not finished uploading; preview it again in a moment."
+            [error | _] -> upload_error(error) <> ", so it was not read."
+          end
+
+        socket = Enum.reduce(refused, socket, &cancel_upload(&2, :manifest, &1.ref))
+        {:noreply, refused(socket, [message])}
+
+      {[_ | _], []} ->
+        [document] =
+          consume_uploaded_entries(socket, :manifest, fn %{path: path}, _entry ->
+            {:ok, File.read!(path)}
+          end)
+
+        {:noreply, preview_form(socket, document)}
+    end
+  end
+
+  def handle_event("cancel", _params, socket), do: {:noreply, assign(socket, :pending, nil)}
+
+  def handle_event("deploy", _params, %{assigns: %{pending: nil}} = socket),
+    do:
+      {:noreply, refused(socket, ["Preview the deployment first: there is nothing to confirm."])}
+
+  def handle_event("deploy", _params, socket) do
+    %{image: image, document: document, preview: preview} = socket.assigns.pending
+    environment = preview.environment
+
+    socket.assigns.current_scope
+    |> Deployments.deploy(environment, image, document, in_force: preview.in_force)
+    |> deployed(socket, preview)
+  end
+
+  # A form's fields as strings, whatever an event sent.
+  defp fields(params) do
+    given =
+      case params do
+        %{"deployment" => %{} = given} -> given
+        _other -> %{}
+      end
+
+    for key <- ~w(environment image manifest), into: %{} do
+      case given[key] do
+        value when is_binary(value) -> {key, value}
+        _other -> {key, ""}
+      end
+    end
+  end
+
+  # The environment and the image the form names now.
+  defp preview_form(socket, document) do
+    %{form: form} = socket.assigns
+    preview(socket, form.params["environment"], String.trim(form.params["image"]), document)
+  end
+
+  defp preview(socket, name, image, document) do
+    %{environments: environments, current_scope: scope} = socket.assigns
+
+    with {:environment, %{} = environment} <-
+           {:environment, Enum.find(environments, &(&1.name == name))},
+         {:image, true} <- {:image, Ehos.Cluster.pinned?(image)},
+         {:ok, preview} <- Deployments.preview(scope, environment, document) do
+      socket
+      |> assign(:refused, [])
+      |> assign(:pending, %{preview: preview, image: image, document: document})
+    else
+      {:environment, nil} -> refused(socket, ["Choose an environment you may deploy to."])
+      {:image, false} -> refused(socket, [image_refused()])
+      {:error, :forbidden} -> refused(socket, [forbidden(name)])
+      {:error, reasons} when is_list(reasons) -> refused(socket, reasons)
+    end
+  end
+
+  defp refused(socket, reasons), do: socket |> assign(:refused, reasons) |> assign(:pending, nil)
+
+  # Whatever the decision did, what was previewed is confirmed no more: a second event decides
+  # nothing.
+  defp deployed({:ok, deployment}, socket, preview) do
+    {:noreply,
+     socket
+     |> assign(:pending, nil)
+     |> put_flash(
+       :info,
+       "Deployed #{preview.application} to #{preview.environment.name}: it is #{deployment.state}."
+     )
+     |> push_navigate(to: tab(preview))}
+  end
+
+  defp deployed({:error, {:cluster_refused, _deployment}}, socket, preview) do
+    {:noreply,
+     socket
+     |> assign(:pending, nil)
+     |> put_flash(
+       :error,
+       "The deployment was decided, but the cluster did not take its objects, so it failed. " <>
+         "Its page says what the cluster answered."
+     )
+     |> push_navigate(to: tab(preview))}
+  end
+
+  defp deployed({:error, {:superseded, _deployment}}, socket, preview) do
+    {:noreply,
+     socket
+     |> assign(:pending, nil)
+     |> put_flash(
+       :error,
+       "A later deployment of #{preview.application} there was decided first, so this one " <>
+         "was not written."
+     )
+     |> push_navigate(to: tab(preview))}
+  end
+
+  defp deployed({:error, :changed}, socket, preview) do
+    message =
+      "The version in force in #{preview.environment.name} changed after the preview. " <>
+        "Preview again."
+
+    {:noreply, refused(socket, [message])}
+  end
+
+  defp deployed({:error, :forbidden}, socket, preview),
+    do: {:noreply, refused(socket, [forbidden(preview.environment.name)])}
+
+  defp deployed({:error, :not_found}, socket, preview),
+    do: {:noreply, refused(socket, ["#{preview.environment.name} was removed meanwhile."])}
+
+  # The environment could not take it after all: something changed since the preview. The
+  # refusal is said, and a new preview of the same shows what it would do now. The image and the
+  # document were checked by the preview, so they are not what is refused.
+  defp deployed({:error, reason}, socket, preview) do
+    %{image: image, document: document} = socket.assigns.pending
+    refused = "The deployment was refused: #{Deployments.summary(reason)}."
+
+    {:noreply,
+     socket
+     |> preview(preview.environment.name, image, document)
+     |> update(:refused, &[refused | &1])}
+  end
+
+  defp tab(preview),
+    do: ~p"/applications/#{preview.application}?#{[environment: preview.environment.name]}"
+
+  defp image_refused do
+    "Name the image by digest: <registry>[:<port>]/<repository>@sha256:<64 hexadecimal " <>
+      "digits>, in lowercase ASCII."
+  end
+
+  defp forbidden(environment) do
+    "Deploying this application to #{environment} needs ehos.application.deploy for it there, " <>
+      "and ehos.application.register as well for a manifest that puts another authority in force."
+  end
+
+  defp upload_error(:too_large),
+    do: "The manifest is larger than #{div(Applications.max_manifest_bytes(), 1_048_576)} MiB"
+
+  defp upload_error(:not_accepted), do: "A manifest is a .json file"
+  defp upload_error(:too_many_files), do: "Upload one manifest at a time"
+  # Such as a temporary file LiveView could not write.
+  defp upload_error(_other), do: "The file could not be uploaded"
+
+  defp none_or([]), do: "none"
+  defp none_or(names), do: Enum.join(names, ", ")
+end

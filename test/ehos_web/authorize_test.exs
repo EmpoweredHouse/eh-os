@@ -36,7 +36,8 @@ defmodule EhosWeb.AuthorizeTest do
       assert function_exported?(view, :__capability__, 0),
              "#{inspect(view)} names no capability: add `use EhosWeb.Authorize, \"ehos...\"`"
 
-      assert Ehos.Authority.capability!(view.__capability__())
+      for capability <- List.wrap(view.__capability__()),
+          do: assert(Ehos.Authority.capability!(capability))
     end
   end
 
@@ -45,8 +46,9 @@ defmodule EhosWeb.AuthorizeTest do
       for %{metadata: %{phoenix_live_view: {view, _action, _opts, _live_session}}} <-
             Phoenix.Router.routes(EhosWeb.Router),
           view not in @no_capability,
+          capability <- List.wrap(view.__capability__()),
           into: MapSet.new(),
-          do: view.__capability__()
+          do: capability
 
     # A capability of a later stage is claimed by that stage (D-31).
     for %{name: name, stage: stage} <- Ehos.Authority.catalogue(), stage <= 4 do

@@ -232,7 +232,7 @@ defmodule Ehos.Applications do
   defp activate_locked(person, version, environment, opts) do
     # Activations of one application are serialised, so what is in force cannot change between
     # the check below and the write.
-    Repo.one!(from a in Application, where: a.id == ^version.application_id, lock: "FOR UPDATE")
+    %Application{} = lock_application(version.application_id)
 
     # D-58: and none passes a removal of the environment, which it would come to be named by.
     case Ehos.Environments.lock_current(environment.id) do
@@ -297,7 +297,7 @@ defmodule Ehos.Applications do
         %Environment{} = env
       ) do
     # As an activation is: serialised per application, and never past a removal (D-58).
-    Repo.one!(from a in Application, where: a.id == ^version.application_id, lock: "FOR UPDATE")
+    %Application{} = lock_application(version.application_id)
 
     case Ehos.Environments.lock_current(env.id) do
       %Environment{} ->
@@ -504,6 +504,23 @@ defmodule Ehos.Applications do
       {:ok, Repo.all(from a in Application, order_by: a.name)}
     end
   end
+
+  @doc """
+  Locks the application's row, by its id or its name, until the transaction ends, and returns it,
+  or nil when there is none: activations and deployments of one application take it, so what is
+  in force cannot change between their checks and their writes (D-32, D-52).
+
+  The lock is `FOR NO KEY UPDATE`, which the check of a foreign key does not wait for: another
+  transaction may still insert a version or an audit row naming the application while it is held.
+  `FOR UPDATE` would make such an insert wait for the lock, while the holder waited for the row
+  being inserted, a deadlock.
+  """
+  @spec lock_application(Ecto.UUID.t() | {:name, String.t()}) :: Application.t() | nil
+  def lock_application({:name, name}),
+    do: Repo.one(from a in Application, where: a.name == ^name, lock: "FOR NO KEY UPDATE")
+
+  def lock_application(id),
+    do: Repo.one(from a in Application, where: a.id == ^id, lock: "FOR NO KEY UPDATE")
 
   @doc "Gets the application with this name, or nil."
   @spec get_application_by_name(String.t()) :: Application.t() | nil

@@ -6,8 +6,11 @@ defmodule EhosWeb.EnvironmentsLiveTest do
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.ResourcesFixtures
   import Mox
 
+  alias Ehos.Accounts.Scope
+  alias Ehos.Deployments
   alias Ehos.Environments
   alias Ehos.Environments.ClusterMock
 
@@ -258,6 +261,47 @@ defmodule EhosWeb.EnvironmentsLiveTest do
         live(log_in_person(conn, person_fixture()), ~p"/environments/review-10")
 
       refute has_element?(view, "#remove-environment")
+    end
+
+    # D-53: what is deployed there, to whom its application's page would show it.
+    test "shows what is deployed there to those who may see it, and to no one else",
+         %{conn: conn} do
+      production = environment_fixture(%{type: "production"})
+
+      default_binding_fixture(
+        production,
+        resource_fixture(serves: :production)
+      )
+
+      stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
+
+      Deployments.ClusterMock
+      |> stub(:apply_application, fn _name -> :ok end)
+      |> stub(:apply_deployment, fn _deployment -> :ok end)
+
+      image = "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+
+      {:ok, _} =
+        Deployments.deploy(
+          Scope.for_person(admin()),
+          production,
+          image,
+          File.read!("test/support/fixtures/manifests/ledger.v2.json")
+        )
+
+      {:ok, view, _html} = live(conn, ~p"/environments/#{production.name}")
+      assert has_element?(view, "#deployed-ledger", image)
+
+      assert has_element?(
+               view,
+               "#deployed-ledger a[href='/applications/ledger?environment=#{production.name}']"
+             )
+
+      {:ok, view, _html} =
+        live(log_in_person(conn, person_fixture()), ~p"/environments/#{production.name}")
+
+      refute has_element?(view, "#deployed")
+      assert has_element?(view, "#nothing-deployed")
     end
 
     test "sends an unknown or removed environment back to the list", %{conn: conn} do

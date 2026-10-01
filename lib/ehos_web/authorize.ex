@@ -15,14 +15,21 @@ defmodule EhosWeb.Authorize do
 
       use EhosWeb.Authorize, capability: "ehos.application.register", scope: :within_application
 
+  Such a page may name several capabilities, and then lets in whoever holds any of them there; it
+  shows each part of itself to those who hold what that part needs:
+
+      use EhosWeb.Authorize,
+        capability: ["ehos.application.register", "ehos.application.deploy"],
+        scope: :within_application
+
   A page that lists what its viewer may act on, wherever that is, lets in whoever holds the
   capability at any scope:
 
       use EhosWeb.Authorize, capability: "ehos.role_binding.manage", scope: :anywhere
 
   The capability is checked against the catalogue when the LiveView compiles, so a page cannot
-  name one that does not exist. `__capability__/0` says which one it named, and `__authorize__/0`
-  names it with its scope. Someone without it is sent to the home page and told which capability
+  name one that does not exist. `__capability__/0` says which one it named, or the list, and
+  `__authorize__/0` names it with its scope. Someone without it is sent to the home page and told which capability
   they lack. An event that changes something is checked again by the function it calls, at that
   event's own scope.
   """
@@ -41,9 +48,15 @@ defmodule EhosWeb.Authorize do
     using(Keyword.fetch!(options, :capability), Keyword.get(options, :scope, :platform))
   end
 
-  defp using(capability, scope) when scope in [:platform, :within_application, :anywhere] do
-    capability = Authority.capability!(capability)
+  defp using([_ | _] = capabilities, :within_application) do
+    capabilities |> Enum.map(&Authority.capability!/1) |> quoted(:within_application)
+  end
 
+  defp using(capability, scope) when scope in [:platform, :within_application, :anywhere] do
+    capability |> Authority.capability!() |> quoted(scope)
+  end
+
+  defp quoted(capability, scope) do
     quote do
       on_mount {EhosWeb.Authorize, {unquote(capability), unquote(scope)}}
 
@@ -80,22 +93,29 @@ defmodule EhosWeb.Authorize do
 
   def on_mount({capability, :within_application}, %{"name" => name}, _session, socket) do
     person = person(socket)
+    capabilities = List.wrap(capability)
 
     case Applications.get_application_by_name(name) do
       nil ->
-        # Only someone who could see every application learns that this one does not exist.
-        if Authority.allowed?(person, capability, :platform),
-          do:
-            {:halt, redirect_with(socket, "No application is named #{name}.", ~p"/applications")},
+        # Only someone who could see every application learns that this one does not exist, and
+        # is sent to the list of them when they may open it.
+        if Enum.any?(capabilities, &Authority.allowed?(person, &1, :platform)),
+          do: {:halt, redirect_with(socket, "No application is named #{name}.", list(person))},
           else: refuse(socket, capability)
 
       application ->
-        if person
-           |> Authority.scopes(capability)
+        if capabilities
+           |> Enum.flat_map(&Authority.scopes(person, &1))
            |> Enum.any?(&Applications.within_application?(&1, application.id)),
            do: {:cont, Phoenix.Component.assign(socket, :application, application)},
            else: refuse(socket, capability, scope: {:application, application.id})
     end
+  end
+
+  defp list(person) do
+    if permits?(person, EhosWeb.ApplicationsLive.__authorize__()),
+      do: ~p"/applications",
+      else: ~p"/"
   end
 
   # A page outside a live_session that mounts the scope has none, and is refused.
@@ -106,19 +126,23 @@ defmodule EhosWeb.Authorize do
     end
   end
 
-  # D-39: a refused page is a refused decision, and is recorded like any other.
+  # D-39: a refused page is a refused decision, and is recorded like any other. One that names
+  # several capabilities is recorded with the first, and the others in its details.
   defp refuse(socket, capability, entry \\ []) do
+    [first | others] = capabilities = List.wrap(capability)
     details = %{"page" => inspect(socket.view)}
+    details = if others == [], do: details, else: Map.put(details, "or", others)
 
     _ =
       Audit.refused(
         Map.get(socket.assigns, :current_scope),
         "page.open",
         :missing_capability,
-        Keyword.merge([capability: capability, details: details], entry)
+        Keyword.merge([capability: first, details: details], entry)
       )
 
-    {:halt, redirect_with(socket, "This page needs #{capability}, which you do not hold.", ~p"/")}
+    message = "This page needs #{Enum.join(capabilities, " or ")}, which you do not hold."
+    {:halt, redirect_with(socket, message, ~p"/")}
   end
 
   defp redirect_with(socket, message, to) do

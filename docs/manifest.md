@@ -62,6 +62,15 @@ changes no one's authority. The deployment keeps the manifest as a version and p
 binds each need, gives the operator the objects it realises, and records the image's digest and
 both of the manifest's; or it is refused, recorded, and nothing reaches the cluster.
 
+In the console, **Deploy** takes the environment, the image and the manifest, pasted or uploaded,
+and shows the preview first: the application, both digests, what the manifest's authority adds and
+takes away against the version in force, each need's binding, and every reason the deployment
+would be refused. Only a preview without refusals can be confirmed, and the deployment is refused
+when another version came into force after it. An application's page has a tab for each
+environment where the person holds `ehos.application.deploy` or `ehos.application.register`: the
+deployment in force, with its state and address, and the deployments and refusals before it, with
+why each failed or was refused.
+
 The API takes the manifest as the body of `POST /api/deployments`, read as it was sent, with the
 environment's name and the image, pinned by digest, as parameters:
 

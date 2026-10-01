@@ -1,0 +1,205 @@
+defmodule EhosWeb.ApplicationDeploymentsLiveTest do
+  # D-53 in the console: an environment's tab on an application's page, with the deployment in
+  # force and those before it, each with why it failed or was refused (FM-21).
+  use EhosWeb.ConnCase, async: true
+
+  import Phoenix.LiveViewTest
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.ResourcesFixtures
+  import Mox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications
+  alias Ehos.Audit.Event
+  alias Ehos.Deployments
+  alias Ehos.Deployments.ClusterMock
+  alias Ehos.Repo
+
+  @moduletag evidence: "D-53"
+
+  @v2 "test/support/fixtures/manifests/ledger.v2.json"
+  @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+  @failing "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("b", 64)
+
+  setup :verify_on_exit!
+
+  setup do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    admin = Scope.for_person(administrator)
+    production = environment_fixture(%{type: "production"})
+    staging = environment_fixture()
+    default_binding_fixture(production, resource_fixture(serves: :production))
+
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn
+      %{image: @failing} -> {:error, {:invalid, "spec.image: no"}}
+      _deployment -> :ok
+    end)
+
+    {:ok, in_force} = Deployments.deploy(admin, production, @image, File.read!(@v2))
+    {:error, {:cluster_refused, failed}} = Deployments.deploy(admin, production, @failing, v2())
+    {:error, :unbound} = Deployments.deploy(admin, staging, @image, v2())
+
+    %{
+      admin: admin,
+      production: production,
+      staging: staging,
+      in_force: in_force,
+      failed: failed,
+      application: Applications.get_application_by_name("ledger")
+    }
+  end
+
+  defp v2, do: File.read!(@v2)
+
+  defp operator(conn) do
+    operator = person_fixture()
+    bind_role(operator, "ehos.platform_operator")
+    log_in_person(conn, operator)
+  end
+
+  test "opens to a deployer who may not register, at their first environment", c do
+    {:ok, view, _html} = live(operator(c.conn), ~p"/applications/ledger")
+
+    refute has_element?(view, "#tab-versions")
+    refute has_element?(view, "#versions-tab")
+    # The environments are in the order of their names.
+    [first, second] = Enum.sort_by([c.production, c.staging], & &1.name)
+    assert has_element?(view, "#tab-#{first.name}[aria-current='page']")
+    assert has_element?(view, "#tab-#{second.name}")
+
+    render_patch(view, ~p"/applications/ledger?environment=#{c.production.name}")
+
+    assert has_element?(view, "#in-force-image", @image)
+    assert has_element?(view, "#in-force-manifest", c.in_force.manifest_digest)
+    assert has_element?(view, "#in-force-state", "activating")
+    assert has_element?(view, "#in-force-address-0", "https://ledger.#{c.production.name}.")
+    assert has_element?(view, "#deployment-#{c.failed.id}-state", "failed")
+    assert has_element?(view, "#deployment-#{c.failed.id}-failure", "spec.image")
+
+    assert has_element?(
+             view,
+             "#deploy[href='/deploy?environment=#{c.production.name}']"
+           )
+  end
+
+  test "shows a refusal from the record, with why", c do
+    {:ok, view, _html} =
+      live(operator(c.conn), ~p"/applications/ledger?environment=#{c.staging.name}")
+
+    refusal = Repo.get_by!(Event, action: "deployment.deploy", outcome: :refused)
+
+    assert has_element?(view, "#no-deployment")
+
+    assert has_element?(
+             view,
+             "#refusal-#{refusal.id}-why",
+             "#{c.staging.name} has no resource bound"
+           )
+  end
+
+  test "keeps the versions for a holder of ehos.application.register, and the tabs beside them",
+       c do
+    {:ok, view, _html} = live(log_in_person(c.conn, c.admin.person), ~p"/applications/ledger")
+
+    assert has_element?(view, "#tab-versions[aria-current='page']")
+    assert has_element?(view, "#versions-tab")
+    refute has_element?(view, "#deployments")
+
+    view |> element("#tab-#{c.production.name}") |> render_click()
+    assert_patch(view, ~p"/applications/ledger?environment=#{c.production.name}")
+    assert has_element?(view, "#in-force-image", @image)
+    refute has_element?(view, "#versions-tab")
+  end
+
+  test "shows someone bound in one environment only that environment's tab", c do
+    bound = person_fixture()
+
+    bind_role(
+      bound,
+      "ehos.application_administrator",
+      {:application, c.application.id, c.production.id}
+    )
+
+    {:ok, view, _html} =
+      live(
+        log_in_person(c.conn, bound),
+        ~p"/applications/ledger?environment=#{c.production.name}"
+      )
+
+    assert has_element?(view, "#tab-versions")
+    assert has_element?(view, "#tab-#{c.production.name}")
+    refute has_element?(view, "#tab-#{c.staging.name}")
+    assert has_element?(view, "#deploy")
+  end
+
+  test "sends back someone who may see no deployment of it there", c do
+    assert {:error, {:live_redirect, %{to: "/applications/ledger", flash: flash}}} =
+             live(operator(c.conn), ~p"/applications/ledger?environment=elsewhere")
+
+    assert flash["error"] =~ "may not see ledger in elsewhere"
+  end
+
+  test "is refused to someone who holds neither capability for it, and recorded", c do
+    conn = log_in_person(c.conn, person_fixture())
+
+    assert {:error, {:redirect, %{to: "/", flash: %{"error" => error}}}} =
+             live(conn, ~p"/applications/ledger")
+
+    assert error =~ "ehos.application.register or ehos.application.deploy"
+
+    assert %Event{capability: "ehos.application.register", details: details} =
+             Repo.get_by(Event, action: "page.open")
+
+    assert details["or"] == ["ehos.application.deploy"]
+  end
+
+  test "sends a deployer to the home page for an application that does not exist", c do
+    assert {:error, {:redirect, %{to: "/", flash: flash}}} =
+             live(operator(c.conn), ~p"/applications/nothing")
+
+    assert flash["error"] == "No application is named nothing."
+  end
+
+  test "gives each public address of the deployment in force its own element", c do
+    with_api =
+      File.read!(@v2)
+      |> Jason.decode!()
+      |> update_in(["serves"], &(&1 ++ [%{"name" => "api", "port" => 4002, "public" => true}]))
+      |> Jason.encode!()
+
+    {:ok, _} = Deployments.deploy(c.admin, c.production, @image, with_api)
+
+    {:ok, view, _html} =
+      live(operator(c.conn), ~p"/applications/ledger?environment=#{c.production.name}")
+
+    # The manifest's canonical form orders its entries.
+    for host <- ["ledger", "ledger-api"],
+        do:
+          assert(
+            has_element?(view, "#in-force-addresses a", "https://#{host}.#{c.production.name}.")
+          )
+
+    assert has_element?(view, "#in-force-address-0")
+    assert has_element?(view, "#in-force-address-1")
+  end
+
+  test "says a deployment in force serves nothing public", c do
+    private =
+      File.read!(@v2)
+      |> Jason.decode!()
+      |> put_in(["serves"], [%{"name" => "web", "port" => 4000, "public" => false}])
+      |> Jason.encode!()
+
+    {:ok, _} = Deployments.deploy(c.admin, c.production, @image, private)
+
+    {:ok, view, _html} =
+      live(operator(c.conn), ~p"/applications/ledger?environment=#{c.production.name}")
+
+    assert has_element?(view, "#no-address")
+    refute has_element?(view, "#in-force-address-0")
+  end
+end

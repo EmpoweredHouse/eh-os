@@ -25,17 +25,6 @@ defmodule EhosWeb.DeploymentController do
   alias Ehos.Deployments
   alias Ehos.Environments
 
-  @conflicts %{
-    unbound: "the environment cannot bind what the manifest needs; its preview says why",
-    database_kept: "the application used a database in the environment, which stays bound",
-    name_taken: "an entry is named as another application's entry in the environment",
-    name_too_long: "an entry's name, <application>-<entry>, would be longer than 63 characters",
-    host_too_long: "a public entry's address would be longer than 253 characters",
-    object_taken: "the deployment's object, <application>-<environment>, is another's",
-    schema_taken: "the schema the application would get is another binding's",
-    binding_moved: "the application's binding moved while the deployment was decided"
-  }
-
   @doc false
   def create(conn, _params) do
     conn = fetch_query_params(conn)
@@ -108,8 +97,9 @@ defmodule EhosWeb.DeploymentController do
     |> json(Map.put(body(deployment), :errors, %{detail: detail}))
   end
 
-  defp respond({:error, reason}, conn) when is_map_key(@conflicts, reason),
-    do: conn |> put_status(:conflict) |> json(%{errors: %{detail: @conflicts[reason]}})
+  # Any other refusal is the environment's: it cannot take the deployment as it is now.
+  defp respond({:error, reason}, conn) when is_atom(reason),
+    do: conn |> put_status(:conflict) |> json(%{errors: %{detail: Deployments.summary(reason)}})
 
   defp respond({:error, %Ecto.Changeset{}}, conn) do
     conn
