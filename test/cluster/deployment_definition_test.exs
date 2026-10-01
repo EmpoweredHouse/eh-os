@@ -28,7 +28,9 @@ defmodule Ehos.Cluster.DeploymentDefinitionTest do
 
   @tag evidence: "D-55"
   test "a workload the operator could not make is refused", %{tmp_dir: dir} do
-    ok = deployment("ledger", "production", "ledger-production", nil)
+    # Not ledger in production: the first deployment test leaves that one in the cluster, and a
+    # dry run of a create would find it there.
+    ok = deployment("billing", "production", "billing-production", nil)
     long = String.duplicate("a", 60)
 
     for {change, why, message} <- [
@@ -76,17 +78,17 @@ defmodule Ehos.Cluster.DeploymentDefinitionTest do
   test "a schema other than ehos_<application>_<environment>, or a name other than <application>-<environment>, is refused",
        %{tmp_dir: dir} do
     for {manifest, why} <- [
-          {deployment("ledger", "production", "ledger-production", %{
+          {deployment("billing", "production", "billing-production", %{
              "resource" => "shared",
              "schema" => "ehos_payroll_production"
            }), "another application's schema"},
-          {deployment("ledger", "production", "ledger-production", %{
+          {deployment("billing", "production", "billing-production", %{
              "resource" => "shared",
-             "schema" => "ledger_production"
+             "schema" => "billing_production"
            }), "the schema's form before D-63"},
-          {deployment("ledger", "production", "payroll-production", nil),
+          {deployment("billing", "production", "payroll-production", nil),
            "a name not the application's and environment's"},
-          {deployment("Ledger", "production", "Ledger-production", nil),
+          {deployment("Billing", "production", "Billing-production", nil),
            "an application that is not a DNS label"}
         ] do
       assert refused(as_governance("create", manifest, dir, ["--dry-run=server"]), why) =~
@@ -94,9 +96,9 @@ defmodule Ehos.Cluster.DeploymentDefinitionTest do
     end
 
     ok =
-      deployment("ledger", "production-eu", "ledger-production-eu", %{
+      deployment("billing", "production-eu", "billing-production-eu", %{
         "resource" => "shared",
-        "schema" => "ehos_ledger_production_eu"
+        "schema" => "ehos_billing_production_eu"
       })
 
     assert {_output, 0} = as_governance("create", ok, dir, ["--dry-run=server"])

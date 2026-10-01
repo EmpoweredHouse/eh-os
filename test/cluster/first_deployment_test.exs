@@ -125,7 +125,7 @@ defmodule Ehos.Cluster.FirstDeploymentTest do
     assert clerk["capabilities"] == ["ledger.record_entry"]
     assert auditor["capabilities"] == ["ledger.flag_entry"]
 
-    assert {200, %{"events" => [%{"type" => "entries.entry_recorded"}]}} =
+    assert {200, %{"events" => [%{"type" => "entries.recorded"}]}} =
              record_entry(clerk["token"])
 
     assert {403, %{"refused" => "missing_capability"}} = record_entry(auditor["token"])
