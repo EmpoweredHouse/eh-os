@@ -1,0 +1,67 @@
+defmodule Ehos.Deployments.Cluster.Kubernetes do
+  @moduledoc """
+  `Ehos.Deployments.Cluster` through the Kubernetes API, as the governance plane's own service
+  account in the cluster, or a kubeconfig context in development: the connection
+  `Ehos.Environments.Cluster` is configured with, since both write EHOS objects as the same
+  account.
+  """
+
+  @behaviour Ehos.Deployments.Cluster
+
+  alias Ehos.Deployments.Cluster
+
+  @api_version "#{Ehos.Cluster.group()}/v1alpha1"
+  @field_manager "ehos-governance"
+
+  @impl true
+  def apply_application(name) do
+    %{
+      "apiVersion" => @api_version,
+      "kind" => "EhosApplication",
+      "metadata" => %{"name" => name, "namespace" => Ehos.Cluster.namespace()},
+      "spec" => %{"displayName" => name}
+    }
+    |> K8s.Client.apply(field_manager: @field_manager, force: true)
+    |> run()
+  end
+
+  @impl true
+  def apply_deployment(deployment) do
+    %{
+      "apiVersion" => @api_version,
+      "kind" => "EhosDeployment",
+      "metadata" => %{
+        "name" => Cluster.name(deployment.application, deployment.environment),
+        "namespace" => Ehos.Cluster.namespace()
+      },
+      "spec" => Cluster.spec(deployment)
+    }
+    |> K8s.Client.apply(field_manager: @field_manager, force: true)
+    |> run()
+  end
+
+  @impl true
+  def deployment_spec(name) do
+    operation =
+      K8s.Client.get(@api_version, "EhosDeployment",
+        namespace: Ehos.Cluster.namespace(),
+        name: name
+      )
+
+    with {:ok, object} <- run(operation), do: {:ok, object["spec"] || %{}}
+  end
+
+  defp run(operation) do
+    with {:ok, conn} <- conn() do
+      Ehos.Cluster.run(conn, operation, Cluster.timeout())
+    end
+  end
+
+  # Built for each call: from a service account it reads the token the kubelet renews.
+  defp conn do
+    case Keyword.fetch(Application.get_env(:ehos, Ehos.Environments.Cluster, []), :conn) do
+      {:ok, connection} -> Ehos.Cluster.connect(connection)
+      :error -> {:error, :not_configured}
+    end
+  end
+end

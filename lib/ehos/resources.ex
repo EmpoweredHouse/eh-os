@@ -457,6 +457,70 @@ defmodule Ehos.Resources do
     end
   end
 
+  @doc """
+  Whether `application` has a binding of its own for a need of `kind` in `environment` that a
+  deployment has used, which does not move and stays bound (D-54).
+  """
+  @spec used?(Environment.t(), Application.t(), String.t()) :: boolean()
+  def used?(%Environment{id: environment_id}, %Application{id: application_id}, kind) do
+    Repo.exists?(
+      from b in Binding,
+        where:
+          b.environment_id == ^environment_id and b.application_id == ^application_id and
+            b.kind == ^kind and not is_nil(b.used_at)
+    )
+  end
+
+  @doc """
+  Binds a need of `kind` for `application` in `environment` to `resource` and `schema`, as
+  `resolve/4` found them, and marks the binding used, for a deployment that has authorized it,
+  inside its transaction (D-54). An application with no binding of its own there gets one, the
+  default's resource with its schema, so its data stays where it was put when the default moves.
+  Once used, a binding does not move.
+
+  The unique index on the schema's name is what keeps two applications on one default from sharing
+  a derived name (`a-b` in `c`, `a` in `b-c`): the second is refused with `{:schema_taken, schema}`.
+  An own binding found holding another resource or schema than `resolve/4` gave, because it moved
+  since, is `{:error, :moved}`.
+  """
+  @spec claim(Environment.t(), Application.t(), String.t(), Resource.t(), String.t()) ::
+          {:ok, Binding.t()}
+          | {:error, :moved | {:schema_taken, String.t()} | Ecto.Changeset.t()}
+  def claim(%Environment{} = environment, %Application{} = application, kind, resource, schema) do
+    now = DateTime.utc_now(:second)
+
+    case locked_binding(environment, kind, application.id) do
+      nil ->
+        %Binding{
+          environment_id: environment.id,
+          kind: kind,
+          application_id: application.id,
+          schema: schema
+        }
+        |> Binding.changeset(%{resource_id: resource.id, used_at: now})
+        |> Repo.insert()
+        |> claimed(schema)
+
+      %Binding{resource_id: resource_id, schema: ^schema} = binding
+      when resource_id == resource.id ->
+        {:ok, binding |> Binding.changeset(%{used_at: binding.used_at || now}) |> Repo.update!()}
+
+      %Binding{} ->
+        {:error, :moved}
+    end
+  end
+
+  defp claimed({:ok, binding}, _schema), do: {:ok, binding}
+
+  # The unique index on the schema's name, and nothing else a changeset says of the schema.
+  defp claimed(
+         {:error, %Ecto.Changeset{errors: [schema: {_message, [constraint: :unique] ++ _}]}},
+         schema
+       ),
+       do: {:error, {:schema_taken, schema}}
+
+  defp claimed({:error, %Ecto.Changeset{} = changeset}, _schema), do: {:error, changeset}
+
   defp own_or_default(%Binding{resource: resource, schema: schema}, _environment, _app, _kind),
     do: {:ok, resource, schema}
 

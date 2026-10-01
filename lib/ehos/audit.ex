@@ -61,6 +61,7 @@ defmodule Ehos.Audit do
     "manifest.review" => "Review what activating a manifest version would change",
     "manifest.activate" => "Activate a manifest version in an environment",
     "deployment.preview" => "Preview what deploying a manifest to an environment would change",
+    "deployment.deploy" => "Deploy an application's image, with its manifest, to an environment",
     "environment.create" => "Create an environment",
     "environment.remove" => "Remove an environment",
     "resource.register" => "Register a data resource the chart installs",

@@ -13,7 +13,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 4 · Environments in the console, realised by the operator | merged: PR #67, `572d113`; follow-ups #63, #64, #66 and #68 (#65 fixed there); D-58 accepted by the user on 30 September 2026 | CI on `572d113` (run 36681165847): all five jobs green; Check ran 893 tests and 14 doctests, coverage 94.33% (the floor is 94) |
 | 5a · The register of resources, bindings, and the data instances in the chart | merged: PR #71, `95fa76d`; follow-ups #69, #70 and #72 | CI on `95fa76d` (run 36705355225): green; on the PR's last commit `5a91555` (run 36704800290): green |
 | 5b · The operator provisions a binding: roles, schema, passwords, grants | merged: PR #77, `96b4a36`; follow-up #73 merged: PR #80, `02a0d0a`; open follow-ups #74–#76, #78 and #79; D-59, D-60 and D-61 accepted by the user | CI on `96b4a36` (run 36769001911): green; on #80's merge `02a0d0a` (run 36773277133): green |
-| 6 · Deploying by digest | in progress: 6a in PR #83 (`stage-5/06-deploy-by-digest`); D-62 accepted by the user on 1 October 2026 | — |
+| 6 · Deploying by digest | 6a merged: PR #83, `affb0a5`, on 1 October 2026; follow-up #84; D-62 accepted by the user on 1 October 2026. 6b1 (the decision and the API) in progress on `stage-5/06b-deploy-decision`, 6b2 (the console) after it | CI on #83's last commit `63aee2d` (run 36788201478): Check, Docs, Image and Workflows green, Cluster still running when merged; on `affb0a5` (run 36788775363): all five jobs green, Cluster included |
 | 7 · Status back, and what the operator undoes | not started | — |
 | 8 · The closing test — P-7, FM-11, FM-28, the recorded digest | not started | — |
 | 9 · Close the stage | not started | — |
@@ -32,7 +32,60 @@ and an `ehos.manifest/v2`: `ehos-ledger` publishes a v1, which a deployment refu
 `mix eh_os_contract.manifest` writes v2 (D-52), so 6c deploys with a v2 written from its
 `ehos.yaml` and its v1 until then.
 
-**6a, built** (on `stage-5/06-deploy-by-digest`), each piece with its tests:
+**6b1, built** (on `stage-5/06b-deploy-decision`): the decision and the API; the console's pages
+are 6b2.
+
+- **`deployments`** (`Ehos.Deployments.Deployment`): the application, the environment, the version,
+  the image and its digest, both of the manifest's digests, its entries' names there, the state of
+  D-53's lifecycle and who deployed it.
+- **`Ehos.Deployments.deploy/4`**: a decision, in one transaction that deployments to the
+  environment take one after another (an advisory lock) and that shares the environment's row
+  against its removal: `ehos.application.deploy`, and `ehos.application.register` when the
+  authority digest is not the one in force; each need bound as the preview says, or `unbound`
+  (FM-28), and no database a used binding holds dropped (`database_kept`); no entry named as
+  another application's there (`name_taken`), no name past 63 or host past 253 characters, and no
+  object `<application>-<environment>` another pair makes (`object_taken`); the manifest kept
+  (`Applications.record_version/2`) and put in force (`put_version_in_force/3`); the application's
+  own binding made or marked used (`Resources.claim/5`); the deployment recorded `pending`. Once
+  committed, `EhosApplication` and `EhosDeployment` are written through `Ehos.Deployments.Cluster`,
+  a write that timed out confirmed by reading the spec back, and the deployment is `activating`,
+  or `failed` with the cluster's answer. A refusal is recorded as `deployment.deploy`, and nothing
+  reaches the cluster. The preview says every refusal the decision would make.
+- **An image** is `Ehos.Cluster.image_by_digest/0`, OCI's reference grammar in ASCII, at most 255
+  characters: the decision, the table's constraint, `EhosDeployment`'s definition and the
+  operator read it alike.
+- **`POST /api/deployments?environment=&image=`**, the manifest as its body, read as a submission's
+  is; its statuses are in `docs/manifest.md`.
+- The rule naming an entry, `<application>` or `<application>-<entry>`, is `Ehos.Cluster.entry_name/2`,
+  which the operator's `Workload` now calls.
+- Not in 6b1: the pages, which 6b2 builds; a cluster test of the decision, which 6c's is.
+
+**The pre-PR review of 6b1**, first round (both reviews), found, and the branch fixed:
+
+- the cluster was written inside the decision, so a failure after it rolled the record back and
+  left the objects, with no audit row, and the environment's row was held while the cluster was
+  asked: the decision now commits the deployment `pending`, and the objects are written after;
+- deploy and activation took the environment's and the application's rows in opposite orders;
+- an image the decision took, with a Unicode space, was refused by the table only after the
+  cluster had been written: one ASCII OCI pattern now serves the decision, the table, the
+  definition and the operator;
+- names the cluster would refuse (an entry's past 63, an object another pair makes, a database
+  dropped after use) reached it as a 503: they are refused and recorded, and the preview says so.
+
+**The second round** (both reviews, of those fixes) found, and the branch fixed, each with a test
+seen to fail before where the old code still compiled: an image ending in a newline passed
+Elixir's `$` and not PostgreSQL's; the object's name spans environments and is now locked too;
+writes after the commit could land out of order, and an earlier deployment is now superseded; a
+failed latest deployment freed names its objects still hold; a failure was cut by graphemes.
+
+**Left to step 7**, from that review: a deployment whose writer dies after the commit stays
+`pending`, with its version in force; and a write that timed out may still land after a later one,
+which only the operator's status can show. Step 7's reconciliation owns both. Also answered without
+a change: the preview names the application that holds a name, which only a deployer of an
+application sharing its prefix learns; the decision's host check reads the issuer's host and the
+operator its `domain`, which the chart sets from one value.
+
+**6a, as merged** (PR #83, `affb0a5`), each piece with its tests:
 
 - **The spec.** `EhosDeployment` requires `health` and gains `serves` (name, port, `public`, what
   EHOS exposes) and `migrate`; its CEL rules refuse an entry on the health port, two on one port,

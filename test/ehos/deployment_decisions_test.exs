@@ -1,0 +1,456 @@
+defmodule Ehos.DeploymentDecisionsTest do
+  # D-52, D-53, D-54, D-55: deploying an image by digest with its manifest is one decision, which
+  # keeps the manifest, puts it in force, binds each need and writes the cluster's objects, or
+  # refuses, records why, and writes nothing (FM-28).
+  use Ehos.DataCase, async: true
+
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.ResourcesFixtures
+  import Mox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications
+  alias Ehos.Audit.Event
+  alias Ehos.Deployments
+  alias Ehos.Deployments.{Cluster, ClusterMock, Deployment}
+  alias Ehos.Resources.Binding
+
+  @moduletag evidence: "D-52"
+
+  @v1 "test/support/fixtures/manifests/ledger.json"
+  @v2 "test/support/fixtures/manifests/ledger.v2.json"
+  @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+
+  setup :verify_on_exit!
+
+  setup do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    admin = Scope.for_person(administrator)
+    production = environment_fixture(%{type: "production"})
+    resource = resource_fixture(serves: :production)
+    default_binding_fixture(production, resource)
+
+    {:ok, version, :created} = Applications.submit_manifest(admin, File.read!(@v1))
+    {:ok, _} = Applications.activate(admin, version, production)
+
+    operator = person_fixture()
+    bind_role(operator, "ehos.platform_operator")
+
+    %{
+      admin: admin,
+      operator: Scope.for_person(operator),
+      production: production,
+      resource: resource,
+      v1: version
+    }
+  end
+
+  defp v2, do: @v2 |> File.read!() |> Jason.decode!()
+
+  defp deploy(scope, environment, document, image \\ @image),
+    do: Deployments.deploy(scope, environment, image, Jason.encode!(document))
+
+  # The cluster takes every write, and says what it was given.
+  defp cluster_takes_it do
+    test = self()
+
+    ClusterMock
+    |> stub(:apply_application, fn name ->
+      send(test, {:application, name})
+      :ok
+    end)
+    |> stub(:apply_deployment, fn deployment ->
+      # Written once the decision has committed it pending, with no lock held.
+      send(test, {:deployment, deployment, Enum.map(Repo.all(Deployment), & &1.state)})
+      :ok
+    end)
+  end
+
+  defp events(outcome) do
+    Repo.all(
+      from e in Event,
+        where: e.action == "deployment.deploy" and e.outcome == ^outcome,
+        order_by: e.occurred_at
+    )
+  end
+
+  defp deployments, do: Repo.all(Deployment)
+
+  defp flush_cluster do
+    receive do
+      {kind, _} when kind in [:application] -> flush_cluster()
+      {:deployment, _, _} -> flush_cluster()
+    after
+      0 -> :ok
+    end
+  end
+
+  describe "a deployment allowed" do
+    test "keeps the manifest, puts it in force, binds its database and writes both objects", c do
+      cluster_takes_it()
+
+      assert {:ok, %Deployment{} = deployment} = deploy(c.admin, c.production, v2())
+
+      assert deployment.state == :activating
+      assert deployment.image == @image
+      assert deployment.image_digest == "sha256:" <> String.duplicate("a", 64)
+      assert deployment.names == ["ledger"]
+
+      application = Applications.get_application_by_name("ledger")
+      in_force = Applications.version_in_force(application, c.production)
+      assert in_force.id == deployment.manifest_version_id
+      assert in_force.digest == deployment.manifest_digest
+      assert in_force.authority_digest == deployment.authority_digest
+
+      # D-54: the application's own binding, with its schema, used from now on.
+      schema = "ledger_#{String.replace(c.production.name, "-", "_")}"
+
+      assert %Binding{resource_id: resource_id, used_at: %DateTime{}} =
+               Repo.get_by(Binding,
+                 application_id: application.id,
+                 environment_id: c.production.id
+               )
+
+      assert resource_id == c.resource.id
+
+      assert_received {:application, "ledger"}
+      assert_received {:deployment, written, [:pending]}
+
+      assert Cluster.spec(written) == %{
+               "application" => "ledger",
+               "environment" => c.production.name,
+               "image" => @image,
+               "serves" => [%{"name" => "web", "port" => 4000, "public" => true}],
+               "health" => %{"port" => 4001, "ready" => "/health/ready", "live" => "/health/live"},
+               "migrate" => ["/app/bin/migrate"],
+               "data" => %{"resource" => c.resource.name, "schema" => schema}
+             }
+
+      assert [event] = events(:allowed)
+      assert event.details["deployment_id"] == deployment.id
+      assert event.details["image"] == @image
+      assert event.details["digest"] == deployment.manifest_digest
+      assert event.details["activation"]["authority"] == "unchanged"
+    end
+
+    test "needs only ehos.application.deploy when the manifest changes no one's authority", c do
+      cluster_takes_it()
+
+      # The v2 offers what the v1 in force offers, so its authority digest is the same (D-52).
+      assert {:ok, %Deployment{}} = deploy(c.operator, c.production, v2())
+    end
+
+    test "of an application EHOS does not know yet creates it, for someone who may at the whole platform",
+         c do
+      cluster_takes_it()
+      other = rename_v2(v2(), "payroll")
+
+      assert {:ok, %Deployment{names: ["payroll"]}} = deploy(c.admin, c.production, other)
+      assert Applications.get_application_by_name("payroll")
+      assert_received {:application, "payroll"}
+    end
+
+    test "a second time keeps the binding the first made, and records a new deployment", c do
+      cluster_takes_it()
+
+      {:ok, first} = deploy(c.admin, c.production, v2())
+      {:ok, second} = deploy(c.admin, c.production, v2(), String.replace(@image, "aaaa", "bbbb"))
+
+      refute first.id == second.id
+      assert Repo.aggregate(Binding, :count) == 2
+    end
+
+    test "takes an image from a registry with a port and a path, which the database stores", c do
+      cluster_takes_it()
+      image = "k3d-ehos-registry.localhost:5111/team/ledger@sha256:" <> String.duplicate("b", 64)
+
+      assert {:ok, %Deployment{image: ^image}} = deploy(c.admin, c.production, v2(), image)
+    end
+
+    test "whose write timed out but landed is confirmed by reading the object back", c do
+      test = self()
+
+      ClusterMock
+      |> stub(:apply_application, fn _name -> :ok end)
+      |> stub(:apply_deployment, fn deployment ->
+        send(test, {:deployment, deployment})
+        {:error, :timeout}
+      end)
+      |> stub(:deployment_spec, fn _name ->
+        receive do
+          {:deployment, deployment} -> {:ok, Cluster.spec(deployment)}
+        end
+      end)
+
+      assert {:ok, %Deployment{}} = deploy(c.admin, c.production, v2())
+    end
+  end
+
+  describe "a deployment refused" do
+    test "for someone who deploys nowhere near the environment, before the document is read", c do
+      for scope <- [Scope.for_person(person_fixture()), nil] do
+        assert Deployments.deploy(scope, c.production, @image, "not a manifest") ==
+                 {:error, :forbidden}
+      end
+
+      assert [_, _] = events(:refused)
+      assert deployments() == []
+    end
+
+    test "for an image not pinned by digest, or a document that is no ehos.manifest/v2", c do
+      assert deploy(c.admin, c.production, v2(), "ghcr.io/empoweredhouse/ledger:1") ==
+               {:error, :invalid_image}
+
+      # A space PostgreSQL's locale knows and a byte-wise pattern does not, and a registry's name
+      # no reference grammar has: refused before anything is decided, never by the database after.
+      for image <- [
+            "ghcr.io/empoweredhouse/led\u2003ger@sha256:" <> String.duplicate("a", 64),
+            "GHCR.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64),
+            "ledger@sha256:" <> String.duplicate("a", 64),
+            # PCRE's $ matches before a final newline; PostgreSQL's does not.
+            "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64) <> "\n",
+            "ghcr.io/" <> String.duplicate("a", 200) <> "@sha256:" <> String.duplicate("a", 64)
+          ] do
+        assert deploy(c.admin, c.production, v2(), image) == {:error, :invalid_image}, image
+      end
+
+      assert {:error, [reason]} =
+               Deployments.deploy(c.admin, c.production, @image, File.read!(@v1))
+
+      assert reason =~ "needs an ehos.manifest/v2"
+
+      assert {:error, [_ | _]} = Deployments.deploy(c.admin, c.production, @image, "{")
+
+      assert [invalid | _] = events(:refused)
+      assert invalid.reason == "invalid_image"
+      assert invalid.details["image"] == "ghcr.io/empoweredhouse/ledger:1"
+    end
+
+    test "for a deployer who may not register, when the manifest puts another authority in force",
+         c do
+      grown =
+        update_in(v2(), ["offers", "roles"], fn roles ->
+          for role <- roles do
+            if role["name"] == "ledger.clerk",
+              do: %{role | "capabilities" => role["capabilities"] ++ ["ledger.flag_entry"]},
+              else: role
+          end
+        end)
+
+      assert deploy(c.operator, c.production, grown) == {:error, :forbidden}
+
+      assert [event] = events(:refused)
+      assert event.details["needs"] == "ehos.application.register"
+      assert deployments() == []
+    end
+
+    @tag evidence: "FM-28"
+    test "when a need cannot be bound, and nothing reaches the cluster", c do
+      staging = environment_fixture()
+
+      assert deploy(c.admin, staging, v2()) == {:error, :unbound}
+
+      assert [event] = events(:refused)
+      assert ["needs.database: " <> _] = event.details["needs"]
+      assert deployments() == []
+      refute Repo.get_by(Binding, environment_id: staging.id)
+    end
+
+    test "when an entry's name is another application's there", c do
+      cluster_takes_it()
+
+      # ledger-api's web and ledger's api are both ledger-api (D-55).
+      {:ok, _} = deploy(c.admin, c.production, rename_v2(v2(), "ledger-api"))
+
+      with_api =
+        update_in(v2(), ["serves"], &(&1 ++ [%{"name" => "api", "port" => 4002}]))
+
+      assert deploy(c.admin, c.production, with_api) == {:error, :name_taken}
+
+      assert [event] = events(:refused)
+      assert event.details["names"] == ["ledger-api"]
+      assert event.details["application"] == "ledger-api"
+    end
+
+    test "whose objects the cluster refuses fails, with the cluster's answer, the decision kept",
+         c do
+      ClusterMock
+      |> stub(:apply_application, fn _name -> :ok end)
+      |> stub(:apply_deployment, fn _deployment -> {:error, {:invalid, "spec.image: no"}} end)
+
+      assert {:error, {:cluster_refused, %Deployment{state: :failed, failure: failure} = failed}} =
+               deploy(c.admin, c.production, v2())
+
+      assert failure =~ "spec.image"
+      assert [%Deployment{state: :failed}] = deployments()
+
+      # D-53: the version stays in force, as an activation's does, and the binding is used.
+      application = Applications.get_application_by_name("ledger")
+
+      assert Applications.version_in_force(application, c.production).id ==
+               failed.manifest_version_id
+
+      assert %Binding{used_at: %DateTime{}} = Repo.get_by(Binding, application_id: application.id)
+
+      assert [%Event{}] = events(:allowed)
+      assert events(:refused) == []
+    end
+
+    test "keeps what the cluster answered within what its column holds, and no NUL", c do
+      answer = String.duplicate("e\u0301", 1100) <> <<0>>
+
+      ClusterMock
+      |> stub(:apply_application, fn _name -> {:error, {:invalid, answer}} end)
+
+      assert {:error, {:cluster_refused, %Deployment{failure: failure}}} =
+               deploy(c.admin, c.production, v2())
+
+      assert length(String.codepoints(failure)) == 1024
+      refute String.contains?(failure, <<0>>)
+    end
+
+    test "decided before a later one of the application there is superseded, and not written",
+         c do
+      cluster_takes_it()
+      {:ok, first} = deploy(c.admin, c.production, v2())
+
+      # A deployment decided after this one's decision, before its objects are written.
+      Repo.insert!(%{
+        first
+        | id: Ecto.UUID.generate(),
+          inserted_at: DateTime.add(DateTime.utc_now(), 3600, :second)
+      })
+
+      flush_cluster()
+
+      assert {:error, {:superseded, %Deployment{state: :superseded}}} =
+               deploy(c.admin, c.production, v2(), String.replace(@image, "aaaa", "cccc"))
+
+      refute_received {:deployment, _objects, _states}
+    end
+
+    test "whose write timed out and is not what the cluster holds fails", c do
+      ClusterMock
+      |> stub(:apply_application, fn _name -> :ok end)
+      |> stub(:apply_deployment, fn _deployment -> {:error, :timeout} end)
+      |> stub(:deployment_spec, fn _name -> {:error, :not_found} end)
+
+      assert {:error, {:cluster_refused, %Deployment{state: :failed}}} =
+               deploy(c.admin, c.production, v2())
+    end
+
+    test "in an environment removed since it was read", c do
+      Repo.update!(Ecto.Changeset.change(c.production, removed_at: DateTime.utc_now(:second)))
+
+      assert deploy(c.admin, c.production, v2()) == {:error, :not_found}
+    end
+  end
+
+  describe "a deployment refused for its names or its data (D-54, D-55)" do
+    test "when an entry's name would pass 63 characters", c do
+      # 60 and "-api": 64 characters.
+      long = String.duplicate("l", 60)
+
+      with_api =
+        v2()
+        |> rename_v2(long)
+        |> Map.delete("needs")
+        |> update_in(["serves"], &(&1 ++ [%{"name" => "api", "port" => 4002}]))
+
+      assert deploy(c.admin, c.production, with_api) == {:error, :name_too_long}
+      assert [%Event{reason: "name_too_long"}] = events(:refused)
+    end
+
+    # With a database, their schema, a_b_c, is refused first; without one, only the object's name is.
+    test "when another application in another environment has its object's name", c do
+      cluster_takes_it()
+      # a-b in c and a in b-c are both a-b-c.
+      c_env = environment_fixture(%{name: "c", type: "production"})
+      b_c = environment_fixture(%{name: "b-c", type: "production"})
+
+      for environment <- [c_env, b_c],
+          do: default_binding_fixture(environment, resource_fixture(serves: :production))
+
+      {:ok, _} = deploy(c.admin, c_env, v2() |> rename_v2("a-b") |> Map.delete("needs"))
+
+      assert deploy(c.admin, b_c, v2() |> rename_v2("a") |> Map.delete("needs")) ==
+               {:error, :object_taken}
+
+      assert [event] = events(:refused)
+      assert event.details["object"] == "a-b-c"
+    end
+
+    test "held by another application whose latest deployment failed, since its objects stay",
+         c do
+      cluster_takes_it()
+      {:ok, _} = deploy(c.admin, c.production, rename_v2(v2(), "ledger-api"))
+
+      ClusterMock
+      |> stub(:apply_application, fn _name -> {:error, {:invalid, "no"}} end)
+
+      assert {:error, {:cluster_refused, _}} =
+               deploy(
+                 c.admin,
+                 c.production,
+                 rename_v2(v2(), "ledger-api"),
+                 String.replace(@image, "aaaa", "dddd")
+               )
+
+      with_api = update_in(v2(), ["serves"], &(&1 ++ [%{"name" => "api", "port" => 4002}]))
+      assert deploy(c.admin, c.production, with_api) == {:error, :name_taken}
+    end
+
+    test "but not by a pair whose only deployment failed", c do
+      c_env = environment_fixture(%{name: "c", type: "production"})
+      b_c = environment_fixture(%{name: "b-c", type: "production"})
+
+      ClusterMock
+      |> stub(:apply_application, fn _name -> {:error, {:invalid, "no"}} end)
+
+      assert {:error, {:cluster_refused, _}} =
+               deploy(c.admin, c_env, v2() |> rename_v2("a-b") |> Map.delete("needs"))
+
+      assert {:error, {:cluster_refused, _}} =
+               deploy(c.admin, b_c, v2() |> rename_v2("a") |> Map.delete("needs"))
+    end
+
+    test "when a manifest drops the database the application used there", c do
+      cluster_takes_it()
+      {:ok, _} = deploy(c.admin, c.production, v2())
+
+      assert deploy(c.admin, c.production, Map.delete(v2(), "needs")) == {:error, :database_kept}
+    end
+
+    test "is said by the preview before it is asked for", c do
+      cluster_takes_it()
+      {:ok, _} = deploy(c.admin, c.production, rename_v2(v2(), "ledger-api"))
+
+      with_api = update_in(v2(), ["serves"], &(&1 ++ [%{"name" => "api", "port" => 4002}]))
+
+      assert {:ok, preview} = Deployments.preview(c.admin, c.production, Jason.encode!(with_api))
+      assert Enum.any?(preview.refusals, &(&1 =~ "ledger-api is ledger-api's"))
+    end
+  end
+
+  # The same offers under another application's namespace.
+  defp rename_v2(document, name) do
+    rename = &String.replace(&1, ~r/\Aledger\./, "#{name}.")
+
+    document
+    |> Map.put("application", name)
+    |> update_in(["offers", "capabilities"], fn capabilities ->
+      Enum.map(capabilities, &%{&1 | "name" => rename.(&1["name"])})
+    end)
+    |> update_in(["offers", "roles"], fn roles ->
+      Enum.map(roles, fn role ->
+        %{
+          role
+          | "name" => rename.(role["name"]),
+            "capabilities" => Enum.map(role["capabilities"], rename)
+        }
+      end)
+    end)
+  end
+end

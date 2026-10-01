@@ -54,10 +54,14 @@ defmodule EhosWeb.Endpoint do
   plug Plug.RequestId
   plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]
 
-  # A manifest, and a document to check, are read as they were sent, before the parsers decode
-  # them (D-38, D-51).
+  # A manifest, a document to check, and the manifest a deployment carries are read as they were
+  # sent, before the parsers decode them (D-38, D-51, D-52).
   plug EhosWeb.Plugs.RawBody,
-    paths: [["api", "applications", "manifests"], ["api", "ehos-yaml", "check"]],
+    paths: [
+      ["api", "applications", "manifests"],
+      ["api", "ehos-yaml", "check"],
+      ["api", "deployments"]
+    ],
     length: Ehos.Applications.max_manifest_bytes()
 
   plug Plug.Parsers,

@@ -24,6 +24,47 @@ defmodule Ehos.Cluster do
 
   @group "ehos.empowered.house"
 
+  # D-28: an image by digest, in OCI's reference grammar and in ASCII alone, as every validator of
+  # it reads it the same way: Elixir's, RE2 in the API server and PostgreSQL's. A registry, an
+  # optional port, a repository path, then the digest.
+  @image_by_digest "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?" <>
+                     "(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)+@sha256:[a-f0-9]{64}$"
+  @max_image_length 255
+
+  # Anchored at the text's very ends: PCRE's `$` also matches before a final newline, which
+  # PostgreSQL's and RE2's do not.
+  @image_regex Regex.compile!(
+                 "\\A" <>
+                   (@image_by_digest |> String.trim_leading("^") |> String.trim_trailing("$")) <>
+                   "\\z"
+               )
+
+  @doc """
+  The pattern an image by digest matches, as a regular expression every engine EHOS uses reads
+  alike: `<registry>[:<port>]/<repository>@sha256:<64 hexadecimal digits>`, lowercase ASCII.
+  """
+  @spec image_by_digest() :: String.t()
+  def image_by_digest, do: @image_by_digest
+
+  @doc "The longest image reference EHOS takes, which a `varchar(255)` holds."
+  @spec max_image_length() :: pos_integer()
+  def max_image_length, do: @max_image_length
+
+  @doc """
+  Whether `image` is pinned by digest, as `image_by_digest/0` says, and no longer than
+  `max_image_length/0`.
+
+      iex> Ehos.Cluster.pinned?("ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64))
+      true
+      iex> Ehos.Cluster.pinned?("ghcr.io/empoweredhouse/ledger:1")
+      false
+  """
+  @spec pinned?(term()) :: boolean()
+  def pinned?(image) do
+    is_binary(image) and byte_size(image) <= @max_image_length and
+      Regex.match?(@image_regex, image)
+  end
+
   @doc "The API group of every EHOS object."
   @spec group() :: String.t()
   def group, do: @group
@@ -41,6 +82,21 @@ defmodule Ehos.Cluster do
   """
   @spec environment_namespace(String.t()) :: String.t()
   def environment_namespace(name), do: "ehos-env-" <> name
+
+  @doc """
+  What an application's entry is called in its environment, the name of its `Service` and, when it
+  is public, of its `Ingress` and its host's first label (D-55): `<application>` for `web`,
+  `<application>-<entry>` for any other. The governance plane refuses a deployment whose names
+  another application's are there; the operator names its objects so.
+
+      iex> Ehos.Cluster.entry_name("ledger", "web")
+      "ledger"
+      iex> Ehos.Cluster.entry_name("ledger", "api")
+      "ledger-api"
+  """
+  @spec entry_name(String.t(), String.t()) :: String.t()
+  def entry_name(application, "web"), do: application
+  def entry_name(application, entry), do: "#{application}-#{entry}"
 
   @doc "The custom resource definitions for every EHOS kind, in a stable order."
   @spec crds() :: [CRD.t()]

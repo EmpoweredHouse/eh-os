@@ -1,0 +1,119 @@
+defmodule Ehos.Deployments.Cluster.KubernetesTest do
+  # D-55: the governance plane writes EhosApplication and EhosDeployment objects in ehos-system,
+  # and reads a deployment's spec back, over HTTPS against a fake API server.
+  #
+  # Not async: the connection is read from the application's environment, which the tests set.
+  use ExUnit.Case, async: false
+
+  import Ehos.FakeKubernetes, only: [respond: 3, status: 4]
+  import Plug.Conn, only: [get_req_header: 2]
+
+  alias Ehos.Applications.EhosYaml
+  alias Ehos.Deployments.Cluster
+  alias Ehos.Deployments.Cluster.Kubernetes
+  alias Ehos.FakeKubernetes
+
+  @moduletag :tmp_dir
+  @moduletag evidence: "D-55"
+
+  @group "/apis/ehos.empowered.house/v1alpha1/namespaces/ehos-system"
+  @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+
+  defp serve(%{tmp_dir: dir}, handler) do
+    %{kubeconfig: path} = FakeKubernetes.start!(dir, handler)
+    previous = Application.get_env(:ehos, Ehos.Environments.Cluster)
+    Application.put_env(:ehos, Ehos.Environments.Cluster, conn: {:kubeconfig, path, "fake"})
+
+    on_exit(fn ->
+      if previous,
+        do: Application.put_env(:ehos, Ehos.Environments.Cluster, previous),
+        else: Application.delete_env(:ehos, Ehos.Environments.Cluster)
+    end)
+  end
+
+  defp deployment do
+    %{
+      application: "ledger",
+      environment: "production",
+      image: @image,
+      runtime: %EhosYaml{
+        version: "ehos.yaml/v1",
+        database: %EhosYaml.Database{engine: "postgres", migrate: ["/app/bin/migrate"]},
+        serves: [%EhosYaml.Serve{name: "web", port: 4000, public: true}],
+        health: %EhosYaml.Health{port: 4001, ready: "/health/ready", live: "/health/live"}
+      },
+      data: %{resource: "shared", schema: "ledger_production"}
+    }
+  end
+
+  defp recording(context) do
+    test = self()
+
+    serve(context, fn conn ->
+      send(
+        test,
+        {conn.method, conn.request_path, conn.query_string, conn.assigns.body,
+         get_req_header(conn, "content-type")}
+      )
+
+      respond(conn, 200, conn.assigns.body)
+    end)
+  end
+
+  test "writes the application's object with server-side apply, as the governance plane",
+       context do
+    recording(context)
+
+    assert Kubernetes.apply_application("ledger") == :ok
+
+    assert_received {"PATCH", path, query, body, ["application/apply-patch+yaml"]}
+    assert path == @group <> "/ehosapplications/ledger"
+    assert URI.decode_query(query) == %{"fieldManager" => "ehos-governance", "force" => "true"}
+
+    assert body == %{
+             "apiVersion" => "ehos.empowered.house/v1alpha1",
+             "kind" => "EhosApplication",
+             "metadata" => %{"name" => "ledger", "namespace" => "ehos-system"},
+             "spec" => %{"displayName" => "ledger"}
+           }
+  end
+
+  test "writes the deployment's object, named <application>-<environment>, with its spec",
+       context do
+    recording(context)
+
+    assert Kubernetes.apply_deployment(deployment()) == :ok
+
+    assert_received {"PATCH", path, _query, body, _type}
+    assert path == @group <> "/ehosdeployments/ledger-production"
+    assert body["metadata"] == %{"name" => "ledger-production", "namespace" => "ehos-system"}
+    assert body["spec"] == Cluster.spec(deployment())
+  end
+
+  test "reads a deployment's spec back, and says when there is none", context do
+    serve(context, fn
+      %{path_info: [_, _, _, _, _, _, "missing"]} = conn ->
+        status(conn, 404, "NotFound", "missing")
+
+      conn ->
+        respond(conn, 200, %{
+          "metadata" => %{"name" => "ledger-production"},
+          "spec" => %{"a" => 1}
+        })
+    end)
+
+    assert Kubernetes.deployment_spec("ledger-production") == {:ok, %{"a" => 1}}
+    assert Kubernetes.deployment_spec("missing") == {:error, :not_found}
+  end
+
+  test "says so when no connection is configured" do
+    previous = Application.get_env(:ehos, Ehos.Environments.Cluster)
+    Application.delete_env(:ehos, Ehos.Environments.Cluster)
+
+    on_exit(fn ->
+      if previous, do: Application.put_env(:ehos, Ehos.Environments.Cluster, previous)
+    end)
+
+    assert Kubernetes.apply_application("ledger") == {:error, :not_configured}
+  end
+end

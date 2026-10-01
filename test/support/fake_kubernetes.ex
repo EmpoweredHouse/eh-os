@@ -28,7 +28,9 @@ defmodule Ehos.FakeKubernetes do
       %{"name" => "rolebindings", "kind" => "RoleBinding", "namespaced" => true}
     ],
     "ehos.empowered.house/v1alpha1" => [
-      %{"name" => "ehosenvironments", "kind" => "EhosEnvironment", "namespaced" => true}
+      %{"name" => "ehosenvironments", "kind" => "EhosEnvironment", "namespaced" => true},
+      %{"name" => "ehosapplications", "kind" => "EhosApplication", "namespaced" => true},
+      %{"name" => "ehosdeployments", "kind" => "EhosDeployment", "namespaced" => true}
     ],
     "postgresql.cnpg.io/v1" => [
       %{"name" => "databases", "kind" => "Database", "namespaced" => true}
