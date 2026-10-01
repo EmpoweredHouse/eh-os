@@ -56,8 +56,9 @@ defmodule Ehos.Deployments.Cluster.Kubernetes do
     operation =
       K8s.Client.list(@api_version, "EhosDeployment", namespace: Ehos.Cluster.namespace())
 
-    with {:ok, %{"items" => items}} <- run(operation) do
-      {:ok, Map.new(items, &{get_in(&1, ["metadata", "name"]), &1})}
+    # An empty list may come back as `"items": null`.
+    with {:ok, %{} = list} <- run(operation) do
+      {:ok, Map.new(List.wrap(list["items"]), &{get_in(&1, ["metadata", "name"]), &1})}
     end
   end
 

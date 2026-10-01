@@ -61,7 +61,9 @@ defmodule Ehos.Deployments.Poller do
         :ok
 
       {:error, reason} ->
-        Logger.warning("the deployments' objects could not be listed: #{inspect(reason)}")
+        Logger.warning(
+          "the deployments' objects could not be listed: #{Ehos.Cluster.describe(reason)}"
+        )
     end
 
     {:noreply, schedule(opts)}

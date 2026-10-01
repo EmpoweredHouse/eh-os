@@ -394,6 +394,31 @@ defmodule Ehos.DeploymentStatusTest do
     end
   end
 
+  describe "a comparison that raises" do
+    test "is logged, and the other deployments are compared all the same", c do
+      cluster_takes_it()
+      earlier = deploy(c)
+      _in_force = deploy(c, @later)
+
+      elsewhere = environment_fixture(%{type: "production"})
+      default_binding_fixture(elsewhere, resource_fixture(serves: :production))
+      {:ok, there} = Deployments.deploy(c.admin, elsewhere, @image, File.read!(@v2))
+
+      # Putting the first object right raises in the cluster's client.
+      ClusterMock |> stub(:apply_application, fn _name -> raise ArgumentError, "client broke" end)
+      objects = Map.merge(object(earlier, status(earlier, [])), object(there, available(there)))
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          assert [%Deployment{state: :active, id: id}] = reconcile(objects)
+          assert id == there.id
+        end)
+
+      assert log =~
+               "the deployments of #{earlier.object} could not be compared with it: client broke"
+    end
+  end
+
   describe "deployments left alone" do
     setup do
       cluster_takes_it()

@@ -33,6 +33,9 @@ defmodule Ehos.Deployments do
   require Logger
 
   @deploy "ehos.application.deploy"
+
+  # Literal in the queries, so that the partial indexes on these states serve every plan of them.
+  @in_force Deployment.in_force()
   @register "ehos.application.register"
 
   # A host name, which a public entry's address is, has at most 253 characters, and a label of it,
@@ -539,7 +542,7 @@ defmodule Ehos.Deployments do
         join: a in assoc(d, :application),
         where:
           d.environment_id == ^environment.id and a.name != ^application and
-            d.state in ^Deployment.in_force(),
+            d.state in @in_force,
         distinct: d.application_id,
         order_by: [asc: d.application_id, desc: d.inserted_at],
         select: %{application: a.name, names: d.names}
@@ -562,7 +565,7 @@ defmodule Ehos.Deployments do
           join: a in assoc(d, :application),
           join: e in assoc(d, :environment),
           where:
-            d.object == ^name and d.state in ^Deployment.in_force() and is_nil(e.removed_at) and
+            d.object == ^name and d.state in @in_force and is_nil(e.removed_at) and
               (a.name != ^application or e.name != ^environment.name),
           distinct: true,
           select: {a.name, e.name}
@@ -788,8 +791,9 @@ defmodule Ehos.Deployments do
 
   @doc """
   Subscribes the caller to the moves of the deployments of an application, `{:application, id}`,
-  or in an environment, `{:environment, id}`: each arrives as `{Ehos.Deployments, :moved,
-  deployment}`, once the move has committed.
+  or in an environment, `{:environment, id}`. Each arrives as `{Ehos.Deployments, :moved,
+  deployment}` once the move has committed: one message for the moves one comparison makes of an
+  application's deployments in an environment, with one of them.
   """
   @spec subscribe({:application | :environment, Ecto.UUID.t()}) :: :ok | {:error, term()}
   def subscribe({kind, id}) when kind in [:application, :environment] and is_binary(id),
@@ -832,7 +836,7 @@ defmodule Ehos.Deployments do
 
   A move goes into the deployment's row, with when it was made, and not into the audit record: it
   is an observation, not a decision (D-55). A deployment in a removed environment, or decided
-  before its spec was kept, is left alone. Returns the deployments moved, each broadcast.
+  before its spec was kept, is left alone. Returns the deployments moved, broadcast (`subscribe/1`).
   """
   @spec reconcile(%{String.t() => map()}, keyword()) :: [Deployment.t()]
   def reconcile(objects, opts \\ []) when is_map(objects) do
@@ -842,23 +846,37 @@ defmodule Ehos.Deployments do
     Repo.all(
       from d in Deployment,
         join: e in assoc(d, :environment),
-        where: d.state in ^Deployment.in_force() and is_nil(e.removed_at) and not is_nil(d.spec),
-        order_by: [asc: d.application_id, asc: d.environment_id, desc: d.inserted_at, desc: d.id]
+        where: d.state in @in_force and is_nil(e.removed_at) and not is_nil(d.spec),
+        order_by: [asc: d.environment_id, asc: d.application_id, desc: d.inserted_at, desc: d.id]
     )
-    |> Enum.chunk_by(&{&1.application_id, &1.environment_id})
-    |> Enum.flat_map(fn [latest | _earlier] = deployments ->
-      object = objects[latest.object]
+    |> Enum.chunk_by(&{&1.environment_id, &1.application_id})
+    |> Enum.flat_map(&compared_pair(&1, objects, now, pending_after))
+  end
 
-      moved =
-        for deployment <- deployments,
-            moved <- compared(deployment, object, now, pending_after),
-            do: moved
+  # One application's deployments in one environment, the latest first. What one pair raises is
+  # logged, and the others are compared all the same.
+  defp compared_pair([latest | _earlier] = deployments, objects, now, pending_after) do
+    object = objects[latest.object]
 
-      # Once one has moved, the one in force may be another: it is put right on the next pass.
-      :ok = if moved == [], do: put_right(latest, object), else: :ok
-      moved
-    end)
-    |> tap(&broadcast/1)
+    moved =
+      for deployment <- deployments,
+          moved <- compared(deployment, object, now, pending_after),
+          do: moved
+
+    # Once one has moved, the one in force may be another: it is put right on the next pass.
+    :ok = if moved == [], do: put_right(latest, object), else: :ok
+
+    # One message for the pair, as soon as it has moved: a page reads it again whatever moved.
+    :ok = broadcast(Enum.take(moved, 1))
+    moved
+  rescue
+    error ->
+      Logger.error(
+        "the deployments of #{latest.object} could not be compared with it: " <>
+          Exception.message(error)
+      )
+
+      []
   end
 
   defp compared(%Deployment{state: :pending} = deployment, _object, now, pending_after) do
@@ -918,7 +936,7 @@ defmodule Ehos.Deployments do
         from(d in Deployment,
           where:
             d.application_id == ^active.application_id and
-              d.environment_id == ^active.environment_id and d.state in ^Deployment.in_force() and
+              d.environment_id == ^active.environment_id and d.state in @in_force and
               d.inserted_at < ^active.inserted_at,
           select: d
         ),
@@ -946,14 +964,7 @@ defmodule Ehos.Deployments do
        when state in [:activating, :active] do
     with carried when carried != deployment.id <- get_in(object, ["spec", "deployment"]),
          {:ok, carried} <- Ecto.UUID.cast(carried),
-         {:ok, {:error, reason}} <-
-           Repo.transact(fn ->
-             _locked = locked(deployment.object)
-
-             if in_force?(deployment) and earlier?(carried, deployment),
-               do: {:ok, written(deployment.spec)},
-               else: {:ok, :ok}
-           end) do
+         {:ok, {:error, reason}} <- Repo.transact(fn -> written_over(carried, deployment) end) do
       Logger.warning(
         "#{deployment.object} carries an earlier deployment's spec, and #{deployment.id}'s " <>
           "could not be written again: #{Ehos.Cluster.describe(reason)}"
@@ -964,6 +975,16 @@ defmodule Ehos.Deployments do
   end
 
   defp put_right(_deployment, _object), do: :ok
+
+  # Under the object's lock: written again when it is still the one in force, and `carried` an
+  # earlier one's.
+  defp written_over(carried, deployment) do
+    _locked = locked(deployment.object)
+
+    if in_force?(deployment) and earlier?(carried, deployment),
+      do: {:ok, written(deployment.spec)},
+      else: {:ok, :ok}
+  end
 
   defp earlier?(id, %Deployment{} = deployment) do
     Repo.exists?(
@@ -982,7 +1003,7 @@ defmodule Ehos.Deployments do
           where:
             d.application_id == ^deployment.application_id and
               d.environment_id == ^deployment.environment_id and
-              d.state in ^Deployment.in_force(),
+              d.state in @in_force,
           order_by: [desc: d.inserted_at, desc: d.id],
           limit: 1,
           select: d.id
@@ -1084,7 +1105,7 @@ defmodule Ehos.Deployments do
     in_force =
       Repo.one(
         from d in ours,
-          where: d.state in ^Deployment.in_force(),
+          where: d.state in @in_force,
           limit: 1,
           preload: :manifest_version
       )
@@ -1200,7 +1221,7 @@ defmodule Ehos.Deployments do
         Repo.all(
           from d in Deployment,
             join: a in assoc(d, :application),
-            where: d.environment_id == ^environment_id and d.state in ^Deployment.in_force(),
+            where: d.environment_id == ^environment_id and d.state in @in_force,
             distinct: d.application_id,
             order_by: [asc: d.application_id, desc: d.inserted_at, desc: d.id],
             preload: [application: a]

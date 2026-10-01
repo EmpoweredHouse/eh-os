@@ -132,6 +132,14 @@ defmodule Ehos.Deployments.Cluster.KubernetesTest do
     assert Kubernetes.deployment_spec("missing") == {:error, :not_found}
   end
 
+  test "lists no deployment's object when the API server gives no items", context do
+    serve(context, fn conn ->
+      respond(conn, 200, %{"kind" => "EhosDeploymentList", "items" => nil})
+    end)
+
+    assert Kubernetes.deployment_objects() == {:ok, %{}}
+  end
+
   test "says so when no connection is configured" do
     previous = Application.get_env(:ehos, Ehos.Environments.Cluster)
     Application.delete_env(:ehos, Ehos.Environments.Cluster)

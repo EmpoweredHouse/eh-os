@@ -35,7 +35,8 @@ defmodule Ehos.DeploymentPollerTest do
         stop_supervised!(Poller)
       end)
 
-    assert log =~ "the deployments' objects could not be listed: :timeout"
+    assert log =~
+             "the deployments' objects could not be listed: the Kubernetes API did not answer in time"
   end
 
   test "is started on a governance node when enabled, and not otherwise" do
