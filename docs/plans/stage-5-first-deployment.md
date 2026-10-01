@@ -35,6 +35,46 @@ one that the developer creates; in CI the job's own token, which the package mus
 `mix eh_os_contract.manifest` writes v2 (D-52), so 6c deploys with a v2 written from its
 `ehos.yaml` and its v1 until then.
 
+**7b, built** (on `stage-5/07b-status-back`, from `0fe59dc`): D-65 for the governance plane.
+
+- **The spec on the row**: `deployments.spec` (a migration), the spec the decision writes, with
+  its own id as `spec.deployment`; the id is generated before the insert. A deployment decided
+  before this has none, and is never written again: D-65 writes "exactly what was decided, never
+  a spec rebuilt later". `Cluster.apply_deployment/1` takes that spec; `deployment_objects/0`
+  lists every `EhosDeployment` in `ehos-system`, one request.
+- **`Ehos.Deployments.reconcile/2`**, which `Ehos.Deployments.Poller` calls every 5 s on each
+  governance node: over the deployments that may be in force (pending, activating, active), in
+  environments not removed, with a kept spec, `failed` before `active` (an activating one whose
+  object's `status.deployment` is its id: `Progressing` `False`, with its reason and message;
+  `Available` `True` with its digest, the earlier ones `superseded` in the same transaction); a
+  pending one 30 s old written from its kept spec under the object's lock, or `superseded`; the one
+  in force whose object carries another deployment's spec written again. Every move is an
+  `UPDATE … WHERE state = <the state seen>`, the decision's own too, so a writer and the poller,
+  or two nodes, move a deployment once, and whichever takes the object's lock second finds it
+  moved. A move is broadcast on `Ehos.PubSub` (`Deployments.subscribe/1`, by application and by
+  environment), and goes into the row only, not the audit record.
+- **What the last rule also does**: once the deployment after an active one fails, the one in
+  force is the active one, and its object still carries the failed spec, which the operator
+  replaced with the last available one: the poller writes the active one's spec back, which the
+  operator applies without a rollout (the same workload, its annotation on the `Deployment`
+  only). The object then says what serves.
+- **The console**: the application's open tab and `/environments/:name` read again on a move.
+- **Bounded queries**: `taken/3` and `object/2` read the deployments in force, as `history/3` and
+  `deployed/2` did, so a superseded one, never written or replaced, no longer holds a name or the
+  object; two partial indexes, `WHERE state IN ('pending', 'activating', 'active')`, serve them and
+  the poller.
+- **Off in tests and in development** (`config :ehos, Ehos.Deployments.Poller, enabled: false`):
+  tests make passes themselves, and in development a second poller would compare the local
+  cluster's objects with another database and write back what that one decided.
+- **Tests**: `deployment_status_test.exs`, each move, a writer that died, a late write, two nodes
+  moving one row once with one broadcast, rows left alone; the two pages read again on a move. On
+  the cluster, `deployment_status_test.exs` in a new environment `fallback`, served by `shared`
+  and kept for the next run: a writer killed after the decision (`deployments.exs`), its object
+  written by the poller within 45 s, active, then a deployment whose readiness never passes failed
+  with `ProgressDeadlineExceeded` while the previous copy answers and stays active; and
+  `first_deployment_test.exs`: ledger active in `production`, superseded by the same image deployed
+  again. `environment.exs` holds the environment both scripts set up.
+
 **7a, merged** (PR #106, `0fe59dc`, from `7af6485`, on 1 October 2026): D-65 for the operator.
 
 - **`Ehos.Operator.Rollout`**, pure: which spec a pass applies (the spec, or once its generation
