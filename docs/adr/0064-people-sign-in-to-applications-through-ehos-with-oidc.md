@@ -161,8 +161,9 @@ software.
   and writes only the public key into the deployment's status, which the governance plane already
   reads. EHOS checks each client assertion against that key, with a short `exp` and a `jti` used
   once. The private key never leaves the namespace, and the governance plane never holds anything
-  that would let it pose as a client. D-56's list of what a workload is given gains the client's
-  identifier, the key's path and EHOS's issuer, and is amended by this record.
+  that would let it pose as a client. D-56's list of what a workload is given gains two variables,
+  `EHOS_CLIENT_ID` and `EHOS_CLIENT_KEY_FILE`, beside the `EHOS_ISSUER` it already has, and is
+  amended by this record.
 - **Which applications a client may get credentials for.** Its own application, if it is one,
   always. Any other only when two things hold:
   1. the workload declares it, in a key of `ehos.yaml` that the stage's plan names and a new
@@ -184,13 +185,14 @@ software.
 - **The flow.** Authorization code only, PKCE with `S256` required, `state` and `nonce` required.
   The authorization response carries `iss` ([RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)),
   and the client checks it. No implicit flow, no password grant
-  ([RFC 9700](https://www.rfc-editor.org/rfc/rfc9700)). The authorization request names, as
-  `resource`, every application the pages will ask credentials for; that list is the sign-in's
-  granted set, and a later request may name only applications in it. The
+  ([RFC 9700](https://www.rfc-editor.org/rfc/rfc9700)). The authorization request may name, as
+  `resource`, other applications the pages will ask credentials for. The sign-in's **granted set**
+  is the client's own application, if it is one, and the applications the request named, each of
+  which the client may get credentials for; a later request may name only applications in it. The
   one scope is `openid`. There is no consent screen: the company's own application asks, and what it
   may do is the person's role bindings, which an administrator already decided.
 - **Who may sign in.** A person EHOS knows, not disabled, with at least one role bound, in that
-  environment, in one of the applications the client may get credentials for. Anyone else is
+  environment, in one of the applications of the granted set. Anyone else is
   refused at the authorization endpoint with a page saying so, and the refusal is recorded as a
   refused credential is
   ([FM-16](../TESTING.md#authority), [D-39](0039-audit-record-of-platform-decisions.md)).
@@ -204,19 +206,21 @@ software.
     naming the client it was issued to. A verifier that does not know the claim ignores it, so
     `eh_os_contract_auth` verifies it as it does today; the claim lets an application, and EHOS's
     record of the issuance, tell a person acting through another application's pages from the
-    person acting directly, which G-3 will need. Each token request returns one credential, for the
-    one `resource` it names. Pages that call three applications make three requests, each with the
+    person acting directly, which G-3 will need. Each token request, at the code exchange or a
+    refresh, returns one credential: for the one `resource` it names, or, naming none, for the
+    client's own application. Pages that call three applications make three requests, each with the
     refresh token the one before returned, and a person with no role in one of them gets no
     credential for it, refused and recorded as [FM-16](../TESTING.md#authority) requires, while
     the other two work. A refused request does not consume the refresh token it presented;
-  - at the **code exchange**, a request without `resource` gets a credential for the client's own
-    application if the person holds a role there, and otherwise for the first application of the
-    granted set where they do, which the authorization endpoint has already established exists;
+  - at the **code exchange**, a request without `resource` from a client whose person holds no role
+    in its own application gets a credential for the first application, in the order the
+    authorization request named them, where they do; the authorization endpoint has already
+    established that one exists;
   - an **ID token** for the application's session, with `aud` the `client_id`, signed with the same
     key, and never carrying `cap`. The bearer verifier already refuses a token without `cap`; that
     refusal is now a security property, pinned by a test, since in the usual case an ID token's
     `aud` equals a credential's;
-  - a **refresh token**, opaque, held by the application's server and never by the browser.
+  - a **refresh token**, opaque, held by the workload's server and never by the browser.
 - **Renewal.** Each use of a refresh token is a credential issuance for one application and is
   decided again from the bindings in force, as `Ehos.Credentials.issue/2` decides one today. It
   returns a new credential and a new refresh token, and the old one stops working. A refresh token
@@ -229,9 +233,10 @@ software.
   applications, is refused every renewal, so the session ends within ten minutes.
 - **How long a sign-in lives.** Three limits, whose numbers the stage's plan proposes and this
   record is amended with when agreed:
-  - **absolute**, from the person's sign-in at EHOS (`auth_time`), not from the code exchange. A
-    client asks with `max_age`, and EHOS's own session does not let a client renew past it by
-    fetching a fresh code;
+  - **absolute**, from the person's sign-in at EHOS (`auth_time`), not from the code exchange.
+    EHOS enforces it on every code and every refresh, whatever the client sends, and once the
+    EHOS session's `auth_time` is past it the authorization endpoint makes the person sign in
+    again, so fetching a fresh code does not extend it;
   - **idle**: a refresh token unused for longer expires;
   - **on demand only**: a credential is renewed when a request of that session needs one, never
     proactively and never by a job of the application while nobody is there. Using the refresh token
@@ -296,20 +301,26 @@ a provider to support RS256 for ID tokens. EHOS has one key, Ed25519
 `eh_os_contract_auth`, whose library verifies Ed25519. EHOS therefore deviates from that one
 requirement, accepts that the conformance suite's RS256 checks fail, and adds an RS256 key only
 when a relying party outside the BEAM needs one. One detail is the spike's to settle: oidcc names
-the algorithm `EdDSA`, while D-33's credentials say `Ed25519`, RFC 9864's name. If oidcc refuses
-an ID token whose header says `Ed25519`, ID tokens say `EdDSA`, with the same key; credentials keep
-`Ed25519`.
+the algorithm `EdDSA`, while D-33's credentials, and the `alg` member of each key in the JWKS, say
+`Ed25519`, RFC 9864's name. If oidcc refuses an ID token whose header says `Ed25519`, the spike
+decides together the ID token's header, the keys' `alg` member and
+`id_token_signing_alg_values_supported`, so that no relying party that checks a key's `alg`
+against a token's sees them disagree; credentials keep `Ed25519`.
 
 **What applications get.** A second Plug in `eh_os_contract_auth`, for a browser session rather
 than a bearer token, built on oidcc and `oidcc_plug` (at least 3.9.0 and 0.5.1, which fix
 CVE-2026-75759, CVE-2026-66883 and CVE-2026-66884). `oidcc_plug` signs the browser in and handles
 the callback; renewal is not in it, so the Plug calls `Oidcc.refresh_token/5` itself, passing
 `resource` in its `body_extension` when the pages call more than one application. It keeps the
-refresh token and one credential per application on the server, in a table of the application's
-own schema keyed by the session, never in Phoenix's default cookie session, which would hand the
+refresh token and one credential per application on the server, in a table of the workload's own
+schema keyed by the session, never in Phoenix's default cookie session, which would hand the
 refresh token to the browser. It renews a credential when a request needs one and it has expired
-or is about to, under a row lock on that session, so one renewal runs at a time per session,
-however many LiveView processes and replicas that session reaches. It hands the engine the same
+or is about to, and one renewal runs at a time per session, however many LiveView processes and
+replicas that session reaches: a renewal first takes a lease on the session's row, with an expiry,
+then reads the row again and renews only if the credential is still stale, so a waiter uses the
+credential its predecessor got instead of presenting a refresh token already used. No database
+transaction stays open across the call to EHOS; the call's timeout is shorter than the lease, and
+a waiter gives up after a bounded wait. It hands the engine the same
 verified credential the bearer Plug does. The engine does not change.
 oidcc is also what EHOS uses when it becomes a relying party of a client's own identity provider.
 
