@@ -1,6 +1,6 @@
 # Roadmap
 
-**Status: Stage 5 (the first deployment) is in progress; its plan is [stage-5-first-deployment.md](plans/stage-5-first-deployment.md).** Stage 4 closed with EHOS 0.2.0 ([evidence](evidence/stage-4.md)), Stage 3 with EHOS 0.1.0 ([evidence](evidence/stage-3.md)).
+**Status: Stage 5 (the first deployment) is in progress; its plan is [stage-5-first-deployment.md](plans/stage-5-first-deployment.md). Stage 9 (browser sign-in) has started alongside it with its plan and a spike; its plan is [stage-9-browser-sign-in.md](plans/stage-9-browser-sign-in.md).** Stage 4 closed with EHOS 0.2.0 ([evidence](evidence/stage-4.md)), Stage 3 with EHOS 0.1.0 ([evidence](evidence/stage-3.md)).
 Stages are ordered by what each one needs from the one before, not by a calendar. A stage ends when
 its "done when" is true and there is evidence for it, per [TESTING.md](TESTING.md). A stage that
 takes longer than hoped is information, not failure.
@@ -162,7 +162,7 @@ governance plane is stopped. A pod that is killed comes back, and a manual chang
 
 *"Signs in to it", for Stage 5 (the user, 29 September 2026):* the application accepts a credential
 EHOS issued, presented at the address EHOS gave it. Signing in to an application in a browser
-through EHOS is a stage of its own.
+through EHOS is a stage of its own, Stage 9.
 
 **Not yet:** promotion, secrets beyond what a binding needs, exposure outside the installation
 beyond the local cluster.
@@ -207,6 +207,32 @@ application from the terminal, and a refusal is recorded as carefully as a succe
 
 **Done when** a developer can create an environment with one command, try a change there and promote
 it, and nothing in the test environment could have reached production.
+
+## Stage 9 · Browser sign-in through EHOS
+
+*Numbered after Stage 8 because stage numbers already cited are never shifted; it needs only Stage
+5, and closes before Stage 8 hands a client its first link.*
+
+**What it is for.** To let a person sign in to an application's pages with the account and the
+roles EHOS already holds, so the roles bound in EHOS are what every application enforces and
+removing a person removes them everywhere
+([D-64](adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md)).
+
+- EHOS as an OpenID Connect provider for the workloads it deploys that serve pages, and for nobody
+  else: one client per workload × environment, proving itself with a key the operator generates.
+- The access token is the credential that already exists, one per application the pages call,
+  renewed behind the session by a rotated refresh token that EHOS decides again from the bindings
+  in force.
+- The provider library chosen by a spike against D-64's gates: attesto, or Ory Hydra if it fails.
+- The relying party in `eh_os_contract_auth`, on `oidcc`, and the template wired to it.
+
+**Done when** an invited person opens an application EHOS deployed in a browser, is sent to EHOS,
+signs in, comes back signed in and keeps working past one credential's lifetime; a binding removed
+stops them within ten minutes; pages that call a second application get its credential only after
+its side agreed; and the provider passes the OpenID Foundation's conformance suite, except the
+RS256 checks D-64 accepts failing.
+
+**Not yet:** end users who are not EHOS people (G-3), MFA, a client's own identity provider.
 
 ---
 
