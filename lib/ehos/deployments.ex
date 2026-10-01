@@ -235,6 +235,12 @@ defmodule Ehos.Deployments do
       {:error, {:schema_too_long, schema}} ->
         {:refused,
          "the schema #{schema} is longer than #{Resources.max_schema_length()} characters"}
+
+      # D-63: its first binding anywhere, checked against every environment.
+      {:error, {:schema_too_long_elsewhere, schemas}} ->
+        {:refused,
+         "its schema would be longer than #{Resources.max_schema_length()} characters in " <>
+           "another environment: #{Enum.join(schemas, ", ")}"}
     end
   end
 

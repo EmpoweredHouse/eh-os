@@ -158,7 +158,7 @@ defmodule EhosWeb.ResourcesLiveTest do
       |> render_submit()
 
       [binding] = Resources.bindings(environment)
-      assert has_element?(view, "#overrides-#{binding.id}", "ledger_production")
+      assert has_element?(view, "#overrides-#{binding.id}", "ehos_ledger_production")
 
       view |> element("#overrides-#{binding.id}-unbind") |> render_click()
 
@@ -204,7 +204,7 @@ defmodule EhosWeb.ResourcesLiveTest do
 
       # The list of applications needs ehos.application.register; their bindings here do too.
       refute has_element?(view, "#application-resources")
-      refute render(view) =~ "ledger_production"
+      refute render(view) =~ "ehos_ledger_production"
 
       # A binding asked for all the same is refused, and recorded.
       render_submit(view, "bind_application", %{
@@ -264,6 +264,7 @@ defmodule EhosWeb.ResourcesLiveTest do
             :used,
             :schema_taken,
             :schema_too_long,
+            :schema_too_long_elsewhere,
             :schema_reserved,
             Ecto.Changeset.change(%Resource{})
           ] do

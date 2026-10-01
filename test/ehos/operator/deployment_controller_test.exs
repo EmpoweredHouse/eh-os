@@ -18,10 +18,10 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     application: "ledger",
     environment: "production",
     resource: "shared",
-    schema: "ledger_production"
+    schema: "ehos_ledger_production"
   }
 
-  @app_secret "ehos-role-ledger-production-app"
+  @app_secret "ehos-role-ehos-ledger-production-app"
   # A password as the operator makes them, 43 URL-safe characters, written before a pass stopped.
   @stopped String.duplicate("s", 43)
 
@@ -224,7 +224,8 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
     spec =
       if Keyword.get(opts, :data, true),
-        do: Map.put(spec, "data", %{"resource" => "shared", "schema" => "ledger_production"}),
+        do:
+          Map.put(spec, "data", %{"resource" => "shared", "schema" => "ehos_ledger_production"}),
         else: spec
 
     %{
@@ -249,7 +250,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
   # What CloudNativePG does once the operator has written the roles and the schema.
   defp applied_by_cloudnativepg(cluster, generation \\ 1) do
-    for role <- ["ledger-production-owner", "ledger-production-app"] do
+    for role <- ["ehos-ledger-production-owner", "ehos-ledger-production-app"] do
       update(
         cluster,
         "DatabaseRole",
@@ -289,23 +290,27 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert %{"status" => "False", "reason" => "Provisioning"} = data_ready(result)
 
       for role <- ["owner", "app"] do
-        name = "ehos-role-ledger-production-#{role}"
+        name = "ehos-role-ehos-ledger-production-#{role}"
         data = fetch(cluster, "Secret", "ehos-data", name)
         copy = fetch(cluster, "Secret", "ehos-env-production", name)
 
         assert data["data"]["password"] == copy["data"]["password"]
-        assert fetch(cluster, "DatabaseRole", "ehos-data", "ledger-production-#{role}")
+        assert fetch(cluster, "DatabaseRole", "ehos-data", "ehos-ledger-production-#{role}")
       end
 
-      refute fetch(cluster, "Secret", "ehos-data", "ehos-role-ledger-production-owner")["data"][
+      refute fetch(cluster, "Secret", "ehos-data", "ehos-role-ehos-ledger-production-owner")[
+               "data"
+             ][
                "password"
              ] ==
-               fetch(cluster, "Secret", "ehos-data", "ehos-role-ledger-production-app")["data"][
+               fetch(cluster, "Secret", "ehos-data", "ehos-role-ehos-ledger-production-app")[
+                 "data"
+               ][
                  "password"
                ]
 
       assert fetch(cluster, "Database", "ehos-data", "shared-apps")["spec"]["schemas"] == [
-               %{"name" => "ledger_production", "owner" => "ledger_production_owner"}
+               %{"name" => "ehos_ledger_production", "owner" => "ehos_ledger_production_owner"}
              ]
 
       assert fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-data-ledger")
@@ -357,7 +362,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert %{"status" => "False", "reason" => "EnvironmentNotReady"} =
                data_ready(run(:add, deployment()))
 
-      refute fetch(cluster, "Secret", "ehos-data", "ehos-role-ledger-production-owner")
+      refute fetch(cluster, "Secret", "ehos-data", "ehos-role-ehos-ledger-production-owner")
     end
 
     test "gets the finalizer the first time the operator sees it" do
@@ -369,11 +374,18 @@ defmodule Ehos.Operator.DeploymentControllerTest do
   describe "a password" do
     test "is kept while its copy is there, and not written twice", %{cluster: cluster} do
       run(:add, deployment())
-      first = fetch(cluster, "Secret", "ehos-env-production", "ehos-role-ledger-production-app")
+
+      first =
+        fetch(cluster, "Secret", "ehos-env-production", "ehos-role-ehos-ledger-production-app")
 
       run(:reconcile, deployment())
 
-      assert fetch(cluster, "Secret", "ehos-env-production", "ehos-role-ledger-production-app") ==
+      assert fetch(
+               cluster,
+               "Secret",
+               "ehos-env-production",
+               "ehos-role-ehos-ledger-production-app"
+             ) ==
                first
     end
 
@@ -474,19 +486,19 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
   describe "the schema" do
     test "is added to the schemas other bindings put there, which stay", %{cluster: cluster} do
-      other = %{"name" => "payroll_production", "owner" => "payroll_production_owner"}
+      other = %{"name" => "ehos_payroll_production", "owner" => "ehos_payroll_production_owner"}
       put(cluster, Binding.database("shared", [other]))
 
       run(:add, deployment())
 
       assert fetch(cluster, "Database", "ehos-data", "shared-apps")["spec"]["schemas"] == [
                other,
-               %{"name" => "ledger_production", "owner" => "ledger_production_owner"}
+               %{"name" => "ehos_ledger_production", "owner" => "ehos_ledger_production_owner"}
              ]
     end
 
     test "is refused when another role owns a schema of that name", %{cluster: cluster} do
-      taken = %{"name" => "ledger_production", "owner" => "payroll_production_owner"}
+      taken = %{"name" => "ehos_ledger_production", "owner" => "ehos_payroll_production_owner"}
       put(cluster, Binding.database("shared", [taken]))
 
       assert %{"status" => "False", "reason" => "SchemaTaken"} =
@@ -503,7 +515,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       update(cluster, "Database", "ehos-data", "shared-apps", fn database ->
         put_in(database, ["spec", "schemas"], [
-          %{"name" => "ledger_production", "owner" => "payroll_production_owner"}
+          %{"name" => "ehos_ledger_production", "owner" => "ehos_payroll_production_owner"}
         ])
       end)
 
@@ -538,7 +550,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     assert %{"status" => "True", "reason" => "NoDatabase"} =
              data_ready(run(:add, deployment(data: false)))
 
-    refute fetch(cluster, "Secret", "ehos-data", "ehos-role-ledger-production-owner")
+    refute fetch(cluster, "Secret", "ehos-data", "ehos-role-ehos-ledger-production-owner")
   end
 
   defp ready(result), do: Enum.find(status(result)["conditions"], &(&1["type"] == "Ready"))
@@ -605,7 +617,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     test "gives a password's copy made before it held a connection the connection its password makes",
          %{cluster: cluster} do
       granted(cluster)
-      name = "ehos-role-ledger-production-app"
+      name = "ehos-role-ehos-ledger-production-app"
 
       update(cluster, "Secret", "ehos-env-production", name, fn copy ->
         update_in(copy["data"], &Map.delete(&1, "uri"))
@@ -793,14 +805,17 @@ defmodule Ehos.Operator.DeploymentControllerTest do
         refute fetch(cluster, kind, "ehos-env-production", name), "#{kind} #{name} is left"
       end
 
-      for name <- ["ehos-role-ledger-production-owner", "ehos-role-ledger-production-app"] do
+      for name <- [
+            "ehos-role-ehos-ledger-production-owner",
+            "ehos-role-ehos-ledger-production-app"
+          ] do
         refute fetch(cluster, "Secret", "ehos-env-production", name)
         assert fetch(cluster, "Secret", "ehos-data", name)
       end
 
       refute fetch(cluster, "NetworkPolicy", "ehos-env-production", "ehos-data-ledger")
       refute fetch(cluster, "Job", "ehos-env-production", Binding.job_name(@binding, settings()))
-      assert fetch(cluster, "DatabaseRole", "ehos-data", "ledger-production-owner")
+      assert fetch(cluster, "DatabaseRole", "ehos-data", "ehos-ledger-production-owner")
       assert fetch(cluster, "Database", "ehos-data", "shared-apps")["spec"]["schemas"] != []
     end
   end
@@ -829,7 +844,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     # Invalid bytes would fail the request's encoding, whose error carries the request itself.
     test "a password's copy that holds no password, not base64 or not one the operator made is said so",
          %{cluster: cluster} do
-      name = "ehos-role-ledger-production-owner"
+      name = "ehos-role-ehos-ledger-production-owner"
 
       for data <- [
             %{},
@@ -1046,7 +1061,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       for {kind, name} <- [
             {"Secret", @app_secret},
-            {"Secret", "ehos-role-ledger-production-owner"},
+            {"Secret", "ehos-role-ehos-ledger-production-owner"},
             {"NetworkPolicy", "ehos-data-ledger"},
             {"Deployment", "ledger"},
             {"Service", "ledger"},
@@ -1061,7 +1076,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       named = [
         {"Secret", @app_secret},
-        {"Secret", "ehos-role-ledger-production-owner"},
+        {"Secret", "ehos-role-ehos-ledger-production-owner"},
         {"NetworkPolicy", "ehos-data-ledger"},
         {"Deployment", "ledger"},
         {"Service", "ledger"},
@@ -1142,7 +1157,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       put(cluster, other)
 
       assert %{"reason" => "RoleTaken"} = data_ready(run(:add, deployment()))
-      refute fetch(cluster, "Secret", "ehos-data", "ehos-role-ledger-production-owner")
+      refute fetch(cluster, "Secret", "ehos-data", "ehos-role-ehos-ledger-production-owner")
     end
 
     # #73: the owner role's object alone was read, so another binding's runtime role was taken.
@@ -1243,14 +1258,14 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       Agent.update(
         cluster,
-        &Map.delete(&1, {"Secret", "ehos-data", "ehos-role-ledger-production-app"})
+        &Map.delete(&1, {"Secret", "ehos-data", "ehos-role-ehos-ledger-production-app"})
       )
 
       assert %{"status" => "True", "reason" => "Provisioned"} =
                data_ready(run(:reconcile, granted))
 
       refute_received {:wrote, :create, {"Job", _namespace, _name}}
-      assert fetch(cluster, "Secret", "ehos-data", "ehos-role-ledger-production-app")
+      assert fetch(cluster, "Secret", "ehos-data", "ehos-role-ehos-ledger-production-app")
     end
 
     # An upgrade of EHOS's image makes a new Job for every binding: one that fails must not rotate
@@ -1262,7 +1277,9 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       applied_by_cloudnativepg(cluster)
       run(:reconcile, deployment())
       name = Binding.job_name(@binding, settings())
-      copy = fetch(cluster, "Secret", "ehos-env-production", "ehos-role-ledger-production-app")
+
+      copy =
+        fetch(cluster, "Secret", "ehos-env-production", "ehos-role-ehos-ledger-production-app")
 
       update(cluster, "Job", "ehos-env-production", name, fn job ->
         Map.put(job, "status", %{"conditions" => [%{"type" => "Failed", "status" => "True"}]})
@@ -1278,7 +1295,12 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert message =~ "once its TTL removes it"
       assert fetch(cluster, "Job", "ehos-env-production", name)
 
-      assert fetch(cluster, "Secret", "ehos-env-production", "ehos-role-ledger-production-app") ==
+      assert fetch(
+               cluster,
+               "Secret",
+               "ehos-env-production",
+               "ehos-role-ehos-ledger-production-app"
+             ) ==
                copy
     end
 
@@ -1299,7 +1321,13 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       assert message =~ "It runs again with new passwords"
       refute fetch(cluster, "Job", "ehos-env-production", name)
-      refute fetch(cluster, "Secret", "ehos-env-production", "ehos-role-ledger-production-owner")
+
+      refute fetch(
+               cluster,
+               "Secret",
+               "ehos-env-production",
+               "ehos-role-ehos-ledger-production-owner"
+             )
     end
   end
 

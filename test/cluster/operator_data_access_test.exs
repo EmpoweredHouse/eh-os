@@ -25,7 +25,8 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
     refute can_i?(operator, "watch", "secrets", @data)
     assert can_i?(operator, "create", "secrets", @data)
 
-    assert :allowed = create_as(operator, @data, password("ehos-role-ledger-production-app"), dir)
+    assert :allowed =
+             create_as(operator, @data, password("ehos-role-ehos-ledger-production-app"), dir)
 
     # CloudNativePG's own Secrets, the client CA's key among them, are out of its reach.
     assert {:denied, @writes} = create_as(operator, @data, password("shared-ca"), dir)
@@ -43,8 +44,8 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
     operator: operator,
     tmp_dir: dir
   } do
-    assert :allowed = create_as(operator, @data, role("ledger_production_app"), dir)
-    assert :allowed = create_as(operator, @data, role("ledger_production_owner"), dir)
+    assert :allowed = create_as(operator, @data, role("ehos_ledger_production_app"), dir)
+    assert :allowed = create_as(operator, @data, role("ehos_ledger_production_owner"), dir)
 
     for {why, manifest} <- [
           superuser: role("x_app", %{"superuser" => true}),
@@ -79,11 +80,11 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
   end
 
   test "writes only apps, and never drops a schema", %{operator: operator, tmp_dir: dir} do
-    assert :allowed = create_as(operator, @data, database(["ledger_production"]), dir)
+    assert :allowed = create_as(operator, @data, database(["ehos_ledger_production"]), dir)
 
     for {why, manifest} <- [
           another_database: put_in(database([]), ["spec", "name"], "ledger"),
-          another_owner: put_in(database([]), ["spec", "owner"], "ledger_production_owner"),
+          another_owner: put_in(database([]), ["spec", "owner"], "ehos_ledger_production_owner"),
           template: put_in(database([]), ["spec", "isTemplate"], true),
           dropped: put_in(database([]), ["spec", "ensure"], "absent"),
           dropped_with_its_object:
@@ -92,8 +93,8 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
           schema_dropped:
             put_in(database([]), ["spec", "schemas"], [
               %{
-                "name" => "ledger_production",
-                "owner" => "ledger_production_owner",
+                "name" => "ehos_ledger_production",
+                "owner" => "ehos_ledger_production_owner",
                 "ensure" => "absent"
               }
             ]),
@@ -106,7 +107,7 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
           connection_limit: put_in(database([]), ["spec", "connectionLimit"], 0),
           schema_given_away:
             put_in(database([]), ["spec", "schemas"], [
-              %{"name" => "ledger_production", "owner" => "payroll_production_owner"}
+              %{"name" => "ehos_ledger_production", "owner" => "ehos_payroll_production_owner"}
             ])
         ] do
       assert {:denied, @writes} == create_as(operator, @data, manifest, dir),

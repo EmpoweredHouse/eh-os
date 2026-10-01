@@ -22,6 +22,7 @@ defmodule Ehos.Environments do
   alias Ehos.Authority.RoleBinding
   alias Ehos.Environments.{Cluster, Environment}
   alias Ehos.Repo
+  alias Ehos.Resources
 
   # Checked against the catalogue when this module compiles, so a misspelt name does not compile.
   @manage Authority.capability!("ehos.environment.manage")
@@ -33,6 +34,7 @@ defmodule Ehos.Environments do
           | :being_removed
           | :in_use
           | :cluster_refused
+          | :schema_too_long
           | Ecto.Changeset.t()
 
   @doc "The environments that are not removed, as a query to build on."
@@ -50,8 +52,9 @@ defmodule Ehos.Environments do
 
   The console's person needs `ehos.environment.manage` on the whole platform; the release command
   (`Scope.release/0`) is trusted as the installer. Refused, and recorded as refused, when the name
-  is taken or invalid, when an object of that name is still being removed from the cluster, or
-  when the API server refuses the object or cannot be reached.
+  is taken or invalid, when an application with a binding of its own would get a schema too long
+  for PostgreSQL in it (D-63), when an object of that name is still being removed from the
+  cluster, or when the API server refuses the object or cannot be reached.
   """
   @spec create(Scope.t() | nil, map()) :: {:ok, Environment.t()} | {:error, refusal()}
   def create(scope, attrs) do
@@ -69,6 +72,7 @@ defmodule Ehos.Environments do
     Audit.decide(scope, "environment.create", entry, fn ->
       with :ok <- permitted(scope),
            {:ok, environment} <- Repo.insert(changeset),
+           :ok <- fits_beside_applications(environment),
            :ok <- not_being_removed(environment.name),
            :ok <- written(environment) do
         {:ok, environment, details: details(environment)}
@@ -129,6 +133,22 @@ defmodule Ehos.Environments do
 
   defp permitted(scope) do
     if manage?(scope), do: :ok, else: {:error, :forbidden}
+  end
+
+  # D-63: refused while an application with a binding of its own would get a schema here that
+  # PostgreSQL would cut; checked before the object is written, so nothing reaches the cluster.
+  defp fits_beside_applications(environment) do
+    case Resources.too_long_in(environment.name) do
+      [] ->
+        :ok
+
+      schemas ->
+        {:error, :schema_too_long,
+         details: %{
+           "too_long" => Enum.take(schemas, 10),
+           "longest_name" => Resources.longest_environment_name()
+         }}
+    end
   end
 
   # D-58: a name comes back only once the cluster has removed the environment that had it.

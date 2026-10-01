@@ -31,7 +31,7 @@ defmodule Ehos.Operator.WorkloadTest do
         ],
         "health" => %{"port" => 4001, "ready" => "/health/ready", "live" => "/health/live"},
         "migrate" => ["/app/bin/migrate"],
-        "data" => %{"resource" => "shared", "schema" => "ledger_production"}
+        "data" => %{"resource" => "shared", "schema" => "ehos_ledger_production"}
       },
       changes
     )
@@ -69,8 +69,8 @@ defmodule Ehos.Operator.WorkloadTest do
                "SECRET_KEY_BASE" =>
                  {:secret, %{"name" => "ehos-secret-key-base-ledger", "key" => "secret_key_base"}},
                "DATABASE_URL" =>
-                 {:secret, %{"name" => "ehos-role-ledger-production-app", "key" => "uri"}},
-               "DATABASE_SCHEMA" => "ledger_production",
+                 {:secret, %{"name" => "ehos-role-ehos-ledger-production-app", "key" => "uri"}},
+               "DATABASE_SCHEMA" => "ehos_ledger_production",
                "DATABASE_CA_CERT_FILE" => "/etc/ehos/data-ca/ca.crt"
              }
     end
@@ -78,10 +78,10 @@ defmodule Ehos.Operator.WorkloadTest do
     test "give the migration the owner's DATABASE_URL and the serving container the runtime role's" do
       deployment = deployment()
 
-      assert {:secret, %{"name" => "ehos-role-ledger-production-owner"}} =
+      assert {:secret, %{"name" => "ehos-role-ehos-ledger-production-owner"}} =
                variables(migration(deployment))["DATABASE_URL"]
 
-      assert {:secret, %{"name" => "ehos-role-ledger-production-app"}} =
+      assert {:secret, %{"name" => "ehos-role-ehos-ledger-production-app"}} =
                variables(container(deployment))["DATABASE_URL"]
 
       assert Map.delete(variables(migration(deployment)), "DATABASE_URL") ==

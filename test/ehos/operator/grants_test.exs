@@ -100,7 +100,7 @@ defmodule Ehos.Operator.GrantsTest do
       Grants.connection(%{
         "PGHOST" => "shared-rw.ehos-data.svc",
         "PGDATABASE" => "apps",
-        "PGUSER" => "ledger_production_owner",
+        "PGUSER" => "ehos_ledger_production_owner",
         "PGPASSWORD" => "not-a-password",
         "PGSSLROOTCERT" => "/etc/ehos/data-ca/ca.crt"
       })

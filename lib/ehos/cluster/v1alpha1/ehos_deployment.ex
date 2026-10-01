@@ -18,7 +18,7 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
         migrate: [/app/bin/migrate]
         data:
           resource: shared
-          schema: payroll_production
+          schema: ehos_payroll_production
 
   The API server rejects an image referenced by tag: what runs must be byte for byte what was
   verified.
@@ -29,9 +29,9 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
   workload starts, so it needs `data`.
 
   `data` is the binding the governance plane resolved for the manifest's database (D-54): the data
-  resource, a CloudNativePG `Cluster` in `ehos-data`, and the schema, `<application>_<environment>`,
-  which also names its two roles, `<schema>_owner` and `<schema>_app`. The operator provisions it
-  (D-55). Without it the deployment needs no database.
+  resource, a CloudNativePG `Cluster` in `ehos-data`, and the schema,
+  `ehos_<application>_<environment>` (D-63), which also names its two roles, `<schema>_owner` and
+  `<schema>_app`. The operator provisions it (D-55). Without it the deployment needs no database.
   """
 
   use Bonny.API.Version, hub: true
@@ -63,14 +63,14 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
           %{
             type: :object,
             required: ["application", "environment", "image", "health"],
-            # D-54: the schema is the application's in the environment, and a binding a deployment
-            # was given does not move; the operator provisions nothing else (D-55).
+            # D-54, D-63: the schema is the application's in the environment, and a binding a
+            # deployment was given does not move; the operator provisions nothing else (D-55).
             "x-kubernetes-validations": [
               %{
                 rule:
                   "!has(self.data) || self.data.schema == " <>
-                    "(self.application + '_' + self.environment).replace('-', '_')",
-                message: "spec.data.schema must be <application>_<environment>, with - as _."
+                    "('ehos_' + self.application + '_' + self.environment).replace('-', '_')",
+                message: "spec.data.schema must be ehos_<application>_<environment>, with - as _."
               },
               %{
                 rule: "!has(oldSelf.data) || (has(self.data) && self.data == oldSelf.data)",
@@ -176,7 +176,8 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
                   schema: %{
                     type: :string,
                     pattern: @schema,
-                    description: "The schema, <application>_<environment>, and its roles' prefix."
+                    description:
+                      "The schema, ehos_<application>_<environment>, and its roles' prefix."
                   }
                 }
               }

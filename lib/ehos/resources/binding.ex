@@ -4,7 +4,7 @@ defmodule Ehos.Resources.Binding do
 
   With no application, it is the environment's default for that kind. With one, it is that
   application's own binding there, which overrides the default and carries the schema's name,
-  `<application>_<environment>`, derived once and kept. Once a deployment has used a binding
+  `ehos_<application>_<environment>` (D-63), derived once and kept. Once a deployment has used a binding
   (`used_at`), it does not move.
   """
 

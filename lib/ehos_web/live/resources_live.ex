@@ -150,12 +150,17 @@ defmodule EhosWeb.ResourcesLive do
 
   def refusal(:schema_too_long),
     do:
-      "The schema's name, <application>_<environment>, would be longer than " <>
+      "The schema's name, ehos_<application>_<environment>, would be longer than " <>
         "#{Resources.max_schema_length()} characters."
 
   def refusal(:schema_reserved),
     do:
       "The schema's name would be one PostgreSQL reserves for itself: pg_… or information_schema."
+
+  def refusal(:schema_too_long_elsewhere),
+    do:
+      "This is the application's first binding, and its schema would be longer than " <>
+        "#{Resources.max_schema_length()} characters in another environment."
 
   def refusal(%Ecto.Changeset{}), do: "The binding changed meanwhile. Try again."
 end

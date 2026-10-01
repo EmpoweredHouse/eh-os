@@ -164,6 +164,33 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       assert Environments.get_environment_by_name("uat") == nil
     end
 
+    # D-63: 57 less `ehos_`, 40 characters and `_` leaves 11.
+    test "says how long a name may be beside an application with a database", %{conn: conn} do
+      statuses({:ok, %{}})
+
+      application =
+        Ehos.Repo.insert!(%Ehos.Applications.Application{name: String.duplicate("a", 40)})
+
+      Ehos.Repo.insert!(%Ehos.Resources.Binding{
+        environment_id: environment_fixture(%{type: "production", name: "p"}).id,
+        kind: "postgres",
+        resource_id: resource_fixture().id,
+        application_id: application.id,
+        schema: "ehos_#{application.name}_p"
+      })
+
+      {:ok, view, _html} = live(conn, ~p"/environments")
+
+      view
+      |> form("#environment-form",
+        environment: %{name: String.duplicate("e", 12), type: "ephemeral"}
+      )
+      |> render_submit()
+
+      assert has_element?(view, "#flash-error", "Name it with at most 11 characters.")
+      assert Environments.get_environment_by_name(String.duplicate("e", 12)) == nil
+    end
+
     test "shows no form to someone who may not create environments", %{conn: conn} do
       statuses({:ok, %{}})
       person = person_fixture()

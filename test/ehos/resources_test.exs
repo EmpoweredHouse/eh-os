@@ -215,10 +215,10 @@ defmodule Ehos.ResourcesTest do
       own = resource_fixture()
       default_binding_fixture(production, shared)
 
-      assert {:ok, %Binding{schema: "ledger_production_eu"}} =
+      assert {:ok, %Binding{schema: "ehos_ledger_production_eu"}} =
                Resources.bind_application(c.operator, production, ledger, own)
 
-      assert {:ok, resource, "ledger_production_eu"} =
+      assert {:ok, resource, "ehos_ledger_production_eu"} =
                Resources.resolve(production, "ledger", "postgres")
 
       assert resource.id == own.id
@@ -226,7 +226,7 @@ defmodule Ehos.ResourcesTest do
       assert [%{outcome: :allowed} = event] = events("resource.bind")
       assert event.application_id == ledger.id
       assert event.environment_id == production.id
-      assert event.details["schema"] == "ledger_production_eu"
+      assert event.details["schema"] == "ehos_ledger_production_eu"
     end
 
     test "whose schema's name another binding has is refused, and recorded", c do
@@ -247,7 +247,7 @@ defmodule Ehos.ResourcesTest do
 
     test "whose schema's name is longer than 57 characters is refused, and recorded", c do
       production = environment_fixture(%{type: "production", name: String.duplicate("p", 40)})
-      application = application(String.duplicate("a", 17))
+      application = application(String.duplicate("a", 12))
 
       assert {:error, :schema_too_long} =
                Resources.bind_application(c.operator, production, application, resource_fixture())
@@ -256,12 +256,13 @@ defmodule Ehos.ResourcesTest do
       assert String.length(event.details["schema"]) == 58
     end
 
-    # PostgreSQL reserves `pg_` for its own schemas and roles: `pg` in `database` would be
-    # `pg_database`, with the owner role `pg_database_owner`, one of PostgreSQL's own.
-    test "whose schema's name PostgreSQL reserves is refused, and recorded", c do
+    # PostgreSQL reserves `pg_` for its own schemas and roles: under D-54, `pg` in `database`
+    # was `pg_database`, with the owner role `pg_database_owner`, one of PostgreSQL's own. The
+    # prefix (D-63) means no application's name can make one.
+    test "never gets a name PostgreSQL reserves, since every schema starts with ehos_", c do
       production = environment_fixture(%{type: "production", name: "database"})
 
-      assert {:error, :schema_reserved} =
+      assert {:ok, %Binding{schema: "ehos_pg_database"}} =
                Resources.bind_application(
                  c.operator,
                  production,
@@ -269,7 +270,7 @@ defmodule Ehos.ResourcesTest do
                  resource_fixture()
                )
 
-      assert [%{reason: "schema_reserved"}] = events("resource.bind")
+      assert [%{outcome: :allowed}] = events("resource.bind")
     end
 
     test "that a deployment has used does not move, and is not removed", c do
@@ -303,13 +304,86 @@ defmodule Ehos.ResourcesTest do
     end
   end
 
+  # D-63: an application's first binding is checked against every environment there is.
+  describe "an application's first binding" do
+    setup do
+      # `ehos_`, 22 characters and `_` leave 30 for the environment, one less than `long`'s 31.
+      %{
+        home: environment_fixture(%{type: "production", name: "p"}),
+        long: environment_fixture(%{type: "production", name: String.duplicate("e", 31)}),
+        name: String.duplicate("a", 22)
+      }
+    end
+
+    test "is refused, and recorded, when its schema would be too long in another environment",
+         c do
+      assert {:error, :schema_too_long_elsewhere} =
+               Resources.bind_application(
+                 c.operator,
+                 c.home,
+                 application(c.name),
+                 resource_fixture()
+               )
+
+      assert [%{reason: "schema_too_long_elsewhere"} = event] = events("resource.bind")
+      assert event.details["too_long"] == ["ehos_#{c.name}_#{c.long.name}"]
+    end
+
+    test "is refused when a deployment would resolve it", c do
+      default_binding_fixture(c.home, resource_fixture())
+
+      assert Resources.resolve(c.home, c.name, "postgres") ==
+               {:error, {:schema_too_long_elsewhere, ["ehos_#{c.name}_#{c.long.name}"]}}
+    end
+
+    test "is not checked against other environments once the application has one", c do
+      Repo.delete!(c.long)
+      application = application(c.name)
+      resource = resource_fixture()
+      {:ok, _binding} = Resources.bind_application(c.operator, c.home, application, resource)
+
+      # Made past the check that creating it through Environments.create/2 would have run.
+      environment_fixture(%{type: "production", name: String.duplicate("e", 31)})
+      other = environment_fixture(%{type: "production", name: "q"})
+
+      assert {:ok, %Binding{}} =
+               Resources.bind_application(c.operator, other, application, resource)
+    end
+  end
+
+  describe "the longest name an environment may have" do
+    test "is an environment's own limit while no application has a binding" do
+      assert Resources.longest_environment_name() == 54
+    end
+
+    test "is what the longest name of an application with a binding leaves", c do
+      application = application(String.duplicate("a", 30))
+
+      {:ok, _} =
+        Resources.bind_application(
+          c.operator,
+          environment_fixture(%{type: "production", name: "p"}),
+          application,
+          resource_fixture()
+        )
+
+      # 57 less `ehos_`, 30 and `_`.
+      assert Resources.longest_environment_name() == 21
+      assert Resources.too_long_in(String.duplicate("e", 21)) == []
+
+      assert Resources.too_long_in(String.duplicate("e", 22)) == [
+               "ehos_#{application.name}_#{String.duplicate("e", 22)}"
+             ]
+    end
+  end
+
   describe "resolving a need" do
     test "takes the environment's default, with the schema derived as a deployment would" do
       production = environment_fixture(%{type: "production", name: "production"})
       resource = resource_fixture(version: 18)
       default_binding_fixture(production, resource)
 
-      assert {:ok, %Resource{}, "ledger_production"} =
+      assert {:ok, %Resource{}, "ehos_ledger_production"} =
                Resources.resolve(production, "ledger", "postgres", ">= 16")
     end
 
@@ -337,7 +411,8 @@ defmodule Ehos.ResourcesTest do
       {:ok, _binding} =
         Resources.bind_application(c.operator, other, application("a-b"), resource)
 
-      assert {:error, {:schema_taken, "a_b_c"}} = Resources.resolve(production, "a", "postgres")
+      assert {:error, {:schema_taken, "ehos_a_b_c"}} =
+               Resources.resolve(production, "a", "postgres")
 
       assert {:error, {:schema_too_long, _schema}} =
                Resources.resolve(production, String.duplicate("a", 60), "postgres")
@@ -345,13 +420,12 @@ defmodule Ehos.ResourcesTest do
       reserved = environment_fixture(%{type: "production", name: "database"})
       default_binding_fixture(reserved, resource)
 
-      assert {:error, {:schema_reserved, "pg_database"}} =
-               Resources.resolve(reserved, "pg", "postgres")
+      assert {:ok, _resource, "ehos_pg_database"} = Resources.resolve(reserved, "pg", "postgres")
 
       schema = environment_fixture(%{type: "production", name: "schema"})
       default_binding_fixture(schema, resource)
 
-      assert {:error, {:schema_reserved, "information_schema"}} =
+      assert {:ok, _resource, "ehos_information_schema"} =
                Resources.resolve(schema, "information", "postgres")
     end
   end

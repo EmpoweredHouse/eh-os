@@ -236,4 +236,10 @@ defmodule EhosWeb.EnvironmentsLive do
 
   def refusal(:cluster_refused),
     do: "The cluster refused the change or could not be reached, so nothing was changed."
+
+  def refusal(:schema_too_long),
+    do:
+      "An application with a database has a name too long for an environment of that name: its " <>
+        "schema would be longer than #{Resources.max_schema_length()} characters. Name it with " <>
+        "at most #{Resources.longest_environment_name()} characters."
 end

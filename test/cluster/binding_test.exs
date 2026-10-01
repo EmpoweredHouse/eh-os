@@ -30,7 +30,7 @@ defmodule Ehos.Cluster.BindingTest do
 
     apps =
       for app <- ["ta#{suffix}", "tb#{suffix}"],
-          do: %{name: app, schema: "#{app}_#{String.replace(environment, "-", "_")}"}
+          do: %{name: app, schema: "ehos_#{app}_#{String.replace(environment, "-", "_")}"}
 
     for app <- apps, do: deploy!(app, environment, dir)
 

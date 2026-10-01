@@ -12,7 +12,7 @@ defmodule Ehos.Operator.BindingTest do
     application: "ledger",
     environment: "production",
     resource: "shared",
-    schema: "ledger_production"
+    schema: "ehos_ledger_production"
   }
 
   defp settings, do: Application.fetch_env!(:ehos, Ehos.Operator)[:environment]
@@ -24,7 +24,7 @@ defmodule Ehos.Operator.BindingTest do
   describe "reading a deployment's binding" do
     test "takes its resource and schema" do
       assert Binding.from_deployment(
-               deployment(%{"resource" => "shared", "schema" => "ledger_production"})
+               deployment(%{"resource" => "shared", "schema" => "ehos_ledger_production"})
              ) == {:ok, @binding}
     end
 
@@ -35,7 +35,7 @@ defmodule Ehos.Operator.BindingTest do
     test "refuses names the operator would not write into SQL or an object's name" do
       for data <- [
             %{"resource" => "shared"},
-            %{"resource" => "Shared", "schema" => "ledger_production"},
+            %{"resource" => "Shared", "schema" => "ehos_ledger_production"},
             %{"resource" => "shared", "schema" => ~s|x"; DROP SCHEMA public; --|},
             %{"resource" => "shared", "schema" => String.duplicate("a", 58)}
           ] do
@@ -44,16 +44,18 @@ defmodule Ehos.Operator.BindingTest do
     end
 
     # D-55: the schema is the application's in the environment, never another binding's.
-    test "refuses a schema that is not <application>_<environment>, and names that reach API paths" do
-      assert {:error, _message} =
-               Binding.from_deployment(
-                 deployment(%{"resource" => "shared", "schema" => "payroll_production"})
-               )
+    test "refuses a schema that is not ehos_<application>_<environment>, and names that reach API paths" do
+      for schema <- ["ehos_payroll_production", "ledger_production"] do
+        assert {:error, _message} =
+                 Binding.from_deployment(
+                   deployment(%{"resource" => "shared", "schema" => schema})
+                 )
+      end
 
       for {key, value} <- [{"application", "ledger/../x"}, {"environment", "Production"}] do
         resource =
           put_in(
-            deployment(%{"resource" => "shared", "schema" => "ledger_production"}),
+            deployment(%{"resource" => "shared", "schema" => "ehos_ledger_production"}),
             ["spec", key],
             value
           )
@@ -61,12 +63,12 @@ defmodule Ehos.Operator.BindingTest do
         assert {:error, _message} = Binding.from_deployment(resource)
       end
 
-      assert {:ok, %Binding{schema: "my_app_production_eu"}} =
+      assert {:ok, %Binding{schema: "ehos_my_app_production_eu"}} =
                Binding.from_deployment(%{
                  "spec" => %{
                    "application" => "my-app",
                    "environment" => "production-eu",
-                   "data" => %{"resource" => "shared", "schema" => "my_app_production_eu"}
+                   "data" => %{"resource" => "shared", "schema" => "ehos_my_app_production_eu"}
                  }
                })
     end
@@ -89,8 +91,8 @@ defmodule Ehos.Operator.BindingTest do
                  "passwordSecret" => %{"name" => secret}
                } = manifest["spec"]
 
-        assert name == "ledger_production_#{role}"
-        assert secret == "ehos-role-ledger-production-#{role}"
+        assert name == "ehos_ledger_production_#{role}"
+        assert secret == "ehos-role-ehos-ledger-production-#{role}"
 
         # Every attribute the admission policy refuses is absent.
         for key <-
@@ -109,8 +111,8 @@ defmodule Ehos.Operator.BindingTest do
       refute Map.has_key?(copy["metadata"]["labels"], "cnpg.io/reload")
 
       for secret <- [data, copy] do
-        assert secret["metadata"]["name"] == "ehos-role-ledger-production-app"
-        assert secret["stringData"]["username"] == "ledger_production_app"
+        assert secret["metadata"]["name"] == "ehos-role-ehos-ledger-production-app"
+        assert secret["stringData"]["username"] == "ehos_ledger_production_app"
         assert secret["stringData"]["password"] == "secret"
       end
 
@@ -118,7 +120,7 @@ defmodule Ehos.Operator.BindingTest do
       refute Map.has_key?(data["stringData"], "uri")
 
       assert copy["stringData"]["uri"] ==
-               "postgresql://ledger_production_app:secret@shared-rw.ehos-data.svc:5432/apps"
+               "postgresql://ehos_ledger_production_app:secret@shared-rw.ehos-data.svc:5432/apps"
     end
 
     test "get a new, random password each time" do
@@ -137,7 +139,9 @@ defmodule Ehos.Operator.BindingTest do
              "name" => "apps",
              "owner" => "apps_owner",
              "databaseReclaimPolicy" => "retain",
-             "schemas" => [%{"name" => "ledger_production", "owner" => "ledger_production_owner"}]
+             "schemas" => [
+               %{"name" => "ehos_ledger_production", "owner" => "ehos_ledger_production_owner"}
+             ]
            } = database["spec"]
   end
 
@@ -167,12 +171,12 @@ defmodule Ehos.Operator.BindingTest do
       env = Map.new(container["env"], &{&1["name"], &1["value"] || &1["valueFrom"]})
 
       assert container["image"] == settings().image
-      assert env["PGUSER"] == "ledger_production_owner"
+      assert env["PGUSER"] == "ehos_ledger_production_owner"
       assert env["PGHOST"] == "shared-rw.ehos-data.svc"
 
       assert env["PGPASSWORD"] == %{
                "secretKeyRef" => %{
-                 "name" => "ehos-role-ledger-production-owner",
+                 "name" => "ehos-role-ehos-ledger-production-owner",
                  "key" => "password"
                }
              }

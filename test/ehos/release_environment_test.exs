@@ -41,6 +41,24 @@ defmodule Ehos.ReleaseEnvironmentTest do
     end
   end
 
+  # D-63: 57 less `ehos_`, 40 characters and `_` leaves 11.
+  test "an environment too long beside an application with a database says how long it may be" do
+    application = Repo.insert!(%Ehos.Applications.Application{name: String.duplicate("a", 40)})
+
+    Repo.insert!(%Ehos.Resources.Binding{
+      environment_id:
+        Ehos.AuthorityFixtures.environment_fixture(%{type: "production", name: "p"}).id,
+      kind: "postgres",
+      resource_id: Ehos.ResourcesFixtures.resource_fixture().id,
+      application_id: application.id,
+      schema: "ehos_#{application.name}_p"
+    })
+
+    assert_raise ArgumentError, ~r/name it with at most 11 characters \(D-63\)/, fn ->
+      Release.print_environment(String.duplicate("e", 12), "ephemeral")
+    end
+  end
+
   test "mix ehos.environment.create creates from source, and says how to call it" do
     output = capture_io(fn -> Create.run(["review-1", "--type", "ephemeral"]) end)
 

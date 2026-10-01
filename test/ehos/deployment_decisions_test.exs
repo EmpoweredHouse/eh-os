@@ -105,7 +105,7 @@ defmodule Ehos.DeploymentDecisionsTest do
       assert in_force.authority_digest == deployment.authority_digest
 
       # D-54: the application's own binding, with its schema, used from now on.
-      schema = "ledger_#{String.replace(c.production.name, "-", "_")}"
+      schema = "ehos_ledger_#{String.replace(c.production.name, "-", "_")}"
 
       assert %Binding{resource_id: resource_id, used_at: %DateTime{}} =
                Repo.get_by(Binding,
