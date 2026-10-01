@@ -60,6 +60,10 @@ spec:
                     - resource
                     - schema
                   type: object
+                deployment:
+                  description: The governance plane's id for the decision this spec carries (D-65). The workload is built without it.
+                  maxLength: 64
+                  type: string
                 environment:
                   description: The name of the EhosEnvironment.
                   pattern: ^[a-z0-9]([-a-z0-9]{0,52}[a-z0-9])?$
@@ -178,10 +182,112 @@ spec:
                   x-kubernetes-list-map-keys:
                     - type
                   x-kubernetes-list-type: map
+                deployment:
+                  description: "The spec's deployment: the decision the conditions describe (D-65)."
+                  maxLength: 64
+                  type: string
                 grantsJob:
                   description: The grants Job that last succeeded for this binding (D-54).
                   type: string
+                image:
+                  description: The digest every serving pod of the current workload reports in imageID (D-55).
+                  pattern: ^sha256:[a-f0-9]{64}$
+                  type: string
+                lastAvailable:
+                  description: The last spec that became available, which a stalled rollout gets back (D-65).
+                  properties:
+                    application:
+                      description: The name of the EhosApplication.
+                      pattern: ^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
+                      type: string
+                    data:
+                      description: The data binding the governance plane resolved (D-54).
+                      properties:
+                        resource:
+                          description: 'The data resource: a CloudNativePG Cluster in ehos-data.'
+                          pattern: ^[a-z]([-a-z0-9]{0,48}[a-z0-9])?$
+                          type: string
+                        schema:
+                          description: The schema, ehos_<application>_<environment>, and its roles' prefix.
+                          pattern: ^[a-z][a-z0-9_]{0,56}$
+                          type: string
+                      required:
+                        - resource
+                        - schema
+                      type: object
+                    deployment:
+                      description: The governance plane's id for the decision this spec carries (D-65). The workload is built without it.
+                      maxLength: 64
+                      type: string
+                    environment:
+                      description: The name of the EhosEnvironment.
+                      pattern: ^[a-z0-9]([-a-z0-9]{0,52}[a-z0-9])?$
+                      type: string
+                    health:
+                      description: 'Where the workload is probed: a port never exposed, and two paths.'
+                      properties:
+                        live:
+                          maxLength: 256
+                          pattern: ^/[!-~]*$
+                          type: string
+                        port:
+                          maximum: 65535
+                          minimum: 1024
+                          type: integer
+                        ready:
+                          maxLength: 256
+                          pattern: ^/[!-~]*$
+                          type: string
+                      required:
+                        - port
+                        - ready
+                        - live
+                      type: object
+                    image:
+                      description: 'The image, pinned by digest: <registry>[:<port>]/<repository>@sha256:<digest>.'
+                      maxLength: 255
+                      pattern: ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)+@sha256:[a-f0-9]{64}$
+                      type: string
+                    migrate:
+                      description: The command and its arguments that migrate the schema, as its owner.
+                      items:
+                        maxLength: 1024
+                        minLength: 1
+                        type: string
+                      maxItems: 32
+                      minItems: 1
+                      type: array
+                    serves:
+                      description: Each endpoint the workload listens on, and whether EHOS exposes it.
+                      items:
+                        properties:
+                          name:
+                            maxLength: 15
+                            pattern: ^[a-z](-?[a-z0-9])*$
+                            type: string
+                          port:
+                            maximum: 65535
+                            minimum: 1024
+                            type: integer
+                          public:
+                            description: Whether EHOS exposes it outside the installation (D-55).
+                            type: boolean
+                        required:
+                          - name
+                          - port
+                          - public
+                        type: object
+                      maxItems: 16
+                      type: array
+                      x-kubernetes-list-map-keys:
+                        - name
+                      x-kubernetes-list-type: map
+                  type: object
                 observedGeneration:
+                  format: int64
+                  type: integer
+                stalled:
+                  description: The generation whose rollout stalled, which is not applied again (D-65).
                   format: int64
                   type: integer
               type: object
