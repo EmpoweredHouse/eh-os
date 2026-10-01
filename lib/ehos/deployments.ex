@@ -785,10 +785,6 @@ defmodule Ehos.Deployments do
 
   ## Status back (D-65)
 
-  # The reason the operator reports a stalled rollout under, Kubernetes' own (D-55's
-  # progressDeadlineSeconds).
-  @stalled "ProgressDeadlineExceeded"
-
   @doc """
   Subscribes the caller to the moves of the deployments of an application, `{:application, id}`,
   or in an environment, `{:environment, id}`. Each arrives as `{Ehos.Deployments, :moved,
@@ -820,8 +816,9 @@ defmodule Ehos.Deployments do
   nodes comparing at once one moves a deployment and the other finds it moved:
 
     * an `activating` one whose object's status is about it (`status.deployment` its id) becomes
-      `failed` when `Progressing` is `False` with `ProgressDeadlineExceeded`, the stall the
-      operator puts the last available spec back for, with the condition's message. This is
+      `failed` when `Progressing` is `False` and the operator recorded the object's generation
+      stalled, which it puts the last available spec back for, with the condition's reason and
+      message. This is
       checked first: a spec put back after a stall is `Available`, with the previous digest,
       under the stalled deployment's id;
     * it becomes `active` when `Available` is `True` and `status.image` is its image's digest,
@@ -830,9 +827,9 @@ defmodule Ehos.Deployments do
     * a `pending` one decided more than `pending_after` milliseconds before `now` has lost its
       writer: its kept spec is written as the decision would have, under the object's lock, or it
       is `superseded` when a later deployment of the application there was decided;
-    * the one in force whose object carries an earlier deployment's spec was overwritten by a
-      write that landed late: its kept spec is written again, and it does not move. A later
-      deployment's spec, one that failed, is left as the operator handles it.
+    * the one in force whose object carries another deployment's spec was overwritten by a
+      write that landed late: its kept spec is written again, and it does not move. An object
+      whose generation the operator recorded stalled is left as the operator handles it.
 
   A move goes into the deployment's row, with when it was made, and not into the audit record: it
   is an observation, not a decision (D-55). A deployment in a removed environment, or decided
@@ -853,26 +850,30 @@ defmodule Ehos.Deployments do
     |> Enum.flat_map(&compared_pair(&1, objects, now, pending_after))
   end
 
-  # One application's deployments in one environment, the latest first. What one pair raises is
-  # logged, and the others are compared all the same.
+  # One application's deployments in one environment, the latest first. What one comparison
+  # raises is logged, and the others are made all the same: what moved before it is broadcast.
   defp compared_pair([latest | _earlier] = deployments, objects, now, pending_after) do
     object = objects[latest.object]
 
     moved =
       for deployment <- deployments,
-          moved <- compared(deployment, object, now, pending_after),
+          moved <- guarded(latest, fn -> compared(deployment, object, now, pending_after) end),
           do: moved
 
     # Once one has moved, the one in force may be another: it is put right on the next pass.
-    :ok = if moved == [], do: put_right(latest, object), else: :ok
+    _put_right = if moved == [], do: guarded(latest, fn -> put_right(latest, object) end)
 
     # One message for the pair, as soon as it has moved: a page reads it again whatever moved.
     :ok = broadcast(Enum.take(moved, 1))
     moved
+  end
+
+  defp guarded(deployment, compare) do
+    compare.()
   rescue
     error ->
       Logger.error(
-        "the deployments of #{latest.object} could not be compared with it: " <>
+        "the deployments of #{deployment.object} could not be compared with it: " <>
           Exception.message(error)
       )
 
@@ -893,9 +894,10 @@ defmodule Ehos.Deployments do
       available = condition(status, "Available")
 
       cond do
-        # Only the deadline is a stall the operator acts on (D-65). Progressing is False for other
-        # reasons too, a ReplicaSet refused for a while by a quota, which Kubernetes retries.
-        progressing["status"] == "False" and progressing["reason"] == @stalled ->
+        # Only a stall the operator acts on, which it records (D-65). Progressing is False for
+        # other reasons too: a ReplicaSet refused for a while by a quota, which Kubernetes retries,
+        # or a restart of a spec that was available already, which nothing puts back.
+        progressing["status"] == "False" and stalled?(object) ->
           failure = "#{progressing["reason"]}: #{progressing["message"]}"
           List.wrap(failed(deployment, failure))
 
@@ -954,46 +956,37 @@ defmodule Ehos.Deployments do
     end
   end
 
-  # A write that timed out may land after a later one's, and put the older spec back: the one in
-  # force is written again, under the object's lock, once it is still the one in force there. Only
-  # an earlier deployment's spec is a late write. A later one's that failed is the operator's to
-  # handle: it put back the last available spec, or scaled the workload to zero when that spec
-  # cannot be put back, as one with other data cannot (D-65), and writing it from here would
-  # undo that.
+  # A write that timed out may land after a later one's, and put the older spec back; or a write
+  # that timed out, its deployment failed for it, may land after all. The one in force is written
+  # again, under the object's lock, once it is still the one in force there. An object whose
+  # current generation the operator recorded stalled is left alone: the operator put the last
+  # available spec back, or scaled the workload to zero when that spec cannot be put back, as one
+  # with other data cannot (D-65), and writing over it from here would undo that.
   defp put_right(%Deployment{state: state} = deployment, %{} = object)
        when state in [:activating, :active] do
-    with carried when carried != deployment.id <- get_in(object, ["spec", "deployment"]),
-         {:ok, carried} <- Ecto.UUID.cast(carried),
-         {:ok, {:error, reason}} <- Repo.transact(fn -> written_over(carried, deployment) end) do
+    with true <- get_in(object, ["spec", "deployment"]) != deployment.id,
+         false <- stalled?(object),
+         {:ok, {:error, reason}} <- Repo.transact(fn -> written_again(deployment) end) do
       Logger.warning(
-        "#{deployment.object} carries an earlier deployment's spec, and #{deployment.id}'s " <>
+        "#{deployment.object} carries another deployment's spec, and #{deployment.id}'s " <>
           "could not be written again: #{Ehos.Cluster.describe(reason)}"
       )
     else
-      _put_right_or_not_late -> :ok
+      _put_right_or_left -> :ok
     end
   end
 
   defp put_right(_deployment, _object), do: :ok
 
-  # Under the object's lock: written again when it is still the one in force, and `carried` an
-  # earlier one's.
-  defp written_over(carried, deployment) do
-    _locked = locked(deployment.object)
-
-    if in_force?(deployment) and earlier?(carried, deployment),
-      do: {:ok, written(deployment.spec)},
-      else: {:ok, :ok}
+  # The operator records the generation whose rollout stalled, and acts on it (D-65).
+  defp stalled?(object) do
+    generation = get_in(object, ["metadata", "generation"])
+    generation != nil and get_in(object, ["status", "stalled"]) == generation
   end
 
-  defp earlier?(id, %Deployment{} = deployment) do
-    Repo.exists?(
-      from d in Deployment,
-        where:
-          d.id == ^id and d.application_id == ^deployment.application_id and
-            d.environment_id == ^deployment.environment_id and
-            d.inserted_at < ^deployment.inserted_at
-    )
+  defp written_again(deployment) do
+    _locked = locked(deployment.object)
+    {:ok, if(in_force?(deployment), do: written(deployment.spec), else: :ok)}
   end
 
   defp in_force?(%Deployment{} = deployment) do

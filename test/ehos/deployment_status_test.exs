@@ -22,6 +22,7 @@ defmodule Ehos.DeploymentStatusTest do
   @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
   @later "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("b", 64)
   @pending_after 30_000
+  @generation 3
 
   setup :verify_on_exit!
 
@@ -68,7 +69,11 @@ defmodule Ehos.DeploymentStatusTest do
   defp object(%Deployment{} = written, status) do
     %{
       written.object => %{
-        "metadata" => %{"name" => written.object, "namespace" => "ehos-system"},
+        "metadata" => %{
+          "name" => written.object,
+          "namespace" => "ehos-system",
+          "generation" => @generation
+        },
         "spec" => written.spec,
         "status" => status
       }
@@ -92,7 +97,12 @@ defmodule Ehos.DeploymentStatusTest do
       ]
     }
     |> then(&if(image = Keyword.get(opts, :image), do: Map.put(&1, "image", image), else: &1))
+    |> then(&if(Keyword.get(opts, :stalled), do: Map.put(&1, "stalled", @generation), else: &1))
   end
+
+  # As the operator writes it once it has recorded the object's generation stalled.
+  defp stalled(about, opts \\ []),
+    do: status(about, [progressing: {"False", "ProgressDeadlineExceeded"}, stalled: true] ++ opts)
 
   defp available(deployment, image \\ nil),
     do:
@@ -143,11 +153,7 @@ defmodule Ehos.DeploymentStatusTest do
     end
 
     test "becomes failed when its rollout stalled, with the operator's reason and message", c do
-      stalled =
-        status(c.deployment,
-          progressing: {"False", "ProgressDeadlineExceeded"},
-          message: "The rollout did not become ready in time."
-        )
+      stalled = stalled(c.deployment, message: "The rollout did not become ready in time.")
 
       assert [%Deployment{state: :failed} = failed] = reconcile(object(c.deployment, stalled))
 
@@ -163,15 +169,24 @@ defmodule Ehos.DeploymentStatusTest do
       assert state(c.deployment) == :activating
     end
 
+    # 7a: a later rollout of a spec that was available, a restart, reports Kubernetes' reason, and
+    # the operator records no stall and puts nothing back.
+    test "becomes active, not failed, when a restart of its available spec did not progress", c do
+      restart =
+        status(c.deployment,
+          available: {"True", "Available"},
+          progressing: {"False", "ProgressDeadlineExceeded"},
+          image: c.deployment.image_digest
+        )
+
+      assert [%Deployment{state: :active}] = reconcile(object(c.deployment, restart))
+    end
+
     # D-65: once a stalled spec is put back, the previous copy is Available under the stalled
     # deployment's id, with its digest, which may be the same image.
     test "becomes failed, not active, when the spec put back after a stall is available", c do
       restored =
-        status(c.deployment,
-          available: {"True", "Restored"},
-          progressing: {"False", "ProgressDeadlineExceeded"},
-          image: c.deployment.image_digest
-        )
+        stalled(c.deployment, available: {"True", "Restored"}, image: c.deployment.image_digest)
 
       assert [%Deployment{state: :failed}] = reconcile(object(c.deployment, restored))
     end
@@ -261,7 +276,7 @@ defmodule Ehos.DeploymentStatusTest do
       deployment = deploy(c)
 
       stalled =
-        object(deployment, status(deployment, progressing: {"False", "ProgressDeadlineExceeded"}))
+        object(deployment, stalled(deployment))
 
       assert [_failed] = reconcile(stalled)
       assert reconcile(stalled) == []
@@ -374,23 +389,50 @@ defmodule Ehos.DeploymentStatusTest do
       assert [_active] = reconcile(object(active, available(active)))
       stalled = deploy(c, @later)
 
-      stall = status(stalled, progressing: {"False", "ProgressDeadlineExceeded"})
+      stall = stalled(stalled)
       assert [%Deployment{state: :failed}] = reconcile(object(stalled, stall))
       assert reconcile(object(stalled, stall)) == []
       refute_received {:written, _spec}
       assert state(active) == :active
     end
 
-    test "is not written again when it carries what no deployment of it is", c do
+    test "is written again when it carries what no deployment of it is", c do
       in_force = deploy(c)
+      objects = object(in_force, status(in_force, []))
 
       for carried <- ["not-an-id", Ecto.UUID.generate()] do
-        objects = object(in_force, status(in_force, []))
-        objects = put_in(objects, [in_force.object, "spec", "deployment"], carried)
-        assert reconcile(objects) == []
+        assert reconcile(put_in(objects, [in_force.object, "spec", "deployment"], carried)) == []
+        assert_received {:written, spec}
+        assert spec == in_force.spec
       end
+    end
 
-      refute_received {:written, _spec}
+    # A write that timed out and was not confirmed failed its deployment; it landed after all, and
+    # the operator rolls it out, with nothing stalled.
+    test "is written again when it carries a later deployment's that failed at its write", c do
+      active = deploy(c)
+      assert [_active] = reconcile(object(active, available(active)))
+
+      test = self()
+
+      ClusterMock
+      |> stub(:apply_deployment, fn
+        %{"image" => @later} ->
+          {:error, :timeout}
+
+        spec ->
+          send(test, {:written, spec})
+          :ok
+      end)
+      |> stub(:deployment_spec, fn _name -> {:error, :not_found} end)
+
+      {:error, {:cluster_refused, late}} =
+        Deployments.deploy(c.admin, c.production, @later, File.read!(@v2))
+
+      assert reconcile(object(late, status(late, []))) == []
+      assert_received {:written, spec}
+      assert spec == active.spec
+      assert state(active) == :active
     end
   end
 

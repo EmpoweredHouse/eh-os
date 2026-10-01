@@ -53,15 +53,16 @@ one that the developer creates; in CI the job's own token, which the package mus
   or two nodes, move a deployment once, and whichever takes the object's lock second finds it
   moved. A move is broadcast on `Ehos.PubSub` (`Deployments.subscribe/1`, by application and by
   environment), and goes into the row only, not the audit record.
-- **Only an earlier deployment's spec is a late write**: the one in force is written again when
-  its object carries a deployment of the pair decided before it. One that carries a later
-  deployment's, which failed, is left as the operator handled it: it put the last available spec
-  back, or scaled the workload to zero when that spec could not be put back, as one with other
-  data cannot. Writing the spec in force over that would undo the operator's choice, and a spec
-  that drops `data` is refused by the definition every pass.
-- **`failed` is the stall the operator acts on**: `Progressing` `False` with
-  `ProgressDeadlineExceeded`. `False` for another reason, a ReplicaSet a quota refuses for a
-  while, is retried by Kubernetes, and the deployment stays `activating`.
+- **The operator's stall marker decides two rules**: an activating deployment is `failed` when
+  `Progressing` is `False` and the operator recorded the object's generation stalled
+  (`status.stalled == metadata.generation`), which it puts the last available spec back for, or
+  scales to zero for. `False` without it, a ReplicaSet a quota refuses for a while or a restart of
+  a spec that was available already, is not a stall: Kubernetes retries the one, and the other is
+  `active` once available. And an object that carries another deployment's spec is written again
+  with the one in force, unless its generation is recorded stalled: then the operator handles
+  it, and writing over that would undo its choice, or be refused for ever when the spec in force
+  has other data. A later deployment that failed at its write, a write that timed out and landed
+  after all, is put right.
 - **The console**: the application's open tab and `/environments/:name` read again on a move.
 - **Bounded queries**: `taken/3` and `object/2` read the deployments in force, as `history/3` and
   `deployed/2` did, so a superseded one, never written or replaced, no longer holds a name or the
