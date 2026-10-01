@@ -704,7 +704,7 @@ first line the path, line and reason it must be refused with.
 - While the governance plane is down, EHOS's address shows a page saying so (step 8).
 - The console gets `/environments` and an environment's tab on each application (steps 4 and 6).
 - Stage 4's follow-ups in #55 ship with 0.3.0.
-- An application's database is a schema `<application>_<environment>`, with an owner role that
+- An application's database is a schema `ehos_<application>_<environment>` (D-63), with an owner role that
   migrates and a runtime role that reads and writes, on the resource its environment binds it to.
   Resources are registered in the console in Stage 5. Each environment has a default one, and an
   application can be given another, for example one of its own (D-54).

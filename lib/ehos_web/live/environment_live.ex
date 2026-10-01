@@ -298,14 +298,7 @@ defmodule EhosWeb.EnvironmentLive do
       application ->
         decide(
           socket,
-          fn resource ->
-            Resources.bind_application(
-              socket.assigns.current_scope,
-              environment,
-              application,
-              resource
-            )
-          end,
+          &bind_own(socket.assigns.current_scope, environment, application, &1),
           id,
           "#{application.name}'s own resource here is now"
         )
@@ -326,6 +319,17 @@ defmodule EhosWeb.EnvironmentLive do
       _gone ->
         {:noreply,
          socket |> put_flash(:error, "That binding no longer exists.") |> load_bindings()}
+    end
+  end
+
+  defp bind_own(scope, environment, application, resource) do
+    case Resources.bind_application(scope, environment, application, resource) do
+      # D-63: says where, read again for the application refused.
+      {:error, :schema_too_long_elsewhere} ->
+        {:error, {:schema_too_long_elsewhere, Resources.too_long_elsewhere(application.name)}}
+
+      result ->
+        result
     end
   end
 

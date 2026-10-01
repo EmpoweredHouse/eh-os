@@ -80,6 +80,10 @@ defmodule Ehos.Cluster.DeploymentDefinitionTest do
              "resource" => "shared",
              "schema" => "ehos_payroll_production"
            }), "another application's schema"},
+          {deployment("ledger", "production", "ledger-production", %{
+             "resource" => "shared",
+             "schema" => "ledger_production"
+           }), "the schema's form before D-63"},
           {deployment("ledger", "production", "payroll-production", nil),
            "a name not the application's and environment's"},
           {deployment("Ledger", "production", "Ledger-production", nil),

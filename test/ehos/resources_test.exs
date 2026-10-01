@@ -326,14 +326,16 @@ defmodule Ehos.ResourcesTest do
                )
 
       assert [%{reason: "schema_too_long_elsewhere"} = event] = events("resource.bind")
-      assert event.details["too_long"] == ["ehos_#{c.name}_#{c.long.name}"]
+
+      assert event.details ==
+               Map.merge(event.details, %{"environments" => [c.long.name], "count" => 1})
     end
 
     test "is refused when a deployment would resolve it", c do
       default_binding_fixture(c.home, resource_fixture())
 
       assert Resources.resolve(c.home, c.name, "postgres") ==
-               {:error, {:schema_too_long_elsewhere, ["ehos_#{c.name}_#{c.long.name}"]}}
+               {:error, {:schema_too_long_elsewhere, [c.long.name]}}
     end
 
     test "is not checked against other environments once the application has one", c do
@@ -349,6 +351,20 @@ defmodule Ehos.ResourcesTest do
       assert {:ok, %Binding{}} =
                Resources.bind_application(c.operator, other, application, resource)
     end
+  end
+
+  # D-63: 57 characters and `_owner` make 63, PostgreSQL's limit, which it keeps whole. Compared as
+  # text, since a parameter compared with a `name` would be cut the same way.
+  test "the owner role of the longest schema there may be is kept whole by PostgreSQL" do
+    schema = Resources.schema_name("ledger", String.duplicate("e", 45))
+    owner = schema <> "_owner"
+    assert String.length(schema) == Resources.max_schema_length()
+    assert byte_size(owner) == 63
+
+    Repo.query!(~s|CREATE ROLE "#{owner}"|)
+
+    assert %{rows: [[^owner]]} =
+             Repo.query!("SELECT rolname::text FROM pg_roles WHERE rolname::text = $1", [owner])
   end
 
   describe "the longest name an environment may have" do

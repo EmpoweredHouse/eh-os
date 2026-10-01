@@ -143,11 +143,12 @@ defmodule Ehos.Environments do
         :ok
 
       schemas ->
-        {:error, :schema_too_long,
-         details: %{
-           "too_long" => Enum.take(schemas, 10),
-           "longest_name" => Resources.longest_environment_name()
-         }}
+        details =
+          "too_long"
+          |> Resources.listed_details(schemas)
+          |> Map.put("longest_name", Resources.longest_environment_name())
+
+        {:error, :schema_too_long, details: details}
     end
   end
 

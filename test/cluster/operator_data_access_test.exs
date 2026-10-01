@@ -48,21 +48,23 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
     assert :allowed = create_as(operator, @data, role("ehos_ledger_production_owner"), dir)
 
     for {why, manifest} <- [
-          superuser: role("x_app", %{"superuser" => true}),
-          createrole: role("x_app", %{"createrole" => true}),
-          createdb: role("x_app", %{"createdb" => true}),
-          replication: role("x_app", %{"replication" => true}),
-          bypassrls: role("x_app", %{"bypassrls" => true}),
-          membership: role("x_app", %{"inRoles" => ["apps_owner"]}),
-          client_certificate: role("x_app", %{"clientCertificate" => %{}}),
-          no_limit: Map.update!(role("x_app"), "spec", &Map.delete(&1, "connectionLimit")),
-          no_login: role("x_app", %{"login" => false}),
-          dropped_with_its_object: role("x_app", %{"databaseRoleReclaimPolicy" => "delete"}),
-          expiring: role("x_app", %{"validUntil" => "2026-10-01T00:00:00Z"}),
-          another_password: role("x_app", %{"passwordSecret" => %{"name" => "shared-app"}}),
+          superuser: role("ehos_x_app", %{"superuser" => true}),
+          createrole: role("ehos_x_app", %{"createrole" => true}),
+          createdb: role("ehos_x_app", %{"createdb" => true}),
+          replication: role("ehos_x_app", %{"replication" => true}),
+          bypassrls: role("ehos_x_app", %{"bypassrls" => true}),
+          membership: role("ehos_x_app", %{"inRoles" => ["apps_owner"]}),
+          client_certificate: role("ehos_x_app", %{"clientCertificate" => %{}}),
+          no_limit: Map.update!(role("ehos_x_app"), "spec", &Map.delete(&1, "connectionLimit")),
+          no_login: role("ehos_x_app", %{"login" => false}),
+          dropped_with_its_object: role("ehos_x_app", %{"databaseRoleReclaimPolicy" => "delete"}),
+          expiring: role("ehos_x_app", %{"validUntil" => "2026-10-01T00:00:00Z"}),
+          another_password: role("ehos_x_app", %{"passwordSecret" => %{"name" => "shared-app"}}),
           apps_owner: role("apps_owner"),
           not_an_applications: role("reader"),
-          unlabelled: unlabelled(role("x_app"))
+          # D-63: a role EHOS did not name, which a server it does not run may already have.
+          not_ehos: role("billing_app"),
+          unlabelled: unlabelled(role("ehos_x_app"))
         ] do
       assert {:denied, @writes} == create_as(operator, @data, manifest, dir),
              "a database role with #{why} was admitted"
@@ -103,6 +105,8 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
           information_schema:
             put_in(database([]), ["spec", "schemas"], schemas(["information_schema"])),
           reserved_schema: put_in(database([]), ["spec", "schemas"], schemas(["pg_x"])),
+          # D-63: a schema EHOS did not name, owned by a role it did not either.
+          not_ehos: put_in(database([]), ["spec", "schemas"], schemas(["billing"])),
           tablespace: put_in(database([]), ["spec", "tablespace"], "elsewhere"),
           connection_limit: put_in(database([]), ["spec", "connectionLimit"], 0),
           schema_given_away:
@@ -117,7 +121,7 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
     # An update may add a schema and must keep every one there was. The object is made for the
     # test, for a cluster that does not exist, so CloudNativePG touches no real database.
     name = "cluster-test-#{System.unique_integer([:positive])}"
-    existing = put_in(database(["a_x"]), ["metadata", "name"], name)
+    existing = put_in(database(["ehos_a_x"]), ["metadata", "name"], name)
     existing = put_in(existing, ["spec", "cluster", "name"], name)
 
     assert {_output, 0} =
@@ -125,8 +129,8 @@ defmodule Ehos.Cluster.OperatorDataAccessTest do
 
     on_exit(fn -> kubectl(["-n", @data, "delete", "database", name, "--wait=false"]) end)
 
-    added = put_in(existing, ["spec", "schemas"], schemas(["a_x", "b_x"]))
-    removed = put_in(existing, ["spec", "schemas"], schemas(["b_x"]))
+    added = put_in(existing, ["spec", "schemas"], schemas(["ehos_a_x", "ehos_b_x"]))
+    removed = put_in(existing, ["spec", "schemas"], schemas(["ehos_b_x"]))
 
     assert :allowed = replace_as(operator, added, dir)
     assert {:denied, @writes} = replace_as(operator, removed, dir)

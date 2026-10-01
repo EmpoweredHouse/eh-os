@@ -77,7 +77,7 @@ defmodule EhosWeb.DeployLiveTest do
     assert has_element?(view, "#deploy-new-application")
     assert has_element?(view, "#deploy-image", @image)
     assert has_element?(view, "#deploy-in-force", "none")
-    assert has_element?(view, "#deploy-need-database", "schema ledger")
+    assert has_element?(view, "#deploy-need-database", "schema ehos_ledger")
     refute has_element?(view, "#deploy-refusals")
     assert Repo.all(Deployment) == []
 

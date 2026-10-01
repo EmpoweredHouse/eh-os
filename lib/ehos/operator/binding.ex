@@ -102,8 +102,8 @@ defmodule Ehos.Operator.Binding do
   @doc """
   A role's name in PostgreSQL.
 
-      iex> Ehos.Operator.Binding.role_name(%Ehos.Operator.Binding{application: "ledger", environment: "production", resource: "shared", schema: "ledger_production"}, :owner)
-      "ledger_production_owner"
+      iex> Ehos.Operator.Binding.role_name(%Ehos.Operator.Binding{application: "ledger", environment: "production", resource: "shared", schema: "ehos_ledger_production"}, :owner)
+      "ehos_ledger_production_owner"
   """
   @spec role_name(t(), role()) :: String.t()
   def role_name(%__MODULE__{schema: schema}, role), do: "#{schema}_#{role}"
@@ -156,9 +156,9 @@ defmodule Ehos.Operator.Binding do
   read-write Service, `apps`, and the role's name and password, which need no escaping. It names no
   TLS setting: the workload verifies the server against `DATABASE_CA_CERT_FILE`.
 
-      iex> binding = %Ehos.Operator.Binding{application: "ledger", environment: "production", resource: "shared", schema: "ledger_production"}
+      iex> binding = %Ehos.Operator.Binding{application: "ledger", environment: "production", resource: "shared", schema: "ehos_ledger_production"}
       iex> Ehos.Operator.Binding.uri(binding, :app, "secret")
-      "postgresql://ledger_production_app:secret@shared-rw.ehos-data.svc:5432/apps"
+      "postgresql://ehos_ledger_production_app:secret@shared-rw.ehos-data.svc:5432/apps"
   """
   @spec uri(t(), role(), String.t()) :: String.t()
   def uri(binding, role, password),

@@ -179,12 +179,14 @@ To be written with the change:
     is accepted;
   - a PostgreSQL binding for an application that has none is refused and recorded when its schema
     would be too long in an environment other than the one it is deployed to;
-  - `Ehos.Operator.Binding.from_deployment/1` refuses `<a>_<e>` and accepts `ehos_<a>_<e>`.
+  - `Ehos.Operator.Binding.from_deployment/1` refuses `<a>_<e>` and accepts `ehos_<a>_<e>`;
+  - a schema of exactly 57 characters gives an owner role of exactly 63, which PostgreSQL keeps
+    whole: `pg_roles.rolname` equals the name EHOS created, against the compose PostgreSQL.
 - In `test/cluster`:
   - the `EhosDeployment` definition refuses `<a>_<e>` and accepts `ehos_<a>_<e>`
     (`deployment_definition_test.exs`);
-  - a schema of exactly 57 characters gives an owner role of exactly 63, which PostgreSQL keeps
-    whole: `pg_roles.rolname` equals the name EHOS created.
+  - the operator's admission policy refuses a role or a schema whose name does not start with
+    `ehos_` (`operator_data_access_test.exs`).
 
 D-54's cluster tests for FM-28 and P-3 keep their assertions. The names they and the operator's
 unit tests use change.

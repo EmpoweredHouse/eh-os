@@ -247,8 +247,7 @@ defmodule Ehos.DeploymentsTest do
       assert {:ok, preview} = preview(c.admin, c.production, v2())
 
       assert preview.refusals == [
-               "needs.database: its schema would be longer than 57 characters in another " <>
-                 "environment: ehos_ledger_#{long.name}"
+               "needs.database: its schema would be longer than 57 characters in #{long.name}"
              ]
     end
 
