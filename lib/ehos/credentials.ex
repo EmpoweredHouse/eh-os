@@ -155,10 +155,7 @@ defmodule Ehos.Credentials do
   def capable?(%Person{disabled_at: nil} = person, audience) when is_binary(audience) do
     case target_by_name(audience) do
       {:ok, {application, environment}} ->
-        capabilities =
-          RoleBindings.application_capabilities(person, application.id, environment.id)
-
-        not Enum.empty?(capabilities)
+        person |> capabilities(application, environment) |> Enum.any?()
 
       {:error, :unknown_audience} ->
         false
@@ -166,6 +163,18 @@ defmodule Ehos.Credentials do
   end
 
   def capable?(_person, _audience), do: false
+
+  @doc """
+  The scope of the application × environment `audience` names, `<application>/<environment>`, as
+  the audit record keeps it, if both exist.
+  """
+  @spec audience_scope(String.t()) :: {:ok, {:application, Ecto.UUID.t(), Ecto.UUID.t()}} | :error
+  def audience_scope(audience) do
+    case target_by_name(audience) do
+      {:ok, {application, environment}} -> {:ok, {:application, application.id, environment.id}}
+      {:error, :unknown_audience} -> :error
+    end
+  end
 
   defp target_by_name(audience) do
     with [application_name, environment_name] <- String.split(audience, "/"),
@@ -211,10 +220,7 @@ defmodule Ehos.Credentials do
   defp issue_decided(person, {application, environment}) do
     roles = RoleBindings.application_roles(person, application.id, environment.id)
 
-    capabilities =
-      person
-      |> RoleBindings.application_capabilities(application.id, environment.id)
-      |> Enum.sort()
+    capabilities = person |> capabilities(application, environment) |> Enum.sort()
 
     about = [
       scope: {:application, application.id, environment.id},
@@ -229,6 +235,10 @@ defmodule Ehos.Credentials do
       {:ok, issued, Keyword.update!(about, :details, &Map.merge(&1, details(issued)))}
     end
   end
+
+  # What the roles bound to `person` grant there: what a credential carries, and what sign-in asks.
+  defp capabilities(person, application, environment),
+    do: RoleBindings.application_capabilities(person, application.id, environment.id)
 
   # What the record keeps of a credential: never the token, which is a bearer secret.
   defp details(issued) do

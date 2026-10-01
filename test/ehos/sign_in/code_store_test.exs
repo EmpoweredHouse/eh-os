@@ -65,10 +65,11 @@ defmodule Ehos.SignIn.CodeStoreTest do
     assert {:error, _expired} = redeem(code)
   end
 
-  test "rows of codes long expired are removed by the next code issued" do
+  test "pruning removes the rows of codes expired more than ten minutes ago" do
     old = issue(ttl: 1, now: System.os_time(:second) - 3600)
     recent = issue(ttl: 1, now: System.os_time(:second) - 60)
-    _new = issue()
+
+    assert CodeStore.prune() == :ok
 
     refute Repo.get(Code, Secret.hash(old))
     assert Repo.get(Code, Secret.hash(recent))

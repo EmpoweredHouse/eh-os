@@ -9,8 +9,12 @@ defmodule Ehos.SignIn.CodeStore do
   `mark_consumed/2` keeps what it issued, so a code presented again is reported as reused, with
   the refresh family to revoke (RFC 9700 §4.14).
 
-  Rows are removed ten minutes after their code expired, by each `put/1`: after expiry a code is
-  refused anyway, and its reuse no longer revokes anything.
+  `take/1` commits on its own: called inside a transaction that then rolls back, a code it spent
+  would be unspent again. The token endpoint therefore redeems a code outside any transaction.
+
+  Rows are removed ten minutes after their code expired, by `prune/0`, which sign-in calls before
+  it issues a code: after expiry a code is refused anyway, and its reuse no longer revokes
+  anything.
   """
 
   @behaviour Attesto.CodeStore
@@ -30,10 +34,16 @@ defmodule Ehos.SignIn.CodeStore do
              )
   @meta_keys Map.new(~w(family_id subject)a, &{Atom.to_string(&1), &1})
 
-  @impl true
-  def put(%{code_hash: hash, data: data, expires_at: expires_at}) do
+  @doc "Removes the rows of codes that expired more than ten minutes ago."
+  @spec prune() :: :ok
+  def prune do
     now = System.os_time(:second)
     _ = Repo.delete_all(from c in Code, where: c.expires_at < ^(now - @kept_after_expiry_seconds))
+    :ok
+  end
+
+  @impl true
+  def put(%{code_hash: hash, data: data, expires_at: expires_at}) do
     _ = Repo.insert!(%Code{code_hash: hash, data: data, expires_at: expires_at})
     :ok
   end

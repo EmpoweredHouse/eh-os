@@ -73,6 +73,7 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
       other: other,
       other_address: other_address,
       other_application: other_version.application_id,
+      own_application: own_version.application_id,
       production: production
     }
   end
@@ -205,13 +206,15 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
         context
         |> request()
         |> URI.encode_query()
-        |> Kernel.<>("&resource=" <> URI.encode_www_form(own_address))
+        # Plug would keep only the last, the client's own address, which is granted anyway.
         |> Kernel.<>("&resource=" <> URI.encode_www_form(context.other_address))
+        |> Kernel.<>("&resource=" <> URI.encode_www_form(own_address))
 
       conn = get(signed_in(context), "/oauth/authorize?" <> query)
       assert {_address, %{"code" => code}} = returned(conn)
       assert {:ok, grant} = take(code, context)
       assert grant.claims["granted"] == [context.own, context.other]
+      assert grant.resource == [context.other_address, own_address]
     end
 
     @tag evidence: "FM-21"
@@ -227,6 +230,23 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
       assert [event] = events("sign_in.authorize", :refused)
       assert event.reason =~ "invalid_target"
       assert event.details["resource"] == ["https://elsewhere.ehos.test"]
+      # In the client's own application's record.
+      assert {event.application_id, event.environment_id} ==
+               {context.own_application, context.production.id}
+    end
+
+    @tag evidence: "D-46"
+    test "a refusal keeps a bounded part of the resources a request names", context do
+      resources =
+        for n <- 1..20, do: "resource=" <> URI.encode_www_form("https://elsewhere.ehos.test/#{n}")
+
+      query = Enum.join([URI.encode_query(request(context)) | resources], "&")
+
+      build_conn() |> get("/oauth/authorize?" <> query) |> returned()
+
+      assert [event] = events("sign_in.authorize", :refused)
+      assert length(event.details["resource"]) == 8
+      assert event.details["resource_count"] == 20
     end
   end
 
@@ -254,7 +274,24 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
       assert event.reason =~ "no_role"
       assert event.details["client_id"] == context.client.client_id
       assert events("sign_in.authorize", :allowed) == []
+
+      assert {event.application_id, event.environment_id} ==
+               {context.own_application, context.production.id}
+
       refute Repo.exists?(Code)
+    end
+
+    @tag evidence: "FM-16"
+    test "asked with prompt=none, is sent back access_denied, and recorded", context do
+      {address, query} =
+        build_conn()
+        |> log_in_person(person_fixture())
+        |> authorize(context, %{"prompt" => "none"})
+        |> returned()
+
+      assert address == context.client.redirect_uri
+      assert %{"error" => "access_denied", "state" => "the-state", "iss" => _} = query
+      assert [_event] = events("sign_in.authorize", :refused)
     end
   end
 
@@ -435,7 +472,8 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
            "request_not_supported"},
           {"with a request_uri", %{"request_uri" => "https://elsewhere.ehos.test/r"},
            "request_uri_not_supported"},
-          {"with a JWT response mode", %{"response_mode" => "jwt"}, "invalid_request"}
+          {"with a JWT response mode", %{"response_mode" => "jwt"}, "invalid_request"},
+          {"with prompt=none and another prompt", %{"prompt" => "none login"}, "invalid_request"}
         ] do
       test "a request #{name} is #{error}", context do
         extra =
@@ -457,6 +495,16 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
         refute Map.has_key?(query, "code")
         assert events("sign_in.authorize", :allowed) == []
       end
+    end
+
+    test "a nonce holding NUL is refused before it reaches sign-in", context do
+      params = request(context, %{"nonce" => "a" <> <<0>> <> "b"})
+
+      assert_error_sent 400, fn ->
+        get(signed_in(context), "/oauth/authorize?" <> URI.encode_query(params))
+      end
+
+      refute Repo.exists?(Code)
     end
 
     test "every error_description holds only RFC 6749's characters", context do

@@ -26,6 +26,7 @@ defmodule Ehos.SignIn do
   alias Attesto.ResourceIndicator
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Audit
+  alias Ehos.Authority
   alias Ehos.Credentials
   alias Ehos.SignIn.{Client, Clients, CodeStore}
 
@@ -33,6 +34,8 @@ defmodule Ehos.SignIn do
   @code_ttl_seconds 60
   # D-66: a sign-in's absolute limit, from the person's sign-in at EHOS.
   @absolute_limit_seconds 12 * 60 * 60
+  # What a refusal's row keeps of the resources a request named (D-46): a request can name many.
+  @recorded_resources 8
 
   @typedoc "Why a request is refused on EHOS's own page, without redirecting."
   @type refusal :: :unknown_client | :invalid_redirect_uri | :no_role
@@ -43,12 +46,12 @@ defmodule Ehos.SignIn do
   - `{:redirect, url}`: to the client's redirect URI, with a code or an error;
   - `{:sign_in, why}`: the person signs in at EHOS (`:required`) or again (`:again`), then the
     request is made again, without `prompt=login`;
-  - `{:refused, refusal, details}`: EHOS's page says why, and nothing is redirected.
+  - `{:refused, refusal}`: EHOS's page says why, and nothing is redirected.
   """
   @type outcome ::
           {:redirect, String.t()}
           | {:sign_in, :required | :again}
-          | {:refused, refusal(), map()}
+          | {:refused, refusal()}
 
   @doc "A sign-in's absolute limit, in seconds, from `auth_time` (D-66): twelve hours."
   @spec absolute_limit_seconds() :: pos_integer()
@@ -69,14 +72,14 @@ defmodule Ehos.SignIn do
       decide(scope, client, request, granted)
     else
       {:redirect, _url} = redirect -> redirect
-      {:refused, _refusal, _details} = refused -> refused
+      {:refused, _refusal} = refused -> refused
     end
   end
 
   defp known_client(params) do
     case Clients.fetch(params["client_id"]) do
       {:ok, %Client{} = client} -> {:ok, client}
-      :error -> {:refused, :unknown_client, %{}}
+      :error -> {:refused, :unknown_client}
     end
   end
 
@@ -95,7 +98,7 @@ defmodule Ehos.SignIn do
         {:ok, request}
 
       {:error, {:direct, _reason}} ->
-        {:refused, :invalid_redirect_uri, %{client_id: client.client_id}}
+        {:refused, :invalid_redirect_uri}
 
       {:error, {:redirect, error}} ->
         {:redirect,
@@ -105,7 +108,9 @@ defmodule Ehos.SignIn do
 
   # What attesto accepts and EHOS does not offer (D-64): request objects (OpenID Connect Core
   # §6.1 names their errors), response modes other than the query, a scope beyond `openid`, and a
-  # request without `state`.
+  # request without `state`. And `prompt=none` with anything else, which OpenID Connect Core
+  # §3.1.2.1 refuses. `consent` and `select_account` ask nothing of EHOS, which has no consent
+  # screen and one person per session.
   defp supported(request, params) do
     cond do
       Map.has_key?(params, "request") ->
@@ -123,6 +128,9 @@ defmodule Ehos.SignIn do
       request.state in [nil, ""] ->
         refuse(request, "invalid_request", "state is required")
 
+      "none" in request.prompt and request.prompt != ["none"] ->
+        refuse(request, "invalid_request", "prompt=none stands alone")
+
       true ->
         :ok
     end
@@ -139,11 +147,18 @@ defmodule Ehos.SignIn do
 
       {:error, :invalid_target} ->
         _ =
-          Audit.refused(scope, "sign_in.authorize", :invalid_target,
-            details: %{
-              "client_id" => client.client_id,
-              "resource" => Enum.map(request.resource, &Audit.given/1)
-            }
+          Audit.refused(
+            scope,
+            "sign_in.authorize",
+            :invalid_target,
+            [
+              details: %{
+                "client_id" => client.client_id,
+                "resource" =>
+                  request.resource |> Enum.take(@recorded_resources) |> Enum.map(&Audit.given/1),
+                "resource_count" => length(request.resource)
+              }
+            ] ++ client_scope(client)
           )
 
         refuse(request, "invalid_target", "a resource this client may not get credentials for")
@@ -165,7 +180,7 @@ defmodule Ehos.SignIn do
         if none?, do: refuse(request, "login_required", "sign in again"), else: {:sign_in, :again}
 
       true ->
-        issue_code(scope, person, client, request, granted)
+        issue_code(scope, person, client, request, granted, none?)
     end
   end
 
@@ -190,47 +205,73 @@ defmodule Ehos.SignIn do
   defp auth_time(%Person{authenticated_at: %DateTime{} = at}), do: DateTime.to_unix(at)
   defp auth_time(_person), do: nil
 
-  # D-64, D-66: a person with no role in any application of the granted set is refused on a read
-  # that changes nothing, so the refusal's row is not rolled back with a transaction; otherwise
-  # the code and the allowed row commit together.
-  defp issue_code(scope, person, client, request, granted) do
-    held = Enum.filter(granted, &Credentials.capable?(person, &1))
+  # D-64, D-47: who may sign in is decided under the lock every change to role bindings holds, so
+  # a binding removed meanwhile cannot still yield a code; the code and the allowed row commit
+  # together. Nothing encloses this transaction, so a refusal's row is kept after it rolls back.
+  defp issue_code(scope, person, client, request, granted, none?) do
+    :ok = CodeStore.prune()
 
-    about = %{"client_id" => client.client_id, "granted" => granted}
+    about = [
+      subject_id: person.id,
+      details: %{"client_id" => client.client_id, "granted" => granted}
+    ]
 
-    if held == [] do
-      _ =
-        Audit.refused(scope, "sign_in.authorize", :no_role, subject_id: person.id, details: about)
+    result =
+      Audit.decide(scope, "sign_in.authorize", about ++ client_scope(client), fn ->
+        :ok = Authority.lock_bindings()
+        code_for(person, client, request, granted)
+      end)
 
-      {:refused, :no_role, %{granted: granted}}
-    else
-      {:ok, code} =
-        Audit.decide(scope, "sign_in.authorize", [subject_id: person.id, details: about], fn ->
-          {:ok, code} =
-            AuthorizationCode.issue(
-              CodeStore,
-              %{
-                client_id: client.client_id,
-                redirect_uri: request.redirect_uri,
-                code_challenge: request.code_challenge,
-                code_challenge_method: request.code_challenge_method,
-                subject: person.id,
-                scope: request.scope,
-                resource: request.resource,
-                claims: %{
-                  "nonce" => request.nonce,
-                  "auth_time" => auth_time(person),
-                  "granted" => granted
-                }
-              },
-              ttl: @code_ttl_seconds
-            )
+    case result do
+      {:ok, code} ->
+        {:redirect,
+         append(request.redirect_uri, code: code, state: request.state, iss: Credentials.issuer())}
 
-          {:ok, code, []}
-        end)
+      # OpenID Connect Core §3.1.2.6: a request that may show nothing is answered, not shown a page.
+      {:error, :no_role} when none? ->
+        refuse(request, "access_denied", "no role in any application of the request")
 
-      {:redirect,
-       append(request.redirect_uri, code: code, state: request.state, iss: Credentials.issuer())}
+      {:error, :no_role} ->
+        {:refused, :no_role}
+
+      # attesto keeps a code's context only as portable JSON. EhosWeb.StorableText refuses U+0000
+      # before it reaches here; anything else attesto refuses is answered, not raised.
+      {:error, _unkept} ->
+        refuse(request, "invalid_request", "the request cannot be kept")
+    end
+  end
+
+  defp code_for(person, client, request, granted) do
+    with true <- Enum.any?(granted, &Credentials.capable?(person, &1)) || {:error, :no_role},
+         {:ok, code} <-
+           AuthorizationCode.issue(CodeStore, code_context(person, client, request, granted),
+             ttl: @code_ttl_seconds
+           ) do
+      {:ok, code, []}
+    end
+  end
+
+  defp code_context(person, client, request, granted) do
+    %{
+      client_id: client.client_id,
+      redirect_uri: request.redirect_uri,
+      code_challenge: request.code_challenge,
+      code_challenge_method: request.code_challenge_method,
+      subject: person.id,
+      scope: request.scope,
+      resource: request.resource,
+      claims: %{"nonce" => request.nonce, "auth_time" => auth_time(person), "granted" => granted}
+    }
+  end
+
+  # A decision about a client is recorded in its own application's scope, so that whoever reads
+  # that application's record sees it (D-39).
+  defp client_scope(%Client{own: nil}), do: []
+
+  defp client_scope(%Client{own: own}) do
+    case Credentials.audience_scope(own) do
+      {:ok, scope} -> [scope: scope]
+      :error -> []
     end
   end
 

@@ -20,8 +20,8 @@ defmodule EhosWeb.SignInController do
   @doc false
   def authorize(conn, params) do
     cond do
-      byte_size(conn.query_string) > @max_query_bytes -> refused(conn, :too_large, %{})
-      repeated(conn) != [] -> refused(conn, :repeated_parameter, %{})
+      byte_size(conn.query_string) > @max_query_bytes -> refused(conn, :too_large)
+      repeated(conn) != [] -> refused(conn, :repeated_parameter)
       true -> decide(conn, with_every_resource(conn, params))
     end
   end
@@ -36,12 +36,12 @@ defmodule EhosWeb.SignInController do
         |> put_session(:person_return_to, ~p"/oauth/authorize/continue?#{again(params)}")
         |> redirect(to: ~p"/people/log-in")
 
-      {:refused, refusal, details} ->
-        refused(conn, refusal, details)
+      {:refused, refusal} ->
+        refused(conn, refusal)
     end
   end
 
-  defp refused(conn, refusal, _details) do
+  defp refused(conn, refusal) do
     conn
     |> put_status(if(refusal == :no_role, do: :forbidden, else: :bad_request))
     |> render(:refused, refusal: refusal, navigation: EhosWeb.Navigation.links(person(conn)))
