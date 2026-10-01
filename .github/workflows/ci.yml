@@ -350,10 +350,13 @@ jobs:
 
       # Step 6c's test deploys ehos-ledger's image, which is private on ghcr.io. The same App mints a
       # second token, which may only read ehos-ledger's packages and expires within the hour; the
-      # job's tests take minutes, and the kubelet pulls the image once. The Secret is the one
-      # docs/DEVELOPMENT.md has a developer create, written from stdin so the token is in no
-      # command's arguments, and the second deploy, whose image the first one's build has cached,
-      # gives it to the operator.
+      # job's tests take minutes, and the kubelet pulls the image once. Only the next step holds it,
+      # and evaluates no `mix.exs`: it writes the Secret docs/DEVELOPMENT.md has a developer create,
+      # from stdin, so the token is in no command's arguments, and masks its encoded form. From
+      # then on it is in the cluster, where the operator copies it into every environment, so the
+      # tests below, the pull request's code and the dependencies it locks may read it, as they may
+      # the eh-os-contract token above: whoever may push a branch here may pull ehos-ledger's image
+      # until the job ends and the token is revoked.
       - id: ehos-ledger
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
         with:
@@ -369,10 +372,15 @@ jobs:
         run: |
           set -euo pipefail
           auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
           printf '{"auths":{"ghcr.io":{"auth":"%s"}}}' "$auth" |
             kubectl --context k3d-ehos -n ehos-system create secret generic ehos-pull-credential \
               --type=kubernetes.io/dockerconfigjson --from-file=.dockerconfigjson=/dev/stdin
-          mix ehos.cluster deploy
+
+      # The second deploy, whose image the first one's build has cached, gives the operator the
+      # credential.
+      - name: Deploy EHOS with the pull credential
+        run: mix ehos.cluster deploy
 
       # The test alias creates the test database first, so the suite needs PostgreSQL even when
       # it runs only the cluster tests.
