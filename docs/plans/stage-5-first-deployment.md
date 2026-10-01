@@ -13,13 +13,14 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 4 · Environments in the console, realised by the operator | merged: PR #67, `572d113`; follow-ups #63, #64, #66 and #68 (#65 fixed there); D-58 accepted by the user on 30 September 2026 | CI on `572d113` (run 36681165847): all five jobs green; Check ran 893 tests and 14 doctests, coverage 94.33% (the floor is 94) |
 | 5a · The register of resources, bindings, and the data instances in the chart | merged: PR #71, `95fa76d`; follow-ups #69, #70 and #72 | CI on `95fa76d` (run 36705355225): green; on the PR's last commit `5a91555` (run 36704800290): green |
 | 5b · The operator provisions a binding: roles, schema, passwords, grants | merged: PR #77, `96b4a36`; follow-up #73 merged: PR #80, `02a0d0a`; open follow-ups #74–#76, #78 and #79; D-59, D-60 and D-61 accepted by the user | CI on `96b4a36` (run 36769001911): green; on #80's merge `02a0d0a` (run 36773277133): green |
-| 6 · Deploying by digest | 6a merged: PR #83, `affb0a5`, on 1 October 2026; follow-up #84; D-62 accepted by the user on 1 October 2026. 6b1 (the decision and the API) merged: PR #85, `e77f44e`, on 1 October 2026. 6b2 (the console) merged: PR #87, `c2ea39f`, on 1 October 2026; follow-ups #88 and #89. 6c (the first client application) in review from `stage-5/06c-first-client`, follow-up #98 | CI on `affb0a5` (run 36788775363): all five jobs green, Cluster included; on #85's last commit `eecfe10` (run 36793692708): all five green; on `e77f44e` (run 36824728288) and `c2ea39f` (run 36834574328): Check, Docs, Workflows and Cluster green, Image red for Debian's unfixed CVEs, which #90 fixed |
+| 6 · Deploying by digest | 6a merged: PR #83, `affb0a5`, on 1 October 2026; follow-up #84; D-62 accepted by the user on 1 October 2026. 6b1 (the decision and the API) merged: PR #85, `e77f44e`, on 1 October 2026. 6b2 (the console) merged: PR #87, `c2ea39f`, on 1 October 2026; follow-ups #88 and #89. 6c (the first client application) merged: PR #99, `f7b2330`, on 1 October 2026; follow-up #98. Step 6 is done | CI on `affb0a5` (run 36788775363): all five jobs green, Cluster included; on #85's last commit `eecfe10` (run 36793692708): all five green; on `e77f44e` (run 36824728288) and `c2ea39f` (run 36834574328): Check, Docs, Workflows and Cluster green, Image red for Debian's unfixed CVEs, which #90 fixed; on #99's `f7a1509` (run 36855374016): all five green, Cluster 90 of 90; on `718d062`, its last commit, a plan wording change (run 36857454325), and on `f7b2330` (run 36858886712): running when step 7 started |
 | 6x · Schema names `ehos_<application>_<environment>`, refused when chosen — D-63 | merged: PR #86, `e525399`, on 1 October 2026, with D-63 accepted by the user that day; its cluster test's one missed name fixed in PR #97, `e1a3af9`. Also merged that day: PR #90, `6da9a0e`, which takes Debian's security fixes when the image is built | CI on `6da9a0e` (run 36838471715): all five green; on `e525399` (run 36838511588): Cluster red for the name #97 fixed, the rest green; on `e1a3af9` (run 36841211011): running when 6c started |
-| 7 · Status back, and what the operator undoes | not started | — |
+| 7 · Status back, and what the operator undoes | started on 1 October 2026 on `stage-5/07-status-back` | — |
 | 8 · The closing test — P-7, FM-11, FM-28, the recorded digest | not started | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** step 6, started on 30 September 2026. Steps 3 and 5 are done. Step 3 was finished
+**Current:** step 7, started on 1 October 2026, once step 6 ended with 6c (PR #99, `f7b2330`).
+Step 6 started on 30 September 2026. Steps 3 and 5 are done. Step 3 was finished
 that day: the template in `ehos-tools` follows D-51, D-55 and D-56, and
 `EmpoweredHouse/ehos-ledger` was generated from it, with its image and manifest published by its
 own CI. Step 5 ended with 5b (PR #77, `96b4a36`) and its follow-up #73 (PR #80, `02a0d0a`), both
@@ -34,7 +35,7 @@ one that the developer creates; in CI the job's own token, which the package mus
 `mix eh_os_contract.manifest` writes v2 (D-52), so 6c deploys with a v2 written from its
 `ehos.yaml` and its v1 until then.
 
-**6c, built** (on `stage-5/06c-first-client`, from `e1a3af9`, after D-63's code was merged):
+**6c, as merged** (PR #99, `f7b2330`, from `e1a3af9`, after D-63's code was merged):
 
 - **`test/cluster/first_deployment_test.exs`**, which step 8's closing test can grow from: through
   the functions the console calls, in the governance pod (`test/support/cluster/first_deployment.exs`),
