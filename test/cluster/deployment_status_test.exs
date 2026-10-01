@@ -32,13 +32,12 @@ defmodule Ehos.Cluster.DeploymentStatusTest do
     abandoned = deployments!(action: "abandon", manifest: manifest)
     assert abandoned["state"] == "pending"
 
-    written_in =
+    # The spec as the poll saw the poller write it: the next deployment below writes its own.
+    {written_in, written} =
       seconds_until("the poller did not write #{abandoned["id"]}'s object", @written_within, fn ->
-        spec()["deployment"] == abandoned["id"]
+        written = spec()
+        if written["deployment"] == abandoned["id"], do: written
       end)
-
-    # As the poller wrote it: the next deployment below writes its own.
-    written = spec()
 
     # The pull, the migration and the rollout, when an earlier run left no copy of the image.
     await_deployment(abandoned, "active", 480)
@@ -117,13 +116,14 @@ defmodule Ehos.Cluster.DeploymentStatusTest do
     output |> binary_part(start, byte_size(output) - start) |> Jason.decode!()
   end
 
-  # Seconds until `fun` holds, polled every half second, failing past `bound`.
+  # The seconds until `fun` returns something, polled every half second, and what it returned;
+  # failing past `bound`.
   defp seconds_until(what, bound, fun) do
     started = System.monotonic_time(:millisecond)
 
     Enum.find_value(1..(bound * 2), fn attempt ->
       if attempt > 1, do: Process.sleep(500)
-      if fun.(), do: (System.monotonic_time(:millisecond) - started) / 1000
+      if found = fun.(), do: {(System.monotonic_time(:millisecond) - started) / 1000, found}
     end) || flunk("#{what} within #{bound} s")
   end
 

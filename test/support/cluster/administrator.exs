@@ -1,6 +1,6 @@
 # Read before a script the cluster tests run in the governance pod with `bin/ehos eval`
-# (test/support/cluster/ledger_credentials.exs, first_deployment.exs). It binds two functions,
-# which need the repository the script opens:
+# (test/support/cluster/ledger_credentials.exs, first_deployment.exs, deployments.exs). It binds two
+# functions, which need the repository the script opens:
 #
 # - `invite.(email)` invites a person as the release command invites, so every invitation is
 #   recorded, but without printing the one-time sign-in link it prints: a script's output can

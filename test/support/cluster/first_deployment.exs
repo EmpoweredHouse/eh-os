@@ -2,8 +2,8 @@
 # prelude that binds `manifest` (an `ehos.manifest/v2`), `image` (pinned by digest) and `run` (a
 # number unique to the test run), and after administrator.exs, which binds `invite` and
 # `administrator`, and environment.exs, which binds `served_by_shared`. The release is not started
-# there, so this reads the signing keys the server reads and opens the repository itself, as
-# Ehos.Release does.
+# there, so this reads the signing keys the server reads, starts Ehos.PubSub, which a decision
+# broadcasts its moves on, and opens the repository itself, as Ehos.Release does.
 #
 # It goes through the functions the console calls, as an administrator, so every step is decided
 # and recorded as it is there:
