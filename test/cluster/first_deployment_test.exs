@@ -27,6 +27,7 @@ defmodule Ehos.Cluster.FirstDeploymentTest do
   @manifest "test/support/fixtures/manifests/ledger.v2.json"
 
   @script "test/support/cluster/first_deployment.exs"
+  @deployments "test/support/cluster/deployments.exs"
 
   @environment "production"
   @env_namespace "ehos-env-production"
@@ -34,7 +35,7 @@ defmodule Ehos.Cluster.FirstDeploymentTest do
   @schema "ehos_ledger_production"
 
   setup_all do
-    require_pull_credential!()
+    require_pull_credential!(@image)
 
     deployed =
       governance_eval!(@script, "FIRST_DEPLOYMENT",
@@ -92,6 +93,25 @@ defmodule Ehos.Cluster.FirstDeploymentTest do
     assert deployment["manifest_digest"] == parsed.digest
     assert deployment["authority_digest"] == parsed.authority_digest
     assert deployment["object"] == "ledger-#{@environment}"
+  end
+
+  # D-65: the governance plane's poller reads the operator's status. Deploying the same image again
+  # is a new decision, whose spec differs only by its id, so nothing rolls out.
+  @tag evidence: "D-65"
+  test "the deployment becomes active once its pods run its digest, and the next one supersedes it",
+       %{deployment: deployment} do
+    await_deployment(deployment, "active", 60)
+
+    again =
+      governance_eval!(@deployments, "DEPLOYMENTS",
+        action: "deploy",
+        environment: @environment,
+        image: @image,
+        manifest: File.read!(@manifest)
+      )
+
+    await_deployment(again, "active", 60)
+    assert deployment_states([deployment])[deployment["id"]]["state"] == "superseded"
   end
 
   @tag evidence: "D-52"
@@ -158,19 +178,6 @@ defmodule Ehos.Cluster.FirstDeploymentTest do
   end
 
   # EHOS
-
-  defp require_pull_credential! do
-    case kubectl(["-n", namespace(), "get", "secret", "ehos-pull-credential", "-o", "name"]) do
-      {_output, 0} ->
-        :ok
-
-      {_output, _status} ->
-        flunk(
-          "#{@image} is private: create the Secret ehos-pull-credential in #{namespace()}, then " <>
-            "run mix ehos.cluster deploy (docs/DEVELOPMENT.md, \"A private registry\")"
-        )
-    end
-  end
 
   # Every pod of ledger's workload that is not finished, the grants Job's left out: once each runs
   # the image, ready, and none is going. Empty until then, and while kubectl fails.
