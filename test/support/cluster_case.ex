@@ -306,6 +306,59 @@ defmodule Ehos.ClusterCase do
     output
   end
 
+  @doc """
+  Runs `script`, a path from the repository's root, in the governance container with
+  `bin/ehos eval`, which holds the signing keys and reads `config/runtime.exs` as the server
+  does. Before it come `bindings`, each a variable bound to its value, and `administrator.exs`.
+  The script prints one line, `<marker> <json>`: the JSON, decoded, is returned.
+
+  What a failure prints can reach CI's log, so its output is shown without that line, credentials
+  or sign-in links.
+  """
+  @spec governance_eval!(Path.t(), String.t(), keyword()) :: term()
+  def governance_eval!(script, marker, bindings) do
+    prelude =
+      for {name, value} <- bindings,
+          into: "",
+          do: "#{name} = #{inspect(value, limit: :infinity, printable_limit: :infinity)}\n"
+
+    support = "test/support/cluster"
+
+    {output, status} =
+      kubectl([
+        "-n",
+        namespace(),
+        "exec",
+        "deployment/ehos-governance",
+        "-c",
+        "governance",
+        "--",
+        "bin/ehos",
+        "eval",
+        prelude <> File.read!(Path.join(support, "administrator.exs")) <> File.read!(script)
+      ])
+
+    line = ~r/^#{Regex.escape(marker)} (.+)$/m
+
+    case {status, Regex.run(line, output, capture: :all_but_first)} do
+      {0, [json]} ->
+        Jason.decode!(json)
+
+      _failed ->
+        redacted =
+          output
+          |> String.replace(line, marker <> " [redacted]")
+          |> String.replace(~r/eyJ[\w-]+\.[\w-]+\.[\w-]+/, "[credential]")
+          |> String.replace(~r{/people/log-in/\S+}, "/people/log-in/[token]")
+
+        ExUnit.Assertions.flunk("#{script} failed (exit #{status}):\n#{redacted}")
+    end
+  end
+
+  @doc "`value` as an SQL string literal, for psql: quoted, with its quotes doubled."
+  @spec sql_literal(String.t()) :: String.t()
+  def sql_literal(value), do: "'" <> String.replace(value, "'", "''") <> "'"
+
   @doc "The last line of kubectl's output, after any warnings it merged in; empty when none."
   @spec last_line(String.t()) :: String.t()
   def last_line(output), do: output |> String.split("\n", trim: true) |> List.last("")
