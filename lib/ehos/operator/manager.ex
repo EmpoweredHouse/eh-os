@@ -13,6 +13,9 @@ defmodule Ehos.Operator.Manager do
   alias Ehos.Operator.{Binding, Environment}
 
   step(Bonny.Pluggable.Logger, level: :info)
+  # D-65: one pass at a time for each object, from the object as it is now, until its status is
+  # written below.
+  step(Ehos.Operator.OneAtATime)
   step(:delegate_to_controller)
   # An object deleted while it is being reconciled has no status left to write: safe mode logs the
   # NotFound and carries on, where the default would crash the pipeline.
