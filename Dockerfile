@@ -21,8 +21,9 @@ ARG ELIXIR_VERSION=1.20.4
 ARG OTP_VERSION=28.5.0.7
 ARG DEBIAN_VERSION=trixie-20260918-slim
 
-# Base images are pinned by digest as well as tag, so a rebuilt tag cannot change the image;
-# Renovate proposes updates. Versions match .tool-versions.
+# Base images are pinned by digest as well as tag, so a rebuilt tag cannot change what the image
+# starts from; Renovate proposes updates. The final stage then takes Debian's security fixes, so
+# the image's packages also depend on when it is built. Versions match .tool-versions.
 ARG BUILDER_IMAGE="docker.io/hexpm/elixir:${ELIXIR_VERSION}-erlang-${OTP_VERSION}-debian-${DEBIAN_VERSION}@sha256:054db070dfce54b30e6c97f8cf2a44b4885865d1129bfce9984d20c1dcfa6b4b"
 ARG RUNNER_IMAGE="docker.io/debian:${DEBIAN_VERSION}@sha256:a99cfc517144bc59b1978475ec53b46ecabec7e43635402ee5b77cc54cd1b20a"
 
@@ -79,7 +80,13 @@ RUN mix release
 # the compiled release and other runtime necessities
 FROM ${RUNNER_IMAGE} AS final
 
+# Debian publishes security fixes between its image releases, and CI's scan fails on any it has a
+# fix for, so the upgrade takes them at build time. A layer cache would keep the first upgrade it
+# saw: CI sets APT_REFRESH to its run, so each run upgrades once, and the image it pushes is the one
+# it scanned. A local build without it upgrades when its cache has no such layer.
+ARG APT_REFRESH=""
 RUN apt-get update \
+  && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
   && apt-get install -y --no-install-recommends libstdc++6 openssl libncurses6 locales ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 
