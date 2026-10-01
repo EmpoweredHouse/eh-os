@@ -15,11 +15,12 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 5b · The operator provisions a binding: roles, schema, passwords, grants | merged: PR #77, `96b4a36`; follow-up #73 merged: PR #80, `02a0d0a`; open follow-ups #74–#76, #78 and #79; D-59, D-60 and D-61 accepted by the user | CI on `96b4a36` (run 36769001911): green; on #80's merge `02a0d0a` (run 36773277133): green |
 | 6 · Deploying by digest | 6a merged: PR #83, `affb0a5`, on 1 October 2026; follow-up #84; D-62 accepted by the user on 1 October 2026. 6b1 (the decision and the API) merged: PR #85, `e77f44e`, on 1 October 2026. 6b2 (the console) merged: PR #87, `c2ea39f`, on 1 October 2026; follow-ups #88 and #89. 6c (the first client application) merged: PR #99, `f7b2330`, on 1 October 2026; follow-up #98. Step 6 is done | CI on `affb0a5` (run 36788775363): all five jobs green, Cluster included; on #85's last commit `eecfe10` (run 36793692708): all five green; on `e77f44e` (run 36824728288) and `c2ea39f` (run 36834574328): Check, Docs, Workflows and Cluster green, Image red for Debian's unfixed CVEs, which #90 fixed; on #99's `f7a1509` (run 36855374016): all five green, Cluster 90 of 90; on `718d062`, its last commit, a plan wording change (run 36857454325), and on `f7b2330` (run 36858886712): running when step 7 started |
 | 6x · Schema names `ehos_<application>_<environment>`, refused when chosen — D-63 | merged: PR #86, `e525399`, on 1 October 2026, with D-63 accepted by the user that day; its cluster test's one missed name fixed in PR #97, `e1a3af9`. Also merged that day: PR #90, `6da9a0e`, which takes Debian's security fixes when the image is built | CI on `6da9a0e` (run 36838471715): all five green; on `e525399` (run 36838511588): Cluster red for the name #97 fixed, the rest green; on `e1a3af9` (run 36841211011): running when 6c started |
-| 7 · Status back, and what the operator undoes | D-65 accepted by the user and step 7 planned: PR #103, `7af6485`, on 1 October 2026. 7a (the operator) merged: PR #106, `0fe59dc`, on 1 October 2026; follow-ups #104 and #105. 7b (the governance plane) merged: PR #110, `43c0249`, on 1 October 2026, with D-67 accepted by the user that day; follow-ups #107, #108 and #109. Its cluster scripts fixed on `stage-5/07b-cluster-scripts` | CI on `7af6485` (run 36862406094): all five jobs green; on #106's last commit `2957e61` (run 36874345722): all five green; on `0fe59dc` (run 36874400519): all five green, Check 1169 tests and 24 doctests with coverage 94.24% (the floor is 94), Cluster 95 of 95; on #110's `17ef386` (run 36891261900): Check red for a helm-docs download that was not a gzip, Cluster 90 passed and 8 invalid; on #110's last commit `8a6a3c8` (run 36927737882) and on `43c0249` (run 36928521161): Check, Docs, Image and Workflows green, Cluster 90 passed and 8 invalid. The 8 are `first_deployment_test.exs`'s 6, whose script the decision's broadcast on `Ehos.PubSub` broke in the governance pod (5 of them passed on `0fe59dc`), and `deployment_status_test.exs`'s 2, whose script did not compile there: fixed on `stage-5/07b-cluster-scripts`, where `mix test --only cluster` passed 98 of 98 on the local cluster |
-| 8 · The closing test — P-7, FM-11, FM-28, the recorded digest | in progress on `stage-5/08-closing-test`, from #113's `4c7dbc2`; planned on 1 October 2026 ("Steps → 8") | — |
+| 7 · Status back, and what the operator undoes | D-65 accepted by the user and step 7 planned: PR #103, `7af6485`, on 1 October 2026. 7a (the operator) merged: PR #106, `0fe59dc`, on 1 October 2026; follow-ups #104 and #105. 7b (the governance plane) merged: PR #110, `43c0249`, on 1 October 2026, with D-67 accepted by the user that day; follow-ups #107, #108 and #109. Its cluster scripts fixed in PR #113 (`stage-5/07b-cluster-scripts`), open, with the killed-pod test of 7a's `rollout_test.exs` made steady there (`0fd755a`); follow-up #115 | CI on `7af6485` (run 36862406094): all five jobs green; on #106's last commit `2957e61` (run 36874345722): all five green; on `0fe59dc` (run 36874400519): all five green, Check 1169 tests and 24 doctests with coverage 94.24% (the floor is 94), Cluster 95 of 95; on #110's `17ef386` (run 36891261900): Check red for a helm-docs download that was not a gzip, Cluster 90 passed and 8 invalid; on #110's last commit `8a6a3c8` (run 36927737882) and on `43c0249` (run 36928521161): Check, Docs, Image and Workflows green, Cluster 90 passed and 8 invalid. The 8 are `first_deployment_test.exs`'s 6, whose script the decision's broadcast on `Ehos.PubSub` broke in the governance pod (5 of them passed on `0fe59dc`), and `deployment_status_test.exs`'s 2, whose script did not compile there: fixed on `stage-5/07b-cluster-scripts`, where `mix test --only cluster` passed 98 of 98 on the local cluster; on #113's `4c7dbc2` (run 36932097363): Check, Docs, Image and Workflows green, Cluster 97 of 98, 7b's cluster tests all passing and 7a's killed-pod test failing on a pod already deleted, which `0fd755a` fixes (on the local cluster, `rollout_test.exs` 5 of 5) |
+| 8 · The closing test — P-7, FM-11, FM-28, the recorded digest | built on `stage-5/08-closing-test`, from #113's `4c7dbc2` with its `0fd755a` merged in; planned on 1 October 2026 ("Steps → 8"); follow-up #116 | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** step 7, started on 1 October 2026, once step 6 ended with 6c (PR #99, `f7b2330`).
+**Current:** step 8, started on 1 October 2026, while #113, step 7's last pull request, waits for
+its merge. Step 7 started that day, once step 6 ended with 6c (PR #99, `f7b2330`).
 Step 6 started on 30 September 2026. Steps 3 and 5 are done. Step 3 was finished
 that day: the template in `ehos-tools` follows D-51, D-55 and D-56, and
 `EmpoweredHouse/ehos-ledger` was generated from it, with its image and manifest published by its
@@ -34,6 +35,42 @@ one that the developer creates; in CI the job's own token, which the package mus
 `ehos.manifest/v2`: `ehos-ledger` publishes a v1, which a deployment refuses (step 2), until
 `mix eh_os_contract.manifest` writes v2 (D-52), so 6c deploys with a v2 written from its
 `ehos.yaml` and its v1 until then.
+
+**8, built** (on `stage-5/08-closing-test`): the closing test and the page for when EHOS is
+unavailable, as "Steps → 8" plans them.
+
+- **The page**: the chart's `unavailablePage`, on by default and Traefik only. nginx-unprivileged
+  1.30.5 by digest in `ehos-system`, run as the chart's other pods are, reached by the ingress
+  controller alone and reaching nothing; two `errors` middlewares for 503, one on the console's
+  Ingress answering with the HTML page, one on a second Ingress for `/api`, `/.well-known` and
+  `/schemas` answering with JSON in the API's error shape. nginx answers each page as its own 503,
+  so no header Traefik passes on (a Range, If-None-Match: *, If-Match, If-Unmodified-Since) makes it
+  a 304, a 412 or part of the page. The page carries the design system's tokens inline, from a copy
+  in the chart that `design_system_test.exs` keeps equal to the vendored one. cert-manager's
+  annotations go on the console's Ingress only. A missing `unavailablePage`, under `--reuse-values`,
+  means off.
+- **EHOS never answers 503**: `POST /api/deployments` answers 502 when the cluster does not take a
+  decided deployment's objects, since behind the page that 503's body, with the deployment's id,
+  would be replaced.
+- **The closing test**: `governance_stopped_test.exs` (P-7, FM-11), `first_deployment_test.exs`'s
+  FM-28 test in the ephemeral environment `unbound`, and `unavailable_page_test.exs` (#11078 and the
+  page's network rule), with `Ehos.FirstDeployment` in `test/support` holding what the two closing
+  modules share.
+- **The pre-PR review**, first round: the security and performance review found the two Ingresses
+  contending for one cert-manager Certificate, the page answering a Range or a conditional header
+  with part of itself or nothing, no CSP, and no Renovate for the chart's pinned images (#116); the
+  correctness review found the FM-28 test able to pass on an earlier run's refusal, the outage
+  test accepting Traefik's own 503, `/schemas` answered with HTML, a nil pointer under
+  `--reuse-values`, a wrong import and a comment on test order. All fixed but #116; a
+  `router.priority` among the Ingress annotations is documented, a capability check for Traefik's
+  CRDs left out (`helm template` cannot see them), and a second `deploy!` per run kept (a decision,
+  nothing rolls out). The second round found `etag off` and `if_modified_since off` leaving three
+  conditional answers (fixed: the page is a 503 from nginx), the FM-28 bound read from the pod's
+  clock rather than the database's, and the checksum listing the files apart from the ConfigMap
+  (both fixed).
+- Not checked by removing each mechanism and rerunning the cluster tests: auto mode refuses it. The
+  chart tests were seen to fail on the templates before each fix, and the earlier nginx
+  configuration was run against each conditional header.
 
 **7b, merged** (PR #110, `43c0249`, from `0fe59dc`, on 1 October 2026): D-65 for the governance plane.
 
@@ -1268,8 +1305,8 @@ request: the page is one chart component, and the closing test is what shows it.
   - a `NetworkPolicy`: only the ingress controller's pods reach it, on its port, and it reaches
     nothing;
   - two `errors` middlewares: one serving `unavailable.html` on the console's `Ingress`, one serving
-    `unavailable.json` on a second `Ingress` for `/api` and `/.well-known`, whose callers are
-    programs; a router's longer path wins in Traefik, so those paths take the second;
+    `unavailable.json` on a second `Ingress` for `/api`, `/.well-known` and `/schemas`, whose
+    callers are programs; a router's longer path wins in Traefik, so those paths take the second;
   - the page is self-contained, since its own stylesheet would be fetched from EHOS's address and
     answered with the page: the design system's `colors_and_type.css` inline, copied into the chart
     (a chart is packaged alone, without `assets/`), and the design system test checks the copy is
