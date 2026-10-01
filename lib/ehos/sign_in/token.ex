@@ -38,7 +38,8 @@ defmodule Ehos.SignIn.Token do
   alias Attesto.IDToken
   alias Attesto.RefreshToken
   alias Attesto.Secret
-  alias Ehos.Accounts.Person
+  alias Ehos.Accounts.{Person, Scope}
+  alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Credentials
   alias Ehos.Repo
@@ -54,6 +55,10 @@ defmodule Ehos.SignIn.Token do
   @assertion_algs ["Ed25519", "EdDSA"]
   # D-66: a refresh token's idle limit.
   @idle_limit_seconds 60 * 60
+  # What a used assertion's jti may be, as `sign_in_client_assertions` keeps it.
+  @max_jti_bytes 255
+  # How long past its expiry a used assertion is kept: more than replicas' clocks disagree by.
+  @assertion_kept_after_expiry_seconds 60
 
   @typedoc "A response of the token endpoint: its body, or its HTTP status and OAuth error."
   @type response ::
@@ -70,13 +75,22 @@ defmodule Ehos.SignIn.Token do
   @doc "Serves a token request, its form's parameters as `params`."
   @spec token(map()) :: response()
   def token(params) when is_map(params) do
-    with {:ok, client} <- authenticate(params) do
+    with :ok <- served(),
+         {:ok, client} <- authenticate(params) do
       case params["grant_type"] do
         "authorization_code" -> exchange(client, params)
         "refresh_token" -> refresh(client, params)
         _other -> {:error, 400, "unsupported_grant_type", "authorization_code or refresh_token"}
       end
     end
+  end
+
+  # attesto signs ID tokens only under an https issuer (RFC 8414 §2), as a release has. Refused
+  # before anything is consumed, so a code is not spent where nothing could be issued for it.
+  defp served do
+    if URI.parse(Credentials.issuer()).scheme == "https",
+      do: :ok,
+      else: {:error, 400, "invalid_request", "sign-in needs EHOS's issuer to be https"}
   end
 
   ## The client
@@ -106,11 +120,20 @@ defmodule Ehos.SignIn.Token do
   # RFC 7523 §3: the authorization server's issuer, or its token endpoint.
   defp audiences, do: [Credentials.issuer(), Credentials.issuer() <> path()]
 
-  # D-64: an assertion is accepted once, on every replica. Its row lives until the assertion
-  # expires; rows of expired ones are removed as the next is kept.
+  # D-64: an assertion is accepted once, on every replica. Its row lives a minute past the
+  # assertion's expiry, longer than replicas' clocks disagree; rows older are removed as the next
+  # is kept.
+  defp use_once(_client_id, %{"jti" => jti}) when byte_size(jti) > @max_jti_bytes,
+    do: {:error, :invalid_jti}
+
   defp use_once(client_id, %{"jti" => jti, "exp" => exp}) do
     now = System.os_time(:second)
-    _ = Repo.delete_all(from a in SignIn.ClientAssertion, where: a.expires_at < ^now)
+
+    _ =
+      Repo.delete_all(
+        from a in SignIn.ClientAssertion,
+          where: a.expires_at < ^(now - @assertion_kept_after_expiry_seconds)
+      )
 
     case Repo.insert_all(
            SignIn.ClientAssertion,
@@ -136,11 +159,16 @@ defmodule Ehos.SignIn.Token do
     with {:ok, grant} <- redeemed,
          {:ok, person} <- person(grant.subject),
          :ok <- within_limit(grant.claims["auth_time"]),
-         {:ok, audiences} <- code_audiences(client, grant.claims["granted"], params["resource"]) do
-      issue_at_exchange(client, code, grant, person, audiences)
+         {:ok, audiences} <-
+           code_audiences(person, client, grant.claims["granted"], params["resource"]) do
+      issue_at_exchange(client, code, grant, person, audiences, params["resource"])
     else
+      # RFC 9700 §4.14: the sign-in the code started is revoked, if it is this client's: another
+      # client holding the code may not end it.
       {:error, {:reuse, %{family_id: family}}} when is_binary(family) ->
-        :ok = RefreshStore.revoke_family(family)
+        if RefreshStore.client_of(family) in [nil, client.client_id],
+          do: :ok = RefreshStore.revoke_family(family)
+
         invalid_grant("the code was used before")
 
       {:error, {:reuse, _meta}} ->
@@ -159,23 +187,28 @@ defmodule Ehos.SignIn.Token do
   # D-64: the one resource named, if it is in the granted set; naming none, the client's own
   # application, then the others in the order the request named them, for the first where the
   # person holds a role.
-  defp code_audiences(_client, granted, nil), do: {:ok, granted}
+  defp code_audiences(_person, _client, granted, nil), do: {:ok, granted}
 
-  defp code_audiences(client, granted, resource) do
-    case named(client, granted, resource) do
+  defp code_audiences(person, client, granted, resource) do
+    case named(person, client, granted, resource) do
       {:ok, audience} -> {:ok, [audience]}
       error -> error
     end
   end
 
-  defp issue_at_exchange(client, code, grant, person, audiences) do
+  defp issue_at_exchange(client, code, grant, person, audiences, resource) do
     auth_time = grant.claims["auth_time"]
 
     decided =
       Repo.transact(fn ->
         :ok = Authority.lock_bindings(:shared)
+        # Read again under the lock: a person disabled meanwhile is refused.
+        person = Repo.get!(Person, person.id)
 
-        case Enum.find(audiences, &Credentials.capable?(person, &1)) do
+        case person.disabled_at || Enum.find(audiences, &Credentials.capable?(person, &1)) do
+          %DateTime{} ->
+            {:error, {:disabled, List.first(audiences)}}
+
           nil ->
             {:error, {:no_role, List.first(audiences)}}
 
@@ -206,13 +239,16 @@ defmodule Ehos.SignIn.Token do
 
     case decided do
       {:ok, body} ->
-        # Outside the transaction, once per sign-in: the rows of tokens long expired.
         :ok = RefreshStore.prune()
         {:ok, body}
 
+      {:error, {:disabled, audience}} ->
+        :ok = Credentials.record_refusal_for_client(person, audience, client.client_id)
+        invalid_grant("the person may not sign in")
+
       {:error, {:no_role, audience}} ->
         :ok = Credentials.record_refusal_for_client(person, audience, client.client_id)
-        invalid_grant("no role in any application of the sign-in")
+        refused(resource, "no role in any application of the sign-in")
     end
   end
 
@@ -239,9 +275,11 @@ defmodule Ehos.SignIn.Token do
   end
 
   defp renew(client, presented, record, resource) do
-    with {:ok, person} <- person(record.data.subject),
+    with :ok <- unexpired(record),
+         {:ok, person} <- person(record.data.subject),
          :ok <- within_limit(record.data.auth_time),
-         {:ok, audience} <- refresh_audience(client, record.data.claims["granted"], resource) do
+         {:ok, audience} <-
+           refresh_audience(person, client, record.data.claims["granted"], resource) do
       client
       |> renew_decided(presented, record, person, audience)
       |> renewal(client, person, audience, resource)
@@ -257,24 +295,39 @@ defmodule Ehos.SignIn.Token do
   defp renew_decided(client, presented, record, person, audience) do
     Repo.transact(fn ->
       :ok = Authority.lock_bindings(:shared)
+      # Read again under the lock: a person disabled meanwhile is refused.
+      person = Repo.get!(Person, person.id)
 
-      if Credentials.capable?(person, audience) do
+      cond do
+        person.disabled_at ->
+          {:error, :disabled}
+
         # Committed whatever rotation answers: a revocation it made is kept.
-        {:ok, rotated(client, presented, record, person, audience)}
-      else
-        {:error, :no_role}
+        Credentials.capable?(person, audience) ->
+          {:ok, rotated(client, presented, record, person, audience)}
+
+        true ->
+          {:error, :no_role}
       end
     end)
   end
 
-  defp renewal({:ok, {:ok, body}}, _client, _person, _audience, _resource), do: {:ok, body}
+  defp renewal({:ok, {:ok, body}}, _client, _person, _audience, _resource) do
+    :ok = RefreshStore.prune()
+    {:ok, body}
+  end
 
   defp renewal({:ok, {:error, reason}}, _client, _person, _audience, _resource),
     do: invalid_grant(reason)
 
+  defp renewal({:error, :disabled}, client, person, audience, _resource) do
+    :ok = Credentials.record_refusal_for_client(person, audience, client.client_id)
+    invalid_grant("the person may not sign in")
+  end
+
   defp renewal({:error, :no_role}, client, person, audience, resource) do
     :ok = Credentials.record_refusal_for_client(person, audience, client.client_id)
-    refused_renewal(resource)
+    refused(resource, "no role in the client's application")
   end
 
   defp rotated(client, presented, record, person, audience) do
@@ -298,35 +351,50 @@ defmodule Ehos.SignIn.Token do
     )
   end
 
-  defp refresh_audience(%Client{own: own}, _granted, nil) when is_binary(own), do: {:ok, own}
+  defp refresh_audience(_person, %Client{own: own}, _granted, nil) when is_binary(own),
+    do: {:ok, own}
 
-  defp refresh_audience(client, granted, resource) when is_binary(resource),
-    do: named(client, granted, resource)
+  defp refresh_audience(person, client, granted, resource),
+    do: named(person, client, granted, resource)
 
-  defp refresh_audience(_client, _granted, _resource), do: {:error, :invalid_target}
+  # A refusal decided under the lock: for a resource named, of that one (invalid_target); naming
+  # none, or for a person disabled, of the sign-in for this client (invalid_grant).
+  defp refused(resource, _description) when is_binary(resource),
+    do: {:error, 400, "invalid_target", "no role there"}
 
-  defp refused_renewal(nil), do: invalid_grant("no role in the client's application")
-  defp refused_renewal(_resource), do: {:error, 400, "invalid_target", "no role there"}
+  defp refused(_resource, description), do: invalid_grant(description)
+
+  defp unexpired(%{expires_at: expires_at}) do
+    if expires_at > System.os_time(:second), do: :ok, else: {:error, :expired}
+  end
 
   ## Shared
 
-  # The audience a `resource` names for `client`, if it is in the sign-in's granted set.
-  defp named(client, granted, resource) when is_binary(resource) do
-    case Map.fetch(client.resources, resource) do
-      {:ok, audience} ->
-        if audience in List.wrap(granted), do: {:ok, audience}, else: {:error, :invalid_target}
+  # The audience a `resource` names for `client`, if it is in the sign-in's granted set. Any other
+  # is refused and recorded (D-64), as a credential refused is.
+  defp named(person, client, granted, resource) do
+    with true <- is_binary(resource),
+         {:ok, audience} <- Map.fetch(client.resources, resource),
+         true <- audience in List.wrap(granted) do
+      {:ok, audience}
+    else
+      _outside ->
+        _ =
+          Audit.refused(Scope.api(person), "credential.issue", :invalid_target,
+            subject_id: person.id,
+            details: %{"client_id" => client.client_id, "resource" => Audit.given(resource)}
+          )
 
-      :error ->
         {:error, :invalid_target}
     end
   end
 
-  defp named(_client, _granted, _resource), do: {:error, :invalid_target}
-
+  # The person a grant names, while they exist; whether they may still be issued anything is
+  # decided under the lock.
   defp person(subject) do
     case Repo.get(Person, subject) do
-      %Person{disabled_at: nil} = person -> {:ok, person}
-      _disabled_or_gone -> {:error, :subject_unavailable}
+      %Person{} = person -> {:ok, person}
+      nil -> {:error, :subject_unavailable}
     end
   end
 
@@ -354,7 +422,13 @@ defmodule Ehos.SignIn.Token do
       [auth_time: claims["auth_time"]]
       |> then(&if claims["nonce"], do: Keyword.put(&1, :nonce, claims["nonce"]), else: &1)
 
-    IDToken.mint(attesto_config(), person.id, client.client_id, opts)
+    # As long as a credential: an ID token is for the session's start, not a long-lived proof.
+    IDToken.mint(
+      attesto_config(),
+      person.id,
+      client.client_id,
+      [lifetime: Credentials.lifetime_seconds()] ++ opts
+    )
   end
 
   defp attesto_config do

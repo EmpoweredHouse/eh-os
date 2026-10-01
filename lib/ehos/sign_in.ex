@@ -105,7 +105,7 @@ defmodule Ehos.SignIn do
   is `openid`. The token must be a credential sign-in issued, one naming its `client_id`, still
   valid for the audience it names.
   """
-  @spec userinfo(String.t()) :: {:ok, map()} | :error
+  @spec userinfo(String.t() | nil) :: {:ok, map()} | :error
   def userinfo(access_token) when is_binary(access_token) do
     with {:ok, %{"aud" => audience, "client_id" => client_id}}
          when is_binary(audience) and is_binary(client_id) <- Joken.peek_claims(access_token),

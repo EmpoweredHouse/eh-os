@@ -79,9 +79,9 @@ defmodule Ehos.SignIn.RefreshStoreTest do
     assert {:ok, _rotated} = rotate(issued.token)
   end
 
-  test "pruning removes the rows of tokens expired more than an hour ago" do
-    old = issue(ttl: 1, now: System.os_time(:second) - 7200)
-    recent = issue(ttl: 1, now: System.os_time(:second) - 60)
+  test "pruning removes the rows of tokens expired more than twelve hours ago" do
+    old = issue(ttl: 1, now: System.os_time(:second) - 13 * 3600)
+    recent = issue(ttl: 1, now: System.os_time(:second) - 2 * 3600)
 
     assert RefreshStore.prune() == :ok
     assert RefreshStore.get(Secret.hash(old.token)) == :error

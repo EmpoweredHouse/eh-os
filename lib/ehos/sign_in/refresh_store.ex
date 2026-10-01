@@ -14,8 +14,10 @@ defmodule Ehos.SignIn.RefreshStore do
   a transaction the caller opened, and commit or roll back with it. A revoked family's marker is
   kept for good, as `Attesto.RefreshStore` requires; there is one per detected reuse.
 
-  Rows are removed an hour after their token expired, by `prune/0`: an expired token is refused
-  anyway.
+  Rows are removed twelve hours after their token expired, by `prune/0`. A consumed row is what
+  tells a reused token from an unknown one, and none of its family can be issued later than
+  twelve hours after the sign-in: kept that long, a token rotated away revokes its family for as
+  long as the family can live.
   """
 
   @behaviour Attesto.RefreshStore
@@ -25,7 +27,7 @@ defmodule Ehos.SignIn.RefreshStore do
   alias Ehos.Repo
   alias Ehos.SignIn.{RefreshToken, RevokedFamily}
 
-  @kept_after_expiry_seconds 3600
+  @kept_after_expiry_seconds 12 * 60 * 60
 
   # What attesto keeps of a refresh token's grant (Attesto.RefreshStore, *Record contract*), by
   # the names JSON stores them under. Read back by this list alone, so no other key becomes an atom.
@@ -35,7 +37,7 @@ defmodule Ehos.SignIn.RefreshStore do
              )
   @successor_keys Map.new(~w(retry_until recoverable)a, &{Atom.to_string(&1), &1})
 
-  @doc "Removes the rows of tokens that expired more than an hour ago."
+  @doc "Removes the rows of tokens that expired more than twelve hours ago."
   @spec prune() :: :ok
   def prune do
     now = System.os_time(:second)
@@ -46,6 +48,17 @@ defmodule Ehos.SignIn.RefreshStore do
       )
 
     :ok
+  end
+
+  @doc "The client a family of refresh tokens was issued to, while any of its rows is kept."
+  @spec client_of(String.t()) :: String.t() | nil
+  def client_of(family) do
+    Repo.one(
+      from t in RefreshToken,
+        where: t.family_id == ^family,
+        limit: 1,
+        select: fragment("?->>'client_id'", t.data)
+    )
   end
 
   @impl true
@@ -94,7 +107,9 @@ defmodule Ehos.SignIn.RefreshStore do
       revoked?(parent.family_id) -> {:error, :family_revoked}
       parent.expires_at <= now -> {:error, :expired}
       not valid_child?(parent, child, successor, now) -> {:error, :invalid_rotation}
-      conflicts?(child) -> {:error, :token_conflict}
+      taken?(child) -> {:error, :token_conflict}
+      # The contract: a generation already taken is the family's corruption, revoked for good.
+      generation_taken?(child) -> revoke_corrupted(child.family_id)
       true -> consume_and_insert!(parent, child, successor, now)
     end
   end
@@ -139,6 +154,20 @@ defmodule Ehos.SignIn.RefreshStore do
       })
 
     :ok
+  end
+
+  defp taken?(%{token_hash: hash}),
+    do: Repo.exists?(from t in RefreshToken, where: t.token_hash == ^hash)
+
+  defp generation_taken?(%{family_id: family, generation: generation}),
+    do:
+      Repo.exists?(
+        from t in RefreshToken, where: t.family_id == ^family and t.generation == ^generation
+      )
+
+  defp revoke_corrupted(family) do
+    :ok = revoke_family(family)
+    {:error, :family_integrity_error}
   end
 
   defp conflicts?(%{token_hash: hash, family_id: family, generation: generation}) do
