@@ -7,6 +7,9 @@ consulted: [D-28, D-53, D-55, D-58]
 
 # D-65 · The operator keeps the last available workload in status and puts it back when a rollout stalls, and the governance plane polls its deployments' objects and moves their rows
 
+Clarified by [D-67](0067-a-deployment-fails-and-its-object-is-left-alone-by-the-operator-s-stall-marker.md) for two of the poller's moves:
+a deployment fails, and its object is left alone, by the generation the operator recorded stalled.
+
 Clarifies [D-55](0055-operator-realises-environments-and-deployments.md), which is accepted and is
 not rewritten. D-55 says what comes back and what the operator undoes. This record says where the
 spec the operator puts back is kept, how the governance plane learns of a deployment's status, and

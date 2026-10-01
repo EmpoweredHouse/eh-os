@@ -894,7 +894,7 @@ defmodule Ehos.Deployments do
       available = condition(status, "Available")
 
       cond do
-        # Only a stall the operator acts on, which it records (D-65). Progressing is False for
+        # Only a stall the operator acts on, which it records (D-65, D-67). Progressing is False for
         # other reasons too: a ReplicaSet refused for a while by a quota, which Kubernetes retries,
         # or a restart of a spec that was available already, which nothing puts back.
         progressing["status"] == "False" and stalled?(object) ->
@@ -978,7 +978,7 @@ defmodule Ehos.Deployments do
 
   defp put_right(_deployment, _object), do: :ok
 
-  # The operator records the generation whose rollout stalled, and acts on it (D-65).
+  # D-67: the operator records the generation whose rollout stalled, and acts on that one (D-65).
   defp stalled?(object) do
     generation = get_in(object, ["metadata", "generation"])
     generation != nil and get_in(object, ["status", "stalled"]) == generation

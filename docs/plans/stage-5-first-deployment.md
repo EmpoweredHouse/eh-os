@@ -53,7 +53,8 @@ one that the developer creates; in CI the job's own token, which the package mus
   or two nodes, move a deployment once, and whichever takes the object's lock second finds it
   moved. A move is broadcast on `Ehos.PubSub` (`Deployments.subscribe/1`, by application and by
   environment), and goes into the row only, not the audit record.
-- **The operator's stall marker decides two rules**: an activating deployment is `failed` when
+- **The operator's stall marker decides two rules**
+  ([D-67](../adr/0067-a-deployment-fails-and-its-object-is-left-alone-by-the-operator-s-stall-marker.md), accepted by the user on 1 October 2026, clarifying D-65): an activating deployment is `failed` when
   `Progressing` is `False` and the operator recorded the object's generation stalled
   (`status.stalled == metadata.generation`), which it puts the last available spec back for, or
   scales to zero for. `False` without it, a ReplicaSet a quota refuses for a while or a restart of
