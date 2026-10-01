@@ -1,0 +1,421 @@
+defmodule EhosWeb.SignIn.AuthorizeTest do
+  # D-64, D-66: the authorization endpoint. Clients come from Ehos.SignIn.ClientsMock, stubbed in
+  # this test's process, which the endpoint runs in.
+  use EhosWeb.ConnCase, async: true
+
+  import Ecto.Query
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Mox
+
+  alias Attesto.AuthorizationCode
+  alias Attesto.Secret
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications
+  alias Ehos.Applications.Application
+  alias Ehos.Audit.Event
+  alias Ehos.Credentials
+  alias Ehos.Repo
+  alias Ehos.SignIn.{Client, Clients, ClientsMock, Code, CodeStore}
+
+  @moduletag evidence: "D-64"
+
+  # RFC 7636 §4.1: 43 to 128 unreserved characters.
+  @verifier String.duplicate("v", 43)
+
+  setup do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    admin = Scope.for_person(administrator)
+
+    production = environment_fixture(%{name: "production-#{System.unique_integer([:positive])}"})
+    own_version = submit_manifest!(administrator)
+    other_name = "ledger#{System.unique_integer([:positive])}"
+
+    other_version =
+      submit_manifest!(administrator, rename_manifest(manifest_fixture(), other_name))
+
+    {:ok, _} = Applications.activate(admin, own_version, production)
+    {:ok, _} = Applications.activate(admin, other_version, production)
+    own_name = Repo.get!(Application, own_version.application_id).name
+
+    own = "#{own_name}/#{production.name}"
+    other = "#{other_name}/#{production.name}"
+    own_address = "https://#{own_name}.#{production.name}.ehos.test"
+    other_address = "https://#{other_name}.#{production.name}.ehos.test"
+
+    client = %Client{
+      client_id: own,
+      redirect_uri: own_address <> "/auth/ehos/callback",
+      post_logout_redirect_uri: own_address <> "/",
+      jwks: %{"keys" => []},
+      own: own,
+      resources: %{own_address => own, other_address => other}
+    }
+
+    stub(ClientsMock, :fetch, fn
+      id when id == own -> {:ok, client}
+      _other -> :error
+    end)
+
+    grace = person_fixture()
+
+    bind_role(
+      grace,
+      "taxvision.accountant",
+      {:application, own_version.application_id, production.id}
+    )
+
+    %{
+      client: client,
+      grace: grace,
+      own: own,
+      other: other,
+      other_address: other_address,
+      other_application: other_version.application_id,
+      production: production
+    }
+  end
+
+  ## Helpers
+
+  defp request(context, extra \\ %{}) do
+    challenge = Base.url_encode64(:crypto.hash(:sha256, @verifier), padding: false)
+
+    Map.merge(
+      %{
+        "response_type" => "code",
+        "client_id" => context.client.client_id,
+        "redirect_uri" => context.client.redirect_uri,
+        "scope" => "openid",
+        "state" => "the-state",
+        "nonce" => "the-nonce",
+        "code_challenge" => challenge,
+        "code_challenge_method" => "S256"
+      },
+      extra
+    )
+  end
+
+  defp authorize(conn, context, extra \\ %{}),
+    do: get(conn, "/oauth/authorize?" <> URI.encode_query(request(context, extra)))
+
+  defp signed_in(context, opts \\ []), do: log_in_person(build_conn(), context.grace, opts)
+
+  # Where the response sent the browser, and with what.
+  defp returned(conn) do
+    location = redirected_to(conn, 302)
+    uri = URI.parse(location)
+    {"#{uri.scheme}://#{uri.host}#{uri.path}", URI.decode_query(uri.query || "")}
+  end
+
+  defp events(action, outcome) do
+    Repo.all(from e in Event, where: e.action == ^action and e.outcome == ^outcome)
+  end
+
+  ## A person who may sign in
+
+  describe "a person signed in with a role in the client's application" do
+    test "is sent back with a code, the state and the issuer", context do
+      {address, query} = context |> signed_in() |> authorize(context) |> returned()
+
+      assert address == context.client.redirect_uri
+      assert %{"code" => code, "state" => "the-state", "iss" => iss} = query
+      assert iss == Credentials.issuer()
+      assert map_size(query) == 3
+
+      # Only the code's hash is kept.
+      assert Repo.get(Code, Secret.hash(code))
+      refute Repo.exists?(from c in Code, where: c.code_hash == ^code)
+    end
+
+    @tag evidence: "FM-21"
+    test "is recorded as signed in, naming the client and the granted set", context do
+      context |> signed_in() |> authorize(context, %{"resource" => context.other_address})
+
+      assert [event] = events("sign_in.authorize", :allowed)
+      assert event.subject_id == context.grace.id
+      assert event.details["client_id"] == context.client.client_id
+      assert event.details["granted"] == [context.own, context.other]
+    end
+
+    test "keeps the time they signed in at EHOS in the code, not the time it was issued",
+         context do
+      hour_ago = DateTime.add(DateTime.utc_now(:second), -3600)
+
+      {_address, %{"code" => code}} =
+        context |> signed_in(token_authenticated_at: hour_ago) |> authorize(context) |> returned()
+
+      {:ok, grant} = take(code, context)
+      assert grant.claims["auth_time"] == DateTime.to_unix(hour_ago)
+      assert grant.claims["nonce"] == "the-nonce"
+    end
+  end
+
+  defp take(code, context) do
+    AuthorizationCode.redeem(CodeStore, code, %{
+      redirect_uri: context.client.redirect_uri,
+      client_id: context.client.client_id,
+      code_verifier: @verifier
+    })
+  end
+
+  describe "the granted set" do
+    test "a person with a role only in another application the request names signs in", context do
+      other = person_fixture()
+
+      bind_role(
+        other,
+        "#{String.split(context.other, "/") |> hd()}.accountant",
+        {:application, context.other_application, context.production.id}
+      )
+
+      {_address, query} =
+        build_conn()
+        |> log_in_person(other)
+        |> authorize(context, %{"resource" => context.other_address})
+        |> returned()
+
+      assert %{"code" => _code} = query
+    end
+
+    test "every resource a request repeats is in the granted set", context do
+      own_address =
+        Enum.find_value(context.client.resources, fn {a, aud} -> aud == context.own && a end)
+
+      query =
+        context
+        |> request()
+        |> URI.encode_query()
+        |> Kernel.<>("&resource=" <> URI.encode_www_form(own_address))
+        |> Kernel.<>("&resource=" <> URI.encode_www_form(context.other_address))
+
+      conn = get(signed_in(context), "/oauth/authorize?" <> query)
+      assert {_address, %{"code" => code}} = returned(conn)
+      assert {:ok, grant} = take(code, context)
+      assert grant.claims["granted"] == [context.own, context.other]
+    end
+
+    @tag evidence: "FM-21"
+    test "a resource the client may not get credentials for is invalid_target, and recorded",
+         context do
+      {_address, query} =
+        context
+        |> signed_in()
+        |> authorize(context, %{"resource" => "https://elsewhere.ehos.test"})
+        |> returned()
+
+      assert %{"error" => "invalid_target", "state" => "the-state", "iss" => _} = query
+      assert [event] = events("sign_in.authorize", :refused)
+      assert event.reason =~ "invalid_target"
+      assert event.details["resource"] == ["https://elsewhere.ehos.test"]
+    end
+  end
+
+  ## A person who may not sign in
+
+  describe "a person with no role in any application of the granted set" do
+    @tag evidence: "FM-16"
+    test "is refused on EHOS's page, and nothing is sent back", context do
+      conn = build_conn() |> log_in_person(person_fixture()) |> authorize(context)
+
+      assert html_response(conn, 403)
+      assert get_resp_header(conn, "location") == []
+      assert conn.resp_body =~ ~s(id="sign-in-refused")
+      assert conn.resp_body =~ context.own
+    end
+
+    @tag evidence: "FM-21"
+    test "is recorded as refused, naming the client", context do
+      linus = person_fixture()
+      build_conn() |> log_in_person(linus) |> authorize(context)
+
+      assert [event] = events("sign_in.authorize", :refused)
+      assert event.subject_id == linus.id
+      assert event.reason =~ "no_role"
+      assert event.details["client_id"] == context.client.client_id
+      assert events("sign_in.authorize", :allowed) == []
+      refute Repo.exists?(Code)
+    end
+  end
+
+  ## Signing in at EHOS
+
+  describe "signing in at EHOS" do
+    test "nobody signed in is sent to sign in, and returns to the same request", context do
+      conn = authorize(build_conn(), context)
+
+      assert redirected_to(conn) == ~p"/people/log-in"
+      return_to = get_session(conn, :person_return_to)
+      assert "/oauth/authorize?" <> query = return_to
+      assert URI.decode_query(query) == request(context)
+    end
+
+    test "prompt=none with nobody signed in is login_required, sent back", context do
+      {_address, query} =
+        context |> then(&authorize(build_conn(), &1, %{"prompt" => "none"})) |> returned()
+
+      assert %{"error" => "login_required", "state" => "the-state", "iss" => _} = query
+    end
+
+    test "prompt=login signs the person in again, and the request returned to no longer asks it",
+         context do
+      conn = context |> signed_in() |> authorize(context, %{"prompt" => "login"})
+
+      assert redirected_to(conn) == ~p"/people/log-in"
+      "/oauth/authorize?" <> query = get_session(conn, :person_return_to)
+      refute Map.has_key?(URI.decode_query(query), "prompt")
+    end
+
+    test "a sign-in past the absolute limit of twelve hours signs the person in again", context do
+      past = DateTime.add(DateTime.utc_now(:second), -12 * 3600)
+
+      conn = context |> signed_in(token_authenticated_at: past) |> authorize(context)
+      assert redirected_to(conn) == ~p"/people/log-in"
+
+      {_address, query} =
+        context
+        |> signed_in(token_authenticated_at: past)
+        |> authorize(context, %{"prompt" => "none"})
+        |> returned()
+
+      assert %{"error" => "login_required"} = query
+    end
+
+    test "a sign-in older than max_age signs the person in again", context do
+      minute_ago = DateTime.add(DateTime.utc_now(:second), -60)
+
+      conn =
+        context
+        |> signed_in(token_authenticated_at: minute_ago)
+        |> authorize(context, %{"max_age" => "30"})
+
+      assert redirected_to(conn) == ~p"/people/log-in"
+
+      conn =
+        context
+        |> signed_in(token_authenticated_at: minute_ago)
+        |> authorize(context, %{"max_age" => "3600"})
+
+      assert {_address, %{"code" => _code}} = returned(conn)
+    end
+  end
+
+  ## Requests EHOS does not redirect
+
+  describe "a request EHOS does not redirect" do
+    test "a client that is not a deployed workload × environment is refused on EHOS's page",
+         context do
+      conn =
+        context |> signed_in() |> authorize(context, %{"client_id" => "elsewhere/production"})
+
+      assert html_response(conn, 400) =~ ~s(data-refusal="unknown_client")
+      assert get_resp_header(conn, "location") == []
+    end
+
+    test "a request naming no client is refused on EHOS's page", context do
+      conn =
+        get(
+          signed_in(context),
+          "/oauth/authorize?" <> URI.encode_query(Map.delete(request(context), "client_id"))
+        )
+
+      assert html_response(conn, 400) =~ ~s(data-refusal="unknown_client")
+    end
+
+    test "a release knows no client" do
+      assert Clients.None.fetch("ledger/production") == :error
+      assert Clients.implementation() == ClientsMock
+    end
+
+    for {name, uri} <- [
+          {"another address", "https://elsewhere.ehos.test/auth/ehos/callback"},
+          {"the address with a query added", :with_query},
+          {"no address", :none}
+        ] do
+      test "a redirect URI that is #{name} is refused on EHOS's page", context do
+        extra =
+          case unquote(uri) do
+            :with_query -> %{"redirect_uri" => context.client.redirect_uri <> "?next=/"}
+            :none -> %{"redirect_uri" => ""}
+            uri -> %{"redirect_uri" => uri}
+          end
+
+        conn = context |> signed_in() |> authorize(context, extra)
+
+        assert html_response(conn, 400) =~ ~s(data-refusal="invalid_redirect_uri")
+        assert get_resp_header(conn, "location") == []
+      end
+    end
+  end
+
+  ## Requests EHOS refuses, sent back
+
+  describe "a request EHOS refuses, sent back with an error" do
+    for {name, extra, error} <- [
+          {"without PKCE", %{"code_challenge" => nil, "code_challenge_method" => nil},
+           "invalid_request"},
+          {"with PKCE's plain method", %{"code_challenge_method" => "plain"}, "invalid_request"},
+          {"without a nonce", %{"nonce" => nil}, "invalid_request"},
+          {"without a state", %{"state" => nil}, "invalid_request"},
+          {"for a scope beyond openid", %{"scope" => "openid profile"}, "invalid_scope"},
+          {"without openid", %{"scope" => "email"}, "invalid_scope"},
+          {"for the implicit flow", %{"response_type" => "id_token"},
+           "unsupported_response_type"},
+          {"with a request object", %{"request" => "eyJhbGciOiJub25lIn0.e30."},
+           "request_not_supported"},
+          {"with a request_uri", %{"request_uri" => "https://elsewhere.ehos.test/r"},
+           "request_uri_not_supported"},
+          {"with a JWT response mode", %{"response_mode" => "jwt"}, "invalid_request"}
+        ] do
+      test "a request #{name} is #{error}", context do
+        extra =
+          unquote(Macro.escape(extra)) |> Enum.reject(fn {_k, v} -> is_nil(v) end) |> Map.new()
+
+        dropped =
+          unquote(Macro.escape(extra))
+          |> Enum.filter(fn {_k, v} -> is_nil(v) end)
+          |> Enum.map(&elem(&1, 0))
+
+        params = context |> request(extra) |> Map.drop(dropped)
+
+        conn = get(signed_in(context), "/oauth/authorize?" <> URI.encode_query(params))
+        {address, query} = returned(conn)
+
+        assert address == context.client.redirect_uri
+        assert query["error"] == unquote(error)
+        assert query["iss"] == Credentials.issuer()
+        refute Map.has_key?(query, "code")
+        assert events("sign_in.authorize", :allowed) == []
+      end
+    end
+
+    test "every error_description holds only RFC 6749's characters", context do
+      for extra <- [
+            %{"scope" => "openid profile"},
+            %{"code_challenge_method" => "plain"},
+            %{"response_type" => "token"}
+          ] do
+        {_address, query} = context |> signed_in() |> authorize(context, extra) |> returned()
+        description = query["error_description"] || ""
+        assert description =~ ~r/\A[\x20-\x21\x23-\x5B\x5D-\x7E]*\z/
+      end
+    end
+  end
+
+  ## Nothing else reachable
+
+  describe "the protocol's other endpoints" do
+    for path <-
+          ~w(/oauth/register /oauth/par /oauth/introspect /oauth/revoke /oauth/device_authorization
+                   /oauth/bc-authorize /.well-known/openid-credential-issuer /.well-known/oauth-authorization-server) do
+      test "#{path} answers nothing" do
+        assert post(build_conn(), unquote(path)).status == 404
+      end
+    end
+
+    test "the authorization endpoint does not answer a POST" do
+      assert post(build_conn(), "/oauth/authorize").status == 404
+    end
+  end
+end

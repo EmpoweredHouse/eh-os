@@ -9,6 +9,18 @@ break what the one before it offered.
 
 ### Added
 
+- The authorization endpoint of sign-in through EHOS, `GET /oauth/authorize`
+  ([D-64](docs/adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md),
+  [D-66](docs/adr/0066-pkce-stays-required-and-the-conformance-gate-runs-the-basic-modules-with-private-key-jwt.md)),
+  on attesto 2.1.0's protocol core:
+  - the code flow only, with PKCE (`S256`), `state` and `nonce` required, the one scope `openid`;
+  - a person signed in to the console is signed in to the application; one with no role in any
+    application of the request's granted set is refused on EHOS's own page, and recorded;
+  - the absolute limit of twelve hours from the sign-in at EHOS, and `max_age`, make the person sign
+    in again;
+  - the response carries `iss`.
+
+  No release serves a client yet: they come with Stage 9's step 2.
 - The issuer document at `/.well-known/ehos-issuer`, `ehos.issuer/v1`: the issuer, where its keys
   are, the credentials' format and the longest one EHOS issues (`credential_max_lifetime`), for
   applications to bound a credential's lifetime by

@@ -40,6 +40,15 @@ defmodule EhosWeb.Router do
     get "/ehos-issuer", IssuerController, :show
   end
 
+  # D-64: the authorization endpoint of sign-in, in the browser's session, so that the person
+  # signed in to the console is the person signed in to the application. Each endpoint of the
+  # protocol is mounted by name; nothing else of it answers.
+  scope "/oauth", EhosWeb do
+    pipe_through :browser
+
+    get "/authorize", SignInController, :authorize
+  end
+
   # D-51: the JSON Schema of each version of ehos.yaml, public for the same reason.
   scope "/schemas", EhosWeb do
     get "/ehos.yaml/:file", SchemaController, :show

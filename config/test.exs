@@ -41,6 +41,10 @@ config :ehos, Ehos.Operator, manager: false, kube: Ehos.Operator.KubeMock
 config :ehos, :environments_cluster, Ehos.Environments.ClusterMock
 config :ehos, :deployments_cluster, Ehos.Deployments.ClusterMock
 
+# Sign-in's clients come from a mock until Stage 9's step 2 derives them from deployments; a
+# release, compiled without this, knows none (Ehos.SignIn.Clients).
+config :ehos, Ehos.SignIn, clients: Ehos.SignIn.ClientsMock
+
 # Tests make the poller's passes themselves (Ehos.Deployments.Poller.pass/1).
 config :ehos, Ehos.Deployments.Poller, enabled: false
 
