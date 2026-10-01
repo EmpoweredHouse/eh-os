@@ -6,23 +6,35 @@ Updated at the end of every session. A new session starts here, then reads the s
 
 | Step | State | Evidence |
 | --- | --- | --- |
-| 0 · This plan, the stage in ROADMAP.md and TESTING.md | in review on `plan/browser-sign-in` | — |
+| 0 · This plan, the stage in ROADMAP.md and TESTING.md | merged: PR #102, `c1abb5c`, on 1 October 2026, with D-66 and D-44 accepted by the user | CI on PR #102's last commit `73c792b` (run 36873159050): all five jobs green |
 | 1 · The spike: attesto against D-64's six gates | done on 1 October 2026, on `spike/attesto-gate` (local, never merged): gates 1, 2, 4, 5 and 6 pass with attesto's core behind EHOS's own controllers; gate 3 passes apart from what D-64 accepts; its two findings decided by the user in D-66 | the spike's result under step 1: 21 tests on the branch, and the OpenID Foundation's suite (image `sha256:0c9f3245…`) run against it, plans `J3sonmWiGSIlG`, `B0uZUXm9QtmFc` and `qzMFkIjc8JeJa` |
-| 2 · Clients: a key pair per workload × environment, from the operator | not started | — |
-| 3 · Which applications a client may get credentials for | not started | — |
-| 4 · The provider in the governance plane | not started | — |
+| 2 · Clients: a key pair per workload × environment, from the operator | not started; waits for Stage 5's step 8 | — |
+| 3 · Which applications a client may get credentials for | not started; after step 4 | — |
+| 4 · The provider in the governance plane | next, alongside Stage 5's step 8 | — |
 | 5 · The conformance suite in CI | not started | — |
-| 6 · The browser-session Plug in `eh_os_contract_auth` | not started, in `eh-os-contract` | — |
+| 6 · The browser-session Plug in `eh_os_contract_auth` | not started, in `eh-os-contract`; may start alongside step 4 | — |
 | 7 · The template and `ehos-ledger` sign people in | not started, in `ehos-tools` and `ehos-ledger` | — |
 | 8 · The closing test | not started | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** steps 0 and 1, started on 1 October 2026, in parallel with the end of Stage 5 (the
-user's choice). The spike is done: attesto's core stays the provider, and D-66 records what it
-settled. Steps 2 onwards wait for Stage 5 to close, since they change the operator, `ehos.yaml` and
-the console that its steps 7 and 8 are still changing.
+**Current:** steps 0 and 1 are done (1 October 2026). Stage 5 is at its step 8, the closing test,
+with step 7 merged.
 
-**Next:** once Stage 5 closes, step 2. Nothing is waiting on the user.
+**Order of the steps (the user's choice, 2 October 2026).** What waits for Stage 5 is only what
+touches the code its closing test exercises:
+
+- **Step 4 now**, alongside Stage 5's step 8. It is mostly new code (`Ehos.SignIn`, its routes, its
+  tables, and `Ehos.Credentials`), which the closing test does not touch. Until step 2 is merged,
+  its clients come from configuration, in tests only; it is the largest step, and the spike left
+  its outline and the defects to avoid.
+- **Step 6 alongside it**, in `eh-os-contract`: D-64 and D-66 fix the protocol, so the Plug does
+  not wait for EHOS's endpoints.
+- **Step 2 once Stage 5's step 8 is merged.** It changes the operator, the `EhosDeployment`'s status
+  and what D-56 gives a workload, which the closing test proves; 7a has just changed that status.
+- **Then step 3**, and clients derived from deployments wired into step 4's provider; then steps 5,
+  7 and 8.
+
+**Next:** step 4, on `stage-9/04-provider`. Nothing is waiting on the user.
 
 ## Context
 
@@ -245,7 +257,10 @@ self-signed certificate for `host.docker.internal`, a seed script and the suite'
 
 ### 4 · The provider in the governance plane — D-64
 
-Built on what the spike chose. In order, each with its tests from D-64's *Confirmation*:
+Built on what the spike chose, alongside Stage 5's step 8. Until step 2 is merged, the clients
+it serves come from configuration, in tests only; step 2 replaces that with the clients EHOS derives
+from deployments, and no release serves a configured client. In order, each with its tests from
+D-64's and D-66's *Confirmation*:
 
 - discovery at `/.well-known/openid-configuration`, with `issuer` and `jwks_uri` from the same
   function D-44's document will use;
