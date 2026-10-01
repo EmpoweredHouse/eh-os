@@ -32,9 +32,11 @@ defmodule Ehos.Cluster.DeploymentStatusTest do
     abandoned = deployments!(action: "abandon", manifest: manifest)
     assert abandoned["state"] == "pending"
 
-    written_in =
+    # The spec as the poll saw the poller write it: the next deployment below writes its own.
+    {written_in, written} =
       seconds_until("the poller did not write #{abandoned["id"]}'s object", @written_within, fn ->
-        spec()["deployment"] == abandoned["id"]
+        written = spec()
+        if written["deployment"] == abandoned["id"], do: written
       end)
 
     # The pull, the migration and the rollout, when an earlier run left no copy of the image.
@@ -42,15 +44,15 @@ defmodule Ehos.Cluster.DeploymentStatusTest do
 
     stalling = deployments!(action: "deploy", manifest: never_ready(manifest))
 
-    %{abandoned: abandoned, written_in: written_in, stalling: stalling}
+    %{abandoned: abandoned, written_in: written_in, written: written, stalling: stalling}
   end
 
   @tag evidence: "D-65"
   test "a deployment whose writer died after the decision is written by the poller, within #{@written_within} s",
-       %{abandoned: abandoned, written_in: written_in} do
+       %{abandoned: abandoned, written_in: written_in, written: written} do
     assert written_in <= @written_within
-    assert spec()["image"] == @image
-    assert spec()["deployment"] == abandoned["id"]
+    assert written["image"] == @image
+    assert written["deployment"] == abandoned["id"]
   end
 
   @tag evidence: "D-65"
@@ -114,13 +116,14 @@ defmodule Ehos.Cluster.DeploymentStatusTest do
     output |> binary_part(start, byte_size(output) - start) |> Jason.decode!()
   end
 
-  # Seconds until `fun` holds, polled every half second, failing past `bound`.
+  # The seconds until `fun` returns something, polled every half second, and what it returned;
+  # failing past `bound`.
   defp seconds_until(what, bound, fun) do
     started = System.monotonic_time(:millisecond)
 
     Enum.find_value(1..(bound * 2), fn attempt ->
       if attempt > 1, do: Process.sleep(500)
-      if fun.(), do: (System.monotonic_time(:millisecond) - started) / 1000
+      if found = fun.(), do: {(System.monotonic_time(:millisecond) - started) / 1000, found}
     end) || flunk("#{what} within #{bound} s")
   end
 

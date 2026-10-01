@@ -2,8 +2,8 @@
 # prelude that binds `manifest` (an `ehos.manifest/v2`), `image` (pinned by digest) and `run` (a
 # number unique to the test run), and after administrator.exs, which binds `invite` and
 # `administrator`, and environment.exs, which binds `served_by_shared`. The release is not started
-# there, so this reads the signing keys the server reads and opens the repository itself, as
-# Ehos.Release does.
+# there, so this reads the signing keys the server reads, starts Ehos.PubSub, which a decision
+# broadcasts its moves on, and opens the repository itself, as Ehos.Release does.
 #
 # It goes through the functions the console calls, as an administrator, so every step is decided
 # and recorded as it is there:
@@ -31,6 +31,11 @@ alias Ehos.RoleBindings
 :ok = Application.ensure_loaded(:ehos)
 {:ok, keys} = Keys.load(System.fetch_env!("SIGNING_KEYS_DIR"))
 :ok = Keys.put(keys)
+# The release is not started here: the decision broadcasts its moves on Ehos.PubSub (D-65).
+{:ok, _started} = Application.ensure_all_started(:phoenix_pubsub)
+
+{:ok, _pubsub} =
+  Supervisor.start_link([{Phoenix.PubSub, name: Ehos.PubSub}], strategy: :one_for_one)
 
 {:ok, printed, _apps} =
   Ecto.Migrator.with_repo(Repo, fn _repo ->

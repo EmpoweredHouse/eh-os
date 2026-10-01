@@ -1,8 +1,9 @@
 # Run by the cluster tests in the governance pod, with `bin/ehos eval`, after a prelude that binds
-# `action` and what it needs, administrator.exs and environment.exs. The release is not started
-# there, so the poller does not run in it: the governance server's own poller moves what this
-# decides. It opens the repository itself, as Ehos.Release does. It prints one line,
-# `DEPLOYMENTS <json>`.
+# `action` and what it needs, administrator.exs and environment.exs. What the prelude binds is read
+# from `binding()`, since this file is compiled whole and each action binds only its own. The
+# release is not started there, so the poller does not run in it: the governance server's own
+# poller moves what this decides. It opens the repository itself, as Ehos.Release does, and starts
+# Ehos.PubSub, which a decision broadcasts its moves on. It prints one line, `DEPLOYMENTS <json>`.
 #
 # - `"deploy"`, with `environment`, `image` and `manifest`: deploys the image there with the
 #   manifest as an administrator, through `Ehos.Deployments.deploy/5` as the console does, in an
@@ -34,8 +35,14 @@ defmodule Ehos.ClusterTest.DyingWriter do
   def deployment_objects, do: exit(:killed)
 end
 
+given = Map.new(binding())
+
 {:ok, _started} = Application.ensure_all_started(:ssl)
 :ok = Application.ensure_loaded(:ehos)
+{:ok, _started} = Application.ensure_all_started(:phoenix_pubsub)
+
+{:ok, _pubsub} =
+  Supervisor.start_link([{Phoenix.PubSub, name: Ehos.PubSub}], strategy: :one_for_one)
 
 listed = fn %Deployment{} = deployment ->
   Map.take(deployment, [:id, :state, :failure, :image, :image_digest, :object, :inserted_at])
@@ -43,24 +50,24 @@ end
 
 {:ok, printed, _apps} =
   Ecto.Migrator.with_repo(Repo, fn _repo ->
-    case action do
+    case given.action do
       "states" ->
         import Ecto.Query, only: [from: 2]
 
-        Repo.all(from d in Deployment, where: d.id in ^ids)
+        Repo.all(from d in Deployment, where: d.id in ^given.ids)
         |> Map.new(&{&1.id, listed.(&1)})
         |> Jason.encode!()
 
       deciding when deciding in ["deploy", "abandon"] ->
         admin = Scope.for_person(administrator.())
-        there = served_by_shared.(admin, environment)
+        there = served_by_shared.(admin, given.environment)
 
         if deciding == "abandon",
           do: Application.put_env(:ehos, :deployments_cluster, Ehos.ClusterTest.DyingWriter)
 
         decided =
           try do
-            Deployments.deploy(admin, there, image, manifest)
+            Deployments.deploy(admin, there, given.image, given.manifest)
           catch
             :exit, :killed -> :abandoned
           end
