@@ -9,7 +9,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
   import Mox
 
-  alias Ehos.Operator.{Binding, DeploymentController, Environment, KubeMock}
+  alias Ehos.Operator.{Binding, DeploymentController, Environment, KubeMock, Rollout}
 
   @moduletag evidence: "D-54"
   @moduletag :capture_log
@@ -815,7 +815,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     update(cluster, "Deployment", "ehos-env-production", "ledger", fn deployment ->
       deployment
       |> put_in(["metadata", "generation"], 4)
-      |> put_in(["metadata", "annotations"], %{Ehos.Operator.Rollout.annotation() => made_from})
+      |> put_in(["metadata", "annotations"], %{Rollout.annotation() => made_from})
       |> Map.put("status", %{
         "observedGeneration" => 4,
         "replicas" => 1,
@@ -904,7 +904,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       deployment = fetch(cluster, "Deployment", "ehos-env-production", "ledger")
 
-      assert deployment["metadata"]["annotations"][Ehos.Operator.Rollout.annotation()] ==
+      assert deployment["metadata"]["annotations"][Rollout.annotation()] ==
                "2-restored"
 
       # Later passes keep the spec put back, and never the stalled generation.

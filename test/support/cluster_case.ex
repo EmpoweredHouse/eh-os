@@ -369,64 +369,69 @@ defmodule Ehos.ClusterCase do
   def drop_binding_data(schema) do
     data = "ehos-data"
 
-    for sql <- [
-          "DROP SCHEMA IF EXISTS #{schema} CASCADE",
-          "DROP ROLE IF EXISTS #{schema}_app",
-          "DROP ROLE IF EXISTS #{schema}_owner"
-        ] do
-      kubectl([
-        "-n",
-        data,
-        "exec",
-        "shared-1",
-        "-c",
-        "postgres",
-        "--",
-        "psql",
-        "-d",
-        "apps",
-        "-c",
-        sql
-      ])
-    end
+    # Each is best effort: what is already gone is left as it is.
+    _dropped =
+      for sql <- [
+            "DROP SCHEMA IF EXISTS #{schema} CASCADE",
+            "DROP ROLE IF EXISTS #{schema}_app",
+            "DROP ROLE IF EXISTS #{schema}_owner"
+          ] do
+        kubectl([
+          "-n",
+          data,
+          "exec",
+          "shared-1",
+          "-c",
+          "postgres",
+          "--",
+          "psql",
+          "-d",
+          "apps",
+          "-c",
+          sql
+        ])
+      end
 
-    with {output, 0} <- kubectl(["-n", data, "get", "database", "shared-apps", "-o", "json"]),
-         {start, _length} <- :binary.match(output, "{") do
-      database = output |> binary_part(start, byte_size(output) - start) |> Jason.decode!()
-      schemas = Enum.reject(database["spec"]["schemas"] || [], &(&1["name"] == schema))
+    _patched =
+      with {output, 0} <- kubectl(["-n", data, "get", "database", "shared-apps", "-o", "json"]),
+           {start, _length} <- :binary.match(output, "{") do
+        database = output |> binary_part(start, byte_size(output) - start) |> Jason.decode!()
+        schemas = Enum.reject(database["spec"]["schemas"] || [], &(&1["name"] == schema))
 
-      kubectl([
-        "-n",
-        data,
-        "patch",
-        "database",
-        "shared-apps",
-        "--type=merge",
-        "-p",
-        Jason.encode!(%{"spec" => %{"schemas" => schemas}})
-      ])
-    end
+        kubectl([
+          "-n",
+          data,
+          "patch",
+          "database",
+          "shared-apps",
+          "--type=merge",
+          "-p",
+          Jason.encode!(%{"spec" => %{"schemas" => schemas}})
+        ])
+      end
 
     dashed = String.replace(schema, "_", "-")
 
-    kubectl([
-      "-n",
-      data,
-      "delete",
-      "databaserole",
-      "#{dashed}-owner",
-      "#{dashed}-app",
-      "--wait=false"
-    ])
+    _deleted =
+      kubectl([
+        "-n",
+        data,
+        "delete",
+        "databaserole",
+        "#{dashed}-owner",
+        "#{dashed}-app",
+        "--wait=false"
+      ])
 
-    kubectl([
-      "-n",
-      data,
-      "delete",
-      "secret",
-      "ehos-role-#{dashed}-owner",
-      "ehos-role-#{dashed}-app"
-    ])
+    _deleted =
+      kubectl([
+        "-n",
+        data,
+        "delete",
+        "secret",
+        "ehos-role-#{dashed}-owner",
+        "ehos-role-#{dashed}-app"
+      ])
 
     :ok
   end

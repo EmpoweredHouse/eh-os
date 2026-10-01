@@ -10,6 +10,8 @@ defmodule Ehos.Operator.Manager do
 
   use Bonny.Operator, default_watch_namespace: Ehos.Cluster.namespace()
 
+  alias Ehos.Operator.{Binding, Environment}
+
   step(Bonny.Pluggable.Logger, level: :info)
   step(:delegate_to_controller)
   # An object deleted while it is being reconciled has no status left to write: safe mode logs the
@@ -53,14 +55,14 @@ defmodule Ehos.Operator.Manager do
   @doc false
   @spec owned() :: [map()]
   def owned do
-    {managed_by, operator} = Ehos.Operator.Environment.managed_by()
+    {managed_by, operator} = Environment.managed_by()
 
     for {api_version, kind} <- @owned do
       %{
         query:
           K8s.Client.watch(api_version, kind, namespace: :all)
           |> K8s.Selector.label(%{managed_by => operator})
-          |> K8s.Selector.label_exists(Ehos.Operator.Binding.application_label()),
+          |> K8s.Selector.label_exists(Binding.application_label()),
         controller: Ehos.Operator.OwnedController
       }
     end
