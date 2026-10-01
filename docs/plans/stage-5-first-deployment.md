@@ -35,6 +35,36 @@ one that the developer creates; in CI the job's own token, which the package mus
 `mix eh_os_contract.manifest` writes v2 (D-52), so 6c deploys with a v2 written from its
 `ehos.yaml` and its v1 until then.
 
+**7a, built** (on `stage-5/07a-operator-status`, from `7af6485`): D-65 for the operator.
+
+- **`Ehos.Operator.Rollout`**, pure: which spec a pass applies (the spec, or once its generation
+  stalled the one in `status.lastAvailable`, or with none the spec's `Deployment` with no replica),
+  whether the `Deployment` made from this generation reports `ProgressDeadlineExceeded`, and the
+  status: `image` (the digest every serving pod of the current template reports), `deployment`
+  (the spec's new `deployment`), `Available`, `Progressing`, `lastAvailable` and `stalled`. The
+  `Deployment` carries the annotation `ehos.empowered.house/generation`, the generation it was made
+  from, `-restored` when put back, so what it reports is never read as another generation's.
+- **`DeploymentController`** reads the `Deployment` before it applies anything, records a stall,
+  applies the workload of the source, its `Service`s, routes and rule too, and writes the status
+  from the `Deployment` and the workload's pods.
+- **`Ehos.Operator.OwnedController`**: watches of `Deployment`, `Service`, `Ingress` and
+  `NetworkPolicy` in every namespace, by the managed-by and application labels; a change
+  reconciles the `EhosDeployment` its labels name, for an object in that environment's namespace.
+  The periodic list of them is not acted on.
+- **The definition**: `spec.deployment`, which the workload ignores, and the status fields, with
+  `lastAvailable` carrying the spec's fields but none of its rules.
+- **Tests**: `rollout_test.exs` and the controller's new cases (each source, a stall put back with
+  its whole workload and kept, a first deployment scaled to zero, a later decision tried again);
+  the cluster's `rollout_test.exs`: available with digest, decision and spec; a `kubectl` edit of
+  the `Deployment`'s replicas, the `Service`'s selector, and the route and the rule deleted, each
+  undone within 25 s; a killed pod back; a spec whose readiness never passes stalled with the
+  previous copy answering throughout and put back; a first deployment that stalls scaled to zero.
+  On the local cluster, 5 of 5 in 379 s, and the whole cluster suite 95 of 95; `ledger-production`
+  from 6c got its status on the first pass after the deploy. `mix precommit`: 1153 tests and 24
+  doctests, coverage 94.16%; one run had one failure that two reruns did not show.
+- Not checked: each cluster test with its mechanism removed. Auto mode refuses running tests on
+  code with a protection taken out; the watch's bound (25 s) is below the periodic pass's 30 s.
+
 **6c, as merged** (PR #99, `f7b2330`, from `e1a3af9`, after D-63's code was merged):
 
 - **`test/cluster/first_deployment_test.exs`**, which step 8's closing test can grow from: through
