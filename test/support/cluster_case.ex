@@ -307,7 +307,7 @@ defmodule Ehos.ClusterCase do
   end
 
   @doc """
-  Runs `script`, a file in `test/support/cluster`, in the governance container with
+  Runs `script`, a path from the repository's root, in the governance container with
   `bin/ehos eval`, which holds the signing keys and reads `config/runtime.exs` as the server
   does. Before it come `bindings`, each a variable bound to its value, and `administrator.exs`.
   The script prints one line, `<marker> <json>`: the JSON, decoded, is returned.
@@ -317,7 +317,11 @@ defmodule Ehos.ClusterCase do
   """
   @spec governance_eval!(Path.t(), String.t(), keyword()) :: term()
   def governance_eval!(script, marker, bindings) do
-    prelude = for {name, value} <- bindings, into: "", do: "#{name} = #{inspect(value)}\n"
+    prelude =
+      for {name, value} <- bindings,
+          into: "",
+          do: "#{name} = #{inspect(value, limit: :infinity, printable_limit: :infinity)}\n"
+
     support = "test/support/cluster"
 
     {output, status} =

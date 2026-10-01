@@ -36,12 +36,22 @@ defmodule Ehos.Cluster.FirstDeploymentTest do
   setup_all do
     require_pull_credential!()
 
-    %{"deployment" => deployment, "clerk" => clerk, "auditor" => auditor} =
+    deployed =
       governance_eval!(@script, "FIRST_DEPLOYMENT",
         manifest: File.read!(@manifest),
         image: @image,
         run: System.system_time(:millisecond)
       )
+
+    # Matched without printing it: what does not match would show the credentials in CI's log.
+    context =
+      case deployed do
+        %{"deployment" => deployment, "clerk" => clerk, "auditor" => auditor} ->
+          %{deployment: deployment, clerk: clerk, auditor: auditor}
+
+        other ->
+          flunk("#{@script} printed #{inspect(Map.keys(other))}, not deployment, clerk, auditor")
+      end
 
     # The installation's credential, copied into the environment, which the kubelet pulls with.
     await(
@@ -54,11 +64,19 @@ defmodule Ehos.Cluster.FirstDeploymentTest do
     )
 
     # The operator makes the workload once the binding's roles, schema and grants are in place, then
-    # the kubelet pulls the image and the migration runs as the schema's owner. On a cluster that
-    # ran an earlier image, its pods go once the new ones are ready.
-    await("ledger did not run #{@image} alone", 600, fn -> serving_pods() != [] end)
+    # the kubelet pulls the image and the migration runs as the schema's owner. A pull or a
+    # migration that fails ends the rollout at its progress deadline, which says why.
+    await("the operator did not make ledger's workload", 300, fn ->
+      match?({_output, 0}, kubectl(["-n", @env_namespace, "get", "deployment", "ledger"]))
+    end)
 
-    %{deployment: deployment, clerk: clerk, auditor: auditor}
+    kubectl!(["-n", @env_namespace, "rollout", "status", "deployment/ledger", "--timeout=6m"])
+
+    # On a cluster that ran an earlier image, its pods go once the new ones are ready, and the
+    # operator may not have applied the new spec when the rollout above returned.
+    await("ledger did not run #{@image} alone", 180, fn -> serving_pods() != [] end)
+
+    context
   end
 
   @tag evidence: "D-52"
@@ -154,21 +172,27 @@ defmodule Ehos.Cluster.FirstDeploymentTest do
     end
   end
 
-  # Every pod of ledger's that is not finished: once each runs the image, ready, and none is going.
-  # Empty until then.
+  # Every pod of ledger's workload that is not finished, the grants Job's left out: once each runs
+  # the image, ready, and none is going. Empty until then, and while kubectl fails.
   defp serving_pods do
-    pods =
-      json!([
+    {output, status} =
+      kubectl([
         "-n",
         @env_namespace,
         "get",
         "pods",
         "-l",
-        "ehos.empowered.house/application=ledger",
+        "ehos.empowered.house/application=ledger,!job-name",
         "--field-selector=status.phase!=Failed,status.phase!=Succeeded",
         "-o",
         "json"
-      ])["items"]
+      ])
+
+    pods =
+      with 0 <- status,
+           {:ok, %{"items" => items}} <- Jason.decode(output),
+           do: items,
+           else: (_ -> [])
 
     serving? = fn pod ->
       [app] = pod["spec"]["containers"]
@@ -191,10 +215,10 @@ defmodule Ehos.Cluster.FirstDeploymentTest do
   end
 
   # Through the cluster's ingress at this machine's port 443, with the server name of the
-  # application's address, verified against the cluster's CA (D-62). Traefik answers 404 until it
-  # has read the route, and serves its own certificate for a moment after the route's Secret
-  # appears: both are waited out, a minute at most. Nothing else is retried, so a command reaches
-  # ledger once, and is decided once.
+  # application's address, verified against the cluster's CA (D-62). Traefik answers its own 404
+  # until it has read the route, and 503 while the Service has no ready endpoint, and serves its
+  # own certificate for a moment after the route's Secret appears: those are retried, a minute at
+  # most. Any other answer or error is not, since ledger may have decided the command.
   defp command(token, capability, body) do
     auth = if token, do: [auth: {:bearer, token}], else: []
 
@@ -213,17 +237,24 @@ defmodule Ehos.Cluster.FirstDeploymentTest do
         ] ++ auth
       )
 
+    if before_ledger?(nil, response),
+      do: flunk("#{@host} was not routed to ledger within a minute: #{response.status}")
+
     {response.status, response.body}
   end
 
-  # Traefik's own answers, before it routes to the application: no route yet, or no endpoint.
-  defp before_ledger?(_request, %Req.Response{status: status}), do: status in [404, 502, 503]
+  defp before_ledger?(_request, %Req.Response{status: 404, body: "404 page not found" <> _}),
+    do: true
+
+  # Traefik's text for a Service with no endpoint, as its empty backend and its load balancer say it.
+  defp before_ledger?(_request, %Req.Response{status: 503, body: body}) when is_binary(body),
+    do: String.starts_with?(body, ["Service Unavailable", "no available server"])
 
   # The handshake failed, so nothing was sent: Traefik's own certificate, or no connection at all.
   defp before_ledger?(_request, %Req.TransportError{reason: reason}),
     do: match?({:tls_alert, _alert}, reason) or reason == :econnrefused
 
-  defp before_ledger?(_request, _exception), do: false
+  defp before_ledger?(_request, _other), do: false
 
   # The data, read in the instance's pod as PostgreSQL's own superuser: each row as a JSON object,
   # so NULL stays nil and no column is split on a separator.
