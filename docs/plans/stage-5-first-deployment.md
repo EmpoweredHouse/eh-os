@@ -13,13 +13,14 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 4 · Environments in the console, realised by the operator | merged: PR #67, `572d113`; follow-ups #63, #64, #66 and #68 (#65 fixed there); D-58 accepted by the user on 30 September 2026 | CI on `572d113` (run 36681165847): all five jobs green; Check ran 893 tests and 14 doctests, coverage 94.33% (the floor is 94) |
 | 5a · The register of resources, bindings, and the data instances in the chart | merged: PR #71, `95fa76d`; follow-ups #69, #70 and #72 | CI on `95fa76d` (run 36705355225): green; on the PR's last commit `5a91555` (run 36704800290): green |
 | 5b · The operator provisions a binding: roles, schema, passwords, grants | merged: PR #77, `96b4a36`; follow-up #73 merged: PR #80, `02a0d0a`; open follow-ups #74–#76, #78 and #79; D-59, D-60 and D-61 accepted by the user | CI on `96b4a36` (run 36769001911): green; on #80's merge `02a0d0a` (run 36773277133): green |
-| 6 · Deploying by digest | 6a merged: PR #83, `affb0a5`, on 1 October 2026; follow-up #84; D-62 accepted by the user on 1 October 2026. 6b1 (the decision and the API) merged: PR #85, `e77f44e`, on 1 October 2026. 6b2 (the console) merged: PR #87, `c2ea39f`, on 1 October 2026; follow-ups #88 and #89. 6c (the first client application) in review from `stage-5/06c-first-client`, follow-up #98 | CI on `affb0a5` (run 36788775363): all five jobs green, Cluster included; on #85's last commit `eecfe10` (run 36793692708): all five green; on `e77f44e` (run 36824728288) and `c2ea39f` (run 36834574328): Check, Docs, Workflows and Cluster green, Image red for Debian's unfixed CVEs, which #90 fixed |
+| 6 · Deploying by digest | 6a merged: PR #83, `affb0a5`, on 1 October 2026; follow-up #84; D-62 accepted by the user on 1 October 2026. 6b1 (the decision and the API) merged: PR #85, `e77f44e`, on 1 October 2026. 6b2 (the console) merged: PR #87, `c2ea39f`, on 1 October 2026; follow-ups #88 and #89. 6c (the first client application) merged: PR #99, `f7b2330`, on 1 October 2026; follow-up #98. Step 6 is done | CI on `affb0a5` (run 36788775363): all five jobs green, Cluster included; on #85's last commit `eecfe10` (run 36793692708): all five green; on `e77f44e` (run 36824728288) and `c2ea39f` (run 36834574328): Check, Docs, Workflows and Cluster green, Image red for Debian's unfixed CVEs, which #90 fixed; on #99's `f7a1509` (run 36855374016): all five green, Cluster 90 of 90; on `718d062`, its last commit, a plan wording change (run 36857454325), and on `f7b2330` (run 36858886712): running when step 7 started |
 | 6x · Schema names `ehos_<application>_<environment>`, refused when chosen — D-63 | merged: PR #86, `e525399`, on 1 October 2026, with D-63 accepted by the user that day; its cluster test's one missed name fixed in PR #97, `e1a3af9`. Also merged that day: PR #90, `6da9a0e`, which takes Debian's security fixes when the image is built | CI on `6da9a0e` (run 36838471715): all five green; on `e525399` (run 36838511588): Cluster red for the name #97 fixed, the rest green; on `e1a3af9` (run 36841211011): running when 6c started |
-| 7 · Status back, and what the operator undoes | not started | — |
+| 7 · Status back, and what the operator undoes | started on 1 October 2026 on `stage-5/07-status-back` | — |
 | 8 · The closing test — P-7, FM-11, FM-28, the recorded digest | not started | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** step 6, started on 30 September 2026. Steps 3 and 5 are done. Step 3 was finished
+**Current:** step 7, started on 1 October 2026, once step 6 ended with 6c (PR #99, `f7b2330`).
+Step 6 started on 30 September 2026. Steps 3 and 5 are done. Step 3 was finished
 that day: the template in `ehos-tools` follows D-51, D-55 and D-56, and
 `EmpoweredHouse/ehos-ledger` was generated from it, with its image and manifest published by its
 own CI. Step 5 ended with 5b (PR #77, `96b4a36`) and its follow-up #73 (PR #80, `02a0d0a`), both
@@ -34,7 +35,7 @@ one that the developer creates; in CI the job's own token, which the package mus
 `mix eh_os_contract.manifest` writes v2 (D-52), so 6c deploys with a v2 written from its
 `ehos.yaml` and its v1 until then.
 
-**6c, built** (on `stage-5/06c-first-client`, from `e1a3af9`, after D-63's code was merged):
+**6c, as merged** (PR #99, `f7b2330`, from `e1a3af9`, after D-63's code was merged):
 
 - **`test/cluster/first_deployment_test.exs`**, which step 8's closing test can grow from: through
   the functions the console calls, in the governance pod (`test/support/cluster/first_deployment.exs`),
@@ -567,8 +568,8 @@ named, since the user had not chosen between steps 3 and 4. Built:
   `remove/2`, through `Ehos.Environments.Cluster`), and its server's container, only it, carries
   the account's token. `/environments` and `/environments/:name` are open to anyone signed in;
   creating and removing need `ehos.environment.manage`. They read the operator's `Ready` on opening
-  and every five seconds; the governance plane's watch comes with step 7, where a state change must
-  be recorded.
+  and every five seconds; the governance plane's poller comes with step 7, which records a deployment's moves in its row,
+  not in the audit record ([D-65](../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md)).
 - **The chart**: the `ClusterRole`s `ehos-operator` and `ehos-operator-namespace`, `patch` on EHOS
   objects for the finalizer, the admission policies `ehos-operator-writes` and
   `ehos-environment-images`, and the values under `environments`.
@@ -1043,7 +1044,7 @@ application, so that no binding is made in the form D-63 replaces.
 - The tests that use literal schema names change; `mix ecto.reset` and a new local cluster clear
   bindings in the old form.
 
-### 7 · Status back, and what the operator undoes — D-53, D-55
+### 7 · Status back, and what the operator undoes — D-53, D-55, D-65
 
 - The operator writes `status.image` from the pod's `imageID`, and the conditions `Available` and
   `Progressing`. The governance plane watches, moves the deployment
@@ -1055,6 +1056,47 @@ application, so that no binding is made in the form D-63 replaces.
 - **Verify:** a deployment whose readiness never passes ends `failed` with the previous copy
   serving; a `kubectl` edit of the `Deployment`, `Service`, `Ingress` or a `NetworkPolicy` is undone
   within a bound the test states; a killed pod returns.
+
+Planned on 1 October 2026. Two choices D-55 left open are
+[D-65](../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md),
+accepted by the user on 1 October 2026, with their options: the operator keeps the last available
+spec in status and applies it again when a rollout stalls; the governance plane polls the objects
+every 5 seconds rather than watching them. Split into two pull requests, the operator's first,
+since the governance plane's moves read what it reports:
+
+- **7a, the operator** (`stage-5/07a-operator-status`):
+  - `EhosDeployment`'s spec gains `deployment` (the row's id, ignored when building the workload),
+    and its status `image`, `deployment`, `lastAvailable` and `stalled`, with the CRD regenerated by
+    `mix ehos.gen.crds`;
+  - each pass reads the `Deployment` and the pods of its current pod template, and writes `image`,
+    `Available` and `Progressing` as D-65 says; on `Available` with the spec's digest it copies the
+    spec into `lastAvailable`;
+  - on `ProgressDeadlineExceeded` it applies the workload made from `lastAvailable`, records the
+    stalled generation and leaves it alone afterwards; with no `lastAvailable` it scales the
+    `Deployment` to zero;
+  - watches of `Deployment`, `Service`, `Ingress` and `NetworkPolicy` in every namespace, by the
+    managed-by label, each event reconciling its owner `<application>-<environment>` in
+    `ehos-system`; an edit is undone within one pass;
+  - unit tests of each condition and of the rollback with the mocked cluster; cluster tests: an
+    image whose readiness never passes, over `ehos-ledger`'s, ends with `Progressing=False` and the
+    previous copy answering; a first deployment that stalls ends with no replica; a `kubectl` edit
+    of each kind is undone within the bound; a killed pod returns.
+- **7b, the governance plane** (`stage-5/07b-status-back`):
+  - the deployment's row keeps the spec the decision wrote (a migration), and the decision writes
+    `spec.deployment`;
+  - `Ehos.Deployments.Poller`, one per governance node: every 5 seconds, a list of the
+    `EhosDeployment` objects, then each move D-65 lists, by conditional update, with the earlier
+    deployments marked `superseded`; a `pending` one older than 30 seconds written again, or
+    superseded; an object overwritten by a late write put right;
+  - the moves broadcast on `Ehos.PubSub`; the application's tab and `/environments/:name` reload;
+  - with `superseded` marked, the in-force queries (`history/3`, `deployed/2`, `taken/3`,
+    `object/2`) read only the states that can be in force, which an index serves;
+  - unit tests of every move and of two nodes moving one row; cluster tests: a deployment of
+    `ehos-ledger` reaches `active`, its predecessor `superseded`; a stalled one `failed`; a
+    deployment whose writer is killed after the decision reaches the cluster within the bound.
+- Not in step 7: FM-12's orphaned objects (G-20, #68); the operator's calls per pass (#76), which
+  the watches make more frequent and which 7a measures; environments' status through the poller
+  (#66).
 
 ### 8 · The closing test — P-7, FM-11, FM-28, the recorded digest
 
