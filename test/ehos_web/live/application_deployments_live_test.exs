@@ -28,8 +28,8 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
     admin = Scope.for_person(administrator)
-    production = environment_fixture(%{name: "production", type: "production"})
-    staging = environment_fixture(%{name: "staging"})
+    production = environment_fixture(%{type: "production"})
+    staging = environment_fixture()
     default_binding_fixture(production, resource_fixture(serves: :production))
 
     ClusterMock
@@ -66,29 +66,39 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
 
     refute has_element?(view, "#tab-versions")
     refute has_element?(view, "#versions-tab")
-    assert has_element?(view, "#tab-production[aria-current='page']")
-    assert has_element?(view, "#tab-staging")
+    # The environments are in the order of their names.
+    [first, second] = Enum.sort_by([c.production, c.staging], & &1.name)
+    assert has_element?(view, "#tab-#{first.name}[aria-current='page']")
+    assert has_element?(view, "#tab-#{second.name}")
+
+    render_patch(view, ~p"/applications/ledger?environment=#{c.production.name}")
 
     assert has_element?(view, "#in-force-image", @image)
     assert has_element?(view, "#in-force-manifest", c.in_force.manifest_digest)
     assert has_element?(view, "#in-force-state", "activating")
-    assert has_element?(view, "#in-force-address", "https://ledger.production.")
+    assert has_element?(view, "#in-force-address", "https://ledger.#{c.production.name}.")
     assert has_element?(view, "#deployment-#{c.failed.id}-state", "failed")
     assert has_element?(view, "#deployment-#{c.failed.id}-failure", "spec.image")
 
     assert has_element?(
              view,
-             "#deploy[href='/deploy?environment=production']"
+             "#deploy[href='/deploy?environment=#{c.production.name}']"
            )
   end
 
   test "shows a refusal from the record, with why", c do
-    {:ok, view, _html} = live(operator(c.conn), ~p"/applications/ledger?environment=staging")
+    {:ok, view, _html} =
+      live(operator(c.conn), ~p"/applications/ledger?environment=#{c.staging.name}")
 
     refusal = Repo.get_by!(Event, action: "deployment.deploy", outcome: :refused)
 
     assert has_element?(view, "#no-deployment")
-    assert has_element?(view, "#refusal-#{refusal.id}-why", "staging has no resource bound")
+
+    assert has_element?(
+             view,
+             "#refusal-#{refusal.id}-why",
+             "#{c.staging.name} has no resource bound"
+           )
   end
 
   test "keeps the versions for a holder of ehos.application.register, and the tabs beside them",
@@ -99,8 +109,8 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     assert has_element?(view, "#versions-tab")
     refute has_element?(view, "#deployments")
 
-    view |> element("#tab-production") |> render_click()
-    assert_patch(view, ~p"/applications/ledger?environment=production")
+    view |> element("#tab-#{c.production.name}") |> render_click()
+    assert_patch(view, ~p"/applications/ledger?environment=#{c.production.name}")
     assert has_element?(view, "#in-force-image", @image)
     refute has_element?(view, "#versions-tab")
   end
@@ -115,11 +125,14 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     )
 
     {:ok, view, _html} =
-      live(log_in_person(c.conn, bound), ~p"/applications/ledger?environment=production")
+      live(
+        log_in_person(c.conn, bound),
+        ~p"/applications/ledger?environment=#{c.production.name}"
+      )
 
     assert has_element?(view, "#tab-versions")
-    assert has_element?(view, "#tab-production")
-    refute has_element?(view, "#tab-staging")
+    assert has_element?(view, "#tab-#{c.production.name}")
+    refute has_element?(view, "#tab-#{c.staging.name}")
     assert has_element?(view, "#deploy")
   end
 

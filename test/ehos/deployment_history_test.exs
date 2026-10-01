@@ -29,7 +29,7 @@ defmodule Ehos.DeploymentHistoryTest do
     production = environment_fixture(%{type: "production"})
     default_binding_fixture(production, resource_fixture(serves: :production))
 
-    operator = person_fixture(%{email: "operator@example.com"})
+    operator = person_fixture()
     bind_role(operator, "ehos.platform_operator")
 
     %{
@@ -79,7 +79,8 @@ defmodule Ehos.DeploymentHistoryTest do
       assert listed.id == failed.id
       assert listed.failure =~ "spec.image"
 
-      assert %{kind: :refused, by: "operator@example.com", image: @image} = refused
+      assert %{kind: :refused, by: by, image: @image} = refused
+      assert by == c.operator.person.email
       assert refused.why == "ledger used a database in #{c.production.name}, which stays bound"
       assert refused.digest =~ "sha256:"
     end

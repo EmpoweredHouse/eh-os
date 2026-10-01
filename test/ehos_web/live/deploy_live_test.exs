@@ -25,7 +25,7 @@ defmodule EhosWeb.DeployLiveTest do
   setup %{conn: conn} do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
-    production = environment_fixture(%{name: "production", type: "production"})
+    production = environment_fixture(%{type: "production"})
     default_binding_fixture(production, resource_fixture(serves: :production))
 
     %{
@@ -43,9 +43,9 @@ defmodule EhosWeb.DeployLiveTest do
     |> stub(:apply_deployment, fn _deployment -> :ok end)
   end
 
-  defp preview(view, fields) do
+  defp preview(view, environment, fields) do
     view
-    |> form("#deploy-form", deployment: Map.merge(%{environment: "production"}, fields))
+    |> form("#deploy-form", deployment: Map.merge(%{environment: environment.name}, fields))
     |> render_submit()
   end
 
@@ -59,19 +59,18 @@ defmodule EhosWeb.DeployLiveTest do
   end
 
   test "offers the environments a person may deploy to, the one named first", c do
-    staging = environment_fixture(%{name: "staging"})
-    {:ok, view, _html} = live(c.conn, ~p"/deploy?environment=staging")
+    staging = environment_fixture()
+    {:ok, view, _html} = live(c.conn, ~p"/deploy?environment=#{staging.name}")
 
-    assert has_element?(view, "#deploy-form option[value='production']")
-    assert has_element?(view, "#deploy-form option[value='staging'][selected]")
-    assert staging.name == "staging"
+    assert has_element?(view, "#deploy-form option[value='#{c.production.name}']")
+    assert has_element?(view, "#deploy-form option[value='#{staging.name}'][selected]")
   end
 
   test "previews the deployment, then deploys what it showed", c do
     cluster_takes_it()
     {:ok, view, _html} = live(c.conn, ~p"/deploy")
 
-    preview(view, %{image: @image, manifest: v2()})
+    preview(view, c.production, %{image: @image, manifest: v2()})
 
     assert has_element?(view, "#deploy-preview", "ledger")
     assert has_element?(view, "#deploy-new-application")
@@ -85,7 +84,7 @@ defmodule EhosWeb.DeployLiveTest do
       view
       |> element("#confirm-deploy")
       |> render_click()
-      |> follow_redirect(c.conn, ~p"/applications/ledger?environment=production")
+      |> follow_redirect(c.conn, ~p"/applications/ledger?environment=#{c.production.name}")
 
     assert has_element?(tab, "#flash-info", "activating")
     assert has_element?(tab, "#in-force-image", @image)
@@ -96,7 +95,7 @@ defmodule EhosWeb.DeployLiveTest do
     {:ok, view, _html} = live(c.conn, ~p"/deploy")
 
     view
-    |> form("#deploy-form", deployment: %{environment: "production", image: @image})
+    |> form("#deploy-form", deployment: %{environment: c.production.name, image: @image})
     |> render_change()
 
     manifest =
@@ -112,26 +111,26 @@ defmodule EhosWeb.DeployLiveTest do
   end
 
   test "shows every refusal the decision would make, and offers no deploy", c do
-    staging = environment_fixture(%{name: "staging"})
+    staging = environment_fixture()
     {:ok, view, _html} = live(c.conn, ~p"/deploy")
 
-    preview(view, %{environment: staging.name, image: @image, manifest: v2()})
+    preview(view, staging, %{image: @image, manifest: v2()})
 
-    assert has_element?(view, "#deploy-refusals", "staging has no resource bound")
+    assert has_element?(view, "#deploy-refusals", "#{staging.name} has no resource bound")
     refute has_element?(view, "#confirm-deploy")
   end
 
   test "refuses an image not named by digest, or no manifest, before any preview", c do
     {:ok, view, _html} = live(c.conn, ~p"/deploy")
 
-    preview(view, %{image: "ghcr.io/empoweredhouse/ledger:latest", manifest: v2()})
+    preview(view, c.production, %{image: "ghcr.io/empoweredhouse/ledger:latest", manifest: v2()})
     assert has_element?(view, "#deploy-refused", "by digest")
     refute has_element?(view, "#deploy-preview")
 
-    preview(view, %{image: @image, manifest: "  "})
+    preview(view, c.production, %{image: @image, manifest: "  "})
     assert has_element?(view, "#deploy-refused", "Paste the manifest")
 
-    preview(view, %{image: @image, manifest: "{}"})
+    preview(view, c.production, %{image: @image, manifest: "{}"})
     assert has_element?(view, "#deploy-refused")
     refute has_element?(view, "#deploy-preview")
   end
@@ -139,7 +138,7 @@ defmodule EhosWeb.DeployLiveTest do
   test "asks for a new preview when the version in force changed after it", c do
     cluster_takes_it()
     {:ok, view, _html} = live(c.conn, ~p"/deploy")
-    preview(view, %{image: @image, manifest: v2()})
+    preview(view, c.production, %{image: @image, manifest: v2()})
 
     # Someone else deploys it meanwhile.
     {:ok, _} = Deployments.deploy(c.admin, c.production, @image, v2())
@@ -161,7 +160,7 @@ defmodule EhosWeb.DeployLiveTest do
       |> update_in(["serves"], &(&1 ++ [%{"name" => "api", "port" => 4002}]))
       |> Jason.encode!()
 
-    preview(view, %{image: @image, manifest: with_api})
+    preview(view, c.production, %{image: @image, manifest: with_api})
     assert has_element?(view, "#confirm-deploy")
 
     # ledger-api's web takes the name ledger's api would have (D-55).
@@ -181,13 +180,13 @@ defmodule EhosWeb.DeployLiveTest do
     |> stub(:apply_deployment, fn _deployment -> {:error, {:invalid, "spec.image: no"}} end)
 
     {:ok, view, _html} = live(c.conn, ~p"/deploy")
-    preview(view, %{image: @image, manifest: v2()})
+    preview(view, c.production, %{image: @image, manifest: v2()})
 
     {:ok, tab, _html} =
       view
       |> element("#confirm-deploy")
       |> render_click()
-      |> follow_redirect(c.conn, ~p"/applications/ledger?environment=production")
+      |> follow_redirect(c.conn, ~p"/applications/ledger?environment=#{c.production.name}")
 
     assert has_element?(tab, "#flash-error", "did not take")
     assert [%Deployment{id: id, state: :failed}] = Repo.all(Deployment)
@@ -208,7 +207,7 @@ defmodule EhosWeb.DeployLiveTest do
     conn = log_in_person(c.conn, owner)
     {:ok, view, _html} = live(conn, ~p"/deploy")
 
-    preview(view, %{image: @image, manifest: other})
+    preview(view, c.production, %{image: @image, manifest: other})
 
     assert has_element?(view, "#deploy-refused", "needs ehos.application.deploy")
     assert Repo.get_by(Event, action: "deployment.preview", outcome: :refused)

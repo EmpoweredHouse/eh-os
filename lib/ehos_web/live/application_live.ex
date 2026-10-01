@@ -226,8 +226,10 @@ defmodule EhosWeb.ApplicationLive do
           </a>
         </:item>
         <:item title="Deployed">
-          <span class="eh-record">{at(@history.in_force.at)}</span>
-          <span :if={@history.in_force.by} class="text-fg-tertiary">by {@history.in_force.by}</span>
+          <span class="flex flex-wrap gap-x-2">
+            <span class="eh-record">{at(@history.in_force.at)}</span>
+            <span :if={@history.in_force.by} class="text-fg-tertiary">by {@history.in_force.by}</span>
+          </span>
         </:item>
       </.list>
 
@@ -242,7 +244,7 @@ defmodule EhosWeb.ApplicationLive do
           <span class="eh-record whitespace-nowrap">{at(past.at)}</span>
         </:col>
         <:col :let={{_id, past}} label="Image">
-          <span class="font-mono text-xs break-all">{image(past)}</span>
+          <span class="font-mono text-xs" title={image(past)}>{short_image(image(past))}</span>
         </:col>
         <:col :let={{id, past}} label="Outcome">
           <%= if past.kind == :refused do %>
@@ -250,7 +252,7 @@ defmodule EhosWeb.ApplicationLive do
             <span id={"#{id}-why"} class="mt-1 block">{past.why}</span>
           <% else %>
             <.state id={"#{id}-state"} state={past.deployment.state} />
-            <span :if={past.deployment.failure} id={"#{id}-failure"} class="mt-1 block break-all">
+            <span :if={past.deployment.failure} id={"#{id}-failure"} class="mt-1 block break-words">
               {past.deployment.failure}
             </span>
           <% end %>
@@ -384,6 +386,16 @@ defmodule EhosWeb.ApplicationLive do
 
   defp image(%{kind: :deployment, deployment: deployment}), do: deployment.image
   defp image(%{kind: :refused, image: image}), do: image
+
+  # The digest is the record; the repository is in the title.
+  defp short_image(image) when is_binary(image) do
+    case String.split(image, "@sha256:", parts: 2) do
+      [_repository, hex] -> "sha256:" <> String.slice(hex, 0, 12)
+      _other -> image
+    end
+  end
+
+  defp short_image(nil), do: "none"
 
   defp at(%DateTime{} = at), do: Calendar.strftime(at, "%Y-%m-%d %H:%M UTC")
 

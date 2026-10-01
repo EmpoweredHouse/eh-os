@@ -111,6 +111,15 @@ break what the one before it offered.
   be too long, and when another application's object would have the same name. An image is taken
   only by digest, in OCI's reference grammar, as `EhosDeployment`'s definition now requires too
   ([docs/manifest.md](docs/manifest.md#deploying-with-one)).
+- The console's **Deploy** page, for a holder of `ehos.application.deploy`, deploys the same way:
+  an environment, the image by digest and the manifest, pasted or uploaded, then the preview of
+  what the deployment would do and every reason it would be refused, then the deployment of what
+  the preview showed. It is refused, and recorded, when another version came into force after the
+  preview. An application's page opens to a holder of `ehos.application.register` or
+  `ehos.application.deploy`, with a tab for each environment where they hold either: the
+  deployment in force, with its image and manifest digests, its state and its address, and the
+  deployments and refusals before it, with why each failed or was refused. An environment's page
+  lists what is deployed there, to whom those tabs would show it.
 - The chart's new `environments.ingress` says what every application's `Ingress` carries: its class
   (Traefik's by default), its annotations and whether it asks for a certificate, and the operator's
   admission policy refuses any other class or annotation (#64). The new

@@ -263,7 +263,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
     # D-53: what is deployed there, to whom its application's page would show it.
     test "shows what is deployed there to those who may see it, and to no one else",
          %{conn: conn} do
-      production = environment_fixture(%{name: "production", type: "production"})
+      production = environment_fixture(%{type: "production"})
 
       Ehos.ResourcesFixtures.default_binding_fixture(
         production,
@@ -286,16 +286,16 @@ defmodule EhosWeb.EnvironmentsLiveTest do
           File.read!("test/support/fixtures/manifests/ledger.v2.json")
         )
 
-      {:ok, view, _html} = live(conn, ~p"/environments/production")
+      {:ok, view, _html} = live(conn, ~p"/environments/#{production.name}")
       assert has_element?(view, "#deployed-ledger", image)
 
       assert has_element?(
                view,
-               "#deployed-ledger a[href='/applications/ledger?environment=production']"
+               "#deployed-ledger a[href='/applications/ledger?environment=#{production.name}']"
              )
 
       {:ok, view, _html} =
-        live(log_in_person(conn, person_fixture()), ~p"/environments/production")
+        live(log_in_person(conn, person_fixture()), ~p"/environments/#{production.name}")
 
       refute has_element?(view, "#deployed")
       assert has_element?(view, "#nothing-deployed")

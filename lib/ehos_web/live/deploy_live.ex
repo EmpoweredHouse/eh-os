@@ -70,7 +70,12 @@ defmodule EhosWeb.DeployLive do
           phx-debounce="blur"
           class="w-full textarea font-mono text-xs"
         />
-        <.button variant="primary" id="preview-pasted" phx-disable-with="Checking...">
+        <%!-- The one primary action: Preview, until there is a preview to deploy. --%>
+        <.button
+          variant={if(is_nil(@pending), do: "primary")}
+          id="preview-pasted"
+          phx-disable-with="Checking..."
+        >
           Preview
         </.button>
       </.form>
