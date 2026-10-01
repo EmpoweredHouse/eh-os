@@ -126,6 +126,58 @@ defmodule Ehos.Operator.RolloutTest do
     end
   end
 
+  describe "after the review" do
+    test "a later rollout of a spec that was available already is not its stall" do
+      # A restart, or a field someone added, rolled the available spec out again, and it stalled.
+      stalled =
+        deployment("2", @new, ready: 0, progressing: {"False", "ProgressDeadlineExceeded"})
+
+      resource = resource(spec(@new), 2, %{"lastAvailable" => spec(@new)})
+
+      refute Rollout.stalled?(resource, stalled)
+      assert Rollout.next(resource, stalled) == {:ok, {:spec, spec(@new)}}
+    end
+
+    test "a stall is put back from the spec kept, once, and the source says so" do
+      stalled =
+        deployment("2", @new, ready: 0, progressing: {"False", "ProgressDeadlineExceeded"})
+
+      resource = resource(spec(@new), 2, %{"lastAvailable" => spec(@old, "d-0")})
+
+      assert Rollout.next(resource, stalled) == {:stalled, {:restore, spec(@old, "d-0")}}
+      assert Rollout.next(resource, nil) == {:ok, {:spec, spec(@new)}}
+    end
+
+    test "a spec kept for another application, environment or data is not put back" do
+      for {key, value} <- [
+            {"application", "payroll"},
+            {"environment", "staging"},
+            {"data", %{"resource" => "other", "schema" => "ehos_ledger_production"}}
+          ] do
+        kept = Map.put(spec(@old, "d-0"), key, value)
+        resource = resource(spec(@new), 2, %{"stalled" => 2, "lastAvailable" => kept})
+        assert Rollout.source(resource) == :scaled_to_zero
+      end
+    end
+
+    test "mark/3 keeps the annotations the Deployment carries" do
+      manifest = %{"metadata" => %{"annotations" => %{"other" => "kept"}}, "spec" => %{}}
+      marked = Rollout.mark(manifest, resource(spec(@new), 2), {:spec, spec(@new)})
+
+      assert marked["metadata"]["annotations"] == %{
+               "other" => "kept",
+               Rollout.annotation() => "2"
+             }
+    end
+
+    test "a digest that is not the definition's lowercase hex is no digest" do
+      upper = "ghcr.io/x@sha256:" <> String.duplicate("A", 64)
+
+      assert Rollout.observe(deployment("2", @new), [pod(@new, true, image_id: upper)]).image ==
+               nil
+    end
+  end
+
   describe "mark/3" do
     test "names the generation, and whether it was put back" do
       manifest = %{"metadata" => %{"name" => "ledger"}, "spec" => %{"replicas" => 1}}

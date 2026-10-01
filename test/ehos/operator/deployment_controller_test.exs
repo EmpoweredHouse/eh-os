@@ -863,8 +863,9 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     test "is available once every replica runs the spec's digest, which keeps the spec", %{
       cluster: cluster
     } do
+      # Read as this pass left it: made from this spec, with nothing rolled out yet.
       first = run(:add, generation(1, @old))
-      assert %{"status" => "False", "reason" => "NotApplied"} = condition_of(first, "Available")
+      assert %{"status" => "False", "reason" => "RollingOut"} = condition_of(first, "Available")
       assert %{"status" => "True", "reason" => "Applying"} = condition_of(first, "Progressing")
 
       rolled_out(cluster, "1", :complete)
@@ -945,6 +946,36 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       run(:reconcile, generation(3, @new, status(stalled)))
       assert applied_image(cluster) == @new
+    end
+
+    test "whose kept spec the operator would make nothing from is scaled to zero instead", %{
+      cluster: cluster
+    } do
+      kept = Map.put(generation(1, @old)["spec"], "image", "ghcr.io/empoweredhouse/ledger:1")
+      run(:add, generation(2, @new, %{"lastAvailable" => kept}))
+      rolled_out(cluster, "2", :stalled)
+      run(:reconcile, generation(2, @new, %{"lastAvailable" => kept}))
+
+      deployment = fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+      assert deployment["spec"]["replicas"] == 0
+      assert applied_image(cluster) == @new
+    end
+
+    test "whose pods cannot be listed keeps what the last pass reported", %{cluster: cluster} do
+      first = run(:add, generation(1, @old))
+      rolled_out(cluster, "1", :complete)
+      serving_pod(cluster, @old)
+      available = run(:reconcile, generation(1, @old, status(first)))
+
+      stub(KubeMock, :list, fn
+        _conn, "v1", "Pod", _namespace, _labels -> {:error, :timeout}
+        _conn, _api, kind, namespace, labels -> {:ok, listed(cluster, kind, namespace, labels)}
+      end)
+
+      again = run(:reconcile, generation(1, @old, status(available)))
+
+      assert %{"status" => "True", "reason" => "Available"} = condition_of(again, "Available")
+      assert status(again)["image"] == status(available)["image"]
     end
 
     test "a Deployment that cannot be read stops the pass, and says so", %{cluster: cluster} do

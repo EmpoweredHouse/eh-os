@@ -54,6 +54,22 @@ defmodule Ehos.Operator.Rollout do
   @spec annotation() :: String.t()
   def annotation, do: @annotation
 
+  @doc """
+  What the operator applies for `resource`, an `EhosDeployment`, given `deployment`, its
+  `Deployment` as the API server returned it before this pass, or nil: `{:stalled, source}` when
+  the spec's rollout has just been reported stalled, which the status then records (`stall/2`),
+  or `{:ok, source}`.
+  """
+  @spec next(map(), map() | nil) :: {:ok | :stalled, source()}
+  def next(resource, deployment) do
+    with {:spec, _spec} <- source(resource),
+         true <- stalled?(resource, deployment) do
+      {:stalled, source(Map.put(resource, "status", stall(resource["status"] || %{}, resource)))}
+    else
+      _not_now -> {:ok, source(resource)}
+    end
+  end
+
   @doc "Which spec the operator applies for `resource`, an `EhosDeployment` (D-65)."
   @spec source(map()) :: source()
   def source(resource) do
@@ -61,21 +77,31 @@ defmodule Ehos.Operator.Rollout do
 
     cond do
       status["stalled"] != generation(resource) -> {:spec, resource["spec"]}
-      is_map(status["lastAvailable"]) -> {:restore, status["lastAvailable"]}
+      keepable?(status["lastAvailable"], resource["spec"]) -> {:restore, status["lastAvailable"]}
       true -> :scaled_to_zero
     end
   end
 
+  # Only the operator writes the status, and only from a spec the definition held to its rules,
+  # which do not reach the status. So a spec kept there is put back only for the same application
+  # and environment, with the same data, which a spec never changes.
+  defp keepable?(%{} = kept, spec),
+    do: Enum.all?(["application", "environment", "data"], &(kept[&1] == spec[&1]))
+
+  defp keepable?(_kept, _spec), do: false
+
   @doc """
   Whether `deployment`, the `Deployment` as the API server returned it, reports the rollout of
   `resource`'s current spec stalled. A `Deployment` made from another generation, or put back, or
-  whose controller has not seen its latest template, says nothing about it.
+  whose controller has not seen its latest template, says nothing about it; nor does a later
+  rollout of a spec that was available already, such as a restart: that spec was not refused.
   """
   @spec stalled?(map(), map() | nil) :: boolean()
   def stalled?(resource, %{} = deployment) do
     made_from(deployment) == Integer.to_string(generation(resource)) and
       observed?(deployment) and
-      match?({"False", @stalled}, progressing(deployment))
+      match?({"False", @stalled}, progressing(deployment)) and
+      get_in(resource, ["status", "lastAvailable"]) != resource["spec"]
   end
 
   def stalled?(_resource, nil), do: false
@@ -87,7 +113,8 @@ defmodule Ehos.Operator.Rollout do
   @spec mark(map(), map(), source()) :: map()
   def mark(manifest, resource, source) do
     manifest
-    |> put_in(["metadata", "annotations"], %{@annotation => made_for(resource, source)})
+    |> update_in(["metadata"], &Map.put(&1, "annotations", Map.get(&1, "annotations", %{})))
+    |> put_in(["metadata", "annotations", @annotation], made_for(resource, source))
     |> then(&if(source == :scaled_to_zero, do: put_in(&1, ["spec", "replicas"], 0), else: &1))
   end
 
@@ -270,8 +297,12 @@ defmodule Ehos.Operator.Rollout do
 
   defp digest(reference) when is_binary(reference) do
     case String.split(reference, "@") |> List.last() do
-      "sha256:" <> hex = digest when byte_size(hex) == 64 -> digest
-      _other -> nil
+      "sha256:" <> hex = digest when byte_size(hex) == 64 ->
+        # The definition's pattern for status.image, which refuses any other status write.
+        if hex =~ ~r/\A[a-f0-9]{64}\z/, do: digest
+
+      _other ->
+        nil
     end
   end
 

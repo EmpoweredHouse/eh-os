@@ -101,10 +101,10 @@ defmodule Ehos.Operator.DeploymentController do
            {:ok, workload} <- Workload.from_deployment(axn.resource),
            :ok <- environment(axn.conn, workload.environment),
            {:ok, axn} <- data(axn, workload.binding, settings),
-           {:ok, axn, source, current} <- rollout(axn, workload),
-           {:ok, applied} <- source_workload(axn, workload, source),
+           {:ok, axn, source} <- rollout(axn, workload),
+           {:ok, applied, source} <- source_workload(axn, workload, source),
            :ok <- applied_workload(axn, applied, settings, source) do
-        {:ok, observed(axn, applied, source, current)}
+        {:ok, observed(axn, applied, source)}
       else
         # Before the data was looked at: neither is ready, for the same reason.
         {:error, reason, message} ->
@@ -185,66 +185,73 @@ defmodule Ehos.Operator.DeploymentController do
   # spec that it reports stalled is recorded, and the spec that was last available is applied in
   # its place from now on, or, with none, the spec's Deployment with no replica.
   defp rollout(%Axn{resource: resource} = axn, workload) do
-    current =
-      Kube.impl().get(
-        axn.conn,
-        "apps/v1",
-        "Deployment",
-        Workload.namespace(workload),
-        workload.application
-      )
+    case deployment(axn.conn, workload) do
+      {:ok, current} ->
+        case Rollout.next(resource, current) do
+          {:stalled, source} ->
+            Logger.warning("Deployment #{resource["metadata"]["name"]}: its rollout stalled")
+            {:ok, Axn.update_status(axn, &Rollout.stall(&1, resource)), source}
 
-    case current do
-      {:ok, deployment} ->
-        if match?({:spec, _spec}, Rollout.source(resource)) and
-             Rollout.stalled?(resource, deployment) do
-          Logger.warning("Deployment #{resource["metadata"]["name"]}: its rollout stalled")
-          axn = Axn.update_status(axn, &Rollout.stall(&1, resource))
-          {:ok, axn, Rollout.source(Map.put(resource, "status", axn.status)), deployment}
-        else
-          {:ok, axn, Rollout.source(resource), deployment}
+          {:ok, source} ->
+            {:ok, axn, source}
         end
-
-      {:error, :not_found} ->
-        {:ok, axn, Rollout.source(resource), nil}
 
       {:error, reason} ->
         {:error, axn, "DeploymentNotRead", describe(reason)}
     end
   end
 
-  # The workload made from the spec, or from the one put back in its place.
-  defp source_workload(axn, _workload, {:restore, spec}) do
-    case Workload.from_deployment(Map.put(axn.resource, "spec", spec)) do
-      {:ok, workload} -> {:ok, workload}
-      {:error, reason, message} -> {:error, axn, reason, message}
+  # The workload's Deployment, or nil when there is none yet.
+  defp deployment(conn, workload) do
+    case Kube.impl().get(
+           conn,
+           "apps/v1",
+           "Deployment",
+           Workload.namespace(workload),
+           workload.application
+         ) do
+      {:ok, deployment} -> {:ok, deployment}
+      {:error, :not_found} -> {:ok, nil}
+      {:error, reason} -> {:error, reason}
     end
   end
 
-  defp source_workload(_axn, workload, _source), do: {:ok, workload}
+  # The workload made from the spec, or from the one put back in its place. A kept spec this
+  # version of the operator would not make anything from leaves the stalled one with no replica:
+  # its migration is not run again either way.
+  defp source_workload(axn, workload, {:restore, spec} = source) do
+    case Workload.from_deployment(Map.put(axn.resource, "spec", spec)) do
+      {:ok, restored} ->
+        {:ok, restored, source}
 
-  # D-55, D-65: what the workload's pods report goes into the status, with the spec kept once it
-  # is available. A failure to list them leaves nothing to report for this pass.
-  defp observed(%Axn{resource: resource} = axn, workload, source, current) do
-    pods =
-      case Kube.impl().list(
-             axn.conn,
-             "v1",
-             "Pod",
-             Workload.namespace(workload),
-             Workload.selector(workload)
-           ) do
-        {:ok, pods} ->
-          pods
+      {:error, reason, message} ->
+        Logger.warning(
+          "The spec kept for #{axn.resource["metadata"]["name"]}: #{reason}: #{message}"
+        )
 
-        {:error, reason} ->
-          Logger.warning("Listing #{resource["metadata"]["name"]}'s pods: #{describe(reason)}")
-          []
-      end
+        {:ok, workload, :scaled_to_zero}
+    end
+  end
 
-    observation = Rollout.observe(current, pods)
-    now = DateTime.utc_now() |> DateTime.truncate(:second) |> DateTime.to_iso8601()
-    Axn.update_status(axn, &Rollout.status(&1, resource, source, observation, now))
+  defp source_workload(_axn, workload, source), do: {:ok, workload, source}
+
+  # D-55, D-65: what the Deployment, as this pass left it, and its pods report goes into the
+  # status, with the spec kept once it is available. When either cannot be read, this pass reports
+  # nothing, and the status keeps what the last one said.
+  defp observed(%Axn{resource: resource} = axn, workload, source) do
+    namespace = Workload.namespace(workload)
+
+    with {:ok, current} <- deployment(axn.conn, workload),
+         {:ok, pods} <-
+           Kube.impl().list(axn.conn, "v1", "Pod", namespace, Workload.selector(workload)) do
+      observation = Rollout.observe(current, pods)
+      now = DateTime.utc_now() |> DateTime.truncate(:second) |> DateTime.to_iso8601()
+      Axn.update_status(axn, &Rollout.status(&1, resource, source, observation, now))
+    else
+      {:error, reason} ->
+        Logger.warning("Observing #{resource["metadata"]["name"]}'s rollout: #{describe(reason)}")
+        axn
+    end
   end
 
   # The data is in place by now, and its condition and grants Job stay in the status whatever the
