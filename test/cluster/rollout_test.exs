@@ -177,8 +177,9 @@ defmodule Ehos.Cluster.RolloutTest do
       workload(ns, spec)["spec"]["replicas"] == 1
     end)
 
-    # The two pods the scale made are gone before the next test lists kept's pods (CI run
-    # 36932097363: the killed-pod test picked one, already deleted).
+    # The two pods the scale made are gone before this test ends, so no test after it lists them
+    # (CI run 36932097363: the killed-pod test picked one, already deleted). ExUnit sets no order
+    # within a module, so the killed-pod test filters them out as well.
     await("kept did not come back to one pod", 120, fn -> length(pods(ns, app)) == 1 end)
 
     kubectl!([
