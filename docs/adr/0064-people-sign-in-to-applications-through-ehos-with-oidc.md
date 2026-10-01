@@ -480,8 +480,8 @@ Tests the stage must have, each in the suite and listed in its evidence:
 
 - Good, because it is older (certified Basic OP for 2.1.0 in 2022), on Ecto, with users through a
   `ResourceOwners` behaviour, and about 560 000 downloads.
-- Bad, because its stable line, 2.3.8, signs ID tokens with RS* and HS* only; Ed25519 is only on
-  the 3.0 betas, the last of them from July 2025.
+- Bad, because its stable line, 2.3.8, signs ID tokens with the `RS*` and `HS*` algorithms only;
+  Ed25519 is only on the 3.0 betas, the last of them from July 2025.
 - Bad, because it has no end-session endpoint, and its token table stores a token's value in a
   255-character column, too short for EHOS's credential without changing its migration.
 - Bad, because it is one maintainer's too, and three advisories were published on 30 July 2026,
