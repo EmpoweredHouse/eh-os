@@ -11,11 +11,22 @@ defmodule Ehos.Application do
 
   @impl true
   def start(_type, _args) do
-    :ehos
-    |> Application.fetch_env!(:role)
-    |> children()
-    |> Supervisor.start_link(strategy: :one_for_one, name: Ehos.Supervisor)
+    role = Application.fetch_env!(:ehos, :role)
+
+    with :ok <- preflight(role) do
+      role
+      |> children()
+      |> Supervisor.start_link(strategy: :one_for_one, name: Ehos.Supervisor)
+    end
   end
+
+  @doc """
+  What must hold before a node in `role` starts: for the governance plane, that the longest
+  credential it publishes covers the lifetime it issues (D-44).
+  """
+  @spec preflight(Ehos.Role.t()) :: :ok | {:error, String.t()}
+  def preflight(:governance), do: Ehos.Credentials.check_lifetime()
+  def preflight(:operator), do: :ok
 
   @doc """
   The processes a node starts in `role`.

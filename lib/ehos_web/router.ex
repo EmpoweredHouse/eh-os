@@ -32,10 +32,12 @@ defmodule EhosWeb.Router do
     get "/", PageController, :home
   end
 
-  # D-33: the public keys applications verify credentials with. Public, and in no pipeline: a
-  # verifier fetches it without a session or a credential, whatever it accepts.
+  # D-33: the public keys applications verify credentials with, and D-44: the issuer document
+  # beside them. Public, and in no pipeline: a verifier fetches them without a session or a
+  # credential, whatever it accepts.
   scope "/.well-known", EhosWeb do
     get "/jwks.json", JWKSController, :show
+    get "/ehos-issuer", IssuerController, :show
   end
 
   # D-51: the JSON Schema of each version of ehos.yaml, public for the same reason.

@@ -9,6 +9,11 @@ break what the one before it offered.
 
 ### Added
 
+- The issuer document at `/.well-known/ehos-issuer`, `ehos.issuer/v1`: the issuer, where its keys
+  are, the credentials' format and the longest one EHOS issues (`credential_max_lifetime`), for
+  applications to bound a credential's lifetime by
+  ([D-44](docs/adr/0044-issuer-publishes-credential-metadata.md)). The governance plane does not
+  start when the maximum it publishes is shorter than the lifetime it issues.
 - `ehos.yaml` has one definition, EHOS's: the JSON Schema `ehos.yaml/v1`, which every installation
   serves at `/schemas/ehos.yaml/v1.json` and every release carries in `priv/schemas/`, explained in
   [docs/ehos-yaml.md](docs/ehos-yaml.md) ([D-51](docs/adr/0051-ehos-yaml-is-defined-by-ehos.md)).

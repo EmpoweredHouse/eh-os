@@ -87,6 +87,17 @@ secret, `ehos-governance-signing-keys`, or the one named in `governance.signingK
 An upgrade in the middle of a rotation keeps both keys: the chart copies back every key the secret
 holds.
 
+## The longest credential
+
+EHOS publishes, at `/.well-known/ehos-issuer`, the longest credential it issues
+(`credential_max_lifetime`, ten minutes), and applications refuse a credential that would live
+longer (D-44). Both the lifetime and the published maximum belong to the release, not to the chart,
+and a governance plane whose maximum is shorter than its lifetime does not start. A change of
+lifetime takes two releases: to lengthen it, the first publishes the longer maximum and the second,
+installed at least five minutes later, when every application has read it, issues longer
+credentials; to shorten it, the first issues shorter credentials and the second, installed once the
+longer ones have expired, publishes the shorter maximum.
+
 ## Rotating the data resources' CA
 
 cert-manager renews the data CA's certificate (`dataResources.ca.duration`, ten years by default)
