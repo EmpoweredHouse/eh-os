@@ -9,7 +9,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
   import Mox
 
-  alias Ehos.Operator.{Binding, DeploymentController, Environment, KubeMock}
+  alias Ehos.Operator.{Binding, DeploymentController, Environment, KubeMock, Rollout}
 
   @moduletag evidence: "D-54"
   @moduletag :capture_log
@@ -781,6 +781,219 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       assert message =~ "Deployment ledger"
       refute fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+    end
+  end
+
+  # D-65: a deployment of `image` at `generation`, with `status` and `serves` given.
+  defp generation(generation, image, status \\ %{}, serves \\ nil) do
+    resource = deployment(data: false)
+
+    resource
+    |> put_in(["metadata", "generation"], generation)
+    |> put_in(["spec", "image"], image)
+    |> put_in(["spec", "deployment"], "decision-#{generation}")
+    |> put_in(["spec", "serves"], serves || resource["spec"]["serves"])
+    |> Map.put("status", status)
+  end
+
+  @old "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+  @new "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("b", 64)
+
+  # What the Deployment's controller reports: `made_from`'s rollout, complete or stalled.
+  defp rolled_out(cluster, made_from, how) do
+    progressing =
+      case how do
+        :complete ->
+          %{"type" => "Progressing", "status" => "True", "reason" => "NewReplicaSetAvailable"}
+
+        :stalled ->
+          %{"type" => "Progressing", "status" => "False", "reason" => "ProgressDeadlineExceeded"}
+      end
+
+    ready = if how == :complete, do: 1, else: 0
+
+    update(cluster, "Deployment", "ehos-env-production", "ledger", fn deployment ->
+      deployment
+      |> put_in(["metadata", "generation"], 4)
+      |> put_in(["metadata", "annotations"], %{Rollout.annotation() => made_from})
+      |> Map.put("status", %{
+        "observedGeneration" => 4,
+        "replicas" => 1,
+        "updatedReplicas" => ready,
+        "availableReplicas" => ready,
+        "conditions" => [progressing]
+      })
+    end)
+  end
+
+  defp serving_pod(cluster, image) do
+    [_repository, digest] = String.split(image, "@")
+
+    put(cluster, %{
+      "apiVersion" => "v1",
+      "kind" => "Pod",
+      "metadata" => %{
+        "name" => "ledger-1",
+        "namespace" => "ehos-env-production",
+        "labels" => %{
+          "ehos.empowered.house/application" => "ledger",
+          "app.kubernetes.io/component" => "workload"
+        }
+      },
+      "spec" => %{"containers" => [%{"name" => "app", "image" => image}]},
+      "status" => %{
+        "containerStatuses" => [
+          %{"name" => "app", "ready" => true, "imageID" => "ghcr.io/x@" <> digest}
+        ]
+      }
+    })
+  end
+
+  defp condition_of(result, type),
+    do: Enum.find(status(result)["conditions"], &(&1["type"] == type))
+
+  defp applied_image(cluster) do
+    deployment = fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+    hd(deployment["spec"]["template"]["spec"]["containers"])["image"]
+  end
+
+  describe "the rollout (D-53, D-65)" do
+    @describetag evidence: "D-65"
+
+    test "is available once every replica runs the spec's digest, which keeps the spec", %{
+      cluster: cluster
+    } do
+      # Read as this pass left it: made from this spec, with nothing rolled out yet.
+      first = run(:add, generation(1, @old))
+      assert %{"status" => "False", "reason" => "RollingOut"} = condition_of(first, "Available")
+      assert %{"status" => "True", "reason" => "Applying"} = condition_of(first, "Progressing")
+
+      rolled_out(cluster, "1", :complete)
+      serving_pod(cluster, @old)
+      result = run(:reconcile, generation(1, @old, status(first)))
+
+      assert %{"status" => "True", "reason" => "Available"} = condition_of(result, "Available")
+      assert status(result)["image"] == "sha256:" <> String.duplicate("a", 64)
+      assert status(result)["deployment"] == "decision-1"
+      assert status(result)["lastAvailable"] == generation(1, @old)["spec"]
+    end
+
+    test "that stalls gets the last available spec back, its whole workload, and keeps it", %{
+      cluster: cluster
+    } do
+      admin = [
+        %{"name" => "web", "port" => 4000, "public" => true},
+        %{"name" => "admin", "port" => 4002, "public" => false}
+      ]
+
+      kept = generation(1, @old, %{}, admin)["spec"]
+
+      run(:add, generation(2, @new, %{"lastAvailable" => kept}))
+      assert applied_image(cluster) == @new
+      refute fetch(cluster, "Service", "ehos-env-production", "ledger-admin")
+
+      rolled_out(cluster, "2", :stalled)
+      result = run(:reconcile, generation(2, @new, %{"lastAvailable" => kept}))
+
+      assert status(result)["stalled"] == 2
+
+      assert %{"status" => "False", "reason" => "ProgressDeadlineExceeded"} =
+               condition_of(result, "Progressing")
+
+      assert applied_image(cluster) == @old
+      assert fetch(cluster, "Service", "ehos-env-production", "ledger-admin")
+
+      deployment = fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+
+      assert deployment["metadata"]["annotations"][Rollout.annotation()] ==
+               "2-restored"
+
+      # Later passes keep the spec put back, and never the stalled generation.
+      rolled_out(cluster, "2-restored", :complete)
+      serving_pod(cluster, @old)
+      again = run(:reconcile, generation(2, @new, status(result)))
+
+      assert applied_image(cluster) == @old
+      assert %{"status" => "True", "reason" => "Restored"} = condition_of(again, "Available")
+
+      assert %{"status" => "False", "reason" => "ProgressDeadlineExceeded"} =
+               condition_of(again, "Progressing")
+
+      assert status(again)["lastAvailable"] == kept
+      assert status(again)["image"] == "sha256:" <> String.duplicate("a", 64)
+    end
+
+    test "of a first deployment that stalls is scaled to zero", %{cluster: cluster} do
+      run(:add, generation(1, @new))
+      rolled_out(cluster, "1", :stalled)
+      result = run(:reconcile, generation(1, @new))
+
+      deployment = fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+      assert deployment["spec"]["replicas"] == 0
+
+      assert %{"status" => "False", "reason" => "ScaledToZero"} =
+               condition_of(result, "Available")
+
+      assert status(result)["stalled"] == 1
+    end
+
+    test "of a later decision is tried, whatever stalled before it", %{cluster: cluster} do
+      kept = generation(1, @old)["spec"]
+      run(:add, generation(2, @new, %{"lastAvailable" => kept}))
+      rolled_out(cluster, "2", :stalled)
+      stalled = run(:reconcile, generation(2, @new, %{"lastAvailable" => kept}))
+      assert applied_image(cluster) == @old
+
+      run(:reconcile, generation(3, @new, status(stalled)))
+      assert applied_image(cluster) == @new
+    end
+
+    test "whose kept spec the operator would make nothing from is scaled to zero instead", %{
+      cluster: cluster
+    } do
+      kept = Map.put(generation(1, @old)["spec"], "image", "ghcr.io/empoweredhouse/ledger:1")
+      run(:add, generation(2, @new, %{"lastAvailable" => kept}))
+      rolled_out(cluster, "2", :stalled)
+      run(:reconcile, generation(2, @new, %{"lastAvailable" => kept}))
+
+      deployment = fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+      assert deployment["spec"]["replicas"] == 0
+      assert applied_image(cluster) == @new
+    end
+
+    test "whose pods cannot be listed keeps what the last pass reported", %{cluster: cluster} do
+      first = run(:add, generation(1, @old))
+      rolled_out(cluster, "1", :complete)
+      serving_pod(cluster, @old)
+      available = run(:reconcile, generation(1, @old, status(first)))
+
+      stub(KubeMock, :list, fn
+        _conn, "v1", "Pod", _namespace, _labels -> {:error, :timeout}
+        _conn, _api, kind, namespace, labels -> {:ok, listed(cluster, kind, namespace, labels)}
+      end)
+
+      again = run(:reconcile, generation(1, @old, status(available)))
+
+      assert %{"status" => "True", "reason" => "Available"} = condition_of(again, "Available")
+      assert status(again)["image"] == status(available)["image"]
+    end
+
+    test "a Deployment that cannot be read stops the pass, and says so", %{cluster: cluster} do
+      run(:add, generation(1, @old))
+
+      stub(KubeMock, :get, fn
+        _conn, "apps/v1", "Deployment", _namespace, _name ->
+          {:error, :timeout}
+
+        _conn, _api, kind, namespace, name ->
+          case fetch(cluster, kind, namespace, name) do
+            nil -> {:error, :not_found}
+            object -> {:ok, object}
+          end
+      end)
+
+      assert %{"status" => "False", "reason" => "DeploymentNotRead"} =
+               ready(run(:reconcile, generation(1, @old)))
     end
   end
 

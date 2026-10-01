@@ -1,6 +1,7 @@
 defmodule Ehos.Operator.Manager do
   @moduledoc """
-  Watches EHOS's cluster objects and hands each change to its controller (bonny's operator).
+  Watches EHOS's cluster objects and hands each change to its controller (bonny's operator), and
+  what it made for deployments, whose changes reconcile their owner (`Ehos.Operator.OwnedController`).
 
   Every change goes through the same pipeline: the controller decides, then the status it set is
   applied to the object and the events it recorded are published. Only one replica acts at a time,
@@ -9,7 +10,12 @@ defmodule Ehos.Operator.Manager do
 
   use Bonny.Operator, default_watch_namespace: Ehos.Cluster.namespace()
 
+  alias Ehos.Operator.{Binding, Environment}
+
   step(Bonny.Pluggable.Logger, level: :info)
+  # D-65: one pass at a time for each object, from the object as it is now, until its status is
+  # written below.
+  step(Ehos.Operator.OneAtATime)
   step(:delegate_to_controller)
   # An object deleted while it is being reconciled has no status left to write: safe mode logs the
   # NotFound and carries on, where the default would crash the pipeline.
@@ -37,7 +43,32 @@ defmodule Ehos.Operator.Manager do
           ),
         controller: Ehos.Operator.DeploymentController
       }
+      | owned()
     ]
+  end
+
+  # D-55: what the operator made for deployments, in every namespace, by its labels.
+  @owned [
+    {"apps/v1", "Deployment"},
+    {"v1", "Service"},
+    {"networking.k8s.io/v1", "Ingress"},
+    {"networking.k8s.io/v1", "NetworkPolicy"}
+  ]
+
+  @doc false
+  @spec owned() :: [map()]
+  def owned do
+    {managed_by, operator} = Environment.managed_by()
+
+    for {api_version, kind} <- @owned do
+      %{
+        query:
+          K8s.Client.watch(api_version, kind, namespace: :all)
+          |> K8s.Selector.label(%{managed_by => operator})
+          |> K8s.Selector.label_exists(Binding.application_label()),
+        controller: Ehos.Operator.OwnedController
+      }
+    end
   end
 
   @impl Bonny.Operator

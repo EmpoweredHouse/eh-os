@@ -1,0 +1,89 @@
+defmodule Ehos.Operator.OwnedController do
+  @moduledoc """
+  Watches what the operator made for deployments, the `Deployment`, the `Service`s, the
+  `Ingress`es and the network rule in each environment's namespace, and reconciles their owner on
+  any change (D-55): a `kubectl` edit is undone, and a `Deployment` whose rollout moves is reported,
+  within one pass rather than at the owner's next periodic one.
+
+  The objects carry no owner reference, which cannot cross namespaces, so the owner is found by
+  their labels: the `EhosDeployment` `<application>-<environment>` in EHOS's namespace, for an
+  object in that environment's namespace. Anything else, an object without both labels or in
+  another namespace, is left alone.
+
+  The periodic list of these objects is not acted on: each owner's own periodic pass covers it.
+  """
+
+  use Bonny.ControllerV2
+
+  require Logger
+
+  alias Bonny.Axn
+  alias Ehos.Operator.{Binding, Environment, Kube}
+
+  step(:handle_event)
+
+  @doc false
+  @spec handle_event(Axn.t(), keyword()) :: Axn.t()
+  def handle_event(%Axn{action: action, resource: object} = axn, _opts)
+      when action in [:add, :modify, :delete] do
+    with {:ok, name} <- owner(object),
+         {:ok, owner} <- fetched(axn.conn, name) do
+      Bonny.Operator.run(
+        {:reconcile, owner},
+        {Ehos.Operator.DeploymentController, []},
+        axn.operator,
+        axn.conn
+      )
+    end
+
+    axn
+  end
+
+  def handle_event(axn, _opts), do: axn
+
+  @doc """
+  The name of the `EhosDeployment` that `object`, something the operator made in an environment's
+  namespace, belongs to: `{:ok, name}`, or `:none` when its labels or its namespace name none.
+  """
+  @spec owner(map()) :: {:ok, String.t()} | :none
+  def owner(%{"metadata" => metadata}) do
+    labels = metadata["labels"] || %{}
+    {managed_by, operator} = Environment.managed_by()
+
+    with ^operator <- labels[managed_by],
+         application when is_binary(application) <- labels[Binding.application_label()],
+         environment when is_binary(environment) <- labels[Environment.environment_label()],
+         true <- metadata["namespace"] == Environment.namespace_name(environment) do
+      {:ok, application <> "-" <> environment}
+    else
+      _other -> :none
+    end
+  end
+
+  def owner(_object), do: :none
+
+  # Gone already, the owner has nothing left to reconcile: its finalizer removed what it made.
+  defp fetched(conn, name) do
+    case Kube.impl().get(
+           conn,
+           "#{Ehos.Cluster.group()}/v1alpha1",
+           "EhosDeployment",
+           Ehos.Cluster.namespace(),
+           name
+         ) do
+      # Being deleted, its own pass removes what it made: each removal it sees is not another.
+      {:ok, %{"metadata" => %{"deletionTimestamp" => _when}}} ->
+        :none
+
+      {:ok, owner} ->
+        {:ok, owner}
+
+      {:error, :not_found} ->
+        :none
+
+      {:error, reason} ->
+        Logger.warning("Reading #{name}, to reconcile it: #{Ehos.Cluster.describe(reason)}")
+        :none
+    end
+  end
+end

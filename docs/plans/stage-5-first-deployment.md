@@ -15,7 +15,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 5b · The operator provisions a binding: roles, schema, passwords, grants | merged: PR #77, `96b4a36`; follow-up #73 merged: PR #80, `02a0d0a`; open follow-ups #74–#76, #78 and #79; D-59, D-60 and D-61 accepted by the user | CI on `96b4a36` (run 36769001911): green; on #80's merge `02a0d0a` (run 36773277133): green |
 | 6 · Deploying by digest | 6a merged: PR #83, `affb0a5`, on 1 October 2026; follow-up #84; D-62 accepted by the user on 1 October 2026. 6b1 (the decision and the API) merged: PR #85, `e77f44e`, on 1 October 2026. 6b2 (the console) merged: PR #87, `c2ea39f`, on 1 October 2026; follow-ups #88 and #89. 6c (the first client application) merged: PR #99, `f7b2330`, on 1 October 2026; follow-up #98. Step 6 is done | CI on `affb0a5` (run 36788775363): all five jobs green, Cluster included; on #85's last commit `eecfe10` (run 36793692708): all five green; on `e77f44e` (run 36824728288) and `c2ea39f` (run 36834574328): Check, Docs, Workflows and Cluster green, Image red for Debian's unfixed CVEs, which #90 fixed; on #99's `f7a1509` (run 36855374016): all five green, Cluster 90 of 90; on `718d062`, its last commit, a plan wording change (run 36857454325), and on `f7b2330` (run 36858886712): running when step 7 started |
 | 6x · Schema names `ehos_<application>_<environment>`, refused when chosen — D-63 | merged: PR #86, `e525399`, on 1 October 2026, with D-63 accepted by the user that day; its cluster test's one missed name fixed in PR #97, `e1a3af9`. Also merged that day: PR #90, `6da9a0e`, which takes Debian's security fixes when the image is built | CI on `6da9a0e` (run 36838471715): all five green; on `e525399` (run 36838511588): Cluster red for the name #97 fixed, the rest green; on `e1a3af9` (run 36841211011): running when 6c started |
-| 7 · Status back, and what the operator undoes | started on 1 October 2026 on `stage-5/07-status-back` | — |
+| 7 · Status back, and what the operator undoes | D-65 accepted by the user and step 7 planned: PR #103, `7af6485`, on 1 October 2026. 7a (the operator) in progress on `stage-5/07a-operator-status` | — |
 | 8 · The closing test — P-7, FM-11, FM-28, the recorded digest | not started | — |
 | 9 · Close the stage | not started | — |
 
@@ -34,6 +34,56 @@ one that the developer creates; in CI the job's own token, which the package mus
 `ehos.manifest/v2`: `ehos-ledger` publishes a v1, which a deployment refuses (step 2), until
 `mix eh_os_contract.manifest` writes v2 (D-52), so 6c deploys with a v2 written from its
 `ehos.yaml` and its v1 until then.
+
+**7a, built** (on `stage-5/07a-operator-status`, from `7af6485`): D-65 for the operator.
+
+- **`Ehos.Operator.Rollout`**, pure: which spec a pass applies (the spec, or once its generation
+  stalled the one in `status.lastAvailable`, or with none the spec's `Deployment` with no replica),
+  whether the `Deployment` made from this generation reports `ProgressDeadlineExceeded`, and the
+  status: `image` (the digest every serving pod of the current template reports), `deployment`
+  (the spec's new `deployment`), `Available`, `Progressing`, `lastAvailable` and `stalled`. The
+  `Deployment` carries the annotation `ehos.empowered.house/generation`, the generation it was made
+  from, `-restored` when put back, so what it reports is never read as another generation's.
+- **`DeploymentController`** reads the `Deployment` before it applies anything, records a stall,
+  applies the workload of the source, its `Service`s, routes and rule too, and writes the status
+  from the `Deployment` and the workload's pods.
+- **`Ehos.Operator.OwnedController`**: watches of `Deployment`, `Service`, `Ingress` and
+  `NetworkPolicy` in every namespace, by the managed-by and application labels; a change
+  reconciles the `EhosDeployment` its labels name, for an object in that environment's namespace.
+  The periodic list of them is not acted on.
+- **The definition**: `spec.deployment`, which the workload ignores, and the status fields, with
+  `lastAvailable` carrying the spec's fields but none of its rules.
+- **Tests**: `rollout_test.exs` and the controller's new cases (each source, a stall put back with
+  its whole workload and kept, a first deployment scaled to zero, a later decision tried again);
+  the cluster's `rollout_test.exs`: available with digest, decision and spec; a `kubectl` edit of
+  the `Deployment`'s replicas, the `Service`'s selector, and the route and the rule deleted, each
+  undone within 25 s; a killed pod back; a spec whose readiness never passes stalled with the
+  previous copy answering throughout and put back; a first deployment that stalls scaled to zero.
+  On the local cluster, 5 of 5 in 379 s, and the whole cluster suite 95 of 95; `ledger-production`
+  from 6c got its status on the first pass after the deploy. `mix precommit`: 1153 tests and 24
+  doctests, coverage 94.16%; one run had one failure that two reruns did not show.
+- Not checked: each cluster test with its mechanism removed. Auto mode refuses running tests on
+  code with a protection taken out; the watch's bound (25 s) is below the periodic pass's 30 s.
+- **The pre-PR review**, first round (both reviews), found, and the branch fixed: passes over one
+  object could overlap, and one from an older copy re-applied the stalled spec and dropped the
+  stall (`Ehos.Operator.OneAtATime` now runs one pass at a time per object, from the object as it
+  is now, until its status is written); a later rollout of an available spec, a restart, was taken
+  for the decision's stall; the kept spec was put back whatever pair and data it named, and one
+  the operator could not build left the migration running; a failed pod list reported a serving
+  deployment unavailable; the status was read before the pass applied; a digest outside lowercase
+  hex failed every status write; an owner being deleted was reconciled by each removal it made.
+  Filed as #104: coalescing events per owner, the periodic lists of the owned kinds, and a policy
+  on `ehosdeployments/status`. For 7b: in restore, `Available` is `True` with the previous digest
+  under the stalled decision's id, as D-65 says, so the poller checks `failed` first.
+- **The second round** found, in those fixes, and the branch fixed: the lock waited inside bonny's
+  watch streams, holding every deployment's events behind one busy object, and inside the
+  periodic round's five seconds (a pass now never waits: it marks the object taken, held by
+  `Ehos.Operator.Taken`, and the holder passes over it once more); a re-rollout of an available
+  spec that stalled was reported progressing; the Deployment's reason was read before its
+  controller saw the template. Filed as #105: two leaders at a handover, bonny's unbounded calls
+  and five seconds, and objects others label.
+- **Verified after both rounds**: `mix precommit`, 1169 tests and 24 doctests, coverage 94.20%;
+  `mix ehos.cluster deploy` of the tree, then `mix test --only cluster`, 95 of 95.
 
 **6c, as merged** (PR #99, `f7b2330`, from `e1a3af9`, after D-63's code was merged):
 
@@ -1085,7 +1135,8 @@ since the governance plane's moves read what it reports:
   - the deployment's row keeps the spec the decision wrote (a migration), and the decision writes
     `spec.deployment`;
   - `Ehos.Deployments.Poller`, one per governance node: every 5 seconds, a list of the
-    `EhosDeployment` objects, then each move D-65 lists, by conditional update, with the earlier
+    `EhosDeployment` objects, then each move D-65 lists, `failed` checked before `active` (a spec
+    put back is `Available` under the stalled decision's id), by conditional update, with the earlier
     deployments marked `superseded`; a `pending` one older than 30 seconds written again, or
     superseded; an object overwritten by a late write put right;
   - the moves broadcast on `Ehos.PubSub`; the application's tab and `/environments/:name` reload;

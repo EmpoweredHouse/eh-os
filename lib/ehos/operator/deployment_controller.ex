@@ -25,10 +25,18 @@ defmodule Ehos.Operator.DeploymentController do
   deployment serves; an `Ingress` per public one; the rule admitting the ingress controller to
   them; and the `Deployment`. A `Service` or an `Ingress` carrying the workload's labels that the
   spec no longer names is removed. It reports the condition `Ready`: `True` once all of it is
-  applied, `False` with the step it stopped at otherwise. Whether the rollout succeeds is the
-  `Deployment`'s to report (step 7). Periodic reconciliation, every 30 seconds, tries again. The status keeps the grants Job that succeeded,
-  `grantsJob`, so a later pass writes no password and runs no Job again, and the Job may go with
-  its TTL. A Job that failed is removed with the passwords' copies, which is the one cause the
+  applied, `False` with the step it stopped at otherwise. Periodic reconciliation, every 30
+  seconds, tries again.
+
+  How the rollout went is `Ehos.Operator.Rollout`'s to say (D-65): each pass reads the `Deployment`
+  before it applies anything, to see whether the spec's rollout stalled, and again after, to
+  write `image`, `Available` and `Progressing`, and the spec once it is available,
+  `lastAvailable`. A rollout reported stalled is recorded, `stalled`, and the
+  workload made from `lastAvailable` is applied in place of the spec's from then on, until a new
+  spec; with none, the spec's `Deployment` is scaled to zero, which stops its migration.
+
+  The status keeps the grants Job that succeeded, `grantsJob`, so a later pass writes no password
+  and runs no Job again, and the Job may go with its TTL. A Job that failed is removed with the passwords' copies, which is the one cause the
   operator can remove, since it cannot read the passwords in `ehos-data`: the next pass writes new
   ones in both places and runs it again.
 
@@ -46,7 +54,7 @@ defmodule Ehos.Operator.DeploymentController do
   require Logger
 
   alias Bonny.Axn
-  alias Ehos.Operator.{Binding, Condition, Environment, Kube, Workload}
+  alias Ehos.Operator.{Binding, Condition, Environment, Kube, Rollout, Workload}
 
   @finalizer "ehos.empowered.house/deployment"
   @data Binding.data_namespace()
@@ -94,8 +102,10 @@ defmodule Ehos.Operator.DeploymentController do
            {:ok, workload} <- Workload.from_deployment(axn.resource),
            :ok <- environment(axn.conn, workload.environment),
            {:ok, axn} <- data(axn, workload.binding, settings),
-           :ok <- applied_workload(axn, workload, settings) do
-        {:ok, axn}
+           {:ok, axn, source} <- rollout(axn, workload),
+           {:ok, applied, source} <- source_workload(axn, workload, source),
+           :ok <- applied_workload(axn, applied, settings, source) do
+        {:ok, observed(axn, applied, source)}
       else
         # Before the data was looked at: neither is ready, for the same reason.
         {:error, reason, message} ->
@@ -172,10 +182,83 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
+  # D-65: what the Deployment says before this pass applies anything. A rollout of the current
+  # spec that it reports stalled is recorded, and the spec that was last available is applied in
+  # its place from now on, or, with none, the spec's Deployment with no replica.
+  defp rollout(%Axn{resource: resource} = axn, workload) do
+    case deployment(axn.conn, workload) do
+      {:ok, current} ->
+        case Rollout.next(resource, current) do
+          {:stalled, source} ->
+            Logger.warning("Deployment #{resource["metadata"]["name"]}: its rollout stalled")
+            {:ok, Axn.update_status(axn, &Rollout.stall(&1, resource)), source}
+
+          {:ok, source} ->
+            {:ok, axn, source}
+        end
+
+      {:error, reason} ->
+        {:error, axn, "DeploymentNotRead", describe(reason)}
+    end
+  end
+
+  # The workload's Deployment, or nil when there is none yet.
+  defp deployment(conn, workload) do
+    case Kube.impl().get(
+           conn,
+           "apps/v1",
+           "Deployment",
+           Workload.namespace(workload),
+           workload.application
+         ) do
+      {:ok, deployment} -> {:ok, deployment}
+      {:error, :not_found} -> {:ok, nil}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  # The workload made from the spec, or from the one put back in its place. A kept spec this
+  # version of the operator would not make anything from leaves the stalled one with no replica:
+  # its migration is not run again either way.
+  defp source_workload(axn, workload, {:restore, spec} = source) do
+    case Workload.from_deployment(Map.put(axn.resource, "spec", spec)) do
+      {:ok, restored} ->
+        {:ok, restored, source}
+
+      {:error, reason, message} ->
+        Logger.warning(
+          "The spec kept for #{axn.resource["metadata"]["name"]}: #{reason}: #{message}"
+        )
+
+        {:ok, workload, :scaled_to_zero}
+    end
+  end
+
+  defp source_workload(_axn, workload, source), do: {:ok, workload, source}
+
+  # D-55, D-65: what the Deployment, as this pass left it, and its pods report goes into the
+  # status, with the spec kept once it is available. When either cannot be read, this pass reports
+  # nothing, and the status keeps what the last one said.
+  defp observed(%Axn{resource: resource} = axn, workload, source) do
+    namespace = Workload.namespace(workload)
+
+    with {:ok, current} <- deployment(axn.conn, workload),
+         {:ok, pods} <-
+           Kube.impl().list(axn.conn, "v1", "Pod", namespace, Workload.selector(workload)) do
+      observation = Rollout.observe(current, pods)
+      now = DateTime.utc_now() |> DateTime.truncate(:second) |> DateTime.to_iso8601()
+      Axn.update_status(axn, &Rollout.status(&1, resource, source, observation, now))
+    else
+      {:error, reason} ->
+        Logger.warning("Observing #{resource["metadata"]["name"]}'s rollout: #{describe(reason)}")
+        axn
+    end
+  end
+
   # The data is in place by now, and its condition and grants Job stay in the status whatever the
   # workload's step answers: a pass that loses them would run the grants again.
-  defp applied_workload(axn, workload, settings) do
-    case workload(axn.conn, workload, settings) do
+  defp applied_workload(axn, workload, settings, source) do
+    case workload(axn.conn, axn.resource, workload, settings, source) do
       :ok -> :ok
       {:error, reason, message} -> {:error, axn, reason, message}
     end
@@ -183,7 +266,7 @@ defmodule Ehos.Operator.DeploymentController do
 
   # D-55, D-56: what the workload runs with first, then its addresses, then the workload itself.
   # Names the spec no longer carries go, so a removed entry takes its Service and route with it.
-  defp workload(conn, workload, settings) do
+  defp workload(conn, resource, workload, settings, source) do
     services = Workload.services(workload)
     ingresses = Workload.ingresses(workload, settings)
 
@@ -210,7 +293,9 @@ defmodule Ehos.Operator.DeploymentController do
          do:
            applied(
              conn,
-             Workload.deployment(workload, settings, settings.pull_credential != nil),
+             workload
+             |> Workload.deployment(settings, settings.pull_credential != nil)
+             |> Rollout.mark(resource, source),
              "DeploymentNotApplied"
            )
   end

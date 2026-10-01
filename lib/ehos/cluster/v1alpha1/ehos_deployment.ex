@@ -107,86 +107,35 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
                     "otherwise, is at most 63 characters."
               }
             ],
-            properties: %{
-              application: %{
-                type: :string,
-                pattern: @application,
-                description: "The name of the EhosApplication."
-              },
-              environment: %{
-                type: :string,
-                pattern: @environment,
-                description: "The name of the EhosEnvironment."
-              },
-              image: %{
-                type: :string,
-                pattern: @image_by_digest,
-                maxLength: Ehos.Cluster.max_image_length(),
-                description:
-                  "The image, pinned by digest: <registry>[:<port>]/<repository>@sha256:<digest>."
-              },
-              serves: %{
-                type: :array,
-                maxItems: 16,
-                "x-kubernetes-list-type": :map,
-                "x-kubernetes-list-map-keys": ["name"],
-                description:
-                  "Each endpoint the workload listens on, and whether EHOS exposes it.",
-                items: %{
-                  type: :object,
-                  required: ["name", "port", "public"],
-                  properties: %{
-                    name: %{type: :string, maxLength: 15, pattern: @serve_name},
-                    port: @port,
-                    public: %{
-                      type: :boolean,
-                      description: "Whether EHOS exposes it outside the installation (D-55)."
-                    }
-                  }
-                }
-              },
-              health: %{
-                type: :object,
-                required: ["port", "ready", "live"],
-                description: "Where the workload is probed: a port never exposed, and two paths.",
-                properties: %{
-                  port: @port,
-                  ready: %{type: :string, maxLength: 256, pattern: @path},
-                  live: %{type: :string, maxLength: 256, pattern: @path}
-                }
-              },
-              migrate: %{
-                type: :array,
-                minItems: 1,
-                maxItems: 32,
-                description:
-                  "The command and its arguments that migrate the schema, as its owner.",
-                items: %{type: :string, minLength: 1, maxLength: 1024}
-              },
-              data: %{
-                type: :object,
-                required: ["resource", "schema"],
-                description: "The data binding the governance plane resolved (D-54).",
-                properties: %{
-                  resource: %{
-                    type: :string,
-                    pattern: @resource,
-                    description: "The data resource: a CloudNativePG Cluster in ehos-data."
-                  },
-                  schema: %{
-                    type: :string,
-                    pattern: @schema,
-                    description:
-                      "The schema, ehos_<application>_<environment>, and its roles' prefix."
-                  }
-                }
-              }
-            }
+            properties: properties()
           }
           |> Schema.object(%{
             grantsJob: %{
               type: :string,
               description: "The grants Job that last succeeded for this binding (D-54)."
+            },
+            image: %{
+              type: :string,
+              pattern: "^sha256:[a-f0-9]{64}$",
+              description:
+                "The digest every serving pod of the current workload reports in imageID (D-55)."
+            },
+            deployment: %{
+              type: :string,
+              maxLength: 64,
+              description: "The spec's deployment: the decision the conditions describe (D-65)."
+            },
+            lastAvailable: %{
+              type: :object,
+              properties: properties(),
+              description:
+                "The last spec that became available, which a stalled rollout gets back (D-65)."
+            },
+            stalled: %{
+              type: :integer,
+              format: :int64,
+              description:
+                "The generation whose rollout stalled, which is not applied again (D-65)."
             }
           })
           # One deployment per application and environment, which the operator's objects there
@@ -206,5 +155,89 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
         Schema.age_column()
       ]
     )
+  end
+
+  # The spec's fields: the spec itself, and the copy of the last available one in status (D-65),
+  # which carries no rule of the spec's, since the API server checks those on the spec only.
+  defp properties do
+    %{
+      application: %{
+        type: :string,
+        pattern: @application,
+        description: "The name of the EhosApplication."
+      },
+      environment: %{
+        type: :string,
+        pattern: @environment,
+        description: "The name of the EhosEnvironment."
+      },
+      deployment: %{
+        type: :string,
+        maxLength: 64,
+        description:
+          "The governance plane's id for the decision this spec carries (D-65). The " <>
+            "workload is built without it."
+      },
+      image: %{
+        type: :string,
+        pattern: @image_by_digest,
+        maxLength: Ehos.Cluster.max_image_length(),
+        description:
+          "The image, pinned by digest: <registry>[:<port>]/<repository>@sha256:<digest>."
+      },
+      serves: %{
+        type: :array,
+        maxItems: 16,
+        "x-kubernetes-list-type": :map,
+        "x-kubernetes-list-map-keys": ["name"],
+        description: "Each endpoint the workload listens on, and whether EHOS exposes it.",
+        items: %{
+          type: :object,
+          required: ["name", "port", "public"],
+          properties: %{
+            name: %{type: :string, maxLength: 15, pattern: @serve_name},
+            port: @port,
+            public: %{
+              type: :boolean,
+              description: "Whether EHOS exposes it outside the installation (D-55)."
+            }
+          }
+        }
+      },
+      health: %{
+        type: :object,
+        required: ["port", "ready", "live"],
+        description: "Where the workload is probed: a port never exposed, and two paths.",
+        properties: %{
+          port: @port,
+          ready: %{type: :string, maxLength: 256, pattern: @path},
+          live: %{type: :string, maxLength: 256, pattern: @path}
+        }
+      },
+      migrate: %{
+        type: :array,
+        minItems: 1,
+        maxItems: 32,
+        description: "The command and its arguments that migrate the schema, as its owner.",
+        items: %{type: :string, minLength: 1, maxLength: 1024}
+      },
+      data: %{
+        type: :object,
+        required: ["resource", "schema"],
+        description: "The data binding the governance plane resolved (D-54).",
+        properties: %{
+          resource: %{
+            type: :string,
+            pattern: @resource,
+            description: "The data resource: a CloudNativePG Cluster in ehos-data."
+          },
+          schema: %{
+            type: :string,
+            pattern: @schema,
+            description: "The schema, ehos_<application>_<environment>, and its roles' prefix."
+          }
+        }
+      }
+    }
   end
 end
