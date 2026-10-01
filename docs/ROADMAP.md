@@ -229,8 +229,8 @@ removing a person removes them everywhere
 **Done when** an invited person opens an application EHOS deployed in a browser, is sent to EHOS,
 signs in, comes back signed in and keeps working past one credential's lifetime; a binding removed
 stops them within ten minutes; pages that call a second application get its credential only after
-its side agreed; and the provider passes the OpenID Foundation's conformance suite, except the
-RS256 checks D-64 accepts failing.
+its side agreed; and the provider passes the OpenID Foundation's conformance suite as
+[D-66](adr/0066-pkce-stays-required-and-the-conformance-gate-runs-the-basic-modules-with-private-key-jwt.md) words it.
 
 **Not yet:** end users who are not EHOS people (G-3), MFA, a client's own identity provider.
 

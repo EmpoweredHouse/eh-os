@@ -7,7 +7,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | Step | State | Evidence |
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md and TESTING.md | in review on `plan/browser-sign-in` | — |
-| 1 · The spike: attesto against D-64's six gates | done on 1 October 2026, on `spike/attesto-gate` (local, never merged): gates 1, 2, 4, 5 and 6 pass with attesto's core behind EHOS's own controllers; gate 3 passes apart from what D-64 accepts and two findings that need the user's decision (*Open questions*) | the spike's result under step 1: 21 tests on the branch, and the OpenID Foundation's suite (image `sha256:0c9f3245…`) run against it, plans `J3sonmWiGSIlG`, `B0uZUXm9QtmFc` and `qzMFkIjc8JeJa` |
+| 1 · The spike: attesto against D-64's six gates | done on 1 October 2026, on `spike/attesto-gate` (local, never merged): gates 1, 2, 4, 5 and 6 pass with attesto's core behind EHOS's own controllers; gate 3 passes apart from what D-64 accepts; its two findings decided by the user in D-66 | the spike's result under step 1: 21 tests on the branch, and the OpenID Foundation's suite (image `sha256:0c9f3245…`) run against it, plans `J3sonmWiGSIlG`, `B0uZUXm9QtmFc` and `qzMFkIjc8JeJa` |
 | 2 · Clients: a key pair per workload × environment, from the operator | not started | — |
 | 3 · Which applications a client may get credentials for | not started | — |
 | 4 · The provider in the governance plane | not started | — |
@@ -18,12 +18,12 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 9 · Close the stage | not started | — |
 
 **Current:** steps 0 and 1, started on 1 October 2026, in parallel with the end of Stage 5 (the
-user's choice). The spike is done: attesto's core stays the provider. Steps 2 onwards wait for Stage
-5 to close, since they change the operator, `ehos.yaml` and the console that its steps 7 and 8 are
-still changing, and for the user's answers to the spike's two questions.
+user's choice). The spike is done: attesto's core stays the provider, and D-66 records what it
+settled. Steps 2 onwards wait for Stage 5 to close, since they change the operator, `ehos.yaml` and
+the console that its steps 7 and 8 are still changing.
 
-**Next:** the user's answers to *Open questions* (PKCE in the conformance run, and how D-64 names
-gate 3); then a record amending D-64 with what the spike settled, before step 2.
+**Next:** once Stage 5 closes, step 2. Before it: the three numbers in *Context* and D-44
+(*Open questions*).
 
 ## Context
 
@@ -202,7 +202,9 @@ name (`request_not_supported`, `request_uri_not_supported`); `error_description`
 6749's characters; a reused code revokes its refresh family; userinfo takes the token in a form
 body; discovery must not advertise DPoP or an end-session it does not serve.
 
-Two findings that change how D-64 reads, for the user (*Open questions*):
+Two findings that changed how D-64 reads, decided by the user in
+[D-66](../adr/0066-pkce-stays-required-and-the-conformance-gate-runs-the-basic-modules-with-private-key-jwt.md): PKCE stays required, with a conformance build for the suite's clients,
+and gate 3 runs the Basic OP modules with `private_key_jwt`:
 
 1. **The suite's OIDC plans send no PKCE.** Only one module does. With D-64's PKCE required of every
    client, every other module fails at the authorization endpoint. The spike let its conformance
@@ -260,9 +262,10 @@ Built on what the spike chose. In order, each with its tests from D-64's *Confir
 
 ### 5 · The conformance suite in CI — D-64
 
-A CI job, or a step of Cluster, that runs the OpenID Foundation's suite against a built EHOS for
-the Basic OP and Config OP profiles, and fails on anything but the RS256 checks the evidence lists.
-Its image and test plans pinned by digest and version, as every CI input is.
+A CI job that builds EHOS with `MIX_ENV=conformance` (D-66: the only build whose clients may omit
+PKCE) and runs the OpenID Foundation's suite against it: `oidcc-test-plan` with `private_key_jwt`,
+and the Config OP plan. It fails on any failure, warning or skip outside D-66's named lists. The
+suite's image is pinned by digest and the plans by name and variant, as every CI input is.
 
 ### 6 · The browser-session Plug in `eh_os_contract_auth` — D-64
 
@@ -312,19 +315,15 @@ without a contract (D-19, D-22).
 
 ## Open questions, the user's
 
-- **PKCE and the conformance run** (the spike's finding 1). Either PKCE stays required of every
-  client and the conformance job runs against a build whose test clients may omit it, through
-  configuration a production release cannot load (recommended: production keeps D-64's rule, and
-  the suite's own PKCE module and EHOS's tests cover PKCE), or D-64 relaxes it to "PKCE, or `nonce`
-  for a confidential client", as RFC 9700 allows.
-- **How D-64 names gate 3** (finding 2): the Basic OP modules in the generic plan with
-  `private_key_jwt`, and the Config OP plan, with the expected failures listed above, rather than
-  the Basic OP certification plan.
-
 - The three numbers in *Context*: 12 hours absolute, 1 hour idle, and the key
   `sign_in.applications` in `ehos.yaml/v2`.
 - Whether D-44 is accepted before step 4, so that `ehos-issuer` is served beside discovery from
   the start.
+
+Decided on 1 October 2026, in
+[D-66](../adr/0066-pkce-stays-required-and-the-conformance-gate-runs-the-basic-modules-with-private-key-jwt.md):
+PKCE stays required, with a conformance build; gate 3 runs the Basic OP modules with
+`private_key_jwt` and the Config OP plan.
 
 ## Verification, end to end
 
