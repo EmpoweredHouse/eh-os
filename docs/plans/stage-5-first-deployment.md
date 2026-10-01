@@ -29,7 +29,7 @@ Step 6 is split into three pull requests, as step 5 was (see "Steps → 6"): 6a,
 builds from a deployment's spec and the chart around it, with D-62; 6b, the decision, the deploy
 page and `POST /api/deployments`; 6c, the cluster test that deploys `ehos-ledger`'s image by the
 digest above and calls it. 6c also needs a pull credential for `ghcr.io` (on a developer's cluster
-one the developer creates; in CI the job's own token, which the package must grant), and an
+one that the developer creates; in CI the job's own token, which the package must grant), and an
 `ehos.manifest/v2`: `ehos-ledger` publishes a v1, which a deployment refuses (step 2), until
 `mix eh_os_contract.manifest` writes v2 (D-52), so 6c deploys with a v2 written from its
 `ehos.yaml` and its v1 until then.
@@ -53,7 +53,8 @@ one the developer creates; in CI the job's own token, which the package must gra
   same image locally. Now the job's own `GITHUB_TOKEN`, with `packages: read`, which the package
   admits once its "Manage Actions access" grants `eh-os` read: written into the cluster as
   `ehos-pull-credential` after `mix ehos.cluster up`, then EHOS is deployed again. It expires with
-  the job, and needs no secret. Not yet shown by a green `Cluster` job. The App's `packages: read`
+  the job, and needs no secret. Shown by the `Cluster` job on `f7a1509` (run 36855374016): all five
+  jobs green, 90 of 90 cluster tests. The App's `packages: read`
   and `ehos-ledger` are now unused, and the user may take them back.
 - `administrator.exs` holds what the Stage 4 script and this one share: inviting without printing
   the link, and finding the administrator. `Ehos.ClusterCase.governance_eval!/3` runs either script
@@ -1088,7 +1089,7 @@ application, so that no binding is made in the form D-63 replaces.
   - the middleware is Traefik's, so it is optional in the chart, on by default where Traefik is the
     ingress controller.
 - CI's `Cluster` job pulls the application's image from `ghcr.io` with the job's own
-  `GITHUB_TOKEN`, which the package grants (6c; shown once its `Cluster` job passes); the
+  `GITHUB_TOKEN`, which the package grants (6c, run 36855374016); the
   `ehos-tools-ci` App's installation token was refused.
 - **Verify:** seen to fail with each mechanism removed (the operator's reconciliation, the network
   rules, the digest check), and pass restored.
