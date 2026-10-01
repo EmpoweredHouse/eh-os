@@ -1,6 +1,6 @@
 defmodule Ehos.Operator.OwnedControllerTest do
   # D-55: a change to what the operator made reconciles its owner, found by the object's labels and
-  # namespace; the cluster test (test/cluster/reconciliation_test.exs) sees an edit undone.
+  # namespace; the cluster test (test/cluster/rollout_test.exs) sees an edit undone.
   use ExUnit.Case, async: true
   use Bonny.Axn.Test
 
