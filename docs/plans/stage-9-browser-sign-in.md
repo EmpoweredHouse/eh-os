@@ -303,6 +303,14 @@ Chromium on 2 October 2026. A request with `prompt=none` from a person with no r
 `access_denied`, and recorded, rather than shown D-64's page: OpenID Connect Core §3.1.2.6 says
 such a request shows nothing.
 
+For 4d and later, from 4c's review: an ID token and a credential are told apart by their claims,
+not their header, and in the usual case a credential's `aud` equals the client's `client_id`. So
+end-session must refuse, as `id_token_hint`, a token that carries `cap` or `client_id`. And
+D-66's *Confirmation* asks for a test of a binding removed between the token endpoint's read and
+its issue: the shared bindings lock closes that window, but the test needs two transactions
+outside the sandbox, with applications and environments of their own. It is written before the
+stage closes, with step 8's cluster test if not earlier.
+
 `nonce` is required, as D-64 says. The spike did not require it, and the suite's module
 `oidcc-ensure-request-without-nonce-succeeds` passed there; with it required, that module is
 expected to fail, which D-66's list of expected failures does not yet name. Step 5 settles it with
