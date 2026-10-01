@@ -41,7 +41,7 @@ defmodule Ehos.Operator.Rollout do
   @typedoc "What the operator applies."
   @type source() :: {:spec, map()} | {:restore, map()} | :scaled_to_zero
 
-  @typedoc "What the `Deployment` and its pods say, read before this pass applies anything."
+  @typedoc "What the `Deployment` and its pods say, read once this pass has applied."
   @type observation() :: %{
           made_from: String.t() | nil,
           complete?: boolean(),
@@ -141,7 +141,8 @@ defmodule Ehos.Operator.Rollout do
       complete?: complete?,
       wanted: wanted,
       image: image(template_image(deployment), pods, wanted),
-      progressing: progressing(deployment)
+      # Before its controller has seen the template it was given, it speaks of the one before.
+      progressing: if(observed?(deployment), do: progressing(deployment))
     }
   end
 
@@ -188,8 +189,17 @@ defmodule Ehos.Operator.Rollout do
 
     progressing =
       case {current?, observation.progressing} do
-        {true, {"True", reason}} -> {"Progressing", "True", reason, rolling(spec)}
-        _other -> {"Progressing", "True", "Applying", rolling(spec)}
+        {true, {"True", reason}} ->
+          {"Progressing", "True", reason, rolling(spec)}
+
+        # A later rollout of a spec that was available, a restart, did not progress: it is not the
+        # decision's stall, so nothing is put back, but it is not progressing either.
+        {true, {"False", reason}} ->
+          {"Progressing", "False", reason,
+           "Rolling out #{spec["image"]} again did not progress; it was available before."}
+
+        _other ->
+          {"Progressing", "True", "Applying", rolling(spec)}
       end
 
     {available, progressing}
@@ -206,8 +216,8 @@ defmodule Ehos.Operator.Rollout do
   end
 
   defp conditions(resource, :scaled_to_zero, _observation, _current?, _serving?) do
-    {{"Available", "False", "ScaledToZero", "Nothing was available to put back."},
-     stalled(resource, "Nothing was available before it, so it is scaled to zero.")}
+    {{"Available", "False", "ScaledToZero", "No spec that was available can be put back."},
+     stalled(resource, "No spec that was available can be put back, so it is scaled to zero.")}
   end
 
   defp stalled(resource, then) do

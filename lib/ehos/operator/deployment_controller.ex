@@ -29,8 +29,9 @@ defmodule Ehos.Operator.DeploymentController do
   seconds, tries again.
 
   How the rollout went is `Ehos.Operator.Rollout`'s to say (D-65): each pass reads the `Deployment`
-  before it applies anything, and writes `image`, `Available` and `Progressing`, and the spec once
-  it is available, `lastAvailable`. A rollout reported stalled is recorded, `stalled`, and the
+  before it applies anything, to see whether the spec's rollout stalled, and again after, to
+  write `image`, `Available` and `Progressing`, and the spec once it is available,
+  `lastAvailable`. A rollout reported stalled is recorded, `stalled`, and the
   workload made from `lastAvailable` is applied in place of the spec's from then on, until a new
   spec; with none, the spec's `Deployment` is scaled to zero, which stops its migration.
 

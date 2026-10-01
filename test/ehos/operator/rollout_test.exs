@@ -160,6 +160,37 @@ defmodule Ehos.Operator.RolloutTest do
       end
     end
 
+    test "a later rollout of an available spec that did not progress is not progressing" do
+      stalled =
+        deployment("2", @new, ready: 0, progressing: {"False", "ProgressDeadlineExceeded"})
+
+      resource = resource(spec(@new), 2, %{"lastAvailable" => spec(@new)})
+
+      status =
+        Rollout.status(%{}, resource, {:spec, spec(@new)}, Rollout.observe(stalled, []), @now)
+
+      assert %{"status" => "False", "reason" => "ProgressDeadlineExceeded"} =
+               condition(status, "Progressing")
+
+      refute Map.has_key?(status, "stalled")
+    end
+
+    test "the Deployment's reason is taken once its controller has seen its template" do
+      # Just applied: the reason is still the rollout before's.
+      unseen = deployment("2", @new, ready: 0, observed: 3)
+
+      status =
+        Rollout.status(
+          %{},
+          resource(spec(@new), 2),
+          {:spec, spec(@new)},
+          Rollout.observe(unseen, []),
+          @now
+        )
+
+      assert %{"status" => "True", "reason" => "Applying"} = condition(status, "Progressing")
+    end
+
     test "mark/3 keeps the annotations the Deployment carries" do
       manifest = %{"metadata" => %{"annotations" => %{"other" => "kept"}}, "spec" => %{}}
       marked = Rollout.mark(manifest, resource(spec(@new), 2), {:spec, spec(@new)})
