@@ -5,6 +5,8 @@ defmodule Ehos.Application do
   """
 
   use Application
+
+  require Logger
   use Boundary, top_level?: true, deps: [Ehos, EhosWeb, Ehos.Operator]
 
   alias Ehos.Deployments.Poller
@@ -13,10 +15,16 @@ defmodule Ehos.Application do
   def start(_type, _args) do
     role = Application.fetch_env!(:ehos, :role)
 
-    with :ok <- preflight(role) do
-      role
-      |> children()
-      |> Supervisor.start_link(strategy: :one_for_one, name: Ehos.Supervisor)
+    case preflight(role) do
+      :ok ->
+        role
+        |> children()
+        |> Supervisor.start_link(strategy: :one_for_one, name: Ehos.Supervisor)
+
+      {:error, reason} ->
+        # The kernel reports only the exit term; the reason is what an operator must read.
+        Logger.error("EHOS does not start: " <> reason)
+        {:error, reason}
     end
   end
 

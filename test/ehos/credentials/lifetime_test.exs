@@ -1,6 +1,8 @@
 defmodule Ehos.Credentials.LifetimeTest do
-  # One test configures a shorter maximum for the whole node.
+  # Its tests configure the node's credentials and role, which every async test reads: not async.
   use ExUnit.Case, async: false
+
+  import ExUnit.CaptureLog
 
   alias Ehos.Credentials
 
@@ -22,17 +24,39 @@ defmodule Ehos.Credentials.LifetimeTest do
     assert Credentials.check_lifetime(600, 900) == :ok
   end
 
-  test "the governance plane does not start when its maximum is shorter than its lifetime" do
-    config = Application.fetch_env!(:ehos, Credentials)
-    on_exit(fn -> Application.put_env(:ehos, Credentials, config) end)
-    Application.put_env(:ehos, Credentials, Keyword.put(config, :max_lifetime, 300))
+  test "the governance plane does not start when its maximum is shorter than its lifetime, and logs why" do
+    configure(:max_lifetime, 300)
+    role = Application.fetch_env!(:ehos, :role)
+    on_exit(fn -> Application.put_env(:ehos, :role, role) end)
+    Application.put_env(:ehos, :role, :governance)
 
-    assert Application.fetch_env!(:ehos, :role) == :governance
-    assert {:error, reason} = Ehos.Application.start(:normal, [])
-    assert reason =~ "/.well-known/ehos-issuer"
+    log = capture_log(fn -> send(self(), {:started, Ehos.Application.start(:normal, [])}) end)
+
+    assert_received {:started, {:error, reason}}
+    assert is_binary(reason) and reason =~ "/.well-known/ehos-issuer"
+    assert log =~ "EHOS does not start: " <> reason
+  end
+
+  test "the published maximum is a value of its own, not the issued lifetime" do
+    configure(:max_lifetime, 1_200)
+    assert Credentials.max_lifetime_seconds() == 1_200
+    assert Credentials.issuer_document()["credential_max_lifetime"] == 1_200
+
+    configure(:max_lifetime, :unset)
+    assert_raise KeyError, fn -> Credentials.max_lifetime_seconds() end
   end
 
   test "the operator does not check what only the governance plane publishes" do
     assert Ehos.Application.preflight(:operator) == :ok
+  end
+
+  defp configure(key, value) do
+    config = Application.fetch_env!(:ehos, Credentials)
+    on_exit(fn -> Application.put_env(:ehos, Credentials, config) end)
+
+    config =
+      if value == :unset, do: Keyword.delete(config, key), else: Keyword.put(config, key, value)
+
+    Application.put_env(:ehos, Credentials, config)
   end
 end
