@@ -10,7 +10,8 @@ defmodule Ehos.Cluster.GovernanceStoppedTest do
   # then its governance plane is scaled to zero and stays there until every test here has run, as
   # in Stage 4's closing test.
   #
-  # Not async: the other cluster tests need EHOS answering, and ExUnit runs this module after them.
+  # Not async: the other cluster tests need EHOS answering. ExUnit runs the modules that are not
+  # async one at a time, in no set order, so this one puts EHOS back, ready, before the next.
   use Ehos.ClusterCase, async: false
 
   import Ehos.FirstDeployment
@@ -49,14 +50,19 @@ defmodule Ehos.Cluster.GovernanceStoppedTest do
 
   # P-7: deploying, granting and creating environments are refused with a clear message. The
   # console's paths answer with the page, and those programs call with the same as JSON, in the
-  # API's own error shape; Traefik may take a moment to see the endpoints gone.
+  # API's own error shape. Traefik may take a moment to see the governance plane's endpoints gone,
+  # and the page's back after unavailable_page_test.exs, answering its own 503 meanwhile.
   @tag evidence: "P-7"
   test "EHOS's address answers 503 with a page saying EHOS is unavailable and running applications keep serving" do
     page =
-      await("EHOS's address did not answer 503", 30, fn ->
+      await("EHOS's address did not answer 503 with the page", 30, fn ->
         case request("/", retry: false) do
-          {:ok, %Req.Response{status: 503} = response} -> response
-          _other -> nil
+          {:ok, %Req.Response{status: 503} = response} ->
+            match?(["text/html" <> _], Req.Response.get_header(response, "content-type")) &&
+              response
+
+          _other ->
+            nil
         end
       end)
 
@@ -72,11 +78,12 @@ defmodule Ehos.Cluster.GovernanceStoppedTest do
     assert text =~ "Running applications keep serving"
     assert text =~ "Deploying, granting roles and creating environments wait until EHOS returns"
 
-    # The console's pages, a deployment through the API, and EHOS's keys.
+    # The console's pages, a deployment through the API, EHOS's keys, and the schemas it publishes.
     for {method, path, type} <- [
           {:get, "/environments", "text/html"},
           {:post, "/api/deployments?environment=#{environment()}", "application/json"},
-          {:get, "/.well-known/jwks.json", "application/json"}
+          {:get, "/.well-known/jwks.json", "application/json"},
+          {:get, "/schemas/ehos.yaml/v1.json", "application/json"}
         ] do
       {:ok, response} = request(path, method: method, body: "{}", retry: false)
       assert response.status == 503, "#{method} #{path}: #{response.status}"

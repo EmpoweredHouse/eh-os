@@ -66,7 +66,7 @@ end
         |> Jason.encode!()
 
       "unbound" ->
-        import Ecto.Query, only: [from: 2, fragment: 2]
+        import Ecto.Query, only: [from: 2]
 
         admin = Scope.for_person(administrator.())
 
@@ -85,6 +85,9 @@ end
         if Resources.bindings(there) != [],
           do: raise("#{given.environment} has a resource bound, so its database could be bound")
 
+        # The environment, and its refusals, are kept from run to run: only this one's counts.
+        before = DateTime.utc_now()
+
         refusal =
           case Deployments.deploy(admin, there, given.image, given.manifest) do
             {:error, reason} -> reason
@@ -96,7 +99,8 @@ end
             from e in Event,
               where:
                 e.action == "deployment.deploy" and e.outcome == :refused and
-                  fragment("?->>'environment'", e.details) == ^there.name,
+                  fragment("?->>'environment'", e.details) == ^there.name and
+                  e.occurred_at >= ^before,
               order_by: [desc: e.occurred_at],
               limit: 1
           )
