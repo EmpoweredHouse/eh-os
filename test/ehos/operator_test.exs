@@ -47,7 +47,7 @@ defmodule Ehos.OperatorTest do
     } do
       path = kubeconfig(dir)
 
-      assert [{Ehos.Operator.Manager, opts}] =
+      assert [{Ehos.Operator.Taken, []}, {Ehos.Operator.Manager, opts}] =
                Ehos.Operator.children(conn: {:kubeconfig, path, "local"})
 
       assert %K8s.Conn{url: "https://127.0.0.1:6443"} = opts[:conn]
@@ -57,7 +57,7 @@ defmodule Ehos.OperatorTest do
     test "watches the namespace it is configured with", %{tmp_dir: dir} do
       config = [conn: {:kubeconfig, kubeconfig(dir), "local"}, watch_namespace: "elsewhere"]
 
-      assert [{Ehos.Operator.Manager, opts}] = Ehos.Operator.children(config)
+      assert [{Ehos.Operator.Taken, []}, {Ehos.Operator.Manager, opts}] = Ehos.Operator.children(config)
       assert opts[:watch_namespace] == "elsewhere"
     end
 

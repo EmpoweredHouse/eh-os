@@ -7,8 +7,8 @@ defmodule Ehos.Operator do
   but the definitions of the cluster objects (`Ehos.Cluster`), and it may not call into the rest of
   EHOS: the boundary below makes that a compile error.
 
-  The tree runs `Ehos.Operator.Manager` against the cluster configured under
-  `config :ehos, Ehos.Operator`:
+  The tree runs `Ehos.Operator.Taken`, then `Ehos.Operator.Manager` against the cluster configured
+  under `config :ehos, Ehos.Operator`:
 
     * `conn: :service_account` — the pod's own service account, in the cluster;
     * `conn: {:kubeconfig, path, context}` — a kubeconfig file, in development;
@@ -51,6 +51,8 @@ defmodule Ehos.Operator do
       if message = config[:environment_error], do: raise("cannot start the operator: #{message}")
 
       [
+        # D-65: which objects a pass holds, which the manager's pipeline asks before each pass.
+        {Ehos.Operator.Taken, []},
         {Ehos.Operator.Manager,
          conn: connect!(Keyword.fetch!(config, :conn)),
          watch_namespace: Keyword.get(config, :watch_namespace, Ehos.Cluster.namespace())}
