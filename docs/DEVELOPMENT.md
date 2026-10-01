@@ -174,7 +174,9 @@ serve production, unless it already does, creates the environment `production` w
 its default database, deploys the image there with its `ehos.manifest/v2`, and issues a clerk and an
 auditor a credential each. Then it calls the application at `https://ledger.production.ehos.localhost`
 and reads its schema, `ehos_ledger_production`, in `shared`. The application stays deployed, and
-the next run deploys it again. A class is set once: on a cluster where `shared` serves
+the next run deploys it again, with two new people and their credentials, as Stage 4's test
+invites its own: a cluster you keep gathers them, and `mix ehos.cluster down` takes them all. A
+class is set once: on a cluster where `shared` serves
 non-production environments, the test stops and says so.
 
 CI's `Cluster` job runs the same `mix ehos.cluster up`, then `mix test --only cluster`, then

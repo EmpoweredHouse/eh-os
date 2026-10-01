@@ -21,7 +21,6 @@ defmodule Ehos.Cluster.ClosingTest do
 
   @governance ["-n", "ehos-system", "deployment/ehos-governance"]
   @manifest "test/support/fixtures/manifests/ledger.json"
-  @administrator "test/support/cluster/administrator.exs"
   @script "test/support/cluster/ledger_credentials.exs"
 
   setup_all do
@@ -97,7 +96,7 @@ defmodule Ehos.Cluster.ClosingTest do
     assert [%{"contract" => "Ledger.Contracts.Entries", "contract_version" => version}] =
              rows(
                "SELECT contract, contract_version FROM eh_os_contract_auth_decisions " <>
-                 "WHERE subject = #{literal(auditor["subject"])} AND outcome = 'refused' LIMIT 1"
+                 "WHERE subject = #{sql_literal(auditor["subject"])} AND outcome = 'refused' LIMIT 1"
              )
 
     assert version != ""
@@ -132,7 +131,7 @@ defmodule Ehos.Cluster.ClosingTest do
     assert [%{"outcome" => "refused"}, %{"outcome" => "allowed"} | _] =
              rows(
                "SELECT outcome FROM eh_os_contract_auth_decisions " <>
-                 "WHERE subject IN (#{literal(clerk["subject"])}, #{literal(auditor["subject"])}) " <>
+                 "WHERE subject IN (#{sql_literal(clerk["subject"])}, #{sql_literal(auditor["subject"])}) " <>
                  "ORDER BY id DESC LIMIT 2"
              )
   end
@@ -176,40 +175,11 @@ defmodule Ehos.Cluster.ClosingTest do
 
   # EHOS
 
-  # The script runs in the governance container, which holds the signing keys and reads
-  # config/runtime.exs as the server does.
   defp issue_credentials do
-    prelude = """
-    manifest = #{inspect(File.read!(@manifest))}
-    run = #{System.system_time(:millisecond)}
-    """
-
-    {output, status} =
-      kubectl([
-        "-n",
-        namespace(),
-        "exec",
-        "deployment/ehos-governance",
-        "-c",
-        "governance",
-        "--",
-        "bin/ehos",
-        "eval",
-        prelude <> File.read!(@administrator) <> File.read!(@script)
-      ])
-
-    case {status, Regex.run(~r/^CREDENTIALS (.+)$/m, output, capture: :all_but_first)} do
-      {0, [json]} -> Jason.decode!(json)
-      _failed -> flunk("EHOS issued no credentials (exit #{status}):\n#{redact(output)}")
-    end
-  end
-
-  # What a failure prints can reach CI's log: never a credential or a sign-in link in it.
-  defp redact(output) do
-    output
-    |> String.replace(~r/^CREDENTIALS .*$/m, "CREDENTIALS [redacted]")
-    |> String.replace(~r/eyJ[\w-]+\.[\w-]+\.[\w-]+/, "[credential]")
-    |> String.replace(~r{/people/log-in/\S+}, "/people/log-in/[token]")
+    governance_eval!(@script, "CREDENTIALS",
+      manifest: File.read!(@manifest),
+      run: System.system_time(:millisecond)
+    )
   end
 
   defp signing_key_pem do
@@ -304,7 +274,7 @@ defmodule Ehos.Cluster.ClosingTest do
   defp decisions(subject, capability) do
     rows(
       "SELECT outcome, reason FROM eh_os_contract_auth_decisions " <>
-        "WHERE subject = #{literal(subject)} AND capability = #{literal(capability)} ORDER BY id"
+        "WHERE subject = #{sql_literal(subject)} AND capability = #{sql_literal(capability)} ORDER BY id"
     )
   end
 
@@ -312,8 +282,8 @@ defmodule Ehos.Cluster.ClosingTest do
   defp commands(subject, entry) do
     rows(
       "SELECT outcome FROM eh_os_contract_commands " <>
-        "WHERE issued_by = #{literal("actor:" <> subject)} " <>
-        "AND instance_id = #{literal("entries|" <> entry)}"
+        "WHERE issued_by = #{sql_literal("actor:" <> subject)} " <>
+        "AND instance_id = #{sql_literal("entries|" <> entry)}"
     )
   end
 
@@ -371,7 +341,4 @@ defmodule Ehos.Cluster.ClosingTest do
         flunk("ledger runs #{length(other)} pods, not one: #{inspect(other)}")
     end
   end
-
-  # Only ever given values this test made or EHOS issued (ids, capability names), quoted anyway.
-  defp literal(value), do: "'" <> String.replace(value, "'", "''") <> "'"
 end

@@ -16,7 +16,7 @@ defmodule Ehos.Cluster.FirstDeploymentTest do
 
   alias Ehos.Applications.Manifest
 
-  @moduletag timeout: :timer.minutes(12)
+  @moduletag timeout: :timer.minutes(15)
 
   # ehos-ledger's CI on 341fc19 (run 36776955125) pushed this index, for linux/amd64 and arm64, and
   # published it with an `ehos.manifest/v1`. A deployment takes only a v2, which
@@ -26,7 +26,6 @@ defmodule Ehos.Cluster.FirstDeploymentTest do
   @image "ghcr.io/empoweredhouse/ehos-ledger@sha256:a31af83691f19fb994c49bc1f5a6460fc6e735dd2b63e1ed6048fba91046ad89"
   @manifest "test/support/fixtures/manifests/ledger.v2.json"
 
-  @administrator "test/support/cluster/administrator.exs"
   @script "test/support/cluster/first_deployment.exs"
 
   @environment "production"
@@ -36,17 +35,30 @@ defmodule Ehos.Cluster.FirstDeploymentTest do
 
   setup_all do
     require_pull_credential!()
-    deployed = deploy!()
+
+    %{"deployment" => deployment, "clerk" => clerk, "auditor" => auditor} =
+      governance_eval!(@script, "FIRST_DEPLOYMENT",
+        manifest: File.read!(@manifest),
+        image: @image,
+        run: System.system_time(:millisecond)
+      )
+
+    # The installation's credential, copied into the environment, which the kubelet pulls with.
+    await(
+      "#{@env_namespace} has no ehos-pull: run mix ehos.cluster deploy once " <>
+        "ehos-pull-credential exists (docs/DEVELOPMENT.md, \"A private registry\")",
+      60,
+      fn ->
+        match?({_output, 0}, kubectl(["-n", @env_namespace, "get", "secret", "ehos-pull"]))
+      end
+    )
 
     # The operator makes the workload once the binding's roles, schema and grants are in place, then
-    # the kubelet pulls the image and the migration runs as the schema's owner.
-    await("the operator did not make ledger's workload", 300, fn ->
-      match?({_output, 0}, kubectl(["-n", @env_namespace, "get", "deployment", "ledger"]))
-    end)
+    # the kubelet pulls the image and the migration runs as the schema's owner. On a cluster that
+    # ran an earlier image, its pods go once the new ones are ready.
+    await("ledger did not run #{@image} alone", 600, fn -> serving_pods() != [] end)
 
-    kubectl!(["-n", @env_namespace, "rollout", "status", "deployment/ledger", "--timeout=6m"])
-
-    deployed
+    %{deployment: deployment, clerk: clerk, auditor: auditor}
   end
 
   @tag evidence: "D-52"
@@ -68,28 +80,11 @@ defmodule Ehos.Cluster.FirstDeploymentTest do
   test "the pod runs the image the decision recorded, pulled from ghcr.io by its digest" do
     [_name, digest] = String.split(@image, "@")
 
-    pods =
-      json!([
-        "-n",
-        @env_namespace,
-        "get",
-        "pods",
-        "-l",
-        "ehos.empowered.house/application=ledger",
-        "--field-selector=status.phase=Running",
-        "-o",
-        "json"
-      ])
+    assert [_one | _more] = pods = serving_pods()
 
-    assert [_one | _more] = pods["items"]
-
-    for pod <- pods["items"] do
-      [app] = pod["spec"]["containers"]
-      assert app["image"] == @image
+    for pod <- pods do
       assert pod["spec"]["imagePullSecrets"] == [%{"name" => "ehos-pull"}]
-
       [status] = for s <- pod["status"]["containerStatuses"], s["name"] == "app", do: s
-      assert status["ready"]
       assert String.ends_with?(status["imageID"], "@" <> digest)
     end
   end
@@ -116,7 +111,11 @@ defmodule Ehos.Cluster.FirstDeploymentTest do
   end
 
   test "at its address, a call without a credential is refused before anything is decided" do
+    count = "SELECT count(*) AS decisions FROM #{@schema}.eh_os_contract_auth_decisions"
+    before = shared_rows(count)
+
     assert {401, %{"error" => "no_credential"}} = record_entry(nil)
+    assert shared_rows(count) == before
   end
 
   @tag evidence: "FM-21"
@@ -134,7 +133,7 @@ defmodule Ehos.Cluster.FirstDeploymentTest do
       assert [%{"outcome" => ^outcome}] =
                shared_rows(
                  "SELECT outcome FROM #{@schema}.eh_os_contract_auth_decisions " <>
-                   "WHERE subject = #{literal(person["subject"])} " <>
+                   "WHERE subject = #{sql_literal(person["subject"])} " <>
                    "AND capability = 'ledger.record_entry'"
                )
     end
@@ -155,47 +154,31 @@ defmodule Ehos.Cluster.FirstDeploymentTest do
     end
   end
 
-  # The script runs in the governance container, which holds the signing keys and reads
-  # config/runtime.exs as the server does.
-  defp deploy! do
-    prelude = """
-    manifest = #{inspect(File.read!(@manifest))}
-    image = #{inspect(@image)}
-    run = #{System.system_time(:millisecond)}
-    """
-
-    {output, status} =
-      kubectl([
+  # Every pod of ledger's that is not finished: once each runs the image, ready, and none is going.
+  # Empty until then.
+  defp serving_pods do
+    pods =
+      json!([
         "-n",
-        namespace(),
-        "exec",
-        "deployment/ehos-governance",
-        "-c",
-        "governance",
-        "--",
-        "bin/ehos",
-        "eval",
-        prelude <> File.read!(@administrator) <> File.read!(@script)
-      ])
+        @env_namespace,
+        "get",
+        "pods",
+        "-l",
+        "ehos.empowered.house/application=ledger",
+        "--field-selector=status.phase!=Failed,status.phase!=Succeeded",
+        "-o",
+        "json"
+      ])["items"]
 
-    case {status, Regex.run(~r/^FIRST_DEPLOYMENT (.+)$/m, output, capture: :all_but_first)} do
-      {0, [json]} ->
-        %{"deployment" => deployment, "clerk" => clerk, "auditor" => auditor} =
-          Jason.decode!(json)
+    serving? = fn pod ->
+      [app] = pod["spec"]["containers"]
+      statuses = pod["status"]["containerStatuses"] || []
 
-        %{deployment: deployment, clerk: clerk, auditor: auditor}
-
-      _failed ->
-        flunk("EHOS did not deploy ehos-ledger (exit #{status}):\n#{redact(output)}")
+      is_nil(pod["metadata"]["deletionTimestamp"]) and app["image"] == @image and
+        Enum.any?(statuses, &(&1["name"] == "app" and &1["ready"]))
     end
-  end
 
-  # What a failure prints can reach CI's log: never a credential or a sign-in link in it.
-  defp redact(output) do
-    output
-    |> String.replace(~r/^FIRST_DEPLOYMENT .*$/m, "FIRST_DEPLOYMENT [redacted]")
-    |> String.replace(~r/eyJ[\w-]+\.[\w-]+\.[\w-]+/, "[credential]")
-    |> String.replace(~r{/people/log-in/\S+}, "/people/log-in/[token]")
+    if pods != [] and Enum.all?(pods, serving?), do: pods, else: []
   end
 
   defp json!(args), do: args |> kubectl!() |> Jason.decode!()
@@ -210,39 +193,37 @@ defmodule Ehos.Cluster.FirstDeploymentTest do
   # Through the cluster's ingress at this machine's port 443, with the server name of the
   # application's address, verified against the cluster's CA (D-62). Traefik answers 404 until it
   # has read the route, and serves its own certificate for a moment after the route's Secret
-  # appears: both are waited out, a minute at most.
+  # appears: both are waited out, a minute at most. Nothing else is retried, so a command reaches
+  # ledger once, and is decided once.
   defp command(token, capability, body) do
     auth = if token, do: [auth: {:bearer, token}], else: []
 
-    call = fn ->
-      Req.post(
+    response =
+      Req.post!(
         "https://127.0.0.1:#{cluster().https_port}/api/commands/#{capability}",
         [
           json: body,
           headers: [host: @host],
           connect_options: [hostname: @host, transport_opts: [cacertfile: ca_file()]],
-          retry: false,
+          retry: &before_ledger?/2,
+          retry_delay: 1_000,
+          max_retries: 60,
+          retry_log_level: false,
           receive_timeout: 10_000
         ] ++ auth
       )
-    end
-
-    response =
-      Enum.find_value(1..60, fn attempt ->
-        if attempt > 1, do: Process.sleep(1_000)
-
-        case call.() do
-          {:ok, %Req.Response{status: status} = response}
-          when status not in [404, 502, 503, 504] ->
-            response
-
-          _not_yet ->
-            nil
-        end
-      end) || flunk("#{@host} did not answer: #{inspect(call.())}")
 
     {response.status, response.body}
   end
+
+  # Traefik's own answers, before it routes to the application: no route yet, or no endpoint.
+  defp before_ledger?(_request, %Req.Response{status: status}), do: status in [404, 502, 503]
+
+  # The handshake failed, so nothing was sent: Traefik's own certificate, or no connection at all.
+  defp before_ledger?(_request, %Req.TransportError{reason: reason}),
+    do: match?({:tls_alert, _alert}, reason) or reason == :econnrefused
+
+  defp before_ledger?(_request, _exception), do: false
 
   # The data, read in the instance's pod as PostgreSQL's own superuser: each row as a JSON object,
   # so NULL stays nil and no column is split on a separator.
@@ -268,7 +249,4 @@ defmodule Ehos.Cluster.FirstDeploymentTest do
     # kubectl merges its warnings into the output; a row is a line holding a JSON object.
     for "{" <> _ = line <- String.split(output, "\n", trim: true), do: Jason.decode!(line)
   end
-
-  # Only ever given values EHOS issued (ids), quoted anyway.
-  defp literal(value), do: "'" <> String.replace(value, "'", "''") <> "'"
 end

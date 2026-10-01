@@ -9,7 +9,8 @@
 #
 # - the chart's PostgreSQL instance `shared` classified to serve production (D-57), unless it is
 #   already; an instance classified otherwise stops the script, since a class is set once;
-# - the environment `production`, of that type, with `shared` as its default database;
+# - the environment `production`, of that type, with `shared` as its default database, and no
+#   binding of ledger's own there to another instance;
 # - the image deployed there with the manifest (`Ehos.Deployments.deploy/5`), which binds its
 #   database and writes its objects;
 # - a clerk bound `ledger.clerk` and an auditor bound `ledger.auditor` there, and a credential
@@ -45,20 +46,39 @@ alias Ehos.RoleBindings
         %{serves: :production} = classified ->
           classified
 
+        nil ->
+          raise "the chart registered no resource shared"
+
         other ->
-          raise "the resource shared serves #{inspect(other && other.serves)}, not production"
+          raise "the resource shared serves #{other.serves}, not production, and a class is set once"
       end
 
     environment =
-      Environments.get_environment_by_name("production") ||
-        (
+      case Environments.get_environment_by_name("production") do
+        nil ->
           {:ok, created} = Environments.create(admin, %{name: "production", type: "production"})
           created
-        )
 
-    if not Enum.any?(Resources.bindings(environment), &(&1.kind == resource.kind)) do
-      {:ok, _bound} = Resources.bind_default(admin, environment, resource)
+        %{type: :production} = existing ->
+          existing
+
+        other ->
+          raise "the environment production is #{other.type}, not production"
+      end
+
+    # ledger's schema goes on shared: as the environment's default, and with no binding of its own
+    # there to another instance.
+    bindings = for b <- Resources.bindings(environment), b.kind == resource.kind, do: b
+
+    case Enum.find(bindings, &is_nil(&1.application_id)) do
+      nil -> {:ok, _bound} = Resources.bind_default(admin, environment, resource)
+      %{resource_id: id} when id == resource.id -> :ok
+      other -> raise "production's default #{other.kind} is #{other.resource.name}, not shared"
     end
+
+    for %{application: %{name: "ledger"}, resource: %{name: name}} <- bindings,
+        name != "shared",
+        do: raise("ledger has a binding of its own in production, to #{name}")
 
     deployment =
       case Deployments.deploy(admin, environment, image, manifest) do
