@@ -32,8 +32,29 @@ and an `ehos.manifest/v2`: `ehos-ledger` publishes a v1, which a deployment refu
 `mix eh_os_contract.manifest` writes v2 (D-52), so 6c deploys with a v2 written from its
 `ehos.yaml` and its v1 until then.
 
-**6b2, in progress** (on `stage-5/06b2-deploy-console`, from `e77f44e`): the deploy page, an
-environment's tab on `/applications/:name`, and what is deployed on `/environments/:name`.
+**6b2, built** (on `stage-5/06b2-deploy-console`, from `e77f44e`): the console's side of 6b1.
+
+- **`/deploy`** (`EhosWeb.DeployLive`, `ehos.application.deploy` at any scope, in the navigation):
+  one of the environments the person's capability reaches (`Deployments.environments/1`), the
+  image by digest, and the manifest pasted or uploaded; then `preview/3`, with the authority's
+  diff, each need's binding and every refusal; then `deploy/5` of what the preview showed, kept on
+  the server. Only a preview without refusals can be confirmed. A decision refused after it is
+  previewed again with what was confirmed; one that failed in the cluster goes to the tab.
+- **`deploy/5`'s `in_force:`**: the digest of the version in force the preview showed; another in
+  force by the decision is refused as `:changed`, and recorded, as an activation's `replacing:` is.
+- **An environment's tab on `/applications/:name`** (`?environment=<name>`): the page now opens to a
+  holder of `ehos.application.register` or `ehos.application.deploy` within the application
+  (`EhosWeb.Authorize` takes several capabilities), the versions only to the first. A tab for each
+  environment where the person holds either (`Deployments.visible_environments/2`):
+  `Deployments.history/3`'s deployment in force (image, manifest digest, state, address), then the
+  deployments and the refusals before it, newest first, each refusal said from its audit row as the
+  preview says it. A partial index finds those rows by the names the decision recorded, since one
+  decided before the application existed has no `application_id`.
+- **`/environments/:name`** lists what is deployed there (`Deployments.deployed/2`), to whom those
+  tabs would show it.
+- **Found while building it**, and fixed: a `name_taken` or `object_taken` refusal recorded the
+  holder under `details.application` (and `details.environment`), over the deploying
+  application's own; the holder is now `held_by` (and `held_in`).
 
 **6b1, as merged** (PR #85, `e77f44e`): the decision and the API; the console's pages are 6b2.
 
