@@ -1,0 +1,388 @@
+defmodule Ehos.SignIn.Token do
+  @moduledoc """
+  The token endpoint of sign-in (D-64, D-66), on attesto's core.
+
+  **The client.** It proves itself with `private_key_jwt` only (RFC 7523): an assertion signed by
+  the key its deployment names, for EHOS's issuer or its token endpoint, living at most five
+  minutes, and accepted once: its `jti` is kept in `sign_in_client_assertions`, on every replica.
+  Anything else is `invalid_client`.
+
+  **What it returns.** Each request returns one credential, `Ehos.Credentials`', for one
+  application: the one its `resource` names, which must be in the sign-in's granted set, or,
+  naming none, the client's own. At the code exchange, naming none, a person with no role in the
+  client's own application gets one for the first application of the granted set, in the order
+  the request named them, where they hold one. The credential carries `client_id`. The code
+  exchange adds an ID token, with `aud` the `client_id`, no `cap` and no `at_hash` (D-66), and
+  starts the sign-in's family of refresh tokens.
+
+  **Renewal.** A refresh token is rotated on every use, strictly: one used twice revokes its
+  family, and the revocation is kept even though the request fails. It lives an hour unused, and
+  never past the sign-in's absolute limit of twelve hours from `auth_time` (D-66).
+
+  **Who is refused, and how.** Whether a credential can be issued is decided before anything is
+  consumed, under the lock role bindings change under (D-47, shared), so a refused request keeps
+  the refresh token it presented, and the refusal is recorded after the transaction has rolled
+  back, as a refused credential is (FM-16, D-66):
+
+  - a `resource` outside the granted set, or one where the person holds no role, is
+    `invalid_target`;
+  - a person disabled, or with no role in the client's own application, renewing without a
+    `resource`, is `invalid_grant`: the sign-in is over for that client.
+
+  A code is redeemed outside any transaction, so it is spent even when the exchange fails, and a
+  code presented again revokes the family its first exchange started.
+  """
+
+  alias Attesto.AuthorizationCode
+  alias Attesto.ClientAssertion
+  alias Attesto.IDToken
+  alias Attesto.RefreshToken
+  alias Attesto.Secret
+  alias Ehos.Accounts.Person
+  alias Ehos.Authority
+  alias Ehos.Credentials
+  alias Ehos.Repo
+  alias Ehos.SignIn
+  alias Ehos.SignIn.{Client, Clients, CodeStore, Keystore, RefreshStore}
+
+  import Ecto.Query, only: [from: 2]
+
+  @assertion_type "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+  # RFC 7523 §3 leaves the bound to the server; an assertion is made for one request.
+  @assertion_max_lifetime_seconds 300
+  # The algorithms a client's key may sign with: the operator generates Ed25519 keys (D-64).
+  @assertion_algs ["Ed25519", "EdDSA"]
+  # D-66: a refresh token's idle limit.
+  @idle_limit_seconds 60 * 60
+
+  @typedoc "A response of the token endpoint: its body, or its HTTP status and OAuth error."
+  @type response ::
+          {:ok, map()} | {:error, 400 | 401, error :: String.t(), description :: String.t()}
+
+  @doc "The token endpoint's path, under the issuer."
+  @spec path() :: String.t()
+  def path, do: "/oauth/token"
+
+  @doc "The client authentication method EHOS accepts, and the algorithms it accepts it in."
+  @spec authentication() :: {String.t(), [String.t()]}
+  def authentication, do: {"private_key_jwt", @assertion_algs}
+
+  @doc "Serves a token request, its form's parameters as `params`."
+  @spec token(map()) :: response()
+  def token(params) when is_map(params) do
+    with {:ok, client} <- authenticate(params) do
+      case params["grant_type"] do
+        "authorization_code" -> exchange(client, params)
+        "refresh_token" -> refresh(client, params)
+        _other -> {:error, 400, "unsupported_grant_type", "authorization_code or refresh_token"}
+      end
+    end
+  end
+
+  ## The client
+
+  defp authenticate(
+         %{"client_assertion_type" => @assertion_type, "client_assertion" => assertion} = params
+       )
+       when is_binary(assertion) do
+    with {:ok, client_id} <- ClientAssertion.peek_client_id(assertion),
+         true <- params["client_id"] in [nil, client_id],
+         {:ok, %Client{} = client} <- Clients.fetch(client_id),
+         {:ok, claims} <-
+           ClientAssertion.verify(assertion, client_id, audiences(), client.jwks,
+             max_lifetime: @assertion_max_lifetime_seconds,
+             accepted_algs: @assertion_algs
+           ),
+         :ok <- use_once(client_id, claims) do
+      {:ok, client}
+    else
+      _refused -> {:error, 401, "invalid_client", "client authentication failed"}
+    end
+  end
+
+  defp authenticate(_params),
+    do: {:error, 401, "invalid_client", "private_key_jwt is required"}
+
+  # RFC 7523 §3: the authorization server's issuer, or its token endpoint.
+  defp audiences, do: [Credentials.issuer(), Credentials.issuer() <> path()]
+
+  # D-64: an assertion is accepted once, on every replica. Its row lives until the assertion
+  # expires; rows of expired ones are removed as the next is kept.
+  defp use_once(client_id, %{"jti" => jti, "exp" => exp}) do
+    now = System.os_time(:second)
+    _ = Repo.delete_all(from a in SignIn.ClientAssertion, where: a.expires_at < ^now)
+
+    case Repo.insert_all(
+           SignIn.ClientAssertion,
+           [%{client_id: client_id, jti: jti, expires_at: exp}],
+           on_conflict: :nothing
+         ) do
+      {1, _rows} -> :ok
+      {0, _rows} -> {:error, :replayed}
+    end
+  end
+
+  ## The code exchange
+
+  defp exchange(client, %{"code" => code} = params) when is_binary(code) do
+    # Outside any transaction: the code is spent whatever follows (Ehos.SignIn.CodeStore).
+    redeemed =
+      AuthorizationCode.redeem(CodeStore, code, %{
+        redirect_uri: params["redirect_uri"] || "",
+        client_id: client.client_id,
+        code_verifier: params["code_verifier"] || ""
+      })
+
+    with {:ok, grant} <- redeemed,
+         {:ok, person} <- person(grant.subject),
+         :ok <- within_limit(grant.claims["auth_time"]),
+         {:ok, audiences} <- code_audiences(client, grant.claims["granted"], params["resource"]) do
+      issue_at_exchange(client, code, grant, person, audiences)
+    else
+      {:error, {:reuse, %{family_id: family}}} when is_binary(family) ->
+        :ok = RefreshStore.revoke_family(family)
+        invalid_grant("the code was used before")
+
+      {:error, {:reuse, _meta}} ->
+        invalid_grant("the code was used before")
+
+      {:error, :invalid_target} ->
+        {:error, 400, "invalid_target", "not in the sign-in's granted set"}
+
+      {:error, reason} ->
+        invalid_grant(reason)
+    end
+  end
+
+  defp exchange(_client, _params), do: {:error, 400, "invalid_request", "code is required"}
+
+  # D-64: the one resource named, if it is in the granted set; naming none, the client's own
+  # application, then the others in the order the request named them, for the first where the
+  # person holds a role.
+  defp code_audiences(_client, granted, nil), do: {:ok, granted}
+
+  defp code_audiences(client, granted, resource) do
+    case named(client, granted, resource) do
+      {:ok, audience} -> {:ok, [audience]}
+      error -> error
+    end
+  end
+
+  defp issue_at_exchange(client, code, grant, person, audiences) do
+    auth_time = grant.claims["auth_time"]
+
+    decided =
+      Repo.transact(fn ->
+        :ok = Authority.lock_bindings(:shared)
+
+        case Enum.find(audiences, &Credentials.capable?(person, &1)) do
+          nil ->
+            {:error, {:no_role, List.first(audiences)}}
+
+          audience ->
+            {:ok, issued} = Credentials.issue_for_client(person, audience, client.client_id)
+            {:ok, id_token} = id_token(client, person, grant.claims)
+
+            {:ok, refresh} =
+              AuthorizationCode.issue_refresh_and_finalize(
+                CodeStore,
+                code,
+                grant,
+                RefreshStore,
+                %{
+                  subject: grant.subject,
+                  client_id: client.client_id,
+                  scope: grant.scope,
+                  resource: grant.resource,
+                  auth_time: auth_time,
+                  claims: %{"granted" => grant.claims["granted"]}
+                },
+                ttl: refresh_ttl(auth_time)
+              )
+
+            {:ok, response(issued, refresh.token, id_token)}
+        end
+      end)
+
+    case decided do
+      {:ok, body} ->
+        # Outside the transaction, once per sign-in: the rows of tokens long expired.
+        :ok = RefreshStore.prune()
+        {:ok, body}
+
+      {:error, {:no_role, audience}} ->
+        :ok = Credentials.record_refusal_for_client(person, audience, client.client_id)
+        invalid_grant("no role in any application of the sign-in")
+    end
+  end
+
+  ## Renewal
+
+  defp refresh(client, %{"refresh_token" => presented} = params) when is_binary(presented) do
+    with {:ok, record} <- found(RefreshStore.get(Secret.hash(presented))),
+         true <- record.data.client_id == client.client_id || {:error, :client_mismatch} do
+      if record.consumed,
+        do: rotate_reused(client, presented),
+        else: renew(client, presented, record, params["resource"])
+    else
+      {:error, reason} -> invalid_grant(reason)
+    end
+  end
+
+  defp refresh(_client, _params),
+    do: {:error, 400, "invalid_request", "refresh_token is required"}
+
+  # A token already rotated, presented again: attesto revokes its family, which is kept.
+  defp rotate_reused(client, presented) do
+    {:error, reason} = rotate(client, presented, @idle_limit_seconds)
+    invalid_grant(reason)
+  end
+
+  defp renew(client, presented, record, resource) do
+    with {:ok, person} <- person(record.data.subject),
+         :ok <- within_limit(record.data.auth_time),
+         {:ok, audience} <- refresh_audience(client, record.data.claims["granted"], resource) do
+      client
+      |> renew_decided(presented, record, person, audience)
+      |> renewal(client, person, audience, resource)
+    else
+      {:error, :invalid_target} ->
+        {:error, 400, "invalid_target", "not in the sign-in's granted set"}
+
+      {:error, reason} ->
+        invalid_grant(reason)
+    end
+  end
+
+  defp renew_decided(client, presented, record, person, audience) do
+    Repo.transact(fn ->
+      :ok = Authority.lock_bindings(:shared)
+
+      if Credentials.capable?(person, audience) do
+        # Committed whatever rotation answers: a revocation it made is kept.
+        {:ok, rotated(client, presented, record, person, audience)}
+      else
+        {:error, :no_role}
+      end
+    end)
+  end
+
+  defp renewal({:ok, {:ok, body}}, _client, _person, _audience, _resource), do: {:ok, body}
+
+  defp renewal({:ok, {:error, reason}}, _client, _person, _audience, _resource),
+    do: invalid_grant(reason)
+
+  defp renewal({:error, :no_role}, client, person, audience, resource) do
+    :ok = Credentials.record_refusal_for_client(person, audience, client.client_id)
+    refused_renewal(resource)
+  end
+
+  defp rotated(client, presented, record, person, audience) do
+    case rotate(client, presented, refresh_ttl(record.data.auth_time)) do
+      {:ok, rotated} ->
+        {:ok, issued} = Credentials.issue_for_client(person, audience, client.client_id)
+        {:ok, response(issued, rotated.token, nil)}
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
+
+  # D-64: attesto is not given `resource`, which would narrow the successor for good; EHOS checks
+  # the one requested against the granted set itself.
+  defp rotate(client, presented, ttl) do
+    RefreshToken.rotate(RefreshStore, presented,
+      client_id: client.client_id,
+      ttl: ttl,
+      rotation_grace_seconds: 0
+    )
+  end
+
+  defp refresh_audience(%Client{own: own}, _granted, nil) when is_binary(own), do: {:ok, own}
+
+  defp refresh_audience(client, granted, resource) when is_binary(resource),
+    do: named(client, granted, resource)
+
+  defp refresh_audience(_client, _granted, _resource), do: {:error, :invalid_target}
+
+  defp refused_renewal(nil), do: invalid_grant("no role in the client's application")
+  defp refused_renewal(_resource), do: {:error, 400, "invalid_target", "no role there"}
+
+  ## Shared
+
+  # The audience a `resource` names for `client`, if it is in the sign-in's granted set.
+  defp named(client, granted, resource) when is_binary(resource) do
+    case Map.fetch(client.resources, resource) do
+      {:ok, audience} ->
+        if audience in List.wrap(granted), do: {:ok, audience}, else: {:error, :invalid_target}
+
+      :error ->
+        {:error, :invalid_target}
+    end
+  end
+
+  defp named(_client, _granted, _resource), do: {:error, :invalid_target}
+
+  defp person(subject) do
+    case Repo.get(Person, subject) do
+      %Person{disabled_at: nil} = person -> {:ok, person}
+      _disabled_or_gone -> {:error, :subject_unavailable}
+    end
+  end
+
+  # D-66: the absolute limit, from the person's sign-in at EHOS.
+  defp within_limit(auth_time) when is_integer(auth_time) do
+    if System.os_time(:second) - auth_time < SignIn.absolute_limit_seconds(),
+      do: :ok,
+      else: {:error, :sign_in_expired}
+  end
+
+  defp within_limit(_auth_time), do: {:error, :sign_in_expired}
+
+  # A refresh token lives an hour unused, and never past the absolute limit.
+  defp refresh_ttl(auth_time) do
+    left = auth_time + SignIn.absolute_limit_seconds() - System.os_time(:second)
+    max(1, min(@idle_limit_seconds, left))
+  end
+
+  defp found({:ok, record}), do: {:ok, record}
+  defp found(:error), do: {:error, :unknown_refresh_token}
+
+  # D-66: no at_hash, which oidcc cannot digest under alg Ed25519.
+  defp id_token(client, person, claims) do
+    opts =
+      [auth_time: claims["auth_time"]]
+      |> then(&if claims["nonce"], do: Keyword.put(&1, :nonce, claims["nonce"]), else: &1)
+
+    IDToken.mint(attesto_config(), person.id, client.client_id, opts)
+  end
+
+  defp attesto_config do
+    issuer = Credentials.issuer()
+
+    Attesto.Config.new(
+      issuer: issuer,
+      audience: issuer,
+      keystore: Keystore,
+      principal_kinds: [Attesto.PrincipalKind.new("person", "person_")]
+    )
+  end
+
+  defp response(issued, refresh_token, id_token) do
+    %{
+      "access_token" => issued.token,
+      "token_type" => "Bearer",
+      "expires_in" => Credentials.lifetime_seconds(),
+      "refresh_token" => refresh_token,
+      "scope" => "openid"
+    }
+    |> then(&if id_token, do: Map.put(&1, "id_token", id_token), else: &1)
+  end
+
+  defp invalid_grant(reason) when is_binary(reason), do: {:error, 400, "invalid_grant", reason}
+
+  defp invalid_grant(reason) when is_atom(reason),
+    do: {:error, 400, "invalid_grant", reason |> Atom.to_string() |> String.replace("_", " ")}
+
+  defp invalid_grant(_reason), do: {:error, 400, "invalid_grant", "the grant is invalid"}
+end

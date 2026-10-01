@@ -38,6 +38,8 @@ defmodule EhosWeb.Router do
   scope "/.well-known", EhosWeb do
     get "/jwks.json", JWKSController, :show
     get "/ehos-issuer", IssuerController, :show
+    # D-64: OpenID Connect discovery, beside D-44's document.
+    get "/openid-configuration", SignInController, :discovery
   end
 
   # D-64: the authorization endpoint of sign-in, in the browser's session, so that the person
@@ -48,6 +50,16 @@ defmodule EhosWeb.Router do
 
     get "/authorize", SignInController, :authorize
     get "/authorize/continue", SignInController, :continue
+  end
+
+  # D-64: the endpoints a client calls itself, with no session and no CSRF token; the token
+  # endpoint authenticates it by its assertion, userinfo by the credential it presents.
+  scope "/oauth", EhosWeb do
+    post "/token", SignInController, :token
+    get "/userinfo", SignInController, :userinfo
+
+    # A form's body may carry the token (RFC 6750 §2.2); an action of its own, so no GET reaches it.
+    post "/userinfo", SignInController, :userinfo_form
   end
 
   # D-51: the JSON Schema of each version of ehos.yaml, public for the same reason.

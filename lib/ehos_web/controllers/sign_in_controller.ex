@@ -112,4 +112,56 @@ defmodule EhosWeb.SignInController do
         [pair]
     end)
   end
+
+  @doc false
+  def discovery(conn, _params), do: conn |> no_store() |> json(SignIn.discovery())
+
+  @doc false
+  def token(conn, params) do
+    case SignIn.token(params) do
+      {:ok, body} ->
+        conn |> no_store() |> json(body)
+
+      {:error, status, error, description} ->
+        conn
+        |> no_store()
+        |> put_status(status)
+        |> json(%{"error" => error, "error_description" => description})
+    end
+  end
+
+  @doc false
+  def userinfo(conn, _params), do: userinfo_for(conn, bearer(conn))
+
+  @doc false
+  def userinfo_form(conn, params), do: userinfo_for(conn, bearer(conn) || params["access_token"])
+
+  defp userinfo_for(conn, access_token) do
+    case SignIn.userinfo(access_token) do
+      {:ok, claims} ->
+        conn |> no_store() |> json(claims)
+
+      :error ->
+        conn
+        |> no_store()
+        |> put_resp_header("www-authenticate", ~s(Bearer error="invalid_token"))
+        |> put_status(:unauthorized)
+        |> json(%{"error" => "invalid_token"})
+    end
+  end
+
+  # RFC 6749 §5.1: a token response is never cached.
+  defp no_store(conn),
+    do:
+      conn
+      |> put_resp_header("cache-control", "no-store")
+      |> put_resp_header("pragma", "no-cache")
+
+  # RFC 6750 §2.1: the access token in the header.
+  defp bearer(conn) do
+    case get_req_header(conn, "authorization") do
+      ["Bearer " <> token] -> token
+      _none -> nil
+    end
+  end
 end

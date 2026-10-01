@@ -29,7 +29,7 @@ defmodule Ehos.SignIn do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Credentials
-  alias Ehos.SignIn.{Client, Clients, CodeStore}
+  alias Ehos.SignIn.{Client, Clients, CodeStore, Token}
 
   # RFC 6749 §4.1.2 recommends at most ten minutes; a browser returns within seconds.
   @code_ttl_seconds 60
@@ -57,6 +57,66 @@ defmodule Ehos.SignIn do
   @doc "A sign-in's absolute limit, in seconds, from `auth_time` (D-66): twelve hours."
   @spec absolute_limit_seconds() :: pos_integer()
   def absolute_limit_seconds, do: @absolute_limit_seconds
+
+  ## Discovery
+
+  @doc """
+  The OpenID Provider Metadata, for `GET /.well-known/openid-configuration` (D-64): what EHOS
+  serves, and nothing it does not. `issuer` and `jwks_uri` come from the function
+  `/.well-known/ehos-issuer` takes them from, so the two documents cannot disagree.
+  """
+  @spec discovery() :: map()
+  def discovery do
+    issuer = Credentials.issuer()
+    {method, algs} = Token.authentication()
+
+    Map.merge(Credentials.published(), %{
+      "authorization_endpoint" => issuer <> "/oauth/authorize",
+      "token_endpoint" => issuer <> Token.path(),
+      "userinfo_endpoint" => issuer <> "/oauth/userinfo",
+      "response_types_supported" => ["code"],
+      "response_modes_supported" => ["query"],
+      "grant_types_supported" => ["authorization_code", "refresh_token"],
+      "subject_types_supported" => ["public"],
+      # D-64: Ed25519 only; RFC 9864's name, as the JWKS and credentials say (D-66).
+      "id_token_signing_alg_values_supported" => ["Ed25519"],
+      "token_endpoint_auth_methods_supported" => [method],
+      "token_endpoint_auth_signing_alg_values_supported" => algs,
+      "scopes_supported" => ["openid"],
+      "claims_supported" => ["sub", "iss", "aud", "exp", "iat", "auth_time", "nonce"],
+      "code_challenge_methods_supported" => ["S256"],
+      "authorization_response_iss_parameter_supported" => true,
+      "request_parameter_supported" => false,
+      "request_uri_parameter_supported" => false,
+      "claims_parameter_supported" => false
+    })
+  end
+
+  ## The token endpoint
+
+  @doc "Serves a token request (`Ehos.SignIn.Token`)."
+  @spec token(map()) :: Token.response()
+  defdelegate token(params), to: Token
+
+  ## The userinfo endpoint
+
+  @doc """
+  What the userinfo endpoint says of the holder of `access_token`: only `sub`, since the one scope
+  is `openid`. The token must be a credential sign-in issued, one naming its `client_id`, still
+  valid for the audience it names.
+  """
+  @spec userinfo(String.t()) :: {:ok, map()} | :error
+  def userinfo(access_token) when is_binary(access_token) do
+    with {:ok, %{"aud" => audience, "client_id" => client_id}}
+         when is_binary(audience) and is_binary(client_id) <- Joken.peek_claims(access_token),
+         {:ok, claims} <- Credentials.verify(access_token, audience) do
+      {:ok, %{"sub" => claims["sub"]}}
+    else
+      _invalid -> :error
+    end
+  end
+
+  def userinfo(_access_token), do: :error
 
   ## The authorization endpoint
 

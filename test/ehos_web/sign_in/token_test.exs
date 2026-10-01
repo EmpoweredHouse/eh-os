@@ -1,0 +1,665 @@
+defmodule EhosWeb.SignIn.TokenTest do
+  # D-64, D-66: the token endpoint and userinfo. Clients come from Ehos.SignIn.ClientsMock,
+  # stubbed in this test's process, which the endpoint runs in.
+  use EhosWeb.ConnCase, async: true
+
+  import Ecto.Query
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Mox
+
+  alias Attesto.Secret
+  alias Ehos.Accounts
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications
+  alias Ehos.Applications.Application
+  alias Ehos.Audit.Event
+  alias Ehos.Authority.RoleBinding
+  alias Ehos.Credentials
+  alias Ehos.Repo
+  alias Ehos.SignIn.{Client, ClientsMock, RefreshToken}
+
+  @moduletag evidence: "D-64"
+
+  @verifier String.duplicate("v", 43)
+  @assertion_type "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+
+  setup do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    admin = Scope.for_person(administrator)
+
+    production = environment_fixture(%{name: "production-#{System.unique_integer([:positive])}"})
+    own_version = submit_manifest!(administrator)
+    other_name = "ledger#{System.unique_integer([:positive])}"
+
+    other_version =
+      submit_manifest!(administrator, rename_manifest(manifest_fixture(), other_name))
+
+    {:ok, _} = Applications.activate(admin, own_version, production)
+    {:ok, _} = Applications.activate(admin, other_version, production)
+    own_name = Repo.get!(Application, own_version.application_id).name
+
+    own = "#{own_name}/#{production.name}"
+    other = "#{other_name}/#{production.name}"
+    own_address = "https://#{own_name}.#{production.name}.ehos.test"
+    other_address = "https://#{other_name}.#{production.name}.ehos.test"
+
+    key = JOSE.JWK.generate_key({:okp, :Ed25519})
+    {_modules, public} = key |> JOSE.JWK.to_public() |> JOSE.JWK.to_map()
+
+    client = %Client{
+      client_id: own,
+      redirect_uri: own_address <> "/auth/ehos/callback",
+      post_logout_redirect_uri: own_address <> "/",
+      jwks: %{"keys" => [Map.put(public, "alg", "Ed25519")]},
+      own: own,
+      resources: %{own_address => own, other_address => other}
+    }
+
+    stub(ClientsMock, :fetch, fn
+      id when id == own -> {:ok, client}
+      _other -> :error
+    end)
+
+    grace = person_fixture()
+
+    bind_role(
+      grace,
+      "taxvision.accountant",
+      {:application, own_version.application_id, production.id}
+    )
+
+    %{
+      client: client,
+      key: key,
+      grace: grace,
+      own: own,
+      other: other,
+      own_address: own_address,
+      other_address: other_address,
+      own_application: own_version.application_id,
+      other_application: other_version.application_id,
+      other_role: "#{other_name}.accountant",
+      production: production
+    }
+  end
+
+  ## Helpers
+
+  defp assertion(context, overrides) do
+    now = System.os_time(:second)
+
+    claims =
+      Map.merge(
+        %{
+          "iss" => context.client.client_id,
+          "sub" => context.client.client_id,
+          "aud" => Credentials.issuer() <> "/oauth/token",
+          "jti" => Ecto.UUID.generate(),
+          "iat" => now,
+          "exp" => now + 60
+        },
+        overrides
+      )
+
+    {_modules, map} = JOSE.JWK.to_map(Map.get(overrides, :key, context.key))
+
+    {:ok, token, _claims} =
+      Joken.encode_and_sign(Map.delete(claims, :key), Joken.Signer.create("Ed25519", map))
+
+    token
+  end
+
+  defp client_auth(context, overrides \\ %{}),
+    do: %{
+      "client_assertion_type" => @assertion_type,
+      "client_assertion" => assertion(context, overrides)
+    }
+
+  # A code, as the authorization endpoint gives it to `person` signed in, with `extra` in the request.
+  defp code(context, person \\ nil, extra \\ %{}) do
+    challenge = Base.url_encode64(:crypto.hash(:sha256, @verifier), padding: false)
+
+    query =
+      %{
+        "response_type" => "code",
+        "client_id" => context.client.client_id,
+        "redirect_uri" => context.client.redirect_uri,
+        "scope" => "openid",
+        "state" => "the-state",
+        "nonce" => "the-nonce",
+        "code_challenge" => challenge,
+        "code_challenge_method" => "S256"
+      }
+      |> Map.merge(Map.drop(extra, ["resource"]))
+      |> URI.encode_query()
+      |> then(fn query ->
+        Enum.reduce(
+          List.wrap(extra["resource"]),
+          query,
+          &(&2 <> "&resource=" <> URI.encode_www_form(&1))
+        )
+      end)
+
+    conn =
+      build_conn() |> log_in_person(person || context.grace) |> get("/oauth/authorize?" <> query)
+
+    %{"code" => code} =
+      conn |> redirected_to(302) |> URI.parse() |> Map.fetch!(:query) |> URI.decode_query()
+
+    code
+  end
+
+  defp token(params), do: post(build_conn(), "/oauth/token", params)
+
+  defp exchange(context, code, extra \\ %{}) do
+    context
+    |> client_auth()
+    |> Map.merge(%{
+      "grant_type" => "authorization_code",
+      "code" => code,
+      "redirect_uri" => context.client.redirect_uri,
+      "code_verifier" => @verifier
+    })
+    |> Map.merge(extra)
+    |> token()
+  end
+
+  defp signed_in(context, person \\ nil),
+    do: context |> exchange(code(context, person)) |> json_response(200)
+
+  defp refresh(context, refresh_token, extra \\ %{}) do
+    context
+    |> client_auth()
+    |> Map.merge(%{"grant_type" => "refresh_token", "refresh_token" => refresh_token})
+    |> Map.merge(extra)
+    |> token()
+  end
+
+  defp claims(token) do
+    {:ok, header} = Joken.peek_header(token)
+    {:ok, claims} = Joken.peek_claims(token)
+    {header, claims}
+  end
+
+  defp issuances(outcome) do
+    Repo.all(
+      from e in Event,
+        where: e.action == "credential.issue" and e.outcome == ^outcome,
+        order_by: e.occurred_at
+    )
+  end
+
+  defp row(refresh_token), do: Repo.get(RefreshToken, Secret.hash(refresh_token))
+
+  ## The code exchange
+
+  describe "the code exchange" do
+    test "returns EHOS's credential, an ID token and a refresh token, uncached", context do
+      conn = exchange(context, code(context))
+      body = json_response(conn, 200)
+
+      assert %{"token_type" => "Bearer", "expires_in" => 600, "scope" => "openid"} = body
+      assert get_resp_header(conn, "cache-control") == ["no-store"]
+
+      {header, credential} = claims(body["access_token"])
+      assert header["alg"] == "Ed25519"
+      assert credential["aud"] == context.own
+      assert credential["sub"] == context.grace.id
+      assert credential["client_id"] == context.client.client_id
+      assert credential["cap"] != []
+      assert {:ok, _claims} = Credentials.verify(body["access_token"], context.own)
+
+      assert is_binary(body["refresh_token"]) and row(body["refresh_token"])
+    end
+
+    test "the ID token names the client, the nonce and the sign-in, and carries neither cap nor at_hash",
+         context do
+      body = signed_in(context)
+
+      {header, id_token} = claims(body["id_token"])
+      assert header["alg"] == "Ed25519"
+      assert id_token["iss"] == Credentials.issuer()
+      assert id_token["aud"] == context.client.client_id
+      assert id_token["nonce"] == "the-nonce"
+      assert is_integer(id_token["auth_time"])
+      # Its aud equals a credential's here: what keeps it from serving as one is the missing cap,
+      # which eh_os_contract_auth requires (D-64).
+      refute Map.has_key?(id_token, "cap")
+      refute Map.has_key?(id_token, "at_hash")
+
+      # It verifies against EHOS's keys, by their own algorithm name (D-66).
+      config =
+        Attesto.Config.new(
+          issuer: Credentials.issuer(),
+          audience: Credentials.issuer(),
+          keystore: Ehos.SignIn.Keystore,
+          principal_kinds: [Attesto.PrincipalKind.new("person", "person_")]
+        )
+
+      assert {:ok, %{"sub" => sub}} =
+               Attesto.IDToken.verify(config, body["id_token"],
+                 client_id: context.client.client_id,
+                 nonce: "the-nonce"
+               )
+
+      assert sub == context.grace.id
+    end
+
+    @tag evidence: "FM-21"
+    test "the credential's issuance is recorded, naming the client", context do
+      signed_in(context)
+
+      assert [event] = issuances(:allowed)
+      assert event.subject_id == context.grace.id
+      assert event.via == :api
+      assert event.details["client_id"] == context.client.client_id
+      assert event.details["audience"] == context.own
+    end
+
+    test "a person with a role only in another application of the granted set gets that one's credential",
+         context do
+      other = person_fixture()
+
+      bind_role(
+        other,
+        context.other_role,
+        {:application, context.other_application, context.production.id}
+      )
+
+      body =
+        context
+        |> exchange(code(context, other, %{"resource" => context.other_address}))
+        |> json_response(200)
+
+      assert {_header, %{"aud" => aud}} = claims(body["access_token"])
+      assert aud == context.other
+    end
+
+    test "a resource outside the sign-in's granted set is invalid_target", context do
+      conn = exchange(context, code(context), %{"resource" => context.other_address})
+      assert %{"error" => "invalid_target"} = json_response(conn, 400)
+    end
+
+    @tag evidence: "FM-16"
+    test "a person whose role was removed since the code is refused, and the refusal recorded",
+         context do
+      code = code(context)
+      Repo.delete_all(from b in RoleBinding, where: b.principal_id == ^context.grace.id)
+
+      assert %{"error" => "invalid_grant"} = context |> exchange(code) |> json_response(400)
+      assert [refused] = issuances(:refused)
+      assert refused.details["client_id"] == context.client.client_id
+
+      assert {refused.application_id, refused.environment_id} ==
+               {context.own_application, context.production.id}
+    end
+
+    test "a wrong PKCE verifier is refused, and spends the code", context do
+      code = code(context)
+
+      assert %{"error" => "invalid_grant"} =
+               context
+               |> exchange(code, %{"code_verifier" => String.duplicate("w", 43)})
+               |> json_response(400)
+
+      assert %{"error" => "invalid_grant"} = context |> exchange(code) |> json_response(400)
+    end
+
+    test "a missing verifier and another redirect URI are refused", context do
+      assert %{"error" => "invalid_grant"} =
+               context |> exchange(code(context), %{"code_verifier" => ""}) |> json_response(400)
+
+      assert %{"error" => "invalid_grant"} =
+               context
+               |> exchange(code(context), %{
+                 "redirect_uri" => context.client.redirect_uri <> "?x=1"
+               })
+               |> json_response(400)
+    end
+
+    test "a code used twice is refused, and revokes the sign-in it started", context do
+      code = code(context)
+      first = context |> exchange(code) |> json_response(200)
+
+      assert %{"error" => "invalid_grant"} = context |> exchange(code) |> json_response(400)
+
+      assert %{"error" => "invalid_grant"} =
+               context |> refresh(first["refresh_token"]) |> json_response(400)
+    end
+
+    test "a code from a sign-in past the absolute limit is refused", context do
+      code = code(context)
+      %Ehos.SignIn.Code{data: data} = Repo.get(Ehos.SignIn.Code, Secret.hash(code))
+      past = System.os_time(:second) - 12 * 3600
+      Repo.update_all(Ehos.SignIn.Code, set: [data: put_in(data, ["claims", "auth_time"], past)])
+
+      assert %{"error" => "invalid_grant"} = context |> exchange(code) |> json_response(400)
+    end
+  end
+
+  ## The client
+
+  describe "the client's assertion" do
+    test "an expired, a replayed, and a foreign-signed assertion are each refused", context do
+      now = System.os_time(:second)
+      expired = client_auth(context, %{"iat" => now - 120, "exp" => now - 60})
+      foreign = client_auth(context, %{key: JOSE.JWK.generate_key({:okp, :Ed25519})})
+      once = client_auth(context)
+
+      assert %{"error" => "invalid_client"} =
+               context |> exchange(code(context), expired) |> json_response(401)
+
+      assert %{"error" => "invalid_client"} =
+               context |> exchange(code(context), foreign) |> json_response(401)
+
+      assert json_response(exchange(context, code(context), once), 200)
+
+      assert %{"error" => "invalid_client"} =
+               context |> exchange(code(context), once) |> json_response(401)
+    end
+
+    test "an assertion living longer than five minutes, or for another audience, is refused",
+         context do
+      now = System.os_time(:second)
+
+      for overrides <- [
+            %{"exp" => now + 600},
+            %{"aud" => "https://elsewhere.ehos.test/oauth/token"}
+          ] do
+        assert %{"error" => "invalid_client"} =
+                 context
+                 |> exchange(code(context), client_auth(context, overrides))
+                 |> json_response(401)
+      end
+    end
+
+    test "the issuer is accepted as the assertion's audience", context do
+      assert json_response(
+               exchange(
+                 context,
+                 code(context),
+                 client_auth(context, %{"aud" => Credentials.issuer()})
+               ),
+               200
+             )
+    end
+
+    test "a request without an assertion, or naming another client, is refused", context do
+      code = code(context)
+
+      assert %{"error" => "invalid_client"} =
+               build_conn()
+               |> post("/oauth/token", %{"grant_type" => "authorization_code", "code" => code})
+               |> json_response(401)
+
+      assert %{"error" => "invalid_client"} =
+               context
+               |> exchange(code, %{"client_id" => "elsewhere/production"})
+               |> json_response(401)
+    end
+
+    test "a client that is not a deployed workload × environment is refused", context do
+      stranger = %{context | client: %{context.client | client_id: "elsewhere/production"}}
+
+      params =
+        Map.merge(client_auth(stranger), %{
+          "grant_type" => "refresh_token",
+          "refresh_token" => "x"
+        })
+
+      assert %{"error" => "invalid_client"} = params |> token() |> json_response(401)
+    end
+
+    test "a grant type EHOS does not serve is refused", context do
+      for grant_type <- [
+            "client_credentials",
+            "password",
+            "urn:ietf:params:oauth:grant-type:device_code"
+          ] do
+        params = Map.put(client_auth(context), "grant_type", grant_type)
+        assert %{"error" => "unsupported_grant_type"} = params |> token() |> json_response(400)
+      end
+    end
+  end
+
+  ## Renewal
+
+  describe "renewal" do
+    test "returns a new credential and a new refresh token, and the old one stops working",
+         context do
+      body = signed_in(context)
+      renewed = context |> refresh(body["refresh_token"]) |> json_response(200)
+
+      assert {_header, %{"aud" => aud, "client_id" => _client}} = claims(renewed["access_token"])
+      assert aud == context.own
+      assert renewed["refresh_token"] != body["refresh_token"]
+      refute Map.has_key?(renewed, "id_token")
+    end
+
+    test "a refresh token used twice revokes the sign-in", context do
+      body = signed_in(context)
+      renewed = context |> refresh(body["refresh_token"]) |> json_response(200)
+
+      assert %{"error" => "invalid_grant"} =
+               context |> refresh(body["refresh_token"]) |> json_response(400)
+
+      assert %{"error" => "invalid_grant"} =
+               context |> refresh(renewed["refresh_token"]) |> json_response(400)
+    end
+
+    test "a resource in the granted set where the person holds a role gets that one audience",
+         context do
+      bind_role(
+        context.grace,
+        context.other_role,
+        {:application, context.other_application, context.production.id}
+      )
+
+      body =
+        context
+        |> exchange(code(context, nil, %{"resource" => context.other_address}))
+        |> json_response(200)
+
+      renewed =
+        context
+        |> refresh(body["refresh_token"], %{"resource" => context.other_address})
+        |> json_response(200)
+
+      assert {_header, %{"aud" => aud}} = claims(renewed["access_token"])
+      assert aud == context.other
+      assert {:error, :wrong_audience} = Credentials.verify(renewed["access_token"], context.own)
+    end
+
+    test "a resource outside the granted set is invalid_target, and the refresh token is kept",
+         context do
+      body = signed_in(context)
+
+      assert %{"error" => "invalid_target"} =
+               context
+               |> refresh(body["refresh_token"], %{"resource" => context.other_address})
+               |> json_response(400)
+
+      assert json_response(refresh(context, body["refresh_token"]), 200)
+    end
+
+    @tag evidence: "FM-16"
+    test "a granted resource where the person has no role is refused, recorded, and the token kept",
+         context do
+      body =
+        context
+        |> exchange(code(context, nil, %{"resource" => context.other_address}))
+        |> json_response(200)
+
+      assert %{"error" => "invalid_target"} =
+               context
+               |> refresh(body["refresh_token"], %{"resource" => context.other_address})
+               |> json_response(400)
+
+      assert [refused] = issuances(:refused)
+      assert refused.details["audience"] == context.other
+
+      assert {refused.application_id, refused.environment_id} ==
+               {context.other_application, context.production.id}
+
+      assert json_response(refresh(context, body["refresh_token"]), 200)
+    end
+
+    @tag evidence: "FM-20"
+    test "a binding removed while the session lives refuses the next renewal, recorded, the token kept",
+         context do
+      body = signed_in(context)
+      Repo.delete_all(from b in RoleBinding, where: b.principal_id == ^context.grace.id)
+
+      assert %{"error" => "invalid_grant"} =
+               context |> refresh(body["refresh_token"]) |> json_response(400)
+
+      assert [_refused] = issuances(:refused)
+
+      # Kept: bound again, the same token renews.
+      bind_role(
+        context.grace,
+        "taxvision.accountant",
+        {:application, context.own_application, context.production.id}
+      )
+
+      assert json_response(refresh(context, body["refresh_token"]), 200)
+    end
+
+    @tag evidence: "FM-20"
+    test "a person disabled while the session lives is refused every renewal", context do
+      body = signed_in(context)
+
+      Repo.update_all(from(p in Accounts.Person, where: p.id == ^context.grace.id),
+        set: [disabled_at: DateTime.utc_now()]
+      )
+
+      assert %{"error" => "invalid_grant"} =
+               context |> refresh(body["refresh_token"]) |> json_response(400)
+    end
+
+    test "a refresh token idle past an hour is refused", context do
+      body = signed_in(context)
+      assert (row(body["refresh_token"]).expires_at - System.os_time(:second)) in 3590..3600
+
+      Repo.update_all(
+        from(t in RefreshToken, where: t.token_hash == ^Secret.hash(body["refresh_token"])),
+        set: [expires_at: System.os_time(:second) - 1]
+      )
+
+      assert %{"error" => "invalid_grant"} =
+               context |> refresh(body["refresh_token"]) |> json_response(400)
+    end
+
+    test "a sign-in past its absolute limit renews no more, and its tokens never outlive it",
+         context do
+      body = signed_in(context)
+      %RefreshToken{data: data} = row(body["refresh_token"])
+      eleven_hours_ago = System.os_time(:second) - 11 * 3600 - 59 * 60
+
+      Repo.update_all(
+        from(t in RefreshToken, where: t.token_hash == ^Secret.hash(body["refresh_token"])),
+        set: [data: %{data | "auth_time" => eleven_hours_ago}]
+      )
+
+      renewed = context |> refresh(body["refresh_token"]) |> json_response(200)
+      assert row(renewed["refresh_token"]).expires_at <= eleven_hours_ago + 12 * 3600
+
+      %RefreshToken{data: data} = row(renewed["refresh_token"])
+
+      Repo.update_all(
+        from(t in RefreshToken, where: t.token_hash == ^Secret.hash(renewed["refresh_token"])),
+        set: [data: %{data | "auth_time" => System.os_time(:second) - 12 * 3600}]
+      )
+
+      assert %{"error" => "invalid_grant"} =
+               context |> refresh(renewed["refresh_token"]) |> json_response(400)
+    end
+
+    test "another client's refresh token is refused", context do
+      body = signed_in(context)
+      Repo.update_all(RefreshToken, set: [data: %{"client_id" => "elsewhere/production"}])
+
+      assert %{"error" => "invalid_grant"} =
+               context |> refresh(body["refresh_token"]) |> json_response(400)
+    end
+  end
+
+  ## Userinfo
+
+  describe "userinfo" do
+    test "names the holder of a sign-in's credential, by header or by form", context do
+      body = signed_in(context)
+      expected = %{"sub" => context.grace.id}
+
+      bearer = build_conn() |> put_req_header("authorization", "Bearer " <> body["access_token"])
+      assert bearer |> get("/oauth/userinfo") |> json_response(200) == expected
+      assert bearer |> post("/oauth/userinfo") |> json_response(200) == expected
+
+      assert build_conn()
+             |> post("/oauth/userinfo", %{"access_token" => body["access_token"]})
+             |> json_response(200) ==
+               expected
+    end
+
+    test "refuses an ID token, a credential copied from the console, and nothing at all",
+         context do
+      body = signed_in(context)
+
+      {:ok, copied} =
+        Credentials.issue(
+          Scope.for_person(context.grace),
+          {:application, context.own_application, context.production.id}
+        )
+
+      for token <- [body["id_token"], copied.token, "garbage"] do
+        conn =
+          build_conn()
+          |> put_req_header("authorization", "Bearer " <> token)
+          |> get("/oauth/userinfo")
+
+        assert json_response(conn, 401) == %{"error" => "invalid_token"}
+        assert get_resp_header(conn, "www-authenticate") == [~s(Bearer error="invalid_token")]
+      end
+
+      assert json_response(get(build_conn(), "/oauth/userinfo"), 401)
+    end
+  end
+
+  ## Discovery
+
+  describe "discovery" do
+    test "says what EHOS serves, and nothing it does not", %{conn: conn} do
+      document = conn |> get("/.well-known/openid-configuration") |> json_response(200)
+      issuer = Credentials.issuer()
+
+      assert document["issuer"] == issuer
+      assert document["authorization_endpoint"] == issuer <> "/oauth/authorize"
+      assert document["token_endpoint"] == issuer <> "/oauth/token"
+      assert document["userinfo_endpoint"] == issuer <> "/oauth/userinfo"
+      assert document["response_types_supported"] == ["code"]
+      assert document["grant_types_supported"] == ["authorization_code", "refresh_token"]
+      assert document["id_token_signing_alg_values_supported"] == ["Ed25519"]
+      assert document["token_endpoint_auth_methods_supported"] == ["private_key_jwt"]
+      assert document["code_challenge_methods_supported"] == ["S256"]
+      assert document["scopes_supported"] == ["openid"]
+      assert document["authorization_response_iss_parameter_supported"] == true
+
+      for absent <-
+            ~w(registration_endpoint end_session_endpoint pushed_authorization_request_endpoint
+                       introspection_endpoint revocation_endpoint device_authorization_endpoint
+                       dpop_signing_alg_values_supported) do
+        refute Map.has_key?(document, absent), absent
+      end
+    end
+
+    test "names the issuer and the keys exactly as /.well-known/ehos-issuer does", %{conn: conn} do
+      discovery = conn |> get("/.well-known/openid-configuration") |> json_response(200)
+      issuer = build_conn() |> get("/.well-known/ehos-issuer") |> json_response(200)
+
+      assert Map.take(discovery, ["issuer", "jwks_uri"]) ==
+               Map.take(issuer, ["issuer", "jwks_uri"])
+    end
+  end
+end
