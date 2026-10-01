@@ -11,14 +11,19 @@ defmodule EhosWeb.EnvironmentLive do
   Its resources (D-54): the default resource for a database there, and each application's own,
   with its schema. Binding and removing a binding need `ehos.resource.manage` on the whole
   platform, and only resources serving the environment's class are offered (D-57);
-  `Ehos.Resources` checks both again. Step 6 of Stage 5 adds what is deployed there and the
-  secrets the platform generated there.
+  `Ehos.Resources` checks both again.
+
+  What is deployed there (D-53): each application's deployment in force, for those who may see
+  that application's deployments there (`Ehos.Deployments.deployed/2`), so an application's name
+  is shown only to whom its page would show it. The secrets the platform generated there come
+  later.
   """
 
   use EhosWeb, :live_view
 
   import EhosWeb.EnvironmentComponents
 
+  alias Ehos.Deployments
   alias Ehos.Environments
   alias Ehos.Resources
   alias EhosWeb.{EnvironmentsLive, ResourcesLive}
@@ -62,6 +67,40 @@ defmodule EhosWeb.EnvironmentLive do
           {Calendar.strftime(@environment.inserted_at, "%Y-%m-%d %H:%M UTC")}
         </:item>
       </.list>
+
+      <section id="environment-deployments" class="space-y-3">
+        <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Deployed here</h2>
+
+        <.table
+          :if={@deployed != []}
+          id="deployed"
+          rows={@deployed}
+          row_id={&"deployed-#{&1.application.name}"}
+        >
+          <:col :let={row} label="Application">
+            <.link navigate={
+              ~p"/applications/#{row.application.name}?#{[environment: @environment.name]}"
+            }>
+              {row.application.name}
+            </.link>
+          </:col>
+          <:col :let={row} label="Image">
+            <span class="font-mono text-xs break-all">{row.deployment.image}</span>
+          </:col>
+          <:col :let={row} label="State">
+            <.badge>{row.deployment.state}</.badge>
+          </:col>
+          <:col :let={row} label="Deployed">
+            <span class="eh-record whitespace-nowrap">
+              {Calendar.strftime(row.deployment.inserted_at, "%Y-%m-%d %H:%M UTC")}
+            </span>
+          </:col>
+        </.table>
+
+        <p :if={@deployed == []} id="nothing-deployed" class="text-sm">
+          Nothing you may see is deployed here.
+        </p>
+      </section>
 
       <section id="environment-resources" class="space-y-3">
         <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Resources</h2>
@@ -188,6 +227,7 @@ defmodule EhosWeb.EnvironmentLive do
          socket
          |> assign(:environment, environment)
          |> assign(:manage?, Environments.manage?(socket.assigns.current_scope))
+         |> assign(:deployed, Deployments.deployed(socket.assigns.current_scope, environment))
          |> assign(:state, :pending)
          |> assign(:manage_resources?, Resources.manage?(socket.assigns.current_scope))
          |> assign(:serves, Resources.serves(environment))

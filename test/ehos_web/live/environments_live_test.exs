@@ -260,6 +260,47 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       refute has_element?(view, "#remove-environment")
     end
 
+    # D-53: what is deployed there, to whom its application's page would show it.
+    test "shows what is deployed there to those who may see it, and to no one else",
+         %{conn: conn} do
+      production = environment_fixture(%{name: "production", type: "production"})
+
+      Ehos.ResourcesFixtures.default_binding_fixture(
+        production,
+        Ehos.ResourcesFixtures.resource_fixture(serves: :production)
+      )
+
+      stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
+
+      Ehos.Deployments.ClusterMock
+      |> stub(:apply_application, fn _name -> :ok end)
+      |> stub(:apply_deployment, fn _deployment -> :ok end)
+
+      image = "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+
+      {:ok, _} =
+        Ehos.Deployments.deploy(
+          Ehos.Accounts.Scope.for_person(admin()),
+          production,
+          image,
+          File.read!("test/support/fixtures/manifests/ledger.v2.json")
+        )
+
+      {:ok, view, _html} = live(conn, ~p"/environments/production")
+      assert has_element?(view, "#deployed-ledger", image)
+
+      assert has_element?(
+               view,
+               "#deployed-ledger a[href='/applications/ledger?environment=production']"
+             )
+
+      {:ok, view, _html} =
+        live(log_in_person(conn, person_fixture()), ~p"/environments/production")
+
+      refute has_element?(view, "#deployed")
+      assert has_element?(view, "#nothing-deployed")
+    end
+
     test "sends an unknown or removed environment back to the list", %{conn: conn} do
       assert {:error, {:live_redirect, %{to: "/environments", flash: flash}}} =
                live(conn, ~p"/environments/nowhere")

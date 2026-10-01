@@ -1,0 +1,216 @@
+defmodule EhosWeb.DeployLiveTest do
+  # D-52 and D-53 in the console: an image by digest and its manifest, previewed, then deployed.
+  use EhosWeb.ConnCase, async: true
+
+  import Phoenix.LiveViewTest
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.ResourcesFixtures
+  import Mox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications
+  alias Ehos.Audit.Event
+  alias Ehos.Deployments
+  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Repo
+
+  @moduletag evidence: "D-52"
+
+  @v2 "test/support/fixtures/manifests/ledger.v2.json"
+  @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+
+  setup :verify_on_exit!
+
+  setup %{conn: conn} do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    production = environment_fixture(%{name: "production", type: "production"})
+    default_binding_fixture(production, resource_fixture(serves: :production))
+
+    %{
+      conn: log_in_person(conn, administrator),
+      admin: Scope.for_person(administrator),
+      production: production
+    }
+  end
+
+  defp v2, do: File.read!(@v2)
+
+  defp cluster_takes_it do
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _deployment -> :ok end)
+  end
+
+  defp preview(view, fields) do
+    view
+    |> form("#deploy-form", deployment: Map.merge(%{environment: "production"}, fields))
+    |> render_submit()
+  end
+
+  test "is refused to someone who may deploy nowhere, and recorded", %{conn: conn} do
+    conn = log_in_person(conn, person_fixture())
+
+    assert {:error, {:redirect, %{to: "/", flash: %{"error" => error}}}} = live(conn, ~p"/deploy")
+    assert error =~ "ehos.application.deploy"
+
+    assert Repo.get_by(Event, action: "page.open", capability: "ehos.application.deploy")
+  end
+
+  test "offers the environments a person may deploy to, the one named first", c do
+    staging = environment_fixture(%{name: "staging"})
+    {:ok, view, _html} = live(c.conn, ~p"/deploy?environment=staging")
+
+    assert has_element?(view, "#deploy-form option[value='production']")
+    assert has_element?(view, "#deploy-form option[value='staging'][selected]")
+    assert staging.name == "staging"
+  end
+
+  test "previews the deployment, then deploys what it showed", c do
+    cluster_takes_it()
+    {:ok, view, _html} = live(c.conn, ~p"/deploy")
+
+    preview(view, %{image: @image, manifest: v2()})
+
+    assert has_element?(view, "#deploy-preview", "ledger")
+    assert has_element?(view, "#deploy-new-application")
+    assert has_element?(view, "#deploy-image", @image)
+    assert has_element?(view, "#deploy-in-force", "none")
+    assert has_element?(view, "#deploy-need-database", "schema ledger")
+    refute has_element?(view, "#deploy-refusals")
+    assert Repo.all(Deployment) == []
+
+    {:ok, tab, _html} =
+      view
+      |> element("#confirm-deploy")
+      |> render_click()
+      |> follow_redirect(c.conn, ~p"/applications/ledger?environment=production")
+
+    assert has_element?(tab, "#flash-info", "activating")
+    assert has_element?(tab, "#in-force-image", @image)
+    assert [%Deployment{image: @image, state: :activating}] = Repo.all(Deployment)
+  end
+
+  test "previews an uploaded manifest", c do
+    {:ok, view, _html} = live(c.conn, ~p"/deploy")
+
+    view
+    |> form("#deploy-form", deployment: %{environment: "production", image: @image})
+    |> render_change()
+
+    manifest =
+      file_input(view, "#deploy-upload", :manifest, [
+        %{name: "manifest.json", content: v2(), type: "application/json"}
+      ])
+
+    render_upload(manifest, "manifest.json")
+    view |> form("#deploy-upload") |> render_submit()
+
+    assert has_element?(view, "#deploy-preview", "ledger")
+    assert has_element?(view, "#confirm-deploy")
+  end
+
+  test "shows every refusal the decision would make, and offers no deploy", c do
+    staging = environment_fixture(%{name: "staging"})
+    {:ok, view, _html} = live(c.conn, ~p"/deploy")
+
+    preview(view, %{environment: staging.name, image: @image, manifest: v2()})
+
+    assert has_element?(view, "#deploy-refusals", "staging has no resource bound")
+    refute has_element?(view, "#confirm-deploy")
+  end
+
+  test "refuses an image not named by digest, or no manifest, before any preview", c do
+    {:ok, view, _html} = live(c.conn, ~p"/deploy")
+
+    preview(view, %{image: "ghcr.io/empoweredhouse/ledger:latest", manifest: v2()})
+    assert has_element?(view, "#deploy-refused", "by digest")
+    refute has_element?(view, "#deploy-preview")
+
+    preview(view, %{image: @image, manifest: "  "})
+    assert has_element?(view, "#deploy-refused", "Paste the manifest")
+
+    preview(view, %{image: @image, manifest: "{}"})
+    assert has_element?(view, "#deploy-refused")
+    refute has_element?(view, "#deploy-preview")
+  end
+
+  test "asks for a new preview when the version in force changed after it", c do
+    cluster_takes_it()
+    {:ok, view, _html} = live(c.conn, ~p"/deploy")
+    preview(view, %{image: @image, manifest: v2()})
+
+    # Someone else deploys it meanwhile.
+    {:ok, _} = Deployments.deploy(c.admin, c.production, @image, v2())
+
+    view |> element("#confirm-deploy") |> render_click()
+
+    assert has_element?(view, "#deploy-refused", "changed after the preview")
+    refute has_element?(view, "#deploy-preview")
+    assert [_one] = Repo.all(Deployment)
+  end
+
+  test "shows the preview again when the environment can no longer take it", c do
+    cluster_takes_it()
+    {:ok, view, _html} = live(c.conn, ~p"/deploy")
+
+    with_api =
+      v2()
+      |> Jason.decode!()
+      |> update_in(["serves"], &(&1 ++ [%{"name" => "api", "port" => 4002}]))
+      |> Jason.encode!()
+
+    preview(view, %{image: @image, manifest: with_api})
+    assert has_element?(view, "#confirm-deploy")
+
+    # ledger-api's web takes the name ledger's api would have (D-55).
+    ledger_api = String.replace(v2(), "\"ledger", "\"ledger-api")
+    {:ok, _} = Deployments.deploy(c.admin, c.production, @image, ledger_api)
+
+    view |> element("#confirm-deploy") |> render_click()
+
+    assert render(view) =~ "refused for now"
+    assert has_element?(view, "#deploy-refusals", "ledger-api is ledger-api's")
+    refute has_element?(view, "#confirm-deploy")
+  end
+
+  test "goes to the application's tab with the cluster's refusal said there", c do
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _deployment -> {:error, {:invalid, "spec.image: no"}} end)
+
+    {:ok, view, _html} = live(c.conn, ~p"/deploy")
+    preview(view, %{image: @image, manifest: v2()})
+
+    {:ok, tab, _html} =
+      view
+      |> element("#confirm-deploy")
+      |> render_click()
+      |> follow_redirect(c.conn, ~p"/applications/ledger?environment=production")
+
+    assert has_element?(tab, "#flash-error", "did not take")
+    assert [%Deployment{id: id, state: :failed}] = Repo.all(Deployment)
+    assert has_element?(tab, "#deployment-#{id}-failure", "spec.image")
+  end
+
+  test "says a deployer of one application may not deploy another, and records it", c do
+    {:ok, version, :created} = Applications.submit_manifest(c.admin, v2())
+    owner = person_fixture()
+
+    bind_role(
+      owner,
+      "ehos.application_administrator",
+      {:application, version.application_id, c.production.id}
+    )
+
+    other = String.replace(v2(), "\"ledger", "\"other")
+    conn = log_in_person(c.conn, owner)
+    {:ok, view, _html} = live(conn, ~p"/deploy")
+
+    preview(view, %{image: @image, manifest: other})
+
+    assert has_element?(view, "#deploy-refused", "needs ehos.application.deploy")
+    assert Repo.get_by(Event, action: "deployment.preview", outcome: :refused)
+  end
+end

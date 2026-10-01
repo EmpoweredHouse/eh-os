@@ -83,6 +83,8 @@ defmodule EhosWeb.Navigation do
          icon: "hero-squares-2x2",
          nested?: true
        }},
+      {EhosWeb.DeployLive,
+       %{id: "nav-deploy", label: "Deploy", to: ~p"/deploy", icon: "hero-rocket-launch"}},
       # Anyone signed in sees the environments; creating one needs ehos.environment.manage.
       {:signed_in,
        %{
