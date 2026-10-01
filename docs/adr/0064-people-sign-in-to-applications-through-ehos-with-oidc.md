@@ -195,8 +195,9 @@ oidcc is also what EHOS uses when it becomes a relying party of a client's own i
 - **People who are not console people.** Whether a patient or a client's customer is a principal in
   EHOS at all, with self-registration and thousands per application, or an actor the application
   holds inside its own authority, is end-user delegation from another direction
-  ([G-3](../ADR.md#g-3), [D-07](../ADR.md#d-07)'s "delegated end user"). It needs its own record.
-  Until it has one, an application's own end users stay the application's.
+  ([G-3](../ADR.md#g-3), [D-07](../ADR.md#d-07)'s "delegated end user"). It needs its own
+  record, asked for in [issue 100](https://github.com/EmpoweredHouse/eh-os/issues/100). Until it
+  has one, an application's own end users stay the application's.
 - **A frontend that serves several applications** for one signed-in person
   ([D-22](../ADR.md#d-22)). One sign-in already reaches all of them. A frontend holding one
   credential per application it calls is possible with this record, and whether it should is G-3's.
@@ -386,7 +387,7 @@ Tests the stage must have, each in the suite and listed in its evidence:
 
 ## More information
 
-- Issue 95, and `eh-os-contract`'s `PLAN.md`, E6.
+- [Issue 95](https://github.com/EmpoweredHouse/eh-os/issues/95), and `eh-os-contract`'s `PLAN.md`, E6.
 - The libraries as found on 1 October 2026, from hex.pm, their repositories and their published
   advisories:
 
