@@ -83,6 +83,62 @@ defmodule Ehos.DeploymentLockTest do
     assert in_force.id == c.grown.id
   end
 
+  test "a deployment of an application EHOS did not know waits for its creation, and is then refused as changed",
+       c do
+    name = "fresh#{System.unique_integer([:positive])}"
+    document = manifest(name, ["#{name}.flag_entry"])
+
+    on_exit(fn ->
+      case Ehos.Unboxed.run(fn -> Applications.get_application_by_name(name) end) do
+        nil -> :ok
+        application -> remove_application(application.id)
+      end
+    end)
+
+    {:ok, preview} =
+      Ehos.Unboxed.run(fn -> Deployments.preview(c.admin, c.environment, document) end)
+
+    assert preview.in_force == nil
+
+    # Someone submits and activates it there meanwhile.
+    holder =
+      Ehos.Unboxed.hold(fn ->
+        {:ok, version, :created} = Applications.submit_manifest(c.admin, document)
+        {:ok, _} = Applications.activate(c.admin, version, c.environment)
+      end)
+
+    deploy =
+      Task.async(fn ->
+        Ehos.Unboxed.run(fn ->
+          Deployments.deploy(c.admin, c.environment, @image, document, in_force: nil)
+        end)
+      end)
+
+    await_waiting_on_lock(deploy, "transactionid")
+    Ehos.Unboxed.commit(holder)
+
+    assert Task.await(deploy) == {:error, :changed}
+  end
+
+  test "the application's row, held by a deployment, does not stop a version being submitted",
+       c do
+    holder =
+      Ehos.Unboxed.hold(fn ->
+        %{} = Applications.lock_application(c.grown.application_id)
+      end)
+
+    third = manifest(c.grown.application.name, ["#{c.grown.application.name}.record_entry"])
+
+    submit =
+      Task.async(fn ->
+        Ehos.Unboxed.run(fn -> Applications.submit_manifest(c.admin, third) end)
+      end)
+
+    # FOR UPDATE would make the version's foreign key wait for the holder.
+    assert {:ok, {:ok, _version, :created}} = Task.yield(submit, 5_000)
+    Ehos.Unboxed.commit(holder)
+  end
+
   defp manifest(name, auditor) do
     rename = &String.replace(&1, ~r/\Aledger\./, "#{name}.")
 
@@ -105,6 +161,23 @@ defmodule Ehos.DeploymentLockTest do
       end)
     end)
     |> Jason.encode!()
+  end
+
+  defp remove_application(application_id) do
+    application = Ecto.UUID.dump!(application_id)
+
+    Ehos.Unboxed.run(fn ->
+      {:ok, :removed} =
+        Repo.transact(fn ->
+          _ = Repo.query!("SET LOCAL session_replication_role = replica")
+
+          for table <- ~w(audit_events deployments versions_in_force manifest_versions),
+              do: Repo.query!("DELETE FROM #{table} WHERE application_id = $1", [application])
+
+          Repo.query!("DELETE FROM applications WHERE id = $1", [application])
+          {:ok, :removed}
+        end)
+    end)
   end
 
   # What the setup and the test committed, the audit record's rows among them (see Ehos.Unboxed).

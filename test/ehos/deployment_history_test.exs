@@ -250,6 +250,27 @@ defmodule Ehos.DeploymentHistoryTest do
     end
   end
 
+  describe "a deployment confirmed from a preview, by someone who may only deploy" do
+    test "is refused as changed, not as forbidden, when another authority came into force", c do
+      cluster_takes_it()
+      {:ok, _} = deploy(c.admin, c.production, v2())
+
+      {:ok, preview} = Deployments.preview(c.operator, c.production, Jason.encode!(v2()))
+      assert preview.authority == "unchanged" and preview.refusals == []
+
+      grown =
+        put_in(v2(), ["offers", "roles", Access.at(0), "capabilities"], [
+          "ledger.flag_entry",
+          "ledger.record_entry"
+        ])
+
+      {:ok, _} = deploy(c.admin, c.production, grown)
+
+      assert deploy(c.operator, c.production, v2(), @other_image, in_force: preview.in_force) ==
+               {:error, :changed}
+    end
+  end
+
   defp rename_v2(document, name) do
     rename = &String.replace(&1, ~r/\Aledger\./, "#{name}.")
 

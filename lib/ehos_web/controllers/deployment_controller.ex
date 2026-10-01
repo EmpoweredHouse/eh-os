@@ -25,10 +25,6 @@ defmodule EhosWeb.DeploymentController do
   alias Ehos.Deployments
   alias Ehos.Environments
 
-  # Refusals of the environment, each said by Ehos.Deployments.summary/1.
-  @conflicts ~w(unbound database_kept name_taken name_too_long host_too_long object_taken
-                schema_taken binding_moved)a
-
   @doc false
   def create(conn, _params) do
     conn = fetch_query_params(conn)
@@ -101,7 +97,8 @@ defmodule EhosWeb.DeploymentController do
     |> json(Map.put(body(deployment), :errors, %{detail: detail}))
   end
 
-  defp respond({:error, reason}, conn) when reason in @conflicts,
+  # Any other refusal is the environment's: it cannot take the deployment as it is now.
+  defp respond({:error, reason}, conn) when is_atom(reason),
     do: conn |> put_status(:conflict) |> json(%{errors: %{detail: Deployments.summary(reason)}})
 
   defp respond({:error, %Ecto.Changeset{}}, conn) do

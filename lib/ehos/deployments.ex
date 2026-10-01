@@ -278,6 +278,7 @@ defmodule Ehos.Deployments do
   def summary(reason) when is_map_key(@summaries, reason), do: @summaries[reason]
   def summary(reasons) when is_list(reasons), do: "the manifest is refused"
   def summary(%Ecto.Changeset{}), do: "the deployment could not be recorded"
+  def summary(reason), do: "the deployment was refused (#{inspect(reason)})"
 
   @doc """
   Deploys `image`, pinned by digest, with `document`, an `ehos.manifest/v2`, to `environment`, as
@@ -378,18 +379,19 @@ defmodule Ehos.Deployments do
     runtime = parsed.manifest.runtime
 
     with {:ok, environment} <- held(environment, Cluster.name(name, environment.name)),
-         application = locked_application(name),
-         at = authority_scope(application, environment),
+         known = Applications.lock_application({:name, name}),
+         at = authority_scope(known, environment),
          :ok <- allowed(scope, @deploy, at),
-         :ok <- as_previewed(application, environment, opts),
-         :ok <- authority_allowed(scope, application, environment, parsed, at),
+         :ok <- as_previewed(known, environment, opts),
+         :ok <- authority_allowed(scope, known, environment, parsed, at),
          {:ok, bound} <- bound(environment, name, runtime),
          :ok <- first_refusal(naming(environment, name, runtime)),
-         :ok <- first_refusal(kept(environment, application, runtime)) do
+         :ok <- first_refusal(kept(environment, known, runtime)) do
       version = Applications.record_version(scope, parsed)
       application = version.application
 
-      with {:ok, activation} <- Applications.put_version_in_force(scope, version, environment),
+      with :ok <- created_as_previewed(known, application, environment, opts),
+           {:ok, activation} <- Applications.put_version_in_force(scope, version, environment),
            {:ok, data} <- claimed(environment, application, bound) do
         names = entry_names(name, runtime)
         deployment = recorded(scope, application, environment, version, image, names)
@@ -419,8 +421,10 @@ defmodule Ehos.Deployments do
   # Deployments to an environment follow one another, and so do those making one object, whose
   # name another pair's may be: what makes a name or a binding free cannot change between the check
   # and the write. The environment's lock is always taken first. They share the environment's row,
-  # as an activation and a binding do, so a removal waits for them or is seen by them (D-58), and
-  # none deadlocks with an activation, which takes the application's row before the environment's.
+  # as an activation and a binding do, so a removal waits for them or is seen by them (D-58). The
+  # application's row is taken after it, and an activation takes the two the other way round: they
+  # do not deadlock only because both share the environment's row, which shares do not wait for.
+  # Neither may take it FOR UPDATE.
   defp held(environment, object) do
     _locked = locked(environment.id)
     _locked = locked(object)
@@ -429,13 +433,6 @@ defmodule Ehos.Deployments do
       nil -> {:error, :not_found}
       environment -> {:ok, environment}
     end
-  end
-
-  # Activations of the application are serialised on its row (Applications.activate/4), so what is
-  # in force cannot change between the checks against it and the write. Taken after the
-  # environment's share, as an activation takes it before: two shares do not conflict.
-  defp locked_application(name) do
-    Repo.one(from a in Application, where: a.name == ^name, lock: "FOR UPDATE")
   end
 
   defp locked(key),
@@ -456,6 +453,14 @@ defmodule Ehos.Deployments do
       "changed" -> allowed(scope, @register, at)
     end
   end
+
+  # An application EHOS did not know had no row to lock: one submitted and activated meanwhile is
+  # waited for by its creation, and its row is locked once there is one.
+  defp created_as_previewed(nil, application, environment, opts) do
+    application.id |> Applications.lock_application() |> as_previewed(environment, opts)
+  end
+
+  defp created_as_previewed(_known, _application, _environment, _opts), do: :ok
 
   defp as_previewed(application, environment, opts) do
     with {:ok, shown} <- Keyword.fetch(opts, :in_force),
