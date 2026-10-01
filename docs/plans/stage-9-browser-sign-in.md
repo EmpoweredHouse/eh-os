@@ -296,6 +296,13 @@ well, but a form posted from an application's site reaches EHOS without the cons
 cookie (`SameSite=Lax`) and would need the browser pipeline's CSRF check lifted; the suite's run
 passed without it, and discovery says nothing that suggests it.
 
+A person signed in at EHOS's form returns to the request through `/oauth/authorize/continue`, a
+page that makes it again with a meta refresh. Returned to by the form's redirects, the last one,
+to the application, is refused by Chrome under the console's `form-action 'self'`; checked in
+Chromium on 2 October 2026. A request with `prompt=none` from a person with no role is sent back
+`access_denied`, and recorded, rather than shown D-64's page: OpenID Connect Core §3.1.2.6 says
+such a request shows nothing.
+
 `nonce` is required, as D-64 says. The spike did not require it, and the suite's module
 `oidcc-ensure-request-without-nonce-succeeds` passed there; with it required, that module is
 expected to fail, which D-66's list of expected failures does not yet name. Step 5 settles it with
