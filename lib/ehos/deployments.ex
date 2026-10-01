@@ -354,11 +354,11 @@ defmodule Ehos.Deployments do
     runtime = parsed.manifest.runtime
 
     with {:ok, environment} <- held(environment, Cluster.name(name, environment.name)),
-         application = Applications.get_application_by_name(name),
+         application = locked_application(name),
          at = authority_scope(application, environment),
          :ok <- allowed(scope, @deploy, at),
-         :ok <- authority_allowed(scope, application, environment, parsed, at),
          :ok <- as_previewed(application, environment, opts),
+         :ok <- authority_allowed(scope, application, environment, parsed, at),
          {:ok, bound} <- bound(environment, name, runtime),
          :ok <- first_refusal(naming(environment, name, runtime)),
          :ok <- first_refusal(kept(environment, application, runtime)) do
@@ -405,6 +405,13 @@ defmodule Ehos.Deployments do
       nil -> {:error, :not_found}
       environment -> {:ok, environment}
     end
+  end
+
+  # Activations of the application are serialised on its row (Applications.activate/4), so what is
+  # in force cannot change between the checks against it and the write. Taken after the
+  # environment's share, as an activation takes it before: two shares do not conflict.
+  defp locked_application(name) do
+    Repo.one(from a in Application, where: a.name == ^name, lock: "FOR UPDATE")
   end
 
   defp locked(key),

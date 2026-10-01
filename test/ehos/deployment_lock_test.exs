@@ -1,0 +1,136 @@
+defmodule Ehos.DeploymentLockTest do
+  # Two transactions have to see each other: see Ehos.Unboxed.
+  use Ehos.DataCase, async: false
+
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.Unboxed, only: [await_waiting_on_lock: 2, remove_people: 1]
+  import Mox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications
+  alias Ehos.Deployments
+  alias Ehos.Deployments.ClusterMock
+
+  @moduletag evidence: "D-52"
+
+  @v2 "test/support/fixtures/manifests/ledger.v2.json"
+  @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+
+  setup :set_mox_global
+  setup :verify_on_exit!
+
+  setup do
+    name = "locked#{System.unique_integer([:positive])}"
+    # Without a database, so that nothing but the application, its versions and its deployments
+    # is made.
+    first = manifest(name, ["#{name}.flag_entry"])
+    grown = manifest(name, ["#{name}.flag_entry", "#{name}.record_entry"])
+
+    {admin, environment, grown_version} =
+      Ehos.Unboxed.run(fn ->
+        administrator = person_fixture()
+        bind_role(administrator, "ehos.administrator")
+        admin = Scope.for_person(administrator)
+        environment = environment_fixture(%{type: "production"})
+
+        {:ok, version, :created} = Applications.submit_manifest(admin, first)
+        {:ok, _} = Applications.activate(admin, version, environment)
+        {:ok, grown_version, :created} = Applications.submit_manifest(admin, grown)
+        {admin, environment, grown_version}
+      end)
+
+    on_exit(fn -> remove(admin, environment, grown_version.application_id) end)
+
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _deployment -> :ok end)
+
+    %{admin: admin, environment: environment, first: first, grown: grown_version}
+  end
+
+  test "a deployment confirmed from a preview waits for an activation, and is then refused as changed",
+       c do
+    {:ok, preview} =
+      Ehos.Unboxed.run(fn -> Deployments.preview(c.admin, c.environment, c.first) end)
+
+    # Another version is activated, and its transaction holds the application's row.
+    holder =
+      Ehos.Unboxed.hold(fn ->
+        {:ok, _} = Applications.activate(c.admin, c.grown, c.environment)
+      end)
+
+    deploy =
+      Task.async(fn ->
+        Ehos.Unboxed.run(fn ->
+          Deployments.deploy(c.admin, c.environment, @image, c.first, in_force: preview.in_force)
+        end)
+      end)
+
+    await_waiting_on_lock(deploy, "transactionid")
+    Ehos.Unboxed.commit(holder)
+
+    assert Task.await(deploy) == {:error, :changed}
+
+    in_force =
+      Ehos.Unboxed.run(fn ->
+        Applications.version_in_force(
+          Applications.get_application_by_name(c.grown.application.name),
+          c.environment
+        )
+      end)
+
+    assert in_force.id == c.grown.id
+  end
+
+  defp manifest(name, auditor) do
+    rename = &String.replace(&1, ~r/\Aledger\./, "#{name}.")
+
+    @v2
+    |> File.read!()
+    |> Jason.decode!()
+    |> Map.put("application", name)
+    |> Map.delete("needs")
+    |> update_in(["offers", "capabilities"], fn capabilities ->
+      Enum.map(capabilities, &%{&1 | "name" => rename.(&1["name"])})
+    end)
+    |> update_in(["offers", "roles"], fn roles ->
+      Enum.map(roles, fn role ->
+        capabilities =
+          if role["name"] == "ledger.auditor",
+            do: auditor,
+            else: Enum.map(role["capabilities"], rename)
+
+        %{role | "name" => rename.(role["name"]), "capabilities" => capabilities}
+      end)
+    end)
+    |> Jason.encode!()
+  end
+
+  # What the setup and the test committed, the audit record's rows among them (see Ehos.Unboxed).
+  defp remove(admin, environment, application_id) do
+    [application, environment] = Enum.map([application_id, environment.id], &Ecto.UUID.dump!/1)
+
+    Ehos.Unboxed.run(fn ->
+      {:ok, :removed} =
+        Repo.transact(fn ->
+          _ = Repo.query!("SET LOCAL session_replication_role = replica")
+
+          for {statement, params} <- [
+                {"DELETE FROM audit_events WHERE application_id = $1 OR environment_id = $2",
+                 [application, environment]},
+                {"DELETE FROM deployments WHERE application_id = $1", [application]},
+                {"DELETE FROM versions_in_force WHERE application_id = $1", [application]},
+                {"DELETE FROM manifest_versions WHERE application_id = $1", [application]},
+                {"DELETE FROM applications WHERE id = $1", [application]},
+                {"DELETE FROM environments WHERE id = $1", [environment]}
+              ],
+              do: Repo.query!(statement, params)
+
+          {:ok, :removed}
+        end)
+    end)
+
+    remove_people([admin.person.id])
+  end
+end
