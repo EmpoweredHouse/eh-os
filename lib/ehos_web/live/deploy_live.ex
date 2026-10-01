@@ -58,6 +58,7 @@ defmodule EhosWeb.DeployLive do
           type="text"
           label="Image, by digest: <registry>/<repository>@sha256:<digest>"
           spellcheck="false"
+          phx-debounce="blur"
           autocomplete="off"
           class="w-full input font-mono text-xs"
         />
@@ -253,8 +254,18 @@ defmodule EhosWeb.DeployLive do
   defp deploy_form(params), do: to_form(params, as: :deployment)
 
   @impl true
-  def handle_event("validate", params, socket),
-    do: {:noreply, assign(socket, :form, deploy_form(fields(params)))}
+  # A preview is of what the form held: once it changes, there is nothing to confirm until the
+  # next one.
+  def handle_event("validate", params, socket) do
+    fields = fields(params)
+
+    socket =
+      if fields == socket.assigns.form.params,
+        do: socket,
+        else: assign(socket, :pending, nil)
+
+    {:noreply, assign(socket, :form, deploy_form(fields))}
+  end
 
   def handle_event("validate-upload", _params, socket), do: {:noreply, socket}
 
@@ -356,9 +367,12 @@ defmodule EhosWeb.DeployLive do
 
   defp refused(socket, reasons), do: socket |> assign(:refused, reasons) |> assign(:pending, nil)
 
+  # Whatever the decision did, what was previewed is confirmed no more: a second event decides
+  # nothing.
   defp deployed({:ok, deployment}, socket, preview) do
     {:noreply,
      socket
+     |> assign(:pending, nil)
      |> put_flash(
        :info,
        "Deployed #{preview.application} to #{preview.environment.name}: it is #{deployment.state}."
@@ -369,6 +383,7 @@ defmodule EhosWeb.DeployLive do
   defp deployed({:error, {:cluster_refused, _deployment}}, socket, preview) do
     {:noreply,
      socket
+     |> assign(:pending, nil)
      |> put_flash(
        :error,
        "The deployment was decided, but the cluster did not take its objects, so it failed. " <>
@@ -380,6 +395,7 @@ defmodule EhosWeb.DeployLive do
   defp deployed({:error, {:superseded, _deployment}}, socket, preview) do
     {:noreply,
      socket
+     |> assign(:pending, nil)
      |> put_flash(
        :error,
        "A later deployment of #{preview.application} there was decided first, so this one " <>
@@ -402,16 +418,17 @@ defmodule EhosWeb.DeployLive do
   defp deployed({:error, :not_found}, socket, preview),
     do: {:noreply, refused(socket, ["#{preview.environment.name} was removed meanwhile."])}
 
-  # The environment could not take it after all: something changed since the preview, which a
-  # new one of the same shows. The image and the document were checked by the preview, so they
-  # are not what is refused.
-  defp deployed({:error, _reason}, socket, preview) do
+  # The environment could not take it after all: something changed since the preview. The
+  # refusal is said, and a new preview of the same shows what it would do now. The image and the
+  # document were checked by the preview, so they are not what is refused.
+  defp deployed({:error, reason}, socket, preview) do
     %{image: image, document: document} = socket.assigns.pending
+    refused = "The deployment was refused: #{Deployments.summary(reason)}."
 
     {:noreply,
      socket
-     |> put_flash(:error, "The deployment was refused. This is what it would be refused for now.")
-     |> preview(preview.environment.name, image, document)}
+     |> preview(preview.environment.name, image, document)
+     |> update(:refused, &[refused | &1])}
   end
 
   defp tab(preview),

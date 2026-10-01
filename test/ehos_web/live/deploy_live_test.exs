@@ -170,7 +170,7 @@ defmodule EhosWeb.DeployLiveTest do
 
     view |> element("#confirm-deploy") |> render_click()
 
-    assert render(view) =~ "refused for now"
+    assert has_element?(view, "#deploy-refused", "named as another application's entry")
     assert has_element?(view, "#deploy-refusals", "ledger-api is ledger-api's")
     refute has_element?(view, "#confirm-deploy")
   end
@@ -272,5 +272,20 @@ defmodule EhosWeb.DeployLiveTest do
 
     assert has_element?(view, "#deploy-refused", "larger than 1 MiB")
     refute has_element?(view, "#deploy-preview")
+  end
+
+  test "drops a preview once the form changes, so what is confirmed is what was shown", c do
+    {:ok, view, _html} = live(c.conn, ~p"/deploy")
+    preview(view, c.production, %{image: @image, manifest: v2()})
+    assert has_element?(view, "#confirm-deploy")
+
+    view
+    |> form("#deploy-form",
+      deployment: %{environment: c.production.name, image: @image <> "b", manifest: v2()}
+    )
+    |> render_change()
+
+    refute has_element?(view, "#deploy-preview")
+    refute has_element?(view, "#confirm-deploy")
   end
 end

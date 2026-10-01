@@ -255,6 +255,30 @@ defmodule Ehos.Deployments do
           | :changed
           | Ecto.Changeset.t()
 
+  @summaries %{
+    unbound: "the environment cannot bind what the manifest needs; its preview says why",
+    database_kept: "the application used a database in the environment, which stays bound",
+    name_taken: "an entry is named as another application's entry in the environment",
+    name_too_long: "an entry's name, <application>-<entry>, would be longer than 63 characters",
+    host_too_long: "a public entry's address would be longer than 253 characters",
+    object_taken: "the deployment's object, <application>-<environment>, is another's",
+    schema_taken: "the schema the application would get is another binding's",
+    binding_moved: "the application's binding moved while the deployment was decided",
+    changed: "the version in force changed after the preview",
+    forbidden: "the deployment needs a capability the deployer does not hold there",
+    not_found: "the environment was removed",
+    invalid_image: "the image is not named by digest"
+  }
+
+  @doc """
+  What a refusal of `deploy/5` says without its details, for the API and the console; the
+  preview and the audit record say it with them.
+  """
+  @spec summary(refusal()) :: String.t()
+  def summary(reason) when is_map_key(@summaries, reason), do: @summaries[reason]
+  def summary(reasons) when is_list(reasons), do: "the manifest is refused"
+  def summary(%Ecto.Changeset{}), do: "the deployment could not be recorded"
+
   @doc """
   Deploys `image`, pinned by digest, with `document`, an `ehos.manifest/v2`, to `environment`, as
   a decision of `scope` (D-52, D-53).
