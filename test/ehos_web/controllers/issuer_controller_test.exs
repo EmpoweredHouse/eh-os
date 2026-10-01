@@ -16,7 +16,7 @@ defmodule EhosWeb.IssuerControllerTest do
              "issuer" => Credentials.issuer(),
              "jwks_uri" => Credentials.issuer() <> "/.well-known/jwks.json",
              "credential_signing_alg" => "Ed25519",
-             "credential_max_lifetime" => Credentials.lifetime_seconds()
+             "credential_max_lifetime" => Credentials.max_lifetime_seconds()
            }
 
     assert get_resp_header(conn, "cache-control") == ["no-cache"]

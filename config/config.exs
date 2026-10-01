@@ -76,7 +76,14 @@ config :ehos, :mail, enabled: true, from: "ehos@localhost"
 # D-33: credentials name EHOS's public URL as their issuer. Development and tests sign with a key
 # generated at start that lives in memory only; production reads the chart's key files
 # (config/runtime.exs).
-config :ehos, Ehos.Credentials, issuer: "http://localhost:4000", keys: :generate
+# D-44: max_lifetime is the longest credential /.well-known/ehos-issuer publishes, a value of its
+# own beside the lifetime EHOS issues (Ehos.Credentials.lifetime_seconds/0), so that a change of
+# lifetime can be published before it is issued. The governance plane does not start when it is
+# shorter than that lifetime.
+config :ehos, Ehos.Credentials,
+  issuer: "http://localhost:4000",
+  keys: :generate,
+  max_lifetime: 600
 
 # Configure esbuild (the version is required)
 config :esbuild,

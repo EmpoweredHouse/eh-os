@@ -91,12 +91,18 @@ holds.
 
 EHOS publishes, at `/.well-known/ehos-issuer`, the longest credential it issues
 (`credential_max_lifetime`, ten minutes), and applications refuse a credential that would live
-longer (D-44). Both the lifetime and the published maximum belong to the release, not to the chart,
-and a governance plane whose maximum is shorter than its lifetime does not start. A change of
-lifetime takes two releases: to lengthen it, the first publishes the longer maximum and the second,
-installed at least five minutes later, when every application has read it, issues longer
-credentials; to shorten it, the first issues shorter credentials and the second, installed once the
-longer ones have expired, publishes the shorter maximum.
+longer (D-44). Both values belong to the release, not to the chart: the lifetime EHOS issues is
+`Ehos.Credentials.lifetime_seconds/0`, and the maximum it publishes is `max_lifetime` in
+`config/config.exs`. A governance plane whose maximum is shorter than its lifetime does not start,
+and logs why. A change of lifetime takes two releases, each wait counted from the end of the
+previous release's rollout, when no pod of the one before serves any more:
+
+- to lengthen it, the first release publishes the longer maximum; the second, rolled out at least
+  five minutes later, once applications have fetched the document again, issues longer
+  credentials. An application whose fetch failed keeps the old maximum and refuses them, saying
+  why, until its next fetch succeeds;
+- to shorten it, the first release issues shorter credentials; the second, rolled out once the
+  longer ones have expired, one old lifetime later, publishes the shorter maximum.
 
 ## Rotating the data resources' CA
 

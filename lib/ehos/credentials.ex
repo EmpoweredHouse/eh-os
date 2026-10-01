@@ -68,12 +68,13 @@ defmodule Ehos.Credentials do
 
   @doc """
   The longest credential EHOS says it issues, in seconds, as `/.well-known/ehos-issuer` publishes
-  it (D-44): configured as `:max_lifetime`, and the issued lifetime when it is not. It is a value
-  of its own so that a change of lifetime can be choreographed: a longer maximum is published
-  before longer credentials are issued, and a shorter one only after the longer ones have expired.
+  it (D-44): `config :ehos, Ehos.Credentials, max_lifetime: seconds`, in `config/config.exs`. It is
+  a value of its own so that a change of lifetime can be choreographed: a longer maximum is
+  published before longer credentials are issued, and a shorter one only after the longer ones
+  have expired.
   """
   @spec max_lifetime_seconds() :: pos_integer()
-  def max_lifetime_seconds, do: config() |> Keyword.get(:max_lifetime, @lifetime_seconds)
+  def max_lifetime_seconds, do: config() |> Keyword.fetch!(:max_lifetime)
 
   @doc """
   `:ok` when the published maximum covers the lifetime EHOS issues, or why it does not. The
