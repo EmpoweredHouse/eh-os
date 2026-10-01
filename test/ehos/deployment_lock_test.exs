@@ -150,60 +150,60 @@ defmodule Ehos.DeploymentLockTest do
     |> update_in(["offers", "capabilities"], fn capabilities ->
       Enum.map(capabilities, &%{&1 | "name" => rename.(&1["name"])})
     end)
-    |> update_in(["offers", "roles"], fn roles ->
-      Enum.map(roles, fn role ->
-        capabilities =
-          if role["name"] == "ledger.auditor",
-            do: auditor,
-            else: Enum.map(role["capabilities"], rename)
-
-        %{role | "name" => rename.(role["name"]), "capabilities" => capabilities}
-      end)
-    end)
+    |> update_in(["offers", "roles"], fn roles -> Enum.map(roles, &role(&1, rename, auditor)) end)
     |> Jason.encode!()
   end
+
+  # The auditor holds what the test says; the clerk keeps its own, renamed.
+  defp role(%{"name" => "ledger.auditor"} = role, rename, auditor),
+    do: %{role | "name" => rename.(role["name"]), "capabilities" => auditor}
+
+  defp role(role, rename, _auditor),
+    do: %{
+      role
+      | "name" => rename.(role["name"]),
+        "capabilities" => Enum.map(role["capabilities"], rename)
+    }
 
   defp remove_application(application_id) do
     application = Ecto.UUID.dump!(application_id)
 
-    Ehos.Unboxed.run(fn ->
-      {:ok, :removed} =
-        Repo.transact(fn ->
-          _ = Repo.query!("SET LOCAL session_replication_role = replica")
-
-          for table <- ~w(audit_events deployments versions_in_force manifest_versions),
-              do: Repo.query!("DELETE FROM #{table} WHERE application_id = $1", [application])
-
-          Repo.query!("DELETE FROM applications WHERE id = $1", [application])
-          {:ok, :removed}
-        end)
-    end)
+    deleted(
+      for(
+        table <- ~w(audit_events deployments versions_in_force manifest_versions),
+        do: {"DELETE FROM #{table} WHERE application_id = $1", [application]}
+      ) ++ [{"DELETE FROM applications WHERE id = $1", [application]}]
+    )
   end
 
   # What the setup and the test committed, the audit record's rows among them (see Ehos.Unboxed).
   defp remove(admin, environment, application_id) do
     [application, environment] = Enum.map([application_id, environment.id], &Ecto.UUID.dump!/1)
 
-    Ehos.Unboxed.run(fn ->
-      {:ok, :removed} =
-        Repo.transact(fn ->
-          _ = Repo.query!("SET LOCAL session_replication_role = replica")
-
-          for {statement, params} <- [
-                {"DELETE FROM audit_events WHERE application_id = $1 OR environment_id = $2",
-                 [application, environment]},
-                {"DELETE FROM deployments WHERE application_id = $1", [application]},
-                {"DELETE FROM versions_in_force WHERE application_id = $1", [application]},
-                {"DELETE FROM manifest_versions WHERE application_id = $1", [application]},
-                {"DELETE FROM applications WHERE id = $1", [application]},
-                {"DELETE FROM environments WHERE id = $1", [environment]}
-              ],
-              do: Repo.query!(statement, params)
-
-          {:ok, :removed}
-        end)
-    end)
+    deleted([
+      {"DELETE FROM audit_events WHERE application_id = $1 OR environment_id = $2",
+       [application, environment]},
+      {"DELETE FROM deployments WHERE application_id = $1", [application]},
+      {"DELETE FROM versions_in_force WHERE application_id = $1", [application]},
+      {"DELETE FROM manifest_versions WHERE application_id = $1", [application]},
+      {"DELETE FROM applications WHERE id = $1", [application]},
+      {"DELETE FROM environments WHERE id = $1", [environment]}
+    ])
 
     remove_people([admin.person.id])
+  end
+
+  # The audit record refuses deletion (D-39); the tests connect as a superuser, who can turn
+  # triggers off for one transaction, as Ehos.Unboxed.remove_people/1 does.
+  defp deleted(statements) do
+    Ehos.Unboxed.run(fn ->
+      {:ok, :removed} = Repo.transact(fn -> without_triggers(statements) end)
+    end)
+  end
+
+  defp without_triggers(statements) do
+    _ = Repo.query!("SET LOCAL session_replication_role = replica")
+    for {statement, params} <- statements, do: Repo.query!(statement, params)
+    {:ok, :removed}
   end
 end
