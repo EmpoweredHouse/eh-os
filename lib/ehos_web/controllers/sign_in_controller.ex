@@ -13,10 +13,20 @@ defmodule EhosWeb.SignInController do
 
   alias Ehos.SignIn
 
+  # A request a browser carries, and EHOS keeps in the session cookie while the person signs in:
+  # far below the cookie's 4 KB, and far above what a client sends.
+  @max_query_bytes 2_048
+
   @doc false
   def authorize(conn, params) do
-    params = with_every_resource(conn, params)
+    cond do
+      byte_size(conn.query_string) > @max_query_bytes -> refused(conn, :too_large, %{})
+      repeated(conn) != [] -> refused(conn, :repeated_parameter, %{})
+      true -> decide(conn, with_every_resource(conn, params))
+    end
+  end
 
+  defp decide(conn, params) do
     case SignIn.authorize(params, conn.assigns.current_scope) do
       {:redirect, url} ->
         redirect(conn, external: url)
@@ -27,14 +37,14 @@ defmodule EhosWeb.SignInController do
         |> redirect(to: ~p"/people/log-in")
 
       {:refused, refusal, details} ->
-        conn
-        |> put_status(if(refusal == :no_role, do: :forbidden, else: :bad_request))
-        |> render(:refused,
-          refusal: refusal,
-          granted: details[:granted] || [],
-          navigation: EhosWeb.Navigation.links(person(conn))
-        )
+        refused(conn, refusal, details)
     end
+  end
+
+  defp refused(conn, refusal, _details) do
+    conn
+    |> put_status(if(refusal == :no_role, do: :forbidden, else: :bad_request))
+    |> render(:refused, refusal: refusal, navigation: EhosWeb.Navigation.links(person(conn)))
   end
 
   @doc false
@@ -50,8 +60,9 @@ defmodule EhosWeb.SignInController do
 
   defp person(conn), do: conn.assigns.current_scope && conn.assigns.current_scope.person
 
-  # The request, made again once the person has signed in. Without `prompt=login`, which that
-  # sign-in has satisfied: asked again, it would send them to sign in for ever.
+  # The request, made again once the person has signed in. Without `prompt=login` or `max_age`,
+  # which that sign-in has satisfied: asked again, they could send the person to sign in for ever,
+  # `max_age=0` whenever the return crosses a second.
   defp again(params) do
     prompt =
       case params["prompt"] do
@@ -59,10 +70,23 @@ defmodule EhosWeb.SignInController do
         _none -> []
       end
 
-    case prompt -- ["login"] do
+    params = Map.delete(params, "max_age")
+
+    case Enum.reject(prompt, &(&1 == "login")) do
       [] -> Map.delete(params, "prompt")
       rest -> Map.put(params, "prompt", Enum.join(rest, " "))
     end
+  end
+
+  # RFC 6749 §3.1: a parameter is sent at most once, except `resource` (RFC 8707). Plug keeps the
+  # last of a repeated key, where something in front of EHOS may read the first.
+  defp repeated(conn) do
+    conn.query_string
+    |> URI.query_decoder()
+    |> Enum.map(&elem(&1, 0))
+    |> Enum.reject(&(&1 == "resource"))
+    |> Enum.frequencies()
+    |> Enum.filter(fn {_key, count} -> count > 1 end)
   end
 
   # RFC 8707 §2: a request names several applications by repeating `resource`, where Plug keeps

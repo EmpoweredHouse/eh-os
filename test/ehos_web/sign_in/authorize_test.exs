@@ -239,8 +239,9 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
 
       assert html_response(conn, 403)
       assert get_resp_header(conn, "location") == []
-      assert conn.resp_body =~ ~s(id="sign-in-refused")
-      assert conn.resp_body =~ context.own
+      assert conn.resp_body =~ ~s(data-refusal="no_role")
+      # It does not say which applications the client is wired to.
+      refute conn.resp_body =~ context.own
     end
 
     @tag evidence: "FM-21"
@@ -306,6 +307,19 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
       assert grant.claims["auth_time"] > DateTime.to_unix(hour_ago)
     end
 
+    test "a request returned to after signing in asks neither prompt=login nor max_age",
+         context do
+      conn =
+        authorize(build_conn(), context, %{"prompt" => "login login consent", "max_age" => "0"})
+
+      {authorize, _page} = continue_page(conn, signed_in(context))
+      query = authorize |> URI.parse() |> Map.get(:query) |> URI.decode_query()
+
+      assert query["prompt"] == "consent"
+      refute Map.has_key?(query, "max_age")
+      assert {_address, %{"code" => _code}} = signed_in(context) |> get(authorize) |> returned()
+    end
+
     test "a sign-in past the absolute limit of twelve hours signs the person in again", context do
       past = DateTime.add(DateTime.utc_now(:second), -12 * 3600)
 
@@ -349,6 +363,22 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
         context |> signed_in() |> authorize(context, %{"client_id" => "elsewhere/production"})
 
       assert html_response(conn, 400) =~ ~s(data-refusal="unknown_client")
+      assert get_resp_header(conn, "location") == []
+    end
+
+    test "a request longer than EHOS keeps while the person signs in is refused on its page",
+         context do
+      conn = authorize(build_conn(), context, %{"state" => String.duplicate("s", 2_048)})
+
+      assert html_response(conn, 400) =~ ~s(data-refusal="too_large")
+      assert get_session(conn, :person_return_to) == nil
+    end
+
+    test "a request naming a parameter twice is refused on EHOS's page", context do
+      query = URI.encode_query(request(context)) <> "&client_id=elsewhere%2Fproduction"
+      conn = get(signed_in(context), "/oauth/authorize?" <> query)
+
+      assert html_response(conn, 400) =~ ~s(data-refusal="repeated_parameter")
       assert get_resp_header(conn, "location") == []
     end
 

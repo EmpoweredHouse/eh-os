@@ -10,9 +10,6 @@
           No role bound to you there grants anything. An administrator can bind you one on
           the bindings page; then sign in to the application again.
         </p>
-        <ul id="sign-in-granted" class="font-mono text-[13px] text-fg-secondary">
-          <li :for={audience <- @granted}>{audience}</li>
-        </ul>
       <% :unknown_client -> %>
         <.header>
           This sign-in request names no application EHOS serves
@@ -21,6 +18,15 @@
         <p class="text-[15px] leading-relaxed text-fg-secondary">
           EHOS signs people in only to the pages of the workloads it deploys. Go back to the
           application and start again from its own address.
+        </p>
+      <% refusal when refusal in [:too_large, :repeated_parameter] -> %>
+        <.header>
+          This sign-in request is malformed
+          <:subtitle>Nothing was sent back to the page that asked.</:subtitle>
+        </.header>
+        <p class="text-[15px] leading-relaxed text-fg-secondary">
+          It is longer than a sign-in request can be, or names a parameter more than once. Go
+          back to the application and start again from its own address.
         </p>
       <% :invalid_redirect_uri -> %>
         <.header>
