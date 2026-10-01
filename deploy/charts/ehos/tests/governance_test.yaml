@@ -317,6 +317,30 @@ tests:
         traefik.ingress.kubernetes.io/router.middlewares: ehos-system-headers@kubernetescrd
         cert-manager.io/cluster-issuer: local
     documentSelector:
+      path: metadata.annotations["cert-manager.io/cluster-issuer"]
+      value: local
+    asserts:
+      - equal:
+          path: metadata.name
+          value: ehos-governance
+      - equal:
+          path: metadata.annotations
+          value:
+            traefik.ingress.kubernetes.io/router.middlewares: ehos-system-ehos-unavailable-page@kubernetescrd,ehos-system-headers@kubernetescrd
+            cert-manager.io/cluster-issuer: local
+
+  # cert-manager names a Certificate after its Secret: two Ingresses asking for one would contend
+  # for owning it, and removing the owner would delete it.
+  - it: asks cert-manager for the certificate from the console's Ingress only
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.annotations:
+        traefik.ingress.kubernetes.io/router.middlewares: ehos-system-headers@kubernetescrd
+        cert-manager.io/cluster-issuer: local
+        acme.cert-manager.io/http01-edit-in-place: "true"
+        kubernetes.io/tls-acme: "true"
+        traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    documentSelector:
       path: metadata.name
       value: ehos-governance-api
     asserts:
@@ -324,7 +348,10 @@ tests:
           path: metadata.annotations
           value:
             traefik.ingress.kubernetes.io/router.middlewares: ehos-system-ehos-unavailable-api@kubernetescrd,ehos-system-headers@kubernetescrd
-            cert-manager.io/cluster-issuer: local
+            traefik.ingress.kubernetes.io/router.entrypoints: websecure
+      - equal:
+          path: spec.tls[0].secretName
+          value: ehos-governance-tls
 
   - it: has one Ingress, with the installer's annotations alone, without the page
     set:
