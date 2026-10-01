@@ -2,14 +2,15 @@
 status: proposed
 date: 2026-10-01
 decision-makers: []
-consulted: [issue 95, RFC 6749, RFC 7636, RFC 9700, OpenID Connect Core 1.0, OpenID Connect RP-Initiated Logout 1.0]
+consulted: [issue 95, RFC 6749, RFC 7636, RFC 8707, RFC 9700, OpenID Connect Core 1.0, OpenID Connect RP-Initiated Logout 1.0]
 ---
 
-# D-64 · A person signs in to an application's own pages through EHOS with OpenID Connect, and the access token the application gets is the credential EHOS already issues
+# D-64 · A person signs in to an application's pages through EHOS with OpenID Connect, and the pages get the credential EHOS already issues, one for each application they call
 
 Amends [D-24](0024-identity-issued-by-ehos.md) (EHOS becomes an OpenID Connect provider, for the
 applications it deploys and for nobody else) and [D-33](0033-credential-format-and-keys.md) (a
 credential is renewed behind a session, not only asked for by hand). Bears on
+[D-51](0051-ehos-yaml-is-defined-by-ehos.md) (`ehos.yaml` gains a key) and on
 [D-44](0044-issuer-publishes-credential-metadata.md), which is proposed and says EHOS "is not an
 OAuth authorization server".
 
@@ -40,6 +41,18 @@ lists what an application built on `eh-os-contract` needs from it:
 parties". This record decides the first two needs and deliberately does not decide the third
 (below, *Not decided here*).
 
+The pages come in two shapes, and the record has to serve both:
+
+- **Usually, the pages live in the application's own workload.** A project may hold many OTP
+  applications, each implementing a contract of one domain; for EHOS that is one application,
+  named after the domain ([D-43](0043-verifier-as-built-authorizes-in-the-engine.md)), with one
+  image and one `ehos.yaml` ([D-51](0051-ehos-yaml-is-defined-by-ehos.md)). Its pages call only
+  that application.
+- **Sometimes, one set of pages calls several applications**: a product whose processes belong to
+  more than one domain, with one frontend in front of them ([D-22](../ADR.md#d-22)). A credential
+  names exactly one application as its audience ([D-33](0033-credential-format-and-keys.md)), so
+  such pages need one credential per application they call, all from one sign-in.
+
 ## Decision drivers
 
 1. **The roles bound in EHOS are what the application enforces.** No second model of grants in the
@@ -54,10 +67,13 @@ parties". This record decides the first two needs and deliberately does not deci
    (CONTRIBUTING.md, and D-24's own mitigation for owning security-sensitive code).
 5. **A client's own identity provider can be added upstream later without changing applications**
    (D-24, driver 4).
-6. **Nobody gains authority through sign-in.** A client is an application EHOS deployed, and where
-   a sign-in may return to is decided by EHOS, not asked for
+6. **Nobody gains authority through sign-in.** A client is a workload EHOS deployed, where a
+   sign-in may return to is decided by EHOS, not asked for, and pages get a person's credential for
+   an application only where someone answerable for that application agreed
    ([D-47](0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)).
-7. **Footprint on a small server** ([D-23](../ADR.md#d-23)): no second identity system with its
+7. **One sign-in for pages that call several applications, without changing the credential.** It
+   keeps one audience, so a credential taken from one application is refused by every other.
+8. **Footprint on a small server** ([D-23](../ADR.md#d-23)): no second identity system with its
    own database and its own model of users.
 
 ## Considered options
@@ -92,6 +108,16 @@ For the relying party in `eh_os_contract_auth`:
 2. **assent**, the client under `ash_authentication` and `pow_assent`.
 3. **openid_connect** (DockYard).
 
+For pages that call several applications:
+
+1. **One credential per application, each asked for by its address** (RFC 8707 Resource
+   Indicators): the client is the workload that serves the pages, and it names the application a
+   credential is for on each token request.
+2. **One credential naming every application the pages call** as its audience.
+3. **The pages act with authority of their own** and the applications trust them for the person
+   ([G-3](../ADR.md#g-3)).
+4. **Not at all in v1**: each application's pages sign in on their own.
+
 For how the credential behind a session is renewed:
 
 1. **A rotated refresh token**, used by the application's server, each use re-deciding the
@@ -102,33 +128,55 @@ For how the credential behind a session is renewed:
 ## Decision outcome
 
 Chosen: **OpenID Connect's authorization code flow with PKCE, with EHOS the provider through
-attesto inside the governance plane, applications the relying party through oidcc, and the
-credential behind a session renewed by a rotated refresh token**. It is the only option that lets
-an application in any language sign people in with a library it already has, keeps EHOS's people
-and bindings the only ones, and leaves the request path as it is. Options 2 and 3 for the flow both turn out to need option 1 underneath:
-token exchange needs a browser leg, and an ingress proxy is itself an OpenID Connect client. Option
-3 stays available later as a way to deploy the client for an application that wants no code, not as
-a second protocol.
+attesto inside the governance plane, applications the relying party through oidcc, one
+credential per application asked for by its address, and the credential behind a session renewed
+by a rotated refresh token**. It is the only option that lets an application in any language sign
+people in with a library it already has, keeps EHOS's people and bindings the only ones, and leaves
+the request path as it is. Options 2 and 3 for the flow both turn out to need option 1
+underneath: token exchange needs a browser leg, and an ingress proxy is itself an OpenID Connect
+client. Option 3 stays available later as a way to deploy the client for an application that wants
+no code, not as a second protocol. Pages that call several applications are designed in from the
+start, although the usual case has one, because the usual case is the special case of it where the
+list is the workload's own application, and adding it later would change who a client is.
 
-**What EHOS becomes.** An OpenID Connect provider whose clients are exactly the applications it
-deploys, one client per application × environment. It is still not a provider for third parties,
-for applications EHOS does not deploy, or for single sign-on to the company's other software.
+**What EHOS becomes.** An OpenID Connect provider whose clients are exactly the workloads it
+deploys that serve pages, one client per workload × environment. It is still not a provider for
+third parties, for software EHOS does not deploy, or for single sign-on to the company's other
+software.
 
-- **The client.** Its `client_id` is the credential's audience, `<application>/<environment>`. It
-  exists while a deployment of that application runs in that environment, and is never registered
-  by hand or dynamically. It is confidential: its secret is generated by EHOS and given to the
-  workload at start by the operator, as its database role is
+- **The client** is the workload that serves the pages, in one environment. Its `client_id` is
+  `<workload>/<environment>`, where the workload is named as EHOS names what it deploys: an
+  application's own workload by the application's name, so in the usual case the `client_id` is the
+  credential's audience. It exists while that workload is deployed in that environment, and is
+  never registered by hand or dynamically. It is confidential: its secret is generated by EHOS and
+  given to the workload at start by the operator, as its database role is
   ([D-56](0056-what-a-workload-is-given-at-start.md)).
-- **Where a sign-in returns.** Exactly one redirect URI, `https://<address EHOS assigned>/auth/ehos/callback`,
-  derived from the address of [D-55](0055-operator-realises-environments-and-deployments.md) and
-  compared as an exact string. A request naming any other is refused without redirecting.
+- **Which applications a client may get credentials for.** Its own application, if it is one,
+  always. Any other only when two things hold:
+  1. the workload declares it, in a key of `ehos.yaml` that the stage's plan names and a new
+     version of `ehos.yaml` defines ([D-51](0051-ehos-yaml-is-defined-by-ehos.md));
+  2. someone who could deploy that application in that environment has agreed, as a decision EHOS
+     records ([D-39](0039-audit-record-of-platform-decisions.md)). Declaring is asking, never
+     granting: pages that could get a credential for an application can act there as anyone who
+     signs in, with that person's roles, so the application's side decides. A later deployment
+     whose list grows waits for the same agreement, as any widening does
+     ([§4.2](../ARCHITECTURE.md#42-capabilities-and-grants)).
+- **How an application is named in a request.** By the address EHOS assigned it in that environment
+  ([D-55](0055-operator-realises-environments-and-deployments.md)), as the `resource` parameter of
+  [RFC 8707](https://www.rfc-editor.org/rfc/rfc8707), which requires an absolute URI. EHOS maps
+  the address to the audience `<application>/<environment>`; the credential is unchanged. An
+  address the client may not get credentials for is refused with `invalid_target` and recorded.
+- **Where a sign-in returns.** Exactly one redirect URI, `https://<address EHOS assigned the
+  workload>/auth/ehos/callback`, compared as an exact string. A request naming any other is refused
+  without redirecting.
 - **The flow.** Authorization code only, PKCE with `S256` required, `state` and `nonce` required.
   No implicit flow, no password grant ([RFC 9700](https://www.rfc-editor.org/rfc/rfc9700)). The
   one scope is `openid`. There is no consent screen: the company's own application asks, and what it
   may do is the person's role bindings, which an administrator already decided.
-- **Who may sign in.** A person EHOS knows, not disabled, with at least one role bound in that
-  application × environment. Anyone else is refused at the authorization endpoint with a page
-  saying so, and the refusal is recorded as a refused credential is
+- **Who may sign in.** A person EHOS knows, not disabled, with at least one role bound, in that
+  environment, in one of the applications the client may get credentials for. Anyone else is
+  refused at the authorization endpoint with a page saying so, and the refusal is recorded as a
+  refused credential is
   ([FM-16](../TESTING.md#authority), [D-39](0039-audit-record-of-platform-decisions.md)).
   Signing in to an application signs the person in to EHOS, with the sign-in `phx.gen.auth`
   already gives the console ([D-35](0035-people-join-by-invitation.md)); a person with no platform
@@ -136,22 +184,30 @@ for applications EHOS does not deploy, or for single sign-on to the company's ot
 - **What the token endpoint returns.**
   - the **access token** is the credential of [D-33](0033-credential-format-and-keys.md) and
     [D-40](0040-queries-in-the-contract-with-scope.md), unchanged: same key, same claims, ten
-    minutes. `eh_os_contract_auth` verifies it as it does today;
+    minutes, one audience. `eh_os_contract_auth` verifies it as it does today. Each token request
+    returns one credential, for the one `resource` it names; with none, for the client's own
+    application. Pages that call three applications make three requests, each with the refresh
+    token the one before returned, and a person with no role in one of them gets no credential for
+    it, refused and recorded as [FM-16](../TESTING.md#authority) requires, while the other two
+    work;
   - an **ID token** for the application's session, with `aud` the `client_id`, signed with the same
     key;
   - a **refresh token**, opaque, held by the application's server and never by the browser.
-- **Renewal.** Each use of a refresh token is a credential issuance and is decided again from the
-  bindings in force, as `Ehos.Credentials.issue/2` decides one today. It returns a new credential
-  and a new refresh token, and the old one stops working. A refresh token used twice revokes every
-  token of that sign-in ([RFC 9700 §4.14](https://www.rfc-editor.org/rfc/rfc9700#section-4.14)).
-  A removed last binding or a disabled person refuses the renewal, so the session ends within ten
-  minutes. A sign-in lives at most a fixed time from when the person signed in, whatever the
-  renewals; the number is set in the stage's plan and recorded here when agreed.
+- **Renewal.** Each use of a refresh token is a credential issuance for one application and is
+  decided again from the bindings in force, as `Ehos.Credentials.issue/2` decides one today. It
+  returns a new credential and a new refresh token, and the old one stops working. A refresh token
+  used twice revokes every token of that sign-in
+  ([RFC 9700 §4.14](https://www.rfc-editor.org/rfc/rfc9700#section-4.14)), so the renewals of one
+  session must not run concurrently. A removed binding stops the credentials for its application
+  within ten minutes; a disabled person, or one with no binding left in any of the client's
+  applications, is refused every renewal, so the session ends within ten minutes. A sign-in lives
+  at most a fixed time from when the person signed in, whatever the renewals; the number is set in
+  the stage's plan and recorded here when agreed.
 - **Signing out.** RP-initiated logout ends the EHOS session and revokes the refresh tokens of
-  every application that session signed in to. Signing out of one application therefore signs the
-  person out of every application on that browser; that is what one sign-in means. Back-channel
-  logout to the other applications is deferred: they cannot renew, so their sessions end within
-  ten minutes.
+  every client that session signed in to. Signing out of one application's pages therefore signs
+  the person out of every application on that browser; that is what one sign-in means.
+  Back-channel logout to the other clients is deferred: they cannot renew, so their sessions end
+  within ten minutes.
 - **Discovery.** EHOS publishes `/.well-known/openid-configuration`. Whether D-44's
   `ehos-issuer` document stays beside it or becomes members of it is for D-44, which is proposed,
   to decide again in the light of this record.
@@ -169,11 +225,14 @@ it:
    [D-39](0039-audit-record-of-platform-decisions.md) in the same transaction;
 3. the OpenID Foundation's conformance suite passes for the Basic OP and Config OP profiles,
    against EHOS, in CI;
-4. only what this record lists is reachable: no dynamic registration, implicit, hybrid, CIBA, PAR,
+4. a `resource` is checked against the client's agreed applications and yields one credential
+   per token request (attesto's `Attesto.ResourceIndicator` validates and authorizes `resource`,
+   and a refresh may narrow the granted set but never widen it);
+5. only what this record lists is reachable: no dynamic registration, implicit, hybrid, CIBA, PAR,
    device flow or verifiable-credential endpoints mounted.
 
 The version is pinned exactly and every upgrade is reviewed as EHOS's own code would be. If the
-spike fails any of the four, the provider is Hydra (option 3) and this record is amended before
+spike fails any of the five, the provider is Hydra (option 3) and this record is amended before
 code depends on it.
 
 **ID tokens are signed with Ed25519, not RS256.** OpenID Connect Discovery requires a provider to
@@ -185,9 +244,12 @@ requirement, and adds an RS256 key only when a relying party outside the BEAM ne
 **What applications get.** A second Plug in `eh_os_contract_auth`, for a browser session rather
 than a bearer token, built on oidcc and `oidcc_plug` (at least 3.9.0 and 0.5.1, which fix
 CVE-2026-75759, CVE-2026-66883 and CVE-2026-66884). `oidcc_plug` signs the browser in and handles
-the callback; renewal is not in it, so the Plug calls `Oidcc.refresh_token/5` itself. It keeps the
-refresh token in the application's session store, renews the credential before it expires and
-hands the engine the same verified credential the bearer Plug does. The engine does not change.
+the callback; renewal is not in it, so the Plug calls `Oidcc.refresh_token/5` itself, passing
+`resource` in its `body_extension` when the pages call more than one application. It keeps the
+refresh token and one credential per application in the application's session store, renews each
+credential before it expires, one renewal at a time per session, however many LiveView processes
+that session has, and hands the engine the same verified credential the bearer Plug does. The
+engine does not change.
 oidcc is also what EHOS uses when it becomes a relying party of a client's own identity provider.
 
 **Not decided here.**
@@ -198,9 +260,10 @@ oidcc is also what EHOS uses when it becomes a relying party of a client's own i
   ([G-3](../ADR.md#g-3), [D-07](../ADR.md#d-07)'s "delegated end user"). It needs its own
   record, asked for in [issue 100](https://github.com/EmpoweredHouse/eh-os/issues/100). Until it
   has one, an application's own end users stay the application's.
-- **A frontend that serves several applications** for one signed-in person
-  ([D-22](../ADR.md#d-22)). One sign-in already reaches all of them. A frontend holding one
-  credential per application it calls is possible with this record, and whether it should is G-3's.
+- **Pages with authority of their own.** Pages that carry the person's credentials are decided
+  here. Pages that would do, for the person, something the person may not do themselves, or that an
+  application would trust for the person without the person's credential, are end-user delegation
+  ([G-3](../ADR.md#g-3)) and stay undecided.
 - **Sign-in through a client's own identity provider.** It sits upstream of EHOS's sign-in, as D-24
   says, and changes nothing here: applications still talk only to EHOS.
 - **MFA.** Still not in v1 ([D-24](0024-identity-issued-by-ehos.md)), and a stronger argument now
@@ -214,6 +277,8 @@ oidcc is also what EHOS uses when it becomes a relying party of a client's own i
   team writes.
 - Good, because requests are still decided locally. The credential and its verification are
   unchanged, and so is FM-19.
+- Good, because pages over several applications need no second design: they are the same client
+  with a longer list, and each application still sees a credential naming only itself.
 - Good, because the protocol is the standard one, so a frontend that is not Elixir, an ingress
   proxy, or EHOS's own upstream provider later all fit without a second design.
 - Bad, because EHOS now owns a larger security-sensitive surface: redirect handling, codes, PKCE,
@@ -230,6 +295,16 @@ oidcc is also what EHOS uses when it becomes a relying party of a client's own i
   sign in. [§6.4](../ARCHITECTURE.md#64-when-something-breaks) says EHOS is not on the path of a
   call; it is now on the path of a session every ten minutes, and §6.4 says so when this record is
   accepted. A longer credential would loosen it at the cost of FM-20, and is not chosen.
+- Bad, because a workload that may get credentials for other applications is worth more to an
+  attacker: compromised, it acts in each of them as everyone who signs in. Mitigated by the
+  agreement on the application's side, one audience per credential, and the audit record of each
+  issuance naming the client.
+- Bad, because `ehos.yaml` gains a key and a version, and the console gains a decision (agreeing to
+  a client) with its page and its record.
+- Neutral: pages over several applications that are a workload of their own, beside the
+  applications, need EHOS to deploy a workload without a contract ([D-19](../ADR.md#d-19),
+  [D-22](../ADR.md#d-22)). Until it does, such pages live in the workload of one of the
+  applications and name the others.
 - Bad, because one sign-in now opens every application, so a stolen EHOS session is worth more.
   Mitigated by the bounded sign-in, by sign-out ending all of them, and later by MFA.
 - Bad, because password reset and account recovery become something every application's users
@@ -249,7 +324,14 @@ Tests the stage must have, each in the suite and listed in its evidence:
   refused;
 - a binding removed, or a person disabled, while a session lives: the next renewal is refused and
   the application stops accepting the person within ten minutes ([FM-20](../TESTING.md#authority));
-- a refresh token used twice revokes the sign-in;
+- a refresh token used twice revokes the sign-in, and two LiveView processes of one session whose
+  credentials expire together renew without revoking it;
+- a client asking for a credential for an application it has not declared, or has declared without
+  the application's side agreeing, is refused with `invalid_target` and recorded; a refresh asking
+  for an application outside the sign-in's granted set is refused;
+- pages calling two applications get two credentials, each with one audience, and each is refused
+  by the other application; a person with a role in only one of them gets a credential for that one
+  and a recorded refusal for the other;
 - with EHOS stopped, an application decides a request with the credential it holds and refuses
   once that credential expires ([FM-19](../TESTING.md#authority));
 - an application built from the template signs a browser in, keeps its session past ten minutes,
@@ -364,6 +446,33 @@ Tests the stage must have, each in the suite and listed in its evidence:
 
 - Bad, because it has no PKCE helper, is not certified, and is little used outside DockYard's own
   work.
+
+### Pages that call several applications
+
+#### One credential per application, asked for by its address
+
+- Good, because the credential, its single audience and the verifier stay as D-33 and D-34 made
+  them, and a credential stolen from one application is useless at another.
+- Good, because it is the standard mechanism (RFC 8707), which attesto implements and oidcc can
+  send.
+- Bad, because pages over n applications hold n credentials and renew each.
+
+#### One credential naming every application
+
+- Good, because the pages hold one token.
+- Bad, because any application receiving it could replay it at the others, which is what one
+  audience prevents, and D-33's verifier and FM-16's refusals are per audience.
+
+#### Pages with authority of their own
+
+- Bad, because it is end-user delegation, G-3, undesigned: the record would have to name both the
+  pages and the person, and nothing yet says how an application trusts that.
+
+#### Not at all in v1
+
+- Bad, because the first product with more than one domain would put a sign-in per domain in front
+  of its users, or sign them in itself, and either undoes driver 1. Designing it later would also
+  change what a client is, which every application already relies on.
 
 ### How the credential is renewed
 
