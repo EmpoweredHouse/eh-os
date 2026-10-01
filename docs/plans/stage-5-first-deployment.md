@@ -1233,6 +1233,66 @@ since the governance plane's moves read what it reports:
 - **Verify:** seen to fail with each mechanism removed (the operator's reconciliation, the network
   rules, the digest check), and pass restored.
 
+Planned on 1 October 2026, on `stage-5/08-closing-test`, from `4c7dbc2` (#113's last commit, so
+that the closing test grows from the fixed scripts), with `main` merged in once #113 is. One pull
+request: the page is one chart component, and the closing test is what shows it.
+
+- **traefik#11078 on k3s's Traefik, tested first.** On the local cluster's Traefik 3.7.8, which
+  k3s runs with `allowEmptyServices` for both providers, a throwaway namespace held a backend, a
+  page workload (`nginx-unprivileged`, by digest, run as the chart runs its pods) and an `errors`
+  middleware on the backend's `Ingress`, for `503`:
+  - both running: the backend's 200;
+  - the backend at zero replicas: 503, with the page's body and `Content-Type`, for `GET`, `POST`
+    and `DELETE` alike, since Traefik fetches the page with its own `GET`;
+  - **the page at zero, the backend running: the backend's 200.** The route stays valid with an
+    error Service that has no endpoints, so #11078 does not take the console down here, and the
+    design stands;
+  - both at zero: Traefik's own `503 no available server`.
+  A cluster test keeps the third case, since a later Traefik could bring the issue back.
+- **What catches what.** The middleware catches 503 only: what Traefik answers when the console's
+  Service has no ready endpoint. EHOS itself answered 503 in one place, `POST /api/deployments`
+  when the cluster did not take a decided deployment's objects. Behind the middleware, that body,
+  with the failed deployment's id, would be replaced by "EHOS is unavailable", and a client could
+  retry and decide a second deployment. So that answer becomes **502**: EHOS, between the caller
+  and the Kubernetes API, had a failure from the API. The API is unreleased (0.3.0 is not tagged),
+  so nothing outside depends on the 503; `docs/manifest.md` and the controller say 502, and a 503
+  at EHOS's address is the edge's alone. A 502 or 504 from Traefik itself, a pod that died
+  mid-request, is not caught: the page is for a governance plane with no ready pod, not for every
+  error.
+- **The chart component `unavailablePage`**, on by default, Traefik only, so `false` for another
+  ingress controller:
+  - a `Deployment` and `Service` `ehos-unavailable` in `ehos-system`: `nginx-unprivileged`'s stable
+    Alpine image by digest, run as the chart's other pods are (user 65534, read-only root, no
+    capabilities, no token), with its own `nginx.conf` (no access log, no server tokens,
+    `Cache-Control: no-store`) and the page from a `ConfigMap`, whose checksum restarts it;
+  - a `NetworkPolicy`: only the ingress controller's pods reach it, on its port, and it reaches
+    nothing;
+  - two `errors` middlewares: one serving `unavailable.html` on the console's `Ingress`, one serving
+    `unavailable.json` on a second `Ingress` for `/api` and `/.well-known`, whose callers are
+    programs; a router's longer path wins in Traefik, so those paths take the second;
+  - the page is self-contained, since its own stylesheet would be fetched from EHOS's address and
+    answered with the page: the design system's `colors_and_type.css` inline, copied into the chart
+    (a chart is packaged alone, without `assets/`), and the design system test checks the copy is
+    the vendored file byte for byte; the console's fonts are not inlined, so the page falls back to
+    the system's sans serif;
+  - the JSON body is the API's own error shape, `{"errors": {"detail": …}}`.
+- **The closing test**, in `first_deployment_test.exs`:
+  - **one test for the outage, run in order**: ExUnit runs a module's tests in random order and the
+    others need EHOS answering, so a test of its own scales the governance plane to zero and puts
+    it back in an `after`. While it is stopped: `/` answers 503 with the page, `POST
+    /api/deployments` 503 with the JSON body, and `/.well-known/jwks.json` 503; the clerk's
+    credential records an entry and the auditor's is refused at ledger's address; a deleted ledger
+    pod is replaced and answers; a `kubectl` edit of ledger's `Deployment` is undone by the
+    operator. Tagged P-7 and FM-11 (P-7 for one application, as TESTING.md's stage table says);
+  - **FM-28**: in an environment `unbound`, ephemeral, created by the script with no binding
+    and kept for the next run, ledger's deployment is refused for its database, the refusal is in
+    the audit record with the need and why, no deployment row is written, and no
+    `EhosDeployment` `ledger-unbound` nor any workload appears; a new action of `deployments.exs`;
+  - `unavailable_page_test.exs`, not async: the page's workload scaled to zero, the console still
+    answers 200 (#11078), then restored.
+- **Not checked by removing each mechanism.** Auto mode refuses running tests on code with a
+  protection taken out (the notes below); the pull request says so.
+
 ### 9 · Close the stage
 
 - `docs/evidence/stage-5.md`, citing builds.
