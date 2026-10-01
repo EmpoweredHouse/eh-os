@@ -7,7 +7,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | Step | State | Evidence |
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md and TESTING.md | in review on `plan/browser-sign-in` | — |
-| 1 · The spike: attesto against D-64's six gates | desk part done on 1 October 2026: gates 1, 2, 4, 5 and 6 likely pass with attesto's core behind EHOS's own controllers, and `attesto_phoenix` is not used; gate 3 needs the code, on `spike/attesto-gate`, never merged | the desk result under step 1, from the released packages attesto 2.1.0, attesto_phoenix 3.3.3, oidcc 3.9.0 and jose 1.11.12 |
+| 1 · The spike: attesto against D-64's six gates | done on 1 October 2026, on `spike/attesto-gate` (local, never merged): gates 1, 2, 4, 5 and 6 pass with attesto's core behind EHOS's own controllers; gate 3 passes apart from what D-64 accepts and two findings that need the user's decision (*Open questions*) | the spike's result under step 1: 21 tests on the branch, and the OpenID Foundation's suite (image `sha256:0c9f3245…`) run against it, plans `J3sonmWiGSIlG`, `B0uZUXm9QtmFc` and `qzMFkIjc8JeJa` |
 | 2 · Clients: a key pair per workload × environment, from the operator | not started | — |
 | 3 · Which applications a client may get credentials for | not started | — |
 | 4 · The provider in the governance plane | not started | — |
@@ -18,12 +18,12 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 9 · Close the stage | not started | — |
 
 **Current:** steps 0 and 1, started on 1 October 2026, in parallel with the end of Stage 5 (the
-user's choice). Steps 2 onwards wait for two things: Stage 5 closed, since they change the operator,
-`ehos.yaml` and the console that its steps 7 and 8 are still changing; and the spike's result, which
-decides whether the provider is attesto or Hydra.
+user's choice). The spike is done: attesto's core stays the provider. Steps 2 onwards wait for Stage
+5 to close, since they change the operator, `ehos.yaml` and the console that its steps 7 and 8 are
+still changing, and for the user's answers to the spike's two questions.
 
-**Next:** the code part of the spike: the endpoints on attesto's core, then the conformance suite
-against them (gate 3), and the gates checked by tests (1, 2, 4, 5, 6).
+**Next:** the user's answers to *Open questions* (PKCE in the conformance run, and how D-64 names
+gate 3); then a record amending D-64 with what the spike settled, before step 2.
 
 ## Context
 
@@ -161,6 +161,67 @@ What it means for step 4, each to be proved by the code part:
   the JWKS and discovery keep saying `Ed25519`. This settles D-64's open detail without a second
   algorithm name.
 
+**The spike's result, 1 October 2026.** On `spike/attesto-gate`: the endpoints on attesto's core
+(discovery, authorization, token, userinfo; about 520 lines in `Ehos.SignIn` and
+`EhosWeb.SignInController`), the code and refresh stores on EHOS tables (about 210 lines), and 21 tests on their own
+database. Then the OpenID Foundation's suite, from its prebuilt images
+(`registry.gitlab.com/openid/conformance-suite@sha256:0c9f3245ce48…`), against the spike served over
+HTTPS on its own database, with a form-free sign-in for the suite's browser.
+
+| Gate | Result | Evidence |
+| --- | --- | --- |
+| 1 · EHOS's credential | pass | the code exchange and a refresh return the JWT `Ehos.Credentials` signs, `alg: "Ed25519"`, one `aud`, `cap`, and `client_id`; the ID token has neither `cap` nor `at_hash` |
+| 2 · EHOS's tables and transactions | pass, with a rule for step 4 | the refresh family is in `sign_in_refresh_tokens`; a rotation inside a transaction that rolls back is undone; a reused token revokes its family and the revocation is kept; a reused code is refused and revokes its family |
+| 3 · The conformance suite | passes, apart from what D-64 accepts and the two questions below | below |
+| 4 · `resource` | pass | a resource outside the client's agreed applications is refused at authorization; one outside the granted set is refused at refresh, and the refresh token is kept; one where the person has no role is refused, and the token is kept; with a role, the credential has that one audience and the other application refuses it |
+| 5 · `private_key_jwt` | pass | an expired, a replayed and a foreign-signed client assertion are each refused |
+| 6 · Nothing else reachable | pass | registration, PAR, introspection, revocation, device, CIBA, credential-issuer and RFC 8414 metadata paths answer 404 |
+
+Gate 3 in detail. The Basic OP modules ran in the suite's generic plan `oidcc-test-plan` with
+`client_auth_type=private_key_jwt`, and the Config OP plan as it is:
+
+- **Passed (20):** the happy flow, refresh, a request without nonce, `prompt=none` signed in and
+  not, `id_token_hint`, `login_hint`, `max_age=10000`, userinfo by GET, POST header and POST body,
+  an unknown parameter, `ui_locales`, `claims_locales`, both `display` values, a valid PKCE, a
+  client assertion with `iss` as `aud`, code reuse, `response_type` missing.
+- **Every check passed, then waiting for a screenshot:** `prompt=login` (the second `auth_time` is
+  later) and `max_age=1`. In certification a person uploads the screenshot.
+- **Shown correctly, judged by a person:** an unregistered redirect URI, a request object naming
+  another redirect URI, a query added to the redirect URI. EHOS shows its error page and does not
+  redirect; the suite's runner cannot judge a page.
+- **Skipped (7):** the five profile scopes and the alternate happy flow, since EHOS offers only
+  `openid`; unsigned request objects, since EHOS takes none.
+- **Failed, as D-64 accepts:** RS256 not listed (in both plans), and key rotation during the test
+  (D-33 rotates by hand).
+- **Warnings, accepted:** no `name` in userinfo, no `acr`, and after code reuse the first
+  credential still works: credentials cannot be revoked and expire within ten minutes (D-33).
+
+The run found six defects in the spike, all fixed there and to be carried into step 4:
+`prompt=login` must always sign the person in again; `request` and `request_uri` are refused by
+name (`request_not_supported`, `request_uri_not_supported`); `error_description` holds only RFC
+6749's characters; a reused code revokes its refresh family; userinfo takes the token in a form
+body; discovery must not advertise DPoP or an end-session it does not serve.
+
+Two findings that change how D-64 reads, for the user (*Open questions*):
+
+1. **The suite's OIDC plans send no PKCE.** Only one module does. With D-64's PKCE required of every
+   client, every other module fails at the authorization endpoint. The spike let its conformance
+   clients alone omit PKCE to measure the rest. RFC 9700 §2.1.1 requires PKCE of public clients and
+   recommends it for confidential ones, which may rely on `nonce` instead.
+2. **The Basic OP certification plan fixes `client_secret_basic` and `client_secret_post`.** D-64
+   uses `private_key_jwt` only, so that plan cannot pass by design; the same modules run in the
+   generic plan, as above. D-64's gate 3 names the Basic OP profile.
+
+And one rule for step 4 from gate 2: issuing a credential inside a transaction EHOS opened must not
+refuse there. `Ehos.Audit.decide/4` records a refusal after its own transaction rolls back, and
+inside an outer one that rollback dooms the outer transaction, so the refusal's row fails with it.
+The spike decides refusals before the transaction, on a read; step 4 does the same, under the lock
+D-47 gives role bindings.
+
+The spike's setup, to run it again: the branch's `config/dev.exs` (under `SPIKE_CONFORMANCE`), a
+self-signed certificate for `host.docker.internal`, a seed script and the suite's
+`docker-compose-prebuilt.yml`; the scripts are kept on the branch under `spike/conformance/`.
+
 ### 2 · Clients: a key pair per workload × environment, from the operator — D-64, D-56
 
 - The operator generates an Ed25519 key pair for each workload × environment that serves pages,
@@ -250,6 +311,15 @@ recorded in an application's decision rows (`eh-os-contract`, G-3) · a frontend
 without a contract (D-19, D-22).
 
 ## Open questions, the user's
+
+- **PKCE and the conformance run** (the spike's finding 1). Either PKCE stays required of every
+  client and the conformance job runs against a build whose test clients may omit it, through
+  configuration a production release cannot load (recommended: production keeps D-64's rule, and
+  the suite's own PKCE module and EHOS's tests cover PKCE), or D-64 relaxes it to "PKCE, or `nonce`
+  for a confidential client", as RFC 9700 allows.
+- **How D-64 names gate 3** (finding 2): the Basic OP modules in the generic plan with
+  `private_key_jwt`, and the Config OP plan, with the expected failures listed above, rather than
+  the Basic OP certification plan.
 
 - The three numbers in *Context*: 12 hours absolute, 1 hour idle, and the key
   `sign_in.applications` in `ehos.yaml/v2`.
