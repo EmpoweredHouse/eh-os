@@ -1059,9 +1059,9 @@ application, so that no binding is made in the form D-63 replaces.
 
 Planned on 1 October 2026. Two choices D-55 left open are
 [D-65](../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md),
-proposed, with the user's options: the operator keeps the last available spec in status and applies
-it again when a rollout stalls; the governance plane polls the objects every 5 seconds rather than
-watching them. Code waits for its acceptance. Split into two pull requests, the operator's first,
+accepted by the user on 1 October 2026, with their options: the operator keeps the last available
+spec in status and applies it again when a rollout stalls; the governance plane polls the objects
+every 5 seconds rather than watching them. Split into two pull requests, the operator's first,
 since the governance plane's moves read what it reports:
 
 - **7a, the operator** (`stage-5/07a-operator-status`):
