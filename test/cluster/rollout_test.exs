@@ -194,7 +194,19 @@ defmodule Ehos.Cluster.RolloutTest do
     env_namespace: ns
   } do
     selector = "ehos.empowered.house/application=kept,app.kubernetes.io/component=workload"
-    [pod | _others] = json!(["-n", ns, "get", "pods", "-l", selector, "-o", "json"])["items"]
+
+    # A serving pod, not one already going: the edit test scales kept to three and back, and the
+    # two it removes may still be listed, gone by the time they would be deleted (CI run
+    # 36932097363).
+    pod =
+      await("no pod of kept serves", 60, fn ->
+        json!(["-n", ns, "get", "pods", "-l", selector, "-o", "json"])["items"]
+        |> Enum.find(fn pod ->
+          is_nil(pod["metadata"]["deletionTimestamp"]) and
+            Enum.all?(pod["status"]["containerStatuses"] || [%{}], & &1["ready"])
+        end)
+      end)
+
     kubectl!(["-n", ns, "delete", "pod", pod["metadata"]["name"], "--wait=false"])
 
     await("no pod of kept serves again", 180, fn ->
