@@ -11,12 +11,19 @@
 # - `"abandon"`, with the same: decides the deployment as `"deploy"` does, then its writer dies
 #   before it writes anything, so the deployment stays pending and its objects unwritten until the
 #   poller finds it (D-65). Prints the deployment, pending.
+# - `"unbound"`, with the same: deploys the image as `"deploy"` does, but in `environment` of the
+#   type ephemeral with no resource bound, made if it is not there and kept for the next run, so
+#   that the database the manifest asks for cannot be bound (FM-28). Prints the refusal, the audit
+#   record's event for it, and how many deployments the environment has.
 # - `"states"`, with `ids`: each deployment's state and failure, by id.
 
 alias Ehos.Accounts.Scope
+alias Ehos.Audit.Event
 alias Ehos.Deployments
 alias Ehos.Deployments.Deployment
+alias Ehos.Environments
 alias Ehos.Repo
+alias Ehos.Resources
 
 defmodule Ehos.ClusterTest.DyingWriter do
   # The writer's cluster: it dies at the first write, once the decision has committed.
@@ -57,6 +64,49 @@ end
         Repo.all(from d in Deployment, where: d.id in ^given.ids)
         |> Map.new(&{&1.id, listed.(&1)})
         |> Jason.encode!()
+
+      "unbound" ->
+        import Ecto.Query, only: [from: 2, fragment: 2]
+
+        admin = Scope.for_person(administrator.())
+
+        there =
+          case Environments.get_environment_by_name(given.environment) do
+            nil ->
+              {:ok, created} =
+                Environments.create(admin, %{name: given.environment, type: "ephemeral"})
+
+              created
+
+            existing ->
+              existing
+          end
+
+        if Resources.bindings(there) != [],
+          do: raise("#{given.environment} has a resource bound, so its database could be bound")
+
+        refusal =
+          case Deployments.deploy(admin, there, given.image, given.manifest) do
+            {:error, reason} -> reason
+            other -> raise "the deployment was not refused: #{inspect(other)}"
+          end
+
+        event =
+          Repo.one!(
+            from e in Event,
+              where:
+                e.action == "deployment.deploy" and e.outcome == :refused and
+                  fragment("?->>'environment'", e.details) == ^there.name,
+              order_by: [desc: e.occurred_at],
+              limit: 1
+          )
+
+        Jason.encode!(%{
+          refusal: refusal,
+          event: Map.take(event, [:reason, :details, :occurred_at]),
+          deployments:
+            Repo.aggregate(from(d in Deployment, where: d.environment_id == ^there.id), :count)
+        })
 
       deciding when deciding in ["deploy", "abandon"] ->
         admin = Scope.for_person(administrator.())

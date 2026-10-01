@@ -16,7 +16,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 6 · Deploying by digest | 6a merged: PR #83, `affb0a5`, on 1 October 2026; follow-up #84; D-62 accepted by the user on 1 October 2026. 6b1 (the decision and the API) merged: PR #85, `e77f44e`, on 1 October 2026. 6b2 (the console) merged: PR #87, `c2ea39f`, on 1 October 2026; follow-ups #88 and #89. 6c (the first client application) merged: PR #99, `f7b2330`, on 1 October 2026; follow-up #98. Step 6 is done | CI on `affb0a5` (run 36788775363): all five jobs green, Cluster included; on #85's last commit `eecfe10` (run 36793692708): all five green; on `e77f44e` (run 36824728288) and `c2ea39f` (run 36834574328): Check, Docs, Workflows and Cluster green, Image red for Debian's unfixed CVEs, which #90 fixed; on #99's `f7a1509` (run 36855374016): all five green, Cluster 90 of 90; on `718d062`, its last commit, a plan wording change (run 36857454325), and on `f7b2330` (run 36858886712): running when step 7 started |
 | 6x · Schema names `ehos_<application>_<environment>`, refused when chosen — D-63 | merged: PR #86, `e525399`, on 1 October 2026, with D-63 accepted by the user that day; its cluster test's one missed name fixed in PR #97, `e1a3af9`. Also merged that day: PR #90, `6da9a0e`, which takes Debian's security fixes when the image is built | CI on `6da9a0e` (run 36838471715): all five green; on `e525399` (run 36838511588): Cluster red for the name #97 fixed, the rest green; on `e1a3af9` (run 36841211011): running when 6c started |
 | 7 · Status back, and what the operator undoes | D-65 accepted by the user and step 7 planned: PR #103, `7af6485`, on 1 October 2026. 7a (the operator) merged: PR #106, `0fe59dc`, on 1 October 2026; follow-ups #104 and #105. 7b (the governance plane) merged: PR #110, `43c0249`, on 1 October 2026, with D-67 accepted by the user that day; follow-ups #107, #108 and #109. Its cluster scripts fixed on `stage-5/07b-cluster-scripts` | CI on `7af6485` (run 36862406094): all five jobs green; on #106's last commit `2957e61` (run 36874345722): all five green; on `0fe59dc` (run 36874400519): all five green, Check 1169 tests and 24 doctests with coverage 94.24% (the floor is 94), Cluster 95 of 95; on #110's `17ef386` (run 36891261900): Check red for a helm-docs download that was not a gzip, Cluster 90 passed and 8 invalid; on #110's last commit `8a6a3c8` (run 36927737882) and on `43c0249` (run 36928521161): Check, Docs, Image and Workflows green, Cluster 90 passed and 8 invalid. The 8 are `first_deployment_test.exs`'s 6, whose script the decision's broadcast on `Ehos.PubSub` broke in the governance pod (5 of them passed on `0fe59dc`), and `deployment_status_test.exs`'s 2, whose script did not compile there: fixed on `stage-5/07b-cluster-scripts`, where `mix test --only cluster` passed 98 of 98 on the local cluster |
-| 8 · The closing test — P-7, FM-11, FM-28, the recorded digest | not started | — |
+| 8 · The closing test — P-7, FM-11, FM-28, the recorded digest | in progress on `stage-5/08-closing-test`, from #113's `4c7dbc2`; planned on 1 October 2026 ("Steps → 8") | — |
 | 9 · Close the stage | not started | — |
 
 **Current:** step 7, started on 1 October 2026, once step 6 ended with 6c (PR #99, `f7b2330`).
@@ -1277,19 +1277,25 @@ request: the page is one chart component, and the closing test is what shows it.
     the system's sans serif;
   - the JSON body is the API's own error shape, `{"errors": {"detail": …}}`.
 - **The closing test**, in `first_deployment_test.exs`:
-  - **one test for the outage, run in order**: ExUnit runs a module's tests in random order and the
-    others need EHOS answering, so a test of its own scales the governance plane to zero and puts
-    it back in an `after`. While it is stopped: `/` answers 503 with the page, `POST
-    /api/deployments` 503 with the JSON body, and `/.well-known/jwks.json` 503; the clerk's
-    credential records an entry and the auditor's is refused at ledger's address; a deleted ledger
-    pod is replaced and answers; a `kubectl` edit of ledger's `Deployment` is undone by the
-    operator. Tagged P-7 and FM-11 (P-7 for one application, as TESTING.md's stage table says);
+  - **the outage in a module of its own**, `governance_stopped_test.exs`, as Stage 4's closing
+    test is: ExUnit runs a module's tests in random order and the others need EHOS answering, and
+    an evidence tag holds one record, so its `setup_all` deploys ledger again (a new decision,
+    nothing rolls out) with two fresh credentials, scales the governance plane to zero, and puts
+    it back on exit. While it is stopped: `/` and `/environments` answer 503 with the page, `POST
+    /api/deployments` and `/.well-known/jwks.json` 503 with the JSON body (P-7); the clerk's
+    credential records an entry and the auditor's is refused at ledger's address (FM-11); a
+    deleted ledger pod is replaced and decides; the `Deployment`'s replicas changed and its
+    `Ingress` deleted with `kubectl` are put back by the operator within 7a's 25 s (P-7, for one
+    application, as TESTING.md's stage table says). What the two modules share, deploying ledger
+    and calling it, is `Ehos.FirstDeployment` in `test/support`;
   - **FM-28**: in an environment `unbound`, ephemeral, created by the script with no binding
     and kept for the next run, ledger's deployment is refused for its database, the refusal is in
     the audit record with the need and why, no deployment row is written, and no
     `EhosDeployment` `ledger-unbound` nor any workload appears; a new action of `deployments.exs`;
   - `unavailable_page_test.exs`, not async: the page's workload scaled to zero, the console still
-    answers 200 (#11078), then restored.
+    answers 200 for ten seconds at `/` and `/.well-known/jwks.json` (#11078), then restored; and a
+    probe from another namespace and from beside it in `ehos-system` cannot reach the page's
+    workload.
 - **Not checked by removing each mechanism.** Auto mode refuses running tests on code with a
   protection taken out (the notes below); the pull request says so.
 
@@ -1405,5 +1411,23 @@ Carried from Stage 4's plan. The traps of the local environment are in
     `deps/` is stale: run `mix deps.get` there.
   - Auto mode refuses running the tests on code with a protection taken out, the check that a
     test fails without its fix. Say so in the pull request rather than working around it.
+- Added on 1 October 2026, in step 7b:
+  - `docker build` can hang at "load metadata" while `docker-credential-desktop get` waits on a
+    locked macOS keychain. `echo https://index.docker.io/v1/ | docker-credential-desktop get`
+    should answer at once, even if only "credentials not found"; the user unlocks the keychain with
+    `security unlock-keychain ~/Library/Keychains/login.keychain-db`.
+  - A `bin/ehos eval` script that decides a deployment must first run
+    `Application.ensure_all_started(:phoenix_pubsub)` and start
+    `{Phoenix.PubSub, name: Ehos.PubSub}`, since the decision broadcasts once it has moved (D-65).
+    The release is not started there.
+  - Mox: a stub and an exhausted `expect` for the same function raised "expected … once but it
+    has been called 2 times". Use one stub that matches its argument instead.
+- Added on 1 October 2026, in step 8:
+  - The in-app browser cannot screenshot a `file://` page, and does not trust the cluster's CA. To
+    look at a static page, serve the scratchpad with `python3 -m http.server` on a free port and
+    open that.
+  - ExUnit matches `--only evidence:ID` against one tag value, never a list: a test proving two
+    records needs two tests, or a module whose `setup_all` holds the state for both, as
+    `governance_stopped_test.exs` and Stage 4's `closing_test.exs` do.
 - Carried over from Stage 3, and still the user's: the SSH agent key, the Renovate GitHub App (D-30
   relies on it for the image's trust store), and the licence.
