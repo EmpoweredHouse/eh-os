@@ -64,6 +64,17 @@ one that the developer creates; in CI the job's own token, which the package mus
   doctests, coverage 94.16%; one run had one failure that two reruns did not show.
 - Not checked: each cluster test with its mechanism removed. Auto mode refuses running tests on
   code with a protection taken out; the watch's bound (25 s) is below the periodic pass's 30 s.
+- **The pre-PR review**, first round (both reviews), found, and the branch fixed: passes over one
+  object could overlap, and one from an older copy re-applied the stalled spec and dropped the
+  stall (`Ehos.Operator.OneAtATime` now runs one pass at a time per object, from the object as it
+  is now, until its status is written); a later rollout of an available spec, a restart, was taken
+  for the decision's stall; the kept spec was put back whatever pair and data it named, and one
+  the operator could not build left the migration running; a failed pod list reported a serving
+  deployment unavailable; the status was read before the pass applied; a digest outside lowercase
+  hex failed every status write; an owner being deleted was reconciled by each removal it made.
+  Filed as #104: coalescing events per owner, the periodic lists of the owned kinds, and a policy
+  on `ehosdeployments/status`. For 7b: in restore, `Available` is `True` with the previous digest
+  under the stalled decision's id, as D-65 says, so the poller checks `failed` first.
 
 **6c, as merged** (PR #99, `f7b2330`, from `e1a3af9`, after D-63's code was merged):
 
@@ -1115,7 +1126,8 @@ since the governance plane's moves read what it reports:
   - the deployment's row keeps the spec the decision wrote (a migration), and the decision writes
     `spec.deployment`;
   - `Ehos.Deployments.Poller`, one per governance node: every 5 seconds, a list of the
-    `EhosDeployment` objects, then each move D-65 lists, by conditional update, with the earlier
+    `EhosDeployment` objects, then each move D-65 lists, `failed` checked before `active` (a spec
+    put back is `Available` under the stalled decision's id), by conditional update, with the earlier
     deployments marked `superseded`; a `pending` one older than 30 seconds written again, or
     superseded; an object overwritten by a late write put right;
   - the moves broadcast on `Ehos.PubSub`; the application's tab and `/environments/:name` reload;
