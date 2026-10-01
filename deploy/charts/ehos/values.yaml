@@ -179,7 +179,8 @@ unavailablePage:
   # -- Serve the page. Traefik only: set `false` with another ingress controller, which would not
   # know the middlewares.
   enabled: true
-  # -- The web server's image, pinned by digest: nginx's unprivileged build, stable 1.30.5 on Alpine.
+  # -- The web server's image, pinned by digest: nginx's unprivileged build, stable 1.30.5 on
+  # Alpine.
   imageName: docker.io/nginxinc/nginx-unprivileged:1.30.5-alpine@sha256:ed04ec1ff34502c339ee5c3ae3f855442398edc1d05591e2b98981dcbbd20b1e
   # -- Replicas of the web server. While it has none, the console still answers when the
   # governance plane does, and Traefik's own 503 when it does not.

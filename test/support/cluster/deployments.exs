@@ -85,8 +85,9 @@ end
         if Resources.bindings(there) != [],
           do: raise("#{given.environment} has a resource bound, so its database could be bound")
 
-        # The environment, and its refusals, are kept from run to run: only this one's counts.
-        before = DateTime.utc_now()
+        # The environment, and its refusals, are kept from run to run: only this one's counts, by
+        # the database's clock, which stamps the refusal.
+        %{rows: [[before]]} = Repo.query!("SELECT clock_timestamp()")
 
         refusal =
           case Deployments.deploy(admin, there, given.image, given.manifest) do

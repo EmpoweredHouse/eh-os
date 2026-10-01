@@ -131,8 +131,9 @@ the new key, and once every workload has restarted with both certificates, remov
   and Traefik `errors` middlewares on the console's Ingresses. While the governance plane has no
   ready pod, the console's address answers 503 with a page saying that EHOS is unavailable and that
   running applications keep serving, and `/api`, `/.well-known` and `/schemas`, on a second
-  Ingress, with the same as JSON. EHOS never answers 503 itself, so a 503 there is always the page's. With the web
-  server down too, Traefik answers its own 503; with it down alone, the console still answers.
+  Ingress, with the same as JSON. EHOS never answers 503 itself, so a 503 there is always the
+  page's. With the web server down too, Traefik answers its own 503; with it down alone, the
+  console still answers.
 - The operator: a Deployment with no ports and no Service. It may read EHOS objects, patch them for
   its finalizer, write their status, hold its leader-election lease and record events. It makes
   each environment's namespace `ehos-env-<name>`, and holds its writes and Secrets there through a
