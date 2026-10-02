@@ -3,13 +3,15 @@
 The record that closes Stage 5, per [TESTING.md](../TESTING.md#evidence). Every result cites a
 build, never a date.
 
-**Status: ready to close**, as EHOS 0.3.0, once the pull request that adds this record is merged and
-the user says yes to the tag `v0.3.0`. Every required result passes on `1d6d30b`, the merge of
-PR #119 (the closing test), in `main`'s run on it, [run
-36973821713](https://github.com/EmpoweredHouse/eh-os/actions/runs/36973821713). The closing pull
-request changes documentation and the version; it also brings in `main` as it stood when it was
-written, with Stage 9's PR #125 (Deviations). `main`'s run on its merge is the release's build, and
-its five jobs, Cluster included, must be green before the tag.
+**Status: closed** on `2294afb`, the merge of PR #131, as EHOS 0.3.0, tagged `v0.3.0` with the
+user's yes. Every required result passes on `1d6d30b`, the merge of PR #119 (the closing test), in
+`main`'s run on it,
+[run 36973821713](https://github.com/EmpoweredHouse/eh-os/actions/runs/36973821713). The closing
+pull request changed documentation and the version, and brought in `main` as it stood when it was
+written, with Stage 9's PR #125 (Deviations). `main`'s run on `2294afb`,
+[run 36980647269](https://github.com/EmpoweredHouse/eh-os/actions/runs/36980647269), is the
+release's build: it passed all five jobs, Cluster 106 of 106, and published the image in Build
+identity.
 
 ## Build identity
 
@@ -17,7 +19,7 @@ its five jobs, Cluster included, must be green before the tag.
 | --- | --- |
 | Commit | `1d6d30b` (merge of PR #119 into `main`), for every result |
 | Image digest | `ghcr.io/empoweredhouse/ehos@sha256:0eec821b3d2a81f5c1ab9c3bf1608353a54080bddf2de6f291f926d287ebb147` (tags `main`, `sha-1d6d30b…`), built, scanned and published by [run 36973821713](https://github.com/EmpoweredHouse/eh-os/actions/runs/36973821713) |
-| Release build | the merge of the pull request that adds this record (tag `v0.3.0`), to be cited here at the tag |
+| Release build | `2294afb` (merge of PR #131 into `main`, tag `v0.3.0`): `ghcr.io/empoweredhouse/ehos@sha256:6a1abebc654bbbe3056aae12267adaed8595f6f79cd9e392f2063aa9dc098e03` (tags `main`, `sha-2294afb…`), built, scanned and published by [run 36980647269](https://github.com/EmpoweredHouse/eh-os/actions/runs/36980647269) |
 | Toolchain | See `.tool-versions` at that commit. The local cluster is k3s `v1.36.4-k3s1` (`deploy/k3d/ehos.yaml`) with Traefik 3.7.8 as k3s bundles it, CloudNativePG (chart 0.29.1), cert-manager v1.21.2 and trust-manager v0.25.0, as `Ehos.Dev.Cluster` installs them |
 
 ## Versions
@@ -146,6 +148,8 @@ to the closing test's, including the records and Stage 9's pull requests merged 
 | `a646e92` (#113, the scripts) | [run 36932716793](https://github.com/EmpoweredHouse/eh-os/actions/runs/36932716793) | pass: all five jobs. On its pull request's `4c7dbc2`, a flaky test of 7a's failed once; fixed in #119 |
 | `b92f60b` (#114), `cdf1452` (#117), `73ba0a7` (#120), `106b991` (#122), Stage 9's | runs [36935855936](https://github.com/EmpoweredHouse/eh-os/actions/runs/36935855936), [36940991140](https://github.com/EmpoweredHouse/eh-os/actions/runs/36940991140), [36944007828](https://github.com/EmpoweredHouse/eh-os/actions/runs/36944007828), [36946936738](https://github.com/EmpoweredHouse/eh-os/actions/runs/36946936738) | pass |
 | `1d6d30b` (#119, the closing test) | [run 36973821713](https://github.com/EmpoweredHouse/eh-os/actions/runs/36973821713) | pass: Check (1336 tests, 24 of them doctests; coverage 94.25%, floor 94), Docs, Workflows, Image and Cluster (106 passed); published the image in Build identity |
+| `01209f4` (#125, Stage 9's sign-out) | [run 36976111150](https://github.com/EmpoweredHouse/eh-os/actions/runs/36976111150) | pass |
+| `2294afb` (#131, the release, tag `v0.3.0`) | [run 36980647269](https://github.com/EmpoweredHouse/eh-os/actions/runs/36980647269) | pass: Check (1363 tests, 24 of them doctests; coverage 94.30%, floor 94), Docs, Workflows, Image and Cluster (106 passed); published the release build in Build identity |
 
 ## Deviations
 
