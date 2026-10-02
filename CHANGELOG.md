@@ -16,7 +16,11 @@ break what the one before it offered.
     in the Secret `ehos-sign-in-key-<application>` of the environment's namespace;
   - the private JWK, with `use` `sig`, `alg` `Ed25519` and its RFC 7638 thumbprint as `kid`,
     mounted into the serving container alone at `EHOS_CLIENT_KEY_FILE`, beside `EHOS_CLIENT_ID`;
-  - its public half in the `EhosDeployment`'s status as `clientKey`, which the CRD declares.
+  - its public half in the `EhosDeployment`'s status as `clientKey`, which the CRD declares; a
+    Secret that does not hold such a key is reported as `SignInKeyInvalid` and never replaced.
+
+  Upgrading changes the pod template of every workload that serves pages, which therefore rolls
+  out once.
 
 ### Fixed
 

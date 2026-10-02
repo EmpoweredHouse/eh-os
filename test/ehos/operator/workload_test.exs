@@ -321,6 +321,8 @@ defmodule Ehos.Operator.WorkloadTest do
       second = Workload.sign_in_key(workload!())
 
       assert first["metadata"]["name"] == "ehos-sign-in-key-ledger"
+      # Changed only by deleting it, which a new key replaces.
+      assert first["immutable"] == true
       jwk = Jason.decode!(first["stringData"]["client.jwk"])
 
       assert jwk |> Map.keys() |> Enum.sort() == ~w(alg crv d kid kty use x)
@@ -341,13 +343,21 @@ defmodule Ehos.Operator.WorkloadTest do
 
       assert Workload.public_key(json) == {:ok, Map.delete(jwk, "d")}
 
+      other =
+        Workload.sign_in_key(workload!())["stringData"]["client.jwk"] |> Jason.decode!()
+
       for invalid <- [
             Map.put(jwk, "kid", "another"),
             Map.put(jwk, "use", "enc"),
             Map.put(jwk, "alg", "EdDSA"),
             Map.put(jwk, "extra", "member"),
             Map.delete(jwk, "d"),
-            Map.put(jwk, "x", 1)
+            Map.put(jwk, "x", 1),
+            # The same bytes, padded: a thumbprint would match, the CRD would refuse it.
+            Map.put(jwk, "x", jwk["x"] <> "="),
+            # Not a key, and another key's private half under this public one.
+            Map.put(jwk, "d", "garbage"),
+            Map.put(jwk, "d", other["d"])
           ] do
         assert Workload.public_key(Jason.encode!(invalid)) == :error, inspect(invalid)
       end

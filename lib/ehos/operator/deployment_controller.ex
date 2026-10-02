@@ -21,9 +21,11 @@ defmodule Ehos.Operator.DeploymentController do
   deployment that needs no database; `False` with the step it stopped at otherwise.
 
   Once the data is in place, so a migration never runs before the grants, it applies what
-  `Ehos.Operator.Workload` lists: `SECRET_KEY_BASE`'s Secret, made once; a `Service` per entry the
-  deployment serves; an `Ingress` per public one; the rule admitting the ingress controller to
-  them; and the `Deployment`. A `Service` or an `Ingress` carrying the workload's labels that the
+  `Ehos.Operator.Workload` lists: `SECRET_KEY_BASE`'s Secret, made once; for a workload that
+  serves pages, its client key's Secret, made once too, whose public half it reports as
+  `clientKey` (D-68), or `SignInKeyInvalid` when the Secret holds no such key; a `Service` per
+  entry the deployment serves; an `Ingress` per public one; the rule admitting the ingress
+  controller to them; and the `Deployment`. A `Service` or an `Ingress` carrying the workload's labels that the
   spec no longer names is removed. It reports the condition `Ready`: `True` once all of it is
   applied, `False` with the step it stopped at otherwise. Periodic reconciliation, every 30
   seconds, tries again.
@@ -41,7 +43,7 @@ defmodule Ehos.Operator.DeploymentController do
   ones in both places and runs it again.
 
   A deployment carries the operator's finalizer. When it is deleted, the operator removes what it
-  made in the environment's namespace, the workload, its Services, routes and key, the network
+  made in the environment's namespace, the workload, its Services, routes and keys, the network
   rules, the grants Jobs and the passwords' copies that carry the application's labels, whatever
   their names, and those it names, whatever their labels.
   It keeps what holds data in `ehos-data`: the roles, their passwords and the schema are kept, as
@@ -130,6 +132,8 @@ defmodule Ehos.Operator.DeploymentController do
         Logger.info("Deployment #{axn.resource["metadata"]["name"]}: #{reason}: #{message}")
 
         axn
+        # A key the Secret no longer holds is not reported as the client's.
+        |> then(&if(reason == "SignInKeyInvalid", do: client_key(&1, nil), else: &1))
         |> condition("Ready", "False", reason, message)
         |> announce(action, reason: reason, message: message)
     end
@@ -259,8 +263,8 @@ defmodule Ehos.Operator.DeploymentController do
   # workload's step answers: a pass that loses them would run the grants again.
   defp applied_workload(axn, workload, settings, source) do
     case workload(axn.conn, axn.resource, workload, settings, source) do
-      {:ok, client_key} -> {:ok, client_key}
       {:error, reason, message} -> {:error, axn, reason, message}
+      applied -> applied
     end
   end
 
@@ -403,43 +407,72 @@ defmodule Ehos.Operator.DeploymentController do
     namespace = Workload.namespace(workload)
 
     case Kube.impl().get(conn, "v1", "Secret", namespace, name) do
-      {:ok, secret} -> public_key(secret)
+      {:ok, secret} -> secret |> stored_key() |> public_key()
       {:error, :not_found} -> new_sign_in_key(conn, workload, namespace, name)
-      {:error, reason} -> {:error, "SignInKeyNotWritten", describe(reason)}
+      {:error, reason} -> {:error, "SignInKeyNotRead", describe(reason)}
     end
   end
 
-  # Read back once made: the key another pass made first, if it did, is the one kept.
+  # The key made here is the one reported; when another pass made one first, that one, read back.
   defp new_sign_in_key(conn, workload, namespace, name) do
-    with result when result in [:ok, {:error, :already_exists}] <-
-           Kube.impl().create(conn, Workload.sign_in_key(workload)),
-         {:ok, secret} <- Kube.impl().get(conn, "v1", "Secret", namespace, name) do
-      public_key(secret)
-    else
-      {:error, reason} -> {:error, "SignInKeyNotWritten", describe(reason)}
+    secret = Workload.sign_in_key(workload)
+
+    case Kube.impl().create(conn, secret) do
+      :ok ->
+        public_key(secret["stringData"][Workload.sign_in_key_file()])
+
+      {:error, :already_exists} ->
+        case Kube.impl().get(conn, "v1", "Secret", namespace, name) do
+          {:ok, secret} -> secret |> stored_key() |> public_key()
+          {:error, reason} -> {:error, "SignInKeyNotRead", describe(reason)}
+        end
+
+      {:error, reason} ->
+        {:error, "SignInKeyNotWritten", describe(reason)}
     end
   end
 
-  defp public_key(%{"data" => %{} = data}) do
-    with {:ok, encoded} <- Map.fetch(data, Workload.sign_in_key_file()),
-         {:ok, json} <- Base.decode64(encoded),
-         {:ok, public} <- Workload.public_key(json) do
-      {:ok, public}
+  # The JSON of the key, from the base64 the API server keeps.
+  defp stored_key(%{"data" => %{} = data}) do
+    with {:ok, encoded} when is_binary(encoded) <- Map.fetch(data, Workload.sign_in_key_file()),
+         {:ok, json} <- Base.decode64(encoded) do
+      json
     else
+      _invalid -> nil
+    end
+  end
+
+  defp stored_key(_secret), do: nil
+
+  defp public_key(json) do
+    case is_binary(json) && Workload.public_key(json) do
+      {:ok, public} ->
+        {:ok, public}
+
       _invalid ->
         {:error, "SignInKeyInvalid", "The client key's Secret does not hold D-68's key."}
     end
   end
 
-  defp public_key(_secret),
-    do: {:error, "SignInKeyInvalid", "The client key's Secret does not hold D-68's key."}
-
   # D-68: the public JWK the governance plane reads, or none for a workload that serves no pages.
+  # A key that changes is said so: it is replaced only by deleting its Secret.
   defp client_key(axn, nil),
     do: Axn.update_status(axn, &Map.delete(&1, "clientKey"))
 
-  defp client_key(axn, public),
-    do: Axn.update_status(axn, &Map.put(&1, "clientKey", public))
+  defp client_key(%Axn{resource: resource} = axn, %{"kid" => new} = public) do
+    case get_in(resource, ["status", "clientKey", "kid"]) do
+      kid when is_binary(kid) and kid != new ->
+        Logger.warning(
+          "Deployment #{resource["metadata"]["name"]}: its client key changed, " <>
+            "from kid #{kid} to #{new}"
+        )
+
+      _same ->
+        :ok
+    end
+
+    Axn.update_status(axn, &Map.put(&1, "clientKey", public))
+  end
 
   # Without a public entry there is no rule, and one an earlier spec had goes; the binding's rule,
   # which carries the same labels, stays.

@@ -340,6 +340,8 @@ defmodule Ehos.Operator.Workload do
       "apiVersion" => "v1",
       "kind" => "Secret",
       "type" => "Opaque",
+      # Never changed in place: a new key means deleting this one, which the next pass replaces.
+      "immutable" => true,
       "metadata" => metadata(sign_in_key_name(workload), workload),
       "stringData" => %{@sign_in_file => Jason.encode!(jwk)}
     }
@@ -347,27 +349,43 @@ defmodule Ehos.Operator.Workload do
 
   @doc """
   The public half of the private JWK `json`, as the deployment's status reports it (D-68): the
-  same members without `d`. Refused unless it is exactly D-68's key, with a `kid` that is its
-  public key's thumbprint, so a Secret changed by hand is never reported as the client's key.
+  same members without `d`. Refused unless it is exactly D-68's key: `d` and `x` each 32 bytes in
+  canonical base64url, `x` the public key of `d`, and `kid` its RFC 7638 thumbprint. So a Secret
+  changed by hand into anything else is never reported as the client's key, and what is reported
+  is what the CRD admits.
   """
   @spec public_key(String.t()) :: {:ok, map()} | :error
   def public_key(json) when is_binary(json) do
     with {:ok, %{"kty" => "OKP", "crv" => "Ed25519", "use" => "sig", "alg" => "Ed25519"} = jwk} <-
            Jason.decode(json),
          true <- jwk |> Map.keys() |> Enum.sort() == @private_members,
-         true <- Enum.all?(@private_members, &is_binary(jwk[&1])),
-         public = Map.delete(jwk, "d"),
-         true <- thumbprint(public) == {:ok, jwk["kid"]} do
-      {:ok, public}
+         {:ok, d} <- key_bytes(jwk["d"]),
+         {:ok, x} <- key_bytes(jwk["x"]),
+         {^x, _private} <- :crypto.generate_key(:eddsa, :ed25519, d),
+         true <- jwk["kid"] == thumbprint(jwk["x"]) do
+      {:ok, Map.delete(jwk, "d")}
     else
       _invalid -> :error
     end
   end
 
-  defp thumbprint(public) do
-    {:ok, public |> JOSE.JWK.from_map() |> JOSE.JWK.thumbprint()}
-  rescue
-    _malformed -> :error
+  # 32 bytes, written as base64url without padding exactly as they encode back.
+  defp key_bytes(encoded) when is_binary(encoded) do
+    case Base.url_decode64(encoded, padding: false) do
+      {:ok, <<_::binary-size(32)>> = bytes} ->
+        if Base.url_encode64(bytes, padding: false) == encoded, do: {:ok, bytes}, else: :error
+
+      _invalid ->
+        :error
+    end
+  end
+
+  defp key_bytes(_encoded), do: :error
+
+  # RFC 7638 for an OKP key: SHA-256 over its required members, in lexicographic order.
+  defp thumbprint(x) do
+    canonical = ~s({"crv":"Ed25519","kty":"OKP","x":"#{x}"})
+    Base.url_encode64(:crypto.hash(:sha256, canonical), padding: false)
   end
 
   @doc "The name of the rule admitting the ingress controller to the public entries."
