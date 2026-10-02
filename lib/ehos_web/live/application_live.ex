@@ -297,7 +297,7 @@ defmodule EhosWeb.ApplicationLive do
         The pages of these applications ask for credentials for {@application.name} in {@environment.name}. Their pages get one only once someone who may deploy {@application.name} here agrees, and act there with the roles of whoever signs in.
       </p>
 
-      <.table id="sign-in-clients" rows={@requests} row_id={&"sign-in-#{&1.client}"}>
+      <.table id="sign-in-clients" rows={@requests} row_id={&"sign-in-client-#{&1.client}"}>
         <:col :let={request} label="Pages of">
           <span class="font-mono">{request.client}</span>
         </:col>
@@ -362,14 +362,19 @@ defmodule EhosWeb.ApplicationLive do
   def mount(_params, _session, socket) do
     %{current_scope: scope, application: application} = socket.assigns
 
+    tabs = Deployments.visible_environments(scope, application)
+
+    # D-65; and D-70: the sign-in section lists other applications' deployments there.
     :ok =
-      if connected?(socket), do: Deployments.subscribe({:application, application.id}), else: :ok
+      if connected?(socket),
+        do: subscribe([{:application, application.id} | Enum.map(tabs, &{:environment, &1.id})]),
+        else: :ok
 
     {:ok,
      socket
      |> assign(:activation_form, to_form(%{}))
      |> assign(:pending, nil)
-     |> assign(:tabs, Deployments.visible_environments(scope, application))
+     |> assign(:tabs, tabs)
      |> assign(:tab, nil)
      |> assign(:environment, nil)
      |> assign(:history, nil)
@@ -379,6 +384,8 @@ defmodule EhosWeb.ApplicationLive do
      |> stream(:past, [])
      |> load()}
   end
+
+  defp subscribe(topics), do: Enum.each(topics, &(:ok = Deployments.subscribe(&1)))
 
   # EhosWeb.Authorize has let in a holder of ehos.application.register or ehos.application.deploy
   # within this application. The overview is for the first, and lists only the environments they
@@ -479,7 +486,8 @@ defmodule EhosWeb.ApplicationLive do
   defp at(%DateTime{} = at), do: Calendar.strftime(at, "%Y-%m-%d %H:%M UTC")
 
   @impl true
-  # D-65: a deployment moved, by the poller or a decision. Only the open tab shows it.
+  # D-65: a deployment moved, by the poller or a decision, this application's or, for the sign-in
+  # section, another's there. Only the open tab shows it.
   def handle_info({Deployments, :moved, deployment}, socket) do
     case socket.assigns.environment do
       %{id: id} = environment when id == deployment.environment_id ->
@@ -524,7 +532,7 @@ defmodule EhosWeb.ApplicationLive do
           put_flash(socket, :info, agreed(action, client, application, environment))
 
         {:error, reason} ->
-          put_flash(socket, :error, refused(reason, application, environment))
+          put_flash(socket, :error, refused(action, reason, application, environment))
       end
 
     {:noreply, open_tab(socket, environment)}
@@ -577,13 +585,15 @@ defmodule EhosWeb.ApplicationLive do
       "#{client}'s pages get no more credentials for #{application.name} in " <>
         "#{environment.name}; one already issued expires within ten minutes."
 
-  defp refused(:forbidden, application, environment),
-    do: "Agreeing needs ehos.application.deploy for #{application.name} in #{environment.name}."
+  defp refused(action, :forbidden, application, environment),
+    do:
+      "To #{action} needs ehos.application.deploy for #{application.name} in " <>
+        "#{environment.name}."
 
-  defp refused(:not_requested, application, environment),
+  defp refused(_action, :not_requested, application, environment),
     do: "That application's pages no longer ask for #{application.name} in #{environment.name}."
 
-  defp refused(:not_found, _application, _environment),
+  defp refused(_action, :not_found, _application, _environment),
     do: "There is no such agreement, or the environment was removed."
 
   defp not_found(socket) do

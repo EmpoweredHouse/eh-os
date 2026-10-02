@@ -189,7 +189,7 @@ defmodule EhosWeb.DeployLive do
           :if={@pending.preview.sign_in.applications != []}
           id="deploy-sign-in-applications"
           rows={@pending.preview.sign_in.applications}
-          row_id={&"deploy-sign-in-#{&1.name}"}
+          row_id={&"deploy-sign-in-app-#{&1.name}"}
         >
           <:col :let={other} label="Its pages call">
             <span class="font-mono">{other.name}</span>
@@ -199,7 +199,7 @@ defmodule EhosWeb.DeployLive do
             <%= if other.agreed do %>
               agreed by its side
             <% else %>
-              <span id={"deploy-sign-in-#{other.name}-waits"}>
+              <span id={"deploy-sign-in-waits-#{other.name}"}>
                 none until someone who may deploy {other.name} in {@pending.preview.environment.name} agrees
               </span>
             <% end %>

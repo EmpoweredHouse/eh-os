@@ -87,8 +87,8 @@ defmodule EhosWeb.SignInAgreementLiveTest do
       view = preview(c, manifest("ledger", %{"applications" => ["tax"]}))
 
       assert has_element?(view, "#deploy-sign-in-added")
-      assert has_element?(view, "#deploy-sign-in-tax", "new")
-      assert has_element?(view, "#deploy-sign-in-tax-waits")
+      assert has_element?(view, "#deploy-sign-in-app-tax", "new")
+      assert has_element?(view, "#deploy-sign-in-waits-tax")
       # It waits for the agreement, not the deployment: nothing refuses it (D-70).
       refute has_element?(view, "#deploy-refusals")
     end
@@ -113,11 +113,26 @@ defmodule EhosWeb.SignInAgreementLiveTest do
       view = preview(c, manifest("ledger", %{"applications" => ["tax", "pages"]}))
 
       refute has_element?(view, "#deploy-sign-in-added")
-      refute has_element?(view, "#deploy-sign-in-tax", "new")
-      refute has_element?(view, "#deploy-sign-in-tax-waits")
-      assert has_element?(view, "#deploy-sign-in-pages", "new")
-      assert has_element?(view, "#deploy-sign-in-pages-waits")
+      refute has_element?(view, "#deploy-sign-in-app-tax", "new")
+      refute has_element?(view, "#deploy-sign-in-waits-tax")
+      assert has_element?(view, "#deploy-sign-in-app-pages", "new")
+      assert has_element?(view, "#deploy-sign-in-waits-pages")
     end
+  end
+
+  test "the tab lists a request as soon as another application's deployment makes it", c do
+    view = tab(c, c.tax_side)
+    refute has_element?(view, "#sign-in-requests")
+
+    {:ok, _} =
+      Deployments.deploy(
+        c.admin,
+        c.production,
+        @image,
+        manifest("ledger", %{"applications" => ["tax"]})
+      )
+
+    assert has_element?(view, "#sign-in-client-ledger", "asks")
   end
 
   describe "the application's tab" do
@@ -136,12 +151,12 @@ defmodule EhosWeb.SignInAgreementLiveTest do
     test "lists the pages asking, and its deployer agrees and withdraws", c do
       view = tab(c, c.tax_side)
 
-      assert has_element?(view, "#sign-in-ledger", "asks")
+      assert has_element?(view, "#sign-in-client-ledger", "asks")
 
       view |> element("#agree-ledger") |> render_click()
       assert has_element?(view, "#flash-info", "ledger's pages may get credentials for tax")
-      assert has_element?(view, "#sign-in-ledger", "agreed")
-      assert has_element?(view, "#sign-in-ledger", c.tax_side.email)
+      assert has_element?(view, "#sign-in-client-ledger", "agreed")
+      assert has_element?(view, "#sign-in-client-ledger", c.tax_side.email)
 
       ledger = Applications.get_application_by_name("ledger")
       assert Agreements.agreed(ledger.id, c.production.id) == ["tax"]
