@@ -22,6 +22,13 @@ break what the one before it offered.
   - A deployment of a manifest that declares `sign_in` writes `spec.signIn`, which the operator
     gives a client key for.
   - The console's **Check ehos.yaml** page says whether a file's pages sign people in.
+- Sign-in serves its first clients: a release derives them from the deployments EHOS made
+  (`Ehos.SignIn.Clients.Deployments`), in place of knowing none. `<application>/<environment>` is
+  a client while the application's active deployment there signs people in (`spec.signIn`) and
+  the operator has reported its key, which the poller keeps in the deployment's row. Its redirect
+  URI is `https://<application>.<environment>.<installation domain>/auth/ehos/callback`, its
+  post-logout address that host's root, and its own address is its one `resource` until other
+  applications agree (Stage 9's step 3).
 
 - The operator gives a workload whose `EhosDeployment` spec has `signIn`, which the governance
   plane writes for a manifest that declares `sign_in`, a client key for sign-in

@@ -8,7 +8,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md and TESTING.md | merged: PR #102, `c1abb5c`, on 1 October 2026, with D-66 and D-44 accepted by the user | CI on PR #102's last commit `73c792b` (run 36873159050): all five jobs green |
 | 1 · The spike: attesto against D-64's six gates | done on 1 October 2026, on `spike/attesto-gate` (local, never merged): gates 1, 2, 4, 5 and 6 pass with attesto's core behind EHOS's own controllers; gate 3 passes apart from what D-64 accepts; its two findings decided by the user in D-66 | the spike's result under step 1: 21 tests on the branch, and the OpenID Foundation's suite (image `sha256:0c9f3245…`) run against it, plans `J3sonmWiGSIlG`, `B0uZUXm9QtmFc` and `qzMFkIjc8JeJa` |
-| 2 · Clients: a key pair per workload × environment, from the operator | 2a, the operator's key, its mount and `status.clientKey`: on `stage-9/02d-operator-client-key`; 2b, clients derived from deployments in the governance plane: not started. The key file's format and the post-logout address are D-68's (#135), accepted | — |
+| 2 · Clients: a key pair per workload × environment, from the operator | 2a, the operator's key, its mount and `status.clientKey`: merged (PR #144, `fafc33e`); 2b, clients derived from deployments in the governance plane: on `stage-9/02e-clients-from-deployments`. The key file's format and the post-logout address are D-68's (#135), accepted | — |
 | 3 · Which applications a client may get credentials for | 3a, `ehos.yaml/v2` with `sign_in` (D-69), carried by the manifest into `spec.signIn`: on `stage-9/03b-ehos-yaml-v2`; 3b, the agreement and `EHOS_SIGN_IN_APPLICATIONS` (D-68, #134): not started | — |
 | 4 · The provider in the governance plane | merged on 2 October 2026, in four pull requests: 4a (PR #117, `cdf1452`), 4b (PR #120, `73ba0a7`), 4c (PR #122, `106b991`), 4d (PR #125, `01209f4`); 4e moved to step 8 | CI on each pull request's last commit, all five jobs green: 4a `eac5e79`, 4b `ab76167`, 4c `69163c4`, 4d `070deff`; #133 fixed by PR #137 (`801f758`) and #129 by PR #139 (`b6775eb`); #127 fixed on `stage-9/02c-chart-oauth-json`; open follow-ups #138, #118, #121, #123 (D-66's race test, before the stage closes) and #124 |
 | 5 · The conformance suite in CI | not started | — |
@@ -44,10 +44,9 @@ closed:
 - **Then step 3**, with the other applications' addresses from D-68, and clients derived from
   deployments wired into step 4's provider; then steps 5, 7 and 8.
 
-**Next:** `ehos.yaml/v2` with `sign_in` (step 3's first part), on `stage-9/03b-ehos-yaml-v2`:
-the schema, its conversion from v1, the manifest carrying it and `spec.signIn`. Step 2a (PR #144,
-`fafc33e`) and D-69 (PR #145, `57f6b2f`) are merged. Then step 2b: clients derived from
-deployments. Step 5 has a question for the user before its job reads D-66's
+**Next:** step 2b, clients derived from deployments, on `stage-9/02e-clients-from-deployments`;
+`ehos.yaml/v2` (PR #147, `3305ec6`) is merged. Then step 3b: the other applications' agreement and
+`EHOS_SIGN_IN_APPLICATIONS`. Step 5 has a question for the user before its job reads D-66's
 list: with `nonce` required (D-64), the suite's module `oidcc-ensure-request-without-nonce-succeeds`
 is expected to fail, and the list does not name it.
 
@@ -281,7 +280,7 @@ In two pull requests:
 | Part | What | Branch |
 | --- | --- | --- |
 | 2a | The operator (admission for the key's Secret is #143): a workload signs people in when its spec has `signIn` (D-69), which needs a public `web`; its key in the Secret `ehos-sign-in-key-<application>`, made once like `SECRET_KEY_BASE`, mounted read-only (`0440`) into the serving container alone at `/etc/ehos/sign-in/client.jwk`; `EHOS_CLIENT_ID` and `EHOS_CLIENT_KEY_FILE`; the public half as `status.clientKey`, declared in the CRD; a Secret that is not D-68's key is reported (`SignInKeyInvalid`), never replaced | `stage-9/02d-operator-client-key` |
-| 2b | The governance plane: the poller keeps each deployment's `clientKey`, and `Ehos.SignIn.Clients` derives the clients from deployments in force, replacing `Clients.None`. A status keeps the `clientKey` of the last pass that reached the key, even when a later step of a pass failed, so 2b must check the spec in force itself: a client exists only while that spec has `signIn`. A rollout that stalls on a spec dropping `signIn` leaves pods with a key and no client, which fails closed, as it should | — |
+| 2b | On `stage-9/02e-clients-from-deployments`. The governance plane: the poller keeps each deployment's `clientKey` (column `client_key`), and `Ehos.SignIn.Clients` derives the clients from deployments in force, replacing `Clients.None`. A status keeps the `clientKey` of the last pass that reached the key, even when a later step of a pass failed, so 2b must check the spec in force itself: a client exists only while that spec has `signIn`. A rollout that stalls on a spec dropping `signIn` leaves pods with a key and no client, which fails closed, as it should | — |
 
 ### 3 · Which applications a client may get credentials for — D-64, D-51, D-39
 

@@ -1,0 +1,302 @@
+defmodule Ehos.SignIn.ClientsDeploymentsTest do
+  # D-64, D-68, D-69: a release's clients of sign-in are its deployments that sign people in. The
+  # poller keeps the key the operator reports in the deployment's row, and a client exists while
+  # the application's active deployment there has signIn and a key, and no longer.
+  use Ehos.DataCase, async: true
+
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.ResourcesFixtures
+  import Mox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Credentials
+  alias Ehos.Deployments
+  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Environments.Environment
+  alias Ehos.Operator.Workload
+  alias Ehos.SignIn.{Client, ClientsMock, Token}
+  alias Ehos.SignIn.Clients.Deployments, as: FromDeployments
+
+  @moduletag evidence: "D-64"
+
+  @v2 "test/support/fixtures/manifests/ledger.v2.json"
+  @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+  @later "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("b", 64)
+
+  setup :verify_on_exit!
+
+  setup do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    production = environment_fixture(%{type: "production"})
+    default_binding_fixture(production, resource_fixture(serves: :production))
+
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _spec -> :ok end)
+
+    %{admin: Scope.for_person(administrator), production: production}
+  end
+
+  # The ledger's manifest in ehos.yaml/v2, signing people in unless told otherwise.
+  defp manifest(sign_in \\ %{}) do
+    @v2
+    |> File.read!()
+    |> Jason.decode!()
+    |> Map.put("ehos_yaml", "ehos.yaml/v2")
+    |> then(&if(sign_in, do: Map.put(&1, "sign_in", sign_in), else: &1))
+    |> Jason.encode!()
+  end
+
+  defp deploy(c, manifest, image \\ @image) do
+    {:ok, deployment} = Deployments.deploy(c.admin, c.production, image, manifest)
+    deployment
+  end
+
+  # A key as the operator makes it: its private JWK, and the public half it reports.
+  defp key do
+    {:ok, workload} =
+      Workload.from_deployment(%{
+        "spec" => %{
+          "application" => "ledger",
+          "environment" => "production",
+          "image" => @image,
+          "serves" => [%{"name" => "web", "port" => 4000, "public" => true}],
+          "health" => %{"port" => 4001, "ready" => "/r", "live" => "/l"},
+          "signIn" => %{"applications" => []}
+        }
+      })
+
+    json = Workload.sign_in_key(workload)["stringData"]["client.jwk"]
+    {:ok, public} = Workload.public_key(json)
+    {Jason.decode!(json), public}
+  end
+
+  # The deployment's object, as the operator reports it: available, running its digest, with a key.
+  defp reported(%Deployment{} = deployment, public) do
+    status =
+      %{
+        "deployment" => deployment.id,
+        "image" => deployment.image_digest,
+        "conditions" => [
+          %{"type" => "Available", "status" => "True", "reason" => "Available"},
+          %{"type" => "Progressing", "status" => "True", "reason" => "Done", "message" => "."}
+        ]
+      }
+      |> then(&if(public, do: Map.put(&1, "clientKey", public), else: &1))
+
+    %{
+      deployment.object => %{
+        "metadata" => %{"name" => deployment.object, "generation" => 1},
+        "spec" => deployment.spec,
+        "status" => status
+      }
+    }
+  end
+
+  defp reconcile(objects), do: Deployments.reconcile(objects, pending_after: 30_000)
+
+  defp client_id(c), do: "ledger/#{c.production.name}"
+
+  describe "a deployment that signs people in" do
+    test "is a client once active with the key the operator reported, as D-68 derives it", c do
+      {_private, public} = key()
+      deployment = deploy(c, manifest(%{"applications" => ["pages"]}))
+      assert deployment.spec["signIn"] == %{"applications" => ["pages"]}
+
+      reconcile(reported(deployment, public))
+      assert Repo.reload!(deployment).client_key == public
+
+      domain = URI.parse(Credentials.issuer()).host
+      address = "https://ledger.#{c.production.name}.#{domain}"
+
+      assert FromDeployments.fetch(client_id(c)) ==
+               {:ok,
+                %Client{
+                  client_id: client_id(c),
+                  redirect_uri: address <> "/auth/ehos/callback",
+                  post_logout_redirect_uri: address <> "/",
+                  jwks: %{"keys" => [public]},
+                  own: client_id(c),
+                  # Step 3 adds pages once its side agrees.
+                  resources: %{address => client_id(c)}
+                }}
+    end
+
+    test "is no client before it is active, or before its key is known", c do
+      {_private, public} = key()
+      deployment = deploy(c, manifest())
+
+      assert FromDeployments.fetch(client_id(c)) == :error
+
+      # Active, with no key reported: the operator has not made it yet.
+      reconcile(reported(deployment, nil))
+      assert Repo.reload!(deployment).state == :active
+      assert FromDeployments.fetch(client_id(c)) == :error
+
+      reconcile(reported(deployment, public))
+      assert {:ok, %Client{}} = FromDeployments.fetch(client_id(c))
+    end
+
+    test "stops being a client once a later deployment does not sign people in", c do
+      {_private, public} = key()
+      first = deploy(c, manifest())
+      reconcile(reported(first, public))
+      assert {:ok, %Client{}} = FromDeployments.fetch(client_id(c))
+
+      later = deploy(c, manifest(nil), @later)
+      reconcile(reported(later, nil))
+      assert Repo.reload!(first).state == :superseded
+      assert FromDeployments.fetch(client_id(c)) == :error
+    end
+
+    test "stops being a client once its key is no longer reported", c do
+      {_private, public} = key()
+      deployment = deploy(c, manifest())
+      reconcile(reported(deployment, public))
+
+      reconcile(reported(deployment, nil))
+      assert Repo.reload!(deployment).client_key == nil
+      assert FromDeployments.fetch(client_id(c)) == :error
+    end
+
+    test "stops being a client once its environment is removed", c do
+      {_private, public} = key()
+      deployment = deploy(c, manifest())
+      reconcile(reported(deployment, public))
+
+      Repo.update_all(from(e in Environment, where: e.id == ^c.production.id),
+        set: [removed_at: DateTime.utc_now()]
+      )
+
+      assert FromDeployments.fetch(client_id(c)) == :error
+    end
+
+    # The key is the workload's: a stalled rollout's status names the stalled deployment while
+    # the one before it keeps serving, and a key made again then is still the one it is trusted with.
+    test "takes the key the operator reports while a later rollout is stalled and put back", c do
+      {_private, public} = key()
+      first = deploy(c, manifest())
+      reconcile(reported(first, public))
+
+      stalled = deploy(c, manifest(), @later)
+
+      stall =
+        update_in(reported(stalled, public), [stalled.object, "status"], fn status ->
+          status
+          |> Map.put("conditions", [
+            %{
+              "type" => "Progressing",
+              "status" => "False",
+              "reason" => "ProgressDeadlineExceeded"
+            }
+          ])
+          |> Map.put("stalled", 1)
+        end)
+
+      reconcile(stall)
+      assert Repo.reload!(stalled).state == :failed
+      assert Repo.reload!(first).state == :active
+
+      # The Secret deleted and made again: another key, reported on the stalled one's status.
+      {_private, again} = key()
+      reconcile(put_in(stall, [stalled.object, "status", "clientKey"], again))
+
+      assert {:ok, %Client{jwks: %{"keys" => [^again]}}} = FromDeployments.fetch(client_id(c))
+
+      # And once the operator reports none, it is no client.
+      reconcile(update_in(stall, [stalled.object, "status"], &Map.delete(&1, "clientKey")))
+      assert FromDeployments.fetch(client_id(c)) == :error
+    end
+
+    test "keeps only D-68's public key of what a status reports", c do
+      {private, public} = key()
+      deployment = deploy(c, manifest())
+
+      # A status written before the CRD held it: a private member is never kept, and no other kind.
+      reconcile(reported(deployment, Map.put(public, "d", private["d"])))
+      assert Repo.reload!(deployment).client_key == public
+
+      for other <- [
+            Map.put(public, "kty", "oct"),
+            Map.put(public, "crv", "Ed448"),
+            Map.put(public, "alg", "EdDSA"),
+            Map.put(public, "use", "enc"),
+            Map.put(public, "x", "short"),
+            Map.put(public, "kid", String.duplicate("!", 43)),
+            Map.delete(public, "x")
+          ] do
+        reconcile(reported(deployment, other))
+        assert Repo.reload!(deployment).client_key == nil, inspect(other)
+      end
+    end
+  end
+
+  # An object whose name another application's in another environment collides with
+  # (<application>-<environment>) is never trusted for this one's client.
+  test "takes no key from a status about another application's deployment", c do
+    {_private, public} = key()
+    deployment = deploy(c, manifest())
+
+    for about <- [Ecto.UUID.generate(), "not an id"] do
+      reconcile(
+        put_in(reported(deployment, public), [deployment.object, "status", "deployment"], about)
+      )
+
+      assert Repo.reload!(deployment).client_key == nil
+    end
+  end
+
+  test "a deployment that does not sign people in is no client, whatever its status says", c do
+    {_private, public} = key()
+    deployment = deploy(c, manifest(nil))
+    reconcile(reported(deployment, public))
+
+    assert FromDeployments.fetch(client_id(c)) == :error
+  end
+
+  test "a client_id that names no application in an environment is none" do
+    for id <- ["ledger", "ledger/production/x", "", "/", "nobody/production"] do
+      assert FromDeployments.fetch(id) == :error, inspect(id)
+    end
+  end
+
+  # D-68's Confirmation: the key file the operator writes signs an assertion the token endpoint
+  # accepts, by its kid, and an assertion under another kid is refused.
+  test "the operator's key file signs an assertion the token endpoint accepts", c do
+    {private, public} = key()
+    deployment = deploy(c, manifest())
+    reconcile(reported(deployment, public))
+    stub(ClientsMock, :fetch, &FromDeployments.fetch/1)
+
+    jwk = JOSE.JWK.from_map(private)
+
+    assertion = fn kid ->
+      claims = %{
+        "iss" => client_id(c),
+        "sub" => client_id(c),
+        "aud" => Credentials.issuer() <> Token.path(),
+        "jti" => Ecto.UUID.generate(),
+        "iat" => System.os_time(:second),
+        "exp" => System.os_time(:second) + 60
+      }
+
+      {_modules, token} =
+        jwk
+        |> JOSE.JWT.sign(%{"alg" => "Ed25519", "kid" => kid}, claims)
+        |> JOSE.JWS.compact()
+
+      %{
+        "grant_type" => "refresh_token",
+        "refresh_token" => "none",
+        "client_assertion_type" => "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+        "client_assertion" => token
+      }
+    end
+
+    # Authenticated: refused for the refresh token it names, not for the client.
+    assert {:error, 400, "invalid_grant", _} = Token.token(assertion.(private["kid"]))
+    assert {:error, 401, "invalid_client", _} = Token.token(assertion.("another"))
+  end
+end
