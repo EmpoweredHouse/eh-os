@@ -12,7 +12,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 3 · Which applications a client may get credentials for | not started; after step 2; the other applications' addresses wait for D-68 (#134) | — |
 | 4 · The provider in the governance plane | merged on 2 October 2026, in four pull requests: 4a (PR #117, `cdf1452`), 4b (PR #120, `73ba0a7`), 4c (PR #122, `106b991`), 4d (PR #125, `01209f4`); 4e moved to step 8 | CI on each pull request's last commit, all five jobs green: 4a `eac5e79`, 4b `ab76167`, 4c `69163c4`, 4d `070deff`; open follow-ups #133 (before step 2), #129, #127 (before step 2), #118, #121, #123 (D-66's race test, before the stage closes) and #124 |
 | 5 · The conformance suite in CI | not started | — |
-| 6 · The browser-session Plug in `eh_os_contract_auth` | not started, in `eh-os-contract` ([eh-os-contract#78](https://github.com/EmpoweredHouse/eh-os-contract/issues/78)); its renewal waits for #133, its key and addresses for D-68 | — |
+| 6 · The browser-session Plug in `eh_os_contract_auth` | under way since 2 October 2026, in another session, in `eh-os-contract` ([eh-os-contract#78](https://github.com/EmpoweredHouse/eh-os-contract/issues/78)); its renewal waits for #133, its key and addresses for D-68 | — |
 | 7 · The template and `ehos-ledger` sign people in | not started, in `ehos-tools` and `ehos-ledger` | — |
 | 8 · The closing test | not started | — |
 | 9 · Close the stage | not started | — |
@@ -385,15 +385,20 @@ refresh token; the relying party keeps the spent one, and its next renewal revok
 every session would end at its first renewal, ten minutes in. The spike's suite run did not show
 it: the suite's refresh module accepts a response without an ID token. The fix keeps D-64 as
 written: on a successful refresh, mint an ID token as the code exchange does (OpenID Connect Core
-§12.2), with the same `sub`, `aud` the `client_id`, the sign-in's `auth_time` and `sid`, a new
-`iat`, no `nonce` and no `at_hash` (D-66). Its test pins those claims; the call through
+§12.2), with the same `iss` and `sub`, `aud` the `client_id`, the sign-in's `auth_time` and
+`sid`, a new `iat`, no `nonce` and no `at_hash` (D-66). Its test pins each of those claims against
+the ID token of the code exchange the refresh token came from; the call through
 `Oidcc.refresh_token/5` is proved in `eh-os-contract`'s suite, so EHOS takes no dependency on
 `oidcc` for a test. It is a pull request of its own, before step 2.
 
 With it, or right after, [#129](https://github.com/EmpoweredHouse/eh-os/issues/129):
 `sign_in_ended_sessions` is pruned only after a successful code exchange, so without clients it
-grows without bound; and `Ehos.SignIn.CodeStore`'s moduledoc says `prune/0` runs before a code is
-issued, when `Ehos.SignIn.issue_code/6` runs it after.
+grows without bound. The fix prunes it independently of any token exchange: on each write, where
+a sign-out, a password change or a disabling records an ended session (every one goes through
+`Ehos.SignIn.sign_out_all/1`), or on a schedule if that write cannot take the extra delete. Its test ends sessions with
+no code exchanged and sees the rows older than twelve hours gone. With it,
+`Ehos.SignIn.CodeStore`'s moduledoc is corrected: it says `prune/0` runs before a code is issued,
+when `Ehos.SignIn.issue_code/6` runs it after.
 
 Until step 2, the clients come from a behaviour, `Ehos.SignIn.Clients`, chosen at compile time: a
 release gets the implementation that knows no client, and tests a Mox mock. Step 2 replaces the
