@@ -628,6 +628,34 @@ defmodule EhosWeb.SignIn.TokenTest do
       assert %{"refresh_token" => _} = context |> refresh(refresh_token) |> json_response(200)
     end
 
+    test "a name with brackets is invalid_request, not read as the parser reads it", context do
+      %{"refresh_token" => refresh_token} = signed_in(context)
+
+      params =
+        Map.merge(client_auth(context), %{
+          "grant_type" => "refresh_token",
+          "refresh_token" => refresh_token
+        })
+
+      # The parser read `resource[]=B` as `resource`, and `refresh_token[]=x` as the last
+      # `refresh_token`, hiding the first: each is refused, alone or after the plain name.
+      for extra <- [
+            "resource[]=#{URI.encode_www_form(context.other_address)}",
+            "resource=#{URI.encode_www_form(context.own_address)}&resource[]=" <>
+              URI.encode_www_form(context.other_address),
+            "grant_type[]=authorization_code",
+            "refresh_token[]=x"
+          ] do
+        assert %{"error" => "invalid_request"} =
+                 build_conn()
+                 |> put_req_header("content-type", "application/x-www-form-urlencoded")
+                 |> post("/oauth/token", URI.encode_query(params) <> "&" <> extra)
+                 |> json_response(400)
+      end
+
+      assert %{"refresh_token" => _} = context |> refresh(refresh_token) |> json_response(200)
+    end
+
     test "resource and another parameter twice is invalid_request", context do
       %{"refresh_token" => refresh_token} = signed_in(context)
 
