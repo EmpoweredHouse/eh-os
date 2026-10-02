@@ -194,8 +194,14 @@ defmodule Ehos.SignIn.Token do
 
   # D-64: the one resource named, if it is in the granted set; naming none, the client's own
   # application, then the others in the order the request named them, for the first where the
-  # person holds a role.
-  defp code_audiences(_person, _client, granted, nil), do: {:ok, granted}
+  # person holds a role. Either way only those the client may still get credentials for: an
+  # agreement withdrawn since the code was issued takes its application out (D-70).
+  defp code_audiences(_person, client, granted, nil) do
+    case Enum.filter(List.wrap(granted), &(&1 in Map.values(client.resources))) do
+      [] -> {:error, :invalid_target}
+      audiences -> {:ok, audiences}
+    end
+  end
 
   defp code_audiences(person, client, granted, resource) do
     case named(person, client, granted, resource) do
