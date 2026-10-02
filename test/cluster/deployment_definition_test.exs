@@ -71,7 +71,7 @@ defmodule Ehos.Cluster.DeploymentDefinitionTest do
 
     assert {_output, 0} = as_governance("create", ok, dir, ["--dry-run=server"])
 
-    # D-69: sign_in naming others, and sign_in: {} for its own application only.
+    # D-69: signIn naming others, and, as sign_in: {} is written, naming none.
     for applications <- [["ledger"], []] do
       signing_in = put_in(ok, ["spec", "signIn"], %{"applications" => applications})
       assert {_output, 0} = as_governance("create", signing_in, dir, ["--dry-run=server"])

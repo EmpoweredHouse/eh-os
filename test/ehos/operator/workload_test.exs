@@ -155,7 +155,7 @@ defmodule Ehos.Operator.WorkloadTest do
       variables = variables(container(deployment))
 
       # Each by the host of its entry web, with no path and no trailing slash, whether it is
-      # agreed or even deployed: an address is not a grant. In the order of the names, so a list
+      # agreed or even deployed: an address is not a grant. Sorted by name, so a list
       # written in another order is the same value and rolls nothing.
       assert variables["EHOS_SIGN_IN_APPLICATIONS"] ==
                ~s({"billing":"https://billing.production.ehos.localhost",) <>
