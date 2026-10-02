@@ -463,7 +463,8 @@ How it is run, as the spike ran it (`spike/conformance/` at `3cffbea`, kept in t
 repository), with nothing the spike added to EHOS itself but the PKCE exception D-66 allows:
 
 - **The suite's own runner.** `scripts/run-test-plan.py` from the suite's repository, at the commit
-  its pinned image was built from, fetched as an archive and checked against its SHA-256. It is the
+  its pinned image was built from, fetched with the two files it imports, each checked against its
+  own SHA-256. It is the
   standard tool for this, and it already does what D-66 and D-71 ask: it fails on an unexpected
   failure, warning or skip, and on an expected one that did not happen (`--expected-failures-file`,
   `--expected-skips-file`). EHOS writes no runner of its own.
@@ -479,8 +480,8 @@ In one pull request, since each part is proved only by the others (`stage-9/05b-
 | Part | What | Branch |
 | --- | --- | --- |
 | 5a | The conformance build: `MIX_ENV=conformance` and `config/conformance.exs`; `Ehos.SignIn` asks PKCE of every client unless the build is compiled with `conformance: true`, and then of every client but those its configuration names, read at compile time, so a release has only the first branch; the suite's two clients from a file the seed writes (`Ehos.Conformance.Clients`, compiled only in that environment) | `stage-9/05b-conformance-build` |
-| 5b | `mix ehos.conformance`: the certificate, the seed (a person with a password and a role, the two clients with their keys, the suite's configuration), EHOS started in that build, the suite's containers pinned by digest, its runner at the pinned commit, both plans, and the expected-failures and expected-skips files under `conformance/` | `stage-9/05c-conformance-task` |
-| 5c | The CI job `Conformance`, running `mix ehos.conformance` and keeping the suite's exported results as an artifact | `stage-9/05d-conformance-ci` |
+| 5b | `mix ehos.conformance`: the certificate, the seed (a person with a password and a role, the two clients with their keys, the suite's configuration), EHOS started in that build, the suite's containers pinned by digest, its runner at the pinned commit, both plans, and the expected-failures and expected-skips files under `conformance/` | the same |
+| 5c | The CI job `Conformance`, running `mix ehos.conformance` and keeping the suite's exported results as an artifact | the same |
 
 ### 6 · The browser-session Plug in `eh_os_contract_auth` — D-64
 
