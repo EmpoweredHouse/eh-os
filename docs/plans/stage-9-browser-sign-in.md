@@ -11,7 +11,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 2 · Clients: a key pair per workload × environment, from the operator | merged on 2 October 2026: 2a, the operator's key, its mount and `status.clientKey`, keyed on `spec.signIn` (PR #144, `fafc33e`); 2b, clients derived from deployments, `Clients.Deployments` in place of `Clients.None` (PR #148, `2cd95cb`). D-68 (PR #140, `e1988f9`; accepted in PR #141, `520efed`) and D-69 (PR #145, `57f6b2f`) fix what it writes and when | CI on `fafc33e` (run 37014473349): all five jobs green. On `2cd95cb`: not read at the time of writing |
 | 3 · Which applications a client may get credentials for | 3a merged on 2 October 2026: `ehos.yaml/v2` with `sign_in` (D-69), carried by the manifest into `spec.signIn` (PR #147, `3305ec6`). 3b-1, `EHOS_SIGN_IN_APPLICATIONS` (D-68, #134), merged on 2 October 2026 (PR #150, `f730f04`), with `Workload.application_address/3` named in PR #151 (`e97804b`). 3b-2, the agreement (D-70, accepted by the user on 2 October 2026), merged the same day (PR #153, `754b084`); #134 closed; follow-up #152 | CI on `3305ec6` (run 37018198837): all five jobs green. On PR #153's last commit `a08c7fe` (run 37031422382): Check, Docs, Workflows and Image green, Cluster not finished at the time of writing |
 | 4 · The provider in the governance plane | merged on 2 October 2026, in four pull requests: 4a (PR #117, `cdf1452`), 4b (PR #120, `73ba0a7`), 4c (PR #122, `106b991`), 4d (PR #125, `01209f4`); 4e moved to step 8 | CI on each pull request's last commit, all five jobs green: 4a `eac5e79`, 4b `ab76167`, 4c `69163c4`, 4d `070deff`; #133 fixed by PR #137 (`801f758`), #129 by PR #139 (`b6775eb`), #127 by PR #142 (`6834175`); open follow-ups #138, #118, #121, #123 (D-66's race test, before the stage closes) and #124 |
-| 5 · The conformance suite in CI | not started | — |
+| 5 · The conformance suite in CI | built on 2 October 2026 on `stage-9/05b-conformance-build`: the conformance build, `mix ehos.conformance` and the CI job `Conformance`; `mix ehos.conformance` passed locally against the suite at `release-v5.3.1` | the local run: 38 modules of the Basic OP plan and the Config OP plan, every failure, warning and skip the listed ones |
 | 6 · The browser-session Plug in `eh_os_contract_auth` | under way since 2 October 2026, in another session, in `eh-os-contract` ([eh-os-contract#78](https://github.com/EmpoweredHouse/eh-os-contract/issues/78)); told what changed in eh-os-contract#80 (#133 merged), #81 (D-68 accepted) and #83 (copy `sign_in` into the manifest) | — |
 | 7 · The template and `ehos-ledger` sign people in | not started, in `ehos-tools` and `ehos-ledger` | — |
 | 8 · The closing test | not started | — |
@@ -46,7 +46,7 @@ closed:
 - **Then step 3**, with the other applications' addresses from D-68, and clients derived from
   deployments wired into step 4's provider; then steps 5, 7 and 8.
 
-**Next:** step 5, then step 8. Step 5's list of expected failures is D-66's with D-71's row:
+**Next:** step 5's pull request, then step 8. Step 5's list of expected failures is D-66's with D-71's row:
 `nonce` stays required, and the suite's request without it is expected to fail. Step 7 waits for
 step 6 and [eh-os-contract#83](https://github.com/EmpoweredHouse/eh-os-contract/issues/83).
 
@@ -443,7 +443,44 @@ compile-time exception D-66 allows is step 5's, with the conformance build it be
 A CI job that builds EHOS with `MIX_ENV=conformance` (D-66: the only build whose clients may omit
 PKCE) and runs the OpenID Foundation's suite against it: `oidcc-test-plan` with `private_key_jwt`,
 and the Config OP plan. It fails on any failure, warning or skip outside D-66's named lists. The
-suite's image is pinned by digest and the plans by name and variant, as every CI input is.
+suite's image is pinned by digest and the plans by name and variant, as every CI input is. D-71 adds the module without `nonce` to the expected failures; the suite runs it as
+`oidcc-ensure-request-without-nonce-succeeds-for-code-flow`.
+
+What the first runs found, on 2 October 2026, against the suite at `release-v5.3.1`:
+
+- a code exchange without a verifier was refused even for a code issued without a challenge:
+  EHOS sent attesto an empty verifier, where attesto redeems such a code only without one
+  (`Ehos.SignIn.Token`); a release's codes are all bound, so only the conformance build saw it;
+- a request carrying a request object but no `nonce` was refused as `invalid_request`, not by
+  name as `request_not_supported`, since `nonce` became required after the spike
+  (`Ehos.SignIn.validate/2`); the suite then skips the module, as D-66 expects;
+- the suite's browser waited up to a minute for its own pages' styles from `cdn.jsdelivr.net`,
+  past the sixty seconds an EHOS code lives, so the suite's container resolves that host to
+  loopback;
+- everything else as D-66 and D-71 list: the run passes in about a minute.
+
+How it is run, as the spike ran it (`spike/conformance/` at `3cffbea`, kept in the local
+repository), with nothing the spike added to EHOS itself but the PKCE exception D-66 allows:
+
+- **The suite's own runner.** `scripts/run-test-plan.py` from the suite's repository, at the commit
+  its pinned image was built from, fetched as an archive and checked against its SHA-256. It is the
+  standard tool for this, and it already does what D-66 and D-71 ask: it fails on an unexpected
+  failure, warning or skip, and on an expected one that did not happen (`--expected-failures-file`,
+  `--expected-skips-file`). EHOS writes no runner of its own.
+- **The suite's browser signs in through the console's own form.** The login page's password form
+  posts to `/people/log-in` without JavaScript, so the suite's `browser` tasks fill the email and
+  password of a person the seed creates and click "Log in only this time". No automatic sign-in,
+  as the spike had: the build differs from production only where D-66 says.
+- **HTTPS with a certificate made for the run** (`mix phx.gen.cert` for `host.docker.internal`),
+  reached by the suite's containers through Docker's host gateway.
+
+In one pull request, since each part is proved only by the others (`stage-9/05b-conformance-build`):
+
+| Part | What | Branch |
+| --- | --- | --- |
+| 5a | The conformance build: `MIX_ENV=conformance` and `config/conformance.exs`; `Ehos.SignIn` asks PKCE of every client unless the build is compiled with `conformance: true`, and then of every client but those its configuration names, read at compile time, so a release has only the first branch; the suite's two clients from a file the seed writes (`Ehos.Conformance.Clients`, compiled only in that environment) | `stage-9/05b-conformance-build` |
+| 5b | `mix ehos.conformance`: the certificate, the seed (a person with a password and a role, the two clients with their keys, the suite's configuration), EHOS started in that build, the suite's containers pinned by digest, its runner at the pinned commit, both plans, and the expected-failures and expected-skips files under `conformance/` | `stage-9/05c-conformance-task` |
+| 5c | The CI job `Conformance`, running `mix ehos.conformance` and keeping the suite's exported results as an artifact | `stage-9/05d-conformance-ci` |
 
 ### 6 · The browser-session Plug in `eh_os_contract_auth` — D-64
 

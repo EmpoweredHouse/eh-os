@@ -94,5 +94,8 @@ fail.
 
 ## More information
 
+- The suite runs the module as `oidcc-ensure-request-without-nonce-succeeds-for-code-flow`, and
+  the check that fails is `CheckIfAuthorizationEndpointError`, in the block "Verify authorization
+  endpoint response" (`conformance/expected-failures.json`, Stage 9's step 5).
 - Revisit when a relying party that EHOS does not deploy becomes a client (D-64, *Deliberately
   later*).
