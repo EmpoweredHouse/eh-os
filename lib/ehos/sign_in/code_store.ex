@@ -13,9 +13,9 @@ defmodule Ehos.SignIn.CodeStore do
   would unspend the code it spent. The token endpoint therefore redeems a code outside any
   transaction.
 
-  Rows are removed ten minutes after their code expired, by `prune/0`, which `Ehos.SignIn.Pruner`
-  calls on a schedule: after expiry a code is refused anyway, and its reuse no longer revokes
-  anything.
+  Rows are removed at least ten minutes after their code expired, by `prune/0`, which
+  `Ehos.SignIn.Pruner` calls on a schedule: after expiry a code is refused anyway, and its reuse
+  no longer revokes anything.
   """
 
   @behaviour Attesto.CodeStore

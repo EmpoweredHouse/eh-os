@@ -14,9 +14,9 @@ defmodule Ehos.SignIn.RefreshStore do
   a transaction the caller opened, and commit or roll back with it. A revoked family's marker is
   kept for good, as `Attesto.RefreshStore` requires; there is one per detected reuse.
 
-  Rows are removed as long after their token expired as a sign-in's absolute limit, twelve hours,
-  by `prune/0`, which `Ehos.SignIn.Pruner` calls on a schedule. A consumed row is what tells a
-  reused token from an unknown one, and none of its family can be issued later than
+  Rows are removed at least as long after their token expired as a sign-in's absolute limit,
+  twelve hours, by `prune/0`, which `Ehos.SignIn.Pruner` calls on a schedule. A consumed row is
+  what tells a reused token from an unknown one, and none of its family can be issued later than
   twelve hours after the sign-in: kept that long, a token rotated away revokes its family for as
   long as the family can live.
   """

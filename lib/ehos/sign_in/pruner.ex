@@ -1,21 +1,22 @@
 defmodule Ehos.SignIn.Pruner do
   @moduledoc """
   Forgets what sign-in no longer needs, on a schedule (#129, #138): ended sessions
-  (`Ehos.SignIn.prune_ended_sessions/0`), expired authorization codes (`Ehos.SignIn.CodeStore.prune/0`)
-  and expired refresh tokens (`Ehos.SignIn.RefreshStore.prune/0`), a minute or less after the node
-  starts and then `interval` milliseconds after each pass. Each table then holds what it must keep
-  and about one interval more, whether or not anyone signs in. The first pass comes soon, at a
-  random moment, so nodes that restart more often than the interval still prune, and not all at
-  once.
+  (`Ehos.SignIn.prune_ended_sessions/0`), expired authorization codes
+  (`Ehos.SignIn.CodeStore.prune/0`) and expired refresh tokens (`Ehos.SignIn.RefreshStore.prune/0`),
+  a minute or less after the node starts and then `interval` milliseconds after each pass. Each
+  table then holds what it must keep and about one interval more, whether or not anyone signs in.
+  The first pass comes soon, at a random moment, so nodes that restart more often than the
+  interval still prune, and not all at once.
 
   It runs apart from the requests that write those rows, and outside any transaction: a sign-out,
   an authorization, a code exchange or a renewal never fails because of it, after it has issued
   something. One runs on each governance node; their deletes skip the rows another holds, so two
-  passes never wait on each other. A store the database does not answer is logged, the others are
-  still pruned, and the next pass deletes what it left.
+  passes never wait on each other. A store whose prune raises is logged, the stores after it are
+  still pruned, and the next pass prunes it again.
 
   Configured with `config :ehos, Ehos.SignIn.Pruner`: `enabled` (the governance plane starts it
-  when true), `interval` and `first_within`.
+  when true), `interval` and `first_within`. Nothing else prunes these tables: on a node where it is
+  disabled they grow until another node's pruner runs.
   """
 
   use GenServer
@@ -59,11 +60,11 @@ defmodule Ehos.SignIn.Pruner do
     {:noreply, schedule(opts)}
   end
 
+  # Any error, not the database's alone: one store's fault must not keep the others unpruned.
   defp prune({what, prune}) do
     :ok = prune.()
   rescue
-    error in [DBConnection.ConnectionError, Postgrex.Error] ->
-      Logger.warning("#{what} could not be pruned: #{Exception.message(error)}")
+    error -> Logger.warning("#{what} could not be pruned: #{Exception.message(error)}")
   end
 
   defp prunes,

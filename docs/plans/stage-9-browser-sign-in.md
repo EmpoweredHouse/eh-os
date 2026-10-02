@@ -21,7 +21,9 @@ Updated at the end of every session. A new session starts here, then reads the s
 clients of sign-in: an application whose `ehos.yaml/v2` declares `sign_in` and whose deployment is
 active gets a client key from the operator and is a client (`Ehos.SignIn.Clients.Deployments`);
 its pages get credentials for another application it names once that application's side agrees
-on its environment tab (D-70). No release carries it yet: 0.3.0 is the last tag. Step 6 is
+on its environment tab (D-70). No release carries it yet: 0.3.0 is the last tag. Step 4's
+follow-up #138 (codes and refresh tokens pruned on the pruner's schedule, not on the request) is
+on `stage-9/09b-prune-off-request`. Step 6 is
 under way in `eh-os-contract`, in another session.
 
 **Order of the steps (the user's choice, 2 October 2026; amended the same day for #133–#135).**
@@ -433,11 +435,11 @@ The codes and refresh tokens were still pruned on the request path, after its co
 database error there answered 500 for a code or a token already issued and, at renewal, already
 rotated. [#138](https://github.com/EmpoweredHouse/eh-os/issues/138), on
 `stage-9/09b-prune-off-request`, moves them to the same schedule: a pass prunes the three stores
-one after another, each whatever another does, and the authorization, the code exchange and the
+one after another, each independently of the others, and the authorization, the code exchange and the
 renewal prune nothing. The codes' delete skips the rows another holds, as the other two do, since
 every governance node now runs it. Its tests: a pass prunes all three with no request made, a store
 that fails is logged and the next is still pruned, and the three requests leave expired rows to
-the pruner (they fail on the code before the change).
+the pruner (its assertion on the expired code fails before the change).
 
 Until step 2, the clients come from a behaviour, `Ehos.SignIn.Clients`, chosen at compile time: a
 release gets the implementation that knows no client, and tests a Mox mock. Step 2 replaces the

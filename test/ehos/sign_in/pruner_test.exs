@@ -1,7 +1,7 @@
 defmodule Ehos.SignIn.PrunerTest do
   # #129, #138: the pruner forgets ended sessions, expired codes and expired refresh tokens on its
-  # own, every interval; a store the database does not answer is logged, the others are still
-  # pruned, and it is pruned again on the next pass. The governance plane starts it when it is
+  # own, every interval; a store whose prune raises is logged, the others are still pruned, and it
+  # is pruned again on the next pass. The governance plane starts it when it is
   # enabled.
   #
   # Not async: the pruner is its own process, which the sandbox is shared with, and one test sets
@@ -112,18 +112,25 @@ defmodule Ehos.SignIn.PrunerTest do
         now: now - SignIn.absolute_limit_seconds() - 3600
       )
 
-    start_supervised!(
-      {Pruner, name: :pruner_under_test, interval: :timer.hours(1), first_within: 1}
-    )
+    # No pass of its own within the test: it makes the one it is sent, and the call that follows
+    # returns once that pass is done.
+    pruner =
+      start_supervised!(
+        {Pruner,
+         name: :pruner_under_test, interval: :timer.hours(1), first_within: :timer.hours(1)}
+      )
 
-    assert eventually(fn ->
-             is_nil(Repo.get(EndedSession, ended.sid)) and
-               is_nil(Repo.get(Code, Secret.hash(code))) and
-               RefreshStore.get(Secret.hash(refresh.token)) == :error
-           end)
+    send(pruner, :pass)
+    _state = :sys.get_state(pruner)
+
+    refute Repo.get(EndedSession, ended.sid)
+    refute Repo.get(Code, Secret.hash(code))
+    assert RefreshStore.get(Secret.hash(refresh.token)) == :error
   end
 
-  test "a store the database does not answer leaves the others pruned" do
+  # Any error, not the database's alone: a store whose prune raises must not keep the stores
+  # after it unpruned, on this pass or the next, and is itself pruned again on the next.
+  test "a store whose prune raises is logged, the others are still pruned, and it is tried again" do
     test = self()
 
     log =
@@ -131,24 +138,31 @@ defmodule Ehos.SignIn.PrunerTest do
         start_supervised!(
           {Pruner,
            name: :pruner_under_test,
-           interval: :timer.hours(1),
+           interval: 10,
            first_within: 1,
            prunes: [
              {"sign-in codes",
-              fn -> raise DBConnection.ConnectionError, "the database did not answer" end},
+              fn ->
+                send(test, :codes)
+                raise "the store is broken"
+              end},
              {"refresh tokens",
               fn ->
-                send(test, :pruned)
+                send(test, :tokens)
                 :ok
               end}
            ]}
         )
 
-        assert_receive :pruned, 1_000
+        for _pass <- 1..2 do
+          assert_receive :codes, 1_000
+          assert_receive :tokens, 1_000
+        end
+
         stop_supervised!(Pruner)
       end)
 
-    assert log =~ "sign-in codes could not be pruned: the database did not answer"
+    assert log =~ "sign-in codes could not be pruned: the store is broken"
   end
 
   test "is started on a governance node when enabled, and not otherwise" do
@@ -166,14 +180,5 @@ defmodule Ehos.SignIn.PrunerTest do
     Application.put_env(:ehos, Pruner, enabled: false)
     refute Pruner in Ehos.Application.children(:governance)
     refute Pruner in Ehos.Application.children(:operator)
-  end
-
-  # Whether `done?` holds within a second, asked every 10 ms.
-  defp eventually(done?, tries \\ 100) do
-    cond do
-      done?.() -> true
-      tries == 0 -> false
-      true -> receive(after: (10 -> eventually(done?, tries - 1)))
-    end
   end
 end
