@@ -31,7 +31,8 @@ governance:
     # application configured with the old issuer refuses every new one until its own issuer is
     # changed. The application fetches keys from `<issuer>/.well-known/jwks.json` unless told
     # another URL, and refuses to start when that URL is plain `http` on any host but
-    # `localhost`, `127.0.0.1` or `::1`; EHOS and this chart refuse `http` on any other host. With
+    # `localhost`, `127.0.0.1` or `::1`. EHOS refuses `http` on any host but those three, and this
+    # chart, whose host is a DNS name, on any but `localhost` or `127.0.0.1`. With
     # `https` the session cookie is `Secure`, and with `ingress.tls.secretName` plain HTTP is
     # redirected and HSTS sent. A missing value means `https`.
     scheme: https

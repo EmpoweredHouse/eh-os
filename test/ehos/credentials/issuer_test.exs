@@ -1,10 +1,7 @@
 defmodule Ehos.Credentials.IssuerTest do
   # #118: the issuer both discovery documents publish, with its jwks_uri (D-44, D-64), is HTTPS, or
-  # plain HTTP on a loopback host alone. Its tests configure the node's credentials and role,
-  # which every async test reads: not async.
-  use ExUnit.Case, async: false
-
-  import ExUnit.CaptureLog
+  # plain HTTP on a loopback host alone. It changes no configuration: every test reads the issuer.
+  use ExUnit.Case, async: true
 
   alias Ehos.Credentials
 
@@ -68,31 +65,18 @@ defmodule Ehos.Credentials.IssuerTest do
     end
   end
 
-  test "the governance plane does not start with such an issuer, and logs why" do
-    configure(:issuer, "http://ehos.example.com")
-    role = Application.fetch_env!(:ehos, :role)
-    on_exit(fn -> Application.put_env(:ehos, :role, role) end)
-    Application.put_env(:ehos, :role, :governance)
-
-    assert {:error, reason} = Ehos.Application.preflight(:governance)
-    assert reason =~ "http://ehos.example.com"
-
-    log = capture_log(fn -> send(self(), {:started, Ehos.Application.start(:normal, [])}) end)
-    assert_received {:started, {:error, ^reason}}
-    assert log =~ "EHOS does not start: " <> reason
+  test "a refused issuer's reason never shows a user part, which can hold a password" do
+    assert {:error, reason} = Credentials.check_issuer("http://user:secret@localhost")
+    refute reason =~ "secret"
+    assert reason =~ "[redacted]@localhost"
 
     # Without one at all, refused the same way rather than crashing.
-    configure(:issuer, :unset)
-    assert {:error, _reason} = Ehos.Application.preflight(:governance)
+    assert {:error, _reason} = Credentials.check_issuer(nil)
   end
 
-  defp configure(key, value) do
-    config = Application.fetch_env!(:ehos, Credentials)
-    on_exit(fn -> Application.put_env(:ehos, Credentials, config) end)
-
-    config =
-      if value == :unset, do: Keyword.delete(config, key), else: Keyword.put(config, key, value)
-
-    Application.put_env(:ehos, Credentials, config)
+  # The start refused for a reason preflight/1 gives, and that reason logged, is
+  # Ehos.Credentials.LifetimeTest's: this one changes no configuration, which every test reads.
+  test "the governance plane's preflight asks it of this build's issuer" do
+    assert Ehos.Application.preflight(:governance) == :ok
   end
 end

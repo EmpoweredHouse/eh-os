@@ -136,6 +136,20 @@ defmodule Ehos.Credentials do
   defp served?("http", host), do: host in @loopback
   defp served?(_scheme, _host), do: false
 
+  # What the start's log may say of a refused issuer: never the user part it carries, which can hold
+  # a password.
+  defp shown(issuer) when is_binary(issuer) do
+    case URI.parse(issuer) do
+      %URI{userinfo: userinfo} = uri when is_binary(userinfo) ->
+        URI.to_string(%{uri | userinfo: "[redacted]"})
+
+      _no_user ->
+        issuer
+    end
+  end
+
+  defp shown(issuer), do: issuer
+
   # How the address reads back: as URI.to_string/1 writes it, or with its scheme's own port
   # written out, as config/dev.exs writes PORT=80.
   defp written(uri) do
@@ -156,7 +170,7 @@ defmodule Ehos.Credentials do
 
   defp refuse_issuer(issuer) do
     {:error,
-     "the credentials' issuer is #{inspect(issuer)}: it must be https://<host>[:port], or " <>
+     "the credentials' issuer is #{inspect(shown(issuer))}: it must be https://<host>[:port], or " <>
        "http:// on localhost, 127.0.0.1 or ::1 alone (governance.host and governance.url in " <>
        "the chart)"}
   end
