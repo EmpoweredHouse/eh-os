@@ -196,9 +196,9 @@ application through EHOS, which serve no client yet: a release knows none until 
   `ehos-system`, pinned by digest, which only the ingress controller reaches and which reaches
   nothing, serves it through Traefik `errors` middlewares on the console's Ingresses, the second of
   them new for the paths programs call. With it off, or under `--reuse-values` from an earlier
-  release, there is one Ingress, as before. EHOS never answers 503 itself, so a 503 at its address
-  means nothing was decided: `POST /api/deployments` answers 502 when the cluster does not take a
-  decided deployment's objects.
+  release, there is one Ingress, as before. Nothing EHOS serves through its Ingress answers 503, so
+  a 503 at its address means nothing was decided: `POST /api/deployments` answers 502 when the
+  cluster does not take a decided deployment's objects.
 
 ### Changed
 

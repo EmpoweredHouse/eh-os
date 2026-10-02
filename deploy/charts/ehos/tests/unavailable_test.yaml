@@ -9,7 +9,7 @@ set:
   governance.host: ehos.example.com
 tests:
   # P-7, FM-11: what Traefik answers for the console's Service with no ready endpoint is caught,
-  # and nothing EHOS answers itself, since EHOS never answers 503.
+  # and nothing EHOS answers itself, since nothing EHOS serves through the Ingress answers 503.
   - it: catches only 503, with the HTML page at the console's paths and JSON at the API's
     asserts:
       - equal:
