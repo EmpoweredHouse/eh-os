@@ -279,7 +279,9 @@ self-signed certificate for `host.docker.internal`, a seed script and the suite'
 
 ### 3 · Which applications a client may get credentials for — D-64, D-51, D-39
 
-- `ehos.yaml/v2` with `sign_in.applications`; v1 stays valid and means "only its own application".
+- `ehos.yaml/v2` declares `sign_in` (D-69): `sign_in: {}` for its own application only,
+  `sign_in.applications` naming the others; refused without a public entry `web`. `ehos.yaml/v1`
+  stays valid and makes no client of sign-in.
 - The console's decision: someone who could deploy application B in an environment agrees that
   workload A's pages may get credentials for B there. A page, a capability check, an audit row; a
   later deployment whose list grows waits for the same agreement.
