@@ -69,6 +69,28 @@ defmodule Ehos.SignIn.AgreementsTest do
     deployment
   end
 
+  # The operator's status for a deployment, available and running its digest: the poller makes it
+  # active, and the one before it superseded.
+  defp activate(deployment) do
+    Deployments.reconcile(
+      %{
+        deployment.object => %{
+          "metadata" => %{"name" => deployment.object, "generation" => 1},
+          "spec" => deployment.spec,
+          "status" => %{
+            "deployment" => deployment.id,
+            "image" => deployment.image_digest,
+            "conditions" => [
+              %{"type" => "Available", "status" => "True", "reason" => "Available"},
+              %{"type" => "Progressing", "status" => "True", "reason" => "Done", "message" => "."}
+            ]
+          }
+        }
+      },
+      pending_after: 30_000
+    )
+  end
+
   defp events(action),
     do: Repo.all(from e in Event, where: e.action == ^action, order_by: e.occurred_at)
 
@@ -150,12 +172,12 @@ defmodule Ehos.SignIn.AgreementsTest do
     # another environment only.
     ledger_asks(c, [])
 
-    for client <- ["ledger", "nobody", String.duplicate("x", 200)] do
+    for client <- ["ledger", "nobody", String.duplicate("x", 200), "ledger\0", "LEDGER", <<255>>] do
       assert Agreements.agree(c.tax_side, client, c.tax, c.production) ==
                {:error, :not_requested}
     end
 
-    assert [_, _, %Event{details: details}] = refused = events("sign_in.agree")
+    assert [_, _, %Event{details: details}, _, _, _] = refused = events("sign_in.agree")
     assert Enum.all?(refused, &(&1.reason == "not_requested"))
     # What the console sent is cut before it is kept (D-46).
     assert String.length(details["client_id"]) <= 64 + 1 + String.length(c.production.name)
@@ -173,10 +195,16 @@ defmodule Ehos.SignIn.AgreementsTest do
   end
 
   test "an agreement outlives a deployment that no longer names it, and is withdrawn", c do
-    ledger_asks(c, ["tax"])
+    c |> ledger_asks(["tax"]) |> activate()
     {:ok, _} = Agreements.agree(c.tax_side, "ledger", c.tax, c.production)
 
-    ledger_asks(c, [], @later)
+    # While a later deployment that drops tax rolls out, the pages served still ask.
+    later = ledger_asks(c, [], @later)
+
+    assert {:ok, [%{client: "ledger", asks: true, agreement: %Agreement{}}]} =
+             Agreements.requests(c.tax_side, c.tax, c.production)
+
+    activate(later)
 
     # Listed, so tax's side sees what it has given, and can take it back.
     assert {:ok, [%{client: "ledger", asks: false, agreement: %Agreement{}}]} =

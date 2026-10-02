@@ -81,8 +81,13 @@ applications it names that are not agreed there, so the deployer knows what will
 **Who agrees, and where.** Someone who holds `ehos.application.deploy` for B in the environment, as
 D-64 says, on B's tab for that environment in the console: a section listing each workload whose
 deployment in force there names B, agreed or not, with "Agree" and "Withdraw". The agreement is
-given only to a request in force: while A's deployment in force in the environment names B.
-Agreeing to anything else is refused as `not_requested`, and recorded.
+given only to a request in force: while a deployment of A in force in the environment names B,
+that is the active one, whose pages are served, or one on its way to replace it (pending or
+activating, [D-53](0053-stage-5-deploys-to-production-without-a-trial.md)). So pages being served still ask while a later
+deployment that drops B rolls out, and a deployment asks from its decision. Agreeing to anything
+else is refused as `not_requested`, and recorded. The client grants from its active deployment
+alone: one that never becomes active grants nothing, and an agreement given to it stays listed,
+for B's side to withdraw.
 
 **How long it lasts.** Until it is withdrawn, by anyone who could agree to it. It holds across A's
 deployments, so A can ship without asking again, and a list that drops B and later names it again
@@ -90,7 +95,8 @@ needs no new agreement: B's side trusted A's pages, not one of its versions, and
 change in any deployment whether or not its list does. While A's deployment in force does not name
 B, the agreement grants nothing, because the client's `resources` are the declared applications
 that are agreed. A withdrawal takes effect at the next authorization request, code exchange or
-renewal naming B, which is refused with `invalid_target`. A credential for B already issued stays
+renewal: one naming B is refused with `invalid_target`, and a code exchange naming no application
+no longer picks B, though the code was issued with B in its granted set. A credential for B already issued stays
 valid until it expires, at most its lifetime (ten minutes, D-33), as after a removed binding.
 
 **What is kept.** One row per client × application × environment, with who agreed and when,

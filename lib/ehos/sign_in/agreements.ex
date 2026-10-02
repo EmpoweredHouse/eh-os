@@ -19,7 +19,7 @@ defmodule Ehos.SignIn.Agreements do
   Each is a decision in the audit record, allowed or refused (D-39).
   """
 
-  import Ecto.Query, only: [from: 2, subquery: 1]
+  import Ecto.Query, only: [from: 2]
 
   alias Ehos.Accounts
   alias Ehos.Accounts.Scope
@@ -100,22 +100,46 @@ defmodule Ehos.SignIn.Agreements do
     end)
   end
 
-  # The applications whose deployment in force in the environment names `name` in its signIn.
-  defp asking(name, environment_id) do
-    latest =
+  # D-70: a workload asks while a deployment of it in force names the application: the active
+  # one, whose pages are served and whose client grants, or one on its way to replace it. So pages
+  # being served still ask while a later deployment that drops the application rolls out, and a
+  # deployment asks from its decision, before it is active.
+  defp asking(name, environment_id, client_id \\ nil) do
+    query =
       from d in Deployment,
-        where: d.environment_id == ^environment_id and d.state in @in_force,
-        distinct: d.application_id,
-        order_by: [asc: d.application_id, desc: d.inserted_at, desc: d.id]
-
-    Repo.all(
-      from l in subquery(latest),
-        join: a in Application,
-        on: a.id == l.application_id,
+        join: a in assoc(d, :application),
         where:
-          fragment("(?->'signIn'->'applications') @> jsonb_build_array(?::text)", l.spec, ^name),
+          d.environment_id == ^environment_id and d.state in @in_force and
+            fragment("(?->'signIn'->'applications') @> jsonb_build_array(?::text)", d.spec, ^name),
+        distinct: true,
         select: a.name
-    )
+
+    query =
+      if client_id, do: from([d] in query, where: d.application_id == ^client_id), else: query
+
+    Repo.all(query)
+  end
+
+  @doc """
+  The other applications that `application`'s deployments in force in `environment` name in their
+  `signIn`, as `requests/3` reads them, or nil when none of them signs people in: what a preview
+  compares a new deployment's `sign_in` against.
+  """
+  @spec named(Application.t(), Environment.t()) :: [String.t()] | nil
+  def named(%Application{id: id}, %Environment{id: environment_id}) do
+    specs =
+      Repo.all(
+        from d in Deployment,
+          where:
+            d.application_id == ^id and d.environment_id == ^environment_id and
+              d.state in @in_force,
+          select: d.spec
+      )
+
+    case for(%{"signIn" => %{"applications" => named}} when is_list(named) <- specs, do: named) do
+      [] -> nil
+      lists -> lists |> Enum.concat() |> Enum.uniq()
+    end
   end
 
   defp label(labels, id) do
@@ -133,9 +157,9 @@ defmodule Ehos.SignIn.Agreements do
   application's name, may get credentials for `application` there (D-64, D-70).
 
   Refused, and recorded: `:forbidden` without `ehos.application.deploy` for `application` there;
-  `:not_found` when the environment was removed; `:not_requested` unless `client`'s deployment in
-  force there names `application`. An agreement already given is given again without a change,
-  and recorded.
+  `:not_found` when the environment was removed; `:not_requested` unless a deployment of `client`
+  in force there names `application`, as `requests/3` says. An agreement already given is given
+  again without a change, and recorded.
   """
   @spec agree(Scope.t() | nil, String.t(), Application.t(), Environment.t()) ::
           {:ok, Agreement.t()} | {:error, refusal()}
@@ -143,8 +167,7 @@ defmodule Ehos.SignIn.Agreements do
       when is_binary(client) do
     decide(scope, "sign_in.agree", client, application, environment, fn at, client_app ->
       with :ok <- requested(client_app, application, environment) do
-        agreement = insert(scope, client_app, application, environment)
-        {:ok, agreement, scope: at, details: details(client, application, environment)}
+        {:ok, insert(scope, client_app, application, environment), scope: at}
       end
     end)
   end
@@ -165,7 +188,7 @@ defmodule Ehos.SignIn.Agreements do
 
         agreement ->
           Repo.delete!(agreement)
-          {:ok, agreement, scope: at, details: details(client, application, environment)}
+          {:ok, agreement, scope: at}
       end
     end)
   end
@@ -180,13 +203,20 @@ defmodule Ehos.SignIn.Agreements do
     Audit.decide(scope, action, [capability: @deploy, scope: at, details: details], fn ->
       with :ok <- allowed(scope, at),
            %Environment{} <- Environments.lock_current(environment.id, :share) || :not_found do
-        client_app = Applications.lock_application({:name, client})
-        decided.(at, client_app)
+        decided.(at, client_application(client))
       else
         :not_found -> {:error, :not_found}
         refused -> refused
       end
     end)
+  end
+
+  # Only a name an application can have is looked up: an event can carry any bytes, and a NUL
+  # PostgreSQL refuses would end the decision unrecorded.
+  @application_name ~r/\A[a-z]([-a-z0-9]{0,61}[a-z0-9])?\z/
+
+  defp client_application(client) do
+    if client =~ @application_name, do: Applications.lock_application({:name, client})
   end
 
   defp allowed(scope, at) do
@@ -197,8 +227,8 @@ defmodule Ehos.SignIn.Agreements do
 
   defp requested(nil, _application, _environment), do: {:error, :not_requested}
 
-  defp requested(%Application{name: client}, application, environment) do
-    if client in asking(application.name, environment.id),
+  defp requested(%Application{id: id}, application, environment) do
+    if asking(application.name, environment.id, id) != [],
       do: :ok,
       else: {:error, :not_requested}
   end

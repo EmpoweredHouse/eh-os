@@ -69,9 +69,9 @@ defmodule Ehos.Deployments do
     changes the authority in force, and whether the person holds it (D-52);
   - `needs`, each need with its binding (D-54);
   - `sign_in`, nil when the manifest declares no `sign_in`; otherwise whether the deployment adds
-    it (`adds`: the deployment in force there signs nobody in, or there is none), and each other
-    application it names, whether the deployment in force did not name it (`new`) and whether its
-    side has agreed (`agreed`, D-70). One not agreed is deployed all the same, and its pages get
+    it (`adds`: no deployment in force there signs people in), and each other application it
+    names, whether no deployment in force there names it (`new`, `Ehos.SignIn.Agreements.named/2`)
+    and whether its side has agreed (`agreed`, D-70). One not agreed is deployed all the same, and its pages get
     no credential for it until its side agrees;
   - `refusals`, why the deployment would be refused, empty when it would not.
   """
@@ -221,7 +221,7 @@ defmodule Ehos.Deployments do
   defp sign_in(_environment, _application, %EhosYaml{sign_in: nil}), do: nil
 
   defp sign_in(environment, application, %EhosYaml{sign_in: %EhosYaml.SignIn{applications: names}}) do
-    before = application && named_in_force(application, environment)
+    before = application && Agreements.named(application, environment)
     agreed = if application, do: Agreements.agreed(application.id, environment.id), else: []
 
     %{
@@ -231,25 +231,6 @@ defmodule Ehos.Deployments do
           %{name: name, new: before == nil or name not in before, agreed: name in agreed}
         end
     }
-  end
-
-  # The applications the deployment in force names in its signIn, or nil when it signs nobody in.
-  defp named_in_force(application, environment) do
-    spec =
-      Repo.one(
-        from d in Deployment,
-          where:
-            d.application_id == ^application.id and d.environment_id == ^environment.id and
-              d.state in @in_force,
-          order_by: [desc: d.inserted_at, desc: d.id],
-          limit: 1,
-          select: d.spec
-      )
-
-    case spec do
-      %{"signIn" => %{"applications" => named}} when is_list(named) -> named
-      _none -> nil
-    end
   end
 
   defp needs(environment, application, %EhosYaml{database: database}) do
