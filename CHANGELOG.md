@@ -92,8 +92,9 @@ break what the one before it offered.
 - Sign-in's token endpoint refuses a request that sends a parameter more than once, `resource`
   among them, or names one with brackets, with `invalid_request`, and userinfo's form a repeated
   `access_token`. They read the parameters Plug decodes, which keep the last of a repeated key, so
-  `resource=A&resource=B` was served for `B`. A form body to either is read up to 16 KB, and a
-  larger one answered 413 ([#124](https://github.com/EmpoweredHouse/eh-os/issues/124)).
+  `resource=A&resource=B` was served for `B`. A body to either is read up to 16 KB, and a larger
+  one answered 413. Userinfo reads `access_token` from a form body only (RFC 6750 §2.2), no longer
+  from JSON or multipart ([#124](https://github.com/EmpoweredHouse/eh-os/issues/124)).
 - While EHOS is unavailable, the chart answers `/oauth/token` and `/oauth/userinfo` with its JSON
   page rather than the console's HTML one, and that JSON also carries OAuth's
   `"error": "temporarily_unavailable"` and `error_description` beside `errors.detail`

@@ -243,24 +243,32 @@ defmodule EhosWeb.SignInController do
   @doc false
   # RFC 6750 §2.2: from the form body only, sent once.
   def userinfo_form(conn, _params) do
-    if EhosWeb.FormBodyReader.form?(conn) and repeated?(conn),
-      do: invalid_userinfo_request(conn),
-      else: userinfo_from_form(conn)
+    form? = EhosWeb.FormBodyReader.form?(conn)
+
+    if form? and repeated?(conn),
+      do: invalid_userinfo_request(conn, "each parameter is sent once, by its plain name"),
+      else: userinfo_from_form(conn, if(form?, do: conn.body_params["access_token"]))
   end
 
-  defp userinfo_from_form(conn) do
-    case {bearer(conn), conn.body_params["access_token"]} do
+  # A JSON or multipart body's token is not read: RFC 6750 §2.2 sends it in a form.
+  defp userinfo_from_form(conn, body) do
+    case bearer(conn) do
       # RFC 6750 §2: a request uses one method of sending the token.
-      {header, body} when is_binary(header) and is_binary(body) -> invalid_userinfo_request(conn)
-      {header, body} -> userinfo_for(conn, header || body)
+      header when is_binary(header) and is_binary(body) ->
+        invalid_userinfo_request(conn, "the token is sent one way")
+
+      header ->
+        userinfo_for(conn, header || body)
     end
   end
 
-  defp invalid_userinfo_request(conn) do
+  # RFC 6750 §3.1.
+  defp invalid_userinfo_request(conn, description) do
     conn
     |> no_store()
+    |> put_resp_header("www-authenticate", ~s(Bearer error="invalid_request"))
     |> put_status(:bad_request)
-    |> json(%{"error" => "invalid_request"})
+    |> json(%{"error" => "invalid_request", "error_description" => description})
   end
 
   defp userinfo_for(conn, access_token) do

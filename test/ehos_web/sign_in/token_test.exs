@@ -837,7 +837,50 @@ defmodule EhosWeb.SignIn.TokenTest do
       params = %{"access_token" => body["access_token"]}
 
       conn = sent_twice(params, "access_token=another", "/oauth/userinfo")
-      assert %{"error" => "invalid_request"} = json_response(conn, 400)
+      assert json_response(conn, 400) == @repeated
+      assert get_resp_header(conn, "www-authenticate") == [~s(Bearer error="invalid_request")]
+    end
+
+    # Plug.Parsers reads the first content type: so is the repeat found.
+    test "a repeat is found whatever content types follow the form's", context do
+      body = signed_in(context)
+      conn = build_conn()
+
+      conn = %{
+        conn
+        | req_headers: [
+            {"content-type", "application/x-www-form-urlencoded"},
+            {"content-type", "text/plain"} | conn.req_headers
+          ]
+      }
+
+      conn =
+        post(conn, "/oauth/userinfo", "access_token=#{body["access_token"]}&access_token=another")
+
+      assert json_response(conn, 400) == @repeated
+    end
+
+    test "userinfo reads no token from a body that is not a form", context do
+      body = signed_in(context)
+
+      conn =
+        build_conn()
+        |> put_req_header("content-type", "application/json")
+        |> post("/oauth/userinfo", Jason.encode!(%{"access_token" => body["access_token"]}))
+
+      # RFC 6750 §3.1: a request with no token is told only the scheme.
+      assert response(conn, 401)
+      assert get_resp_header(conn, "www-authenticate") == ["Bearer"]
+    end
+
+    test "a body that is not a form is read no further than a form" do
+      body = Jason.encode!(%{"refresh_token" => String.duplicate("a", 20_000)})
+
+      assert_error_sent 413, fn ->
+        build_conn()
+        |> put_req_header("content-type", "application/json")
+        |> post("/oauth/token", body)
+      end
     end
   end
 

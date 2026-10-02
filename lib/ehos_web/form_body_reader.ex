@@ -10,9 +10,9 @@ defmodule EhosWeb.FormBodyReader do
   a code, which `conn.private` must not hold for whatever prints a connection. Empty pairs (`&&`)
   are dropped, as the parser drops them.
 
-  The form body of these requests is read up to `max_bytes`, far above what a client sends and far
-  below the parser's own limit, so a request too large is answered 413 before it is decoded once,
-  let alone twice. Any other request is read as `Plug.Conn.read_body/2` reads it, and nothing of
+  Any body to these routes, a form or not, is read up to `max_bytes`, far above what a client sends
+  and far below the parsers' own limits, so a request too large is answered 413 before it is
+  decoded once, let alone twice. Any other request is read as `Plug.Conn.read_body/2` reads it, and nothing of
   it is kept.
 
       plug Plug.Parsers,
@@ -26,39 +26,40 @@ defmodule EhosWeb.FormBodyReader do
   @spec read_body(Plug.Conn.t(), keyword(), [[String.t()]], pos_integer()) ::
           {:ok, binary(), Plug.Conn.t()} | {:more, binary(), Plug.Conn.t()} | {:error, term()}
   def read_body(%Plug.Conn{path_info: path} = conn, opts, paths, max_bytes) do
-    if path in paths and form?(conn) do
+    if path in paths do
       opts = Keyword.update(opts, :length, max_bytes, &min(&1, max_bytes))
 
       case Plug.Conn.read_body(conn, opts) do
-        {:ok, body, conn} ->
-          {:ok, body, Plug.Conn.put_private(conn, :ehos_form_names, names(body))}
-
-        other ->
-          other
+        {:ok, body, conn} -> {:ok, body, kept(conn, body)}
+        other -> other
       end
     else
       Plug.Conn.read_body(conn, opts)
     end
   end
 
+  defp kept(conn, body) do
+    if form?(conn),
+      do: Plug.Conn.put_private(conn, :ehos_form_names, names(body)),
+      else: conn
+  end
+
   @doc """
   Whether `conn` sends a form body, `application/x-www-form-urlencoded` in any case and with any
-  parameters, as `Plug.Parsers` decides it.
+  parameters, as `Plug.Parsers` decides it: by the first content type, if several are sent.
   """
   @spec form?(Plug.Conn.t()) :: boolean()
   def form?(conn) do
-    case Plug.Conn.get_req_header(conn, "content-type") do
-      [type] ->
-        match?(
-          {:ok, "application", "x-www-form-urlencoded", _},
-          Utils.content_type(type)
-        )
+    case List.keyfind(conn.req_headers, "content-type", 0) do
+      {"content-type", type} ->
+        match?({:ok, "application", "x-www-form-urlencoded", _}, Utils.content_type(type))
 
-      _none_or_several ->
+      nil ->
         false
     end
   end
 
+  # An empty pair is no parameter, as the parser has it; `=x` is one, with an empty name.
   defp names(body),
-    do: body |> URI.query_decoder() |> Enum.map(&elem(&1, 0)) |> Enum.reject(&(&1 == ""))
+    do: for({name, value} <- URI.query_decoder(body), {name, value} != {"", ""}, do: name)
 end
