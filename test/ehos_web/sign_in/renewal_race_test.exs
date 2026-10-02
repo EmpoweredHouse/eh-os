@@ -8,7 +8,16 @@ defmodule EhosWeb.SignIn.RenewalRaceTest do
   import Ecto.Query
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
-  import Ehos.Unboxed, only: [await_waiting_on_lock: 2, remove_people: 1]
+
+  import Ehos.Unboxed,
+    only: [
+      await_waiting_on_lock: 2,
+      remove_application: 1,
+      remove_environment: 1,
+      remove_people: 1,
+      remove_sign_ins: 2
+    ]
+
   import Mox
 
   alias Ehos.Accounts.Scope
@@ -45,7 +54,9 @@ defmodule EhosWeb.SignIn.RenewalRaceTest do
 
       # The people, the administrator among them, go even if removing the rest fails.
       try do
-        remove(name, environment_name, own, ids)
+        remove_sign_ins(own, ids)
+        remove_application(name)
+        remove_environment(environment_name)
       after
         remove_people(ids)
       end
@@ -206,55 +217,5 @@ defmodule EhosWeb.SignIn.RenewalRaceTest do
           e.action == "credential.issue" and e.outcome == ^outcome and
             fragment("?->>'client_id'", e.details) == ^client_id
     )
-  end
-
-  # What the setup and the test committed, sign-in's rows among them (see Ehos.Unboxed). The
-  # audit record refuses deletion, which a superuser may lift for one transaction, as
-  # Ehos.Unboxed.remove_people/1 does. The rest is deleted in one transaction with every constraint
-  # in force, so a row this list misses that names the application, the environment or a person
-  # fails the cleanup, rolled back, rather than being left behind.
-  defp remove(name, environment_name, client_id, people) do
-    Ehos.Unboxed.run(fn ->
-      {:ok, :removed} = Repo.transact(fn -> audit_removed(name, environment_name, client_id) end)
-
-      {:ok, :removed} =
-        Repo.transact(fn -> rows_removed(name, environment_name, client_id, people) end)
-    end)
-  end
-
-  defp rows_removed(name, environment_name, client_id, people) do
-    for {statement, params} <- [
-          {"DELETE FROM sign_in_refresh_tokens WHERE data->>'client_id' = $1", [client_id]},
-          # A spent code keeps no data, only whom it was for.
-          {"DELETE FROM sign_in_codes WHERE consumed_meta->>'subject' = ANY($1) " <>
-             "OR data->>'client_id' = $2", [people, client_id]},
-          {"DELETE FROM sign_in_client_assertions WHERE client_id = $1", [client_id]},
-          {"DELETE FROM role_bindings WHERE application_id IN " <>
-             "(SELECT id FROM applications WHERE name = $1)", [name]},
-          {"DELETE FROM versions_in_force WHERE application_id IN " <>
-             "(SELECT id FROM applications WHERE name = $1)", [name]},
-          {"DELETE FROM manifest_versions WHERE application_id IN " <>
-             "(SELECT id FROM applications WHERE name = $1)", [name]},
-          {"DELETE FROM applications WHERE name = $1", [name]},
-          {"DELETE FROM environments WHERE name = $1", [environment_name]}
-        ],
-        do: Repo.query!(statement, params)
-
-    {:ok, :removed}
-  end
-
-  defp audit_removed(name, environment_name, client_id) do
-    _ = Repo.query!("SET LOCAL session_replication_role = replica")
-
-    _ =
-      Repo.query!(
-        "DELETE FROM audit_events WHERE application_id IN " <>
-          "(SELECT id FROM applications WHERE name = $1) " <>
-          "OR environment_id IN (SELECT id FROM environments WHERE name = $2) " <>
-          "OR details->>'client_id' = $3",
-        [name, environment_name, client_id]
-      )
-
-    {:ok, :removed}
   end
 end

@@ -97,6 +97,87 @@ defmodule Ehos.Unboxed do
     end
   end
 
+  # The tables whose rows name an application or an environment, besides the audit record's.
+  @naming ~w(sign_in_agreements deployments resource_bindings role_bindings versions_in_force)
+  @application "(SELECT id FROM applications WHERE name = $1)"
+  @environment "(SELECT id FROM environments WHERE name = $1)"
+
+  @doc """
+  Removes the application named `name` and every row that names it, in any environment.
+
+  The audit record's rows go in a transaction of their own with triggers lifted (see
+  `remove_people/1`); the rest in one with every constraint in force, so a row this misses that
+  names the application fails the removal, rolled back, rather than being left behind.
+  """
+  def remove_application(name) do
+    removed(
+      {"DELETE FROM audit_events WHERE application_id IN #{@application}", [name]},
+      for(
+        table <- @naming,
+        do: {"DELETE FROM #{table} WHERE application_id IN #{@application}", [name]}
+      ) ++
+        [
+          {"DELETE FROM sign_in_agreements WHERE client_application_id IN #{@application}",
+           [name]},
+          {"DELETE FROM manifest_versions WHERE application_id IN #{@application}", [name]},
+          {"DELETE FROM applications WHERE name = $1", [name]}
+        ]
+    )
+  end
+
+  @doc """
+  Removes the environment named `name` and every row that names it, whichever its application,
+  as `remove_application/1` does.
+  """
+  def remove_environment(name) do
+    removed(
+      {"DELETE FROM audit_events WHERE environment_id IN #{@environment}", [name]},
+      for(
+        table <- @naming,
+        do: {"DELETE FROM #{table} WHERE environment_id IN #{@environment}", [name]}
+      ) ++
+        [{"DELETE FROM environments WHERE name = $1", [name]}]
+    )
+  end
+
+  @doc """
+  Removes sign-in's rows for the client `client_id`: its refresh tokens, its client assertions,
+  its codes, spent ones found by whom they were for among `person_ids`, and the audit record's
+  rows that name the client.
+  """
+  def remove_sign_ins(client_id, person_ids) do
+    removed(
+      {"DELETE FROM audit_events WHERE details->>'client_id' = $1", [client_id]},
+      [
+        {"DELETE FROM sign_in_refresh_tokens WHERE data->>'client_id' = $1", [client_id]},
+        # A spent code keeps no data, only whom it was for.
+        {"DELETE FROM sign_in_codes WHERE consumed_meta->>'subject' = ANY($1) " <>
+           "OR data->>'client_id' = $2", [person_ids, client_id]},
+        {"DELETE FROM sign_in_client_assertions WHERE client_id = $1", [client_id]}
+      ]
+    )
+  end
+
+  defp removed({audit, audit_params}, statements) do
+    run(fn ->
+      {:ok, :removed} =
+        Repo.transact(fn ->
+          # The audit record refuses deletion (D-39); see remove_people/1.
+          _ = Repo.query!("SET LOCAL session_replication_role = replica")
+          _ = Repo.query!(audit, audit_params)
+          {:ok, :removed}
+        end)
+
+      {:ok, :removed} =
+        Repo.transact(fn ->
+          for {statement, params} <- statements, do: Repo.query!(statement, params)
+          {:ok, :removed}
+        end)
+    end)
+
+    :ok
+  end
+
   @doc "Removes the people with these ids, with their principals, bindings, tokens and rows."
   def remove_people(ids) do
     ids = Enum.map(ids, &Ecto.UUID.dump!/1)
