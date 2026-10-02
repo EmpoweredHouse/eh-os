@@ -110,17 +110,18 @@ D-61, D-63 and D-67 carry no tag of their own: their tests are among D-54's, D-5
 
 A test that has never failed proves nothing. These are the Stage 5 checks seen to fail on a
 deliberate violation ([TESTING.md A.3](../TESTING.md#a3-testing-the-checkers)), as the plan's step
-records note them.
+records note them. Each was run on its pull request's branch, against that branch's image on the
+local cluster; the build is the branch's last commit, which its merge carries unchanged.
 
-| Check | Violation used | Where | Result |
+| Check | Violation used | Build, where | Result |
 | --- | --- | --- | --- |
-| The operator's admission policies (D-55) | each policy's binding deleted from the live cluster | local k3d, step 4 (PR #67) | pass: 7 of 12 refusals failed, and passed restored |
-| The data resources' network rule and `pg_hba` (D-54) | the ingress rule deleted, the reject lines removed | local k3d, step 5a (PR #71) | pass: seen to fail, and pass restored |
-| EHOS's own database apart (D-60) | its NetworkPolicy removed | local k3d, step 5b (PR #77) | pass: written first, seen to fail without the rule |
-| The operator's data access, the data CA, a binding's roles (D-55, D-59, D-54) | each mechanism removed on the live cluster | local k3d, step 5b (PR #77) | pass: each seen to fail |
-| `EhosDeployment`'s CEL rules (D-55) | the rules removed from the live CRD | local k3d, step 6a (PR #83) | pass: `deployment_definition_test.exs` failed |
-| The local CA's confinement (D-62) | each policy's binding deleted from the live cluster | local k3d, step 6a (PR #83) | pass: `local_ca_test.exs` and the new `operator_access_test.exs` cases failed, and passed restored |
-| The page answers conditional requests whole | the earlier nginx configuration (`etag off`, `if_modified_since off`) | nginx 1.30.5 in Docker, PR #119 | pass: `If-None-Match: *` got a 304 with no body, `If-Match` and `If-Unmodified-Since` a 412; the chart's tests failed against each fix's earlier templates |
+| The operator's admission policies (D-55) | each policy's binding deleted from the live cluster | `0877798` (PR #67, merged as `572d113`), local k3d | pass: 7 of 12 refusals failed, and passed restored |
+| The data resources' network rule and `pg_hba` (D-54) | the ingress rule deleted, the reject lines removed | `5a91555` (PR #71, merged as `95fa76d`), local k3d | pass: seen to fail, and pass restored |
+| EHOS's own database apart (D-60) | its NetworkPolicy removed | `aaad5d6` (PR #77, merged as `96b4a36`), local k3d | pass: written first, seen to fail without the rule |
+| The operator's data access, the data CA, a binding's roles (D-55, D-59, D-54) | each mechanism removed on the live cluster | `aaad5d6` (PR #77, merged as `96b4a36`), local k3d | pass: each seen to fail |
+| `EhosDeployment`'s CEL rules (D-55) | the rules removed from the live CRD | `63aee2d` (PR #83, merged as `affb0a5`), local k3d | pass: `deployment_definition_test.exs` failed |
+| The local CA's confinement (D-62) | each policy's binding deleted from the live cluster | `63aee2d` (PR #83, merged as `affb0a5`), local k3d | pass: `local_ca_test.exs` and the new `operator_access_test.exs` cases failed, and passed restored |
+| The page answers conditional requests whole | the nginx configuration of `14fbe39` (`etag off`, `if_modified_since off`) | `14fbe39` on PR #119's branch, with the chart's image (nginx-unprivileged 1.30.5, `sha256:ed04ec1f…`) in Docker; fixed by `28bc791`, in `bdd75db` | pass: `If-None-Match: *` got a 304 with no body, `If-Match` and `If-Unmodified-Since` a 412; the chart's tests failed against each fix's earlier templates |
 
 Not run: the closing test with each of its mechanisms removed (the operator's reconciliation, the
 network rules, the digest check), which the plan's step 8 asks for, nor several review fixes of
