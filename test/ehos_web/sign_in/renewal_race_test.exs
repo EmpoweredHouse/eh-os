@@ -8,7 +8,7 @@ defmodule EhosWeb.SignIn.RenewalRaceTest do
   import Ecto.Query
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
-  import Ehos.Unboxed, only: [await_waiting_on_lock: 1, remove_people: 1]
+  import Ehos.Unboxed, only: [remove_people: 1]
   import Mox
 
   alias Ehos.Accounts.Scope
@@ -110,8 +110,21 @@ defmodule EhosWeb.SignIn.RenewalRaceTest do
     holder =
       Ehos.Unboxed.hold(fn -> {:ok, _removed} = RoleBindings.unbind(c.admin, c.binding.id) end)
 
-    renewal = Task.async(fn -> Ehos.Unboxed.run(fn -> refresh(c, refresh_token) end) end)
-    await_waiting_on_lock(renewal)
+    test = self()
+
+    # The renewal says which connection it decides on, so the wait below is its own, not any other
+    # test's on a database other worktrees share.
+    renewal =
+      Task.async(fn ->
+        Ehos.Unboxed.run(fn ->
+          %{rows: [[backend]]} = Repo.query!("SELECT pg_backend_pid()")
+          send(test, {:backend, backend})
+          refresh(c, refresh_token)
+        end)
+      end)
+
+    assert_receive {:backend, backend}, 5_000
+    await_waiting_on_lock(renewal, backend)
     Ehos.Unboxed.commit(holder)
 
     conn = Task.await(renewal)
@@ -254,5 +267,29 @@ defmodule EhosWeb.SignIn.RenewalRaceTest do
       )
 
     {:ok, :removed}
+  end
+
+  # Until the renewal's connection is shown waiting on an advisory lock: the bindings' lock is the
+  # one it takes before it reads them (Ehos.SignIn.Token). Fails if the renewal finishes first.
+  defp await_waiting_on_lock(renewal, backend, attempts \\ 50)
+
+  defp await_waiting_on_lock(_renewal, _backend, 0),
+    do: flunk("the renewal never waited for the bindings' lock")
+
+  defp await_waiting_on_lock(renewal, backend, attempts) do
+    if result = Task.yield(renewal, 0), do: flunk("the renewal did not wait: #{inspect(result)}")
+
+    %{rows: [[waiting]]} =
+      Ehos.Unboxed.run(fn ->
+        Repo.query!(
+          "SELECT count(*) FROM pg_locks WHERE pid = $1 AND locktype = 'advisory' AND NOT granted",
+          [backend]
+        )
+      end)
+
+    if waiting == 0 do
+      Process.sleep(100)
+      await_waiting_on_lock(renewal, backend, attempts - 1)
+    end
   end
 end
