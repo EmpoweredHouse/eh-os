@@ -10,6 +10,9 @@ defmodule Ehos.Repo.Migrations.AddSignInSidToPeopleTokens do
       add :sign_in_sid, :string
     end
 
+    # Ending a session deletes every token it was reissued as, by this id.
+    create index(:people_tokens, [:sign_in_sid])
+
     # Sessions from before: each one its own, as PersonToken.new_sign_in_sid/0 would give it.
     execute(
       """
