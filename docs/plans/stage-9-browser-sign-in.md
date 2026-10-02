@@ -438,7 +438,11 @@ In `eh-os-contract`, by its own pull requests, recorded here:
 What it waits for here, from the issues it filed on 2 October 2026: its renewal for #133 (an ID
 token in a refresh response); the key file's format, and the exact post-logout address it sends,
 for D-68 (#135), accepting PEM and JWK until then; the other applications' addresses for D-68
-(#134), taking `applications: %{name => address}` from configuration until then.
+(#134), taking `applications: %{name => address}` from configuration until then. Told to
+`eh-os-contract` on 2 October 2026: #133 merged, so its renewal can start
+([eh-os-contract#80](https://github.com/EmpoweredHouse/eh-os-contract/issues/80)), and what D-68
+proposes, to follow once accepted
+([eh-os-contract#81](https://github.com/EmpoweredHouse/eh-os-contract/issues/81)).
 
 ### 7 · The template and `ehos-ledger` sign people in
 
