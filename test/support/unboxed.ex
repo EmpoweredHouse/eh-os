@@ -17,35 +17,55 @@ defmodule Ehos.Unboxed do
   def run(fun), do: Sandbox.unboxed_run(Repo, fun)
 
   @doc """
-  Waits until `call` is shown waiting on a lock, not merely slow: PostgreSQL lists its ungranted
-  request. Fails if `call` finishes first, or never waits.
+  Starts `fun` in a task, on a connection of its own outside the sandbox, and returns the task
+  with that connection's backend pid, for `await_waiting_on_lock/3`.
+  """
+  def async(fun) do
+    test = self()
+
+    task =
+      Task.async(fn ->
+        run(fn ->
+          %{rows: [[backend]]} = Repo.query!("SELECT pg_backend_pid()")
+          send(test, {:unboxed_backend, self(), backend})
+          fun.()
+        end)
+      end)
+
+    pid = task.pid
+    assert_receive {:unboxed_backend, ^pid, backend}, 5_000
+    {task, backend}
+  end
+
+  @doc """
+  Waits until `call`, started by `async/1` on `backend`, is shown waiting on a lock, not merely
+  slow: PostgreSQL lists its connection's ungranted request. Fails if `call` finishes first, or
+  never waits.
 
   `locktype` is `"advisory"` for an advisory lock, or `"transactionid"` for a row another
-  transaction has locked, which PostgreSQL lists as a wait for that transaction. Only waits of
-  connections to this database count: other worktrees' tests can share the server.
+  transaction has locked, which PostgreSQL lists as a wait for that transaction. Only `backend`'s
+  own wait counts, not another test's on a server other worktrees share. A connection waits on one
+  lock at a time: the one shown is the first the call could not take.
   """
-  def await_waiting_on_lock(call, locktype \\ "advisory", attempts \\ 50)
+  def await_waiting_on_lock(call, backend, locktype \\ "advisory", attempts \\ 50)
 
-  def await_waiting_on_lock(_call, _locktype, 0),
+  def await_waiting_on_lock(_call, _backend, _locktype, 0),
     do: flunk("the second call never waited for the lock")
 
-  def await_waiting_on_lock(call, locktype, attempts) do
+  def await_waiting_on_lock(call, backend, locktype, attempts) do
     if result = Task.yield(call, 0), do: flunk("the second call did not wait: #{inspect(result)}")
 
     %{rows: [[waiting]]} =
       run(fn ->
         Repo.query!(
-          """
-          SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
-          WHERE l.locktype = $1 AND NOT l.granted AND a.datname = current_database()
-          """,
-          [locktype]
+          "SELECT count(*) FROM pg_locks WHERE pid = $1 AND locktype = $2 AND NOT granted",
+          [backend, locktype]
         )
       end)
 
     if waiting == 0 do
       Process.sleep(100)
-      await_waiting_on_lock(call, locktype, attempts - 1)
+      await_waiting_on_lock(call, backend, locktype, attempts - 1)
     end
   end
 

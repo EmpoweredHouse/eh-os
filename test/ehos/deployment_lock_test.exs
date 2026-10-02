@@ -4,7 +4,7 @@ defmodule Ehos.DeploymentLockTest do
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
-  import Ehos.Unboxed, only: [await_waiting_on_lock: 2, remove_people: 1]
+  import Ehos.Unboxed, only: [await_waiting_on_lock: 3, remove_people: 1]
   import Mox
 
   alias Ehos.Accounts.Scope
@@ -60,14 +60,12 @@ defmodule Ehos.DeploymentLockTest do
         {:ok, _} = Applications.activate(c.admin, c.grown, c.environment)
       end)
 
-    deploy =
-      Task.async(fn ->
-        Ehos.Unboxed.run(fn ->
-          Deployments.deploy(c.admin, c.environment, @image, c.first, in_force: preview.in_force)
-        end)
+    {deploy, backend} =
+      Ehos.Unboxed.async(fn ->
+        Deployments.deploy(c.admin, c.environment, @image, c.first, in_force: preview.in_force)
       end)
 
-    await_waiting_on_lock(deploy, "transactionid")
+    await_waiting_on_lock(deploy, backend, "transactionid")
     Ehos.Unboxed.commit(holder)
 
     assert Task.await(deploy) == {:error, :changed}
@@ -107,14 +105,12 @@ defmodule Ehos.DeploymentLockTest do
         {:ok, _} = Applications.activate(c.admin, version, c.environment)
       end)
 
-    deploy =
-      Task.async(fn ->
-        Ehos.Unboxed.run(fn ->
-          Deployments.deploy(c.admin, c.environment, @image, document, in_force: nil)
-        end)
+    {deploy, backend} =
+      Ehos.Unboxed.async(fn ->
+        Deployments.deploy(c.admin, c.environment, @image, document, in_force: nil)
       end)
 
-    await_waiting_on_lock(deploy, "transactionid")
+    await_waiting_on_lock(deploy, backend, "transactionid")
     Ehos.Unboxed.commit(holder)
 
     assert Task.await(deploy) == {:error, :changed}
