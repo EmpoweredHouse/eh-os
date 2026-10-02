@@ -12,6 +12,11 @@ consulted: [test/apps/ledger/deploy/ledger.yaml; ehos-tools docs/spike.md]
 identifier, and `EHOS_CLIENT_KEY_FILE`, the path of a private key the operator generated for it in
 its own namespace, whose public half the operator reports in the deployment's status.
 
+*Amended by [D-68](0068-a-workload-that-serves-pages-is-given-a-jwk-and-the-other-applications-addresses-and-signs-out-to-its-root.md) (accepted, 2 October
+2026):* the key file is a private Ed25519 JWK whose `kid` is its RFC 7638 thumbprint, and a workload
+that serves pages is also given `EHOS_SIGN_IN_APPLICATIONS`, the address of each application its
+pages call, by name.
+
 Part of [G-20](../ADR.md#g-20): what a workload must be given at deployment to survive without the
 governance plane.
 

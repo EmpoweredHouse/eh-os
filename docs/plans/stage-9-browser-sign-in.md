@@ -8,8 +8,8 @@ Updated at the end of every session. A new session starts here, then reads the s
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md and TESTING.md | merged: PR #102, `c1abb5c`, on 1 October 2026, with D-66 and D-44 accepted by the user | CI on PR #102's last commit `73c792b` (run 36873159050): all five jobs green |
 | 1 · The spike: attesto against D-64's six gates | done on 1 October 2026, on `spike/attesto-gate` (local, never merged): gates 1, 2, 4, 5 and 6 pass with attesto's core behind EHOS's own controllers; gate 3 passes apart from what D-64 accepts; its two findings decided by the user in D-66 | the spike's result under step 1: 21 tests on the branch, and the OpenID Foundation's suite (image `sha256:0c9f3245…`) run against it, plans `J3sonmWiGSIlG`, `B0uZUXm9QtmFc` and `qzMFkIjc8JeJa` |
-| 2 · Clients: a key pair per workload × environment, from the operator | not started; unblocked, Stage 5 closed on 2 October 2026; the key file's format and the post-logout address wait for D-68 (#135) | — |
-| 3 · Which applications a client may get credentials for | not started; after step 2; the other applications' addresses wait for D-68 (#134) | — |
+| 2 · Clients: a key pair per workload × environment, from the operator | not started; unblocked, Stage 5 closed on 2 October 2026; the key file's format and the post-logout address are D-68's (#135), accepted | — |
+| 3 · Which applications a client may get credentials for | not started; after step 2; the other applications' addresses are D-68's `EHOS_SIGN_IN_APPLICATIONS` (#134), accepted | — |
 | 4 · The provider in the governance plane | merged on 2 October 2026, in four pull requests: 4a (PR #117, `cdf1452`), 4b (PR #120, `73ba0a7`), 4c (PR #122, `106b991`), 4d (PR #125, `01209f4`); 4e moved to step 8 | CI on each pull request's last commit, all five jobs green: 4a `eac5e79`, 4b `ab76167`, 4c `69163c4`, 4d `070deff`; #133 fixed by PR #137 (`801f758`) and #129 by PR #139 (`b6775eb`); open follow-ups #127 (before step 2), #138, #118, #121, #123 (D-66's race test, before the stage closes) and #124 |
 | 5 · The conformance suite in CI | not started | — |
 | 6 · The browser-session Plug in `eh_os_contract_auth` | under way since 2 October 2026, in another session, in `eh-os-contract` ([eh-os-contract#78](https://github.com/EmpoweredHouse/eh-os-contract/issues/78)); its renewal waits for #133, its key and addresses for D-68 | — |
@@ -44,10 +44,9 @@ closed:
 - **Then step 3**, with the other applications' addresses from D-68, and clients derived from
   deployments wired into step 4's provider; then steps 5, 7 and 8.
 
-**Next:** the user's decision on
-[D-68](../adr/0068-a-workload-that-serves-pages-is-given-a-jwk-and-the-other-applications-addresses-and-signs-out-to-its-root.md),
-proposed on 2 October 2026 on `stage-9/02a-d68-what-a-page-serving-workload-is-given`; then #127
-and step 2. #133's fix (PR #137, `801f758`) and #129's (PR #139, `b6775eb`) are merged. Step 5 has a question for the user before its job reads D-66's list: with `nonce` required
+**Next:** D-68 was accepted by the user on 2 October 2026 (proposed in PR #140, `e1988f9`); then
+#127 and step 2, which writes D-68's key file and derives clients from deployments. #133's fix
+(PR #137, `801f758`) and #129's (PR #139, `b6775eb`) are merged. Step 5 has a question for the user before its job reads D-66's list: with `nonce` required
 (D-64), the suite's module `oidcc-ensure-request-without-nonce-succeeds` is expected to fail, and
 the list does not name it.
 
