@@ -261,6 +261,20 @@ defmodule Ehos.Operator.Workload do
   def host(application, environment, serve, domain),
     do: "#{name(application, serve)}.#{environment}.#{domain}"
 
+  @doc """
+  The one address that names `application` in `environment`, which pages send as `resource`
+  (D-68): `https://<application>.<environment>.<domain>`, with no path and no trailing slash. It
+  is the host its entry `web` would have, whether or not it serves `web`, because it names the
+  application, not an endpoint; another of its entries' hosts never names it. The governance
+  plane's side of the same string is `Ehos.Deployments.web_address/2`.
+
+      iex> Ehos.Operator.Workload.application_address("tax", "production", "ehos.localhost")
+      "https://tax.production.ehos.localhost"
+  """
+  @spec application_address(String.t(), String.t(), String.t()) :: String.t()
+  def application_address(application, environment, domain),
+    do: "https://" <> host(application, environment, %{name: "web"}, domain)
+
   @typedoc "An application in an environment, which names what is made for it there."
   @type names :: %{
           required(:application) => String.t(),
@@ -578,9 +592,8 @@ defmodule Ehos.Operator.Workload do
 
   defp client(_workload, _settings, _role), do: []
 
-  # D-68: each application its pages call, by name, to the one address that names it as
-  # `resource`, its entry web's host whether it serves web or not, with no path. Every declared one
-  # has an address, agreed or not: an address is not a grant. Sorted by name, so a list written
+  # D-68: each application its pages call, by name, to its application_address/3. Every declared
+  # one has an address, agreed or not: an address is not a grant. Sorted by name, so a list written
   # in another order is the same value; it changes, and the pod's template with it, when the list
   # does or the installation's domain does.
   defp sign_in_applications(
@@ -589,9 +602,7 @@ defmodule Ehos.Operator.Workload do
        ) do
     applications
     |> Enum.sort()
-    |> Enum.map(
-      &{&1, "https://" <> host(&1, workload.environment, %{name: "web"}, settings.domain)}
-    )
+    |> Enum.map(&{&1, application_address(&1, workload.environment, settings.domain)})
     |> Jason.OrderedObject.new()
     |> Jason.encode!()
   end
