@@ -71,10 +71,7 @@ defmodule Ehos.Operator.WorkloadTest do
                "DATABASE_URL" =>
                  {:secret, %{"name" => "ehos-role-ehos-ledger-production-app", "key" => "uri"}},
                "DATABASE_SCHEMA" => "ehos_ledger_production",
-               "DATABASE_CA_CERT_FILE" => "/etc/ehos/data-ca/ca.crt",
-               # D-64, D-68: its entry web is public, so it serves pages.
-               "EHOS_CLIENT_ID" => "ledger/production",
-               "EHOS_CLIENT_KEY_FILE" => "/etc/ehos/sign-in/client.jwk"
+               "DATABASE_CA_CERT_FILE" => "/etc/ehos/data-ca/ca.crt"
              }
     end
 
@@ -87,10 +84,8 @@ defmodule Ehos.Operator.WorkloadTest do
       assert {:secret, %{"name" => "ehos-role-ehos-ledger-production-app"}} =
                variables(container(deployment))["DATABASE_URL"]
 
-      # The migration signs nobody in, so it has no client key either.
       assert Map.delete(variables(migration(deployment)), "DATABASE_URL") ==
-               variables(container(deployment))
-               |> Map.drop(["DATABASE_URL", "EHOS_CLIENT_ID", "EHOS_CLIENT_KEY_FILE"])
+               Map.delete(variables(container(deployment)), "DATABASE_URL")
     end
 
     test "name no database for a workload that needs none, and no migration runs" do
@@ -122,8 +117,16 @@ defmodule Ehos.Operator.WorkloadTest do
                "ledger-api.production.ehos.localhost"
     end
 
-    test "name a client and mount its key only for a workload whose entry web is public (D-64, D-68)" do
-      deployment = deployment()
+    test "name a client and mount its key only for a workload whose spec signs people in (D-68, D-69)" do
+      deployment = deployment(%{"signIn" => %{"applications" => []}})
+
+      assert %{
+               "EHOS_CLIENT_ID" => "ledger/production",
+               "EHOS_CLIENT_KEY_FILE" => "/etc/ehos/sign-in/client.jwk"
+             } = variables(container(deployment))
+
+      # The migration signs nobody in, so it has no client key either.
+      refute Map.has_key?(variables(migration(deployment)), "EHOS_CLIENT_ID")
       volume = Enum.find(pod(deployment)["volumes"], &(&1["name"] == "sign-in-key"))
 
       assert volume["secret"] == %{
@@ -137,15 +140,40 @@ defmodule Ehos.Operator.WorkloadTest do
 
       refute Enum.any?(migration(deployment)["volumeMounts"], &(&1["name"] == "sign-in-key"))
 
+      # A public web is not a declaration: without signIn, nothing.
+      deployment = deployment()
+      refute Map.has_key?(variables(container(deployment)), "EHOS_CLIENT_ID")
+      refute Map.has_key?(variables(container(deployment)), "EHOS_CLIENT_KEY_FILE")
+      refute Enum.any?(pod(deployment)["volumes"], &(&1["name"] == "sign-in-key"))
+    end
+
+    test "refuse a spec that signs people in without a public web, or names no applications (D-69)" do
       for serves <- [
             [%{"name" => "web", "port" => 4000, "public" => false}],
             [%{"name" => "api", "port" => 4002, "public" => true}]
           ] do
-        deployment = deployment(%{"serves" => serves})
-        refute Map.has_key?(variables(container(deployment)), "EHOS_CLIENT_ID")
-        refute Map.has_key?(variables(container(deployment)), "EHOS_CLIENT_KEY_FILE")
-        refute Enum.any?(pod(deployment)["volumes"], &(&1["name"] == "sign-in-key"))
+        assert {:error, "InvalidSpec", "The deployment signs people in without a public" <> _} =
+                 Workload.from_deployment(%{
+                   "spec" => spec(%{"serves" => serves, "signIn" => %{"applications" => []}})
+                 })
       end
+
+      for sign_in <- [
+            %{},
+            %{"applications" => ["ledger", "ledger"]},
+            %{"applications" => ["Not A Name"]},
+            %{"applications" => [], "other" => true},
+            %{"applications" => Enum.map(1..17, &"app#{&1}")}
+          ] do
+        assert {:error, "InvalidSpec", _message} =
+                 Workload.from_deployment(%{"spec" => spec(%{"signIn" => sign_in})}),
+               inspect(sign_in)
+      end
+
+      assert {:ok, %Workload{sign_in: %{applications: ["pages"]}}} =
+               Workload.from_deployment(%{
+                 "spec" => spec(%{"signIn" => %{"applications" => ["pages"]}})
+               })
     end
 
     test "are not joined by one per Service in the namespace" do

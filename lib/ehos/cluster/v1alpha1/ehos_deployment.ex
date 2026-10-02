@@ -96,6 +96,13 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
                 rule: "!has(self.serves) || self.serves.all(s, s.port != self.health.port)",
                 message: "No entry of spec.serves uses the health port, which is never exposed."
               },
+              # D-69: sign-in returns to the host of the entry web (D-68).
+              %{
+                rule:
+                  "!has(self.signIn) || " <>
+                    "(has(self.serves) && self.serves.exists(s, s.name == 'web' && s.public))",
+                message: "spec.signIn needs a public entry web, where sign-in returns."
+              },
               # D-55: an entry's Service, and its Ingress and host label when it is public, are
               # named <application> for web and <application>-<entry> otherwise.
               %{
@@ -140,7 +147,7 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
             clientKey: %{
               type: :object,
               description:
-                "The public half of the workload's client key, when it serves pages: the " <>
+                "The public half of the workload's client key, when it signs people in: the " <>
                   "JWK the governance plane checks its sign-in assertions against (D-64, D-68).",
               required: ~w(kty crv x use alg kid),
               properties: %{
@@ -216,6 +223,21 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
               type: :boolean,
               description: "Whether EHOS exposes it outside the installation (D-55)."
             }
+          }
+        }
+      },
+      signIn: %{
+        type: :object,
+        description:
+          "Present when the manifest declares sign_in (D-69): the workload signs people in " <>
+            "through EHOS, and applications names the others its pages get credentials for.",
+        required: ["applications"],
+        properties: %{
+          applications: %{
+            type: :array,
+            maxItems: 16,
+            "x-kubernetes-list-type": :set,
+            items: %{type: :string, pattern: @application}
           }
         }
       },

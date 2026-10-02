@@ -237,6 +237,9 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     }
   end
 
+  # D-69: what the governance plane writes for a manifest that declares sign_in.
+  defp signing_in(resource), do: put_in(resource, ["spec", "signIn"], %{"applications" => []})
+
   defp run(action, resource) do
     action
     |> axn(resource: resource, conn: %K8s.Conn{})
@@ -603,9 +606,9 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert fetch(cluster, "Deployment", "ehos-env-production", "ledger")
     end
 
-    test "of a workload that serves pages has a client key, whose public half the status reports (D-68)",
+    test "of a workload that signs people in has a client key, whose public half the status reports (D-68)",
          %{cluster: cluster} do
-      result = run(:add, deployment(data: false))
+      result = run(:add, signing_in(deployment(data: false)))
 
       secret = fetch(cluster, "Secret", "ehos-env-production", "ehos-sign-in-key-ledger")
       private = secret["data"]["client.jwk"] |> Base.decode64!() |> Jason.decode!()
@@ -624,37 +627,35 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     test "keeps its client key: a later pass never writes another, and reports the same", %{
       cluster: cluster
     } do
-      first = run(:add, deployment(data: false))
+      first = run(:add, signing_in(deployment(data: false)))
       key = fetch(cluster, "Secret", "ehos-env-production", "ehos-sign-in-key-ledger")
 
       flush_writes()
-      again = run(:reconcile, deployment(data: false))
+      again = run(:reconcile, signing_in(deployment(data: false)))
 
       assert fetch(cluster, "Secret", "ehos-env-production", "ehos-sign-in-key-ledger") == key
       refute_received {:wrote, :create, {"Secret", _namespace, "ehos-sign-in-key-ledger"}}
       assert status(again)["clientKey"] == status(first)["clientKey"]
     end
 
-    test "of a workload that serves no pages has no client key, and reports none", %{
-      cluster: cluster
-    } do
-      private = [%{"name" => "web", "port" => 4000, "public" => false}]
-      result = run(:add, put_in(deployment(data: false), ["spec", "serves"], private))
+    test "of a workload whose spec does not sign people in has no client key, a public web or not",
+         %{cluster: cluster} do
+      # D-69: a public web is not a declaration.
+      result = run(:add, deployment(data: false))
 
       refute fetch(cluster, "Secret", "ehos-env-production", "ehos-sign-in-key-ledger")
       refute Map.has_key?(status(result), "clientKey")
       assert %{"status" => "True", "reason" => "Applied"} = ready(result)
     end
 
-    test "of a workload whose web is no longer public stops being reported", %{cluster: _cluster} do
-      first = run(:add, deployment(data: false))
+    test "of a workload whose spec no longer signs people in stops being reported", %{
+      cluster: _cluster
+    } do
+      first = run(:add, signing_in(deployment(data: false)))
       assert status(first)["clientKey"]
-
-      private = [%{"name" => "web", "port" => 4000, "public" => false}]
 
       result =
         deployment(data: false)
-        |> put_in(["spec", "serves"], private)
         |> Map.put("status", status(first))
         |> then(&run(:reconcile, &1))
 
@@ -662,7 +663,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     end
 
     test "that changed is reported, and said so", %{cluster: cluster} do
-      first = run(:add, deployment(data: false))
+      first = run(:add, signing_in(deployment(data: false)))
       name = "ehos-sign-in-key-ledger"
 
       # As if someone deleted the Secret and it was made again: another key.
@@ -670,7 +671,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       {result, log} =
         ExUnit.CaptureLog.with_log(fn ->
-          run(:reconcile, Map.put(deployment(data: false), "status", status(first)))
+          run(:reconcile, Map.put(signing_in(deployment(data: false)), "status", status(first)))
         end)
 
       kid = fetch(cluster, "Secret", "ehos-env-production", name)["data"]["client.jwk"]
@@ -691,7 +692,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     test "reports a client key's Secret that is not D-68's key, and never replaces it", %{
       cluster: cluster
     } do
-      first = run(:add, deployment(data: false))
+      first = run(:add, signing_in(deployment(data: false)))
 
       # Its key is immutable: as if someone deleted it and made one of their own by hand.
       secret = fetch(cluster, "Secret", "ehos-env-production", "ehos-sign-in-key-ledger")
@@ -703,7 +704,9 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       )
 
       flush_writes()
-      result = run(:reconcile, Map.put(deployment(data: false), "status", status(first)))
+
+      result =
+        run(:reconcile, Map.put(signing_in(deployment(data: false)), "status", status(first)))
 
       assert %{"status" => "False", "reason" => "SignInKeyInvalid"} = ready(result)
       refute_received {:wrote, _write, {"Secret", _namespace, "ehos-sign-in-key-ledger"}}

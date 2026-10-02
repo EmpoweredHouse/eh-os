@@ -55,7 +55,9 @@ defmodule Ehos.Cluster.WorkloadTest do
           %{"name" => "web", "port" => 4000, "public" => true},
           %{"name" => "admin", "port" => 4002, "public" => false}
         ],
-        "health" => %{"port" => 4001, "ready" => "/health/ready", "live" => "/health/live"}
+        "health" => %{"port" => 4001, "ready" => "/health/ready", "live" => "/health/live"},
+        # D-69: as the governance plane writes it for a manifest that declares sign_in.
+        "signIn" => %{"applications" => []}
       }
     }
 
@@ -137,11 +139,11 @@ defmodule Ehos.Cluster.WorkloadTest do
     assert ingress["spec"]["tls"] == [%{"hosts" => [host], "secretName" => "ehos-tls-probe"}]
   end
 
-  # D-64, D-68: its entry web is public, so it serves pages and is a client of sign-in. The status
+  # D-64, D-68, D-69: its spec has signIn, so it is a client of sign-in. The status
   # the governance plane reads keeps the public half (the CRD declares it, so the API server does
   # not prune it), and the governance plane may not read the Secret that holds the private one.
   @tag evidence: "D-68"
-  test "a workload that serves pages has a client key, its public half in the status, its Secret not the governance plane's",
+  test "a workload that signs people in has a client key, its public half in the status, its Secret not the governance plane's",
        %{env_namespace: ns, application: application, environment: environment} do
     governance = service_account("governance")
     name = "#{application}-#{environment}"

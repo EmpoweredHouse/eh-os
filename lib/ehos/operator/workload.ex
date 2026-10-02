@@ -19,10 +19,10 @@ defmodule Ehos.Operator.Workload do
     * the rule that admits the ingress controller to the public entries' ports, and nothing else,
       since an environment denies all ingress otherwise;
     * `SECRET_KEY_BASE`, generated once and kept in the namespace (D-56);
-    * when its entry `web` is public, so it serves pages and is a client of sign-in (D-64), its
-      client key: an Ed25519 key pair generated once and kept in the namespace, the private JWK
-      mounted into the serving container, whose public half the operator reports in the
-      deployment's status (D-68).
+    * when its spec has `signIn`, because its manifest declares `sign_in`, so it is a client of
+      sign-in (D-64, D-69), its client key: an Ed25519 key pair generated once and kept in the
+      namespace, the private JWK mounted into the serving container, whose public half the
+      operator reports in the deployment's status (D-68).
 
   The workload is given exactly what D-56 lists, the secret values from Secrets: the runtime
   role's `DATABASE_URL` to the serving container, the owner's to the migration. The health port is
@@ -35,7 +35,7 @@ defmodule Ehos.Operator.Workload do
   alias Ehos.Operator.{Binding, Environment}
 
   @enforce_keys [:application, :environment, :image, :serves, :health, :migrate, :binding]
-  defstruct @enforce_keys
+  defstruct @enforce_keys ++ [sign_in: nil]
 
   @typedoc "An endpoint the workload listens on, and whether EHOS exposes it."
   @type serve :: %{name: String.t(), port: 1024..65_535, public: boolean()}
@@ -43,9 +43,13 @@ defmodule Ehos.Operator.Workload do
   @typedoc "Where the workload is probed: a port never exposed, and two HTTP paths."
   @type health :: %{port: 1024..65_535, ready: String.t(), live: String.t()}
 
+  @typedoc "What a workload that signs people in declared (D-69): the other applications its pages call."
+  @type sign_in :: %{applications: [String.t()]}
+
   @typedoc """
   A deployment's workload: its application and environment, the image by digest, what it serves,
-  where it is probed, the migrate command (empty when none runs) and its data binding, if any.
+  where it is probed, the migrate command (empty when none runs), its data binding, if any, and
+  whether it signs people in.
   """
   @type t :: %__MODULE__{
           application: String.t(),
@@ -54,7 +58,8 @@ defmodule Ehos.Operator.Workload do
           serves: [serve()],
           health: health(),
           migrate: [String.t()],
-          binding: Binding.t() | nil
+          binding: Binding.t() | nil,
+          sign_in: sign_in() | nil
         }
 
   @typedoc "The installation's settings (`Ehos.Operator.Environment`)."
@@ -89,7 +94,8 @@ defmodule Ehos.Operator.Workload do
          {:ok, health} <- health(spec["health"]),
          {:ok, serves} <- serves(spec["serves"], application, health),
          {:ok, binding} <- data_binding(deployment),
-         {:ok, migrate} <- migrate(spec["migrate"], binding) do
+         {:ok, migrate} <- migrate(spec["migrate"], binding),
+         {:ok, sign_in} <- sign_in(spec["signIn"], serves) do
       {:ok,
        %__MODULE__{
          application: application,
@@ -98,7 +104,8 @@ defmodule Ehos.Operator.Workload do
          serves: serves,
          health: health,
          migrate: migrate,
-         binding: binding
+         binding: binding,
+         sign_in: sign_in
        }}
     end
   end
@@ -174,6 +181,29 @@ defmodule Ehos.Operator.Workload do
       {:error, message} -> {:error, "InvalidBinding", message}
     end
   end
+
+  # D-69: present only when the manifest declares sign_in, which needs a public web (D-68).
+  defp sign_in(nil, _serves), do: {:ok, nil}
+
+  defp sign_in(%{"applications" => applications} = sign_in, serves)
+       when map_size(sign_in) == 1 and is_list(applications) and length(applications) <= 16 do
+    cond do
+      not Enum.all?(applications, &matches?(&1, @application_pattern)) or
+          not unique?(applications, & &1) ->
+        invalid("The deployment's signIn names something other than distinct applications.")
+
+      not Enum.any?(serves, &(&1.name == "web" and &1.public)) ->
+        invalid(
+          "The deployment signs people in without a public entry web, where sign-in returns."
+        )
+
+      true ->
+        {:ok, %{applications: applications}}
+    end
+  end
+
+  defp sign_in(_sign_in, _serves),
+    do: invalid("The deployment's signIn is not a list of at most 16 applications.")
 
   defp migrate(nil, _binding), do: {:ok, []}
 
@@ -299,12 +329,11 @@ defmodule Ehos.Operator.Workload do
   end
 
   @doc """
-  Whether the workload serves pages, and so is a client of sign-in (D-64): its entry `web` is
-  public, the host its callback and post-logout addresses are on (D-68).
+  Whether the workload is a client of sign-in (D-64): its spec has `signIn`, which the governance
+  plane writes only for a manifest that declares `sign_in` (D-69).
   """
-  @spec serves_pages?(t()) :: boolean()
-  def serves_pages?(%__MODULE__{serves: serves}),
-    do: Enum.any?(serves, &(&1.name == "web" and &1.public))
+  @spec signs_in?(t()) :: boolean()
+  def signs_in?(%__MODULE__{sign_in: sign_in}), do: sign_in != nil
 
   @doc "The client identifier of the workload in its environment (D-64): `<application>/<environment>`."
   @spec client_id(names()) :: String.t()
@@ -483,7 +512,7 @@ defmodule Ehos.Operator.Workload do
   end
 
   defp sign_in_mount(workload) do
-    if serves_pages?(workload),
+    if signs_in?(workload),
       do: [%{"name" => "sign-in-key", "mountPath" => @sign_in_dir, "readOnly" => true}],
       else: []
   end
@@ -525,7 +554,7 @@ defmodule Ehos.Operator.Workload do
 
   # D-64, D-68: the serving container signs people in; the migration does not.
   defp client(workload, :app) do
-    if serves_pages?(workload),
+    if signs_in?(workload),
       do: [
         value("EHOS_CLIENT_ID", client_id(workload)),
         value("EHOS_CLIENT_KEY_FILE", @sign_in_dir <> "/" <> @sign_in_file)
@@ -595,7 +624,7 @@ defmodule Ehos.Operator.Workload do
 
   # Readable by the workload's group alone (fsGroup), and only the private JWK.
   defp sign_in_volume(workload) do
-    if serves_pages?(workload),
+    if signs_in?(workload),
       do: [
         %{
           "name" => "sign-in-key",

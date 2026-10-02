@@ -22,7 +22,7 @@ defmodule Ehos.Operator.DeploymentController do
 
   Once the data is in place, so a migration never runs before the grants, it applies what
   `Ehos.Operator.Workload` lists: `SECRET_KEY_BASE`'s Secret, made once; for a workload that
-  serves pages, its client key's Secret, made once too, whose public half it reports as
+  signs people in (its spec has `signIn`, D-69), its client key's Secret, made once too, whose public half it reports as
   `clientKey` (D-68), or `SignInKeyInvalid` when the Secret holds no such key; a `Service` per
   entry the deployment serves; an `Ingress` per public one; the rule admitting the ingress
   controller to them; and the `Deployment`, whose pods name the client key's `kid`. A `Service` or
@@ -393,12 +393,12 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
-  # D-64, D-68: a workload that serves pages has a client key, made once like SECRET_KEY_BASE and
+  # D-64, D-68, D-69: a workload that signs people in has a client key, made once like SECRET_KEY_BASE and
   # never rewritten, so a redeploy keeps the client's key; its public half is what the pass
   # reports. One that serves none has no key reported, and any key it had is left until the
   # deployment goes. A Secret that is not D-68's key is reported, never replaced.
   defp sign_in_key(conn, workload) do
-    if Workload.serves_pages?(workload),
+    if Workload.signs_in?(workload),
       do: kept_sign_in_key(conn, workload),
       else: {:ok, nil}
   end
@@ -469,7 +469,7 @@ defmodule Ehos.Operator.DeploymentController do
     )
   end
 
-  # D-68: the public JWK the governance plane reads, or none for a workload that serves no pages.
+  # D-68: the public JWK the governance plane reads, or none for a workload that signs nobody in.
   # A key that changes is said so: it is replaced only by deleting its Secret.
   defp client_key(axn, nil),
     do: Axn.update_status(axn, &Map.delete(&1, "clientKey"))
