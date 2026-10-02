@@ -303,6 +303,13 @@ Chromium on 2 October 2026. A request with `prompt=none` from a person with no r
 `access_denied`, and recorded, rather than shown D-64's page: OpenID Connect Core §3.1.2.6 says
 such a request shows nothing.
 
+How 4d knows a browser's session: a random `sid`, kept in the console's cookie session from the
+first sign-in it authorizes, named by its codes, refresh tokens and ID tokens. It survives a
+reissue of the session token and is cleared when the person signs in as someone else or signs
+out, so signing out ends that browser's sign-ins and leaves the person's others. End-session is
+served by `GET` only: a form posted from an application's site would reach EHOS without the
+session cookie (`SameSite=Lax`).
+
 For 4d and later, from 4c's review: an ID token and a credential are told apart by their claims,
 not their header, and in the usual case a credential's `aud` equals the client's `client_id`. So
 end-session must refuse, as `id_token_hint`, a token that carries `cap` or `client_id`. And

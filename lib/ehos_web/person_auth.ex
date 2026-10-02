@@ -48,13 +48,16 @@ defmodule EhosWeb.PersonAuth do
   end
 
   @doc """
-  Logs the person out.
+  Logs the person out, and ends what this browser's session signed in to through EHOS: every
+  application's refresh tokens of it (D-64, *Signing out*). Redirects to `/`, or as `redirect`
+  says (`to:` a path, `external:` a client's post-logout address).
 
   It clears all session data for safety. See renew_session.
   """
-  def log_out_person(conn) do
+  def log_out_person(conn, redirect \\ [to: ~p"/"]) do
     person_token = get_session(conn, :person_token)
     _ = person_token && Accounts.delete_person_session_token(person_token)
+    :ok = Ehos.SignIn.sign_out(get_session(conn, :sign_in_sid))
 
     _ =
       if live_socket_id = get_session(conn, :live_socket_id) do
@@ -64,7 +67,7 @@ defmodule EhosWeb.PersonAuth do
     conn
     |> renew_session(nil)
     |> delete_resp_cookie(@remember_me_cookie, @remember_me_options)
-    |> redirect(to: ~p"/")
+    |> redirect(redirect)
   end
 
   @doc """

@@ -45,7 +45,7 @@ defmodule Ehos.SignIn.Token do
   alias Ehos.Credentials
   alias Ehos.Repo
   alias Ehos.SignIn
-  alias Ehos.SignIn.{Client, Clients, CodeStore, Keystore, RefreshStore}
+  alias Ehos.SignIn.{Client, Clients, CodeStore, RefreshStore}
 
   import Ecto.Query, only: [from: 2]
 
@@ -234,7 +234,7 @@ defmodule Ehos.SignIn.Token do
                   scope: grant.scope,
                   resource: grant.resource,
                   auth_time: auth_time,
-                  claims: %{"granted" => grant.claims["granted"]}
+                  claims: Map.take(grant.claims, ["granted", "sid"])
                 },
                 ttl: refresh_ttl(auth_time)
               )
@@ -433,26 +433,15 @@ defmodule Ehos.SignIn.Token do
   # D-66: no at_hash, which oidcc cannot digest under alg Ed25519.
   defp id_token(client, person, claims) do
     opts =
-      [auth_time: claims["auth_time"]]
+      [auth_time: claims["auth_time"], sid: claims["sid"]]
       |> then(&if claims["nonce"], do: Keyword.put(&1, :nonce, claims["nonce"]), else: &1)
 
     # As long as a credential: an ID token is for the session's start, not a long-lived proof.
     IDToken.mint(
-      attesto_config(),
+      SignIn.attesto_config(),
       person.id,
       client.client_id,
       [lifetime: Credentials.lifetime_seconds()] ++ opts
-    )
-  end
-
-  defp attesto_config do
-    issuer = Credentials.issuer()
-
-    Attesto.Config.new(
-      issuer: issuer,
-      audience: issuer,
-      keystore: Keystore,
-      principal_kinds: [Attesto.PrincipalKind.new("person", "person_")]
     )
   end
 

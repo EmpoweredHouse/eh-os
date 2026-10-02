@@ -46,6 +46,21 @@ defmodule Ehos.SignIn.RefreshStore do
     :ok
   end
 
+  @doc """
+  Revokes every family of refresh tokens the browser's session `sid` signed in to, whichever its
+  client (D-64, *Signing out*).
+  """
+  @spec revoke_session(String.t()) :: :ok
+  def revoke_session(sid) do
+    from(t in RefreshToken,
+      where: fragment("?->'claims'->>'sid'", t.data) == ^sid,
+      distinct: true,
+      select: t.family_id
+    )
+    |> Repo.all()
+    |> Enum.each(&revoke_family/1)
+  end
+
   @doc "The client a family of refresh tokens was issued to, while any of its rows is kept."
   @spec client_of(String.t()) :: String.t() | nil
   def client_of(family) do

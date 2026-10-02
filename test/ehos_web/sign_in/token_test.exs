@@ -806,8 +806,10 @@ defmodule EhosWeb.SignIn.TokenTest do
       assert document["scopes_supported"] == ["openid"]
       assert document["authorization_response_iss_parameter_supported"] == true
 
+      assert document["end_session_endpoint"] == issuer <> "/oauth/end_session"
+
       for absent <-
-            ~w(registration_endpoint end_session_endpoint pushed_authorization_request_endpoint
+            ~w(registration_endpoint pushed_authorization_request_endpoint
                        introspection_endpoint revocation_endpoint device_authorization_endpoint
                        dpop_signing_alg_values_supported) do
         refute Map.has_key?(document, absent), absent

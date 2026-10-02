@@ -30,9 +30,14 @@ defmodule EhosWeb.SignInController do
   end
 
   defp decide(conn, pairs) do
-    case SignIn.authorize(params(pairs), conn.assigns.current_scope) do
+    # The browser's session at EHOS, named in what it signs in to, so that signing it out ends them.
+    sid = get_session(conn, :sign_in_sid) || SignIn.new_session_id()
+
+    case SignIn.authorize(params(pairs), conn.assigns.current_scope, sid) do
       {:redirect, url} ->
-        redirect(conn, external: url)
+        conn
+        |> then(&if person(&1), do: put_session(&1, :sign_in_sid, sid), else: &1)
+        |> redirect(external: url)
 
       {:sign_in, _why} ->
         return_to = "/oauth/authorize/continue?" <> URI.encode_query(again(pairs))
@@ -112,6 +117,42 @@ defmodule EhosWeb.SignInController do
         [pair]
     end)
   end
+
+  @doc false
+  # RP-Initiated Logout 1.0 §2, by GET: a navigation of the browser, which carries the console's
+  # session cookie (SameSite=Lax), where a form posted from the application's site would not.
+  def end_session(conn, params) do
+    case SignIn.end_session(params, conn.assigns.current_scope) do
+      {:sign_out, target} ->
+        sign_out(conn, target)
+
+      {:confirm, request} ->
+        render(conn, :confirm_sign_out,
+          request: request,
+          navigation: EhosWeb.Navigation.links(person(conn))
+        )
+
+      {:refused, reason} ->
+        refused(conn, reason)
+    end
+  end
+
+  @doc false
+  # The person's own confirmation, posted from EHOS's page with its CSRF token.
+  def confirm_end_session(conn, params) do
+    case SignIn.confirm_end_session(params) do
+      {:sign_out, target} -> sign_out(conn, target)
+      {:refused, reason} -> refused(conn, reason)
+    end
+  end
+
+  defp sign_out(conn, :no_redirect),
+    do: EhosWeb.PersonAuth.log_out_person(conn, to: ~p"/oauth/end_session/done")
+
+  defp sign_out(conn, url), do: EhosWeb.PersonAuth.log_out_person(conn, external: url)
+
+  @doc false
+  def signed_out(conn, _params), do: render(conn, :signed_out, navigation: [])
 
   @doc false
   # Cached as the JWKS is: never answered from before a change.

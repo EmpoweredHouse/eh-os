@@ -50,6 +50,9 @@ defmodule EhosWeb.Router do
 
     get "/authorize", SignInController, :authorize
     get "/authorize/continue", SignInController, :continue
+    get "/end_session", SignInController, :end_session
+    post "/end_session", SignInController, :confirm_end_session
+    get "/end_session/done", SignInController, :signed_out
   end
 
   # D-64: the endpoints a client calls itself, with no session and no CSRF token; the token

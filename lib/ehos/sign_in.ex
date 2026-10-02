@@ -24,12 +24,13 @@ defmodule Ehos.SignIn do
 
   alias Attesto.AuthorizationCode
   alias Attesto.AuthorizationRequest
+  alias Attesto.EndSession
   alias Attesto.ResourceIndicator
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Credentials
-  alias Ehos.SignIn.{Client, Clients, CodeStore, Token}
+  alias Ehos.SignIn.{Client, Clients, CodeStore, Keystore, RefreshStore, Token}
 
   # RFC 6749 §4.1.2 recommends at most ten minutes; a browser returns within seconds.
   @code_ttl_seconds 60
@@ -53,6 +54,26 @@ defmodule Ehos.SignIn do
           {:redirect, String.t()}
           | {:sign_in, :required | :again}
           | {:refused, refusal()}
+
+  @doc """
+  A new identifier for a browser's session at EHOS: what its codes, refresh tokens and ID tokens
+  name as `sid`, so that ending the session ends what it signed in to (D-64).
+  """
+  @spec new_session_id() :: String.t()
+  def new_session_id, do: Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
+
+  @doc "attesto's configuration: EHOS's issuer, and its keys through `Ehos.SignIn.Keystore`."
+  @spec attesto_config() :: Attesto.Config.t()
+  def attesto_config do
+    issuer = Credentials.issuer()
+
+    Attesto.Config.new(
+      issuer: issuer,
+      audience: issuer,
+      keystore: Keystore,
+      principal_kinds: [Attesto.PrincipalKind.new("person", "person_")]
+    )
+  end
 
   @doc "A sign-in's absolute limit, in seconds, from `auth_time` (D-66): twelve hours."
   @spec absolute_limit_seconds() :: pos_integer()
@@ -85,6 +106,7 @@ defmodule Ehos.SignIn do
       "scopes_supported" => ["openid"],
       "claims_supported" => ["sub", "iss", "aud", "exp", "iat", "auth_time", "nonce"],
       "code_challenge_methods_supported" => ["S256"],
+      "end_session_endpoint" => issuer <> "/oauth/end_session",
       "authorization_response_iss_parameter_supported" => true,
       "request_parameter_supported" => false,
       "request_uri_parameter_supported" => false,
@@ -118,19 +140,140 @@ defmodule Ehos.SignIn do
 
   def userinfo(_access_token), do: :error
 
+  ## Signing out
+
+  @typedoc """
+  What the end-session endpoint does with a request (OpenID Connect RP-Initiated Logout 1.0):
+
+  - `{:sign_out, target}`: sign the browser's session at EHOS out, then go to `target`, the
+    client's post-logout address with `state`, or `:no_redirect` for EHOS's own page;
+  - `{:confirm, request}`: ask the person first, since nothing proves the request is theirs; the
+    page posts `request` back to confirm;
+  - `{:refused, reason}`: EHOS's page says why, and nothing is redirected.
+  """
+  @type end_session ::
+          {:sign_out, String.t() | :no_redirect}
+          | {:confirm, map()}
+          | {:refused,
+             :invalid_id_token_hint | :unknown_client | :invalid_post_logout_redirect_uri}
+
+  @doc """
+  Decides an end-session request for whoever `scope` says is signed in (D-64, *Signing out*).
+
+  An `id_token_hint` must be an ID token EHOS issued, expired or not, never a credential; its
+  `aud` names the client, and a `client_id` sent beside it must agree. A
+  `post_logout_redirect_uri` is honoured only when it is exactly the client's derived one. With a
+  hint naming the person signed in, or with nobody signed in, the request is served at once;
+  otherwise the person confirms, so that a page elsewhere cannot sign them out everywhere.
+  """
+  @spec end_session(map(), Scope.t() | nil) :: end_session()
+  def end_session(params, scope) when is_map(params) do
+    with {:ok, request} <- end_session_request(params),
+         {:ok, target} <- post_logout_target(request) do
+      person = signed_in(scope)
+
+      cond do
+        is_nil(person) -> {:sign_out, target}
+        request.subject == person.id -> {:sign_out, target}
+        true -> {:confirm, confirmation(request)}
+      end
+    else
+      {:error, reason} -> {:refused, reason}
+    end
+  end
+
+  @doc """
+  Decides the confirmation the person gave on EHOS's page: the same request, its address checked
+  again, without a hint, since the person themselves asked.
+  """
+  @spec confirm_end_session(map()) :: {:sign_out, String.t() | :no_redirect} | {:refused, atom()}
+  def confirm_end_session(params) when is_map(params) do
+    with {:ok, request} <- end_session_request(Map.delete(params, "id_token_hint")),
+         {:ok, target} <- post_logout_target(request) do
+      {:sign_out, target}
+    else
+      {:error, reason} -> {:refused, reason}
+    end
+  end
+
+  @doc """
+  Ends what the browser's session `sid` signed in to: every client's refresh tokens of it, and
+  its codes not yet exchanged (D-64). Signing out of the console calls it too.
+  """
+  @spec sign_out(String.t() | nil) :: :ok
+  def sign_out(sid) when is_binary(sid) do
+    :ok = CodeStore.spend_session(sid)
+    RefreshStore.revoke_session(sid)
+  end
+
+  def sign_out(nil), do: :ok
+
+  defp end_session_request(params) do
+    with {:ok, request} <-
+           EndSession.parse(
+             attesto_config(),
+             Map.take(params, ~w(id_token_hint client_id post_logout_redirect_uri state))
+           ),
+         :ok <- an_id_token(params["id_token_hint"]) do
+      {:ok, request}
+    else
+      {:error, :client_id_mismatch} -> {:error, :invalid_id_token_hint}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  # An ID token and a credential share a key, an issuer and, in the usual case, an audience; what
+  # tells them apart is their claims. A credential, carrying `cap` or `client_id`, is no hint.
+  defp an_id_token(hint) when is_binary(hint) and hint != "" do
+    case Joken.peek_claims(hint) do
+      {:ok, claims} when not is_map_key(claims, "cap") and not is_map_key(claims, "client_id") ->
+        :ok
+
+      _credential ->
+        {:error, :invalid_id_token_hint}
+    end
+  end
+
+  defp an_id_token(_none), do: :ok
+
+  defp post_logout_target(%EndSession{client_id: nil, post_logout_redirect_uri: nil} = request),
+    do: EndSession.confirm_redirect(request, [])
+
+  defp post_logout_target(%EndSession{client_id: nil}),
+    do: {:error, :invalid_post_logout_redirect_uri}
+
+  defp post_logout_target(%EndSession{client_id: client_id} = request) do
+    case Clients.fetch(client_id) do
+      {:ok, %Client{} = client} ->
+        EndSession.confirm_redirect(request, [client.post_logout_redirect_uri])
+
+      :error ->
+        {:error, :unknown_client}
+    end
+  end
+
+  defp confirmation(request) do
+    %{
+      "client_id" => request.client_id,
+      "post_logout_redirect_uri" => request.post_logout_redirect_uri,
+      "state" => request.state
+    }
+    |> Map.reject(fn {_key, value} -> is_nil(value) end)
+  end
+
   ## The authorization endpoint
 
   @doc """
   Decides an authorization request, `params` as the query or form sent them, for whoever `scope`
   says is signed in at EHOS.
   """
-  @spec authorize(map(), Scope.t() | nil) :: outcome()
-  def authorize(params, scope) when is_map(params) do
+  @spec authorize(map(), Scope.t() | nil, String.t()) :: outcome()
+  def authorize(params, scope, sid) when is_map(params) and is_binary(sid) do
     with {:ok, client} <- known_client(params),
          {:ok, request} <- validate(client, params),
          :ok <- supported(request, params),
          {:ok, granted} <- granted_set(scope, client, request) do
-      decide(scope, client, request, granted)
+      decide(scope, client, request, granted, sid)
     else
       {:redirect, _url} = redirect -> redirect
       {:refused, _refusal} = refused -> refused
@@ -226,7 +369,7 @@ defmodule Ehos.SignIn do
     end
   end
 
-  defp decide(scope, client, request, granted) do
+  defp decide(scope, client, request, granted, sid) do
     now = System.os_time(:second)
     person = signed_in(scope)
     none? = "none" in request.prompt
@@ -241,7 +384,7 @@ defmodule Ehos.SignIn do
         if none?, do: refuse(request, "login_required", "sign in again"), else: {:sign_in, :again}
 
       true ->
-        issue_code(scope, person, client, request, granted, none?)
+        issue_code(scope, person, client, request, {granted, sid}, none?)
     end
   end
 
@@ -270,7 +413,7 @@ defmodule Ehos.SignIn do
   # shared with other sign-ins, so a binding removed meanwhile cannot still yield a code; the code
   # and the allowed row commit together. Nothing encloses this transaction, so a refusal's row is
   # kept after it rolls back.
-  defp issue_code(scope, person, client, request, granted, none?) do
+  defp issue_code(scope, person, client, request, {granted, _sid} = grant, none?) do
     about = [
       subject_id: person.id,
       details: %{"client_id" => client.client_id, "granted" => granted}
@@ -279,7 +422,7 @@ defmodule Ehos.SignIn do
     result =
       Audit.decide(scope, "sign_in.authorize", about ++ client_scope(client), fn ->
         :ok = Authority.lock_bindings(:shared)
-        code_for(person, client, request, granted)
+        code_for(person, client, request, grant)
       end)
 
     case result do
@@ -304,17 +447,19 @@ defmodule Ehos.SignIn do
     end
   end
 
-  defp code_for(person, client, request, granted) do
+  defp code_for(person, client, request, {granted, _sid} = grant) do
     with true <- Enum.any?(granted, &Credentials.capable?(person, &1)) || {:error, :no_role},
          {:ok, code} <-
-           AuthorizationCode.issue(CodeStore, code_context(person, client, request, granted),
+           AuthorizationCode.issue(CodeStore, code_context(person, client, request, grant),
              ttl: @code_ttl_seconds
            ) do
       {:ok, code, []}
     end
   end
 
-  defp code_context(person, client, request, granted) do
+  # `sid` names the browser's session at EHOS, so that signing out of it revokes what it signed in
+  # to (D-64, *Signing out*).
+  defp code_context(person, client, request, {granted, sid}) do
     %{
       client_id: client.client_id,
       redirect_uri: request.redirect_uri,
@@ -323,7 +468,12 @@ defmodule Ehos.SignIn do
       subject: person.id,
       scope: request.scope,
       resource: request.resource,
-      claims: %{"nonce" => request.nonce, "auth_time" => auth_time(person), "granted" => granted}
+      claims: %{
+        "nonce" => request.nonce,
+        "auth_time" => auth_time(person),
+        "granted" => granted,
+        "sid" => sid
+      }
     }
   end
 
