@@ -16,8 +16,8 @@ defmodule Ehos.SignIn.Clients.Deployments do
 
   Every address is `Ehos.Deployments.web_address/2`'s, as for every application's address (D-55,
   D-68). The key is the poller's copy of what the operator reported, so a rotated key is trusted
-  from the pass after it is reported, within an interval. Two indexed queries per request, the
-  deployment and its agreements; nothing asks the cluster.
+  from the pass after it is reported, within an interval. One indexed query per request, and one
+  more for its agreements when it names other applications; nothing asks the cluster.
   """
 
   @behaviour Ehos.SignIn.Clients
@@ -55,8 +55,7 @@ defmodule Ehos.SignIn.Clients.Deployments do
   end
 
   # D-64, D-70: what its spec names and the other side agreed to, both.
-  defp agreed(%Deployment{spec: %{"signIn" => %{"applications" => named}}} = deployment)
-       when is_list(named) do
+  defp agreed(%Deployment{spec: %{"signIn" => %{"applications" => [_ | _] = named}}} = deployment) do
     agreed = Agreements.agreed(deployment.application_id, deployment.environment_id)
     Enum.filter(named, &(&1 in agreed))
   end
