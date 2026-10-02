@@ -45,7 +45,7 @@ defmodule Ehos.SignIn.Token do
   alias Ehos.Credentials
   alias Ehos.Repo
   alias Ehos.SignIn
-  alias Ehos.SignIn.{Client, Clients, CodeStore, Keystore, RefreshStore}
+  alias Ehos.SignIn.{Client, Clients, CodeStore, RefreshStore}
 
   import Ecto.Query, only: [from: 2]
 
@@ -203,61 +203,69 @@ defmodule Ehos.SignIn.Token do
   end
 
   defp issue_at_exchange(client, code, grant, person, audiences, resource) do
+    client
+    |> exchange_decided(code, grant, person, audiences)
+    |> exchanged(client, person, resource)
+  end
+
+  defp exchange_decided(client, code, grant, person, audiences) do
+    Repo.transact(fn ->
+      :ok = Authority.lock_bindings(:shared)
+      # Read again under the lock: a person disabled meanwhile is refused.
+      person = Repo.get!(Person, person.id)
+
+      case session_ended(grant.claims["sid"]) || person.disabled_at ||
+             Enum.find(audiences, &Credentials.capable?(person, &1)) do
+        :ended -> {:error, :session_ended}
+        %DateTime{} -> {:error, {:disabled, List.first(audiences)}}
+        nil -> {:error, {:no_role, List.first(audiences)}}
+        audience -> {:ok, issue_tokens(client, code, grant, person, audience)}
+      end
+    end)
+  end
+
+  defp issue_tokens(client, code, grant, person, audience) do
     auth_time = grant.claims["auth_time"]
+    {:ok, issued} = Credentials.issue_for_client(person, audience, client.client_id)
+    {:ok, id_token} = id_token(client, person, grant.claims)
 
-    decided =
-      Repo.transact(fn ->
-        :ok = Authority.lock_bindings(:shared)
-        # Read again under the lock: a person disabled meanwhile is refused.
-        person = Repo.get!(Person, person.id)
+    {:ok, refresh} =
+      AuthorizationCode.issue_refresh_and_finalize(
+        CodeStore,
+        code,
+        grant,
+        RefreshStore,
+        %{
+          subject: grant.subject,
+          client_id: client.client_id,
+          scope: grant.scope,
+          resource: grant.resource,
+          auth_time: auth_time,
+          claims: Map.take(grant.claims, ["granted", "sid"])
+        },
+        ttl: refresh_ttl(auth_time)
+      )
 
-        case person.disabled_at || Enum.find(audiences, &Credentials.capable?(person, &1)) do
-          %DateTime{} ->
-            {:error, {:disabled, List.first(audiences)}}
+    response(issued, refresh.token, id_token)
+  end
 
-          nil ->
-            {:error, {:no_role, List.first(audiences)}}
+  defp exchanged({:ok, body}, _client, _person, _resource) do
+    :ok = RefreshStore.prune()
+    :ok = SignIn.prune_ended_sessions()
+    {:ok, body}
+  end
 
-          audience ->
-            {:ok, issued} = Credentials.issue_for_client(person, audience, client.client_id)
-            {:ok, id_token} = id_token(client, person, grant.claims)
+  defp exchanged({:error, :session_ended}, _client, _person, _resource),
+    do: invalid_grant("the session signed out")
 
-            {:ok, refresh} =
-              AuthorizationCode.issue_refresh_and_finalize(
-                CodeStore,
-                code,
-                grant,
-                RefreshStore,
-                %{
-                  subject: grant.subject,
-                  client_id: client.client_id,
-                  scope: grant.scope,
-                  resource: grant.resource,
-                  auth_time: auth_time,
-                  claims: %{"granted" => grant.claims["granted"]}
-                },
-                ttl: refresh_ttl(auth_time)
-              )
+  defp exchanged({:error, {:disabled, audience}}, client, person, _resource) do
+    :ok = Credentials.record_refusal_for_client(person, audience, client.client_id, :forbidden)
+    invalid_grant("the person may not sign in")
+  end
 
-            {:ok, response(issued, refresh.token, id_token)}
-        end
-      end)
-
-    case decided do
-      {:ok, body} ->
-        :ok = RefreshStore.prune()
-        {:ok, body}
-
-      {:error, {:disabled, audience}} ->
-        :ok =
-          Credentials.record_refusal_for_client(person, audience, client.client_id, :forbidden)
-
-        invalid_grant("the person may not sign in")
-
-      {:error, {:no_role, audience}} ->
-        :ok = Credentials.record_refusal_for_client(person, audience, client.client_id)
-        refused(resource, "no role in any application of the sign-in")
-    end
+  defp exchanged({:error, {:no_role, audience}}, client, person, resource) do
+    :ok = Credentials.record_refusal_for_client(person, audience, client.client_id)
+    refused(resource, "no role in any application of the sign-in")
   end
 
   ## Renewal
@@ -310,6 +318,9 @@ defmodule Ehos.SignIn.Token do
       person = Repo.get!(Person, person.id)
 
       cond do
+        SignIn.session_ended?(record.data.claims["sid"]) ->
+          {:ok, {:error, "the session signed out"}}
+
         person.disabled_at ->
           {:error, :disabled}
 
@@ -403,6 +414,9 @@ defmodule Ehos.SignIn.Token do
     end
   end
 
+  # A session that signed out, under the lock its sign-out takes, before anything is issued for it.
+  defp session_ended(sid), do: if(SignIn.session_ended?(sid), do: :ended)
+
   # The person a grant names, while they exist; whether they may still be issued anything is
   # decided under the lock.
   defp person(subject) do
@@ -433,26 +447,15 @@ defmodule Ehos.SignIn.Token do
   # D-66: no at_hash, which oidcc cannot digest under alg Ed25519.
   defp id_token(client, person, claims) do
     opts =
-      [auth_time: claims["auth_time"]]
+      [auth_time: claims["auth_time"], sid: claims["sid"]]
       |> then(&if claims["nonce"], do: Keyword.put(&1, :nonce, claims["nonce"]), else: &1)
 
     # As long as a credential: an ID token is for the session's start, not a long-lived proof.
     IDToken.mint(
-      attesto_config(),
+      SignIn.attesto_config(),
       person.id,
       client.client_id,
       [lifetime: Credentials.lifetime_seconds()] ++ opts
-    )
-  end
-
-  defp attesto_config do
-    issuer = Credentials.issuer()
-
-    Attesto.Config.new(
-      issuer: issuer,
-      audience: issuer,
-      keystore: Keystore,
-      principal_kinds: [Attesto.PrincipalKind.new("person", "person_")]
     )
   end
 

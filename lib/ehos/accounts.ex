@@ -505,12 +505,52 @@ defmodule Ehos.Accounts do
   ## Session
 
   @doc """
-  Generates a session token.
+  Generates a session token. A token reissued for the same session passes the session's
+  `sign_in_sid`, so that its sign-ins through EHOS stay its own (D-64); a new session gets one of
+  its own.
   """
-  def generate_person_session_token(person) do
-    {token, person_token} = PersonToken.build_session_token(person)
+  def generate_person_session_token(person, sign_in_sid \\ nil) do
+    {token, person_token} = PersonToken.build_session_token(person, sign_in_sid)
     Repo.insert!(person_token)
     token
+  end
+
+  @doc """
+  The `sign_in_sid` of the session `token` belongs to, and when its person signed in, or nil for
+  no session (D-64).
+  """
+  @spec session_sign_in(binary() | nil) :: {String.t(), DateTime.t()} | nil
+  def session_sign_in(token) when is_binary(token) do
+    Repo.one(
+      from t in PersonToken,
+        where: t.token == ^token and t.context == "session" and not is_nil(t.sign_in_sid),
+        select: {t.sign_in_sid, t.authenticated_at}
+    )
+  end
+
+  def session_sign_in(_none), do: nil
+
+  @doc "The `sign_in_sid` of the session `token` belongs to, or nil for no session."
+  @spec session_sign_in_sid(binary() | nil) :: String.t() | nil
+  def session_sign_in_sid(token) do
+    case session_sign_in(token) do
+      {sid, _authenticated_at} -> sid
+      nil -> nil
+    end
+  end
+
+  @doc """
+  Deletes every session token of the session `sign_in_sid`: the current one, and those it was
+  reissued from, which a copy of an older cookie could still present.
+  """
+  @spec delete_session_tokens(String.t()) :: :ok
+  def delete_session_tokens(sign_in_sid) when is_binary(sign_in_sid) do
+    _ =
+      Repo.delete_all(
+        from t in PersonToken, where: t.sign_in_sid == ^sign_in_sid and t.context == "session"
+      )
+
+    :ok
   end
 
   @doc """
@@ -670,6 +710,13 @@ defmodule Ehos.Accounts do
       tokens_to_expire = Repo.all_by(PersonToken, person_id: person.id)
 
       Repo.delete_all(from(t in PersonToken, where: t.id in ^Enum.map(tokens_to_expire, & &1.id)))
+
+      # D-64: every session ended here ends what it signed in to through EHOS, on every browser.
+      :ok =
+        tokens_to_expire
+        |> Enum.map(& &1.sign_in_sid)
+        |> Enum.reject(&is_nil/1)
+        |> Ehos.SignIn.sign_out_all()
 
       {:ok, {person, tokens_to_expire}}
     end

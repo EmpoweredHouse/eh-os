@@ -10,7 +10,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 1 · The spike: attesto against D-64's six gates | done on 1 October 2026, on `spike/attesto-gate` (local, never merged): gates 1, 2, 4, 5 and 6 pass with attesto's core behind EHOS's own controllers; gate 3 passes apart from what D-64 accepts; its two findings decided by the user in D-66 | the spike's result under step 1: 21 tests on the branch, and the OpenID Foundation's suite (image `sha256:0c9f3245…`) run against it, plans `J3sonmWiGSIlG`, `B0uZUXm9QtmFc` and `qzMFkIjc8JeJa` |
 | 2 · Clients: a key pair per workload × environment, from the operator | not started; waits for Stage 5's step 8 | — |
 | 3 · Which applications a client may get credentials for | not started; after step 4 | — |
-| 4 · The provider in the governance plane | in progress, alongside Stage 5's step 8: 4a merged (PR #117, `cdf1452`), 4b merged (PR #120, `73ba0a7`), both on 2 October 2026; 4c in review | 4a: CI on PR #117's last commit `eac5e79`; 4b: on PR #120's `ab76167`; all five jobs green on each |
+| 4 · The provider in the governance plane | in progress, alongside Stage 5's step 8: 4a merged (PR #117, `cdf1452`), 4b (PR #120, `73ba0a7`) and 4c (PR #122, `106b991`), all on 2 October 2026; 4d in review (PR #125); 4e moved to step 8 | 4a: CI on PR #117's last commit `eac5e79`; 4b: on PR #120's `ab76167`; 4c: on PR #122's `69163c4`; all five jobs green on each |
 | 5 · The conformance suite in CI | not started | — |
 | 6 · The browser-session Plug in `eh_os_contract_auth` | not started, in `eh-os-contract`; may start alongside step 4 | — |
 | 7 · The template and `ehos-ledger` sign people in | not started, in `ehos-tools` and `ehos-ledger` | — |
@@ -34,7 +34,8 @@ touches the code its closing test exercises:
 - **Then step 3**, and clients derived from deployments wired into step 4's provider; then steps 5,
   7 and 8.
 
-**Next:** step 4, in the five pull requests listed under it, 4a first. Nothing is waiting on the
+**Next:** step 4's last pull request, 4d (PR #125); then step 6 in `eh-os-contract`, or step 2 once
+Stage 5's step 8 is merged. Nothing is waiting on the
 user: they agreed on 2 October 2026 to merging each of step 4's pull requests once its five CI jobs
 are green and CodeRabbit's comments are answered.
 
@@ -285,7 +286,14 @@ merged in five pull requests, one logical change each, branches `stage-9/04a-…
 | 4b | attesto pinned, the clients' behaviour, the code store, and the authorization endpoint | `stage-9/04b-authorize` |
 | 4c | the token endpoint, userinfo, and `/.well-known/openid-configuration` | `stage-9/04c-token` |
 | 4d | end-session, and the console's sign-out revoking the same refresh tokens | `stage-9/04d-end-session` |
-| 4e | §6.4's dependency, measured | `stage-9/04e-dependency` |
+| 4e | §6.4's dependency, measured: moved to step 8 (below) | — |
+
+4e moved to step 8 on 2 October 2026. Measuring §6.4's dependency means stopping EHOS while an
+application holds a credential, which only a cluster can do; step 8's closing test already scales
+the governance plane to zero and checks that a request holding a credential is decided and that
+the session cannot renew once it expires. A unit test in the governance plane would only repeat
+what D-33's verification tests already show: a credential is checked against the published keys,
+without a call to EHOS.
 
 Discovery comes with the token endpoint, not first: the spike's run showed that a provider must
 not advertise an endpoint it does not serve, and `openid-configuration` must name both the
@@ -302,6 +310,22 @@ to the application, is refused by Chrome under the console's `form-action 'self'
 Chromium on 2 October 2026. A request with `prompt=none` from a person with no role is sent back
 `access_denied`, and recorded, rather than shown D-64's page: OpenID Connect Core §3.1.2.6 says
 such a request shows nothing.
+
+How 4d knows a browser's session: a random `sign_in_sid` on the console's session token, kept
+when the token is reissued or the same person signs in again, and named by every code, refresh
+token and ID token it leads to. A browser restart with remember-me restores the same token, so
+the same sid. Ending a console session ends its sid: signing out, through end-session or the
+console, another person signing in on the browser, a password change and disabling, which end
+every session; ending one deletes every token it was reissued as. Sessions from before the sid
+were given one by the migration, and a session whose token names none is asked to sign in again.
+An ended sid is kept for twelve hours under a lock that a code exchange and a renewal share, so
+one under way when it ends is refused; several are ended in one transaction, their locks in one
+order. A hint skips confirmation only when it names the browser's own sid and was issued since the
+person last signed in to it. With nobody signed in on the browser, end-session ends nothing, even
+when its hint names a session that still lives elsewhere: the hint alone does not prove the
+request is that person's. End-session is served by `GET` only: a form posted from an
+application's site would reach EHOS without the session cookie (`SameSite=Lax`); after EHOS's own
+confirmation form, the sign-out returns through a page that leaves by itself, as sign-in does.
 
 For 4d and later, from 4c's review: an ID token and a credential are told apart by their claims,
 not their header, and in the usual case a credential's `aud` equals the client's `client_id`. So

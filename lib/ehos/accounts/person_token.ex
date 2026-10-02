@@ -21,6 +21,8 @@ defmodule Ehos.Accounts.PersonToken do
     field :context, :string
     field :sent_to, :string
     field :authenticated_at, :utc_datetime
+    # D-64: what a session signs in to through EHOS names it, so that ending it ends them.
+    field :sign_in_sid, :string
     belongs_to :person, Ehos.Accounts.Person
 
     timestamps(type: :utc_datetime, updated_at: false)
@@ -45,13 +47,23 @@ defmodule Ehos.Accounts.PersonToken do
   and devices in the UI and allow users to explicitly expire any
   session they deem invalid.
   """
-  def build_session_token(person) do
+  def build_session_token(person, sign_in_sid \\ nil) do
     token = :crypto.strong_rand_bytes(@rand_size)
     dt = person.authenticated_at || DateTime.utc_now(:second)
 
     {token,
-     %PersonToken{token: token, context: "session", person_id: person.id, authenticated_at: dt}}
+     %PersonToken{
+       token: token,
+       context: "session",
+       person_id: person.id,
+       authenticated_at: dt,
+       sign_in_sid: sign_in_sid || new_sign_in_sid()
+     }}
   end
+
+  @doc "A new identifier for a session's sign-ins through EHOS: 32 random bytes (D-64)."
+  def new_sign_in_sid,
+    do: Base.url_encode64(:crypto.strong_rand_bytes(@rand_size), padding: false)
 
   @doc """
   Checks if the token is valid and returns its underlying lookup query.
