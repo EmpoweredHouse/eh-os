@@ -1,6 +1,6 @@
 # Roadmap
 
-**Status: Stage 5 (the first deployment) is in progress; its plan is [stage-5-first-deployment.md](plans/stage-5-first-deployment.md). Stage 9 (browser sign-in) has started alongside it with its plan and a spike; its plan is [stage-9-browser-sign-in.md](plans/stage-9-browser-sign-in.md).** Stage 4 closed with EHOS 0.2.0 ([evidence](evidence/stage-4.md)), Stage 3 with EHOS 0.1.0 ([evidence](evidence/stage-3.md)).
+**Status: Stage 9 (browser sign-in) is in progress; its plan is [stage-9-browser-sign-in.md](plans/stage-9-browser-sign-in.md).** Stage 5 closed with EHOS 0.3.0 ([evidence](evidence/stage-5.md)), Stage 4 with EHOS 0.2.0 ([evidence](evidence/stage-4.md)), Stage 3 with EHOS 0.1.0 ([evidence](evidence/stage-3.md)).
 Stages are ordered by what each one needs from the one before, not by a calendar. A stage ends when
 its "done when" is true and there is evidence for it, per [TESTING.md](TESTING.md). A stage that
 takes longer than hoped is information, not failure.
