@@ -97,8 +97,8 @@ name no environment has. A deployment is `pending` once decided, and `activating
 cluster has its objects; the decision holds no lock while the cluster is asked. The version stays
 in force when the cluster does not take them, as an activation's does.
 
-Nothing EHOS serves through its Ingress answers 503 (its readiness probe does, on a port only the
-kubelet reaches). A 503 at its address is the installation's page for a governance plane with no
+Nothing EHOS serves through its Ingress answers 503 (its readiness probe does, on a port no Service
+or Ingress carries). A 503 at its address is the installation's page for a governance plane with no
 ready pod: HTML at the console's paths, and under `/api`, `/.well-known` and `/schemas` a JSON
 body, `errors.detail`, saying that EHOS is unavailable. Nothing was decided; try again once it
 returns.

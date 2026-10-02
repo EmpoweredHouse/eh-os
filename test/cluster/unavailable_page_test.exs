@@ -2,8 +2,9 @@ defmodule Ehos.Cluster.UnavailablePageTest do
   # The chart's page for when EHOS is unavailable sits on the console's route as a Traefik errors
   # middleware. A middleware whose error Service has no endpoint has made the whole route invalid
   # in some Traefik versions (traefik/traefik#11078), which would take the console down with the
-  # page; k3s's Traefik 3.7.8 keeps the route, and this keeps a later one honest. EHOS itself never
-  # answers 503, so with the page running nothing EHOS answers is replaced.
+  # page; k3s's Traefik 3.7.8 keeps the route, and this keeps a later one honest. Nothing EHOS
+  # serves through its Ingress answers 503, so with the page running nothing EHOS answers is
+  # replaced.
   #
   # Not async: it stops the page's workload, which governance_stopped_test.exs needs.
   use Ehos.ClusterCase, async: false
