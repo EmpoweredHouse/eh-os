@@ -299,6 +299,36 @@ defmodule EhosWeb.SignIn.TokenTest do
       assert aud == context.other
     end
 
+    # D-70: an agreement withdrawn after the code was issued takes the application out of the
+    # client's resources, and an exchange naming no application no longer picks it.
+    @tag evidence: "D-70"
+    test "an application taken out of the client's resources since the code is never picked",
+         context do
+      other = person_fixture()
+
+      bind_role(
+        other,
+        context.other_role,
+        {:application, context.other_application, context.production.id}
+      )
+
+      code = code(context, other, %{"resource" => context.other_address})
+      withdrawn = %{context.client | resources: %{context.own_address => context.own}}
+
+      stub(ClientsMock, :fetch, fn
+        id when id == context.own -> {:ok, withdrawn}
+        _other -> :error
+      end)
+
+      # Its own application is all that is left, where the person holds no role.
+      response = exchange(context, code)
+      assert response.status != 200
+
+      refute Repo.exists?(
+               from e in Event, where: e.action == "credential.issue" and e.outcome == :allowed
+             )
+    end
+
     test "a resource outside the sign-in's granted set is invalid_target", context do
       conn = exchange(context, code(context), %{"resource" => context.other_address})
       assert %{"error" => "invalid_target"} = json_response(conn, 400)

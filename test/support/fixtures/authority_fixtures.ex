@@ -65,4 +65,27 @@ defmodule Ehos.AuthorityFixtures do
       end)
     end)
   end
+
+  @doc """
+  An `ehos.manifest/v2` of the ledger renamed to `name`: its capabilities and roles carry the
+  application's namespace, so they are renamed with it.
+  """
+  def rename_manifest_v2(document, name) do
+    rename = &String.replace(&1, ~r/\Aledger\./, "#{name}.")
+
+    document
+    |> Map.put("application", name)
+    |> update_in(["offers", "capabilities"], fn capabilities ->
+      Enum.map(capabilities, &%{&1 | "name" => rename.(&1["name"])})
+    end)
+    |> update_in(["offers", "roles"], fn roles ->
+      Enum.map(roles, fn role ->
+        %{
+          role
+          | "name" => rename.(role["name"]),
+            "capabilities" => Enum.map(role["capabilities"], rename)
+        }
+      end)
+    end)
+  end
 end

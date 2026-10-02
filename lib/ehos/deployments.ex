@@ -27,6 +27,7 @@ defmodule Ehos.Deployments do
   alias Ehos.Environments.Environment
   alias Ehos.Repo
   alias Ehos.Resources
+  alias Ehos.SignIn.Agreements
 
   import Ecto.Query, only: [from: 2]
 
@@ -67,6 +68,11 @@ defmodule Ehos.Deployments do
   - `register`, whether the deployment also needs `ehos.application.register` there, because it
     changes the authority in force, and whether the person holds it (D-52);
   - `needs`, each need with its binding (D-54);
+  - `sign_in`, nil when the manifest declares no `sign_in`; otherwise whether the deployment adds
+    it (`adds`: no deployment in force there signs people in), and each other application it
+    names, whether no deployment in force there names it (`new`, `Ehos.SignIn.Agreements.named/2`)
+    and whether its side has agreed (`agreed`, D-70). One not agreed is deployed all the same, and its pages get
+    no credential for it until its side agrees;
   - `refusals`, why the deployment would be refused, empty when it would not.
   """
   @type preview :: %{
@@ -80,6 +86,12 @@ defmodule Ehos.Deployments do
           diff: map(),
           register: %{needed: boolean(), held: boolean()},
           needs: [need()],
+          sign_in:
+            %{
+              adds: boolean(),
+              applications: [%{name: String.t(), new: boolean(), agreed: boolean()}]
+            }
+            | nil,
           refusals: [String.t()]
         }
 
@@ -190,6 +202,7 @@ defmodule Ehos.Deployments do
       diff: Applications.diff(in_force && ManifestVersion.authority(in_force), parsed.authority),
       register: %{needed: register_needed, held: register_held},
       needs: Enum.map(needs, &Map.delete(&1, :resolved)),
+      sign_in: sign_in(environment, application, runtime),
       refusals:
         for(%{need: need, binding: {:refused, reason}} <- needs, do: "needs.#{need}: #{reason}") ++
           naming ++
@@ -200,6 +213,23 @@ defmodule Ehos.Deployments do
             ],
             else: []
           )
+    }
+  end
+
+  # D-70: what the deployment adds to sign-in, against the deployment in force there, which the
+  # authority digest does not show: sign_in is not part of a manifest's authority.
+  defp sign_in(_environment, _application, %EhosYaml{sign_in: nil}), do: nil
+
+  defp sign_in(environment, application, %EhosYaml{sign_in: %EhosYaml.SignIn{applications: names}}) do
+    before = application && Agreements.named(application, environment)
+    agreed = if application, do: Agreements.agreed(application.id, environment.id), else: []
+
+    %{
+      adds: before == nil,
+      applications:
+        for name <- Enum.sort(names) do
+          %{name: name, new: before == nil or name not in before, agreed: name in agreed}
+        end
     }
   end
 

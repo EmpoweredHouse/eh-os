@@ -69,7 +69,10 @@ defmodule Ehos.Audit do
     "resource.bind" => "Bind a data resource in an environment",
     "resource.unbind" => "Remove a data resource's binding",
     "credential.issue" => "Issue a credential",
-    "sign_in.authorize" => "Sign in to an application's pages through EHOS"
+    "sign_in.authorize" => "Sign in to an application's pages through EHOS",
+    "sign_in.agree" => "Agree that another application's pages may get credentials for this one",
+    "sign_in.withdraw" =>
+      "Withdraw an agreement that another application's pages may get credentials"
   }
 
   @read "ehos.audit.read"

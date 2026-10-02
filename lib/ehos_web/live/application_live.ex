@@ -18,6 +18,10 @@ defmodule EhosWeb.ApplicationLive do
   deployments and refusals before it, with why each failed or was refused, and "Deploy" for a
   holder of `ehos.application.deploy` there. The open tab is read again when one of the
   application's deployments there moves (D-65).
+
+  The tab also lists the other applications whose pages ask, by their deployment in force there,
+  for credentials for this one, and those agreed to, with "Agree" and "Withdraw" for a holder of
+  `ehos.application.deploy` there (D-64, D-70).
   """
 
   use EhosWeb, :live_view
@@ -30,6 +34,7 @@ defmodule EhosWeb.ApplicationLive do
   alias Ehos.Applications.ManifestVersion
   alias Ehos.Authority
   alias Ehos.Deployments
+  alias Ehos.SignIn.Agreements
 
   @impl true
   def render(assigns) do
@@ -72,6 +77,14 @@ defmodule EhosWeb.ApplicationLive do
         environment={@environment}
         history={@history}
         streams={@streams}
+        deploy?={@deploy?}
+      />
+
+      <.sign_in_requests
+        :if={@tab not in [:versions, nil] and @sign_in != []}
+        application={@application}
+        environment={@environment}
+        requests={@sign_in}
         deploy?={@deploy?}
       />
 
@@ -270,6 +283,60 @@ defmodule EhosWeb.ApplicationLive do
     """
   end
 
+  attr :application, :map, required: true
+  attr :environment, :map, required: true
+  attr :requests, :list, required: true
+  attr :deploy?, :boolean, required: true
+
+  # D-70: an agreement is given only to a workload that asks, and listed until it is withdrawn.
+  defp sign_in_requests(assigns) do
+    ~H"""
+    <section id="sign-in-requests" class="space-y-3">
+      <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Sign-in</h2>
+      <p class="text-sm">
+        The pages of these applications ask for credentials for {@application.name} in {@environment.name}. Their pages get one only once someone who may deploy {@application.name} here agrees, and act there with the roles of whoever signs in.
+      </p>
+
+      <.table id="sign-in-clients" rows={@requests} row_id={&"sign-in-client-#{&1.client}"}>
+        <:col :let={request} label="Pages of">
+          <span class="font-mono">{request.client}</span>
+        </:col>
+        <:col :let={request} label="Agreement">
+          <%= cond do %>
+            <% request.agreement && request.asks -> %>
+              <.badge kind={:accent}>agreed</.badge>
+            <% request.agreement -> %>
+              <.badge kind={:neutral}>agreed, no longer asked</.badge>
+            <% true -> %>
+              <.badge kind={:neutral}>asks</.badge>
+          <% end %>
+          <span :if={request.agreement} class="mt-1 block text-fg-tertiary">
+            {at(request.agreement.inserted_at)}{if request.by, do: " by #{request.by}"}
+          </span>
+        </:col>
+        <:col :let={request} :if={@deploy?} label="">
+          <.button
+            :if={is_nil(request.agreement)}
+            id={"agree-#{request.client}"}
+            phx-click="agree"
+            phx-value-client={request.client}
+          >
+            Agree
+          </.button>
+          <.button
+            :if={request.agreement}
+            id={"withdraw-#{request.client}"}
+            phx-click="withdraw"
+            phx-value-client={request.client}
+          >
+            Withdraw
+          </.button>
+        </:col>
+      </.table>
+    </section>
+    """
+  end
+
   attr :id, :string, required: true
   attr :state, :atom, required: true
 
@@ -295,22 +362,31 @@ defmodule EhosWeb.ApplicationLive do
   def mount(_params, _session, socket) do
     %{current_scope: scope, application: application} = socket.assigns
 
+    tabs = Deployments.visible_environments(scope, application)
+
+    # D-65, and D-70: the sign-in section lists other applications' deployments there. Every move
+    # in an environment, this application's included, is sent on its topic, once.
     :ok =
-      if connected?(socket), do: Deployments.subscribe({:application, application.id}), else: :ok
+      if connected?(socket),
+        do: subscribe(Enum.map(tabs, &{:environment, &1.id})),
+        else: :ok
 
     {:ok,
      socket
      |> assign(:activation_form, to_form(%{}))
      |> assign(:pending, nil)
-     |> assign(:tabs, Deployments.visible_environments(scope, application))
+     |> assign(:tabs, tabs)
      |> assign(:tab, nil)
      |> assign(:environment, nil)
      |> assign(:history, nil)
      |> assign(:deploy?, false)
+     |> assign(:sign_in, [])
      |> stream_configure(:past, dom_id: &past_id/1)
      |> stream(:past, [])
      |> load()}
   end
+
+  defp subscribe(topics), do: Enum.each(topics, &(:ok = Deployments.subscribe(&1)))
 
   # EhosWeb.Authorize has let in a holder of ehos.application.register or ehos.application.deploy
   # within this application. The overview is for the first, and lists only the environments they
@@ -362,26 +438,27 @@ defmodule EhosWeb.ApplicationLive do
   defp open_tab(socket, environment) do
     %{current_scope: scope, application: application} = socket.assigns
 
-    case Deployments.history(scope, application, environment) do
-      {:ok, history} ->
-        socket
-        |> assign(:tab, environment.id)
-        |> assign(:environment, environment)
-        # The list is streamed, and only whether there is one is kept.
-        |> assign(
-          :history,
-          history |> Map.delete(:before) |> Map.put(:past?, history.before != [])
+    with {:ok, history} <- Deployments.history(scope, application, environment),
+         {:ok, sign_in} <- Agreements.requests(scope, application, environment) do
+      socket
+      |> assign(:sign_in, sign_in)
+      |> assign(:tab, environment.id)
+      |> assign(:environment, environment)
+      # The list is streamed, and only whether there is one is kept.
+      |> assign(
+        :history,
+        history |> Map.delete(:before) |> Map.put(:past?, history.before != [])
+      )
+      |> assign(
+        :deploy?,
+        Authority.allowed?(
+          scope.person,
+          "ehos.application.deploy",
+          {:application, application.id, environment.id}
         )
-        |> assign(
-          :deploy?,
-          Authority.allowed?(
-            scope.person,
-            "ehos.application.deploy",
-            {:application, application.id, environment.id}
-          )
-        )
-        |> stream(:past, history.before, reset: true)
-
+      )
+      |> stream(:past, history.before, reset: true)
+    else
       # A binding removed since the page opened.
       {:error, :forbidden} ->
         socket
@@ -410,7 +487,8 @@ defmodule EhosWeb.ApplicationLive do
   defp at(%DateTime{} = at), do: Calendar.strftime(at, "%Y-%m-%d %H:%M UTC")
 
   @impl true
-  # D-65: a deployment moved, by the poller or a decision. Only the open tab shows it.
+  # D-65: a deployment moved, by the poller or a decision, this application's or, for the sign-in
+  # section, another's there. Only the open tab shows it.
   def handle_info({Deployments, :moved, deployment}, socket) do
     case socket.assigns.environment do
       %{id: id} = environment when id == deployment.environment_id ->
@@ -436,6 +514,33 @@ defmodule EhosWeb.ApplicationLive do
   end
 
   def handle_event("cancel", _params, socket), do: {:noreply, assign(socket, :pending, nil)}
+
+  # D-70: an event can name any client, or none; the decision checks it and records a refusal.
+  def handle_event(action, params, %{assigns: %{environment: %{} = environment}} = socket)
+      when action in ["agree", "withdraw"] do
+    %{current_scope: scope, application: application} = socket.assigns
+    client = if is_map(params) and is_binary(params["client"]), do: params["client"], else: ""
+
+    decided =
+      case action do
+        "agree" -> Agreements.agree(scope, client, application, environment)
+        "withdraw" -> Agreements.withdraw(scope, client, application, environment)
+      end
+
+    socket =
+      case decided do
+        {:ok, _agreement} ->
+          put_flash(socket, :info, agreed(action, client, application, environment))
+
+        {:error, reason} ->
+          put_flash(socket, :error, refused(action, reason, application, environment))
+      end
+
+    {:noreply, open_tab(socket, environment)}
+  end
+
+  def handle_event(action, _params, socket) when action in ["agree", "withdraw"],
+    do: {:noreply, socket}
 
   def handle_event("activate", _params, %{assigns: %{pending: nil}} = socket),
     do: {:noreply, socket}
@@ -472,6 +577,25 @@ defmodule EhosWeb.ApplicationLive do
         {:noreply, socket |> not_found() |> load()}
     end
   end
+
+  defp agreed("agree", client, application, environment),
+    do: "#{client}'s pages may get credentials for #{application.name} in #{environment.name}."
+
+  defp agreed("withdraw", client, application, environment),
+    do:
+      "#{client}'s pages get no more credentials for #{application.name} in " <>
+        "#{environment.name}; one already issued expires within ten minutes."
+
+  defp refused(action, :forbidden, application, environment),
+    do:
+      "Only someone who may deploy #{application.name} in #{environment.name} may #{action} " <>
+        "(ehos.application.deploy)."
+
+  defp refused(_action, :not_requested, application, environment),
+    do: "That application's pages no longer ask for #{application.name} in #{environment.name}."
+
+  defp refused(_action, :not_found, _application, _environment),
+    do: "There is no such agreement, or the environment was removed."
 
   defp not_found(socket) do
     socket

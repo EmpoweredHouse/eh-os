@@ -60,8 +60,10 @@ Its presence makes the workload a client of sign-in through EHOS
 and is given `EHOS_CLIENT_ID`, `EHOS_CLIENT_KEY_FILE` and `EHOS_SIGN_IN_APPLICATIONS`
 ([D-68](adr/0068-a-workload-that-serves-pages-is-given-a-jwk-and-the-other-applications-addresses-and-signs-out-to-its-root.md)).
 `sign_in: {}` asks for its own application only, and `sign_in.applications` names the others its
-pages get credentials for, each once and never its own; an application's side agrees before any
-credential for it is issued. `EHOS_SIGN_IN_APPLICATIONS` is a JSON object from each of those names
+pages get credentials for, each once and never its own. Naming one asks, and grants nothing:
+someone who may deploy it in that environment agrees on its tab there, before any credential for
+it is issued, and may withdraw the agreement later
+([D-70](adr/0070-an-application-s-side-agrees-to-another-s-pages-on-its-environment-tab-and-the-agreement-lasts-until-withdrawn.md)). `EHOS_SIGN_IN_APPLICATIONS` is a JSON object from each of those names
 to the address its pages send as `resource`, such as `{"tax":"https://tax.production.<domain>"}`,
 and `{}` for `sign_in: {}`: every name has an address, agreed or not. A file without `sign_in`,
 and every `ehos.yaml/v1` file, signs nobody in and is given none of the three.

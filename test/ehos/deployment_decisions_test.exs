@@ -149,7 +149,7 @@ defmodule Ehos.DeploymentDecisionsTest do
     test "of an application EHOS does not know yet creates it, for someone who may at the whole platform",
          c do
       cluster_takes_it()
-      other = rename_v2(v2(), "payroll")
+      other = rename_manifest_v2(v2(), "payroll")
 
       assert {:ok, %Deployment{names: ["payroll"]}} = deploy(c.admin, c.production, other)
       assert Applications.get_application_by_name("payroll")
@@ -266,7 +266,7 @@ defmodule Ehos.DeploymentDecisionsTest do
       cluster_takes_it()
 
       # ledger-api's web and ledger's api are both ledger-api (D-55).
-      {:ok, _} = deploy(c.admin, c.production, rename_v2(v2(), "ledger-api"))
+      {:ok, _} = deploy(c.admin, c.production, rename_manifest_v2(v2(), "ledger-api"))
 
       with_api =
         update_in(v2(), ["serves"], &(&1 ++ [%{"name" => "api", "port" => 4002}]))
@@ -360,7 +360,7 @@ defmodule Ehos.DeploymentDecisionsTest do
 
       with_api =
         v2()
-        |> rename_v2(long)
+        |> rename_manifest_v2(long)
         |> Map.delete("needs")
         |> update_in(["serves"], &(&1 ++ [%{"name" => "api", "port" => 4002}]))
 
@@ -378,9 +378,9 @@ defmodule Ehos.DeploymentDecisionsTest do
       for environment <- [c_env, b_c],
           do: default_binding_fixture(environment, resource_fixture(serves: :production))
 
-      {:ok, _} = deploy(c.admin, c_env, v2() |> rename_v2("a-b") |> Map.delete("needs"))
+      {:ok, _} = deploy(c.admin, c_env, v2() |> rename_manifest_v2("a-b") |> Map.delete("needs"))
 
-      assert deploy(c.admin, b_c, v2() |> rename_v2("a") |> Map.delete("needs")) ==
+      assert deploy(c.admin, b_c, v2() |> rename_manifest_v2("a") |> Map.delete("needs")) ==
                {:error, :object_taken}
 
       assert [event] = events(:refused)
@@ -397,7 +397,7 @@ defmodule Ehos.DeploymentDecisionsTest do
     test "held by another application whose latest deployment failed, since its objects stay",
          c do
       cluster_takes_it()
-      {:ok, _} = deploy(c.admin, c.production, rename_v2(v2(), "ledger-api"))
+      {:ok, _} = deploy(c.admin, c.production, rename_manifest_v2(v2(), "ledger-api"))
 
       ClusterMock
       |> stub(:apply_application, fn _name -> {:error, {:invalid, "no"}} end)
@@ -406,7 +406,7 @@ defmodule Ehos.DeploymentDecisionsTest do
                deploy(
                  c.admin,
                  c.production,
-                 rename_v2(v2(), "ledger-api"),
+                 rename_manifest_v2(v2(), "ledger-api"),
                  String.replace(@image, "aaaa", "dddd")
                )
 
@@ -422,10 +422,10 @@ defmodule Ehos.DeploymentDecisionsTest do
       |> stub(:apply_application, fn _name -> {:error, {:invalid, "no"}} end)
 
       assert {:error, {:cluster_refused, _}} =
-               deploy(c.admin, c_env, v2() |> rename_v2("a-b") |> Map.delete("needs"))
+               deploy(c.admin, c_env, v2() |> rename_manifest_v2("a-b") |> Map.delete("needs"))
 
       assert {:error, {:cluster_refused, _}} =
-               deploy(c.admin, b_c, v2() |> rename_v2("a") |> Map.delete("needs"))
+               deploy(c.admin, b_c, v2() |> rename_manifest_v2("a") |> Map.delete("needs"))
     end
 
     test "when a manifest drops the database the application used there", c do
@@ -437,7 +437,7 @@ defmodule Ehos.DeploymentDecisionsTest do
 
     test "is said by the preview before it is asked for", c do
       cluster_takes_it()
-      {:ok, _} = deploy(c.admin, c.production, rename_v2(v2(), "ledger-api"))
+      {:ok, _} = deploy(c.admin, c.production, rename_manifest_v2(v2(), "ledger-api"))
 
       with_api = update_in(v2(), ["serves"], &(&1 ++ [%{"name" => "api", "port" => 4002}]))
 
@@ -447,22 +447,4 @@ defmodule Ehos.DeploymentDecisionsTest do
   end
 
   # The same offers under another application's namespace.
-  defp rename_v2(document, name) do
-    rename = &String.replace(&1, ~r/\Aledger\./, "#{name}.")
-
-    document
-    |> Map.put("application", name)
-    |> update_in(["offers", "capabilities"], fn capabilities ->
-      Enum.map(capabilities, &%{&1 | "name" => rename.(&1["name"])})
-    end)
-    |> update_in(["offers", "roles"], fn roles ->
-      Enum.map(roles, fn role ->
-        %{
-          role
-          | "name" => rename.(role["name"]),
-            "capabilities" => Enum.map(role["capabilities"], rename)
-        }
-      end)
-    end)
-  end
 end

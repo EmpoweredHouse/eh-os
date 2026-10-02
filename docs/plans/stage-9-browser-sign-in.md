@@ -9,7 +9,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 0 · This plan, the stage in ROADMAP.md and TESTING.md | merged: PR #102, `c1abb5c`, on 1 October 2026, with D-66 and D-44 accepted by the user | CI on PR #102's last commit `73c792b` (run 36873159050): all five jobs green |
 | 1 · The spike: attesto against D-64's six gates | done on 1 October 2026, on `spike/attesto-gate` (local, never merged): gates 1, 2, 4, 5 and 6 pass with attesto's core behind EHOS's own controllers; gate 3 passes apart from what D-64 accepts; its two findings decided by the user in D-66 | the spike's result under step 1: 21 tests on the branch, and the OpenID Foundation's suite (image `sha256:0c9f3245…`) run against it, plans `J3sonmWiGSIlG`, `B0uZUXm9QtmFc` and `qzMFkIjc8JeJa` |
 | 2 · Clients: a key pair per workload × environment, from the operator | merged on 2 October 2026: 2a, the operator's key, its mount and `status.clientKey`, keyed on `spec.signIn` (PR #144, `fafc33e`); 2b, clients derived from deployments, `Clients.Deployments` in place of `Clients.None` (PR #148, `2cd95cb`). D-68 (PR #140, `e1988f9`; accepted in PR #141, `520efed`) and D-69 (PR #145, `57f6b2f`) fix what it writes and when | CI on `fafc33e` (run 37014473349): all five jobs green. On `2cd95cb`: not read at the time of writing |
-| 3 · Which applications a client may get credentials for | 3a merged on 2 October 2026: `ehos.yaml/v2` with `sign_in` (D-69), carried by the manifest into `spec.signIn` (PR #147, `3305ec6`). 3b-1, `EHOS_SIGN_IN_APPLICATIONS` (D-68, #134): on `stage-9/03c-sign-in-applications`. 3b-2, the agreement: not started | CI on `3305ec6` (run 37018198837): all five jobs green |
+| 3 · Which applications a client may get credentials for | 3a merged on 2 October 2026: `ehos.yaml/v2` with `sign_in` (D-69), carried by the manifest into `spec.signIn` (PR #147, `3305ec6`). 3b-1, `EHOS_SIGN_IN_APPLICATIONS` (D-68, #134), merged on 2 October 2026 (PR #150, `f730f04`), with `Workload.application_address/3` named in PR #151. 3b-2, the agreement (D-70, accepted by the user on 2 October 2026): PR #153, on `stage-9/03d-sign-in-agreement` | CI on `3305ec6` (run 37018198837): all five jobs green |
 | 4 · The provider in the governance plane | merged on 2 October 2026, in four pull requests: 4a (PR #117, `cdf1452`), 4b (PR #120, `73ba0a7`), 4c (PR #122, `106b991`), 4d (PR #125, `01209f4`); 4e moved to step 8 | CI on each pull request's last commit, all five jobs green: 4a `eac5e79`, 4b `ab76167`, 4c `69163c4`, 4d `070deff`; #133 fixed by PR #137 (`801f758`), #129 by PR #139 (`b6775eb`), #127 by PR #142 (`6834175`); open follow-ups #138, #118, #121, #123 (D-66's race test, before the stage closes) and #124 |
 | 5 · The conformance suite in CI | not started | — |
 | 6 · The browser-session Plug in `eh_os_contract_auth` | under way since 2 October 2026, in another session, in `eh-os-contract` ([eh-os-contract#78](https://github.com/EmpoweredHouse/eh-os-contract/issues/78)); told what changed in eh-os-contract#80 (#133 merged), #81 (D-68 accepted) and #83 (copy `sign_in` into the manifest) | — |
@@ -45,11 +45,8 @@ closed:
 - **Then step 3**, with the other applications' addresses from D-68, and clients derived from
   deployments wired into step 4's provider; then steps 5, 7 and 8.
 
-**Next:** step 3b-2, once 3b-1 is merged. An application's side agrees that another workload's
-pages may get credentials for it, recorded per client × application × environment (a page, a
-capability check, an audit row); the agreed applications join the client's `resources`. 3b-1
-gives the workload `EHOS_SIGN_IN_APPLICATIONS` (D-68, #134). Its rules are under step 3 below,
-the review notes included. Step 5 has a question for the user before its job reads D-66's
+**Next:** 3b-2's pull request (#153) merged once its CI is green, and #134 closed; then steps 5
+and 8. Step 5 has a question for the user before its job reads D-66's
 list: with `nonce` required (D-64), the suite's module `oidcc-ensure-request-without-nonce-succeeds`
 is expected to fail, and the list does not name it.
 
@@ -317,7 +314,7 @@ In three pull requests:
 | --- | --- | --- |
 | 3a | `ehos.yaml/v2` with `sign_in` (D-69), carried by the manifest into `spec.signIn` | `stage-9/03b-ehos-yaml-v2` |
 | 3b-1 | The operator gives a workload whose spec has `signIn` `EHOS_SIGN_IN_APPLICATIONS` (D-68, #134): a JSON object from each name in `signIn.applications`, sorted by name, to `https://<name>.<environment>.<domain>`; `{}` for none. A workload without `signIn`, every v1 one included, gets none of the sign-in variables: D-69 amends D-68's "`{}` for v1" | `stage-9/03c-sign-in-applications` |
-| 3b-2 | The agreement: its record, the console's page, the audit row, the agreed applications in the client's `resources`, and the deploy preview | `stage-9/03d-sign-in-agreement` |
+| 3b-2 | The agreement (D-70): `sign_in_agreements`, one row per client × application × environment; `Ehos.SignIn.Agreements`' `agree/4` and `withdraw/4`, for a holder of `ehos.application.deploy` for the application there, each recorded as `sign_in.agree` or `sign_in.withdraw`; a section on the application's environment tab; the agreed applications the active deployment names in the client's `resources`, and nothing else, so a code exchange naming none no longer picks a withdrawn one; the deploy preview's `sign_in` | `stage-9/03d-sign-in-agreement` |
 
 ### 4 · The provider in the governance plane — D-64
 
