@@ -1,18 +1,19 @@
-defmodule EhosWeb.SignIn.RenewalRaceTest do
+defmodule EhosWeb.SignIn.BindingRaceTest do
   # D-66's Confirmation: a binding removed between the token endpoint's read and its issue. The
-  # renewal decides under Ehos.Authority.lock_bindings(:shared), which a binding's removal takes
-  # exclusively, so the renewal waits for the removal and then sees it. Two transactions have to
+  # code exchange and the renewal decide under Ehos.Authority.lock_bindings(:shared), which a
+  # binding's removal takes exclusively, so each waits for the removal and then sees it. Two transactions have to
   # see each other, so this runs outside the sandbox (Ehos.Unboxed), and removes what it made.
   use EhosWeb.ConnCase, async: false
 
   import Ecto.Query
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
-  import EhosWeb.SignInFlow, only: [refresh: 2, signed_in: 1]
+  import EhosWeb.SignInFlow, only: [code: 1, exchange: 2, refresh: 2, signed_in: 1]
 
   import Ehos.Unboxed,
     only: [
       await_waiting_on_lock: 2,
+      remove_codes: 1,
       remove_application: 1,
       remove_environment: 1,
       remove_people: 1,
@@ -26,7 +27,7 @@ defmodule EhosWeb.SignIn.RenewalRaceTest do
   alias Ehos.Audit.Event
   alias Ehos.Repo
   alias Ehos.RoleBindings
-  alias Ehos.SignIn.{Client, ClientsMock}
+  alias Ehos.SignIn.{Client, ClientsMock, RefreshToken}
 
   @moduletag evidence: "D-66"
 
@@ -108,6 +109,36 @@ defmodule EhosWeb.SignIn.RenewalRaceTest do
       client: client,
       key: key
     }
+  end
+
+  test "a binding removed while a code exchange waits for it refuses the exchange, recorded, the code spent",
+       c do
+    code = Ehos.Unboxed.run(fn -> code(c) end)
+    on_exit(fn -> remove_codes([code]) end)
+
+    # The removal holds the bindings' lock until it commits.
+    holder =
+      Ehos.Unboxed.hold(fn -> {:ok, _removed} = RoleBindings.unbind(c.admin, c.binding.id) end)
+
+    {exchange, backend} = Ehos.Unboxed.async(fn -> exchange(c, code) end)
+    await_waiting_on_lock(exchange, backend)
+    Ehos.Unboxed.commit(holder)
+
+    conn = Task.await(exchange)
+    assert %{"error" => "invalid_grant"} = json_response(conn, 400)
+
+    Ehos.Unboxed.run(fn ->
+      assert [%Event{subject_id: subject}] = issuances(:refused, c.client.client_id)
+      assert subject == c.grace.id
+
+      refute Repo.exists?(
+               from t in RefreshToken, where: t.data["client_id"] == ^c.client.client_id
+             )
+
+      # Spent, as a code is whatever its redemption answers: bound again, it is still refused.
+      {:ok, _bound} = RoleBindings.bind(c.admin, c.grace.id, c.role, c.scope)
+      assert %{"error" => "invalid_grant"} = c |> exchange(code) |> json_response(400)
+    end)
   end
 
   test "a binding removed while a renewal waits for it refuses the renewal, recorded, the token kept",

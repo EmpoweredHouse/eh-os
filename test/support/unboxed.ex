@@ -27,14 +27,18 @@ defmodule Ehos.Unboxed do
       Task.async(fn ->
         run(fn ->
           %{rows: [[backend]]} = Repo.query!("SELECT pg_backend_pid()")
-          send(test, {:unboxed_backend, self(), backend})
+          _ = send(test, {:unboxed_backend, self(), backend})
           fun.()
         end)
       end)
 
     pid = task.pid
-    assert_receive {:unboxed_backend, ^pid, backend}, 5_000
-    {task, backend}
+
+    receive do
+      {:unboxed_backend, ^pid, backend} -> {task, backend}
+    after
+      5_000 -> flunk("the call never reached the database")
+    end
   end
 
   @doc """
@@ -53,7 +57,9 @@ defmodule Ehos.Unboxed do
     do: flunk("the second call never waited for the lock")
 
   def await_waiting_on_lock(call, backend, locktype, attempts) do
-    if result = Task.yield(call, 0), do: flunk("the second call did not wait: #{inspect(result)}")
+    # Not what it answered: a failure's message can reach CI's log, and an answer can hold a
+    # credential.
+    if Task.yield(call, 0), do: flunk("the second call did not wait: it finished first")
 
     %{rows: [[waiting]]} =
       run(fn ->
@@ -158,24 +164,35 @@ defmodule Ehos.Unboxed do
     )
   end
 
-  defp removed({audit, audit_params}, statements) do
-    run(fn ->
-      {:ok, :removed} =
-        Repo.transact(fn ->
-          # The audit record refuses deletion (D-39); see remove_people/1.
-          _ = Repo.query!("SET LOCAL session_replication_role = replica")
-          _ = Repo.query!(audit, audit_params)
-          {:ok, :removed}
-        end)
+  @doc """
+  Removes the codes `codes` by their hashes. A code a refused exchange spent keeps neither its
+  context nor whom it was for, so `remove_sign_ins/2` cannot find it.
+  """
+  def remove_codes(codes) do
+    hashes = Enum.map(codes, &Attesto.Secret.hash/1)
+    run(fn -> Repo.query!("DELETE FROM sign_in_codes WHERE code_hash = ANY($1)", [hashes]) end)
+    :ok
+  end
 
-      {:ok, :removed} =
-        Repo.transact(fn ->
-          for {statement, params} <- statements, do: Repo.query!(statement, params)
-          {:ok, :removed}
-        end)
+  defp removed(audit, statements) do
+    run(fn ->
+      {:ok, :removed} = Repo.transact(fn -> audit_removed(audit) end)
+      {:ok, :removed} = Repo.transact(fn -> rows_removed(statements) end)
     end)
 
     :ok
+  end
+
+  # The audit record refuses deletion (D-39); see remove_people/1.
+  defp audit_removed({statement, params}) do
+    _ = Repo.query!("SET LOCAL session_replication_role = replica")
+    _ = Repo.query!(statement, params)
+    {:ok, :removed}
+  end
+
+  defp rows_removed(statements) do
+    for {statement, params} <- statements, do: _ = Repo.query!(statement, params)
+    {:ok, :removed}
   end
 
   @doc "Removes the people with these ids, with their principals, bindings, tokens and rows."
