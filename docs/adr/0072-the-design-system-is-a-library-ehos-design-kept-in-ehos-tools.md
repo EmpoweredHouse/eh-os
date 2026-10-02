@@ -82,6 +82,14 @@ two layers:
 What is specific to one consumer stays with it: the console's shell and its adjustments to daisyUI's
 components stay in the console's `app.css`, and `docs/DESIGN.md` stays the console's rules.
 
+*Clarification, 2026-10-03 (Emil, while implementing):* the adjustments to daisyUI's buttons,
+inputs and checkboxes, and the base rules for the body, weights and scrollbars, move into the
+layer too. They restate the design system's rules (weight 500, hairline borders, no shadows, the
+lime focus ring), not the console's, and a generated application needs them as much as the
+console does. What stays in the console's `app.css` is its shell. The daisyUI theme is written
+in the layer as the custom properties daisyUI's theme plugin emits, since a plugin is named by a
+path in the host that the package cannot know.
+
 The package is a Mix project with its files under `priv/`, so a release carries them and a host can
 serve the fonts from its own origin. It is taken as a Git dependency with `sparse:` and a tag, the
 way this repository already takes heroicons and the way `ehosctl` installs `ehos_app`. Its versions
