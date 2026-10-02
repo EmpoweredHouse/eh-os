@@ -51,6 +51,9 @@ config :ehos, Ehos.SignIn, clients: Ehos.SignIn.ClientsMock
 # Tests make the poller's passes themselves (Ehos.Deployments.Poller.pass/1).
 config :ehos, Ehos.Deployments.Poller, enabled: false
 
+# Tests prune ended sign-in sessions themselves (Ehos.SignIn.prune_ended_sessions/0).
+config :ehos, Ehos.SignIn.Pruner, enabled: false
+
 # Print only warnings and errors during test
 config :logger, level: :warning
 

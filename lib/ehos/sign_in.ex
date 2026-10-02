@@ -237,7 +237,10 @@ defmodule Ehos.SignIn do
     :ok
   end
 
-  @doc "Forgets the sessions that ended longer ago than a sign-in can live, rows another holds left be."
+  @doc """
+  Forgets the sessions that ended longer ago than a sign-in can live, rows another holds left be.
+  `Ehos.SignIn.Pruner` calls it on a schedule.
+  """
   @spec prune_ended_sessions() :: :ok
   def prune_ended_sessions do
     cutoff = System.os_time(:second) - @absolute_limit_seconds

@@ -44,10 +44,11 @@ closed:
 - **Then step 3**, with the other applications' addresses from D-68, and clients derived from
   deployments wired into step 4's provider; then steps 5, 7 and 8.
 
-**Next:** merging #133's fix, from `stage-9/04f-refresh-id-token`, once the user agrees; then the
-fix of #129, and drafting D-68 for the user to accept. Step 5 has a question for the user before
-its job reads D-66's list: with `nonce` required (D-64), the suite's module
-`oidcc-ensure-request-without-nonce-succeeds` is expected to fail, and the list does not name it.
+**Next:** merging #133's fix (`stage-9/04f-refresh-id-token`) and then #129's
+(`stage-9/04g-prune-ended-sessions`), once the user agrees; then drafting D-68 for the user to
+accept. Step 5 has a question for the user before its job reads D-66's list: with `nonce` required
+(D-64), the suite's module `oidcc-ensure-request-without-nonce-succeeds` is expected to fail, and
+the list does not name it.
 
 ## Context
 
@@ -394,14 +395,20 @@ through `Oidcc.refresh_token/5` is proved in `eh-os-contract`'s suite, so EHOS t
 dependency on `oidcc` for a test. It is a pull request of its own, before step 2, on
 `stage-9/04f-refresh-id-token`.
 
-With it, or right after, [#129](https://github.com/EmpoweredHouse/eh-os/issues/129):
-`sign_in_ended_sessions` is pruned only after a successful code exchange, so without clients it
-grows without bound. The fix prunes it independently of any token exchange: on each write, where
-a sign-out, a password change or a disabling records an ended session (every one goes through
-`Ehos.SignIn.sign_out_all/1`), or on a schedule if that write cannot take the extra delete. Its test ends sessions with
-no code exchanged and sees the rows older than twelve hours gone. With it,
-`Ehos.SignIn.CodeStore`'s moduledoc is corrected: it says `prune/0` runs before a code is issued,
-when `Ehos.SignIn.issue_code/6` runs it after.
+Right after it, [#129](https://github.com/EmpoweredHouse/eh-os/issues/129), on
+`stage-9/04g-prune-ended-sessions`: as step 4 merged it, `sign_in_ended_sessions` was pruned only
+after a successful code exchange, so with no clients it grew without bound. It is now pruned on a
+schedule, by `Ehos.SignIn.Pruner` on each governance node, within a minute of its start and then
+every fifteen minutes; the code exchange no longer prunes it. Not on each write, as first proposed: the review of that version
+found that a password change and a disabling end sessions inside the console's own transaction,
+where the delete would run under the bindings lock, and that a delete failing after a console
+sign-out had committed left the browser's console session alive. Its tests: a pass forgets the
+rows older than twelve hours with no code exchanged, a pass that fails is logged and the next one
+prunes, the first pass comes soon after start, and the governance plane starts it when enabled.
+The codes and refresh tokens are still pruned on the request path, after its commit: #138 moves
+them to the same schedule. With it, `Ehos.SignIn.CodeStore`'s
+moduledoc is corrected: it said `prune/0` runs before a code is issued, when
+`Ehos.SignIn.issue_code/6` runs it after.
 
 Until step 2, the clients come from a behaviour, `Ehos.SignIn.Clients`, chosen at compile time: a
 release gets the implementation that knows no client, and tests a Mox mock. Step 2 replaces the
