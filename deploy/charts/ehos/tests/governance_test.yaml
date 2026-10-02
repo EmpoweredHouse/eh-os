@@ -317,6 +317,21 @@ tests:
                   name: ehos-governance
                   port:
                     name: http
+            # #127: sign-in's endpoints an application's server calls, never the two a browser opens.
+            - path: /oauth/token
+              pathType: Prefix
+              backend:
+                service:
+                  name: ehos-governance
+                  port:
+                    name: http
+            - path: /oauth/userinfo
+              pathType: Prefix
+              backend:
+                service:
+                  name: ehos-governance
+                  port:
+                    name: http
 
   - it: puts the page's middleware ahead of the installer's, and keeps their other annotations
     set:

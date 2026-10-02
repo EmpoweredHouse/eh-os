@@ -147,8 +147,9 @@ the new key, and once every workload has restarted with both certificates, remov
   web server in `ehos-system`, which only the ingress controller reaches and which reaches nothing,
   and Traefik `errors` middlewares on the console's Ingresses. While the governance plane has no
   ready pod and the web server runs, the console's address answers 503 with a page saying that EHOS
-  is unavailable and that running applications keep serving, and `/api`, `/.well-known` and
-  `/schemas`, on a second Ingress, with the same as JSON. Nothing EHOS serves through the
+  is unavailable and that running applications keep serving, and `/api`, `/.well-known`,
+  `/schemas`, `/oauth/token` and `/oauth/userinfo`, on a second Ingress, with the same as JSON,
+  which also carries OAuth's `"error": "temporarily_unavailable"`. Nothing EHOS serves through the
   Ingress answers 503, so a 503 there means EHOS is unavailable: with the page, or, with the web
   server down too, Traefik's own. With the web server down alone, the console still answers.
 - The operator: a Deployment with no ports and no Service. It may read EHOS objects, patch them for

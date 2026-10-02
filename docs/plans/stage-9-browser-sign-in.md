@@ -269,8 +269,9 @@ self-signed certificate for `host.docker.internal`, a seed script and the suite'
   `https://<address>/auth/ehos/callback` and `post_logout_redirect_uri` exactly as D-68 writes it
   (#135; proposed `https://<address>/`, what the tests use today); `jwks` from the status; `own`
   and `resources` from the application and, after step 3, its agreed applications.
-- #127 before this step's pull request, or in it: the chart answers `POST /oauth/token` and
-  `/oauth/userinfo` with JSON while EHOS is unavailable, with a test of the chart.
+- #127 before this step's pull request: the chart answers `POST /oauth/token` and
+  `/oauth/userinfo` with JSON while EHOS is unavailable, OAuth's `temporarily_unavailable` beside
+  `errors.detail`, with a test of the chart (branch `stage-9/02c-chart-oauth-json`).
 - Tests: the governance plane's account is still refused the Secret; a redeploy keeps the key; a
   removed deployment's client stops existing; the key file the operator writes signs an assertion
   that the token endpoint accepts.
@@ -461,7 +462,8 @@ a cookie jar (no real browser in CI):
   (FM-20);
 - a person with no role is refused at EHOS and the refusal is recorded (FM-16, FM-21);
 - with the governance plane at zero replicas, a request holding a credential is decided, and the
-  session cannot renew once it expires (FM-19, §6.4);
+  session cannot renew once it expires (FM-19, §6.4); its renewal is answered 503 with OAuth's
+  `temporarily_unavailable` JSON, not the console's HTML page (#127);
 - pages that call a second application get its credential only after its side agreed, and each
   credential is refused by the other application.
 
