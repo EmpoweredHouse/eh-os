@@ -516,6 +516,17 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
            "request_not_supported"},
           {"with a request_uri", %{"request_uri" => "https://elsewhere.ehos.test/r"},
            "request_uri_not_supported"},
+          # Refused by name whatever else it lacks: its nonce and PKCE may be inside the object.
+          {"with a request object and no nonce or PKCE",
+           %{
+             "request" => "eyJhbGciOiJub25lIn0.e30.",
+             "nonce" => nil,
+             "code_challenge" => nil,
+             "code_challenge_method" => nil
+           }, "request_not_supported"},
+          {"with a request_uri and no nonce",
+           %{"request_uri" => "https://elsewhere.ehos.test/r", "nonce" => nil},
+           "request_uri_not_supported"},
           {"with a JWT response mode", %{"response_mode" => "jwt"}, "invalid_request"},
           {"with prompt=none and another prompt", %{"prompt" => "none login"}, "invalid_request"}
         ] do

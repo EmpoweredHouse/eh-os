@@ -377,15 +377,30 @@ defmodule Ehos.SignIn do
     end
   end
 
+  # D-66: PKCE is asked of every client. Only a conformance build, compiled with `conformance:
+  # true`, lets the clients its configuration names omit it, for the OpenID Foundation's suite: a
+  # release is compiled with the first branch alone, and runtime configuration cannot change it.
+  if Application.compile_env(:ehos, [__MODULE__, :conformance], false) do
+    @pkce_optional Application.compile_env!(:ehos, [__MODULE__, :pkce_optional])
+    defp require_pkce?(%Client{client_id: id}, refused?),
+      do: not refused? and id not in @pkce_optional
+  else
+    defp require_pkce?(%Client{}, refused?), do: not refused?
+  end
+
   # Request objects are refused by name below, once the redirect URI is trusted, so attesto is not
-  # asked to verify one.
+  # asked to verify one. A request carrying one is refused whatever else it holds, so it is not
+  # asked for PKCE or nonce first, which it may carry inside the object: the client is told it is
+  # request objects EHOS does not support (OpenID Connect Core §6), not a parameter it sent there.
   defp validate(client, params) do
+    refused_anyway? = Map.has_key?(params, "request") or Map.has_key?(params, "request_uri")
+
     params
     |> Map.drop(["request", "request_uri"])
     |> AuthorizationRequest.validate(
       registered_redirect_uris: [client.redirect_uri],
-      require_pkce: true,
-      require_nonce: true
+      require_pkce: require_pkce?(client, refused_anyway?),
+      require_nonce: not refused_anyway?
     )
     |> case do
       {:ok, request} ->
