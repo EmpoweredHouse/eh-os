@@ -533,7 +533,60 @@ defmodule EhosWeb.SignIn.TokenTest do
       assert {_header, %{"aud" => aud, "client_id" => _client}} = claims(renewed["access_token"])
       assert aud == context.own
       assert renewed["refresh_token"] != body["refresh_token"]
-      refute Map.has_key?(renewed, "id_token")
+    end
+
+    # oidcc renews only with an ID token whose sub is the sign-in's, and refuses the response after
+    # EHOS has rotated the refresh token: without one, every sign-in would end at its first renewal.
+    test "returns an ID token for the same sign-in: iss, sub, aud, auth_time and sid kept, a new iat, no nonce",
+         context do
+      bind_role(
+        context.grace,
+        context.other_role,
+        {:application, context.other_application, context.production.id}
+      )
+
+      body =
+        context
+        |> exchange(code(context, nil, %{"resource" => context.other_address}))
+        |> json_response(200)
+
+      {_header, first} = claims(body["id_token"])
+      before = System.os_time(:second)
+
+      renewed =
+        context
+        |> refresh(body["refresh_token"], %{"resource" => context.other_address})
+        |> json_response(200)
+
+      assert is_binary(renewed["id_token"]), "a renewal returned no ID token"
+      {header, id_token} = claims(renewed["id_token"])
+      assert header["alg"] == "Ed25519"
+
+      assert Map.take(id_token, ~w(iss sub aud auth_time sid)) ==
+               Map.take(first, ~w(iss sub aud auth_time sid))
+
+      # aud stays the client's, whichever application the renewal's credential is for.
+      assert id_token["aud"] == context.client.client_id
+      assert is_binary(id_token["sid"])
+      assert id_token["iat"] >= before
+      refute Map.has_key?(id_token, "nonce")
+      refute Map.has_key?(id_token, "at_hash")
+      refute Map.has_key?(id_token, "cap")
+
+      config =
+        Attesto.Config.new(
+          issuer: Credentials.issuer(),
+          audience: Credentials.issuer(),
+          keystore: Ehos.SignIn.Keystore,
+          principal_kinds: [Attesto.PrincipalKind.new("person", "person_")]
+        )
+
+      assert {:ok, %{"sub" => sub}} =
+               Attesto.IDToken.verify(config, renewed["id_token"],
+                 client_id: context.client.client_id
+               )
+
+      assert sub == context.grace.id
     end
 
     test "a refresh token used twice revokes the sign-in", context do

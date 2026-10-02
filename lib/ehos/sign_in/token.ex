@@ -13,7 +13,9 @@ defmodule Ehos.SignIn.Token do
   client's own application gets one for the first application of the granted set, in the order
   the request named them, where they hold one. The credential carries `client_id`. The code
   exchange adds an ID token, with `aud` the `client_id`, no `cap` and no `at_hash` (D-66), and
-  starts the sign-in's family of refresh tokens.
+  starts the sign-in's family of refresh tokens. A renewal adds one too, as OpenID Connect Core
+  §12.2 allows and oidcc requires to renew: the same `iss`, `sub` and `aud`, the sign-in's
+  `auth_time` and `sid`, and no `nonce`.
 
   **Renewal.** A refresh token is rotated on every use, strictly: one used twice revokes its
   family, and the revocation is kept even though the request fails. It lives an hour unused, and
@@ -356,12 +358,18 @@ defmodule Ehos.SignIn.Token do
     case rotate(client, presented, refresh_ttl(record.data.auth_time)) do
       {:ok, rotated} ->
         {:ok, issued} = Credentials.issue_for_client(person, audience, client.client_id)
-        {:ok, response(issued, rotated.token, nil)}
+        {:ok, id_token} = id_token(client, person, renewal_claims(record))
+        {:ok, response(issued, rotated.token, id_token)}
 
       {:error, reason} ->
         {:error, reason}
     end
   end
+
+  # A renewal's ID token names the sign-in it continues, and no nonce (OpenID Connect Core §12.2):
+  # oidcc refuses a refresh response without one, after the refresh token was already rotated.
+  defp renewal_claims(record),
+    do: %{"auth_time" => record.data.auth_time, "sid" => record.data.claims["sid"]}
 
   # D-64: attesto is not given `resource`, which would narrow the successor for good; EHOS checks
   # the one requested against the granted set itself.
