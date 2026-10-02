@@ -466,6 +466,18 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
       assert html_response(conn, 400) =~ ~s(data-refusal="unknown_client")
     end
 
+    # D-66's Confirmation: only the conformance build may let a client omit PKCE.
+    test "a release asks PKCE of every client: its configuration names no exception" do
+      for env <- [:prod, :dev, :test] do
+        config = Config.Reader.read!("config/config.exs", env: env, target: :host)
+        assert get_in(config, [:ehos, Ehos.SignIn, :conformance]) == nil, inspect(env)
+        assert get_in(config, [:ehos, Ehos.SignIn, :pkce_optional]) == nil, inspect(env)
+      end
+
+      conformance = Config.Reader.read!("config/config.exs", env: :conformance, target: :host)
+      assert get_in(conformance, [:ehos, Ehos.SignIn, :conformance]) == true
+    end
+
     test "a release derives its clients from deployments: its configuration names no other source" do
       for env <- [:prod, :dev] do
         config = Config.Reader.read!("config/config.exs", env: env, target: :host)

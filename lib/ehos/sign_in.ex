@@ -361,7 +361,7 @@ defmodule Ehos.SignIn do
   def authorize(params, scope, sid) when is_map(params) do
     with {:ok, client} <- known_client(params),
          {:ok, request} <- validate(client, params),
-         :ok <- supported(request, params),
+         :ok <- supported(request),
          {:ok, granted} <- granted_set(scope, client, request) do
       decide(scope, client, request, granted, sid)
     else
@@ -388,12 +388,14 @@ defmodule Ehos.SignIn do
     defp require_pkce?(%Client{}, refused?), do: not refused?
   end
 
-  # Request objects are refused by name below, once the redirect URI is trusted, so attesto is not
-  # asked to verify one. A request carrying one is refused whatever else it holds, so it is not
-  # asked for PKCE or nonce first, which it may carry inside the object: the client is told it is
-  # request objects EHOS does not support (OpenID Connect Core §6), not a parameter it sent there.
+  # Request objects are refused by name here, once the redirect URI is trusted, so attesto is not
+  # asked to verify one (OpenID Connect Core §6.1 names their errors). A request carrying one is
+  # refused whatever else it holds, so it is not asked for PKCE or nonce first, which it may carry
+  # inside the object; and it is refused in this same function, so no request is ever let through
+  # without PKCE or nonce but to be refused.
   defp validate(client, params) do
-    refused_anyway? = Map.has_key?(params, "request") or Map.has_key?(params, "request_uri")
+    request_object = request_object(params)
+    refused_anyway? = request_object != nil
 
     params
     |> Map.drop(["request", "request_uri"])
@@ -403,6 +405,10 @@ defmodule Ehos.SignIn do
       require_nonce: not refused_anyway?
     )
     |> case do
+      {:ok, request} when refused_anyway? ->
+        {error, description} = request_object
+        refuse(request, error, description)
+
       {:ok, request} ->
         {:ok, request}
 
@@ -415,19 +421,20 @@ defmodule Ehos.SignIn do
     end
   end
 
-  # What attesto accepts and EHOS does not offer (D-64): request objects (OpenID Connect Core
-  # §6.1 names their errors), response modes other than the query, a scope beyond `openid`, and a
-  # request without `state`. And `prompt=none` with anything else, which OpenID Connect Core
-  # §3.1.2.1 refuses. `consent` and `select_account` ask nothing of EHOS, which has no consent
-  # screen and one person per session.
-  defp supported(request, params) do
+  defp request_object(%{"request" => _object}),
+    do: {"request_not_supported", "request objects are not supported"}
+
+  defp request_object(%{"request_uri" => _uri}),
+    do: {"request_uri_not_supported", "request_uri is not supported"}
+
+  defp request_object(_params), do: nil
+
+  # What attesto accepts and EHOS does not offer (D-64): response modes other than the query, a
+  # scope beyond `openid`, and a request without `state`. And `prompt=none` with anything else,
+  # which OpenID Connect Core §3.1.2.1 refuses. `consent` and `select_account` ask nothing of
+  # EHOS, which has no consent screen and one person per session.
+  defp supported(request) do
     cond do
-      Map.has_key?(params, "request") ->
-        refuse(request, "request_not_supported", "request objects are not supported")
-
-      Map.has_key?(params, "request_uri") ->
-        refuse(request, "request_uri_not_supported", "request_uri is not supported")
-
       request.response_mode not in [nil, "query"] ->
         refuse(request, "invalid_request", "the one response mode is query")
 

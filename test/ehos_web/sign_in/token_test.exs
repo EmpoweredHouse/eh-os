@@ -363,6 +363,18 @@ defmodule EhosWeb.SignIn.TokenTest do
       assert %{"error" => "invalid_grant"} =
                context |> exchange(code(context), %{"code_verifier" => ""}) |> json_response(400)
 
+      # No verifier at all, against a code bound to a challenge, as every code a release issues is.
+      no_verifier =
+        context
+        |> client_auth()
+        |> Map.merge(%{
+          "grant_type" => "authorization_code",
+          "code" => code(context),
+          "redirect_uri" => context.client.redirect_uri
+        })
+
+      assert %{"error" => "invalid_grant"} = no_verifier |> token() |> json_response(400)
+
       assert %{"error" => "invalid_grant"} =
                context
                |> exchange(code(context), %{
