@@ -176,6 +176,18 @@ defmodule Ehos.Operator.WorkloadTest do
                ~s({"tax":"https://tax.production.ehos.example.com"})
     end
 
+    # D-68: the operator and the governance plane each build the address that names an
+    # application; pages send the one and the client's resources are keyed by the other.
+    @tag evidence: "D-68"
+    test "name another application by the address the governance plane maps to its audience" do
+      domain = URI.parse(Ehos.Credentials.issuer()).host
+
+      for {application, environment} <- [{"tax", "production"}, {"a-b", "c-1"}] do
+        assert Workload.application_address(application, environment, domain) ==
+                 Ehos.Deployments.web_address(application, environment)
+      end
+    end
+
     test "refuse a spec that signs people in without a public web, or with a signIn not D-69's" do
       for serves <- [
             [%{"name" => "web", "port" => 4000, "public" => false}],
