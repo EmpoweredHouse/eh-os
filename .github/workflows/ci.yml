@@ -80,6 +80,8 @@ jobs:
   conformance:
     name: Conformance
     runs-on: ubuntu-24.04
+    # A run takes a few minutes; a module that hangs must not hold a runner for six hours.
+    timeout-minutes: 30
     env:
       MIX_ENV: conformance
     steps:
@@ -107,6 +109,9 @@ jobs:
           key: deps-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock') }}
 
       - run: mix deps.get
+
+      # The conformance build's own code, which `mix check` (in the test build) never compiles.
+      - run: mix compile --warnings-as-errors
 
       - run: mix ehos.conformance
 

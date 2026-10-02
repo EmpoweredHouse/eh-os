@@ -15,10 +15,11 @@ defmodule Ehos.Conformance.Seed do
   alias Ehos.Accounts
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
-  alias Ehos.Authority.RoleBinding
+  alias Ehos.Authority
   alias Ehos.Credentials
   alias Ehos.Environments
   alias Ehos.Repo
+  alias Ehos.RoleBindings
 
   @email "conformance@example.com"
   @own "taxvision/conformance"
@@ -54,8 +55,10 @@ defmodule Ehos.Conformance.Seed do
     person
   end
 
+  # Through the console's own decisions: the first administrator, then a role in the version in
+  # force, as a person would be given one.
   defp granted(person) do
-    Repo.insert!(%RoleBinding{principal_id: person.id, role: "ehos.administrator"})
+    {:ok, :bound} = Authority.bind_first_administrator(person)
     admin = Scope.for_person(person)
 
     manifest = File.read!(Path.expand("../../../manifest.json", __DIR__))
@@ -66,12 +69,15 @@ defmodule Ehos.Conformance.Seed do
 
     {:ok, _in_force} = Applications.activate(admin, version, environment)
 
-    Repo.insert!(%RoleBinding{
-      principal_id: person.id,
-      role: "taxvision.accountant",
-      application_id: version.application_id,
-      environment_id: environment.id
-    })
+    {:ok, _binding} =
+      RoleBindings.bind(
+        admin,
+        person.id,
+        "taxvision.accountant",
+        {:application, version.application_id, environment.id}
+      )
+
+    :ok
   end
 
   defp client_id(1), do: @own

@@ -57,6 +57,13 @@ defmodule Mix.Tasks.Ehos.Conformance do
       do: Mix.raise("mix ehos.conformance runs only with MIX_ENV=conformance")
 
     dir = Application.fetch_env!(:ehos, Ehos.Conformance) |> Keyword.fetch!(:dir)
+
+    # A run starts from nothing, so its directory is emptied: only one inside _build.
+    build = Mix.Project.build_path() |> Path.dirname() |> Path.expand()
+
+    if not String.starts_with?(Path.expand(dir), build <> "/"),
+      do: Mix.raise("The conformance run's directory must be inside #{build}")
+
     File.rm_rf!(dir)
     File.mkdir_p!(Path.join(dir, "results"))
 
@@ -74,10 +81,10 @@ defmodule Mix.Tasks.Ehos.Conformance do
     :ok = Seed.run(dir)
 
     python = runner(dir)
-    cmd!("docker", @compose ++ ["up", "--detach"])
 
     status =
       try do
+        cmd!("docker", @compose ++ ["up", "--detach"])
         ready!()
         suite(python, dir)
       after

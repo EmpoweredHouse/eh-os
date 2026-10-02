@@ -24,6 +24,8 @@ config :ehos, Ehos.Credentials,
 config :ehos, EhosWeb.Endpoint,
   http: [ip: {127, 0, 0, 1}, port: 4080],
   https: [
+    # Every interface: on Linux the suite's containers reach the host through Docker's bridge, not
+    # loopback. A run's data and keys are its own, made for it and dropped by the next.
     ip: {0, 0, 0, 0},
     port: 4443,
     keyfile: Path.join(dir, "ehos_key.pem"),
