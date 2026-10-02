@@ -48,13 +48,25 @@ defmodule EhosWeb.PersonAuth do
   end
 
   @doc """
-  Logs the person out.
+  Logs the person out, and ends what this browser's session signed in to through EHOS: every
+  application's refresh tokens of it (D-64, *Signing out*). Redirects to `/`, or as `redirect`
+  says (`to:` a path, `external:` a client's post-logout address).
 
   It clears all session data for safety. See renew_session.
   """
-  def log_out_person(conn) do
+  def log_out_person(conn, redirect \\ [to: ~p"/"]) do
+    conn
+    |> sign_out_person()
+    |> redirect(redirect)
+  end
+
+  @doc """
+  What `log_out_person/2` does before it redirects: the session's token deleted, what it signed in
+  to through EHOS ended, its live views disconnected, and the session cleared.
+  """
+  def sign_out_person(conn) do
     person_token = get_session(conn, :person_token)
-    _ = person_token && Accounts.delete_person_session_token(person_token)
+    _ = person_token && end_session_of(person_token)
 
     _ =
       if live_socket_id = get_session(conn, :live_socket_id) do
@@ -64,7 +76,7 @@ defmodule EhosWeb.PersonAuth do
     conn
     |> renew_session(nil)
     |> delete_resp_cookie(@remember_me_cookie, @remember_me_options)
-    |> redirect(to: ~p"/")
+    |> assign(:current_scope, nil)
   end
 
   @doc """
@@ -117,13 +129,50 @@ defmodule EhosWeb.PersonAuth do
   # function will clear the session to avoid fixation attacks. See the
   # renew_session function to customize this behaviour.
   defp create_or_extend_session(conn, person, params) do
-    token = Accounts.generate_person_session_token(person)
+    previous = get_session(conn, :person_token)
+    signed_in = conn.assigns[:current_scope] && conn.assigns.current_scope.person
+
+    # D-64: a session reissued, or signed in to again by its person, keeps what it signed in to
+    # through EHOS. One left for another person's ends, as if signed out.
+    sign_in_sid =
+      cond do
+        signed_in && signed_in.id == person.id -> Accounts.session_sign_in_sid(previous)
+        signed_in && previous -> end_previous_session(conn, previous)
+        true -> nil
+      end
+
+    token = Accounts.generate_person_session_token(person, sign_in_sid)
     remember_me = get_session(conn, :person_remember_me)
 
     conn
     |> renew_session(person)
     |> put_token_in_session(token)
     |> maybe_write_remember_me_cookie(token, params, remember_me)
+  end
+
+  # The previous person's session, signed out as log_out_person/2 would: what it signed in to
+  # ended, its tokens deleted, its live views disconnected.
+  defp end_previous_session(conn, token) do
+    :ok = end_session_of(token)
+
+    _ =
+      if live_socket_id = get_session(conn, :live_socket_id) do
+        EhosWeb.Endpoint.broadcast(live_socket_id, "disconnect", %{})
+      end
+
+    nil
+  end
+
+  # D-64: a session is its sign-in id; every token it was reissued as goes with it.
+  defp end_session_of(token) do
+    case Accounts.session_sign_in_sid(token) do
+      nil ->
+        Accounts.delete_person_session_token(token)
+
+      sid ->
+        :ok = Ehos.SignIn.sign_out(sid)
+        Accounts.delete_session_tokens(sid)
+    end
   end
 
   # Do not renew session if the person is already logged in

@@ -1,0 +1,16 @@
+<Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
+  <section id="sign-out-confirm" class="flex max-w-[64ch] flex-col gap-3">
+    <.header>
+      Sign out of EHOS?
+      <:subtitle>An application asked to sign you out.</:subtitle>
+    </.header>
+    <p class="text-[15px] leading-relaxed text-fg-secondary">
+      Signing out of EHOS signs you out of every application you signed in to through it on this
+      browser. Nothing was signed out yet: the request did not show it came from you.
+    </p>
+    <.form for={%{}} id="sign-out-confirm-form" action={~p"/oauth/end_session"} method="post">
+      <input :for={{name, value} <- @request} type="hidden" name={name} value={value} />
+      <.button id="sign-out-confirm-button">Sign out</.button>
+    </.form>
+  </section>
+</Layouts.app>

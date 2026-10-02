@@ -39,6 +39,11 @@ application through EHOS, which serve no client yet: a release knows none until 
     refresh token rotated on every use, whose reuse revokes the sign-in; it lives an hour unused
     and never past twelve hours from the sign-in;
   - a refused renewal is recorded and keeps the refresh token it presented.
+- Signing out through EHOS, `GET /oauth/end_session` (OpenID Connect RP-Initiated Logout), and
+  signing out of the console, end every application's sign-in of that browser, revoking their
+  refresh tokens and spending their codes. A request with the ID token of the person signed in
+  is served at once; any other asks the person to confirm. A return address is honoured only
+  when it is exactly the one EHOS derives for the client (D-64).
 - The issuer document at `/.well-known/ehos-issuer`, `ehos.issuer/v1`: the issuer, where its keys
   are, the credentials' format and the longest one EHOS issues (`credential_max_lifetime`), for
   applications to bound a credential's lifetime by

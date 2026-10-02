@@ -28,6 +28,15 @@
           It is longer than a sign-in request can be, or names a parameter more than once. Go
           back to the application and start again from its own address.
         </p>
+      <% refusal when refusal in [:invalid_id_token_hint, :invalid_post_logout_redirect_uri] -> %>
+        <.header>
+          This sign-out request cannot be served
+          <:subtitle>Nobody was signed out, and nothing was sent back.</:subtitle>
+        </.header>
+        <p class="text-[15px] leading-relaxed text-fg-secondary">
+          It names a sign-in EHOS did not issue, or a return address other than the one EHOS
+          assigned its application.
+        </p>
       <% :invalid_redirect_uri -> %>
         <.header>
           This sign-in request does not return to its application
