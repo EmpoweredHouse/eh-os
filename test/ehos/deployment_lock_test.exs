@@ -8,9 +8,10 @@ defmodule Ehos.DeploymentLockTest do
   import Ehos.Unboxed,
     only: [
       await_waiting_on_lock: 3,
+      committed_person: 2,
       remove_application: 1,
       remove_environment: 1,
-      remove_people: 1
+      remove_on_exit: 1
     ]
 
   import Mox
@@ -39,25 +40,16 @@ defmodule Ehos.DeploymentLockTest do
     first = manifest(name, ["#{name}.flag_entry"])
     grown = manifest(name, ["#{name}.flag_entry", "#{name}.record_entry"])
 
-    # Registered before anything is committed, so that a setup failing half way leaves nothing
-    # behind: an administrator left committed would be every later test's. The administrator goes
-    # even if removing the rest fails.
-    {:ok, people} = Agent.start(fn -> [] end)
-
-    on_exit(fn ->
-      try do
+    # An administrator left committed would be every later test's.
+    people =
+      remove_on_exit(fn _people ->
         remove_application(name)
         remove_environment(environment_name)
-      after
-        remove_people(Agent.get(people, & &1))
-        Agent.stop(people)
-      end
-    end)
+      end)
 
     {admin, environment, grown_version} =
       Ehos.Unboxed.run(fn ->
-        administrator = person_fixture()
-        Agent.update(people, &[administrator.id | &1])
+        administrator = committed_person(people, person_fixture())
         bind_role(administrator, "ehos.administrator")
         admin = Scope.for_person(administrator)
         environment = environment_fixture(%{name: environment_name, type: "production"})

@@ -186,9 +186,46 @@ defmodule Ehos.Unboxed do
   defp rows_removed({audit, audit_params}, statements) do
     _ = Repo.query!("SET LOCAL session_replication_role = replica")
     _ = Repo.query!(audit, audit_params)
-    _ = Repo.query!("SET LOCAL session_replication_role = origin")
+    _ = Repo.query!("SET LOCAL session_replication_role TO DEFAULT")
     for {statement, params} <- statements, do: _ = Repo.query!(statement, params)
     {:ok, :removed}
+  end
+
+  @doc """
+  Removes, when the test exits, what `remove` removes, given the ids of the people recorded, and
+  then those people; returns the record, which `committed_person/2` adds to. Called before anything is committed, a setup
+  failing half way leaves nothing behind.
+
+  The people go last, as the rest names them. If `remove` fails, their role bindings are removed
+  all the same, so no administrator is left to later tests, and `remove`'s error is the one
+  reported: the people themselves cannot go while a row `remove` left names them.
+  """
+  def remove_on_exit(remove) do
+    {:ok, people} = Agent.start(fn -> [] end)
+
+    ExUnit.Callbacks.on_exit(fn ->
+      ids = Agent.get(people, & &1)
+      :ok = Agent.stop(people)
+      removed_first(remove, ids)
+      remove_people(ids)
+    end)
+
+    people
+  end
+
+  @doc "Records `person`, committed, for `remove_on_exit/1`'s record `people`, and returns it."
+  def committed_person(people, person) do
+    :ok = Agent.update(people, &[person.id | &1])
+    person
+  end
+
+  defp removed_first(remove, ids) do
+    remove.(ids)
+  rescue
+    error ->
+      ids = Enum.map(ids, &Ecto.UUID.dump!/1)
+      run(fn -> Repo.query!("DELETE FROM role_bindings WHERE principal_id = ANY($1)", [ids]) end)
+      reraise error, __STACKTRACE__
   end
 
   @doc "Removes the people with these ids, with their principals, bindings, tokens and rows."

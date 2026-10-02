@@ -14,10 +14,11 @@ defmodule EhosWeb.SignIn.BindingRaceTest do
   import Ehos.Unboxed,
     only: [
       await_waiting_on_lock: 2,
-      remove_codes: 1,
+      committed_person: 2,
       remove_application: 1,
+      remove_codes: 1,
       remove_environment: 1,
-      remove_people: 1,
+      remove_on_exit: 1,
       remove_sign_ins: 2
     ]
 
@@ -43,30 +44,18 @@ defmodule EhosWeb.SignIn.BindingRaceTest do
     environment_name = "raced-#{suffix}"
     own = "#{name}/#{environment_name}"
 
-    # Registered before anything is committed, by names chosen here and the people as they are
-    # made, so that a setup failing half way leaves nothing behind: an administrator left
-    # committed would be every later test's. The people go last, as the rest names them.
-    {:ok, people} = Agent.start(fn -> [] end)
-
-    on_exit(fn ->
-      ids = Agent.get(people, & &1)
-
-      # The people, the administrator among them, go even if removing the rest fails.
-      try do
-        remove_sign_ins(own, ids)
+    # By names chosen here and the people as they are made: an administrator left committed
+    # would be every later test's.
+    people =
+      remove_on_exit(fn people ->
+        remove_sign_ins(own, people)
         remove_application(name)
         remove_environment(environment_name)
-      after
-        remove_people(ids)
-      end
-
-      Agent.stop(people)
-    end)
+      end)
 
     {admin, grace, environment, binding, scope} =
       Ehos.Unboxed.run(fn ->
-        administrator = person_fixture()
-        Agent.update(people, &[administrator.id | &1])
+        administrator = committed_person(people, person_fixture())
         bind_role(administrator, "ehos.administrator")
         admin = Scope.for_person(administrator)
         environment = environment_fixture(%{name: environment_name})
@@ -75,8 +64,7 @@ defmodule EhosWeb.SignIn.BindingRaceTest do
 
         {:ok, _} = Applications.activate(admin, version, environment)
 
-        grace = person_fixture()
-        Agent.update(people, &[grace.id | &1])
+        grace = committed_person(people, person_fixture())
 
         scope = {:application, version.application_id, environment.id}
         {:ok, binding} = RoleBindings.bind(admin, grace.id, "#{name}.accountant", scope)
