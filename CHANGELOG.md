@@ -93,7 +93,11 @@ break what the one before it offered.
   `invalid_request`, and more than one `resource` as `invalid_target`, since a credential has one
   audience; it served the last value sent, which something in front of EHOS may have read
   otherwise. It reads the form body as it was sent, before anything in it is decided
-  ([#124](https://github.com/EmpoweredHouse/eh-os/issues/124)).
+  ([#124](https://github.com/EmpoweredHouse/eh-os/issues/124)):
+  - a parameter whose name has brackets, such as `resource[]`, is `invalid_request`;
+  - a body is a form only when its media type is `application/x-www-form-urlencoded` itself, not
+    one that begins so;
+  - a body longer than 64 KiB is answered 413.
 - While EHOS is unavailable, the chart answers `/oauth/token` and `/oauth/userinfo` with its JSON
   page rather than the console's HTML one, and that JSON also carries OAuth's
   `"error": "temporarily_unavailable"` and `error_description` beside `errors.detail`
