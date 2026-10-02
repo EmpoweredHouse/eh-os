@@ -546,6 +546,27 @@ defmodule EhosWeb.SignIn.TokenTest do
       assert %{"error" => "invalid_request"} = json_response(conn, 400)
     end
 
+    test "a body of another media type that begins as a form's is refused before it is read",
+         context do
+      # The parsers read `+json` as JSON, so EhosWeb.StorableText checked it as JSON.
+      body = Jason.encode!(%{"a" => "&" <> URI.encode_query(exchange_params(context, "x"))})
+
+      conn =
+        build_conn()
+        |> put_req_header("content-type", "application/x-www-form-urlencoded+json")
+        |> post("/oauth/token", body)
+
+      assert %{"error" => "invalid_request"} = json_response(conn, 400)
+    end
+
+    test "a body longer than a token request needs is answered 413, before it is decoded",
+         context do
+      padding = String.duplicate("p", EhosWeb.Plugs.TokenBody.max_bytes())
+      params = context |> exchange_params(code(context)) |> Map.put("padding", padding)
+
+      assert_error_sent 413, fn -> token(params) end
+    end
+
     test "a request without an assertion, or naming another client, is refused", context do
       code = code(context)
 

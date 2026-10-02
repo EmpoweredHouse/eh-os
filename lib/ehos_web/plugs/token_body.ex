@@ -8,15 +8,23 @@ defmodule EhosWeb.Plugs.TokenBody do
   the body's own pairs, as the authorization endpoint reads its query's, and refuses a repeat
   (`EhosWeb.SignInController`). Every other request is read as `Plug.Conn.read_body/2` reads it.
 
+  The token endpoint's body is read up to 64 KiB, whatever the parser allows: a token request is
+  a few kilobytes, its client assertion the largest part, and its pairs are decoded a second time
+  before anyone is authenticated. A longer one is answered 413 by the parser, as one past the
+  parser's own limit is.
+
       plug Plug.Parsers, ..., body_reader: {EhosWeb.Plugs.TokenBody, :read_body, []}
   """
 
   @path ["oauth", "token"]
+  @max_bytes 64 * 1024
 
   @doc "Reads the body as `Plug.Conn.read_body/2` does, keeping the token endpoint's."
   @spec read_body(Plug.Conn.t(), keyword()) ::
           {:ok, binary(), Plug.Conn.t()} | {:more, binary(), Plug.Conn.t()} | {:error, term()}
   def read_body(%Plug.Conn{method: "POST", path_info: @path} = conn, opts) do
+    opts = Keyword.update(opts, :length, @max_bytes, &min(&1, @max_bytes))
+
     case Plug.Conn.read_body(conn, opts) do
       {status, chunk, conn} when status in [:ok, :more] -> {status, chunk, kept(conn, chunk)}
       error -> error
@@ -25,12 +33,18 @@ defmodule EhosWeb.Plugs.TokenBody do
 
   def read_body(conn, opts), do: Plug.Conn.read_body(conn, opts)
 
+  @doc "The most of the token endpoint's body that is read."
+  @spec max_bytes() :: pos_integer()
+  def max_bytes, do: @max_bytes
+
   # A body read in more than one chunk is kept whole.
-  defp kept(conn, chunk),
-    do:
-      Plug.Conn.put_private(
-        conn,
-        :ehos_token_body,
-        (conn.private[:ehos_token_body] || "") <> chunk
-      )
+  defp kept(conn, chunk) do
+    body =
+      case conn.private do
+        %{ehos_token_body: kept} -> kept <> chunk
+        _first -> chunk
+      end
+
+    Plug.Conn.put_private(conn, :ehos_token_body, body)
+  end
 end

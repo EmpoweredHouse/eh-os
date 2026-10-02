@@ -19,6 +19,14 @@ defmodule EhosWeb.Plugs.TokenBodyTest do
     assert conn.private[:ehos_token_body] == @body
   end
 
+  test "reads no more of the token endpoint's body than a token request needs" do
+    body = String.duplicate("a", TokenBody.max_bytes() + 1)
+    conn = conn(:post, "/oauth/token", body)
+
+    assert {:more, chunk, _conn} = TokenBody.read_body(conn, length: 1_000_000)
+    assert byte_size(chunk) == TokenBody.max_bytes()
+  end
+
   test "reads every other request as Plug.Conn.read_body/2 does, keeping nothing" do
     for {method, path} <- [{:post, "/oauth/userinfo"}, {:put, "/oauth/token"}] do
       assert {:ok, @body, conn} = method |> conn(path, @body) |> TokenBody.read_body([])

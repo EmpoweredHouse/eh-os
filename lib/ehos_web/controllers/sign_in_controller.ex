@@ -200,14 +200,21 @@ defmodule EhosWeb.SignInController do
 
   # RFC 6749 §3.2: the request is `application/x-www-form-urlencoded`, not JSON or multipart, and
   # each of its parameters is sent at most once. It is read from the body as it was sent
-  # (EhosWeb.Plugs.TokenBody), since the parser keeps only a repeated key's last value.
+  # (EhosWeb.Plugs.TokenBody), since the parser keeps only a repeated key's last value. The media
+  # type is matched whole, as the parsers match it: `application/x-www-form-urlencoded+json` is
+  # JSON to them, which EhosWeb.StorableText has read as JSON. A form body the reader did not keep
+  # raises, rather than be read as a form with nothing in it.
   defp form_params(conn) do
-    case get_req_header(conn, "content-type") do
-      ["application/x-www-form-urlencoded" <> _charset] ->
-        (conn.private[:ehos_token_body] || "") |> URI.query_decoder() |> Enum.to_list() |> once()
-
-      _other ->
-        {:error, "invalid_request", "a form body is required"}
+    with [content_type] <- get_req_header(conn, "content-type"),
+         {:ok, "application", "x-www-form-urlencoded", _params} <-
+           Plug.Conn.Utils.content_type(content_type) do
+      conn.private
+      |> Map.fetch!(:ehos_token_body)
+      |> URI.query_decoder()
+      |> Enum.to_list()
+      |> once()
+    else
+      _other -> {:error, "invalid_request", "a form body is required"}
     end
   end
 
