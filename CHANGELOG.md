@@ -80,6 +80,10 @@ break what the one before it offered.
   start and then every fifteen minutes, and no longer after a code exchange, so
   `sign_in_ended_sessions` does not grow while no client signs in
   ([#129](https://github.com/EmpoweredHouse/eh-os/issues/129)).
+- Expired authorization codes and refresh tokens are pruned by the same schedule, and no longer
+  on the request after an authorization, a code exchange or a renewal, where a database error
+  answered 500 for a code or a token already issued
+  ([#138](https://github.com/EmpoweredHouse/eh-os/issues/138)).
 - While EHOS is unavailable, the chart answers `/oauth/token` and `/oauth/userinfo` with its JSON
   page rather than the console's HTML one, and that JSON also carries OAuth's
   `"error": "temporarily_unavailable"` and `error_description` beside `errors.detail`

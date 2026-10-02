@@ -540,9 +540,6 @@ defmodule Ehos.SignIn do
 
     case result do
       {:ok, code} ->
-        # Outside the transaction, so the rows it deletes are not locked until it commits.
-        :ok = CodeStore.prune()
-
         {:redirect,
          append(request.redirect_uri, code: code, state: request.state, iss: Credentials.issuer())}
 

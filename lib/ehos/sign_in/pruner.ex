@@ -1,16 +1,18 @@
 defmodule Ehos.SignIn.Pruner do
   @moduledoc """
-  Forgets ended sign-in sessions on a schedule (#129): `Ehos.SignIn.prune_ended_sessions/0`, a
-  minute or less after the node starts and then `interval` milliseconds after each pass, so
-  `sign_in_ended_sessions` holds about twelve hours of sign-outs whether or not any client
-  exchanges a code. The first pass comes soon, at a random moment, so nodes that restart more
-  often than the interval still prune, and not all at once.
+  Forgets what sign-in no longer needs, on a schedule (#129, #138): ended sessions
+  (`Ehos.SignIn.prune_ended_sessions/0`), expired authorization codes (`Ehos.SignIn.CodeStore.prune/0`)
+  and expired refresh tokens (`Ehos.SignIn.RefreshStore.prune/0`), a minute or less after the node
+  starts and then `interval` milliseconds after each pass. Each table then holds what it must keep
+  and about one interval more, whether or not anyone signs in. The first pass comes soon, at a
+  random moment, so nodes that restart more often than the interval still prune, and not all at
+  once.
 
-  It runs apart from the requests that end sessions, and outside any transaction: a sign-out, a
-  password change or a disabling, which end sessions inside the console's own transactions, never
-  fails because of it. One runs on each governance node; their deletes skip the rows another
-  holds, so two passes never wait on each other. A pass the database does not answer is logged,
-  and the next one deletes what it left.
+  It runs apart from the requests that write those rows, and outside any transaction: a sign-out,
+  an authorization, a code exchange or a renewal never fails because of it, after it has issued
+  something. One runs on each governance node; their deletes skip the rows another holds, so two
+  passes never wait on each other. A store the database does not answer is logged, the others are
+  still pruned, and the next pass deletes what it left.
 
   Configured with `config :ehos, Ehos.SignIn.Pruner`: `enabled` (the governance plane starts it
   when true), `interval` and `first_within`.
@@ -21,6 +23,7 @@ defmodule Ehos.SignIn.Pruner do
   require Logger
 
   alias Ehos.SignIn
+  alias Ehos.SignIn.{CodeStore, RefreshStore}
 
   @defaults [enabled: true, interval: :timer.minutes(15), first_within: :timer.minutes(1)]
 
@@ -30,7 +33,8 @@ defmodule Ehos.SignIn.Pruner do
 
   @doc """
   Starts the pruner. `opts` override the configured `interval` and `first_within`, the bound on
-  the first pass's delay; `prune` replaces the function a pass calls, for tests.
+  the first pass's delay; `prunes` replaces what a pass prunes, a list of `{what, function}`, for
+  tests.
   """
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []) do
@@ -40,8 +44,7 @@ defmodule Ehos.SignIn.Pruner do
 
   @impl true
   def init(opts) do
-    opts =
-      config() |> Keyword.merge(opts) |> Keyword.put_new(:prune, &SignIn.prune_ended_sessions/0)
+    opts = config() |> Keyword.merge(opts) |> Keyword.put_new_lazy(:prunes, &prunes/0)
 
     first =
       :rand.uniform(min(Keyword.fetch!(opts, :interval), Keyword.fetch!(opts, :first_within)))
@@ -52,15 +55,23 @@ defmodule Ehos.SignIn.Pruner do
 
   @impl true
   def handle_info(:pass, opts) do
-    try do
-      :ok = Keyword.fetch!(opts, :prune).()
-    rescue
-      error in [DBConnection.ConnectionError, Postgrex.Error] ->
-        Logger.warning("ended sign-in sessions could not be pruned: #{Exception.message(error)}")
-    end
-
+    Enum.each(Keyword.fetch!(opts, :prunes), &prune/1)
     {:noreply, schedule(opts)}
   end
+
+  defp prune({what, prune}) do
+    :ok = prune.()
+  rescue
+    error in [DBConnection.ConnectionError, Postgrex.Error] ->
+      Logger.warning("#{what} could not be pruned: #{Exception.message(error)}")
+  end
+
+  defp prunes,
+    do: [
+      {"ended sign-in sessions", &SignIn.prune_ended_sessions/0},
+      {"sign-in codes", &CodeStore.prune/0},
+      {"refresh tokens", &RefreshStore.prune/0}
+    ]
 
   defp schedule(opts) do
     _timer = Process.send_after(self(), :pass, Keyword.fetch!(opts, :interval))

@@ -10,7 +10,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 1 · The spike: attesto against D-64's six gates | done on 1 October 2026, on `spike/attesto-gate` (local, never merged): gates 1, 2, 4, 5 and 6 pass with attesto's core behind EHOS's own controllers; gate 3 passes apart from what D-64 accepts; its two findings decided by the user in D-66 | the spike's result under step 1: 21 tests on the branch, and the OpenID Foundation's suite (image `sha256:0c9f3245…`) run against it, plans `J3sonmWiGSIlG`, `B0uZUXm9QtmFc` and `qzMFkIjc8JeJa` |
 | 2 · Clients: a key pair per workload × environment, from the operator | merged on 2 October 2026: 2a, the operator's key, its mount and `status.clientKey`, keyed on `spec.signIn` (PR #144, `fafc33e`); 2b, clients derived from deployments, `Clients.Deployments` in place of `Clients.None` (PR #148, `2cd95cb`). D-68 (PR #140, `e1988f9`; accepted in PR #141, `520efed`) and D-69 (PR #145, `57f6b2f`) fix what it writes and when | CI on `fafc33e` (run 37014473349): all five jobs green. On `2cd95cb`: not read at the time of writing |
 | 3 · Which applications a client may get credentials for | 3a merged on 2 October 2026: `ehos.yaml/v2` with `sign_in` (D-69), carried by the manifest into `spec.signIn` (PR #147, `3305ec6`). 3b-1, `EHOS_SIGN_IN_APPLICATIONS` (D-68, #134), merged on 2 October 2026 (PR #150, `f730f04`), with `Workload.application_address/3` named in PR #151 (`e97804b`). 3b-2, the agreement (D-70, accepted by the user on 2 October 2026), merged the same day (PR #153, `754b084`); #134 closed; follow-up #152 | CI on `3305ec6` (run 37018198837): all five jobs green. On PR #153's last commit `a08c7fe` (run 37031422382): Check, Docs, Workflows and Image green, Cluster not finished at the time of writing |
-| 4 · The provider in the governance plane | merged on 2 October 2026, in four pull requests: 4a (PR #117, `cdf1452`), 4b (PR #120, `73ba0a7`), 4c (PR #122, `106b991`), 4d (PR #125, `01209f4`); 4e moved to step 8 | CI on each pull request's last commit, all five jobs green: 4a `eac5e79`, 4b `ab76167`, 4c `69163c4`, 4d `070deff`; #133 fixed by PR #137 (`801f758`), #129 by PR #139 (`b6775eb`), #127 by PR #142 (`6834175`); open follow-ups #138, #118, #121, #123 (D-66's race test, done in step 8a) and #124 |
+| 4 · The provider in the governance plane | merged on 2 October 2026, in four pull requests: 4a (PR #117, `cdf1452`), 4b (PR #120, `73ba0a7`), 4c (PR #122, `106b991`), 4d (PR #125, `01209f4`); 4e moved to step 8 | CI on each pull request's last commit, all five jobs green: 4a `eac5e79`, 4b `ab76167`, 4c `69163c4`, 4d `070deff`; #133 fixed by PR #137 (`801f758`), #129 by PR #139 (`b6775eb`), #127 by PR #142 (`6834175`); open follow-ups #118, #121, #123 (D-66's race test, done in step 8a) and #124; #138 on `stage-9/09b-prune-off-request` |
 | 5 · The conformance suite in CI | merged on 2 October 2026 (PR #158, `ace0b79`): the conformance build, `mix ehos.conformance` and the CI job `Conformance`; follow-ups #156 (where a local run listens, and its time) and #157 (the runner in a container, not on the host's Python) | `mix ehos.conformance` locally on `68472f7` against the suite at `release-v5.3.1`: 38 modules of the Basic OP plan and 2 of the Config OP plan, every failure, warning and skip the listed ones. CI on `68472f7` (run 37050540720): Check, Conformance and Cluster not finished at the time of writing |
 | 6 · The browser-session Plug in `eh_os_contract_auth` | under way since 2 October 2026, in another session, in `eh-os-contract` ([eh-os-contract#78](https://github.com/EmpoweredHouse/eh-os-contract/issues/78)); told what changed in eh-os-contract#80 (#133 merged), #81 (D-68 accepted) and #83 (copy `sign_in` into the manifest) | — |
 | 7 · The template and `ehos-ledger` sign people in | not started, in `ehos-tools` and `ehos-ledger` | — |
@@ -429,10 +429,15 @@ where the delete would run under the bindings lock, and that a delete failing af
 sign-out had committed left the browser's console session alive. Its tests: a pass forgets the
 rows older than twelve hours with no code exchanged, a pass that fails is logged and the next one
 prunes, the first pass comes soon after start, and the governance plane starts it when enabled.
-The codes and refresh tokens are still pruned on the request path, after its commit: #138 moves
-them to the same schedule. With it, `Ehos.SignIn.CodeStore`'s
-moduledoc is corrected: it said `prune/0` runs before a code is issued, when
-`Ehos.SignIn.issue_code/6` runs it after.
+The codes and refresh tokens were still pruned on the request path, after its commit, so a
+database error there answered 500 for a code or a token already issued and, at renewal, already
+rotated. [#138](https://github.com/EmpoweredHouse/eh-os/issues/138), on
+`stage-9/09b-prune-off-request`, moves them to the same schedule: a pass prunes the three stores
+one after another, each whatever another does, and the authorization, the code exchange and the
+renewal prune nothing. The codes' delete skips the rows another holds, as the other two do, since
+every governance node now runs it. Its tests: a pass prunes all three with no request made, a store
+that fails is logged and the next is still pruned, and the three requests leave expired rows to
+the pruner (they fail on the code before the change).
 
 Until step 2, the clients come from a behaviour, `Ehos.SignIn.Clients`, chosen at compile time: a
 release gets the implementation that knows no client, and tests a Mox mock. Step 2 replaces the

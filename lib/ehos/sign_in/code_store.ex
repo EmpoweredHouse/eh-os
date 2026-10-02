@@ -13,9 +13,9 @@ defmodule Ehos.SignIn.CodeStore do
   would unspend the code it spent. The token endpoint therefore redeems a code outside any
   transaction.
 
-  Rows are removed ten minutes after their code expired, by `prune/0`, which sign-in calls each
-  time it has issued a code: after expiry a code is refused anyway, and its reuse no longer
-  revokes anything.
+  Rows are removed ten minutes after their code expired, by `prune/0`, which `Ehos.SignIn.Pruner`
+  calls on a schedule: after expiry a code is refused anyway, and its reuse no longer revokes
+  anything.
   """
 
   @behaviour Attesto.CodeStore
@@ -38,8 +38,17 @@ defmodule Ehos.SignIn.CodeStore do
   @doc "Removes the rows of codes that expired more than ten minutes ago."
   @spec prune() :: :ok
   def prune do
-    now = System.os_time(:second)
-    _ = Repo.delete_all(from c in Code, where: c.expires_at < ^(now - @kept_after_expiry_seconds))
+    # Rows another pass or a redemption holds are left for the next prune, so the two never wait
+    # on each other.
+    kept = System.os_time(:second) - @kept_after_expiry_seconds
+
+    _ =
+      Repo.query!(
+        "DELETE FROM sign_in_codes WHERE code_hash IN " <>
+          "(SELECT code_hash FROM sign_in_codes WHERE expires_at < $1 FOR UPDATE SKIP LOCKED)",
+        [kept]
+      )
+
     :ok
   end
 
