@@ -99,6 +99,29 @@ defmodule Ehos.Credentials do
   end
 
   @doc """
+  `:ok` when `issuer` is HTTPS, or plain HTTP on `localhost`, `127.0.0.1` or `::1`, or why it is
+  not. The governance plane does not start otherwise: `/.well-known/ehos-issuer` (D-44) and
+  `/.well-known/openid-configuration` (D-64) would publish an `http` issuer and `jwks_uri`, and a
+  verifier laxer than `eh_os_contract_auth`, which fetches keys over HTTPS but on those hosts,
+  would take the keys and the lifetime bound over plain HTTP.
+  """
+  @spec check_issuer(String.t()) :: :ok | {:error, String.t()}
+  def check_issuer(issuer \\ issuer()) do
+    case URI.parse(issuer) do
+      %URI{scheme: "https", host: host} when is_binary(host) and host != "" ->
+        :ok
+
+      %URI{scheme: "http", host: host} when host in ["localhost", "127.0.0.1", "::1"] ->
+        :ok
+
+      _other ->
+        {:error,
+         "the credentials' issuer is #{inspect(issuer)}: it must be https, or plain http on " <>
+           "localhost, 127.0.0.1 or ::1 alone (governance.url.scheme in the chart)"}
+    end
+  end
+
+  @doc """
   What both of EHOS's discovery documents say about where credentials come from: `issuer` and
   `jwks_uri`, from this one function, so that `/.well-known/ehos-issuer` (D-44) and
   `/.well-known/openid-configuration` (D-64) cannot disagree.

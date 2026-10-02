@@ -31,9 +31,9 @@ governance:
     # application configured with the old issuer refuses every new one until its own issuer is
     # changed. The application fetches keys from `<issuer>/.well-known/jwks.json` unless told
     # another URL, and refuses to start when that URL is plain `http` on any host but
-    # `localhost`, `127.0.0.1` or `::1`. With `https` the session cookie is `Secure`, and with
-    # `ingress.tls.secretName` plain HTTP is redirected and HSTS sent. A missing value means
-    # `https`.
+    # `localhost`, `127.0.0.1` or `::1`; EHOS refuses to start with such an issuer too. With
+    # `https` the session cookie is `Secure`, and with `ingress.tls.secretName` plain HTTP is
+    # redirected and HSTS sent. A missing value means `https`.
     scheme: https
     # -- The port of the console's public address, part of the credentials' issuer and the
     # socket's origin as the scheme is. A missing value means 443, whatever the scheme: with
