@@ -19,6 +19,7 @@ defmodule EhosWeb.SignIn.TokenTest do
   alias Ehos.Repo
   alias Ehos.SignIn
   alias Ehos.SignIn.{Client, ClientsMock, Code, RefreshToken}
+  alias EhosWeb.Plugs.TokenBody
 
   @moduletag evidence: "D-64"
 
@@ -546,7 +547,7 @@ defmodule EhosWeb.SignIn.TokenTest do
       assert %{"error" => "invalid_request"} = json_response(conn, 400)
     end
 
-    test "a body of another media type that begins as a form's is refused before it is read",
+    test "a body of another media type that begins as a form's is not read as a form",
          context do
       # The parsers read `+json` as JSON, so EhosWeb.StorableText checked it as JSON.
       body = Jason.encode!(%{"a" => "&" <> URI.encode_query(exchange_params(context, "x"))})
@@ -561,7 +562,7 @@ defmodule EhosWeb.SignIn.TokenTest do
 
     test "a body longer than a token request needs is answered 413, before it is decoded",
          context do
-      padding = String.duplicate("p", EhosWeb.Plugs.TokenBody.max_bytes())
+      padding = String.duplicate("p", TokenBody.max_bytes())
       params = context |> exchange_params(code(context)) |> Map.put("padding", padding)
 
       assert_error_sent 413, fn -> token(params) end
@@ -664,6 +665,27 @@ defmodule EhosWeb.SignIn.TokenTest do
         |> post("/oauth/token", "&&" <> String.replace(body, "&", "&&") <> "&&")
 
       assert %{"refresh_token" => _} = json_response(conn, 200)
+    end
+
+    test "is refused at the token endpoint's path however it is encoded", context do
+      %{"refresh_token" => refresh_token} = signed_in(context)
+
+      params =
+        Map.merge(client_auth(context), %{
+          "grant_type" => "refresh_token",
+          "refresh_token" => refresh_token,
+          "resource" => context.own_address
+        })
+
+      body = URI.encode_query(params) <> "&resource=" <> URI.encode_www_form(context.own_address)
+
+      for path <- ["/oauth/%74oken", "/%6Fauth/token"] do
+        assert %{"error" => "invalid_target"} =
+                 build_conn()
+                 |> put_req_header("content-type", "application/x-www-form-urlencoded")
+                 |> post(path, body)
+                 |> json_response(400)
+      end
     end
 
     test "a name with brackets is invalid_request, not read as the parser reads it", context do

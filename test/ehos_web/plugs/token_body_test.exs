@@ -27,8 +27,13 @@ defmodule EhosWeb.Plugs.TokenBodyTest do
     assert byte_size(chunk) == TokenBody.max_bytes()
   end
 
+  test "keeps the body of the token endpoint's path as the router decodes it" do
+    assert {:ok, @body, conn} = :post |> conn("/oauth/%74oken", @body) |> TokenBody.read_body([])
+    assert conn.private[:ehos_token_body] == @body
+  end
+
   test "reads every other request as Plug.Conn.read_body/2 does, keeping nothing" do
-    for {method, path} <- [{:post, "/oauth/userinfo"}, {:put, "/oauth/token"}] do
+    for {method, path} <- [{:post, "/oauth/userinfo"}, {:put, "/oauth/token"}, {:post, "/%zz"}] do
       assert {:ok, @body, conn} = method |> conn(path, @body) |> TokenBody.read_body([])
       refute Map.has_key?(conn.private, :ehos_token_body)
     end
