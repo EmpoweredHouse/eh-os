@@ -221,11 +221,30 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
       for other <- [
             Map.put(public, "kty", "oct"),
             Map.put(public, "crv", "Ed448"),
-            Map.put(public, "x", "short")
+            Map.put(public, "alg", "EdDSA"),
+            Map.put(public, "use", "enc"),
+            Map.put(public, "x", "short"),
+            Map.put(public, "kid", String.duplicate("!", 43)),
+            Map.delete(public, "x")
           ] do
         reconcile(reported(deployment, other))
         assert Repo.reload!(deployment).client_key == nil, inspect(other)
       end
+    end
+  end
+
+  # An object whose name another application's in another environment collides with
+  # (<application>-<environment>) is never trusted for this one's client.
+  test "takes no key from a status about another application's deployment", c do
+    {_private, public} = key()
+    deployment = deploy(c, manifest())
+
+    for about <- [Ecto.UUID.generate(), "not an id"] do
+      reconcile(
+        put_in(reported(deployment, public), [deployment.object, "status", "deployment"], about)
+      )
+
+      assert Repo.reload!(deployment).client_key == nil
     end
   end
 

@@ -831,9 +831,10 @@ defmodule Ehos.Deployments do
       write that landed late: its kept spec is written again, and it does not move. An object
       whose generation the operator recorded stalled is left as the operator handles it.
 
-  It also keeps, in the row of the deployment the status is about, the client key the operator
-  reports there (`clientKey`, D-68), or none once it reports none: what sign-in derives its
-  clients from (`Ehos.SignIn.Clients.Deployments`). That is no move, and is not broadcast.
+  It also keeps the client key the operator reports (`clientKey`, D-68), or none once it reports
+  none, in the row of every deployment in force of the application there, for a status about one
+  of its deployments: the key is the workload's, and sign-in derives its clients from these rows
+  (`Ehos.SignIn.Clients.Deployments`). That is no move, and is not broadcast.
 
   A move goes into the deployment's row, with when it was made, and not into the audit record: it
   is an observation, not a decision (D-55). A deployment in a removed environment, or decided
@@ -888,13 +889,18 @@ defmodule Ehos.Deployments do
   # D-64, D-68: the client key belongs to the workload, one Secret per application and environment,
   # so what the operator reports, a key or none, is kept in the row of every deployment in force
   # there: the one a stalled rollout's restore keeps serving included, whose status names the
-  # stalled one (D-65). Not a move: nothing is broadcast. Rows already holding it are not written.
-  # Two nodes passing at once may write an older key for one interval; the next pass puts it right.
-  defp kept_client_key(deployments, object) do
+  # stalled one (D-65). Only a status about a deployment of this application and environment, in
+  # any state, is taken: an object another's name collides with is never trusted for this client
+  # (decisions refuse such a name, `object_taken`). Not a move: nothing is broadcast, and nothing
+  # is written while every row holds the key already. A missing object changes nothing. Two nodes
+  # passing at once may write an older key for one interval; the next pass puts it right.
+  defp kept_client_key([latest | _] = deployments, object) do
     status = (object && object["status"]) || %{}
+    about = status["deployment"]
+    key = client_key(status["clientKey"])
 
-    if is_binary(status["deployment"]) do
-      key = client_key(status["clientKey"])
+    if is_binary(about) and Enum.any?(deployments, &(&1.client_key != key)) and
+         ours?(deployments, latest, about) do
       ids = Enum.map(deployments, & &1.id)
 
       _ =
@@ -907,6 +913,17 @@ defmodule Ehos.Deployments do
     end
 
     :ok
+  end
+
+  defp ours?(deployments, latest, about) do
+    Enum.any?(deployments, &(&1.id == about)) or
+      (match?({:ok, _uuid}, Ecto.UUID.cast(about)) and
+         Repo.exists?(
+           from d in Deployment,
+             where:
+               d.id == ^about and d.application_id == ^latest.application_id and
+                 d.environment_id == ^latest.environment_id
+         ))
   end
 
   # D-68's public key, and nothing else of what the status holds: the CRD admits no other, and a
