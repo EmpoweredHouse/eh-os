@@ -127,6 +127,19 @@ spec:
                   x-kubernetes-list-map-keys:
                     - name
                   x-kubernetes-list-type: map
+                signIn:
+                  description: 'Present when the manifest declares sign_in (D-69): the workload signs people in through EHOS, and applications names the others its pages get credentials for.'
+                  properties:
+                    applications:
+                      items:
+                        pattern: ^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
+                        type: string
+                      maxItems: 16
+                      type: array
+                      x-kubernetes-list-type: set
+                  required:
+                    - applications
+                  type: object
               required:
                 - application
                 - environment
@@ -146,11 +159,48 @@ spec:
                   rule: '!has(self.serves) || self.serves.all(s, self.serves.exists_one(t, t.port == s.port))'
                 - message: No entry of spec.serves uses the health port, which is never exposed.
                   rule: '!has(self.serves) || self.serves.all(s, s.port != self.health.port)'
+                - message: spec.signIn needs a public entry web, where sign-in returns.
+                  rule: "!has(self.signIn) || (has(self.serves) && self.serves.exists(s, s.name == 'web' && s.public))"
+                - message: spec.signIn.applications names other applications, not its own.
+                  rule: '!has(self.signIn) || !(self.application in self.signIn.applications)'
                 - message: Each entry's name, <application> for web and <application>-<entry> otherwise, is at most 63 characters.
                   rule: "!has(self.serves) || self.serves.all(s, size(self.application) + (s.name == 'web' ? 0 : size(s.name) + 1) <= 63)"
             status:
               description: Written by the operator only.
               properties:
+                clientKey:
+                  description: "The public half of the workload's client key, when it signs people in: the JWK the governance plane checks its sign-in assertions against (D-64, D-68)."
+                  properties:
+                    alg:
+                      enum:
+                        - Ed25519
+                      type: string
+                    crv:
+                      enum:
+                        - Ed25519
+                      type: string
+                    kid:
+                      pattern: ^[A-Za-z0-9_-]{43}$
+                      type: string
+                    kty:
+                      enum:
+                        - OKP
+                      type: string
+                    use:
+                      enum:
+                        - sig
+                      type: string
+                    x:
+                      pattern: ^[A-Za-z0-9_-]{43}$
+                      type: string
+                  required:
+                    - kty
+                    - crv
+                    - x
+                    - use
+                    - alg
+                    - kid
+                  type: object
                 conditions:
                   items:
                     properties:
@@ -282,6 +332,19 @@ spec:
                       x-kubernetes-list-map-keys:
                         - name
                       x-kubernetes-list-type: map
+                    signIn:
+                      description: 'Present when the manifest declares sign_in (D-69): the workload signs people in through EHOS, and applications names the others its pages get credentials for.'
+                      properties:
+                        applications:
+                          items:
+                            pattern: ^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$
+                            type: string
+                          maxItems: 16
+                          type: array
+                          x-kubernetes-list-type: set
+                      required:
+                        - applications
+                      type: object
                   type: object
                 observedGeneration:
                   format: int64

@@ -1,7 +1,7 @@
 defmodule Ehos.SignIn do
   @moduledoc """
-  EHOS as an OpenID Connect provider for the workloads it deploys that serve pages (D-64, as
-  amended by D-66): the decisions behind the endpoints, on the protocol core of `attesto`, whose
+  EHOS as an OpenID Connect provider for the workloads it deploys that sign people in (D-64, as
+  amended by D-66 and D-69): the decisions behind the endpoints, on the protocol core of `attesto`, whose
   stores are EHOS's tables.
 
   **The authorization endpoint.** `authorize/2` decides a request against the console's sign-in:

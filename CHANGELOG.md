@@ -7,6 +7,24 @@ break what the one before it offered.
 
 ## [Unreleased]
 
+### Added
+
+- The operator gives a workload whose `EhosDeployment` spec has `signIn`, which the governance
+  plane writes for a manifest that declares `sign_in`, a client key for sign-in
+  ([D-64](docs/adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md),
+  [D-68](docs/adr/0068-a-workload-that-serves-pages-is-given-a-jwk-and-the-other-applications-addresses-and-signs-out-to-its-root.md),
+  [D-69](docs/adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md)):
+  - an Ed25519 key pair, generated once per application × environment and kept across redeploys,
+    in the Secret `ehos-sign-in-key-<application>` of the environment's namespace;
+  - the private JWK, with `use` `sig`, `alg` `Ed25519` and its RFC 7638 thumbprint as `kid`,
+    mounted into the serving container alone at `EHOS_CLIENT_KEY_FILE`, beside `EHOS_CLIENT_ID`;
+  - its public half in the `EhosDeployment`'s status as `clientKey`, which the CRD declares; a
+    Secret that does not hold such a key is reported as `SignInKeyInvalid` and never replaced.
+
+  The pods carry the key's `kid` as the annotation `ehos.empowered.house/client-key`, so a key made
+  again, after its Secret was deleted, rolls them out. The CRD's spec gains `signIn`, refused
+  without a public entry `web`; nothing writes it until `ehos.yaml/v2` declares `sign_in`.
+
 ### Fixed
 
 - A renewal at sign-in's token endpoint returns an ID token, as the code exchange does (OpenID

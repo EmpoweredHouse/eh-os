@@ -55,7 +55,9 @@ defmodule Ehos.Cluster.WorkloadTest do
           %{"name" => "web", "port" => 4000, "public" => true},
           %{"name" => "admin", "port" => 4002, "public" => false}
         ],
-        "health" => %{"port" => 4001, "ready" => "/health/ready", "live" => "/health/live"}
+        "health" => %{"port" => 4001, "ready" => "/health/ready", "live" => "/health/live"},
+        # D-69: as the governance plane writes it for a manifest that declares sign_in.
+        "signIn" => %{"applications" => []}
       }
     }
 
@@ -135,6 +137,50 @@ defmodule Ehos.Cluster.WorkloadTest do
     assert [ingress] = ingresses["items"]
     assert [%{"host" => ^host}] = ingress["spec"]["rules"]
     assert ingress["spec"]["tls"] == [%{"hosts" => [host], "secretName" => "ehos-tls-probe"}]
+  end
+
+  # D-64, D-68, D-69: its spec has signIn, so it is a client of sign-in. The status
+  # the governance plane reads keeps the public half (the CRD declares it, so the API server does
+  # not prune it), and the governance plane may not read the Secret that holds the private one.
+  @tag evidence: "D-68"
+  test "a workload that signs people in has a client key, its public half in the status, its Secret not the governance plane's",
+       %{env_namespace: ns, application: application, environment: environment} do
+    governance = service_account("governance")
+    name = "#{application}-#{environment}"
+
+    status =
+      await("the status reports no client key", 60, fn ->
+        status =
+          json!([
+            "--as",
+            governance,
+            "-n",
+            namespace(),
+            "get",
+            "ehosdeployment",
+            name,
+            "-o",
+            "json"
+          ])["status"]
+
+        status["clientKey"] && status
+      end)
+
+    secret = json!(["-n", ns, "get", "secret", "ehos-sign-in-key-#{application}", "-o", "json"])
+    private = secret["data"]["client.jwk"] |> Base.decode64!() |> Jason.decode!()
+
+    assert status["clientKey"] == Map.delete(private, "d")
+    assert %{"kty" => "OKP", "crv" => "Ed25519", "use" => "sig", "alg" => "Ed25519"} = private
+
+    refute can_i?(governance, "get", "secrets", ns)
+    refute can_i?(governance, "list", "secrets", ns)
+
+    deployment = json!(["-n", ns, "get", "deployment", application, "-o", "json"])
+    [container] = deployment["spec"]["template"]["spec"]["containers"]
+    variables = Map.new(container["env"], &{&1["name"], &1["value"]})
+
+    assert variables["EHOS_CLIENT_ID"] == "#{application}/#{environment}"
+    assert variables["EHOS_CLIENT_KEY_FILE"] == "/etc/ehos/sign-in/client.jwk"
   end
 
   @tag evidence: "D-62"

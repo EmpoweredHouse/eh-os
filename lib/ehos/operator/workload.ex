@@ -18,7 +18,11 @@ defmodule Ehos.Operator.Workload do
       annotations and, when it asks for one, a certificate for that host (D-62);
     * the rule that admits the ingress controller to the public entries' ports, and nothing else,
       since an environment denies all ingress otherwise;
-    * `SECRET_KEY_BASE`, generated once and kept in the namespace (D-56).
+    * `SECRET_KEY_BASE`, generated once and kept in the namespace (D-56);
+    * when its spec has `signIn`, because its manifest declares `sign_in`, so it is a client of
+      sign-in (D-64, D-69), its client key: an Ed25519 key pair generated once and kept in the
+      namespace, the private JWK mounted into the serving container, whose public half the
+      operator reports in the deployment's status (D-68).
 
   The workload is given exactly what D-56 lists, the secret values from Secrets: the runtime
   role's `DATABASE_URL` to the serving container, the owner's to the migration. The health port is
@@ -31,7 +35,7 @@ defmodule Ehos.Operator.Workload do
   alias Ehos.Operator.{Binding, Environment}
 
   @enforce_keys [:application, :environment, :image, :serves, :health, :migrate, :binding]
-  defstruct @enforce_keys
+  defstruct @enforce_keys ++ [sign_in: nil]
 
   @typedoc "An endpoint the workload listens on, and whether EHOS exposes it."
   @type serve :: %{name: String.t(), port: 1024..65_535, public: boolean()}
@@ -40,8 +44,14 @@ defmodule Ehos.Operator.Workload do
   @type health :: %{port: 1024..65_535, ready: String.t(), live: String.t()}
 
   @typedoc """
+  What a workload that signs people in declared (D-69): the other applications its pages call.
+  """
+  @type sign_in :: %{applications: [String.t()]}
+
+  @typedoc """
   A deployment's workload: its application and environment, the image by digest, what it serves,
-  where it is probed, the migrate command (empty when none runs) and its data binding, if any.
+  where it is probed, the migrate command (empty when none runs), its data binding, if any, and
+  whether it signs people in.
   """
   @type t :: %__MODULE__{
           application: String.t(),
@@ -50,7 +60,8 @@ defmodule Ehos.Operator.Workload do
           serves: [serve()],
           health: health(),
           migrate: [String.t()],
-          binding: Binding.t() | nil
+          binding: Binding.t() | nil,
+          sign_in: sign_in() | nil
         }
 
   @typedoc "The installation's settings (`Ehos.Operator.Environment`)."
@@ -66,6 +77,11 @@ defmodule Ehos.Operator.Workload do
   @user 65_534
   @component "app.kubernetes.io/component"
   @ca_dir "/etc/ehos/ca"
+  # D-68: the client key, mounted for the serving container alone.
+  @sign_in_dir "/etc/ehos/sign-in"
+  @sign_in_file "client.jwk"
+  # The members of the private key file (D-68), and of its public half, which lacks "d".
+  @private_members ~w(alg crv d kid kty use x)
   @data_ca_dir "/etc/ehos/data-ca"
 
   @doc """
@@ -80,7 +96,8 @@ defmodule Ehos.Operator.Workload do
          {:ok, health} <- health(spec["health"]),
          {:ok, serves} <- serves(spec["serves"], application, health),
          {:ok, binding} <- data_binding(deployment),
-         {:ok, migrate} <- migrate(spec["migrate"], binding) do
+         {:ok, migrate} <- migrate(spec["migrate"], binding),
+         {:ok, sign_in} <- sign_in(spec["signIn"], application, serves) do
       {:ok,
        %__MODULE__{
          application: application,
@@ -89,7 +106,8 @@ defmodule Ehos.Operator.Workload do
          serves: serves,
          health: health,
          migrate: migrate,
-         binding: binding
+         binding: binding,
+         sign_in: sign_in
        }}
     end
   end
@@ -165,6 +183,39 @@ defmodule Ehos.Operator.Workload do
       {:error, message} -> {:error, "InvalidBinding", message}
     end
   end
+
+  # D-69: present only when the manifest declares sign_in, which needs a public web (D-68).
+  defp sign_in(nil, _application, _serves), do: {:ok, nil}
+
+  defp sign_in(%{"applications" => applications} = sign_in, application, serves)
+       when map_size(sign_in) == 1 and is_list(applications) and length(applications) <= 16 do
+    cond do
+      not Enum.all?(applications, &matches?(&1, @application_pattern)) or
+          not unique?(applications, & &1) ->
+        invalid("The deployment's signIn names something other than distinct applications.")
+
+      application in applications ->
+        invalid("The deployment's signIn names its own application, not only others.")
+
+      not public_web?(serves) ->
+        invalid(
+          "The deployment signs people in without a public entry web, where sign-in returns."
+        )
+
+      true ->
+        {:ok, %{applications: applications}}
+    end
+  end
+
+  defp sign_in(%{"applications" => _applications} = sign_in, _application, _serves)
+       when map_size(sign_in) == 1,
+       do: invalid("The deployment's signIn names more than 16 applications, or not as a list.")
+
+  defp sign_in(_sign_in, _application, _serves),
+    do: invalid("The deployment's signIn is not an object holding only applications.")
+
+  # D-68: sign-in returns to the host of the entry web, so it must be exposed.
+  defp public_web?(serves), do: Enum.any?(serves, &(&1.name == "web" and &1.public))
 
   defp migrate(nil, _binding), do: {:ok, []}
 
@@ -289,6 +340,95 @@ defmodule Ehos.Operator.Workload do
     }
   end
 
+  @doc """
+  Whether the workload is a client of sign-in (D-64): its spec has `signIn`, which the governance
+  plane writes only for a manifest that declares `sign_in` (D-69).
+  """
+  @spec signs_in?(t()) :: boolean()
+  def signs_in?(%__MODULE__{sign_in: sign_in}), do: sign_in != nil
+
+  @doc "The workload's client identifier (D-64): `<application>/<environment>`."
+  @spec client_id(names()) :: String.t()
+  def client_id(%{application: application, environment: environment}),
+    do: "#{application}/#{environment}"
+
+  @doc "The name of the Secret holding the workload's client key (D-68)."
+  @spec sign_in_key_name(names()) :: String.t()
+  def sign_in_key_name(%{application: application}), do: "ehos-sign-in-key-" <> application
+
+  @doc "The key of the Secret's data that holds the private JWK, and the file it is mounted as."
+  @spec sign_in_key_file() :: String.t()
+  def sign_in_key_file, do: @sign_in_file
+
+  @doc """
+  The Secret holding the workload's client key (D-64, D-68), made once and never read by anyone
+  but the operator and the workload: a new Ed25519 key, as a private JWK with `use` `sig`, `alg`
+  `Ed25519` and its RFC 7638 thumbprint as `kid`.
+  """
+  @spec sign_in_key(t()) :: map()
+  def sign_in_key(%__MODULE__{} = workload) do
+    key = JOSE.JWK.generate_key({:okp, :Ed25519})
+    {_modules, private} = JOSE.JWK.to_map(key)
+
+    jwk =
+      Map.merge(private, %{
+        "use" => "sig",
+        "alg" => "Ed25519",
+        "kid" => JOSE.JWK.thumbprint(key)
+      })
+
+    %{
+      "apiVersion" => "v1",
+      "kind" => "Secret",
+      "type" => "Opaque",
+      # Never changed in place: a new key means deleting this one, which the next pass replaces.
+      "immutable" => true,
+      "metadata" => metadata(sign_in_key_name(workload), workload),
+      "stringData" => %{@sign_in_file => Jason.encode!(jwk)}
+    }
+  end
+
+  @doc """
+  The public half of the private JWK `json`, as the deployment's status reports it (D-68): the
+  same members without `d`. Refused unless it is exactly D-68's key: `d` and `x` each 32 bytes in
+  canonical base64url, `x` the public key of `d`, and `kid` its RFC 7638 thumbprint. So a Secret
+  changed by hand into anything else is never reported as the client's key, and what is reported
+  is what the CRD admits.
+  """
+  @spec public_key(String.t()) :: {:ok, map()} | :error
+  def public_key(json) when is_binary(json) do
+    with {:ok, %{"kty" => "OKP", "crv" => "Ed25519", "use" => "sig", "alg" => "Ed25519"} = jwk} <-
+           Jason.decode(json),
+         true <- jwk |> Map.keys() |> Enum.sort() == @private_members,
+         {:ok, d} <- key_bytes(jwk["d"]),
+         {:ok, x} <- key_bytes(jwk["x"]),
+         {^x, _private} <- :crypto.generate_key(:eddsa, :ed25519, d),
+         true <- jwk["kid"] == thumbprint(jwk["x"]) do
+      {:ok, Map.delete(jwk, "d")}
+    else
+      _invalid -> :error
+    end
+  end
+
+  # 32 bytes, written as base64url without padding exactly as they encode back.
+  defp key_bytes(encoded) when is_binary(encoded) do
+    case Base.url_decode64(encoded, padding: false) do
+      {:ok, <<_::binary-size(32)>> = bytes} ->
+        if Base.url_encode64(bytes, padding: false) == encoded, do: {:ok, bytes}, else: :error
+
+      _invalid ->
+        :error
+    end
+  end
+
+  defp key_bytes(_encoded), do: :error
+
+  # RFC 7638 for an OKP key: SHA-256 over its required members, in lexicographic order.
+  defp thumbprint(x) do
+    canonical = ~s({"crv":"Ed25519","kty":"OKP","x":"#{x}"})
+    Base.url_encode64(:crypto.hash(:sha256, canonical), padding: false)
+  end
+
   @doc "The name of the rule admitting the ingress controller to the public entries."
   @spec network_policy_name(names()) :: String.t()
   def network_policy_name(%{application: application}),
@@ -379,8 +519,14 @@ defmodule Ehos.Operator.Workload do
       "startupProbe" =>
         probe(health.live, health.port, %{"periodSeconds" => 2, "failureThreshold" => 60}),
       "securityContext" => container_security(),
-      "volumeMounts" => mounts(workload, settings)
+      "volumeMounts" => mounts(workload, settings) ++ sign_in_mount(workload)
     }
+  end
+
+  defp sign_in_mount(workload) do
+    if signs_in?(workload),
+      do: [%{"name" => "sign-in-key", "mountPath" => @sign_in_dir, "readOnly" => true}],
+      else: []
   end
 
   defp probe(path, port, timing) do
@@ -415,8 +561,20 @@ defmodule Ehos.Operator.Workload do
       [
         value("PHX_SERVER", "true"),
         secret("SECRET_KEY_BASE", secret_key_base_name(workload), "secret_key_base")
-      ] ++ database(workload.binding, role)
+      ] ++ database(workload.binding, role) ++ client(workload, role)
   end
+
+  # D-64, D-68: the serving container signs people in; the migration does not.
+  defp client(workload, :app) do
+    if signs_in?(workload),
+      do: [
+        value("EHOS_CLIENT_ID", client_id(workload)),
+        value("EHOS_CLIENT_KEY_FILE", @sign_in_dir <> "/" <> @sign_in_file)
+      ],
+      else: []
+  end
+
+  defp client(_workload, _role), do: []
 
   # D-56: the host of its public address; `web`'s when it is public, else the first public one's.
   defp phx_host(workload, settings) do
@@ -473,7 +631,23 @@ defmodule Ehos.Operator.Workload do
       if(workload.binding,
         do: [%{"name" => "data-ca", "configMap" => %{"name" => "ehos-data-ca"}}],
         else: []
-      )
+      ) ++ sign_in_volume(workload)
+  end
+
+  # Readable by the workload's group alone (fsGroup), and only the private JWK.
+  defp sign_in_volume(workload) do
+    if signs_in?(workload),
+      do: [
+        %{
+          "name" => "sign-in-key",
+          "secret" => %{
+            "secretName" => sign_in_key_name(workload),
+            "defaultMode" => 0o440,
+            "items" => [%{"key" => @sign_in_file, "path" => @sign_in_file}]
+          }
+        }
+      ],
+      else: []
   end
 
   @doc "A `Service` per entry: the stable address inside the installation (D-55)."

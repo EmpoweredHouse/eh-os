@@ -3,7 +3,7 @@ defmodule Ehos.Cluster.DeploymentDefinitionTest do
   # environment, whoever writes it: the API server refuses a schema not theirs, an object not named
   # after them, a binding, an application or an environment that changes, and a workload the
   # operator could not make: an image by tag, no health, the health port served, a migration with
-  # no schema, or an entry whose name no Service can carry.
+  # no schema, an entry whose name no Service can carry, or a signIn it could not serve.
   use Ehos.ClusterCase, async: true
 
   @moduletag :tmp_dir
@@ -53,13 +53,26 @@ defmodule Ehos.Cluster.DeploymentDefinitionTest do
              |> put_in(["spec", "serves"], [
                %{"name" => "admin", "port" => 4000, "public" => true}
              ])
-           end, "an entry whose name is longer than 63", "at most 63 characters"}
+           end, "an entry whose name is longer than 63", "at most 63 characters"},
+          # D-69: sign-in returns to the public entry web, and names other applications, once each.
+          {fn manifest ->
+             manifest
+             |> put_in(["spec", "signIn"], %{"applications" => []})
+             |> put_in(["spec", "serves"], [%{"name" => "web", "port" => 4000, "public" => false}])
+           end, "signIn without a public web", "needs a public entry web"},
+          {&put_in(&1, ["spec", "signIn"], %{"applications" => ["ledger", "ledger"]}),
+           "signIn naming an application twice", "Duplicate value"},
+          {&put_in(&1, ["spec", "signIn"], %{"applications" => ["billing"]}),
+           "signIn naming its own application", "other applications"}
         ] do
       assert refused(as_governance("create", change.(ok), dir, ["--dry-run=server"]), why) =~
                message
     end
 
     assert {_output, 0} = as_governance("create", ok, dir, ["--dry-run=server"])
+
+    signing_in = put_in(ok, ["spec", "signIn"], %{"applications" => ["ledger"]})
+    assert {_output, 0} = as_governance("create", signing_in, dir, ["--dry-run=server"])
   end
 
   defp as_governance(verb, manifest, dir, opts \\ []) do

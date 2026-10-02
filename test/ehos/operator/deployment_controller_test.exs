@@ -237,6 +237,9 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     }
   end
 
+  # D-69: what the governance plane writes for a manifest that declares sign_in.
+  defp signing_in(resource), do: put_in(resource, ["spec", "signIn"], %{"applications" => []})
+
   defp run(action, resource) do
     action
     |> axn(resource: resource, conn: %K8s.Conn{})
@@ -601,6 +604,121 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       assert %{"status" => "True", "reason" => "NoDatabase"} = data_ready(result)
       assert %{"status" => "True", "reason" => "Applied"} = ready(result)
       assert fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+    end
+
+    test "of a workload that signs people in has a client key, whose public half the status reports (D-68)",
+         %{cluster: cluster} do
+      result = run(:add, signing_in(deployment(data: false)))
+
+      secret = fetch(cluster, "Secret", "ehos-env-production", "ehos-sign-in-key-ledger")
+      private = secret["data"]["client.jwk"] |> Base.decode64!() |> Jason.decode!()
+
+      assert status(result)["clientKey"] == Map.delete(private, "d")
+      assert %{"status" => "True", "reason" => "Applied"} = ready(result)
+
+      # Its pods name the key they start with.
+      deployment = fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+
+      assert deployment["spec"]["template"]["metadata"]["annotations"][
+               "ehos.empowered.house/client-key"
+             ] == private["kid"]
+    end
+
+    test "keeps its client key: a later pass never writes another, and reports the same", %{
+      cluster: cluster
+    } do
+      first = run(:add, signing_in(deployment(data: false)))
+      key = fetch(cluster, "Secret", "ehos-env-production", "ehos-sign-in-key-ledger")
+
+      flush_writes()
+      again = run(:reconcile, signing_in(deployment(data: false)))
+
+      assert fetch(cluster, "Secret", "ehos-env-production", "ehos-sign-in-key-ledger") == key
+      refute_received {:wrote, :create, {"Secret", _namespace, "ehos-sign-in-key-ledger"}}
+      assert status(again)["clientKey"] == status(first)["clientKey"]
+    end
+
+    test "of a workload whose spec does not sign people in has no client key, a public web or not",
+         %{cluster: cluster} do
+      # D-69: a public web is not a declaration, and a private one even less.
+      private = [%{"name" => "web", "port" => 4000, "public" => false}]
+
+      for resource <- [
+            deployment(data: false),
+            put_in(deployment(data: false), ["spec", "serves"], private)
+          ] do
+        result = run(:add, resource)
+
+        refute fetch(cluster, "Secret", "ehos-env-production", "ehos-sign-in-key-ledger")
+        refute Map.has_key?(status(result), "clientKey")
+        assert %{"status" => "True", "reason" => "Applied"} = ready(result)
+      end
+    end
+
+    test "of a workload whose spec no longer signs people in stops being reported", %{
+      cluster: _cluster
+    } do
+      first = run(:add, signing_in(deployment(data: false)))
+      assert status(first)["clientKey"]
+
+      result =
+        deployment(data: false)
+        |> Map.put("status", status(first))
+        |> then(&run(:reconcile, &1))
+
+      refute Map.has_key?(status(result), "clientKey")
+    end
+
+    test "that changed is reported, and said so", %{cluster: cluster} do
+      first = run(:add, signing_in(deployment(data: false)))
+      name = "ehos-sign-in-key-ledger"
+
+      # As if someone deleted the Secret and it was made again: another key.
+      remove(cluster, "Secret", "ehos-env-production", name)
+
+      {result, log} =
+        ExUnit.CaptureLog.with_log(fn ->
+          run(:reconcile, Map.put(signing_in(deployment(data: false)), "status", status(first)))
+        end)
+
+      kid = fetch(cluster, "Secret", "ehos-env-production", name)["data"]["client.jwk"]
+      kid = kid |> Base.decode64!() |> Jason.decode!() |> Map.fetch!("kid")
+
+      assert %{"kid" => ^kid} = status(result)["clientKey"]
+      refute kid == status(first)["clientKey"]["kid"]
+      assert log =~ "its client key changed, from kid #{status(first)["clientKey"]["kid"]}"
+
+      # And its pods roll out with it, rather than keep the key they mounted.
+      deployment = fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+
+      assert deployment["spec"]["template"]["metadata"]["annotations"][
+               "ehos.empowered.house/client-key"
+             ] == kid
+    end
+
+    test "reports a client key's Secret that is not D-68's key, and never replaces it", %{
+      cluster: cluster
+    } do
+      first = run(:add, signing_in(deployment(data: false)))
+
+      # Its key is immutable: as if someone deleted it and made one of their own by hand.
+      secret = fetch(cluster, "Secret", "ehos-env-production", "ehos-sign-in-key-ledger")
+      remove(cluster, "Secret", "ehos-env-production", "ehos-sign-in-key-ledger")
+
+      put(
+        cluster,
+        put_in(secret["data"]["client.jwk"], Base.encode64(~s({"kty":"oct","k":"c2VjcmV0"})))
+      )
+
+      flush_writes()
+
+      result =
+        run(:reconcile, Map.put(signing_in(deployment(data: false)), "status", status(first)))
+
+      assert %{"status" => "False", "reason" => "SignInKeyInvalid"} = ready(result)
+      refute_received {:wrote, _write, {"Secret", _namespace, "ehos-sign-in-key-ledger"}}
+      # The key it no longer holds is not reported as the client's.
+      refute Map.has_key?(status(result), "clientKey")
     end
 
     test "keeps its SECRET_KEY_BASE: a later pass never writes another", %{cluster: cluster} do
@@ -1013,7 +1131,8 @@ defmodule Ehos.Operator.DeploymentControllerTest do
             {"Service", "ledger"},
             {"Ingress", "ledger"},
             {"NetworkPolicy", "ehos-ingress-ledger"},
-            {"Secret", "ehos-secret-key-base-ledger"}
+            {"Secret", "ehos-secret-key-base-ledger"},
+            {"Secret", "ehos-sign-in-key-ledger"}
           ] do
         refute fetch(cluster, kind, "ehos-env-production", name), "#{kind} #{name} is left"
       end

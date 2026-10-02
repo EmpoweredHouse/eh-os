@@ -1,6 +1,7 @@
 defmodule Ehos.SignIn.Client do
   @moduledoc """
-  A client of sign-in: one workload that serves pages, in one environment (D-64).
+  A client of sign-in: one workload that signs people in, in one environment (D-64): one whose
+  manifest declares `sign_in` (D-69).
 
   - `client_id` is `<workload>/<environment>`;
   - `redirect_uri` is the one address a sign-in returns to, `https://<address EHOS assigned the
