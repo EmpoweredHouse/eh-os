@@ -100,7 +100,9 @@ in force when the cluster does not take them, as an activation's does.
 Nothing EHOS serves through its Ingress answers 503 (its readiness probe does, on a port no Service
 or Ingress carries). A 503 at its address means the governance plane has no ready pod. While the
 installation's page for it runs, the 503 carries HTML at the console's paths, and under `/api`,
-`/.well-known` and `/schemas` a JSON body, `errors.detail`, saying that EHOS is unavailable;
+`/.well-known`, `/schemas`, `/oauth/token` and `/oauth/userinfo` a JSON body, `errors.detail`, saying
+that EHOS is unavailable, with OAuth's `error`, `temporarily_unavailable`, and `error_description`,
+in the same words, beside it;
 otherwise it is the ingress controller's own. Either way nothing was decided; try again once it returns.
 
 ## `ehos.manifest/v1`

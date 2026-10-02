@@ -223,11 +223,13 @@ spec:
 {{- /*
 Two Ingresses for one host when the page for when EHOS is unavailable is on: the console's paths,
 answered with its HTML, and those programs call, answered with its JSON (templates/unavailable.yaml).
-Traefik's router for the longer path wins.
+Traefik's router for the longer path wins. Of sign-in's endpoints (D-64), the two an application's
+server calls are programs' paths (#127); authorization and end-session, which a browser opens, are
+the console's.
 */}}
 {{- $paths := list (dict "kind" "page" "suffix" "" "paths" (list "/")) }}
 {{- if include "ehos.unavailablePageEnabled" . }}
-{{- $paths = append $paths (dict "kind" "api" "suffix" "-api" "paths" (list "/api" "/.well-known" "/schemas")) }}
+{{- $paths = append $paths (dict "kind" "api" "suffix" "-api" "paths" (list "/api" "/.well-known" "/schemas" "/oauth/token" "/oauth/userinfo")) }}
 {{- end }}
 {{- range $paths }}
 {{- $annotations := include "ehos.ingressAnnotations" (dict "context" $ "kind" .kind) }}

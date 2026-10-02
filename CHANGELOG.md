@@ -7,6 +7,21 @@ break what the one before it offered.
 
 ## [Unreleased]
 
+### Fixed
+
+- A renewal at sign-in's token endpoint returns an ID token, as the code exchange does (OpenID
+  Connect Core §12.2): the same `iss`, `sub` and `aud`, the sign-in's `auth_time` and `sid`, no
+  `nonce`. `oidcc` refuses a refresh response without one, so no session could have renewed
+  ([#133](https://github.com/EmpoweredHouse/eh-os/issues/133)).
+- Ended sign-in sessions are pruned on a schedule on each governance node, within a minute of its
+  start and then every fifteen minutes, and no longer after a code exchange, so
+  `sign_in_ended_sessions` does not grow while no client signs in
+  ([#129](https://github.com/EmpoweredHouse/eh-os/issues/129)).
+- While EHOS is unavailable, the chart answers `/oauth/token` and `/oauth/userinfo` with its JSON
+  page rather than the console's HTML one, and that JSON also carries OAuth's
+  `"error": "temporarily_unavailable"` and `error_description` beside `errors.detail`
+  ([#127](https://github.com/EmpoweredHouse/eh-os/issues/127)).
+
 ## [0.3.0] - 2026-10-02
 
 Stage 5, the first deployment ([evidence](docs/evidence/stage-5.md)): EHOS deploys an application
