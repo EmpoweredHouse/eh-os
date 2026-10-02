@@ -32,8 +32,7 @@ closed:
   wait for EHOS's endpoints, except where the issues below say it does.
 - **Then #133, before anything else here**, as a follow-up to step 4: a refresh returned no ID
   token, so `oidcc` could not renew, and step 6's renewal waits for its fix (below, under step 4),
-  on `stage-9/04f-refresh-id-token`. #129, also in
-  `Ehos.SignIn`, goes with it or right after.
+  on `stage-9/04f-refresh-id-token`. #129, also in `Ehos.SignIn`, goes with it or right after.
 - **Then D-68**, one record of what a workload that serves pages is given for sign-in, amending
   D-56 and D-64: the key file's format and `kid` (#135), the exact post-logout address (#135), and
   the addresses of the other applications its pages call (#134). Step 6 needs all three, and step
@@ -380,8 +379,7 @@ the user before the job reads that list.
 **A refresh returned no ID token, so `oidcc` could not renew
 ([#133](https://github.com/EmpoweredHouse/eh-os/issues/133), found by step 6 on 2 October 2026).**
 As step 4 merged it, `rotated/5` in `Ehos.SignIn.Token` answered a refresh with the access and
-refresh tokens only.
-`oidcc` 3.9.0's `oidcc_token:refresh/3` then matches the response's ID token `sub` against the
+refresh tokens only. `oidcc` 3.9.0's `oidcc_token:refresh/3` then matches the response's ID token `sub` against the
 sign-in's and, finding none, returns `{error, sub_invalid}`, after EHOS has already rotated the
 refresh token; the relying party keeps the spent one, and its next renewal revokes the family. So
 every session would end at its first renewal, ten minutes in. The spike's suite run did not show
@@ -390,7 +388,8 @@ written: on a successful refresh, mint an ID token as the code exchange does (Op
 §12.2), with the same `iss` and `sub`, `aud` the `client_id`, the sign-in's `auth_time` and
 `sid`, a new `iat`, no `nonce` and no `at_hash` (D-66). Its test compares `iss`, `sub`, `aud`,
 `auth_time` and `sid` with the ID token of the code exchange the refresh token came from, and
-checks separately that `iat` is the refresh's and that `nonce` and `at_hash` are absent; the call
+checks separately that `iss` is EHOS's issuer, that `iat` is the refresh's, that it lives as long
+as a credential, and that `nonce` and `at_hash` are absent; the call
 through `Oidcc.refresh_token/5` is proved in `eh-os-contract`'s suite, so EHOS takes no
 dependency on `oidcc` for a test. It is a pull request of its own, before step 2, on
 `stage-9/04f-refresh-id-token`.

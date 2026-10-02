@@ -245,6 +245,7 @@ defmodule EhosWeb.SignIn.TokenTest do
       assert id_token["aud"] == context.client.client_id
       assert id_token["nonce"] == "the-nonce"
       assert is_integer(id_token["auth_time"])
+      assert id_token["exp"] == id_token["iat"] + Credentials.lifetime_seconds()
       # Its aud equals a credential's here: what keeps it from serving as one is the missing cap,
       # which eh_os_contract_auth requires (D-64).
       refute Map.has_key?(id_token, "cap")
@@ -566,6 +567,7 @@ defmodule EhosWeb.SignIn.TokenTest do
                Map.take(first, ~w(iss sub aud auth_time sid))
 
       # aud stays the client's, whichever application the renewal's credential is for.
+      assert id_token["iss"] == Credentials.issuer()
       assert id_token["aud"] == context.client.client_id
       assert is_binary(id_token["sid"])
       assert id_token["iat"] >= before
@@ -574,11 +576,8 @@ defmodule EhosWeb.SignIn.TokenTest do
       refute Map.has_key?(id_token, "at_hash")
       refute Map.has_key?(id_token, "cap")
 
-      config =
-        Ehos.SignIn.attesto_config()
-
       assert {:ok, %{"sub" => sub}} =
-               Attesto.IDToken.verify(config, renewed["id_token"],
+               Attesto.IDToken.verify(Ehos.SignIn.attesto_config(), renewed["id_token"],
                  client_id: context.client.client_id
                )
 
