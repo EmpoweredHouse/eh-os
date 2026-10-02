@@ -8,35 +8,45 @@ Updated at the end of every session. A new session starts here, then reads the s
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md and TESTING.md | merged: PR #102, `c1abb5c`, on 1 October 2026, with D-66 and D-44 accepted by the user | CI on PR #102's last commit `73c792b` (run 36873159050): all five jobs green |
 | 1 · The spike: attesto against D-64's six gates | done on 1 October 2026, on `spike/attesto-gate` (local, never merged): gates 1, 2, 4, 5 and 6 pass with attesto's core behind EHOS's own controllers; gate 3 passes apart from what D-64 accepts; its two findings decided by the user in D-66 | the spike's result under step 1: 21 tests on the branch, and the OpenID Foundation's suite (image `sha256:0c9f3245…`) run against it, plans `J3sonmWiGSIlG`, `B0uZUXm9QtmFc` and `qzMFkIjc8JeJa` |
-| 2 · Clients: a key pair per workload × environment, from the operator | not started; waits for Stage 5's step 8 | — |
-| 3 · Which applications a client may get credentials for | not started; after step 4 | — |
-| 4 · The provider in the governance plane | merged on 2 October 2026, in four pull requests: 4a (PR #117, `cdf1452`), 4b (PR #120, `73ba0a7`), 4c (PR #122, `106b991`), 4d (PR #125, `01209f4`); 4e moved to step 8 | CI on each pull request's last commit, all five jobs green: 4a `eac5e79`, 4b `ab76167`, 4c `69163c4`, 4d `070deff`; open follow-ups #118, #121, #123 (D-66's race test, before the stage closes) and #124 |
+| 2 · Clients: a key pair per workload × environment, from the operator | not started; unblocked, Stage 5 closed on 2 October 2026; the key file's format and the post-logout address wait for D-68 (#135) | — |
+| 3 · Which applications a client may get credentials for | not started; after step 2; the other applications' addresses wait for D-68 (#134) | — |
+| 4 · The provider in the governance plane | merged on 2 October 2026, in four pull requests: 4a (PR #117, `cdf1452`), 4b (PR #120, `73ba0a7`), 4c (PR #122, `106b991`), 4d (PR #125, `01209f4`); 4e moved to step 8 | CI on each pull request's last commit, all five jobs green: 4a `eac5e79`, 4b `ab76167`, 4c `69163c4`, 4d `070deff`; open follow-ups #133 (before step 2), #129, #127 (before step 2), #118, #121, #123 (D-66's race test, before the stage closes) and #124 |
 | 5 · The conformance suite in CI | not started | — |
-| 6 · The browser-session Plug in `eh_os_contract_auth` | not started, in `eh-os-contract`; may start alongside step 4 | — |
+| 6 · The browser-session Plug in `eh_os_contract_auth` | not started, in `eh-os-contract` ([eh-os-contract#78](https://github.com/EmpoweredHouse/eh-os-contract/issues/78)); its renewal waits for #133, its key and addresses for D-68 | — |
 | 7 · The template and `ehos-ledger` sign people in | not started, in `ehos-tools` and `ehos-ledger` | — |
 | 8 · The closing test | not started | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** steps 0, 1 (1 October 2026) and 4 (2 October 2026) are done. Stage 5 is at its step
-8, the closing test, with step 7 merged.
+**Current:** steps 0, 1 (1 October 2026) and 4 (2 October 2026) are done. Stage 5 closed on
+2 October 2026 as EHOS 0.3.0 (`v0.3.0`), so step 2 is no longer waiting for it. Step 6, in
+`eh-os-contract`, is under way in another session; on 2 October 2026 it filed three issues in
+this repository, #133, #134 and #135, placed below.
 
-**Order of the steps (the user's choice, 2 October 2026).** What waits for Stage 5 is only what
-touches the code its closing test exercises:
+**Order of the steps (the user's choice, 2 October 2026; amended the same day for #133–#135).**
+What waited for Stage 5 was only what touches the code its closing test exercises, and Stage 5 is
+closed:
 
-- **Step 4 now**, alongside Stage 5's step 8. It is mostly new code (`Ehos.SignIn`, its routes, its
-  tables, and `Ehos.Credentials`), which the closing test does not touch. Until step 2 is merged,
-  its clients come from configuration, in tests only; it is the largest step, and the spike left
-  its outline and the defects to avoid.
-- **Step 6 alongside it**, in `eh-os-contract`: D-64 and D-66 fix the protocol, so the Plug does
-  not wait for EHOS's endpoints.
-- **Step 2 once Stage 5's step 8 is merged.** It changes the operator, the `EhosDeployment`'s status
-  and what D-56 gives a workload, which the closing test proves; 7a has just changed that status.
-- **Then step 3**, and clients derived from deployments wired into step 4's provider; then steps 5,
-  7 and 8.
+- **Step 4 first**, done. It was mostly new code (`Ehos.SignIn`, its routes, its tables, and
+  `Ehos.Credentials`); until step 2 is merged its clients come from configuration, in tests only.
+- **Step 6 alongside**, in `eh-os-contract`: D-64 and D-66 fix the protocol, so the Plug does not
+  wait for EHOS's endpoints, except where the issues below say it does.
+- **Then #133, before anything else here**, as a follow-up to step 4: a refresh returns no ID token,
+  so `oidcc` cannot renew, and step 6's renewal waits for it (below, under step 4). #129, also in
+  `Ehos.SignIn`, goes with it or right after.
+- **Then D-68**, one record of what a workload that serves pages is given for sign-in, amending
+  D-56 and D-64: the key file's format and `kid` (#135), the exact post-logout address (#135), and
+  the addresses of the other applications its pages call (#134). Step 6 needs all three, and step
+  2's operator code writes the first two, so it is written before step 2's pull request and
+  accepted by the user.
+- **Then step 2.** It changes the operator, the `EhosDeployment`'s status and what D-56 gives a
+  workload. #127, the chart's JSON answer while EHOS is unavailable, is merged before step 2
+  (or with it), so that no client is ever served HTML by the token endpoint.
+- **Then step 3**, with the other applications' addresses from D-68, and clients derived from
+  deployments wired into step 4's provider; then steps 5, 7 and 8.
 
-**Next:** step 6, the browser-session Plug in `eh-os-contract`, which needs nothing more from
-EHOS; or step 2, once Stage 5's step 8 is merged. Step 5 has a question for the user before its
-job reads D-66's list: with `nonce` required (D-64), the suite's module
+**Next:** #133, the ID token in a refresh response, which needs nothing from the user; then
+drafting D-68 for the user to accept. Step 5 has a question for the user before its job reads
+D-66's list: with `nonce` required (D-64), the suite's module
 `oidcc-ensure-request-without-nonce-succeeds` is expected to fail, and the list does not name it.
 
 ## Context
@@ -246,8 +256,22 @@ self-signed certificate for `host.docker.internal`, a seed script and the suite'
 - It writes the public key, as a JWK, into the `EhosDeployment`'s status. The governance plane
   reads it there and never holds the private key.
 - The workload is given `EHOS_CLIENT_ID` (`<workload>/<environment>`) and `EHOS_CLIENT_KEY_FILE`.
+- The key file is in the format D-68 fixes
+  ([#135](https://github.com/EmpoweredHouse/eh-os/issues/135)). The relying party loads it with JOSE
+  and hands it to `oidcc`, which copies the key's `kid` into each client assertion's header, and
+  attesto narrows the client's keys by that `kid` (`Attesto.JWS.verification_candidates/2`). So the
+  private file and the public JWK in the status carry the same `kid`, or neither does. The
+  proposal for D-68: a JWK in JSON, OKP `Ed25519`, `kid` its RFC 7638 thumbprint; a PEM file
+  cannot carry a `kid`.
+- `Ehos.SignIn.Client` is derived from the deployment: `redirect_uri`
+  `https://<address>/auth/ehos/callback` and `post_logout_redirect_uri` exactly as D-68 writes it
+  (#135; proposed `https://<address>/`, what the tests use today); `jwks` from the status; `own`
+  and `resources` from the application and, after step 3, its agreed applications.
+- #127 before this step's pull request, or in it: the chart answers `POST /oauth/token` and
+  `/oauth/userinfo` with JSON while EHOS is unavailable, with a test of the chart.
 - Tests: the governance plane's account is still refused the Secret; a redeploy keeps the key; a
-  removed deployment's client stops existing.
+  removed deployment's client stops existing; the key file the operator writes signs an assertion
+  that the token endpoint accepts.
 
 ### 3 · Which applications a client may get credentials for — D-64, D-51, D-39
 
@@ -255,8 +279,19 @@ self-signed certificate for `host.docker.internal`, a seed script and the suite'
 - The console's decision: someone who could deploy application B in an environment agrees that
   workload A's pages may get credentials for B there. A page, a capability check, an audit row; a
   later deployment whose list grows waits for the same agreement.
+- The workload is given the address of each application in `sign_in.applications`, so its pages
+  can name it as `resource` ([#134](https://github.com/EmpoweredHouse/eh-os/issues/134)): today it
+  knows their names only, and D-56 gives it its own host and no other. D-56's own *More
+  information* asks to be revisited for exactly this. D-68 chooses how; the proposal is #134's
+  option 1, one variable from D-56's list holding a JSON object from each name to its address. The
+  operator computes each address from D-55's rule (`<application>.<environment>.<installation
+  domain>`, for the entry `web`), so it is known before B is deployed and A need not be rolled
+  when B appears. D-68 also says which of B's addresses is the one a `resource` names when B
+  serves more than one entry. Until it is chosen, the Plug takes the addresses from configuration.
 - Tests: declared without agreement is not agreed; agreed by someone who could not deploy B is
-  refused and recorded; a grown list waits.
+  refused and recorded; a grown list waits; the workload is given an address for every declared
+  application, agreed or not (an address is not a grant), and an agreed one's address is a key of
+  its client's `resources`, mapped to that application's audience.
 
 ### 4 · The provider in the governance plane — D-64
 
@@ -341,6 +376,25 @@ stage closes, with step 8's cluster test if not earlier.
 expected to fail, which D-66's list of expected failures does not yet name. Step 5 settles it with
 the user before the job reads that list.
 
+**A refresh returns no ID token, so `oidcc` cannot renew
+([#133](https://github.com/EmpoweredHouse/eh-os/issues/133), found by step 6 on 2 October 2026).**
+`rotated/5` in `Ehos.SignIn.Token` answers a refresh with the access and refresh tokens only.
+`oidcc` 3.9.0's `oidcc_token:refresh/3` then matches the response's ID token `sub` against the
+sign-in's and, finding none, returns `{error, sub_invalid}`, after EHOS has already rotated the
+refresh token; the relying party keeps the spent one, and its next renewal revokes the family. So
+every session would end at its first renewal, ten minutes in. The spike's suite run did not show
+it: the suite's refresh module accepts a response without an ID token. The fix keeps D-64 as
+written: on a successful refresh, mint an ID token as the code exchange does (OpenID Connect Core
+§12.2), with the same `sub`, `aud` the `client_id`, the sign-in's `auth_time` and `sid`, a new
+`iat`, no `nonce` and no `at_hash` (D-66). Its test pins those claims; the call through
+`Oidcc.refresh_token/5` is proved in `eh-os-contract`'s suite, so EHOS takes no dependency on
+`oidcc` for a test. It is a pull request of its own, before step 2.
+
+With it, or right after, [#129](https://github.com/EmpoweredHouse/eh-os/issues/129):
+`sign_in_ended_sessions` is pruned only after a successful code exchange, so without clients it
+grows without bound; and `Ehos.SignIn.CodeStore`'s moduledoc says `prune/0` runs before a code is
+issued, when `Ehos.SignIn.issue_code/6` runs it after.
+
 Until step 2, the clients come from a behaviour, `Ehos.SignIn.Clients`, chosen at compile time: a
 release gets the implementation that knows no client, and tests a Mox mock. Step 2 replaces the
 first with the clients derived from deployments. PKCE is required of every client throughout; the
@@ -364,6 +418,11 @@ In `eh-os-contract`, by its own pull requests, recorded here:
   across the call to EHOS, timeouts on both;
 - `resource` sent when the pages call more than one application;
 - the engine handed the same verified credential the bearer Plug hands it.
+
+What it waits for here, from the issues it filed on 2 October 2026: its renewal for #133 (an ID
+token in a refresh response); the key file's format, and the exact post-logout address it sends,
+for D-68 (#135), accepting PEM and JWK until then; the other applications' addresses for D-68
+(#134), taking `applications: %{name => address}` from configuration until then.
 
 ### 7 · The template and `ehos-ledger` sign people in
 
