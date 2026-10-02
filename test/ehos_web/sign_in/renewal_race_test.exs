@@ -1,0 +1,237 @@
+defmodule EhosWeb.SignIn.RenewalRaceTest do
+  # D-66's Confirmation: a binding removed between the token endpoint's read and its issue. The
+  # renewal decides under Ehos.Authority.lock_bindings(:shared), which a binding's removal takes
+  # exclusively, so the renewal waits for the removal and then sees it. Two transactions have to
+  # see each other, so this runs outside the sandbox (Ehos.Unboxed), and removes what it made.
+  use EhosWeb.ConnCase, async: false
+
+  import Ecto.Query
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.Unboxed, only: [await_waiting_on_lock: 2, remove_people: 1]
+  import Mox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications
+  alias Ehos.Audit.Event
+  alias Ehos.Credentials
+  alias Ehos.Repo
+  alias Ehos.RoleBindings
+  alias Ehos.SignIn.{Client, ClientsMock}
+
+  @moduletag evidence: "D-66"
+
+  @verifier String.duplicate("v", 43)
+  @assertion_type "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+
+  setup :set_mox_global
+  setup :verify_on_exit!
+
+  setup do
+    name = "raced#{System.unique_integer([:positive])}"
+    environment_name = "raced-#{System.unique_integer([:positive])}"
+    own = "#{name}/#{environment_name}"
+
+    # Registered before anything is committed, by names chosen here and the people as they are
+    # made, so that a setup failing half way leaves nothing behind: an administrator left
+    # committed would be every later test's. The people go last, as the rest names them.
+    {:ok, people} = Agent.start(fn -> [] end)
+
+    on_exit(fn ->
+      ids = Agent.get(people, & &1)
+      remove(name, environment_name, own, ids)
+      remove_people(ids)
+      Agent.stop(people)
+    end)
+
+    {admin, grace, environment, binding, scope} =
+      Ehos.Unboxed.run(fn ->
+        administrator = person_fixture()
+        Agent.update(people, &[administrator.id | &1])
+        bind_role(administrator, "ehos.administrator")
+        admin = Scope.for_person(administrator)
+        environment = environment_fixture(%{name: environment_name})
+
+        version = submit_manifest!(administrator, rename_manifest(manifest_fixture(), name))
+
+        {:ok, _} = Applications.activate(admin, version, environment)
+
+        grace = person_fixture()
+        Agent.update(people, &[grace.id | &1])
+
+        scope = {:application, version.application_id, environment.id}
+        {:ok, binding} = RoleBindings.bind(admin, grace.id, "#{name}.accountant", scope)
+        {admin, grace, environment, binding, scope}
+      end)
+
+    address = "https://#{name}.#{environment.name}.ehos.test"
+    key = JOSE.JWK.generate_key({:okp, :Ed25519})
+    {_modules, public} = key |> JOSE.JWK.to_public() |> JOSE.JWK.to_map()
+
+    client = %Client{
+      client_id: own,
+      redirect_uri: address <> "/auth/ehos/callback",
+      post_logout_redirect_uri: address <> "/",
+      jwks: %{"keys" => [Map.put(public, "alg", "Ed25519")]},
+      own: own,
+      resources: %{address => own}
+    }
+
+    stub(ClientsMock, :fetch, fn
+      ^own -> {:ok, client}
+      _other -> :error
+    end)
+
+    %{
+      admin: admin,
+      grace: grace,
+      binding: binding,
+      role: "#{name}.accountant",
+      scope: scope,
+      client: client,
+      key: key
+    }
+  end
+
+  test "a binding removed while a renewal waits for it refuses the renewal, recorded, the token kept",
+       c do
+    refresh_token = Ehos.Unboxed.run(fn -> signed_in(c)["refresh_token"] end)
+
+    # The removal holds the bindings' lock until it commits.
+    holder =
+      Ehos.Unboxed.hold(fn -> {:ok, _removed} = RoleBindings.unbind(c.admin, c.binding.id) end)
+
+    renewal = Task.async(fn -> Ehos.Unboxed.run(fn -> refresh(c, refresh_token) end) end)
+    await_waiting_on_lock(renewal, "advisory")
+    Ehos.Unboxed.commit(holder)
+
+    conn = Task.await(renewal)
+    assert %{"error" => "invalid_grant"} = json_response(conn, 400)
+
+    Ehos.Unboxed.run(fn ->
+      assert [%Event{subject_id: subject}] = issuances(:refused, c.client.client_id)
+      assert subject == c.grace.id
+
+      # Kept: bound again, the same token renews.
+      {:ok, _bound} = RoleBindings.bind(c.admin, c.grace.id, c.role, c.scope)
+      assert %{"access_token" => _} = c |> refresh(refresh_token) |> json_response(200)
+    end)
+  end
+
+  ## Helpers
+
+  defp assertion(c) do
+    now = System.os_time(:second)
+
+    claims = %{
+      "iss" => c.client.client_id,
+      "sub" => c.client.client_id,
+      "aud" => Credentials.issuer() <> "/oauth/token",
+      "jti" => Ecto.UUID.generate(),
+      "iat" => now,
+      "exp" => now + 60
+    }
+
+    {_modules, map} = JOSE.JWK.to_map(c.key)
+    {:ok, token, _claims} = Joken.encode_and_sign(claims, Joken.Signer.create("Ed25519", map))
+    token
+  end
+
+  defp token(c, params) do
+    build_conn()
+    |> put_req_header("content-type", "application/x-www-form-urlencoded")
+    |> post(
+      "/oauth/token",
+      URI.encode_query(
+        Map.merge(params, %{
+          "client_assertion_type" => @assertion_type,
+          "client_assertion" => assertion(c)
+        })
+      )
+    )
+  end
+
+  defp signed_in(c) do
+    challenge = Base.url_encode64(:crypto.hash(:sha256, @verifier), padding: false)
+
+    query =
+      URI.encode_query(%{
+        "response_type" => "code",
+        "client_id" => c.client.client_id,
+        "redirect_uri" => c.client.redirect_uri,
+        "scope" => "openid",
+        "state" => "the-state",
+        "nonce" => "the-nonce",
+        "code_challenge" => challenge,
+        "code_challenge_method" => "S256"
+      })
+
+    %{"code" => code} =
+      build_conn()
+      |> log_in_person(c.grace)
+      |> get("/oauth/authorize?" <> query)
+      |> redirected_to(302)
+      |> URI.parse()
+      |> Map.fetch!(:query)
+      |> URI.decode_query()
+
+    c
+    |> token(%{
+      "grant_type" => "authorization_code",
+      "code" => code,
+      "redirect_uri" => c.client.redirect_uri,
+      "code_verifier" => @verifier
+    })
+    |> json_response(200)
+  end
+
+  defp refresh(c, refresh_token),
+    do: token(c, %{"grant_type" => "refresh_token", "refresh_token" => refresh_token})
+
+  defp issuances(outcome, client_id) do
+    Repo.all(
+      from e in Event,
+        where:
+          e.action == "credential.issue" and e.outcome == ^outcome and
+            fragment("?->>'client_id'", e.details) == ^client_id
+    )
+  end
+
+  # What the setup and the test committed, the audit record's rows and sign-in's among them (see
+  # Ehos.Unboxed): the audit record refuses deletion, which a superuser may lift for one
+  # transaction, as Ehos.Unboxed.remove_people/1 does.
+  defp remove(name, environment_name, client_id, people) do
+    deleted(
+      [
+        {"DELETE FROM audit_events WHERE application_id IN (SELECT id FROM applications WHERE name = $1) " <>
+           "OR environment_id IN (SELECT id FROM environments WHERE name = $2) " <>
+           "OR details->>'client_id' = $3", [name, environment_name, client_id]},
+        {"DELETE FROM sign_in_refresh_tokens WHERE data->>'client_id' = $1", [client_id]},
+        # A spent code keeps no data, only whom it was for.
+        {"DELETE FROM sign_in_codes WHERE consumed_meta->>'subject' = ANY($1) " <>
+           "OR data->>'client_id' = $2", [people, client_id]},
+        {"DELETE FROM sign_in_client_assertions WHERE client_id = $1", [client_id]}
+      ] ++
+        for table <- ~w(role_bindings versions_in_force manifest_versions) do
+          {"DELETE FROM #{table} WHERE application_id IN (SELECT id FROM applications WHERE name = $1)",
+           [name]}
+        end ++
+        [
+          {"DELETE FROM applications WHERE name = $1", [name]},
+          {"DELETE FROM environments WHERE name = $1", [environment_name]}
+        ]
+    )
+  end
+
+  defp deleted(statements) do
+    Ehos.Unboxed.run(fn ->
+      {:ok, :removed} = Repo.transact(fn -> without_triggers(statements) end)
+    end)
+  end
+
+  defp without_triggers(statements) do
+    _ = Repo.query!("SET LOCAL session_replication_role = replica")
+    for {statement, params} <- statements, do: Repo.query!(statement, params)
+    {:ok, :removed}
+  end
+end
