@@ -12,6 +12,11 @@ OP modules in the suite's generic plan with `private_key_jwt`, and the Config OP
 expected failures; PKCE stays required, and only a conformance build lets the suite's clients omit
 it; ID tokens carry no `at_hash`; `attesto_phoenix` is not used.
 
+*Amended by [D-68](0068-a-workload-that-serves-pages-is-given-a-jwk-and-the-other-applications-addresses-and-signs-out-to-its-root.md) (accepted, 2 October
+2026):* the client's key file is a JWK with a thumbprint `kid`; its `post_logout_redirect_uri` is
+exactly `https://<host>/`; and an application's one address as `resource` is
+`https://<application>.<environment>.<installation domain>`.
+
 Amends [D-24](0024-identity-issued-by-ehos.md) (EHOS becomes an OpenID Connect provider, for the
 workloads it deploys and for nobody else), [D-33](0033-credential-format-and-keys.md) (a
 credential is renewed behind a session, not only asked for by hand, and names the client it was

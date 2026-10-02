@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-02
-decision-makers: []
+decision-makers: [Emil]
 consulted: [eh-os#134, eh-os#135, eh-os-contract#78, oidcc 3.9.0, attesto 2.1.0, jose 1.11.12]
 ---
 
@@ -221,8 +221,8 @@ variable as its `applications`.
 
 - D-56's two tables stay as they are, and this record adds `EHOS_SIGN_IN_APPLICATIONS` beside
   `EHOS_CLIENT_ID` and `EHOS_CLIENT_KEY_FILE`, which D-64 added.
-- Until this record is accepted, step 6's Plug accepts both a PEM and a JWK key file, and takes
-  `applications: %{name => address}` from configuration. Once it is accepted, it accepts the JWK
-  only and reads the variable.
+- Accepted by the user on 2 October 2026. Step 6's Plug, which read both a PEM and a JWK key file
+  and took `applications: %{name => address}` from configuration until then, now reads the JWK
+  only and the variable ([eh-os-contract#81](https://github.com/EmpoweredHouse/eh-os-contract/issues/81)).
 - Revisit when a client needs a second key, to roll its key without a restart, or when a relying
   party outside the BEAM needs an RS256 key (D-64, *Deliberately later*).
