@@ -167,6 +167,33 @@ operator:
       cpu: 500m
       memory: 256Mi
 
+# The page for when EHOS is unavailable (P-7, FM-11): while the governance plane has no ready pod,
+# the console's address answers 503 with a page saying that EHOS is unavailable, that running
+# applications keep serving, and that deploying, granting and creating environments wait until it
+# returns, and the paths programs call (`/api`, `/.well-known`, `/schemas`) answer 503 with the
+# same as JSON. A small web server in ehos-system serves it, through Traefik `errors` middlewares
+# on the console's Ingresses, so it needs `governance.ingress.enabled` and Traefik as the ingress
+# controller. A `router.priority` in `governance.ingress.annotations` goes on both Ingresses, and
+# would end the longer path's precedence that sends the programs' paths to the JSON.
+unavailablePage:
+  # -- Serve the page. Traefik only: set `false` with another ingress controller, which would not
+  # know the middlewares.
+  enabled: true
+  # -- The web server's image, pinned by digest: nginx's unprivileged build, stable 1.30.5 on
+  # Alpine.
+  imageName: docker.io/nginxinc/nginx-unprivileged:1.30.5-alpine@sha256:ed04ec1ff34502c339ee5c3ae3f855442398edc1d05591e2b98981dcbbd20b1e
+  # -- Replicas of the web server. While it has none, the console still answers when the
+  # governance plane does, and Traefik's own 503 when it does not.
+  replicas: 1
+  # -- Requests and limits of the web server's container.
+  resources:
+    requests:
+      cpu: 10m
+      memory: 16Mi
+    limits:
+      cpu: 100m
+      memory: 64Mi
+
 # -- Where CloudNativePG's operator runs, a prerequisite release (D-30): the governance database
 # and every data resource admit it on their status and PostgreSQL ports, and nothing else but
 # their own clients (D-54, D-60).

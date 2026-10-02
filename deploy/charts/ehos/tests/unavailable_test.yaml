@@ -1,0 +1,161 @@
+suite: the page for when EHOS is unavailable
+templates:
+  - templates/unavailable.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+tests:
+  # P-7, FM-11: what Traefik answers for the console's Service with no ready endpoint is caught,
+  # and nothing EHOS answers itself, since EHOS never answers 503.
+  - it: catches only 503, with the HTML page at the console's paths and JSON at the API's
+    asserts:
+      - equal:
+          path: spec.errors
+          value:
+            status: ["503"]
+            service:
+              name: ehos-unavailable
+              port: 80
+            query: /unavailable.html
+        documentSelector:
+          path: metadata.name
+          value: ehos-unavailable-page
+      - equal:
+          path: spec.errors.query
+          value: /unavailable.json
+        documentSelector:
+          path: metadata.name
+          value: ehos-unavailable-api
+
+  # D-42: styled from the design system's tokens, inline, since a stylesheet of its own would be
+  # fetched from EHOS's address and answered with the page.
+  - it: serves a page that carries the design system's tokens and loads nothing
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["unavailable.html"]
+          pattern: "--text-primary:\\s+#F2EFE6"
+      - notMatchRegex:
+          path: data["unavailable.html"]
+          pattern: "colors_and_type\\.css \\*/"
+      - notMatchRegex:
+          path: data["unavailable.html"]
+          pattern: "(src|href)=|@import|url\\("
+      - matchRegex:
+          path: data["unavailable.html"]
+          pattern: "running applications keep serving|Running applications keep serving"
+      - matchRegex:
+          path: data["unavailable.json"]
+          pattern: '^\{"errors":\{"detail":"EHOS is unavailable\.'
+
+  # Traefik's request for the page may carry the original request's headers, and the page runs and
+  # loads nothing, so it says so.
+  - it: answers with the whole page whatever the request asks, and allows it nothing
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["nginx.conf"]
+          pattern: "location = /unavailable.html \\{\\s+error_page 503 /pages/unavailable.html;\\s+return 503;"
+      - matchRegex:
+          path: data["nginx.conf"]
+          pattern: "location = /unavailable.json \\{\\s+error_page 503 /pages/unavailable.json;\\s+return 503;"
+      - matchRegex:
+          path: data["nginx.conf"]
+          pattern: "Content-Security-Policy \"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"
+      - matchRegex:
+          path: data["nginx.conf"]
+          pattern: "add_header Cache-Control \"no-store\" always;"
+
+  - it: runs the web server as the chart's other pods run, with no token, and restarts it on a new page
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.securityContext
+          value:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            fsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: "^docker\\.io/nginxinc/nginx-unprivileged:[^@]+@sha256:[a-f0-9]{64}$"
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value: ["nginx", "-c", "/etc/nginx/ehos/nginx.conf", "-g", "daemon off;"]
+      - matchRegex:
+          path: spec.template.metadata.annotations["checksum/page"]
+          pattern: "^[a-f0-9]{64}$"
+
+  - it: is reached by the ingress controller alone, and reaches nothing
+    documentSelector:
+      path: kind
+      value: NetworkPolicy
+    asserts:
+      - equal:
+          path: spec.policyTypes
+          value: ["Ingress", "Egress"]
+      - equal:
+          path: spec.egress
+          value: []
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: kube-system
+                  podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: traefik
+              ports:
+                - port: 8080
+                  protocol: TCP
+
+  - it: refuses a web server's image not pinned by digest
+    set:
+      unavailablePage.imageName: docker.io/nginxinc/nginx-unprivileged:1.30.5-alpine
+    asserts:
+      - failedTemplate:
+          errorPattern: "unavailablePage.imageName must be pinned by digest"
+
+  - it: renders nothing when its values are missing, as under --reuse-values
+    set:
+      unavailablePage: null
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders nothing when it is off
+    set:
+      unavailablePage.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders nothing without the console's Ingress, which its middlewares sit on
+    set:
+      governance.ingress.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0

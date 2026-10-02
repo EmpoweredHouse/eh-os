@@ -119,6 +119,21 @@ defmodule Ehos.Cluster.RolloutTest do
   defp condition(status, type),
     do: Enum.find(status["conditions"] || [], %{}, &(&1["type"] == type))
 
+  # The pods of an application's workload that are not finished, and not going.
+  defp pods(ns, application) do
+    selector =
+      "ehos.empowered.house/application=#{application},app.kubernetes.io/component=workload"
+
+    for pod <- json!(["-n", ns, "get", "pods", "-l", selector, "-o", "json"])["items"],
+        pod["status"]["phase"] not in ["Succeeded", "Failed"],
+        is_nil(pod["metadata"]["deletionTimestamp"]),
+        do: pod
+  end
+
+  # Every container started and ready; a pod with no status yet is not.
+  defp serving?(pod),
+    do: Enum.all?(pod["status"]["containerStatuses"] || [%{}], &(&1["ready"] == true))
+
   defp json!(args) do
     output = kubectl!(args)
     # kubectl merges its warnings into the output: the object starts at the first brace.
@@ -162,6 +177,11 @@ defmodule Ehos.Cluster.RolloutTest do
       workload(ns, spec)["spec"]["replicas"] == 1
     end)
 
+    # The two pods the scale made are gone before this test ends, so no test after it lists them
+    # (CI run 36932097363: the killed-pod test picked one, already deleted). ExUnit sets no order
+    # within a module, so the killed-pod test filters them out as well.
+    await("kept did not come back to one pod", 120, fn -> length(pods(ns, app)) == 1 end)
+
     kubectl!([
       "-n",
       ns,
@@ -193,16 +213,14 @@ defmodule Ehos.Cluster.RolloutTest do
     apps: %{kept: spec},
     env_namespace: ns
   } do
-    selector = "ehos.empowered.house/application=kept,app.kubernetes.io/component=workload"
-    [pod | _others] = json!(["-n", ns, "get", "pods", "-l", selector, "-o", "json"])["items"]
+    pod = await("no pod of kept serves", 60, fn -> Enum.find(pods(ns, "kept"), &serving?/1) end)
     kubectl!(["-n", ns, "delete", "pod", pod["metadata"]["name"], "--wait=false"])
 
     await("no pod of kept serves again", 180, fn ->
       condition(status(spec), "Available")["status"] == "True" and
         Enum.any?(
-          json!(["-n", ns, "get", "pods", "-l", selector, "-o", "json"])["items"],
-          &(&1["metadata"]["name"] != pod["metadata"]["name"] and
-              Enum.all?(&1["status"]["containerStatuses"] || [], fn s -> s["ready"] end))
+          pods(ns, "kept"),
+          &(&1["metadata"]["name"] != pod["metadata"]["name"] and serving?(&1))
         )
     end)
   end

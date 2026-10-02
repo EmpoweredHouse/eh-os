@@ -153,7 +153,8 @@ defmodule Ehos.ClusterCase do
   end
 
   @doc """
-  A GET through the cluster's ingress, returning Req's result.
+  A request through the cluster's ingress, a GET unless `method:` says otherwise, with `body:` and
+  more `headers:` if given, returning Req's result.
 
   It connects to this machine's port 443 and verifies the certificate for `ehos.localhost`, so it
   does not depend on how this machine resolves `*.localhost`. With `ca: false` it verifies against
@@ -161,20 +162,26 @@ defmodule Ehos.ClusterCase do
 
   A gateway error (502, 503, 504) or a failed connection is retried, five times a second apart:
   just after an install or an Ingress change, Traefik takes a few seconds to route to the pod. A
-  certificate that does not verify is not retried.
+  certificate that does not verify is not retried. With `retry: false` nothing is, for a test of
+  what the address answers while EHOS is unavailable.
   """
   @spec request(String.t(), keyword()) :: {:ok, Req.Response.t()} | {:error, Exception.t()}
   def request(path, opts \\ []) do
     transport_opts = if Keyword.get(opts, :ca, true), do: [cacertfile: ca_file()], else: []
+    retry = if Keyword.get(opts, :retry, true), do: &gateway_error?/2, else: false
 
-    Req.get("https://127.0.0.1:#{cluster().https_port}#{path}",
-      headers: [host: Cluster.host()],
-      connect_options: [hostname: Cluster.host(), transport_opts: transport_opts],
-      retry: &gateway_error?/2,
-      retry_delay: 1_000,
-      max_retries: 5,
-      retry_log_level: false,
-      receive_timeout: 5_000
+    Req.request(
+      [
+        method: Keyword.get(opts, :method, :get),
+        url: "https://127.0.0.1:#{cluster().https_port}#{path}",
+        headers: [{"host", Cluster.host()} | Keyword.get(opts, :headers, [])],
+        connect_options: [hostname: Cluster.host(), transport_opts: transport_opts],
+        retry: retry,
+        retry_delay: 1_000,
+        max_retries: 5,
+        retry_log_level: false,
+        receive_timeout: 5_000
+      ] ++ Keyword.take(opts, [:body])
     )
   end
 

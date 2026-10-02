@@ -143,6 +143,14 @@ the new key, and once every workload has restarted with both certificates, remov
   may write EHOS objects in `ehos-system` and nothing else, and its token is mounted in the
   server's container only. Health endpoints are served on an internal port that neither the Service
   nor the Ingress carries.
+- The page for when EHOS is unavailable (`unavailablePage`, on by default, Traefik only): a small
+  web server in `ehos-system`, which only the ingress controller reaches and which reaches nothing,
+  and Traefik `errors` middlewares on the console's Ingresses. While the governance plane has no
+  ready pod, the console's address answers 503 with a page saying that EHOS is unavailable and that
+  running applications keep serving, and `/api`, `/.well-known` and `/schemas`, on a second
+  Ingress, with the same as JSON. EHOS never answers 503 itself, so a 503 there is always the
+  page's. With the web server down too, Traefik answers its own 503; with it down alone, the
+  console still answers.
 - The operator: a Deployment with no ports and no Service. It may read EHOS objects, patch them for
   its finalizer, write their status, hold its leader-election lease and record events. It makes
   each environment's namespace `ehos-env-<name>`, and holds its writes and Secrets there through a
@@ -216,3 +224,7 @@ Kubernetes: `>=1.33.0-0`
 | imagePullSecrets | list | `[]` | Secrets for pulling the image, as `[{name: …}]`. The GHCR package is private until the project is opened. |
 | operator.replicas | int | `1` | Number of operator replicas. Only the leader acts; the others wait on the lease. |
 | operator.resources | object | `{"limits":{"cpu":"500m","memory":"256Mi"},"requests":{"cpu":"50m","memory":"128Mi"}}` | Requests and limits of the operator container. |
+| unavailablePage.enabled | bool | `true` | Serve the page. Traefik only: set `false` with another ingress controller, which would not know the middlewares. |
+| unavailablePage.imageName | string | `"docker.io/nginxinc/nginx-unprivileged:1.30.5-alpine@sha256:ed04ec1ff34502c339ee5c3ae3f855442398edc1d05591e2b98981dcbbd20b1e"` | The web server's image, pinned by digest: nginx's unprivileged build, stable 1.30.5 on Alpine. |
+| unavailablePage.replicas | int | `1` | Replicas of the web server. While it has none, the console still answers when the governance plane does, and Traefik's own 503 when it does not. |
+| unavailablePage.resources | object | `{"limits":{"cpu":"100m","memory":"64Mi"},"requests":{"cpu":"10m","memory":"16Mi"}}` | Requests and limits of the web server's container. |
