@@ -60,11 +60,18 @@ defmodule Ehos.SignIn.Pruner do
     {:noreply, schedule(opts)}
   end
 
-  # Any error, not the database's alone: one store's fault must not keep the others unpruned.
+  # Any exception, not the database's alone: one store's fault must not keep the others unpruned.
+  # The database's are expected now and then; any other is a defect, logged with where it arose.
   defp prune({what, prune}) do
     :ok = prune.()
   rescue
-    error -> Logger.warning("#{what} could not be pruned: #{Exception.message(error)}")
+    error in [DBConnection.ConnectionError, Postgrex.Error] ->
+      Logger.warning("#{what} could not be pruned: #{Exception.message(error)}")
+
+    error ->
+      Logger.error(
+        "#{what} could not be pruned: " <> Exception.format(:error, error, __STACKTRACE__)
+      )
   end
 
   defp prunes,

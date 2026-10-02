@@ -112,8 +112,8 @@ defmodule Ehos.SignIn.PrunerTest do
         now: now - SignIn.absolute_limit_seconds() - 3600
       )
 
-    # No pass of its own within the test: it makes the one it is sent, and the call that follows
-    # returns once that pass is done.
+    # Its own first pass is most likely an hour away; the call after the pass it is sent returns
+    # once that pass is done.
     pruner =
       start_supervised!(
         {Pruner,
@@ -162,7 +162,10 @@ defmodule Ehos.SignIn.PrunerTest do
         stop_supervised!(Pruner)
       end)
 
-    assert log =~ "sign-in codes could not be pruned: the store is broken"
+    assert log =~
+             "[error] sign-in codes could not be pruned: ** (RuntimeError) the store is broken"
+
+    assert log =~ "pruner_test.exs"
   end
 
   test "is started on a governance node when enabled, and not otherwise" do
