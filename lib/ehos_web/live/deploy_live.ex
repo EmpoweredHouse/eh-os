@@ -179,6 +179,34 @@ defmodule EhosWeb.DeployLive do
         </:item>
       </.list>
 
+      <section :if={@pending.preview.sign_in} id="deploy-sign-in" class="space-y-2">
+        <.notice :if={@pending.preview.sign_in.adds} id="deploy-sign-in-added">
+          This deployment signs people in to {@pending.preview.application} through EHOS: its
+          workload becomes a client of sign-in in {@pending.preview.environment.name}.
+        </.notice>
+
+        <.table
+          :if={@pending.preview.sign_in.applications != []}
+          id="deploy-sign-in-applications"
+          rows={@pending.preview.sign_in.applications}
+          row_id={&"deploy-sign-in-#{&1.name}"}
+        >
+          <:col :let={other} label="Its pages call">
+            <span class="font-mono">{other.name}</span>
+            <.badge :if={other.new} kind={:neutral}>new</.badge>
+          </:col>
+          <:col :let={other} label="Credentials for it">
+            <%= if other.agreed do %>
+              agreed by its side
+            <% else %>
+              <span id={"deploy-sign-in-#{other.name}-waits"}>
+                none until someone who may deploy {other.name} in {@pending.preview.environment.name} agrees
+              </span>
+            <% end %>
+          </:col>
+        </.table>
+      </section>
+
       <.table
         :if={@pending.preview.needs != []}
         id="deploy-needs"

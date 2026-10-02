@@ -101,7 +101,7 @@ defmodule Ehos.DeploymentHistoryTest do
     test "say whose a name is that refused one", c do
       cluster_takes_it()
       {:ok, _} = deploy(c.admin, c.production, v2())
-      {:ok, _} = deploy(c.admin, c.production, rename_v2(v2(), "ledger-api"))
+      {:ok, _} = deploy(c.admin, c.production, rename_manifest_v2(v2(), "ledger-api"))
 
       with_api = update_in(v2(), ["serves"], &(&1 ++ [%{"name" => "api", "port" => 4002}]))
       assert deploy(c.admin, c.production, with_api) == {:error, :name_taken}
@@ -192,7 +192,9 @@ defmodule Ehos.DeploymentHistoryTest do
     test "shows each application's deployment in force to those who may see it", c do
       cluster_takes_it()
       {:ok, ledger_deployment} = deploy(c.admin, c.production, v2())
-      {:ok, _} = deploy(c.admin, c.production, v2() |> Map.delete("needs") |> rename_v2("other"))
+
+      {:ok, _} =
+        deploy(c.admin, c.production, v2() |> Map.delete("needs") |> rename_manifest_v2("other"))
 
       ClusterMock |> stub(:apply_deployment, fn _ -> {:error, {:invalid, "no"}} end)
       {:error, {:cluster_refused, _}} = deploy(c.admin, c.production, v2(), @other_image)
@@ -269,24 +271,5 @@ defmodule Ehos.DeploymentHistoryTest do
       assert deploy(c.operator, c.production, v2(), @other_image, in_force: preview.in_force) ==
                {:error, :changed}
     end
-  end
-
-  defp rename_v2(document, name) do
-    rename = &String.replace(&1, ~r/\Aledger\./, "#{name}.")
-
-    document
-    |> Map.put("application", name)
-    |> update_in(["offers", "capabilities"], fn capabilities ->
-      Enum.map(capabilities, &%{&1 | "name" => rename.(&1["name"])})
-    end)
-    |> update_in(["offers", "roles"], fn roles ->
-      Enum.map(roles, fn role ->
-        %{
-          role
-          | "name" => rename.(role["name"]),
-            "capabilities" => Enum.map(role["capabilities"], rename)
-        }
-      end)
-    end)
   end
 end

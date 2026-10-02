@@ -9,13 +9,15 @@ defmodule Ehos.SignIn.Clients.Deployments do
     and `post_logout_redirect_uri` the same host's root, each exactly (D-64, D-68);
   - `jwks` holds the one public key the operator reported;
   - `own` is the application's audience, `<application>/<environment>`;
-  - `resources` maps its own address, `https://<host>`, to that audience. The other applications
-    of `signIn` are added once their side has agreed (Stage 9's step 3).
+  - `resources` maps its own address, `https://<host>`, to that audience, and the address of each
+    other application its `signIn` names and whose side has agreed (D-70) to that application's
+    audience, `<other>/<environment>`. One named and not agreed is not there, so a request naming
+    it is `invalid_target`; one agreed and no longer named is not there either.
 
-  The address is `Ehos.Deployments.web_address/2`'s, as for every application's address (D-55).
-  The key is the poller's copy of what the operator reported, so a rotated key is trusted from the
-  pass after it is reported, within an interval. One indexed query per request; nothing asks the
-  cluster.
+  Every address is `Ehos.Deployments.web_address/2`'s, as for every application's address (D-55,
+  D-68). The key is the poller's copy of what the operator reported, so a rotated key is trusted
+  from the pass after it is reported, within an interval. Two indexed queries per request, the
+  deployment and its agreements; nothing asks the cluster.
   """
 
   @behaviour Ehos.SignIn.Clients
@@ -25,13 +27,13 @@ defmodule Ehos.SignIn.Clients.Deployments do
   alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
   alias Ehos.Repo
-  alias Ehos.SignIn.Client
+  alias Ehos.SignIn.{Agreements, Client}
 
   @impl true
   def fetch(client_id) when is_binary(client_id) do
     with [application, environment] <- String.split(client_id, "/"),
-         %Deployment{client_key: %{} = key} <- active(application, environment) do
-      {:ok, client(application, environment, key)}
+         %Deployment{client_key: %{} = key} = deployment <- active(application, environment) do
+      {:ok, client(application, environment, key, agreed(deployment))}
     else
       _none -> :error
     end
@@ -52,9 +54,21 @@ defmodule Ehos.SignIn.Clients.Deployments do
     )
   end
 
-  defp client(application, environment, key) do
+  # D-64, D-70: what its spec names and the other side agreed to, both.
+  defp agreed(%Deployment{spec: %{"signIn" => %{"applications" => named}}} = deployment)
+       when is_list(named) do
+    agreed = Agreements.agreed(deployment.application_id, deployment.environment_id)
+    Enum.filter(named, &(&1 in agreed))
+  end
+
+  defp agreed(_deployment), do: []
+
+  defp client(application, environment, key, others) do
     address = Deployments.web_address(application, environment)
     own = "#{application}/#{environment}"
+
+    resources =
+      Map.new(others, &{Deployments.web_address(&1, environment), "#{&1}/#{environment}"})
 
     %Client{
       client_id: own,
@@ -62,7 +76,7 @@ defmodule Ehos.SignIn.Clients.Deployments do
       post_logout_redirect_uri: address <> "/",
       jwks: %{"keys" => [key]},
       own: own,
-      resources: %{address => own}
+      resources: Map.put(resources, address, own)
     }
   end
 end

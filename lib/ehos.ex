@@ -33,6 +33,8 @@ defmodule Ehos do
       Resources.Binding,
       Resources.Resource,
       SignIn,
+      SignIn.Agreement,
+      SignIn.Agreements,
       SignIn.Client,
       SignIn.Clients,
       SignIn.Pruner,

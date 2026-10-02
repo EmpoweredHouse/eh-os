@@ -15,7 +15,8 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
   alias Ehos.Deployments.{ClusterMock, Deployment}
   alias Ehos.Environments.Environment
   alias Ehos.Operator.Workload
-  alias Ehos.SignIn.{Client, ClientsMock, Token}
+  alias Ehos.SignIn
+  alias Ehos.SignIn.{Agreements, Client, ClientsMock, Token}
   alias Ehos.SignIn.Clients.Deployments, as: FromDeployments
 
   @moduletag evidence: "D-64"
@@ -119,7 +120,7 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
                   post_logout_redirect_uri: address <> "/",
                   jwks: %{"keys" => [public]},
                   own: client_id(c),
-                  # Step 3 adds pages once its side agrees.
+                  # pages is named, and not agreed (D-70).
                   resources: %{address => client_id(c)}
                 }}
     end
@@ -229,6 +230,118 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
           ] do
         reconcile(reported(deployment, other))
         assert Repo.reload!(deployment).client_key == nil, inspect(other)
+      end
+    end
+  end
+
+  describe "the applications its pages call (D-64, D-68, D-70)" do
+    setup c do
+      {:ok, _tax} =
+        Deployments.deploy(
+          c.admin,
+          c.production,
+          @image,
+          @v2 |> File.read!() |> Jason.decode!() |> rename_manifest_v2("tax") |> Jason.encode!()
+        )
+
+      tax = Ehos.Applications.get_application_by_name("tax")
+      tax_side = person_fixture()
+
+      bind_role(
+        tax_side,
+        "ehos.application_administrator",
+        {:application, tax.id, c.production.id}
+      )
+
+      domain = URI.parse(Credentials.issuer()).host
+
+      %{
+        tax: tax,
+        tax_side: Scope.for_person(tax_side),
+        tax_address: "https://tax.#{c.production.name}.#{domain}",
+        own_address: "https://ledger.#{c.production.name}.#{domain}"
+      }
+    end
+
+    defp resources(c) do
+      {:ok, %Client{resources: resources}} = FromDeployments.fetch(client_id(c))
+      resources
+    end
+
+    test "are its resources only once their side agrees, each at its one address", c do
+      {_private, public} = key()
+      deployment = deploy(c, manifest(%{"applications" => ["tax"]}))
+      reconcile(reported(deployment, public))
+
+      # Declared is asking: only its own application.
+      assert resources(c) == %{c.own_address => client_id(c)}
+
+      {:ok, _} = Agreements.agree(c.tax_side, "ledger", c.tax, c.production)
+
+      assert resources(c) == %{
+               c.own_address => client_id(c),
+               c.tax_address => "tax/#{c.production.name}"
+             }
+
+      # Withdrawn: gone from the next request.
+      {:ok, _} = Agreements.withdraw(c.tax_side, "ledger", c.tax, c.production)
+      assert resources(c) == %{c.own_address => client_id(c)}
+    end
+
+    test "an agreed application its active deployment no longer names is none of them", c do
+      {_private, public} = key()
+      first = deploy(c, manifest(%{"applications" => ["tax"]}))
+      reconcile(reported(first, public))
+      {:ok, _} = Agreements.agree(c.tax_side, "ledger", c.tax, c.production)
+
+      later = deploy(c, manifest(%{}), @later)
+      reconcile(reported(later, public))
+      assert resources(c) == %{c.own_address => client_id(c)}
+
+      # Named again, the agreement still holds (D-70): it was given to ledger's pages.
+      again = deploy(c, manifest(%{"applications" => ["tax"]}))
+      reconcile(reported(again, public))
+      assert Map.has_key?(resources(c), c.tax_address)
+    end
+
+    # D-68's Confirmation: another of its addresses is refused, as invalid_target.
+    test "an agreed application's other address is invalid_target at the authorization endpoint",
+         c do
+      {_private, public} = key()
+      deployment = deploy(c, manifest(%{"applications" => ["tax"]}))
+      reconcile(reported(deployment, public))
+      {:ok, _} = Agreements.agree(c.tax_side, "ledger", c.tax, c.production)
+      stub(ClientsMock, :fetch, &FromDeployments.fetch/1)
+      {:ok, client} = FromDeployments.fetch(client_id(c))
+
+      request = fn resource ->
+        SignIn.authorize(
+          %{
+            "response_type" => "code",
+            "client_id" => client.client_id,
+            "redirect_uri" => client.redirect_uri,
+            "scope" => "openid",
+            "state" => "s",
+            "nonce" => "n",
+            "code_challenge" => String.duplicate("c", 43),
+            "code_challenge_method" => "S256",
+            "resource" => resource
+          },
+          nil,
+          nil
+        )
+      end
+
+      # Its one address goes on to sign the person in.
+      assert request.(c.tax_address) == {:sign_in, :required}
+
+      for other <- [
+            c.tax_address <> "/",
+            String.replace(c.tax_address, "https://tax.", "https://tax-api."),
+            String.replace(c.tax_address, "https://", "http://")
+          ] do
+        assert {:redirect, url} = request.(other)
+        assert URI.decode_query(URI.parse(url).query)["error"] == "invalid_target", other
       end
     end
   end
