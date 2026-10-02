@@ -54,9 +54,10 @@ fail.
 
 ### Consequences
 
-- Good, because every client still sends `nonce`, and every ID token carries the value its request
-  sent, which the relying party checks against its own session: an ID token from another request
-  is refused there, whatever happened to the code.
+- Good, because every client still sends `nonce`, and every ID token the code exchange returns
+  carries the value its authorization request sent, which the relying party checks against its own
+  session: an ID token from another request is refused there, whatever happened to the code. A
+  renewal's ID token carries none, as OpenID Connect Core §12.2 allows (Stage 9's #133).
 - Good, because D-66's rule holds: one more named failure, with its reason, and nothing tolerated.
 - Bad, because a relying party outside the BEAM that leaves `nonce` out, as OpenID Connect allows,
   is refused. Every client EHOS has is a workload it deploys, and the Plug sends `nonce`.
