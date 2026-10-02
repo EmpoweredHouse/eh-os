@@ -65,10 +65,25 @@ defmodule Ehos.Credentials.IssuerTest do
     end
   end
 
-  test "a refused issuer's reason never shows a user part, which can hold a password" do
-    assert {:error, reason} = Credentials.check_issuer("http://user:secret@localhost")
+  test "a refused issuer's reason shows its scheme, host and port, and nothing that can hold a secret" do
+    for issuer <- [
+          "http://user:secret@localhost",
+          "https://ehos.example.com?token=secret",
+          "https://ehos.example.com#secret",
+          "https://ehos.example.com/secret",
+          "http://ehos.example.com:8080/?secret"
+        ] do
+      assert {:error, reason} = Credentials.check_issuer(issuer)
+      refute reason =~ "secret", issuer
+      assert reason =~ "with more, not shown", issuer
+    end
+
+    assert {:error, reason} = Credentials.check_issuer("http://ehos.example.com:8080")
+    assert reason =~ ~s("http://ehos.example.com:8080":)
+
+    # A string that is no address at all is not repeated.
+    assert {:error, reason} = Credentials.check_issuer("secret-not-a-url")
     refute reason =~ "secret"
-    assert reason =~ "[redacted]@localhost"
 
     # Without one at all, refused the same way rather than crashing.
     assert {:error, _reason} = Credentials.check_issuer(nil)
