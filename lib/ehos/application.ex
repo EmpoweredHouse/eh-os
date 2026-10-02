@@ -31,10 +31,14 @@ defmodule Ehos.Application do
 
   @doc """
   What must hold before a node in `role` starts: for the governance plane, that the longest
-  credential it publishes covers the lifetime it issues (D-44).
+  credential it publishes covers the lifetime it issues (D-44), and that its issuer is HTTPS, or
+  plain HTTP on a loopback host alone (#118).
   """
   @spec preflight(Ehos.Role.t()) :: :ok | {:error, String.t()}
-  def preflight(:governance), do: Ehos.Credentials.check_lifetime()
+  def preflight(:governance) do
+    with :ok <- Ehos.Credentials.check_lifetime(), do: Ehos.Credentials.check_issuer()
+  end
+
   def preflight(:operator), do: :ok
 
   @doc """

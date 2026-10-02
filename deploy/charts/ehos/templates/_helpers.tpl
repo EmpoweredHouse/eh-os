@@ -241,13 +241,28 @@ refuses rather than start an operator with no quota or network rules to apply.
 {{- end -}}
 
 {{/*
+The scheme of the console's public address: https, or http on a loopback host alone, which EHOS
+refuses to start without (#118, Ehos.Credentials.check_issuer/1), so the chart refuses it first.
+*/}}
+{{- define "ehos.urlScheme" -}}
+{{- $scheme := (.Values.governance.url | default dict).scheme | default "https" -}}
+{{- if not (has $scheme (list "https" "http")) -}}
+{{- fail (printf "governance.url.scheme: %q is neither https nor http" $scheme) -}}
+{{- end -}}
+{{- if and (eq $scheme "http") (not (has (include "ehos.host" .) (list "localhost" "127.0.0.1"))) -}}
+{{- fail (printf "governance.url.scheme: http serves the credentials' keys over plain HTTP; it is refused but on localhost or 127.0.0.1, not on %q" (include "ehos.host" .)) -}}
+{{- end -}}
+{{- $scheme -}}
+{{- end -}}
+
+{{/*
 The issuer credentials carry, EHOS's public address, as the governance plane forms it from
 governance.url (config/runtime.exs): the port only when it is not the scheme's own. A workload is
 given it as EHOS_ISSUER (D-56).
 */}}
 {{- define "ehos.issuer" -}}
 {{- $url := .Values.governance.url | default dict -}}
-{{- $scheme := $url.scheme | default "https" -}}
+{{- $scheme := include "ehos.urlScheme" . -}}
 {{- $port := $url.port | default 443 | int -}}
 {{- if or (and (eq $scheme "https") (eq $port 443)) (and (eq $scheme "http") (eq $port 80)) -}}
 {{- printf "%s://%s" $scheme (include "ehos.host" .) -}}
