@@ -17,7 +17,8 @@ defmodule EhosWeb.SignIn.TokenTest do
   alias Ehos.Authority.RoleBinding
   alias Ehos.Credentials
   alias Ehos.Repo
-  alias Ehos.SignIn.{Client, ClientsMock, RefreshToken}
+  alias Ehos.SignIn
+  alias Ehos.SignIn.{Client, ClientsMock, Code, RefreshToken}
 
   @moduletag evidence: "D-64"
 
@@ -818,6 +819,36 @@ defmodule EhosWeb.SignIn.TokenTest do
 
       assert %{"error" => "invalid_grant"} =
                context |> refresh(body["refresh_token"]) |> json_response(400)
+    end
+  end
+
+  ## Pruning
+
+  # #138: what sign-in no longer needs is pruned by Ehos.SignIn.Pruner alone. A prune on the
+  # request, after its transaction committed, could answer 500 for a code or a token already
+  # issued; these requests prune nothing, so it cannot.
+  describe "pruning" do
+    test "an authorization, a code exchange and a renewal leave expired rows to the pruner",
+         context do
+      now = System.os_time(:second)
+      expired_code = "expired-code-#{System.unique_integer([:positive])}"
+      expired_token = "expired-token-#{System.unique_integer([:positive])}"
+
+      Repo.insert!(%Code{code_hash: Secret.hash(expired_code), expires_at: now - 3600})
+
+      Repo.insert!(%RefreshToken{
+        token_hash: Secret.hash(expired_token),
+        family_id: Ecto.UUID.generate(),
+        generation: 0,
+        data: %{},
+        expires_at: now - SignIn.absolute_limit_seconds() - 3600
+      })
+
+      body = signed_in(context)
+      assert context |> refresh(body["refresh_token"]) |> json_response(200)
+
+      assert Repo.get(Code, Secret.hash(expired_code))
+      assert Repo.get(RefreshToken, Secret.hash(expired_token))
     end
   end
 

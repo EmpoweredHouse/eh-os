@@ -264,10 +264,7 @@ defmodule Ehos.SignIn.Token do
     response(issued, refresh.token, id_token)
   end
 
-  defp exchanged({:ok, body}, _client, _person, _resource) do
-    :ok = RefreshStore.prune()
-    {:ok, body}
-  end
+  defp exchanged({:ok, body}, _client, _person, _resource), do: {:ok, body}
 
   defp exchanged({:error, :session_ended}, _client, _person, _resource),
     do: invalid_grant("the session signed out")
@@ -348,10 +345,7 @@ defmodule Ehos.SignIn.Token do
     end)
   end
 
-  defp renewal({:ok, {:ok, body}}, _client, _person, _audience, _resource) do
-    :ok = RefreshStore.prune()
-    {:ok, body}
-  end
+  defp renewal({:ok, {:ok, body}}, _client, _person, _audience, _resource), do: {:ok, body}
 
   defp renewal({:ok, {:error, reason}}, _client, _person, _audience, _resource),
     do: invalid_grant(reason)

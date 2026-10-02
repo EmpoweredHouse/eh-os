@@ -1,7 +1,8 @@
 defmodule Ehos.SignIn.PrunerTest do
-  # #129: the pruner forgets ended sessions on its own, every interval, and a pass the database
-  # does not answer is logged and made again on the next. The governance plane starts it when it
-  # is enabled.
+  # #129, #138: the pruner forgets ended sessions, expired codes and expired refresh tokens on its
+  # own, every interval; a store whose prune raises is logged, the others are still pruned, and it
+  # is pruned again on the next pass. The governance plane starts it when it is
+  # enabled.
   #
   # Not async: the pruner is its own process, which the sandbox is shared with, and one test sets
   # the application's environment.
@@ -9,8 +10,9 @@ defmodule Ehos.SignIn.PrunerTest do
 
   import ExUnit.CaptureLog
 
+  alias Attesto.{AuthorizationCode, RefreshToken, Secret}
   alias Ehos.SignIn
-  alias Ehos.SignIn.{EndedSession, Pruner}
+  alias Ehos.SignIn.{Code, CodeStore, EndedSession, Pruner, RefreshStore}
 
   @moduletag evidence: "D-64"
 
@@ -37,7 +39,11 @@ defmodule Ehos.SignIn.PrunerTest do
 
     log =
       capture_log(fn ->
-        start_supervised!({Pruner, name: :pruner_under_test, interval: 10, prune: prune})
+        start_supervised!(
+          {Pruner,
+           name: :pruner_under_test, interval: 10, prunes: [{"ended sign-in sessions", prune}]}
+        )
+
         assert_receive {:pruned, 2}, 1_000
         assert_receive {:pruned, 3}, 1_000
         stop_supervised!(Pruner)
@@ -57,11 +63,109 @@ defmodule Ehos.SignIn.PrunerTest do
 
     start_supervised!(
       {Pruner,
-       name: :pruner_under_test, interval: :timer.hours(1), first_within: 10, prune: prune}
+       name: :pruner_under_test,
+       interval: :timer.hours(1),
+       first_within: 10,
+       prunes: [{"ended sign-in sessions", prune}]}
     )
 
     assert_receive :pruned, 1_000
     refute_receive :pruned, 100
+  end
+
+  test "a pass prunes ended sessions, expired codes and expired refresh tokens" do
+    now = System.os_time(:second)
+
+    ended =
+      Repo.insert!(%EndedSession{
+        sid: "sid-#{System.unique_integer([:positive])}",
+        ended_at: now - SignIn.absolute_limit_seconds() - 60
+      })
+
+    {:ok, code} =
+      AuthorizationCode.issue(
+        CodeStore,
+        %{
+          client_id: "ledger/production",
+          redirect_uri: "https://ledger.production.ehos.test/auth/ehos/callback",
+          code_challenge: Base.url_encode64(:crypto.hash(:sha256, "v"), padding: false),
+          code_challenge_method: "S256",
+          subject: Ecto.UUID.generate(),
+          scope: ["openid"],
+          claims: %{"nonce" => "n"}
+        },
+        ttl: 1,
+        now: now - 3600
+      )
+
+    {:ok, refresh} =
+      RefreshToken.issue(
+        RefreshStore,
+        %{
+          subject: Ecto.UUID.generate(),
+          client_id: "ledger/production",
+          scope: ["openid"],
+          auth_time: now,
+          claims: %{"granted" => ["ledger/production"]}
+        },
+        ttl: 1,
+        now: now - SignIn.absolute_limit_seconds() - 3600
+      )
+
+    # Its own first pass is most likely an hour away; the call after the pass it is sent returns
+    # once that pass is done.
+    pruner =
+      start_supervised!(
+        {Pruner,
+         name: :pruner_under_test, interval: :timer.hours(1), first_within: :timer.hours(1)}
+      )
+
+    send(pruner, :pass)
+    _state = :sys.get_state(pruner)
+
+    refute Repo.get(EndedSession, ended.sid)
+    refute Repo.get(Code, Secret.hash(code))
+    assert RefreshStore.get(Secret.hash(refresh.token)) == :error
+  end
+
+  # Any error, not the database's alone: a store whose prune raises must not keep the stores
+  # after it unpruned, on this pass or the next, and is itself pruned again on the next.
+  test "a store whose prune raises is logged, the others are still pruned, and it is tried again" do
+    test = self()
+
+    log =
+      capture_log(fn ->
+        start_supervised!(
+          {Pruner,
+           name: :pruner_under_test,
+           interval: 10,
+           first_within: 1,
+           prunes: [
+             {"sign-in codes",
+              fn ->
+                send(test, :codes)
+                raise "the store is broken"
+              end},
+             {"refresh tokens",
+              fn ->
+                send(test, :tokens)
+                :ok
+              end}
+           ]}
+        )
+
+        for _pass <- 1..2 do
+          assert_receive :codes, 1_000
+          assert_receive :tokens, 1_000
+        end
+
+        stop_supervised!(Pruner)
+      end)
+
+    assert log =~
+             "[error] sign-in codes could not be pruned: ** (RuntimeError) the store is broken"
+
+    assert log =~ "pruner_test.exs"
   end
 
   test "is started on a governance node when enabled, and not otherwise" do
