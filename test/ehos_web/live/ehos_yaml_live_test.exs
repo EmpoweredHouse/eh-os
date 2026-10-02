@@ -133,6 +133,28 @@ defmodule EhosWeb.EhosYamlLiveTest do
     assert text(view, "#check-health") =~ "port 4001"
   end
 
+  # D-69: whether the file's pages sign people in, and for which other applications.
+  test "a v2 file shows whether its pages sign people in", %{conn: conn} do
+    file = """
+    schema: ehos.yaml/v2
+    serves:
+      - name: web
+        port: 4000
+        public: true
+    health:
+      port: 4001
+      ready: /r
+      live: /l
+    """
+
+    assert conn |> open() |> paste(file) |> text("#check-sign-in") =~ "sign nobody in"
+
+    assert conn
+           |> open()
+           |> paste(file <> "sign_in:\n  applications: [ledger]\n")
+           |> text("#check-sign-in") =~ "for ledger"
+  end
+
   test "an uploaded file is checked as a pasted one is", %{conn: conn} do
     view = open(conn)
 

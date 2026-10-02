@@ -44,11 +44,18 @@ defmodule Ehos.Applications.EhosYaml.V1 do
   def read(data) do
     with {:ok, valid} <- Schema.validate(data, @root, @schema, @words),
          :ok <- beside_the_schema(valid) do
-      {:ok, model(valid)}
+      {:ok, model(valid, @version)}
     end
   end
 
-  defp beside_the_schema(valid) do
+  @doc false
+  # The reasons and the model every later version shares with this one, which reads them the same.
+  @spec words() :: map()
+  def words, do: @words
+
+  @doc false
+  @spec beside_the_schema(map()) :: :ok | {:error, [Schema.error()]}
+  def beside_the_schema(valid) do
     serves = valid |> Map.get("serves", []) |> Enum.with_index()
     health_port = get_in(valid, ["health", "port"])
 
@@ -82,11 +89,13 @@ defmodule Ehos.Applications.EhosYaml.V1 do
     Enum.reverse(errors)
   end
 
-  defp model(valid) do
+  @doc false
+  @spec model(map(), String.t()) :: EhosYaml.t()
+  def model(valid, version) do
     health = Map.fetch!(valid, "health")
 
     %EhosYaml{
-      version: @version,
+      version: version,
       application: Map.get(valid, "application"),
       database: database(get_in(valid, ["needs", "database"])),
       serves:
@@ -111,5 +120,7 @@ defmodule Ehos.Applications.EhosYaml.V1 do
     }
   end
 
-  defp error(path, message), do: %{path: path, line: nil, message: message}
+  @doc false
+  @spec error(list(), String.t()) :: Schema.error()
+  def error(path, message), do: %{path: path, line: nil, message: message}
 end

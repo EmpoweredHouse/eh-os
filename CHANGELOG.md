@@ -9,6 +9,20 @@ break what the one before it offered.
 
 ### Added
 
+- `ehos.yaml/v2` ([D-51](docs/adr/0051-ehos-yaml-is-defined-by-ehos.md),
+  [D-69](docs/adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md)):
+  v1 and the key `sign_in`, whose presence makes the workload a client of sign-in through EHOS.
+  `sign_in: {}` asks for its own application only, and `sign_in.applications` names the others,
+  each once and never its own; `sign_in` without a public entry `web` is refused. EHOS serves the
+  schema at `/schemas/ehos.yaml/v2.json`, reads v1 and v2 into one model, and converts a v1 file
+  to v2 unchanged but for `schema`: a v1 file signs nobody in.
+  - `ehos.manifest/v2` carries `sign_in` when its `ehos_yaml` is `ehos.yaml/v2`. `sign_in: {}` is
+    kept in the canonical form, so it is a new version, and `sign_in.applications` is sorted; it
+    is not in the authority form.
+  - A deployment of a manifest that declares `sign_in` writes `spec.signIn`, which the operator
+    gives a client key for.
+  - The console's **Check ehos.yaml** page says whether a file's pages sign people in.
+
 - The operator gives a workload whose `EhosDeployment` spec has `signIn`, which the governance
   plane writes for a manifest that declares `sign_in`, a client key for sign-in
   ([D-64](docs/adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md),

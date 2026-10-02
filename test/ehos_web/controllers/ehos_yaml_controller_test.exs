@@ -40,7 +40,7 @@ defmodule EhosWeb.EhosYamlControllerTest do
     assert %{
              "valid" => true,
              "version" => "ehos.yaml/v1",
-             "latest" => "ehos.yaml/v1",
+             "latest" => "ehos.yaml/v2",
              "document" => %{
                "application" => nil,
                "needs" => %{"database" => nil},
@@ -111,6 +111,32 @@ defmodule EhosWeb.EhosYamlControllerTest do
 
     assert digest == parsed.digest
     assert authority_digest == parsed.authority_digest
+  end
+
+  # D-69: a v2 manifest of ehos.yaml/v2 says whether its pages sign people in.
+  test "a v2 manifest's runtime has sign_in, read from ehos.yaml/v2", %{conn: conn, token: token} do
+    body =
+      "test/support/fixtures/manifests/ledger.v2.json"
+      |> File.read!()
+      |> Jason.decode!()
+      |> Map.merge(%{"ehos_yaml" => "ehos.yaml/v2", "sign_in" => %{"applications" => ["pages"]}})
+      |> Jason.encode!()
+
+    assert %{"runtime" => runtime} =
+             conn |> check(token, body, "application/json") |> json_response(200)
+
+    # Exactly the ehos.yaml keys of its version, and the version: nothing else the model has.
+    assert runtime |> Map.keys() |> Enum.sort() == ~w(ehos_yaml health needs serves sign_in)
+    assert runtime["sign_in"] == %{"applications" => ["pages"]}
+  end
+
+  test "a v2 manifest of ehos.yaml/v1 has no sign_in in its runtime", %{conn: conn, token: token} do
+    body = File.read!("test/support/fixtures/manifests/ledger.v2.json")
+
+    assert %{"runtime" => runtime} =
+             conn |> check(token, body, "application/json") |> json_response(200)
+
+    assert runtime |> Map.keys() |> Enum.sort() == ~w(ehos_yaml health needs serves)
   end
 
   test "a refused manifest gives the manifest's own reasons", %{conn: conn, token: token} do

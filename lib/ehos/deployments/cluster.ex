@@ -64,8 +64,10 @@ defmodule Ehos.Deployments.Cluster do
   The `EhosDeployment` spec for `deployment` (D-55), decided as the deployment with the id `id`:
   every entry the manifest serves, exposed as the developer asked, since every environment in
   Stage 5 allows exposure; the health port and paths; the migrate command when there is a database
-  to migrate; and the data binding. `deployment` is the id, which the operator reports its status
-  under and ignores when it builds the workload (D-65).
+  to migrate; the data binding; and `signIn` when the manifest declares `sign_in` (D-69), with the
+  other applications it names, sorted, which the operator gives the workload a client key for.
+  `deployment` is the id, which the operator reports its status under and ignores when it builds
+  the workload (D-65).
   """
   @spec spec(deployment(), Ecto.UUID.t()) :: map()
   def spec(%{runtime: %EhosYaml{} = runtime} = deployment, id) when is_binary(id) do
@@ -85,7 +87,13 @@ defmodule Ehos.Deployments.Cluster do
       }
     }
     |> put_data(deployment.data, runtime.database)
+    |> put_sign_in(runtime.sign_in)
   end
+
+  defp put_sign_in(spec, nil), do: spec
+
+  defp put_sign_in(spec, %EhosYaml.SignIn{applications: applications}),
+    do: Map.put(spec, "signIn", %{"applications" => Enum.sort(applications)})
 
   defp put_data(spec, nil, _database), do: spec
 

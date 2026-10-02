@@ -20,25 +20,27 @@ defmodule Ehos.Applications.EhosYaml do
 
   A refusal lists every reason with the path of the value it is about and the line it is on.
 
-  Only `ehos.yaml/v1` exists. A later version adds a schema, a parser and a conversion from the
-  one before it, which changes no meaning (D-51).
+  `ehos.yaml/v1` and `ehos.yaml/v2` exist; v2 adds `sign_in` (D-69). Each later version adds a
+  schema, a parser and a conversion from the one before it, which changes no meaning (D-51):
+  `converted/1` gives a document of an older version in the newest.
   """
 
-  alias Ehos.Applications.EhosYaml.{Database, Health, Path, Serve, V1, Yaml}
+  alias Ehos.Applications.EhosYaml.{Database, Health, Path, Serve, SignIn, V1, V2, Yaml}
 
   @enforce_keys [:version, :health]
-  defstruct [:version, :application, :database, :health, serves: []]
+  defstruct [:version, :application, :database, :health, :sign_in, serves: []]
 
   @typedoc """
   A file as EHOS reads it: the version it was written in, the application it names, if any, the
-  database it needs, if any, what it serves and where it is probed.
+  database it needs, if any, what it serves, where it is probed, and whether it signs people in.
   """
   @type t :: %__MODULE__{
           version: String.t(),
           application: String.t() | nil,
           database: Database.t() | nil,
           serves: [Serve.t()],
-          health: Health.t()
+          health: Health.t(),
+          sign_in: SignIn.t() | nil
         }
 
   @typedoc """
@@ -47,8 +49,8 @@ defmodule Ehos.Applications.EhosYaml do
   """
   @type error :: %{path: String.t(), line: pos_integer() | nil, message: String.t()}
 
-  @versions %{"ehos.yaml/v1" => V1}
-  @latest "ehos.yaml/v1"
+  @versions %{"ehos.yaml/v1" => V1, "ehos.yaml/v2" => V2}
+  @latest "ehos.yaml/v2"
   @max_bytes 65_536
   @max_errors 50
   @max_length 256
@@ -123,6 +125,16 @@ defmodule Ehos.Applications.EhosYaml do
   end
 
   @doc """
+  `document`, an `ehos.yaml` decoded and of a version EHOS accepts, written in the newest one
+  (D-51): converted one version at a time, each conversion changing no meaning. A document already
+  in the newest version is returned as it is; anything else is `:error`.
+  """
+  @spec converted(term()) :: {:ok, map()} | :error
+  def converted(%{"schema" => "ehos.yaml/v1"} = document), do: converted(V2.from_v1(document))
+  def converted(%{"schema" => @latest} = document), do: {:ok, document}
+  def converted(_document), do: :error
+
+  @doc """
   The model as a JSON document with string keys: every key the version has, defaults applied, and
   `nil` for what the file does not ask for. It is what EHOS reads, not what the file says, so it
   is shown and never stored as the file.
@@ -136,8 +148,24 @@ defmodule Ehos.Applications.EhosYaml do
       "serves" => Enum.map(model.serves, &Map.from_struct/1),
       "health" => Map.from_struct(model.health)
     }
+    |> then(&if("sign_in" in keys(model.version), do: put_sign_in(&1, model.sign_in), else: &1))
     |> stringify()
   end
+
+  @doc "The top-level keys of `version`, from its schema; none for a version EHOS does not accept."
+  @spec keys(String.t()) :: [String.t()]
+  def keys(version) do
+    case schema(version) do
+      {:ok, schema} -> schema |> Map.fetch!("properties") |> Map.keys() |> Enum.sort()
+      :error -> []
+    end
+  end
+
+  # v2's sign_in: absent is nil, as for every key the file does not ask for.
+  defp put_sign_in(map, nil), do: Map.put(map, "sign_in", nil)
+
+  defp put_sign_in(map, %SignIn{} = sign_in),
+    do: Map.put(map, "sign_in", Map.from_struct(sign_in))
 
   defp stringify(%{} = map),
     do: Map.new(map, fn {key, value} -> {to_string(key), stringify(value)} end)

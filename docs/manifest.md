@@ -150,7 +150,7 @@ name.
 | Field | Required | What it holds |
 | --- | --- | --- |
 | `schema` | yes | `"ehos.manifest/v2"` |
-| `ehos_yaml` | yes | The version of `ehos.yaml` the file was written in, `"ehos.yaml/v1"`. `needs`, `serves` and `health` are read as that version |
+| `ehos_yaml` | yes | The version of `ehos.yaml` the file was written in, `"ehos.yaml/v1"` or `"ehos.yaml/v2"`. `needs`, `serves`, `health` and `sign_in` are read as that version |
 | `application` | yes | As in v1. The generator takes it from the contract's domain, or keeps the one `ehos.yaml` names |
 | `offers` | yes | `capabilities` and `roles`, each as in v1 and checked as v1's are, and nothing else |
 | `engine` | no | As in v1 |
@@ -158,9 +158,10 @@ name.
 | `needs` | no | As in `ehos.yaml` of the version `ehos_yaml` names ([docs/ehos-yaml.md](ehos-yaml.md)) |
 | `serves` | no | As in that `ehos.yaml` |
 | `health` | yes | As in that `ehos.yaml`, which requires it |
+| `sign_in` | no | From `ehos.yaml/v2`, as in that `ehos.yaml` ([D-69](adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md)), and `sign_in.applications` may not name `application`. Not in the authority form: an application's side agrees to it on its own (D-64) |
 
-A reason `needs`, `serves` or `health` is refused for is the one `ehos.yaml` gives, with the path of
-the value, such as `serves[0].port: must be an integer from 1024 to 65535`.
+A reason `needs`, `serves`, `health` or `sign_in` is refused for is the one `ehos.yaml` gives, with
+the path of the value, such as `serves[0].port: must be an integer from 1024 to 65535`.
 
 **Which keys of `needs` are authority.** Every key a manifest accepts under `needs` is marked in
 EHOS's definition of v2 (`Ehos.Applications.Manifest.V2`): it either asks the environment for
@@ -182,12 +183,14 @@ The **manifest digest** covers the whole document
 ([D-38](adr/0038-manifest-schema-and-digest.md), made precise for v2 by D-52):
 
 1. Validate the document.
-2. Leave out an optional field that is missing, `null`, an empty list or an empty object.
+2. Leave out an optional field that is missing, `null`, an empty list or an empty object, but for
+   `sign_in`, whose presence means the application signs people in: `sign_in: {}` is kept, and
+   an empty `sign_in.applications` is left out of it.
 3. Sort `capabilities`, `roles` and `contracts` by `name`, and sort the strings in each role's
    `capabilities` and each capability's `principals`. In v2 the first two are under `offers`, and
-   `serves` is sorted by `name` too. `migrate` is a command and its arguments, so its order is
-   kept. Nothing else is sorted, and `ehos.yaml`'s keys are otherwise kept as written, with no
-   default filled in.
+   `serves` is sorted by `name` too, and `sign_in.applications`, a set, is sorted. `migrate` is a
+   command and its arguments, so its order is kept. Nothing else is sorted, and `ehos.yaml`'s keys
+   are otherwise kept as written, with no default filled in.
 4. Serialise the result with [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785). v2's only numbers
    are ports, integers from 1024 to 65535, which every implementation writes the same way; `4000.0`
    is written `4000`.

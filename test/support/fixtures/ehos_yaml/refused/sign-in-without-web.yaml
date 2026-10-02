@@ -1,0 +1,10 @@
+# expect: sign_in (line 6): needs an entry of serves named web with public: true, where sign-in returns
+schema: ehos.yaml/v2
+serves:
+  - name: web
+    port: 4000
+sign_in: {}
+health:
+  port: 4001
+  ready: /health/ready
+  live: /health/live

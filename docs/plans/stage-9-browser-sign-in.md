@@ -9,7 +9,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 0 · This plan, the stage in ROADMAP.md and TESTING.md | merged: PR #102, `c1abb5c`, on 1 October 2026, with D-66 and D-44 accepted by the user | CI on PR #102's last commit `73c792b` (run 36873159050): all five jobs green |
 | 1 · The spike: attesto against D-64's six gates | done on 1 October 2026, on `spike/attesto-gate` (local, never merged): gates 1, 2, 4, 5 and 6 pass with attesto's core behind EHOS's own controllers; gate 3 passes apart from what D-64 accepts; its two findings decided by the user in D-66 | the spike's result under step 1: 21 tests on the branch, and the OpenID Foundation's suite (image `sha256:0c9f3245…`) run against it, plans `J3sonmWiGSIlG`, `B0uZUXm9QtmFc` and `qzMFkIjc8JeJa` |
 | 2 · Clients: a key pair per workload × environment, from the operator | 2a, the operator's key, its mount and `status.clientKey`: on `stage-9/02d-operator-client-key`; 2b, clients derived from deployments in the governance plane: not started. The key file's format and the post-logout address are D-68's (#135), accepted | — |
-| 3 · Which applications a client may get credentials for | not started; after step 2; the other applications' addresses are D-68's `EHOS_SIGN_IN_APPLICATIONS` (#134), accepted | — |
+| 3 · Which applications a client may get credentials for | 3a, `ehos.yaml/v2` with `sign_in` (D-69), carried by the manifest into `spec.signIn`: on `stage-9/03b-ehos-yaml-v2`; 3b, the agreement and `EHOS_SIGN_IN_APPLICATIONS` (D-68, #134): not started | — |
 | 4 · The provider in the governance plane | merged on 2 October 2026, in four pull requests: 4a (PR #117, `cdf1452`), 4b (PR #120, `73ba0a7`), 4c (PR #122, `106b991`), 4d (PR #125, `01209f4`); 4e moved to step 8 | CI on each pull request's last commit, all five jobs green: 4a `eac5e79`, 4b `ab76167`, 4c `69163c4`, 4d `070deff`; #133 fixed by PR #137 (`801f758`) and #129 by PR #139 (`b6775eb`); #127 fixed on `stage-9/02c-chart-oauth-json`; open follow-ups #138, #118, #121, #123 (D-66's race test, before the stage closes) and #124 |
 | 5 · The conformance suite in CI | not started | — |
 | 6 · The browser-session Plug in `eh_os_contract_auth` | under way since 2 October 2026, in another session, in `eh-os-contract` ([eh-os-contract#78](https://github.com/EmpoweredHouse/eh-os-contract/issues/78)); its renewal waits for #133, its key and addresses for D-68 | — |
@@ -44,11 +44,10 @@ closed:
 - **Then step 3**, with the other applications' addresses from D-68, and clients derived from
   deployments wired into step 4's provider; then steps 5, 7 and 8.
 
-**Next:** [D-69](../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md), accepted by the user on 2
-October 2026: a client of sign-in is an application whose `ehos.yaml/v2` declares `sign_in`, not
-one with a public `web`. Now step 2a (PR #144) is reworked to key the client on
-`spec.signIn`, and `ehos.yaml/v2` with `sign_in` (step 3's first part) comes before step 2b, since
-no client can exist without it. Step 5 has a question for the user before its job reads D-66's
+**Next:** `ehos.yaml/v2` with `sign_in` (step 3's first part), on `stage-9/03b-ehos-yaml-v2`:
+the schema, its conversion from v1, the manifest carrying it and `spec.signIn`. Step 2a (PR #144,
+`fafc33e`) and D-69 (PR #145, `57f6b2f`) are merged. Then step 2b: clients derived from
+deployments. Step 5 has a question for the user before its job reads D-66's
 list: with `nonce` required (D-64), the suite's module `oidcc-ensure-request-without-nonce-succeeds`
 is expected to fail, and the list does not name it.
 
@@ -301,6 +300,10 @@ In two pull requests:
   domain>`, for the entry `web`), so it is known before B is deployed and A need not be rolled
   when B appears. D-68 also says which of B's addresses is the one a `resource` names when B
   serves more than one entry. Until it is chosen, the Plug takes the addresses from configuration.
+- From the review of `ehos.yaml/v2`: `sign_in` is not in a manifest's authority form, so the
+  agreement is recorded per client × application × environment, never inferred from an unchanged
+  authority digest, and a deployment whose `sign_in.applications` grows waits for it. The deploy
+  preview says when a deployment adds `sign_in` or names a new application.
 - Tests: declared without agreement is not agreed; agreed by someone who could not deploy B is
   refused and recorded; a grown list waits; the workload is given an address for every declared
   application, agreed or not (an address is not a grant), and an agreed one's address is a key of

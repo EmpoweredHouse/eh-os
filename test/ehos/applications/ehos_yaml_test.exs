@@ -2,7 +2,7 @@ defmodule Ehos.Applications.EhosYamlTest do
   use ExUnit.Case, async: true
 
   alias Ehos.Applications.EhosYaml
-  alias Ehos.Applications.EhosYaml.{Database, Health, Serve}
+  alias Ehos.Applications.EhosYaml.{Database, Health, Serve, SignIn}
 
   @moduletag evidence: "D-51"
 
@@ -26,7 +26,7 @@ defmodule Ehos.Applications.EhosYamlTest do
       assert {:ok, model} = EhosYaml.validate(documented_example())
 
       assert model == %EhosYaml{
-               version: "ehos.yaml/v1",
+               version: "ehos.yaml/v2",
                application: nil,
                database: %Database{
                  engine: "postgres",
@@ -34,7 +34,8 @@ defmodule Ehos.Applications.EhosYamlTest do
                  migrate: ["/app/bin/migrate"]
                },
                serves: [%Serve{name: "web", port: 4000, public: true}],
-               health: %Health{port: 4001, ready: "/health/ready", live: "/health/live"}
+               health: %Health{port: 4001, ready: "/health/ready", live: "/health/live"},
+               sign_in: %SignIn{applications: []}
              }
     end
   end
@@ -295,18 +296,123 @@ defmodule Ehos.Applications.EhosYamlTest do
     end
   end
 
+  describe "ehos.yaml/v2 (D-69)" do
+    @v2 """
+    schema: ehos.yaml/v2
+    serves:
+      - name: web
+        port: 4000
+        public: true
+    health:
+      port: 4001
+      ready: /health/ready
+      live: /health/live
+    """
+
+    test "signs nobody in without sign_in, its own application with sign_in: {}, and others by name" do
+      assert {:ok, %EhosYaml{sign_in: nil}} = EhosYaml.validate(@v2)
+
+      assert {:ok, %EhosYaml{sign_in: %SignIn{applications: []}}} =
+               EhosYaml.validate(@v2 <> "sign_in: {}\n")
+
+      assert {:ok, %EhosYaml{sign_in: %SignIn{applications: ["ledger", "billing"]}}} =
+               EhosYaml.validate(@v2 <> "sign_in:\n  applications: [ledger, billing]\n")
+    end
+
+    test "refuses sign_in without a public entry web, where sign-in returns" do
+      private = String.replace(@v2, "    public: true\n", "")
+      api = String.replace(@v2, "name: web", "name: api")
+
+      for text <- [private, api] do
+        assert [%{path: "sign_in", message: "needs an entry of serves named web" <> _}] =
+                 refused(text <> "sign_in: {}\n")
+      end
+    end
+
+    test "refuses an application named twice, one that is no name, ehos, and any other key" do
+      for {sign_in, path, message} <- [
+            {"applications: [ledger, ledger]", "sign_in.applications",
+             "must name each application once, at most 16 of them"},
+            {"applications: [Ledger]", "sign_in.applications[0]",
+             "must be lowercase letters" <> ""},
+            {"applications: [ehos]", "sign_in.applications[0]",
+             "is the platform's own namespace"},
+            {"enabled: true", "sign_in.enabled", "is not a field of ehos.yaml/v2"}
+          ] do
+        assert [%{path: ^path, message: got}] = refused(@v2 <> "sign_in:\n  #{sign_in}\n")
+        assert String.starts_with?(got, message), got
+      end
+    end
+
+    test "refuses its own application among the others, when the file names it" do
+      named = "application: ledger\n" <> @v2 <> "sign_in:\n  applications: [pages, ledger]\n"
+
+      assert [%{path: "sign_in.applications[1]", message: "is the application this file names"}] =
+               refused(named)
+    end
+
+    test "v1 has no sign_in" do
+      v1 = String.replace(@v2, "ehos.yaml/v2", "ehos.yaml/v1")
+
+      assert [%{path: "sign_in", message: "is not a field of ehos.yaml/v1"}] =
+               refused(v1 <> "sign_in: {}\n")
+    end
+
+    test "shows sign_in in what EHOS reads, nil when the file does not ask" do
+      {:ok, model} = EhosYaml.validate(@v2)
+      assert %{"schema" => "ehos.yaml/v2", "sign_in" => nil} = EhosYaml.to_map(model)
+
+      {:ok, model} = EhosYaml.validate(@v2 <> "sign_in:\n  applications: [ledger]\n")
+      assert %{"sign_in" => %{"applications" => ["ledger"]}} = EhosYaml.to_map(model)
+
+      {:ok, v1} = EhosYaml.validate(String.replace(@v2, "ehos.yaml/v2", "ehos.yaml/v1"))
+      refute Map.has_key?(EhosYaml.to_map(v1), "sign_in")
+    end
+  end
+
+  describe "conversion (D-51)" do
+    # Each valid v1 file of the corpus, converted to v2 and checked against one written by hand;
+    # reading either gives the same model, but for the version it names.
+    test "a v1 file is the same file in v2, and reads the same" do
+      files = Path.wildcard(Path.join([@corpus, "valid", "*.yaml"]))
+      assert files != []
+
+      for file <- files do
+        {:ok, v1, _lines} = file |> File.read!() |> EhosYaml.Yaml.decode()
+        converted = Path.join([@corpus, "converted", Path.basename(file)])
+        {:ok, by_hand, _lines} = converted |> File.read!() |> EhosYaml.Yaml.decode()
+
+        assert EhosYaml.converted(v1) == {:ok, by_hand}, file
+
+        {:ok, old} = EhosYaml.read(v1)
+        {:ok, new} = EhosYaml.read(by_hand)
+        assert %{old | version: nil} == %{new | version: nil}, file
+        assert new.sign_in == nil
+      end
+    end
+
+    test "a v2 file is kept as it is, and anything else is not converted" do
+      document = %{"schema" => "ehos.yaml/v2", "sign_in" => %{}}
+      assert EhosYaml.converted(document) == {:ok, document}
+      assert EhosYaml.converted(%{"schema" => "ehos.yaml/v3"}) == :error
+      assert EhosYaml.converted("not a document") == :error
+    end
+  end
+
   describe "versions" do
-    test "v1 is the only one, and the newest" do
-      assert EhosYaml.versions() == ["ehos.yaml/v1"]
-      assert EhosYaml.latest() == "ehos.yaml/v1"
+    test "v1 and v2, the newest" do
+      assert EhosYaml.versions() == ["ehos.yaml/v1", "ehos.yaml/v2"]
+      assert EhosYaml.latest() == "ehos.yaml/v2"
     end
 
     test "each version's schema is the file the release carries, byte for byte" do
-      assert EhosYaml.schema_document("ehos.yaml/v1") ==
-               {:ok, File.read!("priv/schemas/ehos.yaml/v1.json")}
+      for version <- ~w(v1 v2) do
+        assert EhosYaml.schema_document("ehos.yaml/" <> version) ==
+                 {:ok, File.read!("priv/schemas/ehos.yaml/#{version}.json")}
+      end
 
-      assert EhosYaml.schema_document("ehos.yaml/v2") == :error
-      assert EhosYaml.schema("ehos.yaml/v2") == :error
+      assert EhosYaml.schema_document("ehos.yaml/v3") == :error
+      assert EhosYaml.schema("ehos.yaml/v3") == :error
     end
 
     test "every schema in priv/schemas/ehos.yaml is a version EHOS accepts, named by its title" do
@@ -327,8 +433,9 @@ defmodule Ehos.Applications.EhosYamlTest do
 
     test "to_map/1 is the model as JSON, defaults applied", %{model: model} do
       assert EhosYaml.to_map(model) == %{
-               "schema" => "ehos.yaml/v1",
+               "schema" => "ehos.yaml/v2",
                "application" => nil,
+               "sign_in" => %{"applications" => []},
                "needs" => %{
                  "database" => %{
                    "engine" => "postgres",
