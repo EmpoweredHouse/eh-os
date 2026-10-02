@@ -42,8 +42,14 @@ defmodule EhosWeb.SignIn.RenewalRaceTest do
 
     on_exit(fn ->
       ids = Agent.get(people, & &1)
-      remove(name, environment_name, own, ids)
-      remove_people(ids)
+
+      # The people, the administrator among them, go even if removing the rest fails.
+      try do
+        remove(name, environment_name, own, ids)
+      after
+        remove_people(ids)
+      end
+
       Agent.stop(people)
     end)
 
@@ -202,29 +208,37 @@ defmodule EhosWeb.SignIn.RenewalRaceTest do
 
   # What the setup and the test committed, sign-in's rows among them (see Ehos.Unboxed). The
   # audit record refuses deletion, which a superuser may lift for one transaction, as
-  # Ehos.Unboxed.remove_people/1 does; the rest is deleted with every constraint in force, so a
-  # row this list misses fails loudly instead of being left behind.
+  # Ehos.Unboxed.remove_people/1 does. The rest is deleted in one transaction with every constraint
+  # in force, so a row this list misses that names the application, the environment or a person
+  # fails the cleanup, rolled back, rather than being left behind.
   defp remove(name, environment_name, client_id, people) do
     Ehos.Unboxed.run(fn ->
       {:ok, :removed} = Repo.transact(fn -> audit_removed(name, environment_name, client_id) end)
 
-      for {statement, params} <- [
-            {"DELETE FROM sign_in_refresh_tokens WHERE data->>'client_id' = $1", [client_id]},
-            # A spent code keeps no data, only whom it was for.
-            {"DELETE FROM sign_in_codes WHERE consumed_meta->>'subject' = ANY($1) " <>
-               "OR data->>'client_id' = $2", [people, client_id]},
-            {"DELETE FROM sign_in_client_assertions WHERE client_id = $1", [client_id]},
-            {"DELETE FROM role_bindings WHERE application_id IN " <>
-               "(SELECT id FROM applications WHERE name = $1)", [name]},
-            {"DELETE FROM versions_in_force WHERE application_id IN " <>
-               "(SELECT id FROM applications WHERE name = $1)", [name]},
-            {"DELETE FROM manifest_versions WHERE application_id IN " <>
-               "(SELECT id FROM applications WHERE name = $1)", [name]},
-            {"DELETE FROM applications WHERE name = $1", [name]},
-            {"DELETE FROM environments WHERE name = $1", [environment_name]}
-          ],
-          do: Repo.query!(statement, params)
+      {:ok, :removed} =
+        Repo.transact(fn -> rows_removed(name, environment_name, client_id, people) end)
     end)
+  end
+
+  defp rows_removed(name, environment_name, client_id, people) do
+    for {statement, params} <- [
+          {"DELETE FROM sign_in_refresh_tokens WHERE data->>'client_id' = $1", [client_id]},
+          # A spent code keeps no data, only whom it was for.
+          {"DELETE FROM sign_in_codes WHERE consumed_meta->>'subject' = ANY($1) " <>
+             "OR data->>'client_id' = $2", [people, client_id]},
+          {"DELETE FROM sign_in_client_assertions WHERE client_id = $1", [client_id]},
+          {"DELETE FROM role_bindings WHERE application_id IN " <>
+             "(SELECT id FROM applications WHERE name = $1)", [name]},
+          {"DELETE FROM versions_in_force WHERE application_id IN " <>
+             "(SELECT id FROM applications WHERE name = $1)", [name]},
+          {"DELETE FROM manifest_versions WHERE application_id IN " <>
+             "(SELECT id FROM applications WHERE name = $1)", [name]},
+          {"DELETE FROM applications WHERE name = $1", [name]},
+          {"DELETE FROM environments WHERE name = $1", [environment_name]}
+        ],
+        do: Repo.query!(statement, params)
+
+    {:ok, :removed}
   end
 
   defp audit_removed(name, environment_name, client_id) do
