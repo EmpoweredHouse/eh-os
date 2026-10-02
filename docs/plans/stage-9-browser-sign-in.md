@@ -44,7 +44,7 @@ closed:
 - **Then step 3**, with the other applications' addresses from D-68, and clients derived from
   deployments wired into step 4's provider; then steps 5, 7 and 8.
 
-**Next:** #133, the ID token in a refresh response, which needs nothing from the user; then
+**Next:** #133's pull request (branch `stage-9/04f-refresh-id-token`) merged; then #129, and
 drafting D-68 for the user to accept. Step 5 has a question for the user before its job reads
 D-66's list: with `nonce` required (D-64), the suite's module
 `oidcc-ensure-request-without-nonce-succeeds` is expected to fail, and the list does not name it.
@@ -390,7 +390,8 @@ written: on a successful refresh, mint an ID token as the code exchange does (Op
 `auth_time` and `sid` with the ID token of the code exchange the refresh token came from, and
 checks separately that `iat` is the refresh's and that `nonce` and `at_hash` are absent; the call
 through `Oidcc.refresh_token/5` is proved in `eh-os-contract`'s suite, so EHOS takes no
-dependency on `oidcc` for a test. It is a pull request of its own, before step 2.
+dependency on `oidcc` for a test. It is a pull request of its own, before step 2, on
+`stage-9/04f-refresh-id-token`.
 
 With it, or right after, [#129](https://github.com/EmpoweredHouse/eh-os/issues/129):
 `sign_in_ended_sessions` is pruned only after a successful code exchange, so without clients it
