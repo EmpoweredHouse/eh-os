@@ -1,0 +1,44 @@
+[
+  {
+    "test-name": "oidcc-scope-address",
+    "variant": "*",
+    "configuration-filename": "*suite.json",
+    "comment": "D-66: EHOS offers only the openid scope."
+  },
+  {
+    "test-name": "oidcc-scope-all",
+    "variant": "*",
+    "configuration-filename": "*suite.json",
+    "comment": "D-66: EHOS offers only the openid scope."
+  },
+  {
+    "test-name": "oidcc-scope-email",
+    "variant": "*",
+    "configuration-filename": "*suite.json",
+    "comment": "D-66: EHOS offers only the openid scope."
+  },
+  {
+    "test-name": "oidcc-scope-phone",
+    "variant": "*",
+    "configuration-filename": "*suite.json",
+    "comment": "D-66: EHOS offers only the openid scope."
+  },
+  {
+    "test-name": "oidcc-scope-profile",
+    "variant": "*",
+    "configuration-filename": "*suite.json",
+    "comment": "D-66: EHOS offers only the openid scope."
+  },
+  {
+    "test-name": "oidcc-alternate-happy-flow",
+    "variant": "*",
+    "configuration-filename": "*suite.json",
+    "comment": "D-66: EHOS offers only the openid scope."
+  },
+  {
+    "test-name": "oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported",
+    "variant": "*",
+    "configuration-filename": "*suite.json",
+    "comment": "D-66: EHOS takes no request objects, and refuses one as request_not_supported."
+  }
+]

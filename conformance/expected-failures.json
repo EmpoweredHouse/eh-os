@@ -1,0 +1,56 @@
+[
+  {
+    "test-name": "oidcc-discovery-endpoint-verification",
+    "variant": "*",
+    "configuration-filename": "*suite.json",
+    "current-block": "",
+    "condition": "OIDCCCheckDiscEndpointIdTokenSigningAlgValuesSupported",
+    "expected-result": "failure",
+    "comment": "D-64, D-66: ID tokens are signed with Ed25519 alone; RS256 is not offered. In both plans."
+  },
+  {
+    "test-name": "oidcc-server-rotate-keys",
+    "variant": "*",
+    "configuration-filename": "*suite.json",
+    "current-block": "",
+    "condition": "VerifyNewJwksHasNewSigningKey",
+    "expected-result": "failure",
+    "comment": "D-33, D-66: EHOS's keys rotate by hand, never during a run."
+  },
+  {
+    "test-name": "oidcc-ensure-request-without-nonce-succeeds-for-code-flow",
+    "variant": "*",
+    "configuration-filename": "*suite.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "CheckIfAuthorizationEndpointError",
+    "expected-result": "failure",
+    "comment": "D-64, D-71: nonce is required of every request, so one without it is refused with invalid_request."
+  },
+  {
+    "test-name": "oidcc-claims-essential",
+    "variant": "*",
+    "configuration-filename": "*suite.json",
+    "current-block": "",
+    "condition": "EnsureUserInfoContainsName",
+    "expected-result": "warning",
+    "comment": "D-66: EHOS offers only the openid scope, so userinfo has no name."
+  },
+  {
+    "test-name": "oidcc-ensure-request-with-acr-values-succeeds",
+    "variant": "*",
+    "configuration-filename": "*suite.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "ValidateIdTokenACRClaimAgainstAcrValuesRequest",
+    "expected-result": "warning",
+    "comment": "D-66: EHOS asserts no authentication context, so the ID token has no acr."
+  },
+  {
+    "test-name": "oidcc-codereuse-30seconds",
+    "variant": "*",
+    "configuration-filename": "*suite.json",
+    "current-block": "Testing if access token was revoked after authorization code reuse (the AS 'should' have revoked the access token)",
+    "condition": "EnsureHttpStatusCodeIs4xx",
+    "expected-result": "warning",
+    "comment": "D-33, D-66: a credential cannot be revoked; it expires within ten minutes."
+  }
+]

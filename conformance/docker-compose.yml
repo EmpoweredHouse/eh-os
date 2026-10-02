@@ -1,0 +1,40 @@
+# The OpenID Foundation's conformance suite (D-66), as its docker-compose-prebuilt.yml runs it, at
+# release-v5.3.1, every image pinned by digest. `mix ehos.conformance` starts and stops it.
+name: ehos-conformance
+
+services:
+  mongodb:
+    image: mongo:6.0.13@sha256:b415b12f638e2685d06c58ab7fb5943577c50fadec6d9340ef67d21aeac72070
+    tmpfs:
+      - /data/db
+  nginx:
+    image: registry.gitlab.com/openid/conformance-suite/nginx:release-v5.3.1@sha256:6ea3f4b8854f1f3626c81350900962d9e5f86424791d8e72b378a26ee2f4c105
+    ports:
+      - "8443:8443"
+    networks:
+      default:
+        aliases:
+          # The suite's own requests to its public name reach nginx, not the container's loopback.
+          - localhost.emobix.co.uk
+    depends_on:
+      - server
+  server:
+    image: registry.gitlab.com/openid/conformance-suite:release-v5.3.1@sha256:69495f453a920c262f66e5e72abd12501c33e05ce88051cddf300c00621a4d70
+    environment:
+      BASE_URL: https://localhost.emobix.co.uk:8443
+      BASE_MTLS_URL: https://localhost.emobix.co.uk:8444
+      MONGODB_HOST: mongodb
+      SPRING_PROFILES_ACTIVE: dev
+      # Its sign-in for people, which a run against its API never uses, must still be configured.
+      OIDC_GOOGLE_CLIENTID: google-client
+      OIDC_GOOGLE_SECRET: google-secret
+      OIDC_GITLAB_CLIENTID: gitlab-client
+      OIDC_GITLAB_SECRET: gitlab-secret
+    extra_hosts:
+      # EHOS runs on the host, at https://host.docker.internal:4443, on Linux as on macOS.
+      - "host.docker.internal:host-gateway"
+      # The suite's pages take only styles and bootstrap from this CDN; its browser waited up to a
+      # minute for them, past the life of EHOS's codes. Refused at once, the run needs no network.
+      - "cdn.jsdelivr.net:127.0.0.1"
+    depends_on:
+      - mongodb

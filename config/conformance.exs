@@ -1,0 +1,51 @@
+import Config
+
+# D-66: the conformance build, which only `mix ehos.conformance` builds, to run the OpenID
+# Foundation's suite against EHOS. It differs from what a release serves in one rule alone: the
+# suite's two clients, named below, may omit PKCE, since its OpenID Connect plans send none. That
+# is read at compile time (Ehos.SignIn), so a release, compiled without it, has no such branch.
+
+config :ehos, Ehos.Repo,
+  username: "ehos",
+  password: "ehos",
+  hostname: "localhost",
+  port: 5434,
+  database: "ehos_conformance",
+  pool_size: 10
+
+# The run's directory: its certificate, and the clients the seed writes there.
+dir = System.get_env("EHOS_CONFORMANCE_DIR", Path.expand("../_build/conformance-run", __DIR__))
+
+# The suite's containers reach EHOS through Docker's host gateway, by this name.
+config :ehos, Ehos.Credentials,
+  issuer: "https://host.docker.internal:4443",
+  keys: :generate
+
+config :ehos, EhosWeb.Endpoint,
+  http: [ip: {127, 0, 0, 1}, port: 4080],
+  https: [
+    ip: {0, 0, 0, 0},
+    port: 4443,
+    keyfile: Path.join(dir, "ehos_key.pem"),
+    certfile: Path.join(dir, "ehos.pem")
+  ],
+  check_origin: false,
+  # A run's sessions are its own: a new key each time the build is started.
+  secret_key_base: Base.encode64(:crypto.strong_rand_bytes(48)),
+  server: true
+
+config :ehos, Ehos.SignIn,
+  clients: Ehos.Conformance.Clients,
+  conformance: true,
+  pkce_optional: ["taxvision/conformance", "taxvision/conformance-second"]
+
+config :ehos, Ehos.Conformance, dir: dir, clients_file: Path.join(dir, "clients.json")
+
+# Nothing is deployed: the clients are the suite's, and no operator runs.
+config :ehos, Ehos.Deployments.Poller, enabled: false
+
+config :logger, :default_formatter, format: "[$level] $message\n"
+config :logger, level: :info
+config :phoenix, :plug_init_mode, :runtime
+config :ehos, Ehos.Mailer, adapter: Swoosh.Adapters.Local
+config :swoosh, :api_client, false
