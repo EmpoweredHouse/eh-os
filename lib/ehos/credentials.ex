@@ -99,26 +99,45 @@ defmodule Ehos.Credentials do
   end
 
   @doc """
-  `:ok` when `issuer` is HTTPS, or plain HTTP on `localhost`, `127.0.0.1` or `::1`, or why it is
-  not. The governance plane does not start otherwise: `/.well-known/ehos-issuer` (D-44) and
-  `/.well-known/openid-configuration` (D-64) would publish an `http` issuer and `jwks_uri`, and a
-  verifier laxer than `eh_os_contract_auth`, which fetches keys over HTTPS but on those hosts,
-  would take the keys and the lifetime bound over plain HTTP.
+  `:ok` when `issuer` is an HTTPS address, or a plain HTTP one on `localhost`, `127.0.0.1` or `::1`,
+  of a scheme, a host and a port alone, or why it is not (#118). The governance plane does not
+  start otherwise: `/.well-known/ehos-issuer` (D-44) and `/.well-known/openid-configuration` (D-64)
+  would publish it with its `jwks_uri`, and a verifier laxer than `eh_os_contract_auth`, which
+  fetches keys over HTTPS but on those hosts, would take the keys and the lifetime bound over plain
+  HTTP.
+
+  The host is a lowercase DNS name, an IPv4 address or `::1`, and the address must read back as it
+  was written: no user, path, query or fragment, which RFC 8414 §2 forbids an issuer, and nothing
+  that parsers read differently, such as `http://evil.example\\@localhost`, whose host a browser
+  takes to be `evil.example`.
   """
-  @spec check_issuer(String.t()) :: :ok | {:error, String.t()}
-  def check_issuer(issuer \\ issuer()) do
-    case URI.parse(issuer) do
-      %URI{scheme: "https", host: host} when is_binary(host) and host != "" ->
-        :ok
+  @spec check_issuer(term()) :: :ok | {:error, String.t()}
+  def check_issuer(issuer \\ Keyword.get(config(), :issuer))
 
-      %URI{scheme: "http", host: host} when host in ["localhost", "127.0.0.1", "::1"] ->
-        :ok
-
-      _other ->
-        {:error,
-         "the credentials' issuer is #{inspect(issuer)}: it must be https, or plain http on " <>
-           "localhost, 127.0.0.1 or ::1 alone (governance.url.scheme in the chart)"}
+  def check_issuer(issuer) when is_binary(issuer) do
+    with {:ok, %URI{userinfo: nil, path: nil, query: nil, fragment: nil} = uri} <- URI.new(issuer),
+         ^issuer <- URI.to_string(uri),
+         true <- served?(uri.scheme, uri.host) do
+      :ok
+    else
+      _refused -> refuse_issuer(issuer)
     end
+  end
+
+  def check_issuer(issuer), do: refuse_issuer(issuer)
+
+  @loopback ["localhost", "127.0.0.1", "::1"]
+  @dns_name ~r/\A[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\z/
+
+  defp served?("https", host) when is_binary(host), do: host == "::1" or host =~ @dns_name
+  defp served?("http", host), do: host in @loopback
+  defp served?(_scheme, _host), do: false
+
+  defp refuse_issuer(issuer) do
+    {:error,
+     "the credentials' issuer is #{inspect(issuer)}: it must be https://<host>[:port], or " <>
+       "http:// on localhost, 127.0.0.1 or ::1 alone (governance.host and governance.url in " <>
+       "the chart)"}
   end
 
   @doc """

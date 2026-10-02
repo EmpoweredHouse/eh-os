@@ -427,6 +427,22 @@ tests:
       - failedTemplate:
           errorPattern: governance.host is required
 
+  # #118: plain HTTP would serve the credentials' keys unprotected, beyond loopback.
+  - it: refuses a plain-HTTP address but on a loopback host
+    set:
+      governance.url.scheme: http
+      governance.url.port: 80
+    asserts:
+      - failedTemplate:
+          errorPattern: "governance.url.scheme: http serves the credentials' keys over plain HTTP"
+
+  - it: refuses a scheme that is neither https nor http
+    set:
+      governance.url.scheme: ftp
+    asserts:
+      - failedTemplate:
+          errorPattern: "governance.url.scheme: \"ftp\" is neither https nor http"
+
   - it: migrates with the URL in a named secret when CloudNativePG is off
     set:
       governance.database.cloudnativepg.enabled: false
@@ -617,6 +633,7 @@ tests:
   # an opt-out.
   - it: generates links on the public address the installer names
     set:
+      governance.host: localhost
       governance.url.scheme: http
       governance.url.port: 8080
     documentSelector:

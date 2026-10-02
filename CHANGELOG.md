@@ -70,8 +70,9 @@ break what the one before it offered.
 ### Fixed
 
 - The governance plane refuses to start with a credentials' issuer that is plain `http` on any
-  host but `localhost`, `127.0.0.1` or `::1`, which both discovery documents would publish with
-  its `jwks_uri`; the reason is logged
+  host but `localhost`, `127.0.0.1` or `::1`, or that carries anything but a scheme, a host and a
+  port, which both discovery documents would publish with its `jwks_uri`; the reason is logged.
+  The chart refuses `governance.url.scheme: http` on any host but `localhost` or `127.0.0.1`
   ([#118](https://github.com/EmpoweredHouse/eh-os/issues/118)).
 - A request carrying `request` or `request_uri` is refused by name, `request_not_supported` or
   `request_uri_not_supported`, before PKCE or `nonce` is asked for, rather than as

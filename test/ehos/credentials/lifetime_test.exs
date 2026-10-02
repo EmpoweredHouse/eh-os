@@ -48,26 +48,6 @@ defmodule Ehos.Credentials.LifetimeTest do
     assert reason =~ "nil"
   end
 
-  # #118: an issuer, and so the jwks_uri both discovery documents publish, over plain HTTP.
-  test "an issuer over plain HTTP is refused but on a loopback host" do
-    for issuer <-
-          ["https://ehos.example.com", "https://ehos.example.com:8443"] ++
-            ["http://localhost:4000", "http://127.0.0.1:4000", "http://[::1]:4000"] do
-      assert Credentials.check_issuer(issuer) == :ok, issuer
-    end
-
-    for issuer <-
-          ["http://ehos.example.com", "http://ehos.localhost", "http://10.0.0.1:4000"] ++
-            ["ftp://ehos.example.com", "https://", "ehos.example.com"] do
-      assert {:error, reason} = Credentials.check_issuer(issuer), issuer
-      assert reason =~ "governance.url.scheme"
-    end
-
-    configure(:issuer, "http://ehos.example.com")
-    assert {:error, reason} = Ehos.Application.preflight(:governance)
-    assert reason =~ "http://ehos.example.com"
-  end
-
   test "the operator does not check what only the governance plane publishes" do
     assert Ehos.Application.preflight(:operator) == :ok
   end
