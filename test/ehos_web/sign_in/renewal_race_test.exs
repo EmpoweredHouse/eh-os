@@ -8,7 +8,7 @@ defmodule EhosWeb.SignIn.RenewalRaceTest do
   import Ecto.Query
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
-  import Ehos.Unboxed, only: [await_waiting_on_lock: 2, remove_people: 1]
+  import Ehos.Unboxed, only: [await_waiting_on_lock: 1, remove_people: 1]
   import Mox
 
   alias Ehos.Accounts.Scope
@@ -28,8 +28,11 @@ defmodule EhosWeb.SignIn.RenewalRaceTest do
   setup :verify_on_exit!
 
   setup do
-    name = "raced#{System.unique_integer([:positive])}"
-    environment_name = "raced-#{System.unique_integer([:positive])}"
+    # Unique beyond this run: other worktrees' tests can share the database, and the cleanup
+    # deletes by these names.
+    suffix = binary_part(Ecto.UUID.generate(), 0, 8)
+    name = "raced#{suffix}"
+    environment_name = "raced-#{suffix}"
     own = "#{name}/#{environment_name}"
 
     # Registered before anything is committed, by names chosen here and the people as they are
@@ -102,7 +105,7 @@ defmodule EhosWeb.SignIn.RenewalRaceTest do
       Ehos.Unboxed.hold(fn -> {:ok, _removed} = RoleBindings.unbind(c.admin, c.binding.id) end)
 
     renewal = Task.async(fn -> Ehos.Unboxed.run(fn -> refresh(c, refresh_token) end) end)
-    await_waiting_on_lock(renewal, "advisory")
+    await_waiting_on_lock(renewal)
     Ehos.Unboxed.commit(holder)
 
     conn = Task.await(renewal)
@@ -197,41 +200,45 @@ defmodule EhosWeb.SignIn.RenewalRaceTest do
     )
   end
 
-  # What the setup and the test committed, the audit record's rows and sign-in's among them (see
-  # Ehos.Unboxed): the audit record refuses deletion, which a superuser may lift for one
-  # transaction, as Ehos.Unboxed.remove_people/1 does.
+  # What the setup and the test committed, sign-in's rows among them (see Ehos.Unboxed). The
+  # audit record refuses deletion, which a superuser may lift for one transaction, as
+  # Ehos.Unboxed.remove_people/1 does; the rest is deleted with every constraint in force, so a
+  # row this list misses fails loudly instead of being left behind.
   defp remove(name, environment_name, client_id, people) do
-    deleted(
-      [
-        {"DELETE FROM audit_events WHERE application_id IN (SELECT id FROM applications WHERE name = $1) " <>
-           "OR environment_id IN (SELECT id FROM environments WHERE name = $2) " <>
-           "OR details->>'client_id' = $3", [name, environment_name, client_id]},
-        {"DELETE FROM sign_in_refresh_tokens WHERE data->>'client_id' = $1", [client_id]},
-        # A spent code keeps no data, only whom it was for.
-        {"DELETE FROM sign_in_codes WHERE consumed_meta->>'subject' = ANY($1) " <>
-           "OR data->>'client_id' = $2", [people, client_id]},
-        {"DELETE FROM sign_in_client_assertions WHERE client_id = $1", [client_id]}
-      ] ++
-        for table <- ~w(role_bindings versions_in_force manifest_versions) do
-          {"DELETE FROM #{table} WHERE application_id IN (SELECT id FROM applications WHERE name = $1)",
-           [name]}
-        end ++
-        [
-          {"DELETE FROM applications WHERE name = $1", [name]},
-          {"DELETE FROM environments WHERE name = $1", [environment_name]}
-        ]
-    )
-  end
-
-  defp deleted(statements) do
     Ehos.Unboxed.run(fn ->
-      {:ok, :removed} = Repo.transact(fn -> without_triggers(statements) end)
+      {:ok, :removed} = Repo.transact(fn -> audit_removed(name, environment_name, client_id) end)
+
+      for {statement, params} <- [
+            {"DELETE FROM sign_in_refresh_tokens WHERE data->>'client_id' = $1", [client_id]},
+            # A spent code keeps no data, only whom it was for.
+            {"DELETE FROM sign_in_codes WHERE consumed_meta->>'subject' = ANY($1) " <>
+               "OR data->>'client_id' = $2", [people, client_id]},
+            {"DELETE FROM sign_in_client_assertions WHERE client_id = $1", [client_id]},
+            {"DELETE FROM role_bindings WHERE application_id IN " <>
+               "(SELECT id FROM applications WHERE name = $1)", [name]},
+            {"DELETE FROM versions_in_force WHERE application_id IN " <>
+               "(SELECT id FROM applications WHERE name = $1)", [name]},
+            {"DELETE FROM manifest_versions WHERE application_id IN " <>
+               "(SELECT id FROM applications WHERE name = $1)", [name]},
+            {"DELETE FROM applications WHERE name = $1", [name]},
+            {"DELETE FROM environments WHERE name = $1", [environment_name]}
+          ],
+          do: Repo.query!(statement, params)
     end)
   end
 
-  defp without_triggers(statements) do
+  defp audit_removed(name, environment_name, client_id) do
     _ = Repo.query!("SET LOCAL session_replication_role = replica")
-    for {statement, params} <- statements, do: Repo.query!(statement, params)
+
+    _ =
+      Repo.query!(
+        "DELETE FROM audit_events WHERE application_id IN " <>
+          "(SELECT id FROM applications WHERE name = $1) " <>
+          "OR environment_id IN (SELECT id FROM environments WHERE name = $2) " <>
+          "OR details->>'client_id' = $3",
+        [name, environment_name, client_id]
+      )
+
     {:ok, :removed}
   end
 end
