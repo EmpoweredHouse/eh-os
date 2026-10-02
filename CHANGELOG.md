@@ -7,6 +7,14 @@ break what the one before it offered.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-10-02
+
+Stage 5, the first deployment ([evidence](docs/evidence/stage-5.md)): EHOS deploys an application
+by digest into a production environment it made, gives it a database, an address and a
+certificate, reports its status back and undoes what is changed by hand, and the application keeps
+serving while EHOS is stopped. It also carries Stage 9's first steps toward signing in to an
+application through EHOS, which serve no client yet: a release knows none until Stage 9's step 2.
+
 ### Added
 
 - The authorization endpoint of sign-in through EHOS, `GET /oauth/authorize`
@@ -164,6 +172,33 @@ break what the one before it offered.
   ([D-62](docs/adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md)).
   `mix ehos.cluster deploy` gives environments the pull credential `ehos-pull-credential` when
   `ehos-system` holds one.
+- Status back, and what the operator undoes
+  ([D-65](docs/adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md),
+  [D-67](docs/adr/0067-a-deployment-fails-and-its-object-is-left-alone-by-the-operator-s-stall-marker.md)):
+  - the operator writes an `EhosDeployment`'s `status.image`, the digest its serving pods run, the
+    deployment it serves, and the conditions `Available` and `Progressing`. It keeps the last
+    available spec in `status.lastAvailable`, and when a rollout stalls (`ProgressDeadlineExceeded`)
+    it records the generation in `status.stalled` and applies that spec again, or, with none,
+    scales the workload to zero, so a failing migration is not retried against production;
+  - it watches the `Deployment`, `Service`, `Ingress` and `NetworkPolicy` objects it made, and a
+    change to one, a `kubectl` edit or a deletion, is undone within one pass, as is a killed pod;
+  - the governance plane reads every `EhosDeployment` every five seconds on each node, and moves
+    each deployment `activating` → `active`, the ones before it `superseded`, or `failed` with the
+    reason, once the operator's stall marker says so; a `pending` one left by a writer that died is
+    written from the spec the decision kept, which a deployment's row now holds, and an object a late
+    write overwrote is put right. Each move happens once, whichever node or writer sees it first,
+    and the application's tab and `/environments/:name` show it at once.
+- A page for when EHOS is unavailable (`unavailablePage` in the chart, on by default, Traefik
+  only): while the governance plane has no ready pod, the console's address answers 503 with a page,
+  styled from the design system's tokens, saying that EHOS is unavailable, that running
+  applications keep serving, and that deploying, granting and creating environments wait until it
+  returns; `/api`, `/.well-known` and `/schemas` answer 503 with the same as JSON. A small nginx in
+  `ehos-system`, pinned by digest, which only the ingress controller reaches and which reaches
+  nothing, serves it through Traefik `errors` middlewares on the console's Ingresses, the second of
+  them new for the paths programs call. With it off, or under `--reuse-values` from an earlier
+  release, there is one Ingress, as before. Nothing EHOS serves through its Ingress answers 503, so
+  a 503 at its address means nothing was decided: `POST /api/deployments` answers 502 when the
+  cluster does not take a decided deployment's objects.
 
 ### Changed
 
@@ -454,6 +489,7 @@ and on which build, is [docs/evidence/stage-3.md](docs/evidence/stage-3.md).
 - `mix ehos.doctor` for the local toolchain and `mix ehos.review` for the pre-pull-request review
   mark.
 
-[Unreleased]: https://github.com/EmpoweredHouse/eh-os/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/EmpoweredHouse/eh-os/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/EmpoweredHouse/eh-os/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/EmpoweredHouse/eh-os/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/EmpoweredHouse/eh-os/releases/tag/v0.1.0

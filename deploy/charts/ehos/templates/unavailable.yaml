@@ -161,8 +161,8 @@ metadata:
     app.kubernetes.io/component: unavailable
 spec:
   errors:
-    # What Traefik answers for a Service with no ready endpoint. EHOS never answers 503 itself
-    # (EhosWeb.DeploymentController), so no answer of EHOS's is replaced.
+    # What Traefik answers for a Service with no ready endpoint. Nothing EHOS serves through the
+    # Ingress answers 503 (EhosWeb.DeploymentController), so no answer of EHOS's is replaced.
     status: ["503"]
     service:
       name: {{ $name }}

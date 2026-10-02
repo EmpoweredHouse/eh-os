@@ -1,17 +1,17 @@
 # EHOS architecture
 
-**Status: the target design, with the skeleton and identity built.** This document says how the
-platform is shaped: what the parts are, what each owns, where the boundaries lie, how the parts
-interact, and which properties hold everywhere. It does not argue for the shape. Why each choice
-was made, what it beat and what it costs is in [ADR.md](ADR.md) (`D-01`–`D-23`) and
-[adr/](adr/README.md) (`D-24` on), together with the gaps `G-xx` this document points at where they
-fall. When this document and a
+**Status: the target design, with the skeleton, identity and the first deployment built.** This
+document says how the platform is shaped: what the parts are, what each owns, where the boundaries
+lie, how the parts interact, and which properties hold everywhere. It does not argue for the
+shape. Why each choice was made, what it beat and what it costs is in [ADR.md](ADR.md)
+(`D-01`–`D-23`) and [adr/](adr/README.md) (`D-24` on), together with the gaps `G-xx` this document
+points at where they fall. When this document and a
 decision record disagree, one of them is corrected in the open: a stale section is rewritten, a
 changed mind gets a new record. Neither is left to drift.
 
-Roadmap Stage 4 closed as EHOS 0.2.0 in September 2026
+Roadmap Stage 5 is ready to close as EHOS 0.3.0, in October 2026, its tag waiting for the user
 ([evidence/stage-3.md](evidence/stage-3.md), [evidence/stage-4.md](evidence/stage-4.md),
-[CHANGELOG.md](../CHANGELOG.md)). What exists from
+[evidence/stage-5.md](evidence/stage-5.md), [CHANGELOG.md](../CHANGELOG.md)). What exists from
 Stage 3: one Phoenix application that starts as the governance plane or as the operator
 ([D-26](adr/0026-one-image-two-roles.md)); the three cluster objects
 ([D-28](adr/0028-cluster-api.md)); an operator that watches them and reports status and realises
@@ -25,9 +25,21 @@ governance plane's server cannot change; and Ed25519 credentials, whose keys are
 JWKS ([D-31](adr/0031-roles-and-the-union-credential.md) to
 [D-39](adr/0039-audit-record-of-platform-decisions.md)). An application built on `ehos-contract`,
 once it has fetched those keys, verifies credentials and decides by itself, EHOS stopped or not
-([D-43](adr/0043-verifier-as-built-authorizes-in-the-engine.md)). EHOS deploys nothing yet: the
-first deployment is Stage 5, the CLI Stage 7, environments and promotion Stage 8
-([ROADMAP.md](ROADMAP.md)). Each part below opens with what is still open in it, and the tables in
+([D-43](adr/0043-verifier-as-built-authorizes-in-the-engine.md)). What exists from Stage 5:
+`ehos.yaml` defined and checked by EHOS ([D-51](adr/0051-ehos-yaml-is-defined-by-ehos.md)); the
+manifest `ehos.manifest/v2`, offers and needs in one document
+([D-52](adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md)); production environments
+the operator realises as namespaces; data resources, and a binding that gives an application a
+schema with an owner and a runtime role
+([D-54](adr/0054-resources-bindings-and-a-schema-with-two-roles.md)); deploying an image by digest,
+which the operator runs with its database, its address and its certificate; its status reported
+back, with the last available workload put back when a rollout stalls and a change made by hand
+undone ([D-55](adr/0055-operator-realises-environments-and-deployments.md),
+[D-65](adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md));
+and a page saying that EHOS is unavailable while the governance plane has no ready pod. The
+application keeps serving, EHOS stopped or not. The CLI is Stage 7, environments and promotion
+Stage 8, signing in to an application in a browser Stage 9 ([ROADMAP.md](ROADMAP.md)). Each part
+below opens with what is still open in it, and the tables in
 [§4.4](#44-where-a-permission-actually-stops-something) and
 [§5.8](#58-where-it-physically-runs) say what is built.
 
@@ -616,10 +628,10 @@ happens, and whether that place exists yet.
 | The command entry point, inside the application | A command from a principal without the capability | Built: `eh_os_contract_auth` in the application, with a row per decision about a credential that verifies ([D-43](adr/0043-verifier-as-built-authorizes-in-the-engine.md)); proven by Stage 4's closing test |
 | The query entry point, inside the application | A query without the capability, or for a scope value the credential does not carry; a returned row outside those values | Designed ([D-40](adr/0040-queries-in-the-contract-with-scope.md)); after Stage 4 |
 | The transport adapter | Delivery to a consumer whose application holds no subscription grant in that environment | Designed ([D-41](adr/0041-integration-events-publish-consumes-and-inbox.md)); the transport between containers is open ([G-16](ADR.md#g-16)) |
-| The database role | A read of another schema | Designed; Stage 5 |
+| The database role | A read of another schema | Built: each application's schema has an owner role that migrates and a runtime role that reads and writes, neither reaching another schema's rows ([D-54](adr/0054-resources-bindings-and-a-schema-with-two-roles.md), [D-63](adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md)); proven by `test/cluster/binding_test.exs` (P-3). Every role may still read the catalogue: other schemas' names, definitions and size statistics |
 | The scope of a secret | A workload resolving a name it has no binding for | Designed; Stage 8 |
-| Admission, when a workload is deployed | An image from outside the allowed registry, a tag instead of a digest, anything privileged | Digest pinning is enforced by the API server today ([D-28](adr/0028-cluster-api.md)); the rest is Stage 5 |
-| The network | A caller reaching a callee without a grant | Designed; Stage 5 |
+| Admission, when a workload is deployed | An image from outside the allowed registry, a tag instead of a digest, anything privileged | Built: `EhosDeployment` takes an image by digest only ([D-28](adr/0028-cluster-api.md)), the admission policy `ehos-environment-images` admits in an environment only pods pinned by digest from an allowed registry, whoever creates them, and Pod Security `restricted` refuses anything privileged ([D-55](adr/0055-operator-realises-environments-and-deployments.md)) |
+| The network | A caller reaching a callee without a grant | Partly built: each environment denies everything by default and admits all traffic inside itself, DNS, the ingress controller to an application's entries, every pod's egress to the ingress controller's TLS port, through which it reaches any address the ingress controller serves, and an application's pods to its database ([D-55](adr/0055-operator-realises-environments-and-deployments.md), [D-54](adr/0054-resources-bindings-and-a-schema-with-two-roles.md)). Nothing refuses one application calling another without a grant: that comes with the second application |
 
 Admission is the cluster's gate: a check every object passes before it is stored, so a refused
 object never existed. A digest is the fingerprint of an image's exact contents; a tag is a movable
@@ -1004,15 +1016,15 @@ flowchart LR
 | EHOS concept | What the operator makes of it | State |
 | --- | --- | --- |
 | Environment | A namespace, with a resource quota. An ephemeral one carries its expiry and is removed when it runs out | Realised: `ehos-env-<name>`, Pod Security `restricted`, a quota, limits and default-deny network rules ([D-55](adr/0055-operator-realises-environments-and-deployments.md)); removed with its object ([D-58](adr/0058-a-removed-environment-keeps-its-row-and-frees-its-name.md)). An ephemeral one's expiry is Stage 8 |
-| Workload | A workload with a fixed number of copies, pinned to the verified digest, with readiness checks from `ehos.yaml` ([D-16](ADR.md#d-16)) | Stage 5 |
-| Its address | A stable in-cluster name, handed to dependants as a binding. No workload knows it runs on Kubernetes | Stage 5 |
-| Isolation between environments | Network rules that deny everything by default and allow traffic only inside the environment | Stage 5 |
+| Workload | A workload with a fixed number of copies, pinned to the verified digest, with readiness checks from `ehos.yaml` ([D-16](ADR.md#d-16)) | Realised: a `Deployment` of the image by digest, probed on its health port, migrating as the schema's owner before it starts, with D-56's variables; the last available spec put back when a rollout stalls, and a change made by hand undone ([D-55](adr/0055-operator-realises-environments-and-deployments.md), [D-56](adr/0056-what-a-workload-is-given-at-start.md), [D-65](adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md)) |
+| Its address | A stable in-cluster name, handed to dependants as a binding. No workload knows it runs on Kubernetes | Realised: a `Service` per entry, and for a public one an `Ingress` at `<application>.<environment>.<domain>` with its own certificate ([D-55](adr/0055-operator-realises-environments-and-deployments.md), [D-62](adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md)) |
+| Isolation between environments | Network rules that deny everything by default and allow traffic only inside the environment | Realised, but for the ingress controller: a pod may reach any address it serves, another environment's included, through it ([D-55](adr/0055-operator-realises-environments-and-deployments.md)) |
 | A grant to call another application | A network rule allowing exactly that caller to reach exactly that callee | With the second application; Stage 5 has one |
 | Exposure to the outside | An entry-point route generated from the registry, with its certificate | Proposed ([G-19](ADR.md#g-19)) |
 | Outbound traffic | Egress rules derived from the declared external dependencies. Rules by domain name need a network layer that supports them | Proposed ([G-1](ADR.md#g-1)) |
 | Runtime identity | A short-lived, audience-bound workload token that the callee verifies locally against the cluster's published keys | Proposed ([G-2](ADR.md#g-2)) |
 | Secrets | A secret in the environment's namespace, filled from the configured backend. EHOS keeps the name, scope and reference (§5.1) | Stage 8 |
-| A database need | A schema and a user on the production or the non-production instance ([D-08](ADR.md#d-08)), injected as a binding | Stage 5 |
+| A database need | A schema and a user on the production or the non-production instance ([D-08](ADR.md#d-08)), injected as a binding | Realised: the schema `ehos_<application>_<environment>` with two roles, on the resource bound in the environment ([D-54](adr/0054-resources-bindings-and-a-schema-with-two-roles.md), [D-63](adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md)) |
 
 *Decided for Stage 5:* how the operator realises these rows, and what it may touch, is
 [D-55](adr/0055-operator-realises-environments-and-deployments.md); the database need is bound per environment to a
@@ -1036,7 +1048,7 @@ namespaces it manages. Inside the code, the `boundary` library refuses a call fr
 into the other's at compile time; both depend only on the object definitions.
 
 In EHOS 0.3.0 these have the following names in the cluster, for a release named `ehos`. The
-operator realises environments; applications and deployments follow later in Stage 5.
+operator realises environments and deployments.
 
 | In this document | In the cluster |
 | --- | --- |
@@ -1408,7 +1420,7 @@ rule.
 | The governance plane touches no infrastructure | Its service account may write EHOS objects in `ehos-system` and nothing else ([D-26](adr/0026-one-image-two-roles.md)) | `test/cluster/governance_access_test.exs`, [evidence/stage-3.md](evidence/stage-3.md) |
 | The operator opens no port | Its release starts no endpoint; verified from the image and in the cluster | `test/cluster/operator_test.exs`, [evidence/stage-3.md](evidence/stage-3.md) |
 | Health endpoints are never public | Served on a port the Service and Ingress do not carry | [evidence/stage-3.md](evidence/stage-3.md) |
-| A manual change in a managed namespace does not persist | The operator's reconciliation loop | Stage 5 |
+| A manual change in a managed namespace does not persist | The operator's reconciliation loop, and its watches of what it made ([D-65](adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md)) | A change to a deployment's objects, undone within 25 s: `test/cluster/rollout_test.exs`, `test/cluster/governance_stopped_test.exs`, [evidence/stage-5.md](evidence/stage-5.md). An environment's own objects (its network rules, quota, limits) come back at the operator's periodic pass, every 30 s, which no test shows yet (#130); an object someone adds by hand, with the rights to, stays |
 
 ## What holds across all six areas
 
