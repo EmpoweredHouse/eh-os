@@ -10,6 +10,8 @@ consulted: [Stage 9 spike (spike/attesto-gate, never merged), OpenID Foundation 
 *Amended by [D-69](0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md) (accepted, 2 October 2026):* `ehos.yaml/v1` signs nobody in, rather than meaning only the workload's own application;
 in `ehos.yaml/v2`, the presence of `sign_in` is what makes an application a client.
 
+*Amended by [D-71](0071-nonce-stays-required-and-the-conformance-gate-expects-the-request-without-nonce-to-fail.md) (accepted, 2 October 2026):* the list of expected failures also names `oidcc-ensure-request-without-nonce-succeeds`, since `nonce` stays required.
+
 Amends [D-64](0064-people-sign-in-to-applications-through-ehos-with-oidc.md): its gate 3, the
 details it left to the spike, and the two limits and the key it left to the stage's plan.
 
