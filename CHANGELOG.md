@@ -21,6 +21,16 @@ break what the one before it offered.
   - the response carries `iss`.
 
   No release serves a client yet: they come with Stage 9's step 2.
+- The token endpoint of sign-in, `POST /oauth/token`, `GET`/`POST /oauth/userinfo`, and OpenID
+  Connect discovery at `/.well-known/openid-configuration`, beside `ehos-issuer` and naming the
+  same `issuer` and `jwks_uri` (D-64, D-66):
+  - clients prove themselves with `private_key_jwt` only, each assertion accepted once;
+  - each request returns one EHOS credential, naming the client in `client_id`, for the one
+    application its `resource` names in the sign-in's granted set, or for the client's own;
+  - the code exchange adds an ID token, signed with Ed25519, without `cap` or `at_hash`, and a
+    refresh token rotated on every use, whose reuse revokes the sign-in; it lives an hour unused
+    and never past twelve hours from the sign-in;
+  - a refused renewal is recorded and keeps the refresh token it presented.
 - The issuer document at `/.well-known/ehos-issuer`, `ehos.issuer/v1`: the issuer, where its keys
   are, the credentials' format and the longest one EHOS issues (`credential_max_lifetime`), for
   applications to bound a credential's lifetime by

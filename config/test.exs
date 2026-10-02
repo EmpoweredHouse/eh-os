@@ -41,6 +41,9 @@ config :ehos, Ehos.Operator, manager: false, kube: Ehos.Operator.KubeMock
 config :ehos, :environments_cluster, Ehos.Environments.ClusterMock
 config :ehos, :deployments_cluster, Ehos.Deployments.ClusterMock
 
+# attesto requires an https issuer (RFC 8414 §2), as a release has; tests never reach it.
+config :ehos, Ehos.Credentials, issuer: "https://ehos.test"
+
 # Sign-in's clients come from a mock until Stage 9's step 2 derives them from deployments; a
 # release, compiled without this, knows none (Ehos.SignIn.Clients).
 config :ehos, Ehos.SignIn, clients: Ehos.SignIn.ClientsMock

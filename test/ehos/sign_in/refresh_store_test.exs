@@ -1,0 +1,105 @@
+defmodule Ehos.SignIn.RefreshStoreTest do
+  use Ehos.DataCase, async: true
+
+  alias Attesto.RefreshToken
+  alias Attesto.Secret
+  alias Ehos.SignIn.{RefreshStore, RevokedFamily}
+
+  @moduletag evidence: "D-64"
+
+  defp issue(opts \\ []) do
+    {:ok, issued} =
+      RefreshToken.issue(
+        RefreshStore,
+        %{
+          subject: Ecto.UUID.generate(),
+          client_id: "ledger/production",
+          scope: ["openid"],
+          auth_time: System.os_time(:second),
+          claims: %{"granted" => ["ledger/production"]}
+        },
+        opts
+      )
+
+    issued
+  end
+
+  defp rotate(token, opts \\ []),
+    do:
+      RefreshToken.rotate(
+        RefreshStore,
+        token,
+        Keyword.merge([client_id: "ledger/production", rotation_grace_seconds: 0], opts)
+      )
+
+  test "a token rotates into its successor, and keeps its grant exactly" do
+    issued = issue()
+
+    assert {:ok, rotated} = rotate(issued.token)
+    assert rotated.family_id == issued.family_id and rotated.generation == 1
+    assert rotated.context.claims == %{"granted" => ["ledger/production"]}
+    assert {:ok, %{consumed: true}} = RefreshStore.get(Secret.hash(issued.token))
+  end
+
+  test "a rotation inside a transaction that rolls back is undone" do
+    issued = issue()
+
+    assert {:error, :undone} =
+             Repo.transact(fn ->
+               {:ok, _rotated} = rotate(issued.token)
+               {:error, :undone}
+             end)
+
+    assert {:ok, _rotated} = rotate(issued.token)
+  end
+
+  test "a token rotated before revokes its family when presented again, and the family stays revoked" do
+    issued = issue()
+    {:ok, rotated} = rotate(issued.token)
+
+    assert {:error, :reuse_detected} = rotate(issued.token)
+    assert {:error, _revoked} = rotate(rotated.token)
+    assert Repo.get(RevokedFamily, issued.family_id)
+
+    assert {:error, :family_revoked} =
+             RefreshStore.insert(%{
+               token_hash: "h",
+               family_id: issued.family_id,
+               generation: 9,
+               data: %{},
+               expires_at: 0,
+               consumed: false
+             })
+  end
+
+  test "a generation already taken in the family revokes it for good" do
+    issued = issue()
+
+    Repo.insert!(%Ehos.SignIn.RefreshToken{
+      token_hash: "another",
+      family_id: issued.family_id,
+      generation: 1,
+      data: %{},
+      expires_at: System.os_time(:second) + 60
+    })
+
+    assert {:error, _revoked} = rotate(issued.token)
+    assert Repo.get(RevokedFamily, issued.family_id)
+  end
+
+  test "a token for another client is refused, and kept" do
+    issued = issue()
+
+    assert {:error, :client_mismatch} = rotate(issued.token, client_id: "elsewhere/production")
+    assert {:ok, _rotated} = rotate(issued.token)
+  end
+
+  test "pruning removes the rows of tokens expired more than twelve hours ago" do
+    old = issue(ttl: 1, now: System.os_time(:second) - 13 * 3600)
+    recent = issue(ttl: 1, now: System.os_time(:second) - 2 * 3600)
+
+    assert RefreshStore.prune() == :ok
+    assert RefreshStore.get(Secret.hash(old.token)) == :error
+    assert {:ok, _entry} = RefreshStore.get(Secret.hash(recent.token))
+  end
+end

@@ -10,7 +10,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 1 · The spike: attesto against D-64's six gates | done on 1 October 2026, on `spike/attesto-gate` (local, never merged): gates 1, 2, 4, 5 and 6 pass with attesto's core behind EHOS's own controllers; gate 3 passes apart from what D-64 accepts; its two findings decided by the user in D-66 | the spike's result under step 1: 21 tests on the branch, and the OpenID Foundation's suite (image `sha256:0c9f3245…`) run against it, plans `J3sonmWiGSIlG`, `B0uZUXm9QtmFc` and `qzMFkIjc8JeJa` |
 | 2 · Clients: a key pair per workload × environment, from the operator | not started; waits for Stage 5's step 8 | — |
 | 3 · Which applications a client may get credentials for | not started; after step 4 | — |
-| 4 · The provider in the governance plane | in progress, alongside Stage 5's step 8: 4a merged (PR #117, `cdf1452`, 2 October 2026); 4b in review | 4a: CI on PR #117's last commit `eac5e79`, all five jobs green |
+| 4 · The provider in the governance plane | in progress, alongside Stage 5's step 8: 4a merged (PR #117, `cdf1452`), 4b merged (PR #120, `73ba0a7`), both on 2 October 2026; 4c in review | 4a: CI on PR #117's last commit `eac5e79`; 4b: on PR #120's `ab76167`; all five jobs green on each |
 | 5 · The conformance suite in CI | not started | — |
 | 6 · The browser-session Plug in `eh_os_contract_auth` | not started, in `eh-os-contract`; may start alongside step 4 | — |
 | 7 · The template and `ehos-ledger` sign people in | not started, in `ehos-tools` and `ehos-ledger` | — |
@@ -302,6 +302,14 @@ to the application, is refused by Chrome under the console's `form-action 'self'
 Chromium on 2 October 2026. A request with `prompt=none` from a person with no role is sent back
 `access_denied`, and recorded, rather than shown D-64's page: OpenID Connect Core §3.1.2.6 says
 such a request shows nothing.
+
+For 4d and later, from 4c's review: an ID token and a credential are told apart by their claims,
+not their header, and in the usual case a credential's `aud` equals the client's `client_id`. So
+end-session must refuse, as `id_token_hint`, a token that carries `cap` or `client_id`. And
+D-66's *Confirmation* asks for a test of a binding removed between the token endpoint's read and
+its issue: the shared bindings lock closes that window, but the test needs two transactions
+outside the sandbox, with applications and environments of their own. It is written before the
+stage closes, with step 8's cluster test if not earlier.
 
 `nonce` is required, as D-64 says. The spike did not require it, and the suite's module
 `oidcc-ensure-request-without-nonce-succeeds` passed there; with it required, that module is
