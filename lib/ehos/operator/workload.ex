@@ -22,7 +22,8 @@ defmodule Ehos.Operator.Workload do
     * when its spec has `signIn`, because its manifest declares `sign_in`, so it is a client of
       sign-in (D-64, D-69), its client key: an Ed25519 key pair generated once and kept in the
       namespace, the private JWK mounted into the serving container, whose public half the
-      operator reports in the deployment's status (D-68).
+      operator reports in the deployment's status, and the addresses of the other applications
+      its pages call, `EHOS_SIGN_IN_APPLICATIONS` (D-68).
 
   The workload is given exactly what D-56 lists, the secret values from Secrets: the runtime
   role's `DATABASE_URL` to the serving container, the owner's to the migration. The health port is
@@ -561,20 +562,38 @@ defmodule Ehos.Operator.Workload do
       [
         value("PHX_SERVER", "true"),
         secret("SECRET_KEY_BASE", secret_key_base_name(workload), "secret_key_base")
-      ] ++ database(workload.binding, role) ++ client(workload, role)
+      ] ++ database(workload.binding, role) ++ client(workload, settings, role)
   end
 
   # D-64, D-68: the serving container signs people in; the migration does not.
-  defp client(workload, :app) do
+  defp client(workload, settings, :app) do
     if signs_in?(workload),
       do: [
         value("EHOS_CLIENT_ID", client_id(workload)),
-        value("EHOS_CLIENT_KEY_FILE", @sign_in_dir <> "/" <> @sign_in_file)
+        value("EHOS_CLIENT_KEY_FILE", @sign_in_dir <> "/" <> @sign_in_file),
+        value("EHOS_SIGN_IN_APPLICATIONS", sign_in_applications(workload, settings))
       ],
       else: []
   end
 
-  defp client(_workload, _role), do: []
+  defp client(_workload, _settings, _role), do: []
+
+  # D-68: each application its pages call, by name, to the one address that names it as
+  # `resource`, its entry web's host whether it serves web or not, with no path. Every declared one
+  # has an address, agreed or not: an address is not a grant. Sorted by name, so the value, and
+  # with it the pod's template, changes only when the list does.
+  defp sign_in_applications(
+         %__MODULE__{sign_in: %{applications: applications}} = workload,
+         settings
+       ) do
+    applications
+    |> Enum.sort()
+    |> Enum.map(
+      &{&1, "https://" <> host(&1, workload.environment, %{name: "web"}, settings.domain)}
+    )
+    |> Jason.OrderedObject.new()
+    |> Jason.encode!()
+  end
 
   # D-56: the host of its public address; `web`'s when it is public, else the first public one's.
   defp phx_host(workload, settings) do

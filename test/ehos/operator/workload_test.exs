@@ -122,7 +122,8 @@ defmodule Ehos.Operator.WorkloadTest do
 
       assert %{
                "EHOS_CLIENT_ID" => "ledger/production",
-               "EHOS_CLIENT_KEY_FILE" => "/etc/ehos/sign-in/client.jwk"
+               "EHOS_CLIENT_KEY_FILE" => "/etc/ehos/sign-in/client.jwk",
+               "EHOS_SIGN_IN_APPLICATIONS" => "{}"
              } = variables(container(deployment))
 
       # The migration signs nobody in, so it has no client key either.
@@ -144,7 +145,35 @@ defmodule Ehos.Operator.WorkloadTest do
       deployment = deployment()
       refute Map.has_key?(variables(container(deployment)), "EHOS_CLIENT_ID")
       refute Map.has_key?(variables(container(deployment)), "EHOS_CLIENT_KEY_FILE")
+      refute Map.has_key?(variables(container(deployment)), "EHOS_SIGN_IN_APPLICATIONS")
       refute Enum.any?(pod(deployment)["volumes"], &(&1["name"] == "sign-in-key"))
+    end
+
+    @tag evidence: "D-68"
+    test "give a workload that signs people in the address of every application its pages call" do
+      deployment = deployment(%{"signIn" => %{"applications" => ["tax", "billing"]}})
+      variables = variables(container(deployment))
+
+      # Each by the host of its entry web, with no path and no trailing slash, whether it is
+      # agreed or even deployed: an address is not a grant. In the order of the names, so a list
+      # written in another order is the same value and rolls nothing.
+      assert variables["EHOS_SIGN_IN_APPLICATIONS"] ==
+               ~s({"billing":"https://billing.production.ehos.localhost",) <>
+                 ~s("tax":"https://tax.production.ehos.localhost"})
+
+      reordered = deployment(%{"signIn" => %{"applications" => ["billing", "tax"]}})
+      assert variables(container(reordered)) == variables
+      refute Map.has_key?(variables(migration(deployment)), "EHOS_SIGN_IN_APPLICATIONS")
+
+      # The installation's domain, as for the workload's own host.
+      elsewhere =
+        deployment(
+          %{"signIn" => %{"applications" => ["tax"]}},
+          settings(%{domain: "ehos.example.com"})
+        )
+
+      assert variables(container(elsewhere))["EHOS_SIGN_IN_APPLICATIONS"] ==
+               ~s({"tax":"https://tax.production.ehos.example.com"})
     end
 
     test "refuse a spec that signs people in without a public web, or with a signIn not D-69's" do

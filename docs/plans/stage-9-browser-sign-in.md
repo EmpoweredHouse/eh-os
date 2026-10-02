@@ -311,6 +311,14 @@ In two pull requests:
   application, agreed or not (an address is not a grant), and an agreed one's address is a key of
   its client's `resources`, mapped to that application's audience.
 
+In two pull requests:
+
+| Part | What | Branch |
+| --- | --- | --- |
+| 3a | `ehos.yaml/v2` with `sign_in` (D-69), carried by the manifest into `spec.signIn` | `stage-9/03b-ehos-yaml-v2` |
+| 3b-1 | The operator gives a workload whose spec has `signIn` `EHOS_SIGN_IN_APPLICATIONS` (D-68, #134): a JSON object from each name in `signIn.applications`, in the order of the names, to `https://<name>.<environment>.<domain>`; `{}` for none. A workload without `signIn`, every v1 one included, gets none of the sign-in variables: D-69 amends D-68's "`{}` for v1" | `stage-9/03c-sign-in-applications` |
+| 3b-2 | The agreement: its record, the console's page, the audit row, the agreed applications in the client's `resources`, and the deploy preview | `stage-9/03d-sign-in-agreement` |
+
 ### 4 · The provider in the governance plane — D-64
 
 Built on what the spike chose, alongside Stage 5's step 8. Until step 2 is merged, the clients

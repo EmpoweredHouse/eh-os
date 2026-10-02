@@ -57,7 +57,7 @@ defmodule Ehos.Cluster.WorkloadTest do
         ],
         "health" => %{"port" => 4001, "ready" => "/health/ready", "live" => "/health/live"},
         # D-69: as the governance plane writes it for a manifest that declares sign_in.
-        "signIn" => %{"applications" => []}
+        "signIn" => %{"applications" => ["pages"]}
       }
     }
 
@@ -181,6 +181,11 @@ defmodule Ehos.Cluster.WorkloadTest do
 
     assert variables["EHOS_CLIENT_ID"] == "#{application}/#{environment}"
     assert variables["EHOS_CLIENT_KEY_FILE"] == "/etc/ehos/sign-in/client.jwk"
+
+    # D-68: the other application its pages call, at the installation's domain.
+    assert Jason.decode!(variables["EHOS_SIGN_IN_APPLICATIONS"]) == %{
+             "pages" => "https://pages.#{environment}.ehos.localhost"
+           }
   end
 
   @tag evidence: "D-62"
