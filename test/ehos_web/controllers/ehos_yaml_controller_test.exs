@@ -122,12 +122,21 @@ defmodule EhosWeb.EhosYamlControllerTest do
       |> Map.merge(%{"ehos_yaml" => "ehos.yaml/v2", "sign_in" => %{"applications" => ["pages"]}})
       |> Jason.encode!()
 
-    assert %{
-             "runtime" => %{
-               "ehos_yaml" => "ehos.yaml/v2",
-               "sign_in" => %{"applications" => ["pages"]}
-             }
-           } = conn |> check(token, body, "application/json") |> json_response(200)
+    assert %{"runtime" => runtime} =
+             conn |> check(token, body, "application/json") |> json_response(200)
+
+    # Exactly the ehos.yaml keys of its version, and the version: nothing else the model has.
+    assert runtime |> Map.keys() |> Enum.sort() == ~w(ehos_yaml health needs serves sign_in)
+    assert runtime["sign_in"] == %{"applications" => ["pages"]}
+  end
+
+  test "a v2 manifest of ehos.yaml/v1 has no sign_in in its runtime", %{conn: conn, token: token} do
+    body = File.read!("test/support/fixtures/manifests/ledger.v2.json")
+
+    assert %{"runtime" => runtime} =
+             conn |> check(token, body, "application/json") |> json_response(200)
+
+    assert runtime |> Map.keys() |> Enum.sort() == ~w(ehos_yaml health needs serves)
   end
 
   test "a refused manifest gives the manifest's own reasons", %{conn: conn, token: token} do

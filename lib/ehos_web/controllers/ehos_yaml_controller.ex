@@ -46,12 +46,12 @@ defmodule EhosWeb.EhosYamlController do
   end
 
   # What EHOS reads from an ehos.manifest/v2's ehos.yaml keys, defaults applied, and the version of
-  # ehos.yaml they are read as: every key of that version but `schema` and `application`, which
-  # the manifest has of its own.
+  # ehos.yaml they are read as: each key of that version's schema but `schema` and `application`,
+  # which the manifest has of its own, and nothing the model has beyond them.
   defp runtime(model) do
     model
     |> EhosYaml.to_map()
-    |> Map.drop(~w(schema application))
+    |> Map.take(EhosYaml.keys(model.version) -- ~w(schema application))
     |> Map.put("ehos_yaml", model.version)
   end
 end

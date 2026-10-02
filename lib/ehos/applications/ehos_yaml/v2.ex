@@ -3,7 +3,8 @@ defmodule Ehos.Applications.EhosYaml.V2 do
   # D-51, D-69: `ehos.yaml/v2`, v1 and `sign_in`. Its JSON Schema is
   # `priv/schemas/ehos.yaml/v2.json`, frozen once released. What it shares with v1 is read as v1
   # reads it; beside the schema it also checks that `sign_in` has a public entry `web`, where
-  # sign-in returns (D-68). A v1 file is converted to v2 by `from_v1/1`, which changes no meaning.
+  # sign-in returns (D-68), and that its applications are not the one the file names. A v1 file is
+  # converted to v2 by `from_v1/1`, which changes no meaning.
 
   alias Ehos.Applications.EhosYaml
   alias Ehos.Applications.EhosYaml.{Schema, SignIn, V1}
@@ -63,16 +64,10 @@ defmodule Ehos.Applications.EhosYaml.V2 do
   # the others, never the application the file names (D-66, D-69). Read from the model, so the
   # entry's public is the one EHOS applies.
   defp sign_in(%EhosYaml{sign_in: nil}), do: []
+  defp sign_in(%EhosYaml{} = model), do: public_web(model) ++ not_its_own(model)
 
-  defp sign_in(%EhosYaml{sign_in: sign_in} = model) do
-    web = Enum.any?(model.serves, &(&1.name == "web" and &1.public))
-
-    own =
-      for {name, index} <- Enum.with_index(sign_in.applications),
-          name == model.application,
-          do: V1.error(["sign_in", "applications", index], "is the application this file names")
-
-    if(web,
+  defp public_web(model) do
+    if Enum.any?(model.serves, &(&1.name == "web" and &1.public)),
       do: [],
       else: [
         V1.error(
@@ -80,7 +75,12 @@ defmodule Ehos.Applications.EhosYaml.V2 do
           "needs an entry of serves named web with public: true, where sign-in returns"
         )
       ]
-    ) ++ own
+  end
+
+  defp not_its_own(model) do
+    for {name, index} <- Enum.with_index(model.sign_in.applications),
+        name == model.application,
+        do: V1.error(["sign_in", "applications", index], "is the application this file names")
   end
 
   defp model(valid) do

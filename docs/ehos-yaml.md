@@ -89,7 +89,8 @@ file without `sign_in`, and every `ehos.yaml/v1` file, signs nobody in.
 Beside the schema, EHOS checks for v2 what it checks for v1, below, and that `sign_in` has an entry
 of `serves` named `web` with `public: true`: sign-in returns to that entry's host
 ([D-68](adr/0068-a-workload-that-serves-pages-is-given-a-jwk-and-the-other-applications-addresses-and-signs-out-to-its-root.md)).
-In a manifest, `sign_in.applications` may not name the manifest's own application.
+`sign_in.applications` may not name the application the file names, nor, in a manifest, the
+manifest's own application.
 
 ## The fields of `ehos.yaml/v1`
 

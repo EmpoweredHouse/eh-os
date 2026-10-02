@@ -152,10 +152,13 @@ defmodule Ehos.Applications.EhosYaml do
     |> stringify()
   end
 
-  # The top-level keys `version` has, from its schema.
-  defp keys(version) do
-    {:ok, schema} = schema(version)
-    Map.keys(schema["properties"])
+  @doc "The top-level keys of `version`, from its schema; none for a version EHOS does not accept."
+  @spec keys(String.t()) :: [String.t()]
+  def keys(version) do
+    case schema(version) do
+      {:ok, schema} -> schema |> Map.fetch!("properties") |> Map.keys() |> Enum.sort()
+      :error -> []
+    end
   end
 
   # v2's sign_in: absent is nil, as for every key the file does not ask for.

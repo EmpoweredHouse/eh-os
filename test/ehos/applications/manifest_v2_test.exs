@@ -272,8 +272,8 @@ defmodule Ehos.Applications.ManifestV2Test do
       assert parsed(Map.put(v2, "sign_in", %{})).manifest.sign_in == %{}
       assert parsed(v2).manifest.runtime.sign_in == nil
 
-      assert refused(Map.put(v2, "sign_in", %{"applications" => ["ledger"]})) == [
-               "sign_in.applications: names ledger, the manifest's own application"
+      assert refused(Map.put(v2, "sign_in", %{"applications" => ["pages", "ledger"]})) == [
+               "sign_in.applications[1]: is the manifest's own application"
              ]
 
       assert refused(Map.put(fixture(), "sign_in", %{})) == [
@@ -292,7 +292,7 @@ defmodule Ehos.Applications.ManifestV2Test do
       assert refused(Map.delete(fixture(), "health")) == ["health: is required"]
     end
 
-    test "ehos_yaml must name a version EHOS accepts, and then needs, serves and health are not read" do
+    test "ehos_yaml must name a version EHOS accepts, and then its keys are not read" do
       assert refused(Map.delete(fixture(), "ehos_yaml")) == [
                "ehos_yaml: is required: it names the version of ehos.yaml that needs, serves, " <>
                  "health and sign_in are in"

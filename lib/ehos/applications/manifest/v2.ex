@@ -126,10 +126,10 @@ defmodule Ehos.Applications.Manifest.V2 do
 
   # D-66, D-69: the list is of the others; its own application it always gets credentials for.
   defp own_application(%EhosYaml{sign_in: %{applications: applications}} = model, application) do
-    if application in applications,
-      do:
-        {:error, ["sign_in.applications: names #{application}, the manifest's own application"]},
-      else: {:ok, model}
+    case Enum.find_index(applications, &(&1 == application)) do
+      nil -> {:ok, model}
+      index -> {:error, ["sign_in.applications[#{index}]: is the manifest's own application"]}
+    end
   end
 
   defp own_application(model, _application), do: {:ok, model}
