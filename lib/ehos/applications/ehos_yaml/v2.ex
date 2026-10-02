@@ -15,8 +15,6 @@ defmodule Ehos.Applications.EhosYaml.V2 do
   @schema Jason.decode!(@document)
   @root Schema.build!(@schema)
 
-  @public_default get_in(@schema, ["$defs", "serve", "properties", "public", "default"])
-
   @words Map.merge(V1.words(), %{
            "#/$defs/application" =>
              "must be lowercase letters, digits and dashes, starting with a letter and not " <>
@@ -35,9 +33,13 @@ defmodule Ehos.Applications.EhosYaml.V2 do
 
   @spec read(term()) :: {:ok, EhosYaml.t()} | {:error, [Schema.error()]}
   def read(data) do
-    with {:ok, valid} <- Schema.validate(data, @root, @schema, @words),
-         :ok <- beside_the_schema(valid) do
-      {:ok, model(valid)}
+    with {:ok, valid} <- Schema.validate(data, @root, @schema, @words) do
+      model = model(valid)
+
+      case shared(valid) ++ sign_in(model) do
+        [] -> {:ok, model}
+        errors -> {:error, errors}
+      end
     end
   end
 
@@ -49,25 +51,28 @@ defmodule Ehos.Applications.EhosYaml.V2 do
   def from_v1(%{"schema" => "ehos.yaml/v1"} = document),
     do: Map.put(document, "schema", @version)
 
-  defp beside_the_schema(valid) do
-    shared =
-      case V1.beside_the_schema(valid) do
-        :ok -> []
-        {:error, errors} -> errors
-      end
-
-    errors = shared ++ sign_in_needs_web(valid)
-    if errors == [], do: :ok, else: {:error, errors}
+  # What v1 checks beside its schema, which v2 shares.
+  defp shared(valid) do
+    case V1.beside_the_schema(valid) do
+      :ok -> []
+      {:error, errors} -> errors
+    end
   end
 
-  # D-68: sign-in returns to the host of the entry web, so it must be public.
-  defp sign_in_needs_web(%{"sign_in" => _sign_in} = valid) do
-    public_web? =
-      valid
-      |> Map.get("serves", [])
-      |> Enum.any?(&(&1["name"] == "web" and Map.get(&1, "public", @public_default) == true))
+  # D-68: sign-in returns to the host of the entry web, so it must be public; and the list names
+  # the others, never the application the file names (D-66, D-69). Read from the model, so the
+  # entry's public is the one EHOS applies.
+  defp sign_in(%EhosYaml{sign_in: nil}), do: []
 
-    if public_web?,
+  defp sign_in(%EhosYaml{sign_in: sign_in} = model) do
+    web = Enum.any?(model.serves, &(&1.name == "web" and &1.public))
+
+    own =
+      for {name, index} <- Enum.with_index(sign_in.applications),
+          name == model.application,
+          do: V1.error(["sign_in", "applications", index], "is the application this file names")
+
+    if(web,
       do: [],
       else: [
         V1.error(
@@ -75,9 +80,8 @@ defmodule Ehos.Applications.EhosYaml.V2 do
           "needs an entry of serves named web with public: true, where sign-in returns"
         )
       ]
+    ) ++ own
   end
-
-  defp sign_in_needs_web(_valid), do: []
 
   defp model(valid) do
     model = V1.model(valid, @version)

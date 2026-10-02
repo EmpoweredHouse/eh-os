@@ -27,7 +27,7 @@ defmodule Ehos.Applications do
 
   @typedoc """
   A manifest as `check_document/1` shows it: what EHOS would act on. `runtime` is what EHOS reads
-  from a v2's `needs`, `serves` and `health`, and nil for a v1, which has none.
+  from a v2's `needs`, `serves`, `health` and `sign_in`, and nil for a v1, which has none.
   """
   @type checked_manifest :: %{
           version: String.t(),

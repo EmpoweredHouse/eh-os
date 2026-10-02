@@ -294,8 +294,8 @@ defmodule Ehos.Applications.ManifestV2Test do
 
     test "ehos_yaml must name a version EHOS accepts, and then needs, serves and health are not read" do
       assert refused(Map.delete(fixture(), "ehos_yaml")) == [
-               "ehos_yaml: is required: it names the version of ehos.yaml that needs, serves and " <>
-                 "health are in"
+               "ehos_yaml: is required: it names the version of ehos.yaml that needs, serves, " <>
+                 "health and sign_in are in"
              ]
 
       assert refused(fixture() |> Map.put("ehos_yaml", "ehos.yaml/v9") |> Map.delete("health")) ==

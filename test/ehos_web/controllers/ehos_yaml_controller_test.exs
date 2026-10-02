@@ -113,6 +113,23 @@ defmodule EhosWeb.EhosYamlControllerTest do
     assert authority_digest == parsed.authority_digest
   end
 
+  # D-69: a v2 manifest of ehos.yaml/v2 says whether its pages sign people in.
+  test "a v2 manifest's runtime has sign_in, read from ehos.yaml/v2", %{conn: conn, token: token} do
+    body =
+      "test/support/fixtures/manifests/ledger.v2.json"
+      |> File.read!()
+      |> Jason.decode!()
+      |> Map.merge(%{"ehos_yaml" => "ehos.yaml/v2", "sign_in" => %{"applications" => ["pages"]}})
+      |> Jason.encode!()
+
+    assert %{
+             "runtime" => %{
+               "ehos_yaml" => "ehos.yaml/v2",
+               "sign_in" => %{"applications" => ["pages"]}
+             }
+           } = conn |> check(token, body, "application/json") |> json_response(200)
+  end
+
   test "a refused manifest gives the manifest's own reasons", %{conn: conn, token: token} do
     body = manifest_fixture() |> Map.delete("roles") |> Jason.encode!()
 

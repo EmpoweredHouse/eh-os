@@ -344,6 +344,13 @@ defmodule Ehos.Applications.EhosYamlTest do
       end
     end
 
+    test "refuses its own application among the others, when the file names it" do
+      named = "application: ledger\n" <> @v2 <> "sign_in:\n  applications: [pages, ledger]\n"
+
+      assert [%{path: "sign_in.applications[1]", message: "is the application this file names"}] =
+               refused(named)
+    end
+
     test "v1 has no sign_in" do
       v1 = String.replace(@v2, "ehos.yaml/v2", "ehos.yaml/v1")
 

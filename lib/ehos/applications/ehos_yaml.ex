@@ -148,8 +148,14 @@ defmodule Ehos.Applications.EhosYaml do
       "serves" => Enum.map(model.serves, &Map.from_struct/1),
       "health" => Map.from_struct(model.health)
     }
-    |> then(&if(model.version == "ehos.yaml/v1", do: &1, else: put_sign_in(&1, model.sign_in)))
+    |> then(&if("sign_in" in keys(model.version), do: put_sign_in(&1, model.sign_in), else: &1))
     |> stringify()
+  end
+
+  # The top-level keys `version` has, from its schema.
+  defp keys(version) do
+    {:ok, schema} = schema(version)
+    Map.keys(schema["properties"])
   end
 
   # v2's sign_in: absent is nil, as for every key the file does not ask for.

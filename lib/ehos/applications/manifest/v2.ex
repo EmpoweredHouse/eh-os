@@ -78,7 +78,8 @@ defmodule Ehos.Applications.Manifest.V2 do
       |> validate_required([:schema, :application])
       |> validate_required(:ehos_yaml,
         message:
-          "is required: it names the version of ehos.yaml that needs, serves and health are in"
+          "is required: it names the version of ehos.yaml that needs, serves, health and " <>
+            "sign_in are in"
       )
       |> validate_inclusion(:ehos_yaml, EhosYaml.versions(),
         message:

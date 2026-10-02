@@ -160,8 +160,8 @@ name.
 | `health` | yes | As in that `ehos.yaml`, which requires it |
 | `sign_in` | no | From `ehos.yaml/v2`, as in that `ehos.yaml` ([D-69](adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md)), and `sign_in.applications` may not name `application`. Not in the authority form: an application's side agrees to it on its own (D-64) |
 
-A reason `needs`, `serves`, `health` or `sign_in` is refused for is the one `ehos.yaml` gives, with the path of
-the value, such as `serves[0].port: must be an integer from 1024 to 65535`.
+A reason `needs`, `serves`, `health` or `sign_in` is refused for is the one `ehos.yaml` gives, with
+the path of the value, such as `serves[0].port: must be an integer from 1024 to 65535`.
 
 **Which keys of `needs` are authority.** Every key a manifest accepts under `needs` is marked in
 EHOS's definition of v2 (`Ehos.Applications.Manifest.V2`): it either asks the environment for
@@ -189,8 +189,8 @@ The **manifest digest** covers the whole document
 3. Sort `capabilities`, `roles` and `contracts` by `name`, and sort the strings in each role's
    `capabilities` and each capability's `principals`. In v2 the first two are under `offers`, and
    `serves` is sorted by `name` too, and `sign_in.applications`, a set, is sorted. `migrate` is a
-   command and its arguments, so its order is kept. Nothing else is sorted, and `ehos.yaml`'s keys are otherwise kept as written, with no
-   default filled in.
+   command and its arguments, so its order is kept. Nothing else is sorted, and `ehos.yaml`'s keys
+   are otherwise kept as written, with no default filled in.
 4. Serialise the result with [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785). v2's only numbers
    are ports, integers from 1024 to 65535, which every implementation writes the same way; `4000.0`
    is written `4000`.

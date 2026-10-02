@@ -300,6 +300,10 @@ In two pull requests:
   domain>`, for the entry `web`), so it is known before B is deployed and A need not be rolled
   when B appears. D-68 also says which of B's addresses is the one a `resource` names when B
   serves more than one entry. Until it is chosen, the Plug takes the addresses from configuration.
+- From the review of `ehos.yaml/v2`: `sign_in` is not in a manifest's authority form, so the
+  agreement is recorded per client × application × environment, never inferred from an unchanged
+  authority digest, and a deployment whose `sign_in.applications` grows waits for it. The deploy
+  preview says when a deployment adds `sign_in` or names a new application.
 - Tests: declared without agreement is not agreed; agreed by someone who could not deploy B is
   refused and recorded; a grown list waits; the workload is given an address for every declared
   application, agreed or not (an address is not a grant), and an agreed one's address is a key of

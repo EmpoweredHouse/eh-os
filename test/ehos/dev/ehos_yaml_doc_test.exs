@@ -27,6 +27,7 @@ defmodule Ehos.Dev.EhosYamlDocTest do
 
     refute page =~ "stale"
     assert page =~ "#{@finish}\n\nAfter\n"
+    assert String.ends_with?(page, "<!-- END fields of ehos.yaml/v2 -->\n")
   end
 
   test "fails when the page has no place for a version's table" do
