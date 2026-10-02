@@ -22,13 +22,13 @@ defmodule Ehos.Operator.DeploymentController do
 
   Once the data is in place, so a migration never runs before the grants, it applies what
   `Ehos.Operator.Workload` lists: `SECRET_KEY_BASE`'s Secret, made once; for a workload that
-  signs people in (its spec has `signIn`, D-69), its client key's Secret, made once too, whose public half it reports as
-  `clientKey` (D-68), or `SignInKeyInvalid` when the Secret holds no such key; a `Service` per
-  entry the deployment serves; an `Ingress` per public one; the rule admitting the ingress
-  controller to them; and the `Deployment`, whose pods name the client key's `kid`. A `Service` or
-  an `Ingress` carrying the workload's labels that the spec no longer names is removed. It reports the condition `Ready`: `True` once all of it is
-  applied, `False` with the step it stopped at otherwise. Periodic reconciliation, every 30
-  seconds, tries again.
+  signs people in (its spec has `signIn`, D-69), its client key's Secret, made once too, whose
+  public half it reports as `clientKey` (D-68), or `SignInKeyInvalid` when the Secret holds no
+  such key; a `Service` per entry the deployment serves; an `Ingress` per public one; the rule
+  admitting the ingress controller to them; and the `Deployment`, whose pods name the client
+  key's `kid`. A `Service` or an `Ingress` carrying the workload's labels that the spec no longer
+  names is removed. It reports the condition `Ready`: `True` once all of it is applied, `False`
+  with the step it stopped at otherwise. Periodic reconciliation, every 30 seconds, tries again.
 
   How the rollout went is `Ehos.Operator.Rollout`'s to say (D-65): each pass reads the `Deployment`
   before it applies anything, to see whether the spec's rollout stalled, and again after, to
@@ -393,10 +393,10 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
-  # D-64, D-68, D-69: a workload that signs people in has a client key, made once like SECRET_KEY_BASE and
-  # never rewritten, so a redeploy keeps the client's key; its public half is what the pass
-  # reports. One that serves none has no key reported, and any key it had is left until the
-  # deployment goes. A Secret that is not D-68's key is reported, never replaced.
+  # D-64, D-68, D-69: a workload that signs people in has a client key, made once like
+  # SECRET_KEY_BASE and never rewritten, so a redeploy keeps the client's key; its public half is
+  # what the pass reports. One that signs nobody in has no key reported, and any key it had is
+  # left until the deployment goes. A Secret that is not D-68's key is reported, never replaced.
   defp sign_in_key(conn, workload) do
     if Workload.signs_in?(workload),
       do: kept_sign_in_key(conn, workload),

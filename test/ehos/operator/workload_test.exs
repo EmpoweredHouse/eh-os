@@ -147,7 +147,7 @@ defmodule Ehos.Operator.WorkloadTest do
       refute Enum.any?(pod(deployment)["volumes"], &(&1["name"] == "sign-in-key"))
     end
 
-    test "refuse a spec that signs people in without a public web, or names no applications (D-69)" do
+    test "refuse a spec that signs people in without a public web, or with a signIn not D-69's" do
       for serves <- [
             [%{"name" => "web", "port" => 4000, "public" => false}],
             [%{"name" => "api", "port" => 4002, "public" => true}]
@@ -158,17 +158,25 @@ defmodule Ehos.Operator.WorkloadTest do
                  })
       end
 
-      for sign_in <- [
-            %{},
-            %{"applications" => ["ledger", "ledger"]},
-            %{"applications" => ["Not A Name"]},
-            %{"applications" => [], "other" => true},
-            %{"applications" => Enum.map(1..17, &"app#{&1}")}
+      for {sign_in, message} <- [
+            {%{}, "is not an object holding only applications"},
+            {"yes", "is not an object holding only applications"},
+            {%{"applications" => [], "other" => true}, "is not an object holding only"},
+            {%{"applications" => ["pages", "pages"]}, "names something other than distinct"},
+            {%{"applications" => ["Not A Name"]}, "names something other than distinct"},
+            {%{"applications" => ["ledger"]}, "names its own application"},
+            {%{"applications" => Enum.map(1..17, &"app#{&1}")}, "names more than 16"}
           ] do
-        assert {:error, "InvalidSpec", _message} =
+        assert {:error, "InvalidSpec", text} =
                  Workload.from_deployment(%{"spec" => spec(%{"signIn" => sign_in})}),
                inspect(sign_in)
+
+        assert text =~ message
       end
+
+      # Its own application only.
+      assert {:ok, %Workload{sign_in: %{applications: []}}} =
+               Workload.from_deployment(%{"spec" => spec(%{"signIn" => %{"applications" => []}})})
 
       assert {:ok, %Workload{sign_in: %{applications: ["pages"]}}} =
                Workload.from_deployment(%{

@@ -43,7 +43,9 @@ defmodule Ehos.Operator.Workload do
   @typedoc "Where the workload is probed: a port never exposed, and two HTTP paths."
   @type health :: %{port: 1024..65_535, ready: String.t(), live: String.t()}
 
-  @typedoc "What a workload that signs people in declared (D-69): the other applications its pages call."
+  @typedoc """
+  What a workload that signs people in declared (D-69): the other applications its pages call.
+  """
   @type sign_in :: %{applications: [String.t()]}
 
   @typedoc """
@@ -95,7 +97,7 @@ defmodule Ehos.Operator.Workload do
          {:ok, serves} <- serves(spec["serves"], application, health),
          {:ok, binding} <- data_binding(deployment),
          {:ok, migrate} <- migrate(spec["migrate"], binding),
-         {:ok, sign_in} <- sign_in(spec["signIn"], serves) do
+         {:ok, sign_in} <- sign_in(spec["signIn"], application, serves) do
       {:ok,
        %__MODULE__{
          application: application,
@@ -183,16 +185,19 @@ defmodule Ehos.Operator.Workload do
   end
 
   # D-69: present only when the manifest declares sign_in, which needs a public web (D-68).
-  defp sign_in(nil, _serves), do: {:ok, nil}
+  defp sign_in(nil, _application, _serves), do: {:ok, nil}
 
-  defp sign_in(%{"applications" => applications} = sign_in, serves)
+  defp sign_in(%{"applications" => applications} = sign_in, application, serves)
        when map_size(sign_in) == 1 and is_list(applications) and length(applications) <= 16 do
     cond do
       not Enum.all?(applications, &matches?(&1, @application_pattern)) or
           not unique?(applications, & &1) ->
         invalid("The deployment's signIn names something other than distinct applications.")
 
-      not Enum.any?(serves, &(&1.name == "web" and &1.public)) ->
+      application in applications ->
+        invalid("The deployment's signIn names its own application, not only others.")
+
+      not public_web?(serves) ->
         invalid(
           "The deployment signs people in without a public entry web, where sign-in returns."
         )
@@ -202,8 +207,15 @@ defmodule Ehos.Operator.Workload do
     end
   end
 
-  defp sign_in(_sign_in, _serves),
-    do: invalid("The deployment's signIn is not a list of at most 16 applications.")
+  defp sign_in(%{"applications" => _applications} = sign_in, _application, _serves)
+       when map_size(sign_in) == 1,
+       do: invalid("The deployment's signIn names more than 16 applications, or not as a list.")
+
+  defp sign_in(_sign_in, _application, _serves),
+    do: invalid("The deployment's signIn is not an object holding only applications.")
+
+  # D-68: sign-in returns to the host of the entry web, so it must be exposed.
+  defp public_web?(serves), do: Enum.any?(serves, &(&1.name == "web" and &1.public))
 
   defp migrate(nil, _binding), do: {:ok, []}
 
@@ -335,7 +347,7 @@ defmodule Ehos.Operator.Workload do
   @spec signs_in?(t()) :: boolean()
   def signs_in?(%__MODULE__{sign_in: sign_in}), do: sign_in != nil
 
-  @doc "The client identifier of the workload in its environment (D-64): `<application>/<environment>`."
+  @doc "The workload's client identifier (D-64): `<application>/<environment>`."
   @spec client_id(names()) :: String.t()
   def client_id(%{application: application, environment: environment}),
     do: "#{application}/#{environment}"

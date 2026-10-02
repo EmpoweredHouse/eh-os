@@ -103,6 +103,10 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
                     "(has(self.serves) && self.serves.exists(s, s.name == 'web' && s.public))",
                 message: "spec.signIn needs a public entry web, where sign-in returns."
               },
+              %{
+                rule: "!has(self.signIn) || !(self.application in self.signIn.applications)",
+                message: "spec.signIn.applications names other applications, not its own."
+              },
               # D-55: an entry's Service, and its Ingress and host label when it is public, are
               # named <application> for web and <application>-<entry> otherwise.
               %{

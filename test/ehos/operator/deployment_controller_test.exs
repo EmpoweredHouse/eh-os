@@ -640,12 +640,19 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
     test "of a workload whose spec does not sign people in has no client key, a public web or not",
          %{cluster: cluster} do
-      # D-69: a public web is not a declaration.
-      result = run(:add, deployment(data: false))
+      # D-69: a public web is not a declaration, and a private one even less.
+      private = [%{"name" => "web", "port" => 4000, "public" => false}]
 
-      refute fetch(cluster, "Secret", "ehos-env-production", "ehos-sign-in-key-ledger")
-      refute Map.has_key?(status(result), "clientKey")
-      assert %{"status" => "True", "reason" => "Applied"} = ready(result)
+      for resource <- [
+            deployment(data: false),
+            put_in(deployment(data: false), ["spec", "serves"], private)
+          ] do
+        result = run(:add, resource)
+
+        refute fetch(cluster, "Secret", "ehos-env-production", "ehos-sign-in-key-ledger")
+        refute Map.has_key?(status(result), "clientKey")
+        assert %{"status" => "True", "reason" => "Applied"} = ready(result)
+      end
     end
 
     test "of a workload whose spec no longer signs people in stops being reported", %{
