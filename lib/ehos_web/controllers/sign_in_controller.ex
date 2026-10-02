@@ -125,7 +125,9 @@ defmodule EhosWeb.SignInController do
   end
 
   defp decide_end_session(conn, params) do
-    case SignIn.end_session(params, conn.assigns.current_scope, sign_in_sid(conn)) do
+    session = Ehos.Accounts.session_sign_in(get_session(conn, :person_token))
+
+    case SignIn.end_session(params, conn.assigns.current_scope, session) do
       {:sign_out, target} ->
         sign_out(conn, target)
 
@@ -144,7 +146,7 @@ defmodule EhosWeb.SignInController do
   # The person's own confirmation, posted from EHOS's page with its CSRF token.
   def confirm_end_session(conn, params) do
     case SignIn.confirm_end_session(params) do
-      {:sign_out, target} -> sign_out_from_form(conn, target)
+      {:sign_out, _target} -> sign_out_from_form(conn, params)
       {:refused, reason} -> refused(conn, reason)
     end
   end
@@ -155,18 +157,28 @@ defmodule EhosWeb.SignInController do
   defp sign_out(conn, url), do: EhosWeb.PersonAuth.log_out_person(conn, external: url)
 
   # After the confirmation's form, a redirect to the application would end the redirects that
-  # followed it, which the console's `form-action 'self'` refuses: a page that leaves by itself.
-  defp sign_out_from_form(conn, target) do
+  # followed it, which the console's `form-action 'self'` refuses; and a page answering the POST
+  # would post it again on a reload. So: 303 to a page of EHOS's own, which leaves by itself.
+  defp sign_out_from_form(conn, params) do
+    request = Map.take(params, ~w(client_id post_logout_redirect_uri state))
+
     conn
     |> EhosWeb.PersonAuth.sign_out_person()
-    |> render(:signed_out,
-      return_to: if(target == :no_redirect, do: nil, else: target),
-      navigation: []
-    )
+    |> put_status(:see_other)
+    |> redirect(to: ~p"/oauth/end_session/done?#{request}")
   end
 
   @doc false
-  def signed_out(conn, _params), do: render(conn, :signed_out, return_to: nil, navigation: [])
+  # Where a sign-out ends: the client's post-logout address, checked again here, or none.
+  def signed_out(conn, params) do
+    return_to =
+      case SignIn.confirm_end_session(params) do
+        {:sign_out, url} when is_binary(url) -> url
+        _none_or_refused -> nil
+      end
+
+    render(conn, :signed_out, return_to: return_to, navigation: [])
+  end
 
   # The session's sign-in id, kept with its console token (D-64), or nil when nobody is signed in.
   defp sign_in_sid(conn), do: Ehos.Accounts.session_sign_in_sid(get_session(conn, :person_token))

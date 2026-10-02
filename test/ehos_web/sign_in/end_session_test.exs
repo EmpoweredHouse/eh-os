@@ -3,6 +3,7 @@ defmodule EhosWeb.SignIn.EndSessionTest do
   # sign-in of that browser's session. Clients come from Ehos.SignIn.ClientsMock.
   use EhosWeb.ConnCase, async: true
 
+  import Ecto.Query
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Mox
@@ -152,6 +153,8 @@ defmodule EhosWeb.SignIn.EndSessionTest do
   defp signed_in_to_console?(browser),
     do: browser |> get(~p"/people/settings") |> Map.get(:status) == 200
 
+  defp log_in_with_token(conn, token), do: init_test_session(conn, %{person_token: token})
+
   # The browser's session, as the console's pipeline gives it to PersonAuth.
   defp as_signed_in(browser, person) do
     build_conn()
@@ -276,9 +279,12 @@ defmodule EhosWeb.SignIn.EndSessionTest do
           "state" => "after"
         })
 
-      # A page that leaves by itself: a redirect after the form would be refused by the console's
-      # form-action 'self'.
-      document = confirmed |> html_response(200) |> LazyHTML.from_document()
+      # 303 to a page of EHOS's own that leaves by itself: a redirect to the application after the
+      # form would be refused by the console's form-action 'self'.
+      assert confirmed.status == 303
+      done = redirected_to(confirmed, 303)
+      assert "/oauth/end_session/done?" <> _query = done
+      document = build_conn() |> get(done) |> html_response(200) |> LazyHTML.from_document()
       return_to = client.post_logout_redirect_uri <> "?state=after"
 
       assert document
@@ -293,6 +299,42 @@ defmodule EhosWeb.SignIn.EndSessionTest do
       refute alive?(ledger)
       refute alive?(pages)
       refute signed_in_to_console?(browser)
+    end
+
+    test "the page it ends on checks the return address again", context do
+      params = %{
+        "client_id" => elem(context.ledger, 0).client_id,
+        "post_logout_redirect_uri" => "https://elsewhere.ehos.test/"
+      }
+
+      document =
+        build_conn()
+        |> get(~p"/oauth/end_session/done?#{params}")
+        |> html_response(200)
+        |> LazyHTML.from_document()
+
+      assert document |> LazyHTML.query(~s(meta[http-equiv="refresh"])) |> Enum.empty?()
+      assert document |> LazyHTML.query("#signed-out-return") |> Enum.empty?()
+    end
+
+    test "with an ID token of this session issued before the person last signed in, asks too",
+         context do
+      {browser, ledger, _pages} = both(context)
+
+      # The person signs in again on this browser, later: the old ID token no longer proves the
+      # request is theirs.
+      later = DateTime.add(DateTime.utc_now(:second), 60)
+      token = get_session(browser, :person_token)
+
+      Repo.update_all(
+        from(t in Ehos.Accounts.PersonToken, where: t.token == ^token),
+        set: [authenticated_at: later]
+      )
+
+      page = end_session(browser, %{"id_token_hint" => ledger["id_token"]})
+
+      assert html_response(page, 200) =~ ~s(id="sign-out-confirm-form")
+      assert alive?(ledger)
     end
 
     test "with an ID token of the same person from another browser's session, asks too",
@@ -461,6 +503,67 @@ defmodule EhosWeb.SignIn.EndSessionTest do
 
       refute alive?(ledger)
       refute alive?(pages)
+    end
+
+    test "is reissued with the session's token, and its older tokens end with it", context do
+      {browser, ledger, _pages} = both(context)
+      old = get_session(browser, :person_token)
+      sid = Ehos.Accounts.session_sign_in_sid(old)
+
+      # What maybe_reissue_person_session_token does once a token is a week old.
+      reissued = Ehos.Accounts.generate_person_session_token(context.grace, sid)
+      assert Ehos.Accounts.session_sign_in_sid(reissued) == sid
+
+      build_conn() |> log_in_with_token(reissued) |> delete(~p"/people/log-out")
+
+      refute alive?(ledger)
+      assert Ehos.Accounts.get_person_by_session_token(old) == nil
+    end
+
+    @tag evidence: "FM-20"
+    test "ends on every browser when the person is disabled", context do
+      {_browser, ledger, _pages} = both(context)
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+
+      {:ok, _} = Ehos.Accounts.disable_person(Scope.for_person(administrator), context.grace)
+
+      refute alive?(ledger)
+    end
+
+    test "a session whose token names no sign-in id is asked to sign in", context do
+      browser = log_in_person(build_conn(), context.grace)
+      token = get_session(browser, :person_token)
+
+      Repo.update_all(from(t in Ehos.Accounts.PersonToken, where: t.token == ^token),
+        set: [sign_in_sid: nil]
+      )
+
+      {client, _key} = context.ledger
+      challenge = Base.url_encode64(:crypto.hash(:sha256, @verifier), padding: false)
+
+      query =
+        URI.encode_query(%{
+          "response_type" => "code",
+          "client_id" => client.client_id,
+          "redirect_uri" => client.redirect_uri,
+          "scope" => "openid",
+          "state" => "s",
+          "nonce" => "n",
+          "code_challenge" => challenge,
+          "code_challenge_method" => "S256"
+        })
+
+      assert redirected_to(get(browser, "/oauth/authorize?" <> query)) == ~p"/people/log-in"
+    end
+
+    test "refuses a renewal under way when the session ended", context do
+      {browser, ledger, _pages} = both(context)
+      sid = Ehos.Accounts.session_sign_in_sid(get_session(browser, :person_token))
+      Repo.insert!(%Ehos.SignIn.EndedSession{sid: sid, ended_at: System.os_time(:second)})
+
+      assert %{"error" => "invalid_grant", "error_description" => "the session signed out"} =
+               context.ledger |> renew(ledger) |> json_response(400)
     end
 
     @tag evidence: "FM-20"

@@ -308,9 +308,14 @@ when the token is reissued or the same person signs in again, and named by every
 token and ID token it leads to. A browser restart with remember-me restores the same token, so
 the same sid. Ending a console session ends its sid: signing out, through end-session or the
 console, another person signing in on the browser, a password change and disabling, which end
-every session. An ended sid is kept for twelve hours under a lock that a code exchange and a
-renewal share, so one under way when it ends is refused. A hint skips confirmation only when its
-`sid` is the browser's own. End-session is served by `GET` only: a form posted from an
+every session; ending one deletes every token it was reissued as. Sessions from before the sid
+were given one by the migration, and a session whose token names none is asked to sign in again.
+An ended sid is kept for twelve hours under a lock that a code exchange and a renewal share, so
+one under way when it ends is refused; several are ended in one transaction, their locks in one
+order. A hint skips confirmation only when it names the browser's own sid and was issued since the
+person last signed in to it. With nobody signed in on the browser, end-session ends nothing, even
+when its hint names a session that still lives elsewhere: the hint alone does not prove the
+request is that person's. End-session is served by `GET` only: a form posted from an
 application's site would reach EHOS without the session cookie (`SameSite=Lax`); after EHOS's own
 confirmation form, the sign-out returns through a page that leaves by itself, as sign-in does.
 

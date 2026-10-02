@@ -10,6 +10,16 @@ defmodule Ehos.Repo.Migrations.AddSignInSidToPeopleTokens do
       add :sign_in_sid, :string
     end
 
+    # Sessions from before: each one its own, as PersonToken.new_sign_in_sid/0 would give it.
+    execute(
+      """
+      UPDATE people_tokens
+      SET sign_in_sid = replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '')
+      WHERE context = 'session'
+      """,
+      ""
+    )
+
     create table(:sign_in_ended_sessions, primary_key: false) do
       add :sid, :string, primary_key: true
       add :ended_at, :bigint, null: false

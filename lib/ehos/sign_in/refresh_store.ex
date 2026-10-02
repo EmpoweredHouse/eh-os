@@ -39,23 +39,30 @@ defmodule Ehos.SignIn.RefreshStore do
   @doc "Removes the rows of tokens that expired longer ago than a sign-in's absolute limit."
   @spec prune() :: :ok
   def prune do
-    # As long as a sign-in lives: its family can live no longer.
+    # As long as a sign-in lives: its family can live no longer. Rows a sign-out holds are left for
+    # the next prune, so the two never wait on each other.
     kept = now() - Ehos.SignIn.absolute_limit_seconds()
-    _ = Repo.delete_all(from t in RefreshToken, where: t.expires_at < ^kept)
+
+    _ =
+      Repo.query!(
+        "DELETE FROM sign_in_refresh_tokens WHERE token_hash IN " <>
+          "(SELECT token_hash FROM sign_in_refresh_tokens WHERE expires_at < $1 FOR UPDATE SKIP LOCKED)",
+        [kept]
+      )
 
     :ok
   end
 
   @doc """
-  Deletes every refresh token the session `sid` signed in to, whichever its client (D-64). No
+  Deletes every refresh token the sessions `sids` signed in to, whichever its client (D-64). No
   family marker is kept: the session's own marker (`Ehos.SignIn.sign_out/1`) refuses any token
   issued for it later, and a rotation needs the parent this deletes.
   """
-  @spec delete_session(String.t()) :: :ok
-  def delete_session(sid) do
+  @spec delete_sessions([String.t()]) :: :ok
+  def delete_sessions(sids) do
     _ =
       Repo.delete_all(
-        from t in RefreshToken, where: fragment("?->'claims'->>'sid'", t.data) == ^sid
+        from t in RefreshToken, where: fragment("?->'claims'->>'sid'", t.data) in ^sids
       )
 
     :ok

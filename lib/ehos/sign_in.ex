@@ -162,8 +162,8 @@ defmodule Ehos.SignIn do
   hint naming the person signed in, or with nobody signed in, the request is served at once;
   otherwise the person confirms, so that a page elsewhere cannot sign them out everywhere.
   """
-  @spec end_session(map(), Scope.t() | nil, String.t() | nil) :: end_session()
-  def end_session(params, scope, sid) when is_map(params) do
+  @spec end_session(map(), Scope.t() | nil, {String.t(), DateTime.t()} | nil) :: end_session()
+  def end_session(params, scope, session) when is_map(params) do
     with {:ok, request} <- end_session_request(params),
          {:ok, target} <- post_logout_target(request) do
       person = signed_in(scope)
@@ -173,8 +173,8 @@ defmodule Ehos.SignIn do
         is_nil(person) ->
           {:sign_out, target}
 
-        # An ID token of this very session: the person's own application asks.
-        request.subject == person.id and is_binary(sid) and request.sid == sid ->
+        # An ID token of this very sign-in: the person's own application asks.
+        this_sign_in?(request, params["id_token_hint"], person, session) ->
           {:sign_out, target}
 
         true ->
@@ -207,27 +207,50 @@ defmodule Ehos.SignIn do
   Signing out of the console, and anything that ends a console session, calls it.
   """
   @spec sign_out(String.t() | nil) :: :ok
-  def sign_out(sid) when is_binary(sid) do
+  def sign_out(sid) when is_binary(sid), do: sign_out_all([sid])
+  def sign_out(nil), do: :ok
+
+  @doc """
+  `sign_out/1` for several sessions at once, as a password change or a disabling ends every one:
+  in one transaction, their locks taken in one order, so that two such ends cannot deadlock.
+  """
+  @spec sign_out_all([String.t()]) :: :ok
+  def sign_out_all(sids) when is_list(sids) do
+    case sids |> Enum.uniq() |> Enum.sort() do
+      [] -> :ok
+      sids -> end_sessions(sids)
+    end
+  end
+
+  defp end_sessions(sids) do
     {:ok, :ok} =
       Repo.transact(fn ->
-        :ok = lock_session(sid, :exclusive)
+        Enum.each(sids, &lock_session(&1, :exclusive))
         now = System.os_time(:second)
-
-        _ =
-          Repo.delete_all(
-            from e in EndedSession, where: e.ended_at < ^(now - @absolute_limit_seconds)
-          )
-
-        _ = Repo.insert!(%EndedSession{sid: sid, ended_at: now}, on_conflict: :nothing)
-        :ok = CodeStore.spend_session(sid)
-        :ok = RefreshStore.delete_session(sid)
+        ended = for sid <- sids, do: %{sid: sid, ended_at: now}
+        _ = Repo.insert_all(EndedSession, ended, on_conflict: :nothing)
+        :ok = CodeStore.spend_sessions(sids)
+        :ok = RefreshStore.delete_sessions(sids)
         {:ok, :ok}
       end)
 
     :ok
   end
 
-  def sign_out(nil), do: :ok
+  @doc "Forgets the sessions that ended longer ago than a sign-in can live, rows another holds left be."
+  @spec prune_ended_sessions() :: :ok
+  def prune_ended_sessions do
+    cutoff = System.os_time(:second) - @absolute_limit_seconds
+
+    _ =
+      Repo.query!(
+        "DELETE FROM sign_in_ended_sessions WHERE sid IN " <>
+          "(SELECT sid FROM sign_in_ended_sessions WHERE ended_at < $1 FOR UPDATE SKIP LOCKED)",
+        [cutoff]
+      )
+
+    :ok
+  end
 
   @doc """
   Whether the session `sid` has ended, asked inside the transaction that would issue something for
@@ -268,6 +291,19 @@ defmodule Ehos.SignIn do
       {:error, reason} -> {:error, reason}
     end
   end
+
+  # An ID token of this very sign-in: its person, this browser's session, and issued since the
+  # person last signed in to it, so an old one, copied from a log, does not skip the confirmation.
+  defp this_sign_in?(request, hint, person, {sid, %DateTime{} = authenticated_at}) do
+    with true <- request.subject == person.id and request.sid == sid,
+         {:ok, %{"auth_time" => auth_time}} when is_integer(auth_time) <- Joken.peek_claims(hint) do
+      auth_time >= DateTime.to_unix(authenticated_at)
+    else
+      _other -> false
+    end
+  end
+
+  defp this_sign_in?(_request, _hint, _person, _session), do: false
 
   # An ID token and a credential share a key, an issuer and, in the usual case, an audience; what
   # tells them apart is their claims. A credential, carrying `cap` or `client_id`, is no hint.
@@ -426,7 +462,8 @@ defmodule Ehos.SignIn do
     none? = "none" in request.prompt
 
     cond do
-      is_nil(person) or "login" in request.prompt ->
+      # A session whose token is gone since the request began, or names no sid, is no session.
+      is_nil(person) or is_nil(sid) or "login" in request.prompt ->
         if none?,
           do: refuse(request, "login_required", "nobody is signed in"),
           else: {:sign_in, :required}

@@ -43,12 +43,12 @@ defmodule Ehos.SignIn.CodeStore do
     :ok
   end
 
-  @doc "Spends every code not yet exchanged that the browser's session `sid` was issued (D-64)."
-  @spec spend_session(String.t()) :: :ok
-  def spend_session(sid) do
+  @doc "Spends every code not yet exchanged that the sessions `sids` were issued (D-64)."
+  @spec spend_sessions([String.t()]) :: :ok
+  def spend_sessions(sids) do
     _ =
       Repo.update_all(
-        from(c in Code, where: fragment("?->'claims'->>'sid'", c.data) == ^sid),
+        from(c in Code, where: fragment("?->'claims'->>'sid'", c.data) in ^sids),
         set: [data: nil]
       )
 

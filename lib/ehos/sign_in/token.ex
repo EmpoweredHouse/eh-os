@@ -251,6 +251,7 @@ defmodule Ehos.SignIn.Token do
 
   defp exchanged({:ok, body}, _client, _person, _resource) do
     :ok = RefreshStore.prune()
+    :ok = SignIn.prune_ended_sessions()
     {:ok, body}
   end
 
