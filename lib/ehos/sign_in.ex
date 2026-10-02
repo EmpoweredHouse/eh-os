@@ -234,7 +234,10 @@ defmodule Ehos.SignIn do
         {:ok, :ok}
       end)
 
-    :ok
+    # Here, where every row is written, so the table holds about twelve hours of sign-outs whether
+    # or not any client exchanges a code; and after the commit, so the rows it deletes are not
+    # locked until then.
+    prune_ended_sessions()
   end
 
   @doc "Forgets the sessions that ended longer ago than a sign-in can live, rows another holds left be."
