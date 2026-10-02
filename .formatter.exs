@@ -7,7 +7,7 @@
   inputs:
     ["*.{heex,ex,exs}", "priv/*/seeds.exs"] ++
       Enum.reject(
-        Path.wildcard("{config,lib,test}/**/*.{heex,ex,exs}"),
+        Path.wildcard("{config,lib,test,conformance}/**/*.{heex,ex,exs}"),
         &String.starts_with?(&1, "test/apps/")
       )
 ]

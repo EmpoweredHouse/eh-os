@@ -46,8 +46,32 @@ break what the one before it offered.
   again, after its Secret was deleted, rolls them out. The CRD's spec gains `signIn`, refused
   without a public entry `web`; nothing writes it until `ehos.yaml/v2` declares `sign_in`.
 
+- A workload that signs people in is given `EHOS_SIGN_IN_APPLICATIONS`
+  ([D-68](docs/adr/0068-a-workload-that-serves-pages-is-given-a-jwk-and-the-other-applications-addresses-and-signs-out-to-its-root.md)):
+  a JSON object from each application its `sign_in.applications` names to the address its pages
+  send as `resource`, `https://<application>.<environment>.<installation domain>`, sorted by name,
+  and `{}` for `sign_in: {}`. Every declared application has one, agreed or not.
+- An application's side agrees that another workload's pages may get credentials for it
+  ([D-70](docs/adr/0070-an-application-s-side-agrees-to-another-s-pages-on-its-environment-tab-and-the-agreement-lasts-until-withdrawn.md)):
+  a section **Sign-in** on its environment's tab lists the workloads whose deployments in force
+  there ask for it, with **Agree** and **Withdraw** for a holder of `ehos.application.deploy`
+  there, each a decision in the audit record (`sign_in.agree`, `sign_in.withdraw`). An agreed
+  application its active deployment names is in the client's `resources`; a deployment that names
+  one is never held for it, and the deploy preview says which wait. A withdrawal takes effect at
+  the next authorization request, code exchange or renewal.
+- `mix ehos.conformance` and the CI job **Conformance**
+  ([D-66](docs/adr/0066-pkce-stays-required-and-the-conformance-gate-runs-the-basic-modules-with-private-key-jwt.md),
+  [D-71](docs/adr/0071-nonce-stays-required-and-the-conformance-gate-expects-the-request-without-nonce-to-fail.md)):
+  the OpenID Foundation's conformance suite, `release-v5.3.1`, against a conformance build of
+  EHOS, the Basic OP modules with `private_key_jwt` and the Config OP plan; a run fails on any
+  failure, warning or skip outside `conformance/expected-*.json`, and on any listed one that does
+  not happen.
+
 ### Fixed
 
+- A request carrying `request` or `request_uri` is refused by name, `request_not_supported` or
+  `request_uri_not_supported`, before PKCE or `nonce` is asked for, rather than as
+  `invalid_request` when it lacks one.
 - A renewal at sign-in's token endpoint returns an ID token, as the code exchange does (OpenID
   Connect Core §12.2): the same `iss`, `sub` and `aud`, the sign-in's `auth_time` and `sid`, no
   `nonce`. `oidcc` refuses a refresh response without one, so no session could have renewed

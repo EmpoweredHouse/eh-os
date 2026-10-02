@@ -157,12 +157,7 @@ defmodule Ehos.SignIn.Token do
 
   defp exchange(client, %{"code" => code} = params) when is_binary(code) do
     # Outside any transaction: the code is spent whatever follows (Ehos.SignIn.CodeStore).
-    redeemed =
-      AuthorizationCode.redeem(CodeStore, code, %{
-        redirect_uri: params["redirect_uri"] || "",
-        client_id: client.client_id,
-        code_verifier: params["code_verifier"] || ""
-      })
+    redeemed = AuthorizationCode.redeem(CodeStore, code, redemption(client, params))
 
     with {:ok, grant} <- redeemed,
          {:ok, person} <- person(grant.subject),
@@ -191,6 +186,18 @@ defmodule Ehos.SignIn.Token do
   end
 
   defp exchange(_client, _params), do: {:error, 400, "invalid_request", "code is required"}
+
+  # A verifier only when one was sent: attesto refuses a code bound to a challenge without one,
+  # and redeems one issued without a challenge only without one, which a conformance build's
+  # clients alone are issued (D-66). Every code a release issues is bound, so nothing changes there.
+  defp redemption(client, params) do
+    redemption = %{redirect_uri: params["redirect_uri"] || "", client_id: client.client_id}
+
+    case params["code_verifier"] do
+      nil -> redemption
+      verifier -> Map.put(redemption, :code_verifier, verifier)
+    end
+  end
 
   # D-64: the one resource named, if it is in the granted set; naming none, the client's own
   # application, then the others in the order the request named them, for the first where the

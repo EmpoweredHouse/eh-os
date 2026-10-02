@@ -466,6 +466,18 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
       assert html_response(conn, 400) =~ ~s(data-refusal="unknown_client")
     end
 
+    # D-66's Confirmation: only the conformance build may let a client omit PKCE.
+    test "a release asks PKCE of every client: its configuration names no exception" do
+      for env <- [:prod, :dev, :test] do
+        config = Config.Reader.read!("config/config.exs", env: env, target: :host)
+        assert get_in(config, [:ehos, Ehos.SignIn, :conformance]) == nil, inspect(env)
+        assert get_in(config, [:ehos, Ehos.SignIn, :pkce_optional]) == nil, inspect(env)
+      end
+
+      conformance = Config.Reader.read!("config/config.exs", env: :conformance, target: :host)
+      assert get_in(conformance, [:ehos, Ehos.SignIn, :conformance]) == true
+    end
+
     test "a release derives its clients from deployments: its configuration names no other source" do
       for env <- [:prod, :dev] do
         config = Config.Reader.read!("config/config.exs", env: env, target: :host)
@@ -515,6 +527,17 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
           {"with a request object", %{"request" => "eyJhbGciOiJub25lIn0.e30."},
            "request_not_supported"},
           {"with a request_uri", %{"request_uri" => "https://elsewhere.ehos.test/r"},
+           "request_uri_not_supported"},
+          # Refused by name whatever else it lacks: its nonce and PKCE may be inside the object.
+          {"with a request object and no nonce or PKCE",
+           %{
+             "request" => "eyJhbGciOiJub25lIn0.e30.",
+             "nonce" => nil,
+             "code_challenge" => nil,
+             "code_challenge_method" => nil
+           }, "request_not_supported"},
+          {"with a request_uri and no nonce",
+           %{"request_uri" => "https://elsewhere.ehos.test/r", "nonce" => nil},
            "request_uri_not_supported"},
           {"with a JWT response mode", %{"response_mode" => "jwt"}, "invalid_request"},
           {"with prompt=none and another prompt", %{"prompt" => "none login"}, "invalid_request"}

@@ -39,7 +39,7 @@ defmodule Ehos.MixProject do
 
   def cli do
     [
-      preferred_envs: [check: :test, precommit: :test]
+      preferred_envs: [check: :test, precommit: :test, "ehos.conformance": :conformance]
     ]
   end
 
@@ -70,6 +70,8 @@ defmodule Ehos.MixProject do
 
   # Specifies which paths to compile per environment.
   defp elixirc_paths(:test), do: ["lib", "test/support"]
+  # D-66: the conformance build's clients, which no other build compiles.
+  defp elixirc_paths(:conformance), do: ["lib", "conformance/lib"]
   defp elixirc_paths(_), do: ["lib"]
 
   # Specifies your project dependencies.
