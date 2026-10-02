@@ -211,7 +211,8 @@ defmodule EhosWeb.SignInController do
       conn.private
       |> Map.fetch!(:ehos_token_body)
       |> URI.query_decoder()
-      |> Enum.to_list()
+      # An empty segment, `a=1&&b=2`, names nothing, and the parser skips it too.
+      |> Enum.reject(&(&1 == {"", ""}))
       |> once()
     else
       _other -> {:error, "invalid_request", "a form body is required"}

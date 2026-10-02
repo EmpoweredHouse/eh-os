@@ -649,6 +649,23 @@ defmodule EhosWeb.SignIn.TokenTest do
       assert %{"refresh_token" => _} = context |> refresh(refresh_token) |> json_response(200)
     end
 
+    test "an empty segment is not a parameter sent twice", context do
+      %{"refresh_token" => refresh_token} = signed_in(context)
+
+      body =
+        context
+        |> client_auth()
+        |> Map.merge(%{"grant_type" => "refresh_token", "refresh_token" => refresh_token})
+        |> URI.encode_query()
+
+      conn =
+        build_conn()
+        |> put_req_header("content-type", "application/x-www-form-urlencoded")
+        |> post("/oauth/token", "&&" <> String.replace(body, "&", "&&") <> "&&")
+
+      assert %{"refresh_token" => _} = json_response(conn, 200)
+    end
+
     test "a name with brackets is invalid_request, not read as the parser reads it", context do
       %{"refresh_token" => refresh_token} = signed_in(context)
 
