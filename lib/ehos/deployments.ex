@@ -885,24 +885,41 @@ defmodule Ehos.Deployments do
       []
   end
 
-  # D-64, D-68: the client key the operator reports is the one of the deployment its status is
-  # about, kept in that deployment's row for sign-in to read. Not a move: nothing is broadcast.
+  # D-64, D-68: the client key belongs to the workload, one Secret per application and environment,
+  # so what the operator reports, a key or none, is kept in the row of every deployment in force
+  # there: the one a stalled rollout's restore keeps serving included, whose status names the
+  # stalled one (D-65). Not a move: nothing is broadcast. Rows already holding it are not written.
+  # Two nodes passing at once may write an older key for one interval; the next pass puts it right.
   defp kept_client_key(deployments, object) do
     status = (object && object["status"]) || %{}
-    key = if is_map(status["clientKey"]), do: status["clientKey"]
 
-    case Enum.find(deployments, &(&1.id == status["deployment"])) do
-      %Deployment{client_key: ^key} ->
-        []
+    if is_binary(status["deployment"]) do
+      key = client_key(status["clientKey"])
+      ids = Enum.map(deployments, & &1.id)
 
-      %Deployment{id: id} ->
-        _ = Repo.update_all(from(d in Deployment, where: d.id == ^id), set: [client_key: key])
-        []
-
-      nil ->
-        []
+      _ =
+        Repo.update_all(
+          from(d in Deployment,
+            where: d.id in ^ids and fragment("? IS DISTINCT FROM ?", d.client_key, ^key)
+          ),
+          set: [client_key: key]
+        )
     end
+
+    :ok
   end
+
+  # D-68's public key, and nothing else of what the status holds: the CRD admits no other, and a
+  # status written before it did is held to it here.
+  @client_key_members ~w(alg crv kid kty use x)
+  defp client_key(%{"kty" => "OKP", "crv" => "Ed25519", "alg" => "Ed25519", "use" => "sig"} = key) do
+    key = Map.take(key, @client_key_members)
+
+    if Enum.all?(~w(x kid), &(is_binary(key[&1]) and key[&1] =~ ~r/\A[A-Za-z0-9_-]{43}\z/)),
+      do: key
+  end
+
+  defp client_key(_key), do: nil
 
   defp compared(%Deployment{state: :pending} = deployment, _object, now, pending_after) do
     if DateTime.diff(now, deployment.inserted_at, :millisecond) > pending_after,
@@ -1220,6 +1237,19 @@ defmodule Ehos.Deployments do
   # D-55: as the operator's Ingress names it, from the domain the chart sets for both.
   defp host(application, entry, environment, domain),
     do: "#{Ehos.Cluster.entry_name(application, entry)}.#{environment.name}.#{domain}"
+
+  @doc """
+  The address of `application`'s entry `web` in `environment`, both by name (D-55): its own host,
+  `https://<application>.<environment>.<installation domain>`, the domain being EHOS's issuer's
+  host, as the chart sets the operator's. Sign-in's callback and post-logout addresses, and the
+  one address that names the application as `resource`, are on it (D-68).
+  """
+  @spec web_address(String.t(), String.t()) :: String.t()
+  def web_address(application, environment)
+      when is_binary(application) and is_binary(environment) do
+    domain = URI.parse(Credentials.issuer()).host
+    "https://" <> host(application, "web", %{name: environment}, domain)
+  end
 
   @doc """
   What is deployed in `environment`, as `scope` may see it: each application whose deployments

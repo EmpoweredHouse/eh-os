@@ -13,11 +13,14 @@ defmodule Ehos.SignIn.Clients do
   @doc "The client with `client_id`, if there is one."
   @callback fetch(client_id :: String.t()) :: {:ok, Client.t()} | :error
 
-  @implementation Application.compile_env(
-                    :ehos,
-                    [Ehos.SignIn, :clients],
-                    Ehos.SignIn.Clients.Deployments
-                  )
+  # A release's, when its configuration names none.
+  @default Ehos.SignIn.Clients.Deployments
+
+  @implementation Application.compile_env(:ehos, [Ehos.SignIn, :clients], @default)
+
+  @doc "The implementation a build is compiled with when its configuration names none."
+  @spec default() :: module()
+  def default, do: @default
 
   @doc "The client with `client_id`, from the implementation this build was compiled with."
   @spec fetch(term()) :: {:ok, Client.t()} | :error

@@ -12,15 +12,17 @@ defmodule Ehos.SignIn.Clients.Deployments do
   - `resources` maps its own address, `https://<host>`, to that audience. The other applications
     of `signIn` are added once their side has agreed (Stage 9's step 3).
 
-  The installation's domain is the host of EHOS's issuer, as for every application's address
-  (D-55). One indexed query per request; nothing asks the cluster.
+  The address is `Ehos.Deployments.web_address/2`'s, as for every application's address (D-55).
+  The key is the poller's copy of what the operator reported, so a rotated key is trusted from the
+  pass after it is reported, within an interval. One indexed query per request; nothing asks the
+  cluster.
   """
 
   @behaviour Ehos.SignIn.Clients
 
   import Ecto.Query
 
-  alias Ehos.Credentials
+  alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
   alias Ehos.Repo
   alias Ehos.SignIn.Client
@@ -44,15 +46,14 @@ defmodule Ehos.SignIn.Clients.Deployments do
         where:
           a.name == ^application and e.name == ^environment and is_nil(e.removed_at) and
             d.state == :active and not is_nil(d.client_key) and
-            not is_nil(fragment("?->'signIn'", d.spec)),
+            fragment("jsonb_typeof(?->'signIn') = 'object'", d.spec),
         order_by: [desc: d.inserted_at, desc: d.id],
         limit: 1
     )
   end
 
   defp client(application, environment, key) do
-    domain = URI.parse(Credentials.issuer()).host
-    address = "https://#{application}.#{environment}.#{domain}"
+    address = Deployments.web_address(application, environment)
     own = "#{application}/#{environment}"
 
     %Client{

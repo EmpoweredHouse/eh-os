@@ -173,17 +173,59 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
       assert FromDeployments.fetch(client_id(c)) == :error
     end
 
-    test "keeps no key a status reports for another deployment", c do
+    # The key is the workload's: a stalled rollout's status names the stalled deployment while
+    # the one before it keeps serving, and a key made again then is still the one it is trusted with.
+    test "takes the key the operator reports while a later rollout is stalled and put back", c do
       {_private, public} = key()
-      deployment = deploy(c, manifest())
+      first = deploy(c, manifest())
+      reconcile(reported(first, public))
 
-      objects =
-        update_in(reported(deployment, public), [deployment.object, "status", "deployment"], fn
-          _id -> Ecto.UUID.generate()
+      stalled = deploy(c, manifest(), @later)
+
+      stall =
+        update_in(reported(stalled, public), [stalled.object, "status"], fn status ->
+          status
+          |> Map.put("conditions", [
+            %{
+              "type" => "Progressing",
+              "status" => "False",
+              "reason" => "ProgressDeadlineExceeded"
+            }
+          ])
+          |> Map.put("stalled", 1)
         end)
 
-      reconcile(objects)
-      assert Repo.reload!(deployment).client_key == nil
+      reconcile(stall)
+      assert Repo.reload!(stalled).state == :failed
+      assert Repo.reload!(first).state == :active
+
+      # The Secret deleted and made again: another key, reported on the stalled one's status.
+      {_private, again} = key()
+      reconcile(put_in(stall, [stalled.object, "status", "clientKey"], again))
+
+      assert {:ok, %Client{jwks: %{"keys" => [^again]}}} = FromDeployments.fetch(client_id(c))
+
+      # And once the operator reports none, it is no client.
+      reconcile(update_in(stall, [stalled.object, "status"], &Map.delete(&1, "clientKey")))
+      assert FromDeployments.fetch(client_id(c)) == :error
+    end
+
+    test "keeps only D-68's public key of what a status reports", c do
+      {private, public} = key()
+      deployment = deploy(c, manifest())
+
+      # A status written before the CRD held it: a private member is never kept, and no other kind.
+      reconcile(reported(deployment, Map.put(public, "d", private["d"])))
+      assert Repo.reload!(deployment).client_key == public
+
+      for other <- [
+            Map.put(public, "kty", "oct"),
+            Map.put(public, "crv", "Ed448"),
+            Map.put(public, "x", "short")
+          ] do
+        reconcile(reported(deployment, other))
+        assert Repo.reload!(deployment).client_key == nil, inspect(other)
+      end
     end
   end
 

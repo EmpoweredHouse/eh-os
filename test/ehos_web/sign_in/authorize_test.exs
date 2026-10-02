@@ -475,7 +475,7 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
       # So it compiles with Clients.Deployments; config/runtime.exs cannot change it, since a
       # value read with compile_env that differs at boot stops the release.
       assert Clients.implementation() == ClientsMock
-      assert Elixir.Code.ensure_loaded?(Clients.Deployments)
+      assert Clients.default() == Clients.Deployments
     end
 
     for {name, uri} <- [
