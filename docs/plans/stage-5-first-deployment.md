@@ -17,7 +17,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 6x · Schema names `ehos_<application>_<environment>`, refused when chosen — D-63 | merged: PR #86, `e525399`, on 1 October 2026, with D-63 accepted by the user that day; its cluster test's one missed name fixed in PR #97, `e1a3af9`. Also merged that day: PR #90, `6da9a0e`, which takes Debian's security fixes when the image is built | CI on `6da9a0e` (run 36838471715): all five green; on `e525399` (run 36838511588): Cluster red for the name #97 fixed, the rest green; on `e1a3af9` (run 36841211011): running when 6c started |
 | 7 · Status back, and what the operator undoes | D-65 accepted by the user and step 7 planned: PR #103, `7af6485`, on 1 October 2026. 7a (the operator) merged: PR #106, `0fe59dc`, on 1 October 2026; follow-ups #104 and #105. 7b (the governance plane) merged: PR #110, `43c0249`, on 1 October 2026, with D-67 accepted by the user that day; follow-ups #107, #108 and #109. Its cluster scripts fixed in PR #113, merged as `a646e92` on 1 October 2026; the killed-pod test of 7a's `rollout_test.exs` made steady on #113's branch after its merge (`0fd755a`), which reached `main` through #119; follow-up #115. Step 7 is done | CI on `7af6485` (run 36862406094): all five jobs green; on #106's last commit `2957e61` (run 36874345722): all five green; on `0fe59dc` (run 36874400519): all five green, Check 1169 tests and 24 doctests with coverage 94.24% (the floor is 94), Cluster 95 of 95; on #110's `17ef386` (run 36891261900): Check red for a helm-docs download that was not a gzip, Cluster 90 passed and 8 invalid; on #110's last commit `8a6a3c8` (run 36927737882) and on `43c0249` (run 36928521161): Check, Docs, Image and Workflows green, Cluster 90 passed and 8 invalid. The 8 are `first_deployment_test.exs`'s 6, whose script the decision's broadcast on `Ehos.PubSub` broke in the governance pod (5 of them passed on `0fe59dc`), and `deployment_status_test.exs`'s 2, whose script did not compile there: fixed on `stage-5/07b-cluster-scripts`, where `mix test --only cluster` passed 98 of 98 on the local cluster; on #113's `4c7dbc2` (run 36932097363): Check, Docs, Image and Workflows green, Cluster 97 of 98, 7b's cluster tests all passing and 7a's killed-pod test failing on a pod already deleted, which `0fd755a` fixes (on the local cluster, `rollout_test.exs` 5 of 5); on `a646e92` (run 36932716793): all five green |
 | 8 · The closing test — P-7, FM-11, FM-28, the recorded digest | merged: PR #119, `1d6d30b`, on 2 October 2026, planned the day before ("Steps → 8"); follow-up #116 | CI on #119's last commit `bdd75db` (run 36937976977): all five jobs green, Cluster 106 of 106; on `1d6d30b` (run 36973821713): all five green, Check 1336 tests and 24 doctests with coverage 94.25% (the floor is 94), Cluster 106 of 106, image `sha256:0eec821b…b147` |
-| 9 · Close the stage | in progress on `stage-5/09-close-the-stage`, from `1d6d30b` | — |
+| 9 · Close the stage | built on `stage-5/09-close-the-stage`, from `1d6d30b`: `docs/evidence/stage-5.md`, version 0.3.0; the tag `v0.3.0` waits for the user's yes | the evidence cites `main`'s run 36973821713 on `1d6d30b` |
 
 **Current:** step 9, started on 2 October 2026, once step 8 was merged (PR #119, `1d6d30b`). Step 8
 started on 1 October 2026, and step 7 that day, once step 6 ended with 6c (PR #99, `f7b2330`).
@@ -35,6 +35,14 @@ one that the developer creates; in CI the job's own token, which the package mus
 `ehos.manifest/v2`: `ehos-ledger` publishes a v1, which a deployment refuses (step 2), until
 `mix eh_os_contract.manifest` writes v2 (D-52), so 6c deploys with a v2 written from its
 `ehos.yaml` and its v1 until then.
+
+**9, built** (on `stage-5/09-close-the-stage`, from `1d6d30b`): the evidence record
+`docs/evidence/stage-5.md`, every required result passing on `1d6d30b`; version 0.3.0 in `mix.exs`
+and the chart; the CHANGELOG's 0.3.0, with steps 7 and 8 added; the status lines of README,
+ROADMAP and TESTING; ARCHITECTURE's tables for what Stage 5 built. Once its pull request is merged,
+the user says whether to tag `v0.3.0` there. 0.3.0 also carries Stage 9's first steps, which serve
+no client yet: whether it ships them is part of that yes. After the tag, the evidence record's
+status and its release build are written in, as Stage 4's were.
 
 **8, merged** (PR #119, `1d6d30b`, from `4c7dbc2` with #113's later `0fd755a` merged in, on 2 October
 2026): the closing test and the page for when EHOS is unavailable, as "Steps → 8" plans them.
