@@ -65,7 +65,8 @@ defmodule EhosWeb.Endpoint do
     length: Ehos.Applications.max_manifest_bytes()
 
   # The names the token and userinfo endpoints' form bodies send are also kept, each as often as
-  # it is sent, so a repeated parameter, of which the parser keeps the last, is refused (#124).
+  # it is sent, so a repeated parameter, of which the parser keeps the last, is refused; their
+  # form and JSON bodies are read up to 16 KB (#124).
   plug Plug.Parsers,
     parsers: [:urlencoded, :multipart, :json],
     pass: ["*/*"],

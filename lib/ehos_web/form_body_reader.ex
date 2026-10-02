@@ -10,9 +10,11 @@ defmodule EhosWeb.FormBodyReader do
   a code, which `conn.private` must not hold for whatever prints a connection. Empty pairs (`&&`)
   are dropped, as the parser drops them.
 
-  Any body to these routes, a form or not, is read up to `max_bytes`, far above what a client sends
+  A form or JSON body to these routes is read up to `max_bytes`, far above what a client sends
   and far below the parsers' own limits, so a request too large is answered 413 before it is
-  decoded once, let alone twice. Any other request is read as `Plug.Conn.read_body/2` reads it, and nothing of
+  decoded once, let alone twice. A multipart body is not: `Plug.Parsers`' multipart parser reads
+  without a body reader, to its own limit, as for any route, and these routes then refuse it or
+  read no token from it. Any other request is read as `Plug.Conn.read_body/2` reads it, and nothing of
   it is kept.
 
       plug Plug.Parsers,
@@ -59,7 +61,14 @@ defmodule EhosWeb.FormBodyReader do
     end
   end
 
-  # An empty pair is no parameter, as the parser has it; `=x` is one, with an empty name.
-  defp names(body),
-    do: for({name, value} <- URI.query_decoder(body), {name, value} != {"", ""}, do: name)
+  # An empty segment (`&&`) is no parameter, as the parser has it; `=` and `=x` are, with an
+  # empty name. URI.query_decoder/1 reads an empty segment as `=`, so they are dropped first.
+  defp names(body) do
+    body
+    |> String.split("&")
+    |> Enum.reject(&(&1 == ""))
+    |> Enum.join("&")
+    |> URI.query_decoder()
+    |> Enum.map(&elem(&1, 0))
+  end
 end

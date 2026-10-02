@@ -29,9 +29,9 @@ defmodule EhosWeb.FormBodyReaderTest do
     refute inspect(conn.private) =~ "secret"
   end
 
-  test "an empty name with a value is a name, as the parser has it" do
+  test "an empty name is a name, with a value or without, as the parser has it" do
     assert {:ok, _body, conn} =
-             FormBodyReader.read_body(form("/oauth/token", "=x&=y"), [], @paths, 1_000)
+             FormBodyReader.read_body(form("/oauth/token", "=x&&="), [], @paths, 1_000)
 
     assert conn.private.ehos_form_names == ["", ""]
   end
