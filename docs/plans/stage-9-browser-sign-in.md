@@ -46,10 +46,9 @@ closed:
 - **Then step 3**, with the other applications' addresses from D-68, and clients derived from
   deployments wired into step 4's provider; then steps 5, 7 and 8.
 
-**Next:** step 5, then step 8. Step 5 has a question for the user before its job reads D-66's
-list: with `nonce` required (D-64), the suite's module `oidcc-ensure-request-without-nonce-succeeds`
-is expected to fail, and the list does not name it. Step 7 waits for step 6 and
-[eh-os-contract#83](https://github.com/EmpoweredHouse/eh-os-contract/issues/83).
+**Next:** step 5, then step 8. Step 5's list of expected failures is D-66's with D-71's row:
+`nonce` stays required, and the suite's request without it is expected to fail. Step 7 waits for
+step 6 and [eh-os-contract#83](https://github.com/EmpoweredHouse/eh-os-contract/issues/83).
 
 ## Context
 
@@ -396,9 +395,10 @@ outside the sandbox, with applications and environments of their own. It is writ
 stage closes, with step 8's cluster test if not earlier.
 
 `nonce` is required, as D-64 says. The spike did not require it, and the suite's module
-`oidcc-ensure-request-without-nonce-succeeds` passed there; with it required, that module is
-expected to fail, which D-66's list of expected failures does not yet name. Step 5 settles it with
-the user before the job reads that list.
+`oidcc-ensure-request-without-nonce-succeeds` passed there; with it required, that module fails.
+The user chose on 2 October 2026 to keep `nonce` required, and
+[D-71](../adr/0071-nonce-stays-required-and-the-conformance-gate-expects-the-request-without-nonce-to-fail.md)
+names the module in D-66's list of expected failures.
 
 **A refresh returned no ID token, so `oidcc` could not renew
 ([#133](https://github.com/EmpoweredHouse/eh-os/issues/133), found by step 6 on 2 October 2026).**
@@ -503,8 +503,10 @@ without a contract (D-19, D-22).
 
 ## Open questions, the user's
 
-None open. Decided on 1 October 2026: the two limits and the `ehos.yaml` key in *Context*, and D-44
-accepted, so `ehos-issuer` is served beside discovery from step 4; and, in
+None open. Decided on 2 October 2026: `nonce` stays required, and the conformance gate expects the
+suite's request without it to fail (D-71). Decided on 1 October 2026: the two limits and the
+`ehos.yaml` key in *Context*, and D-44 accepted, so `ehos-issuer` is served beside discovery from
+step 4; and, in
 [D-66](../adr/0066-pkce-stays-required-and-the-conformance-gate-runs-the-basic-modules-with-private-key-jwt.md):
 PKCE stays required, with a conformance build; gate 3 runs the Basic OP modules with
 `private_key_jwt` and the Config OP plan.
