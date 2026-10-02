@@ -53,7 +53,11 @@ tests:
       # sign-in reads (#127), and errors.detail at the top level, which EHOS's API clients read.
       - matchRegex:
           path: data["unavailable.json"]
-          pattern: '^\{"error":"temporarily_unavailable","error_description":"EHOS is unavailable\.[\x20-\x21\x23-\x5B\x5D-\x7E]*","errors":\{"detail":"EHOS is unavailable\.[^"]*"\}\}\s*$'
+          pattern: '^\{"error":"temporarily_unavailable","error_description":"[\x20-\x21\x23-\x5B\x5D-\x7E]+","errors":\{"detail":"[^"]+"\}\}\s*$'
+      # Both say the same words.
+      - matchRegex:
+          path: data["unavailable.json"]
+          pattern: '"error_description":"EHOS is unavailable\. Running applications keep serving; deploying, granting and creating environments wait until it returns\. Nothing was decided: try again later\.","errors":\{"detail":"EHOS is unavailable\. Running applications keep serving; deploying, granting and creating environments wait until it returns\. Nothing was decided: try again later\."\}'
 
   # Traefik's request for the page may carry the original request's headers, and the page runs and
   # loads nothing, so it says so.

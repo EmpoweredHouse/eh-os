@@ -172,9 +172,9 @@ operator:
 # applications keep serving, and that deploying, granting and creating environments wait until it
 # returns, and the paths programs call (`/api`, `/.well-known`, `/schemas`, and sign-in's
 # `/oauth/token` and `/oauth/userinfo`) answer 503 with the same as JSON, which also carries
-# OAuth's `"error": "temporarily_unavailable"`. A small web server in ehos-system serves it, through Traefik `errors` middlewares
-# on the console's Ingresses, so it needs `governance.ingress.enabled` and Traefik as the ingress
-# controller. A `router.priority` in `governance.ingress.annotations` goes on both Ingresses, and
+# OAuth's `"error": "temporarily_unavailable"`. A small web server in ehos-system serves it,
+# through Traefik `errors` middlewares on the console's Ingresses, so it needs
+# `governance.ingress.enabled` and Traefik as the ingress controller. A `router.priority` in `governance.ingress.annotations` goes on both Ingresses, and
 # would end the longer path's precedence that sends the programs' paths to the JSON.
 unavailablePage:
   # -- Serve the page. Traefik only: set `false` with another ingress controller, which would not

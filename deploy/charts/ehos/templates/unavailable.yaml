@@ -6,7 +6,8 @@ Ingresses catch and answer with a page from this workload: HTML at the console's
 JSON says it twice, in the same words: as `errors.detail`, as EHOS's API does, and as OAuth's
 `error` and `error_description`, which a client of sign-in reads (#127). The code,
 `temporarily_unavailable`, is borrowed from the authorization endpoint's (RFC 6749 §4.1.2.1):
-§5.2's list for the token endpoint has none for an outage, and the 503 is what says to retry. It is not the governance plane, so it
+neither the token endpoint's list (§5.2) nor userinfo's (RFC 6750 §3, in `WWW-Authenticate`)
+has one for an outage, and the 503 is what says to retry. It is not the governance plane, so it
 is there when the governance plane is not; and a route whose error Service has no endpoint stays
 valid on k3s's Traefik (traefik/traefik#11078, tested on 3.7.8), so the console does not go down
 with it.

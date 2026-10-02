@@ -87,7 +87,9 @@ defmodule Ehos.Cluster.GovernanceStoppedTest do
           # #127: sign-in's endpoints a client's server calls; the two a browser opens are pages.
           {:post, "/oauth/token", "application/json"},
           {:get, "/oauth/userinfo", "application/json"},
-          {:get, "/oauth/authorize", "text/html"}
+          {:post, "/oauth/userinfo", "application/json"},
+          {:get, "/oauth/authorize", "text/html"},
+          {:get, "/oauth/end_session", "text/html"}
         ] do
       {:ok, response} = request(path, method: method, body: "{}", retry: false)
       assert response.status == 503, "#{method} #{path}: #{response.status}"
