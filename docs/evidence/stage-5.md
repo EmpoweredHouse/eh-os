@@ -3,12 +3,13 @@
 The record that closes Stage 5, per [TESTING.md](../TESTING.md#evidence). Every result cites a
 build, never a date.
 
-**Status: ready to close**, as EHOS 0.3.0, once the pull request that adds this record is merged
-and the user says yes to the tag `v0.3.0`. Every required result passes on `1d6d30b`, the merge of
-PR #119 (the closing test), in `main`'s run on it,
-[run 36973821713](https://github.com/EmpoweredHouse/eh-os/actions/runs/36973821713). The closing
-pull request changes documentation and the version only; `main`'s run on its merge is the release's
-build.
+**Status: ready to close**, as EHOS 0.3.0, once the pull request that adds this record is merged and
+the user says yes to the tag `v0.3.0`. Every required result passes on `1d6d30b`, the merge of
+PR #119 (the closing test), in `main`'s run on it, [run
+36973821713](https://github.com/EmpoweredHouse/eh-os/actions/runs/36973821713). The closing pull
+request changes documentation and the version; it also brings in `main` as it stood when it was
+written, with Stage 9's PR #125 (Deviations). `main`'s run on its merge is the release's build, and
+its five jobs, Cluster included, are green before the tag.
 
 ## Build identity
 
@@ -23,7 +24,7 @@ build.
 
 | Item | Value |
 | --- | --- |
-| The first client application | [EmpoweredHouse/ehos-ledger](https://github.com/EmpoweredHouse/ehos-ledger) at `341fc19`, generated with `ehosctl init` from the template `ehos_app-v0.2.1` (`ehos-tools`, `2db1904`), on `eh_os_contract` and `eh_os_contract_auth` at [EmpoweredHouse/eh-os-contract](https://github.com/EmpoweredHouse/eh-os-contract) commit `50eb771`, as its `mix.lock` pins them |
+| The first client application | [EmpoweredHouse/ehos-ledger](https://github.com/EmpoweredHouse/ehos-ledger) at `341fc19`, generated with `ehosctl init` from the template `ehos_app-v0.2.0` (`d63a27b`), brought to `ehos_app-v0.2.1` (`ehos-tools`, `2db1904`) by hand in its PRs #2 and #3, on `eh_os_contract` and `eh_os_contract_auth` at [EmpoweredHouse/eh-os-contract](https://github.com/EmpoweredHouse/eh-os-contract) commit `50eb771`, as its `mix.lock` pins them |
 | Its image | `ghcr.io/empoweredhouse/ehos-ledger@sha256:a31af83691f19fb994c49bc1f5a6460fc6e735dd2b63e1ed6048fba91046ad89`, one index over `linux/amd64` and `linux/arm64`, built and pushed by its own CI ([run 36776955125](https://github.com/EmpoweredHouse/ehos-ledger/actions/runs/36776955125)), private on `ghcr.io` |
 | Manifest | `ehos.manifest/v2` ([D-52](../adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md)), `test/support/fixtures/manifests/ledger.v2.json`: written from `ehos-ledger`'s `ehos.yaml` and its published v1 (Deviations) |
 | `ehos.yaml` | `ehos.yaml/v1` ([D-51](../adr/0051-ehos-yaml-is-defined-by-ehos.md)), served at `/schemas/ehos.yaml/v1.json` |
@@ -36,15 +37,15 @@ From [TESTING.md, "What closes each stage"](../TESTING.md#what-closes-each-stage
 roadmap's "done when" for [Stage 5](../ROADMAP.md#stage-5--the-first-deployment).
 
 The closing test is `test/cluster/first_deployment_test.exs` with
-`test/cluster/governance_stopped_test.exs`. Before each, EHOS deploys `ehos-ledger`'s image by digest
-through the functions the console calls, run in the governance pod (`Ehos.FirstDeployment`,
+`test/cluster/governance_stopped_test.exs`. Before each, EHOS deploys `ehos-ledger`'s image by
+digest through the functions the console calls, run in the governance pod (`Ehos.FirstDeployment`,
 `test/support/cluster/first_deployment.exs`): the chart's PostgreSQL instance `shared` classified to
 serve production, the environment `production` with `shared` as its default database, the
 deployment, and a clerk (bound `ledger.clerk`) and an auditor (bound `ledger.auditor`) with a
 credential each for `ledger/production`. The second module then scales the governance plane to zero
-until every test in it has run. CI's Cluster job brings the cluster up from nothing
-(`mix ehos.cluster up`), gives it the pull credential for `ghcr.io` from the job's own
-`GITHUB_TOKEN`, and runs `mix test --only cluster`.
+until every test in it has run. CI's Cluster job brings the cluster up from nothing (`mix
+ehos.cluster up`), gives it the pull credential for `ghcr.io` from the job's own `GITHUB_TOKEN`, and
+runs `mix test --only cluster`.
 
 | Check | Result | Build | Notes |
 | --- | --- | --- | --- |
@@ -57,22 +58,26 @@ until every test in it has run. CI's Cluster job brings the cluster up from noth
 | "Keeps serving when the governance plane is stopped" (roadmap) | pass | `1d6d30b` | FM-11 above |
 | "A pod that is killed comes back, and a manual change made with `kubectl` is undone" (roadmap) | pass | `1d6d30b` | With EHOS stopped, in `governance_stopped_test.exs`; with it running, `rollout_test.exs`: a killed pod returns, and a `kubectl` edit of the `Deployment`'s replicas, the `Service`'s selector, and the deletion of the `Ingress` and the network rule are each undone within 25 s (D-55, D-65) |
 
-On `1d6d30b`, the unit tests ran in the Check job of run 36973821713: 1336 passed (24 doctests, 1312 tests), 106 excluded, coverage 94.25% against a floor of 94. Its Cluster job,
-on a cluster brought up from nothing, ran `mix test --only cluster`: 106 passed. The same tree as
-PR #119's last commit, `bdd75db`, passed all five jobs in
-[run 36937976977](https://github.com/EmpoweredHouse/eh-os/actions/runs/36937976977), Cluster 106 of
-106.
+`test/cluster/unavailable_page_test.exs` proves the rest of the page: with its workload stopped, the
+console still answers (traefik/traefik#11078), and a pod in another namespace, or beside it in
+`ehos-system`, cannot reach it.
+
+On `1d6d30b`, the unit tests ran in the Check job of run 36973821713: 1336 passed (24 doctests, 1312
+tests), 106 excluded, coverage 94.25% against a floor of 94. Its Cluster job, on a cluster brought
+up from nothing, ran `mix test --only cluster`: 106 passed. PR #119's last commit, `bdd75db`, which
+`1d6d30b` merged with Stage 9's #114, #117, #120 and #122, passed all five jobs in [run
+36937976977](https://github.com/EmpoweredHouse/eh-os/actions/runs/36937976977), Cluster 106 of 106.
 
 Locally (Docker Desktop, arm64, k3d): on the tree before PR #119's review fixes, `mix ehos.cluster
 deploy` then `mix test --only cluster` passed 105 of 105; after them, the closing modules,
-`ingress_test.exs` and Stage 4's `closing_test.exs` passed 24 of 24, and 7a's `rollout_test.exs` 5 of
-5 with #113's fix.
+`ingress_test.exs` and Stage 4's `closing_test.exs` passed 24 of 24, and 7a's `rollout_test.exs` 5
+of 5 with #113's fix.
 
 ## Tests by ID
 
 Tests carry `@tag evidence: "<ID>"`. Unit counts are what `mix test test/ehos test/ehos_web --only
-evidence:<ID>` selects on `1d6d30b`; cluster counts are the tests in `test/cluster` carrying the tag,
-directly or by `@moduletag`.
+evidence:<ID>` selects on `1d6d30b`; cluster counts are the tests in `test/cluster` carrying the
+tag, directly or by `@moduletag`.
 
 | ID | Unit tests | Cluster tests | Cluster files |
 | --- | --- | --- | --- |
@@ -94,18 +99,18 @@ The decisions Stage 5 made are tagged the same way:
 | D-57 | 7 | — | — |
 | D-58 | 21 | 3 | `environment_test.exs` |
 | D-59 | — | 3 | `data_ca_test.exs` |
+| D-60 | — | 3 | `governance_database_test.exs` (its `describe` for D-60) |
 | D-62 | — | 7 | `local_ca_test.exs` (5), `workload_test.exs` (2) |
 | D-65 | 45 | 4 | `deployment_status_test.exs` (2), `first_deployment_test.exs`, `rollout_test.exs` |
 | P-3 | — | 5 | `binding_test.exs` (D-54's confirmation: one application's roles reach nothing of another's) |
 
-D-60 (EHOS's own database apart) is proven by `governance_database_test.exs`, tagged D-39 from Stage
-4; D-61, D-63 and D-67 carry no tag of their own: their tests are among D-54's, D-55's and D-65's.
+D-61, D-63 and D-67 carry no tag of their own: their tests are among D-54's, D-55's and D-65's.
 
 ## Gates seen to fail
 
 A test that has never failed proves nothing. These are the Stage 5 checks seen to fail on a
-deliberate violation ([TESTING.md A.3](../TESTING.md#a3-testing-the-checkers)), as the plan's
-step records note them.
+deliberate violation ([TESTING.md A.3](../TESTING.md#a3-testing-the-checkers)), as the plan's step
+records note them.
 
 | Check | Violation used | Where | Result |
 | --- | --- | --- | --- |
@@ -118,9 +123,9 @@ step records note them.
 | The page answers conditional requests whole | the earlier nginx configuration (`etag off`, `if_modified_since off`) | nginx 1.30.5 in Docker, PR #119 | pass: `If-None-Match: *` got a 304 with no body, `If-Match` and `If-Unmodified-Since` a 412; the chart's tests failed against each fix's earlier templates |
 
 Not run: the closing test with each of its mechanisms removed (the operator's reconciliation, the
-network rules, the digest check), which the plan's step 8 asks for, nor several review fixes of steps
-5b, 7a and 7b with their fix taken out. Auto mode refuses running tests on code with a protection
-taken out (Deviations).
+network rules, the digest check), which the plan's step 8 asks for, nor several review fixes of
+steps 5b, 7a and 7b with their fix taken out. Auto mode refuses running tests on code with a
+protection taken out (Deviations).
 
 ## CI runs
 
@@ -150,30 +155,34 @@ Anything that differs from the plan or from TESTING.md's wording, and who decide
 - **The manifest is written from `ehos-ledger`'s own files, not generated at deploy.** The image the
   closing test deploys was published by `ehos-ledger`'s CI on `341fc19` with an `ehos.manifest/v1`,
   which a deployment refuses; `mix eh_os_contract.manifest` did not write v2 then (D-52). The
-  fixture is that commit's `ehos.yaml`, its keys at their paths, with the v1's capabilities and roles
-  as its offers, compared with both by hand on 1 October 2026. Since then `ehos-ledger` pins
-  `eh_os_contract` at `743e91d`, whose generator writes v2 (`03259bf`); deploying with the manifest
-  its CI publishes is the next stage's to show.
+  fixture is that commit's `ehos.yaml`, its keys at their paths, with the v1's capabilities and
+  roles as its offers, compared with both by hand on 1 October 2026. Since then `ehos-ledger`
+  (`03259bf`) pins `eh_os_contract` at `743e91d`, whose generator writes v2; deploying with the
+  manifest its CI publishes is the next stage's to show.
 - **Not walked in a browser at the close.** The plan's "Verification, end to end" was done through
   the functions the console calls, in the closing test, and in parts by hand in earlier steps. The
   session's in-app browser does not trust the cluster's CA, so `https://ehos.localhost` needs the
   user's browser.
 - **Each closing check was not seen to fail with its mechanism removed.** The plan's step 8 asks for
   the operator's reconciliation, the network rules and the digest check to be removed and the test
-  seen to fail. Auto mode refuses running tests on code with a protection taken out, and so did
-  the second-round checks of several reviews in steps 5b, 7a and 7b. The mechanisms themselves were
-  seen to fail in their own steps (Gates seen to fail), and P-7's page in nginx.
-- **EHOS never answers 503 itself.** `POST /api/deployments` answers 502 when the cluster does not
-  take a decided deployment's objects (PR #119), since the page catches 503 at EHOS's address and
-  would replace that body, with the failed deployment's id. The 503 was never released.
-- **0.3.0 carries Stage 9's first steps.** Stage 9 (browser sign-in) began alongside, and its
-  merged steps are in this release: the issuer document at `/.well-known/ehos-issuer` (D-44), the
-  authorization and token endpoints, userinfo and discovery (D-64, D-66). A release knows no client
-  yet, so no one can sign in through them: they serve a client from Stage 9's step 2. `CHANGELOG.md`
-  says so. Whether 0.3.0 ships them, or waits, is the user's yes to the tag.
+  seen to fail. Auto mode refuses running tests on code with a protection taken out, and so did the
+  second-round checks of several reviews in steps 5b, 7a and 7b. The mechanisms themselves were seen
+  to fail in their own steps (Gates seen to fail), and P-7's page in nginx.
+- **Nothing EHOS serves through its Ingress answers 503.** `POST /api/deployments` answers 502 when
+  the cluster does not take a decided deployment's objects (PR #119), since the page catches 503 at
+  EHOS's address and would replace that body, with the failed deployment's id. The 503 was never
+  released. The readiness probe's 503 is on a port only the kubelet reaches.
+- **0.3.0 carries Stage 9's first steps.** Stage 9 (browser sign-in) began alongside, and its merged
+  steps are in this release: the issuer document at `/.well-known/ehos-issuer` (D-44), the
+  authorization and token endpoints, userinfo and discovery (D-64, D-66), and signing out through
+  EHOS, `GET /oauth/end_session`, with the console's sign-out ending the browser's sign-ins (#125,
+  with two migrations). A release knows no client yet (`Ehos.SignIn.Clients` is chosen at compile
+  time), so no one can sign in through them: they serve a client from Stage 9's step 2.
+  `CHANGELOG.md` says so. They are not Stage 5's results; the release build's run tests them with
+  the rest. Whether 0.3.0 ships them, or waits, is the user's yes to the tag.
 - **Open, and the user's:**
-  - #108: what the operator does when the last available spec cannot be put back, because the stalled
-    one adds a database; probably an amendment to D-65;
+  - #108: what the operator does when the last available spec cannot be put back, because the
+    stalled one adds a database; probably an amendment to D-65;
   - [D-40](../adr/0040-queries-in-the-contract-with-scope.md) and
     [D-41](../adr/0041-integration-events-publish-consumes-and-inbox.md), carried from Stage 4, are
     proposed. Nothing in Stage 5 depends on them;
