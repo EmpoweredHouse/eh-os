@@ -7,6 +7,9 @@ consulted: [eh-os#134, eh-os#135, eh-os-contract#78, oidcc 3.9.0, attesto 2.1.0,
 
 # D-68 · A workload that serves pages is given its client key as a JWK with a thumbprint `kid`, and the other applications' addresses as one variable, and it signs out to its root
 
+*Amended by [D-69](0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md) (accepted, 2 October 2026):* "a workload that serves pages" is one whose `ehos.yaml/v2` declares `sign_in`, and the
+operator keys its client key on `spec.signIn`, not on a public entry `web`.
+
 Amends [D-56](0056-what-a-workload-is-given-at-start.md), as already amended by
 [D-64](0064-people-sign-in-to-applications-through-ehos-with-oidc.md), and fixes three details D-64
 leaves open. D-64 and D-56 stay in force for everything else.

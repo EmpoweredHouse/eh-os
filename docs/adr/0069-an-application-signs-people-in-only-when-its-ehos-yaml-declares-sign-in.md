@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-02
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-51, D-55, D-64, D-66, D-68, the review of Stage 9's step 2a (PR #144)]
 ---
 

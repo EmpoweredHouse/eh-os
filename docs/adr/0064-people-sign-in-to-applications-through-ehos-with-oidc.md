@@ -17,6 +17,9 @@ it; ID tokens carry no `at_hash`; `attesto_phoenix` is not used.
 exactly `https://<host>/`; and an application's one address as `resource` is
 `https://<application>.<environment>.<installation domain>`.
 
+*Amended by [D-69](0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md) (accepted, 2 October 2026):* a workload that serves pages, and so a client of sign-in, is one whose `ehos.yaml/v2`
+declares `sign_in`, which needs its entry `web` public.
+
 Amends [D-24](0024-identity-issued-by-ehos.md) (EHOS becomes an OpenID Connect provider, for the
 workloads it deploys and for nobody else), [D-33](0033-credential-format-and-keys.md) (a
 credential is renewed behind a session, not only asked for by hand, and names the client it was
