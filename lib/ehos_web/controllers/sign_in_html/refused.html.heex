@@ -1,0 +1,42 @@
+<Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
+  <section id="sign-in-refused" data-refusal={@refusal} class="flex max-w-[64ch] flex-col gap-3">
+    <%= case @refusal do %>
+      <% :no_role -> %>
+        <.header>
+          You cannot sign in to this application
+          <:subtitle>Nothing was sent back to it.</:subtitle>
+        </.header>
+        <p class="text-[15px] leading-relaxed text-fg-secondary">
+          No role bound to you there grants anything. An administrator can bind you one on
+          the bindings page; then sign in to the application again.
+        </p>
+      <% :unknown_client -> %>
+        <.header>
+          This sign-in request names no application EHOS serves
+          <:subtitle>Nothing was sent back to the page that asked.</:subtitle>
+        </.header>
+        <p class="text-[15px] leading-relaxed text-fg-secondary">
+          EHOS signs people in only to the pages of the workloads it deploys. Go back to the
+          application and start again from its own address.
+        </p>
+      <% refusal when refusal in [:too_large, :repeated_parameter] -> %>
+        <.header>
+          This sign-in request is malformed
+          <:subtitle>Nothing was sent back to the page that asked.</:subtitle>
+        </.header>
+        <p class="text-[15px] leading-relaxed text-fg-secondary">
+          It is longer than a sign-in request can be, or names a parameter more than once. Go
+          back to the application and start again from its own address.
+        </p>
+      <% :invalid_redirect_uri -> %>
+        <.header>
+          This sign-in request does not return to its application
+          <:subtitle>Nothing was sent back to the page that asked.</:subtitle>
+        </.header>
+        <p class="text-[15px] leading-relaxed text-fg-secondary">
+          A sign-in returns only to the address EHOS assigned the application. Go back to the
+          application and start again from its own address.
+        </p>
+    <% end %>
+  </section>
+</Layouts.app>

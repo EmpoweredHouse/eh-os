@@ -145,6 +145,48 @@ defmodule Ehos.Credentials do
     end)
   end
 
+  @doc """
+  Whether a credential for `audience`, `<application>/<environment>` by their names, would be
+  issued to `person`, with nothing recorded: they are not disabled, and a role bound to them there
+  grants a capability in the version in force. Sign-in decides with it who may sign in, before
+  anything is issued (D-64, D-66).
+  """
+  @spec capable?(Person.t(), String.t()) :: boolean()
+  def capable?(%Person{disabled_at: nil} = person, audience) when is_binary(audience) do
+    case target_by_name(audience) do
+      {:ok, {application, environment}} ->
+        person |> capabilities(application, environment) |> Enum.any?()
+
+      {:error, :unknown_audience} ->
+        false
+    end
+  end
+
+  def capable?(_person, _audience), do: false
+
+  @doc """
+  The scope of the application × environment `audience` names, `<application>/<environment>`, as
+  the audit record keeps it, if both exist.
+  """
+  @spec audience_scope(String.t()) :: {:ok, {:application, Ecto.UUID.t(), Ecto.UUID.t()}} | :error
+  def audience_scope(audience) do
+    case target_by_name(audience) do
+      {:ok, {application, environment}} -> {:ok, {:application, application.id, environment.id}}
+      {:error, :unknown_audience} -> :error
+    end
+  end
+
+  defp target_by_name(audience) do
+    with [application_name, environment_name] <- String.split(audience, "/"),
+         %Application{} = application <- Repo.get_by(Application, name: application_name),
+         %Environment{} = environment <-
+           Repo.one(from e in Environments.current(), where: e.name == ^environment_name) do
+      {:ok, {application, environment}}
+    else
+      _ -> {:error, :unknown_audience}
+    end
+  end
+
   defp entry(:ehos), do: [details: %{"audience" => @ehos}]
   defp entry({:application, a, e}), do: [scope: {:application, a, e}]
   defp entry(_audience), do: []
@@ -178,10 +220,7 @@ defmodule Ehos.Credentials do
   defp issue_decided(person, {application, environment}) do
     roles = RoleBindings.application_roles(person, application.id, environment.id)
 
-    capabilities =
-      person
-      |> RoleBindings.application_capabilities(application.id, environment.id)
-      |> Enum.sort()
+    capabilities = person |> capabilities(application, environment) |> Enum.sort()
 
     about = [
       scope: {:application, application.id, environment.id},
@@ -196,6 +235,10 @@ defmodule Ehos.Credentials do
       {:ok, issued, Keyword.update!(about, :details, &Map.merge(&1, details(issued)))}
     end
   end
+
+  # What the roles bound to `person` grant there: what a credential carries, and what sign-in asks.
+  defp capabilities(person, application, environment),
+    do: RoleBindings.application_capabilities(person, application.id, environment.id)
 
   # What the record keeps of a credential: never the token, which is a bearer secret.
   defp details(issued) do

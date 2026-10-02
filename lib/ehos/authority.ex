@@ -295,10 +295,20 @@ defmodule Ehos.Authority do
   bindings of whoever makes it included, cannot then change until it commits.
 
   Call it inside a transaction, before reading anything the decision rests on.
+
+  A decision that only reads bindings, as a sign-in does, takes it `:shared`: it waits for every
+  change, and changes wait for it, but such decisions do not wait for each other.
   """
-  @spec lock_bindings() :: :ok
-  def lock_bindings do
+  @spec lock_bindings(:exclusive | :shared) :: :ok
+  def lock_bindings(mode \\ :exclusive)
+
+  def lock_bindings(:exclusive) do
     _ = Repo.query!("SELECT pg_advisory_xact_lock($1)", [@bindings_lock])
+    :ok
+  end
+
+  def lock_bindings(:shared) do
+    _ = Repo.query!("SELECT pg_advisory_xact_lock_shared($1)", [@bindings_lock])
     :ok
   end
 

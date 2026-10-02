@@ -68,7 +68,8 @@ defmodule Ehos.Audit do
     "resource.classify" => "Set whether a data resource serves production or non-production",
     "resource.bind" => "Bind a data resource in an environment",
     "resource.unbind" => "Remove a data resource's binding",
-    "credential.issue" => "Issue a credential"
+    "credential.issue" => "Issue a credential",
+    "sign_in.authorize" => "Sign in to an application's pages through EHOS"
   }
 
   @read "ehos.audit.read"

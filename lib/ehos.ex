@@ -32,6 +32,9 @@ defmodule Ehos do
       Resources,
       Resources.Binding,
       Resources.Resource,
+      SignIn,
+      SignIn.Client,
+      SignIn.Clients,
       Role,
       RoleBindings,
       Text

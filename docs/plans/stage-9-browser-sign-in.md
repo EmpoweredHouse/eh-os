@@ -10,7 +10,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 1 · The spike: attesto against D-64's six gates | done on 1 October 2026, on `spike/attesto-gate` (local, never merged): gates 1, 2, 4, 5 and 6 pass with attesto's core behind EHOS's own controllers; gate 3 passes apart from what D-64 accepts; its two findings decided by the user in D-66 | the spike's result under step 1: 21 tests on the branch, and the OpenID Foundation's suite (image `sha256:0c9f3245…`) run against it, plans `J3sonmWiGSIlG`, `B0uZUXm9QtmFc` and `qzMFkIjc8JeJa` |
 | 2 · Clients: a key pair per workload × environment, from the operator | not started; waits for Stage 5's step 8 | — |
 | 3 · Which applications a client may get credentials for | not started; after step 4 | — |
-| 4 · The provider in the governance plane | in progress, alongside Stage 5's step 8: 4a on `stage-9/04a-issuer-document` | — |
+| 4 · The provider in the governance plane | in progress, alongside Stage 5's step 8: 4a merged (PR #117, `cdf1452`, 2 October 2026); 4b in review | 4a: CI on PR #117's last commit `eac5e79`, all five jobs green |
 | 5 · The conformance suite in CI | not started | — |
 | 6 · The browser-session Plug in `eh_os_contract_auth` | not started, in `eh-os-contract`; may start alongside step 4 | — |
 | 7 · The template and `ehos-ledger` sign people in | not started, in `ehos-tools` and `ehos-ledger` | — |
@@ -290,6 +290,23 @@ merged in five pull requests, one logical change each, branches `stage-9/04a-…
 Discovery comes with the token endpoint, not first: the spike's run showed that a provider must
 not advertise an endpoint it does not serve, and `openid-configuration` must name both the
 authorization and the token endpoint. 4d adds `end_session_endpoint` to it.
+
+The authorization endpoint answers `GET` only. OpenID Connect Core §3.1.2.1 asks for `POST` as
+well, but a form posted from an application's site reaches EHOS without the console's session
+cookie (`SameSite=Lax`) and would need the browser pipeline's CSRF check lifted; the suite's run
+passed without it, and discovery says nothing that suggests it.
+
+A person signed in at EHOS's form returns to the request through `/oauth/authorize/continue`, a
+page that makes it again with a meta refresh. Returned to by the form's redirects, the last one,
+to the application, is refused by Chrome under the console's `form-action 'self'`; checked in
+Chromium on 2 October 2026. A request with `prompt=none` from a person with no role is sent back
+`access_denied`, and recorded, rather than shown D-64's page: OpenID Connect Core §3.1.2.6 says
+such a request shows nothing.
+
+`nonce` is required, as D-64 says. The spike did not require it, and the suite's module
+`oidcc-ensure-request-without-nonce-succeeds` passed there; with it required, that module is
+expected to fail, which D-66's list of expected failures does not yet name. Step 5 settles it with
+the user before the job reads that list.
 
 Until step 2, the clients come from a behaviour, `Ehos.SignIn.Clients`, chosen at compile time: a
 release gets the implementation that knows no client, and tests a Mox mock. Step 2 replaces the

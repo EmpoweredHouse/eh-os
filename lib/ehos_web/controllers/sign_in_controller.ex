@@ -1,0 +1,115 @@
+defmodule EhosWeb.SignInController do
+  @moduledoc """
+  The OpenID Connect endpoints a workload's pages sign people in through (D-64), over
+  `Ehos.SignIn`. Each is mounted by name in the router, so nothing else of the protocol is
+  reachable: no registration, PAR, introspection, revocation, device flow or CIBA.
+
+  The authorization endpoint runs in the browser's session, so the person signed in to the
+  console is the person signed in to the application. Where the request may not be redirected, or
+  the person may not sign in, EHOS shows its own page instead.
+  """
+
+  use EhosWeb, :controller
+
+  alias Ehos.SignIn
+
+  # A request a browser carries, and EHOS keeps in the session cookie while the person signs in,
+  # as it would be sent again: well below the cookie's 4 KB once signed and encoded, and far above
+  # what a client sends.
+  @max_request_bytes 1_536
+
+  @doc false
+  def authorize(conn, _params) do
+    pairs = pairs(conn)
+
+    cond do
+      byte_size(conn.query_string) > @max_request_bytes -> refused(conn, :too_large)
+      malformed?(pairs) -> refused(conn, :repeated_parameter)
+      true -> decide(conn, pairs)
+    end
+  end
+
+  defp decide(conn, pairs) do
+    case SignIn.authorize(params(pairs), conn.assigns.current_scope) do
+      {:redirect, url} ->
+        redirect(conn, external: url)
+
+      {:sign_in, _why} ->
+        return_to = "/oauth/authorize/continue?" <> URI.encode_query(again(pairs))
+
+        if byte_size(return_to) > @max_request_bytes do
+          refused(conn, :too_large)
+        else
+          conn
+          |> put_session(:person_return_to, return_to)
+          |> redirect(to: ~p"/people/log-in")
+        end
+
+      {:refused, refusal} ->
+        refused(conn, refusal)
+    end
+  end
+
+  defp refused(conn, refusal) do
+    conn
+    |> put_status(if(refusal == :no_role, do: :forbidden, else: :bad_request))
+    |> render(:refused, refusal: refusal, navigation: EhosWeb.Navigation.links(person(conn)))
+  end
+
+  @doc false
+  # Where a sign-in at EHOS returns: a page that makes the request again, as a navigation of its
+  # own. Returned to directly, the redirect to the application would end the redirects that
+  # followed the sign-in form, and the console's `form-action 'self'` makes the browser refuse it.
+  # It goes to the authorization endpoint only, which decides the request as any other.
+  def continue(conn, _params) do
+    render(conn, :continue,
+      authorize: "/oauth/authorize?" <> URI.encode_query(pairs(conn)),
+      navigation: EhosWeb.Navigation.links(person(conn))
+    )
+  end
+
+  defp person(conn), do: conn.assigns.current_scope && conn.assigns.current_scope.person
+
+  # The request as it was sent, a parameter per pair, in order. Plug's parameters are not used: it
+  # keeps the last of a repeated key and merges `key[]` into `key`, where RFC 8707 repeats
+  # `resource`, and something in front of EHOS may read a request otherwise.
+  defp pairs(conn), do: conn.query_string |> URI.query_decoder() |> Enum.to_list()
+
+  # RFC 6749 §3.1: a parameter is sent at most once, except `resource` (RFC 8707 §2). No parameter
+  # of the protocol has brackets in its name.
+  defp malformed?(pairs) do
+    keys = pairs |> Enum.map(&elem(&1, 0)) |> Enum.reject(&(&1 == "resource"))
+    Enum.any?(keys, &String.contains?(&1, "[")) or length(keys) != length(Enum.uniq(keys))
+  end
+
+  # What `Ehos.SignIn` decides on: each parameter once, and `resource` as every value sent.
+  defp params(pairs) do
+    {resources, others} = Enum.split_with(pairs, &(elem(&1, 0) == "resource"))
+    params = Map.new(others)
+
+    case Enum.map(resources, &elem(&1, 1)) do
+      [] -> params
+      [one] -> Map.put(params, "resource", one)
+      many -> Map.put(params, "resource", many)
+    end
+  end
+
+  # The request, made again once the person has signed in. Without `prompt=login` or `max_age`,
+  # which that sign-in has satisfied: asked again, they could send the person to sign in for ever,
+  # `max_age=0` whenever the return crosses a second.
+  defp again(pairs) do
+    Enum.flat_map(pairs, fn
+      {"max_age", _value} ->
+        []
+
+      {"prompt", value} ->
+        case value |> String.split(" ", trim: true) |> Enum.reject(&(&1 == "login")) do
+          [] -> []
+          rest -> [{"prompt", Enum.join(rest, " ")}]
+        end
+
+      pair ->
+        [pair]
+    end)
+  end
+end
