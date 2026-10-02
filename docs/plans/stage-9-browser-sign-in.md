@@ -8,19 +8,20 @@ Updated at the end of every session. A new session starts here, then reads the s
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md and TESTING.md | merged: PR #102, `c1abb5c`, on 1 October 2026, with D-66 and D-44 accepted by the user | CI on PR #102's last commit `73c792b` (run 36873159050): all five jobs green |
 | 1 · The spike: attesto against D-64's six gates | done on 1 October 2026, on `spike/attesto-gate` (local, never merged): gates 1, 2, 4, 5 and 6 pass with attesto's core behind EHOS's own controllers; gate 3 passes apart from what D-64 accepts; its two findings decided by the user in D-66 | the spike's result under step 1: 21 tests on the branch, and the OpenID Foundation's suite (image `sha256:0c9f3245…`) run against it, plans `J3sonmWiGSIlG`, `B0uZUXm9QtmFc` and `qzMFkIjc8JeJa` |
-| 2 · Clients: a key pair per workload × environment, from the operator | 2a, the operator's key, its mount and `status.clientKey`: merged (PR #144, `fafc33e`); 2b, clients derived from deployments in the governance plane: on `stage-9/02e-clients-from-deployments`. The key file's format and the post-logout address are D-68's (#135), accepted | — |
-| 3 · Which applications a client may get credentials for | 3a, `ehos.yaml/v2` with `sign_in` (D-69), carried by the manifest into `spec.signIn`: on `stage-9/03b-ehos-yaml-v2`; 3b, the agreement and `EHOS_SIGN_IN_APPLICATIONS` (D-68, #134): not started | — |
-| 4 · The provider in the governance plane | merged on 2 October 2026, in four pull requests: 4a (PR #117, `cdf1452`), 4b (PR #120, `73ba0a7`), 4c (PR #122, `106b991`), 4d (PR #125, `01209f4`); 4e moved to step 8 | CI on each pull request's last commit, all five jobs green: 4a `eac5e79`, 4b `ab76167`, 4c `69163c4`, 4d `070deff`; #133 fixed by PR #137 (`801f758`) and #129 by PR #139 (`b6775eb`); #127 fixed on `stage-9/02c-chart-oauth-json`; open follow-ups #138, #118, #121, #123 (D-66's race test, before the stage closes) and #124 |
+| 2 · Clients: a key pair per workload × environment, from the operator | merged on 2 October 2026: 2a, the operator's key, its mount and `status.clientKey`, keyed on `spec.signIn` (PR #144, `fafc33e`); 2b, clients derived from deployments, `Clients.Deployments` in place of `Clients.None` (PR #148, `2cd95cb`). D-68 (PR #140, `e1988f9`; accepted in PR #141, `520efed`) and D-69 (PR #145, `57f6b2f`) fix what it writes and when | CI on `fafc33e` (run 37014473349): all five jobs green. On `2cd95cb`: not read at the time of writing |
+| 3 · Which applications a client may get credentials for | 3a merged on 2 October 2026: `ehos.yaml/v2` with `sign_in` (D-69), carried by the manifest into `spec.signIn` (PR #147, `3305ec6`). 3b, the agreement and `EHOS_SIGN_IN_APPLICATIONS` (D-68, #134): not started | CI on `3305ec6`: Cluster not finished at the time of writing |
+| 4 · The provider in the governance plane | merged on 2 October 2026, in four pull requests: 4a (PR #117, `cdf1452`), 4b (PR #120, `73ba0a7`), 4c (PR #122, `106b991`), 4d (PR #125, `01209f4`); 4e moved to step 8 | CI on each pull request's last commit, all five jobs green: 4a `eac5e79`, 4b `ab76167`, 4c `69163c4`, 4d `070deff`; #133 fixed by PR #137 (`801f758`), #129 by PR #139 (`b6775eb`), #127 by PR #142 (`6834175`); open follow-ups #138, #118, #121, #123 (D-66's race test, before the stage closes) and #124 |
 | 5 · The conformance suite in CI | not started | — |
-| 6 · The browser-session Plug in `eh_os_contract_auth` | under way since 2 October 2026, in another session, in `eh-os-contract` ([eh-os-contract#78](https://github.com/EmpoweredHouse/eh-os-contract/issues/78)); its renewal waits for #133, its key and addresses for D-68 | — |
+| 6 · The browser-session Plug in `eh_os_contract_auth` | under way since 2 October 2026, in another session, in `eh-os-contract` ([eh-os-contract#78](https://github.com/EmpoweredHouse/eh-os-contract/issues/78)); told what changed in eh-os-contract#80 (#133 merged), #81 (D-68 accepted) and #83 (copy `sign_in` into the manifest) | — |
 | 7 · The template and `ehos-ledger` sign people in | not started, in `ehos-tools` and `ehos-ledger` | — |
 | 8 · The closing test | not started | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** steps 0, 1 (1 October 2026) and 4 (2 October 2026) are done. Stage 5 closed on
-2 October 2026 as EHOS 0.3.0 (`v0.3.0`), so step 2 is no longer waiting for it. Step 6, in
-`eh-os-contract`, is under way in another session; on 2 October 2026 it filed three issues in
-this repository, #133, #134 and #135, placed below.
+**Current:** steps 0, 1, 2, 3a and 4 are done (1 and 2 October 2026), and EHOS's `main` now
+serves real clients of sign-in: an application whose `ehos.yaml/v2` declares `sign_in` and whose
+deployment is active gets a client key from the operator and is a client
+(`Ehos.SignIn.Clients.Deployments`). No release carries it yet: 0.3.0 is the last tag. Step 6 is
+under way in `eh-os-contract`, in another session.
 
 **Order of the steps (the user's choice, 2 October 2026; amended the same day for #133–#135).**
 What waited for Stage 5 was only what touches the code its closing test exercises, and Stage 5 is
@@ -44,9 +45,11 @@ closed:
 - **Then step 3**, with the other applications' addresses from D-68, and clients derived from
   deployments wired into step 4's provider; then steps 5, 7 and 8.
 
-**Next:** step 2b, clients derived from deployments, on `stage-9/02e-clients-from-deployments`;
-`ehos.yaml/v2` (PR #147, `3305ec6`) is merged. Then step 3b: the other applications' agreement and
-`EHOS_SIGN_IN_APPLICATIONS`. Step 5 has a question for the user before its job reads D-66's
+**Next:** step 3b. An application's side agrees that another workload's pages may get
+credentials for it, recorded per client × application × environment (a page, a capability check,
+an audit row); the agreed applications join the client's `resources`; the operator gives
+`EHOS_SIGN_IN_APPLICATIONS` (D-68, #134). Its rules are under step 3 below, the review notes
+included. Step 5 has a question for the user before its job reads D-66's
 list: with `nonce` required (D-64), the suite's module `oidcc-ensure-request-without-nonce-succeeds`
 is expected to fail, and the list does not name it.
 
