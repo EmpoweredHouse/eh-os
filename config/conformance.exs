@@ -13,8 +13,9 @@ config :ehos, Ehos.Repo,
   database: "ehos_conformance",
   pool_size: 10
 
-# The run's directory: its certificate, and the clients the seed writes there.
-dir = System.get_env("EHOS_CONFORMANCE_DIR", Path.expand("../_build/conformance-run", __DIR__))
+# The run's directory, which each run empties: its certificate, the clients the seed writes, the
+# suite's runner and its results.
+dir = Path.expand("../_build/conformance-run", __DIR__)
 
 # The suite's containers reach EHOS through Docker's host gateway, by this name.
 config :ehos, Ehos.Credentials,

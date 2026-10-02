@@ -58,11 +58,9 @@ defmodule Mix.Tasks.Ehos.Conformance do
 
     dir = Application.fetch_env!(:ehos, Ehos.Conformance) |> Keyword.fetch!(:dir)
 
-    # A run starts from nothing, so its directory is emptied: only one inside _build.
-    build = Mix.Project.build_path() |> Path.dirname() |> Path.expand()
-
-    if not String.starts_with?(Path.expand(dir), build <> "/"),
-      do: Mix.raise("The conformance run's directory must be inside #{build}")
+    # A run starts from nothing, so its directory is emptied: config/conformance.exs's, no other.
+    if Path.basename(dir) != "conformance-run",
+      do: Mix.raise("The conformance run's directory is _build/conformance-run, not #{dir}")
 
     File.rm_rf!(dir)
     File.mkdir_p!(Path.join(dir, "results"))
@@ -82,9 +80,10 @@ defmodule Mix.Tasks.Ehos.Conformance do
 
     python = runner(dir)
 
+    up!()
+
     status =
       try do
-        cmd!("docker", @compose ++ ["up", "--detach"])
         ready!()
         suite(python, dir)
       after
@@ -182,6 +181,21 @@ defmodule Mix.Tasks.Ehos.Conformance do
       )
 
     status
+  end
+
+  # A start that failed half way is taken down, and its own failure is the one reported.
+  defp up! do
+    case System.cmd("docker", @compose ++ ["up", "--detach"],
+           into: IO.stream(),
+           stderr_to_stdout: true
+         ) do
+      {_output, 0} ->
+        :ok
+
+      {_output, status} ->
+        _ = System.cmd("docker", @compose ++ ["down", "--volumes"], stderr_to_stdout: true)
+        Mix.raise("docker #{Enum.join(@compose, " ")} up exited with #{status}")
+    end
   end
 
   defp cmd!(command, args) do

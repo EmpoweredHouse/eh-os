@@ -390,9 +390,9 @@ defmodule Ehos.SignIn do
 
   # Request objects are refused by name here, once the redirect URI is trusted, so attesto is not
   # asked to verify one (OpenID Connect Core §6.1 names their errors). A request carrying one is
-  # refused whatever else it holds, so it is not asked for PKCE or nonce first, which it may carry
-  # inside the object; and it is refused in this same function, so no request is ever let through
-  # without PKCE or nonce but to be refused.
+  # not asked for PKCE or nonce first, which it may carry inside the object; attesto may still
+  # refuse it for something else, such as its response type. Either way it is refused in this same
+  # function, so no request is let through without PKCE or nonce.
   defp validate(client, params) do
     request_object = request_object(params)
     refused_anyway? = request_object != nil
