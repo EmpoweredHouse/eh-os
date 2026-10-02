@@ -106,8 +106,9 @@ defmodule Ehos.Credentials do
   fetches keys over HTTPS but on those hosts, would take the keys and the lifetime bound over plain
   HTTP.
 
-  The host is a lowercase DNS name, an IPv4 address or `::1`, and the address must read back as it
-  was written: no user, path, query or fragment, which RFC 8414 §2 forbids an issuer, and nothing
+  The host is a lowercase DNS name, an IPv4 address in its one dotted form (not `127.1` or
+  `0x7f000001`, which a browser reads as another) or `::1`, the port within 1 to 65535, and the
+  address must read back as it was written, its scheme's own port aside: no user, path, query or fragment, which RFC 8414 §2 forbids an issuer, and nothing
   that parsers read differently, such as `http://evil.example\\@localhost`, whose host a browser
   takes to be `evil.example`.
   """
@@ -116,7 +117,7 @@ defmodule Ehos.Credentials do
 
   def check_issuer(issuer) when is_binary(issuer) do
     with {:ok, %URI{userinfo: nil, path: nil, query: nil, fragment: nil} = uri} <- URI.new(issuer),
-         ^issuer <- URI.to_string(uri),
+         true <- uri.port in 1..65_535 and issuer in written(uri),
          true <- served?(uri.scheme, uri.host) do
       :ok
     else
@@ -129,9 +130,29 @@ defmodule Ehos.Credentials do
   @loopback ["localhost", "127.0.0.1", "::1"]
   @dns_name ~r/\A[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\z/
 
-  defp served?("https", host) when is_binary(host), do: host == "::1" or host =~ @dns_name
+  defp served?("https", host) when is_binary(host),
+    do: host == "::1" or (host =~ @dns_name and (not numeric?(host) or dotted_quad?(host)))
+
   defp served?("http", host), do: host in @loopback
   defp served?(_scheme, _host), do: false
+
+  # How the address reads back: as URI.to_string/1 writes it, or with its scheme's own port
+  # written out, as config/dev.exs writes PORT=80.
+  defp written(uri) do
+    canonical = URI.to_string(uri)
+    [canonical, canonical <> ":#{uri.port}"]
+  end
+
+  # A host a browser reads as an IPv4 address (WHATWG URL): its last label is a number.
+  defp numeric?(host),
+    do: host |> String.split(".") |> List.last() =~ ~r/\A(0x[0-9a-f]*|[0-9]+)\z/
+
+  defp dotted_quad?(host) do
+    case :inet.parse_ipv4strict_address(String.to_charlist(host)) do
+      {:ok, address} -> to_string(:inet.ntoa(address)) == host
+      {:error, _not} -> false
+    end
+  end
 
   defp refuse_issuer(issuer) do
     {:error,

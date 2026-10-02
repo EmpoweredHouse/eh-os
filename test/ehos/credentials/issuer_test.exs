@@ -17,13 +17,16 @@ defmodule Ehos.Credentials.IssuerTest do
           "https://10.0.0.1",
           "https://[::1]:4443",
           "http://localhost:4000",
+          # A port written out that is its scheme's own, as config/dev.exs writes PORT=80.
+          "http://localhost:80",
+          "https://ehos.example.com:443",
           "http://127.0.0.1:4000",
           "http://[::1]:4000"
         ] do
       assert Credentials.check_issuer(issuer) == :ok, issuer
     end
 
-    # Each of the build's own: config.exs's, test.exs's.
+    # This build's own, test.exs's.
     assert Credentials.check_issuer() == :ok
   end
 
@@ -43,8 +46,16 @@ defmodule Ehos.Credentials.IssuerTest do
           "https://ehos.example.com/ehos",
           "https://ehos.example.com?x=1",
           "https://ehos.example.com#x",
-          "https://ehos.example.com:443",
           "https:// ",
+          # Hosts a browser reads as another address: 127.0.0.1, and 8.0.0.1 in octal.
+          "https://127.1",
+          "https://0x7f000001",
+          "https://2130706433",
+          "https://010.0.0.1",
+          # Ports no address has.
+          "http://localhost:0",
+          "http://localhost:65536",
+          "https://ehos.example.com:99999",
           "https://%20",
           "https://localhost:4000\n",
           "https://",
