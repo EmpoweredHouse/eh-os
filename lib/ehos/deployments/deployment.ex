@@ -47,6 +47,8 @@ defmodule Ehos.Deployments.Deployment do
     field :state, Ecto.Enum, values: @states
     field :failure, :string
     field :spec, :map
+    # D-68: the public JWK the operator reported for this deployment, when its spec signs in.
+    field :client_key, :map
     belongs_to :deployed_by, Principal
 
     timestamps(type: :utc_datetime_usec)

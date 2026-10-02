@@ -466,16 +466,16 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
       assert html_response(conn, 400) =~ ~s(data-refusal="unknown_client")
     end
 
-    test "a release knows no client: its configuration names no source of clients" do
+    test "a release derives its clients from deployments: its configuration names no other source" do
       for env <- [:prod, :dev] do
         config = Config.Reader.read!("config/config.exs", env: env, target: :host)
         assert get_in(config, [:ehos, Ehos.SignIn, :clients]) == nil
       end
 
-      # So it compiles with this one; config/runtime.exs cannot change it, since a value read with
-      # compile_env that differs at boot stops the release.
-      assert Clients.None.fetch("ledger/production") == :error
+      # So it compiles with Clients.Deployments; config/runtime.exs cannot change it, since a
+      # value read with compile_env that differs at boot stops the release.
       assert Clients.implementation() == ClientsMock
+      assert Elixir.Code.ensure_loaded?(Clients.Deployments)
     end
 
     for {name, uri} <- [

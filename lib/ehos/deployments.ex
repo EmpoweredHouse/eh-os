@@ -831,6 +831,10 @@ defmodule Ehos.Deployments do
       write that landed late: its kept spec is written again, and it does not move. An object
       whose generation the operator recorded stalled is left as the operator handles it.
 
+  It also keeps, in the row of the deployment the status is about, the client key the operator
+  reports there (`clientKey`, D-68), or none once it reports none: what sign-in derives its
+  clients from (`Ehos.SignIn.Clients.Deployments`). That is no move, and is not broadcast.
+
   A move goes into the deployment's row, with when it was made, and not into the audit record: it
   is an observation, not a decision (D-55). A deployment in a removed environment, or decided
   before its spec was kept, is left alone. Returns the deployments moved, broadcast (`subscribe/1`).
@@ -862,6 +866,7 @@ defmodule Ehos.Deployments do
 
     # Once one has moved, the one in force may be another: it is put right on the next pass.
     _put_right = if moved == [], do: guarded(latest, fn -> put_right(latest, object) end)
+    _kept = guarded(latest, fn -> kept_client_key(deployments, object) end)
 
     # One message for the pair, as soon as it has moved: a page reads it again whatever moved.
     :ok = broadcast(Enum.take(moved, 1))
@@ -878,6 +883,25 @@ defmodule Ehos.Deployments do
       )
 
       []
+  end
+
+  # D-64, D-68: the client key the operator reports is the one of the deployment its status is
+  # about, kept in that deployment's row for sign-in to read. Not a move: nothing is broadcast.
+  defp kept_client_key(deployments, object) do
+    status = (object && object["status"]) || %{}
+    key = if is_map(status["clientKey"]), do: status["clientKey"]
+
+    case Enum.find(deployments, &(&1.id == status["deployment"])) do
+      %Deployment{client_key: ^key} ->
+        []
+
+      %Deployment{id: id} ->
+        _ = Repo.update_all(from(d in Deployment, where: d.id == ^id), set: [client_key: key])
+        []
+
+      nil ->
+        []
+    end
   end
 
   defp compared(%Deployment{state: :pending} = deployment, _object, now, pending_after) do
