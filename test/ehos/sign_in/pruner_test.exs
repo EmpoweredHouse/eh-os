@@ -38,8 +38,8 @@ defmodule Ehos.SignIn.PrunerTest do
     log =
       capture_log(fn ->
         start_supervised!({Pruner, name: :pruner_under_test, interval: 10, prune: prune})
-        assert_receive {:pruned, 2}
-        assert_receive {:pruned, 3}
+        assert_receive {:pruned, 2}, 1_000
+        assert_receive {:pruned, 3}, 1_000
         stop_supervised!(Pruner)
       end)
 
@@ -47,9 +47,31 @@ defmodule Ehos.SignIn.PrunerTest do
     refute Repo.get(EndedSession, old.sid)
   end
 
+  test "makes its first pass soon after it starts, not an interval later" do
+    test = self()
+
+    prune = fn ->
+      send(test, :pruned)
+      :ok
+    end
+
+    start_supervised!(
+      {Pruner,
+       name: :pruner_under_test, interval: :timer.hours(1), first_within: 10, prune: prune}
+    )
+
+    assert_receive :pruned, 1_000
+    refute_receive :pruned, 100
+  end
+
   test "is started on a governance node when enabled, and not otherwise" do
     previous = Application.get_env(:ehos, Pruner)
-    on_exit(fn -> Application.put_env(:ehos, Pruner, previous) end)
+
+    on_exit(fn ->
+      if previous,
+        do: Application.put_env(:ehos, Pruner, previous),
+        else: Application.delete_env(:ehos, Pruner)
+    end)
 
     Application.put_env(:ehos, Pruner, enabled: true)
     assert Pruner in Ehos.Application.children(:governance)
