@@ -83,7 +83,11 @@ defmodule Ehos.Cluster.GovernanceStoppedTest do
           {:get, "/environments", "text/html"},
           {:post, "/api/deployments?environment=#{environment()}", "application/json"},
           {:get, "/.well-known/jwks.json", "application/json"},
-          {:get, "/schemas/ehos.yaml/v1.json", "application/json"}
+          {:get, "/schemas/ehos.yaml/v1.json", "application/json"},
+          # #127: sign-in's endpoints a client's server calls; the two a browser opens are pages.
+          {:post, "/oauth/token", "application/json"},
+          {:get, "/oauth/userinfo", "application/json"},
+          {:get, "/oauth/authorize", "text/html"}
         ] do
       {:ok, response} = request(path, method: method, body: "{}", retry: false)
       assert response.status == 503, "#{method} #{path}: #{response.status}"
@@ -92,6 +96,9 @@ defmodule Ehos.Cluster.GovernanceStoppedTest do
 
     {:ok, api} = request("/api/deployments", method: :post, body: "{}", retry: false)
     assert %{"errors" => %{"detail" => "EHOS is unavailable." <> _}} = api.body
+
+    {:ok, token} = request("/oauth/token", method: :post, body: "{}", retry: false)
+    assert %{"error" => "temporarily_unavailable"} = token.body
   end
 
   # Traefik fetches the page with the original request's headers, which nginx would answer with

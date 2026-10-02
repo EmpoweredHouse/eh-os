@@ -49,13 +49,11 @@ tests:
       - matchRegex:
           path: data["unavailable.html"]
           pattern: "running applications keep serving|Running applications keep serving"
+      # One object: OAuth's error, with a description of RFC 6749's characters, which a client of
+      # sign-in reads (#127), and errors.detail at the top level, which EHOS's API clients read.
       - matchRegex:
           path: data["unavailable.json"]
-          pattern: '"errors":\{"detail":"EHOS is unavailable\.'
-      # #127: a client of sign-in reads OAuth's error, with a description of RFC 6749's characters.
-      - matchRegex:
-          path: data["unavailable.json"]
-          pattern: '^\{"error":"temporarily_unavailable","error_description":"[\x20-\x21\x23-\x5B\x5D-\x7E]+",'
+          pattern: '^\{"error":"temporarily_unavailable","error_description":"EHOS is unavailable\.[\x20-\x21\x23-\x5B\x5D-\x7E]*","errors":\{"detail":"EHOS is unavailable\.[^"]*"\}\}\s*$'
 
   # Traefik's request for the page may carry the original request's headers, and the page runs and
   # loads nothing, so it says so.

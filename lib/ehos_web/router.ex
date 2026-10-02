@@ -56,7 +56,9 @@ defmodule EhosWeb.Router do
   end
 
   # D-64: the endpoints a client calls itself, with no session and no CSRF token; the token
-  # endpoint authenticates it by its assertion, userinfo by the credential it presents.
+  # endpoint authenticates it by its assertion, userinfo by the credential it presents. The chart
+  # routes each of these paths to its JSON page for when EHOS is unavailable
+  # (deploy/charts/ehos/templates/governance.yaml, #127): a path added here is added there.
   scope "/oauth", EhosWeb do
     post "/token", SignInController, :token
     get "/userinfo", SignInController, :userinfo

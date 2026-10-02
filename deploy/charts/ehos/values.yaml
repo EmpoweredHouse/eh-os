@@ -171,8 +171,8 @@ operator:
 # the console's address answers 503 with a page saying that EHOS is unavailable, that running
 # applications keep serving, and that deploying, granting and creating environments wait until it
 # returns, and the paths programs call (`/api`, `/.well-known`, `/schemas`, and sign-in's
-# `/oauth/token` and `/oauth/userinfo`) answer 503 with the same as JSON, which also carries OAuth's
-# `"error": "temporarily_unavailable"`. A small web server in ehos-system serves it, through Traefik `errors` middlewares
+# `/oauth/token` and `/oauth/userinfo`) answer 503 with the same as JSON, which also carries
+# OAuth's `"error": "temporarily_unavailable"`. A small web server in ehos-system serves it, through Traefik `errors` middlewares
 # on the console's Ingresses, so it needs `governance.ingress.enabled` and Traefik as the ingress
 # controller. A `router.priority` in `governance.ingress.annotations` goes on both Ingresses, and
 # would end the longer path's precedence that sends the programs' paths to the JSON.
