@@ -2,7 +2,7 @@ defmodule Ehos.Accounts.DisableAdministratorsTest do
   # Two transactions have to see each other: see Ehos.Unboxed.
   use Ehos.DataCase, async: false
 
-  import Ehos.Unboxed, only: [await_waiting_on_lock: 1, remove_people: 1]
+  import Ehos.Unboxed, only: [await_waiting_on_lock: 2, remove_people: 1]
 
   alias Ehos.Accounts
   alias Ehos.Accounts.{Person, Scope}
@@ -54,12 +54,10 @@ defmodule Ehos.Accounts.DisableAdministratorsTest do
     # committed. Without the lock it would disable the first, and nobody would administer. With it
     # (D-47: taken before the disabler's own authority is read), it acts once the first has
     # committed, when it is disabled and holds nothing.
-    counter =
-      Task.async(fn ->
-        Ehos.Unboxed.run(fn -> Accounts.disable_person(Scope.for_person(second), first) end)
-      end)
+    {counter, backend} =
+      Ehos.Unboxed.async(fn -> Accounts.disable_person(Scope.for_person(second), first) end)
 
-    await_waiting_on_lock(counter)
+    await_waiting_on_lock(counter, backend)
 
     send(holder.pid, :commit)
     assert {:ok, :committed} = Task.await(holder)

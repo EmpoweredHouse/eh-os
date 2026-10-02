@@ -2,7 +2,7 @@ defmodule Ehos.Accounts.LinkRequestRaceTest do
   # Two transactions have to see each other: see Ehos.Unboxed.
   use Ehos.DataCase, async: false
 
-  import Ehos.Unboxed, only: [await_waiting_on_lock: 2, commit: 1, hold: 1, remove_people: 1]
+  import Ehos.Unboxed, only: [await_waiting_on_lock: 3, commit: 1, hold: 1, remove_people: 1]
 
   alias Ehos.Accounts
   alias Ehos.Accounts.{Person, PersonToken, Scope}
@@ -64,8 +64,8 @@ defmodule Ehos.Accounts.LinkRequestRaceTest do
     # Without a lock the second would read them as disabled too, and delete the tokens of
     # whoever signed in after the first. It now waits on the bindings' lock, taken first (D-47),
     # before the row lock that stood alone before.
-    second = Task.async(fn -> Unboxed.run(fn -> Accounts.enable_person(scope, disabled) end) end)
-    await_waiting_on_lock(second, "advisory")
+    {second, backend} = Unboxed.async(fn -> Accounts.enable_person(scope, disabled) end)
+    await_waiting_on_lock(second, backend, "advisory")
 
     commit(holder)
     assert {:ok, _person} = Task.await(second)

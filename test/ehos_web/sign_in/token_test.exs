@@ -6,6 +6,7 @@ defmodule EhosWeb.SignIn.TokenTest do
   import Ecto.Query
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import EhosWeb.SignInFlow
   import Mox
 
   alias Attesto.Secret
@@ -21,9 +22,6 @@ defmodule EhosWeb.SignIn.TokenTest do
   alias Ehos.SignIn.{Client, ClientsMock, Code, RefreshToken}
 
   @moduletag evidence: "D-64"
-
-  @verifier String.duplicate("v", 43)
-  @assertion_type "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
 
   setup do
     administrator = person_fixture()
@@ -101,103 +99,6 @@ defmodule EhosWeb.SignIn.TokenTest do
   end
 
   ## Helpers
-
-  defp assertion(context, overrides) do
-    now = System.os_time(:second)
-
-    claims =
-      Map.merge(
-        %{
-          "iss" => context.client.client_id,
-          "sub" => context.client.client_id,
-          "aud" => Credentials.issuer() <> "/oauth/token",
-          "jti" => Ecto.UUID.generate(),
-          "iat" => now,
-          "exp" => now + 60
-        },
-        overrides
-      )
-
-    {_modules, map} = JOSE.JWK.to_map(Map.get(overrides, :key, context.key))
-
-    {:ok, token, _claims} =
-      Joken.encode_and_sign(Map.delete(claims, :key), Joken.Signer.create("Ed25519", map))
-
-    token
-  end
-
-  defp client_auth(context, overrides \\ %{}),
-    do: %{
-      "client_assertion_type" => @assertion_type,
-      "client_assertion" => assertion(context, overrides)
-    }
-
-  # A code, as the authorization endpoint gives it to `person` signed in, with `extra` in the request.
-  defp code(context, person \\ nil, extra \\ %{}) do
-    challenge = Base.url_encode64(:crypto.hash(:sha256, @verifier), padding: false)
-
-    query =
-      %{
-        "response_type" => "code",
-        "client_id" => context.client.client_id,
-        "redirect_uri" => context.client.redirect_uri,
-        "scope" => "openid",
-        "state" => "the-state",
-        "nonce" => "the-nonce",
-        "code_challenge" => challenge,
-        "code_challenge_method" => "S256"
-      }
-      |> Map.merge(Map.drop(extra, ["resource"]))
-      |> URI.encode_query()
-      |> then(fn query ->
-        Enum.reduce(
-          List.wrap(extra["resource"]),
-          query,
-          &(&2 <> "&resource=" <> URI.encode_www_form(&1))
-        )
-      end)
-
-    conn =
-      build_conn() |> log_in_person(person || context.grace) |> get("/oauth/authorize?" <> query)
-
-    %{"code" => code} =
-      conn |> redirected_to(302) |> URI.parse() |> Map.fetch!(:query) |> URI.decode_query()
-
-    code
-  end
-
-  defp token(params), do: form(build_conn(), "/oauth/token", params)
-
-  # What a client sends: a form body (RFC 6749 §3.2).
-  defp form(conn, path, params) do
-    conn
-    |> put_req_header("content-type", "application/x-www-form-urlencoded")
-    |> post(path, URI.encode_query(params))
-  end
-
-  defp exchange(context, code, extra \\ %{}) do
-    context
-    |> client_auth()
-    |> Map.merge(%{
-      "grant_type" => "authorization_code",
-      "code" => code,
-      "redirect_uri" => context.client.redirect_uri,
-      "code_verifier" => @verifier
-    })
-    |> Map.merge(extra)
-    |> token()
-  end
-
-  defp signed_in(context, person \\ nil),
-    do: context |> exchange(code(context, person)) |> json_response(200)
-
-  defp refresh(context, refresh_token, extra \\ %{}) do
-    context
-    |> client_auth()
-    |> Map.merge(%{"grant_type" => "refresh_token", "refresh_token" => refresh_token})
-    |> Map.merge(extra)
-    |> token()
-  end
 
   defp claims(token) do
     {:ok, header} = Joken.peek_header(token)
@@ -488,7 +389,7 @@ defmodule EhosWeb.SignIn.TokenTest do
             "grant_type" => "authorization_code",
             "code" => code,
             "redirect_uri" => context.client.redirect_uri,
-            "code_verifier" => @verifier
+            "code_verifier" => verifier()
           })
         )
 

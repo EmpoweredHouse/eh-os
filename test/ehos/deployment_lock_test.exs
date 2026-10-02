@@ -4,7 +4,16 @@ defmodule Ehos.DeploymentLockTest do
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
-  import Ehos.Unboxed, only: [await_waiting_on_lock: 2, remove_people: 1]
+
+  import Ehos.Unboxed,
+    only: [
+      await_waiting_on_lock: 3,
+      committed_person: 2,
+      remove_application: 1,
+      remove_environment: 1,
+      remove_on_exit: 1
+    ]
+
   import Mox
 
   alias Ehos.Accounts.Scope
@@ -21,26 +30,35 @@ defmodule Ehos.DeploymentLockTest do
   setup :verify_on_exit!
 
   setup do
-    name = "locked#{System.unique_integer([:positive])}"
+    # Unique beyond this run: other worktrees' tests can share the database, and the cleanup
+    # deletes by these names.
+    suffix = binary_part(Ecto.UUID.generate(), 0, 8)
+    name = "locked#{suffix}"
+    environment_name = "locked-#{suffix}"
     # Without a database, so that nothing but the application, its versions and its deployments
     # is made.
     first = manifest(name, ["#{name}.flag_entry"])
     grown = manifest(name, ["#{name}.flag_entry", "#{name}.record_entry"])
 
+    # An administrator left committed would be every later test's.
+    people =
+      remove_on_exit(fn _people ->
+        remove_application(name)
+        remove_environment(environment_name)
+      end)
+
     {admin, environment, grown_version} =
       Ehos.Unboxed.run(fn ->
-        administrator = person_fixture()
+        administrator = committed_person(people, person_fixture())
         bind_role(administrator, "ehos.administrator")
         admin = Scope.for_person(administrator)
-        environment = environment_fixture(%{type: "production"})
+        environment = environment_fixture(%{name: environment_name, type: "production"})
 
         {:ok, version, :created} = Applications.submit_manifest(admin, first)
         {:ok, _} = Applications.activate(admin, version, environment)
         {:ok, grown_version, :created} = Applications.submit_manifest(admin, grown)
         {admin, environment, grown_version}
       end)
-
-    on_exit(fn -> remove(admin, environment, grown_version.application_id) end)
 
     ClusterMock
     |> stub(:apply_application, fn _name -> :ok end)
@@ -60,14 +78,12 @@ defmodule Ehos.DeploymentLockTest do
         {:ok, _} = Applications.activate(c.admin, c.grown, c.environment)
       end)
 
-    deploy =
-      Task.async(fn ->
-        Ehos.Unboxed.run(fn ->
-          Deployments.deploy(c.admin, c.environment, @image, c.first, in_force: preview.in_force)
-        end)
+    {deploy, backend} =
+      Ehos.Unboxed.async(fn ->
+        Deployments.deploy(c.admin, c.environment, @image, c.first, in_force: preview.in_force)
       end)
 
-    await_waiting_on_lock(deploy, "transactionid")
+    await_waiting_on_lock(deploy, backend, "transactionid")
     Ehos.Unboxed.commit(holder)
 
     assert Task.await(deploy) == {:error, :changed}
@@ -85,15 +101,10 @@ defmodule Ehos.DeploymentLockTest do
 
   test "a deployment of an application EHOS did not know waits for its creation, and is then refused as changed",
        c do
-    name = "fresh#{System.unique_integer([:positive])}"
+    name = "fresh#{binary_part(Ecto.UUID.generate(), 0, 8)}"
     document = manifest(name, ["#{name}.flag_entry"])
 
-    on_exit(fn ->
-      case Ehos.Unboxed.run(fn -> Applications.get_application_by_name(name) end) do
-        nil -> :ok
-        application -> remove_application(application.id)
-      end
-    end)
+    on_exit(fn -> remove_application(name) end)
 
     {:ok, preview} =
       Ehos.Unboxed.run(fn -> Deployments.preview(c.admin, c.environment, document) end)
@@ -107,14 +118,12 @@ defmodule Ehos.DeploymentLockTest do
         {:ok, _} = Applications.activate(c.admin, version, c.environment)
       end)
 
-    deploy =
-      Task.async(fn ->
-        Ehos.Unboxed.run(fn ->
-          Deployments.deploy(c.admin, c.environment, @image, document, in_force: nil)
-        end)
+    {deploy, backend} =
+      Ehos.Unboxed.async(fn ->
+        Deployments.deploy(c.admin, c.environment, @image, document, in_force: nil)
       end)
 
-    await_waiting_on_lock(deploy, "transactionid")
+    await_waiting_on_lock(deploy, backend, "transactionid")
     Ehos.Unboxed.commit(holder)
 
     assert Task.await(deploy) == {:error, :changed}
@@ -164,46 +173,4 @@ defmodule Ehos.DeploymentLockTest do
       | "name" => rename.(role["name"]),
         "capabilities" => Enum.map(role["capabilities"], rename)
     }
-
-  defp remove_application(application_id) do
-    application = Ecto.UUID.dump!(application_id)
-
-    deleted(
-      for(
-        table <- ~w(audit_events deployments versions_in_force manifest_versions),
-        do: {"DELETE FROM #{table} WHERE application_id = $1", [application]}
-      ) ++ [{"DELETE FROM applications WHERE id = $1", [application]}]
-    )
-  end
-
-  # What the setup and the test committed, the audit record's rows among them (see Ehos.Unboxed).
-  defp remove(admin, environment, application_id) do
-    [application, environment] = Enum.map([application_id, environment.id], &Ecto.UUID.dump!/1)
-
-    deleted([
-      {"DELETE FROM audit_events WHERE application_id = $1 OR environment_id = $2",
-       [application, environment]},
-      {"DELETE FROM deployments WHERE application_id = $1", [application]},
-      {"DELETE FROM versions_in_force WHERE application_id = $1", [application]},
-      {"DELETE FROM manifest_versions WHERE application_id = $1", [application]},
-      {"DELETE FROM applications WHERE id = $1", [application]},
-      {"DELETE FROM environments WHERE id = $1", [environment]}
-    ])
-
-    remove_people([admin.person.id])
-  end
-
-  # The audit record refuses deletion (D-39); the tests connect as a superuser, who can turn
-  # triggers off for one transaction, as Ehos.Unboxed.remove_people/1 does.
-  defp deleted(statements) do
-    Ehos.Unboxed.run(fn ->
-      {:ok, :removed} = Repo.transact(fn -> without_triggers(statements) end)
-    end)
-  end
-
-  defp without_triggers(statements) do
-    _ = Repo.query!("SET LOCAL session_replication_role = replica")
-    for {statement, params} <- statements, do: Repo.query!(statement, params)
-    {:ok, :removed}
-  end
 end
