@@ -47,18 +47,18 @@ defmodule Ehos.SignIn.RefreshStore do
   end
 
   @doc """
-  Revokes every family of refresh tokens the browser's session `sid` signed in to, whichever its
-  client (D-64, *Signing out*).
+  Deletes every refresh token the session `sid` signed in to, whichever its client (D-64). No
+  family marker is kept: the session's own marker (`Ehos.SignIn.sign_out/1`) refuses any token
+  issued for it later, and a rotation needs the parent this deletes.
   """
-  @spec revoke_session(String.t()) :: :ok
-  def revoke_session(sid) do
-    from(t in RefreshToken,
-      where: fragment("?->'claims'->>'sid'", t.data) == ^sid,
-      distinct: true,
-      select: t.family_id
-    )
-    |> Repo.all()
-    |> Enum.each(&revoke_family/1)
+  @spec delete_session(String.t()) :: :ok
+  def delete_session(sid) do
+    _ =
+      Repo.delete_all(
+        from t in RefreshToken, where: fragment("?->'claims'->>'sid'", t.data) == ^sid
+      )
+
+    :ok
   end
 
   @doc "The client a family of refresh tokens was issued to, while any of its rows is kept."

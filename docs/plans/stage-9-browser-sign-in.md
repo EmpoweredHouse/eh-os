@@ -303,12 +303,16 @@ Chromium on 2 October 2026. A request with `prompt=none` from a person with no r
 `access_denied`, and recorded, rather than shown D-64's page: OpenID Connect Core §3.1.2.6 says
 such a request shows nothing.
 
-How 4d knows a browser's session: a random `sid`, kept in the console's cookie session from the
-first sign-in it authorizes, named by its codes, refresh tokens and ID tokens. It survives a
-reissue of the session token and is cleared when the person signs in as someone else or signs
-out, so signing out ends that browser's sign-ins and leaves the person's others. End-session is
-served by `GET` only: a form posted from an application's site would reach EHOS without the
-session cookie (`SameSite=Lax`).
+How 4d knows a browser's session: a random `sign_in_sid` on the console's session token, kept
+when the token is reissued or the same person signs in again, and named by every code, refresh
+token and ID token it leads to. A browser restart with remember-me restores the same token, so
+the same sid. Ending a console session ends its sid: signing out, through end-session or the
+console, another person signing in on the browser, a password change and disabling, which end
+every session. An ended sid is kept for twelve hours under a lock that a code exchange and a
+renewal share, so one under way when it ends is refused. A hint skips confirmation only when its
+`sid` is the browser's own. End-session is served by `GET` only: a form posted from an
+application's site would reach EHOS without the session cookie (`SameSite=Lax`); after EHOS's own
+confirmation form, the sign-out returns through a page that leaves by itself, as sign-in does.
 
 For 4d and later, from 4c's review: an ID token and a credential are told apart by their claims,
 not their header, and in the usual case a credential's `aud` equals the client's `client_id`. So

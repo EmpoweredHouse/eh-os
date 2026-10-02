@@ -30,14 +30,9 @@ defmodule EhosWeb.SignInController do
   end
 
   defp decide(conn, pairs) do
-    # The browser's session at EHOS, named in what it signs in to, so that signing it out ends them.
-    sid = get_session(conn, :sign_in_sid) || SignIn.new_session_id()
-
-    case SignIn.authorize(params(pairs), conn.assigns.current_scope, sid) do
+    case SignIn.authorize(params(pairs), conn.assigns.current_scope, sign_in_sid(conn)) do
       {:redirect, url} ->
-        conn
-        |> then(&if person(&1), do: put_session(&1, :sign_in_sid, sid), else: &1)
-        |> redirect(external: url)
+        redirect(conn, external: url)
 
       {:sign_in, _why} ->
         return_to = "/oauth/authorize/continue?" <> URI.encode_query(again(pairs))
@@ -121,8 +116,16 @@ defmodule EhosWeb.SignInController do
   @doc false
   # RP-Initiated Logout 1.0 §2, by GET: a navigation of the browser, which carries the console's
   # session cookie (SameSite=Lax), where a form posted from the application's site would not.
-  def end_session(conn, params) do
-    case SignIn.end_session(params, conn.assigns.current_scope) do
+  def end_session(conn, _params) do
+    pairs = pairs(conn)
+
+    if malformed?(pairs),
+      do: refused(conn, :repeated_parameter),
+      else: decide_end_session(conn, params(pairs))
+  end
+
+  defp decide_end_session(conn, params) do
+    case SignIn.end_session(params, conn.assigns.current_scope, sign_in_sid(conn)) do
       {:sign_out, target} ->
         sign_out(conn, target)
 
@@ -141,7 +144,7 @@ defmodule EhosWeb.SignInController do
   # The person's own confirmation, posted from EHOS's page with its CSRF token.
   def confirm_end_session(conn, params) do
     case SignIn.confirm_end_session(params) do
-      {:sign_out, target} -> sign_out(conn, target)
+      {:sign_out, target} -> sign_out_from_form(conn, target)
       {:refused, reason} -> refused(conn, reason)
     end
   end
@@ -151,8 +154,22 @@ defmodule EhosWeb.SignInController do
 
   defp sign_out(conn, url), do: EhosWeb.PersonAuth.log_out_person(conn, external: url)
 
+  # After the confirmation's form, a redirect to the application would end the redirects that
+  # followed it, which the console's `form-action 'self'` refuses: a page that leaves by itself.
+  defp sign_out_from_form(conn, target) do
+    conn
+    |> EhosWeb.PersonAuth.sign_out_person()
+    |> render(:signed_out,
+      return_to: if(target == :no_redirect, do: nil, else: target),
+      navigation: []
+    )
+  end
+
   @doc false
-  def signed_out(conn, _params), do: render(conn, :signed_out, navigation: [])
+  def signed_out(conn, _params), do: render(conn, :signed_out, return_to: nil, navigation: [])
+
+  # The session's sign-in id, kept with its console token (D-64), or nil when nobody is signed in.
+  defp sign_in_sid(conn), do: Ehos.Accounts.session_sign_in_sid(get_session(conn, :person_token))
 
   @doc false
   # Cached as the JWKS is: never answered from before a change.

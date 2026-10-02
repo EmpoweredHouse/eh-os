@@ -152,6 +152,14 @@ defmodule EhosWeb.SignIn.EndSessionTest do
   defp signed_in_to_console?(browser),
     do: browser |> get(~p"/people/settings") |> Map.get(:status) == 200
 
+  # The browser's session, as the console's pipeline gives it to PersonAuth.
+  defp as_signed_in(browser, person) do
+    build_conn()
+    |> Map.replace!(:secret_key_base, EhosWeb.Endpoint.config(:secret_key_base))
+    |> init_test_session(%{person_token: get_session(browser, :person_token)})
+    |> Plug.Conn.assign(:current_scope, Scope.for_person(person))
+  end
+
   # A browser signed in to the console, and to both clients through EHOS.
   defp both(context) do
     browser = log_in_person(build_conn(), context.grace)
@@ -268,9 +276,34 @@ defmodule EhosWeb.SignIn.EndSessionTest do
           "state" => "after"
         })
 
-      assert redirected_to(confirmed, 302) == client.post_logout_redirect_uri <> "?state=after"
+      # A page that leaves by itself: a redirect after the form would be refused by the console's
+      # form-action 'self'.
+      document = confirmed |> html_response(200) |> LazyHTML.from_document()
+      return_to = client.post_logout_redirect_uri <> "?state=after"
+
+      assert document
+             |> LazyHTML.query(~s(meta[http-equiv="refresh"]))
+             |> LazyHTML.attribute("content") ==
+               ["0;url=" <> return_to]
+
+      assert document |> LazyHTML.query("#signed-out-return") |> LazyHTML.attribute("href") == [
+               return_to
+             ]
+
       refute alive?(ledger)
       refute alive?(pages)
+      refute signed_in_to_console?(browser)
+    end
+
+    test "with an ID token of the same person from another browser's session, asks too",
+         context do
+      {browser, ledger, _pages} = both(context)
+      {_elsewhere, theirs, _} = both(context)
+
+      page = end_session(browser, %{"id_token_hint" => theirs["id_token"]})
+
+      assert html_response(page, 200) =~ ~s(id="sign-out-confirm-form")
+      assert alive?(ledger)
     end
 
     test "with the ID token of another person, asks too", context do
@@ -363,9 +396,123 @@ defmodule EhosWeb.SignIn.EndSessionTest do
       assert alive?(ledger)
     end
 
-    test "an unknown client" do
-      conn = end_session(build_conn(), %{"client_id" => "elsewhere/production"})
+    test "an unknown client named with a return address" do
+      conn =
+        end_session(build_conn(), %{
+          "client_id" => "elsewhere/production",
+          "post_logout_redirect_uri" => "https://elsewhere.ehos.test/"
+        })
+
       assert html_response(conn, 400) =~ ~s(data-refusal="unknown_client")
+    end
+
+    test "a request naming a parameter twice", context do
+      {browser, ledger, _pages} = both(context)
+      query = URI.encode_query(%{"id_token_hint" => ledger["id_token"]}) <> "&state=a&state=b"
+
+      assert html_response(get(browser, "/oauth/end_session?" <> query), 400) =~
+               ~s(data-refusal="repeated_parameter")
+
+      assert alive?(ledger)
+    end
+  end
+
+  describe "a client gone since its ID token was issued" do
+    test "still signs the person out, to EHOS's page", context do
+      {browser, ledger, _pages} = both(context)
+      stub(ClientsMock, :fetch, fn _gone -> :error end)
+
+      conn = end_session(browser, %{"id_token_hint" => ledger["id_token"]})
+
+      assert redirected_to(conn, 302) == ~p"/oauth/end_session/done"
+      refute alive?(ledger)
+    end
+  end
+
+  ## The browser's session
+
+  describe "the session's sign-in id" do
+    test "is named in the ID token, and kept with the console's session token", context do
+      {browser, ledger, _pages} = both(context)
+      {:ok, claims} = Joken.peek_claims(ledger["id_token"])
+
+      assert is_binary(claims["sid"])
+
+      assert Ehos.Accounts.session_sign_in_sid(get_session(browser, :person_token)) ==
+               claims["sid"]
+    end
+
+    test "survives the session's token being reissued, and a sign-in again by the same person",
+         context do
+      {browser, ledger, _pages} = both(context)
+      %{"sid" => sid} = ledger["id_token"] |> Joken.peek_claims() |> elem(1)
+
+      again =
+        browser |> as_signed_in(context.grace) |> EhosWeb.PersonAuth.log_in_person(context.grace)
+
+      assert Ehos.Accounts.session_sign_in_sid(get_session(again, :person_token)) == sid
+      assert alive?(ledger)
+    end
+
+    test "ends when another person signs in on the browser", context do
+      {browser, ledger, pages} = both(context)
+
+      browser |> as_signed_in(context.grace) |> EhosWeb.PersonAuth.log_in_person(person_fixture())
+
+      refute alive?(ledger)
+      refute alive?(pages)
+    end
+
+    @tag evidence: "FM-20"
+    test "ends on every browser when the person changes their password", context do
+      {_browser, ledger, _pages} = both(context)
+      {_elsewhere, theirs, _} = both(context)
+
+      {:ok, _changed} =
+        Ehos.Accounts.update_person_password(Scope.for_person(context.grace), %{
+          password: "a new password, long enough"
+        })
+
+      refute alive?(ledger)
+      refute alive?(theirs)
+    end
+
+    test "refuses an exchange under way when the session ended", context do
+      {client, _key} = context.ledger
+      browser = log_in_person(build_conn(), context.grace)
+      challenge = Base.url_encode64(:crypto.hash(:sha256, @verifier), padding: false)
+
+      query =
+        URI.encode_query(%{
+          "response_type" => "code",
+          "client_id" => client.client_id,
+          "redirect_uri" => client.redirect_uri,
+          "scope" => "openid",
+          "state" => "s",
+          "nonce" => "n",
+          "code_challenge" => challenge,
+          "code_challenge_method" => "S256"
+        })
+
+      browser = get(browser, "/oauth/authorize?" <> query)
+
+      %{"code" => code} =
+        browser |> redirected_to(302) |> URI.parse() |> Map.fetch!(:query) |> URI.decode_query()
+
+      # As if the sign-out committed after the exchange took its code: the session is marked
+      # ended, the code still unspent.
+      sid = Ehos.Accounts.session_sign_in_sid(get_session(browser, :person_token))
+      Repo.insert!(%Ehos.SignIn.EndedSession{sid: sid, ended_at: System.os_time(:second)})
+
+      exchange = %{
+        "grant_type" => "authorization_code",
+        "code" => code,
+        "redirect_uri" => client.redirect_uri,
+        "code_verifier" => @verifier
+      }
+
+      assert %{"error" => "invalid_grant", "error_description" => "the session signed out"} =
+               context.ledger |> token(exchange) |> json_response(400)
     end
   end
 

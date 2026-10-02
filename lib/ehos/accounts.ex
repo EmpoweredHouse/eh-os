@@ -505,13 +505,40 @@ defmodule Ehos.Accounts do
   ## Session
 
   @doc """
-  Generates a session token.
+  Generates a session token. A token reissued for the same session passes the session's
+  `sign_in_sid`, so that its sign-ins through EHOS stay its own (D-64); a new session gets one of
+  its own.
   """
-  def generate_person_session_token(person) do
-    {token, person_token} = PersonToken.build_session_token(person)
+  def generate_person_session_token(person, sign_in_sid \\ nil) do
+    {token, person_token} = PersonToken.build_session_token(person, sign_in_sid)
     Repo.insert!(person_token)
     token
   end
+
+  @doc """
+  The `sign_in_sid` of the session `token` belongs to, or nil for no session. A token from before
+  sessions named one is given one.
+  """
+  @spec session_sign_in_sid(binary() | nil) :: String.t() | nil
+  def session_sign_in_sid(token) when is_binary(token) do
+    case Repo.one(from t in PersonToken, where: t.token == ^token and t.context == "session") do
+      nil ->
+        nil
+
+      %PersonToken{sign_in_sid: nil} = row ->
+        sid = PersonToken.new_sign_in_sid()
+
+        {1, _} =
+          Repo.update_all(from(t in PersonToken, where: t.id == ^row.id), set: [sign_in_sid: sid])
+
+        sid
+
+      %PersonToken{sign_in_sid: sid} ->
+        sid
+    end
+  end
+
+  def session_sign_in_sid(_none), do: nil
 
   @doc """
   Gets the person with the given signed token.
@@ -670,6 +697,10 @@ defmodule Ehos.Accounts do
       tokens_to_expire = Repo.all_by(PersonToken, person_id: person.id)
 
       Repo.delete_all(from(t in PersonToken, where: t.id in ^Enum.map(tokens_to_expire, & &1.id)))
+
+      # D-64: every session ended here ends what it signed in to through EHOS, on every browser.
+      for %PersonToken{sign_in_sid: sid} when is_binary(sid) <- tokens_to_expire,
+          do: :ok = Ehos.SignIn.sign_out(sid)
 
       {:ok, {person, tokens_to_expire}}
     end

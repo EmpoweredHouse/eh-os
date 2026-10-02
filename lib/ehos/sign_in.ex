@@ -30,7 +30,10 @@ defmodule Ehos.SignIn do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Credentials
-  alias Ehos.SignIn.{Client, Clients, CodeStore, Keystore, RefreshStore, Token}
+  alias Ehos.Repo
+  alias Ehos.SignIn.{Client, Clients, CodeStore, EndedSession, Keystore, RefreshStore, Token}
+
+  import Ecto.Query, only: [from: 2]
 
   # RFC 6749 §4.1.2 recommends at most ten minutes; a browser returns within seconds.
   @code_ttl_seconds 60
@@ -54,13 +57,6 @@ defmodule Ehos.SignIn do
           {:redirect, String.t()}
           | {:sign_in, :required | :again}
           | {:refused, refusal()}
-
-  @doc """
-  A new identifier for a browser's session at EHOS: what its codes, refresh tokens and ID tokens
-  name as `sid`, so that ending the session ends what it signed in to (D-64).
-  """
-  @spec new_session_id() :: String.t()
-  def new_session_id, do: Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
 
   @doc "attesto's configuration: EHOS's issuer, and its keys through `Ehos.SignIn.Keystore`."
   @spec attesto_config() :: Attesto.Config.t()
@@ -166,16 +162,23 @@ defmodule Ehos.SignIn do
   hint naming the person signed in, or with nobody signed in, the request is served at once;
   otherwise the person confirms, so that a page elsewhere cannot sign them out everywhere.
   """
-  @spec end_session(map(), Scope.t() | nil) :: end_session()
-  def end_session(params, scope) when is_map(params) do
+  @spec end_session(map(), Scope.t() | nil, String.t() | nil) :: end_session()
+  def end_session(params, scope, sid) when is_map(params) do
     with {:ok, request} <- end_session_request(params),
          {:ok, target} <- post_logout_target(request) do
       person = signed_in(scope)
 
       cond do
-        is_nil(person) -> {:sign_out, target}
-        request.subject == person.id -> {:sign_out, target}
-        true -> {:confirm, confirmation(request)}
+        # Nobody signed in: there is nothing to end.
+        is_nil(person) ->
+          {:sign_out, target}
+
+        # An ID token of this very session: the person's own application asks.
+        request.subject == person.id and is_binary(sid) and request.sid == sid ->
+          {:sign_out, target}
+
+        true ->
+          {:confirm, confirmation(request)}
       end
     else
       {:error, reason} -> {:refused, reason}
@@ -197,16 +200,60 @@ defmodule Ehos.SignIn do
   end
 
   @doc """
-  Ends what the browser's session `sid` signed in to: every client's refresh tokens of it, and
-  its codes not yet exchanged (D-64). Signing out of the console calls it too.
+  Ends what the session `sid` signed in to through EHOS (D-64, *Signing out*): every client's
+  refresh tokens of it, and its codes not yet exchanged, in one transaction. The session is kept
+  as ended for as long as a sign-in can live, under a lock on it that a code exchange and a
+  renewal share, so one under way when it ends is refused when it reaches its transaction.
+  Signing out of the console, and anything that ends a console session, calls it.
   """
   @spec sign_out(String.t() | nil) :: :ok
   def sign_out(sid) when is_binary(sid) do
-    :ok = CodeStore.spend_session(sid)
-    RefreshStore.revoke_session(sid)
+    {:ok, :ok} =
+      Repo.transact(fn ->
+        :ok = lock_session(sid, :exclusive)
+        now = System.os_time(:second)
+
+        _ =
+          Repo.delete_all(
+            from e in EndedSession, where: e.ended_at < ^(now - @absolute_limit_seconds)
+          )
+
+        _ = Repo.insert!(%EndedSession{sid: sid, ended_at: now}, on_conflict: :nothing)
+        :ok = CodeStore.spend_session(sid)
+        :ok = RefreshStore.delete_session(sid)
+        {:ok, :ok}
+      end)
+
+    :ok
   end
 
   def sign_out(nil), do: :ok
+
+  @doc """
+  Whether the session `sid` has ended, asked inside the transaction that would issue something for
+  it, under the lock `sign_out/1` takes, shared.
+  """
+  @spec session_ended?(String.t() | nil) :: boolean()
+  def session_ended?(sid) when is_binary(sid) do
+    :ok = lock_session(sid, :shared)
+    Repo.exists?(from e in EndedSession, where: e.sid == ^sid)
+  end
+
+  def session_ended?(nil), do: false
+
+  defp lock_session(sid, :exclusive) do
+    _ = Repo.query!("SELECT pg_advisory_xact_lock(hashtext('sign_in_sid'), hashtext($1))", [sid])
+    :ok
+  end
+
+  defp lock_session(sid, :shared) do
+    _ =
+      Repo.query!("SELECT pg_advisory_xact_lock_shared(hashtext('sign_in_sid'), hashtext($1))", [
+        sid
+      ])
+
+    :ok
+  end
 
   defp end_session_request(params) do
     with {:ok, request} <-
@@ -247,6 +294,10 @@ defmodule Ehos.SignIn do
       {:ok, %Client{} = client} ->
         EndSession.confirm_redirect(request, [client.post_logout_redirect_uri])
 
+      # A client gone since its ID token was issued may still sign the person out, to EHOS's page.
+      :error when is_nil(request.post_logout_redirect_uri) ->
+        {:ok, :no_redirect}
+
       :error ->
         {:error, :unknown_client}
     end
@@ -267,8 +318,8 @@ defmodule Ehos.SignIn do
   Decides an authorization request, `params` as the query or form sent them, for whoever `scope`
   says is signed in at EHOS.
   """
-  @spec authorize(map(), Scope.t() | nil, String.t()) :: outcome()
-  def authorize(params, scope, sid) when is_map(params) and is_binary(sid) do
+  @spec authorize(map(), Scope.t() | nil, String.t() | nil) :: outcome()
+  def authorize(params, scope, sid) when is_map(params) do
     with {:ok, client} <- known_client(params),
          {:ok, request} <- validate(client, params),
          :ok <- supported(request, params),
