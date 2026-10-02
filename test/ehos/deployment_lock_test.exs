@@ -39,9 +39,25 @@ defmodule Ehos.DeploymentLockTest do
     first = manifest(name, ["#{name}.flag_entry"])
     grown = manifest(name, ["#{name}.flag_entry", "#{name}.record_entry"])
 
+    # Registered before anything is committed, so that a setup failing half way leaves nothing
+    # behind: an administrator left committed would be every later test's. The administrator goes
+    # even if removing the rest fails.
+    {:ok, people} = Agent.start(fn -> [] end)
+
+    on_exit(fn ->
+      try do
+        remove_application(name)
+        remove_environment(environment_name)
+      after
+        remove_people(Agent.get(people, & &1))
+        Agent.stop(people)
+      end
+    end)
+
     {admin, environment, grown_version} =
       Ehos.Unboxed.run(fn ->
         administrator = person_fixture()
+        Agent.update(people, &[administrator.id | &1])
         bind_role(administrator, "ehos.administrator")
         admin = Scope.for_person(administrator)
         environment = environment_fixture(%{name: environment_name, type: "production"})
@@ -51,12 +67,6 @@ defmodule Ehos.DeploymentLockTest do
         {:ok, grown_version, :created} = Applications.submit_manifest(admin, grown)
         {admin, environment, grown_version}
       end)
-
-    on_exit(fn ->
-      remove_application(name)
-      remove_environment(environment_name)
-      remove_people([admin.person.id])
-    end)
 
     ClusterMock
     |> stub(:apply_application, fn _name -> :ok end)

@@ -1,8 +1,9 @@
 defmodule EhosWeb.SignIn.BindingRaceTest do
   # D-66's Confirmation: a binding removed between the token endpoint's read and its issue. The
   # code exchange and the renewal decide under Ehos.Authority.lock_bindings(:shared), which a
-  # binding's removal takes exclusively, so each waits for the removal and then sees it. Two transactions have to
-  # see each other, so this runs outside the sandbox (Ehos.Unboxed), and removes what it made.
+  # binding's removal takes exclusively, so each waits for the removal and then sees it. Two
+  # transactions have to see each other, so this runs outside the sandbox (Ehos.Unboxed), and
+  # removes what it made.
   use EhosWeb.ConnCase, async: false
 
   import Ecto.Query
@@ -125,7 +126,7 @@ defmodule EhosWeb.SignIn.BindingRaceTest do
     Ehos.Unboxed.commit(holder)
 
     conn = Task.await(exchange)
-    assert %{"error" => "invalid_grant"} = json_response(conn, 400)
+    assert %{"error" => "invalid_grant"} = refusal(conn)
 
     Ehos.Unboxed.run(fn ->
       assert [%Event{subject_id: subject}] = issuances(:refused, c.client.client_id)
@@ -137,7 +138,7 @@ defmodule EhosWeb.SignIn.BindingRaceTest do
 
       # Spent, as a code is whatever its redemption answers: bound again, it is still refused.
       {:ok, _bound} = RoleBindings.bind(c.admin, c.grace.id, c.role, c.scope)
-      assert %{"error" => "invalid_grant"} = c |> exchange(code) |> json_response(400)
+      assert %{"error" => "invalid_grant"} = c |> exchange(code) |> refusal()
     end)
   end
 
@@ -156,7 +157,7 @@ defmodule EhosWeb.SignIn.BindingRaceTest do
     Ehos.Unboxed.commit(holder)
 
     conn = Task.await(renewal)
-    assert %{"error" => "invalid_grant"} = json_response(conn, 400)
+    assert %{"error" => "invalid_grant"} = refusal(conn)
 
     Ehos.Unboxed.run(fn ->
       assert [%Event{subject_id: subject}] = issuances(:refused, c.client.client_id)
@@ -169,6 +170,13 @@ defmodule EhosWeb.SignIn.BindingRaceTest do
   end
 
   ## Helpers
+
+  # The refusal's body, or a failure that does not show the body: one that is not a refusal holds
+  # the sign-in's tokens, and a failure's message can reach CI's log.
+  defp refusal(conn) do
+    assert conn.status == 400, "answered #{conn.status}, not refused"
+    json_response(conn, 400)
+  end
 
   defp issuances(outcome, client_id) do
     Repo.all(

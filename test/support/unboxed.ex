@@ -57,9 +57,10 @@ defmodule Ehos.Unboxed do
     do: flunk("the second call never waited for the lock")
 
   def await_waiting_on_lock(call, backend, locktype, attempts) do
-    # Not what it answered: a failure's message can reach CI's log, and an answer can hold a
-    # credential.
-    if Task.yield(call, 0), do: flunk("the second call did not wait: it finished first")
+    # How it ended, not what it answered: a failure's message can reach CI's log, and an answer
+    # can hold a credential.
+    if result = Task.yield(call, 0),
+      do: flunk("the second call did not wait: it finished first (#{elem(result, 0)})")
 
     %{rows: [[waiting]]} =
       run(fn ->
@@ -111,9 +112,9 @@ defmodule Ehos.Unboxed do
   @doc """
   Removes the application named `name` and every row that names it, in any environment.
 
-  The audit record's rows go in a transaction of their own with triggers lifted (see
-  `remove_people/1`); the rest in one with every constraint in force, so a row this misses that
-  names the application fails the removal, rolled back, rather than being left behind.
+  The audit record's rows go with triggers lifted (see `remove_people/1`), and the rest, in the same
+  transaction, with every constraint in force again: a row this misses that names the application
+  fails the removal, all of it rolled back, rather than being left behind.
   """
   def remove_application(name) do
     removed(
@@ -174,23 +175,18 @@ defmodule Ehos.Unboxed do
     :ok
   end
 
+  # One transaction: a statement that fails rolls the audit record's rows back with the rest.
   defp removed(audit, statements) do
-    run(fn ->
-      {:ok, :removed} = Repo.transact(fn -> audit_removed(audit) end)
-      {:ok, :removed} = Repo.transact(fn -> rows_removed(statements) end)
-    end)
-
+    run(fn -> {:ok, :removed} = Repo.transact(fn -> rows_removed(audit, statements) end) end)
     :ok
   end
 
-  # The audit record refuses deletion (D-39); see remove_people/1.
-  defp audit_removed({statement, params}) do
+  # The audit record refuses deletion (D-39); see remove_people/1. Replica mode also turns off the
+  # foreign keys' checks, so it is lifted for the audit record's rows alone.
+  defp rows_removed({audit, audit_params}, statements) do
     _ = Repo.query!("SET LOCAL session_replication_role = replica")
-    _ = Repo.query!(statement, params)
-    {:ok, :removed}
-  end
-
-  defp rows_removed(statements) do
+    _ = Repo.query!(audit, audit_params)
+    _ = Repo.query!("SET LOCAL session_replication_role = origin")
     for {statement, params} <- statements, do: _ = Repo.query!(statement, params)
     {:ok, :removed}
   end
