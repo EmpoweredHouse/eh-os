@@ -194,15 +194,35 @@ defmodule EhosWeb.SignInController do
   def token(conn, _params) do
     case form_params(conn) do
       {:ok, params} -> respond(conn, SignIn.token(params))
-      :error -> respond(conn, {:error, 400, "invalid_request", "a form body is required"})
+      {:error, error, description} -> respond(conn, {:error, 400, error, description})
     end
   end
 
-  # RFC 6749 §3.2: the request is `application/x-www-form-urlencoded`, not JSON or multipart.
+  # RFC 6749 §3.2: the request is `application/x-www-form-urlencoded`, not JSON or multipart, and
+  # each of its parameters is sent at most once. It is read from the body as it was sent
+  # (EhosWeb.Plugs.TokenBody), since the parser keeps only a repeated key's last value.
   defp form_params(conn) do
     case get_req_header(conn, "content-type") do
-      ["application/x-www-form-urlencoded" <> _charset] -> {:ok, conn.body_params}
-      _other -> :error
+      ["application/x-www-form-urlencoded" <> _charset] ->
+        (conn.private[:ehos_token_body] || "") |> URI.query_decoder() |> Enum.to_list() |> once()
+
+      _other ->
+        {:error, "invalid_request", "a form body is required"}
+    end
+  end
+
+  # RFC 8707 §2.2 lets a token request name more than one resource, but a credential EHOS issues
+  # has one audience (D-64), so it is invalid_target; any other parameter sent twice is malformed.
+  defp once(pairs) do
+    case pairs |> Enum.frequencies_by(&elem(&1, 0)) |> Enum.filter(fn {_key, n} -> n > 1 end) do
+      [] ->
+        {:ok, Map.new(pairs)}
+
+      [{"resource", _n}] ->
+        {:error, "invalid_target", "one resource per request: a credential has one audience"}
+
+      _repeated ->
+        {:error, "invalid_request", "a parameter is sent more than once"}
     end
   end
 

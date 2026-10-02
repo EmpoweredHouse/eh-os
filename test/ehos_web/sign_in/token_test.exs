@@ -188,6 +188,24 @@ defmodule EhosWeb.SignIn.TokenTest do
     |> token()
   end
 
+  # A body as a client could send it: the parameters, then `repeated` as more pairs.
+  defp twice(params, repeated) do
+    body = URI.encode_query(params) <> "&" <> URI.encode_query(repeated)
+
+    build_conn()
+    |> put_req_header("content-type", "application/x-www-form-urlencoded")
+    |> post("/oauth/token", body)
+  end
+
+  defp exchange_params(context, code) do
+    Map.merge(client_auth(context), %{
+      "grant_type" => "authorization_code",
+      "code" => code,
+      "redirect_uri" => context.client.redirect_uri,
+      "code_verifier" => @verifier
+    })
+  end
+
   defp signed_in(context, person \\ nil),
     do: context |> exchange(code(context, person)) |> json_response(200)
 
@@ -563,6 +581,65 @@ defmodule EhosWeb.SignIn.TokenTest do
         params = Map.put(client_auth(context), "grant_type", grant_type)
         assert %{"error" => "unsupported_grant_type"} = params |> token() |> json_response(400)
       end
+    end
+  end
+
+  ## The request's parameters (#124)
+
+  describe "a parameter sent twice" do
+    test "is invalid_request, before the code or the assertion is read", context do
+      code = code(context)
+      params = exchange_params(context, code)
+
+      for repeated <- [
+            %{"grant_type" => "authorization_code"},
+            %{"grant_type" => "refresh_token"},
+            %{"client_assertion" => params["client_assertion"]},
+            %{"client_assertion" => assertion(context, %{})},
+            %{"code" => code}
+          ] do
+        assert %{"error" => "invalid_request"} =
+                 params |> twice(repeated) |> json_response(400)
+      end
+
+      # Neither was read: the same assertion and code are served once sent each once.
+      assert %{"access_token" => _} = params |> token() |> json_response(200)
+    end
+
+    test "resource twice is invalid_target, not a credential for the last, the token kept",
+         context do
+      %{"refresh_token" => refresh_token} = signed_in(context)
+
+      for resources <- [
+            [context.own_address, context.other_address],
+            [context.own_address, context.own_address]
+          ] do
+        params =
+          Map.merge(client_auth(context), %{
+            "grant_type" => "refresh_token",
+            "refresh_token" => refresh_token,
+            "resource" => hd(resources)
+          })
+
+        assert %{"error" => "invalid_target"} =
+                 params |> twice(%{"resource" => List.last(resources)}) |> json_response(400)
+      end
+
+      assert %{"refresh_token" => _} = context |> refresh(refresh_token) |> json_response(200)
+    end
+
+    test "resource and another parameter twice is invalid_request", context do
+      %{"refresh_token" => refresh_token} = signed_in(context)
+
+      params =
+        Map.merge(client_auth(context), %{
+          "grant_type" => "refresh_token",
+          "refresh_token" => refresh_token,
+          "resource" => context.own_address
+        })
+
+      repeated = %{"resource" => context.own_address, "refresh_token" => refresh_token}
+      assert %{"error" => "invalid_request"} = params |> twice(repeated) |> json_response(400)
     end
   end
 
