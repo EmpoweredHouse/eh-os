@@ -10,15 +10,15 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 1 · The spike: attesto against D-64's six gates | done on 1 October 2026, on `spike/attesto-gate` (local, never merged): gates 1, 2, 4, 5 and 6 pass with attesto's core behind EHOS's own controllers; gate 3 passes apart from what D-64 accepts; its two findings decided by the user in D-66 | the spike's result under step 1: 21 tests on the branch, and the OpenID Foundation's suite (image `sha256:0c9f3245…`) run against it, plans `J3sonmWiGSIlG`, `B0uZUXm9QtmFc` and `qzMFkIjc8JeJa` |
 | 2 · Clients: a key pair per workload × environment, from the operator | not started; waits for Stage 5's step 8 | — |
 | 3 · Which applications a client may get credentials for | not started; after step 4 | — |
-| 4 · The provider in the governance plane | in progress, alongside Stage 5's step 8: 4a merged (PR #117, `cdf1452`), 4b (PR #120, `73ba0a7`) and 4c (PR #122, `106b991`), all on 2 October 2026; 4d in review (PR #125); 4e moved to step 8 | 4a: CI on PR #117's last commit `eac5e79`; 4b: on PR #120's `ab76167`; 4c: on PR #122's `69163c4`; all five jobs green on each |
+| 4 · The provider in the governance plane | merged on 2 October 2026, in four pull requests: 4a (PR #117, `cdf1452`), 4b (PR #120, `73ba0a7`), 4c (PR #122, `106b991`), 4d (PR #125, `01209f4`); 4e moved to step 8 | CI on each pull request's last commit, all five jobs green: 4a `eac5e79`, 4b `ab76167`, 4c `69163c4`, 4d `070deff`; open follow-ups #118, #121, #123 (D-66's race test, before the stage closes) and #124 |
 | 5 · The conformance suite in CI | not started | — |
 | 6 · The browser-session Plug in `eh_os_contract_auth` | not started, in `eh-os-contract`; may start alongside step 4 | — |
 | 7 · The template and `ehos-ledger` sign people in | not started, in `ehos-tools` and `ehos-ledger` | — |
 | 8 · The closing test | not started | — |
 | 9 · Close the stage | not started | — |
 
-**Current:** steps 0 and 1 are done (1 October 2026). Stage 5 is at its step 8, the closing test,
-with step 7 merged.
+**Current:** steps 0, 1 (1 October 2026) and 4 (2 October 2026) are done. Stage 5 is at its step
+8, the closing test, with step 7 merged.
 
 **Order of the steps (the user's choice, 2 October 2026).** What waits for Stage 5 is only what
 touches the code its closing test exercises:
@@ -34,10 +34,10 @@ touches the code its closing test exercises:
 - **Then step 3**, and clients derived from deployments wired into step 4's provider; then steps 5,
   7 and 8.
 
-**Next:** step 4's last pull request, 4d (PR #125); then step 6 in `eh-os-contract`, or step 2 once
-Stage 5's step 8 is merged. Nothing is waiting on the
-user: they agreed on 2 October 2026 to merging each of step 4's pull requests once its five CI jobs
-are green and CodeRabbit's comments are answered.
+**Next:** step 6, the browser-session Plug in `eh-os-contract`, which needs nothing more from
+EHOS; or step 2, once Stage 5's step 8 is merged. Step 5 has a question for the user before its
+job reads D-66's list: with `nonce` required (D-64), the suite's module
+`oidcc-ensure-request-without-nonce-succeeds` is expected to fail, and the list does not name it.
 
 ## Context
 
@@ -422,10 +422,10 @@ From a fresh clone, once step 8 is merged:
 The notes of [Stage 5's plan](stage-5-first-deployment.md#notes-for-the-next-session) hold here
 too: branches, the pre-PR review, pushing over HTTPS, the worktree guard. Added for this stage:
 
-- The spike branch is never merged and never opened as a pull request; its result is written into
-  step 1 here. Since 2 October 2026 it is also on `origin`, as a backup the user agreed to; once
-  step 4 is merged, it is deleted there and locally. The spike's databases and the suite's
-  containers were removed the same day.
+- The spike branch was never merged and never opened as a pull request; its result is written
+  into step 1 here. It was kept on `origin` as a backup from 2 October 2026 and deleted there and
+  locally once step 4 was merged, the same day; its last commit was `3cffbea`. The spike's
+  databases and the suite's containers were removed on 2 October 2026 too.
 - Tests of this stage run on a database of their own, `MIX_TEST_PARTITION=s9`: the shared
   `ehos_test` is migrated by other sessions' branches and may hold migrations this one lacks.
 - The OpenID Foundation's conformance suite runs as containers (the suite and its database);
