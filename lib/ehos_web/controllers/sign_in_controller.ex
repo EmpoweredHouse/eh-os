@@ -122,7 +122,22 @@ defmodule EhosWeb.SignInController do
   # RFC 6749 §2.3.1, §3.2: the request's parameters in its form body, never in the URL, where
   # logs in front of EHOS would keep a refresh token or an assertion.
   def token(conn, _params) do
-    case SignIn.token(conn.body_params) do
+    case form_params(conn) do
+      {:ok, params} -> respond(conn, SignIn.token(params))
+      :error -> respond(conn, {:error, 400, "invalid_request", "a form body is required"})
+    end
+  end
+
+  # RFC 6749 §3.2: the request is `application/x-www-form-urlencoded`, not JSON or multipart.
+  defp form_params(conn) do
+    case get_req_header(conn, "content-type") do
+      ["application/x-www-form-urlencoded" <> _charset] -> {:ok, conn.body_params}
+      _other -> :error
+    end
+  end
+
+  defp respond(conn, response) do
+    case response do
       {:ok, body} ->
         conn |> no_store() |> json(body)
 
@@ -139,8 +154,19 @@ defmodule EhosWeb.SignInController do
 
   @doc false
   # RFC 6750 §2.2: from the form body only.
-  def userinfo_form(conn, _params),
-    do: userinfo_for(conn, bearer(conn) || conn.body_params["access_token"])
+  def userinfo_form(conn, _params) do
+    case {bearer(conn), conn.body_params["access_token"]} do
+      # RFC 6750 §2: a request uses one method of sending the token.
+      {header, body} when is_binary(header) and is_binary(body) ->
+        conn
+        |> no_store()
+        |> put_status(:bad_request)
+        |> json(%{"error" => "invalid_request"})
+
+      {header, body} ->
+        userinfo_for(conn, header || body)
+    end
+  end
 
   defp userinfo_for(conn, access_token) do
     case SignIn.userinfo(access_token) do
@@ -176,7 +202,7 @@ defmodule EhosWeb.SignInController do
     with [header] <- get_req_header(conn, "authorization"),
          [scheme, token] <- String.split(header, " ", parts: 2),
          "bearer" <- String.downcase(scheme) do
-      token
+      String.trim_leading(token, " ")
     else
       _none -> nil
     end

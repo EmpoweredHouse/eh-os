@@ -12,7 +12,9 @@ defmodule EhosWeb.SignIn.TokenIssuerTest do
     Application.put_env(:ehos, Credentials, Keyword.put(config, :issuer, "http://localhost:4000"))
 
     conn =
-      post(build_conn(), "/oauth/token", %{"grant_type" => "authorization_code", "code" => "c"})
+      build_conn()
+      |> put_req_header("content-type", "application/x-www-form-urlencoded")
+      |> post("/oauth/token", "grant_type=authorization_code&code=c")
 
     assert %{"error" => "invalid_request", "error_description" => description} =
              json_response(conn, 400)

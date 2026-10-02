@@ -72,6 +72,21 @@ defmodule Ehos.SignIn.RefreshStoreTest do
              })
   end
 
+  test "a generation already taken in the family revokes it for good" do
+    issued = issue()
+
+    Repo.insert!(%Ehos.SignIn.RefreshToken{
+      token_hash: "another",
+      family_id: issued.family_id,
+      generation: 1,
+      data: %{},
+      expires_at: System.os_time(:second) + 60
+    })
+
+    assert {:error, _revoked} = rotate(issued.token)
+    assert Repo.get(RevokedFamily, issued.family_id)
+  end
+
   test "a token for another client is refused, and kept" do
     issued = issue()
 

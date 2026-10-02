@@ -211,11 +211,12 @@ defmodule Ehos.Credentials do
 
   @doc """
   Records that a credential for `audience` was refused to `person` through sign-in, naming
-  `client_id`: what `issue_for_client/3` records when it refuses, for a refusal decided before a
+  `client_id`, for `reason`: `:no_capability`, or `:forbidden` for a person disabled, as `issue/2`
+  says them: what `issue_for_client/3` records when it refuses, for a refusal decided before a
   transaction, which `issue_for_client/3` must not make inside one (D-66).
   """
-  @spec record_refusal_for_client(Person.t(), String.t(), String.t()) :: :ok
-  def record_refusal_for_client(%Person{} = person, audience, client_id) do
+  @spec record_refusal_for_client(Person.t(), String.t(), String.t(), refusal()) :: :ok
+  def record_refusal_for_client(%Person{} = person, audience, client_id, reason \\ :no_capability) do
     details = %{"audience" => audience, "client_id" => client_id}
 
     about =
@@ -236,7 +237,7 @@ defmodule Ehos.Credentials do
       Audit.refused(
         Scope.api(person),
         "credential.issue",
-        :no_capability,
+        reason,
         [subject_id: person.id] ++ about
       )
 

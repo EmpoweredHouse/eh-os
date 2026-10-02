@@ -165,7 +165,14 @@ defmodule EhosWeb.SignIn.TokenTest do
     code
   end
 
-  defp token(params), do: post(build_conn(), "/oauth/token", params)
+  defp token(params), do: form(build_conn(), "/oauth/token", params)
+
+  # What a client sends: a form body (RFC 6749 §3.2).
+  defp form(conn, path, params) do
+    conn
+    |> put_req_header("content-type", "application/x-www-form-urlencoded")
+    |> post(path, URI.encode_query(params))
+  end
 
   defp exchange(context, code, extra \\ %{}) do
     context
@@ -442,17 +449,39 @@ defmodule EhosWeb.SignIn.TokenTest do
         )
 
       assert %{"error" => "invalid_client"} =
-               build_conn() |> post("/oauth/token?" <> query) |> json_response(401)
+               build_conn() |> form("/oauth/token?" <> query, %{}) |> json_response(401)
 
       # Unread, the code is still unspent.
       assert json_response(exchange(context, code), 200)
     end
 
-    test "an assertion whose jti is longer than EHOS keeps is refused", context do
+    test "an assertion whose jti EHOS cannot keep is refused", context do
+      nul = client_auth(context, %{"jti" => "a" <> <<0>> <> "b"})
+
+      assert %{"error" => "invalid_client"} =
+               context |> exchange(code(context), nul) |> json_response(401)
+
       long = client_auth(context, %{"jti" => String.duplicate("j", 256)})
 
       assert %{"error" => "invalid_client"} =
                context |> exchange(code(context), long) |> json_response(401)
+    end
+
+    test "a request that is not a form is refused before it is read", context do
+      body =
+        Jason.encode!(
+          Map.merge(client_auth(context), %{
+            "grant_type" => "authorization_code",
+            "code" => code(context)
+          })
+        )
+
+      conn =
+        build_conn()
+        |> put_req_header("content-type", "application/json")
+        |> post("/oauth/token", body)
+
+      assert %{"error" => "invalid_request"} = json_response(conn, 400)
     end
 
     test "a request without an assertion, or naming another client, is refused", context do
@@ -460,7 +489,7 @@ defmodule EhosWeb.SignIn.TokenTest do
 
       assert %{"error" => "invalid_client"} =
                build_conn()
-               |> post("/oauth/token", %{"grant_type" => "authorization_code", "code" => code})
+               |> form("/oauth/token", %{"grant_type" => "authorization_code", "code" => code})
                |> json_response(401)
 
       assert %{"error" => "invalid_client"} =
@@ -615,7 +644,28 @@ defmodule EhosWeb.SignIn.TokenTest do
                  context |> refresh(body["refresh_token"], extra) |> json_response(400)
       end
 
-      assert [_first, _second] = issuances(:refused)
+      assert [first, second] = issuances(:refused)
+      assert first.reason =~ "forbidden" and second.reason =~ "forbidden"
+    end
+
+    test "a client that is no application's must name the application it renews for", context do
+      pages = %{context | client: context.other_client, key: context.other_key}
+      code = code(pages, nil, %{"resource" => context.own_address})
+
+      body =
+        pages
+        |> exchange(code, %{"redirect_uri" => context.client.redirect_uri})
+        |> json_response(200)
+
+      assert %{"error" => "invalid_request"} =
+               pages |> refresh(body["refresh_token"]) |> json_response(400)
+
+      assert Repo.all(from e in Event, where: e.reason == "invalid_target") == []
+
+      assert json_response(
+               refresh(pages, body["refresh_token"], %{"resource" => context.own_address}),
+               200
+             )
     end
 
     test "an expired refresh token is refused as expired, before anything about the person",
@@ -693,7 +743,7 @@ defmodule EhosWeb.SignIn.TokenTest do
       assert bearer |> post("/oauth/userinfo") |> json_response(200) == expected
 
       assert build_conn()
-             |> post("/oauth/userinfo", %{"access_token" => body["access_token"]})
+             |> form("/oauth/userinfo", %{"access_token" => body["access_token"]})
              |> json_response(200) ==
                expected
     end
@@ -721,6 +771,13 @@ defmodule EhosWeb.SignIn.TokenTest do
       conn = get(build_conn(), "/oauth/userinfo")
       assert json_response(conn, 401) == %{}
       assert get_resp_header(conn, "www-authenticate") == ["Bearer"]
+
+      # Not by two methods at once (RFC 6750 §2).
+      assert %{"error" => "invalid_request"} =
+               build_conn()
+               |> put_req_header("authorization", "Bearer " <> body["access_token"])
+               |> form("/oauth/userinfo", %{"access_token" => body["access_token"]})
+               |> json_response(400)
 
       # Not from the URL.
       assert json_response(

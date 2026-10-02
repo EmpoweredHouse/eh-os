@@ -29,8 +29,9 @@ defmodule Ehos.SignIn.Token do
   - a person disabled, or with no role in the client's own application, renewing without a
     `resource`, is `invalid_grant`: the sign-in is over for that client.
 
-  A code is redeemed outside any transaction, so it is spent even when the exchange fails, and a
-  code presented again revokes the family its first exchange started.
+  A code is redeemed outside any transaction, so it is spent even when the exchange fails. A code
+  presented again by the client it was issued to revokes the family its first exchange started;
+  presented by another client, it is refused and revokes nothing.
   """
 
   alias Attesto.AuthorizationCode
@@ -123,10 +124,15 @@ defmodule Ehos.SignIn.Token do
   # D-64: an assertion is accepted once, on every replica. Its row lives a minute past the
   # assertion's expiry, longer than replicas' clocks disagree; rows older are removed as the next
   # is kept.
-  defp use_once(_client_id, %{"jti" => jti}) when byte_size(jti) > @max_jti_bytes,
-    do: {:error, :invalid_jti}
-
   defp use_once(client_id, %{"jti" => jti, "exp" => exp}) do
+    # One the table cannot keep is refused, not a 500: longer than its column, or holding U+0000,
+    # which JSON allows and PostgreSQL does not.
+    if byte_size(jti) > @max_jti_bytes or String.contains?(jti, <<0>>),
+      do: {:error, :invalid_jti},
+      else: keep_once(client_id, jti, exp)
+  end
+
+  defp keep_once(client_id, jti, exp) do
     now = System.os_time(:second)
 
     _ =
@@ -243,7 +249,9 @@ defmodule Ehos.SignIn.Token do
         {:ok, body}
 
       {:error, {:disabled, audience}} ->
-        :ok = Credentials.record_refusal_for_client(person, audience, client.client_id)
+        :ok =
+          Credentials.record_refusal_for_client(person, audience, client.client_id, :forbidden)
+
         invalid_grant("the person may not sign in")
 
       {:error, {:no_role, audience}} ->
@@ -287,6 +295,9 @@ defmodule Ehos.SignIn.Token do
       {:error, :invalid_target} ->
         {:error, 400, "invalid_target", "not in the sign-in's granted set"}
 
+      {:error, :resource_required} ->
+        {:error, 400, "invalid_request", "resource is required: the client is no application's"}
+
       {:error, reason} ->
         invalid_grant(reason)
     end
@@ -321,7 +332,7 @@ defmodule Ehos.SignIn.Token do
     do: invalid_grant(reason)
 
   defp renewal({:error, :disabled}, client, person, audience, _resource) do
-    :ok = Credentials.record_refusal_for_client(person, audience, client.client_id)
+    :ok = Credentials.record_refusal_for_client(person, audience, client.client_id, :forbidden)
     invalid_grant("the person may not sign in")
   end
 
@@ -353,6 +364,9 @@ defmodule Ehos.SignIn.Token do
 
   defp refresh_audience(_person, %Client{own: own}, _granted, nil) when is_binary(own),
     do: {:ok, own}
+
+  # A client that is no application's names, on every renewal, the application it renews for.
+  defp refresh_audience(_person, _client, _granted, nil), do: {:error, :resource_required}
 
   defp refresh_audience(person, client, granted, resource),
     do: named(person, client, granted, resource)
