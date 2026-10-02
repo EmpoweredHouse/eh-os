@@ -23,23 +23,15 @@ defmodule Ehos.SignIn.EndedSessionsTest do
     Repo.all(from e in EndedSession, where: e.sid in ^sids, select: e.sid) |> Enum.sort()
   end
 
-  test "signing out forgets the sessions that ended longer ago than a sign-in can live" do
+  test "pruning forgets the sessions that ended longer ago than a sign-in can live, with no code exchanged" do
     limit = SignIn.absolute_limit_seconds()
     old = ended(limit + 60)
     recent = ended(limit - 60)
     now = sid()
-
     :ok = SignIn.sign_out(now)
 
+    :ok = SignIn.prune_ended_sessions()
+
     assert kept([old, recent, now]) == Enum.sort([recent, now])
-  end
-
-  test "ending several sessions at once forgets the old ones too" do
-    old = ended(SignIn.absolute_limit_seconds() + 60)
-    ending = [sid(), sid()]
-
-    :ok = SignIn.sign_out_all(ending)
-
-    assert kept([old | ending]) == Enum.sort(ending)
   end
 end

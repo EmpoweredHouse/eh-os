@@ -10,6 +10,7 @@ defmodule Ehos.Application do
   require Logger
 
   alias Ehos.Deployments.Poller
+  alias Ehos.SignIn.Pruner
 
   @impl true
   def start(_type, _args) do
@@ -52,7 +53,7 @@ defmodule Ehos.Application do
       Ehos.Credentials.Keys,
       {Phoenix.PubSub, name: Ehos.PubSub},
       EhosWeb.Endpoint
-    ] ++ health_server() ++ poller()
+    ] ++ health_server() ++ poller() ++ pruner()
   end
 
   def children(:operator), do: [Ehos.Operator]
@@ -72,6 +73,11 @@ defmodule Ehos.Application do
   # D-65: one on each governance node, unless configured off, as tests and development are.
   defp poller do
     if Poller.enabled?(), do: [Poller], else: []
+  end
+
+  # #129: one on each governance node, unless configured off, as tests are.
+  defp pruner do
+    if Pruner.enabled?(), do: [Pruner], else: []
   end
 
   # Tells Phoenix to update the endpoint configuration whenever the application is updated.
