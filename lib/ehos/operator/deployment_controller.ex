@@ -25,8 +25,8 @@ defmodule Ehos.Operator.DeploymentController do
   serves pages, its client key's Secret, made once too, whose public half it reports as
   `clientKey` (D-68), or `SignInKeyInvalid` when the Secret holds no such key; a `Service` per
   entry the deployment serves; an `Ingress` per public one; the rule admitting the ingress
-  controller to them; and the `Deployment`. A `Service` or an `Ingress` carrying the workload's labels that the
-  spec no longer names is removed. It reports the condition `Ready`: `True` once all of it is
+  controller to them; and the `Deployment`, whose pods name the client key's `kid`. A `Service` or
+  an `Ingress` carrying the workload's labels that the spec no longer names is removed. It reports the condition `Ready`: `True` once all of it is
   applied, `False` with the step it stopped at otherwise. Periodic reconciliation, every 30
   seconds, tries again.
 
@@ -300,6 +300,7 @@ defmodule Ehos.Operator.DeploymentController do
              conn,
              workload
              |> Workload.deployment(settings, settings.pull_credential != nil)
+             |> client_key_kid(client_key)
              |> Rollout.mark(resource, source),
              "DeploymentNotApplied"
            ),
@@ -452,6 +453,20 @@ defmodule Ehos.Operator.DeploymentController do
       _invalid ->
         {:error, "SignInKeyInvalid", "The client key's Secret does not hold D-68's key."}
     end
+  end
+
+  # D-68: the pods name the key they were started with, so a key made again, after its Secret was
+  # deleted, rolls them out: a running pod keeps the file it mounted, and the kubelet stops
+  # watching an immutable Secret.
+  defp client_key_kid(deployment, nil), do: deployment
+
+  defp client_key_kid(deployment, %{"kid" => kid}) do
+    deployment
+    |> update_in(["spec", "template", "metadata"], &Map.put_new(&1, "annotations", %{}))
+    |> put_in(
+      ["spec", "template", "metadata", "annotations", "ehos.empowered.house/client-key"],
+      kid
+    )
   end
 
   # D-68: the public JWK the governance plane reads, or none for a workload that serves no pages.

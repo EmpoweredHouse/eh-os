@@ -281,7 +281,7 @@ In two pull requests:
 | Part | What | Branch |
 | --- | --- | --- |
 | 2a | The operator (admission for the key's Secret is #143): a workload serves pages when its entry `web` is public; its key in the Secret `ehos-sign-in-key-<application>`, made once like `SECRET_KEY_BASE`, mounted read-only (`0440`) into the serving container alone at `/etc/ehos/sign-in/client.jwk`; `EHOS_CLIENT_ID` and `EHOS_CLIENT_KEY_FILE`; the public half as `status.clientKey`, declared in the CRD; a Secret that is not D-68's key is reported (`SignInKeyInvalid`), never replaced | `stage-9/02d-operator-client-key` |
-| 2b | The governance plane: the poller keeps each deployment's `clientKey`, and `Ehos.SignIn.Clients` derives the clients from deployments in force, replacing `Clients.None`. A status keeps the `clientKey` of the last pass that reached the key, so a client exists only while the spec in force also serves pages (its `web` public) | — |
+| 2b | The governance plane: the poller keeps each deployment's `clientKey`, and `Ehos.SignIn.Clients` derives the clients from deployments in force, replacing `Clients.None`. A status keeps the `clientKey` of the last pass that reached the key, even when a later step of a pass failed, so 2b must check the spec in force itself: a client exists only while that spec serves pages (its `web` public) | — |
 
 ### 3 · Which applications a client may get credentials for — D-64, D-51, D-39
 

@@ -19,8 +19,9 @@ break what the one before it offered.
   - its public half in the `EhosDeployment`'s status as `clientKey`, which the CRD declares; a
     Secret that does not hold such a key is reported as `SignInKeyInvalid` and never replaced.
 
-  Upgrading changes the pod template of every workload that serves pages, which therefore rolls
-  out once.
+  The pods carry the key's `kid` as the annotation `ehos.empowered.house/client-key`, so a key made
+  again, after its Secret was deleted, rolls them out. Upgrading changes the pod template of every
+  workload that serves pages, which therefore rolls out once.
 
 ### Fixed
 

@@ -612,6 +612,13 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       assert status(result)["clientKey"] == Map.delete(private, "d")
       assert %{"status" => "True", "reason" => "Applied"} = ready(result)
+
+      # Its pods name the key they start with.
+      deployment = fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+
+      assert deployment["spec"]["template"]["metadata"]["annotations"][
+               "ehos.empowered.house/client-key"
+             ] == private["kid"]
     end
 
     test "keeps its client key: a later pass never writes another, and reports the same", %{
@@ -661,15 +668,24 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       # As if someone deleted the Secret and it was made again: another key.
       remove(cluster, "Secret", "ehos-env-production", name)
 
-      log =
-        ExUnit.CaptureLog.capture_log(fn ->
-          result = run(:reconcile, Map.put(deployment(data: false), "status", status(first)))
-          send(self(), {:result, result})
+      {result, log} =
+        ExUnit.CaptureLog.with_log(fn ->
+          run(:reconcile, Map.put(deployment(data: false), "status", status(first)))
         end)
 
-      assert_received {:result, result}
-      refute status(result)["clientKey"]["kid"] == status(first)["clientKey"]["kid"]
+      kid = fetch(cluster, "Secret", "ehos-env-production", name)["data"]["client.jwk"]
+      kid = kid |> Base.decode64!() |> Jason.decode!() |> Map.fetch!("kid")
+
+      assert %{"kid" => ^kid} = status(result)["clientKey"]
+      refute kid == status(first)["clientKey"]["kid"]
       assert log =~ "its client key changed, from kid #{status(first)["clientKey"]["kid"]}"
+
+      # And its pods roll out with it, rather than keep the key they mounted.
+      deployment = fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+
+      assert deployment["spec"]["template"]["metadata"]["annotations"][
+               "ehos.empowered.house/client-key"
+             ] == kid
     end
 
     test "reports a client key's Secret that is not D-68's key, and never replaces it", %{
@@ -677,9 +693,14 @@ defmodule Ehos.Operator.DeploymentControllerTest do
     } do
       first = run(:add, deployment(data: false))
 
-      update(cluster, "Secret", "ehos-env-production", "ehos-sign-in-key-ledger", fn secret ->
+      # Its key is immutable: as if someone deleted it and made one of their own by hand.
+      secret = fetch(cluster, "Secret", "ehos-env-production", "ehos-sign-in-key-ledger")
+      remove(cluster, "Secret", "ehos-env-production", "ehos-sign-in-key-ledger")
+
+      put(
+        cluster,
         put_in(secret["data"]["client.jwk"], Base.encode64(~s({"kty":"oct","k":"c2VjcmV0"})))
-      end)
+      )
 
       flush_writes()
       result = run(:reconcile, Map.put(deployment(data: false), "status", status(first)))
