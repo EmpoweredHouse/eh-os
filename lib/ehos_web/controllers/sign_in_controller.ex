@@ -24,7 +24,7 @@ defmodule EhosWeb.SignInController do
 
     cond do
       byte_size(conn.query_string) > @max_request_bytes -> refused(conn, :too_large)
-      malformed?(pairs, ["resource"]) -> refused(conn, :repeated_parameter)
+      malformed?(names(pairs), ["resource"]) -> refused(conn, :repeated_parameter)
       true -> decide(conn, pairs)
     end
   end
@@ -75,11 +75,12 @@ defmodule EhosWeb.SignInController do
   # `resource`, and something in front of EHOS may read a request otherwise.
   defp pairs(conn), do: conn.query_string |> URI.query_decoder() |> Enum.to_list()
 
+  defp names(pairs), do: Enum.map(pairs, &elem(&1, 0))
+
   # RFC 6749 §3.1, §3.2: a parameter is sent at most once, except the `repeatable` ones (RFC 8707
-  # §2: `resource` at the authorization endpoint). No parameter of the protocol has brackets in its
-  # name.
-  defp malformed?(pairs, repeatable) do
-    keys = pairs |> Enum.map(&elem(&1, 0)) |> Enum.reject(&(&1 in repeatable))
+  # §2: `resource`). No parameter of the protocol has brackets in its name.
+  defp malformed?(names, repeatable) do
+    keys = Enum.reject(names, &(&1 in repeatable))
     Enum.any?(keys, &String.contains?(&1, "[")) or length(keys) != length(Enum.uniq(keys))
   end
 
@@ -120,7 +121,7 @@ defmodule EhosWeb.SignInController do
   def end_session(conn, _params) do
     pairs = pairs(conn)
 
-    if malformed?(pairs, ["resource"]),
+    if malformed?(names(pairs), ["resource"]),
       do: refused(conn, :repeated_parameter),
       else: decide_end_session(conn, params(pairs))
   end
@@ -209,19 +210,19 @@ defmodule EhosWeb.SignInController do
   end
 
   # RFC 6749 §3.2: the request is `application/x-www-form-urlencoded`, not JSON or multipart, and
-  # names each parameter once, `resource` too: a token request names one (D-64). The pairs are
-  # read from the body as it was sent (EhosWeb.FormBodyReader), as Plug keeps the last of a
-  # repeated key.
+  # names each parameter once, `resource` too: a token request names one (D-64).
   defp form_params(conn) do
-    case get_req_header(conn, "content-type") do
-      ["application/x-www-form-urlencoded" <> _charset] ->
-        pairs = (conn.private[:ehos_form_body] || "") |> URI.query_decoder() |> Enum.to_list()
-        if malformed?(pairs, []), do: :repeated, else: {:ok, conn.body_params}
-
-      _other ->
-        :error
+    cond do
+      not EhosWeb.FormBodyReader.form?(conn) -> :error
+      repeated?(conn) -> :repeated
+      true -> {:ok, conn.body_params}
     end
   end
+
+  # The names as the body sent them (EhosWeb.FormBodyReader), as Plug keeps the last of a
+  # repeated key. A form body whose names were not kept is a route the reader does not know:
+  # raised, not served unchecked.
+  defp repeated?(conn), do: malformed?(Map.fetch!(conn.private, :ehos_form_names), [])
 
   defp respond(conn, response) do
     case response do
@@ -240,19 +241,26 @@ defmodule EhosWeb.SignInController do
   def userinfo(conn, _params), do: userinfo_for(conn, bearer(conn))
 
   @doc false
-  # RFC 6750 §2.2: from the form body only.
+  # RFC 6750 §2.2: from the form body only, sent once.
   def userinfo_form(conn, _params) do
+    if EhosWeb.FormBodyReader.form?(conn) and repeated?(conn),
+      do: invalid_userinfo_request(conn),
+      else: userinfo_from_form(conn)
+  end
+
+  defp userinfo_from_form(conn) do
     case {bearer(conn), conn.body_params["access_token"]} do
       # RFC 6750 §2: a request uses one method of sending the token.
-      {header, body} when is_binary(header) and is_binary(body) ->
-        conn
-        |> no_store()
-        |> put_status(:bad_request)
-        |> json(%{"error" => "invalid_request"})
-
-      {header, body} ->
-        userinfo_for(conn, header || body)
+      {header, body} when is_binary(header) and is_binary(body) -> invalid_userinfo_request(conn)
+      {header, body} -> userinfo_for(conn, header || body)
     end
+  end
+
+  defp invalid_userinfo_request(conn) do
+    conn
+    |> no_store()
+    |> put_status(:bad_request)
+    |> json(%{"error" => "invalid_request"})
   end
 
   defp userinfo_for(conn, access_token) do
