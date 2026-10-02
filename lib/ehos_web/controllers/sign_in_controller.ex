@@ -24,7 +24,7 @@ defmodule EhosWeb.SignInController do
 
     cond do
       byte_size(conn.query_string) > @max_request_bytes -> refused(conn, :too_large)
-      malformed?(pairs) -> refused(conn, :repeated_parameter)
+      malformed?(pairs, ["resource"]) -> refused(conn, :repeated_parameter)
       true -> decide(conn, pairs)
     end
   end
@@ -75,10 +75,11 @@ defmodule EhosWeb.SignInController do
   # `resource`, and something in front of EHOS may read a request otherwise.
   defp pairs(conn), do: conn.query_string |> URI.query_decoder() |> Enum.to_list()
 
-  # RFC 6749 §3.1: a parameter is sent at most once, except `resource` (RFC 8707 §2). No parameter
-  # of the protocol has brackets in its name.
-  defp malformed?(pairs) do
-    keys = pairs |> Enum.map(&elem(&1, 0)) |> Enum.reject(&(&1 == "resource"))
+  # RFC 6749 §3.1, §3.2: a parameter is sent at most once, except the `repeatable` ones (RFC 8707
+  # §2: `resource` at the authorization endpoint). No parameter of the protocol has brackets in its
+  # name.
+  defp malformed?(pairs, repeatable) do
+    keys = pairs |> Enum.map(&elem(&1, 0)) |> Enum.reject(&(&1 in repeatable))
     Enum.any?(keys, &String.contains?(&1, "[")) or length(keys) != length(Enum.uniq(keys))
   end
 
@@ -119,7 +120,7 @@ defmodule EhosWeb.SignInController do
   def end_session(conn, _params) do
     pairs = pairs(conn)
 
-    if malformed?(pairs),
+    if malformed?(pairs, ["resource"]),
       do: refused(conn, :repeated_parameter),
       else: decide_end_session(conn, params(pairs))
   end
@@ -193,16 +194,32 @@ defmodule EhosWeb.SignInController do
   # logs in front of EHOS would keep a refresh token or an assertion.
   def token(conn, _params) do
     case form_params(conn) do
-      {:ok, params} -> respond(conn, SignIn.token(params))
-      :error -> respond(conn, {:error, 400, "invalid_request", "a form body is required"})
+      {:ok, params} ->
+        respond(conn, SignIn.token(params))
+
+      :error ->
+        respond(conn, {:error, 400, "invalid_request", "a form body is required"})
+
+      :repeated ->
+        respond(
+          conn,
+          {:error, 400, "invalid_request", "each parameter is sent once, by its plain name"}
+        )
     end
   end
 
-  # RFC 6749 §3.2: the request is `application/x-www-form-urlencoded`, not JSON or multipart.
+  # RFC 6749 §3.2: the request is `application/x-www-form-urlencoded`, not JSON or multipart, and
+  # names each parameter once, `resource` too: a token request names one (D-64). The pairs are
+  # read from the body as it was sent (EhosWeb.FormBodyReader), as Plug keeps the last of a
+  # repeated key.
   defp form_params(conn) do
     case get_req_header(conn, "content-type") do
-      ["application/x-www-form-urlencoded" <> _charset] -> {:ok, conn.body_params}
-      _other -> :error
+      ["application/x-www-form-urlencoded" <> _charset] ->
+        pairs = (conn.private[:ehos_form_body] || "") |> URI.query_decoder() |> Enum.to_list()
+        if malformed?(pairs, []), do: :repeated, else: {:ok, conn.body_params}
+
+      _other ->
+        :error
     end
   end
 

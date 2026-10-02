@@ -723,6 +723,90 @@ defmodule EhosWeb.SignIn.TokenTest do
     end
   end
 
+  ## Repeated parameters
+
+  # #124, RFC 6749 §3.2: each parameter at most once. Plug keeps the last value of a repeated key,
+  # so the token endpoint reads the body as it was sent (EhosWeb.FormBodyReader).
+  describe "a repeated parameter" do
+    # The request's own form body, with `extra` appended as it is, so a key can be sent twice.
+    defp sent_twice(params, extra) do
+      build_conn()
+      |> put_req_header("content-type", "application/x-www-form-urlencoded")
+      |> post("/oauth/token", URI.encode_query(params) <> "&" <> extra)
+    end
+
+    test "resource twice at the code exchange is invalid_request, and nothing is issued",
+         context do
+      bind_role(
+        context.grace,
+        context.other_role,
+        {:application, context.other_application, context.production.id}
+      )
+
+      code = code(context, nil, %{"resource" => [context.own_address, context.other_address]})
+
+      params =
+        context
+        |> client_auth()
+        |> Map.merge(%{
+          "grant_type" => "authorization_code",
+          "code" => code,
+          "redirect_uri" => context.client.redirect_uri,
+          "code_verifier" => verifier(),
+          "resource" => context.own_address
+        })
+
+      conn = sent_twice(params, "resource=" <> URI.encode_www_form(context.other_address))
+
+      assert %{"error" => "invalid_request"} = json_response(conn, 400)
+      assert issuances(:allowed) == []
+
+      # Refused before the code was presented: it is still unspent.
+      assert %{"access_token" => _} = context |> exchange(code) |> json_response(200)
+    end
+
+    test "resource twice at a renewal is invalid_request, and the token kept", context do
+      bind_role(
+        context.grace,
+        context.other_role,
+        {:application, context.other_application, context.production.id}
+      )
+
+      body =
+        context
+        |> exchange(
+          code(context, nil, %{"resource" => [context.own_address, context.other_address]})
+        )
+        |> json_response(200)
+
+      params =
+        context
+        |> client_auth()
+        |> Map.merge(%{
+          "grant_type" => "refresh_token",
+          "refresh_token" => body["refresh_token"],
+          "resource" => context.own_address
+        })
+
+      conn = sent_twice(params, "resource=" <> URI.encode_www_form(context.other_address))
+      assert %{"error" => "invalid_request"} = json_response(conn, 400)
+
+      assert %{"access_token" => _} =
+               context |> refresh(body["refresh_token"]) |> json_response(200)
+    end
+
+    test "any other parameter twice, or a name with brackets, is invalid_request", context do
+      params =
+        context
+        |> client_auth()
+        |> Map.merge(%{"grant_type" => "refresh_token", "refresh_token" => "a-token"})
+
+      for extra <- ["grant_type=authorization_code", "client_assertion=x", "refresh_token[x]=y"] do
+        assert %{"error" => "invalid_request"} = params |> sent_twice(extra) |> json_response(400)
+      end
+    end
+  end
+
   ## Pruning
 
   # #138: what sign-in no longer needs is pruned by Ehos.SignIn.Pruner alone. A prune on the

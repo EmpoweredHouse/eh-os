@@ -64,10 +64,13 @@ defmodule EhosWeb.Endpoint do
     ],
     length: Ehos.Applications.max_manifest_bytes()
 
+  # The token endpoint's form body is also kept as it was sent, so a repeated parameter, of which
+  # the parser keeps the last, is refused (#124).
   plug Plug.Parsers,
     parsers: [:urlencoded, :multipart, :json],
     pass: ["*/*"],
-    json_decoder: Phoenix.json_library()
+    json_decoder: Phoenix.json_library(),
+    body_reader: {EhosWeb.FormBodyReader, :read_body, []}
 
   # D-49: text PostgreSQL cannot hold is refused here, for every route, before anything decides.
   plug EhosWeb.StorableText

@@ -89,6 +89,10 @@ break what the one before it offered.
   on the request after an authorization, a code exchange or a renewal, where a database error
   answered 500 for a code or a token already issued
   ([#138](https://github.com/EmpoweredHouse/eh-os/issues/138)).
+- Sign-in's token endpoint refuses a request that sends a parameter more than once, `resource`
+  among them, or names one with brackets, with `invalid_request`. It read the parameters Plug
+  decodes, which keep the last of a repeated key, so `resource=A&resource=B` was served for `B`
+  ([#124](https://github.com/EmpoweredHouse/eh-os/issues/124)).
 - While EHOS is unavailable, the chart answers `/oauth/token` and `/oauth/userinfo` with its JSON
   page rather than the console's HTML one, and that JSON also carries OAuth's
   `"error": "temporarily_unavailable"` and `error_description` beside `errors.detail`
