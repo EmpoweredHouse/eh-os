@@ -667,6 +667,24 @@ defmodule EhosWeb.SignIn.TokenTest do
       assert %{"refresh_token" => _} = json_response(conn, 200)
     end
 
+    test "`=` is the name \"\" to the parser, so twice it is a parameter sent twice", context do
+      %{"refresh_token" => refresh_token} = signed_in(context)
+
+      params =
+        Map.merge(client_auth(context), %{
+          "grant_type" => "refresh_token",
+          "refresh_token" => refresh_token
+        })
+
+      # The parser keeps the last, "", where a NUL in the first would be read past
+      # EhosWeb.StorableText.
+      assert %{"error" => "invalid_request"} =
+               build_conn()
+               |> put_req_header("content-type", "application/x-www-form-urlencoded")
+               |> post("/oauth/token", URI.encode_query(params) <> "&=%00&=")
+               |> json_response(400)
+    end
+
     test "is refused at the token endpoint's path however it is encoded", context do
       %{"refresh_token" => refresh_token} = signed_in(context)
 

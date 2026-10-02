@@ -12,6 +12,7 @@ defmodule EhosWeb.SignInController do
   use EhosWeb, :controller
 
   alias Ehos.SignIn
+  alias Plug.Conn.Utils
 
   # A request a browser carries, and EHOS keeps in the session cookie while the person signs in,
   # as it would be sent again: well below the cookie's 4 KB once signed and encoded, and far above
@@ -207,12 +208,16 @@ defmodule EhosWeb.SignInController do
   defp form_params(conn) do
     with [content_type] <- get_req_header(conn, "content-type"),
          {:ok, "application", "x-www-form-urlencoded", _params} <-
-           Plug.Conn.Utils.content_type(content_type) do
+           Utils.content_type(content_type) do
       conn.private
       |> Map.fetch!(:ehos_token_body)
+      # An empty segment, `a=1&&b=2`, names nothing, and the parser skips it too. Decoded, it
+      # would be `{"", ""}`, as `=` is, which the parser reads as the name "".
+      |> String.split("&")
+      |> Enum.reject(&(&1 == ""))
+      |> Enum.join("&")
       |> URI.query_decoder()
-      # An empty segment, `a=1&&b=2`, names nothing, and the parser skips it too.
-      |> Enum.reject(&(&1 == {"", ""}))
+      |> Enum.to_list()
       |> once()
     else
       _other -> {:error, "invalid_request", "a form body is required"}
