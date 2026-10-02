@@ -44,11 +44,10 @@ closed:
 - **Then step 3**, with the other applications' addresses from D-68, and clients derived from
   deployments wired into step 4's provider; then steps 5, 7 and 8.
 
-**Next:** [D-69](../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md), accepted by the user on 2
-October 2026: a client of sign-in is an application whose `ehos.yaml/v2` declares `sign_in`, not
-one with a public `web`. Now step 2a (PR #144) is reworked to key the client on
-`spec.signIn`, and `ehos.yaml/v2` with `sign_in` (step 3's first part) comes before step 2b, since
-no client can exist without it. Step 5 has a question for the user before its job reads D-66's
+**Next:** `ehos.yaml/v2` with `sign_in` (step 3's first part), on `stage-9/03b-ehos-yaml-v2`:
+the schema, its conversion from v1, the manifest carrying it and `spec.signIn`. Step 2a (PR #144,
+`fafc33e`) and D-69 (PR #145, `57f6b2f`) are merged. Then step 2b: clients derived from
+deployments. Step 5 has a question for the user before its job reads D-66's
 list: with `nonce` required (D-64), the suite's module `oidcc-ensure-request-without-nonce-succeeds`
 is expected to fail, and the list does not name it.
 

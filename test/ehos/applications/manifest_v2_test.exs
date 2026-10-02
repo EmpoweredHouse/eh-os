@@ -144,6 +144,27 @@ defmodule Ehos.Applications.ManifestV2Test do
       refute parsed(empty).canonical =~ "serves"
     end
 
+    # D-69: sign_in: {} signs people in, so it is not the empty object left out; its applications,
+    # a set, are sorted, and an empty list means its own application, as {} does.
+    test "keep sign_in, even empty, and sort its applications" do
+      v2 = Map.put(fixture(), "ehos_yaml", "ehos.yaml/v2")
+
+      absent = parsed(v2)
+      own = parsed(Map.put(v2, "sign_in", %{}))
+      own_listed = parsed(Map.put(v2, "sign_in", %{"applications" => []}))
+      others = parsed(Map.put(v2, "sign_in", %{"applications" => ["pages", "billing"]}))
+      reordered = parsed(Map.put(v2, "sign_in", %{"applications" => ["billing", "pages"]}))
+
+      refute own.digest == absent.digest
+      assert own.canonical =~ ~s("sign_in":{})
+      assert own_listed.digest == own.digest
+      assert others.digest == reordered.digest
+      assert others.canonical =~ ~s("sign_in":{"applications":["billing","pages"]})
+
+      # Not authority: an application's side agrees to it on its own (D-64).
+      assert others.authority_digest == absent.authority_digest
+    end
+
     test "change only the manifest digest when only serves or health changes" do
       original = parsed(fixture())
 
@@ -242,6 +263,31 @@ defmodule Ehos.Applications.ManifestV2Test do
              ]
     end
 
+    test "sign_in is read as ehos.yaml/v2 reads it, and names other applications only (D-69)" do
+      v2 = Map.put(fixture(), "ehos_yaml", "ehos.yaml/v2")
+
+      assert parsed(Map.put(v2, "sign_in", %{"applications" => ["pages"]})).manifest.runtime.sign_in ==
+               %EhosYaml.SignIn{applications: ["pages"]}
+
+      assert parsed(Map.put(v2, "sign_in", %{})).manifest.sign_in == %{}
+      assert parsed(v2).manifest.runtime.sign_in == nil
+
+      assert refused(Map.put(v2, "sign_in", %{"applications" => ["ledger"]})) == [
+               "sign_in.applications: names ledger, the manifest's own application"
+             ]
+
+      assert refused(Map.put(fixture(), "sign_in", %{})) == [
+               "sign_in: is not a field of ehos.yaml/v1"
+             ]
+
+      private = put_in(v2, ["serves", Access.at(0), "public"], false)
+
+      assert [
+               "sign_in: needs an entry of serves named web with public: true, where sign-in " <>
+                 "returns"
+             ] == refused(Map.put(private, "sign_in", %{}))
+    end
+
     test "health is required, as ehos.yaml requires it" do
       assert refused(Map.delete(fixture(), "health")) == ["health: is required"]
     end
@@ -253,7 +299,9 @@ defmodule Ehos.Applications.ManifestV2Test do
              ]
 
       assert refused(fixture() |> Map.put("ehos_yaml", "ehos.yaml/v9") |> Map.delete("health")) ==
-               ["ehos_yaml: must be a version of ehos.yaml EHOS accepts: ehos.yaml/v1"]
+               [
+                 "ehos_yaml: must be a version of ehos.yaml EHOS accepts: ehos.yaml/v1, ehos.yaml/v2"
+               ]
     end
 
     test "offers is refused as v1's capabilities and roles are" do

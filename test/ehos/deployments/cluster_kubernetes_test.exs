@@ -94,6 +94,19 @@ defmodule Ehos.Deployments.Cluster.KubernetesTest do
     assert body["spec"]["deployment"] == @id
   end
 
+  # D-69: what the operator keys a client key on, written only for a manifest declaring sign_in.
+  test "the spec has signIn only when the manifest declares sign_in, its applications sorted" do
+    refute Map.has_key?(Cluster.spec(deployment(), @id), "signIn")
+
+    signing_in =
+      put_in(deployment().runtime.sign_in, %EhosYaml.SignIn{applications: ["pages", "billing"]})
+
+    assert Cluster.spec(signing_in, @id)["signIn"] == %{"applications" => ["billing", "pages"]}
+
+    own = put_in(deployment().runtime.sign_in, %EhosYaml.SignIn{applications: []})
+    assert Cluster.spec(own, @id)["signIn"] == %{"applications" => []}
+  end
+
   test "lists every deployment's object in ehos-system, by name", context do
     test = self()
 

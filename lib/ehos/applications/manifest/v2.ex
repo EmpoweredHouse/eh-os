@@ -4,10 +4,11 @@ defmodule Ehos.Applications.Manifest.V2 do
   with what the application's contracts offer (D-52). Every key of that `ehos.yaml` but `schema`
   is at the same path, and `ehos_yaml` names the version it was written in.
 
-  `offers` is validated as v1's capabilities and roles are. `needs`, `serves` and `health` are
-  validated as an `ehos.yaml` of the version `ehos_yaml` names, by
+  `offers` is validated as v1's capabilities and roles are. `needs`, `serves`, `health` and, from
+  `ehos.yaml/v2`, `sign_in` are validated as an `ehos.yaml` of the version `ehos_yaml` names, by
   `Ehos.Applications.EhosYaml.read/1`, and the manifest keeps them as written beside what EHOS
-  reads from them, defaults applied, in `runtime`.
+  reads from them, defaults applied, in `runtime`. `sign_in.applications` names other applications
+  only, never the manifest's own (D-69).
   """
 
   use Ecto.Schema
@@ -20,7 +21,7 @@ defmodule Ehos.Applications.Manifest.V2 do
   @type t :: %__MODULE__{}
 
   @schema "ehos.manifest/v2"
-  @ehos_yaml_keys ~w(needs serves health)
+  @ehos_yaml_keys ~w(needs serves health sign_in)
 
   # D-52: every key a manifest accepts under `needs`, marked `:authority` when it names a
   # capability or a subscription, and so is part of the authority form, or `:runtime` when it asks
@@ -44,6 +45,7 @@ defmodule Ehos.Applications.Manifest.V2 do
     field :needs, :any, virtual: true
     field :serves, :any, virtual: true
     field :health, :any, virtual: true
+    field :sign_in, :any, virtual: true
     field :runtime, :any, virtual: true
   end
 
@@ -98,7 +100,8 @@ defmodule Ehos.Applications.Manifest.V2 do
   end
 
   @doc """
-  Reads `needs`, `serves` and `health` as an `ehos.yaml` of the version `ehos_yaml` names.
+  Reads `needs`, `serves`, `health` and `sign_in` as an `ehos.yaml` of the version `ehos_yaml`
+  names, and holds `sign_in.applications` to other applications than the manifest's own.
 
   Returns what EHOS reads from them, or each reason they are refused, naming the value's path.
   When `ehos_yaml` names no version EHOS accepts, they are not read, and the reason is
@@ -110,7 +113,7 @@ defmodule Ehos.Applications.Manifest.V2 do
       data = params |> Map.take(@ehos_yaml_keys) |> Map.put("schema", version)
 
       case EhosYaml.read(data) do
-        {:ok, model} -> {:ok, model}
+        {:ok, model} -> own_application(model, params["application"])
         {:error, errors} -> {:error, Enum.map(errors, &reason/1)}
       end
     else
@@ -119,6 +122,16 @@ defmodule Ehos.Applications.Manifest.V2 do
   end
 
   def read_runtime(_params), do: {:error, []}
+
+  # D-66, D-69: the list is of the others; its own application it always gets credentials for.
+  defp own_application(%EhosYaml{sign_in: %{applications: applications}} = model, application) do
+    if application in applications,
+      do:
+        {:error, ["sign_in.applications: names #{application}, the manifest's own application"]},
+      else: {:ok, model}
+  end
+
+  defp own_application(model, _application), do: {:ok, model}
 
   defp reason(%{path: "", message: message}), do: message
   defp reason(%{path: path, message: message}), do: "#{path}: #{message}"
@@ -132,6 +145,7 @@ defmodule Ehos.Applications.Manifest.V2 do
       | needs: Map.get(params, "needs"),
         serves: Map.get(params, "serves"),
         health: Map.fetch!(params, "health"),
+        sign_in: Map.get(params, "sign_in"),
         runtime: runtime
     }
   end

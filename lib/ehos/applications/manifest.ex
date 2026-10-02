@@ -258,6 +258,8 @@ defmodule Ehos.Applications.Manifest do
   The canonical form of a valid manifest before serialisation (D-38, D-52): string keys, absent
   optional fields left out, and every set of declarations sorted. `ehos.yaml`'s keys in v2 are
   kept as written, but for `serves`, sorted by name, and an empty `needs` or `serves`, left out.
+  `sign_in` is kept even when empty, since its presence is what signs people in (D-69); its
+  `applications`, a set, are sorted, and an empty list left out.
   """
   @spec canonical_map(t() | V2.t()) :: map()
   def canonical_map(%V2{} = manifest) do
@@ -279,6 +281,7 @@ defmodule Ehos.Applications.Manifest do
     )
     |> put_present("needs", manifest.needs)
     |> put_present("serves", manifest.serves && Enum.sort_by(manifest.serves, & &1["name"]))
+    |> put_sign_in(manifest.sign_in)
   end
 
   def canonical_map(%__MODULE__{} = manifest) do
@@ -294,6 +297,16 @@ defmodule Ehos.Applications.Manifest do
       "contracts",
       manifest.contracts |> Enum.sort_by(& &1.name) |> Enum.map(&contract_map/1)
     )
+  end
+
+  # D-69: `sign_in: {}` means something, so it is not left out as an empty object is.
+  defp put_sign_in(map, nil), do: map
+
+  defp put_sign_in(map, %{} = sign_in) do
+    case Enum.sort(Map.get(sign_in, "applications", [])) do
+      [] -> Map.put(map, "sign_in", %{})
+      applications -> Map.put(map, "sign_in", %{"applications" => applications})
+    end
   end
 
   defp capability_map(capability) do
