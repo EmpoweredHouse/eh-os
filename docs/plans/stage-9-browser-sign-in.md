@@ -45,10 +45,11 @@ closed:
   deployments wired into step 4's provider; then steps 5, 7 and 8.
 
 **Next:** D-68 was accepted by the user on 2 October 2026 (proposed in PR #140, `e1988f9`); then
-#127 and step 2, which writes D-68's key file and derives clients from deployments. #133's fix
-(PR #137, `801f758`) and #129's (PR #139, `b6775eb`) are merged. Step 5 has a question for the user before its job reads D-66's list: with `nonce` required
-(D-64), the suite's module `oidcc-ensure-request-without-nonce-succeeds` is expected to fail, and
-the list does not name it.
+the chart's JSON answer (#127) and step 2, which writes D-68's key file and derives clients from
+deployments. #133's fix (PR #137, `801f758`) and #129's (PR #139, `b6775eb`) are merged. Step 5
+has a question for the user before its job reads D-66's list: with `nonce` required (D-64), the
+suite's module `oidcc-ensure-request-without-nonce-succeeds` is expected to fail, and the list does
+not name it.
 
 ## Context
 
