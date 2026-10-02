@@ -151,6 +151,39 @@ spec:
             status:
               description: Written by the operator only.
               properties:
+                clientKey:
+                  description: "The public half of the workload's client key, when it serves pages: the JWK the governance plane checks its sign-in assertions against (D-64, D-68)."
+                  properties:
+                    alg:
+                      enum:
+                        - Ed25519
+                      type: string
+                    crv:
+                      enum:
+                        - Ed25519
+                      type: string
+                    kid:
+                      pattern: ^[A-Za-z0-9_-]{43}$
+                      type: string
+                    kty:
+                      enum:
+                        - OKP
+                      type: string
+                    use:
+                      enum:
+                        - sig
+                      type: string
+                    x:
+                      pattern: ^[A-Za-z0-9_-]{43}$
+                      type: string
+                  required:
+                    - kty
+                    - crv
+                    - x
+                    - use
+                    - alg
+                    - kid
+                  type: object
                 conditions:
                   items:
                     properties:

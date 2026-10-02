@@ -104,8 +104,8 @@ defmodule Ehos.Operator.DeploymentController do
            {:ok, axn} <- data(axn, workload.binding, settings),
            {:ok, axn, source} <- rollout(axn, workload),
            {:ok, applied, source} <- source_workload(axn, workload, source),
-           :ok <- applied_workload(axn, applied, settings, source) do
-        {:ok, observed(axn, applied, source)}
+           {:ok, client_key} <- applied_workload(axn, applied, settings, source) do
+        {:ok, axn |> observed(applied, source) |> client_key(client_key)}
       else
         # Before the data was looked at: neither is ready, for the same reason.
         {:error, reason, message} ->
@@ -259,7 +259,7 @@ defmodule Ehos.Operator.DeploymentController do
   # workload's step answers: a pass that loses them would run the grants again.
   defp applied_workload(axn, workload, settings, source) do
     case workload(axn.conn, axn.resource, workload, settings, source) do
-      :ok -> :ok
+      {:ok, client_key} -> {:ok, client_key}
       {:error, reason, message} -> {:error, axn, reason, message}
     end
   end
@@ -287,17 +287,19 @@ defmodule Ehos.Operator.DeploymentController do
          :ok <- names_free(workload, "Service", found_services, object_names(services)),
          :ok <- names_free(workload, "Ingress", found_ingresses, object_names(ingresses)),
          :ok <- secret_key_base(conn, workload),
+         {:ok, client_key} <- sign_in_key(conn, workload),
          :ok <- each(services, &applied(conn, &1, "ServiceNotApplied")),
          :ok <- each(ingresses, &applied(conn, &1, "IngressNotApplied")),
          :ok <- ingress_rule(conn, workload, settings),
-         do:
+         :ok <-
            applied(
              conn,
              workload
              |> Workload.deployment(settings, settings.pull_credential != nil)
              |> Rollout.mark(resource, source),
              "DeploymentNotApplied"
-           )
+           ),
+         do: {:ok, client_key}
   end
 
   defp object_names(manifests), do: Enum.map(manifests, & &1["metadata"]["name"])
@@ -385,6 +387,59 @@ defmodule Ehos.Operator.DeploymentController do
         {:error, "SecretNotWritten", describe(reason)}
     end
   end
+
+  # D-64, D-68: a workload that serves pages has a client key, made once like SECRET_KEY_BASE and
+  # never rewritten, so a redeploy keeps the client's key; its public half is what the pass
+  # reports. One that serves none has no key reported, and any key it had is left until the
+  # deployment goes. A Secret that is not D-68's key is reported, never replaced.
+  defp sign_in_key(conn, workload) do
+    if Workload.serves_pages?(workload),
+      do: kept_sign_in_key(conn, workload),
+      else: {:ok, nil}
+  end
+
+  defp kept_sign_in_key(conn, workload) do
+    name = Workload.sign_in_key_name(workload)
+    namespace = Workload.namespace(workload)
+
+    case Kube.impl().get(conn, "v1", "Secret", namespace, name) do
+      {:ok, secret} -> public_key(secret)
+      {:error, :not_found} -> new_sign_in_key(conn, workload, namespace, name)
+      {:error, reason} -> {:error, "SignInKeyNotWritten", describe(reason)}
+    end
+  end
+
+  # Read back once made: the key another pass made first, if it did, is the one kept.
+  defp new_sign_in_key(conn, workload, namespace, name) do
+    with result when result in [:ok, {:error, :already_exists}] <-
+           Kube.impl().create(conn, Workload.sign_in_key(workload)),
+         {:ok, secret} <- Kube.impl().get(conn, "v1", "Secret", namespace, name) do
+      public_key(secret)
+    else
+      {:error, reason} -> {:error, "SignInKeyNotWritten", describe(reason)}
+    end
+  end
+
+  defp public_key(%{"data" => %{} = data}) do
+    with {:ok, encoded} <- Map.fetch(data, Workload.sign_in_key_file()),
+         {:ok, json} <- Base.decode64(encoded),
+         {:ok, public} <- Workload.public_key(json) do
+      {:ok, public}
+    else
+      _invalid ->
+        {:error, "SignInKeyInvalid", "The client key's Secret does not hold D-68's key."}
+    end
+  end
+
+  defp public_key(_secret),
+    do: {:error, "SignInKeyInvalid", "The client key's Secret does not hold D-68's key."}
+
+  # D-68: the public JWK the governance plane reads, or none for a workload that serves no pages.
+  defp client_key(axn, nil),
+    do: Axn.update_status(axn, &Map.delete(&1, "clientKey"))
+
+  defp client_key(axn, public),
+    do: Axn.update_status(axn, &Map.put(&1, "clientKey", public))
 
   # Without a public entry there is no rule, and one an earlier spec had goes; the binding's rule,
   # which carries the same labels, stays.
@@ -930,7 +985,8 @@ defmodule Ehos.Operator.DeploymentController do
     [
       {"apps/v1", "Deployment", names.application},
       {"networking.k8s.io/v1", "NetworkPolicy", Workload.network_policy_name(names)},
-      {"v1", "Secret", Workload.secret_key_base_name(names)}
+      {"v1", "Secret", Workload.secret_key_base_name(names)},
+      {"v1", "Secret", Workload.sign_in_key_name(names)}
     ]
   end
 

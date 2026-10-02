@@ -18,7 +18,11 @@ defmodule Ehos.Operator.Workload do
       annotations and, when it asks for one, a certificate for that host (D-62);
     * the rule that admits the ingress controller to the public entries' ports, and nothing else,
       since an environment denies all ingress otherwise;
-    * `SECRET_KEY_BASE`, generated once and kept in the namespace (D-56).
+    * `SECRET_KEY_BASE`, generated once and kept in the namespace (D-56);
+    * when its entry `web` is public, so it serves pages and is a client of sign-in (D-64), its
+      client key: an Ed25519 key pair generated once and kept in the namespace, the private JWK
+      mounted into the serving container, whose public half the operator reports in the
+      deployment's status (D-68).
 
   The workload is given exactly what D-56 lists, the secret values from Secrets: the runtime
   role's `DATABASE_URL` to the serving container, the owner's to the migration. The health port is
@@ -66,6 +70,11 @@ defmodule Ehos.Operator.Workload do
   @user 65_534
   @component "app.kubernetes.io/component"
   @ca_dir "/etc/ehos/ca"
+  # D-68: the client key, mounted for the serving container alone.
+  @sign_in_dir "/etc/ehos/sign-in"
+  @sign_in_file "client.jwk"
+  # The members of the private key file (D-68), and of its public half, which lacks "d".
+  @private_members ~w(alg crv d kid kty use x)
   @data_ca_dir "/etc/ehos/data-ca"
 
   @doc """
@@ -289,6 +298,78 @@ defmodule Ehos.Operator.Workload do
     }
   end
 
+  @doc """
+  Whether the workload serves pages, and so is a client of sign-in (D-64): its entry `web` is
+  public, the host its callback and post-logout addresses are on (D-68).
+  """
+  @spec serves_pages?(t()) :: boolean()
+  def serves_pages?(%__MODULE__{serves: serves}),
+    do: Enum.any?(serves, &(&1.name == "web" and &1.public))
+
+  @doc "The client identifier of the workload in its environment (D-64): `<application>/<environment>`."
+  @spec client_id(names()) :: String.t()
+  def client_id(%{application: application, environment: environment}),
+    do: "#{application}/#{environment}"
+
+  @doc "The name of the Secret holding the workload's client key (D-68)."
+  @spec sign_in_key_name(names()) :: String.t()
+  def sign_in_key_name(%{application: application}), do: "ehos-sign-in-key-" <> application
+
+  @doc "The key of the Secret's data that holds the private JWK, and the file it is mounted as."
+  @spec sign_in_key_file() :: String.t()
+  def sign_in_key_file, do: @sign_in_file
+
+  @doc """
+  The Secret holding the workload's client key (D-64, D-68), made once and never read by anyone
+  but the operator and the workload: a new Ed25519 key, as a private JWK with `use` `sig`, `alg`
+  `Ed25519` and its RFC 7638 thumbprint as `kid`.
+  """
+  @spec sign_in_key(t()) :: map()
+  def sign_in_key(%__MODULE__{} = workload) do
+    key = JOSE.JWK.generate_key({:okp, :Ed25519})
+    {_modules, private} = JOSE.JWK.to_map(key)
+
+    jwk =
+      Map.merge(private, %{
+        "use" => "sig",
+        "alg" => "Ed25519",
+        "kid" => JOSE.JWK.thumbprint(key)
+      })
+
+    %{
+      "apiVersion" => "v1",
+      "kind" => "Secret",
+      "type" => "Opaque",
+      "metadata" => metadata(sign_in_key_name(workload), workload),
+      "stringData" => %{@sign_in_file => Jason.encode!(jwk)}
+    }
+  end
+
+  @doc """
+  The public half of the private JWK `json`, as the deployment's status reports it (D-68): the
+  same members without `d`. Refused unless it is exactly D-68's key, with a `kid` that is its
+  public key's thumbprint, so a Secret changed by hand is never reported as the client's key.
+  """
+  @spec public_key(String.t()) :: {:ok, map()} | :error
+  def public_key(json) when is_binary(json) do
+    with {:ok, %{"kty" => "OKP", "crv" => "Ed25519", "use" => "sig", "alg" => "Ed25519"} = jwk} <-
+           Jason.decode(json),
+         true <- jwk |> Map.keys() |> Enum.sort() == @private_members,
+         true <- Enum.all?(@private_members, &is_binary(jwk[&1])),
+         public = Map.delete(jwk, "d"),
+         true <- thumbprint(public) == {:ok, jwk["kid"]} do
+      {:ok, public}
+    else
+      _invalid -> :error
+    end
+  end
+
+  defp thumbprint(public) do
+    {:ok, public |> JOSE.JWK.from_map() |> JOSE.JWK.thumbprint()}
+  rescue
+    _malformed -> :error
+  end
+
   @doc "The name of the rule admitting the ingress controller to the public entries."
   @spec network_policy_name(names()) :: String.t()
   def network_policy_name(%{application: application}),
@@ -379,8 +460,14 @@ defmodule Ehos.Operator.Workload do
       "startupProbe" =>
         probe(health.live, health.port, %{"periodSeconds" => 2, "failureThreshold" => 60}),
       "securityContext" => container_security(),
-      "volumeMounts" => mounts(workload, settings)
+      "volumeMounts" => mounts(workload, settings) ++ sign_in_mount(workload)
     }
+  end
+
+  defp sign_in_mount(workload) do
+    if serves_pages?(workload),
+      do: [%{"name" => "sign-in-key", "mountPath" => @sign_in_dir, "readOnly" => true}],
+      else: []
   end
 
   defp probe(path, port, timing) do
@@ -415,8 +502,20 @@ defmodule Ehos.Operator.Workload do
       [
         value("PHX_SERVER", "true"),
         secret("SECRET_KEY_BASE", secret_key_base_name(workload), "secret_key_base")
-      ] ++ database(workload.binding, role)
+      ] ++ database(workload.binding, role) ++ client(workload, role)
   end
+
+  # D-64, D-68: the serving container signs people in; the migration does not.
+  defp client(workload, :app) do
+    if serves_pages?(workload),
+      do: [
+        value("EHOS_CLIENT_ID", client_id(workload)),
+        value("EHOS_CLIENT_KEY_FILE", @sign_in_dir <> "/" <> @sign_in_file)
+      ],
+      else: []
+  end
+
+  defp client(_workload, _role), do: []
 
   # D-56: the host of its public address; `web`'s when it is public, else the first public one's.
   defp phx_host(workload, settings) do
@@ -473,7 +572,23 @@ defmodule Ehos.Operator.Workload do
       if(workload.binding,
         do: [%{"name" => "data-ca", "configMap" => %{"name" => "ehos-data-ca"}}],
         else: []
-      )
+      ) ++ sign_in_volume(workload)
+  end
+
+  # Readable by the workload's group alone (fsGroup), and only the private JWK.
+  defp sign_in_volume(workload) do
+    if serves_pages?(workload),
+      do: [
+        %{
+          "name" => "sign-in-key",
+          "secret" => %{
+            "secretName" => sign_in_key_name(workload),
+            "defaultMode" => 0o440,
+            "items" => [%{"key" => @sign_in_file, "path" => @sign_in_file}]
+          }
+        }
+      ],
+      else: []
   end
 
   @doc "A `Service` per entry: the stable address inside the installation (D-55)."

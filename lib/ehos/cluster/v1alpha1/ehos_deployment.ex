@@ -136,6 +136,21 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
               format: :int64,
               description:
                 "The generation whose rollout stalled, which is not applied again (D-65)."
+            },
+            clientKey: %{
+              type: :object,
+              description:
+                "The public half of the workload's client key, when it serves pages: the " <>
+                  "JWK the governance plane checks its sign-in assertions against (D-64, D-68).",
+              required: ~w(kty crv x use alg kid),
+              properties: %{
+                kty: %{type: :string, enum: ["OKP"]},
+                crv: %{type: :string, enum: ["Ed25519"]},
+                x: %{type: :string, pattern: "^[A-Za-z0-9_-]{43}$"},
+                use: %{type: :string, enum: ["sig"]},
+                alg: %{type: :string, enum: ["Ed25519"]},
+                kid: %{type: :string, pattern: "^[A-Za-z0-9_-]{43}$"}
+              }
             }
           })
           # One deployment per application and environment, which the operator's objects there

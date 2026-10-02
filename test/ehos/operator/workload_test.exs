@@ -71,7 +71,10 @@ defmodule Ehos.Operator.WorkloadTest do
                "DATABASE_URL" =>
                  {:secret, %{"name" => "ehos-role-ehos-ledger-production-app", "key" => "uri"}},
                "DATABASE_SCHEMA" => "ehos_ledger_production",
-               "DATABASE_CA_CERT_FILE" => "/etc/ehos/data-ca/ca.crt"
+               "DATABASE_CA_CERT_FILE" => "/etc/ehos/data-ca/ca.crt",
+               # D-64, D-68: its entry web is public, so it serves pages.
+               "EHOS_CLIENT_ID" => "ledger/production",
+               "EHOS_CLIENT_KEY_FILE" => "/etc/ehos/sign-in/client.jwk"
              }
     end
 
@@ -84,8 +87,10 @@ defmodule Ehos.Operator.WorkloadTest do
       assert {:secret, %{"name" => "ehos-role-ehos-ledger-production-app"}} =
                variables(container(deployment))["DATABASE_URL"]
 
+      # The migration signs nobody in, so it has no client key either.
       assert Map.delete(variables(migration(deployment)), "DATABASE_URL") ==
-               Map.delete(variables(container(deployment)), "DATABASE_URL")
+               variables(container(deployment))
+               |> Map.drop(["DATABASE_URL", "EHOS_CLIENT_ID", "EHOS_CLIENT_KEY_FILE"])
     end
 
     test "name no database for a workload that needs none, and no migration runs" do
@@ -115,6 +120,32 @@ defmodule Ehos.Operator.WorkloadTest do
 
       assert variables(container(deployment(%{"serves" => api})))["PHX_HOST"] ==
                "ledger-api.production.ehos.localhost"
+    end
+
+    test "name a client and mount its key only for a workload whose entry web is public (D-64, D-68)" do
+      deployment = deployment()
+      volume = Enum.find(pod(deployment)["volumes"], &(&1["name"] == "sign-in-key"))
+
+      assert volume["secret"] == %{
+               "secretName" => "ehos-sign-in-key-ledger",
+               "defaultMode" => 0o440,
+               "items" => [%{"key" => "client.jwk", "path" => "client.jwk"}]
+             }
+
+      assert %{"mountPath" => "/etc/ehos/sign-in", "readOnly" => true} =
+               Enum.find(container(deployment)["volumeMounts"], &(&1["name"] == "sign-in-key"))
+
+      refute Enum.any?(migration(deployment)["volumeMounts"], &(&1["name"] == "sign-in-key"))
+
+      for serves <- [
+            [%{"name" => "web", "port" => 4000, "public" => false}],
+            [%{"name" => "api", "port" => 4002, "public" => true}]
+          ] do
+        deployment = deployment(%{"serves" => serves})
+        refute Map.has_key?(variables(container(deployment)), "EHOS_CLIENT_ID")
+        refute Map.has_key?(variables(container(deployment)), "EHOS_CLIENT_KEY_FILE")
+        refute Enum.any?(pod(deployment)["volumes"], &(&1["name"] == "sign-in-key"))
+      end
     end
 
     test "are not joined by one per Service in the namespace" do
@@ -283,6 +314,46 @@ defmodule Ehos.Operator.WorkloadTest do
 
       private = [%{"name" => "web", "port" => 4000, "public" => false}]
       assert Workload.network_policy(workload!(%{"serves" => private}), settings()) == nil
+    end
+
+    test "the client key is a new Ed25519 JWK each time it is made, with its thumbprint as kid (D-68)" do
+      first = Workload.sign_in_key(workload!())
+      second = Workload.sign_in_key(workload!())
+
+      assert first["metadata"]["name"] == "ehos-sign-in-key-ledger"
+      jwk = Jason.decode!(first["stringData"]["client.jwk"])
+
+      assert jwk |> Map.keys() |> Enum.sort() == ~w(alg crv d kid kty use x)
+      assert %{"kty" => "OKP", "crv" => "Ed25519", "use" => "sig", "alg" => "Ed25519"} = jwk
+
+      # RFC 7638: SHA-256 over the required members, in lexicographic order, without spaces.
+      canonical = ~s({"crv":"Ed25519","kty":"OKP","x":"#{jwk["x"]}"})
+
+      assert jwk["kid"] ==
+               Base.url_encode64(:crypto.hash(:sha256, canonical), padding: false)
+
+      refute first["stringData"] == second["stringData"]
+    end
+
+    test "the client key's public half is the same JWK without d, and only D-68's key has one" do
+      json = Workload.sign_in_key(workload!())["stringData"]["client.jwk"]
+      jwk = Jason.decode!(json)
+
+      assert Workload.public_key(json) == {:ok, Map.delete(jwk, "d")}
+
+      for invalid <- [
+            Map.put(jwk, "kid", "another"),
+            Map.put(jwk, "use", "enc"),
+            Map.put(jwk, "alg", "EdDSA"),
+            Map.put(jwk, "extra", "member"),
+            Map.delete(jwk, "d"),
+            Map.put(jwk, "x", 1)
+          ] do
+        assert Workload.public_key(Jason.encode!(invalid)) == :error, inspect(invalid)
+      end
+
+      assert Workload.public_key("not json") == :error
+      assert Workload.public_key("[]") == :error
     end
 
     test "SECRET_KEY_BASE is new each time it is made, 64 random bytes" do
