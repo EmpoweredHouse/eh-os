@@ -569,17 +569,13 @@ defmodule EhosWeb.SignIn.TokenTest do
       assert id_token["aud"] == context.client.client_id
       assert is_binary(id_token["sid"])
       assert id_token["iat"] >= before
+      assert id_token["exp"] == id_token["iat"] + Credentials.lifetime_seconds()
       refute Map.has_key?(id_token, "nonce")
       refute Map.has_key?(id_token, "at_hash")
       refute Map.has_key?(id_token, "cap")
 
       config =
-        Attesto.Config.new(
-          issuer: Credentials.issuer(),
-          audience: Credentials.issuer(),
-          keystore: Ehos.SignIn.Keystore,
-          principal_kinds: [Attesto.PrincipalKind.new("person", "person_")]
-        )
+        Ehos.SignIn.attesto_config()
 
       assert {:ok, %{"sub" => sub}} =
                Attesto.IDToken.verify(config, renewed["id_token"],

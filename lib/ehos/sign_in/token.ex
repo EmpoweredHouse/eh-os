@@ -458,7 +458,7 @@ defmodule Ehos.SignIn.Token do
       [auth_time: claims["auth_time"], sid: claims["sid"]]
       |> then(&if claims["nonce"], do: Keyword.put(&1, :nonce, claims["nonce"]), else: &1)
 
-    # As long as a credential: an ID token is for the session's start, not a long-lived proof.
+    # Each one, at the code exchange or a renewal, lives as long as the credential beside it.
     IDToken.mint(
       SignIn.attesto_config(),
       person.id,
