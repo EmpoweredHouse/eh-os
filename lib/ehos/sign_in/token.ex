@@ -196,9 +196,9 @@ defmodule Ehos.SignIn.Token do
   # application, then the others in the order the request named them, for the first where the
   # person holds a role. Either way only those the client may still get credentials for: an
   # agreement withdrawn since the code was issued takes its application out (D-70).
-  defp code_audiences(_person, client, granted, nil) do
+  defp code_audiences(person, client, granted, nil) do
     case Enum.filter(List.wrap(granted), &(&1 in Map.values(client.resources))) do
-      [] -> {:error, :invalid_target}
+      [] -> refuse_target(person, client, nil)
       audiences -> {:ok, audiences}
     end
   end
@@ -416,15 +416,21 @@ defmodule Ehos.SignIn.Token do
          true <- audience in List.wrap(granted) do
       {:ok, audience}
     else
-      _outside ->
-        _ =
-          Audit.refused(Scope.api(person), "credential.issue", :invalid_target,
-            subject_id: person.id,
-            details: %{"client_id" => client.client_id, "resource" => Audit.given(resource)}
-          )
-
-        {:error, :invalid_target}
+      _outside -> refuse_target(person, client, resource)
     end
+  end
+
+  defp refuse_target(person, client, resource) do
+    _ =
+      Audit.refused(Scope.api(person), "credential.issue", :invalid_target,
+        subject_id: person.id,
+        details: %{
+          "client_id" => client.client_id,
+          "resource" => resource && Audit.given(resource)
+        }
+      )
+
+    {:error, :invalid_target}
   end
 
   # A session that signed out, under the lock its sign-out takes, before anything is issued for it.

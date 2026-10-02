@@ -364,10 +364,11 @@ defmodule EhosWeb.ApplicationLive do
 
     tabs = Deployments.visible_environments(scope, application)
 
-    # D-65; and D-70: the sign-in section lists other applications' deployments there.
+    # D-65, and D-70: the sign-in section lists other applications' deployments there. Every move
+    # in an environment, this application's included, is sent on its topic, once.
     :ok =
       if connected?(socket),
-        do: subscribe([{:application, application.id} | Enum.map(tabs, &{:environment, &1.id})]),
+        do: subscribe(Enum.map(tabs, &{:environment, &1.id})),
         else: :ok
 
     {:ok,
@@ -587,8 +588,8 @@ defmodule EhosWeb.ApplicationLive do
 
   defp refused(action, :forbidden, application, environment),
     do:
-      "To #{action} needs ehos.application.deploy for #{application.name} in " <>
-        "#{environment.name}."
+      "Only someone who may deploy #{application.name} in #{environment.name} may #{action} " <>
+        "(ehos.application.deploy)."
 
   defp refused(_action, :not_requested, application, environment),
     do: "That application's pages no longer ask for #{application.name} in #{environment.name}."

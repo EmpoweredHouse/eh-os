@@ -104,7 +104,9 @@ defmodule Ehos.SignIn.Agreements do
   # one, whose pages are served and whose client grants, or one on its way to replace it. So pages
   # being served still ask while a later deployment that drops the application rolls out, and a
   # deployment asks from its decision, before it is active.
-  defp asking(name, environment_id, client_id \\ nil) do
+  defp asking(name, environment_id), do: Repo.all(asking_query(name, environment_id, nil))
+
+  defp asking_query(name, environment_id, client_id) do
     query =
       from d in Deployment,
         join: a in assoc(d, :application),
@@ -114,10 +116,7 @@ defmodule Ehos.SignIn.Agreements do
         distinct: true,
         select: a.name
 
-    query =
-      if client_id, do: from([d] in query, where: d.application_id == ^client_id), else: query
-
-    Repo.all(query)
+    if client_id, do: from([d] in query, where: d.application_id == ^client_id), else: query
   end
 
   @doc """
@@ -133,10 +132,10 @@ defmodule Ehos.SignIn.Agreements do
           where:
             d.application_id == ^id and d.environment_id == ^environment_id and
               d.state in @in_force,
-          select: d.spec
+          select: fragment("?->'signIn'", d.spec)
       )
 
-    case for(%{"signIn" => %{"applications" => named}} when is_list(named) <- specs, do: named) do
+    case for(%{"applications" => named} when is_list(named) <- specs, do: named) do
       [] -> nil
       lists -> lists |> Enum.concat() |> Enum.uniq()
     end
@@ -228,7 +227,7 @@ defmodule Ehos.SignIn.Agreements do
   defp requested(nil, _application, _environment), do: {:error, :not_requested}
 
   defp requested(%Application{id: id}, application, environment) do
-    if asking(application.name, environment.id, id) != [],
+    if Repo.exists?(asking_query(application.name, environment.id, id)),
       do: :ok,
       else: {:error, :not_requested}
   end
