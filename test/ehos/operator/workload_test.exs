@@ -177,9 +177,11 @@ defmodule Ehos.Operator.WorkloadTest do
     end
 
     # D-68: the operator and the governance plane each build the address that names an
-    # application; pages send the one and the client's resources are keyed by the other.
+    # application; pages send the one and the client's resources are keyed by the other. Given one
+    # domain, they build one string. That the operator's domain is the issuer's host is the chart's:
+    # both come from ehos.host, as deploy/charts/ehos/tests/operator_test.yaml pins.
     @tag evidence: "D-68"
-    test "name another application by the address the governance plane maps to its audience" do
+    test "name another application as the governance plane does, given the same domain" do
       domain = URI.parse(Ehos.Credentials.issuer()).host
 
       for {application, environment} <- [{"tax", "production"}, {"a-b", "c-1"}] do
