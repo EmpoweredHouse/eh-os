@@ -13,7 +13,7 @@ the migrations and `runtime` for the server: only the database role differs (D-3
 {{- /* D-30: `helm upgrade --reuse-values` from 0.1.0 leaves `url` missing; that means https:443. */}}
 {{- $url := .Values.governance.url | default dict }}
 - name: PHX_URL_SCHEME
-  value: {{ $url.scheme | default "https" | quote }}
+  value: {{ include "ehos.urlScheme" . | quote }}
 - name: PHX_URL_PORT
   value: {{ $url.port | default 443 | quote }}
 {{- /* D-45: TLS ends at this Ingress, so plain HTTP reaching it is redirected. */}}

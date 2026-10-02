@@ -99,6 +99,90 @@ defmodule Ehos.Credentials do
   end
 
   @doc """
+  `:ok` when `issuer` is an HTTPS address, or a plain HTTP one on `localhost`, `127.0.0.1` or `::1`,
+  of a scheme, a host and a port alone, or why it is not (#118). The governance plane does not
+  start otherwise: `/.well-known/ehos-issuer` (D-44) and `/.well-known/openid-configuration` (D-64)
+  would publish it with its `jwks_uri`, and a verifier laxer than `eh_os_contract_auth`, which
+  fetches keys over HTTPS but on those hosts, would take the keys and the lifetime bound over plain
+  HTTP.
+
+  The host is a lowercase DNS name, an IPv4 address in its one dotted form (not `127.1` or
+  `0x7f000001`, which a browser reads as another) or `::1`, the port within 1 to 65535, and the
+  address must read back as it was written, its scheme's own port aside: no user, path, query or fragment, which RFC 8414 §2 forbids an issuer, and nothing
+  that parsers read differently, such as `http://evil.example\\@localhost`, whose host a browser
+  takes to be `evil.example`.
+  """
+  @spec check_issuer(term()) :: :ok | {:error, String.t()}
+  def check_issuer(issuer \\ Keyword.get(config(), :issuer))
+
+  def check_issuer(issuer) when is_binary(issuer) do
+    with {:ok, %URI{userinfo: nil, path: nil, query: nil, fragment: nil} = uri} <- URI.new(issuer),
+         true <- uri.port in 1..65_535 and issuer in written(uri),
+         true <- served?(uri.scheme, uri.host) do
+      :ok
+    else
+      _refused -> refuse_issuer(issuer)
+    end
+  end
+
+  def check_issuer(issuer), do: refuse_issuer(issuer)
+
+  @loopback ["localhost", "127.0.0.1", "::1"]
+  @dns_name ~r/\A[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\z/
+
+  defp served?("https", host) when is_binary(host),
+    do: host == "::1" or (host =~ @dns_name and (not numeric?(host) or dotted_quad?(host)))
+
+  defp served?("http", host), do: host in @loopback
+  defp served?(_scheme, _host), do: false
+
+  # What the start's log may say of a refused issuer: its scheme, host and port, and never the rest,
+  # a user, a path, a query or a fragment, any of which can hold a password or a token.
+  defp shown(issuer) when is_binary(issuer) do
+    case URI.parse(issuer) do
+      %URI{scheme: scheme, host: host, port: port} = uri
+      when is_binary(scheme) and is_binary(host) and host != "" ->
+        bare = URI.to_string(%URI{scheme: scheme, host: host, port: port})
+
+        rest? =
+          Enum.any?([uri.userinfo, uri.path, uri.query, uri.fragment], &(&1 not in [nil, ""]))
+
+        inspect(bare) <> if(rest?, do: " with more, not shown", else: "")
+
+      _not_an_address ->
+        "not an address"
+    end
+  end
+
+  defp shown(nil), do: "not set"
+  defp shown(_other), do: "not an address"
+
+  # How the address reads back: as URI.to_string/1 writes it, or with its scheme's own port
+  # written out, as config/dev.exs writes PORT=80.
+  defp written(uri) do
+    canonical = URI.to_string(uri)
+    [canonical, canonical <> ":#{uri.port}"]
+  end
+
+  # A host a browser reads as an IPv4 address (WHATWG URL): its last label is a number.
+  defp numeric?(host),
+    do: host |> String.split(".") |> List.last() =~ ~r/\A(0x[0-9a-f]*|[0-9]+)\z/
+
+  defp dotted_quad?(host) do
+    case :inet.parse_ipv4strict_address(String.to_charlist(host)) do
+      {:ok, address} -> to_string(:inet.ntoa(address)) == host
+      {:error, _not} -> false
+    end
+  end
+
+  defp refuse_issuer(issuer) do
+    {:error,
+     "the credentials' issuer is #{shown(issuer)}: it must be https://<host>[:port], or " <>
+       "http:// on localhost, 127.0.0.1 or ::1 alone (governance.host and governance.url in " <>
+       "the chart)"}
+  end
+
+  @doc """
   What both of EHOS's discovery documents say about where credentials come from: `issuer` and
   `jwks_uri`, from this one function, so that `/.well-known/ehos-issuer` (D-44) and
   `/.well-known/openid-configuration` (D-64) cannot disagree.
