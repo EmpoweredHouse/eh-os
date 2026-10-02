@@ -14,8 +14,8 @@ defmodule EhosWeb.FormBodyReader do
   and far below the parsers' own limits, so a request too large is answered 413 before it is
   decoded once, let alone twice. A multipart body is not: `Plug.Parsers`' multipart parser reads
   without a body reader, to its own limit, as for any route, and these routes then refuse it or
-  read no token from it. Any other request is read as `Plug.Conn.read_body/2` reads it, and nothing of
-  it is kept.
+  read no token from it. Any other request is read as `Plug.Conn.read_body/2` reads it, and
+  nothing of it is kept.
 
       plug Plug.Parsers,
         parsers: [:urlencoded],
@@ -61,14 +61,12 @@ defmodule EhosWeb.FormBodyReader do
     end
   end
 
-  # An empty segment (`&&`) is no parameter, as the parser has it; `=` and `=x` are, with an
-  # empty name. URI.query_decoder/1 reads an empty segment as `=`, so they are dropped first.
+  # As Plug.Conn.Query.decode/1 reads a body: split on every `&`, an empty segment (`&&`) no
+  # parameter, the name up to the first `=`, decoded. `=` and `=x` are parameters with an empty
+  # name. The values are never decoded.
   defp names(body) do
-    body
-    |> String.split("&")
-    |> Enum.reject(&(&1 == ""))
-    |> Enum.join("&")
-    |> URI.query_decoder()
-    |> Enum.map(&elem(&1, 0))
+    for segment <- :binary.split(body, "&", [:global]),
+        segment != "",
+        do: segment |> :binary.split("=") |> hd() |> URI.decode_www_form()
   end
 end

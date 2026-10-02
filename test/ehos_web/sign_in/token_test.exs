@@ -822,6 +822,8 @@ defmodule EhosWeb.SignIn.TokenTest do
       # `%67rant_type` is `grant_type`, as the parser decodes it.
       assert params |> sent_twice("%67rant_type=refresh_token") |> json_response(400) == @repeated
       assert %{"access_token" => _} = params |> sent_twice("&&") |> json_response(200)
+      # An empty name is a name, as the parser has it.
+      assert params |> sent_twice("=x&=") |> json_response(400) == @repeated
     end
 
     test "a body larger than a token request can be is refused before it is decoded", context do
