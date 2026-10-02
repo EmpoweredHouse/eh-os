@@ -389,9 +389,8 @@ written: on a successful refresh, mint an ID token as the code exchange does (Op
 `sid`, a new `iat`, no `nonce` and no `at_hash` (D-66). Its test compares `iss`, `sub`, `aud`,
 `auth_time` and `sid` with the ID token of the code exchange the refresh token came from, and
 checks separately that `iat` is the refresh's and that `nonce` and `at_hash` are absent; the call
-through
-`Oidcc.refresh_token/5` is proved in `eh-os-contract`'s suite, so EHOS takes no dependency on
-`oidcc` for a test. It is a pull request of its own, before step 2.
+through `Oidcc.refresh_token/5` is proved in `eh-os-contract`'s suite, so EHOS takes no
+dependency on `oidcc` for a test. It is a pull request of its own, before step 2.
 
 With it, or right after, [#129](https://github.com/EmpoweredHouse/eh-os/issues/129):
 `sign_in_ended_sessions` is pruned only after a successful code exchange, so without clients it
