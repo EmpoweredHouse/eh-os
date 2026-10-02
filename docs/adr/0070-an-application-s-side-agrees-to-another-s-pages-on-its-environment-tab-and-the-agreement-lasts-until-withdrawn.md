@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-02
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-39, D-52, D-64, D-68, D-69, the review of Stage 9's step 3a (PR #147)]
 ---
 
@@ -193,6 +193,8 @@ agreed.
 
 ## More information
 
+- Accepted by the user on 2 October 2026, with Stage 9's step 3b-2
+  ([PR #153](https://github.com/EmpoweredHouse/eh-os/pull/153)).
 - The agreement is not exposed by the API in this step; the console is its only door.
 - Revisit when an application wants to agree for every environment of a type at once, or when
   pages are given authority of their own (G-3).
