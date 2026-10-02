@@ -277,8 +277,9 @@ D-64's and D-66's *Confirmation*:
 - §6.4's dependency, measured: with EHOS stopped, requests holding a credential are decided until
   it expires.
 
-**Its pull requests (2 October 2026).** The step is about 1,200 lines and their tests, so it is
-merged in five pull requests, one logical change each, branches `stage-9/04a-…` to `04e-…`:
+**Its pull requests (2 October 2026).** The step is about 1,200 lines and their tests, so it was
+split into five parts, one logical change each, on branches `stage-9/04a-…` to `04e-…`; 4a to 4d
+were merged as four pull requests, and 4e moved to step 8 (below):
 
 | Part | What | Branch |
 | --- | --- | --- |
