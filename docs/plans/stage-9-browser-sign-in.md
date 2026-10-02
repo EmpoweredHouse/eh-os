@@ -14,17 +14,18 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 5 · The conformance suite in CI | merged on 2 October 2026 (PR #158, `ace0b79`): the conformance build, `mix ehos.conformance` and the CI job `Conformance`; follow-ups #156 (where a local run listens, and its time) and #157 (the runner in a container, not on the host's Python) | `mix ehos.conformance` locally on `68472f7` against the suite at `release-v5.3.1`: 38 modules of the Basic OP plan and 2 of the Config OP plan, every failure, warning and skip the listed ones. CI on `68472f7` (run 37050540720): Check, Conformance and Cluster not finished at the time of writing |
 | 6 · The browser-session Plug in `eh_os_contract_auth` | done on 2 October 2026, in `eh-os-contract`, by its PRs #82 and #84–#88; [eh-os-contract#78](https://github.com/EmpoweredHouse/eh-os-contract/issues/78) and #83 closed. `main` there is `da9f56f`; no tag carries it yet, `v0.2.1` is the last | eh-os-contract's own CI on each of its pull requests |
 | 7 · The template and `ehos-ledger` sign people in | not started, in `ehos-tools` and `ehos-ledger`; what the template needs is in [ehos-tools#8](https://github.com/EmpoweredHouse/ehos-tools/issues/8) | — |
-| 8 · The closing test | 8a, D-66's race test (#123): a binding removed while a renewal waits for the bindings' lock refuses it, recorded, the token kept (`test/ehos_web/sign_in/renewal_race_test.exs`), merged on 2 October 2026 (PR #160, `786afe1`); follow-up #159. The cluster test waits for step 7 | 8a: the test passes, and fails with "the second call did not wait" when `lock_bindings(:shared)` is taken out of the renewal (checked by its review) |
+| 8 · The closing test | 8a, D-66's race test (#123): a binding removed while a renewal waits for the bindings' lock refuses it, recorded, the token kept, merged on 2 October 2026 (PR #160, `786afe1`). Its follow-up #159, merged on 2 October 2026 (PR #166, `fdb012b`): the same race for the code exchange, refused, recorded, the code spent; both in `test/ehos_web/sign_in/binding_race_test.exs`, with the sign-in flow's helpers shared with the token test (`EhosWeb.SignInFlow`), the cleanup of what they commit shared in `Ehos.Unboxed`, and its lock wait counting the waiting call's own connection only. The cluster test waits for step 7 | 8a: the test passes, and fails with "the second call did not wait" when `lock_bindings(:shared)` is taken out of the renewal (checked by its review). #159: the exchange's test fails the same way when it is taken out of `exchange_decided/5` |
 | 9 · Close the stage | not started | — |
 
-**Current:** steps 0 to 5 are done (1 and 2 October 2026), and EHOS's `main` now serves real
+**Current:** steps 0 to 6 are done (1 and 2 October 2026), and EHOS's `main` now serves real
 clients of sign-in: an application whose `ehos.yaml/v2` declares `sign_in` and whose deployment is
 active gets a client key from the operator and is a client (`Ehos.SignIn.Clients.Deployments`);
 its pages get credentials for another application it names once that application's side agrees
-on its environment tab (D-70). No release carries it yet: 0.3.0 is the last tag. Step 6 is done in `eh-os-contract`
-(`da9f56f`, untagged), and step 8a, D-66's race test, is merged. Step 4's follow-up #124, part 1
-(a token request's repeated parameters refused), is on `stage-9/09b-token-parameters`; part 2,
-how many refusal rows a client may write, waits for the user's decision.
+on its environment tab (D-70). No release carries it yet: 0.3.0 is the last tag. Step 6 is done
+in `eh-os-contract` (`da9f56f`, untagged), and step 8a, D-66's race test, is merged, with its
+follow-up #159 (the code exchange's race). Step 4's follow-up #124, part 1 (a token request's
+repeated parameters refused), is on `stage-9/09b-token-parameters`; part 2, how many refusal rows
+a client may write, waits for the user's decision.
 
 **Order of the steps (the user's choice, 2 October 2026; amended the same day for #133–#135).**
 What waited for Stage 5 was only what touches the code its closing test exercises, and Stage 5 is

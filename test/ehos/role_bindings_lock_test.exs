@@ -4,7 +4,7 @@ defmodule Ehos.RoleBindingsLockTest do
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
-  import Ehos.Unboxed, only: [await_waiting_on_lock: 1, remove_people: 1]
+  import Ehos.Unboxed, only: [await_waiting_on_lock: 2, remove_people: 1]
 
   alias Ehos.Accounts.Scope
   alias Ehos.Authority
@@ -45,20 +45,18 @@ defmodule Ehos.RoleBindingsLockTest do
         {:ok, _} = RoleBindings.unbind(Scope.for_person(remover), binders_binding.id)
       end)
 
-    binding =
-      Task.async(fn ->
-        Ehos.Unboxed.run(fn ->
-          RoleBindings.bind(
-            Scope.for_person(binder),
-            target.id,
-            "ehos.platform_operator",
-            :platform
-          )
-        end)
+    {binding, backend} =
+      Ehos.Unboxed.async(fn ->
+        RoleBindings.bind(
+          Scope.for_person(binder),
+          target.id,
+          "ehos.platform_operator",
+          :platform
+        )
       end)
 
     # Without the lock the binder's binding, not yet removed for anyone else, would still count.
-    await_waiting_on_lock(binding)
+    await_waiting_on_lock(binding, backend)
     Ehos.Unboxed.commit(holder)
 
     assert {:error, :forbidden} = Task.await(binding)
@@ -79,15 +77,13 @@ defmodule Ehos.RoleBindingsLockTest do
         {:ok, _} = RoleBindings.unbind(Scope.for_person(remover), disablers_binding.id)
       end)
 
-    disabling =
-      Task.async(fn ->
-        Ehos.Unboxed.run(fn ->
-          Ehos.Accounts.disable_person(Scope.for_person(disabler), target)
-        end)
+    {disabling, backend} =
+      Ehos.Unboxed.async(fn ->
+        Ehos.Accounts.disable_person(Scope.for_person(disabler), target)
       end)
 
     # Without the lock first, the disabler's binding, not yet removed for anyone else, would count.
-    await_waiting_on_lock(disabling)
+    await_waiting_on_lock(disabling, backend)
     Ehos.Unboxed.commit(holder)
 
     assert {:error, :forbidden} = Task.await(disabling)
@@ -108,12 +104,10 @@ defmodule Ehos.RoleBindingsLockTest do
         {:ok, _} = RoleBindings.unbind(Scope.for_person(remover), enablers_binding.id)
       end)
 
-    enabling =
-      Task.async(fn ->
-        Ehos.Unboxed.run(fn -> Ehos.Accounts.enable_person(Scope.for_person(enabler), target) end)
-      end)
+    {enabling, backend} =
+      Ehos.Unboxed.async(fn -> Ehos.Accounts.enable_person(Scope.for_person(enabler), target) end)
 
-    await_waiting_on_lock(enabling)
+    await_waiting_on_lock(enabling, backend)
     Ehos.Unboxed.commit(holder)
 
     assert {:error, :forbidden} = Task.await(enabling)
