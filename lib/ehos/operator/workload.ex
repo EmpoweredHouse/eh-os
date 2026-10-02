@@ -580,8 +580,9 @@ defmodule Ehos.Operator.Workload do
 
   # D-68: each application its pages call, by name, to the one address that names it as
   # `resource`, its entry web's host whether it serves web or not, with no path. Every declared one
-  # has an address, agreed or not: an address is not a grant. Sorted by name, so the value, and
-  # with it the pod's template, changes only when the list does.
+  # has an address, agreed or not: an address is not a grant. Sorted by name, so a list written
+  # in another order is the same value; it changes, and the pod's template with it, when the list
+  # does or the installation's domain does.
   defp sign_in_applications(
          %__MODULE__{sign_in: %{applications: applications}} = workload,
          settings
