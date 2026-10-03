@@ -64,8 +64,8 @@ defmodule EhosWeb.Endpoint do
     ],
     length: Ehos.Applications.max_manifest_bytes()
 
-  # #124: the token endpoint's form body is also kept as it was sent, so a repeated parameter,
-  # which the parser would read as its last value, is refused.
+  # #124: the token endpoint's form body, and userinfo's, is also kept as it was sent, so a
+  # repeated parameter, which the parser would read as its last value, is refused.
   plug Plug.Parsers,
     parsers: [:urlencoded, :multipart, :json],
     pass: ["*/*"],

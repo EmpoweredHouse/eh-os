@@ -9,12 +9,12 @@ defmodule EhosWeb.Plugs.TokenBody do
   (`EhosWeb.SignInController`); userinfo refuses an `access_token` sent twice. Every other request
   is read as `Plug.Conn.read_body/2` reads it.
 
-  The token endpoint's body, and userinfo's, is read up to 64 KiB by the parsers that read through this reader,
-  the form's and JSON's, whatever their own limits: a token request is a few kilobytes, its client
-  assertion the largest part, and its pairs are decoded a second time before anyone is
-  authenticated. A longer one is answered 413 by the parser, as one past the parser's own limit
-  is. The multipart parser reads its parts itself, under its own limit, and the token endpoint
-  refuses what it parses.
+  The token endpoint's body, and userinfo's, is read up to 64 KiB by the parsers that read through
+  this reader, the form's and JSON's, whatever their own limits: a token request is a few
+  kilobytes, its client assertion the largest part, and its pairs are decoded a second time before
+  anyone is authenticated. A longer one is answered 413 by the parser, as one past the parser's own
+  limit is. The multipart parser reads its parts itself, under its own limit, and the token
+  endpoint refuses what it parses, as userinfo reads no token from it.
 
       plug Plug.Parsers, ..., body_reader: {EhosWeb.Plugs.TokenBody, :read_body, []}
   """
@@ -22,7 +22,7 @@ defmodule EhosWeb.Plugs.TokenBody do
   @paths [["oauth", "token"], ["oauth", "userinfo"]]
   @max_bytes 64 * 1024
 
-  @doc "Reads the body as `Plug.Conn.read_body/2` does, keeping the token endpoint's."
+  @doc "Reads the body as `Plug.Conn.read_body/2` does, keeping the token and userinfo bodies."
   @spec read_body(Plug.Conn.t(), keyword()) ::
           {:ok, binary(), Plug.Conn.t()} | {:more, binary(), Plug.Conn.t()} | {:error, term()}
   def read_body(%Plug.Conn{method: "POST", path_info: path} = conn, opts) do
@@ -48,7 +48,7 @@ defmodule EhosWeb.Plugs.TokenBody do
     ArgumentError -> false
   end
 
-  @doc "The most of the token endpoint's body that is read."
+  @doc "The most of the token endpoint's body, or userinfo's, that is read."
   @spec max_bytes() :: pos_integer()
   def max_bytes, do: @max_bytes
 

@@ -978,11 +978,17 @@ defmodule EhosWeb.SignIn.TokenTest do
       assert get_resp_header(conn, "www-authenticate") == ["Bearer"]
 
       # Not by two methods at once (RFC 6750 §2).
-      assert %{"error" => "invalid_request"} =
-               build_conn()
-               |> put_req_header("authorization", "Bearer " <> body["access_token"])
-               |> form("/oauth/userinfo", %{"access_token" => body["access_token"]})
-               |> json_response(400)
+      conn =
+        build_conn()
+        |> put_req_header("authorization", "Bearer " <> body["access_token"])
+        |> form("/oauth/userinfo", %{"access_token" => body["access_token"]})
+
+      assert json_response(conn, 400) == %{
+               "error" => "invalid_request",
+               "error_description" => "the token is sent one way"
+             }
+
+      assert get_resp_header(conn, "www-authenticate") == [~s(Bearer error="invalid_request")]
 
       # Not from the URL.
       assert json_response(
@@ -994,18 +1000,58 @@ defmodule EhosWeb.SignIn.TokenTest do
     # #124: the parser keeps a repeated key's last value; the body is read as it was sent.
     test "refuses a token sent twice in the form, and reads none from another body", context do
       body = signed_in(context)
+      token = body["access_token"]
 
-      conn =
-        build_conn()
+      refused = fn conn, description ->
+        assert json_response(conn, 400) == %{
+                 "error" => "invalid_request",
+                 "error_description" => description
+               }
+
+        assert get_resp_header(conn, "www-authenticate") == [~s(Bearer error="invalid_request")]
+      end
+
+      sent = fn conn, path, body ->
+        conn
         |> put_req_header("content-type", "application/x-www-form-urlencoded")
-        |> post("/oauth/userinfo", "access_token=#{body["access_token"]}&access_token=another")
+        |> post(path, body)
+      end
 
-      assert json_response(conn, 400) == %{
-               "error" => "invalid_request",
-               "error_description" => "the token is sent once"
-             }
+      for conn <- [
+            build_conn(),
+            put_req_header(build_conn(), "authorization", "Bearer " <> token)
+          ],
+          path <- ["/oauth/userinfo", "/oauth/%75serinfo"] do
+        refused.(
+          sent.(conn, path, "access_token=#{token}&access_token=another"),
+          "the token is sent once"
+        )
+      end
 
-      assert get_resp_header(conn, "www-authenticate") == [~s(Bearer error="invalid_request")]
+      # Read otherwise by the parser, which takes `access_token[]` as the same parameter.
+      refused.(
+        sent.(build_conn(), "/oauth/userinfo", "access_token=#{token}&access_token[]=another"),
+        "no parameter has brackets in its name"
+      )
+
+      # The parser reads the first of several content types.
+      several = %{
+        build_conn()
+        | req_headers: [
+            {"content-type", "application/x-www-form-urlencoded"},
+            {"content-type", "text/plain"}
+          ]
+      }
+
+      refused.(
+        post(several, "/oauth/userinfo", "access_token=#{token}"),
+        "one content type is sent"
+      )
+
+      refused.(
+        sent.(several, "/oauth/userinfo", "access_token=#{token}"),
+        "one content type is sent"
+      )
 
       # RFC 6750 §2.2: in a form only. A JSON body's token is not read: no token at all.
       conn =
@@ -1015,8 +1061,15 @@ defmodule EhosWeb.SignIn.TokenTest do
 
       assert json_response(conn, 401) == %{}
       assert get_resp_header(conn, "www-authenticate") == ["Bearer"]
+
+      # Nor a multipart body's.
+      conn = post(build_conn(), "/oauth/userinfo", %{"access_token" => token, "file" => upload()})
+      assert json_response(conn, 401) == %{}
     end
   end
+
+  defp upload,
+    do: %Plug.Upload{path: __ENV__.file, filename: "x.txt", content_type: "text/plain"}
 
   ## Discovery
 

@@ -213,6 +213,7 @@ defmodule EhosWeb.SignInController do
   end
 
   # The pairs of a form body, as EhosWeb.Plugs.TokenBody kept it, or `:error` for any other body.
+  # A form body the reader did not keep raises, rather than be read as a form with nothing in it.
   defp form_pairs(conn) do
     with [content_type] <- get_req_header(conn, "content-type"),
          {:ok, "application", "x-www-form-urlencoded", _params} <-
@@ -279,13 +280,35 @@ defmodule EhosWeb.SignInController do
   # The token is read from the body as it was sent (EhosWeb.Plugs.TokenBody), since the parser
   # keeps only a repeated key's last value; a JSON or multipart body's is not read at all (#124).
   def userinfo_form(conn, _params) do
-    sent =
-      case form_pairs(conn) do
-        {:ok, pairs} -> for {"access_token", token} <- pairs, do: token
-        :error -> []
-      end
+    case body_tokens(conn) do
+      {:ok, sent} -> userinfo_sent(conn, bearer(conn), sent)
+      {:error, description} -> invalid_userinfo_request(conn, description)
+    end
+  end
 
-    case {bearer(conn), sent} do
+  # The tokens a form body sends, as the token endpoint reads its parameters: a request the parser
+  # would read otherwise, by another of several content types or a bracketed name, is refused.
+  defp body_tokens(conn) do
+    case {get_req_header(conn, "content-type"), form_pairs(conn)} do
+      {[_first, _second | _more], _pairs} ->
+        {:error, "one content type is sent"}
+
+      {_type, {:ok, pairs}} ->
+        access_tokens(pairs)
+
+      {_type, :error} ->
+        {:ok, []}
+    end
+  end
+
+  defp access_tokens(pairs) do
+    if Enum.any?(pairs, fn {name, _value} -> String.contains?(name, "[") end),
+      do: {:error, "no parameter has brackets in its name"},
+      else: {:ok, for({"access_token", token} <- pairs, do: token)}
+  end
+
+  defp userinfo_sent(conn, header, sent) do
+    case {header, sent} do
       {_header, [_first, _second | _more]} ->
         invalid_userinfo_request(conn, "the token is sent once")
 
