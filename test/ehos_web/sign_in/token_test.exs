@@ -990,6 +990,32 @@ defmodule EhosWeb.SignIn.TokenTest do
                401
              )
     end
+
+    # #124: the parser keeps a repeated key's last value; the body is read as it was sent.
+    test "refuses a token sent twice in the form, and reads none from another body", context do
+      body = signed_in(context)
+
+      conn =
+        build_conn()
+        |> put_req_header("content-type", "application/x-www-form-urlencoded")
+        |> post("/oauth/userinfo", "access_token=#{body["access_token"]}&access_token=another")
+
+      assert json_response(conn, 400) == %{
+               "error" => "invalid_request",
+               "error_description" => "the token is sent once"
+             }
+
+      assert get_resp_header(conn, "www-authenticate") == [~s(Bearer error="invalid_request")]
+
+      # RFC 6750 §2.2: in a form only. A JSON body's token is not read: no token at all.
+      conn =
+        build_conn()
+        |> put_req_header("content-type", "application/json")
+        |> post("/oauth/userinfo", Jason.encode!(%{"access_token" => body["access_token"]}))
+
+      assert json_response(conn, 401) == %{}
+      assert get_resp_header(conn, "www-authenticate") == ["Bearer"]
+    end
   end
 
   ## Discovery

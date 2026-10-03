@@ -206,21 +206,31 @@ defmodule EhosWeb.SignInController do
   # JSON to them, which EhosWeb.StorableText has read as JSON. A form body the reader did not keep
   # raises, rather than be read as a form with nothing in it.
   defp form_params(conn) do
+    case form_pairs(conn) do
+      {:ok, pairs} -> once(pairs)
+      :error -> {:error, "invalid_request", "a form body is required"}
+    end
+  end
+
+  # The pairs of a form body, as EhosWeb.Plugs.TokenBody kept it, or `:error` for any other body.
+  defp form_pairs(conn) do
     with [content_type] <- get_req_header(conn, "content-type"),
          {:ok, "application", "x-www-form-urlencoded", _params} <-
            Utils.content_type(content_type) do
-      conn.private
-      |> Map.fetch!(:ehos_token_body)
-      # An empty segment, `a=1&&b=2`, names nothing, and the parser skips it too. Decoded, it
-      # would be `{"", ""}`, as `=` is, which the parser reads as the name "".
-      |> String.split("&")
-      |> Enum.reject(&(&1 == ""))
-      |> Enum.join("&")
-      |> URI.query_decoder()
-      |> Enum.to_list()
-      |> once()
+      pairs =
+        conn.private
+        |> Map.fetch!(:ehos_token_body)
+        # An empty segment, `a=1&&b=2`, names nothing, and the parser skips it too. Decoded, it
+        # would be `{"", ""}`, as `=` is, which the parser reads as the name "".
+        |> String.split("&")
+        |> Enum.reject(&(&1 == ""))
+        |> Enum.join("&")
+        |> URI.query_decoder()
+        |> Enum.to_list()
+
+      {:ok, pairs}
     else
-      _other -> {:error, "invalid_request", "a form body is required"}
+      _other -> :error
     end
   end
 
@@ -266,18 +276,38 @@ defmodule EhosWeb.SignInController do
 
   @doc false
   # RFC 6750 §2.2: from the form body only.
+  # The token is read from the body as it was sent (EhosWeb.Plugs.TokenBody), since the parser
+  # keeps only a repeated key's last value; a JSON or multipart body's is not read at all (#124).
   def userinfo_form(conn, _params) do
-    case {bearer(conn), conn.body_params["access_token"]} do
-      # RFC 6750 §2: a request uses one method of sending the token.
-      {header, body} when is_binary(header) and is_binary(body) ->
-        conn
-        |> no_store()
-        |> put_status(:bad_request)
-        |> json(%{"error" => "invalid_request"})
+    sent =
+      case form_pairs(conn) do
+        {:ok, pairs} -> for {"access_token", token} <- pairs, do: token
+        :error -> []
+      end
 
-      {header, body} ->
-        userinfo_for(conn, header || body)
+    case {bearer(conn), sent} do
+      {_header, [_first, _second | _more]} ->
+        invalid_userinfo_request(conn, "the token is sent once")
+
+      # RFC 6750 §2: a request uses one method of sending the token.
+      {header, [_body]} when is_binary(header) ->
+        invalid_userinfo_request(conn, "the token is sent one way")
+
+      {nil, [body]} ->
+        userinfo_for(conn, body)
+
+      {header, []} ->
+        userinfo_for(conn, header)
     end
+  end
+
+  # RFC 6750 §3.1.
+  defp invalid_userinfo_request(conn, description) do
+    conn
+    |> no_store()
+    |> put_resp_header("www-authenticate", ~s(Bearer error="invalid_request"))
+    |> put_status(:bad_request)
+    |> json(%{"error" => "invalid_request", "error_description" => description})
   end
 
   defp userinfo_for(conn, access_token) do

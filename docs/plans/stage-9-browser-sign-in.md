@@ -24,8 +24,9 @@ its pages get credentials for another application it names once that application
 on its environment tab (D-70). No release carries it yet: 0.3.0 is the last tag. Step 6 is done
 in `eh-os-contract` (`da9f56f`, untagged), and step 8a, D-66's race test, is merged, with its
 follow-up #159 (the code exchange's race). Step 4's follow-up #124, part 1 (a token request's
-repeated parameters refused), is on `stage-9/09b-token-parameters`; part 2, how many refusal rows
-a client may write, waits for the user's decision.
+repeated parameters refused), is merged (PR #167, `079ae14`), and userinfo's repeated
+`access_token` with it is on `stage-9/09d-repeated-token-params` (PR #169); part 2, how many
+refusal rows a client may write, waits for the user's decision.
 
 **Order of the steps (the user's choice, 2 October 2026; amended the same day for #133–#135).**
 What waited for Stage 5 was only what touches the code its closing test exercises, and Stage 5 is
