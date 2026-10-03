@@ -150,7 +150,10 @@ served from one's own origin, heroicons in the console.
   their team raises it. That is the point of a version, and nothing reports that a newer one exists.
 - Bad, because the layer for Tailwind assumes daisyUI, which `phx.new` installs. An application that
   removes daisyUI keeps the tokens and loses the theme mapping.
-- Neutral: the design system becomes public with ehos-tools, before its licence is chosen.
+- Bad, because public source without a licence grants nobody the right to reuse it. The design
+  system's CSS is open to read once ehos-tools is, but not to reuse until the licence of
+  ehos-tools is chosen and covers the package. Opening ehos-tools and choosing its licence
+  therefore go together. The fonts keep their own licence either way.
 
 ### Confirmation
 
