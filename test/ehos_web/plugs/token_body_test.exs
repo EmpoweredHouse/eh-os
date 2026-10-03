@@ -32,8 +32,13 @@ defmodule EhosWeb.Plugs.TokenBodyTest do
     assert conn.private[:ehos_token_body] == @body
   end
 
+  test "keeps userinfo's body too, where an access token is sent" do
+    assert {:ok, @body, conn} = :post |> conn("/oauth/userinfo", @body) |> TokenBody.read_body([])
+    assert conn.private[:ehos_token_body] == @body
+  end
+
   test "reads every other request as Plug.Conn.read_body/2 does, keeping nothing" do
-    for {method, path} <- [{:post, "/oauth/userinfo"}, {:put, "/oauth/token"}, {:post, "/%zz"}] do
+    for {method, path} <- [{:post, "/people/log-in"}, {:put, "/oauth/token"}, {:post, "/%zz"}] do
       assert {:ok, @body, conn} = method |> conn(path, @body) |> TokenBody.read_body([])
       refute Map.has_key?(conn.private, :ehos_token_body)
     end

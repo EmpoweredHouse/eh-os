@@ -97,7 +97,12 @@ break what the one before it offered.
   - a parameter whose name has brackets, such as `resource[]`, is `invalid_request`;
   - a body is a form only when its media type is `application/x-www-form-urlencoded` itself, not
     one that begins so;
-  - a form or JSON body longer than 64 KiB is answered 413.
+  - a form or JSON body longer than 64 KiB is answered 413;
+  - userinfo reads `access_token` from a form body only (RFC 6750 §2.2), no longer from JSON or
+    multipart, and refuses one sent twice, a bracketed name or more than one content type as
+    `invalid_request`; that refusal, and the one of a token sent both in the header and in the
+    body, now carry `error_description` and `WWW-Authenticate` (RFC 6750 §3.1);
+  - a form or JSON body to userinfo longer than 64 KiB is answered 413, as the token endpoint's.
 - While EHOS is unavailable, the chart answers `/oauth/token` and `/oauth/userinfo` with its JSON
   page rather than the console's HTML one, and that JSON also carries OAuth's
   `"error": "temporarily_unavailable"` and `error_description` beside `errors.detail`
