@@ -64,15 +64,13 @@ defmodule EhosWeb.Endpoint do
     ],
     length: Ehos.Applications.max_manifest_bytes()
 
-  # The names the token and userinfo endpoints' form bodies send are also kept, each as often as
-  # it is sent, so a repeated parameter, of which the parser keeps the last, is refused; their
-  # form and JSON bodies are read up to 16 KB (#124).
+  # #124: the token endpoint's form body is also kept as it was sent, so a repeated parameter,
+  # which the parser would read as its last value, is refused.
   plug Plug.Parsers,
     parsers: [:urlencoded, :multipart, :json],
     pass: ["*/*"],
     json_decoder: Phoenix.json_library(),
-    body_reader:
-      {EhosWeb.FormBodyReader, :read_body, [[["oauth", "token"], ["oauth", "userinfo"]], 16_384]}
+    body_reader: {EhosWeb.Plugs.TokenBody, :read_body, []}
 
   # D-49: text PostgreSQL cannot hold is refused here, for every route, before anything decides.
   plug EhosWeb.StorableText

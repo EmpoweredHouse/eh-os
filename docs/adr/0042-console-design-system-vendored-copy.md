@@ -1,11 +1,13 @@
 ---
-status: accepted
+status: superseded by D-72
 date: 2026-09-25
 decision-makers: [Emil]
 consulted: []
 ---
 
 # D-42 · The console is styled from a copy of the EmpoweredHouse design system kept in the repository, refreshed from Claude Design on request and in one direction only
+
+Superseded by [D-72](0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md): the copy becomes the `ehos_design` library in ehos-tools.
 
 ## Context and problem statement
 

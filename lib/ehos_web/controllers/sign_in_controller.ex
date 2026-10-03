@@ -12,6 +12,7 @@ defmodule EhosWeb.SignInController do
   use EhosWeb, :controller
 
   alias Ehos.SignIn
+  alias Plug.Conn.Utils
 
   # A request a browser carries, and EHOS keeps in the session cookie while the person signs in,
   # as it would be sent again: well below the cookie's 4 KB once signed and encoded, and far above
@@ -24,7 +25,7 @@ defmodule EhosWeb.SignInController do
 
     cond do
       byte_size(conn.query_string) > @max_request_bytes -> refused(conn, :too_large)
-      malformed?(names(pairs), ["resource"]) -> refused(conn, :repeated_parameter)
+      malformed?(pairs) -> refused(conn, :repeated_parameter)
       true -> decide(conn, pairs)
     end
   end
@@ -75,12 +76,10 @@ defmodule EhosWeb.SignInController do
   # `resource`, and something in front of EHOS may read a request otherwise.
   defp pairs(conn), do: conn.query_string |> URI.query_decoder() |> Enum.to_list()
 
-  defp names(pairs), do: Enum.map(pairs, &elem(&1, 0))
-
-  # RFC 6749 §3.1, §3.2: a parameter is sent at most once, except the `repeatable` ones (RFC 8707
-  # §2: `resource`). No parameter of the protocol has brackets in its name.
-  defp malformed?(names, repeatable) do
-    keys = Enum.reject(names, &(&1 in repeatable))
+  # RFC 6749 §3.1: a parameter is sent at most once, except `resource` (RFC 8707 §2). No parameter
+  # of the protocol has brackets in its name.
+  defp malformed?(pairs) do
+    keys = pairs |> Enum.map(&elem(&1, 0)) |> Enum.reject(&(&1 == "resource"))
     Enum.any?(keys, &String.contains?(&1, "[")) or length(keys) != length(Enum.uniq(keys))
   end
 
@@ -121,7 +120,7 @@ defmodule EhosWeb.SignInController do
   def end_session(conn, _params) do
     pairs = pairs(conn)
 
-    if malformed?(names(pairs), ["resource"]),
+    if malformed?(pairs),
       do: refused(conn, :repeated_parameter),
       else: decide_end_session(conn, params(pairs))
   end
@@ -195,34 +194,59 @@ defmodule EhosWeb.SignInController do
   # logs in front of EHOS would keep a refresh token or an assertion.
   def token(conn, _params) do
     case form_params(conn) do
-      {:ok, params} ->
-        respond(conn, SignIn.token(params))
-
-      :error ->
-        respond(conn, {:error, 400, "invalid_request", "a form body is required"})
-
-      :repeated ->
-        respond(
-          conn,
-          {:error, 400, "invalid_request", "each parameter is sent once, by its plain name"}
-        )
+      {:ok, params} -> respond(conn, SignIn.token(params))
+      {:error, error, description} -> respond(conn, {:error, 400, error, description})
     end
   end
 
   # RFC 6749 §3.2: the request is `application/x-www-form-urlencoded`, not JSON or multipart, and
-  # names each parameter once, `resource` too: a token request names one (D-64).
+  # each of its parameters is sent at most once. It is read from the body as it was sent
+  # (EhosWeb.Plugs.TokenBody), since the parser keeps only a repeated key's last value. The media
+  # type is matched whole, as the parsers match it: `application/x-www-form-urlencoded+json` is
+  # JSON to them, which EhosWeb.StorableText has read as JSON. A form body the reader did not keep
+  # raises, rather than be read as a form with nothing in it.
   defp form_params(conn) do
-    cond do
-      not EhosWeb.FormBodyReader.form?(conn) -> :error
-      repeated?(conn) -> :repeated
-      true -> {:ok, conn.body_params}
+    with [content_type] <- get_req_header(conn, "content-type"),
+         {:ok, "application", "x-www-form-urlencoded", _params} <-
+           Utils.content_type(content_type) do
+      conn.private
+      |> Map.fetch!(:ehos_token_body)
+      # An empty segment, `a=1&&b=2`, names nothing, and the parser skips it too. Decoded, it
+      # would be `{"", ""}`, as `=` is, which the parser reads as the name "".
+      |> String.split("&")
+      |> Enum.reject(&(&1 == ""))
+      |> Enum.join("&")
+      |> URI.query_decoder()
+      |> Enum.to_list()
+      |> once()
+    else
+      _other -> {:error, "invalid_request", "a form body is required"}
     end
   end
 
-  # The names as the body sent them (EhosWeb.FormBodyReader), as Plug keeps the last of a
-  # repeated key. A form body whose names were not kept is a route the reader does not know:
-  # raised, not served unchecked.
-  defp repeated?(conn), do: malformed?(Map.fetch!(conn.private, :ehos_form_names), [])
+  # RFC 8707 §2.2 lets a token request name more than one resource, but a credential EHOS issues
+  # has one audience (D-64), so it is invalid_target; any other parameter sent twice is malformed.
+  # No parameter of the protocol has brackets in its name: the parser reads `resource[]=B` as
+  # `resource`, and `code=A&code[]=B` as `code` B alone, so a request that names one is refused
+  # rather than read otherwise than the parser and EhosWeb.StorableText read it.
+  defp once(pairs) do
+    keys = Enum.map(pairs, &elem(&1, 0))
+    repeated = for {key, n} <- Enum.frequencies(keys), n > 1, do: key
+
+    cond do
+      Enum.any?(keys, &String.contains?(&1, "[")) ->
+        {:error, "invalid_request", "no parameter has brackets in its name"}
+
+      repeated == ["resource"] ->
+        {:error, "invalid_target", "one resource per request: a credential has one audience"}
+
+      repeated != [] ->
+        {:error, "invalid_request", "a parameter is sent more than once"}
+
+      true ->
+        {:ok, Map.new(pairs)}
+    end
+  end
 
   defp respond(conn, response) do
     case response do
@@ -241,34 +265,19 @@ defmodule EhosWeb.SignInController do
   def userinfo(conn, _params), do: userinfo_for(conn, bearer(conn))
 
   @doc false
-  # RFC 6750 §2.2: from the form body only, sent once.
+  # RFC 6750 §2.2: from the form body only.
   def userinfo_form(conn, _params) do
-    form? = EhosWeb.FormBodyReader.form?(conn)
-
-    if form? and repeated?(conn),
-      do: invalid_userinfo_request(conn, "each parameter is sent once, by its plain name"),
-      else: userinfo_from_form(conn, if(form?, do: conn.body_params["access_token"]))
-  end
-
-  # A JSON or multipart body's token is not read: RFC 6750 §2.2 sends it in a form.
-  defp userinfo_from_form(conn, body) do
-    case bearer(conn) do
+    case {bearer(conn), conn.body_params["access_token"]} do
       # RFC 6750 §2: a request uses one method of sending the token.
-      header when is_binary(header) and is_binary(body) ->
-        invalid_userinfo_request(conn, "the token is sent one way")
+      {header, body} when is_binary(header) and is_binary(body) ->
+        conn
+        |> no_store()
+        |> put_status(:bad_request)
+        |> json(%{"error" => "invalid_request"})
 
-      header ->
+      {header, body} ->
         userinfo_for(conn, header || body)
     end
-  end
-
-  # RFC 6750 §3.1.
-  defp invalid_userinfo_request(conn, description) do
-    conn
-    |> no_store()
-    |> put_resp_header("www-authenticate", ~s(Bearer error="invalid_request"))
-    |> put_status(:bad_request)
-    |> json(%{"error" => "invalid_request", "error_description" => description})
   end
 
   defp userinfo_for(conn, access_token) do

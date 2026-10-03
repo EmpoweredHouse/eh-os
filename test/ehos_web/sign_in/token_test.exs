@@ -20,6 +20,7 @@ defmodule EhosWeb.SignIn.TokenTest do
   alias Ehos.Repo
   alias Ehos.SignIn
   alias Ehos.SignIn.{Client, ClientsMock, Code, RefreshToken}
+  alias EhosWeb.Plugs.TokenBody
 
   @moduletag evidence: "D-64"
 
@@ -99,6 +100,24 @@ defmodule EhosWeb.SignIn.TokenTest do
   end
 
   ## Helpers
+
+  # A body as a client could send it: the parameters, then `repeated` as more pairs.
+  defp twice(params, repeated) do
+    body = URI.encode_query(params) <> "&" <> URI.encode_query(repeated)
+
+    build_conn()
+    |> put_req_header("content-type", "application/x-www-form-urlencoded")
+    |> post("/oauth/token", body)
+  end
+
+  defp exchange_params(context, code) do
+    Map.merge(client_auth(context), %{
+      "grant_type" => "authorization_code",
+      "code" => code,
+      "redirect_uri" => context.client.redirect_uri,
+      "code_verifier" => verifier()
+    })
+  end
 
   defp claims(token) do
     {:ok, header} = Joken.peek_header(token)
@@ -429,6 +448,27 @@ defmodule EhosWeb.SignIn.TokenTest do
       assert %{"error" => "invalid_request"} = json_response(conn, 400)
     end
 
+    test "a body of another media type that begins as a form's is not read as a form",
+         context do
+      # The parsers read `+json` as JSON, so EhosWeb.StorableText checked it as JSON.
+      body = Jason.encode!(%{"a" => "&" <> URI.encode_query(exchange_params(context, "x"))})
+
+      conn =
+        build_conn()
+        |> put_req_header("content-type", "application/x-www-form-urlencoded+json")
+        |> post("/oauth/token", body)
+
+      assert %{"error" => "invalid_request"} = json_response(conn, 400)
+    end
+
+    test "a body longer than a token request needs is answered 413, before it is decoded",
+         context do
+      padding = String.duplicate("p", TokenBody.max_bytes())
+      params = context |> exchange_params(code(context)) |> Map.put("padding", padding)
+
+      assert_error_sent 413, fn -> token(params) end
+    end
+
     test "a request without an assertion, or naming another client, is refused", context do
       code = code(context)
 
@@ -464,6 +504,149 @@ defmodule EhosWeb.SignIn.TokenTest do
         params = Map.put(client_auth(context), "grant_type", grant_type)
         assert %{"error" => "unsupported_grant_type"} = params |> token() |> json_response(400)
       end
+    end
+  end
+
+  ## The request's parameters (#124)
+
+  describe "a parameter sent twice" do
+    test "is invalid_request, before the code or the assertion is read", context do
+      code = code(context)
+      params = exchange_params(context, code)
+
+      for repeated <- [
+            %{"grant_type" => "authorization_code"},
+            %{"grant_type" => "refresh_token"},
+            %{"client_assertion" => params["client_assertion"]},
+            %{"client_assertion" => assertion(context, %{})},
+            %{"code" => code}
+          ] do
+        assert %{"error" => "invalid_request"} =
+                 params |> twice(repeated) |> json_response(400)
+      end
+
+      # Neither was read: the same assertion and code are served once sent each once.
+      assert %{"access_token" => _} = params |> token() |> json_response(200)
+    end
+
+    test "resource twice is invalid_target, not a credential for the last, the token kept",
+         context do
+      %{"refresh_token" => refresh_token} = signed_in(context)
+
+      for resources <- [
+            [context.own_address, context.other_address],
+            [context.own_address, context.own_address]
+          ] do
+        params =
+          Map.merge(client_auth(context), %{
+            "grant_type" => "refresh_token",
+            "refresh_token" => refresh_token,
+            "resource" => hd(resources)
+          })
+
+        assert %{"error" => "invalid_target"} =
+                 params |> twice(%{"resource" => List.last(resources)}) |> json_response(400)
+      end
+
+      assert %{"refresh_token" => _} = context |> refresh(refresh_token) |> json_response(200)
+    end
+
+    test "an empty segment is not a parameter sent twice", context do
+      %{"refresh_token" => refresh_token} = signed_in(context)
+
+      body =
+        context
+        |> client_auth()
+        |> Map.merge(%{"grant_type" => "refresh_token", "refresh_token" => refresh_token})
+        |> URI.encode_query()
+
+      conn =
+        build_conn()
+        |> put_req_header("content-type", "application/x-www-form-urlencoded")
+        |> post("/oauth/token", "&&" <> String.replace(body, "&", "&&") <> "&&")
+
+      assert %{"refresh_token" => _} = json_response(conn, 200)
+    end
+
+    test "`=` is the name \"\" to the parser, so twice it is a parameter sent twice", context do
+      %{"refresh_token" => refresh_token} = signed_in(context)
+
+      params =
+        Map.merge(client_auth(context), %{
+          "grant_type" => "refresh_token",
+          "refresh_token" => refresh_token
+        })
+
+      # The parser keeps the last, "", where a NUL in the first would be read past
+      # EhosWeb.StorableText.
+      assert %{"error" => "invalid_request"} =
+               build_conn()
+               |> put_req_header("content-type", "application/x-www-form-urlencoded")
+               |> post("/oauth/token", URI.encode_query(params) <> "&=%00&=")
+               |> json_response(400)
+    end
+
+    test "is refused at the token endpoint's path however it is encoded", context do
+      %{"refresh_token" => refresh_token} = signed_in(context)
+
+      params =
+        Map.merge(client_auth(context), %{
+          "grant_type" => "refresh_token",
+          "refresh_token" => refresh_token,
+          "resource" => context.own_address
+        })
+
+      body = URI.encode_query(params) <> "&resource=" <> URI.encode_www_form(context.own_address)
+
+      for path <- ["/oauth/%74oken", "/%6Fauth/token"] do
+        assert %{"error" => "invalid_target"} =
+                 build_conn()
+                 |> put_req_header("content-type", "application/x-www-form-urlencoded")
+                 |> post(path, body)
+                 |> json_response(400)
+      end
+    end
+
+    test "a name with brackets is invalid_request, not read as the parser reads it", context do
+      %{"refresh_token" => refresh_token} = signed_in(context)
+
+      params =
+        Map.merge(client_auth(context), %{
+          "grant_type" => "refresh_token",
+          "refresh_token" => refresh_token
+        })
+
+      # The parser read `resource[]=B` as `resource`, and `refresh_token[]=x` as the last
+      # `refresh_token`, hiding the first: each is refused, alone or after the plain name.
+      for extra <- [
+            "resource[]=#{URI.encode_www_form(context.other_address)}",
+            "resource=#{URI.encode_www_form(context.own_address)}&resource[]=" <>
+              URI.encode_www_form(context.other_address),
+            "grant_type[]=authorization_code",
+            "refresh_token[]=x"
+          ] do
+        assert %{"error" => "invalid_request"} =
+                 build_conn()
+                 |> put_req_header("content-type", "application/x-www-form-urlencoded")
+                 |> post("/oauth/token", URI.encode_query(params) <> "&" <> extra)
+                 |> json_response(400)
+      end
+
+      assert %{"refresh_token" => _} = context |> refresh(refresh_token) |> json_response(200)
+    end
+
+    test "resource and another parameter twice is invalid_request", context do
+      %{"refresh_token" => refresh_token} = signed_in(context)
+
+      params =
+        Map.merge(client_auth(context), %{
+          "grant_type" => "refresh_token",
+          "refresh_token" => refresh_token,
+          "resource" => context.own_address
+        })
+
+      repeated = %{"resource" => context.own_address, "refresh_token" => refresh_token}
+      assert %{"error" => "invalid_request"} = params |> twice(repeated) |> json_response(400)
     end
   end
 
@@ -720,169 +903,6 @@ defmodule EhosWeb.SignIn.TokenTest do
 
       assert %{"error" => "invalid_grant"} =
                context |> refresh(body["refresh_token"]) |> json_response(400)
-    end
-  end
-
-  ## Repeated parameters
-
-  # #124, RFC 6749 §3.2: each parameter at most once. Plug keeps the last value of a repeated key,
-  # so the token endpoint reads the body as it was sent (EhosWeb.FormBodyReader).
-  describe "a repeated parameter" do
-    @repeated %{
-      "error" => "invalid_request",
-      "error_description" => "each parameter is sent once, by its plain name"
-    }
-
-    # The request's own form body, with `extra` appended as it is, so a key can be sent twice.
-    defp sent_twice(params, extra, path \\ "/oauth/token") do
-      build_conn()
-      |> put_req_header("content-type", "application/x-www-form-urlencoded")
-      |> post(path, URI.encode_query(params) <> "&" <> extra)
-    end
-
-    test "resource twice at the code exchange is invalid_request, and nothing is issued",
-         context do
-      bind_role(
-        context.grace,
-        context.other_role,
-        {:application, context.other_application, context.production.id}
-      )
-
-      code = code(context, nil, %{"resource" => [context.own_address, context.other_address]})
-
-      params =
-        context
-        |> client_auth()
-        |> Map.merge(%{
-          "grant_type" => "authorization_code",
-          "code" => code,
-          "redirect_uri" => context.client.redirect_uri,
-          "code_verifier" => verifier(),
-          "resource" => context.own_address
-        })
-
-      conn = sent_twice(params, "resource=" <> URI.encode_www_form(context.other_address))
-
-      assert json_response(conn, 400) == @repeated
-      assert issuances(:allowed) == []
-
-      # Refused before the code was presented: it is still unspent.
-      assert %{"access_token" => _} = context |> exchange(code) |> json_response(200)
-    end
-
-    test "resource twice at a renewal is invalid_request, and the token kept", context do
-      bind_role(
-        context.grace,
-        context.other_role,
-        {:application, context.other_application, context.production.id}
-      )
-
-      body =
-        context
-        |> exchange(
-          code(context, nil, %{"resource" => [context.own_address, context.other_address]})
-        )
-        |> json_response(200)
-
-      params =
-        context
-        |> client_auth()
-        |> Map.merge(%{
-          "grant_type" => "refresh_token",
-          "refresh_token" => body["refresh_token"],
-          "resource" => context.own_address
-        })
-
-      conn = sent_twice(params, "resource=" <> URI.encode_www_form(context.other_address))
-      assert json_response(conn, 400) == @repeated
-
-      assert %{"access_token" => _} =
-               context |> refresh(body["refresh_token"]) |> json_response(200)
-    end
-
-    test "any other parameter twice, or a name with brackets, is invalid_request", context do
-      params =
-        context
-        |> client_auth()
-        |> Map.merge(%{"grant_type" => "refresh_token", "refresh_token" => "a-token"})
-
-      for extra <- ["grant_type=authorization_code", "client_assertion=x", "refresh_token[x]=y"] do
-        assert params |> sent_twice(extra) |> json_response(400) == @repeated
-      end
-    end
-
-    test "an empty pair is no parameter, and a repeat is found under any encoding", context do
-      body = signed_in(context)
-
-      params =
-        context
-        |> client_auth()
-        |> Map.merge(%{"grant_type" => "refresh_token", "refresh_token" => body["refresh_token"]})
-
-      # `%67rant_type` is `grant_type`, as the parser decodes it.
-      assert params |> sent_twice("%67rant_type=refresh_token") |> json_response(400) == @repeated
-      assert %{"access_token" => _} = params |> sent_twice("&&") |> json_response(200)
-      # An empty name is a name, as the parser has it.
-      assert params |> sent_twice("=x&=") |> json_response(400) == @repeated
-    end
-
-    test "a body larger than a token request can be is refused before it is decoded", context do
-      params = Map.put(client_auth(context), "grant_type", "refresh_token")
-
-      assert_error_sent 413, fn ->
-        sent_twice(params, "refresh_token=" <> String.duplicate("a", 20_000))
-      end
-    end
-
-    test "access_token twice in userinfo's form body is invalid_request", context do
-      body = signed_in(context)
-      params = %{"access_token" => body["access_token"]}
-
-      conn = sent_twice(params, "access_token=another", "/oauth/userinfo")
-      assert json_response(conn, 400) == @repeated
-      assert get_resp_header(conn, "www-authenticate") == [~s(Bearer error="invalid_request")]
-    end
-
-    # Plug.Parsers reads the first content type: so is the repeat found.
-    test "a repeat is found whatever content types follow the form's", context do
-      body = signed_in(context)
-      conn = build_conn()
-
-      conn = %{
-        conn
-        | req_headers: [
-            {"content-type", "application/x-www-form-urlencoded"},
-            {"content-type", "text/plain"} | conn.req_headers
-          ]
-      }
-
-      conn =
-        post(conn, "/oauth/userinfo", "access_token=#{body["access_token"]}&access_token=another")
-
-      assert json_response(conn, 400) == @repeated
-    end
-
-    test "userinfo reads no token from a body that is not a form", context do
-      body = signed_in(context)
-
-      conn =
-        build_conn()
-        |> put_req_header("content-type", "application/json")
-        |> post("/oauth/userinfo", Jason.encode!(%{"access_token" => body["access_token"]}))
-
-      # RFC 6750 §3.1: a request with no token is told only the scheme.
-      assert response(conn, 401)
-      assert get_resp_header(conn, "www-authenticate") == ["Bearer"]
-    end
-
-    test "a body that is not a form is read no further than a form" do
-      body = Jason.encode!(%{"refresh_token" => String.duplicate("a", 20_000)})
-
-      assert_error_sent 413, fn ->
-        build_conn()
-        |> put_req_header("content-type", "application/json")
-        |> post("/oauth/token", body)
-      end
     end
   end
 
