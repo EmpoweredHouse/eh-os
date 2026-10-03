@@ -12,6 +12,7 @@ defmodule EhosWeb.SignInController do
   use EhosWeb, :controller
 
   alias Ehos.SignIn
+  alias Plug.Conn.Utils
 
   # A request a browser carries, and EHOS keeps in the session cookie while the person signs in,
   # as it would be sent again: well below the cookie's 4 KB once signed and encoded, and far above
@@ -194,15 +195,56 @@ defmodule EhosWeb.SignInController do
   def token(conn, _params) do
     case form_params(conn) do
       {:ok, params} -> respond(conn, SignIn.token(params))
-      :error -> respond(conn, {:error, 400, "invalid_request", "a form body is required"})
+      {:error, error, description} -> respond(conn, {:error, 400, error, description})
     end
   end
 
-  # RFC 6749 §3.2: the request is `application/x-www-form-urlencoded`, not JSON or multipart.
+  # RFC 6749 §3.2: the request is `application/x-www-form-urlencoded`, not JSON or multipart, and
+  # each of its parameters is sent at most once. It is read from the body as it was sent
+  # (EhosWeb.Plugs.TokenBody), since the parser keeps only a repeated key's last value. The media
+  # type is matched whole, as the parsers match it: `application/x-www-form-urlencoded+json` is
+  # JSON to them, which EhosWeb.StorableText has read as JSON. A form body the reader did not keep
+  # raises, rather than be read as a form with nothing in it.
   defp form_params(conn) do
-    case get_req_header(conn, "content-type") do
-      ["application/x-www-form-urlencoded" <> _charset] -> {:ok, conn.body_params}
-      _other -> :error
+    with [content_type] <- get_req_header(conn, "content-type"),
+         {:ok, "application", "x-www-form-urlencoded", _params} <-
+           Utils.content_type(content_type) do
+      conn.private
+      |> Map.fetch!(:ehos_token_body)
+      # An empty segment, `a=1&&b=2`, names nothing, and the parser skips it too. Decoded, it
+      # would be `{"", ""}`, as `=` is, which the parser reads as the name "".
+      |> String.split("&")
+      |> Enum.reject(&(&1 == ""))
+      |> Enum.join("&")
+      |> URI.query_decoder()
+      |> Enum.to_list()
+      |> once()
+    else
+      _other -> {:error, "invalid_request", "a form body is required"}
+    end
+  end
+
+  # RFC 8707 §2.2 lets a token request name more than one resource, but a credential EHOS issues
+  # has one audience (D-64), so it is invalid_target; any other parameter sent twice is malformed.
+  # No parameter of the protocol has brackets in its name: the parser reads `resource[]=B` as
+  # `resource`, and `code=A&code[]=B` as `code` B alone, so a request that names one is refused
+  # rather than read otherwise than the parser and EhosWeb.StorableText read it.
+  defp once(pairs) do
+    keys = Enum.map(pairs, &elem(&1, 0))
+    repeated = for {key, n} <- Enum.frequencies(keys), n > 1, do: key
+
+    cond do
+      Enum.any?(keys, &String.contains?(&1, "[")) ->
+        {:error, "invalid_request", "no parameter has brackets in its name"}
+
+      repeated == ["resource"] ->
+        {:error, "invalid_target", "one resource per request: a credential has one audience"}
+
+      repeated != [] ->
+        {:error, "invalid_request", "a parameter is sent more than once"}
+
+      true ->
+        {:ok, Map.new(pairs)}
     end
   end
 

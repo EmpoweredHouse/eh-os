@@ -1,0 +1,64 @@
+defmodule EhosWeb.Plugs.TokenBody do
+  @moduledoc """
+  `Plug.Parsers`' body reader, which keeps the token endpoint's form body as it was sent in
+  `conn.private[:ehos_token_body]`, beside what the parser decodes from it (#124).
+
+  `Plug.Parsers` keeps the last value of a repeated key, so `resource=A&resource=B` would be read
+  as B alone, where RFC 6749 §3.2 says a parameter is sent at most once. The token endpoint reads
+  the body's own pairs, as the authorization endpoint reads its query's, and refuses a repeat
+  (`EhosWeb.SignInController`). Every other request is read as `Plug.Conn.read_body/2` reads it.
+
+  The token endpoint's body is read up to 64 KiB by the parsers that read through this reader,
+  the form's and JSON's, whatever their own limits: a token request is a few kilobytes, its client
+  assertion the largest part, and its pairs are decoded a second time before anyone is
+  authenticated. A longer one is answered 413 by the parser, as one past the parser's own limit
+  is. The multipart parser reads its parts itself, under its own limit, and the token endpoint
+  refuses what it parses.
+
+      plug Plug.Parsers, ..., body_reader: {EhosWeb.Plugs.TokenBody, :read_body, []}
+  """
+
+  @path ["oauth", "token"]
+  @max_bytes 64 * 1024
+
+  @doc "Reads the body as `Plug.Conn.read_body/2` does, keeping the token endpoint's."
+  @spec read_body(Plug.Conn.t(), keyword()) ::
+          {:ok, binary(), Plug.Conn.t()} | {:more, binary(), Plug.Conn.t()} | {:error, term()}
+  def read_body(%Plug.Conn{method: "POST", path_info: path} = conn, opts) do
+    if token?(path), do: read_token_body(conn, opts), else: Plug.Conn.read_body(conn, opts)
+  end
+
+  def read_body(conn, opts), do: Plug.Conn.read_body(conn, opts)
+
+  defp read_token_body(conn, opts) do
+    opts = Keyword.update(opts, :length, @max_bytes, &min(&1, @max_bytes))
+
+    case Plug.Conn.read_body(conn, opts) do
+      {status, chunk, conn} when status in [:ok, :more] -> {status, chunk, kept(conn, chunk)}
+      error -> error
+    end
+  end
+
+  # Decoded as the router decodes them, so `/oauth/%74oken`, which the router serves as the token
+  # endpoint, is read as its body is. A malformed escape is no route's path.
+  defp token?(path) do
+    Enum.map(path, &URI.decode/1) == @path
+  rescue
+    ArgumentError -> false
+  end
+
+  @doc "The most of the token endpoint's body that is read."
+  @spec max_bytes() :: pos_integer()
+  def max_bytes, do: @max_bytes
+
+  # A body read in more than one chunk is kept whole.
+  defp kept(conn, chunk) do
+    body =
+      case conn.private do
+        %{ehos_token_body: kept} -> kept <> chunk
+        _first -> chunk
+      end
+
+    Plug.Conn.put_private(conn, :ehos_token_body, body)
+  end
+end

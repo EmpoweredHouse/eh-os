@@ -89,6 +89,15 @@ break what the one before it offered.
   on the request after an authorization, a code exchange or a renewal, where a database error
   answered 500 for a code or a token already issued
   ([#138](https://github.com/EmpoweredHouse/eh-os/issues/138)).
+- Sign-in's token endpoint refuses a parameter sent more than once (RFC 6749 §3.2) as
+  `invalid_request`, and more than one `resource` as `invalid_target`, since a credential has one
+  audience; it served the last value sent, which something in front of EHOS may have read
+  otherwise. It reads the form body as it was sent, before anything in it is decided
+  ([#124](https://github.com/EmpoweredHouse/eh-os/issues/124)):
+  - a parameter whose name has brackets, such as `resource[]`, is `invalid_request`;
+  - a body is a form only when its media type is `application/x-www-form-urlencoded` itself, not
+    one that begins so;
+  - a form or JSON body longer than 64 KiB is answered 413.
 - While EHOS is unavailable, the chart answers `/oauth/token` and `/oauth/userinfo` with its JSON
   page rather than the console's HTML one, and that JSON also carries OAuth's
   `"error": "temporarily_unavailable"` and `error_description` beside `errors.detail`
