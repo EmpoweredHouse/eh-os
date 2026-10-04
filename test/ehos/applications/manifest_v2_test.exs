@@ -329,6 +329,117 @@ defmodule Ehos.Applications.ManifestV2Test do
       assert refused(Map.put(fixture(), "offers", [])) == ["offers: is invalid"]
     end
 
+    # D-73: a role holds what a person reads and records as well as what they command.
+    test "a capability may be a query or a recording, named like a command, and a role may hold it" do
+      queries =
+        fixture()
+        |> update_in(["offers", "capabilities"], fn capabilities ->
+          capabilities ++
+            [
+              %{
+                "name" => "ledger.entries",
+                "query" => "entries",
+                "label" => "List the entries",
+                "principals" => ["human"]
+              },
+              %{
+                "name" => "ledger.audited",
+                "record" => "audited",
+                "label" => "An entry audited",
+                "principals" => ["human"]
+              }
+            ]
+        end)
+        |> update_in(
+          ["offers", "roles", Access.at(0), "capabilities"],
+          &(&1 ++ ["ledger.entries", "ledger.audited"])
+        )
+
+      parsed = parsed(queries)
+      capabilities = parsed.manifest.offers.capabilities
+
+      assert %{query: "entries", command: nil} =
+               Enum.find(capabilities, &(&1.name == "ledger.entries"))
+
+      assert %{record: "audited", command: nil} =
+               Enum.find(capabilities, &(&1.name == "ledger.audited"))
+
+      assert parsed.canonical =~
+               ~s({"label":"List the entries","name":"ledger.entries",) <>
+                 ~s("principals":["human"],"query":"entries"})
+
+      assert parsed.canonical =~
+               ~s({"label":"An entry audited","name":"ledger.audited",) <>
+                 ~s("principals":["human"],"record":"audited"})
+
+      assert "ledger.entries" in Enum.find(
+               parsed.authority["roles"],
+               &(&1["name"] == "ledger.auditor")
+             )["capabilities"]
+    end
+
+    test "a capability declares exactly one of command, query and record, and its name repeats it" do
+      first = ["offers", "capabilities", Access.at(0)]
+
+      assert refused(update_in(fixture(), first, &Map.delete(&1, "command"))) == [
+               "offers.capabilities[0].command: one of command, query or record is required"
+             ]
+
+      assert refused(update_in(fixture(), first, &Map.put(&1, "query", "flag_entry"))) == [
+               "offers.capabilities[0].command: only one of command, query or record, not command and query"
+             ]
+
+      as_query =
+        update_in(fixture(), first, &(&1 |> Map.delete("command") |> Map.put("query", "entries")))
+
+      assert refused(as_query) == [
+               "offers.capabilities[0].name: must be ledger.entries: the application's namespace and the query"
+             ]
+
+      bad =
+        update_in(
+          fixture(),
+          first,
+          &(&1 |> Map.delete("command") |> Map.put("record", "Audited"))
+        )
+
+      assert ("offers.capabilities[0].record: must be lowercase letters, digits and underscores, " <>
+                "starting with a letter") in refused(bad)
+    end
+
+    test "an empty declaration beside another counts as given, and is refused; null is left out" do
+      first = ["offers", "capabilities", Access.at(0)]
+
+      assert {:ok, _} = parse(update_in(fixture(), first, &Map.put(&1, "query", nil)))
+
+      assert refused(update_in(fixture(), first, &Map.put(&1, "query", ["x"]))) == [
+               "offers.capabilities[0].command: only one of command, query or record, not command and query",
+               "offers.capabilities[0].query: is invalid"
+             ]
+
+      for value <- ["", "  "] do
+        beside = update_in(fixture(), first, &Map.put(&1, "query", value))
+
+        assert "offers.capabilities[0].command: only one of command, query or record, not command and query" in refused(
+                 beside
+               )
+      end
+
+      empty = update_in(fixture(), first, &Map.put(&1, "command", ""))
+      assert "offers.capabilities[0].command: can't be blank" in refused(empty)
+    end
+
+    test "a v1 manifest still offers commands only" do
+      v1 =
+        @v1
+        |> File.read!()
+        |> Jason.decode!()
+        |> update_in(["capabilities", Access.at(0)], &Map.put(&1, "query", "entries"))
+
+      assert {:error, messages} = v1 |> Jason.encode!() |> Manifest.parse()
+      assert "capabilities[0]: \"query\" is not a field of ehos.manifest/v1" in messages
+    end
+
     test "an unknown field is refused at any level, as a field of ehos.manifest/v2" do
       assert refused(Map.put(fixture(), "capabilities", [])) == [
                "\"capabilities\" is not a field of ehos.manifest/v2"

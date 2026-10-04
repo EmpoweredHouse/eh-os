@@ -152,13 +152,22 @@ name.
 | `schema` | yes | `"ehos.manifest/v2"` |
 | `ehos_yaml` | yes | The version of `ehos.yaml` the file was written in, `"ehos.yaml/v1"` or `"ehos.yaml/v2"`. `needs`, `serves`, `health` and `sign_in` are read as that version |
 | `application` | yes | As in v1. The generator takes it from the contract's domain, or keeps the one `ehos.yaml` names |
-| `offers` | yes | `capabilities` and `roles`, each as in v1 and checked as v1's are, and nothing else |
+| `offers` | yes | `capabilities` and `roles`, each as in v1 and checked as v1's are, and nothing else, except that a capability may be a query or a recording (below) |
 | `engine` | no | As in v1 |
 | `contracts` | no | As in v1 |
 | `needs` | no | As in `ehos.yaml` of the version `ehos_yaml` names ([docs/ehos-yaml.md](ehos-yaml.md)) |
 | `serves` | no | As in that `ehos.yaml` |
 | `health` | yes | As in that `ehos.yaml`, which requires it |
 | `sign_in` | no | From `ehos.yaml/v2`, as in that `ehos.yaml` ([D-69](adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md)), and `sign_in.applications` may not name `application`. Not in the authority form: an application's side agrees to it on its own (D-64) |
+
+**A capability in v2** has exactly one of `command`, `query` and `record`
+([D-73](adr/0073-a-capability-names-a-command-a-query-or-a-recording.md)): the declared command, the
+declared query, or the declared event a person records without a decision. Each is a lowercase
+identifier of at most 63 characters, and `name` repeats it under the application's namespace, as for
+a command. A role may hold capabilities of all three kinds. The canonical form writes only the one a
+capability has, so a manifest of commands has the digests it had before. For example, a query:
+`{"name": "appunite-equipment.inventory_list", "query": "inventory_list", "label": "Lista komputerów",
+"principals": ["human"]}`.
 
 A reason `needs`, `serves`, `health` or `sign_in` is refused for is the one `ehos.yaml` gives, with
 the path of the value, such as `serves[0].port: must be an integer from 1024 to 65535`.

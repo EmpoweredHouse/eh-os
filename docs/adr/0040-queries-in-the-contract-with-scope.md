@@ -7,6 +7,9 @@ consulted: [ehos-contract v2, §16 D10]
 
 # D-40 · A query is declared in the contract and grants a capability, and a role binding can narrow it to the values of one scope field
 
+*Its unscoped part, queries as capabilities beside commands, is decided by
+[D-73](0073-a-capability-names-a-command-a-query-or-a-recording.md) (accepted, 5 October 2026).*
+
 Supersedes [D-01](../ADR.md#d-01). Narrows the third permission surface of [D-15](../ADR.md#d-15)
 and partly closes [G-9](../ADR.md#g-9). It extends, and does not replace:
 

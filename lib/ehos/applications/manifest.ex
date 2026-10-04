@@ -309,13 +309,17 @@ defmodule Ehos.Applications.Manifest do
     end
   end
 
+  # Only the declaration a capability has is written, so a manifest of commands keeps the digest it
+  # had before queries and recordings could be offered (D-73).
   defp capability_map(capability) do
     %{
       "name" => capability.name,
-      "command" => capability.command,
       "label" => capability.label,
       "principals" => Enum.sort(capability.principals)
     }
+    |> put_present("command", capability.command)
+    |> put_present("query", capability.query)
+    |> put_present("record", capability.record)
     |> put_present("process", capability.process)
   end
 
