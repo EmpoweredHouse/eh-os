@@ -42,7 +42,7 @@ defmodule Ehos.Applications.Manifest.Capability do
     |> cast(params, [:name, :label, :process, :principals | declarations])
     |> Strict.refuse_unknown(params, known, schema)
     |> validate_required([:name, :label, :principals])
-    |> validate_one_declaration(declarations)
+    |> validate_one_declaration(params, declarations)
     |> validate_declarations(declarations)
     |> validate_name(application, declarations)
     |> validate_length(:principals, min: 1)
@@ -55,19 +55,17 @@ defmodule Ehos.Applications.Manifest.Capability do
     |> Strict.validate_unique(:principals)
   end
 
-  @doc "The declaration a valid capability is derived from: `{:command | :query | :record, name}`."
-  @spec declaration(t()) :: {:command | :query | :record, String.t()}
-  def declaration(%__MODULE__{command: command}) when is_binary(command), do: {:command, command}
-  def declaration(%__MODULE__{query: query}) when is_binary(query), do: {:query, query}
-  def declaration(%__MODULE__{record: record}) when is_binary(record), do: {:record, record}
+  # v1 keeps its refusal: a capability without `command` is missing it. v2 names the three, and
+  # counts a key the document gives a value, an empty or mistyped one included, so that
+  # `"command": ""` beside a query is refused rather than dropped from the canonical form, and a
+  # mistyped declaration gets its own reason only. `null` is a field left out (docs/manifest.md).
+  defp validate_one_declaration(changeset, _params, [:command]),
+    do: validate_required(changeset, :command)
 
-  # v1 keeps its refusal: a capability without `command` is missing it. v2 names the three.
-  defp validate_one_declaration(changeset, [:command]), do: validate_required(changeset, :command)
-
-  defp validate_one_declaration(changeset, declarations) do
-    case Enum.filter(declarations, &(get_field(changeset, &1) != nil)) do
-      [_one] ->
-        changeset
+  defp validate_one_declaration(changeset, params, declarations) do
+    case Enum.filter(declarations, &(Map.get(params, Atom.to_string(&1)) != nil)) do
+      [one] ->
+        validate_required(changeset, one)
 
       [] ->
         add_error(changeset, :command, "one of command, query or record is required")

@@ -2,7 +2,7 @@ defmodule Ehos.Applications.ManifestV2Test do
   use ExUnit.Case, async: true
 
   alias Ehos.Applications.{EhosYaml, Manifest}
-  alias Ehos.Applications.Manifest.{Capability, V2}
+  alias Ehos.Applications.Manifest.V2
 
   @moduletag evidence: "D-52"
 
@@ -358,15 +358,11 @@ defmodule Ehos.Applications.ManifestV2Test do
       parsed = parsed(queries)
       capabilities = parsed.manifest.offers.capabilities
 
-      assert {:query, "entries"} ==
-               capabilities
-               |> Enum.find(&(&1.name == "ledger.entries"))
-               |> Capability.declaration()
+      assert %{query: "entries", command: nil} =
+               Enum.find(capabilities, &(&1.name == "ledger.entries"))
 
-      assert {:record, "audited"} ==
-               capabilities
-               |> Enum.find(&(&1.name == "ledger.audited"))
-               |> Capability.declaration()
+      assert %{record: "audited", command: nil} =
+               Enum.find(capabilities, &(&1.name == "ledger.audited"))
 
       assert parsed.canonical =~
                ~s({"label":"List the entries","name":"ledger.entries",) <>
@@ -409,6 +405,28 @@ defmodule Ehos.Applications.ManifestV2Test do
 
       assert ("offers.capabilities[0].record: must be lowercase letters, digits and underscores, " <>
                 "starting with a letter") in refused(bad)
+    end
+
+    test "an empty declaration beside another counts as given, and is refused; null is left out" do
+      first = ["offers", "capabilities", Access.at(0)]
+
+      assert {:ok, _} = parse(update_in(fixture(), first, &Map.put(&1, "query", nil)))
+
+      assert refused(update_in(fixture(), first, &Map.put(&1, "query", ["x"]))) == [
+               "offers.capabilities[0].command: only one of command, query or record, not command and query",
+               "offers.capabilities[0].query: is invalid"
+             ]
+
+      for value <- ["", "  "] do
+        beside = update_in(fixture(), first, &Map.put(&1, "query", value))
+
+        assert "offers.capabilities[0].command: only one of command, query or record, not command and query" in refused(
+                 beside
+               )
+      end
+
+      empty = update_in(fixture(), first, &Map.put(&1, "command", ""))
+      assert "offers.capabilities[0].command: can't be blank" in refused(empty)
     end
 
     test "a v1 manifest still offers commands only" do

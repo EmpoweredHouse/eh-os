@@ -67,8 +67,10 @@ byte for byte in its canonical form.
   credentials, the verifier and the deploy preview read capability names only.
 - Bad, because the deploy preview and the application page compare capabilities by name, so a
   capability that changes kind under the same name shows as unchanged there, though the authority
-  digest changes and the deployment asks for `ehos.application.register`. A contract cannot declare a
-  command and a query of one name (eh_os_contract's N1), which keeps this to a hand-written manifest.
+  digest changes and the deployment asks for `ehos.application.register`. Two capabilities of one name
+  are refused (`validate_unique_names`), so a manifest cannot offer a query and a recording of one
+  name either; eh_os_contract refuses a query named like a command (N1), and is extended to refuse one
+  named like an event, so that its generator never writes such a pair.
 - Neutral: the generator in eh-os-contract emits queries and recordings once this is deployed
   ([eh-os-contract#133](https://github.com/EmpoweredHouse/eh-os-contract/issues/133)); until then
   manifests are unchanged.
