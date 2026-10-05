@@ -98,17 +98,21 @@ defmodule EhosWeb.SignInController do
   def returning_client(_return_to), do: nil
 
   # How long a sign-in at EHOS is in progress for an application once it sent the person to sign
-  # in: longer than signing in takes, a mailed link (good for 15 minutes) asked for late included,
-  # and short enough that one left behind does not take over a later log-in for the console.
-  @pending_seconds 60 * 60
+  # in: a mailed link (good for 15 minutes) asked for up to 15 minutes late still goes on to it,
+  # and one left behind does not take over a later log-in for the console for long.
+  @pending_seconds 30 * 60
 
   @doc """
   The sign-in to an application in progress, from the session `authorize/2` left: the path it
-  returns to (`:person_return_to`) and beside it `:sign_in`, the client, why the person was sent to
-  sign in (`Ehos.SignIn.outcome/0`: `"again"` is a sign-in too old, D-66) and when. Nil when none
-  is, or when it is older than an hour (#178): someone who left it and signs in later for the
-  console is not sent on to the application, nor told they sign in to it. Both keys are written only by `authorize/2`, together, so a path written by anything else
-  names no sign-in in progress.
+  returns to (`:person_return_to`) and beside it `:sign_in`, the client, why the person was sent
+  to sign in (`Ehos.SignIn.outcome/0`: `"again"` is a sign-in too old, D-66) and when. Nil when
+  none is, or when it is older than 30 minutes (#178): someone who left it and signs in later for
+  the console is not sent on to the application, nor told they sign in to it.
+
+  Only `authorize/2` writes `:sign_in`, together with the path; logging someone out from the
+  login page keeps both for whoever signs in next, from then
+  (`EhosWeb.PersonAuth.log_out_person_for_sign_in/1`). A path written by anything else names no
+  sign-in in progress.
   """
   @spec pending_sign_in(term(), term(), integer()) ::
           %{client_id: String.t(), why: String.t()} | nil

@@ -54,10 +54,17 @@ defmodule EhosWeb.PersonAuth do
   # longer in progress, which a later log-in for the console does not follow (#178).
   defp return_to(conn) do
     return_to = get_session(conn, :person_return_to)
-    application? = EhosWeb.SignInController.returning_client(return_to) != nil
-    pending = EhosWeb.SignInController.pending_sign_in(return_to, get_session(conn, :sign_in))
 
-    if application? and is_nil(pending), do: nil, else: return_to
+    cond do
+      is_nil(EhosWeb.SignInController.returning_client(return_to)) ->
+        return_to
+
+      EhosWeb.SignInController.pending_sign_in(return_to, get_session(conn, :sign_in)) ->
+        return_to
+
+      true ->
+        nil
+    end
   end
 
   @doc """
@@ -76,23 +83,24 @@ defmodule EhosWeb.PersonAuth do
   @doc """
   Logs the person out and keeps the sign-in to an application in progress, for someone else to
   sign in and go on to it (#179): back to the login page with it, from now, so that whoever signs
-  in next has the whole while. Without one in progress, as `log_out_person/1`.
+  in next has the whole while. `:none` when nobody is logged in or no sign-in is in progress: the
+  caller logs out as always, and a session without a person cannot keep a sign-in alive.
   """
+  @spec log_out_person_for_sign_in(Plug.Conn.t()) :: {:ok, Plug.Conn.t()} | :none
   def log_out_person_for_sign_in(conn) do
     return_to = get_session(conn, :person_return_to)
     sign_in = get_session(conn, :sign_in)
 
-    if EhosWeb.SignInController.pending_sign_in(return_to, sign_in) do
-      conn
-      |> sign_out_person()
-      |> put_session(:person_return_to, return_to)
-      |> put_session(:sign_in, Map.put(sign_in, "at", System.os_time(:second)))
-      |> put_flash(:info, "Logged out. Sign in to continue.")
-      |> redirect(to: ~p"/people/log-in")
+    if get_session(conn, :person_token) &&
+         EhosWeb.SignInController.pending_sign_in(return_to, sign_in) do
+      {:ok,
+       conn
+       |> sign_out_person()
+       |> put_session(:person_return_to, return_to)
+       |> put_session(:sign_in, Map.put(sign_in, "at", System.os_time(:second)))
+       |> redirect(to: ~p"/people/log-in")}
     else
-      conn
-      |> put_flash(:info, "Logged out successfully.")
-      |> log_out_person()
+      :none
     end
   end
 

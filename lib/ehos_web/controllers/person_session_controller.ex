@@ -106,7 +106,12 @@ defmodule EhosWeb.PersonSessionController do
   end
 
   # From the login page of an application's sign-in, "Not you? Log out" keeps that sign-in (#179).
-  def delete(conn, %{"continue" => "sign-in"}), do: PersonAuth.log_out_person_for_sign_in(conn)
+  def delete(conn, %{"continue" => "sign-in"} = params) do
+    case PersonAuth.log_out_person_for_sign_in(conn) do
+      {:ok, conn} -> put_flash(conn, :info, "Logged out. Sign in to continue.")
+      :none -> delete(conn, Map.delete(params, "continue"))
+    end
+  end
 
   def delete(conn, _params) do
     conn

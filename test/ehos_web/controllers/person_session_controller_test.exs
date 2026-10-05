@@ -141,7 +141,7 @@ defmodule EhosWeb.PersonSessionControllerTest do
     test "from an application's sign-in, keeps it and goes back to log in",
          %{conn: conn, person: person} do
       return_to = "/oauth/authorize/continue?client_id=a%2Fb&state=s"
-      started = System.os_time(:second) - 50 * 60
+      started = System.os_time(:second) - 20 * 60
       sign_in = %{"client_id" => "a/b", "why" => "again", "at" => started}
 
       conn =
@@ -172,6 +172,21 @@ defmodule EhosWeb.PersonSessionControllerTest do
       assert redirected_to(conn) == ~p"/"
       refute get_session(conn, :person_return_to)
       assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "Logged out successfully"
+    end
+
+    test "nobody logged in cannot keep a sign-in alive by logging out", %{conn: conn} do
+      return_to = "/oauth/authorize/continue?client_id=a%2Fb&state=s"
+      started = System.os_time(:second) - 20 * 60
+
+      conn =
+        conn
+        |> init_test_session(%{})
+        |> put_session(:person_return_to, return_to)
+        |> put_session(:sign_in, %{"client_id" => "a/b", "why" => "again", "at" => started})
+        |> delete(~p"/people/log-out?continue=sign-in")
+
+      assert redirected_to(conn) == ~p"/"
+      refute get_session(conn, :sign_in)
     end
 
     test "succeeds even if the person is not logged in", %{conn: conn} do

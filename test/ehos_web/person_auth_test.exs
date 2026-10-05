@@ -80,9 +80,9 @@ defmodule EhosWeb.PersonAuthTest do
         |> redirected_to()
       end
 
-      # A link asked for late and followed after its 15 minutes still goes on to it.
-      assert log_in.(now - 25 * 60) == return_to
-      assert log_in.(now - 61 * 60) == ~p"/"
+      # A link asked for up to 15 minutes late, and followed in its 15 minutes, goes on to it.
+      assert log_in.(now - 29 * 60) == return_to
+      assert log_in.(now - 31 * 60) == ~p"/"
 
       without =
         conn
@@ -101,11 +101,13 @@ defmodule EhosWeb.PersonAuthTest do
         |> assign(:current_scope, Scope.for_person(person))
         |> put_session(:person_return_to, "/hello")
         |> put_session(:sign_in, %{"client_id" => "a/b", "why" => "again", "at" => 0})
+        |> put_session(:sign_in_why, "again")
         |> PersonAuth.log_in_person(person)
 
       assert redirected_to(conn) == "/hello"
       refute get_session(conn, :person_return_to)
       refute get_session(conn, :sign_in)
+      refute get_session(conn, :sign_in_why)
     end
 
     test "writes a cookie if remember_me is configured", %{conn: conn, person: person} do
