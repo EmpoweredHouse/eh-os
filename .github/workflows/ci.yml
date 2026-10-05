@@ -109,7 +109,27 @@ jobs:
           path: priv/plts
           key: plts-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock') }}
 
-      - run: mix deps.get
+      # D-72: the console's design system, ehos_design, is fetched from ehos-tools, which is private.
+      # The ehos-tools CI GitHub App mints a token that may only read that repository and expires
+      # within the hour, as for eh-os-contract in the Cluster job, whose comment says who may read
+      # with it. Git reads it from the next step's environment alone, so mix.lock keeps the plain URL.
+      # Pull requests from forks and from Dependabot get no Actions secrets, so every job that
+      # fetches the dependencies fails for them, this one included.
+      - id: ehos-tools
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          app-id: ${{ secrets.EHOS_CI_APP_ID }}
+          private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ehos-tools
+          permission-contents: read
+
+      - name: Fetch the dependencies
+        env:
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/ehos-tools.insteadOf
+          GIT_CONFIG_VALUE_0: https://github.com/EmpoweredHouse/ehos-tools
+        run: mix deps.get
 
       # The helm-unittest plugin, at the version Ehos.Dev.Chart pins.
       - run: mix ehos.chart.setup
@@ -153,7 +173,22 @@ jobs:
           path: deps
           key: deps-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock') }}
 
-      - run: mix deps.get
+      # ehos_design, from the private ehos-tools, with a token as in the Check job (D-72).
+      - id: ehos-tools
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          app-id: ${{ secrets.EHOS_CI_APP_ID }}
+          private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ehos-tools
+          permission-contents: read
+
+      - name: Fetch the dependencies
+        env:
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/ehos-tools.insteadOf
+          GIT_CONFIG_VALUE_0: https://github.com/EmpoweredHouse/ehos-tools
+        run: mix deps.get
 
       # The conformance build's own code, which `mix check` (in the test build) never compiles.
       - run: mix compile --warnings-as-errors
@@ -222,6 +257,18 @@ jobs:
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
+      # The Dockerfile fetches ehos_design from the private ehos-tools with a token from the build
+      # secret `github_token`, minted as in the Check job (D-72). The secret reaches that one step
+      # and no layer of the image, nor the cache.
+      - id: ehos-tools
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          app-id: ${{ secrets.EHOS_CI_APP_ID }}
+          private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ehos-tools
+          permission-contents: read
+
       - name: Build the image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -229,6 +276,7 @@ jobs:
           load: true
           tags: ehos:ci
           build-args: APT_REFRESH=${{ env.APT_REFRESH }}
+          secrets: github_token=${{ steps.ehos-tools.outputs.token }}
           cache-from: type=gha
           # Written on main only, where Publish reads it: a pull request's layers would only take
           # the repository's cache space.
@@ -401,6 +449,7 @@ jobs:
           sbom: true
           provenance: mode=max
           build-args: APT_REFRESH=${{ env.APT_REFRESH }}
+          secrets: github_token=${{ steps.ehos-tools.outputs.token }}
           cache-from: type=gha
 
       - env:
@@ -466,7 +515,23 @@ jobs:
           path: deps
           key: deps-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('mix.lock') }}
 
-      - run: mix deps.get
+      # ehos_design, from the private ehos-tools, with a token as in the Check job (D-72). The
+      # cluster's image build below reads it too, as `mix ehos.cluster` does, from GITHUB_TOKEN.
+      - id: ehos-tools
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          app-id: ${{ secrets.EHOS_CI_APP_ID }}
+          private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ehos-tools
+          permission-contents: read
+
+      - name: Fetch the dependencies
+        env:
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/ehos-tools.insteadOf
+          GIT_CONFIG_VALUE_0: https://github.com/EmpoweredHouse/ehos-tools
+        run: mix deps.get
 
       # The closing test's application (test/apps/ledger) is built on `eh-os-contract`, which is
       # private. The ehos-tools CI GitHub App mints a token that may only read that repository, and
@@ -497,6 +562,8 @@ jobs:
         run: mix deps.get --only prod
 
       - name: Bring up the cluster
+        env:
+          GITHUB_TOKEN: ${{ steps.ehos-tools.outputs.token }}
         run: mix ehos.cluster up
 
       # Step 6c's test deploys ehos-ledger's image, which is private on ghcr.io. The job's own token
@@ -544,6 +611,8 @@ jobs:
       # The second deploy, whose image the first one's build has cached, gives the operator the
       # credential.
       - name: Deploy EHOS with the pull credential
+        env:
+          GITHUB_TOKEN: ${{ steps.ehos-tools.outputs.token }}
         run: mix ehos.cluster deploy
 
       # The test alias creates the test database first, so the suite needs PostgreSQL even when

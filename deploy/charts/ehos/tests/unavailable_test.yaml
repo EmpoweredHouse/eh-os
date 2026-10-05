@@ -30,7 +30,7 @@ tests:
           path: metadata.name
           value: ehos-unavailable-api
 
-  # D-42: styled from the design system's tokens, inline, since a stylesheet of its own would be
+  # D-72: styled from the design system's tokens, inline, since a stylesheet of its own would be
   # fetched from EHOS's address and answered with the page.
   - it: serves a page that carries the design system's tokens and loads nothing
     documentSelector:

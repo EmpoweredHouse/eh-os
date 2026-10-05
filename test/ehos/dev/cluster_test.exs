@@ -115,7 +115,15 @@ defmodule Ehos.Dev.ClusterTest do
                {"kubectl", ["--context", "k3d-ehos", "rollout", "status" | _coredns]},
                {"k3d", ["cluster", "get", "ehos"]},
                {"k3d", ["cluster", "get", "ehos", "--output", "json"]},
-               {"docker", ["build", "--tag", "localhost:5111/ehos:dev", "."]},
+               {"docker",
+                [
+                  "build",
+                  "--tag",
+                  "localhost:5111/ehos:dev",
+                  "--secret",
+                  "id=github_token,src=" <> _secret,
+                  "."
+                ]},
                {"docker", ["push", "localhost:5111/ehos:dev"]},
                {"kubectl", ["--context", "k3d-ehos", "get", "secret", "ehos-local-ca" | _ca]},
                {"kubectl",
@@ -296,6 +304,16 @@ defmodule Ehos.Dev.ClusterTest do
     end
   end
 
+  describe "up/1 without a GitHub token" do
+    test "says so before it creates or installs anything" do
+      calls = record_calls(exists: false, gh: {"", 1})
+
+      assert {:error, message} = up(github_token: nil)
+      assert message =~ "Set GITHUB_TOKEN"
+      assert calls.() == [{"gh", ["auth", "token"]}]
+    end
+  end
+
   describe "deploy/1" do
     @tag :tmp_dir
     test "gives environments the pull credential the developer made in ehos-system (D-55)", %{
@@ -304,7 +322,7 @@ defmodule Ehos.Dev.ClusterTest do
       calls = record_calls(exists: true, pull_credential: true)
 
       assert {:ok, _message} =
-               Cluster.deploy(runner: CommandRunnerMock, ca_file: Path.join(dir, "ca.crt"))
+               deploy(ca_file: Path.join(dir, "ca.crt"))
 
       assert [ehos] =
                for({"helm", ["upgrade", "--install", "ehos" | args]} <- calls.(), do: args)
@@ -312,11 +330,66 @@ defmodule Ehos.Dev.ClusterTest do
       assert "environments.imagePullSecret=ehos-pull-credential" in ehos
     end
 
+    # D-72: the Dockerfile fetches ehos_design from ehos-tools, which is private.
+    test "builds the image with the GitHub token as a build secret, in a file only this user reads" do
+      record_calls(exists: true)
+
+      assert {:ok, _message} = deploy(github_token: "token-from-env\r\n")
+
+      assert_received {:secret, "token-from-env", mode, dir_mode, src}
+      assert Bitwise.band(mode, 0o777) == 0o600
+      assert Bitwise.band(dir_mode, 0o777) == 0o700
+      refute File.exists?(src)
+    end
+
+    test "takes the token out of what a failed build printed" do
+      output = "fatal: unable to access 'https://x-access-token:gho_secret@github.com/'\n"
+      record_calls(exists: true, build: {output, 1})
+
+      assert {:error, message} = deploy(github_token: "gho_secret")
+      refute message =~ "gho_secret"
+      assert message =~ "x-access-token:[the GitHub token]@github.com"
+      assert_received {:secret, "gho_secret", _mode, _dir_mode, src}
+      refute File.exists?(src)
+    end
+
+    test "takes the GitHub CLI's token when it is given none" do
+      calls = record_calls(exists: true)
+
+      assert {:ok, _message} = deploy(github_token: nil)
+
+      assert {"gh", ["auth", "token"]} in calls.()
+      assert_received {:secret, "gho_from_gh", _mode, _dir_mode, _src}
+    end
+
+    test "takes the GitHub CLI's token from among the warnings it prints" do
+      output = "! a warning first\ngho_abc123\nA new release of gh is available: 2.0.0\n"
+      record_calls(exists: true, gh: {output, 0})
+
+      assert {:ok, _message} = deploy(github_token: nil)
+      assert_received {:secret, "gho_abc123", _mode, _dir_mode, _src}
+    end
+
+    test "refuses before building when there is no token, and says how to give one" do
+      for gh <- [
+            {"no oauth token found for github.com\n", 1},
+            {"\n", 0},
+            {"not a token\n", 0},
+            {:error, :not_found}
+          ] do
+        calls = record_calls(exists: true, gh: gh)
+
+        assert {:error, message} = deploy(github_token: "")
+        assert message =~ "Set GITHUB_TOKEN, or sign in with `gh auth login`"
+        refute Enum.any?(calls.(), &match?({"docker", _}, &1))
+      end
+    end
+
     test "refuses a cluster from before D-45 before building" do
       calls = record_calls(exists: true, published: [8080])
 
       assert {:error, "The cluster ehos does not publish port 443" <> _} =
-               Cluster.deploy(runner: CommandRunnerMock)
+               deploy()
 
       refute Enum.any?(calls.(), &match?({"docker", ["build" | _]}, &1))
     end
@@ -325,7 +398,7 @@ defmodule Ehos.Dev.ClusterTest do
       calls = record_calls(exists: false)
 
       assert {:error, "There is no cluster ehos. Run `mix ehos.cluster up`"} =
-               Cluster.deploy(runner: CommandRunnerMock)
+               deploy()
 
       refute Enum.any?(calls.(), &match?({"docker", _}, &1))
     end
@@ -333,7 +406,7 @@ defmodule Ehos.Dev.ClusterTest do
     test "fails when docker push reports no digest" do
       record_calls(exists: true, push_output: "pushed\n")
 
-      assert {:error, message} = Cluster.deploy(runner: CommandRunnerMock)
+      assert {:error, message} = deploy()
       assert message =~ "did not report a digest"
     end
 
@@ -345,7 +418,7 @@ defmodule Ehos.Dev.ClusterTest do
       end)
 
       assert {:error, "`docker` is not installed. Run `mix ehos.doctor` to see what is missing"} =
-               Cluster.deploy(runner: CommandRunnerMock)
+               deploy()
     end
   end
 
@@ -450,8 +523,17 @@ defmodule Ehos.Dev.ClusterTest do
     end
   end
 
+  defp deploy(opts \\ []) do
+    Cluster.deploy(Keyword.merge([runner: CommandRunnerMock, github_token: "a-token"], opts))
+  end
+
   defp up(opts \\ []) do
-    Cluster.up(Keyword.merge([runner: CommandRunnerMock, port_free?: fn _port -> true end], opts))
+    Cluster.up(
+      Keyword.merge(
+        [runner: CommandRunnerMock, port_free?: fn _port -> true end, github_token: "a-token"],
+        opts
+      )
+    )
   end
 
   # Stubs every program with success and returns a function listing the calls made, in order.
@@ -460,14 +542,22 @@ defmodule Ehos.Dev.ClusterTest do
   #   * `:fail` — `{program, first argument}` of a call that fails with "boom";
   #   * `:push_output` — what `docker push` prints (by default, a digest);
   #   * `:ca_output` — what `kubectl get secret` prints for the CA (by default, a certificate);
-  #   * `:published` — the host ports the cluster's load balancer publishes (by default, 443).
+  #   * `:published` — the host ports the cluster's load balancer publishes (by default, 443);
+  #   * `:gh` — what `gh auth token` returns (by default, a token);
+  #   * `:build` — what `docker build` returns (by default, success).
+  #
+  # `docker build` sends the test `{:secret, contents, file_mode, dir_mode, path}` of the file its
+  # build secret names.
   defp record_calls(opts) do
+    test = self()
     {:ok, agent} = Agent.start_link(fn -> %{calls: [], exists: opts[:exists]} end)
     fail = Keyword.get(opts, :fail)
     push_output = Keyword.get(opts, :push_output, "dev: digest: #{@digest} size: 856\n")
     ca_output = Keyword.get(opts, :ca_output, Base.encode64(@ca_pem))
     pull? = Keyword.get(opts, :pull_credential, false)
     published = Keyword.get(opts, :published, [443])
+    gh = Keyword.get(opts, :gh, {"gho_from_gh\n", 0})
+    build = Keyword.get(opts, :build, {"", 0})
 
     stub(CommandRunnerMock, :run, fn program, args ->
       state = Agent.get_and_update(agent, &{&1, %{&1 | calls: [{program, args} | &1.calls]}})
@@ -489,12 +579,28 @@ defmodule Ehos.Dev.ClusterTest do
         match?({"k3d", ["cluster", "get", _, "--output", "json"]}, {program, args}) ->
           {k3d_description(published), 0}
 
+        {program, args} == {"gh", ["auth", "token"]} ->
+          gh
+
+        match?({"docker", ["build" | _]}, {program, args}) ->
+          send_secret(test, args)
+          build
+
         true ->
           answer(program, args, state.exists, push_output)
       end
     end)
 
     fn -> agent |> Agent.get(& &1.calls) |> Enum.reverse() end
+  end
+
+  defp send_secret(test, args) do
+    with [_, src] <- Enum.find_value(args, &Regex.run(~r/^id=github_token,src=(.+)$/, &1)) do
+      send(
+        test,
+        {:secret, File.read!(src), File.stat!(src).mode, File.stat!(Path.dirname(src)).mode, src}
+      )
+    end
   end
 
   # Whether ehos-system holds the pull credential a developer made, as kubectl answers.
