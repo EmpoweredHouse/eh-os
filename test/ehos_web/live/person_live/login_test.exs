@@ -3,6 +3,7 @@ defmodule EhosWeb.PersonLive.LoginTest do
 
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
 
   describe "login page" do
     test "renders login page", %{conn: conn} do
@@ -102,6 +103,47 @@ defmodule EhosWeb.PersonLive.LoginTest do
 
       assert html =~
                ~s(<input type="email" name="person[email]" id="login_form_magic_email" value="#{person.email}")
+    end
+  end
+
+  # #173: the page a sign-in to an application lands on, as `EhosWeb.SignInController` leaves it.
+  describe "signing in to an application" do
+    @return_to "/oauth/authorize/continue?" <>
+                 URI.encode_query(%{"client_id" => "equipment/production", "state" => "s"})
+
+    test "someone signed in too long ago gets the bare page, and the reason", %{conn: conn} do
+      person = person_fixture()
+      bind_role(person, "ehos.administrator")
+
+      conn = conn |> log_in_person(person) |> put_session(:person_return_to, @return_to)
+      {:ok, lv, _html} = live(conn, ~p"/people/log-in")
+
+      assert lv |> element("#sign-in-again") |> render() =~ "equipment in production"
+      refute has_element?(lv, "#sidebar")
+      refute has_element?(lv, "#navigation")
+      refute render(lv) =~ "reauthenticate"
+      assert has_element?(lv, ~s(#login_form_magic_email[value="#{person.email}"][readonly]))
+    end
+
+    test "someone not signed in is told which application they sign in to", %{conn: conn} do
+      conn = conn |> init_test_session(%{}) |> put_session(:person_return_to, @return_to)
+      {:ok, lv, _html} = live(conn, ~p"/people/log-in")
+
+      assert lv |> element("#sign-in-to-application") |> render() =~ "equipment in production"
+      refute has_element?(lv, "#sign-in-again")
+    end
+
+    test "re-authenticating for the console keeps its navigation and its reason", %{conn: conn} do
+      conn =
+        conn
+        |> log_in_person(person_fixture())
+        |> put_session(:person_return_to, ~p"/people/settings")
+
+      {:ok, lv, html} = live(conn, ~p"/people/log-in")
+
+      assert html =~ "You need to reauthenticate"
+      assert has_element?(lv, "#sidebar")
+      refute has_element?(lv, "#sign-in-again")
     end
   end
 end

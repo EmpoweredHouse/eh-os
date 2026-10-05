@@ -69,6 +69,30 @@ defmodule EhosWeb.SignInController do
     )
   end
 
+  @doc """
+  The client a sign-in at EHOS returns to, read from where it returns (`:person_return_to`), or
+  `nil` when it returns to the console. The login page names it, since the person came to sign in
+  to that application rather than to use the console. The path is the one `authorize/2` keeps in
+  the signed session, after it found the client, so it names a known client and each parameter
+  once.
+
+      iex> EhosWeb.SignInController.returning_client("/oauth/authorize/continue?client_id=a%2Fb&state=s")
+      "a/b"
+      iex> EhosWeb.SignInController.returning_client("/people/settings")
+      nil
+      iex> EhosWeb.SignInController.returning_client("/oauth/authorize/continue?state=s")
+      nil
+  """
+  @spec returning_client(String.t() | nil) :: String.t() | nil
+  def returning_client("/oauth/authorize/continue?" <> query) do
+    case URI.decode_query(query) do
+      %{"client_id" => client_id} when client_id != "" -> client_id
+      _other -> nil
+    end
+  end
+
+  def returning_client(_return_to), do: nil
+
   defp person(conn), do: conn.assigns.current_scope && conn.assigns.current_scope.person
 
   # The request as it was sent, a parameter per pair, in order. Plug's parameters are not used: it

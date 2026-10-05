@@ -20,6 +20,8 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
 
   @moduletag evidence: "D-64"
 
+  doctest EhosWeb.SignInController, only: [returning_client: 1]
+
   # RFC 7636 §4.1: 43 to 128 unreserved characters.
   @verifier String.duplicate("v", 43)
 
@@ -380,6 +382,16 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
 
       conn = context |> signed_in(token_authenticated_at: past) |> authorize(context)
       assert redirected_to(conn) == ~p"/people/log-in"
+
+      # #173: the page says why, names the application, and is not the console's.
+      page = conn |> recycle() |> get(~p"/people/log-in") |> html_response(200)
+      document = LazyHTML.from_document(page)
+      [workload, environment] = String.split(context.own, "/")
+
+      assert document |> LazyHTML.query("#sign-in-again") |> LazyHTML.text() =~
+               "#{workload} in #{environment}"
+
+      refute has_element?(document, "#sidebar")
 
       {_address, query} =
         context
