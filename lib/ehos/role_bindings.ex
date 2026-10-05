@@ -333,7 +333,7 @@ defmodule Ehos.RoleBindings do
   As `application_capabilities/3`, against `authority`, the authority form of the version in force
   there as `Ehos.Applications.in_force_authority/2` read it, or nil when none is: who reads the
   version once can say what it grants and describe it from the same read (#184). What a role grants
-  comes from that form only (D-32).
+  comes from that form only (D-32). No version in force is `nil`, not an empty map.
   """
   @spec application_capabilities(
           Authority.principal() | nil,
