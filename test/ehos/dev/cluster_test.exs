@@ -334,11 +334,22 @@ defmodule Ehos.Dev.ClusterTest do
     test "builds the image with the GitHub token as a build secret, in a file only this user reads" do
       record_calls(exists: true)
 
-      assert {:ok, _message} = deploy(github_token: "token-from-env")
+      assert {:ok, _message} = deploy(github_token: "token-from-env\r\n")
 
       assert_received {:secret, "token-from-env", mode, dir_mode, src}
       assert Bitwise.band(mode, 0o777) == 0o600
       assert Bitwise.band(dir_mode, 0o777) == 0o700
+      refute File.exists?(src)
+    end
+
+    test "takes the token out of what a failed build printed" do
+      output = "fatal: unable to access 'https://x-access-token:gho_secret@github.com/'\n"
+      record_calls(exists: true, build: {output, 1})
+
+      assert {:error, message} = deploy(github_token: "gho_secret")
+      refute message =~ "gho_secret"
+      assert message =~ "x-access-token:[the GitHub token]@github.com"
+      assert_received {:secret, "gho_secret", _mode, _dir_mode, src}
       refute File.exists?(src)
     end
 
@@ -351,8 +362,9 @@ defmodule Ehos.Dev.ClusterTest do
       assert_received {:secret, "gho_from_gh", _mode, _dir_mode, _src}
     end
 
-    test "takes the GitHub CLI's last line as its token, past a warning it prints" do
-      record_calls(exists: true, gh: {"! a newer gh is available\ngho_abc123\n", 0})
+    test "takes the GitHub CLI's token from among the warnings it prints" do
+      output = "! a warning first\ngho_abc123\nA new release of gh is available: 2.0.0\n"
+      record_calls(exists: true, gh: {output, 0})
 
       assert {:ok, _message} = deploy(github_token: nil)
       assert_received {:secret, "gho_abc123", _mode, _dir_mode, _src}
@@ -531,7 +543,8 @@ defmodule Ehos.Dev.ClusterTest do
   #   * `:push_output` — what `docker push` prints (by default, a digest);
   #   * `:ca_output` — what `kubectl get secret` prints for the CA (by default, a certificate);
   #   * `:published` — the host ports the cluster's load balancer publishes (by default, 443);
-  #   * `:gh` — what `gh auth token` returns (by default, a token).
+  #   * `:gh` — what `gh auth token` returns (by default, a token);
+  #   * `:build` — what `docker build` returns (by default, success).
   #
   # `docker build` sends the test `{:secret, contents, file_mode, dir_mode, path}` of the file its
   # build secret names.
@@ -544,6 +557,7 @@ defmodule Ehos.Dev.ClusterTest do
     pull? = Keyword.get(opts, :pull_credential, false)
     published = Keyword.get(opts, :published, [443])
     gh = Keyword.get(opts, :gh, {"gho_from_gh\n", 0})
+    build = Keyword.get(opts, :build, {"", 0})
 
     stub(CommandRunnerMock, :run, fn program, args ->
       state = Agent.get_and_update(agent, &{&1, %{&1 | calls: [{program, args} | &1.calls]}})
@@ -570,7 +584,7 @@ defmodule Ehos.Dev.ClusterTest do
 
         match?({"docker", ["build" | _]}, {program, args}) ->
           send_secret(test, args)
-          {"", 0}
+          build
 
         true ->
           answer(program, args, state.exists, push_output)

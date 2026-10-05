@@ -34,6 +34,7 @@ defmodule Ehos.Dev.Cluster do
   @local_ca "deploy/k3d/local-ca.yaml"
   @coredns_custom "deploy/k3d/coredns-custom.yaml"
   @ca_file "_build/k3d/ca.crt"
+  @secret_dir "_build/ehos-build"
   @chart "deploy/charts/ehos"
   @host "ehos.localhost"
   @namespace "ehos-system"
@@ -199,6 +200,8 @@ defmodule Ehos.Dev.Cluster do
     * `:github_token` — a GitHub token that may read EmpoweredHouse/ehos-tools, which the image's
       build fetches `ehos_design` from (D-72). Defaults to `GITHUB_TOKEN`; without either, the
       token of the GitHub CLI, from `gh auth token`.
+    * `:secret_dir` — where the token is written for `docker build`, while it runs. Defaults to
+      `#{@secret_dir}`.
   """
   @spec up(keyword()) :: result()
   def up(opts \\ []) do
@@ -230,7 +233,14 @@ defmodule Ehos.Dev.Cluster do
 
     with :ok <- require_cluster(cluster, runner),
          {:ok, token} <- github_token(opts, runner),
-         {:ok, digest} <- build_ehos(cluster, runner, progress, token),
+         {:ok, digest} <-
+           build_ehos(
+             cluster,
+             runner,
+             progress,
+             token,
+             Keyword.get(opts, :secret_dir, @secret_dir)
+           ),
          # D-59: the chart gives environments the CA's certificate, so it is read first.
          :ok <- write_ca_certificate(cluster, runner, ca_file),
          pull? = pull_credential?(cluster, runner),
@@ -535,30 +545,40 @@ defmodule Ehos.Dev.Cluster do
   end
 
   # D-72: the Dockerfile reads the token from the build secret `github_token`. It is handed to
-  # `docker build` as a file only this user may read, never as an argument, and deleted after.
+  # `docker build` as a file only this user may read, never as an argument, and deleted after the
+  # build. The file is in the project's `_build`, which is this user's and outside the image's
+  # build context: in a shared temporary directory, another user could name the path first.
+  # The token is taken out of whatever the build printed, which a failure shows.
   # sobelow_skip ["Traversal.FileModule"]
-  defp build_ehos(cluster, runner, progress, token) do
-    TmpDir.with_tmp_dir("ehos-build", fn dir ->
-      # The directory first, so that no other user can open the file before its mode is set.
-      File.chmod!(dir, 0o700)
-      secret = Path.join(dir, "github_token")
-      File.touch!(secret)
-      File.chmod!(secret, 0o600)
-      File.write!(secret, token)
+  defp build_ehos(cluster, runner, progress, token, dir) do
+    File.mkdir_p!(dir)
+    File.chmod!(dir, 0o700)
+    secret = Path.join(dir, "github_token")
+    _ = File.rm(secret)
+    File.touch!(secret)
+    File.chmod!(secret, 0o600)
+    File.write!(secret, token)
 
-      build_and_push(cluster, "ehos", ".",
-        runner: runner,
-        progress: progress,
-        secrets: ["id=github_token,src=#{secret}"]
-      )
-    end)
+    try do
+      case build_and_push(cluster, "ehos", ".",
+             runner: runner,
+             progress: progress,
+             secrets: ["id=github_token,src=#{secret}"]
+           ) do
+        {:error, message} -> {:error, String.replace(message, token, "[the GitHub token]")}
+        ok -> ok
+      end
+    after
+      _ = File.rm(secret)
+    end
   end
 
   defp github_token(opts, runner) do
     token =
       case Keyword.get_lazy(opts, :github_token, fn -> System.get_env("GITHUB_TOKEN") end) do
-        token when token in [nil, ""] -> gh_token(runner)
-        token -> token
+        nil -> gh_token(runner)
+        # A value from a file of variables may end with a newline, which the build would send.
+        token -> if String.trim(token) == "", do: gh_token(runner), else: String.trim(token)
       end
 
     if token,
@@ -569,16 +589,19 @@ defmodule Ehos.Dev.Cluster do
            "where ehos_design comes from (D-72). Set GITHUB_TOKEN, or sign in with `gh auth login`"}
   end
 
-  # The runner merges stderr into the output, so a warning of gh's may precede the token: the
-  # token is its last line, and only a line that looks like one.
+  # The runner merges stderr into the output, so a warning of gh's may come before or after the
+  # token: the token is the last line that looks like one.
   defp gh_token(runner) do
-    with {output, 0} <- runner.run("gh", ["auth", "token"]),
-         line = output |> String.split("\n", trim: true) |> List.last(""),
-         token = String.trim(line),
-         true <- token =~ ~r/\A[A-Za-z0-9_]+\z/ do
-      token
-    else
-      _no_token -> nil
+    case runner.run("gh", ["auth", "token"]) do
+      {output, 0} ->
+        output
+        |> String.split("\n")
+        |> Enum.map(&String.trim/1)
+        |> Enum.filter(&(&1 =~ ~r/\A[A-Za-z0-9_]+\z/))
+        |> List.last()
+
+      _no_token ->
+        nil
     end
   end
 

@@ -43,7 +43,9 @@ defmodule EhosWeb.DesignSystemTest do
   # The package's own tests check its files too, but a raised version must not reach the console
   # with a font or an import from another origin, which the Content-Security-Policy would block.
   test "neither the console's styles nor the package's name another origin, and the console redefines no token" do
-    for path <- [@console, @layer, @tokens], css = File.read!(path) do
+    for path <- [@console, @layer, @tokens] do
+      css = File.read!(path)
+
       refute css =~ ~r/url\(\s*["']?(?:[a-z]+:)?\/\//i, "#{path} loads a url from another origin"
 
       refute css =~ ~r/@import\s+(?:url\()?\s*["']?(?:[a-z]+:)?\/\//i,
