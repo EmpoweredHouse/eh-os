@@ -450,6 +450,34 @@ defmodule Ehos.Applications.ManifestV2Test do
       end
     end
 
+    test "a malformed first declaration beside another carries its own reason only" do
+      first = ["offers", "capabilities", Access.at(0)]
+
+      conflicting =
+        update_in(fixture(), first, &(&1 |> Map.put("command", "Bad") |> Map.put("query", "ok")))
+
+      assert refused(conflicting) == [
+               "offers.capabilities[0].command: must be lowercase letters, digits and " <>
+                 "underscores, starting with a letter",
+               "offers.capabilities[0].query: only one of command, query or record, " <>
+                 "not command and query"
+             ]
+    end
+
+    test "when every declaration given is refused on its own, the conflict is said on the first" do
+      first = ["offers", "capabilities", Access.at(0)]
+
+      conflicting =
+        update_in(fixture(), first, &(&1 |> Map.put("command", 5) |> Map.put("query", 5)))
+
+      assert refused(conflicting) == [
+               "offers.capabilities[0].command: is invalid",
+               "offers.capabilities[0].command: only one of command, query or record, " <>
+                 "not command and query",
+               "offers.capabilities[0].query: is invalid"
+             ]
+    end
+
     test "conflicting declarations say nothing of the name" do
       first = ["offers", "capabilities", Access.at(0)]
 

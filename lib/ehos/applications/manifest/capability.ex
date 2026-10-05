@@ -43,8 +43,8 @@ defmodule Ehos.Applications.Manifest.Capability do
     |> cast(params, [:name, :label, :process, :principals | declarations])
     |> Strict.refuse_unknown(params, known, schema)
     |> validate_required([:name, :label, :principals])
-    |> validate_one_declaration(given, declarations)
     |> validate_declarations(declarations)
+    |> validate_one_declaration(given, declarations)
     |> validate_name(application, given, declarations)
     |> validate_length(:principals, min: 1)
     |> Strict.refuse_null(:principals)
@@ -56,13 +56,13 @@ defmodule Ehos.Applications.Manifest.Capability do
     |> Strict.validate_unique(:principals)
   end
 
-  # v1 keeps its refusal: a capability without `command` is missing it. v2 names the three, and
-  # counts a key the document gives a value, an empty or mistyped one included, so that
-  # `"command": ""` beside a query is refused rather than dropped from the canonical form, and a
-  # mistyped declaration gets its own reason only. `null` is a field left out (docs/manifest.md).
+  # The declarations a capability gives: a key the document gives a value, an empty or mistyped one
+  # included, so that `"command": ""` beside a query is refused rather than dropped from the
+  # canonical form. `null` is a field left out (docs/manifest.md).
   defp given(params, declarations),
     do: Enum.filter(declarations, &(Map.get(params, Atom.to_string(&1)) != nil))
 
+  # v1 keeps its refusal: a capability without `command` is missing it. v2 names the three.
   defp validate_one_declaration(changeset, _given, [:command]),
     do: validate_required(changeset, :command)
 
@@ -83,15 +83,11 @@ defmodule Ehos.Applications.Manifest.Capability do
     end
   end
 
-  # The conflict is said on the first declaration that is not already refused as mistyped, so that
-  # no field carries both reasons (#175); when every one is, on the first.
-  defp conflict_field(changeset, [first | _more] = given) do
-    Enum.find(given, first, fn field ->
-      not Enum.any?(Keyword.get_values(changeset.errors, field), fn {_message, opts} ->
-        opts[:validation] == :cast
-      end)
-    end)
-  end
+  # The conflict is said on the first declaration not already refused on its own, mistyped or
+  # malformed, so that no field carries both reasons (#175). When every one is, it is said on the
+  # first all the same: the conflict is a reason of its own, and there is no other field to say it.
+  defp conflict_field(changeset, [first | _more] = given),
+    do: Enum.find(given, first, &Strict.field_valid?(changeset, &1))
 
   defp validate_declarations(changeset, declarations) do
     Enum.reduce(declarations, changeset, fn field, changeset ->
