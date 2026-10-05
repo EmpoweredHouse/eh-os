@@ -205,13 +205,15 @@ defmodule Ehos.Dev.Cluster do
     {cluster, runner, progress} = setup(opts)
     port_free? = Keyword.get(opts, :port_free?, &port_free?/1)
 
-    with :ok <- create(cluster, runner, progress, port_free?),
+    # The token is looked up first, so that its absence is said before minutes of installing.
+    with {:ok, token} <- github_token(opts, runner),
+         :ok <- create(cluster, runner, progress, port_free?),
          :ok <- install_cloudnativepg(cluster, runner, progress),
          :ok <- install_cert_manager(cluster, runner, progress),
          :ok <- install_trust_manager(cluster, runner, progress),
          :ok <- create_local_ca(cluster, runner, progress),
          :ok <- name_ehos_in_cluster(cluster, runner, progress) do
-      deploy(opts)
+      deploy(Keyword.put(opts, :github_token, token))
     end
   end
 
@@ -537,6 +539,8 @@ defmodule Ehos.Dev.Cluster do
   # sobelow_skip ["Traversal.FileModule"]
   defp build_ehos(cluster, runner, progress, token) do
     TmpDir.with_tmp_dir("ehos-build", fn dir ->
+      # The directory first, so that no other user can open the file before its mode is set.
+      File.chmod!(dir, 0o700)
       secret = Path.join(dir, "github_token")
       File.touch!(secret)
       File.chmod!(secret, 0o600)
@@ -565,9 +569,15 @@ defmodule Ehos.Dev.Cluster do
            "where ehos_design comes from (D-72). Set GITHUB_TOKEN, or sign in with `gh auth login`"}
   end
 
+  # The runner merges stderr into the output, so a warning of gh's may precede the token: the
+  # token is its last line, and only a line that looks like one.
   defp gh_token(runner) do
-    case runner.run("gh", ["auth", "token"]) do
-      {output, 0} -> if String.trim(output) != "", do: String.trim(output)
+    with {output, 0} <- runner.run("gh", ["auth", "token"]),
+         line = output |> String.split("\n", trim: true) |> List.last(""),
+         token = String.trim(line),
+         true <- token =~ ~r/\A[A-Za-z0-9_]+\z/ do
+      token
+    else
       _no_token -> nil
     end
   end

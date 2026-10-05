@@ -415,8 +415,9 @@ under `--reuse-values` from before it existed, which means the page is off, as b
 {{- end -}}
 
 {{/*
-The page for when EHOS is unavailable, with the design system's tokens inline (D-42): a stylesheet
-of its own would be fetched from EHOS's address, and answered with the page.
+The page for when EHOS is unavailable, with the design system's tokens inline (D-72): a stylesheet
+of its own would be fetched from EHOS's address, and answered with the page. The tokens are a copy
+of ehos_design's, since a chart is packaged alone; a test keeps it equal to the package's file.
 */}}
 {{- define "ehos.unavailablePage" -}}
 {{- .Files.Get "files/unavailable/unavailable.html" | replace "/* colors_and_type.css */" (.Files.Get "files/unavailable/colors_and_type.css") -}}

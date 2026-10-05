@@ -113,6 +113,8 @@ jobs:
       # The ehos-tools CI GitHub App mints a token that may only read that repository and expires
       # within the hour, as for eh-os-contract in the Cluster job, whose comment says who may read
       # with it. Git reads it from the next step's environment alone, so mix.lock keeps the plain URL.
+      # Pull requests from forks and from Dependabot get no Actions secrets, so every job that
+      # fetches the dependencies fails for them, this one included.
       - id: ehos-tools
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
         with:

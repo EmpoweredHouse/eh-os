@@ -40,14 +40,17 @@ defmodule EhosWeb.DesignSystemTest do
     assert "deploy/charts/ehos/files/unavailable/colors_and_type.css -text" in attributes
   end
 
-  test "the console's styles name no other origin, and redefine none of the design system's tokens" do
+  # The package's own tests check its files too, but a raised version must not reach the console
+  # with a font or an import from another origin, which the Content-Security-Policy would block.
+  test "neither the console's styles nor the package's name another origin, and the console redefines no token" do
+    for path <- [@console, @layer, @tokens], css = File.read!(path) do
+      refute css =~ ~r/url\(\s*["']?(?:[a-z]+:)?\/\//i, "#{path} loads a url from another origin"
+
+      refute css =~ ~r/@import\s+(?:url\()?\s*["']?(?:[a-z]+:)?\/\//i,
+             "#{path} imports from another origin"
+    end
+
     console = File.read!(@console)
-
-    refute console =~ ~r/url\(\s*["']?(?:[a-z]+:)?\/\//i,
-           "app.css loads a url from another origin"
-
-    refute console =~ ~r/@import\s+(?:url\()?\s*["']?(?:[a-z]+:)?\/\//i,
-           "app.css imports from another origin"
 
     tokens = @tokens |> File.read!() |> defined_properties()
 
