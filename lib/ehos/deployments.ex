@@ -65,7 +65,7 @@ defmodule Ehos.Deployments do
     which a deployer need not be. `authority` is `"unchanged"` when the version in force has the
     manifest's authority digest, `"changed"` otherwise, and when none is in force;
   - `diff`, what the authority adds and takes away there, as `Ehos.Applications.diff/2` says it;
-  - `described`, what a person reads of that diff, as `Ehos.Applications.described_diff/3` says it;
+  - `described`, what a person reads of that diff, as `Ehos.Applications.described_diff/2` says it;
   - `register`, whether the deployment also needs `ehos.application.register` there, because it
     changes the authority in force, and whether the person holds it (D-52);
   - `needs`, each need with its binding (D-54);
@@ -204,7 +204,7 @@ defmodule Ehos.Deployments do
       in_force: in_force && in_force.digest,
       authority: authority,
       diff: diff,
-      described: Applications.described_diff(from, parsed.authority, diff),
+      described: Applications.described_diff(from, parsed.authority),
       register: %{needed: register_needed, held: register_held},
       needs: Enum.map(needs, &Map.delete(&1, :resolved)),
       sign_in: sign_in(environment, application, runtime),

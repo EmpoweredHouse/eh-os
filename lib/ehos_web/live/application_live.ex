@@ -121,6 +121,11 @@ defmodule EhosWeb.ApplicationLive do
             one's authority in {@pending.environment.name}.
           </.notice>
 
+          <.notice :if={@pending.described.kinds_changed != []} id="kinds-changed">
+            These capabilities change kind, so what everyone bound to a role that holds them in {@pending.environment.name} may do changes:
+            <.redescribed changes={@pending.described.kinds_changed} />
+          </.notice>
+
           <p
             :if={@pending.diff.roles_grown != []}
             id="roles-grown"
@@ -149,18 +154,10 @@ defmodule EhosWeb.ApplicationLive do
               />
             </:item>
             <:item title="Roles added">
-              <%= if @pending.described.roles_added == [] do %>
-                none
-              <% else %>
-                <.role
-                  :for={role <- @pending.described.roles_added}
-                  role={role}
-                  class="mb-2 last:mb-0"
-                />
-              <% end %>
+              <.role_list roles={@pending.described.roles_added} />
             </:item>
             <:item title="Roles removed">{none_or(@pending.diff.roles_removed)}</:item>
-            <:item title="Labels that change">
+            <:item title="Labels and kinds that change">
               <.redescribed changes={@pending.described.redescribed} />
             </:item>
             <:item title="Roles that shrink">

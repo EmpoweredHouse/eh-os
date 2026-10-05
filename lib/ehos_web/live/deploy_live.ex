@@ -136,6 +136,11 @@ defmodule EhosWeb.DeployLive do
         needs ehos.application.register there. You hold it.
       </.notice>
 
+      <.notice :if={@pending.preview.described.kinds_changed != []} id="deploy-kinds-changed">
+        These capabilities change kind, so what everyone bound to a role that holds them in {@pending.preview.environment.name} may do changes:
+        <.redescribed changes={@pending.preview.described.kinds_changed} />
+      </.notice>
+
       <p
         :if={@pending.preview.diff.roles_grown != []}
         id="deploy-roles-grown"
@@ -179,18 +184,10 @@ defmodule EhosWeb.DeployLive do
           />
         </:item>
         <:item title="Roles added">
-          <%= if @pending.preview.described.roles_added == [] do %>
-            none
-          <% else %>
-            <.role
-              :for={role <- @pending.preview.described.roles_added}
-              role={role}
-              class="mb-2 last:mb-0"
-            />
-          <% end %>
+          <.role_list roles={@pending.preview.described.roles_added} />
         </:item>
         <:item title="Roles removed">{none_or(@pending.preview.diff.roles_removed)}</:item>
-        <:item title="Labels that change">
+        <:item title="Labels and kinds that change">
           <.redescribed changes={@pending.preview.described.redescribed} />
         </:item>
         <:item title="Roles that shrink">

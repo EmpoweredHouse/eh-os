@@ -488,7 +488,7 @@ defmodule Ehos.Applications do
       in_force: in_force,
       authority: authority_change(in_force, version.authority_digest),
       diff: diff,
-      described: described_diff(from, to, diff)
+      described: described_diff(from, to)
     }
   end
 
@@ -670,28 +670,36 @@ defmodule Ehos.Applications do
     grants is read before it is in force;
   - `redescribed`, each capability both have whose label or kind changed, and each role both have
     whose label changed, as `from` and `to` say it. Neither changes a name, so the diff names
-    neither; both change the authority digest, and what a person reads before binding a role.
+    neither; both change the authority digest, and what a person reads before binding a role;
+  - `kinds_changed`, those of `redescribed` whose kind changed: a query that becomes a command
+    lets everyone bound to a role that holds it act where they only read (D-73).
   """
   @type described_diff :: %{
           capabilities: %{String.t() => described()},
           roles_added: [described_role()],
-          redescribed: [%{name: String.t(), from: map(), to: map()}]
+          redescribed: [%{name: String.t(), from: map(), to: map()}],
+          kinds_changed: [%{name: String.t(), from: map(), to: map()}]
         }
 
   @doc """
-  Describes `diff`, `diff/2` of `from` (the one in force, or nil) and `to`, for the person who
-  reviews it: see `t:described_diff/0`. Each is a canonical form or an authority form.
+  Describes what activating `to` where `from` is in force (or nil) changes, for the person who
+  reviews it: what `diff/2` of the two names, and what it cannot (`t:described_diff/0`). Each is a
+  canonical form or an authority form.
   """
-  @spec described_diff(map() | nil, map(), map()) :: described_diff()
-  def described_diff(from, to, diff) do
+  @spec described_diff(map() | nil, map()) :: described_diff()
+  def described_diff(from, to) do
+    from = from && authority(from)
+    to = authority(to)
+    diff = diff(from, to)
     before = capabilities(from)
     later = capabilities(to)
-    named = diff_names(diff)
+    capabilities_redescribed = redescribed(before, later)
 
     %{
-      capabilities: before |> Map.merge(later) |> Map.take(named),
+      capabilities: before |> Map.merge(later) |> Map.take(diff_names(diff)),
       roles_added: to |> described_roles() |> Enum.filter(&(&1.name in diff.roles_added)),
-      redescribed: redescribed(before, later) ++ relabelled_roles(from, to)
+      redescribed: capabilities_redescribed ++ relabelled_roles(from, to),
+      kinds_changed: Enum.filter(capabilities_redescribed, &(&1.from.kind != &1.to.kind))
     }
   end
 

@@ -343,7 +343,7 @@ defmodule Ehos.ApplicationsTest do
   end
 
   # #177: what the console shows of a capability, for the person who binds a role that holds it.
-  describe "capabilities/1, described_roles/1 and described_diff/3" do
+  describe "capabilities/1, described_roles/1 and described_diff/2" do
     test "a v1's capabilities are described by their labels, as commands" do
       assert %{
                "taxvision.retrigger_verification" => %{
@@ -383,7 +383,7 @@ defmodule Ehos.ApplicationsTest do
 
       from = canonical(manifest_fixture())
       to = canonical(smaller)
-      described = Applications.described_diff(from, to, Applications.diff(from, to))
+      described = Applications.described_diff(from, to)
 
       # The removed capability is described as the version in force says it; the one kept,
       # whose name the diff does not name, is not described there but said to be relabelled.
@@ -406,11 +406,12 @@ defmodule Ehos.ApplicationsTest do
              ] = described.redescribed
 
       assert described.roles_added == []
+      assert described.kinds_changed == []
     end
 
     test "a review describes each role added, and against nothing in force no relabelling" do
       to = canonical(manifest_fixture())
-      described = Applications.described_diff(nil, to, Applications.diff(nil, to))
+      described = Applications.described_diff(nil, to)
 
       assert [%{name: "taxvision.accountant", capabilities: [_, _]}] = described.roles_added
       assert described.redescribed == []
@@ -432,8 +433,9 @@ defmodule Ehos.ApplicationsTest do
         "roles" => []
       }
 
-      assert [%{from: %{kind: :query}, to: %{kind: :command}}] =
-               Applications.described_diff(from, to, Applications.diff(from, to)).redescribed
+      described = Applications.described_diff(from, to)
+      assert [%{from: %{kind: :query}, to: %{kind: :command}}] = described.redescribed
+      assert described.kinds_changed == described.redescribed
     end
 
     test "a version's roles carry their labels and their capabilities described" do

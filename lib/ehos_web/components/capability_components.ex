@@ -98,9 +98,22 @@ defmodule EhosWeb.CapabilityComponents do
     """
   end
 
+  @doc "Several roles, each as `role/1` shows it, or \"none\"."
+  attr :roles, :list, required: true
+
+  def role_list(assigns) do
+    ~H"""
+    <%= if @roles == [] do %>
+      none
+    <% else %>
+      <.role :for={role <- @roles} role={role} class="mb-2 last:mb-0" />
+    <% end %>
+    """
+  end
+
   @doc """
   Capabilities and roles whose label or kind changed under the same name, which a diff of names
-  does not show, as `Ehos.Applications.described_diff/3` gives them. Without any, "none".
+  does not show, as `Ehos.Applications.described_diff/2` gives them. Without any, "none".
   """
   attr :changes, :list, required: true
 
@@ -116,9 +129,13 @@ defmodule EhosWeb.CapabilityComponents do
       >
         <span class="font-mono text-[12.5px] text-fg">{change.name}</span>:
         <span class="was">{change.from.label}</span>
-        <CoreComponents.badge :if={change.from[:kind]}>{change.from[:kind]}</CoreComponents.badge>
+        <CoreComponents.badge :if={change.from[:kind]} class="was-kind" data-kind={change.from[:kind]}>
+          {change.from[:kind]}
+        </CoreComponents.badge>
         becomes <span class="now text-fg">{change.to.label}</span>
-        <CoreComponents.badge :if={change.to[:kind]}>{change.to[:kind]}</CoreComponents.badge>
+        <CoreComponents.badge :if={change.to[:kind]} class="now-kind" data-kind={change.to[:kind]}>
+          {change.to[:kind]}
+        </CoreComponents.badge>
       </span>
     <% end %>
     """
