@@ -119,6 +119,31 @@ defmodule Ehos.Applications.Manifest.Strict do
     end)
   end
 
+  # D-75: a label is what a person reads before granting authority, so it is one line of at most
+  # 256 characters, counted as a person sees them, and at most 2048 bytes, since one character a
+  # person sees can be built of any number of combining marks: eight bytes each, which a flag, an
+  # emoji with a skin tone and the Indic scripts fit. It holds no control or format character, line
+  # or paragraph separator or private-use code point: nothing that reorders, hides or joins the
+  # text around it, or draws as whatever a font makes of it.
+  @max_label 256
+  @max_label_bytes 2048
+  @label_characters ~r/\A[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}]*\z/u
+
+  @spec validate_label(Ecto.Changeset.t()) :: Ecto.Changeset.t()
+  def validate_label(changeset) do
+    changeset
+    |> validate_length(:label, max: @max_label_bytes, count: :bytes)
+    |> if_field_valid(
+      :label,
+      &validate_format(&1, :label, @label_characters,
+        message:
+          "must hold no control, format or separator character, such as a line break or a " <>
+            "direction mark, and no private-use one"
+      )
+    )
+    |> if_field_valid(:label, &validate_length(&1, :label, max: @max_label))
+  end
+
   # Runs `validate` only while `field` has no error, so a value gets one reason, not two.
   @spec if_field_valid(Ecto.Changeset.t(), atom(), (Ecto.Changeset.t() -> Ecto.Changeset.t())) ::
           Ecto.Changeset.t()

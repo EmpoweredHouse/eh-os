@@ -574,4 +574,71 @@ defmodule Ehos.Applications.ManifestV2Test do
              )
     end
   end
+
+  # D-75: a label is one line of at most 256 characters, with no control or format character.
+  describe "labels" do
+    test "a label of 256 characters is kept, and one of 257 refused, for a capability and a role" do
+      for {path, at} <- [
+            {["offers", "capabilities", Access.at(0)], "offers.capabilities[0]"},
+            {["offers", "roles", Access.at(0)], "offers.roles[0]"}
+          ] do
+        # Counted as a person sees them: "ą" is two bytes, one character.
+        assert {:ok, _} = parse(put_in(fixture(), path ++ ["label"], String.duplicate("ą", 256)))
+
+        assert refused(put_in(fixture(), path ++ ["label"], String.duplicate("ą", 257))) == [
+                 "#{at}.label: should be at most 256 character(s)"
+               ]
+      end
+    end
+
+    test "a label holding a control or format character is refused" do
+      for {path, at} <- [
+            {["offers", "capabilities", Access.at(0)], "offers.capabilities[0]"},
+            {["offers", "roles", Access.at(0)], "offers.roles[0]"}
+          ],
+          hidden <- [
+            "\u202E",
+            "\u2066",
+            "\u200B",
+            "\u200D",
+            "\n",
+            "\t",
+            "\u0007",
+            "\u2028",
+            "\u2029",
+            "\uE000"
+          ] do
+        assert refused(put_in(fixture(), path ++ ["label"], "Lista" <> hidden <> "komputerów")) ==
+                 [
+                   "#{at}.label: must hold no control, format or separator character, such as a " <>
+                     "line break or a direction mark, and no private-use one"
+                 ]
+      end
+    end
+
+    test "a label is counted as a person sees it, and bounded in bytes too" do
+      path = ["offers", "capabilities", Access.at(0)] ++ ["label"]
+
+      # "a" and a combining ogonek are one character a person sees, of two code points.
+      assert {:ok, _} = parse(put_in(fixture(), path, String.duplicate("a\u0328", 256)))
+
+      # A thumbs-up with a skin tone is one character of eight bytes: 256 of them are kept.
+      assert {:ok, _} =
+               parse(put_in(fixture(), path, String.duplicate("\u{1F44D}\u{1F3FD}", 256)))
+
+      # One character a person sees, built of a thousand combining marks.
+      assert refused(put_in(fixture(), path, "a" <> String.duplicate("\u0301", 1100))) == [
+               "offers.capabilities[0].label: should be at most 2048 byte(s)"
+             ]
+    end
+
+    test "a label in any script, with an emoji, is kept" do
+      for label <- ["Komputer zgubiony albo skradziony", "Список компьютеров", "在庫一覧", "Wydaj 💻"] do
+        assert {:ok, _} =
+                 parse(
+                   put_in(fixture(), ["offers", "capabilities", Access.at(0)] ++ ["label"], label)
+                 )
+      end
+    end
+  end
 end

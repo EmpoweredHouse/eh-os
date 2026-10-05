@@ -43,6 +43,7 @@ defmodule Ehos.Applications.Manifest.Capability do
     |> cast(params, [:name, :label, :process, :principals | declarations])
     |> Strict.refuse_unknown(params, known, schema)
     |> validate_required([:name, :label, :principals])
+    |> Strict.validate_label()
     # Before the conflict: it is said on a declaration not refused on its own (#175).
     |> validate_declarations(declarations)
     |> validate_one_declaration(given, declarations)

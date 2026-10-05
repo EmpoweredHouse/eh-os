@@ -2,7 +2,8 @@ defmodule EhosWeb.CapabilityComponents do
   @moduledoc """
   How an application's capability is shown wherever a role that holds it is reviewed or bound: the
   label its manifest gives the person who binds it (docs/manifest.md), whether it is a command, a
-  query or a recording (D-73), and its name, small, as the record.
+  query or a recording (D-73), and its name, small, as the record. A label is isolated in `<bdi>`,
+  so right-to-left text in it does not reorder what is around it (D-75).
   """
 
   use Phoenix.Component
@@ -26,7 +27,7 @@ defmodule EhosWeb.CapabilityComponents do
       data-capability={@name}
     >
       <%= if @described do %>
-        <span class="text-fg">{@described.label}</span>
+        <bdi class="text-fg">{@described.label}</bdi>
         <CoreComponents.badge class="capability-kind" data-kind={@described.kind}>
           {@described.kind}
         </CoreComponents.badge>
@@ -89,7 +90,7 @@ defmodule EhosWeb.CapabilityComponents do
   def role(assigns) do
     ~H"""
     <div class={["role", @class]} data-role={@role.name}>
-      <span class="text-fg">{@role.label}</span>
+      <bdi class="text-fg">{@role.label}</bdi>
       <span class="font-mono text-[11px] text-fg-tertiary">{@role.name}</span>
       <span :for={capability <- @role.capabilities} class="block pl-4">
         <.capability name={capability.name} described={capability} />
@@ -128,11 +129,11 @@ defmodule EhosWeb.CapabilityComponents do
         data-name={change.name}
       >
         <span class="font-mono text-[12.5px] text-fg">{change.name}</span>:
-        <span class="was">{change.from.label}</span>
+        <bdi class="was">{change.from.label}</bdi>
         <CoreComponents.badge :if={change.from[:kind]} class="was-kind" data-kind={change.from[:kind]}>
           {change.from[:kind]}
         </CoreComponents.badge>
-        becomes <span class="now text-fg">{change.to.label}</span>
+        becomes <bdi class="now text-fg">{change.to.label}</bdi>
         <CoreComponents.badge :if={change.to[:kind]} class="now-kind" data-kind={change.to[:kind]}>
           {change.to[:kind]}
         </CoreComponents.badge>
