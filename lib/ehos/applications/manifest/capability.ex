@@ -37,14 +37,16 @@ defmodule Ehos.Applications.Manifest.Capability do
   def changeset(capability, params, application, schema) do
     declarations = Map.get(@declarations, schema, [:command])
     known = ~w(name label process principals) ++ Enum.map(declarations, &Atom.to_string/1)
+    given = given(params, declarations)
 
     capability
     |> cast(params, [:name, :label, :process, :principals | declarations])
     |> Strict.refuse_unknown(params, known, schema)
     |> validate_required([:name, :label, :principals])
-    |> validate_one_declaration(params, declarations)
+    # Before the conflict: it is said on a declaration not refused on its own (#175).
     |> validate_declarations(declarations)
-    |> validate_name(application, declarations)
+    |> validate_one_declaration(given, declarations)
+    |> validate_name(application, given, declarations)
     |> validate_length(:principals, min: 1)
     |> Strict.refuse_null(:principals)
     |> Strict.validate_each_format(:principals, @identifier, "is not a principal kind")
@@ -55,29 +57,38 @@ defmodule Ehos.Applications.Manifest.Capability do
     |> Strict.validate_unique(:principals)
   end
 
-  # v1 keeps its refusal: a capability without `command` is missing it. v2 names the three, and
-  # counts a key the document gives a value, an empty or mistyped one included, so that
-  # `"command": ""` beside a query is refused rather than dropped from the canonical form, and a
-  # mistyped declaration gets its own reason only. `null` is a field left out (docs/manifest.md).
-  defp validate_one_declaration(changeset, _params, [:command]),
+  # The declarations a capability gives: a key the document gives a value, an empty or mistyped one
+  # included, so that `"command": ""` beside a query is refused rather than dropped from the
+  # canonical form. `null` is a field left out (docs/manifest.md).
+  defp given(params, declarations),
+    do: Enum.filter(declarations, &(Map.get(params, Atom.to_string(&1)) != nil))
+
+  # v1 keeps its refusal: a capability without `command` is missing it. v2 names the three.
+  defp validate_one_declaration(changeset, _given, [:command]),
     do: validate_required(changeset, :command)
 
-  defp validate_one_declaration(changeset, params, declarations) do
-    case Enum.filter(declarations, &(Map.get(params, Atom.to_string(&1)) != nil)) do
+  defp validate_one_declaration(changeset, given, _declarations) do
+    case given do
       [one] ->
         validate_required(changeset, one)
 
       [] ->
         add_error(changeset, :command, "one of command, query or record is required")
 
-      [_first | _more] = given ->
+      [_first | _more] ->
         add_error(
           changeset,
-          hd(given),
+          conflict_field(changeset, given),
           "only one of command, query or record, not #{Enum.join(given, " and ")}"
         )
     end
   end
+
+  # The conflict is said on the first declaration not already refused on its own, mistyped or
+  # malformed, so that no field carries both reasons (#175). When every one is, it is said on the
+  # first all the same: the conflict is a reason of its own, and there is no other field to say it.
+  defp conflict_field(changeset, [first | _more] = given),
+    do: Enum.find(given, first, &Strict.field_valid?(changeset, &1))
 
   defp validate_declarations(changeset, declarations) do
     Enum.reduce(declarations, changeset, fn field, changeset ->
@@ -90,8 +101,13 @@ defmodule Ehos.Applications.Manifest.Capability do
   end
 
   # The name repeats the declaration under the application's namespace, and nothing else (C-2). It
-  # is checked only against a valid declaration, which the refusal then repeats.
-  defp validate_name(changeset, application, declarations) do
+  # is checked only against a valid declaration, which the refusal then repeats, and only when the
+  # capability gives one: beside another, the conflict is the reason, and a name is not checked
+  # against a declaration that is itself refused (#175).
+  defp validate_name(changeset, _application, [_first, _second | _more], _declarations),
+    do: changeset
+
+  defp validate_name(changeset, application, _given, declarations) do
     declared =
       Enum.find_value(declarations, fn field ->
         value = get_field(changeset, field)

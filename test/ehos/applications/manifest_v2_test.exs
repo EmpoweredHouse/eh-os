@@ -429,6 +429,87 @@ defmodule Ehos.Applications.ManifestV2Test do
       assert "offers.capabilities[0].command: can't be blank" in refused(empty)
     end
 
+    # #175: a refused declaration beside another gets one reason, not two, and no reason about a
+    # name checked against a declaration that is itself refused.
+    test "a mistyped first declaration beside another carries its own reason only" do
+      first = ["offers", "capabilities", Access.at(0)]
+
+      for {mistyped, other} <- [{5, "query"}, {["x"], "record"}, {%{"a" => 1}, "query"}] do
+        conflicting =
+          update_in(
+            fixture(),
+            first,
+            &(&1 |> Map.put("command", mistyped) |> Map.put(other, "flag_entry"))
+          )
+
+        assert refused(conflicting) == [
+                 "offers.capabilities[0].command: is invalid",
+                 "offers.capabilities[0].#{other}: only one of command, query or record, " <>
+                   "not command and #{other}"
+               ]
+      end
+    end
+
+    test "a malformed first declaration beside another carries its own reason only" do
+      first = ["offers", "capabilities", Access.at(0)]
+
+      conflicting =
+        update_in(fixture(), first, &(&1 |> Map.put("command", "Bad") |> Map.put("query", "ok")))
+
+      assert refused(conflicting) == [
+               "offers.capabilities[0].command: must be lowercase letters, digits and " <>
+                 "underscores, starting with a letter",
+               "offers.capabilities[0].query: only one of command, query or record, " <>
+                 "not command and query"
+             ]
+    end
+
+    test "a declaration too long beside another carries its own reason only" do
+      first = ["offers", "capabilities", Access.at(0)]
+      long = String.duplicate("a", 64)
+
+      conflicting =
+        update_in(fixture(), first, &(&1 |> Map.put("command", long) |> Map.put("query", "ok")))
+
+      assert [
+               "offers.capabilities[0].command: should be at most" <> _rest,
+               "offers.capabilities[0].query: only one of command, query or record, " <>
+                 "not command and query"
+             ] = refused(conflicting)
+    end
+
+    test "when every declaration given is refused on its own, the conflict is said on the first" do
+      first = ["offers", "capabilities", Access.at(0)]
+
+      conflicting =
+        update_in(fixture(), first, &(&1 |> Map.put("command", 5) |> Map.put("query", 5)))
+
+      assert refused(conflicting) == [
+               "offers.capabilities[0].command: is invalid",
+               "offers.capabilities[0].command: only one of command, query or record, " <>
+                 "not command and query",
+               "offers.capabilities[0].query: is invalid"
+             ]
+    end
+
+    test "conflicting declarations say nothing of the name" do
+      first = ["offers", "capabilities", Access.at(0)]
+
+      for {command, other} <- [{"flag_entry", "query"}, {"", "query"}, {"flag_entry", "record"}] do
+        conflicting =
+          update_in(
+            fixture(),
+            first,
+            &(&1 |> Map.put("command", command) |> Map.put(other, "something_else"))
+          )
+
+        assert refused(conflicting) == [
+                 "offers.capabilities[0].command: only one of command, query or record, " <>
+                   "not command and #{other}"
+               ]
+      end
+    end
+
     test "a v1 manifest still offers commands only" do
       v1 =
         @v1
