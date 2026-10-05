@@ -120,20 +120,25 @@ defmodule Ehos.Applications.Manifest.Strict do
   end
 
   # D-75: a label is what a person reads before granting authority, so it is one line of at most
-  # 256 characters, counted as a person sees them, with no control or format character: nothing
-  # that reorders, hides or joins the text around it (a bidirectional override, a zero-width space).
+  # 256 characters, counted as a person sees them, and at most 1024 bytes, since one character a
+  # person sees can be built of any number of combining marks. It holds no control or format
+  # character, line or paragraph separator, private-use or unassigned code point: nothing that
+  # reorders, hides or joins the text around it, or draws as whatever a font makes of it.
   @max_label 256
-  @label_characters ~r/\A[^\p{Cc}\p{Cf}]*\z/u
-
-  @spec max_label() :: pos_integer()
-  def max_label, do: @max_label
+  @max_label_bytes 1024
+  @label_characters ~r/\A[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}]*\z/u
 
   @spec validate_label(Ecto.Changeset.t()) :: Ecto.Changeset.t()
   def validate_label(changeset) do
     changeset
-    |> validate_format(:label, @label_characters,
-      message:
-        "must hold no control or format character, such as a line break or a direction mark"
+    |> validate_length(:label, max: @max_label_bytes, count: :bytes)
+    |> if_field_valid(
+      :label,
+      &validate_format(&1, :label, @label_characters,
+        message:
+          "must hold no control, format or separator character, such as a line break or a " <>
+            "direction mark, and no private-use or unassigned one"
+      )
     )
     |> if_field_valid(:label, &validate_length(&1, :label, max: @max_label))
   end

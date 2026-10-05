@@ -125,7 +125,7 @@ A **capability**:
 | --- | --- | --- |
 | `name` | yes | `<application>.<command>`: the namespace, a dot, and `command`, so at most 127 characters |
 | `command` | yes | The declared command: lowercase letters, digits and underscores, starting with a letter, at most 63 characters |
-| `label` | yes | What a person reads before binding a role that holds it: one line of at most 256 characters, with no control or format character such as a line break, a direction mark or a zero-width space ([D-75](adr/0075-a-label-is-at-most-256-characters-and-holds-no-control-or-format-character.md)) |
+| `label` | yes | What a person reads before binding a role that holds it: one line of at most 256 characters and 1024 bytes, with no control, format or separator character (a line break, a direction mark, a zero-width space) and no private-use or unassigned one ([D-75](adr/0075-a-label-is-at-most-256-characters-and-holds-no-control-or-format-character.md)) |
 | `process` | no | The process the command belongs to |
 | `principals` | yes | The kinds of principal that may issue it, at least one, each a lowercase identifier of at most 63 characters, none twice |
 
