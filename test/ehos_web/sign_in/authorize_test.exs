@@ -330,6 +330,8 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
         |> authorize(context, %{"prompt" => "login"})
 
       assert redirected_to(conn) == ~p"/people/log-in"
+      # #173: the login page is told the application asked, not that the sign-in is too old.
+      assert get_session(conn, :sign_in_why) == "required"
 
       # Signing in at EHOS makes a session of its own, from now.
       again = signed_in(context)
@@ -392,6 +394,7 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
                "#{workload} in #{environment}"
 
       refute has_element?(document, "#sidebar")
+      assert get_session(conn, :sign_in_why) == "again"
 
       {_address, query} =
         context

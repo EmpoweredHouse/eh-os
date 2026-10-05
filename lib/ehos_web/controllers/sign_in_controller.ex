@@ -35,7 +35,7 @@ defmodule EhosWeb.SignInController do
       {:redirect, url} ->
         redirect(conn, external: url)
 
-      {:sign_in, _why} ->
+      {:sign_in, why} ->
         return_to = "/oauth/authorize/continue?" <> URI.encode_query(again(pairs))
 
         if byte_size(return_to) > @max_request_bytes do
@@ -43,6 +43,7 @@ defmodule EhosWeb.SignInController do
         else
           conn
           |> put_session(:person_return_to, return_to)
+          |> put_session(:sign_in_why, Atom.to_string(why))
           |> redirect(to: ~p"/people/log-in")
         end
 
@@ -72,9 +73,9 @@ defmodule EhosWeb.SignInController do
   @doc """
   The client a sign-in at EHOS returns to, read from where it returns (`:person_return_to`), or
   `nil` when it returns to the console. The login page names it, since the person came to sign in
-  to that application rather than to use the console. The path is the one `authorize/2` keeps in
-  the signed session, after it found the client, so it names a known client and each parameter
-  once.
+  to that application rather than to use the console. Only `authorize/2` keeps such a path in the
+  signed session, with each parameter once, and beside it `:sign_in_why`, why it sent the person
+  to sign in (`Ehos.SignIn.outcome/0`).
 
       iex> EhosWeb.SignInController.returning_client("/oauth/authorize/continue?client_id=a%2Fb&state=s")
       "a/b"

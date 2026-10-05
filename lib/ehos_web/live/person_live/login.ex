@@ -3,6 +3,7 @@ defmodule EhosWeb.PersonLive.Login do
 
   alias Ehos.Accounts
   alias Ehos.Mailer
+  alias Ehos.SignIn.Clients
   alias EhosWeb.SignInController
 
   @impl true
@@ -22,17 +23,23 @@ defmodule EhosWeb.PersonLive.Login do
             <:subtitle>
               <%!-- D-35: people join by invitation, so there is no sign-up link. --%>
               <%= cond do %>
-                <% @application && @current_scope -> %>
+                <% @application && @current_scope && @why == "again" -> %>
                   <%!-- D-66: a sign-in past its limit, or older than the application asks. --%>
                   <span id="sign-in-again">
                     Your sign-in is too old to continue to {@application}. Sign in again to continue.
+                  </span>
+                <% @application && @current_scope -> %>
+                  <span id="sign-in-asked">
+                    {@application} asks you to sign in again before it continues.
                   </span>
                 <% @application -> %>
                   <span id="sign-in-to-application">
                     Sign in to continue to {@application}. EHOS accounts are created by invitation.
                   </span>
                 <% @current_scope -> %>
-                  You need to reauthenticate to perform sensitive actions on your account.
+                  <span id="reauthenticate">
+                    You need to reauthenticate to perform sensitive actions on your account.
+                  </span>
                 <% true -> %>
                   EHOS accounts are created by invitation.
               <% end %>
@@ -105,6 +112,14 @@ defmodule EhosWeb.PersonLive.Login do
             Log in only this time
           </.button>
         </.form>
+
+        <%!-- The bare page has no account menu: someone else's sign-in is left here instead. --%>
+        <p :if={@application && @current_scope} class="text-center text-sm text-fg-secondary">
+          Not {@current_scope.person.email}?
+          <.link id="log-out" href={~p"/people/log-out"} method="delete" class="underline">
+            Log out
+          </.link>
+        </p>
       </div>
     </Layouts.app>
     """
@@ -122,14 +137,20 @@ defmodule EhosWeb.PersonLive.Login do
      assign(socket,
        form: form,
        trigger_submit: false,
-       application: application(session["person_return_to"])
+       application: application(session["person_return_to"]),
+       why: session["sign_in_why"]
      )}
   end
 
-  # The application a sign-in returns to, from its client, `<workload>/<environment>`.
+  # The application a sign-in returns to, from its client, `<application>/<environment>`, named only
+  # while EHOS still serves that client.
   defp application(return_to) do
-    if client_id = SignInController.returning_client(return_to),
-      do: String.replace(client_id, "/", " in ", global: false)
+    with client_id when is_binary(client_id) <- SignInController.returning_client(return_to),
+         {:ok, _client} <- Clients.fetch(client_id) do
+      String.replace(client_id, "/", " in ", global: false)
+    else
+      _none -> nil
+    end
   end
 
   @impl true
