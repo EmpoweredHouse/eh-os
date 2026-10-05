@@ -30,7 +30,7 @@ defmodule EhosWeb.PersonLive.Login do
                   </span>
                 <% @application && @current_scope -> %>
                   <span id="sign-in-asked">
-                    {@application} asks you to sign in again before it continues.
+                    Sign in again to continue to {@application}.
                   </span>
                 <% @application -> %>
                   <span id="sign-in-to-application">
@@ -138,6 +138,7 @@ defmodule EhosWeb.PersonLive.Login do
        form: form,
        trigger_submit: false,
        application: application(session["person_return_to"]),
+       # Why the authorization endpoint sent the person here, kept beside the return path.
        why: session["sign_in_why"]
      )}
   end

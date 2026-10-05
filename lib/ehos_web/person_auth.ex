@@ -44,6 +44,7 @@ defmodule EhosWeb.PersonAuth do
     conn
     |> create_or_extend_session(person, params)
     |> delete_session(:person_return_to)
+    |> delete_session(:sign_in_why)
     |> redirect(to: person_return_to || signed_in_path(conn))
   end
 

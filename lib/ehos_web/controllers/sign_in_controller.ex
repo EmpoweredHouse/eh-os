@@ -43,6 +43,7 @@ defmodule EhosWeb.SignInController do
         else
           conn
           |> put_session(:person_return_to, return_to)
+          # Why, for the login page: `:again` is a sign-in too old (D-66), not one asked for.
           |> put_session(:sign_in_why, Atom.to_string(why))
           |> redirect(to: ~p"/people/log-in")
         end
@@ -74,8 +75,7 @@ defmodule EhosWeb.SignInController do
   The client a sign-in at EHOS returns to, read from where it returns (`:person_return_to`), or
   `nil` when it returns to the console. The login page names it, since the person came to sign in
   to that application rather than to use the console. Only `authorize/2` keeps such a path in the
-  signed session, with each parameter once, and beside it `:sign_in_why`, why it sent the person
-  to sign in (`Ehos.SignIn.outcome/0`).
+  signed session, with each parameter once.
 
       iex> EhosWeb.SignInController.returning_client("/oauth/authorize/continue?client_id=a%2Fb&state=s")
       "a/b"
