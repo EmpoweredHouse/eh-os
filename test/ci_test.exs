@@ -10,19 +10,28 @@ defmodule Ehos.CITest do
     assert read_pages() -- listed_pages() == []
   end
 
-  # The pages named in `read_by_tests`, one brace pattern: docs/{ehos-yaml,manifest}.md.
+  # The pages named in `read_by_tests`: plain paths, or a brace pattern of two or more,
+  # docs/{ehos-yaml,manifest}.md. picomatch expands no brace without a comma.
   defp listed_pages do
     %{"jobs" => %{"changes" => %{"steps" => [%{"with" => %{"filters" => filters}}]}}} =
       YamlElixir.read_from_file!(@workflow)
 
-    %{"read_by_tests" => [pattern]} = YamlElixir.read_from_string!(filters)
-    [_, names] = Regex.run(~r/^docs\/\{([^}]+)\}\.md$/, pattern)
-    for name <- String.split(names, ","), do: Path.join("docs", name <> ".md")
+    %{"read_by_tests" => patterns} = YamlElixir.read_from_string!(filters)
+
+    Enum.flat_map(patterns, &expand/1)
   end
 
-  # Every docs/ path a string in lib/ or test/ starts with, the applications under test/apps aside.
+  defp expand(pattern) do
+    case Regex.run(~r/^docs\/\{([^}]+,[^}]+)\}\.md$/, pattern) do
+      [_, names] -> for name <- String.split(names, ","), do: Path.join("docs", name <> ".md")
+      nil -> [pattern]
+    end
+  end
+
+  # Every docs/ path a string literal in the code starts with, the applications under test/apps
+  # aside. A path built at run time, Path.join("docs", ...), is not seen: write it whole.
   defp read_pages do
-    (Path.wildcard("lib/**/*.ex") ++ Path.wildcard("test/**/*.exs"))
+    ["mix.exs" | Path.wildcard("{lib,test,config,priv}/**/*.{ex,exs,heex}")]
     |> Enum.reject(&String.starts_with?(&1, "test/apps/"))
     |> Enum.flat_map(&Regex.scan(~r/"(docs\/[^"\s]+)/, File.read!(&1), capture: :all_but_first))
     |> List.flatten()

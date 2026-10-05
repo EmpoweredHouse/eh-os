@@ -62,7 +62,10 @@ workflow alone, and keeps merging as it is (`gh pr merge` merges at once).
   where Image publishes the image, and on a run started by hand.
 - Cluster runs on a pull request that changes code and is not a draft, on its merge with `main`.
   Marking a draft ready (`ready_for_review`) starts it. It does not run on a push to `main`; a run
-  started by hand (`workflow_dispatch`) runs it on the branch chosen, `main` included.
+  started by hand on `main` (`workflow_dispatch`) runs it, and one on another branch does not, since
+  a bot's branch would give its dependencies' `mix.exs` the job's tokens before anyone reviewed
+  them. A run started by hand has a concurrency group of its own, so it neither cancels a pending
+  push to `main`, whose image would then go unpublished, nor is cancelled by one.
 - When `Changes` fails, the jobs it gates run, as if the pull request changed code.
 - Docs and Workflows run on every event.
 
@@ -81,8 +84,9 @@ workflow alone, and keeps merging as it is (`gh pr merge` merges at once).
   ([evidence](../evidence/stage-5.md)). Mitigated by the next pull request that changes code,
   which runs Cluster on the merge with `main` and fails there, by a run started by hand after
   merges that did not wait, and, if this happens again, by option 2.
-- Bad, because the image `main` publishes is not cluster-tested at its own commit unless a run is
-  started by hand there, which is what a stage's evidence now does.
+- Bad, because a stage's evidence cites a run started by hand on the commit of `main`, which
+  cluster-tests that commit with an image the job builds itself, not the digest the push
+  published. This was already so for the Cluster run of a push, which builds its own image too.
 - Bad, because the filter looks at the whole pull request, not the push: once a pull request
   changes code, a later push of prose alone, such as a plan's status section, runs Cluster again.
 - Bad, because the saving on cancelled runs comes only from pull requests opened as drafts, which

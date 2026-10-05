@@ -59,7 +59,8 @@ hook still asks for the mark: record it once you have checked the change is docu
    section listing what each of the two reviews found and what happened to each finding.
    CI's Cluster job, about twenty-five minutes, skips a draft (D-74): while more pushes are
    expected, open it with `gh pr create --draft`, and run `gh pr ready` once they are done. Wait
-   for Cluster before merging; nothing runs it again on `main`.
+   for Cluster before merging: the push to `main` does not run it again, only a run started by hand
+   (`gh workflow run CI --ref main`).
 
 After review comments or a failed CI run, fix, commit, and go through steps 3–7 again, both
 reviews included, for the new commits before pushing them. The hook guards only `gh pr create`, not later pushes: this part is

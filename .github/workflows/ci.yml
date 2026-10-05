@@ -6,15 +6,17 @@ on:
   # The default types, and ready_for_review, which starts the Cluster job a draft skipped (D-74).
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-  # Every job, Cluster included, on a branch chosen by hand: how main is cluster-tested at a given
+  # Every job, and on main Cluster too, started by hand: how main is cluster-tested at a given
   # commit, for a stage's evidence or after merges that did not wait for Cluster (D-74).
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# A run started by hand has a group of its own: in one with main's pushes, it would cancel a pending
+# push, whose image is then never published, or be cancelled by one.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -372,11 +374,12 @@ jobs:
   cluster:
     name: Cluster
     # D-74: about three quarters of CI's minutes, so it runs once a pull request is ready and
-    # changes code, on the merge with main, and by hand; not again on the push that merges it.
+    # changes code, on the merge with main, and by hand on main; not again on the push that merges
+    # it. Not by hand on another branch, which may be a bot's whose dependencies no one reviewed.
     needs: changes
     if: >-
       ${{ !cancelled()
-      && (github.event_name == 'workflow_dispatch'
+      && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
         || (github.event_name == 'pull_request' && !github.event.pull_request.draft))
       && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     runs-on: ubuntu-24.04
