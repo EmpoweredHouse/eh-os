@@ -187,7 +187,7 @@ defmodule EhosWeb.DeployLive do
           <.role_list roles={@pending.preview.described.roles_added} />
         </:item>
         <:item title="Roles removed">{none_or(@pending.preview.diff.roles_removed)}</:item>
-        <:item title="Labels and kinds that change">
+        <:item title="Labels, kinds and principals that change">
           <.redescribed changes={@pending.preview.described.redescribed} />
         </:item>
         <:item title="Roles that shrink">
