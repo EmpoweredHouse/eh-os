@@ -95,6 +95,12 @@ defmodule Ehos.CredentialsTest do
       assert claims["cap"] == Enum.sort(granted)
       assert issued.capabilities == claims["cap"]
       assert DateTime.to_unix(issued.expires_at) == claims["exp"]
+
+      # #184: described from the same read of the version in force, and nothing more.
+      assert Map.keys(issued.described) == issued.capabilities
+
+      assert issued.described["taxvision.retrigger_verification"].label ==
+               "Ponowienie weryfikacji rejestrowej"
     end
 
     test "is recorded with the audience, the capabilities and the jti, but never the token", c do

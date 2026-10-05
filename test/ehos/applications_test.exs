@@ -453,6 +453,73 @@ defmodule Ehos.ApplicationsTest do
     end
   end
 
+  # #183: what the bindings page reads, for every scope a binder may bind in, in one query.
+  describe "described_roles_in_force/1" do
+    test "describes the roles in force for each pair, and leaves out a pair with none" do
+      administrator = Ehos.AccountsFixtures.person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      admin = Scope.for_person(administrator)
+      version = submit_manifest!(administrator)
+      staging = environment_fixture(%{name: "staging-#{System.unique_integer([:positive])}"})
+      production = environment_fixture(%{name: "prod-#{System.unique_integer([:positive])}"})
+      empty = environment_fixture(%{name: "empty-#{System.unique_integer([:positive])}"})
+      {:ok, _} = Applications.activate(admin, version, staging)
+      {:ok, _} = Applications.activate(admin, version, production)
+
+      app = version.application_id
+      pairs = [{app, staging.id}, {app, production.id}, {app, empty.id}]
+      in_force = Applications.described_roles_in_force(pairs)
+
+      assert Map.keys(in_force) |> Enum.sort() ==
+               Enum.sort([{app, staging.id}, {app, production.id}])
+
+      assert [%{name: "taxvision.accountant", capabilities: [_, _]}] = in_force[{app, staging.id}]
+      assert in_force[{app, staging.id}] == in_force[{app, production.id}]
+      assert Applications.described_roles_in_force([]) == %{}
+    end
+
+    test "reads every pair in two queries, whatever their number" do
+      administrator = Ehos.AccountsFixtures.person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      admin = Scope.for_person(administrator)
+      version = submit_manifest!(administrator)
+
+      pairs =
+        for _ <- 1..4 do
+          environment = environment_fixture(%{name: "e-#{System.unique_integer([:positive])}"})
+          {:ok, _} = Applications.activate(admin, version, environment)
+          {version.application_id, environment.id}
+        end
+
+      ref = make_ref()
+      handler = "count-#{inspect(ref)}"
+
+      :ok =
+        :telemetry.attach(
+          handler,
+          [:ehos, :repo, :query],
+          &__MODULE__.count_query/4,
+          {self(), ref}
+        )
+
+      try do
+        assert map_size(Applications.described_roles_in_force(pairs)) == 4
+      after
+        :telemetry.detach(handler)
+      end
+
+      assert_received {^ref, "versions_in_force"}
+      assert_received {^ref, "manifest_versions"}
+      refute_received {^ref, _source}
+    end
+  end
+
+  @doc false
+  # Handlers run in the process that queried: another test's queries are not counted.
+  def count_query(_event, _measurements, metadata, {test, ref}) do
+    if self() == test, do: send(test, {ref, metadata.source})
+  end
+
   defp canonical(document) do
     {:ok, parsed} = document |> Jason.encode!() |> Manifest.parse()
     Jason.decode!(parsed.canonical)

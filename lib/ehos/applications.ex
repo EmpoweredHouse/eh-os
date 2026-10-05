@@ -572,9 +572,22 @@ defmodule Ehos.Applications do
   """
   @spec roles_in_force(Ecto.UUID.t(), Ecto.UUID.t()) :: %{String.t() => [String.t()]} | nil
   def roles_in_force(application_id, environment_id) do
+    case in_force_authority(application_id, environment_id) do
+      nil -> nil
+      authority -> roles(authority)
+    end
+  end
+
+  @doc """
+  The authority form of the version in force for the application in the environment, or nil when
+  none is: one read, from which what a role grants and how it is described both come, so the two
+  cannot be of different versions (#184).
+  """
+  @spec in_force_authority(Ecto.UUID.t(), Ecto.UUID.t()) :: map() | nil
+  def in_force_authority(application_id, environment_id) do
     case in_force(application_id, environment_id) do
       nil -> nil
-      version -> roles(version)
+      version -> ManifestVersion.authority(version)
     end
   end
 
@@ -620,25 +633,42 @@ defmodule Ehos.Applications do
   @type described_role :: %{name: String.t(), label: String.t(), capabilities: [described()]}
 
   @doc """
-  The roles of the version in force for the application in the environment, in the order of their
-  names, each with its label and its capabilities described, or nil when no version is in force
-  there: what binding one of them grants (D-32).
+  For each application × environment in `pairs`, the roles of the version in force there, in the
+  order of their names, each with its label and its capabilities described: what binding one of
+  them grants (D-32). A pair where no version is in force is left out. Two queries for all of
+  them, whatever their number, and each version read and described once, however many
+  environments it is in force in (#183).
   """
-  @spec described_roles_in_force(Ecto.UUID.t(), Ecto.UUID.t()) :: [described_role()] | nil
-  def described_roles_in_force(application_id, environment_id) do
-    case in_force(application_id, environment_id) do
-      nil -> nil
-      version -> described_roles(version)
-    end
-  end
+  @spec described_roles_in_force([{Ecto.UUID.t(), Ecto.UUID.t()}]) ::
+          %{{Ecto.UUID.t(), Ecto.UUID.t()} => [described_role()]}
+  def described_roles_in_force([]), do: %{}
 
-  @doc """
-  The capabilities of the version in force for the application in the environment, described, or
-  none when no version is in force there: what a credential for it may carry.
-  """
-  @spec capabilities_in_force(Ecto.UUID.t(), Ecto.UUID.t()) :: %{String.t() => described()}
-  def capabilities_in_force(application_id, environment_id),
-    do: application_id |> in_force(environment_id) |> capabilities()
+  def described_roles_in_force(pairs) when is_list(pairs) do
+    wanted = MapSet.new(pairs)
+    applications = pairs |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
+    environments = pairs |> Enum.map(&elem(&1, 1)) |> Enum.uniq()
+
+    # The keys first, light, over every application × environment the pairs name; then only the
+    # versions in force where a pair asks, each read and described once.
+    in_force =
+      Repo.all(
+        from f in VersionInForce,
+          where: f.application_id in ^applications and f.environment_id in ^environments,
+          select: {{f.application_id, f.environment_id}, f.manifest_version_id}
+      )
+      |> Enum.filter(fn {pair, _version_id} -> MapSet.member?(wanted, pair) end)
+
+    version_ids = in_force |> Enum.map(&elem(&1, 1)) |> Enum.uniq()
+
+    described =
+      if version_ids == [],
+        do: %{},
+        else:
+          Repo.all(from v in ManifestVersion, where: v.id in ^version_ids)
+          |> Map.new(&{&1.id, described_roles(&1)})
+
+    Map.new(in_force, fn {pair, version_id} -> {pair, Map.fetch!(described, version_id)} end)
+  end
 
   @doc """
   The roles of a version, or of a manifest's canonical form or authority form, in the order of
