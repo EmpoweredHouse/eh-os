@@ -179,7 +179,9 @@ invites its own: a cluster you keep gathers them, and `mix ehos.cluster down` ta
 class is set once: on a cluster where `shared` serves non-production environments, the test stops
 and says so.
 
-CI's `Cluster` job runs the same `mix ehos.cluster up`, then `mix test --only cluster`, then
+CI's `Cluster` job runs on a pull request that changes code and is not a draft, never on a push to
+`main` ([D-74](adr/0074-ci-runs-the-cluster-job-once-per-ready-pull-request-that-changes-code.md)).
+It runs the same `mix ehos.cluster up`, then `mix test --only cluster`, then
 `mix ehos.cluster down`. Before them it fetches `ledger`'s dependencies with a token from the
 `ehos-tools-ci` GitHub App that may read `eh-os-contract` only, from the repository secrets
 `EHOS_CI_APP_ID` and `EHOS_CI_APP_PRIVATE_KEY`. After `up`, it writes the job's own token, with

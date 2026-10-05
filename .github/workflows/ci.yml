@@ -3,7 +3,9 @@ name: CI
 on:
   push:
     branches: [main]
+  # The default types, and ready_for_review, which starts the Cluster job a draft skipped (D-74).
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
@@ -13,8 +15,40 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # D-74: whether a pull request changes anything the code jobs check. Prose alone (docs/, the
+  # Markdown at the root, .claude/, .github's own files) does not, except the two pages the test
+  # suite reads. A path listed nowhere counts as code, so a new directory is checked until it is
+  # listed. A push to main skips this job and runs every job but Cluster.
+  changes:
+    name: Changes
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      # The filter lists the pull request's files through the API, without a checkout.
+      pull-requests: read
+    outputs:
+      code: ${{ steps.filter.outputs.code == 'true' || steps.filter.outputs.read_by_tests == 'true' }}
+    steps:
+      - id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          # A file matches a filter only when it matches every pattern in it.
+          predicate-quantifier: every
+          filters: |
+            code:
+              - '**'
+              - '!docs/**'
+              - '!*.md'
+              - '!.claude/**'
+              - '!.github/*'
+              - '!.github/assets/**'
+            read_by_tests:
+              - 'docs/{ehos-yaml,manifest}.md'
+
   check:
     name: Check
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.code == 'true') }}
     runs-on: ubuntu-24.04
     env:
       MIX_ENV: test
@@ -79,6 +113,8 @@ jobs:
   # or skip outside conformance/expected-*.json, and on any listed one that does not happen.
   conformance:
     name: Conformance
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.code == 'true') }}
     runs-on: ubuntu-24.04
     # A run takes a few minutes; a module that hangs must not hold a runner for six hours.
     timeout-minutes: 30
@@ -155,6 +191,8 @@ jobs:
 
   image:
     name: Image
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.code == 'true') }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -326,6 +364,10 @@ jobs:
   # its distribution and reachable in a browser. This job runs exactly that command.
   cluster:
     name: Cluster
+    # D-74: about three quarters of CI's minutes, so it runs once a pull request is ready and
+    # changes code, on the merge with main, and not again on the push that merges it.
+    needs: changes
+    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-24.04
     # A run takes about twenty minutes. The bound also ends the job's token, which the cluster holds
     # (below), sooner than GitHub's six hours.
