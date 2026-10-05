@@ -402,7 +402,6 @@ jobs:
           provenance: mode=max
           build-args: APT_REFRESH=${{ env.APT_REFRESH }}
           cache-from: type=gha
-          cache-to: type=gha,mode=max
 
       - env:
           DIGEST: ${{ steps.push.outputs.digest }}
