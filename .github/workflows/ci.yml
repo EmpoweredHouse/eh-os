@@ -6,6 +6,9 @@ on:
   # The default types, and ready_for_review, which starts the Cluster job a draft skipped (D-74).
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+  # Every job, Cluster included, on a branch chosen by hand: how main is cluster-tested at a given
+  # commit, for a stage's evidence or after merges that did not wait for Cluster (D-74).
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -15,10 +18,12 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # D-74: whether a pull request changes anything the code jobs check. Prose alone (docs/, the
-  # Markdown at the root, .claude/, .github's own files) does not, except the two pages the test
-  # suite reads. A path listed nowhere counts as code, so a new directory is checked until it is
-  # listed. A push to main skips this job and runs every job but Cluster.
+  # D-74: whether a pull request changes anything the code jobs check. Prose alone does not: docs/
+  # except the two pages the test suite reads (test/ci_test.exs keeps that list whole), Markdown at
+  # the root, .claude/, the files directly in .github and its assets/, and the Docs job's own
+  # configuration. A path listed nowhere counts as code, so a new directory is checked until it is
+  # listed. Other events skip this job, and the jobs gated on it then run, as they do when it fails:
+  # a filter that cannot answer skips nothing.
   changes:
     name: Changes
     if: github.event_name == 'pull_request'
@@ -42,13 +47,15 @@ jobs:
               - '!.claude/**'
               - '!.github/*'
               - '!.github/assets/**'
+              - '!lychee.toml'
+              - '!.markdownlint-cli2.jsonc'
             read_by_tests:
               - 'docs/{ehos-yaml,manifest}.md'
 
   check:
     name: Check
     needs: changes
-    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.code == 'true') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     runs-on: ubuntu-24.04
     env:
       MIX_ENV: test
@@ -114,7 +121,7 @@ jobs:
   conformance:
     name: Conformance
     needs: changes
-    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.code == 'true') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     runs-on: ubuntu-24.04
     # A run takes a few minutes; a module that hangs must not hold a runner for six hours.
     timeout-minutes: 30
@@ -192,7 +199,7 @@ jobs:
   image:
     name: Image
     needs: changes
-    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.code == 'true') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -365,9 +372,13 @@ jobs:
   cluster:
     name: Cluster
     # D-74: about three quarters of CI's minutes, so it runs once a pull request is ready and
-    # changes code, on the merge with main, and not again on the push that merges it.
+    # changes code, on the merge with main, and by hand; not again on the push that merges it.
     needs: changes
-    if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.changes.outputs.code == 'true' }}
+    if: >-
+      ${{ !cancelled()
+      && (github.event_name == 'workflow_dispatch'
+        || (github.event_name == 'pull_request' && !github.event.pull_request.draft))
+      && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     runs-on: ubuntu-24.04
     # A run takes about twenty minutes. The bound also ends the job's token, which the cluster holds
     # (below), sooner than GitHub's six hours.

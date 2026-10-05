@@ -28,12 +28,15 @@ each job brings up its own cluster. The cost is in how often the job runs, not h
 
 ## Decision drivers
 
-- A change that reaches `main` has passed every check that applies to it, the cluster tests
-  included ([TESTING.md](../TESTING.md#where-it-runs)).
+- Every change of code is cluster-tested before it is merged
+  ([TESTING.md](../TESTING.md#where-it-runs)). `main` requires no status checks, so this rests on
+  the author waiting for the run, as it did before; the push to `main` was a second chance, not
+  the guarantee.
 - A path nobody thought about is checked, not skipped: forgetting to list a directory costs
-  minutes, never a missed failure.
+  minutes, never a missed failure. A filter that cannot answer skips nothing.
 - Nothing a developer runs changes: `mix check` and `mix test --only cluster` stay as they are.
 - `main` requires no status checks, so a job that is skipped blocks nothing.
+- A stage's evidence can still cite a Cluster pass on a commit of `main`.
 
 ## Considered options
 
@@ -51,12 +54,16 @@ workflow alone, and keeps merging as it is (`gh pr merge` merges at once).
 
 - A job `Changes` runs on pull requests only and lists the pull request's files with
   `dorny/paths-filter`. A pull request changes code unless every file it changes is prose: under
-  `docs/`, Markdown at the root, under `.claude/`, or `.github`'s own files outside `workflows/`.
-  `docs/ehos-yaml.md` and `docs/manifest.md` are code, because the test suite reads them.
-- Check, Conformance and Image run on a pull request that changes code, and on every push to
-  `main`, where Image publishes the image.
+  `docs/`, Markdown at the root, under `.claude/`, directly in `.github/` or under
+  `.github/assets/`, and the Docs job's configuration (`lychee.toml`, `.markdownlint-cli2.jsonc`).
+  `docs/ehos-yaml.md` and `docs/manifest.md` are code, because the test suite reads them, and
+  `test/ci_test.exs` fails when the code reads a page under `docs/` the filter does not list.
+- Check, Conformance and Image run on a pull request that changes code, on every push to `main`,
+  where Image publishes the image, and on a run started by hand.
 - Cluster runs on a pull request that changes code and is not a draft, on its merge with `main`.
-  Marking a draft ready (`ready_for_review`) starts it. It does not run on a push to `main`.
+  Marking a draft ready (`ready_for_review`) starts it. It does not run on a push to `main`; a run
+  started by hand (`workflow_dispatch`) runs it on the branch chosen, `main` included.
+- When `Changes` fails, the jobs it gates run, as if the pull request changed code.
 - Docs and Workflows run on every event.
 
 ### Consequences
@@ -67,12 +74,19 @@ workflow alone, and keeps merging as it is (`gh pr merge` merges at once).
   of about thirty-five.
 - Good, because a pull request opened as a draft can be pushed to as often as needed without
   starting Cluster.
-- Bad, because two pull requests that each pass Cluster can break it together, and nothing runs
-  it on `main` to say so. The next pull request that changes code runs it on the merge with
-  `main` and fails there. Mitigated by the low rate of parallel work today; option 2 removes it.
-- Bad, because a file the test suite starts to read outside the code paths, a new page under
-  `docs/` for instance, is skipped when changed alone until it is added to `read_by_tests`.
-  Mitigated by the comment over the filter, and by `mix check` locally, which reads it.
+- Bad, because nothing cluster-tests `main` after a merge unless someone starts it. Two pull
+  requests that each pass Cluster can break it together, a pull request merged after `main` moved
+  is tested on a merge that is not the one `main` gets, and one merged before its Cluster run
+  ended is not tested at all. The runs on `main` caught two such breaks in Stage 5
+  ([evidence](../evidence/stage-5.md)). Mitigated by the next pull request that changes code,
+  which runs Cluster on the merge with `main` and fails there, by a run started by hand after
+  merges that did not wait, and, if this happens again, by option 2.
+- Bad, because the image `main` publishes is not cluster-tested at its own commit unless a run is
+  started by hand there, which is what a stage's evidence now does.
+- Bad, because the filter looks at the whole pull request, not the push: once a pull request
+  changes code, a later push of prose alone, such as a plan's status section, runs Cluster again.
+- Bad, because the saving on cancelled runs comes only from pull requests opened as drafts, which
+  depends on habit: CONTRIBUTING.md and the `pre-pr-review` skill say so.
 - Bad, because marking a draft ready runs Check, Conformance and Image again on the same commit,
   about nine minutes, as GitHub starts the whole workflow for the event.
 - Neutral: the filter applies to pull requests only. Every push to `main` still runs Check,
@@ -81,6 +95,8 @@ workflow alone, and keeps merging as it is (`gh pr merge` merges at once).
 ### Confirmation
 
 - `actionlint` and `zizmor` in the Workflows job check the conditions and the action's pin.
+- `test/ci_test.exs`, run by `mix check`, fails when a string in `lib/` or `test/` names a page
+  under `docs/` that `read_by_tests` does not list; dropping `manifest` from the list fails it.
 - The filter's patterns were checked with `picomatch`, the matcher `dorny/paths-filter` uses: a
   file under `docs/plans/` or `.claude/`, `README.md`, `.github/CODEOWNERS` and
   `.github/renovate.json5` are prose; `docs/ehos-yaml.md`, `.github/workflows/ci.yml`,
@@ -112,6 +128,7 @@ workflow alone, and keeps merging as it is (`gh pr merge` merges at once).
 
 ## More information
 
-Revisit when parallel pull requests are common enough that a broken `main` is likely (then option
-2), or when the remaining minutes still cost too much (then option 3, which combines with this
-one).
+Revisit when parallel pull requests are common enough that a broken `main` is likely, or a merge
+that did not wait for Cluster breaks it again (then option 2, or a scheduled Cluster run on
+`main`), or when the remaining minutes still cost too much (then option 3, which combines with
+this one).
