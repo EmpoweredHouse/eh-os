@@ -4,7 +4,6 @@ defmodule EhosWeb.PersonLive.LoginTest do
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
-  import Mox
 
   describe "login page" do
     test "renders login page", %{conn: conn} do
@@ -112,17 +111,13 @@ defmodule EhosWeb.PersonLive.LoginTest do
     @return_to "/oauth/authorize/continue?" <>
                  URI.encode_query(%{"client_id" => "equipment/production", "state" => "s"})
 
-    setup do
-      stub(Ehos.SignIn.ClientsMock, :fetch, fn
-        "equipment/production" -> {:ok, :a_client}
-        _other -> :error
-      end)
+    defp signing_in(conn, why, opts \\ []) do
+      return_to = Keyword.get(opts, :return_to, @return_to)
+      at = System.os_time(:second) - Keyword.get(opts, :ago, 0)
 
-      :ok
-    end
-
-    defp signing_in(conn, why, return_to \\ @return_to) do
-      conn |> put_session(:person_return_to, return_to) |> put_session(:sign_in_why, why)
+      conn
+      |> put_session(:person_return_to, return_to)
+      |> put_session(:sign_in, %{"client_id" => "equipment/production", "why" => why, "at" => at})
     end
 
     test "someone signed in too long ago gets the bare page, the reason and a way out",
@@ -138,7 +133,11 @@ defmodule EhosWeb.PersonLive.LoginTest do
       refute has_element?(lv, "#navigation")
       refute has_element?(lv, "#reauthenticate")
       assert has_element?(lv, ~s(#login_form_magic_email[value="#{person.email}"][readonly]))
-      assert has_element?(lv, ~s(#log-out[href="/people/log-out"][data-method="delete"]))
+
+      assert has_element?(
+               lv,
+               ~s(#log-out[href="/people/log-out?continue=sign-in"][data-method="delete"])
+             )
     end
 
     test "an application that asks for a sign-in again (prompt=login) is not called too old",
@@ -159,13 +158,23 @@ defmodule EhosWeb.PersonLive.LoginTest do
       refute has_element?(lv, "#log-out")
     end
 
-    test "a client EHOS no longer serves is not named", %{conn: conn} do
-      return_to = "/oauth/authorize/continue?" <> URI.encode_query(%{"client_id" => "gone/x"})
-      conn = conn |> log_in_person(person_fixture()) |> signing_in("again", return_to)
+    # #178: a sign-in left for longer than 30 minutes is no longer in progress.
+    test "a sign-in to an application left for longer than 30 minutes is not named",
+         %{conn: conn} do
+      conn = conn |> log_in_person(person_fixture()) |> signing_in("again", ago: 31 * 60)
       {:ok, lv, _html} = live(conn, ~p"/people/log-in")
 
       assert has_element?(lv, "#reauthenticate")
       assert has_element?(lv, "#sidebar")
+    end
+
+    test "a return path whose client is not the one the sign-in names is not named",
+         %{conn: conn} do
+      return_to = "/oauth/authorize/continue?" <> URI.encode_query(%{"client_id" => "other/x"})
+      conn = conn |> log_in_person(person_fixture()) |> signing_in("again", return_to: return_to)
+      {:ok, lv, _html} = live(conn, ~p"/people/log-in")
+
+      assert has_element?(lv, "#reauthenticate")
     end
 
     test "re-authenticating for the console keeps its navigation and its reason", %{conn: conn} do

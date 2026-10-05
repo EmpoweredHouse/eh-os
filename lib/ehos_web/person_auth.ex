@@ -39,13 +39,32 @@ defmodule EhosWeb.PersonAuth do
   or falls back to the `signed_in_path/1`.
   """
   def log_in_person(conn, person, params \\ %{}) do
-    person_return_to = get_session(conn, :person_return_to)
+    person_return_to = return_to(conn)
 
     conn
     |> create_or_extend_session(person, params)
     |> delete_session(:person_return_to)
+    |> delete_session(:sign_in)
+    # Left by a sign-in begun before `:sign_in` replaced it.
     |> delete_session(:sign_in_why)
     |> redirect(to: person_return_to || signed_in_path(conn))
+  end
+
+  # Where a log-in returns: the session's path, unless it is an application's sign-in that is no
+  # longer in progress, which a later log-in for the console does not follow (#178).
+  defp return_to(conn) do
+    return_to = get_session(conn, :person_return_to)
+
+    cond do
+      is_nil(EhosWeb.SignInController.returning_client(return_to)) ->
+        return_to
+
+      EhosWeb.SignInController.pending_sign_in(return_to, get_session(conn, :sign_in)) ->
+        return_to
+
+      true ->
+        nil
+    end
   end
 
   @doc """
@@ -59,6 +78,31 @@ defmodule EhosWeb.PersonAuth do
     conn
     |> sign_out_person()
     |> redirect(redirect)
+  end
+
+  @doc """
+  Logs the person out and keeps the sign-in to an application in progress, for someone else to
+  sign in and go on to it (#179): back to the login page with it, from now, so that whoever signs
+  in next has the whole while. `:none` when nobody is logged in or no sign-in is in progress: the
+  caller logs out as always, and a session without a person cannot keep a sign-in alive.
+  """
+  @spec log_out_person_for_sign_in(Plug.Conn.t()) :: {:ok, Plug.Conn.t()} | :none
+  def log_out_person_for_sign_in(conn) do
+    return_to = get_session(conn, :person_return_to)
+    sign_in = get_session(conn, :sign_in)
+
+    # Someone signed in, not a token alone: one revoked stays in the session but signs in no one.
+    if conn.assigns[:current_scope] && conn.assigns.current_scope.person &&
+         EhosWeb.SignInController.pending_sign_in(return_to, sign_in) do
+      {:ok,
+       conn
+       |> sign_out_person()
+       |> put_session(:person_return_to, return_to)
+       |> put_session(:sign_in, Map.put(sign_in, "at", System.os_time(:second)))
+       |> redirect(to: ~p"/people/log-in")}
+    else
+      :none
+    end
   end
 
   @doc """

@@ -137,6 +137,75 @@ defmodule EhosWeb.PersonSessionControllerTest do
       assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "Logged out successfully"
     end
 
+    # #179: "Not you? Log out" on an application's sign-in keeps that sign-in for whoever signs in.
+    test "from an application's sign-in, keeps it and goes back to log in",
+         %{conn: conn, person: person} do
+      return_to = "/oauth/authorize/continue?client_id=a%2Fb&state=s"
+      started = System.os_time(:second) - 20 * 60
+      sign_in = %{"client_id" => "a/b", "why" => "again", "at" => started}
+
+      conn =
+        conn
+        |> log_in_person(person)
+        |> put_session(:person_return_to, return_to)
+        |> put_session(:sign_in, sign_in)
+        |> delete(~p"/people/log-out?continue=sign-in")
+
+      assert redirected_to(conn) == ~p"/people/log-in"
+      refute get_session(conn, :person_token)
+      assert get_session(conn, :person_return_to) == return_to
+      assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "Sign in to continue"
+
+      # Whoever signs in next has the whole while, not what was left of it.
+      assert %{"client_id" => "a/b", "why" => "again", "at" => at} = get_session(conn, :sign_in)
+      assert at > started
+    end
+
+    test "asked to keep a sign-in there is none of, logs out as always",
+         %{conn: conn, person: person} do
+      conn =
+        conn
+        |> log_in_person(person)
+        |> put_session(:person_return_to, "/people/settings")
+        |> delete(~p"/people/log-out?continue=sign-in")
+
+      assert redirected_to(conn) == ~p"/"
+      refute get_session(conn, :person_return_to)
+      assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "Logged out successfully"
+    end
+
+    test "nobody logged in cannot keep a sign-in alive by logging out", %{conn: conn} do
+      return_to = "/oauth/authorize/continue?client_id=a%2Fb&state=s"
+      started = System.os_time(:second) - 20 * 60
+
+      conn =
+        conn
+        |> init_test_session(%{})
+        |> put_session(:person_return_to, return_to)
+        |> put_session(:sign_in, %{"client_id" => "a/b", "why" => "again", "at" => started})
+        |> delete(~p"/people/log-out?continue=sign-in")
+
+      assert redirected_to(conn) == ~p"/"
+      refute get_session(conn, :sign_in)
+    end
+
+    test "a session whose token was revoked cannot keep a sign-in alive",
+         %{conn: conn, person: person} do
+      return_to = "/oauth/authorize/continue?client_id=a%2Fb&state=s"
+      started = System.os_time(:second) - 20 * 60
+      conn = log_in_person(conn, person)
+      Ehos.Accounts.delete_person_session_token(get_session(conn, :person_token))
+
+      conn =
+        conn
+        |> put_session(:person_return_to, return_to)
+        |> put_session(:sign_in, %{"client_id" => "a/b", "why" => "again", "at" => started})
+        |> delete(~p"/people/log-out?continue=sign-in")
+
+      assert redirected_to(conn) == ~p"/"
+      refute get_session(conn, :sign_in)
+    end
+
     test "succeeds even if the person is not logged in", %{conn: conn} do
       conn = delete(conn, ~p"/people/log-out")
       assert redirected_to(conn) == ~p"/"
