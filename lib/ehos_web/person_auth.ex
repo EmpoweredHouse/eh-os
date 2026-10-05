@@ -91,7 +91,8 @@ defmodule EhosWeb.PersonAuth do
     return_to = get_session(conn, :person_return_to)
     sign_in = get_session(conn, :sign_in)
 
-    if get_session(conn, :person_token) &&
+    # Someone signed in, not a token alone: one revoked stays in the session but signs in no one.
+    if conn.assigns[:current_scope] && conn.assigns.current_scope.person &&
          EhosWeb.SignInController.pending_sign_in(return_to, sign_in) do
       {:ok,
        conn

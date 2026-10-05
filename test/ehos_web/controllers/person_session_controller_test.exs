@@ -189,6 +189,23 @@ defmodule EhosWeb.PersonSessionControllerTest do
       refute get_session(conn, :sign_in)
     end
 
+    test "a session whose token was revoked cannot keep a sign-in alive",
+         %{conn: conn, person: person} do
+      return_to = "/oauth/authorize/continue?client_id=a%2Fb&state=s"
+      started = System.os_time(:second) - 20 * 60
+      conn = log_in_person(conn, person)
+      Ehos.Accounts.delete_person_session_token(get_session(conn, :person_token))
+
+      conn =
+        conn
+        |> put_session(:person_return_to, return_to)
+        |> put_session(:sign_in, %{"client_id" => "a/b", "why" => "again", "at" => started})
+        |> delete(~p"/people/log-out?continue=sign-in")
+
+      assert redirected_to(conn) == ~p"/"
+      refute get_session(conn, :sign_in)
+    end
+
     test "succeeds even if the person is not logged in", %{conn: conn} do
       conn = delete(conn, ~p"/people/log-out")
       assert redirected_to(conn) == ~p"/"
