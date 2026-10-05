@@ -78,4 +78,49 @@ defmodule EhosWeb.CapabilityComponents do
     <% end %>
     """
   end
+
+  @doc "A role: its label, its name small, and each capability it grants, one to a line."
+  attr :role, :map,
+    required: true,
+    doc: "a role as `Ehos.Applications.described_roles/1` gives it"
+
+  attr :class, :any, default: nil
+
+  def role(assigns) do
+    ~H"""
+    <div class={["role", @class]} data-role={@role.name}>
+      <span class="text-fg">{@role.label}</span>
+      <span class="font-mono text-[11px] text-fg-tertiary">{@role.name}</span>
+      <span :for={capability <- @role.capabilities} class="block pl-4">
+        <.capability name={capability.name} described={capability} />
+      </span>
+    </div>
+    """
+  end
+
+  @doc """
+  Capabilities and roles whose label or kind changed under the same name, which a diff of names
+  does not show, as `Ehos.Applications.described_diff/3` gives them. Without any, "none".
+  """
+  attr :changes, :list, required: true
+
+  def redescribed(assigns) do
+    ~H"""
+    <%= if @changes == [] do %>
+      none
+    <% else %>
+      <span
+        :for={change <- @changes}
+        class="redescribed mt-1.5 block first:mt-0"
+        data-name={change.name}
+      >
+        <span class="font-mono text-[12.5px] text-fg">{change.name}</span>:
+        <span class="was">{change.from.label}</span>
+        <CoreComponents.badge :if={change.from[:kind]}>{change.from[:kind]}</CoreComponents.badge>
+        becomes <span class="now text-fg">{change.to.label}</span>
+        <CoreComponents.badge :if={change.to[:kind]}>{change.to[:kind]}</CoreComponents.badge>
+      </span>
+    <% end %>
+    """
+  end
 end

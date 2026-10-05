@@ -118,6 +118,41 @@ defmodule EhosWeb.ApplicationLiveTest do
     refute has_element?(view, "#activation-review")
   end
 
+  # #177: what a version takes away, and a label changed under the same name, which a diff of
+  # names alone would not show.
+  test "a version that relabels and takes away says so, by the labels", %{
+    conn: conn,
+    scope: scope,
+    version: version,
+    environment: environment
+  } do
+    {:ok, _} = Applications.activate(scope, version, environment)
+
+    smaller =
+      manifest_fixture()
+      |> put_in(["capabilities", Access.at(0), "label"], "Otwarcie")
+      |> update_in(["capabilities"], &Enum.take(&1, 1))
+      |> put_in(["roles", Access.at(0), "capabilities"], ["taxvision.open_month"])
+
+    narrow = submit_manifest!(scope.person, smaller)
+
+    {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
+    review(view, narrow, environment)
+
+    removed = ~s(#activation-review [data-capability="taxvision.retrigger_verification"])
+    assert has_element?(view, removed, "Ponowienie weryfikacji rejestrowej")
+
+    assert has_element?(
+             view,
+             ~s(#activation-review .role-change[data-role="taxvision.accountant"]) <>
+               ~s( [data-capability="taxvision.retrigger_verification"])
+           )
+
+    relabelled = ~s(#activation-review .redescribed[data-name="taxvision.open_month"])
+    assert has_element?(view, relabelled <> " .was", "Otwarcie miesiąca księgowego")
+    assert has_element?(view, relabelled <> " .now", "Otwarcie")
+  end
+
   @tag evidence: "D-52"
   test "a version that grants what the one in force grants says it changes no one's authority", %{
     conn: conn,

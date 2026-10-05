@@ -434,7 +434,7 @@ defmodule Ehos.Applications do
              in_force: ManifestVersion.t() | nil,
              authority: String.t(),
              diff: map(),
-             capabilities: %{String.t() => described()}
+             described: described_diff()
            }}
           | {:error, :forbidden | :not_found}
   def review(scope, %Application{} = application, version_id, environment_id) do
@@ -478,15 +478,17 @@ defmodule Ehos.Applications do
 
   defp preview(application, version, environment) do
     in_force = version_in_force(application, environment)
+    from = in_force && ManifestVersion.authority(in_force)
+    to = ManifestVersion.authority(version)
+    diff = diff(from, to)
 
     %{
       version: version,
       environment: environment,
       in_force: in_force,
       authority: authority_change(in_force, version.authority_digest),
-      diff:
-        diff(in_force && ManifestVersion.authority(in_force), ManifestVersion.authority(version)),
-      capabilities: capabilities(in_force, version)
+      diff: diff,
+      described: described_diff(from, to, diff)
     }
   end
 
@@ -595,8 +597,7 @@ defmodule Ehos.Applications do
 
   @doc """
   The capabilities of a version, or of a manifest's canonical form or authority form of any
-  version, by name, each described. Given two, `from` and `to`, it describes every capability of
-  either, as `to` says it where both have it: what `diff/2` between them names.
+  version, by name, each described.
   """
   @spec capabilities(ManifestVersion.t() | map() | nil) :: %{String.t() => described()}
   def capabilities(nil), do: %{}
@@ -610,10 +611,6 @@ defmodule Ehos.Applications do
        %{name: capability["name"], label: capability["label"], kind: kind(capability)}}
     end)
   end
-
-  @spec capabilities(ManifestVersion.t() | map() | nil, ManifestVersion.t() | map()) ::
-          %{String.t() => described()}
-  def capabilities(from, to), do: Map.merge(capabilities(from), capabilities(to))
 
   defp kind(%{"query" => _query}), do: :query
   defp kind(%{"record" => _record}), do: :record
@@ -643,10 +640,16 @@ defmodule Ehos.Applications do
   def capabilities_in_force(application_id, environment_id),
     do: application_id |> in_force(environment_id) |> capabilities()
 
-  @doc "The roles of a version, in the order of their names, each described as `described_role/0`."
-  @spec described_roles(ManifestVersion.t()) :: [described_role()]
-  def described_roles(%ManifestVersion{} = version) do
-    authority = ManifestVersion.authority(version)
+  @doc """
+  The roles of a version, or of a manifest's canonical form or authority form, in the order of
+  their names, each described as `t:described_role/0`.
+  """
+  @spec described_roles(ManifestVersion.t() | map()) :: [described_role()]
+  def described_roles(%ManifestVersion{} = version),
+    do: version |> ManifestVersion.authority() |> described_roles()
+
+  def described_roles(%{} = document) do
+    authority = authority(document)
     described = capabilities(authority)
 
     for role <- Enum.sort_by(authority["roles"], & &1["name"]) do
@@ -656,6 +659,68 @@ defmodule Ehos.Applications do
         capabilities: Enum.map(role["capabilities"], &Map.fetch!(described, &1))
       }
     end
+  end
+
+  @typedoc """
+  What a review shows beside `diff/2` (#177), which the audit record keeps as it is:
+
+  - `capabilities`, each capability the diff names, described as `to` says it, or as `from` does
+    for one removed;
+  - `roles_added`, each role added, described as `t:described_role/0`, so that what binding it
+    grants is read before it is in force;
+  - `redescribed`, each capability both have whose label or kind changed, and each role both have
+    whose label changed, as `from` and `to` say it. Neither changes a name, so the diff names
+    neither; both change the authority digest, and what a person reads before binding a role.
+  """
+  @type described_diff :: %{
+          capabilities: %{String.t() => described()},
+          roles_added: [described_role()],
+          redescribed: [%{name: String.t(), from: map(), to: map()}]
+        }
+
+  @doc """
+  Describes `diff`, `diff/2` of `from` (the one in force, or nil) and `to`, for the person who
+  reviews it: see `t:described_diff/0`. Each is a canonical form or an authority form.
+  """
+  @spec described_diff(map() | nil, map(), map()) :: described_diff()
+  def described_diff(from, to, diff) do
+    before = capabilities(from)
+    later = capabilities(to)
+    named = diff_names(diff)
+
+    %{
+      capabilities: before |> Map.merge(later) |> Map.take(named),
+      roles_added: to |> described_roles() |> Enum.filter(&(&1.name in diff.roles_added)),
+      redescribed: redescribed(before, later) ++ relabelled_roles(from, to)
+    }
+  end
+
+  defp diff_names(diff) do
+    changed = for {_role, names} <- diff.roles_grown ++ diff.roles_shrunk, name <- names, do: name
+    Enum.uniq(diff.capabilities_added ++ diff.capabilities_removed ++ changed)
+  end
+
+  defp redescribed(before, later) do
+    for {name, %{} = was} <- Enum.sort(before),
+        now = later[name],
+        now != nil and {was.label, was.kind} != {now.label, now.kind},
+        do: %{
+          name: name,
+          from: Map.take(was, [:label, :kind]),
+          to: Map.take(now, [:label, :kind])
+        }
+  end
+
+  defp relabelled_roles(nil, _to), do: []
+
+  defp relabelled_roles(from, to) do
+    labels = fn document -> Map.new(authority(document)["roles"], &{&1["name"], &1["label"]}) end
+    was = labels.(from)
+    now = labels.(to)
+
+    for {name, label} <- Enum.sort(was),
+        Map.has_key?(now, name) and now[name] != label,
+        do: %{name: name, from: %{label: label}, to: %{label: now[name]}}
   end
 
   # A canonical form names its version; an authority form names none and is already one.

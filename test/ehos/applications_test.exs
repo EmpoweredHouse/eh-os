@@ -343,7 +343,7 @@ defmodule Ehos.ApplicationsTest do
   end
 
   # #177: what the console shows of a capability, for the person who binds a role that holds it.
-  describe "capabilities/1,2 and described_roles/1" do
+  describe "capabilities/1, described_roles/1 and described_diff/3" do
     test "a v1's capabilities are described by their labels, as commands" do
       assert %{
                "taxvision.retrigger_verification" => %{
@@ -371,7 +371,7 @@ defmodule Ehos.ApplicationsTest do
              } = Applications.capabilities(authority)
     end
 
-    test "between two versions, every capability of either, as the later one says it" do
+    test "a review describes what the diff names, as the later version says it, and no more" do
       relabelled =
         put_in(manifest_fixture(), ["capabilities", Access.at(0), "label"], "Otwarcie")
 
@@ -379,15 +379,61 @@ defmodule Ehos.ApplicationsTest do
         relabelled
         |> update_in(["capabilities"], &Enum.take(&1, 1))
         |> put_in(["roles", Access.at(0), "capabilities"], ["taxvision.open_month"])
+        |> put_in(["roles", Access.at(0), "label"], "Księgowa miesiąca")
 
-      described =
-        Applications.capabilities(canonical(manifest_fixture()), canonical(smaller))
+      from = canonical(manifest_fixture())
+      to = canonical(smaller)
+      described = Applications.described_diff(from, to, Applications.diff(from, to))
 
-      assert described |> Map.keys() |> Enum.sort() ==
-               ["taxvision.open_month", "taxvision.retrigger_verification"]
+      # The removed capability is described as the version in force says it; the one kept,
+      # whose name the diff does not name, is not described there but said to be relabelled.
+      assert Map.keys(described.capabilities) == ["taxvision.retrigger_verification"]
 
-      assert described["taxvision.open_month"].label == "Otwarcie"
-      assert Applications.capabilities(nil, canonical(smaller)) |> Map.keys() |> length() == 1
+      assert described.capabilities["taxvision.retrigger_verification"].label ==
+               "Ponowienie weryfikacji rejestrowej"
+
+      assert [
+               %{
+                 name: "taxvision.open_month",
+                 from: %{label: "Otwarcie miesiąca księgowego", kind: :command},
+                 to: %{label: "Otwarcie", kind: :command}
+               },
+               %{
+                 name: "taxvision.accountant",
+                 from: %{label: "Księgowa"},
+                 to: %{label: "Księgowa miesiąca"}
+               }
+             ] = described.redescribed
+
+      assert described.roles_added == []
+    end
+
+    test "a review describes each role added, and against nothing in force no relabelling" do
+      to = canonical(manifest_fixture())
+      described = Applications.described_diff(nil, to, Applications.diff(nil, to))
+
+      assert [%{name: "taxvision.accountant", capabilities: [_, _]}] = described.roles_added
+      assert described.redescribed == []
+      assert map_size(described.capabilities) == 2
+    end
+
+    test "a capability whose kind changes under the same name is said to (D-73)" do
+      from = %{
+        "capabilities" => [
+          %{"name" => "ledger.entries", "query" => "entries", "label" => "Entries"}
+        ],
+        "roles" => []
+      }
+
+      to = %{
+        "capabilities" => [
+          %{"name" => "ledger.entries", "command" => "entries", "label" => "Entries"}
+        ],
+        "roles" => []
+      }
+
+      assert [%{from: %{kind: :query}, to: %{kind: :command}}] =
+               Applications.described_diff(from, to, Applications.diff(from, to)).redescribed
     end
 
     test "a version's roles carry their labels and their capabilities described" do

@@ -145,7 +145,7 @@ defmodule EhosWeb.DeployLive do
         <.role_changes
           changes={@pending.preview.diff.roles_grown}
           verb="gains"
-          capabilities={@pending.preview.capabilities}
+          capabilities={@pending.preview.described.capabilities}
         />
       </p>
 
@@ -169,22 +169,35 @@ defmodule EhosWeb.DeployLive do
         <:item title="Capabilities added">
           <.capability_list
             names={@pending.preview.diff.capabilities_added}
-            capabilities={@pending.preview.capabilities}
+            capabilities={@pending.preview.described.capabilities}
           />
         </:item>
         <:item title="Capabilities removed">
           <.capability_list
             names={@pending.preview.diff.capabilities_removed}
-            capabilities={@pending.preview.capabilities}
+            capabilities={@pending.preview.described.capabilities}
           />
         </:item>
-        <:item title="Roles added">{none_or(@pending.preview.diff.roles_added)}</:item>
+        <:item title="Roles added">
+          <%= if @pending.preview.described.roles_added == [] do %>
+            none
+          <% else %>
+            <.role
+              :for={role <- @pending.preview.described.roles_added}
+              role={role}
+              class="mb-2 last:mb-0"
+            />
+          <% end %>
+        </:item>
         <:item title="Roles removed">{none_or(@pending.preview.diff.roles_removed)}</:item>
+        <:item title="Labels that change">
+          <.redescribed changes={@pending.preview.described.redescribed} />
+        </:item>
         <:item title="Roles that shrink">
           <.role_changes
             changes={@pending.preview.diff.roles_shrunk}
             verb="loses"
-            capabilities={@pending.preview.capabilities}
+            capabilities={@pending.preview.described.capabilities}
           />
         </:item>
       </.list>

@@ -81,19 +81,9 @@ defmodule EhosWeb.BindingsLive do
         </summary>
         <section :for={{where, roles} <- @application_roles} class="mt-3">
           <h3 class="eh-eyebrow">{where}</h3>
-          <dl class="mt-1.5 space-y-2">
-            <%= for role <- roles do %>
-              <dt class="role" data-role={role.name}>
-                <span class="text-fg">{role.label}</span>
-                <span class="font-mono text-[11px] text-fg-tertiary">{role.name}</span>
-              </dt>
-              <dd class="pl-4">
-                <span :for={capability <- role.capabilities} class="block">
-                  <.capability name={capability.name} described={capability} />
-                </span>
-              </dd>
-            <% end %>
-          </dl>
+          <div class="mt-1.5 space-y-2">
+            <.role :for={role <- roles} role={role} />
+          </div>
         </section>
       </details>
 

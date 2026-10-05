@@ -130,7 +130,7 @@ defmodule EhosWeb.ApplicationLive do
             <.role_changes
               changes={@pending.diff.roles_grown}
               verb="gains"
-              capabilities={@pending.capabilities}
+              capabilities={@pending.described.capabilities}
             />
           </p>
 
@@ -139,22 +139,35 @@ defmodule EhosWeb.ApplicationLive do
             <:item title="Capabilities added">
               <.capability_list
                 names={@pending.diff.capabilities_added}
-                capabilities={@pending.capabilities}
+                capabilities={@pending.described.capabilities}
               />
             </:item>
             <:item title="Capabilities removed">
               <.capability_list
                 names={@pending.diff.capabilities_removed}
-                capabilities={@pending.capabilities}
+                capabilities={@pending.described.capabilities}
               />
             </:item>
-            <:item title="Roles added">{none_or(@pending.diff.roles_added)}</:item>
+            <:item title="Roles added">
+              <%= if @pending.described.roles_added == [] do %>
+                none
+              <% else %>
+                <.role
+                  :for={role <- @pending.described.roles_added}
+                  role={role}
+                  class="mb-2 last:mb-0"
+                />
+              <% end %>
+            </:item>
             <:item title="Roles removed">{none_or(@pending.diff.roles_removed)}</:item>
+            <:item title="Labels that change">
+              <.redescribed changes={@pending.described.redescribed} />
+            </:item>
             <:item title="Roles that shrink">
               <.role_changes
                 changes={@pending.diff.roles_shrunk}
                 verb="loses"
-                capabilities={@pending.capabilities}
+                capabilities={@pending.described.capabilities}
               />
             </:item>
           </.list>
@@ -169,13 +182,7 @@ defmodule EhosWeb.ApplicationLive do
           </:col>
           <:col :let={{_id, row}} label="Submitted">{row.version.inserted_at}</:col>
           <:col :let={{_id, row}} label="Roles">
-            <div :for={role <- row.roles} class="role mb-2 last:mb-0" data-role={role.name}>
-              <span class="text-fg">{role.label}</span>
-              <span class="font-mono text-[11px] text-fg-tertiary">{role.name}</span>
-              <span :for={capability <- role.capabilities} class="block pl-3">
-                <.capability name={capability.name} described={capability} />
-              </span>
-            </div>
+            <.role :for={role <- row.roles} role={role} class="mb-2 last:mb-0" />
           </:col>
         </.table>
       </div>
