@@ -27,6 +27,7 @@ defmodule Ehos.Applications.Manifest.Role do
     |> cast(params, [:name, :label, :capabilities])
     |> Strict.refuse_unknown(params, ~w(name label capabilities), schema)
     |> validate_required([:name, :label, :capabilities])
+    |> Strict.validate_label()
     |> validate_name(application)
     |> validate_length(:capabilities, min: 1)
     |> Strict.refuse_null(:capabilities)

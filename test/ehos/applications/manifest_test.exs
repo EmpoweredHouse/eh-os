@@ -437,4 +437,42 @@ defmodule Ehos.Applications.ManifestTest do
     assert page =~
              "Its digest is `#{parsed.digest}`, and its\nauthority digest is `#{parsed.authority_digest}`"
   end
+
+  # D-75: a label is one line of at most 256 characters, with no control or format character.
+  describe "labels" do
+    test "a label of 256 characters is kept, and one of 257 refused, for a capability and a role" do
+      for {path, at} <- [
+            {["capabilities", Access.at(0)], "capabilities[0]"},
+            {["roles", Access.at(0)], "roles[0]"}
+          ] do
+        # Counted as a person sees them: "ą" is two bytes, one character.
+        assert {:ok, _} = parse(put_in(fixture(), path ++ ["label"], String.duplicate("ą", 256)))
+
+        assert refused(put_in(fixture(), path ++ ["label"], String.duplicate("ą", 257))) == [
+                 "#{at}.label: should be at most 256 character(s)"
+               ]
+      end
+    end
+
+    test "a label holding a control or format character is refused" do
+      for {path, at} <- [
+            {["capabilities", Access.at(0)], "capabilities[0]"},
+            {["roles", Access.at(0)], "roles[0]"}
+          ],
+          hidden <- ["\u202E", "\u2066", "\u200B", "\u200D", "\n", "\t", "\u0007"] do
+        assert refused(put_in(fixture(), path ++ ["label"], "Lista" <> hidden <> "komputerów")) ==
+                 [
+                   "#{at}.label: must hold no control or format character, " <>
+                     "such as a line break or a direction mark"
+                 ]
+      end
+    end
+
+    test "a label in any script, with an emoji, is kept" do
+      for label <- ["Komputer zgubiony albo skradziony", "Список компьютеров", "在庫一覧", "Wydaj 💻"] do
+        assert {:ok, _} =
+                 parse(put_in(fixture(), ["capabilities", Access.at(0)] ++ ["label"], label))
+      end
+    end
+  end
 end

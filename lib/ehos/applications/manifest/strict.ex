@@ -119,6 +119,25 @@ defmodule Ehos.Applications.Manifest.Strict do
     end)
   end
 
+  # D-75: a label is what a person reads before granting authority, so it is one line of at most
+  # 256 characters, counted as a person sees them, with no control or format character: nothing
+  # that reorders, hides or joins the text around it (a bidirectional override, a zero-width space).
+  @max_label 256
+  @label_characters ~r/\A[^\p{Cc}\p{Cf}]*\z/u
+
+  @spec max_label() :: pos_integer()
+  def max_label, do: @max_label
+
+  @spec validate_label(Ecto.Changeset.t()) :: Ecto.Changeset.t()
+  def validate_label(changeset) do
+    changeset
+    |> validate_format(:label, @label_characters,
+      message:
+        "must hold no control or format character, such as a line break or a direction mark"
+    )
+    |> if_field_valid(:label, &validate_length(&1, :label, max: @max_label))
+  end
+
   # Runs `validate` only while `field` has no error, so a value gets one reason, not two.
   @spec if_field_valid(Ecto.Changeset.t(), atom(), (Ecto.Changeset.t() -> Ecto.Changeset.t())) ::
           Ecto.Changeset.t()
