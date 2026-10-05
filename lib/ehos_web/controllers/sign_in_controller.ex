@@ -43,8 +43,11 @@ defmodule EhosWeb.SignInController do
         else
           conn
           |> put_session(:person_return_to, return_to)
-          # Why, for the login page: `:again` is a sign-in too old (D-66), not one asked for.
-          |> put_session(:sign_in_why, Atom.to_string(why))
+          |> put_session(:sign_in, %{
+            "client_id" => returning_client(return_to),
+            "why" => Atom.to_string(why),
+            "at" => System.os_time(:second)
+          })
           |> redirect(to: ~p"/people/log-in")
         end
 
@@ -93,6 +96,31 @@ defmodule EhosWeb.SignInController do
   end
 
   def returning_client(_return_to), do: nil
+
+  # How long a sign-in at EHOS is in progress for an application once it sent the person to sign
+  # in: as long as the link the login page mails is good for.
+  @pending_seconds 15 * 60
+
+  @doc """
+  The sign-in to an application in progress, from the session `authorize/2` left: the path it
+  returns to (`:person_return_to`) and beside it `:sign_in`, the client, why the person was sent to
+  sign in (`Ehos.SignIn.outcome/0`: `"again"` is a sign-in too old, D-66) and when. Nil when none
+  is, or when it is older than the link the login page mails is good for (#178): someone who left
+  it and signs in later for the console is not sent on to the application, nor told they sign in
+  to it. Both keys are written only by `authorize/2`, together, so a path written by anything else
+  names no sign-in in progress.
+  """
+  @spec pending_sign_in(term(), term(), integer()) ::
+          %{client_id: String.t(), why: String.t()} | nil
+  def pending_sign_in(return_to, sign_in, now \\ System.os_time(:second))
+
+  def pending_sign_in(return_to, %{"client_id" => client_id, "why" => why, "at" => at}, now)
+      when is_binary(client_id) and is_integer(at) do
+    if now - at <= @pending_seconds and returning_client(return_to) == client_id,
+      do: %{client_id: client_id, why: why}
+  end
+
+  def pending_sign_in(_return_to, _sign_in, _now), do: nil
 
   defp person(conn), do: conn.assigns.current_scope && conn.assigns.current_scope.person
 

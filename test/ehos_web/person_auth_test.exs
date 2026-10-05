@@ -64,6 +64,33 @@ defmodule EhosWeb.PersonAuthTest do
       assert redirected_to(conn) == "/hello"
     end
 
+    # #178: an application's sign-in left long ago does not take a later log-in to it.
+    test "follows an application's sign-in only while it is in progress", %{
+      conn: conn,
+      person: person
+    } do
+      return_to = "/oauth/authorize/continue?client_id=a%2Fb&state=s"
+      now = System.os_time(:second)
+
+      log_in = fn at ->
+        conn
+        |> put_session(:person_return_to, return_to)
+        |> put_session(:sign_in, %{"client_id" => "a/b", "why" => "again", "at" => at})
+        |> PersonAuth.log_in_person(person)
+        |> redirected_to()
+      end
+
+      assert log_in.(now - 60) == return_to
+      assert log_in.(now - 16 * 60) == ~p"/"
+
+      without =
+        conn
+        |> put_session(:person_return_to, return_to)
+        |> PersonAuth.log_in_person(person)
+
+      assert redirected_to(without) == ~p"/"
+    end
+
     test "clears the return-to path from the session after logging in", %{
       conn: conn,
       person: person
@@ -72,12 +99,12 @@ defmodule EhosWeb.PersonAuthTest do
         conn
         |> assign(:current_scope, Scope.for_person(person))
         |> put_session(:person_return_to, "/hello")
-        |> put_session(:sign_in_why, "again")
+        |> put_session(:sign_in, %{"client_id" => "a/b", "why" => "again", "at" => 0})
         |> PersonAuth.log_in_person(person)
 
       assert redirected_to(conn) == "/hello"
       refute get_session(conn, :person_return_to)
-      refute get_session(conn, :sign_in_why)
+      refute get_session(conn, :sign_in)
     end
 
     test "writes a cookie if remember_me is configured", %{conn: conn, person: person} do

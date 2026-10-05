@@ -3,7 +3,6 @@ defmodule EhosWeb.PersonLive.Login do
 
   alias Ehos.Accounts
   alias Ehos.Mailer
-  alias Ehos.SignIn.Clients
   alias EhosWeb.SignInController
 
   @impl true
@@ -116,7 +115,12 @@ defmodule EhosWeb.PersonLive.Login do
         <%!-- The bare page has no account menu: someone else's sign-in is left here instead. --%>
         <p :if={@application && @current_scope} class="text-center text-sm text-fg-secondary">
           Not {@current_scope.person.email}?
-          <.link id="log-out" href={~p"/people/log-out"} method="delete" class="underline">
+          <.link
+            id="log-out"
+            href={~p"/people/log-out?continue=sign-in"}
+            method="delete"
+            class="underline"
+          >
             Log out
           </.link>
         </p>
@@ -133,26 +137,21 @@ defmodule EhosWeb.PersonLive.Login do
 
     form = to_form(%{"email" => email}, as: "person")
 
+    pending = SignInController.pending_sign_in(session["person_return_to"], session["sign_in"])
+
     {:ok,
      assign(socket,
        form: form,
        trigger_submit: false,
-       application: application(session["person_return_to"]),
-       # Why the authorization endpoint sent the person here, kept beside the return path.
-       why: session["sign_in_why"]
+       application: pending && application(pending.client_id),
+       why: pending && pending.why
      )}
   end
 
-  # The application a sign-in returns to, from its client, `<application>/<environment>`, named only
-  # while EHOS still serves that client.
-  defp application(return_to) do
-    with client_id when is_binary(client_id) <- SignInController.returning_client(return_to),
-         {:ok, _client} <- Clients.fetch(client_id) do
-      String.replace(client_id, "/", " in ", global: false)
-    else
-      _none -> nil
-    end
-  end
+  # The application a sign-in is in progress for, from its client, `<application>/<environment>`.
+  # It is not looked up again: the authorization endpoint found it, and decides the request again
+  # once the person has signed in, where one EHOS no longer serves is refused on its own page.
+  defp application(client_id), do: String.replace(client_id, "/", " in ", global: false)
 
   @impl true
   def handle_event("submit_password", _params, socket) do
