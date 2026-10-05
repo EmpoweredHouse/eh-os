@@ -14,6 +14,7 @@ defmodule EhosWeb.BindingsLive do
   use EhosWeb.Authorize, capability: "ehos.role_binding.manage", scope: :anywhere
 
   import EhosWeb.BindingComponents
+  import EhosWeb.CapabilityComponents
 
   alias Ehos.Applications
   alias Ehos.Authority
@@ -74,6 +75,18 @@ defmodule EhosWeb.BindingsLive do
         </:action>
       </.table>
 
+      <details :if={@application_roles != []} id="application-roles" class="text-sm">
+        <summary class="cursor-pointer font-medium text-fg">
+          What the application roles grant
+        </summary>
+        <section :for={{where, roles} <- @application_roles} class="mt-3">
+          <h3 class="eh-eyebrow">{where}</h3>
+          <div class="mt-1.5 space-y-2">
+            <.role :for={role <- roles} role={role} />
+          </div>
+        </section>
+      </details>
+
       <details id="platform-roles" class="text-sm">
         <summary class="cursor-pointer font-medium text-fg">What the platform roles grant</summary>
         <dl class="mt-2 space-y-2">
@@ -98,6 +111,7 @@ defmodule EhosWeb.BindingsLive do
   def mount(_params, _session, socket) do
     scope = socket.assigns.current_scope
     scope_options = RoleBindings.scope_options(scope)
+    application_roles = application_roles(scope_options)
 
     {:ok,
      socket
@@ -105,8 +119,9 @@ defmodule EhosWeb.BindingsLive do
      |> assign(:principal_options, RoleBindings.principal_options(scope))
      |> assign(:scopes, Map.new(scope_options, fn {_label, s} -> {encode(s), s} end))
      |> assign(:scope_options, Enum.map(scope_options, fn {label, s} -> {label, encode(s)} end))
-     |> assign(:known_roles, known_roles(scope_options))
+     |> assign(:known_roles, known_roles(application_roles))
      |> assign(:platform_roles, platform_roles())
+     |> assign(:application_roles, application_roles)
      |> load()}
   end
 
@@ -175,14 +190,19 @@ defmodule EhosWeb.BindingsLive do
     do: "application:#{application_id}:#{environment_id}"
 
   # The platform roles, and the roles in force wherever the binder may bind.
-  defp known_roles(scope_options) do
+  defp known_roles(application_roles) do
     application_roles =
-      for {_label, {:application, application_id, environment_id}} <- scope_options,
-          {role, _capabilities} <-
-            Applications.roles_in_force(application_id, environment_id) || %{},
-          do: role
+      for {_where, roles} <- application_roles, role <- roles, do: role.name
 
     Enum.uniq(Map.keys(Authority.roles()) ++ Enum.sort(application_roles))
+  end
+
+  # The roles in force wherever the binder may bind one, with what each grants (#177).
+  defp application_roles(scope_options) do
+    for {label, {:application, application_id, environment_id}} <- scope_options,
+        roles = Applications.described_roles_in_force(application_id, environment_id),
+        roles not in [nil, []],
+        do: {label, roles}
   end
 
   defp platform_roles do

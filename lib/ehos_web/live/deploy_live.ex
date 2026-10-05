@@ -20,6 +20,8 @@ defmodule EhosWeb.DeployLive do
   use EhosWeb, :live_view
   use EhosWeb.Authorize, capability: "ehos.application.deploy", scope: :anywhere
 
+  import EhosWeb.CapabilityComponents
+
   alias Ehos.Applications
   alias Ehos.Deployments
 
@@ -134,15 +136,22 @@ defmodule EhosWeb.DeployLive do
         needs ehos.application.register there. You hold it.
       </.notice>
 
+      <.notice :if={@pending.preview.described.kinds_changed != []} id="deploy-kinds-changed">
+        These capabilities change kind, so what everyone bound to a role that holds them in {@pending.preview.environment.name} may do changes:
+        <.redescribed changes={@pending.preview.described.kinds_changed} />
+      </.notice>
+
       <p
         :if={@pending.preview.diff.roles_grown != []}
         id="deploy-roles-grown"
         class="rounded-lg border border-line-soft bg-surface-1 px-4 py-3.5 text-[13.5px] leading-relaxed text-fg-secondary"
       >
         Everyone bound to these roles in {@pending.preview.environment.name} gains capabilities:
-        <span :for={{role, added} <- @pending.preview.diff.roles_grown} class="block">
-          {role} gains {Enum.join(added, ", ")}
-        </span>
+        <.role_changes
+          changes={@pending.preview.diff.roles_grown}
+          verb="gains"
+          capabilities={@pending.preview.described.capabilities}
+        />
       </p>
 
       <.list>
@@ -163,19 +172,30 @@ defmodule EhosWeb.DeployLive do
           </span>
         </:item>
         <:item title="Capabilities added">
-          {none_or(@pending.preview.diff.capabilities_added)}
+          <.capability_list
+            names={@pending.preview.diff.capabilities_added}
+            capabilities={@pending.preview.described.capabilities}
+          />
         </:item>
         <:item title="Capabilities removed">
-          {none_or(@pending.preview.diff.capabilities_removed)}
+          <.capability_list
+            names={@pending.preview.diff.capabilities_removed}
+            capabilities={@pending.preview.described.capabilities}
+          />
         </:item>
-        <:item title="Roles added">{none_or(@pending.preview.diff.roles_added)}</:item>
+        <:item title="Roles added">
+          <.role_list roles={@pending.preview.described.roles_added} />
+        </:item>
         <:item title="Roles removed">{none_or(@pending.preview.diff.roles_removed)}</:item>
+        <:item title="Labels and kinds that change">
+          <.redescribed changes={@pending.preview.described.redescribed} />
+        </:item>
         <:item title="Roles that shrink">
-          {none_or(
-            Enum.map(@pending.preview.diff.roles_shrunk, fn {role, removed} ->
-              "#{role} loses #{Enum.join(removed, ", ")}"
-            end)
-          )}
+          <.role_changes
+            changes={@pending.preview.diff.roles_shrunk}
+            verb="loses"
+            capabilities={@pending.preview.described.capabilities}
+          />
         </:item>
       </.list>
 

@@ -78,6 +78,13 @@ defmodule EhosWeb.DeployLiveTest do
     assert has_element?(view, "#deploy-image", @image)
     assert has_element?(view, "#deploy-in-force", "none")
     assert has_element?(view, "#deploy-need-database", "schema ehos_ledger")
+    # #177: what the deployment adds, by its labels.
+    assert has_element?(
+             view,
+             ~s(#deploy-preview [data-capability="ledger.flag_entry"]),
+             "Flag an entry"
+           )
+
     refute has_element?(view, "#deploy-refusals")
     assert Repo.all(Deployment) == []
 
@@ -90,6 +97,45 @@ defmodule EhosWeb.DeployLiveTest do
     assert has_element?(tab, "#flash-info", "activating")
     assert has_element?(tab, "#in-force-image", @image)
     assert [%Deployment{image: @image, state: :activating}] = Repo.all(Deployment)
+  end
+
+  # #177: a capability that becomes a command under the same name, which no diff of names shows,
+  # and what a new role grants.
+  test "says a capability that changes kind, as a warning, and what a new role grants", c do
+    cluster_takes_it()
+    {:ok, _} = Deployments.deploy(c.admin, c.production, @image, v2())
+
+    changed =
+      v2()
+      |> Jason.decode!()
+      |> update_in(["offers", "capabilities", Access.at(0)], fn flag ->
+        flag |> Map.delete("command") |> Map.put("query", "flag_entry")
+      end)
+      |> update_in(["offers", "roles"], fn roles ->
+        roles ++
+          [
+            %{
+              "name" => "ledger.reader",
+              "label" => "Reader",
+              "capabilities" => ["ledger.flag_entry"]
+            }
+          ]
+      end)
+      |> Jason.encode!()
+
+    {:ok, view, _html} = live(c.conn, ~p"/deploy")
+    preview(view, c.production, %{image: @image, manifest: changed})
+
+    kind = ~s(#deploy-kinds-changed .redescribed[data-name="ledger.flag_entry"])
+    assert has_element?(view, kind <> ~s( .now), ~r/^\s*Flag an entry\s*$/)
+    assert has_element?(view, kind <> ~s( .was-kind[data-kind="command"]))
+    assert has_element?(view, kind <> ~s( .now-kind[data-kind="query"]))
+
+    assert has_element?(
+             view,
+             ~s(#deploy-preview .role[data-role="ledger.reader"] [data-capability="ledger.flag_entry"]),
+             "Flag an entry"
+           )
   end
 
   test "previews an uploaded manifest", c do

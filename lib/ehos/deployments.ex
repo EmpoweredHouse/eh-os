@@ -65,6 +65,7 @@ defmodule Ehos.Deployments do
     which a deployer need not be. `authority` is `"unchanged"` when the version in force has the
     manifest's authority digest, `"changed"` otherwise, and when none is in force;
   - `diff`, what the authority adds and takes away there, as `Ehos.Applications.diff/2` says it;
+  - `described`, what a person reads of that diff, as `Ehos.Applications.described_diff/2` says it;
   - `register`, whether the deployment also needs `ehos.application.register` there, because it
     changes the authority in force, and whether the person holds it (D-52);
   - `needs`, each need with its binding (D-54);
@@ -84,6 +85,7 @@ defmodule Ehos.Deployments do
           in_force: String.t() | nil,
           authority: String.t(),
           diff: map(),
+          described: Applications.described_diff(),
           register: %{needed: boolean(), held: boolean()},
           needs: [need()],
           sign_in:
@@ -177,6 +179,8 @@ defmodule Ehos.Deployments do
   defp build(scope, environment, application, parsed, at) do
     in_force = application && Applications.version_in_force(application, environment)
     authority = Applications.authority_change(in_force, parsed.authority_digest)
+    from = in_force && ManifestVersion.authority(in_force)
+    diff = Applications.diff(from, parsed.authority)
     register_needed = authority == "changed"
     register_held = Authority.allowed?(principal(scope), @register, at)
     name = parsed.manifest.application
@@ -199,7 +203,8 @@ defmodule Ehos.Deployments do
       authority_digest: parsed.authority_digest,
       in_force: in_force && in_force.digest,
       authority: authority,
-      diff: Applications.diff(in_force && ManifestVersion.authority(in_force), parsed.authority),
+      diff: diff,
+      described: Applications.described_diff(from, parsed.authority),
       register: %{needed: register_needed, held: register_held},
       needs: Enum.map(needs, &Map.delete(&1, :resolved)),
       sign_in: sign_in(environment, application, runtime),

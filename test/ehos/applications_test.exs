@@ -221,7 +221,10 @@ defmodule Ehos.ApplicationsTest do
       assert {:error, :not_found} = Applications.review(scope, application, version.id, "staging")
 
       assert {:ok,
-              %{versions: [%{roles: [{"taxvision.accountant", [_ | _]}]}], environments: [row]}} =
+              %{
+                versions: [%{roles: [%{name: "taxvision.accountant", capabilities: [_ | _]}]}],
+                environments: [row]
+              }} =
                Applications.overview(scope, application)
 
       assert row.in_force.id == version.id
@@ -336,6 +339,117 @@ defmodule Ehos.ApplicationsTest do
                roles_removed: ["taxvision.accountant"],
                roles_added: ["taxvision.opener"]
              } = Applications.diff(canonical(manifest_fixture()), canonical(smaller))
+    end
+  end
+
+  # #177: what the console shows of a capability, for the person who binds a role that holds it.
+  describe "capabilities/1, described_roles/1 and described_diff/2" do
+    test "a v1's capabilities are described by their labels, as commands" do
+      assert %{
+               "taxvision.retrigger_verification" => %{
+                 name: "taxvision.retrigger_verification",
+                 label: "Ponowienie weryfikacji rejestrowej",
+                 kind: :command
+               }
+             } = Applications.capabilities(canonical(manifest_fixture()))
+    end
+
+    test "a v2's queries and recordings are described as such (D-73)" do
+      authority = %{
+        "capabilities" => [
+          %{"name" => "ledger.entries", "query" => "entries", "label" => "List the entries"},
+          %{"name" => "ledger.audited", "record" => "audited", "label" => "An entry audited"},
+          %{"name" => "ledger.flag", "command" => "flag", "label" => "Flag an entry"}
+        ],
+        "roles" => []
+      }
+
+      assert %{
+               "ledger.entries" => %{kind: :query, label: "List the entries"},
+               "ledger.audited" => %{kind: :record, label: "An entry audited"},
+               "ledger.flag" => %{kind: :command}
+             } = Applications.capabilities(authority)
+    end
+
+    test "a review describes what the diff names, as the later version says it, and no more" do
+      relabelled =
+        put_in(manifest_fixture(), ["capabilities", Access.at(0), "label"], "Otwarcie")
+
+      smaller =
+        relabelled
+        |> update_in(["capabilities"], &Enum.take(&1, 1))
+        |> put_in(["roles", Access.at(0), "capabilities"], ["taxvision.open_month"])
+        |> put_in(["roles", Access.at(0), "label"], "Księgowa miesiąca")
+
+      from = canonical(manifest_fixture())
+      to = canonical(smaller)
+      described = Applications.described_diff(from, to)
+
+      # The removed capability is described as the version in force says it; the one kept,
+      # whose name the diff does not name, is not described there but said to be relabelled.
+      assert Map.keys(described.capabilities) == ["taxvision.retrigger_verification"]
+
+      assert described.capabilities["taxvision.retrigger_verification"].label ==
+               "Ponowienie weryfikacji rejestrowej"
+
+      assert [
+               %{
+                 name: "taxvision.open_month",
+                 from: %{label: "Otwarcie miesiąca księgowego", kind: :command},
+                 to: %{label: "Otwarcie", kind: :command}
+               },
+               %{
+                 name: "taxvision.accountant",
+                 from: %{label: "Księgowa"},
+                 to: %{label: "Księgowa miesiąca"}
+               }
+             ] = described.redescribed
+
+      assert described.roles_added == []
+      assert described.kinds_changed == []
+    end
+
+    test "a review describes each role added, and against nothing in force no relabelling" do
+      to = canonical(manifest_fixture())
+      described = Applications.described_diff(nil, to)
+
+      assert [%{name: "taxvision.accountant", capabilities: [_, _]}] = described.roles_added
+      assert described.redescribed == []
+      assert map_size(described.capabilities) == 2
+    end
+
+    test "a capability whose kind changes under the same name is said to (D-73)" do
+      from = %{
+        "capabilities" => [
+          %{"name" => "ledger.entries", "query" => "entries", "label" => "Entries"}
+        ],
+        "roles" => []
+      }
+
+      to = %{
+        "capabilities" => [
+          %{"name" => "ledger.entries", "command" => "entries", "label" => "Entries"}
+        ],
+        "roles" => []
+      }
+
+      described = Applications.described_diff(from, to)
+      assert [%{from: %{kind: :query}, to: %{kind: :command}}] = described.redescribed
+      assert described.kinds_changed == described.redescribed
+    end
+
+    test "a version's roles carry their labels and their capabilities described" do
+      administrator = Ehos.AccountsFixtures.person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      version = submit_manifest!(administrator)
+
+      assert [
+               %{
+                 name: "taxvision.accountant",
+                 label: _label,
+                 capabilities: [%{name: "taxvision.open_month", kind: :command} | _]
+               }
+             ] = Applications.described_roles(version)
     end
   end
 

@@ -356,7 +356,7 @@ defmodule Ehos.Applications do
                %{
                  id: Ecto.UUID.t(),
                  version: ManifestVersion.t(),
-                 roles: [{String.t(), [String.t()]}]
+                 roles: [described_role()]
                }
              ],
              environments: [
@@ -382,7 +382,7 @@ defmodule Ehos.Applications do
 
       versions =
         for version <- list_versions(application) do
-          %{id: version.id, version: version, roles: version |> roles() |> Enum.sort()}
+          %{id: version.id, version: version, roles: described_roles(version)}
         end
 
       # Someone bound in some environments sees only those.
@@ -433,7 +433,8 @@ defmodule Ehos.Applications do
              environment: Environment.t(),
              in_force: ManifestVersion.t() | nil,
              authority: String.t(),
-             diff: map()
+             diff: map(),
+             described: described_diff()
            }}
           | {:error, :forbidden | :not_found}
   def review(scope, %Application{} = application, version_id, environment_id) do
@@ -477,14 +478,17 @@ defmodule Ehos.Applications do
 
   defp preview(application, version, environment) do
     in_force = version_in_force(application, environment)
+    from = in_force && ManifestVersion.authority(in_force)
+    to = ManifestVersion.authority(version)
+    diff = diff(from, to)
 
     %{
       version: version,
       environment: environment,
       in_force: in_force,
       authority: authority_change(in_force, version.authority_digest),
-      diff:
-        diff(in_force && ManifestVersion.authority(in_force), ManifestVersion.authority(version))
+      diff: diff,
+      described: described_diff(from, to)
     }
   end
 
@@ -583,6 +587,149 @@ defmodule Ehos.Applications do
   def roles(%{} = document), do: document |> authority() |> roles_of()
 
   defp roles_of(authority), do: Map.new(authority["roles"], &{&1["name"], &1["capabilities"]})
+
+  @typedoc """
+  A capability as the console shows it to whoever binds a role that holds it: the manifest's
+  `label` for that person (docs/manifest.md), and whether it is a command, a query or a recording
+  (D-73). A v1 declares commands only.
+  """
+  @type described :: %{name: String.t(), label: String.t(), kind: :command | :query | :record}
+
+  @doc """
+  The capabilities of a version, or of a manifest's canonical form or authority form of any
+  version, by name, each described.
+  """
+  @spec capabilities(ManifestVersion.t() | map() | nil) :: %{String.t() => described()}
+  def capabilities(nil), do: %{}
+
+  def capabilities(%ManifestVersion{} = version),
+    do: version |> ManifestVersion.authority() |> capabilities()
+
+  def capabilities(%{} = document) do
+    Map.new(authority(document)["capabilities"], fn capability ->
+      {capability["name"],
+       %{name: capability["name"], label: capability["label"], kind: kind(capability)}}
+    end)
+  end
+
+  defp kind(%{"query" => _query}), do: :query
+  defp kind(%{"record" => _record}), do: :record
+  defp kind(%{} = _command), do: :command
+
+  @typedoc "A role as the console shows it: its label, and each capability it grants, described."
+  @type described_role :: %{name: String.t(), label: String.t(), capabilities: [described()]}
+
+  @doc """
+  The roles of the version in force for the application in the environment, in the order of their
+  names, each with its label and its capabilities described, or nil when no version is in force
+  there: what binding one of them grants (D-32).
+  """
+  @spec described_roles_in_force(Ecto.UUID.t(), Ecto.UUID.t()) :: [described_role()] | nil
+  def described_roles_in_force(application_id, environment_id) do
+    case in_force(application_id, environment_id) do
+      nil -> nil
+      version -> described_roles(version)
+    end
+  end
+
+  @doc """
+  The capabilities of the version in force for the application in the environment, described, or
+  none when no version is in force there: what a credential for it may carry.
+  """
+  @spec capabilities_in_force(Ecto.UUID.t(), Ecto.UUID.t()) :: %{String.t() => described()}
+  def capabilities_in_force(application_id, environment_id),
+    do: application_id |> in_force(environment_id) |> capabilities()
+
+  @doc """
+  The roles of a version, or of a manifest's canonical form or authority form, in the order of
+  their names, each described as `t:described_role/0`.
+  """
+  @spec described_roles(ManifestVersion.t() | map()) :: [described_role()]
+  def described_roles(%ManifestVersion{} = version),
+    do: version |> ManifestVersion.authority() |> described_roles()
+
+  def described_roles(%{} = document) do
+    authority = authority(document)
+    described = capabilities(authority)
+
+    for role <- Enum.sort_by(authority["roles"], & &1["name"]) do
+      %{
+        name: role["name"],
+        label: role["label"],
+        capabilities: Enum.map(role["capabilities"], &Map.fetch!(described, &1))
+      }
+    end
+  end
+
+  @typedoc """
+  What a review shows beside `diff/2` (#177), which the audit record keeps as it is:
+
+  - `capabilities`, each capability the diff names, described as `to` says it, or as `from` does
+    for one removed;
+  - `roles_added`, each role added, described as `t:described_role/0`, so that what binding it
+    grants is read before it is in force;
+  - `redescribed`, each capability both have whose label or kind changed, and each role both have
+    whose label changed, as `from` and `to` say it. Neither changes a name, so the diff names
+    neither; both change the authority digest, and what a person reads before binding a role;
+  - `kinds_changed`, those of `redescribed` whose kind changed: a query that becomes a command
+    lets everyone bound to a role that holds it act where they only read (D-73).
+  """
+  @type described_diff :: %{
+          capabilities: %{String.t() => described()},
+          roles_added: [described_role()],
+          redescribed: [%{name: String.t(), from: map(), to: map()}],
+          kinds_changed: [%{name: String.t(), from: map(), to: map()}]
+        }
+
+  @doc """
+  Describes what activating `to` where `from` is in force (or nil) changes, for the person who
+  reviews it: what `diff/2` of the two names, and what it cannot (`t:described_diff/0`). Each is a
+  canonical form or an authority form.
+  """
+  @spec described_diff(map() | nil, map()) :: described_diff()
+  def described_diff(from, to) do
+    from = from && authority(from)
+    to = authority(to)
+    diff = diff(from, to)
+    before = capabilities(from)
+    later = capabilities(to)
+    capabilities_redescribed = redescribed(before, later)
+
+    %{
+      capabilities: before |> Map.merge(later) |> Map.take(diff_names(diff)),
+      roles_added: to |> described_roles() |> Enum.filter(&(&1.name in diff.roles_added)),
+      redescribed: capabilities_redescribed ++ relabelled_roles(from, to),
+      kinds_changed: Enum.filter(capabilities_redescribed, &(&1.from.kind != &1.to.kind))
+    }
+  end
+
+  defp diff_names(diff) do
+    changed = for {_role, names} <- diff.roles_grown ++ diff.roles_shrunk, name <- names, do: name
+    Enum.uniq(diff.capabilities_added ++ diff.capabilities_removed ++ changed)
+  end
+
+  defp redescribed(before, later) do
+    for {name, %{} = was} <- Enum.sort(before),
+        now = later[name],
+        now != nil and {was.label, was.kind} != {now.label, now.kind},
+        do: %{
+          name: name,
+          from: Map.take(was, [:label, :kind]),
+          to: Map.take(now, [:label, :kind])
+        }
+  end
+
+  defp relabelled_roles(nil, _to), do: []
+
+  defp relabelled_roles(from, to) do
+    labels = fn document -> Map.new(authority(document)["roles"], &{&1["name"], &1["label"]}) end
+    was = labels.(from)
+    now = labels.(to)
+
+    for {name, label} <- Enum.sort(was),
+        Map.has_key?(now, name) and now[name] != label,
+        do: %{name: name, from: %{label: label}, to: %{label: now[name]}}
+  end
 
   # A canonical form names its version; an authority form names none and is already one.
   defp authority(%{"schema" => _version} = canonical), do: Manifest.authority_form(canonical)
