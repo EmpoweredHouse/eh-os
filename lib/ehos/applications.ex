@@ -265,17 +265,20 @@ defmodule Ehos.Applications do
       "authority" => authority_change(current, version.authority_digest),
       "authority_digest" => version.authority_digest,
       "diff" => recordable(diff(from, to)),
-      "redescribed" => recordable_redescribed(described_diff(from, to).redescribed)
+      "redescribed" => recordable_redescribed(redescribed(from, to))
     }
   end
 
-  # As JSON holds it: string keys, and a kind as its name.
+  # As JSON holds it: string keys, a kind as its name, and of each change only what changed, so a
+  # row keeps no label that stayed as it was.
   defp recordable_redescribed(changes) do
     for %{name: name, from: from, to: to} <- changes do
+      changed = for {key, value} <- from, to[key] != value, do: key
+
       %{
         "name" => name,
-        "from" => recordable_description(from),
-        "to" => recordable_description(to)
+        "from" => recordable_description(Map.take(from, changed)),
+        "to" => recordable_description(Map.take(to, changed))
       }
     end
   end
@@ -756,7 +759,7 @@ defmodule Ehos.Applications do
     diff = diff(from, to)
     before = capabilities(from)
     later = capabilities(to)
-    capabilities_redescribed = redescribed(before, later)
+    capabilities_redescribed = redescribed_capabilities(before, later)
 
     %{
       capabilities: before |> Map.merge(later) |> Map.take(diff_names(diff)),
@@ -778,7 +781,12 @@ defmodule Ehos.Applications do
   # What a capability says beyond its name, which a diff of names does not see (#177, #185).
   @redescribed [:label, :kind, :principals]
 
-  defp redescribed(before, later) do
+  # Each capability and role whose description changed under the same name, of two authority forms.
+  defp redescribed(from, to),
+    do:
+      redescribed_capabilities(capabilities(from), capabilities(to)) ++ relabelled_roles(from, to)
+
+  defp redescribed_capabilities(before, later) do
     for {name, %{} = was} <- Enum.sort(before),
         now = later[name],
         now != nil and Map.take(was, @redescribed) != Map.take(now, @redescribed),

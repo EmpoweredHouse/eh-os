@@ -290,17 +290,31 @@ defmodule Ehos.AuditTest do
       event = latest("manifest.activate")
       assert event.details["diff"]["capabilities_added"] == []
 
-      assert [
+      # Of each change, only what changed: the kind stayed a command, so it is not kept.
+      assert event.details["redescribed"] == [
                %{
                  "name" => "taxvision.open_month",
-                 "from" => %{"label" => "Otwarcie miesiąca księgowego", "kind" => "command"},
-                 "to" => %{
-                   "label" => "Otwarcie",
-                   "kind" => "command",
-                   "principals" => ["agent", "human"]
-                 }
+                 "from" => %{"label" => "Otwarcie miesiąca księgowego", "principals" => ["human"]},
+                 "to" => %{"label" => "Otwarcie", "principals" => ["agent", "human"]}
                }
-             ] = event.details["redescribed"]
+             ]
+    end
+
+    test "an activation records a role relabelled", c do
+      staging = environment_fixture()
+      {:ok, _} = Applications.activate(c.admin, submit_manifest!(c.administrator), staging)
+      relabelled = put_in(manifest_fixture(), ["roles", Access.at(0), "label"], "Główna księgowa")
+
+      {:ok, _} =
+        Applications.activate(c.admin, submit_manifest!(c.administrator, relabelled), staging)
+
+      assert latest("manifest.activate").details["redescribed"] == [
+               %{
+                 "name" => "taxvision.accountant",
+                 "from" => %{"label" => "Księgowa"},
+                 "to" => %{"label" => "Główna księgowa"}
+               }
+             ]
     end
 
     test "an activation that changes no description records none", c do

@@ -129,14 +129,23 @@ defmodule EhosWeb.CapabilityComponents do
         data-name={change.name}
       >
         <span class="font-mono text-[12.5px] text-fg">{change.name}</span>:
-        <bdi class="was">{change.from.label}</bdi>
-        <CoreComponents.badge :if={change.from[:kind]} class="was-kind" data-kind={change.from[:kind]}>
-          {change.from[:kind]}
-        </CoreComponents.badge>
-        becomes <bdi class="now text-fg">{change.to.label}</bdi>
-        <CoreComponents.badge :if={change.to[:kind]} class="now-kind" data-kind={change.to[:kind]}>
-          {change.to[:kind]}
-        </CoreComponents.badge>
+        <%!-- A change of principals alone says only that; the label stays as it reads. --%>
+        <%= if {change.from.label, change.from[:kind]} != {change.to.label, change.to[:kind]} do %>
+          <bdi class="was">{change.from.label}</bdi>
+          <CoreComponents.badge
+            :if={change.from[:kind]}
+            class="was-kind"
+            data-kind={change.from[:kind]}
+          >
+            {change.from[:kind]}
+          </CoreComponents.badge>
+          becomes <bdi class="now text-fg">{change.to.label}</bdi>
+          <CoreComponents.badge :if={change.to[:kind]} class="now-kind" data-kind={change.to[:kind]}>
+            {change.to[:kind]}
+          </CoreComponents.badge>
+        <% else %>
+          <bdi class="text-fg">{change.to.label}</bdi>
+        <% end %>
         <span :if={change.from[:principals] != change.to[:principals]} class="principals block pl-4">
           used by <span class="was-principals font-mono text-[12.5px]">{principals(change.from)}</span>,
           then by

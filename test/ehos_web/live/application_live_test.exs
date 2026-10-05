@@ -152,6 +152,31 @@ defmodule EhosWeb.ApplicationLiveTest do
     assert has_element?(view, relabelled <> " .was", "Otwarcie miesiąca księgowego")
     assert has_element?(view, relabelled <> " .now", ~r/^\s*Otwarcie\s*$/)
     refute has_element?(view, "#grants-changed")
+    refute has_element?(view, relabelled <> " .principals")
+  end
+
+  # #185: another kind of principal may use a capability under the same name: a warning, and the
+  # label, which stays, is not said to become itself.
+  test "a version that changes who may use a capability says so, as a warning", %{
+    conn: conn,
+    scope: scope,
+    version: version,
+    environment: environment
+  } do
+    {:ok, _} = Applications.activate(scope, version, environment)
+
+    widened =
+      put_in(manifest_fixture(), ["capabilities", Access.at(0), "principals"], ["agent", "human"])
+
+    wide = submit_manifest!(scope.person, widened)
+
+    {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
+    review(view, wide, environment)
+
+    changed = ~s(#grants-changed .redescribed[data-name="taxvision.open_month"])
+    assert has_element?(view, changed <> " .was-principals", ~r/^\s*human\s*$/)
+    assert has_element?(view, changed <> " .now-principals", ~r/^\s*agent, human\s*$/)
+    refute has_element?(view, changed <> " .was")
   end
 
   @tag evidence: "D-52"
