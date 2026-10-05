@@ -199,9 +199,15 @@ defmodule EhosWeb.BindingsLive do
 
   # The roles in force wherever the binder may bind one, with what each grants (#177).
   defp application_roles(scope_options) do
+    in_force =
+      Applications.described_roles_in_force(
+        for {_label, {:application, application_id, environment_id}} <- scope_options,
+            do: {application_id, environment_id}
+      )
+
     for {label, {:application, application_id, environment_id}} <- scope_options,
-        roles = Applications.described_roles_in_force(application_id, environment_id),
-        roles not in [nil, []],
+        roles = Map.get(in_force, {application_id, environment_id}, []),
+        roles != [],
         do: {label, roles}
   end
 

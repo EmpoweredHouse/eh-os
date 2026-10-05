@@ -320,8 +320,27 @@ defmodule Ehos.RoleBindings do
   """
   @spec application_capabilities(Authority.principal() | nil, Ecto.UUID.t(), Ecto.UUID.t()) ::
           MapSet.t(String.t())
-  def application_capabilities(principal, application_id, environment_id) do
-    in_force = in_force(application_id, environment_id)
+  def application_capabilities(principal, application_id, environment_id),
+    do:
+      application_capabilities(
+        principal,
+        application_id,
+        environment_id,
+        in_force(application_id, environment_id)
+      )
+
+  @doc """
+  As `application_capabilities/3`, against `in_force`, the roles of the version in force there as
+  `Ehos.Applications.roles/1` gives them, read by the caller: who reads the version once can say
+  what it grants and describe it from the same read (#184).
+  """
+  @spec application_capabilities(
+          Authority.principal() | nil,
+          Ecto.UUID.t(),
+          Ecto.UUID.t(),
+          %{String.t() => [String.t()]}
+        ) :: MapSet.t(String.t())
+  def application_capabilities(principal, application_id, environment_id, in_force) do
     bound = bound_capabilities(principal, application_id, environment_id, in_force)
 
     case Authority.owner(principal) do

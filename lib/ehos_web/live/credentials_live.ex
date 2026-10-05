@@ -13,7 +13,6 @@ defmodule EhosWeb.CredentialsLive do
 
   import EhosWeb.CapabilityComponents
 
-  alias Ehos.Applications
   alias Ehos.Credentials
 
   @impl true
@@ -41,7 +40,8 @@ defmodule EhosWeb.CredentialsLive do
           </time>
         </h2>
         <div :if={@issued.capabilities != []} id="issued-capabilities" class="text-sm">
-          It carries: <.capability_list names={@issued.capabilities} capabilities={@described} />
+          It carries:
+          <.capability_list names={@issued.capabilities} capabilities={@issued.described} />
         </div>
         <p class="text-sm">Copy it now: it is not shown again.</p>
         <textarea id="issued-token" readonly rows="6" class="textarea w-full font-mono text-xs">{@issued.token}</textarea>
@@ -58,8 +58,7 @@ defmodule EhosWeb.CredentialsLive do
      socket
      |> assign(:options, for({label, audience} <- audiences, do: {label, encode(audience)}))
      |> assign(:form, to_form(%{"audience" => "ehos"}, as: :credential))
-     |> assign(:issued, nil)
-     |> assign(:described, %{})}
+     |> assign(:issued, nil)}
   end
 
   @impl true
@@ -71,8 +70,7 @@ defmodule EhosWeb.CredentialsLive do
          socket
          |> clear_flash()
          |> assign(:form, to_form(%{"audience" => audience}, as: :credential))
-         |> assign(:issued, issued)
-         |> assign(:described, described(decode(audience)))}
+         |> assign(:issued, issued)}
 
       {:error, reason} ->
         {:noreply, socket |> assign(:issued, nil) |> put_flash(:error, message(reason))}
@@ -89,13 +87,6 @@ defmodule EhosWeb.CredentialsLive do
 
   defp message(:unknown_audience), do: "That application or environment does not exist."
   defp message(:forbidden), do: "Sign in to receive a credential."
-
-  # What the capabilities a credential carries are, read from the version in force; EHOS's own
-  # carries none.
-  defp described({:application, application_id, environment_id}),
-    do: Applications.capabilities_in_force(application_id, environment_id)
-
-  defp described(_ehos), do: %{}
 
   defp encode(:ehos), do: "ehos"
 

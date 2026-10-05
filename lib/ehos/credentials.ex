@@ -21,6 +21,7 @@ defmodule Ehos.Credentials do
   import Ecto.Query, warn: false
 
   alias Ehos.Accounts.{Person, Scope}
+  alias Ehos.Applications
   alias Ehos.Applications.Application
   alias Ehos.Audit
   alias Ehos.Authority.RoleBinding
@@ -47,6 +48,7 @@ defmodule Ehos.Credentials do
           token: String.t(),
           audience: String.t(),
           capabilities: [String.t()],
+          described: %{String.t() => Applications.described()},
           jti: String.t(),
           expires_at: DateTime.t()
         }
@@ -363,7 +365,15 @@ defmodule Ehos.Credentials do
   defp issue_decided(person, {application, environment}, extra) do
     roles = RoleBindings.application_roles(person, application.id, environment.id)
 
-    capabilities = person |> capabilities(application, environment) |> Enum.sort()
+    # The version in force read once: what the credential carries and how the console describes
+    # it are of the same version (#184).
+    authority = Applications.in_force_authority(application.id, environment.id)
+    in_force = if authority, do: Applications.roles(authority), else: %{}
+
+    capabilities =
+      person
+      |> RoleBindings.application_capabilities(application.id, environment.id, in_force)
+      |> Enum.sort()
 
     about = [
       scope: {:application, application.id, environment.id},
@@ -374,7 +384,13 @@ defmodule Ehos.Credentials do
     if capabilities == [] do
       {:error, :no_capability, about}
     else
-      issued = sign(person, audience(application, environment), capabilities, extra)
+      described = authority |> Applications.capabilities() |> Map.take(capabilities)
+
+      issued =
+        person
+        |> sign(audience(application, environment), capabilities, extra)
+        |> Map.put(:described, described)
+
       {:ok, issued, Keyword.update!(about, :details, &Map.merge(&1, details(issued)))}
     end
   end
@@ -417,6 +433,7 @@ defmodule Ehos.Credentials do
       token: token,
       audience: audience,
       capabilities: capabilities,
+      described: %{},
       jti: jti,
       expires_at: DateTime.from_unix!(issued_at + @lifetime_seconds)
     }
