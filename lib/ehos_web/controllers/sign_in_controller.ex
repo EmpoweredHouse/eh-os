@@ -35,7 +35,7 @@ defmodule EhosWeb.SignInController do
       {:redirect, url} ->
         redirect(conn, external: url)
 
-      {:sign_in, _why} ->
+      {:sign_in, why} ->
         return_to = "/oauth/authorize/continue?" <> URI.encode_query(again(pairs))
 
         if byte_size(return_to) > @max_request_bytes do
@@ -43,6 +43,8 @@ defmodule EhosWeb.SignInController do
         else
           conn
           |> put_session(:person_return_to, return_to)
+          # Why, for the login page: `:again` is a sign-in too old (D-66), not one asked for.
+          |> put_session(:sign_in_why, Atom.to_string(why))
           |> redirect(to: ~p"/people/log-in")
         end
 
@@ -68,6 +70,29 @@ defmodule EhosWeb.SignInController do
       navigation: EhosWeb.Navigation.links(person(conn))
     )
   end
+
+  @doc """
+  The client a sign-in at EHOS returns to, read from where it returns (`:person_return_to`), or
+  `nil` when it returns to the console. The login page names it, since the person came to sign in
+  to that application rather than to use the console. Only `authorize/2` keeps such a path in the
+  signed session, with each parameter once.
+
+      iex> EhosWeb.SignInController.returning_client("/oauth/authorize/continue?client_id=a%2Fb&state=s")
+      "a/b"
+      iex> EhosWeb.SignInController.returning_client("/people/settings")
+      nil
+      iex> EhosWeb.SignInController.returning_client("/oauth/authorize/continue?state=s")
+      nil
+  """
+  @spec returning_client(String.t() | nil) :: String.t() | nil
+  def returning_client("/oauth/authorize/continue?" <> query) do
+    case URI.decode_query(query) do
+      %{"client_id" => client_id} when client_id != "" -> client_id
+      _other -> nil
+    end
+  end
+
+  def returning_client(_return_to), do: nil
 
   defp person(conn), do: conn.assigns.current_scope && conn.assigns.current_scope.person
 

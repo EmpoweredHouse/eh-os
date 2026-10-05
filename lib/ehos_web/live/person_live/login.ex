@@ -3,21 +3,45 @@ defmodule EhosWeb.PersonLive.Login do
 
   alias Ehos.Accounts
   alias Ehos.Mailer
+  alias Ehos.SignIn.Clients
+  alias EhosWeb.SignInController
 
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
+    <%!-- Someone signing in to an application gets the page a visitor does: they came to use that
+    application, not the console, and may not be anyone the console's navigation is for. --%>
+    <Layouts.app
+      flash={@flash}
+      current_scope={if(@application, do: nil, else: @current_scope)}
+      navigation={if(@application, do: [], else: @navigation)}
+    >
       <div class="mx-auto max-w-sm space-y-4">
         <div class="text-center">
           <.header>
             <p>Log in</p>
             <:subtitle>
               <%!-- D-35: people join by invitation, so there is no sign-up link. --%>
-              <%= if @current_scope do %>
-                You need to reauthenticate to perform sensitive actions on your account.
-              <% else %>
-                EHOS accounts are created by invitation.
+              <%= cond do %>
+                <% @application && @current_scope && @why == "again" -> %>
+                  <%!-- D-66: a sign-in past its limit, or older than the application asks. --%>
+                  <span id="sign-in-again">
+                    Your sign-in is too old to continue to {@application}. Sign in again to continue.
+                  </span>
+                <% @application && @current_scope -> %>
+                  <span id="sign-in-asked">
+                    Sign in again to continue to {@application}.
+                  </span>
+                <% @application -> %>
+                  <span id="sign-in-to-application">
+                    Sign in to continue to {@application}. EHOS accounts are created by invitation.
+                  </span>
+                <% @current_scope -> %>
+                  <span id="reauthenticate">
+                    You need to reauthenticate to perform sensitive actions on your account.
+                  </span>
+                <% true -> %>
+                  EHOS accounts are created by invitation.
               <% end %>
             </:subtitle>
           </.header>
@@ -88,20 +112,46 @@ defmodule EhosWeb.PersonLive.Login do
             Log in only this time
           </.button>
         </.form>
+
+        <%!-- The bare page has no account menu: someone else's sign-in is left here instead. --%>
+        <p :if={@application && @current_scope} class="text-center text-sm text-fg-secondary">
+          Not {@current_scope.person.email}?
+          <.link id="log-out" href={~p"/people/log-out"} method="delete" class="underline">
+            Log out
+          </.link>
+        </p>
       </div>
     </Layouts.app>
     """
   end
 
   @impl true
-  def mount(_params, _session, socket) do
+  def mount(_params, session, socket) do
     email =
       Phoenix.Flash.get(socket.assigns.flash, :email) ||
         get_in(socket.assigns, [:current_scope, Access.key(:person), Access.key(:email)])
 
     form = to_form(%{"email" => email}, as: "person")
 
-    {:ok, assign(socket, form: form, trigger_submit: false)}
+    {:ok,
+     assign(socket,
+       form: form,
+       trigger_submit: false,
+       application: application(session["person_return_to"]),
+       # Why the authorization endpoint sent the person here, kept beside the return path.
+       why: session["sign_in_why"]
+     )}
+  end
+
+  # The application a sign-in returns to, from its client, `<application>/<environment>`, named only
+  # while EHOS still serves that client.
+  defp application(return_to) do
+    with client_id when is_binary(client_id) <- SignInController.returning_client(return_to),
+         {:ok, _client} <- Clients.fetch(client_id) do
+      String.replace(client_id, "/", " in ", global: false)
+    else
+      _none -> nil
+    end
   end
 
   @impl true

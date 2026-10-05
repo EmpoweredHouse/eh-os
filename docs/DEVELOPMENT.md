@@ -201,6 +201,7 @@ a classic personal one, not an installation token of the App.
 | `helm install` times out waiting | `mix ehos.cluster status`, then `kubectl --context k3d-ehos -n ehos-system describe pod <pod>` |
 | The governance pod stays in `Init` | Its `migrate` init container waits up to three minutes for the database, logging why, then fails and is restarted by the kubelet; `kubectl --context k3d-ehos -n ehos-system logs <pod> -c migrate` shows the reason |
 | `ehos.localhost` does not resolve | Browsers and curl resolve `*.localhost` to this machine; other tools may not. Use `https://127.0.0.1` with `ehos.localhost` as the server name, for example `curl --cacert _build/k3d/ca.crt --connect-to ehos.localhost:443:127.0.0.1:443 https://ehos.localhost` |
+| The cluster's login page asks you to sign in again, and its link answers "This installation does not send email" | The local cluster has no SMTP, and an application's sign-in asks again past twelve hours (D-66). The People page does not invite someone who has joined; the release command does, and prints a link that signs you in once: `kubectl --context k3d-ehos -n ehos-system exec deployment/ehos-governance -c governance -- bin/ehos eval 'Ehos.Release.invite("you@example.com")'` |
 | Anything else | `mix ehos.cluster down`, then `mix ehos.cluster up` |
 
 ## Known traps

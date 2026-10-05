@@ -72,10 +72,12 @@ defmodule EhosWeb.PersonAuthTest do
         conn
         |> assign(:current_scope, Scope.for_person(person))
         |> put_session(:person_return_to, "/hello")
+        |> put_session(:sign_in_why, "again")
         |> PersonAuth.log_in_person(person)
 
       assert redirected_to(conn) == "/hello"
       refute get_session(conn, :person_return_to)
+      refute get_session(conn, :sign_in_why)
     end
 
     test "writes a cookie if remember_me is configured", %{conn: conn, person: person} do
