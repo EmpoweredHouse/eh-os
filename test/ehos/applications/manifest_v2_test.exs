@@ -464,6 +464,20 @@ defmodule Ehos.Applications.ManifestV2Test do
              ]
     end
 
+    test "a declaration too long beside another carries its own reason only" do
+      first = ["offers", "capabilities", Access.at(0)]
+      long = String.duplicate("a", 64)
+
+      conflicting =
+        update_in(fixture(), first, &(&1 |> Map.put("command", long) |> Map.put("query", "ok")))
+
+      assert [
+               "offers.capabilities[0].command: should be at most" <> _rest,
+               "offers.capabilities[0].query: only one of command, query or record, " <>
+                 "not command and query"
+             ] = refused(conflicting)
+    end
+
     test "when every declaration given is refused on its own, the conflict is said on the first" do
       first = ["offers", "capabilities", Access.at(0)]
 
