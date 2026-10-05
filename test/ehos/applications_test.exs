@@ -478,7 +478,7 @@ defmodule Ehos.ApplicationsTest do
       assert Applications.described_roles_in_force([]) == %{}
     end
 
-    test "reads every pair in one query" do
+    test "reads every pair in two queries, whatever their number" do
       administrator = Ehos.AccountsFixtures.person_fixture()
       bind_role(administrator, "ehos.administrator")
       admin = Scope.for_person(administrator)
@@ -493,17 +493,14 @@ defmodule Ehos.ApplicationsTest do
 
       ref = make_ref()
       handler = "count-#{inspect(ref)}"
-      test = self()
 
-      :telemetry.attach(
-        handler,
-        [:ehos, :repo, :query],
-        fn _event, _measure, meta, _ ->
-          # Handlers run in the process that queried: another test's queries are not counted.
-          if self() == test and meta.source == "versions_in_force", do: send(test, {ref, :query})
-        end,
-        nil
-      )
+      :ok =
+        :telemetry.attach(
+          handler,
+          [:ehos, :repo, :query],
+          &__MODULE__.count_query/4,
+          {self(), ref}
+        )
 
       try do
         assert map_size(Applications.described_roles_in_force(pairs)) == 4
@@ -511,9 +508,16 @@ defmodule Ehos.ApplicationsTest do
         :telemetry.detach(handler)
       end
 
-      assert_received {^ref, :query}
-      refute_received {^ref, :query}
+      assert_received {^ref, "versions_in_force"}
+      assert_received {^ref, "manifest_versions"}
+      refute_received {^ref, _source}
     end
+  end
+
+  @doc false
+  # Handlers run in the process that queried: another test's queries are not counted.
+  def count_query(_event, _measurements, metadata, {test, ref}) do
+    if self() == test, do: send(test, {ref, metadata.source})
   end
 
   defp canonical(document) do

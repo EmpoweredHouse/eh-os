@@ -322,7 +322,7 @@ defmodule Ehos.RoleBindings do
           MapSet.t(String.t())
   def application_capabilities(principal, application_id, environment_id),
     do:
-      application_capabilities(
+      grants(
         principal,
         application_id,
         environment_id,
@@ -330,17 +330,23 @@ defmodule Ehos.RoleBindings do
       )
 
   @doc """
-  As `application_capabilities/3`, against `in_force`, the roles of the version in force there as
-  `Ehos.Applications.roles/1` gives them, read by the caller: who reads the version once can say
-  what it grants and describe it from the same read (#184).
+  As `application_capabilities/3`, against `authority`, the authority form of the version in force
+  there as `Ehos.Applications.in_force_authority/2` read it, or nil when none is: who reads the
+  version once can say what it grants and describe it from the same read (#184). What a role grants
+  comes from that form only (D-32).
   """
   @spec application_capabilities(
           Authority.principal() | nil,
           Ecto.UUID.t(),
           Ecto.UUID.t(),
-          %{String.t() => [String.t()]}
+          map() | nil
         ) :: MapSet.t(String.t())
-  def application_capabilities(principal, application_id, environment_id, in_force) do
+  def application_capabilities(principal, application_id, environment_id, authority) do
+    in_force = if authority, do: Applications.roles(authority), else: %{}
+    grants(principal, application_id, environment_id, in_force)
+  end
+
+  defp grants(principal, application_id, environment_id, in_force) do
     bound = bound_capabilities(principal, application_id, environment_id, in_force)
 
     case Authority.owner(principal) do

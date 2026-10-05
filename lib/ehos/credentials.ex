@@ -368,11 +368,10 @@ defmodule Ehos.Credentials do
     # The version in force read once: what the credential carries and how the console describes
     # it are of the same version (#184).
     authority = Applications.in_force_authority(application.id, environment.id)
-    in_force = if authority, do: Applications.roles(authority), else: %{}
 
     capabilities =
       person
-      |> RoleBindings.application_capabilities(application.id, environment.id, in_force)
+      |> RoleBindings.application_capabilities(application.id, environment.id, authority)
       |> Enum.sort()
 
     about = [

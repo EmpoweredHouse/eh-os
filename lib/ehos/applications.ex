@@ -635,8 +635,9 @@ defmodule Ehos.Applications do
   @doc """
   For each application × environment in `pairs`, the roles of the version in force there, in the
   order of their names, each with its label and its capabilities described: what binding one of
-  them grants (D-32). A pair where no version is in force is left out. One query for all of them,
-  and each version described once, however many environments it is in force in (#183).
+  them grants (D-32). A pair where no version is in force is left out. Two queries for all of
+  them, whatever their number, and each version read and described once, however many
+  environments it is in force in (#183).
   """
   @spec described_roles_in_force([{Ecto.UUID.t(), Ecto.UUID.t()}]) ::
           %{{Ecto.UUID.t(), Ecto.UUID.t()} => [described_role()]}
@@ -647,21 +648,26 @@ defmodule Ehos.Applications do
     applications = pairs |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
     environments = pairs |> Enum.map(&elem(&1, 1)) |> Enum.uniq()
 
-    rows =
+    # The keys first, light, over every application × environment the pairs name; then only the
+    # versions in force where a pair asks, each read and described once.
+    in_force =
       Repo.all(
         from f in VersionInForce,
-          join: v in assoc(f, :manifest_version),
           where: f.application_id in ^applications and f.environment_id in ^environments,
-          select: {{f.application_id, f.environment_id}, v}
+          select: {{f.application_id, f.environment_id}, f.manifest_version_id}
       )
-      |> Enum.filter(fn {pair, _version} -> MapSet.member?(wanted, pair) end)
+      |> Enum.filter(fn {pair, _version_id} -> MapSet.member?(wanted, pair) end)
+
+    version_ids = in_force |> Enum.map(&elem(&1, 1)) |> Enum.uniq()
 
     described =
-      rows
-      |> Enum.uniq_by(fn {_pair, version} -> version.id end)
-      |> Map.new(fn {_pair, version} -> {version.id, described_roles(version)} end)
+      if version_ids == [],
+        do: %{},
+        else:
+          Repo.all(from v in ManifestVersion, where: v.id in ^version_ids)
+          |> Map.new(&{&1.id, described_roles(&1)})
 
-    Map.new(rows, fn {pair, version} -> {pair, Map.fetch!(described, version.id)} end)
+    Map.new(in_force, fn {pair, version_id} -> {pair, Map.fetch!(described, version_id)} end)
   end
 
   @doc """
