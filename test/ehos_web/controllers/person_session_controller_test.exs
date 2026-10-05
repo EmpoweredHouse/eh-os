@@ -141,7 +141,8 @@ defmodule EhosWeb.PersonSessionControllerTest do
     test "from an application's sign-in, keeps it and goes back to log in",
          %{conn: conn, person: person} do
       return_to = "/oauth/authorize/continue?client_id=a%2Fb&state=s"
-      sign_in = %{"client_id" => "a/b", "why" => "again", "at" => System.os_time(:second)}
+      started = System.os_time(:second) - 50 * 60
+      sign_in = %{"client_id" => "a/b", "why" => "again", "at" => started}
 
       conn =
         conn
@@ -153,7 +154,11 @@ defmodule EhosWeb.PersonSessionControllerTest do
       assert redirected_to(conn) == ~p"/people/log-in"
       refute get_session(conn, :person_token)
       assert get_session(conn, :person_return_to) == return_to
-      assert get_session(conn, :sign_in) == sign_in
+      assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "Sign in to continue"
+
+      # Whoever signs in next has the whole while, not what was left of it.
+      assert %{"client_id" => "a/b", "why" => "again", "at" => at} = get_session(conn, :sign_in)
+      assert at > started
     end
 
     test "asked to keep a sign-in there is none of, logs out as always",
@@ -166,6 +171,7 @@ defmodule EhosWeb.PersonSessionControllerTest do
 
       assert redirected_to(conn) == ~p"/"
       refute get_session(conn, :person_return_to)
+      assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "Logged out successfully"
     end
 
     test "succeeds even if the person is not logged in", %{conn: conn} do

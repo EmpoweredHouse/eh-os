@@ -158,10 +158,10 @@ defmodule EhosWeb.PersonLive.LoginTest do
       refute has_element?(lv, "#log-out")
     end
 
-    # #178: a sign-in left longer ago than the mailed link lasts is no longer in progress.
-    test "a sign-in to an application left for longer than a link lasts is not named",
+    # #178: a sign-in left for longer than an hour is no longer in progress.
+    test "a sign-in to an application left for longer than an hour is not named",
          %{conn: conn} do
-      conn = conn |> log_in_person(person_fixture()) |> signing_in("again", ago: 16 * 60)
+      conn = conn |> log_in_person(person_fixture()) |> signing_in("again", ago: 61 * 60)
       {:ok, lv, _html} = live(conn, ~p"/people/log-in")
 
       assert has_element?(lv, "#reauthenticate")

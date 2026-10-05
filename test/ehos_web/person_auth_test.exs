@@ -80,8 +80,9 @@ defmodule EhosWeb.PersonAuthTest do
         |> redirected_to()
       end
 
-      assert log_in.(now - 60) == return_to
-      assert log_in.(now - 16 * 60) == ~p"/"
+      # A link asked for late and followed after its 15 minutes still goes on to it.
+      assert log_in.(now - 25 * 60) == return_to
+      assert log_in.(now - 61 * 60) == ~p"/"
 
       without =
         conn
