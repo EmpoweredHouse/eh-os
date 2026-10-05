@@ -289,7 +289,7 @@ slowly, and it is the honest evidence that the product is worth what it costs.
 | Where | What | Notes |
 | --- | --- | --- |
 | Locally | A.1, A.2 except environment rows, A.3, B.2 | One command, the same one CI runs. People and agents building EHOS run the same thing |
-| CI, every change | Everything above | Real PostgreSQL, real relay. A flaky test is a failing test; a quarantined test is reported as blocked, not omitted |
+| CI, every change of code | Everything above | Real PostgreSQL, real relay. The cluster tests run once a pull request is ready, and on `main` only when started by hand ([D-74](adr/0074-ci-runs-the-cluster-job-once-per-ready-pull-request-that-changes-code.md)). A flaky test is a failing test; a quarantined test is reported as blocked, not omitted |
 | Ephemeral environment | FM-22 to FM-28, composition checks | Created for the run, destroyed after; never production bindings |
 | Realistic log | B.3 false-alarm rate, volume | Once per stage, with the threshold set beforehand |
 | Pilot | C | With the named users |

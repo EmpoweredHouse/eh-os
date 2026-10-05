@@ -86,6 +86,9 @@ dependencies, compilation with warnings as errors, the CRD drift check, the char
 its coverage floor. `mix precommit` formats the
 code and then runs `mix check`; it passes locally before a pull request is opened.
 
+CI runs the code jobs only for a change of code, and the cluster tests only once a pull request is
+ready: a pull request still being pushed to is opened as a draft
+([D-74](docs/adr/0074-ci-runs-the-cluster-job-once-per-ready-pull-request-that-changes-code.md)).
 CI also lints the Markdown (`markdownlint-cli2`), checks every link and anchor in it (`lychee`), and
 checks the workflows (`actionlint`, `zizmor`).
 
