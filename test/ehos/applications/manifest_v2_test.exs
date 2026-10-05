@@ -606,13 +606,12 @@ defmodule Ehos.Applications.ManifestV2Test do
             "\u0007",
             "\u2028",
             "\u2029",
-            "\uE000",
-            "\u0378"
+            "\uE000"
           ] do
         assert refused(put_in(fixture(), path ++ ["label"], "Lista" <> hidden <> "komputerów")) ==
                  [
                    "#{at}.label: must hold no control, format or separator character, such as a " <>
-                     "line break or a direction mark, and no private-use or unassigned one"
+                     "line break or a direction mark, and no private-use one"
                  ]
       end
     end
@@ -623,9 +622,13 @@ defmodule Ehos.Applications.ManifestV2Test do
       # "a" and a combining ogonek are one character a person sees, of two code points.
       assert {:ok, _} = parse(put_in(fixture(), path, String.duplicate("a\u0328", 256)))
 
-      # One character a person sees, built of hundreds of combining marks.
-      assert refused(put_in(fixture(), path, "a" <> String.duplicate("\u0301", 600))) == [
-               "offers.capabilities[0].label: should be at most 1024 byte(s)"
+      # A thumbs-up with a skin tone is one character of eight bytes: 256 of them are kept.
+      assert {:ok, _} =
+               parse(put_in(fixture(), path, String.duplicate("\u{1F44D}\u{1F3FD}", 256)))
+
+      # One character a person sees, built of a thousand combining marks.
+      assert refused(put_in(fixture(), path, "a" <> String.duplicate("\u0301", 1100))) == [
+               "offers.capabilities[0].label: should be at most 2048 byte(s)"
              ]
     end
 
