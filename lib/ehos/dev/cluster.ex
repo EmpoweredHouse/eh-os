@@ -196,6 +196,9 @@ defmodule Ehos.Dev.Cluster do
       listeners reachable on loopback.
     * `:progress` — a function called with a line describing each step before it runs.
     * `:ca_file` — where `deploy/1` writes the CA's certificate. Defaults to `#{@ca_file}`.
+    * `:github_token` — a GitHub token that may read EmpoweredHouse/ehos-tools, which the image's
+      build fetches `ehos_design` from (D-72). Defaults to `GITHUB_TOKEN`; without either, the
+      token of the GitHub CLI, from `gh auth token`.
   """
   @spec up(keyword()) :: result()
   def up(opts \\ []) do
@@ -224,7 +227,8 @@ defmodule Ehos.Dev.Cluster do
     ca_file = Keyword.get(opts, :ca_file, @ca_file)
 
     with :ok <- require_cluster(cluster, runner),
-         {:ok, digest} <- build_and_push(cluster, runner, progress),
+         {:ok, token} <- github_token(opts, runner),
+         {:ok, digest} <- build_ehos(cluster, runner, progress, token),
          # D-59: the chart gives environments the CA's certificate, so it is read first.
          :ok <- write_ca_certificate(cluster, runner, ca_file),
          pull? = pull_credential?(cluster, runner),
@@ -528,15 +532,53 @@ defmodule Ehos.Dev.Cluster do
     end
   end
 
-  defp build_and_push(cluster, runner, progress),
-    do: build_and_push(cluster, "ehos", ".", runner: runner, progress: progress)
+  # D-72: the Dockerfile reads the token from the build secret `github_token`. It is handed to
+  # `docker build` as a file only this user may read, never as an argument, and deleted after.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp build_ehos(cluster, runner, progress, token) do
+    TmpDir.with_tmp_dir("ehos-build", fn dir ->
+      secret = Path.join(dir, "github_token")
+      File.touch!(secret)
+      File.chmod!(secret, 0o600)
+      File.write!(secret, token)
+
+      build_and_push(cluster, "ehos", ".",
+        runner: runner,
+        progress: progress,
+        secrets: ["id=github_token,src=#{secret}"]
+      )
+    end)
+  end
+
+  defp github_token(opts, runner) do
+    token =
+      case Keyword.get_lazy(opts, :github_token, fn -> System.get_env("GITHUB_TOKEN") end) do
+        token when token in [nil, ""] -> gh_token(runner)
+        token -> token
+      end
+
+    if token,
+      do: {:ok, token},
+      else:
+        {:error,
+         "Building EHOS's image needs a GitHub token that may read EmpoweredHouse/ehos-tools, " <>
+           "where ehos_design comes from (D-72). Set GITHUB_TOKEN, or sign in with `gh auth login`"}
+  end
+
+  defp gh_token(runner) do
+    case runner.run("gh", ["auth", "token"]) do
+      {output, 0} -> if String.trim(output) != "", do: String.trim(output)
+      _no_token -> nil
+    end
+  end
 
   @doc """
   Builds the image `name` from the Docker build context `context` and pushes it to the cluster's
   registry. Returns its digest, by which the cluster pulls it as
   `<registry>:<port>/<name>@<digest>`.
 
-  Options: `:runner` and `:progress`, as for `up/1`.
+  Options: `:runner` and `:progress`, as for `up/1`, and `:secrets`, each passed to `docker build`
+  as a `--secret`.
   """
   @spec build_and_push(t(), String.t(), Path.t(), keyword()) ::
           {:ok, String.t()} | {:error, String.t()}
@@ -549,7 +591,9 @@ defmodule Ehos.Dev.Cluster do
     tag = "localhost:#{cluster.registry_port}/#{name}:dev"
     progress.("Building the image #{tag}")
 
-    with :ok <- run(runner, "docker", ["build", "--tag", tag, context]) do
+    secrets = opts |> Keyword.get(:secrets, []) |> Enum.flat_map(&["--secret", &1])
+
+    with :ok <- run(runner, "docker", ["build", "--tag", tag | secrets] ++ [context]) do
       progress.("Pushing it to the cluster's registry")
 
       case runner.run("docker", ["push", tag]) do

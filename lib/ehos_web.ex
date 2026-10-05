@@ -19,7 +19,7 @@ defmodule EhosWeb do
 
   use Boundary, deps: [Ehos, Ehos.Cluster], exports: [Endpoint, Health, Telemetry]
 
-  def static_paths, do: ~w(assets fonts images js favicon.ico robots.txt)
+  def static_paths, do: ~w(assets images js favicon.ico robots.txt)
 
   def router do
     quote do

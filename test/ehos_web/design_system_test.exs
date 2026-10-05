@@ -1,19 +1,20 @@
 defmodule EhosWeb.DesignSystemTest do
-  # D-42: the console is styled from a copy of the EmpoweredHouse design system, refreshed from
-  # Claude Design and never edited by hand, and loads nothing from another origin.
+  # D-72: the console is styled from the ehos_design package, whose own tests check its tokens, its
+  # fonts and its layer. These check what the console does with it: the page loads its stylesheet
+  # and fonts from the console's own origin, and offers the three themes.
   use EhosWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
 
-  @moduletag evidence: "D-42"
+  @moduletag evidence: "D-72"
 
   @root Path.expand("../..", __DIR__)
-  @copy Path.join(@root, "assets/vendor/empoweredhouse/colors_and_type.css")
+  @package Path.join(@root, "deps/ehos_design/packages/ehos_design/priv/css")
+  @tokens Path.join(@package, "colors_and_type.css")
+  @layer Path.join(@package, "ehos_design.css")
   @chart_copy Path.join(@root, "deploy/charts/ehos/files/unavailable/colors_and_type.css")
-  @source Path.join(@root, "assets/vendor/empoweredhouse/SOURCE.md")
   @console Path.join(@root, "assets/css/app.css")
-  @fonts Path.join(@root, "priv/static/fonts")
 
   # The custom properties a stylesheet defines: `--name:` at the start of a declaration.
   defp defined_properties(css) do
@@ -23,56 +24,41 @@ defmodule EhosWeb.DesignSystemTest do
     |> MapSet.new()
   end
 
-  test "the copy is the file SOURCE.md records, so it has not been edited by hand" do
-    [recorded] =
-      Regex.run(~r/SHA-256 as committed \| `([0-9a-f]{64})`/, File.read!(@source),
-        capture: :all_but_first
-      )
-
-    actual = :crypto.hash(:sha256, File.read!(@copy)) |> Base.encode16(case: :lower)
-
-    assert actual == recorded,
-           "assets/vendor/empoweredhouse/colors_and_type.css differs from what SOURCE.md records. " <>
-             "Refresh it from Claude Design and update SOURCE.md, rather than editing it."
+  # A chart is packaged alone, so the page for when EHOS is unavailable carries its own copy of the
+  # tokens. Comparing it with the package's file makes a raised ehos_design fail here until the
+  # chart's copy is replaced too.
+  test "the chart's copy, inlined in the page for when EHOS is unavailable, is the package's file" do
+    assert File.read!(@chart_copy) == File.read!(@tokens),
+           "deploy/charts/ehos/files/unavailable/colors_and_type.css differs from ehos_design's " <>
+             "tokens. Copy deps/ehos_design/packages/ehos_design/priv/css/colors_and_type.css " <>
+             "over it."
   end
 
-  test "git keeps the copy's bytes as they are, so its hash holds on every checkout" do
+  test "git keeps the chart's copy's bytes as they are, so the comparison holds on every checkout" do
     attributes = @root |> Path.join(".gitattributes") |> File.read!() |> String.split("\n")
 
-    assert "assets/vendor/empoweredhouse/colors_and_type.css -text" in attributes
     assert "deploy/charts/ehos/files/unavailable/colors_and_type.css -text" in attributes
   end
 
-  # A chart is packaged alone, so the page for when EHOS is unavailable carries its own copy.
-  test "the chart's copy, inlined in the page for when EHOS is unavailable, is the same file" do
-    assert File.read!(@chart_copy) == File.read!(@copy),
-           "deploy/charts/ehos/files/unavailable/colors_and_type.css differs from the design " <>
-             "system's copy. Copy assets/vendor/empoweredhouse/colors_and_type.css over it."
+  test "the console's styles name no other origin, and redefine none of the design system's tokens" do
+    console = File.read!(@console)
+
+    refute console =~ ~r/url\(\s*["']?(?:[a-z]+:)?\/\//i,
+           "app.css loads a url from another origin"
+
+    refute console =~ ~r/@import\s+(?:url\()?\s*["']?(?:[a-z]+:)?\/\//i,
+           "app.css imports from another origin"
+
+    tokens = @tokens |> File.read!() |> defined_properties()
+
+    assert MapSet.size(tokens) > 50
+    assert MapSet.intersection(tokens, defined_properties(console)) |> Enum.sort() == []
   end
 
-  test "neither the copy nor the console's styles name another origin" do
-    for path <- [@copy, @console], css = File.read!(path) do
-      refute css =~ ~r/url\(\s*["']?(?:[a-z]+:)?\/\//i, "#{path} loads a url from another origin"
-
-      refute css =~ ~r/@import\s+(?:url\()?\s*["']?(?:[a-z]+:)?\/\//i,
-             "#{path} imports from another origin"
-    end
-  end
-
-  test "the console's styles refer to the design system's tokens and never redefine one" do
-    copy = @copy |> File.read!() |> defined_properties()
-    console = @console |> File.read!() |> defined_properties()
-
-    assert MapSet.size(copy) > 50
-    assert MapSet.intersection(copy, console) |> Enum.sort() == []
-  end
-
-  test "every font the console's styles name is served from the console's own paths", %{
-    conn: conn
-  } do
+  test "every font the design system names is served from the console's own origin", %{conn: conn} do
     urls =
-      ~r/url\("(\/fonts\/[^"]+)"\)/
-      |> Regex.scan(File.read!(@console), capture: :all_but_first)
+      ~r/url\("(\/ehos_design\/fonts\/[^"]+)"\)/
+      |> Regex.scan(File.read!(@layer), capture: :all_but_first)
       |> List.flatten()
 
     assert length(urls) == 8
@@ -81,10 +67,8 @@ defmodule EhosWeb.DesignSystemTest do
       response = get(conn, url)
       assert response.status == 200, "#{url} is not served"
       assert ["font/woff2" <> _] = get_resp_header(response, "content-type")
+      assert get_resp_header(response, "cache-control") == ["public, max-age=86400"]
     end
-
-    assert File.exists?(Path.join(@fonts, "OFL-albert-sans.txt"))
-    assert File.exists?(Path.join(@fonts, "OFL-jetbrains-mono.txt"))
   end
 
   test "the page loads its styles from its own origin and offers the three themes", %{conn: conn} do

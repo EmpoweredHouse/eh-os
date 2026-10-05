@@ -67,8 +67,18 @@ break what the one before it offered.
   failure, warning or skip outside `conformance/expected-*.json`, and on any listed one that does
   not happen.
 
+### Changed
+
+- The console is styled from the package `ehos_design` 0.1.0, from ehos-tools
+  ([D-72](docs/adr/0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md)),
+  instead of its own copy of the design system, which is deleted. It serves the fonts at
+  `/ehos_design/fonts/` in place of `/fonts/`. ehos-tools is private, so `mix deps.get` needs Git
+  credentials that may read it, and the image's build a token passed as the build secret
+  `github_token`, which `mix ehos.cluster` takes from `GITHUB_TOKEN` or `gh auth token`.
+
 ### Fixed
 
+- A keyboard-focused primary button keeps its focus ring while the pointer is over it.
 - The governance plane refuses to start with a credentials' issuer that is plain `http` on any
   host but `localhost`, `127.0.0.1` or `::1`, or that carries anything but a scheme, a host and a
   port, which both discovery documents would publish with its `jwks_uri`; the reason is logged.

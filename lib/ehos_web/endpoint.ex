@@ -38,6 +38,16 @@ defmodule EhosWeb.Endpoint do
     gzip: not code_reloading?,
     only: EhosWeb.static_paths()
 
+  # D-72: the design system's fonts, from the ehos_design package, at /ehos_design/fonts/ where its
+  # stylesheet names them, so the page loads nothing from another origin. Their paths carry no
+  # version, so they are cached for a day and then revalidated by their ETag.
+  plug Plug.Static,
+    at: "/",
+    from: {:ehos_design, "priv/static"},
+    gzip: false,
+    only: ~w(ehos_design),
+    cache_control_for_etags: "public, max-age=86400"
+
   # Code reloading can be explicitly enabled under the
   # :code_reloader configuration of your endpoint.
   if code_reloading? do

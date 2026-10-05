@@ -104,6 +104,13 @@ defmodule Ehos.MixProject do
        app: false,
        compile: false,
        depth: 1},
+      # D-72: the EmpoweredHouse design system's tokens, its Tailwind and daisyUI layer and its
+      # fonts. Not on Hex: from ehos-tools, which is private, pinned to the commit tagged
+      # `ehos_design-v0.1.0`, as ehos_app pins it.
+      {:ehos_design, "~> 0.1.0",
+       github: "EmpoweredHouse/ehos-tools",
+       sparse: "packages/ehos_design",
+       ref: "a65b9c86d920b5566f1c085b2286a44da77505c9"},
       {:swoosh, "~> 1.16"},
       # The SMTP adapter's transport (D-36).
       {:gen_smtp, "~> 1.3"},

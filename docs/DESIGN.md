@@ -3,19 +3,22 @@
 The console follows Shugyo's conventions ([REQ-14](REQUIREMENTS.md#req-14)) and is styled from the
 EmpoweredHouse design system, which Shugyo is built on. The design system is made in Claude Design,
 which most contributors cannot open. This page is what they need instead: where the pieces are, the
-rules the tokens alone do not carry, and the patterns the console takes from Shugyo. Why it works
-this way is [D-42](adr/0042-console-design-system-vendored-copy.md).
+rules the tokens alone do not carry, and the patterns the console takes from Shugyo. The design
+system reaches the console as the package `ehos_design`, from
+[ehos-tools](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehos_design); why it
+works this way is [D-72](adr/0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md).
 
 ## Where things are
 
 | What | Where | Who changes it |
 | --- | --- | --- |
-| The design system's tokens: colour, type, radii, motion, both themes | `assets/vendor/empoweredhouse/colors_and_type.css` | Nobody by hand. A refresh from Claude Design replaces it, and a test fails if it differs from `SOURCE.md` |
-| Where the copy came from, and its hash | `assets/vendor/empoweredhouse/SOURCE.md` | The refresh |
-| The page for when EHOS is unavailable, served by the chart beside the console, with the tokens inline | `deploy/charts/ehos/files/unavailable/`, its copy of the tokens kept equal to the one above by a test | Anyone, but its copy of the tokens only by the refresh |
-| The console's styles: tokens as Tailwind utilities, the daisyUI theme, the fonts, adjustments to daisyUI's components | `assets/css/app.css` | Anyone |
+| The design system's tokens: colour, type, radii, motion, both themes | `ehos_design`'s `priv/css/colors_and_type.css` | Nobody here. A refresh in ehos-tools, released as a new version of the package |
+| Tokens as Tailwind utilities, the daisyUI theme, the fonts' declarations, daisyUI's components brought to the rules | `ehos_design`'s `priv/css/ehos_design.css` | A pull request to ehos-tools, released as a new version |
+| Fonts, with their licence | `ehos_design`'s `priv/static/ehos_design/fonts/`, served by `EhosWeb.Endpoint` at `/ehos_design/fonts/` | The package |
+| Which version of the package the console uses | `mix.exs`, pinned to the commit of its release tag | Anyone, with the chart's copy below |
+| The page for when EHOS is unavailable, served by the chart beside the console, with the tokens inline | `deploy/charts/ehos/files/unavailable/`, its copy of the tokens kept equal to the package's by a test, since a chart is packaged alone | Whoever raises the package |
+| The console's shell around the package: Tailwind's sources, heroicons, daisyUI, LiveView's variants | `assets/css/app.css` | Anyone |
 | Components | `lib/ehos_web/components/core_components.ex`, the shell in `layouts.ex` | Anyone |
-| Fonts, with their licence | `priv/static/fonts/` | Rarely: Albert Sans and JetBrains Mono, 400 and 500 |
 
 `app.css` refers to the design system's custom properties and never defines one of the same name;
 a test checks that. It may add a property the design system lacks, named for the console.
@@ -108,10 +111,18 @@ Use the component before writing markup: it already follows the rules.
 
 ## Changing the design system
 
-The copy is refreshed from Claude Design by a maintainer who has access, never edited here. If the
-console needs a token changed, say so in a pull request: a maintainer takes it to the design system,
-and it arrives with the next refresh. A maintainer refreshes with the project skill
-`.claude/skills/sync-design-system/`.
+Nothing of the design system is edited here. The tokens are refreshed from Claude Design in
+ehos-tools, by a maintainer who has access, with that repository's `sync-design-system` skill, and
+the layer for Tailwind and daisyUI is changed there in a pull request; either reaches the console
+as a new release of `ehos_design`. If the console needs a token changed, say so in an issue: a
+maintainer takes it to the design system, and it arrives with the next refresh.
+
+To move the console to a new release, change the `ref:` of `ehos_design` in `mix.exs` to the commit
+its tag `ehos_design-vX.Y.Z` points to, and the version requirement with it, then run
+`mix deps.get`. If the release changed the tokens, `test/ehos_web/design_system_test.exs` fails
+until `deploy/charts/ehos/files/unavailable/colors_and_type.css` is replaced with the package's
+`priv/css/colors_and_type.css`, which it says how to do. Read the package's changelog for removed
+or renamed tokens, and look at the console in both themes.
 
 One thing is open: whether the family's marks may be committed is for the founders, so the console
 shows its name as text.
