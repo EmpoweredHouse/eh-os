@@ -406,7 +406,7 @@ defmodule Ehos.ApplicationsTest do
              ] = described.redescribed
 
       assert described.roles_added == []
-      assert described.kinds_changed == []
+      assert described.grants_changed == []
     end
 
     test "a review describes each role added, and against nothing in force no relabelling" do
@@ -435,7 +435,25 @@ defmodule Ehos.ApplicationsTest do
 
       described = Applications.described_diff(from, to)
       assert [%{from: %{kind: :query}, to: %{kind: :command}}] = described.redescribed
-      assert described.kinds_changed == described.redescribed
+      assert described.grants_changed == described.redescribed
+    end
+
+    # #185: who may use a capability, changed under the same name, is said too.
+    test "a capability whose principals change under the same name is said to" do
+      capability = %{"name" => "ledger.flag", "command" => "flag", "label" => "Flag"}
+      from = %{"capabilities" => [Map.put(capability, "principals", ["human"])], "roles" => []}
+
+      to = %{
+        "capabilities" => [Map.put(capability, "principals", ["human", "agent"])],
+        "roles" => []
+      }
+
+      described = Applications.described_diff(from, to)
+
+      assert [%{from: %{principals: ["human"]}, to: %{principals: ["agent", "human"]}}] =
+               described.redescribed
+
+      assert described.grants_changed == described.redescribed
     end
 
     test "a version's roles carry their labels and their capabilities described" do

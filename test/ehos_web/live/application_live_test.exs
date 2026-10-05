@@ -151,7 +151,7 @@ defmodule EhosWeb.ApplicationLiveTest do
     relabelled = ~s(#activation-review .redescribed[data-name="taxvision.open_month"])
     assert has_element?(view, relabelled <> " .was", "Otwarcie miesiąca księgowego")
     assert has_element?(view, relabelled <> " .now", ~r/^\s*Otwarcie\s*$/)
-    refute has_element?(view, "#kinds-changed")
+    refute has_element?(view, "#grants-changed")
   end
 
   @tag evidence: "D-52"

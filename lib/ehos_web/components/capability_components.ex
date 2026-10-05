@@ -113,7 +113,7 @@ defmodule EhosWeb.CapabilityComponents do
   end
 
   @doc """
-  Capabilities and roles whose label or kind changed under the same name, which a diff of names
+  Capabilities and roles whose label, kind or principals changed under the same name, which a diff of names
   does not show, as `Ehos.Applications.described_diff/2` gives them. Without any, "none".
   """
   attr :changes, :list, required: true
@@ -137,8 +137,15 @@ defmodule EhosWeb.CapabilityComponents do
         <CoreComponents.badge :if={change.to[:kind]} class="now-kind" data-kind={change.to[:kind]}>
           {change.to[:kind]}
         </CoreComponents.badge>
+        <span :if={change.from[:principals] != change.to[:principals]} class="principals block pl-4">
+          used by <span class="was-principals font-mono text-[12.5px]">{principals(change.from)}</span>,
+          then by
+          <span class="now-principals font-mono text-[12.5px] text-fg">{principals(change.to)}</span>
+        </span>
       </span>
     <% end %>
     """
   end
+
+  defp principals(description), do: Enum.join(description[:principals] || [], ", ")
 end

@@ -274,6 +274,42 @@ defmodule Ehos.AuditTest do
                latest("manifest.activate").details["diff"]
     end
 
+    # #185: what a diff of names cannot see is recorded beside it.
+    test "an activation records a label or principals changed under the same name", c do
+      staging = environment_fixture()
+      {:ok, _} = Applications.activate(c.admin, submit_manifest!(c.administrator), staging)
+
+      relabelled =
+        manifest_fixture()
+        |> put_in(["capabilities", Access.at(0), "label"], "Otwarcie")
+        |> put_in(["capabilities", Access.at(0), "principals"], ["agent", "human"])
+
+      {:ok, _} =
+        Applications.activate(c.admin, submit_manifest!(c.administrator, relabelled), staging)
+
+      event = latest("manifest.activate")
+      assert event.details["diff"]["capabilities_added"] == []
+
+      assert [
+               %{
+                 "name" => "taxvision.open_month",
+                 "from" => %{"label" => "Otwarcie miesiąca księgowego", "kind" => "command"},
+                 "to" => %{
+                   "label" => "Otwarcie",
+                   "kind" => "command",
+                   "principals" => ["agent", "human"]
+                 }
+               }
+             ] = event.details["redescribed"]
+    end
+
+    test "an activation that changes no description records none", c do
+      staging = environment_fixture()
+      {:ok, _} = Applications.activate(c.admin, submit_manifest!(c.administrator), staging)
+
+      assert latest("manifest.activate").details["redescribed"] == []
+    end
+
     test "disabling someone already disabled says it changed nothing", c do
       grace = person_fixture()
       {:ok, _} = Accounts.disable_person(c.admin, grace)
