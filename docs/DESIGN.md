@@ -79,6 +79,9 @@ Use the component before writing markup: it already follows the rules.
 - `<.table>` for anything tabular; `<.list>` for one item's properties.
 - `<.badge>` for a short state; `kind={:accent}` only for the one that matters, `:error` for one that
   failed or no longer holds.
+- `<.capability>` (`EhosWeb.CapabilityComponents`) for an application's capability wherever a role
+  that holds it is reviewed or bound: the label its manifest gives the person who binds it, its
+  kind (command, query or record) as a badge, and its name in small mono.
 - `<.notice>` for text to read before going on, such as a link to pass on or a warning about what an
   action will do.
 - `<.icon>` for icons: heroicons, outline (D-42). The design system suggests Lucide; the console

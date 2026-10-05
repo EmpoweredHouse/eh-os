@@ -44,6 +44,14 @@ defmodule EhosWeb.ApplicationLiveTest do
     assert has_element?(view, "#environments-#{environment.id}", "none")
     assert has_element?(view, "#versions-#{version.id}", version.digest)
     assert has_element?(view, "#versions-#{version.id}", "taxvision.accountant")
+
+    # #177: each role's capabilities by the label the manifest gives whoever binds it.
+    capability =
+      ~s(#versions-#{version.id} .role[data-role="taxvision.accountant"] ) <>
+        ~s([data-capability="taxvision.retrigger_verification"])
+
+    assert has_element?(view, capability, "Ponowienie weryfikacji rejestrowej")
+    assert has_element?(view, capability <> ~s( .capability-kind[data-kind="command"]))
   end
 
   test "activating shows what changes first, and then puts the version in force", %{
@@ -98,11 +106,13 @@ defmodule EhosWeb.ApplicationLiveTest do
     {:ok, view, _html} = live(conn, ~p"/applications/taxvision")
     review(view, wide, environment)
 
-    assert has_element?(
-             view,
-             "#roles-grown",
-             "taxvision.accountant gains taxvision.retrigger_verification"
-           )
+    # #177: what the role gains is shown as its label and its kind, with the name beside it.
+    gained =
+      ~s(#roles-grown .role-change[data-role="taxvision.accountant"] ) <>
+        ~s([data-capability="taxvision.retrigger_verification"])
+
+    assert has_element?(view, gained, "Ponowienie weryfikacji rejestrowej")
+    assert has_element?(view, gained <> ~s( .capability-kind[data-kind="command"]))
 
     view |> element("#cancel-activation") |> render_click()
     refute has_element?(view, "#activation-review")

@@ -356,7 +356,7 @@ defmodule Ehos.Applications do
                %{
                  id: Ecto.UUID.t(),
                  version: ManifestVersion.t(),
-                 roles: [{String.t(), [String.t()]}]
+                 roles: [described_role()]
                }
              ],
              environments: [
@@ -382,7 +382,7 @@ defmodule Ehos.Applications do
 
       versions =
         for version <- list_versions(application) do
-          %{id: version.id, version: version, roles: version |> roles() |> Enum.sort()}
+          %{id: version.id, version: version, roles: described_roles(version)}
         end
 
       # Someone bound in some environments sees only those.
@@ -433,7 +433,8 @@ defmodule Ehos.Applications do
              environment: Environment.t(),
              in_force: ManifestVersion.t() | nil,
              authority: String.t(),
-             diff: map()
+             diff: map(),
+             capabilities: %{String.t() => described()}
            }}
           | {:error, :forbidden | :not_found}
   def review(scope, %Application{} = application, version_id, environment_id) do
@@ -484,7 +485,8 @@ defmodule Ehos.Applications do
       in_force: in_force,
       authority: authority_change(in_force, version.authority_digest),
       diff:
-        diff(in_force && ManifestVersion.authority(in_force), ManifestVersion.authority(version))
+        diff(in_force && ManifestVersion.authority(in_force), ManifestVersion.authority(version)),
+      capabilities: capabilities(in_force, version)
     }
   end
 
@@ -583,6 +585,78 @@ defmodule Ehos.Applications do
   def roles(%{} = document), do: document |> authority() |> roles_of()
 
   defp roles_of(authority), do: Map.new(authority["roles"], &{&1["name"], &1["capabilities"]})
+
+  @typedoc """
+  A capability as the console shows it to whoever binds a role that holds it: the manifest's
+  `label` for that person (docs/manifest.md), and whether it is a command, a query or a recording
+  (D-73). A v1 declares commands only.
+  """
+  @type described :: %{name: String.t(), label: String.t(), kind: :command | :query | :record}
+
+  @doc """
+  The capabilities of a version, or of a manifest's canonical form or authority form of any
+  version, by name, each described. Given two, `from` and `to`, it describes every capability of
+  either, as `to` says it where both have it: what `diff/2` between them names.
+  """
+  @spec capabilities(ManifestVersion.t() | map() | nil) :: %{String.t() => described()}
+  def capabilities(nil), do: %{}
+
+  def capabilities(%ManifestVersion{} = version),
+    do: version |> ManifestVersion.authority() |> capabilities()
+
+  def capabilities(%{} = document) do
+    Map.new(authority(document)["capabilities"], fn capability ->
+      {capability["name"],
+       %{name: capability["name"], label: capability["label"], kind: kind(capability)}}
+    end)
+  end
+
+  @spec capabilities(ManifestVersion.t() | map() | nil, ManifestVersion.t() | map()) ::
+          %{String.t() => described()}
+  def capabilities(from, to), do: Map.merge(capabilities(from), capabilities(to))
+
+  defp kind(%{"query" => _query}), do: :query
+  defp kind(%{"record" => _record}), do: :record
+  defp kind(%{} = _command), do: :command
+
+  @typedoc "A role as the console shows it: its label, and each capability it grants, described."
+  @type described_role :: %{name: String.t(), label: String.t(), capabilities: [described()]}
+
+  @doc """
+  The roles of the version in force for the application in the environment, in the order of their
+  names, each with its label and its capabilities described, or nil when no version is in force
+  there: what binding one of them grants (D-32).
+  """
+  @spec described_roles_in_force(Ecto.UUID.t(), Ecto.UUID.t()) :: [described_role()] | nil
+  def described_roles_in_force(application_id, environment_id) do
+    case in_force(application_id, environment_id) do
+      nil -> nil
+      version -> described_roles(version)
+    end
+  end
+
+  @doc """
+  The capabilities of the version in force for the application in the environment, described, or
+  none when no version is in force there: what a credential for it may carry.
+  """
+  @spec capabilities_in_force(Ecto.UUID.t(), Ecto.UUID.t()) :: %{String.t() => described()}
+  def capabilities_in_force(application_id, environment_id),
+    do: application_id |> in_force(environment_id) |> capabilities()
+
+  @doc "The roles of a version, in the order of their names, each described as `described_role/0`."
+  @spec described_roles(ManifestVersion.t()) :: [described_role()]
+  def described_roles(%ManifestVersion{} = version) do
+    authority = ManifestVersion.authority(version)
+    described = capabilities(authority)
+
+    for role <- Enum.sort_by(authority["roles"], & &1["name"]) do
+      %{
+        name: role["name"],
+        label: role["label"],
+        capabilities: Enum.map(role["capabilities"], &Map.fetch!(described, &1))
+      }
+    end
+  end
 
   # A canonical form names its version; an authority form names none and is already one.
   defp authority(%{"schema" => _version} = canonical), do: Manifest.authority_form(canonical)

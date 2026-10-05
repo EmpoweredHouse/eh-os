@@ -54,6 +54,12 @@ defmodule EhosWeb.CredentialsLiveTest do
     assert has_element?(view, "#issued-audience", "taxvision/#{c.staging.name}")
     assert has_element?(view, "#issued-capabilities", "taxvision.retrigger_verification")
 
+    assert has_element?(
+             view,
+             ~s(#issued-capabilities [data-capability="taxvision.retrigger_verification"]),
+             "Ponowienie weryfikacji rejestrowej"
+           )
+
     assert {:ok, %{"sub" => sub, "aud" => aud}} =
              Credentials.verify(token(view), "taxvision/#{c.staging.name}")
 

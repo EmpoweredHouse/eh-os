@@ -78,6 +78,13 @@ defmodule EhosWeb.DeployLiveTest do
     assert has_element?(view, "#deploy-image", @image)
     assert has_element?(view, "#deploy-in-force", "none")
     assert has_element?(view, "#deploy-need-database", "schema ehos_ledger")
+    # #177: what the deployment adds, by its labels.
+    assert has_element?(
+             view,
+             ~s(#deploy-preview [data-capability="ledger.flag_entry"]),
+             "Flag an entry"
+           )
+
     refute has_element?(view, "#deploy-refusals")
     assert Repo.all(Deployment) == []
 

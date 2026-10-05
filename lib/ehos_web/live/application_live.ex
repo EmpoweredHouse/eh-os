@@ -30,6 +30,8 @@ defmodule EhosWeb.ApplicationLive do
     capability: ["ehos.application.register", "ehos.application.deploy"],
     scope: :within_application
 
+  import EhosWeb.CapabilityComponents
+
   alias Ehos.Applications
   alias Ehos.Applications.ManifestVersion
   alias Ehos.Authority
@@ -125,23 +127,35 @@ defmodule EhosWeb.ApplicationLive do
             class="rounded-lg border border-line-soft bg-surface-1 px-4 py-3.5 text-[13.5px] leading-relaxed text-fg-secondary"
           >
             Everyone bound to these roles in {@pending.environment.name} gains capabilities:
-            <span :for={{role, added} <- @pending.diff.roles_grown} class="block">
-              {role} gains {Enum.join(added, ", ")}
-            </span>
+            <.role_changes
+              changes={@pending.diff.roles_grown}
+              verb="gains"
+              capabilities={@pending.capabilities}
+            />
           </p>
 
           <.list>
             <:item title="In force now">{digest_or_none(@pending.in_force)}</:item>
-            <:item title="Capabilities added">{none_or(@pending.diff.capabilities_added)}</:item>
-            <:item title="Capabilities removed">{none_or(@pending.diff.capabilities_removed)}</:item>
+            <:item title="Capabilities added">
+              <.capability_list
+                names={@pending.diff.capabilities_added}
+                capabilities={@pending.capabilities}
+              />
+            </:item>
+            <:item title="Capabilities removed">
+              <.capability_list
+                names={@pending.diff.capabilities_removed}
+                capabilities={@pending.capabilities}
+              />
+            </:item>
             <:item title="Roles added">{none_or(@pending.diff.roles_added)}</:item>
             <:item title="Roles removed">{none_or(@pending.diff.roles_removed)}</:item>
             <:item title="Roles that shrink">
-              {none_or(
-                Enum.map(@pending.diff.roles_shrunk, fn {role, removed} ->
-                  "#{role} loses #{Enum.join(removed, ", ")}"
-                end)
-              )}
+              <.role_changes
+                changes={@pending.diff.roles_shrunk}
+                verb="loses"
+                capabilities={@pending.capabilities}
+              />
             </:item>
           </.list>
 
@@ -155,9 +169,13 @@ defmodule EhosWeb.ApplicationLive do
           </:col>
           <:col :let={{_id, row}} label="Submitted">{row.version.inserted_at}</:col>
           <:col :let={{_id, row}} label="Roles">
-            <span :for={{role, capabilities} <- row.roles} class="block">
-              <span class="font-medium text-fg">{role}</span>: {Enum.join(capabilities, ", ")}
-            </span>
+            <div :for={role <- row.roles} class="role mb-2 last:mb-0" data-role={role.name}>
+              <span class="text-fg">{role.label}</span>
+              <span class="font-mono text-[11px] text-fg-tertiary">{role.name}</span>
+              <span :for={capability <- role.capabilities} class="block pl-3">
+                <.capability name={capability.name} described={capability} />
+              </span>
+            </div>
           </:col>
         </.table>
       </div>

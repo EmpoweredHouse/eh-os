@@ -11,6 +11,9 @@ defmodule EhosWeb.CredentialsLive do
 
   use EhosWeb, :live_view
 
+  import EhosWeb.CapabilityComponents
+
+  alias Ehos.Applications
   alias Ehos.Credentials
 
   @impl true
@@ -37,9 +40,9 @@ defmodule EhosWeb.CredentialsLive do
             {Calendar.strftime(@issued.expires_at, "%H:%M:%S UTC")}
           </time>
         </h2>
-        <p :if={@issued.capabilities != []} id="issued-capabilities" class="text-sm">
-          It carries {Enum.join(@issued.capabilities, ", ")}.
-        </p>
+        <div :if={@issued.capabilities != []} id="issued-capabilities" class="text-sm">
+          It carries: <.capability_list names={@issued.capabilities} capabilities={@described} />
+        </div>
         <p class="text-sm">Copy it now: it is not shown again.</p>
         <textarea id="issued-token" readonly rows="6" class="textarea w-full font-mono text-xs">{@issued.token}</textarea>
       </section>
@@ -55,7 +58,8 @@ defmodule EhosWeb.CredentialsLive do
      socket
      |> assign(:options, for({label, audience} <- audiences, do: {label, encode(audience)}))
      |> assign(:form, to_form(%{"audience" => "ehos"}, as: :credential))
-     |> assign(:issued, nil)}
+     |> assign(:issued, nil)
+     |> assign(:described, %{})}
   end
 
   @impl true
@@ -67,7 +71,8 @@ defmodule EhosWeb.CredentialsLive do
          socket
          |> clear_flash()
          |> assign(:form, to_form(%{"audience" => audience}, as: :credential))
-         |> assign(:issued, issued)}
+         |> assign(:issued, issued)
+         |> assign(:described, described(decode(audience)))}
 
       {:error, reason} ->
         {:noreply, socket |> assign(:issued, nil) |> put_flash(:error, message(reason))}
@@ -84,6 +89,13 @@ defmodule EhosWeb.CredentialsLive do
 
   defp message(:unknown_audience), do: "That application or environment does not exist."
   defp message(:forbidden), do: "Sign in to receive a credential."
+
+  # What the capabilities a credential carries are, read from the version in force; EHOS's own
+  # carries none.
+  defp described({:application, application_id, environment_id}),
+    do: Applications.capabilities_in_force(application_id, environment_id)
+
+  defp described(_ehos), do: %{}
 
   defp encode(:ehos), do: "ehos"
 

@@ -55,6 +55,22 @@ defmodule EhosWeb.BindingsLiveTest do
     assert has_element?(view, "#bindings-#{binding.id}", "taxvision in staging")
   end
 
+  # #177: what binding an application role grants, before it is bound.
+  test "the application roles in force are shown with what each grants", c do
+    view = open(c.conn, c.administrator)
+
+    role = ~s(#application-roles .role[data-role="taxvision.accountant"])
+    assert has_element?(view, "#application-roles", "taxvision in staging")
+    assert has_element?(view, "#application-roles", "taxvision in production")
+    assert has_element?(view, role)
+
+    assert has_element?(
+             view,
+             ~s(#application-roles [data-capability="taxvision.retrigger_verification"]),
+             "Ponowienie weryfikacji rejestrowej"
+           )
+  end
+
   test "an application administrator binding ehos.administrator is refused and told why", c do
     app_admin = person_fixture()
     bind_role(app_admin, "ehos.application_administrator", {:application, c.app})
