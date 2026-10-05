@@ -253,17 +253,42 @@ defmodule Ehos.Applications do
     end
   end
 
-  # D-32: what an activation changes is recorded with it, a role's growth included.
+  # D-32: what an activation changes is recorded with it, a role's growth included, and what a
+  # diff of names cannot see: a capability's label, kind or principals, or a role's label, changed
+  # under the same name (#185).
   defp activation_details(current, version) do
-    diff = diff(current && ManifestVersion.authority(current), ManifestVersion.authority(version))
+    from = current && ManifestVersion.authority(current)
+    to = ManifestVersion.authority(version)
 
     %{
       "replaced" => current && current.digest,
       "authority" => authority_change(current, version.authority_digest),
       "authority_digest" => version.authority_digest,
-      "diff" => recordable(diff)
+      "diff" => recordable(diff(from, to)),
+      "redescribed" => recordable_redescribed(redescribed(from, to))
     }
   end
+
+  # As JSON holds it: string keys, a kind as its name, and of each change only what changed, so a
+  # row keeps no label that stayed as it was.
+  defp recordable_redescribed(changes) do
+    for %{name: name, from: from, to: to} <- changes do
+      changed = for {key, value} <- from, to[key] != value, do: key
+
+      %{
+        "name" => name,
+        "from" => recordable_description(Map.take(from, changed)),
+        "to" => recordable_description(Map.take(to, changed))
+      }
+    end
+  end
+
+  defp recordable_description(description),
+    do:
+      Map.new(description, fn {key, value} -> {Atom.to_string(key), recordable_value(value)} end)
+
+  defp recordable_value(value) when is_atom(value), do: Atom.to_string(value)
+  defp recordable_value(value), do: value
 
   @doc """
   Keeps a parsed manifest as a version of its application, which is created when EHOS does not
@@ -606,7 +631,12 @@ defmodule Ehos.Applications do
   `label` for that person (docs/manifest.md), and whether it is a command, a query or a recording
   (D-73). A v1 declares commands only.
   """
-  @type described :: %{name: String.t(), label: String.t(), kind: :command | :query | :record}
+  @type described :: %{
+          name: String.t(),
+          label: String.t(),
+          kind: :command | :query | :record,
+          principals: [String.t()]
+        }
 
   @doc """
   The capabilities of a version, or of a manifest's canonical form or authority form of any
@@ -621,7 +651,12 @@ defmodule Ehos.Applications do
   def capabilities(%{} = document) do
     Map.new(authority(document)["capabilities"], fn capability ->
       {capability["name"],
-       %{name: capability["name"], label: capability["label"], kind: kind(capability)}}
+       %{
+         name: capability["name"],
+         label: capability["label"],
+         kind: kind(capability),
+         principals: Enum.sort(capability["principals"] || [])
+       }}
     end)
   end
 
@@ -698,17 +733,18 @@ defmodule Ehos.Applications do
     for one removed;
   - `roles_added`, each role added, described as `t:described_role/0`, so that what binding it
     grants is read before it is in force;
-  - `redescribed`, each capability both have whose label or kind changed, and each role both have
-    whose label changed, as `from` and `to` say it. Neither changes a name, so the diff names
-    neither; both change the authority digest, and what a person reads before binding a role;
-  - `kinds_changed`, those of `redescribed` whose kind changed: a query that becomes a command
-    lets everyone bound to a role that holds it act where they only read (D-73).
+  - `redescribed`, each capability both have whose label, kind or principals changed, and each
+    role both have whose label changed, as `from` and `to` say it. None changes a name, so the diff
+    names none; each changes the authority digest, and what a person reads before binding a role;
+  - `grants_changed`, those of `redescribed` whose kind or principals changed: a query that
+    becomes a command lets everyone bound to a role that holds it act where they only read (D-73),
+    and new principals let another kind of principal use it (#185).
   """
   @type described_diff :: %{
           capabilities: %{String.t() => described()},
           roles_added: [described_role()],
           redescribed: [%{name: String.t(), from: map(), to: map()}],
-          kinds_changed: [%{name: String.t(), from: map(), to: map()}]
+          grants_changed: [%{name: String.t(), from: map(), to: map()}]
         }
 
   @doc """
@@ -723,13 +759,17 @@ defmodule Ehos.Applications do
     diff = diff(from, to)
     before = capabilities(from)
     later = capabilities(to)
-    capabilities_redescribed = redescribed(before, later)
+    capabilities_redescribed = redescribed_capabilities(before, later)
 
     %{
       capabilities: before |> Map.merge(later) |> Map.take(diff_names(diff)),
       roles_added: to |> described_roles() |> Enum.filter(&(&1.name in diff.roles_added)),
       redescribed: capabilities_redescribed ++ relabelled_roles(from, to),
-      kinds_changed: Enum.filter(capabilities_redescribed, &(&1.from.kind != &1.to.kind))
+      grants_changed:
+        Enum.filter(
+          capabilities_redescribed,
+          &(&1.from.kind != &1.to.kind or &1.from.principals != &1.to.principals)
+        )
     }
   end
 
@@ -738,15 +778,19 @@ defmodule Ehos.Applications do
     Enum.uniq(diff.capabilities_added ++ diff.capabilities_removed ++ changed)
   end
 
-  defp redescribed(before, later) do
+  # What a capability says beyond its name, which a diff of names does not see (#177, #185).
+  @redescribed [:label, :kind, :principals]
+
+  # Each capability and role whose description changed under the same name, of two authority forms.
+  defp redescribed(from, to),
+    do:
+      redescribed_capabilities(capabilities(from), capabilities(to)) ++ relabelled_roles(from, to)
+
+  defp redescribed_capabilities(before, later) do
     for {name, %{} = was} <- Enum.sort(before),
         now = later[name],
-        now != nil and {was.label, was.kind} != {now.label, now.kind},
-        do: %{
-          name: name,
-          from: Map.take(was, [:label, :kind]),
-          to: Map.take(now, [:label, :kind])
-        }
+        now != nil and Map.take(was, @redescribed) != Map.take(now, @redescribed),
+        do: %{name: name, from: Map.take(was, @redescribed), to: Map.take(now, @redescribed)}
   end
 
   defp relabelled_roles(nil, _to), do: []

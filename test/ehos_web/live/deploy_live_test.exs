@@ -126,7 +126,7 @@ defmodule EhosWeb.DeployLiveTest do
     {:ok, view, _html} = live(c.conn, ~p"/deploy")
     preview(view, c.production, %{image: @image, manifest: changed})
 
-    kind = ~s(#deploy-kinds-changed .redescribed[data-name="ledger.flag_entry"])
+    kind = ~s(#deploy-grants-changed .redescribed[data-name="ledger.flag_entry"])
     assert has_element?(view, kind <> ~s( .now), ~r/^\s*Flag an entry\s*$/)
     assert has_element?(view, kind <> ~s( .was-kind[data-kind="command"]))
     assert has_element?(view, kind <> ~s( .now-kind[data-kind="query"]))
@@ -136,6 +136,25 @@ defmodule EhosWeb.DeployLiveTest do
              ~s(#deploy-preview .role[data-role="ledger.reader"] [data-capability="ledger.flag_entry"]),
              "Flag an entry"
            )
+  end
+
+  # #185: another kind of principal may use a capability under the same name.
+  test "says a capability whose principals change, as a warning", c do
+    cluster_takes_it()
+    {:ok, _} = Deployments.deploy(c.admin, c.production, @image, v2())
+
+    changed =
+      v2()
+      |> Jason.decode!()
+      |> put_in(["offers", "capabilities", Access.at(0), "principals"], ["agent", "human"])
+      |> Jason.encode!()
+
+    {:ok, view, _html} = live(c.conn, ~p"/deploy")
+    preview(view, c.production, %{image: @image, manifest: changed})
+
+    changed = ~s(#deploy-grants-changed .redescribed[data-name="ledger.flag_entry"])
+    assert has_element?(view, changed <> " .was-principals", ~r/^\s*human\s*$/)
+    assert has_element?(view, changed <> " .now-principals", ~r/^\s*agent, human\s*$/)
   end
 
   test "previews an uploaded manifest", c do
