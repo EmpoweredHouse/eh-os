@@ -358,20 +358,19 @@ defmodule Ehos.Applications.Manifest do
   def authority_form(%{"schema" => "ehos.manifest/v2"} = canonical) do
     offers = Map.fetch!(canonical, "offers")
 
+    authority(canonical, offers)
+    |> put_present("needs", Map.take(canonical["needs"] || %{}, V2.authority_needs()))
+  end
+
+  def authority_form(%{"schema" => @schema} = canonical), do: authority(canonical, canonical)
+
+  # One builder for every version, so that a v1 and a v2 that offer the same keep one digest.
+  defp authority(canonical, offers) do
     %{
       "application" => Map.fetch!(canonical, "application"),
       "capabilities" => offers |> Map.fetch!("capabilities") |> Enum.map(&authority_capability/1),
       "roles" => Map.fetch!(offers, "roles")
     }
-    |> put_present("needs", Map.take(canonical["needs"] || %{}, V2.authority_needs()))
-  end
-
-  def authority_form(%{"schema" => @schema} = canonical) do
-    canonical
-    |> Map.take(~w(application capabilities roles))
-    |> Map.update!("capabilities", fn capabilities ->
-      Enum.map(capabilities, &authority_capability/1)
-    end)
   end
 
   # D-76: a capability's `process` names the business process of its contract, and grants nothing.

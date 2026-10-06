@@ -4,6 +4,7 @@ defmodule Ehos.Applications.AuthorityFormTest do
 
   alias Ehos.Applications
   alias Ehos.Applications.Manifest
+  alias Ehos.Applications.Manifest.V2
 
   @moduletag evidence: "D-76"
 
@@ -43,32 +44,67 @@ defmodule Ehos.Applications.AuthorityFormTest do
     unchanged = Applications.diff(nil, %{"capabilities" => [], "roles" => []})
 
     changes =
-      capability_changes() ++ role_changes() ++ [Map.put(read(@v2), "contracts", @contracts)]
+      capability_changes() ++
+        role_changes() ++
+        [{{:manifest, "contracts"}, Map.put(read(@v2), "contracts", @contracts)}]
 
-    parsed =
-      for change <- changes, {:ok, parsed} <- [Manifest.parse(Jason.encode!(change))], do: parsed
+    valid =
+      for {field, change} <- changes,
+          {:ok, parsed} <- [Manifest.parse(Jason.encode!(change))],
+          do: {field, parsed}
 
-    # Most of them are valid, so the test is not vacuous.
-    assert length(parsed) > 10
+    # Each field is changed in at least one valid way, so none is skipped by being refused.
+    assert valid |> Enum.map(&elem(&1, 0)) |> Enum.uniq() |> Enum.sort() ==
+             changes |> Enum.map(&elem(&1, 0)) |> Enum.uniq() |> Enum.sort()
 
-    for to <- parsed, to.authority_digest != original.authority_digest do
+    for {field, to} <- valid, to.authority_digest != original.authority_digest do
       diff = Applications.diff(original.authority, to.authority)
       described = Applications.described_diff(original.authority, to.authority)
 
       assert diff != unchanged or described.redescribed != [],
-             "the authority digest moved but the review shows nothing: #{to.canonical}"
+             "#{inspect(field)} moved the authority digest but the review shows nothing"
     end
   end
 
-  # Each key of each capability changed in each way that can be valid, and each declaration turned
-  # into another kind.
+  # The keys of `needs` marked as authority are in the form too, and no review shows them yet. The
+  # change that marks the first one makes the review show it, and adds it to the test above.
+  test "no key of needs is authority yet" do
+    assert V2.authority_needs() == []
+  end
+
+  # Each key of each capability changed in each way that can be valid, each declaration turned into
+  # another kind, and the capability renamed, its name and its command together, as a role names it.
   defp capability_changes do
     document = read(@v2)
     capabilities = document["offers"]["capabilities"]
 
     for {capability, index} <- Enum.with_index(capabilities),
         key <- Map.keys(capability) ++ ~w(query record),
-        value <- variants(key, capability) do
+        change <- changes(document, index, capability, key) do
+      {{:capability, key}, change}
+    end
+  end
+
+  defp changes(document, index, capability, key) when key in ~w(name command) do
+    renamed = %{
+      capability
+      | "name" => capability["name"] <> "_x",
+        "command" => capability["command"] <> "_x"
+    }
+
+    roles =
+      for role <- document["offers"]["roles"],
+          do: Map.update!(role, "capabilities", &rename(&1, capability["name"], renamed["name"]))
+
+    [
+      document
+      |> put_in(["offers", "capabilities", Access.at(index)], renamed)
+      |> put_in(["offers", "roles"], roles)
+    ]
+  end
+
+  defp changes(document, index, capability, key) do
+    for value <- variants(key, capability) do
       replaced =
         if key in ~w(query record) do
           capability |> Map.delete("command") |> Map.put(key, value)
@@ -80,6 +116,8 @@ defmodule Ehos.Applications.AuthorityFormTest do
     end
   end
 
+  defp rename(names, from, to), do: Enum.map(names, &if(&1 == from, do: to, else: &1))
+
   defp role_changes do
     document = read(@v2)
 
@@ -89,17 +127,11 @@ defmodule Ehos.Applications.AuthorityFormTest do
           {"capabilities", ["ledger.flag_entry", "ledger.record_entry"]},
           {"name", role["name"] <> "_x"}
         ] do
-      put_in(document, ["offers", "roles", Access.at(index), key], value)
+      {{:role, key}, put_in(document, ["offers", "roles", Access.at(index), key], value)}
     end
   end
 
   defp variants("principals", _capability), do: [["agent"], ["agent", "human"]]
   defp variants(key, capability) when key in ~w(query record), do: [capability["command"]]
-
-  defp variants(key, capability) do
-    case capability[key] do
-      value when is_binary(value) -> [value <> "_x", value <> " changed"]
-      _other -> []
-    end
-  end
+  defp variants(key, capability), do: [capability[key] <> "_x", capability[key] <> " changed"]
 end
