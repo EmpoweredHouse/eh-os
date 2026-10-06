@@ -22,6 +22,8 @@
     },
   ],
   labels: ["dependencies"],
+  // A pull request's first line says what it belongs to (CONTRIBUTING.md); an update has no issue.
+  prHeader: "No issue: a dependency update by Renovate.",
   schedule: ["before 6am on monday"],
   timezone: "Europe/Warsaw",
   // Patch updates of development-only tools are grouped to keep review cheap.

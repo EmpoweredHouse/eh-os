@@ -17,7 +17,7 @@ what showed it works. Copying either into the other makes two versions, and one 
 
 ## What goes where
 
-`CONTRIBUTING.md`, "Where things live", has the one table of what `docs/ROADMAP.md`, a plan, an issue,
+`CONTRIBUTING.md`, "Where the work is recorded", has the one table of what `docs/ROADMAP.md`, a plan, an issue,
 `docs/adr/`, `docs/evidence/`, a pull request and the code each hold. This skill does not repeat it; it says
 what an assistant does at each step.
 
@@ -77,7 +77,7 @@ without the code, and an engineer who will build or review it. Neither part is c
 - **The technical part has no such limit.** Modules, files, endpoints, records (`D-64`), requirements and
   failure modes (`REQ-xx`, `FM-xx`), the order of the work — whatever an engineer needs. A code still never
   stands alone: its meaning first, then the code, linked, "a sign-in lasts at most 12 hours
-  ([D-66](…))".
+  ([D-66](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0066-pkce-stays-required-and-the-conformance-gate-runs-the-basic-modules-with-private-key-jwt.md))".
 - **Scope as two short lists:** what is in, and what is deliberately out, with why for each "out".
 - **Done when, as something checkable:** a test that passes, a page that shows something, a command and
   what it prints, a CI job.

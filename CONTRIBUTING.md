@@ -30,7 +30,7 @@ them goes stale, so each place links to the next instead.
 | --- | --- | --- |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Which stages, in what order, and which one is current? | When a stage starts or closes |
 | A stage's plan in [docs/plans/](docs/plans/) | Where is this stage, and which step is next? Its steps, a few lines each before they start, and a "Status / handoff" table: each step's state, issue and pull requests | When a step starts or ends |
-| A GitHub issue | Why and how was this step done, or what did a review leave? In short for anyone, then the technical detail, scope, done when, decisions with the options they beat, the review | While the work goes on; closed when it is merged |
+| A GitHub issue | Why and how was this step done, or what did a review leave? In short for anyone, then the technical detail, scope, done when, decisions with the options they beat, the review | While the work goes on; closed by the pull request that says `Closes #N`, or by hand after its closing comment when the work was merged in another repository |
 | A milestone | Everything one stage opened: its steps and the follow-ups its reviews filed | Created with the stage's plan, closed with the stage |
 | [docs/adr/](docs/adr/README.md) | Why is EHOS shaped this way? A decision past the threshold under [Decisions](#decisions), with the options considered | When such a decision is made; an accepted record is superseded, never rewritten |
 | [docs/evidence/](docs/evidence/) | What proves a stage is done? | Once, when the stage closes |
