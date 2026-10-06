@@ -8,8 +8,8 @@ defmodule Ehos.Repo.Migrations.AuthorityDigestWithoutProcessAndContracts do
   # migration has run. No key of `needs` is authority when it is written, so none is in the form, as
   # in the migration of 29 September; the change that marks the first one gives it to both, since a
   # re-run after a rollback runs this one last. A decision recomputes the digest of the version in
-  # force from its document (`ManifestVersion.current_authority_digest/1`), so a stale column
-  # decides nothing. No stored manifest digest or canonical form changes, and a deployment's
+  # force from its document (`Applications.authority_change/2`), so a stale column decides nothing,
+  # and a version submitted again is given the digest of the rules in force. No stored manifest digest or canonical form changes, and a deployment's
   # `authority_digest` stays as it was recorded.
   def up, do: recompute(&authority_form/1)
 

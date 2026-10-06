@@ -106,7 +106,7 @@ defmodule Ehos.Applications.Manifest do
          canonical: canonical,
          digest: digest(canonical),
          authority: authority,
-         authority_digest: authority |> Jcs.encode() |> digest()
+         authority_digest: authority_digest(authority)
        }}
     end
   end
@@ -375,6 +375,10 @@ defmodule Ehos.Applications.Manifest do
 
   # D-76: a capability's `process` names the business process of its contract, and grants nothing.
   defp authority_capability(capability), do: Map.delete(capability, "process")
+
+  @doc "The authority digest of an authority form (`authority_form/1`): the digest of its RFC 8785 bytes."
+  @spec authority_digest(map()) :: String.t()
+  def authority_digest(authority), do: authority |> Jcs.encode() |> digest()
 
   @doc "The digest of a manifest's canonical bytes: `sha256:` and the lowercase hex SHA-256."
   @spec digest(String.t()) :: String.t()

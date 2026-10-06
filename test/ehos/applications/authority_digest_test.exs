@@ -115,6 +115,30 @@ defmodule Ehos.Applications.AuthorityDigestTest do
     assert event.details["diff"]["roles_grown"] == %{"ledger.clerk" => ["ledger.flag_entry"]}
   end
 
+  # D-76: a governance plane still on older rules during a rollout can store a version after the
+  # migration has recomputed the column.
+  @tag evidence: "D-76"
+  test "a stale stored authority digest decides nothing, and is replaced when the version is submitted again",
+       %{scope: scope, environment: environment} do
+    first = submit(scope, read(@v1))
+    {:ok, _} = Applications.activate(scope, first, environment)
+
+    Repo.update_all(from(v in Applications.ManifestVersion, where: v.id == ^first.id),
+      set: [authority_digest: "sha256:written-under-d52"]
+    )
+
+    version = submit(scope, read(@v2))
+    {:ok, _} = Applications.activate(scope, version, environment)
+    assert activation(version).details["authority"] == "unchanged"
+
+    again = submit(scope, read(@v1))
+    assert again.id == first.id
+    assert again.authority_digest == version.authority_digest
+
+    assert Repo.get!(Applications.ManifestVersion, first.id).authority_digest ==
+             version.authority_digest
+  end
+
   test "a v2 in force grants the roles its offers name", %{scope: scope, environment: environment} do
     version = submit(scope, read(@v2))
     {:ok, _} = Applications.activate(scope, version, environment)
