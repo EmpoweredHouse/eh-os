@@ -190,9 +190,25 @@ defmodule Ehos.Applications do
     version =
       ManifestVersion
       |> Repo.get_by!(application_id: application.id, digest: digest)
+      |> with_authority_digest(parsed.authority_digest)
       |> Map.put(:application, application)
 
     {:ok, {version, if(version.id == candidate.id, do: :created, else: :known)}}
+  end
+
+  # D-76: a version stored by a governance plane on older rules, during a rollout after the migration
+  # recomputed the column, is given the digest of the rules in force when it is submitted again, so
+  # what a deployment of it records and the console shows agree with what was decided.
+  defp with_authority_digest(%ManifestVersion{authority_digest: digest} = version, digest),
+    do: version
+
+  defp with_authority_digest(version, digest) do
+    {1, _} =
+      Repo.update_all(from(v in ManifestVersion, where: v.id == ^version.id),
+        set: [authority_digest: digest]
+      )
+
+    %{version | authority_digest: digest}
   end
 
   # Two first submissions of one name may race: the unique index keeps one row, and both use it.
@@ -259,11 +275,12 @@ defmodule Ehos.Applications do
   defp activation_details(current, version) do
     from = current && ManifestVersion.authority(current)
     to = ManifestVersion.authority(version)
+    authority_digest = Manifest.authority_digest(to)
 
     %{
       "replaced" => current && current.digest,
-      "authority" => authority_change(current, version.authority_digest),
-      "authority_digest" => version.authority_digest,
+      "authority" => change(from, authority_digest),
+      "authority_digest" => authority_digest,
       "diff" => recordable(diff(from, to)),
       "redescribed" => recordable_redescribed(redescribed(from, to))
     }
@@ -339,11 +356,19 @@ defmodule Ehos.Applications do
   @doc """
   Whether putting in force a version whose authority digest is `authority_digest`, where
   `current` is, changes anyone's authority (D-52): `"unchanged"` when `current` has that authority
-  digest, `"changed"` otherwise, and when nothing is in force.
+  digest, `"changed"` otherwise, and when nothing is in force. `current`'s digest is computed from
+  its stored document, not read from its row's `authority_digest`, which a governance plane on
+  older rules may have written during a rollout (D-76).
   """
   @spec authority_change(ManifestVersion.t() | nil, String.t()) :: String.t()
-  def authority_change(%ManifestVersion{authority_digest: digest}, digest), do: "unchanged"
-  def authority_change(_current, _authority_digest), do: "changed"
+  def authority_change(current, authority_digest),
+    do: change(current && ManifestVersion.authority(current), authority_digest)
+
+  # The same, from the authority form of the version in force, when the caller has it already.
+  defp change(nil, _authority_digest), do: "changed"
+
+  defp change(from, authority_digest),
+    do: if(Manifest.authority_digest(from) == authority_digest, do: "unchanged", else: "changed")
 
   # The diff as JSON holds it: the pairs of a role and its capabilities become an object, an empty
   # one when no role grew or shrank, so each key has one type.
@@ -511,7 +536,7 @@ defmodule Ehos.Applications do
       version: version,
       environment: environment,
       in_force: in_force,
-      authority: authority_change(in_force, version.authority_digest),
+      authority: change(from, Manifest.authority_digest(to)),
       diff: diff,
       described: described_diff(from, to)
     }

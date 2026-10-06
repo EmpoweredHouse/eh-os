@@ -115,6 +115,41 @@ defmodule Ehos.DeploymentsTest do
       refute Enum.any?(preview.refusals, &(&1 =~ "ehos.application.register"))
     end
 
+    @tag evidence: "D-76"
+    test "nothing, for a manifest that changes only a capability's process or its contracts, which needs deploy alone",
+         c do
+      changed =
+        v2()
+        |> put_in(["offers", "capabilities", Access.at(0), "process"], "ledger")
+        |> update_in(["offers", "capabilities", Access.at(1)], &Map.delete(&1, "process"))
+        |> Map.put("contracts", [
+          %{"name" => "ledger.entries", "version" => "3a084adae5da", "digest" => "sha256:0"}
+        ])
+
+      assert {:ok, preview} = preview(c.operator, c.production, changed)
+
+      refute preview.digest == c.in_force.digest
+      assert preview.authority == "unchanged"
+      assert preview.register == %{needed: false, held: false}
+      refute Enum.any?(preview.refusals, &(&1 =~ "ehos.application.register"))
+    end
+
+    # A governance plane still on D-52's rules during a rollout can store a version after the
+    # migration has recomputed the column: its stored authority digest decides nothing.
+    @tag evidence: "D-76"
+    test "nothing, for a version in force whose stored authority digest was written under older rules",
+         c do
+      Repo.update_all(
+        from(v in Applications.ManifestVersion, where: v.id == ^c.in_force.id),
+        set: [authority_digest: "sha256:written-under-d52"]
+      )
+
+      assert {:ok, preview} = preview(c.operator, c.production, v2())
+
+      assert preview.authority == "unchanged"
+      assert preview.register == %{needed: false, held: false}
+    end
+
     @tag evidence: "D-10"
     test "a role that grows is shown, and without ehos.application.register the deployment would be refused",
          c do

@@ -106,7 +106,7 @@ defmodule Ehos.Applications.Manifest do
          canonical: canonical,
          digest: digest(canonical),
          authority: authority,
-         authority_digest: authority |> Jcs.encode() |> digest()
+         authority_digest: authority_digest(authority)
        }}
     end
   end
@@ -344,11 +344,12 @@ defmodule Ehos.Applications.Manifest do
 
   @doc """
   The authority form of a manifest in its canonical form, of any version: everything it says about
-  authority, and nothing else (D-52). It holds `application`, `contracts` when there are any,
-  `capabilities` and `roles` at its top level, v2's taken out of `offers`, and, under `needs`, the
-  keys of v2's `needs` marked as authority (`V2.authority_needs/0`), left out when there are none.
-  Under `needs` they cannot take the place of the offers, whatever they are named. `engine` is not
-  in it.
+  authority, and nothing else (D-52). It holds `application`, `capabilities` and `roles` at its top
+  level, v2's taken out of `offers`, and, under `needs`, the keys of v2's `needs` marked as
+  authority (`V2.authority_needs/0`), left out when there are none. Under `needs` they cannot take
+  the place of the offers, whatever they are named. `engine` is not in it, nor, since D-76,
+  `contracts` or a capability's `process`: they grant nothing, and no review shows them, so a change
+  to them alone must not ask for `ehos.application.register`.
 
   Its lists are sorted because the canonical form's are, so it is built from a canonical form: a
   version's stored document, or `canonical_map/1`'s.
@@ -357,17 +358,27 @@ defmodule Ehos.Applications.Manifest do
   def authority_form(%{"schema" => "ehos.manifest/v2"} = canonical) do
     offers = Map.fetch!(canonical, "offers")
 
-    %{
-      "application" => Map.fetch!(canonical, "application"),
-      "capabilities" => Map.fetch!(offers, "capabilities"),
-      "roles" => Map.fetch!(offers, "roles")
-    }
-    |> put_present("contracts", canonical["contracts"])
+    authority(canonical, offers)
     |> put_present("needs", Map.take(canonical["needs"] || %{}, V2.authority_needs()))
   end
 
-  def authority_form(%{"schema" => @schema} = canonical),
-    do: Map.take(canonical, ~w(application contracts capabilities roles))
+  def authority_form(%{"schema" => @schema} = canonical), do: authority(canonical, canonical)
+
+  # One builder for every version, so that a v1 and a v2 that offer the same keep one digest.
+  defp authority(canonical, offers) do
+    %{
+      "application" => Map.fetch!(canonical, "application"),
+      "capabilities" => offers |> Map.fetch!("capabilities") |> Enum.map(&authority_capability/1),
+      "roles" => Map.fetch!(offers, "roles")
+    }
+  end
+
+  # D-76: a capability's `process` names the business process of its contract, and grants nothing.
+  defp authority_capability(capability), do: Map.delete(capability, "process")
+
+  @doc "The authority digest of an authority form (`authority_form/1`): the digest of its RFC 8785 bytes."
+  @spec authority_digest(map()) :: String.t()
+  def authority_digest(authority), do: authority |> Jcs.encode() |> digest()
 
   @doc "The digest of a manifest's canonical bytes: `sha256:` and the lowercase hex SHA-256."
   @spec digest(String.t()) :: String.t()

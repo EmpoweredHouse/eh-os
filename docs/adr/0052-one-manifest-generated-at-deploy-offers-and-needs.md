@@ -7,6 +7,10 @@ consulted: [eh-os-contract PLAN.md, its decision of 29 September 2026 on one gen
 
 # D-52 · At deploy, `eh-os-contract` extends `ehos.yaml` with what the contracts offer into one application manifest, and a deployment records it with the image's digest
 
+*Amended by [D-76](0076-the-authority-form-leaves-out-a-capability-s-process-and-the-manifest-s-contracts.md)
+(accepted, 6 October 2026):* the authority form leaves out a capability's `process` and the
+top-level `contracts`, which stay in the manifest digest.
+
 Amends [D-32](0032-application-manifest.md) and [D-38](0038-manifest-schema-and-digest.md), which
 are accepted and are not rewritten. Builds on [D-51](0051-ehos-yaml-is-defined-by-ehos.md).
 

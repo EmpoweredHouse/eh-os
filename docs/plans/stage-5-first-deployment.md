@@ -669,7 +669,9 @@ would mix a binding into the environment.
   - `POST https://ehos.localhost/api/ehos-yaml/check`, with a credential from the local cluster:
     - the manifest is valid, `ehos.manifest/v1`, `application: ledger`, digest
       `sha256:4a3edef7eb28f2d32d60c7af8a917ab1f260c0885a75a4d2e2d04262c7044c6d`, authority digest
-      `sha256:2fe74184f3c507b45a30efd9c39ddd972e0ee24d67a1c7c7fca840695a875e59`. It equals
+      `sha256:2fe74184f3c507b45a30efd9c39ddd972e0ee24d67a1c7c7fca840695a875e59` (under D-52's
+      authority form; since D-76 it is
+      `sha256:a9458b8cb83a4b2e2a89bba8027290639fa8a9965771b51829d32e57375054dc`). It equals
       `test/support/fixtures/manifests/ledger.json` in meaning;
     - `ehos.yaml` is valid as `ehos.yaml/v1`.
   - CI in `ehos-tools` on its last two merges, `00d57d0` (#5) and `2db1904` (#7), was still
