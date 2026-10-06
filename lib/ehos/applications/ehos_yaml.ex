@@ -187,7 +187,8 @@ defmodule Ehos.Applications.EhosYaml do
       ) ++
       [
         {"engine", "from the contracts: the library and version that run them"},
-        {"contracts", "from the contracts: each one's name, version and digest"},
+        {"contracts",
+         "from the contracts, when the generator writes them: each one's id, version and digest"},
         {"offers", "from the contracts: the capabilities and roles they declare"}
       ]
   end

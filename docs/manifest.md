@@ -117,7 +117,7 @@ is refused, and the refusal names it.
 | `capabilities` | yes | At least one capability, below |
 | `roles` | yes | At least one role, below |
 | `engine` | no | The generator that wrote the document: `name` and `version`, both strings |
-| `contracts` | no | The contracts it was generated from: each with `name`, `version` and `digest`, all strings, names unique |
+| `contracts` | no | The contracts it was generated from: each with `name` (the contract's id, such as `appunite_equipment.computers`), `version` and `digest`, all strings, names unique. Informational: it is in the manifest digest, not in the authority digest ([D-76](adr/0076-the-authority-form-leaves-out-a-capability-s-process-and-the-manifest-s-contracts.md)) |
 
 A **capability**:
 
@@ -126,7 +126,7 @@ A **capability**:
 | `name` | yes | `<application>.<command>`: the namespace, a dot, and `command`, so at most 127 characters |
 | `command` | yes | The declared command: lowercase letters, digits and underscores, starting with a letter, at most 63 characters |
 | `label` | yes | What a person reads before binding a role that holds it: one line of at most 256 characters and 2048 bytes, with no control, format or separator character (a line break, a direction mark, a zero-width space) and no private-use one ([D-75](adr/0075-a-label-is-at-most-256-characters-and-holds-no-control-or-format-character.md)) |
-| `process` | no | The process the command belongs to |
+| `process` | no | The business process of the capability's contract, left out when the contract has none. Informational: EHOS checks only that it is a string, grants, groups and filters nothing by it, and leaves it out of the authority digest ([D-76](adr/0076-the-authority-form-leaves-out-a-capability-s-process-and-the-manifest-s-contracts.md)) |
 | `principals` | yes | The kinds of principal that may issue it, at least one, each a lowercase identifier of at most 63 characters, none twice |
 
 A **role**:
@@ -210,15 +210,16 @@ name, a label, a role's capabilities, a port or a path is a new one.
 
 The **authority digest** covers what the document says about authority, and nothing else (D-52). It
 is the digest, taken the same way, of the **authority form**: an object holding `application`,
-`contracts` when there are any, `capabilities` and `roles`, v2's taken out of `offers`, and a
-`needs` holding the keys of `needs` marked as authority, left out while there are none, each sorted
-as above. `schema` and `engine` are not in it. It is
-built the same way from v1 and v2, so a v1 and a v2 that offer the same have the same authority
-digest, and a v2 that changes only `serves`, `health` or `needs.database` keeps it.
+`capabilities`, each without its `process`, and `roles`, v2's taken out of `offers`, and a `needs`
+holding the keys of `needs` marked as authority, left out while there are none, each sorted as
+above. `schema`, `engine` and `contracts` are not in it (D-76). It is built the same way from v1 and
+v2, so a v1 and a v2 that offer the same have the same authority digest, and a v2 that changes only
+`serves`, `health`, `needs.database`, `contracts` or a capability's `process` keeps it.
 
 Each version stores both. Its manifest digest is its identity, cited by activations and the audit
 record, and is never recomputed. Versions stored before v2 were given their authority digest by a
-migration that changed no manifest digest.
+migration that changed no manifest digest, and every stored version was given it again under D-76's
+form by another; a deployment keeps the authority digest it recorded.
 
 ## Examples
 
@@ -310,5 +311,5 @@ tests read this block too, and it is `test/support/fixtures/manifests/ledger.v2.
 ```
 
 Its digest is `sha256:491afd0d1fdae7faa8e8c1bd8f88e58f12a3cb2fbf0c2bb9334d75d2d0cb9629`, and its
-authority digest is `sha256:2fe74184f3c507b45a30efd9c39ddd972e0ee24d67a1c7c7fca840695a875e59`, the
+authority digest is `sha256:a9458b8cb83a4b2e2a89bba8027290639fa8a9965771b51829d32e57375054dc`, the
 same as the v1 manifest that offers the same.

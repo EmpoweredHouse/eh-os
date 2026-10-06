@@ -64,17 +64,18 @@ defmodule Ehos.Applications.ManifestV2Test do
       assert parsed.digest ==
                "sha256:491afd0d1fdae7faa8e8c1bd8f88e58f12a3cb2fbf0c2bb9334d75d2d0cb9629"
 
+      # D-76: without the capabilities' `process`.
       assert Jcs.encode(parsed.authority) ==
                ~s({"application":"ledger","capabilities":[{"command":"flag_entry",) <>
-                 ~s("label":"Flag an entry","name":"ledger.flag_entry","principals":["human"],) <>
-                 ~s("process":"entries"},{"command":"record_entry","label":"Record an entry",) <>
-                 ~s("name":"ledger.record_entry","principals":["human"],"process":"entries"}],) <>
+                 ~s("label":"Flag an entry","name":"ledger.flag_entry","principals":["human"]},) <>
+                 ~s({"command":"record_entry","label":"Record an entry",) <>
+                 ~s("name":"ledger.record_entry","principals":["human"]}],) <>
                  ~s("roles":[{"capabilities":["ledger.flag_entry"],"label":"Auditor",) <>
                  ~s("name":"ledger.auditor"},{"capabilities":["ledger.record_entry"],) <>
                  ~s("label":"Clerk","name":"ledger.clerk"}]})
 
       assert parsed.authority_digest ==
-               "sha256:2fe74184f3c507b45a30efd9c39ddd972e0ee24d67a1c7c7fca840695a875e59"
+               "sha256:a9458b8cb83a4b2e2a89bba8027290639fa8a9965771b51829d32e57375054dc"
     end
 
     test "sort serves by name, and the declarations and principals under offers" do
@@ -188,7 +189,7 @@ defmodule Ehos.Applications.ManifestV2Test do
       assert parsed(engine).authority_digest == parsed(fixture()).authority_digest
     end
 
-    test "change the authority digest when a role gains a capability, a label or a contract changes" do
+    test "change the authority digest when a role gains a capability, a label or principals change" do
       original = parsed(fixture())
 
       for changed <- [
@@ -197,10 +198,7 @@ defmodule Ehos.Applications.ManifestV2Test do
               "ledger.record_entry"
             ]),
             put_in(fixture(), ["offers", "roles", Access.at(0), "label"], "Reviewer"),
-            put_in(fixture(), ["offers", "capabilities", Access.at(0), "principals"], ["agent"]),
-            Map.put(fixture(), "contracts", [
-              %{"name" => "Entries", "version" => "3a084adae5da", "digest" => "sha256:0123"}
-            ])
+            put_in(fixture(), ["offers", "capabilities", Access.at(0), "principals"], ["agent"])
           ] do
         refute parsed(changed).authority_digest == original.authority_digest
       end

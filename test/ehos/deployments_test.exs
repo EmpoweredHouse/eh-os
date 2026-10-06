@@ -115,6 +115,25 @@ defmodule Ehos.DeploymentsTest do
       refute Enum.any?(preview.refusals, &(&1 =~ "ehos.application.register"))
     end
 
+    @tag evidence: "D-76"
+    test "nothing, for a manifest that changes only a capability's process or its contracts, which needs deploy alone",
+         c do
+      changed =
+        v2()
+        |> put_in(["offers", "capabilities", Access.at(0), "process"], "ledger")
+        |> update_in(["offers", "capabilities", Access.at(1)], &Map.delete(&1, "process"))
+        |> Map.put("contracts", [
+          %{"name" => "ledger.entries", "version" => "3a084adae5da", "digest" => "sha256:0"}
+        ])
+
+      assert {:ok, preview} = preview(c.operator, c.production, changed)
+
+      refute preview.digest == c.in_force.digest
+      assert preview.authority == "unchanged"
+      assert preview.register == %{needed: false, held: false}
+      refute Enum.any?(preview.refusals, &(&1 =~ "ehos.application.register"))
+    end
+
     @tag evidence: "D-10"
     test "a role that grows is shown, and without ehos.application.register the deployment would be refused",
          c do
