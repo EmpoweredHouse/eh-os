@@ -18,6 +18,7 @@
   },
   "globs": ["**/*.md"],
   "ignores": ["**/deps/**", "**/_build/**", "node_modules/**", "cover/**", "AGENTS.md", "CLAUDE.md",
-    // Rendered inside a pull request, where sections start at level two.
-    ".github/pull_request_template.md"]
+    // Rendered inside a pull request or an issue, where the title is the heading and sections
+    // start at level two.
+    ".github/pull_request_template.md", ".github/ISSUE_TEMPLATE/**"]
 }

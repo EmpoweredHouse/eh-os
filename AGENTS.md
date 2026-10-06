@@ -9,8 +9,10 @@ built to be read, reviewed and eventually opened by people who were not in the r
 | Question | Where the answer is |
 | --- | --- |
 | What is being built right now, and what is the next step? | The current plan in `docs/plans/` — read its **Status / handoff** first. Between stages there is none: the status line of `docs/ROADMAP.md` names the next stage, whose first step is to write its plan |
+| Why and how was a step done, and what is left of it? | Its GitHub issue (label `step`, under the stage's milestone), linked from the plan's table; how to run a step through one: the `stage-step-issue` skill |
+| Where does each kind of record go? | `CONTRIBUTING.md`, "Where the work is recorded" |
 | What is EHOS and why? | `docs/VISION.md`, `docs/ARCHITECTURE.md` |
-| Why was something decided? | `docs/adr/README.md` (D-24 on), `docs/ADR.md` (D-01–D-23) |
+| Why was something decided? | `docs/adr/README.md` (D-24 on), `docs/ADR.md` (D-01–D-23); a smaller decision is a comment on its step's issue |
 | What counts as proof? | `docs/TESTING.md`, and the stage's record in `docs/evidence/` |
 | How must code, tests and commits look? | `CONTRIBUTING.md` — binding for agents as well as people |
 | How must the console look? | `docs/DESIGN.md`; the design system is the `ehos_design` package from ehos-tools (D-72) |
@@ -24,6 +26,9 @@ built to be read, reviewed and eventually opened by people who were not in the r
 - Mix is the only entry point: aliases and `mix ehos.*` tasks. No Makefile, no shell scripts.
 - Commit after every finished piece of work, verify each step, and update the plan's status section
   before the session ends.
+- Status lives in the plan, reasons live in the issue. A step's row in "Status / handoff" holds its
+  state, its issue and its pull requests; what was decided, what showed it and what was left go on the
+  issue, as comments made when they happen. Never copy one into the other.
 - Before `gh pr create`, review the change with the `pre-pr-review` skill and record it with
   `mix ehos.review record`; a hook refuses to open the pull request otherwise.
 - Check a command's own exit code: `out=$(mix test 2>&1); rc=$?; echo "$out" | tail; echo $rc`, not

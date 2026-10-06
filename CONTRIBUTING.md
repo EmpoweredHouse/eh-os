@@ -21,6 +21,59 @@ requests, documentation and decision records.
 The specification is the source of truth ([BUILDING.md](docs/BUILDING.md)). A change in behaviour
 updates the document that describes it in the same pull request.
 
+## Where the work is recorded
+
+Each place answers one question. Copying an answer into a second place makes two versions, and one of
+them goes stale, so each place links to the next instead.
+
+| Place | The question it answers | When it changes |
+| --- | --- | --- |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Which stages, in what order, and which one is current? | When a stage starts or closes |
+| A stage's plan in [docs/plans/](docs/plans/) | Where is this stage, and which step is next? Its steps, a few lines each before they start, and a "Status / handoff" table: each step's state, issue and pull requests | When a step starts or ends |
+| A GitHub issue | Why and how was this step done, or what did a review leave? In short for anyone, then the technical detail, scope, done when, decisions with the options they beat, the review | While the work goes on; closed when it is merged |
+| A milestone | Everything one stage opened: its steps and the follow-ups its reviews filed | Created with the stage's plan, closed with the stage |
+| [docs/adr/](docs/adr/README.md) | Why is EHOS shaped this way? A decision past the threshold under [Decisions](#decisions), with the options considered | When such a decision is made; an accepted record is superseded, never rewritten |
+| [docs/evidence/](docs/evidence/) | What proves a stage is done? | Once, when the stage closes |
+| A pull request | What changed in the code, how it was tested, what the review found | Once, when it is opened and as review comments are settled |
+| The code and its tests | What EHOS does | — |
+
+A decision below that threshold — the order of a step's parts, which module holds a check, what is left
+to a follow-up — is a comment on the step's issue, made when it is decided: what was chosen, what lost
+and why, and who decided. A record lists the issue it was decided under, and the issue lists its
+records. Steps finished before 6 October 2026 keep their rows in their plans and have no issues.
+
+## From a step to `main`
+
+1. **The step in its stage's plan** says, in a few lines, what it changes, what it depends on and how it
+   ends. A step not yet started may be rewritten; one already done is not.
+2. **An issue** from the "Stage step" template, under the stage's milestone, labelled `step`, opened when
+   the step starts. Its first section says for anyone what is wrong or missing and what will be
+   different; the rest is as technical as the step needs. The plan's row gets ◐ and the issue.
+3. **A branch** `stage-<n>/<NN>-<short-name>`, and commit subjects that end with the issue: `… (#201)`,
+   or `… (D-75, #201)` when a record is involved.
+4. **Decisions go on the issue as comments when they are made.** One past the threshold gets its record
+   first (`write-adr`).
+5. **A pull request** from the template. Its first line is `Closes #N` on the pull request that finishes
+   an issue, `Part of #N` on earlier ones, or `No issue: <why>` for a change that needs none — a typo, a
+   dependency bump. A check (`.github/workflows/pr-links-issue.yml`) fails a pull request whose first line
+   says none of them; it does not decide which one is right.
+6. **Before it is opened**, the author reviews it and `mix precommit` passes ([Commits and pull
+   requests](#commits-and-pull-requests)). The review's findings go on the issue too.
+7. **When it is merged**, the plan's row gets ☑ and the pull requests, and the issue a closing comment:
+   what changed for a person or an application using EHOS, what showed it, and what was left and where.
+8. **When the stage closes**, its evidence record is written from the milestone's closing comments, the
+   milestone is closed, and the roadmap's status line names the next stage.
+
+The `stage-step-issue` skill (`.claude/skills/stage-step-issue/`) is the same procedure for an
+assistant, with how an issue is written.
+
+## Following a line back to its reason
+
+- From the code: `git blame` → the commit → `(#N)` in its subject → the issue, with its decisions and
+  pull requests, or the pull request that names it.
+- From a code comment: a comment citing a decision cites its record, `# D-24: …`.
+- From a plan: a step's row → its issue → its pull requests → the code.
+
 ## Decisions
 
 Write a decision record in [docs/adr/](docs/adr/README.md) before merging code that depends on the
@@ -96,8 +149,9 @@ checks the workflows (`actionlint`, `zizmor`).
 
 - Commit messages follow the existing history: a short imperative sentence that says what changes
   for a reader ("Describe how EHOS is delivered"), with a body explaining why when it is not obvious.
-- One logical change per pull request. The description says what changed, why, how it was tested
-  and which decision or requirement it serves (`D-xx`, `REQ-xx`, `FM-xx`).
+- One logical change per pull request. Its first line names the issue it belongs to, or says why it
+  has none ([From a step to `main`](#from-a-step-to-main)); the description says what changed, why,
+  how it was tested and which decision or requirement it serves (`D-xx`, `REQ-xx`, `FM-xx`).
 - The author reviews the change before opening the pull request: two reviews of
   `origin/main..HEAD` run in parallel, `/code-review` for correctness and
   `engineering:code-review` for security and performance, every finding fixed or answered, then
@@ -110,9 +164,9 @@ checks the workflows (`actionlint`, `zizmor`).
 - A finding is settled by its weight. One in the change's own code, or one that breaks a decision
   or a requirement, is fixed in the pull request. One that is real but outside the change, or of
   low weight (it needs a crafted request, gains nobody anything, and at worst ends in an error or a
-  missing row), gets no branch of its own: it is filed as a GitHub issue labelled `follow-up`,
-  naming the pull request whose review found it, and follow-ups are taken up together, by
-  priority.
+  missing row), gets no branch of its own: it is filed as a GitHub issue from the "Follow-up"
+  template, labelled `follow-up`, under the milestone of the stage whose review found it, naming that
+  pull request, and follow-ups are taken up together, by priority.
 - Before starting work a review asked for, look for an open pull request or issue about the same
   fault or the same code. Work that touches what an open pull request touches starts from that
   branch, or waits for it to be merged, never from `main` beside it.

@@ -45,8 +45,9 @@ hook still asks for the mark: record it once you have checked the change is docu
      scenario, and add a test that fails on the old code. Check that it does, for example by
      reverting the fix and running the test.
    - **no change needed**: the finding is wrong. Write down why in one sentence.
-   - **skipped**: real but out of scope, or of low weight. File it as a GitHub issue labelled
-     `follow-up` rather than a branch of its own, and say so in the pull request, with why.
+   - **skipped**: real but out of scope, or of low weight. File it as a GitHub issue from the
+     "Follow-up" template, labelled `follow-up`, under the current stage's milestone, rather than a
+     branch of its own, and say so in the pull request, with why.
 
    Then report the outcomes with ReportFindings (`fixed` / `no_change_needed` / `skipped`).
 5. **Pass `mix precommit`**, checking its own exit code:
@@ -55,8 +56,11 @@ hook still asks for the mark: record it once you have checked the change is docu
 6. **Verify for real** anything the unit tests cannot see: build the image, run the command,
    render the chart, bring up the cluster. Note what you ran and what you saw.
 7. **Record the review:** `mix ehos.review record`. It refuses while changes are uncommitted.
-8. **Open the pull request.** Its "How it was tested" section says what you ran. Add a "Review"
-   section listing what each of the two reviews found and what happened to each finding.
+8. **Open the pull request.** Its first line names the issue: `Closes #N` on the pull request that
+   finishes it, `Part of #N` on one before, `No issue: <why>` when there is none (a check fails it
+   otherwise). Its "How it was tested" section says what you ran. Its "Review" section lists what
+   each of the two reviews found and what happened to each finding; for a step, the same list goes
+   on its issue as a comment, with the follow-ups filed (`stage-step-issue`).
    CI's Cluster job, about twenty-five minutes, skips a draft (D-74): while more pushes are
    expected, open it with `gh pr create --draft`, and run `gh pr ready` once they are done. Wait
    for Cluster before merging: the push to `main` does not run it again, only a run started by hand
