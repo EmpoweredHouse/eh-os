@@ -2,13 +2,15 @@ defmodule Ehos.Repo.Migrations.AuthorityDigestWithoutProcessAndContracts do
   use Ecto.Migration
 
   # D-76: the authority form leaves out a capability's `process` and the top-level `contracts`, so
-  # each stored version is given the authority digest of its form without them, or a version in force
-  # would differ from the same manifest submitted again, and its next deployment would ask for
-  # `ehos.application.register` with nothing to review. `down` gives back D-52's digests. The rules
+  # each stored version is given the authority digest of its form without them: the one the console
+  # and the API show for it, and a deployment of it records. `down` gives back D-52's digests. The rules
   # are written out here, not taken from the application's modules, which may change after this
   # migration has run. No key of `needs` is authority when it is written, so none is in the form, as
-  # in the migration of 29 September. No stored manifest digest or canonical form changes, and a
-  # deployment's `authority_digest` stays as it was recorded.
+  # in the migration of 29 September; the change that marks the first one gives it to both, since a
+  # re-run after a rollback runs this one last. A decision recomputes the digest of the version in
+  # force from its document (`ManifestVersion.current_authority_digest/1`), so a stale column
+  # decides nothing. No stored manifest digest or canonical form changes, and a deployment's
+  # `authority_digest` stays as it was recorded.
   def up, do: recompute(&authority_form/1)
 
   def down, do: recompute(&d52_authority_form/1)

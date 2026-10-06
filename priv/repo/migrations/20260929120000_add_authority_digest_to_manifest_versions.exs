@@ -6,7 +6,7 @@ defmodule Ehos.Repo.Migrations.AddAuthorityDigestToManifestVersions do
   # capabilities and roles out of `offers`. Every version stored when this first runs is a v1; a v2
   # is there only when the migration is run again after a rollback. No key of `needs` is authority
   # when it is written, so none is in the form; the change that marks the first one must give this
-  # migration that key too, or a v2 carrying it and stored meanwhile would get another authority
+  # migration that key too, and that of 6 October (D-76), which runs after it, or a v2 carrying it and stored meanwhile would get another authority
   # digest on a re-run than on submission. The rules are written out here, not taken from the
   # application's modules, which may change after this migration has run. No stored digest or
   # canonical form changes.

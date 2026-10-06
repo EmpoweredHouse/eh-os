@@ -134,6 +134,22 @@ defmodule Ehos.DeploymentsTest do
       refute Enum.any?(preview.refusals, &(&1 =~ "ehos.application.register"))
     end
 
+    # A governance plane still on D-52's rules during a rollout can store a version after the
+    # migration has recomputed the column: its stored authority digest decides nothing.
+    @tag evidence: "D-76"
+    test "nothing, for a version in force whose stored authority digest was written under older rules",
+         c do
+      Repo.update_all(
+        from(v in Applications.ManifestVersion, where: v.id == ^c.in_force.id),
+        set: [authority_digest: "sha256:written-under-d52"]
+      )
+
+      assert {:ok, preview} = preview(c.operator, c.production, v2())
+
+      assert preview.authority == "unchanged"
+      assert preview.register == %{needed: false, held: false}
+    end
+
     @tag evidence: "D-10"
     test "a role that grows is shown, and without ehos.application.register the deployment would be refused",
          c do

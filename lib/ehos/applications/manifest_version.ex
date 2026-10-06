@@ -32,4 +32,14 @@ defmodule Ehos.Applications.ManifestVersion do
   @doc "The version's authority form (D-52): what it says about authority, of any version."
   @spec authority(t()) :: map()
   def authority(%__MODULE__{} = version), do: version |> document() |> Manifest.authority_form()
+
+  @doc """
+  The digest of the version's authority form as the rules in force compute it, from its stored
+  document. A decision compares this, not the stored `authority_digest`, which a governance plane
+  still on older rules may have written during a rollout after a migration recomputed the column
+  (D-76).
+  """
+  @spec current_authority_digest(t()) :: String.t()
+  def current_authority_digest(%__MODULE__{} = version),
+    do: version |> authority() |> Jcs.encode() |> Manifest.digest()
 end

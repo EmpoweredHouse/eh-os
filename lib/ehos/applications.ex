@@ -259,11 +259,12 @@ defmodule Ehos.Applications do
   defp activation_details(current, version) do
     from = current && ManifestVersion.authority(current)
     to = ManifestVersion.authority(version)
+    authority_digest = ManifestVersion.current_authority_digest(version)
 
     %{
       "replaced" => current && current.digest,
-      "authority" => authority_change(current, version.authority_digest),
-      "authority_digest" => version.authority_digest,
+      "authority" => authority_change(current, authority_digest),
+      "authority_digest" => authority_digest,
       "diff" => recordable(diff(from, to)),
       "redescribed" => recordable_redescribed(redescribed(from, to))
     }
@@ -339,11 +340,17 @@ defmodule Ehos.Applications do
   @doc """
   Whether putting in force a version whose authority digest is `authority_digest`, where
   `current` is, changes anyone's authority (D-52): `"unchanged"` when `current` has that authority
-  digest, `"changed"` otherwise, and when nothing is in force.
+  digest, `"changed"` otherwise, and when nothing is in force. `current`'s digest is computed from
+  its document (`ManifestVersion.current_authority_digest/1`), not read from its row.
   """
   @spec authority_change(ManifestVersion.t() | nil, String.t()) :: String.t()
-  def authority_change(%ManifestVersion{authority_digest: digest}, digest), do: "unchanged"
-  def authority_change(_current, _authority_digest), do: "changed"
+  def authority_change(%ManifestVersion{} = current, authority_digest) do
+    if ManifestVersion.current_authority_digest(current) == authority_digest,
+      do: "unchanged",
+      else: "changed"
+  end
+
+  def authority_change(nil, _authority_digest), do: "changed"
 
   # The diff as JSON holds it: the pairs of a role and its capabilities become an object, an empty
   # one when no role grew or shrank, so each key has one type.
@@ -511,7 +518,7 @@ defmodule Ehos.Applications do
       version: version,
       environment: environment,
       in_force: in_force,
-      authority: authority_change(in_force, version.authority_digest),
+      authority: authority_change(in_force, ManifestVersion.current_authority_digest(version)),
       diff: diff,
       described: described_diff(from, to)
     }
