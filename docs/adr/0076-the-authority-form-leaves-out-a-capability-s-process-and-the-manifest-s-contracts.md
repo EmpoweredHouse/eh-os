@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-06
-decision-makers: []
+decision-makers: [Emil]
 consulted: [eh-os-contract's manifest generator (`eh_os_contract_auth`, `EhOsContract.Auth.Manifest`), which already leaves `contracts` out for this reason]
 ---
 
