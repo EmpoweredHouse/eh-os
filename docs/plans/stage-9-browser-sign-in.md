@@ -4,6 +4,13 @@
 
 Updated at the end of every session. A new session starts here, then reads the step it is on.
 
+From step 7 on (6 October 2026), a step's row holds its state (☐ / ◐ / ☑), its issue and its pull
+requests, and the reasons, decisions and evidence go on the issue (`CONTRIBUTING.md`, "Where the work
+is recorded"); the Evidence column then points to the issue. The rows of steps 0 to 6 predate that and
+stay as they were, and so does what steps 7 and 8 recorded before it. Everything this stage
+opened, follow-ups included, is under the
+[Stage 9 milestone](https://github.com/EmpoweredHouse/eh-os/milestone/1).
+
 | Step | State | Evidence |
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md and TESTING.md | merged: PR #102, `c1abb5c`, on 1 October 2026, with D-66 and D-44 accepted by the user | CI on PR #102's last commit `73c792b` (run 36873159050): all five jobs green |
@@ -13,9 +20,9 @@ Updated at the end of every session. A new session starts here, then reads the s
 | 4 · The provider in the governance plane | merged on 2 October 2026, in four pull requests: 4a (PR #117, `cdf1452`), 4b (PR #120, `73ba0a7`), 4c (PR #122, `106b991`), 4d (PR #125, `01209f4`); 4e moved to step 8 | CI on each pull request's last commit, all five jobs green: 4a `eac5e79`, 4b `ab76167`, 4c `69163c4`, 4d `070deff`; #133 fixed by PR #137 (`801f758`), #129 by PR #139 (`b6775eb`), #127 by PR #142 (`6834175`); #118 fixed by PR #161 (`dc5aa81`), #138 by PR #163 (`3d78e24`), #123 by step 8a; #124's part 1 (repeated parameters) on `stage-9/09b-token-parameters`, its part 2 (refusal rows) waiting for the user; #173, the login page an application's sign-in lands on (bare, naming the application and why), fixed by PR #180 (`749bce1`), with follow-ups #178 and #179; open follow-ups #121 and #162 |
 | 5 · The conformance suite in CI | merged on 2 October 2026 (PR #158, `ace0b79`): the conformance build, `mix ehos.conformance` and the CI job `Conformance`; follow-ups #156 (where a local run listens, and its time) and #157 (the runner in a container, not on the host's Python) | `mix ehos.conformance` locally on `68472f7` against the suite at `release-v5.3.1`: 38 modules of the Basic OP plan and 2 of the Config OP plan, every failure, warning and skip the listed ones. CI on `68472f7` (run 37050540720): Check, Conformance and Cluster not finished at the time of writing |
 | 6 · The browser-session Plug in `eh_os_contract_auth` | done on 2 October 2026, in `eh-os-contract`, by its PRs #82 and #84–#88; [eh-os-contract#78](https://github.com/EmpoweredHouse/eh-os-contract/issues/78) and #83 closed. `main` there is `da9f56f`; no tag carries it yet, `v0.2.1` is the last | eh-os-contract's own CI on each of its pull requests |
-| 7 · The template and `ehos-ledger` sign people in | the template under review on 3 October 2026, [ehos-tools#13](https://github.com/EmpoweredHouse/ehos-tools/pull/13) for [ehos-tools#8](https://github.com/EmpoweredHouse/ehos-tools/issues/8); then an `ehos_app` tag, `ehosctl` pinned to it, and `ehos-ledger` following it | ehos-tools#13: `mix check` in `packages/ehos_app`, 75 tests; a project generated from it passes `mix precommit` and its manifest carries `sign_in` |
-| 8 · The closing test | 8a, D-66's race test (#123): a binding removed while a renewal waits for the bindings' lock refuses it, recorded, the token kept, merged on 2 October 2026 (PR #160, `786afe1`). Its follow-up #159, merged on 2 October 2026 (PR #166, `fdb012b`): the same race for the code exchange, refused, recorded, the code spent; both in `test/ehos_web/sign_in/binding_race_test.exs`, with the sign-in flow's helpers shared with the token test (`EhosWeb.SignInFlow`), the cleanup of what they commit shared in `Ehos.Unboxed`, and its lock wait counting the waiting call's own connection only. The cluster test waits for step 7 | 8a: the test passes, and fails with "the second call did not wait" when `lock_bindings(:shared)` is taken out of the renewal (checked by its review). #159: the exchange's test fails the same way when it is taken out of `exchange_decided/5` |
-| 9 · Close the stage | not started | — |
+| 7 · The template and `ehos-ledger` sign people in | ◐ [#197](https://github.com/EmpoweredHouse/eh-os/issues/197). Done outside EHOS on 3 October 2026: [ehos-tools#13](https://github.com/EmpoweredHouse/ehos-tools/pull/13) for [ehos-tools#8](https://github.com/EmpoweredHouse/ehos-tools/issues/8), tagged `ehos_app-v0.3.0`; [ehos-ledger#5](https://github.com/EmpoweredHouse/ehos-ledger/pull/5). Left: the digest of the `ehos-ledger` image step 8 deploys | Before 6 October, ehos-tools#13: `mix check` in `packages/ehos_app`, 75 tests; a project generated from it passes `mix precommit` and its manifest carries `sign_in`. From then on: #197 |
+| 8 · The closing test | ◐ [#198](https://github.com/EmpoweredHouse/eh-os/issues/198). Before 6 October: 8a, D-66's race test (#123), merged on 2 October 2026 (PR #160, `786afe1`), and its follow-up #159 (PR #166, `fdb012b`); the cluster test waits for step 7 | 8a: the test passes, and fails with "the second call did not wait" when `lock_bindings(:shared)` is taken out of the renewal (checked by its review). #159: the exchange's test fails the same way when it is taken out of `exchange_decided/5`. From then on: #198 |
+| 9 · Close the stage | ☐ [#199](https://github.com/EmpoweredHouse/eh-os/issues/199), opened before it starts, with steps 7 and 8, when the stage moved to issues | — |
 
 **Current:** steps 0 to 6 are done (1 and 2 October 2026), and EHOS's `main` now serves real
 clients of sign-in: an application whose `ehos.yaml/v2` declares `sign_in` and whose deployment is
@@ -50,11 +57,10 @@ closed:
 - **Then step 3**, with the other applications' addresses from D-68, and clients derived from
   deployments wired into step 4's provider; then steps 5, 7 and 8.
 
-**Next:** step 7's rest, once
-[ehos-tools#13](https://github.com/EmpoweredHouse/ehos-tools/pull/13) is merged: the `ehos_app`
-0.3.0 release and its tag (the user's), `ehosctl` pinned to it, and `ehos-ledger` brought along by
-running the installer again, with an image built by its CI. Then step 8's cluster test, which
-drives `ehos-ledger` signing people in, and step 9.
+**Next:** step 7's last item, the `ehos-ledger` image's digest ([#197](https://github.com/EmpoweredHouse/eh-os/issues/197));
+then step 8's cluster test, which drives `ehos-ledger` signing people in
+([#198](https://github.com/EmpoweredHouse/eh-os/issues/198)), and step 9
+([#199](https://github.com/EmpoweredHouse/eh-os/issues/199)).
 
 ## Context
 

@@ -50,4 +50,6 @@ being true.
 
 ## More information
 
+Decided under #N (the step or follow-up whose issue holds the discussion), or "no issue".
+
 Links, prior experiments, and the condition under which this decision should be revisited.

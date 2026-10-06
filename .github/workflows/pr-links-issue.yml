@@ -1,0 +1,41 @@
+name: PR links issue
+
+# A pull request's first line says what it belongs to: `Closes #N` or `Part of #N` for an issue
+# (`Fixes` and `Resolves` too, as GitHub reads them, with or without a colon, and an issue of
+# another repository as `owner/repo#N` or its address), or `No issue: <why>` for a change that needs
+# none, such as a typo or a dependency bump. The check does not decide which; it makes the choice
+# deliberate, so that a reader can go from the code, through its pull request, to the issue that
+# holds the reasons (CONTRIBUTING.md, "Following a line back to its reason"). It reads only the
+# description, so it runs on every pull request, documentation included, and on every edit of it,
+# which ci.yml does not listen to.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions: {}
+
+# Each edit of a description starts a run; only the last one's verdict matters.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  links-issue:
+    name: Links an issue
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: The description links an issue or says why there is none
+        # The body is handed over in an environment variable, never pasted into the script, so text
+        # in a description cannot become a command. The first line that says anything is read once
+        # the template's HTML comment is gone: the template opens with one, above the line checked.
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          first=$(printf '%s\n' "$BODY" | tr -d '\r' | perl -0777 -pe 's/<!--.*?-->//gs' | grep -m1 -v '^[[:space:]]*$' || true)
+          if printf '%s\n' "$first" | grep -Eiq '^[[:space:]]*((close[sd]?|fix(e[sd])?|resolve[sd]?|part of):?[[:space:]]+(([[:alnum:]_.-]+/[[:alnum:]_.-]+)?#[0-9]+|https://github\.com/[[:alnum:]_.-]+/[[:alnum:]_.-]+/issues/[0-9]+)|no issue:[[:space:]]*[^[:space:]])'; then
+            echo "The description links an issue, or says why there is none."
+          else
+            echo "::error::The first line says what this pull request belongs to: 'Closes #N', 'Part of #N', or 'No issue: <why>'. See CONTRIBUTING.md."
+            exit 1
+          fi

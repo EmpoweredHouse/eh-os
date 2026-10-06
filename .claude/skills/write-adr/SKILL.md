@@ -59,4 +59,8 @@ the title points to the new record.
 3. Run the relative-link check over `docs/` and fix anything broken.
 4. Where code implements the decision and the reason is not obvious from the code, cite it in a
    comment: `# D-24: tokens are verified locally, never introspected`.
-5. Everything in English.
+5. When the decision was made under an issue — a stage's step or a follow-up — the record's "More
+   information" says so first ("Decided under #201"), and the issue's "Decision records" section and
+   a comment on it name the record, with its status. Once the user accepts it, that is a comment on
+   the issue too. The discussion stays on the issue; the record keeps the options and the outcome.
+6. Everything in English.
