@@ -16,7 +16,7 @@ a step's issue is opened when the step starts.
 | 2 · The application's image for both architectures | ☑ appunite-equipment#3 merged on 8 October 2026 (`004a034`); its index published by `appunite-equipment`'s CI | [#222](https://github.com/EmpoweredHouse/eh-os/issues/222); [appunite-equipment#3](https://github.com/EmpoweredHouse/appunite-equipment/pull/3) |
 | 3 · The server, by OpenTofu and cloud-init (D-77) | ☑ merged on 7 October 2026 (`f89d41c`); `down` is checked in step 6 (the user's choice) | [#212](https://github.com/EmpoweredHouse/eh-os/issues/212); PR #216; follow-ups #214, #215 |
 | 4 · `mix ehos.install` into a context (D-79) | ☑ merged on 8 October 2026 (`6ea38db`) | [#218](https://github.com/EmpoweredHouse/eh-os/issues/218); PR #221; follow-ups #219, #220 |
-| 5 · The application deployed through EHOS on the server | ◐ | [#223](https://github.com/EmpoweredHouse/eh-os/issues/223) |
+| 5 · The application deployed through EHOS on the server | ◐ | [#223](https://github.com/EmpoweredHouse/eh-os/issues/223); PR #226; follow-ups #224, #225 |
 | 6 · The checks on the installation | ☐ | — |
 | 7 · Close the stage | ☐ | — |
 
