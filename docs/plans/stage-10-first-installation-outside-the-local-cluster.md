@@ -13,20 +13,21 @@ a step's issue is opened when the step starts.
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md and TESTING.md, D-77 to D-79 | ☑ merged on 7 October 2026 (`4031d6c`), D-77, D-78 and D-79 accepted by the user | PR #207 |
 | 1 · The EHOS image for amd64 and arm64 (D-78) | ☑ merged on 7 October 2026 (`da7f458`) | [#208](https://github.com/EmpoweredHouse/eh-os/issues/208); PR #209; follow-ups #210, #211 |
-| 2 · `ehos-ledger` for both architectures | ☐ | — |
+| 2 · The application's image for both architectures | ◐ by `appunite-equipment`'s CI (the user's choice, 8 October) | [#222](https://github.com/EmpoweredHouse/eh-os/issues/222); [appunite-equipment#3](https://github.com/EmpoweredHouse/appunite-equipment/pull/3) |
 | 3 · The server, by OpenTofu and cloud-init (D-77) | ☑ merged on 7 October 2026 (`f89d41c`); `down` is checked in step 6 (the user's choice) | [#212](https://github.com/EmpoweredHouse/eh-os/issues/212); PR #216; follow-ups #214, #215 |
-| 4 · `mix ehos.install` into a context (D-79) | ◐ | [#218](https://github.com/EmpoweredHouse/eh-os/issues/218); PR #221; follow-ups #219, #220 |
-| 5 · The application deployed through EHOS on the server | ☐ | — |
+| 4 · `mix ehos.install` into a context (D-79) | ☑ merged on 8 October 2026 (`6ea38db`) | [#218](https://github.com/EmpoweredHouse/eh-os/issues/218); PR #221; follow-ups #219, #220 |
+| 5 · The application deployed through EHOS on the server | ◐ | [#223](https://github.com/EmpoweredHouse/eh-os/issues/223) |
 | 6 · The checks on the installation | ☐ | — |
 | 7 · Close the stage | ☐ | — |
 
-**Current:** steps 0, 1 and 3 are merged. `main` publishes the EHOS image as one index for amd64
-and arm64 (`ghcr.io/empoweredhouse/ehos@sha256:48f4d9ed…`, run 37686799681), and the server
-`ehos-trial` runs in Oracle Cloud (Frankfurt, AD-3) with k3s `v1.36.4+k3s1` on one `arm64` node,
-reached with `mix ehos.server tunnel`. Nothing of EHOS is on it yet.
+**Current:** steps 0, 1, 3 and 4 are merged: EHOS runs on `ehos-trial` at
+`https://ehos.152-70-8-238.sslip.io`, installed with `mix ehos.install` from the published index
+(`sha256:48f4d9ed…`). Step 2 is `appunite-equipment`'s, brought to eh-os-contract `main` in
+appunite-equipment#3 (draft); step 5 (#223) deploys it.
 
-**Next:** step 4, `mix ehos.install` into the server's context, which needs only the published
-index; and step 2 beside it, `ehos-ledger`'s image for both architectures, which step 5 needs.
+**Next:** in step 5, the first person signs in, the production environment is created, and the
+`linux/arm64` image of appunite-equipment#3 is deployed from the console and tested by a person;
+then that pull request is merged and its published index deployed over it.
 
 ## Context
 
@@ -91,14 +92,16 @@ tags it, checks it lists exactly the two platforms, and writes its digest to the
 **Done when** a run on `main` publishes an index whose `imagetools inspect` lists `linux/amd64` and
 `linux/arm64`, and both legs passed their role checks and scans.
 
-### 2 · `ehos-ledger` for both architectures
+### 2 · The application's image for both architectures
 
-The application deployed in step 5 is `ehos-ledger` (Stage 9's step 7), built on the template. Its
-CI, in its own repository, publishes an index the same way; the template's CI in `ehos-tools`
-follows, so every application created from it can run on arm64. Work in those repositories, with
-an issue here that is closed by hand when it is merged there.
+The application deployed in step 5 is AppUnite's equipment app, `appunite-equipment`, built on the
+template (the user's choice on 8 October, in place of `ehos-ledger`, which stays the cluster tests'
+application). Its CI already builds natively for both architectures and publishes one index with
+the manifest. It is first brought to eh-os-contract `main` (appunite-equipment#3), in its own
+repository, with an issue here that is closed by hand when that is merged.
 
-**Done when** `ehos-ledger` has a published index digest listing both platforms.
+**Done when** `appunite-equipment` publishes an index listing both platforms from the commit step 5
+deploys.
 
 ### 3 · The server, by OpenTofu and cloud-init (D-77)
 
@@ -127,13 +130,15 @@ arm64 node, and a second run with the same digest changes nothing.
 
 ### 5 · The application deployed through EHOS on the server
 
-The first person invited with the release command; a data resource registered; the production
-environment created; `ehos-ledger` deployed by its index digest from the console. Nothing about the
+The first person invited with the release command; the production environment created and the
+shared data resource bound; `appunite-equipment` deployed from the console, first the `linux/arm64`
+image of appunite-equipment#3's CI with that branch's manifest, which a person tests before the pull
+request is made ready, then the index `main` publishes after its merge. Nothing about the
 application is installed by hand.
 
-**Done when** the deployment is `active`, the application answers at the address EHOS gave it, and
-a person signs in to it: through the browser if Stage 9 is merged by then, otherwise with a
-credential EHOS issued, as Stage 5 defined it.
+**Done when** the deployment is `active`, the application answers at the address EHOS gave it, a
+person signs in to it through EHOS in a browser and uses it, and the index published after the merge
+is deployed over the first with the application's data kept.
 
 ### 6 · The checks on the installation
 
