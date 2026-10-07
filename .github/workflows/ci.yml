@@ -409,7 +409,9 @@ jobs:
     needs: image
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.image.result == 'success' }}
     strategy:
-      fail-fast: true
+      # A leg cancelled after it pushed would leave its image with no index; each finishes, and one
+      # that fails can be run again alone.
+      fail-fast: false
       matrix:
         include:
           - arch: amd64
@@ -458,10 +460,14 @@ jobs:
           ignore-unfixed: true
           exit-code: "1"
 
+      # The tags the index gets in Publish index, so each image's version label agrees with them.
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ghcr.io/empoweredhouse/ehos
+          tags: |
+            type=sha,format=long
+            type=raw,value=main
 
       - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
         with:
@@ -493,12 +499,15 @@ jobs:
           mkdir -p "$RUNNER_TEMP/digests"
           touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
 
+      # Overwritten when a leg is run again, so Publish index never reads an earlier attempt's
+      # digest; kept long enough to run Publish index again alone.
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: digest-${{ matrix.arch }}
           path: ${{ runner.temp }}/digests/*
           if-no-files-found: error
-          retention-days: 1
+          overwrite: true
+          retention-days: 7
 
   # D-78: one OCI index over both architectures' images, tagged as the single image was
   # (`sha-<commit>`, `main`). Its digest is what an installation pins; the runtime picks the image
@@ -520,8 +529,11 @@ jobs:
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
+      # GHCR reads a multi-platform package's source and description from the index's annotations.
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        env:
+          DOCKER_METADATA_ANNOTATIONS_LEVELS: index
         with:
           images: ghcr.io/empoweredhouse/ehos
           tags: |
@@ -535,13 +547,15 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       # The index must hold exactly the two platforms; attestation manifests (SBOM, provenance) are
-      # listed as `unknown/unknown` and are not platforms. It is checked before any tag moves, from
-      # a dry run, and again as the registry returns it.
+      # listed as `unknown/unknown` and are not platforms. The dry run prints the index the push
+      # then writes, so the check gates the tags; the registry's copy is checked again, which only a
+      # registry that changed it could fail.
       - name: Create and check the index
         working-directory: ${{ runner.temp }}/digests
         env:
           IMAGE: ghcr.io/empoweredhouse/ehos
           TAGS: ${{ steps.meta.outputs.tags }}
+          ANNOTATIONS: ${{ steps.meta.outputs.annotations }}
         run: |
           set -euo pipefail
           two_platforms() {
@@ -554,10 +568,22 @@ jobs:
           }
           tags=()
           while IFS= read -r tag; do [ -n "$tag" ] && tags+=(-t "$tag"); done <<<"$TAGS"
+          annotations=()
+          while IFS= read -r annotation; do [ -n "$annotation" ] && annotations+=(--annotation "$annotation"); done <<<"$ANNOTATIONS"
+          # Exactly one digest per Publish leg, each a bare SHA-256, before any becomes a reference.
+          shopt -s nullglob
+          digests=(*)
+          if [ "${#digests[@]}" -ne 2 ]; then
+            echo "Expected 2 digests, one per architecture, found ${#digests[@]}: ${digests[*]}" >&2
+            exit 1
+          fi
           sources=()
-          for digest in *; do sources+=("$IMAGE@sha256:$digest"); done
-          docker buildx imagetools create --dry-run "${sources[@]}" | two_platforms
-          docker buildx imagetools create "${tags[@]}" "${sources[@]}"
+          for digest in "${digests[@]}"; do
+            [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || { echo "Not a digest: $digest" >&2; exit 1; }
+            sources+=("$IMAGE@sha256:$digest")
+          done
+          docker buildx imagetools create --dry-run "${annotations[@]}" "${sources[@]}" | two_platforms
+          docker buildx imagetools create "${tags[@]}" "${annotations[@]}" "${sources[@]}"
 
           # The tag `type=sha,format=long` gives, read back from the registry.
           index=$(docker buildx imagetools inspect "$IMAGE:sha-$GITHUB_SHA" --format '{{json .Manifest}}')
@@ -679,8 +705,8 @@ jobs:
       # pulls it, since the package grants this repository's workflows read access ("Manage Actions
       # access" in its settings); GitHub Packages takes that token or a classic personal one, and
       # refused an installation token of the ehos-tools-ci App. With `packages: read` it reads
-      # every package this repository's workflows may: today `ehos`, which the Image job
-      # publishes, and `ehos-ledger`. It ends with the job.
+      # every package this repository's workflows may: today `ehos`, which the Publish jobs
+      # publish, and `ehos-ledger`. It ends with the job.
       #
       # The step below writes the Secret docs/DEVELOPMENT.md has a developer create, from stdin, so
       # the token is in no command's arguments, with its encoded form masked, and first asks the

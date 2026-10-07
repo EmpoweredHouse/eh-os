@@ -163,6 +163,9 @@ Each is needed before a client's installation, and each gets its own record or i
 - a shared, remote OpenTofu backend, once two people operate one installation;
 - a module for the client's provider (Hetzner, GCP or AWS), which D-77 makes a second root module;
 - the GHCR packages made public when EHOS is opened, which removes the pull credential.
+- removing untagged versions of the `ehos` package from GHCR. Each architecture's image is pushed
+  untagged and reached only through the index, so a cleanup must keep every image a tagged index
+  lists; a rule that deletes untagged versions blindly would break every installation (#208).
 
 ## Risks
 
