@@ -10,7 +10,7 @@ the steps' issues are opened once step 0 is merged.
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · This plan, the stage in ROADMAP.md and TESTING.md, D-77 to D-79 | ◐ written on 7 October 2026; the three records are `proposed` and wait for the user | — |
+| 0 · This plan, the stage in ROADMAP.md and TESTING.md, D-77 to D-79 | ◐ written on 7 October 2026; D-77, D-78 and D-79 accepted by the user the same day | its pull request |
 | 1 · The EHOS image for amd64 and arm64 (D-78) | ☐ | — |
 | 2 · `ehos-ledger` for both architectures | ☐ | — |
 | 3 · The server, by OpenTofu and cloud-init (D-77) | ☐ | — |
@@ -19,12 +19,12 @@ the steps' issues are opened once step 0 is merged.
 | 6 · The checks on the installation | ☐ | — |
 | 7 · Close the stage | ☐ | — |
 
-**Current:** step 0. D-77, D-78 and D-79 are written and `proposed`; nothing that depends on them
-starts before the user accepts them. In parallel, the user is creating the Oracle Cloud account
-(below, "What the user does").
+**Current:** step 0. D-77, D-78 and D-79 are accepted (the user, 7 October 2026); the plan's pull
+request is open. In parallel, the user is creating the Oracle Cloud account (below, "What the user
+does").
 
-**Next:** the user reads and accepts (or changes) D-77 to D-79; then step 0 is merged, the
-milestone and the issues of steps 1 to 7 are opened, and step 1 starts.
+**Next:** the milestone and the issues of steps 1 to 7 are opened, and step 1 starts beside step
+0's pull request; step 1 merges after it.
 
 ## Context
 
