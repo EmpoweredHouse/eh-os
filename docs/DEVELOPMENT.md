@@ -264,12 +264,24 @@ published image of that digest, never one built here. Take the digest from the s
 - The console answers at `https://ehos.<a-b-c-d>.sslip.io`, the server's address with dashes:
   sslip.io answers every name under it with that address, so no domain is needed. Its
   certificate is signed by the installation's CA, written to `~/.ehos/trial/ca.crt`; trust it, or
-  the browser warns.
+  the browser warns. The CA may sign that name and the names under it, and no other name and no
+  IP address.
+- **For a trial only.** sslip.io is a third party, and its answers are not signed: whoever answers
+  for it, or forges its answers on your network, can send these names elsewhere and get a public
+  certificate for them, which a browser trusts as it trusts the installation's. Pods are not
+  affected (CoreDNS answers them) nor is `kubectl` (it goes through the tunnel). An entry in your
+  own `/etc/hosts` for the console's name takes sslip.io out of your path; a client's installation
+  uses the client's domain.
 - EHOS's image is in a private GHCR package. `GHCR_TOKEN` is a classic GitHub token with
   `read:packages` alone, valid 90 days (#218); `GHCR_USERNAME` is its user, the GitHub CLI's
   unless set. It is written to the Secret `ehos-pull-credential` from a file only you can read,
-  never on a command line, so later runs need it only to replace it.
-- It prints how to invite the first person, as the release command does locally.
+  never on a command line, and applied server-side, so no copy of it stays in an annotation;
+  later runs need it only to replace it. The operator copies it into every environment's
+  namespace (D-55), and a classic token reads every package its user can see, not only EHOS's:
+  whoever may read Secrets in an environment may pull them all. A machine user that sees only
+  EHOS's packages narrows it.
+- It records what it installed, the digest and the host, in `~/.ehos/trial/install.json`, and
+  prints how to invite the first person, as the release command does locally.
 
 ## Troubleshooting
 

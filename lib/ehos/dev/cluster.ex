@@ -39,7 +39,6 @@ defmodule Ehos.Dev.Cluster do
   # D-62: the installation's CA and its Secret, kept in cert-manager's namespace
   # (Ehos.Dev.Install).
   @cert_manager_namespace "cert-manager"
-  @ca_name "ehos-local-ca"
 
   @enforce_keys [:name, :https_port, :registry, :registry_port]
   defstruct @enforce_keys
@@ -390,10 +389,10 @@ defmodule Ehos.Dev.Cluster do
     case Install.ca_certificate(target(cluster, runner, &Install.quiet/1)) do
       # D-62: a cluster made before keeps its CA in ehos-system, and only `up` moves it.
       {:error, {output, status}} ->
-        if output =~ ~s(secrets "#{@ca_name}" not found),
+        if output =~ ~s(secrets "#{Install.ca_name()}" not found),
           do:
             {:error,
-             "The CA's secret #{@ca_name} is not in #{@cert_manager_namespace}: a cluster made " <>
+             "The CA's secret #{Install.ca_name()} is not in #{@cert_manager_namespace}: a cluster made " <>
                "before D-62 keeps it in #{@namespace}. Run `mix ehos.cluster up` once, then " <>
                "trust the new #{@ca_file}"},
           else: failure("kubectl", {output, status})

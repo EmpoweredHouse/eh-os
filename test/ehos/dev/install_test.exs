@@ -13,7 +13,10 @@ defmodule Ehos.Dev.InstallTest do
   @moduletag :tmp_dir
 
   @digest "sha256:" <> String.duplicate("ab", 32)
-  @ca_pem "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+  # Test CAs, certificates only, made with openssl: one whose name constraints exclude every IP
+  # address, as the installation's CA's do, and one constraining names alone, as it did before.
+  @ca_pem File.read!("test/support/fixtures/certificates/ca-excluding-ip.pem")
+  @names_only_pem File.read!("test/support/fixtures/certificates/ca-names-only.pem")
   @host "ehos.152-70-8-238.sslip.io"
   @token "ghp_not_a_real_token_0123456789"
 
@@ -26,6 +29,11 @@ defmodule Ehos.Dev.InstallTest do
 
       [certificate] = Enum.filter(documents, &(&1["kind"] == "Certificate"))
       assert certificate["spec"]["nameConstraints"]["permitted"]["dnsDomains"] == [@host]
+      # A constraint on names alone leaves every IP address open (RFC 5280).
+      assert certificate["spec"]["nameConstraints"]["excluded"]["ipRanges"] == [
+               "0.0.0.0/0",
+               "::/0"
+             ]
 
       [policy] = Enum.filter(documents, &(&1["kind"] == "ValidatingAdmissionPolicy"))
       rule = Enum.map_join(policy["spec"]["validations"], "\n", & &1["expression"])
@@ -39,6 +47,14 @@ defmodule Ehos.Dev.InstallTest do
       %{"data" => %{"ehos.override" => rule}} = YamlElixir.read_from_string!(rendered)
       assert rule =~ ~S"^(.+\.)?ehos\.152-70-8-238\.sslip\.io\.$"
       refute rendered =~ "localhost"
+    end
+  end
+
+  describe "excludes_every_ip?/1" do
+    test "tells a CA whose name constraints exclude every IP address from one that constrains names alone" do
+      assert Install.excludes_every_ip?(@ca_pem)
+      refute Install.excludes_every_ip?(@names_only_pem)
+      refute Install.excludes_every_ip?("not a certificate")
     end
   end
 
@@ -100,15 +116,17 @@ defmodule Ehos.Dev.InstallTest do
 
       assert [
                {"kubectl", ["get", "nodes", "-o"]},
-               {"kubectl", ["apply", "-f", _credential]},
+               {"kubectl", ["apply", "--server-side", "--force-conflicts"]},
+               {"kubectl", ["annotate", "secret", "ehos-pull-credential"]},
                {"helm", ["upgrade", "--install", "cnpg"]},
                {"helm", ["upgrade", "--install", "cert-manager"]},
                {"helm", ["upgrade", "--install", "trust-manager"]},
                {"kubectl", ["apply", "-f", ca]},
                {"kubectl", ["wait", "--for=condition=Ready", "certificate/ehos-local-ca"]},
+               {"kubectl", ["get", "secret", "ehos-local-ca"]},
                {"kubectl", ["delete" | _]},
                {"kubectl", ["apply", "-f", coredns]},
-               {"kubectl", ["rollout", "restart", "-n"]},
+               {"kubectl", ["patch", "--type=merge", "-p"]},
                {"kubectl", ["rollout", "status", "--timeout=2m"]},
                {"kubectl", ["get", "secret", "ehos-local-ca"]},
                {"helm", ["package", "deploy/charts/ehos", "--destination"]},
@@ -134,6 +152,12 @@ defmodule Ehos.Dev.InstallTest do
                "environments.caCertificate=#{Path.join(dir, "ca.crt")}"
 
       assert File.read!(Path.join(dir, "ca.crt")) == @ca_pem
+
+      assert dir |> Path.join("install.json") |> File.read!() |> Jason.decode!() == %{
+               "digest" => @digest,
+               "host" => @host,
+               "repository" => "ghcr.io/empoweredhouse/ehos"
+             }
     end
 
     test "writes the pull credential from a file only this user reads, never from an argument",
@@ -143,7 +167,7 @@ defmodule Ehos.Dev.InstallTest do
       record_calls(fn
         "kubectl", args ->
           case step(args) do
-            ["apply", "-f", path] ->
+            ["apply", "--server-side", "--force-conflicts", "-f", path] ->
               if String.ends_with?(path, "secret.json") do
                 send(test_pid, {:credential, File.read!(path), File.stat!(path).mode, path})
               end
@@ -191,7 +215,7 @@ defmodule Ehos.Dev.InstallTest do
     test "keeps the token out of what a failed apply printed", %{opts: opts} do
       record_calls(fn
         "kubectl", args ->
-          if match?(["apply", "-f", _], step(args)) and
+          if match?(["apply", "--server-side", "--force-conflicts", "-f", _], step(args)) and
                String.ends_with?(List.last(args), "secret.json"),
              do: {"error: the server rejected #{@token}", 1}
 
@@ -224,12 +248,14 @@ defmodule Ehos.Dev.InstallTest do
     end
 
     test "asks the GitHub CLI whose token it is when no user is given", %{opts: opts} do
-      record_calls(fn
-        "gh", ["api", "user", "--jq", ".login"] -> {"octocat\n", 0}
-        _program, _args -> nil
-      end)
+      calls =
+        record_calls(fn
+          "gh", ["api", "user", "--jq", ".login"] -> {"octocat\n", 0}
+          _program, _args -> nil
+        end)
 
-      assert {:ok, _message} = Install.server(Keyword.delete(opts, :username))
+      assert {:ok, _message} = Install.server(Keyword.put(opts, :username, nil))
+      assert Enum.any?(calls.(), &(&1 == {"gh", ["api", "user", "--jq", ".login"]}))
     end
 
     test "refuses a digest that is not one", %{opts: opts} do
@@ -264,19 +290,53 @@ defmodule Ehos.Dev.InstallTest do
       assert "governance.host=ehos.example.org" in chart
     end
 
-    test "restarts CoreDNS only when its rule changed, so an upgrade keeps name lookups up", %{
-      opts: opts
-    } do
+    test "rolls CoreDNS out by the rule's hash, the same for the same rule", %{opts: opts} do
+      calls = record_calls()
+      assert {:ok, _message} = Install.server(opts)
+      assert {:ok, _message} = Install.server(opts)
+
+      patches =
+        for {"kubectl", args} <- calls.(),
+            ["patch", "--type=merge", "-p", patch | _] <- [step(args)],
+            do: Jason.decode!(patch)
+
+      assert [same, same] = patches
+      %{"spec" => %{"template" => %{"metadata" => %{"annotations" => annotations}}}} = same
+      assert annotations["ehos.empowered.house/coredns-rule"] =~ ~r/\A[0-9a-f]{16}\z/
+      refute Enum.any?(calls.(), fn {_p, args} -> "restart" in args end)
+    end
+
+    test "refuses a host or a name that is not a plain DNS name", %{opts: opts} do
+      for host <- [
+            "x.org' || name != '",
+            "ehos.example.org,image.repository=evil",
+            "sslip.io",
+            "EHOS.example.org",
+            "ehos.(.*).org",
+            "ehos.example.org\nkind: Secret"
+          ] do
+        assert {:error, message} = Install.server(Keyword.put(opts, :host, host))
+        assert message =~ "--host"
+      end
+
+      for name <- ["../other", "Trial", "a,b", "trial\n"] do
+        assert {:error, message} = Install.server(Keyword.put(opts, :name, name))
+        assert message =~ "name"
+      end
+    end
+
+    test "renews a CA issued before it excluded IP addresses, keeping its key", %{opts: opts} do
+      {:ok, reads} = Agent.start_link(fn -> 0 end)
+
       calls =
         record_calls(fn
           "kubectl", args ->
-            case step(args) do
-              ["apply", "-f", path] ->
-                if String.ends_with?(path, "coredns-custom.yaml"),
-                  do: {"configmap/coredns-custom unchanged\n", 0}
-
-              _other ->
-                nil
+            if match?(["get", "secret", "ehos-local-ca" | _], step(args)) do
+              # The first read finds the CA as it was; after the renewal it excludes them.
+              case Agent.get_and_update(reads, &{&1, &1 + 1}) do
+                0 -> {Base.encode64(@names_only_pem), 0}
+                _ -> {Base.encode64(@ca_pem), 0}
+              end
             end
 
           _program, _args ->
@@ -284,7 +344,37 @@ defmodule Ehos.Dev.InstallTest do
         end)
 
       assert {:ok, _message} = Install.server(opts)
-      refute Enum.any?(calls.(), fn {_p, args} -> "restart" in args end)
+
+      assert [patch] =
+               for(
+                 {"kubectl", args} <- calls.(),
+                 ["patch", "certificate/ehos-local-ca" | rest] <- [step(args)],
+                 do: rest
+               )
+
+      assert "--subresource=status" in patch
+
+      assert patch
+             |> List.last()
+             |> Jason.decode!()
+             |> get_in(["status", "conditions"])
+             |> hd()
+             |> Map.take(["type", "status"]) ==
+               %{"type" => "Issuing", "status" => "True"}
+    end
+
+    test "says so when the renewed CA still does not exclude IP addresses", %{opts: opts} do
+      record_calls(fn
+        "kubectl", args ->
+          if match?(["get", "secret", "ehos-local-ca" | _], step(args)),
+            do: {Base.encode64(@names_only_pem), 0}
+
+        _program, _args ->
+          nil
+      end)
+
+      assert {:error, message} = Install.server(opts)
+      assert message =~ "does not exclude every IP address"
     end
 
     test "says to open the tunnel when the cluster does not answer", %{opts: opts} do

@@ -11,7 +11,9 @@ defmodule Ehos.Dev.ClusterTest do
   setup :verify_on_exit!
 
   @digest "sha256:" <> String.duplicate("ab", 32)
-  @ca_pem "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+  # A test CA, its certificate only, whose name constraints exclude every IP address, as the
+  # cluster's CA's do (Ehos.Dev.Install renews one that does not).
+  @ca_pem File.read!("test/support/fixtures/certificates/ca-excluding-ip.pem")
   @cert_manager "oci://quay.io/jetstack/charts/cert-manager@sha256:634dce9c13b56677a2c05e2ab76c312d0be2664022d5dd05815da67e1fd5f610"
   @trust_manager "oci://quay.io/jetstack/charts/trust-manager@sha256:ef4540d4c3b7eb8cd498e3420aa5171ccc7434b7fa5e3168f1218d22906dbecb"
 
@@ -97,21 +99,13 @@ defmodule Ehos.Dev.ClusterTest do
                {"helm", ["upgrade", "--install", "cert-manager", @cert_manager | cert_manager]},
                {"helm",
                 ["upgrade", "--install", "trust-manager", @trust_manager | trust_manager]},
-               {"kubectl", ["--context", "k3d-ehos", "apply", "-f", "deploy/k3d/local-ca.yaml"]},
+               {"kubectl", ["--context", "k3d-ehos", "apply", "-f", local_ca]},
                {"kubectl", ["--context", "k3d-ehos", "wait" | wait_ca]},
+               {"kubectl", ["--context", "k3d-ehos", "get", "secret", "ehos-local-ca" | _check]},
                {"kubectl", ["--context", "k3d-ehos", "delete" | old_ca]},
+               {"kubectl", ["--context", "k3d-ehos", "apply", "-f", coredns_custom]},
                {"kubectl",
-                ["--context", "k3d-ehos", "apply", "-f", "deploy/k3d/coredns-custom.yaml"]},
-               {"kubectl",
-                [
-                  "--context",
-                  "k3d-ehos",
-                  "rollout",
-                  "restart",
-                  "-n",
-                  "kube-system",
-                  "deployment/coredns"
-                ]},
+                ["--context", "k3d-ehos", "patch", "--type=merge", "-p", _rule_hash | coredns]},
                {"kubectl", ["--context", "k3d-ehos", "rollout", "status" | _coredns]},
                {"k3d", ["cluster", "get", "ehos"]},
                {"k3d", ["cluster", "get", "ehos", "--output", "json"]},
@@ -187,6 +181,16 @@ defmodule Ehos.Dev.ClusterTest do
 
       assert ["--for=condition=Ready", "certificate/ehos-governance-tls", "-n", "ehos-system" | _] =
                wait_tls
+
+      # D-79: rendered for ehos.localhost, as a server's are for its host.
+      assert Path.basename(local_ca) == "local-ca.yaml"
+      assert Path.basename(coredns_custom) == "coredns-custom.yaml"
+      refute local_ca == "deploy/k3d/local-ca.yaml"
+      # EHOS's own image comes from the cluster's registry, which needs no credential.
+      refute Enum.any?(ehos, &String.starts_with?(&1, "imagePullSecrets"))
+
+      # D-45: CoreDNS takes the rule through a rollout of its pods, which the rule's hash starts.
+      assert coredns == ["-n", "kube-system", "deployment/coredns"]
 
       assert File.read!(ca_file) == @ca_pem
     end

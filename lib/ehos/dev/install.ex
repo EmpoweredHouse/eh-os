@@ -26,6 +26,8 @@ defmodule Ehos.Dev.Install do
 
   @local_ca "deploy/k3d/local-ca.yaml"
   @coredns_custom "deploy/k3d/coredns-custom.yaml"
+  # The annotation on CoreDNS's pod template that holds the hash of the rule its pods took.
+  @coredns_rule "ehos.empowered.house/coredns-rule"
   @local_host "ehos.localhost"
   @chart "deploy/charts/ehos"
   @namespace "ehos-system"
@@ -73,14 +75,6 @@ defmodule Ehos.Dev.Install do
   @spec ca_name() :: String.t()
   def ca_name, do: @ca_name
 
-  @doc "The Secret the console's certificate is kept in."
-  @spec tls_secret() :: String.t()
-  def tls_secret, do: @tls_secret
-
-  @doc "The Secret a private registry's pull credential is kept in, in `ehos-system`."
-  @spec pull_credential() :: String.t()
-  def pull_credential, do: @pull_credential
-
   @typedoc "The outcome of a command, with a sentence an operator can act on."
   @type result :: {:ok, String.t()} | {:error, String.t()}
 
@@ -110,7 +104,16 @@ defmodule Ehos.Dev.Install do
   """
   @spec server(keyword()) :: result()
   def server(opts) do
-    name = Keyword.get(opts, :name, "trial")
+    case Keyword.get(opts, :name, "trial") do
+      name when is_binary(name) ->
+        if name =~ ~r/\A[a-z][a-z0-9-]{0,14}[a-z0-9]\z/,
+          do: install_server(name, opts),
+          else:
+            {:error, "The installation's name is 2 to 16 lowercase letters, digits and hyphens"}
+    end
+  end
+
+  defp install_server(name, opts) do
     dir = opts |> Keyword.get(:home, "~/.ehos") |> Path.expand() |> Path.join(name)
     runner = Keyword.get(opts, :runner, CommandRunner.System)
     progress = Keyword.get(opts, :progress, &quiet/1)
@@ -138,14 +141,27 @@ defmodule Ehos.Dev.Install do
              digest: digest,
              ca_file: ca_file,
              allowed_image_prefixes: ["ghcr.io/empoweredhouse/"],
-             pull_credential?: true
-           ) do
+             pull_credential?: true,
+             own_pull_credential?: true
+           ),
+         :ok <- record(dir, %{"digest" => digest, "host" => host, "repository" => @repository}) do
       {:ok,
        "EHOS is running at https://#{host} (image #{@repository}@#{digest}). Its certificate " <>
          "is signed by the installation's CA, in #{ca_file}: trust it to open the console " <>
          "without a warning. Invite the first person with `KUBECONFIG=#{kubeconfig} kubectl " <>
          "--context ehos-#{name} -n #{@namespace} exec deployment/ehos-governance -c governance " <>
          ~S|-- bin/ehos eval 'Ehos.Release.invite("you@example.com")'`|}
+    end
+  end
+
+  # D-79: what the installation runs, beside its other files, so the next upgrade starts from it.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp record(dir, installed) do
+    path = Path.join(dir, "install.json")
+
+    case File.write(path, Jason.encode_to_iodata!(installed, pretty: true)) do
+      :ok -> :ok
+      {:error, reason} -> {:error, "#{path} cannot be written: #{:file.format_error(reason)}"}
     end
   end
 
@@ -185,8 +201,22 @@ defmodule Ehos.Dev.Install do
         end
 
       host ->
-        {:ok, host}
+        host(host)
     end
+  end
+
+  # A host written into the CA's name constraints, its admission policy's CEL and the CoreDNS
+  # rule's regular expression, and into helm's `--set`: lowercase DNS labels alone, three or more,
+  # so no quote, comma, brace or regular expression's character gets in, and no name as broad as a
+  # public suffix.
+  defp host(host) do
+    label = "[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?"
+
+    if String.length(host) <= 253 and host =~ ~r/\A#{label}(\.#{label}){2,}\z/,
+      do: {:ok, host},
+      else:
+        {:error,
+         "--host must be a lowercase DNS name of three labels or more, such as ehos.example.org"}
   end
 
   defp reachable(target) do
@@ -252,10 +282,13 @@ defmodule Ehos.Dev.Install do
   defp write_ca_file(target, path) do
     case ca_certificate(target) do
       {:ok, pem} ->
-        File.write(path, pem)
+        case File.write(path, pem) do
+          :ok -> :ok
+          {:error, reason} -> {:error, "#{path} cannot be written: #{:file.format_error(reason)}"}
+        end
 
       {:error, {output, status}} ->
-        {:error, "`kubectl` failed with exit status #{status}:\n" <> output}
+        failure("kubectl", {output, status})
 
       error ->
         error
@@ -340,7 +373,8 @@ defmodule Ehos.Dev.Install do
     target.progress.("Creating the installation's CA for #{target.host} (#{@local_ca})")
 
     with {:ok, _applied} <- apply_for_host(target, @local_ca),
-         :ok <- wait_for_certificate(target, @cert_manager_namespace, @ca_name) do
+         :ok <- wait_for_certificate(target, @cert_manager_namespace, @ca_name),
+         :ok <- renew_without_ip_exclusion(target) do
       kubectl(target, [
         "delete",
         "issuer/#{@ca_name}",
@@ -354,33 +388,115 @@ defmodule Ehos.Dev.Install do
     end
   end
 
+  # cert-manager issues a CA again when its names change, not when its name constraints do: a CA
+  # issued before they excluded every IP address keeps signing for any. One is renewed, as `cmctl
+  # renew` does, with the same key (`rotationPolicy: Never`), so what it signed still verifies.
+  defp renew_without_ip_exclusion(target) do
+    with {:ok, pem} <- ca_pem(target) do
+      if excludes_every_ip?(pem), do: :ok, else: renew_ca(target)
+    end
+  end
+
+  defp renew_ca(target) do
+    target.progress.("Renewing the CA, issued before it excluded IP addresses")
+
+    issuing =
+      Jason.encode!(%{
+        "status" => %{
+          "conditions" => [
+            %{
+              "type" => "Issuing",
+              "status" => "True",
+              "reason" => "ManuallyTriggered",
+              "message" => "Its name constraints exclude every IP address (#218)"
+            }
+          ]
+        }
+      })
+
+    with :ok <-
+           kubectl(target, [
+             "patch",
+             "certificate/#{@ca_name}",
+             "-n",
+             @cert_manager_namespace,
+             "--subresource=status",
+             "--type=merge",
+             "-p",
+             issuing
+           ]),
+         :ok <- wait_for_certificate(target, @cert_manager_namespace, @ca_name),
+         {:ok, renewed} <- ca_pem(target) do
+      if excludes_every_ip?(renewed),
+        do: :ok,
+        else: {:error, "The renewed CA still does not exclude every IP address"}
+    end
+  end
+
+  defp ca_pem(target) do
+    case ca_certificate(target) do
+      {:error, {output, status}} -> failure("kubectl", {output, status})
+      result -> result
+    end
+  end
+
+  @doc """
+  Whether a certificate, in PEM, has name constraints that exclude every IPv4 and IPv6 address.
+  """
+  @spec excludes_every_ip?(String.t()) :: boolean()
+  def excludes_every_ip?(pem) do
+    with [{:Certificate, der, _}] <- :public_key.pem_decode(pem),
+         {:OTPCertificate, tbs, _, _} <- decode_certificate(der),
+         {:OTPTBSCertificate, _, _, _, _, _, _, _, _, _, extensions} <- tbs,
+         {:Extension, _, _, {:NameConstraints, _permitted, excluded}} <-
+           Enum.find(List.wrap(extensions), &match?({:Extension, {2, 5, 29, 30}, _, _}, &1)) do
+      ranges = for {:GeneralSubtree, {:iPAddress, range}, _, _} <- List.wrap(excluded), do: range
+      <<0::64>> in ranges and <<0::256>> in ranges
+    else
+      _none -> false
+    end
+  end
+
+  # `:public_key` raises on DER that is not a certificate.
+  defp decode_certificate(der) do
+    :public_key.pkix_decode_cert(der, :otp)
+  rescue
+    _not_a_certificate -> nil
+  end
+
   @doc """
   Gives pods the console's host and every name under it, through a CoreDNS rule that sends them
   to the ingress (D-45). CoreDNS reads the rule at start, so it is restarted to take it; when the
   rule was already there, as on an upgrade, it is not, so name lookups in the cluster do not stop.
   """
   @spec name_in_cluster(t()) :: :ok | {:error, String.t()}
+  # The rule is read from the repository, its path a constant.
+  # sobelow_skip ["Traversal.FileModule"]
   def name_in_cluster(%__MODULE__{} = target) do
     target.progress.("Giving pods the name #{target.host} (#{@coredns_custom})")
     coredns = ["-n", "kube-system", "deployment/coredns"]
 
-    case apply_for_host(target, @coredns_custom) do
-      {:ok, :unchanged} ->
-        :ok
+    rule = @coredns_custom |> File.read!() |> for_host(target.host)
+    hash = :sha256 |> :crypto.hash(rule) |> Base.encode16(case: :lower) |> binary_part(0, 16)
 
-      {:ok, _changed} ->
-        with :ok <- kubectl(target, ["rollout", "restart" | coredns]),
-             do: kubectl(target, ["rollout", "status", "--timeout=2m" | coredns])
+    patch =
+      Jason.encode!(%{
+        "spec" => %{
+          "template" => %{"metadata" => %{"annotations" => %{@coredns_rule => hash}}}
+        }
+      })
 
-      error ->
-        error
+    # The rule's hash on CoreDNS's pods: patching it in rolls them out once, after the rule
+    # changed or after a run that applied it and stopped before they took it, and never again
+    # while it stays the same, so an upgrade keeps name lookups up.
+    with {:ok, _applied} <- apply_for_host(target, @coredns_custom),
+         :ok <- kubectl(target, ["patch", "--type=merge", "-p", patch | coredns]) do
+      kubectl(target, ["rollout", "status", "--timeout=2m" | coredns])
     end
   end
 
-  # The file as it is for ehos.localhost, so the local cluster applies exactly what is in the
-  # repository; rendered with the host, through a file of its own, for any other.
-  defp apply_for_host(%__MODULE__{host: @local_host} = target, file), do: apply_file(target, file)
-
+  # Rendered for every host, ehos.localhost included, where it changes nothing: the local
+  # cluster, which CI's Cluster job brings up, then runs the rendering a server runs.
   # sobelow_skip ["Traversal.FileModule"]
   defp apply_for_host(target, file) do
     TmpDir.with_tmp_dir("ehos-install", fn dir ->
@@ -390,19 +506,8 @@ defmodule Ehos.Dev.Install do
     end)
   end
 
-  # `{:ok, :unchanged}` when kubectl reports every object of the file unchanged.
   defp apply_file(target, file) do
-    case target.runner.run("kubectl", kubectl_args(target, ["apply", "-f", file])) do
-      {output, 0} ->
-        lines = String.split(output, "\n", trim: true)
-
-        if lines != [] and Enum.all?(lines, &String.ends_with?(&1, " unchanged")),
-          do: {:ok, :unchanged},
-          else: {:ok, :changed}
-
-      result ->
-        failure("kubectl", result)
-    end
+    with :ok <- kubectl(target, ["apply", "-f", file]), do: {:ok, file}
   end
 
   @doc """
@@ -487,7 +592,8 @@ defmodule Ehos.Dev.Install do
   @spec write_pull_credential(t(), String.t(), String.t(), String.t()) ::
           :ok | {:error, String.t()}
   # sobelow_skip ["Traversal.FileModule"]
-  def write_pull_credential(%__MODULE__{} = target, registry, username, token) do
+  def write_pull_credential(%__MODULE__{} = target, registry, username, token)
+      when is_binary(token) and token != "" do
     target.progress.("Writing the pull credential for #{registry} (#{@pull_credential})")
     auth = Base.encode64("#{username}:#{token}")
     config = %{"auths" => %{registry => %{"username" => username, "auth" => auth}}}
@@ -506,8 +612,10 @@ defmodule Ehos.Dev.Install do
       "metadata" => %{"name" => @namespace}
     }
 
+    dockerconfigjson = Base.encode64(Jason.encode!(config))
+    secret = put_in(secret, ["data", ".dockerconfigjson"], dockerconfigjson)
+
     TmpDir.with_tmp_dir("ehos-pull-credential", fn dir ->
-      File.chmod!(dir, 0o700)
       path = Path.join(dir, "secret.json")
       File.touch!(path)
       File.chmod!(path, 0o600)
@@ -517,16 +625,29 @@ defmodule Ehos.Dev.Install do
         Jason.encode!(%{"apiVersion" => "v1", "kind" => "List", "items" => [namespace, secret]})
       )
 
+      # Server-side: a client-side apply keeps the whole object, the token in it, in the
+      # `last-applied-configuration` annotation, a second copy anyone who may read the Secret's
+      # metadata could read.
       try do
-        case kubectl(target, ["apply", "-f", path]) do
+        case kubectl(target, ["apply", "--server-side", "--force-conflicts", "-f", path]) do
+          # One written before by a client-side apply keeps that copy until it is removed.
           :ok ->
-            :ok
+            kubectl(target, [
+              "annotate",
+              "secret",
+              @pull_credential,
+              "-n",
+              @namespace,
+              "kubectl.kubernetes.io/last-applied-configuration-"
+            ])
 
           {:error, message} ->
             {:error,
-             message
-             |> String.replace(token, "[the token]")
-             |> String.replace(auth, "[the token]")}
+             Enum.reduce(
+               [token, auth, dockerconfigjson],
+               message,
+               &String.replace(&2, &1, "[the token]")
+             )}
         end
       after
         _ = File.rm(path)
@@ -544,7 +665,9 @@ defmodule Ehos.Dev.Install do
     * `:ca_file` — the CA's certificate, which environments are given (D-59) (required).
     * `:allowed_image_prefixes` — where a pod in an environment may pull from (D-55).
     * `:pull_credential?` — whether `ehos-system` holds the pull credential, which is then given
-      to EHOS's own pods and to environments.
+      to environments (D-55).
+    * `:own_pull_credential?` — whether EHOS's own pods pull with it too, as on a server, whose
+      EHOS image comes from the private registry; the local cluster's comes from its own.
   """
   @spec chart(t(), keyword()) :: :ok | {:error, String.t()}
   def chart(%__MODULE__{} = target, opts) do
@@ -553,6 +676,11 @@ defmodule Ehos.Dev.Install do
     ca_file = Keyword.fetch!(opts, :ca_file)
     prefixes = Keyword.get(opts, :allowed_image_prefixes, ["ghcr.io/empoweredhouse/"])
     pull? = Keyword.get(opts, :pull_credential?, false)
+
+    own =
+      if Keyword.get(opts, :own_pull_credential?, false),
+        do: ["--set", "imagePullSecrets[0].name=#{@pull_credential}"],
+        else: []
 
     installed =
       TmpDir.with_tmp_dir("ehos-cluster", fn dir ->
@@ -572,7 +700,7 @@ defmodule Ehos.Dev.Install do
               "--wait",
               "--timeout",
               "10m"
-            ] ++ chart_values(target, repository, digest, ca_file, prefixes, pull?)
+            ] ++ chart_values(target, repository, digest, ca_file, prefixes, pull?) ++ own
           )
         end
       end)
@@ -606,15 +734,7 @@ defmodule Ehos.Dev.Install do
       "--set-file",
       "environments.caCertificate=#{ca_file}"
     ] ++
-      if(pull?,
-        do: [
-          "--set",
-          "environments.imagePullSecret=#{@pull_credential}",
-          "--set",
-          "imagePullSecrets[0].name=#{@pull_credential}"
-        ],
-        else: []
-      )
+      if(pull?, do: ["--set", "environments.imagePullSecret=#{@pull_credential}"], else: [])
   end
 
   defp package(runner, dir) do
