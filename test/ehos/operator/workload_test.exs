@@ -42,8 +42,8 @@ defmodule Ehos.Operator.WorkloadTest do
     workload
   end
 
-  defp deployment(changes \\ %{}, settings \\ settings(), pull? \\ false),
-    do: Workload.deployment(workload!(changes), settings, pull?)
+  defp deployment(changes \\ %{}, settings \\ settings()),
+    do: Workload.deployment(workload!(changes), settings)
 
   defp pod(deployment), do: deployment["spec"]["template"]["spec"]
   defp container(deployment), do: hd(pod(deployment)["containers"])
@@ -301,7 +301,9 @@ defmodule Ehos.Operator.WorkloadTest do
     test "names the installation's pull credential only when the environment holds it" do
       refute Map.has_key?(pod(deployment()), "imagePullSecrets")
 
-      assert pod(deployment(%{}, settings(), true))["imagePullSecrets"] == [
+      with_credential = settings(%{pull_credential: "/etc/ehos/pull/.dockerconfigjson"})
+
+      assert pod(deployment(%{}, with_credential))["imagePullSecrets"] == [
                %{"name" => "ehos-pull"}
              ]
     end
@@ -459,7 +461,7 @@ defmodule Ehos.Operator.WorkloadTest do
 
       objects =
         [
-          Workload.deployment(workload, settings(), false),
+          Workload.deployment(workload, settings()),
           Workload.network_policy(workload, settings())
         ] ++
           Workload.services(workload) ++ Workload.ingresses(workload, settings())

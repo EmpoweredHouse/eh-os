@@ -299,7 +299,7 @@ defmodule Ehos.Operator.DeploymentController do
            applied(
              conn,
              workload
-             |> Workload.deployment(settings, settings.pull_credential != nil)
+             |> Workload.deployment(settings)
              |> client_key_kid(client_key)
              |> Rollout.mark(resource, source),
              "DeploymentNotApplied"

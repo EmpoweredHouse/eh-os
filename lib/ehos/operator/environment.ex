@@ -333,6 +333,18 @@ defmodule Ehos.Operator.Environment do
   def pull_secret_name, do: @pull_secret
 
   @doc """
+  What a pod spec in an environment's namespace adds to pull from the installation's private
+  registry: `imagePullSecrets` naming the pull credential's copy when the installation has one
+  (D-55), nothing otherwise. Every pod the operator makes there, a workload's or a grants Job's,
+  takes it from here.
+  """
+  @spec image_pull_secrets(t()) :: map()
+  def image_pull_secrets(%{pull_credential: nil}), do: %{}
+
+  def image_pull_secrets(%{pull_credential: _path}),
+    do: %{"imagePullSecrets" => [%{"name" => @pull_secret}]}
+
+  @doc """
   The pull credential's copy in the environment's namespace, from the `.dockerconfigjson`
   document the installation mounts into the operator, which a workload's pod names in
   `imagePullSecrets` (D-55). The operator reads it from its file, since it may read no Secret in

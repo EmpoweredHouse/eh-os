@@ -233,6 +233,10 @@ defmodule Ehos.Operator.BindingTest do
       assert Binding.job_name(@binding, settings()) == name
       refute Binding.job_name(%{@binding | resource: "other"}, settings()) == name
 
+      # One made before the installation had a pull credential is not taken for one that has it.
+      with_credential = %{settings() | pull_credential: "/etc/ehos/pull/.dockerconfigjson"}
+      refute Binding.job_name(@binding, with_credential) == name
+
       refute Binding.job_name(@binding, %{
                settings()
                | image: "x@sha256:" <> String.duplicate("f", 64)
