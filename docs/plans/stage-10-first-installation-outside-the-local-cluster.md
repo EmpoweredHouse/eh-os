@@ -1,0 +1,174 @@
+# Stage 10 · The first installation outside the local cluster
+
+## Status / handoff
+
+Updated at the end of every session. A new session starts here, then reads the step it is on.
+
+A step's row holds its state (☐ / ◐ / ☑), its issue and its pull requests; the reasons, decisions
+and evidence go on the issue (`CONTRIBUTING.md`, "Where the work is recorded"). The milestone and
+the steps' issues are opened once step 0 is merged.
+
+| Step | State | Issue and pull requests |
+| --- | --- | --- |
+| 0 · This plan, the stage in ROADMAP.md and TESTING.md, D-77 to D-79 | ◐ written on 7 October 2026; the three records are `proposed` and wait for the user | — |
+| 1 · The EHOS image for amd64 and arm64 (D-78) | ☐ | — |
+| 2 · `ehos-ledger` for both architectures | ☐ | — |
+| 3 · The server, by OpenTofu and cloud-init (D-77) | ☐ | — |
+| 4 · `mix ehos.install` into a context (D-79) | ☐ | — |
+| 5 · The application deployed through EHOS on the server | ☐ | — |
+| 6 · The checks on the installation | ☐ | — |
+| 7 · Close the stage | ☐ | — |
+
+**Current:** step 0. D-77, D-78 and D-79 are written and `proposed`; nothing that depends on them
+starts before the user accepts them. In parallel, the user is creating the Oracle Cloud account
+(below, "What the user does").
+
+**Next:** the user reads and accepts (or changes) D-77 to D-79; then step 0 is merged, the
+milestone and the issues of steps 1 to 7 are opened, and step 1 starts.
+
+## Context
+
+Every installation of EHOS so far is the k3d cluster on a developer's machine or in CI's Cluster
+job. Stage 5 ended with "**Not yet:** … exposure outside the installation beyond the local
+cluster", and two gaps name the first installation elsewhere as their trigger: [G-23](../ADR.md#g-23)
+(a new pod is unconfined for a moment on k3s's network policy controller) and, through D-23's
+consequence, whether looking after a cluster is a cost a partner accepts ([D-23](../ADR.md#d-23)).
+
+The first client is small, 10 to 15 people, and cost matters. The user and an agent compared the
+options on 6 and 7 October 2026: Cloud Run cannot host EHOS, which is a Kubernetes operator
+([D-23](../ADR.md#d-23)) whose every object (namespaces, network policies, CloudNativePG's
+databases and roles, the admission policies) has no Cloud Run equivalent; managed Kubernetes
+(GKE, EKS) costs more than one server and adds nothing a 15-person client needs. One server with
+k3s, as in CI, is the shape. This stage builds it first on Oracle Cloud's Always Free tier, because
+it costs nothing while it is tried, and the first client's installation follows on whichever
+provider the client accepts, by the same path.
+
+**Why it is numbered 10, and runs beside Stage 9.** It needs only Stage 5, as Stage 9 does, and
+touches different code: CI's image jobs, `Ehos.Dev.Cluster`, and new files under `deploy/tofu/`.
+Stage 9 changes the governance plane and the operator. The two meet only in step 5, where the
+application signs people in the way Stage 9 makes possible if it is merged by then, and as Stage 5
+defined it otherwise.
+
+## What the user does
+
+Not done by an agent, because it creates an account and handles payment details and keys:
+
+1. Create an Oracle Cloud account and choose its **home region** (Frankfurt or Amsterdam); Always
+   Free resources exist only there, and it cannot be changed.
+2. Upgrade the account to **Pay As You Go**. Within the Always Free limits it still costs nothing,
+   and Ampere capacity is easier to get.
+3. Set a **budget alert** at 1 USD.
+4. Create an **API signing key** (profile → API keys) and let the console write it to
+   `~/.oci/config` on the workstation. It is never pasted into a conversation or a file in the
+   repository.
+
+## The steps
+
+### 0 · This plan, the stage in ROADMAP.md and TESTING.md, D-77 to D-79
+
+This file; Stage 10 in `docs/ROADMAP.md` and its row in `docs/TESTING.md` ("What closes each
+stage"); the records:
+
+- [D-77](../adr/0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md):
+  the server is described in OpenTofu, k3s is installed by cloud-init, Mix runs both, and port 6443
+  is never public.
+- [D-78](../adr/0078-the-ehos-image-is-published-for-amd64-and-arm64-under-one-digest-built-natively-on-each.md):
+  the EHOS image is published for amd64 and arm64 under one index digest, each built natively.
+- [D-79](../adr/0079-ehos-is-installed-into-a-cluster-from-a-workstation-through-the-same-mix-task.md):
+  EHOS is installed into any cluster from a workstation by the code `mix ehos.cluster` uses, through
+  a kubeconfig context.
+
+**Done when** the three records are accepted by the user and this pull request is merged.
+
+### 1 · The EHOS image for amd64 and arm64 (D-78)
+
+The Image job runs per architecture, on `ubuntu-24.04` and `ubuntu-24.04-arm`: build, each role
+starts alone, scan. On `main`, Publish pushes each by digest and a merge job creates the index,
+tags it, checks it lists exactly the two platforms, and writes its digest to the summary.
+
+**Done when** a run on `main` publishes an index whose `imagetools inspect` lists `linux/amd64` and
+`linux/arm64`, and both legs passed their role checks and scans.
+
+### 2 · `ehos-ledger` for both architectures
+
+The application deployed in step 5 is `ehos-ledger` (Stage 9's step 7), built on the template. Its
+CI, in its own repository, publishes an index the same way; the template's CI in `ehos-tools`
+follows, so every application created from it can run on arm64. Work in those repositories, with
+an issue here that is closed by hand when it is merged there.
+
+**Done when** `ehos-ledger` has a published index digest listing both platforms.
+
+### 3 · The server, by OpenTofu and cloud-init (D-77)
+
+`deploy/tofu/oci`: a network, a public subnet, firewall rules (80 and 443 from anywhere, 22 from the
+operator's addresses), one `VM.Standard.A1.Flex` with 2 OCPUs and 12 GB, Ubuntu 24.04 for aarch64,
+and the cloud-init document: the host's `iptables` opened for 80 and 443, k3s at
+`v1.36.4+k3s1` with `--secrets-encryption` and the public name in its certificate. OpenTofu in
+`.tool-versions`; `mix ehos.server up | down | tunnel | status`; state encrypted on the workstation;
+`tofu fmt -check` and `tofu validate` in CI.
+
+**Done when** `mix ehos.server up` creates the server from nothing, `mix ehos.server tunnel` gives
+a context in which `kubectl get nodes` shows one ready arm64 node, port 6443 refuses a connection
+from outside, and `down` removes everything it made.
+
+### 4 · `mix ehos.install` into a context (D-79)
+
+`Ehos.Dev.Cluster` split into creating k3d and installing into a context; `mix ehos.cluster up`
+keeps working on top of the split; `mix ehos.install` takes a context, the host, the image's index
+digest and the pull credential's Secret. On the server the host is `ehos.<address>.sslip.io`, its
+certificates come from the installation's own CA, and the in-cluster naming rule is written for that
+host.
+
+**Done when** the Cluster job passes after the split, and on the server `mix ehos.install` brings
+the console up at `https://ehos.<address>.sslip.io`, with the published index digest running on the
+arm64 node, and a second run with the same digest changes nothing.
+
+### 5 · The application deployed through EHOS on the server
+
+The first person invited with the release command; a data resource registered; the production
+environment created; `ehos-ledger` deployed by its index digest from the console. Nothing about the
+application is installed by hand.
+
+**Done when** the deployment is `active`, the application answers at the address EHOS gave it, and
+a person signs in to it: through the browser if Stage 9 is merged by then, otherwise with a
+credential EHOS issued, as Stage 5 defined it.
+
+### 6 · The checks on the installation
+
+On the server, recorded on the issue with the build and the time:
+
+- **P-7 and FM-11:** the governance plane scaled to zero, the application keeps serving and verifies
+  credentials locally.
+- A killed pod comes back; a change made with `kubectl` in the application's namespace is undone.
+- The server restarted: k3s, CloudNativePG, EHOS and the application come back without a hand on
+  them ([D-14](../ADR.md#d-14)).
+- [G-23](../ADR.md#g-23) measured on this node: how long a new pod is unconfined, by the same probe
+  as `Ehos.ClusterCase.probe/4`.
+- `mix ehos.server down`, then `up` and `mix ehos.install` again: the time from nothing to a console.
+
+**Done when** each check has a result on the issue, pass or fail, and a failure has its own issue.
+
+### 7 · Close the stage
+
+`docs/evidence/stage-10.md`, the ROADMAP's status line, the milestone closed.
+
+## Not in this stage
+
+Each is needed before a client's installation, and each gets its own record or issue:
+
+- public certificates from an ACME issuer (Let's Encrypt), and the client's own domain;
+- the governance database backed up to object storage, and a restore tried;
+- mail through a real SMTP server (D-36), so invitations are sent rather than printed;
+- a shared, remote OpenTofu backend, once two people operate one installation;
+- a module for the client's provider (Hetzner, GCP or AWS), which D-77 makes a second root module;
+- the GHCR packages made public when EHOS is opened, which removes the pull credential.
+
+## Risks
+
+- **Oracle reclaims idle Always Free instances** whose CPU, network and memory all stay under 20%
+  for seven days. EHOS's memory use is above that on 12 GB, so the rule should not apply, and the
+  installation can be recreated from nothing by step 3 and 4 if it does.
+- **Ampere capacity** in the home region may be exhausted when the server is created. A Pay As You
+  Go account makes it rarer; `mix ehos.server up` is simply run again.
+- **The Always Free allowance already halved once** (4 OCPUs and 24 GB until June 2026, 2 and 12
+  now). The stage needs about 6 GB, so it fits, but nothing guarantees the next change.
