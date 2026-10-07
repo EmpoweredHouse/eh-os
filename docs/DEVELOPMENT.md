@@ -235,6 +235,11 @@ server's address and node; `mix ehos.server tunnel --close` closes the tunnel, a
 When `up` says Oracle has no Ampere capacity, run it again later, or with
 `--availability-domain 1` or `2`.
 
+SSH is admitted only from the addresses `up` wrote. Many home and mobile connections change their
+public address, and the cloud's firewall then drops SSH without an answer: run `mix ehos.server up`
+again, which admits the current address and changes nothing else, or give `--ssh-from` the range
+your provider assigns from.
+
 ## Troubleshooting
 
 | Symptom | Cause and fix |

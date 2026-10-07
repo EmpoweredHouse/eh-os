@@ -207,6 +207,48 @@ defmodule Ehos.Dev.ServerTest do
       assert message =~ "Out of host capacity" and message =~ "--availability-domain"
     end
 
+    test "shows the error OpenTofu ends with, not the plan it printed before", %{opts: opts} do
+      stub(CommandRunnerMock, :run_env, fn
+        "tofu", [_chdir, "init" | _], _env ->
+          {"", 0}
+
+        "tofu", [_chdir, "apply" | _], _env ->
+          {"Plan: 1 to add\n  + metadata = { user_data = \"I2Nsb3Vk\" }\nError: 404-NotAuthorizedOrNotFound\n",
+           1}
+      end)
+
+      assert {:error, message} = Server.up(opts)
+      assert message =~ "404-NotAuthorizedOrNotFound"
+      refute message =~ "user_data"
+    end
+
+    test "says to admit this machine's address again when SSH never answers", %{opts: opts} do
+      stub(CommandRunnerMock, :run_env, fn "tofu", args, _env ->
+        if "output" in args, do: {@outputs, 0}, else: {"", 0}
+      end)
+
+      stub(CommandRunnerMock, :run, fn "ssh", _args ->
+        {"ssh: connect to host #{@address} port 22: Operation timed out", 255}
+      end)
+
+      assert {:error, message} = Server.up(opts)
+      assert message =~ "never answered SSH" and message =~ "run `up` again"
+    end
+
+    test "keeps OpenTofu's state files readable by their owner alone", %{opts: opts, dir: dir} do
+      stub(CommandRunnerMock, :run_env, fn "tofu", args, _env ->
+        state = Path.join(dir, "terraform.tfstate")
+        File.write!(state, "{}")
+        File.chmod!(state, 0o644)
+        if "output" in args, do: {@outputs, 0}, else: {"", 0}
+      end)
+
+      stub(CommandRunnerMock, :run, fn "ssh", _args -> {"status: done\n", 0} end)
+
+      assert {:ok, _message} = Server.up(opts)
+      assert mode(Path.join(dir, "terraform.tfstate")) == 0o600
+    end
+
     test "says where the log is when the first boot fails", %{opts: opts} do
       stub(CommandRunnerMock, :run_env, fn "tofu", args, _env ->
         if "output" in args, do: {@outputs, 0}, else: {"", 0}
@@ -279,6 +321,26 @@ defmodule Ehos.Dev.ServerTest do
                  "context" => %{"cluster" => "ehos-trial", "user" => "ehos-trial"}
                }
              ]
+    end
+
+    test "refreshes the state from the provider before it reads the server's address",
+         %{opts: opts} do
+      test_pid = self()
+
+      stub(CommandRunnerMock, :run_env, fn "tofu", [_chdir | args], _env ->
+        send(test_pid, {:tofu, args})
+        if "output" in args, do: {@outputs, 0}, else: {"", 0}
+      end)
+
+      stub(CommandRunnerMock, :run, fn
+        "ssh", ["-S" | _] -> {"Master running", 0}
+        "ssh", _args -> {@k3s_kubeconfig, 0}
+      end)
+
+      assert {:ok, _message} = Server.tunnel(opts)
+
+      commands = for {:tofu, [command | rest]} <- drain(), do: {command, "-refresh-only" in rest}
+      assert commands == [{"init", false}, {"apply", true}, {"output", false}]
     end
 
     test "keeps a tunnel that is already open", %{opts: opts} do

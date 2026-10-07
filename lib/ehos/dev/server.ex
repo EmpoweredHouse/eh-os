@@ -109,7 +109,7 @@ defmodule Ehos.Dev.Server do
     with {:ok, server} <- setup(opts),
          :ok <- require_vars(server),
          :ok <- init(server),
-         {:ok, address} <- address(server),
+         {:ok, address} <- refreshed_address(server),
          :ok <- open(server, address, port),
          :ok <- write_kubeconfig(server, address, port) do
       kubeconfig = kubeconfig_path(server)
@@ -141,11 +141,12 @@ defmodule Ehos.Dev.Server do
     with {:ok, server} <- setup(opts),
          :ok <- require_vars(server),
          :ok <- init(server),
-         {:ok, address} <- address(server) do
+         {:ok, address} <- refreshed_address(server) do
       script = "cloud-init status; sudo k3s kubectl get nodes -o wide"
 
       case ssh(server, address, [script]) do
         {output, 0} -> {:ok, "ehos-#{server.name} at #{address}\n" <> output}
+        {output, 255} -> {:error, "`ssh` could not reach #{address}:\n" <> output <> ssh_hint()}
         result -> failure("ssh", result)
       end
     end
@@ -338,11 +339,25 @@ defmodule Ehos.Dev.Server do
               "\nOracle has no Ampere capacity there now: run it again later, or with --availability-domain 1 or 2",
             else: ""
 
-        {:error, "`tofu apply` failed with exit status #{status}:\n" <> output <> hint}
+        {:error, "`tofu apply` failed with exit status #{status}:\n" <> errors(output) <> hint}
 
       result ->
         failure("tofu", result)
     end
+  end
+
+  # The state's address is what the last apply saw. One interrupted while the server was being
+  # made can keep the address the server had then, which the provider may since have given to
+  # someone else's machine, so the state is refreshed from the provider first.
+  defp refreshed_address(server) do
+    with :ok <-
+           tofu(server, [
+             "apply",
+             "-refresh-only",
+             "-input=false",
+             "-auto-approve" | var_file(server)
+           ]),
+         do: address(server)
   end
 
   defp address(server) do
@@ -352,6 +367,9 @@ defmodule Ehos.Dev.Server do
           {:ok, %{"public_ip" => %{"value" => address}}} when is_binary(address) -> {:ok, address}
           _other -> {:error, "The state has no server. Make it with `mix ehos.server up`"}
         end
+
+      {output, status} when is_binary(output) ->
+        {:error, "`tofu output` failed with exit status #{status}:\n" <> errors(output)}
 
       result ->
         failure("tofu", result)
@@ -371,6 +389,9 @@ defmodule Ehos.Dev.Server do
         server.progress.("Waiting for the server to answer SSH")
         server.sleep.(10_000)
         wait_for_first_boot(server, address, attempts - 1)
+
+      {output, 255} ->
+        {:error, "The server at #{address} never answered SSH:\n" <> output <> ssh_hint()}
 
       {output, status} when is_binary(output) ->
         {:error,
@@ -417,11 +438,30 @@ defmodule Ehos.Dev.Server do
 
           {_output, status} when is_integer(status) ->
             {:error,
-             "`ssh` could not open the tunnel (exit status #{status}):\n" <> read_log(log)}
+             "`ssh` could not open the tunnel (exit status #{status}):\n" <>
+               read_log(log) <>
+               ssh_hint()}
 
           result ->
             failure("sh", result)
         end
+    end
+  end
+
+  # SSH is admitted from the addresses `up` wrote, by default the one this machine had then. A
+  # connection that changes its public address, as many home and mobile ones do, is then dropped
+  # by the cloud's firewall without an answer.
+  defp ssh_hint do
+    "\nIf this machine's public address changed since `mix ehos.server up`, run `up` again: it " <>
+      "admits the current one. Or give `--ssh-from` the range your provider assigns from"
+  end
+
+  # OpenTofu prints the whole plan before an error; the error and what follows it is what says
+  # what went wrong.
+  defp errors(output) do
+    case :binary.match(output, "Error:") do
+      {start, _length} -> binary_part(output, start, byte_size(output) - start)
+      :nomatch -> output
     end
   end
 
@@ -540,6 +580,14 @@ defmodule Ehos.Dev.Server do
   end
 
   defp tofu_result(server, args) do
+    result = run_tofu(server, args)
+    # OpenTofu writes the state, and its backup, readable by others; the directory is not, and the
+    # state is encrypted, but the files are kept as private as everything else here.
+    Enum.each(Path.wildcard(Path.join(server.dir, "terraform.tfstate*")), &File.chmod(&1, 0o600))
+    result
+  end
+
+  defp run_tofu(server, args) do
     env = [
       {"TF_VAR_state_passphrase", server.passphrase},
       {"TF_DATA_DIR", Path.join(server.dir, "tofu")},
