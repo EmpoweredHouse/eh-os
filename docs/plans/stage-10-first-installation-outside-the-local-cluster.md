@@ -173,9 +173,13 @@ Each is needed before a client's installation, and each gets its own record or i
 
 ## Risks
 
-- **Oracle reclaims idle Always Free instances** whose CPU, network and memory all stay under 20%
-  for seven days. EHOS's memory use is above that on 12 GB, so the rule should not apply, and the
-  installation can be recreated from nothing by step 3 and 4 if it does.
+- **Oracle reclaims idle Always Free instances** whose CPU (95th percentile), network and memory
+  all stay under 20% for seven days. Measured on 7 October 2026 with EHOS installed and no
+  application: 2015 MiB of 12 GB, 16%, and 15% of the CPU, so all three can be under the line.
+  The plan assumed memory would keep it above; it does not. A Pay As You Go account is not
+  documented as exempt. Step 5's application adds some; step 6 measures again, and the
+  installation can be recreated from nothing by steps 3 and 4 if it is reclaimed. Whether to keep
+  it above the line deliberately is the user's choice, not a workaround to slip in.
 - **Ampere capacity** in the home region may be exhausted when the server is created. A Pay As You
   Go account makes it rarer; `mix ehos.server up` is simply run again.
 - **The Always Free allowance already halved once** (4 OCPUs and 24 GB until June 2026, 2 and 12

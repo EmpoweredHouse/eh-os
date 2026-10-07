@@ -264,6 +264,29 @@ defmodule Ehos.Dev.InstallTest do
       assert "governance.host=ehos.example.org" in chart
     end
 
+    test "restarts CoreDNS only when its rule changed, so an upgrade keeps name lookups up", %{
+      opts: opts
+    } do
+      calls =
+        record_calls(fn
+          "kubectl", args ->
+            case step(args) do
+              ["apply", "-f", path] ->
+                if String.ends_with?(path, "coredns-custom.yaml"),
+                  do: {"configmap/coredns-custom unchanged\n", 0}
+
+              _other ->
+                nil
+            end
+
+          _program, _args ->
+            nil
+        end)
+
+      assert {:ok, _message} = Install.server(opts)
+      refute Enum.any?(calls.(), fn {_p, args} -> "restart" in args end)
+    end
+
     test "says to open the tunnel when the cluster does not answer", %{opts: opts} do
       record_calls(fn
         "kubectl", args ->

@@ -335,7 +335,7 @@ defmodule Ehos.Dev.Install do
   def certificate_authority(%__MODULE__{} = target) do
     target.progress.("Creating the installation's CA for #{target.host} (#{@local_ca})")
 
-    with :ok <- apply_for_host(target, @local_ca),
+    with {:ok, _applied} <- apply_for_host(target, @local_ca),
          :ok <- wait_for_certificate(target, @cert_manager_namespace, @ca_name) do
       kubectl(target, [
         "delete",
@@ -352,31 +352,53 @@ defmodule Ehos.Dev.Install do
 
   @doc """
   Gives pods the console's host and every name under it, through a CoreDNS rule that sends them
-  to the ingress (D-45). CoreDNS reads the rule at start, so it is restarted to take it.
+  to the ingress (D-45). CoreDNS reads the rule at start, so it is restarted to take it; when the
+  rule was already there, as on an upgrade, it is not, so name lookups in the cluster do not stop.
   """
   @spec name_in_cluster(t()) :: :ok | {:error, String.t()}
   def name_in_cluster(%__MODULE__{} = target) do
     target.progress.("Giving pods the name #{target.host} (#{@coredns_custom})")
     coredns = ["-n", "kube-system", "deployment/coredns"]
 
-    with :ok <- apply_for_host(target, @coredns_custom),
-         :ok <- kubectl(target, ["rollout", "restart" | coredns]) do
-      kubectl(target, ["rollout", "status", "--timeout=2m" | coredns])
+    case apply_for_host(target, @coredns_custom) do
+      {:ok, :unchanged} ->
+        :ok
+
+      {:ok, _changed} ->
+        with :ok <- kubectl(target, ["rollout", "restart" | coredns]),
+             do: kubectl(target, ["rollout", "status", "--timeout=2m" | coredns])
+
+      error ->
+        error
     end
   end
 
   # The file as it is for ehos.localhost, so the local cluster applies exactly what is in the
   # repository; rendered with the host, through a file of its own, for any other.
-  defp apply_for_host(%__MODULE__{host: @local_host} = target, file),
-    do: kubectl(target, ["apply", "-f", file])
+  defp apply_for_host(%__MODULE__{host: @local_host} = target, file), do: apply_file(target, file)
 
   # sobelow_skip ["Traversal.FileModule"]
   defp apply_for_host(target, file) do
     TmpDir.with_tmp_dir("ehos-install", fn dir ->
       rendered = Path.join(dir, Path.basename(file))
       File.write!(rendered, file |> File.read!() |> for_host(target.host))
-      kubectl(target, ["apply", "-f", rendered])
+      apply_file(target, rendered)
     end)
+  end
+
+  # `{:ok, :unchanged}` when kubectl reports every object of the file unchanged.
+  defp apply_file(target, file) do
+    case target.runner.run("kubectl", kubectl_args(target, ["apply", "-f", file])) do
+      {output, 0} ->
+        lines = String.split(output, "\n", trim: true)
+
+        if lines != [] and Enum.all?(lines, &String.ends_with?(&1, " unchanged")),
+          do: {:ok, :unchanged},
+          else: {:ok, :changed}
+
+      result ->
+        failure("kubectl", result)
+    end
   end
 
   @doc """
