@@ -231,17 +231,21 @@ defmodule Ehos.Dev.Install do
         {:ok, name}
 
       _none ->
-        case target.runner.run("gh", ["api", "user", "--jq", ".login"]) do
-          {output, 0} ->
-            case output |> String.split("\n", trim: true) |> List.last() do
-              nil -> {:error, "Set GHCR_USERNAME to the GitHub user the token belongs to"}
-              login -> {:ok, String.trim(login)}
-            end
-
-          _no_cli ->
-            {:error, "Set GHCR_USERNAME to the GitHub user the token belongs to"}
-        end
+        gh_login(target.runner)
     end
+  end
+
+  # The GitHub CLI's user. The runner merges stderr into the output, so the login is the last line.
+  defp gh_login(runner) do
+    login =
+      case runner.run("gh", ["api", "user", "--jq", ".login"]) do
+        {output, 0} -> output |> String.split("\n", trim: true) |> List.last()
+        _no_cli -> nil
+      end
+
+    if login,
+      do: {:ok, String.trim(login)},
+      else: {:error, "Set GHCR_USERNAME to the GitHub user the token belongs to"}
   end
 
   # sobelow_skip ["Traversal.FileModule"]
@@ -550,11 +554,11 @@ defmodule Ehos.Dev.Install do
     prefixes = Keyword.get(opts, :allowed_image_prefixes, ["ghcr.io/empoweredhouse/"])
     pull? = Keyword.get(opts, :pull_credential?, false)
 
-    TmpDir.with_tmp_dir("ehos-cluster", fn dir ->
-      with {:ok, package} <- package(target.runner, dir) do
-        target.progress.("Installing EHOS and waiting until it is ready")
+    installed =
+      TmpDir.with_tmp_dir("ehos-cluster", fn dir ->
+        with {:ok, package} <- package(target.runner, dir) do
+          target.progress.("Installing EHOS and waiting until it is ready")
 
-        result =
           helm(
             target,
             [
@@ -570,10 +574,10 @@ defmodule Ehos.Dev.Install do
               "10m"
             ] ++ chart_values(target, repository, digest, ca_file, prefixes, pull?)
           )
+        end
+      end)
 
-        with :ok <- result, do: wait_for_certificate(target, @namespace, @tls_secret)
-      end
-    end)
+    with :ok <- installed, do: wait_for_certificate(target, @namespace, @tls_secret)
   end
 
   defp chart_values(target, repository, digest, ca_file, prefixes, pull?) do

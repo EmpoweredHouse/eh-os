@@ -28,7 +28,7 @@ defmodule Ehos.Dev.InstallTest do
       assert certificate["spec"]["nameConstraints"]["permitted"]["dnsDomains"] == [@host]
 
       [policy] = Enum.filter(documents, &(&1["kind"] == "ValidatingAdmissionPolicy"))
-      rule = policy["spec"]["validations"] |> Enum.map(& &1["expression"]) |> Enum.join("\n")
+      rule = Enum.map_join(policy["spec"]["validations"], "\n", & &1["expression"])
       assert rule =~ "name == '#{@host}'"
       assert rule =~ ~S"\\.ehos\\.152-70-8-238\\.sslip\\.io$"
     end
@@ -309,10 +309,11 @@ defmodule Ehos.Dev.InstallTest do
   defp record_calls(opts) when is_list(opts) do
     pull? = Keyword.get(opts, :pull_credential, true)
 
+    answer = if pull?, do: {"secret/ehos-pull-credential\n", 0}, else: {"NotFound", 1}
+
     record_calls(fn
       "kubectl", args ->
-        if match?(["get", "secret", "ehos-pull-credential" | _], step(args)),
-          do: if(pull?, do: {"secret/ehos-pull-credential\n", 0}, else: {"NotFound", 1})
+        if match?(["get", "secret", "ehos-pull-credential" | _], step(args)), do: answer
 
       _program, _args ->
         nil
