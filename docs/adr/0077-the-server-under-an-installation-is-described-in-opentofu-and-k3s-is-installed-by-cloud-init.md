@@ -65,7 +65,7 @@ them runs on a new server's first boot.
   cloud's rules say.
 - **Port 6443 is never opened.** The Mix task reaches the API server through an SSH tunnel and
   writes a kubeconfig context pointing at it. Layer 1 is installed through that context
-  ([D-79](0079-ehos-is-installed-into-a-cluster-from-a-workstation-through-the-same-mix-task.md)).
+  ([D-79](0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md)).
 - **Mix runs it.** A task, `mix ehos.server` (`up`, `down`, `tunnel`, `status`), calls `tofu`
   through `Ehos.Dev.CommandRunner`, as `Ehos.Dev.Cluster` calls `helm` and `kubectl`. OpenTofu is
   pinned in `.tool-versions`.

@@ -5,7 +5,7 @@ decision-makers: [Emil]
 consulted: []
 ---
 
-# D-79 · EHOS is installed into any cluster from a workstation, by the same Mix task that installs it locally, through a kubeconfig context
+# D-79 · EHOS is installed into any cluster from a workstation, by the code that installs the local one, through a kubeconfig context
 
 ## Context and problem statement
 

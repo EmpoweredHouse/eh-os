@@ -247,11 +247,11 @@ anyone with access can repeat, before a client's installation depends on it.
   Free tier ([D-77](adr/0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md)).
 - The EHOS image for amd64 and arm64 under one digest ([D-78](adr/0078-the-ehos-image-is-published-for-amd64-and-arm64-under-one-digest-built-natively-on-each.md)).
 - EHOS installed into the server's cluster by the code that installs the local one
-  ([D-79](adr/0079-ehos-is-installed-into-a-cluster-from-a-workstation-through-the-same-mix-task.md)).
+  ([D-79](adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md)).
 
 **Done when** the server is created from nothing, EHOS installed on it, and an application deployed
-through EHOS there serves while the governance plane is stopped; the whole is destroyed and created
-again by the same commands.
+through EHOS there serves while the governance plane is stopped; the server, EHOS and the
+application are then removed and made again by the same commands, and the application serves again.
 
 **Not yet:** public certificates and a client's domain, backups to object storage, mail, a shared
 OpenTofu backend, a second provider.

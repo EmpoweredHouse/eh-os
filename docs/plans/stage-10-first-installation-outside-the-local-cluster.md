@@ -74,7 +74,7 @@ stage"); the records:
   is never public.
 - [D-78](../adr/0078-the-ehos-image-is-published-for-amd64-and-arm64-under-one-digest-built-natively-on-each.md):
   the EHOS image is published for amd64 and arm64 under one index digest, each built natively.
-- [D-79](../adr/0079-ehos-is-installed-into-a-cluster-from-a-workstation-through-the-same-mix-task.md):
+- [D-79](../adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md):
   EHOS is installed into any cluster from a workstation by the code `mix ehos.cluster` uses, through
   a kubeconfig context.
 
@@ -144,9 +144,11 @@ On the server, recorded on the issue with the build and the time:
   them ([D-14](../ADR.md#d-14)).
 - [G-23](../ADR.md#g-23) measured on this node: how long a new pod is unconfined, by the same probe
   as `Ehos.ClusterCase.probe/4`.
-- `mix ehos.server down`, then `up` and `mix ehos.install` again: the time from nothing to a console.
+- `mix ehos.server down`, then `up`, `mix ehos.install` and step 5's deployment of `ehos-ledger`
+  again: the time from nothing to the application serving at its address.
 
-**Done when** each check has a result on the issue, pass or fail, and a failure has its own issue.
+**Done when** each check has a result on the issue — pass, fail, blocked or unrun, each unrun one
+explained, with what the check did not verify — and a failure has its own issue.
 
 ### 7 · Close the stage
 
