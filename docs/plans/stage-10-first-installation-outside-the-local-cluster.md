@@ -163,13 +163,51 @@ Each is needed before a client's installation, and each gets its own record or i
 - the governance database backed up to object storage, and a restore tried;
 - mail through a real SMTP server (D-36), so invitations are sent rather than printed;
 - a shared, remote OpenTofu backend, once two people operate one installation;
-- a module for the client's provider (Hetzner, GCP or AWS), which D-77 makes a second root module;
+- a module for the client's provider (AWS, GCP or Hetzner), which D-77 makes a second root module:
+  see "The next provider" below;
 - the GHCR packages made public when EHOS is opened, which removes the pull credential;
 - removing untagged versions of the `ehos` package from GHCR. Each architecture's image is pushed
   untagged and reached only through the index, and an index whose tags moved on stays pinned by
   the installations that recorded its digest, so a cleanup must keep every index an installation
   or a release records and every image such an index lists; a rule that deletes untagged versions
   blindly would break installations (#208).
+
+## The next provider
+
+Stage 10 stays on Oracle Cloud's free tier (the user, 7 October 2026). The first client's
+installation will run where the client accepts, which may be AWS or GCP, and that is the condition
+for this work: it starts once the client's provider is known, as its own step or stage, before that
+installation. It needs no new record; D-77 already says one root module per provider. Estimated at
+half a day once, then about a day per provider, a real run included.
+
+What stays as it is, on every provider:
+
+- the cloud-init document, k3s and everything above Kubernetes: EHOS's installation (step 4),
+  deployments, the image for amd64 and arm64 (D-78);
+- the encrypted state, the plan read before it is applied and the refusal to replace a server, the
+  SSH tunnel and its kubeconfig.
+
+What changes:
+
+1. **`mix ehos.server` learns its provider** (half a day, once). Today it assumes Oracle in five
+   places: the module (`deploy/tofu/oci`), where the account and region come from
+   (`~/.oci/config`), the server's resource address in the plan check
+   (`oci_core_instance.server`), the capacity hint, and the SSH user. The provider becomes part of
+   the installation, written by `up` with its other variables; each module names its server's
+   address and SSH user in its outputs, and `up` reads them from there.
+2. **A root module per provider** (about a day each), beside `deploy/tofu/oci`, with the same
+   variables and outputs:
+   - **AWS**: a VPC with one public subnet, a security group (SSH from the operator's addresses,
+     HTTP and HTTPS), an EC2 instance on Ubuntu 24.04 (Graviton or x86) with an EBS volume, and an
+     Elastic IP, since a stopped and started instance otherwise changes address. Lightsail is the
+     simpler and cheaper alternative (one instance and its open ports, about 44 USD a month for
+     8 GB). Credentials: a profile in `~/.aws`.
+   - **GCP**: a network, firewall rules, a Compute Engine instance (e2-standard-2, or Tau T2A on
+     ARM where the region has it) and a static address; the instance can run on a start and stop
+     schedule to cost less. Credentials: `gcloud auth application-default login` and a project.
+3. **The same checks as on Oracle**, on a real server: made from nothing, `tunnel` and
+   `kubectl get nodes`, 6443 closed from outside, 80 and 443 open, the refusal to replace, `down`.
+   `mix check` validates every module.
 
 ## Risks
 
