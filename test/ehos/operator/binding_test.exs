@@ -213,6 +213,15 @@ defmodule Ehos.Operator.BindingTest do
                Binding.job_name(%{long | application: String.duplicate("a", 62)}, settings())
     end
 
+    test "pulls EHOS's image with the environment's copy of the pull credential, when there is one" do
+      spec = Binding.grants_job(@binding, settings())["spec"]["template"]["spec"]
+      refute Map.has_key?(spec, "imagePullSecrets")
+
+      with_credential = %{settings() | pull_credential: "/etc/ehos/pull/.dockerconfigjson"}
+      spec = Binding.grants_job(@binding, with_credential)["spec"]["template"]["spec"]
+      assert spec["imagePullSecrets"] == [%{"name" => "ehos-pull"}]
+    end
+
     test "is deleted, with its pod, an hour after it finishes" do
       assert Binding.grants_job(@binding, settings())["spec"]["ttlSecondsAfterFinished"] == 3_600
     end

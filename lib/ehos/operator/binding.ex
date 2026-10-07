@@ -300,7 +300,9 @@ defmodule Ehos.Operator.Binding do
   @doc """
   The grants Job (D-54): EHOS's own image, run as the owner role, which may grant on its own
   schema, so it needs no superuser. It verifies the server's certificate against the data CA's
-  copy (D-59), and reaches the instance under the application's network rule.
+  copy (D-59), and reaches the instance under the application's network rule. When the
+  installation has a pull credential, the Job names its copy in the environment's namespace, as
+  a workload's pod does (D-55): EHOS's image is as private as an application's.
   """
   @spec grants_job(t(), settings()) :: map()
   def grants_job(binding, settings) do
@@ -321,64 +323,75 @@ defmodule Ehos.Operator.Binding do
         "ttlSecondsAfterFinished" => @job_ttl_seconds,
         "template" => %{
           "metadata" => %{"labels" => labels},
-          "spec" => %{
-            "restartPolicy" => "Never",
-            "automountServiceAccountToken" => false,
-            "securityContext" => %{
-              "runAsNonRoot" => true,
-              "runAsUser" => 65_534,
-              "runAsGroup" => 65_534,
-              "seccompProfile" => %{"type" => "RuntimeDefault"}
-            },
-            "containers" => [
-              %{
-                "name" => "grants",
-                "image" => settings.image,
-                "command" => ["/app/bin/ehos", "eval", "Ehos.Operator.Grants.run()"],
-                "env" => [
-                  # Any role but governance: the release reads no database settings then.
-                  %{"name" => "EHOS_ROLE", "value" => "operator"},
-                  %{"name" => "PGHOST", "value" => "#{binding.resource}-rw.#{@data}.svc"},
-                  %{"name" => "PGPORT", "value" => "5432"},
-                  %{"name" => "PGDATABASE", "value" => "apps"},
-                  %{"name" => "PGUSER", "value" => owner},
-                  %{
-                    "name" => "PGPASSWORD",
-                    "valueFrom" => %{
-                      "secretKeyRef" => %{
-                        "name" => secret_name(binding, :owner),
-                        "key" => "password"
+          "spec" =>
+            %{
+              "restartPolicy" => "Never",
+              "automountServiceAccountToken" => false,
+              "securityContext" => %{
+                "runAsNonRoot" => true,
+                "runAsUser" => 65_534,
+                "runAsGroup" => 65_534,
+                "seccompProfile" => %{"type" => "RuntimeDefault"}
+              },
+              "containers" => [
+                %{
+                  "name" => "grants",
+                  "image" => settings.image,
+                  "command" => ["/app/bin/ehos", "eval", "Ehos.Operator.Grants.run()"],
+                  "env" => [
+                    # Any role but governance: the release reads no database settings then.
+                    %{"name" => "EHOS_ROLE", "value" => "operator"},
+                    %{"name" => "PGHOST", "value" => "#{binding.resource}-rw.#{@data}.svc"},
+                    %{"name" => "PGPORT", "value" => "5432"},
+                    %{"name" => "PGDATABASE", "value" => "apps"},
+                    %{"name" => "PGUSER", "value" => owner},
+                    %{
+                      "name" => "PGPASSWORD",
+                      "valueFrom" => %{
+                        "secretKeyRef" => %{
+                          "name" => secret_name(binding, :owner),
+                          "key" => "password"
+                        }
                       }
-                    }
+                    },
+                    %{"name" => "PGSSLROOTCERT", "value" => "/etc/ehos/data-ca/ca.crt"},
+                    %{"name" => "EHOS_SCHEMA", "value" => binding.schema},
+                    %{"name" => "EHOS_RUNTIME_ROLE", "value" => role_name(binding, :app)}
+                  ],
+                  "resources" => %{
+                    "requests" => %{"cpu" => "50m", "memory" => "128Mi"},
+                    "limits" => %{"memory" => "256Mi"}
                   },
-                  %{"name" => "PGSSLROOTCERT", "value" => "/etc/ehos/data-ca/ca.crt"},
-                  %{"name" => "EHOS_SCHEMA", "value" => binding.schema},
-                  %{"name" => "EHOS_RUNTIME_ROLE", "value" => role_name(binding, :app)}
-                ],
-                "resources" => %{
-                  "requests" => %{"cpu" => "50m", "memory" => "128Mi"},
-                  "limits" => %{"memory" => "256Mi"}
-                },
-                "securityContext" => %{
-                  "allowPrivilegeEscalation" => false,
-                  "readOnlyRootFilesystem" => true,
-                  "capabilities" => %{"drop" => ["ALL"]}
-                },
-                "volumeMounts" => [
-                  %{"name" => "data-ca", "mountPath" => "/etc/ehos/data-ca", "readOnly" => true},
-                  %{"name" => "tmp", "mountPath" => "/tmp"}
-                ]
-              }
-            ],
-            "volumes" => [
-              %{"name" => "data-ca", "configMap" => %{"name" => "ehos-data-ca"}},
-              %{"name" => "tmp", "emptyDir" => %{}}
-            ]
-          }
+                  "securityContext" => %{
+                    "allowPrivilegeEscalation" => false,
+                    "readOnlyRootFilesystem" => true,
+                    "capabilities" => %{"drop" => ["ALL"]}
+                  },
+                  "volumeMounts" => [
+                    %{
+                      "name" => "data-ca",
+                      "mountPath" => "/etc/ehos/data-ca",
+                      "readOnly" => true
+                    },
+                    %{"name" => "tmp", "mountPath" => "/tmp"}
+                  ]
+                }
+              ],
+              "volumes" => [
+                %{"name" => "data-ca", "configMap" => %{"name" => "ehos-data-ca"}},
+                %{"name" => "tmp", "emptyDir" => %{}}
+              ]
+            }
+            |> pull_secret(settings)
         }
       }
     }
   end
+
+  defp pull_secret(spec, %{pull_credential: nil}), do: spec
+
+  defp pull_secret(spec, _settings),
+    do: Map.put(spec, "imagePullSecrets", [%{"name" => Environment.pull_secret_name()}])
 
   @doc """
   The labels every object made for an application in an environment carries, for its binding or
