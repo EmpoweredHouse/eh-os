@@ -209,6 +209,35 @@ What changes:
    `kubectl get nodes`, 6443 closed from outside, 80 and 443 open, the refusal to replace, `down`.
    `mix check` validates every module.
 
+### Managed services on GCP
+
+A virtual machine on AWS or GCP is still one server, with k3s and everything EHOS needs running on
+it: PostgreSQL through CloudNativePG, Kubernetes Secrets, cert-manager, Traefik. The architecture
+also allows a cloud's managed services in their place ([D-23](../ADR.md#d-23): "a managed cluster
+in a cloud"; [ARCHITECTURE.md](../ARCHITECTURE.md), the runtime provider "differing only in
+bindings"), one at a time, each a resource of the same OpenTofu module. For GCP, which the user
+knows best (7 October 2026), how far each is today:
+
+| Service | In place of | Today | What it takes |
+| --- | --- | --- | --- |
+| Artifact Registry | GHCR | Configuration | The chart's `image.repository` and `environments.allowedImagePrefixes` |
+| Cloud Storage | Nothing yet | Configuration | CloudNativePG backs up to a bucket natively; the backups this plan leaves out land there |
+| Cloud SQL, for EHOS's own database | CloudNativePG's `Cluster` | Configuration, untried | The chart's external database (`governance.database.cloudnativepg.enabled: false` and the secrets naming its URLs, TLS verified against its CA); the installer creates the runtime role `ehos_app` that D-39 needs |
+| Secret Manager, for EHOS's own secrets | Secrets the chart or the operator writes | Configuration and a record | The chart takes the session key, the signing keys and the SMTP password from `existingSecret`s, so External Secrets Operator can fill them from Secret Manager without code; it is a new component in the security model, so it gets a record first |
+| GKE | k3s on the machine | Work and a record | The chart is tied to Traefik (the unavailable page, the environments' egress rule to its pods, `ingressClassName`), and NetworkPolicy needs Dataplane V2; never run. Access comes from `gcloud get-credentials`, so the SSH tunnel goes. Several days |
+| Cloud SQL, for applications' data | CloudNativePG's `Database` and `DatabaseRole`, made by the operator ([D-54](../adr/0054-resources-bindings-and-a-schema-with-two-roles.md), [D-57](../adr/0057-several-production-environments-and-resources-apart.md)) | Not yet | "An external, platform-unmanaged database bound to an application" is a later stage in ARCHITECTURE.md; a design of its own |
+| Secret Manager, for applications' secrets | — | Not yet | Applications' secrets are Stage 8, not yet designed; Secret Manager could be one of its backends then |
+
+What it costs a client of 10 to 15 people, a month, roughly: a virtual machine with k3s, 50–60 USD
+(25–35 on a start and stop schedule); with Artifact Registry, Cloud Storage and Secret Manager
+added, a few dollars more; GKE with Cloud SQL and a load balancer, about 100–150 USD.
+
+**The recommendation recorded with the user:** for a small client, the virtual machine with k3s,
+plus the managed services that take work off us for almost no cost (Artifact Registry, backups in
+Cloud Storage, Secret Manager through External Secrets once its record is accepted). GKE and Cloud
+SQL double the cost for high availability and scaling one application does not need; they are for
+a larger client, or one whose policy requires them.
+
 ## Risks
 
 - **Oracle reclaims idle Always Free instances** whose CPU, network and memory all stay under 20%
