@@ -267,6 +267,9 @@ Less certain, and each will be planned properly when the stage before it is done
 - **Safe change.** Before deploying, see what a change breaks in applications that depend on it,
   and approve any widening of permissions separately. This is also where EHOS can tell the engine
   which processes should have started, so that "nothing ever happened" becomes detectable.
+- **The client's provider.** The server module for wherever the first client's installation runs,
+  AWS or GCP beside Oracle Cloud, before that installation; scoped in
+  [Stage 10's plan](plans/stage-10-first-installation-outside-the-local-cluster.md#the-next-provider).
 - **Running without us.** Applications keep working when EHOS is down. A partner can install and
   onboard a client without us on the call.
 - **Only when a pilot asks for it:** agents with their own grants, sign-in through a client's identity

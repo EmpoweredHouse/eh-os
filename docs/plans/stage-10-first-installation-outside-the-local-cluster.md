@@ -11,21 +11,22 @@ a step's issue is opened when the step starts.
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · This plan, the stage in ROADMAP.md and TESTING.md, D-77 to D-79 | ◐ written on 7 October 2026; D-77, D-78 and D-79 accepted by the user the same day | PR #207 |
-| 1 · The EHOS image for amd64 and arm64 (D-78) | ◐ | [#208](https://github.com/EmpoweredHouse/eh-os/issues/208); PR #209; follow-ups #210, #211 |
+| 0 · This plan, the stage in ROADMAP.md and TESTING.md, D-77 to D-79 | ☑ merged on 7 October 2026 (`4031d6c`), D-77, D-78 and D-79 accepted by the user | PR #207 |
+| 1 · The EHOS image for amd64 and arm64 (D-78) | ☑ merged on 7 October 2026 (`da7f458`) | [#208](https://github.com/EmpoweredHouse/eh-os/issues/208); PR #209; follow-ups #210, #211 |
 | 2 · `ehos-ledger` for both architectures | ☐ | — |
-| 3 · The server, by OpenTofu and cloud-init (D-77) | ◐ | [#212](https://github.com/EmpoweredHouse/eh-os/issues/212); PR #216; follow-ups #214, #215 |
+| 3 · The server, by OpenTofu and cloud-init (D-77) | ☑ merged on 7 October 2026 (`f89d41c`); `down` is checked in step 6 (the user's choice) | [#212](https://github.com/EmpoweredHouse/eh-os/issues/212); PR #216; follow-ups #214, #215 |
 | 4 · `mix ehos.install` into a context (D-79) | ☐ | — |
 | 5 · The application deployed through EHOS on the server | ☐ | — |
 | 6 · The checks on the installation | ☐ | — |
 | 7 · Close the stage | ☐ | — |
 
-**Current:** step 0's pull request (#207) is open, with D-77, D-78 and D-79 accepted by the user on
-7 October 2026, and step 1 (#208) is in PR #209, based on #207. In parallel, the user is
-creating the Oracle Cloud account (below, "What the user does").
+**Current:** steps 0, 1 and 3 are merged. `main` publishes the EHOS image as one index for amd64
+and arm64 (`ghcr.io/empoweredhouse/ehos@sha256:48f4d9ed…`, run 37686799681), and the server
+`ehos-trial` runs in Oracle Cloud (Frankfurt, AD-3) with k3s `v1.36.4+k3s1` on one `arm64` node,
+reached with `mix ehos.server tunnel`. Nothing of EHOS is on it yet.
 
-**Next:** step 1's pull request, merged after #207; then step 2 in `ehos-ledger`, and step 3 once
-the Oracle account exists.
+**Next:** step 4, `mix ehos.install` into the server's context, which needs only the published
+index; and step 2 beside it, `ehos-ledger`'s image for both architectures, which step 5 needs.
 
 ## Context
 
@@ -163,13 +164,80 @@ Each is needed before a client's installation, and each gets its own record or i
 - the governance database backed up to object storage, and a restore tried;
 - mail through a real SMTP server (D-36), so invitations are sent rather than printed;
 - a shared, remote OpenTofu backend, once two people operate one installation;
-- a module for the client's provider (Hetzner, GCP or AWS), which D-77 makes a second root module;
+- a module for the client's provider (AWS, GCP or Hetzner), which D-77 makes a second root module:
+  see "The next provider" below;
 - the GHCR packages made public when EHOS is opened, which removes the pull credential;
 - removing untagged versions of the `ehos` package from GHCR. Each architecture's image is pushed
   untagged and reached only through the index, and an index whose tags moved on stays pinned by
   the installations that recorded its digest, so a cleanup must keep every index an installation
   or a release records and every image such an index lists; a rule that deletes untagged versions
   blindly would break installations (#208).
+
+## The next provider
+
+Stage 10 stays on Oracle Cloud's free tier (the user, 7 October 2026). The first client's
+installation will run where the client accepts, which may be AWS or GCP, and that is the condition
+for this work: it starts once the client's provider is known, as its own step or stage, before that
+installation. It needs no new record; D-77 already says one root module per provider. Estimated at
+half a day once, then about a day per provider, a real run included.
+
+What stays as it is, on every provider:
+
+- the cloud-init document, k3s and everything above Kubernetes: EHOS's installation (step 4),
+  deployments, the image for amd64 and arm64 (D-78);
+- the encrypted state, the plan read before it is applied and the refusal to replace a server, the
+  SSH tunnel and its kubeconfig.
+
+What changes:
+
+1. **`mix ehos.server` learns its provider** (half a day, once). Today it assumes Oracle in five
+   places: the module (`deploy/tofu/oci`), where the account and region come from
+   (`~/.oci/config`), the server's resource address in the plan check
+   (`oci_core_instance.server`), the capacity hint, and the SSH user. The provider becomes part of
+   the installation, written by `up` with its other variables; each module names its server's
+   address and SSH user in its outputs, and `up` reads them from there.
+2. **A root module per provider** (about a day each), beside `deploy/tofu/oci`, with the same
+   variables and outputs:
+   - **AWS**: a VPC with one public subnet, a security group (SSH from the operator's addresses,
+     HTTP and HTTPS), an EC2 instance on Ubuntu 24.04 (Graviton or x86) with an EBS volume, and an
+     Elastic IP, since a stopped and started instance otherwise changes address. Lightsail is the
+     simpler and cheaper alternative (one instance and its open ports, about 44 USD a month for
+     8 GB). Credentials: a profile in `~/.aws`.
+   - **GCP**: a network, firewall rules, a Compute Engine instance (e2-standard-2, or Tau T2A on
+     ARM where the region has it) and a static address; the instance can run on a start and stop
+     schedule to cost less. Credentials: `gcloud auth application-default login` and a project.
+3. **The same checks as on Oracle**, on a real server: made from nothing, `tunnel` and
+   `kubectl get nodes`, 6443 closed from outside, 80 and 443 open, the refusal to replace, `down`.
+   `mix check` validates every module.
+
+### Managed services on GCP
+
+A virtual machine on AWS or GCP is still one server, with k3s and everything EHOS needs running on
+it: PostgreSQL through CloudNativePG, Kubernetes Secrets, cert-manager, Traefik. The architecture
+also allows a cloud's managed services in their place ([D-23](../ADR.md#d-23): "a managed cluster
+in a cloud"; [ARCHITECTURE.md](../ARCHITECTURE.md), the runtime provider "differing only in
+bindings"), one at a time, each a resource of the same OpenTofu module. For GCP, which the user
+knows best (7 October 2026), how far each is today:
+
+| Service | In place of | Today | What it takes |
+| --- | --- | --- | --- |
+| Artifact Registry | GHCR | Configuration | The chart's `image.repository` and `environments.allowedImagePrefixes`. A private repository needs a pull credential, as GHCR's private packages do now (step 4, #218): on a virtual machine with k3s, a Secret `mix ehos.install` writes from a key of a service account that may only read the repository, given to EHOS's own pods (`imagePullSecrets`) and to environments (`environments.imagePullSecret`); on GKE, the nodes' own service account, which needs no Secret |
+| Cloud Storage | Nothing yet | Configuration | CloudNativePG backs up to a bucket natively; the backups this plan leaves out land there |
+| Cloud SQL, for EHOS's own database | CloudNativePG's `Cluster` | Configuration, untried | The chart's external database (`governance.database.cloudnativepg.enabled: false` and the secrets naming its URLs, TLS verified against its CA); the installer creates the runtime role `ehos_app` that D-39 needs |
+| Secret Manager, for EHOS's own secrets | Secrets the chart or the operator writes | Configuration and a record | The chart takes the session key, the signing keys and the SMTP password from `existingSecret`s, so External Secrets Operator can fill them from Secret Manager without code; it is a new component in the security model, so it gets a record first |
+| GKE | k3s on the machine | Work and a record | The chart is tied to Traefik (the unavailable page, the environments' egress rule to its pods, `ingressClassName`), and NetworkPolicy needs Dataplane V2; never run. Access comes from `gcloud get-credentials`, so the SSH tunnel goes. Several days |
+| Cloud SQL, for applications' data | CloudNativePG's `Database` and `DatabaseRole`, made by the operator ([D-54](../adr/0054-resources-bindings-and-a-schema-with-two-roles.md), [D-57](../adr/0057-several-production-environments-and-resources-apart.md)) | Not yet | "An external, platform-unmanaged database bound to an application" is a later stage in ARCHITECTURE.md; a design of its own |
+| Secret Manager, for applications' secrets | — | Not yet | Applications' secrets are Stage 8, not yet designed; Secret Manager could be one of its backends then |
+
+What it costs a client of 10 to 15 people, a month, roughly: a virtual machine with k3s, 50–60 USD
+(25–35 on a start and stop schedule); with Artifact Registry, Cloud Storage and Secret Manager
+added, a few dollars more; GKE with Cloud SQL and a load balancer, about 100–150 USD.
+
+**The recommendation recorded with the user:** for a small client, the virtual machine with k3s,
+plus the managed services that take work off us for almost no cost (Artifact Registry, backups in
+Cloud Storage, Secret Manager through External Secrets once its record is accepted). GKE and Cloud
+SQL double the cost for high availability and scaling one application does not need; they are for
+a larger client, or one whose policy requires them.
 
 ## Risks
 
