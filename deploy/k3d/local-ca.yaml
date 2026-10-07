@@ -7,8 +7,11 @@
 #   * its key is in cert-manager's namespace, the `ClusterIssuer`'s own, which neither of EHOS's
 #     service accounts can read, and is deleted with the cluster; only its certificate is handed
 #     out;
-#   * its name constraints permit `ehos.localhost` and the names under it, and nothing else, so
-#     even its key could sign no other site a verifier would accept;
+#   * its name constraints permit `ehos.localhost` and the names under it and exclude every IP
+#     address, which a constraint on names alone leaves open (RFC 5280), so even its key could
+#     sign no other host name or address a verifier would accept; they do not constrain other
+#     forms of subject alternative name, such as URIs, which nothing in EHOS verifies and the
+#     policy below refuses to issue;
 #   * the policy below admits a certificate from it only to `ehos-system`, for the console's name,
 #     and to an environment's namespace, for that environment's names.
 apiVersion: cert-manager.io/v1
@@ -26,6 +29,8 @@ metadata:
   namespace: cert-manager
 spec:
   isCA: true
+  # Never renamed: every certificate it signed names it as its issuer, and a verifier holding the
+  # renamed CA would refuse them all until each is issued again (seen on a server in #218).
   commonName: EHOS local cluster CA
   secretName: ehos-local-ca
   duration: 8760h
@@ -40,6 +45,10 @@ spec:
     permitted:
       dnsDomains:
         - ehos.localhost
+    excluded:
+      ipRanges:
+        - 0.0.0.0/0
+        - ::/0
   issuerRef:
     name: ehos-local-selfsigned
     kind: Issuer

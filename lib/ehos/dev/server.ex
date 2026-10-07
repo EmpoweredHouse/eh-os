@@ -230,6 +230,17 @@ defmodule Ehos.Dev.Server do
 
   defp config_line(_line, acc), do: acc
 
+  @doc """
+  Whether `name` may name an installation: 2 to 16 lowercase letters, digits and hyphens,
+  starting with a letter, as the OpenTofu module's variable requires.
+  """
+  @spec valid_name?(term()) :: boolean()
+  def valid_name?(name), do: is_binary(name) and name =~ ~r/\A[a-z][a-z0-9-]{0,14}[a-z0-9]\z/
+
+  @doc "Says what `valid_name?/1` requires."
+  @spec name_rule() :: String.t()
+  def name_rule, do: "The installation's name is 2 to 16 lowercase letters, digits and hyphens"
+
   defp setup(opts) do
     name = Keyword.get(opts, :name, @default_name)
 
@@ -237,8 +248,8 @@ defmodule Ehos.Dev.Server do
       Keyword.get_lazy(opts, :passphrase, fn -> System.get_env("EHOS_STATE_PASSPHRASE") end)
 
     cond do
-      not Regex.match?(~r/\A[a-z][a-z0-9-]{0,14}[a-z0-9]\z/, name) ->
-        {:error, "The installation's name is 2 to 16 lowercase letters, digits and hyphens"}
+      not valid_name?(name) ->
+        {:error, name_rule()}
 
       not is_binary(passphrase) or String.length(passphrase) < 16 ->
         {:error,
