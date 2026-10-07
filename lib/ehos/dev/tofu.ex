@@ -31,6 +31,8 @@ defmodule Ehos.Dev.Tofu do
     * `:build` — where providers and OpenTofu's working files are kept. Defaults to `_build`.
   """
   @spec check(keyword()) :: [check()]
+  # The build directory is the developer's own `_build`, or a test's temporary one.
+  # sobelow_skip ["Traversal.FileModule"]
   def check(opts \\ []) do
     runner = Keyword.get(opts, :runner, CommandRunner.System)
     root = Keyword.get(opts, :root, @root)

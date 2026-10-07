@@ -56,20 +56,24 @@ defmodule Mix.Tasks.Ehos.Server do
       |> Keyword.put(:ssh_from, Keyword.get_values(options, :ssh_from))
       |> Keyword.put(:progress, progress)
 
-    result =
-      case commands do
-        ["up"] -> Server.up(opts)
-        ["tunnel"] -> if options[:close], do: Server.close_tunnel(opts), else: Server.tunnel(opts)
-        ["status"] -> Server.status(opts)
-        ["down"] -> if confirmed?(options), do: Server.down(opts), else: {:ok, "Nothing removed"}
-        _other -> Mix.raise("Usage: mix ehos.server up | tunnel [--close] | status | down")
-      end
-
-    case result do
+    case command(commands, options, opts) do
       {:ok, message} -> Mix.shell().info(message)
       {:error, message} -> Mix.raise(message)
     end
   end
+
+  defp command(["up"], _options, opts), do: Server.up(opts)
+
+  defp command(["tunnel"], options, opts),
+    do: if(options[:close], do: Server.close_tunnel(opts), else: Server.tunnel(opts))
+
+  defp command(["status"], _options, opts), do: Server.status(opts)
+
+  defp command(["down"], options, opts),
+    do: if(confirmed?(options), do: Server.down(opts), else: {:ok, "Nothing removed"})
+
+  defp command(_other, _options, _opts),
+    do: Mix.raise("Usage: mix ehos.server up | tunnel [--close] | status | down")
 
   defp confirmed?(options) do
     name = Keyword.get(options, :name, "trial")

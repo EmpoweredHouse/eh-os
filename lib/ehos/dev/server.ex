@@ -63,6 +63,9 @@ defmodule Ehos.Dev.Server do
     * `:runner`, `:progress`, `:sleep`, `:detect_address` — for tests.
   """
   @spec up(keyword()) :: result()
+  # Every path below is built from the operator's own options and home directory (`~/.ehos`, the
+  # SSH key, `~/.oci/config`), in a Mix task they run on their machine; none comes from a request.
+  # sobelow_skip ["Traversal.FileModule"]
   def up(opts \\ []) do
     with {:ok, server} <- setup(opts),
          {:ok, public_key} <- read_public_key(server),
@@ -79,10 +82,11 @@ defmodule Ehos.Dev.Server do
            :ok <- wait_for_first_boot(server, address) do
         {:ok,
          "The server ehos-#{server.name} is up at #{address} with k3s. " <>
+           host_key_note(server, address) <>
            "Open the tunnel to its API server with `mix ehos.server tunnel`"}
       else
         {:refused, message} ->
-          restore(vars_path(server), before)
+          _restored = restore(vars_path(server), before)
           {:error, message}
 
         error ->
@@ -91,7 +95,9 @@ defmodule Ehos.Dev.Server do
     end
   end
 
+  # sobelow_skip ["Traversal.FileModule"]
   defp restore(path, {:ok, contents}), do: File.write(path, contents)
+  # sobelow_skip ["Traversal.FileModule"]
   defp restore(path, {:error, _none}), do: File.rm(path)
 
   @doc """
@@ -100,6 +106,7 @@ defmodule Ehos.Dev.Server do
   as `up/1`.
   """
   @spec down(keyword()) :: result()
+  # sobelow_skip ["Traversal.FileModule"]
   def down(opts \\ []) do
     with {:ok, server} <- setup(opts),
          :ok <- require_vars(server) do
@@ -108,7 +115,7 @@ defmodule Ehos.Dev.Server do
 
       with :ok <- init(server),
            :ok <- tofu(server, ["destroy", "-input=false", "-auto-approve" | var_file(server)]) do
-        Enum.each(["known_hosts", "kubeconfig"], &File.rm(Path.join(server.dir, &1)))
+        forget_files(server)
         {:ok, "The server ehos-#{server.name} and everything made with it are removed"}
       end
     end
@@ -185,7 +192,8 @@ defmodule Ehos.Dev.Server do
       |> Enum.map(&String.trim/1)
       |> Enum.reduce({nil, %{}}, &config_line/2)
 
-    case Map.get(sections, profile, %{}) do
+    # A profile inherits what it does not set from [DEFAULT], as the OCI SDKs read it.
+    case Map.merge(Map.get(sections, "DEFAULT", %{}), Map.get(sections, profile, %{})) do
       %{"tenancy" => tenancy, "region" => region} when tenancy != "" and region != "" ->
         {:ok, %{tenancy: tenancy, region: region}}
 
@@ -200,6 +208,7 @@ defmodule Ehos.Dev.Server do
   defp config_line(line, {section, sections}) when is_binary(section) do
     case String.split(line, "=", parts: 2) do
       [key, value] ->
+        {key, value} = {String.trim(key), String.trim(value)}
         {section, Map.update(sections, section, %{key => value}, &Map.put(&1, key, value))}
 
       _other ->
@@ -216,7 +225,7 @@ defmodule Ehos.Dev.Server do
       Keyword.get_lazy(opts, :passphrase, fn -> System.get_env("EHOS_STATE_PASSPHRASE") end)
 
     cond do
-      not Regex.match?(~r/^[a-z][a-z0-9-]{0,14}[a-z0-9]$/, name) ->
+      not Regex.match?(~r/\A[a-z][a-z0-9-]{0,14}[a-z0-9]\z/, name) ->
         {:error, "The installation's name is 2 to 16 lowercase letters, digits and hyphens"}
 
       not is_binary(passphrase) or String.length(passphrase) < 16 ->
@@ -240,6 +249,7 @@ defmodule Ehos.Dev.Server do
     end
   end
 
+  # sobelow_skip ["Traversal.FileModule"]
   defp read_public_key(server) do
     case File.read(server.ssh_key <> ".pub") do
       {:ok, key} ->
@@ -252,6 +262,7 @@ defmodule Ehos.Dev.Server do
     end
   end
 
+  # sobelow_skip ["Traversal.FileModule"]
   defp read_oci_config(opts) do
     path = opts |> Keyword.get(:oci_config, "~/.oci/config") |> Path.expand()
     profile = Keyword.get(opts, :oci_profile, "DEFAULT")
@@ -301,6 +312,7 @@ defmodule Ehos.Dev.Server do
     end
   end
 
+  # sobelow_skip ["Traversal.FileModule"]
   defp write_vars(server, oci, public_key, ssh_from, opts) do
     vars = %{
       name: server.name,
@@ -317,8 +329,9 @@ defmodule Ehos.Dev.Server do
 
     with :ok <- File.mkdir_p(server.dir),
          :ok <- File.chmod(server.dir, 0o700),
-         :ok <- File.write(vars_path(server), Jason.encode_to_iodata!(vars, pretty: true)) do
-      File.chmod(vars_path(server), 0o600)
+         :ok <- File.write(vars_path(server), Jason.encode_to_iodata!(vars, pretty: true)),
+         :ok <- File.chmod(vars_path(server), 0o600) do
+      :ok
     else
       {:error, reason} ->
         {:error, "#{server.dir} cannot be written: #{:file.format_error(reason)}"}
@@ -327,6 +340,7 @@ defmodule Ehos.Dev.Server do
 
   # A variable `up` wrote before, so running it again without the option keeps it: a different
   # availability domain is a different server.
+  # sobelow_skip ["Traversal.FileModule"]
   defp previous(server, key, default) do
     with {:ok, contents} <- File.read(vars_path(server)),
          {:ok, %{^key => value}} <- Jason.decode(contents) do
@@ -357,6 +371,7 @@ defmodule Ehos.Dev.Server do
   # The plan is read before it is applied. Changing a firewall rule or the admitted addresses is
   # what running `up` again is for; replacing or removing the server loses everything on it, and
   # Ampere capacity to make another may not be there, so that takes `replace`.
+  # sobelow_skip ["Traversal.FileModule"]
   defp apply_module(server, ssh_from, replace?) do
     server.progress.(
       "Making the server ehos-#{server.name}, SSH admitted from #{Enum.join(ssh_from, ", ")}; " <>
@@ -390,28 +405,30 @@ defmodule Ehos.Dev.Server do
 
   defp removed_by(server, plan) do
     case tofu_result(server, ["show", "-json", plan]) do
-      {output, 0} ->
-        case Jason.decode(output) do
-          {:ok, %{} = decoded} ->
-            removed =
-              for %{"address" => address, "change" => %{"actions" => actions}} <-
-                    Map.get(decoded, "resource_changes", []),
-                  "delete" in actions,
-                  do: address
-
-            {:ok, removed}
-
-          _other ->
-            {:error, "`tofu show -json` did not print a plan"}
-        end
-
-      result ->
-        failure("tofu", result)
+      {output, 0} -> output |> json() |> Jason.decode() |> deleted_addresses()
+      result -> failure("tofu", result)
     end
   end
 
+  defp deleted_addresses({:ok, %{} = plan}) do
+    deleted =
+      for %{"address" => address, "change" => %{"actions" => actions}} <-
+            Map.get(plan, "resource_changes", []),
+          "delete" in actions,
+          do: address
+
+    {:ok, deleted}
+  end
+
+  defp deleted_addresses(_other), do: {:error, "`tofu show -json` did not print a plan"}
+
   defp allow_removal(_server, [], _replace?), do: :ok
-  defp allow_removal(_server, _removed, true), do: :ok
+  # A server made again answers with another host key and another CA, perhaps at the same
+  # address: what was recorded about the old one is forgotten before it goes.
+  defp allow_removal(server, removed, true) do
+    if "oci_core_instance.server" in removed, do: forget(server)
+    :ok
+  end
 
   defp allow_removal(server, removed, false) do
     {:refused,
@@ -423,8 +440,8 @@ defmodule Ehos.Dev.Server do
   defp capacity_hint(output) do
     if output =~ "Out of host capacity",
       do:
-        "\nOracle has no Ampere capacity there now: run it again later, or with " <>
-          "--availability-domain 1 or 2",
+        "\nOracle has no Ampere capacity there now: run it again later, or, where the region " <>
+          "has more than one availability domain, with another --availability-domain (from 0)",
       else: ""
   end
 
@@ -436,6 +453,9 @@ defmodule Ehos.Dev.Server do
            tofu(server, [
              "apply",
              "-refresh-only",
+             # The instance alone: its address is all this needs, and refreshing every resource
+             # asks the provider for each of them.
+             "-target=oci_core_instance.server",
              "-input=false",
              "-auto-approve" | var_file(server)
            ]),
@@ -445,7 +465,7 @@ defmodule Ehos.Dev.Server do
   defp address(server) do
     case tofu_result(server, ["output", "-json"]) do
       {output, 0} ->
-        case Jason.decode(output) do
+        case output |> json() |> Jason.decode() do
           {:ok, %{"public_ip" => %{"value" => address}}} when is_binary(address) -> {:ok, address}
           _other -> {:error, "The state has no server. Make it with `mix ehos.server up`"}
         end
@@ -467,6 +487,16 @@ defmodule Ehos.Dev.Server do
           do: :ok,
           else: {:error, "The server's first boot did not finish cleanly:\n" <> output}
 
+      # cloud-init 23.4 and later exit 2 when the boot finished with recoverable errors, such as a
+      # deprecated key; what k3s needs ran.
+      {output, 2} ->
+        if output =~ "status: done" do
+          server.progress.("The first boot finished with recoverable errors:\n" <> output)
+          :ok
+        else
+          {:error, "The server's first boot did not finish cleanly:\n" <> output}
+        end
+
       {_output, 255} when attempts > 1 ->
         server.progress.("Waiting for the server to answer SSH")
         server.sleep.(10_000)
@@ -485,48 +515,105 @@ defmodule Ehos.Dev.Server do
     end
   end
 
+  # The tunnel is kept when it already goes where it should; one to another address or port, or
+  # a control socket left by a master that is gone, is cleared first, since `ssh -M` beside a
+  # stale socket would open a forward nothing can close.
+  # sobelow_skip ["Traversal.FileModule"]
   defp open(server, address, port) do
+    target = %{"address" => address, "port" => port}
+
     case control(server, address, "check") do
       :ok ->
-        :ok
+        if tunnel_target(server) == target,
+          do: :ok,
+          else: start_tunnel(server, target, close(server))
 
       :not_open ->
-        server.progress.("Opening the tunnel to #{address}")
+        start_tunnel(server, target, File.rm(socket_path(server)))
+    end
+  end
 
-        args =
-          ssh_options(server) ++
-            [
-              "-f",
-              "-N",
-              "-M",
-              "-S",
-              socket_path(server),
-              "-o",
-              "ExitOnForwardFailure=yes",
-              "-L",
-              "127.0.0.1:#{port}:127.0.0.1:6443",
-              "#{@user}@#{address}"
-            ]
+  # sobelow_skip ["Traversal.FileModule"]
+  defp start_tunnel(server, %{"address" => address, "port" => port} = target, _cleared) do
+    server.progress.("Opening the tunnel to #{address}")
 
-        # `ssh -f` goes to the background once the forward is up, keeping the output it was
-        # given; a pipe would then never close and the call would never return. So its output goes
-        # to a file in the installation, read back when it fails.
-        log = Path.join(server.dir, "tunnel.log")
-        script = ~S(exec ssh "$@" </dev/null >"$0" 2>&1)
+    args =
+      ssh_options(server) ++
+        [
+          "-f",
+          "-N",
+          "-M",
+          "-S",
+          socket_path(server),
+          "-o",
+          "ExitOnForwardFailure=yes",
+          "-L",
+          "127.0.0.1:#{port}:127.0.0.1:6443",
+          "#{@user}@#{address}"
+        ]
 
-        case server.runner.run("sh", ["-c", script, log | args]) do
-          {_output, 0} ->
-            :ok
+    # `ssh -f` goes to the background once the forward is up, keeping the output it was given; a
+    # pipe would then never close and the call would never return. So its output goes to a file
+    # in the installation, read back when it fails.
+    log = Path.join(server.dir, "tunnel.log")
+    script = ~S(exec ssh "$@" </dev/null >"$0" 2>&1)
 
-          {_output, status} when is_integer(status) ->
-            {:error,
-             "`ssh` could not open the tunnel (exit status #{status}):\n" <>
-               read_log(log) <>
-               ssh_hint()}
+    case server.runner.run("sh", ["-c", script, log | args]) do
+      {_output, 0} ->
+        File.write(tunnel_path(server), Jason.encode!(target))
 
-          result ->
-            failure("sh", result)
+      {_output, status} when is_integer(status) ->
+        {:error,
+         "`ssh` could not open the tunnel (exit status #{status}):\n" <>
+           read_log(log) <> ssh_hint()}
+
+      result ->
+        failure("sh", result)
+    end
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp tunnel_target(server) do
+    with {:ok, contents} <- File.read(tunnel_path(server)),
+         {:ok, %{} = target} <- Jason.decode(contents) do
+      target
+    else
+      _none -> nil
+    end
+  end
+
+  # The host key was trusted on first contact. Its fingerprint, as `ssh-keygen -l` prints it, can
+  # be compared with the ones cloud-init writes to the instance's console history in Oracle's
+  # console, which no one between this machine and the server can change.
+  defp host_key_note(server, address) do
+    case host_key_fingerprints(Path.join(server.dir, "known_hosts"), address) do
+      [] ->
+        ""
+
+      fingerprints ->
+        "Its SSH host key, trusted on first contact, is #{Enum.join(fingerprints, ", ")}; " <>
+          "compare it with the console history of the instance in Oracle's console. "
+    end
+  end
+
+  @doc """
+  The SHA-256 fingerprints of `address`'s keys in a `known_hosts` file, as `ssh-keygen -l` prints
+  them, or none when the file is missing or names other hosts only.
+  """
+  @spec host_key_fingerprints(Path.t(), String.t()) :: [String.t()]
+  # sobelow_skip ["Traversal.FileModule"]
+  def host_key_fingerprints(path, address) do
+    case File.read(path) do
+      {:ok, contents} ->
+        for line <- String.split(contents, "\n", trim: true),
+            [hosts, type, key | _] <- [String.split(line, " ")],
+            address in String.split(hosts, ","),
+            {:ok, blob} <- [Base.decode64(key)] do
+          "#{type} SHA256:" <> Base.encode64(:crypto.hash(:sha256, blob), padding: false)
         end
+
+      {:error, _reason} ->
+        []
     end
   end
 
@@ -538,6 +625,18 @@ defmodule Ehos.Dev.Server do
       "admits the current one. Or give `--ssh-from` the range your provider assigns from"
   end
 
+  # The runner gives a program's errors with its output, and OpenTofu warns on stderr: the JSON is
+  # what lies between the first `{` and the last `}`.
+  defp json(output) do
+    with {start, _} <- :binary.match(output, "{"),
+         [_ | _] = ends <- :binary.matches(output, "}") do
+      {stop, _} = List.last(ends)
+      binary_part(output, start, stop - start + 1)
+    else
+      _none -> output
+    end
+  end
+
   # OpenTofu prints the whole plan before an error; the error and what follows it is what says
   # what went wrong.
   defp errors(output) do
@@ -547,6 +646,7 @@ defmodule Ehos.Dev.Server do
     end
   end
 
+  # sobelow_skip ["Traversal.FileModule"]
   defp read_log(path) do
     case File.read(path) do
       {:ok, contents} -> contents
@@ -554,12 +654,27 @@ defmodule Ehos.Dev.Server do
     end
   end
 
+  # sobelow_skip ["Traversal.FileModule"]
   defp close(server) do
-    case File.exists?(socket_path(server)) and control(server, "server", "exit") do
+    closed = File.exists?(socket_path(server)) and control(server, "server", "exit")
+    _removed = File.rm(tunnel_path(server))
+
+    case closed do
       :ok -> :ok
       _not_open -> :not_open
     end
   end
+
+  # What the installation knows about a server that is going: the tunnel to it, its host key and
+  # its kubeconfig.
+  defp forget(server) do
+    _closed = close(server)
+    forget_files(server)
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp forget_files(server),
+    do: Enum.each(["known_hosts", "kubeconfig"], &File.rm(Path.join(server.dir, &1)))
 
   defp control(server, address, command) do
     args = ["-S", socket_path(server), "-O", command, "#{@user}@#{address}"]
@@ -573,16 +688,24 @@ defmodule Ehos.Dev.Server do
   # The kubeconfig k3s writes holds the cluster's CA and an admin client key. It is read over SSH
   # and written readable by this user alone; it is never printed, so a failure says what went
   # wrong without its contents.
+  # sobelow_skip ["Traversal.FileModule"]
   defp write_kubeconfig(server, address, port) do
     with {:ok, contents} <- read_remote_kubeconfig(server, address),
          {:ok, config} <- rewrite_kubeconfig(contents, context(server), port),
-         :ok <- File.write(kubeconfig_path(server), Jason.encode_to_iodata!(config, pretty: true)) do
-      File.chmod(kubeconfig_path(server), 0o600)
+         :ok <- File.write(kubeconfig_path(server), Jason.encode_to_iodata!(config, pretty: true)),
+         :ok <- File.chmod(kubeconfig_path(server), 0o600) do
+      :ok
+    else
+      {:error, reason} when is_atom(reason) ->
+        {:error, "#{kubeconfig_path(server)} cannot be written: #{:file.format_error(reason)}"}
+
+      error ->
+        error
     end
   end
 
   defp read_remote_kubeconfig(server, address) do
-    case ssh(server, address, ["sudo cat /etc/rancher/k3s/k3s.yaml"]) do
+    case ssh(server, address, ["sudo cat /etc/rancher/k3s/k3s.yaml 2>/dev/null"]) do
       {contents, 0} ->
         {:ok, contents}
 
@@ -649,6 +772,12 @@ defmodule Ehos.Dev.Server do
       "BatchMode=yes",
       "-o",
       "ConnectTimeout=10",
+      # A session that goes silent, as when this machine's address changes during
+      # `cloud-init status --wait`, ends after a minute instead of never.
+      "-o",
+      "ServerAliveInterval=15",
+      "-o",
+      "ServerAliveCountMax=4",
       "-o",
       "LogLevel=ERROR"
     ]
@@ -661,6 +790,7 @@ defmodule Ehos.Dev.Server do
     end
   end
 
+  # sobelow_skip ["Traversal.FileModule"]
   defp tofu_result(server, args) do
     result = run_tofu(server, args)
     # OpenTofu writes the state, and its backup, readable by others; the directory is not, and the
@@ -673,15 +803,26 @@ defmodule Ehos.Dev.Server do
     env = [
       {"TF_VAR_state_passphrase", server.passphrase},
       {"TF_DATA_DIR", Path.join(server.dir, "tofu")},
+      # Shared by every installation, so the provider is downloaded once; OpenTofu checks what it
+      # takes from here against the lock file's hashes.
+      {"TF_PLUGIN_CACHE_DIR", plugin_cache(server)},
       {"TF_IN_AUTOMATION", "1"}
     ]
 
     server.runner.run_env("tofu", ["-chdir=#{Path.expand(@module)}" | args] ++ ["-no-color"], env)
   end
 
+  # sobelow_skip ["Traversal.FileModule"]
+  defp plugin_cache(server) do
+    dir = Path.join(Path.dirname(server.dir), "plugin-cache")
+    File.mkdir_p!(dir)
+    dir
+  end
+
   defp var_file(server), do: ["-var-file=#{vars_path(server)}"]
   defp vars_path(server), do: Path.join(server.dir, "server.tfvars.json")
   defp kubeconfig_path(server), do: Path.join(server.dir, "kubeconfig")
+  defp tunnel_path(server), do: Path.join(server.dir, "tunnel.json")
   defp socket_path(server), do: Path.join(server.dir, "tunnel.sock")
   defp context(server), do: "ehos-#{server.name}"
 

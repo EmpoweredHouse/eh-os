@@ -20,7 +20,14 @@ runcmd:
   - [sh, -c, "iptables -D FORWARD -j REJECT --reject-with icmp-host-prohibited || true"]
   - [sh, -c, "if command -v netfilter-persistent >/dev/null; then netfilter-persistent save; fi"]
   # k3s's own install script, at the tag of the release, refused unless it is the one whose
-  # SHA-256 is pinned. It verifies the binary it downloads against the release's checksums.
-  - [sh, -c, "curl -sfL 'https://raw.githubusercontent.com/k3s-io/k3s/${replace(k3s_version, "+", "%2B")}/install.sh' -o /root/k3s-install.sh"]
-  - [sh, -c, "echo '${k3s_install_sha256}  /root/k3s-install.sh' | sha256sum -c -"]
-  - [sh, -c, "INSTALL_K3S_VERSION='${k3s_version}' sh /root/k3s-install.sh"]
+  # SHA-256 is pinned. It verifies the binary it downloads against the release's checksums. One
+  # item under `set -e`: cloud-init runs its items one after another whatever each returned, so
+  # a failed check in an item of its own would not stop the next from running the script. A
+  # failure here ends the first boot in `status: error`, which `mix ehos.server up` reports.
+  - - sh
+    - -c
+    - >-
+      set -eu;
+      curl -sfL 'https://raw.githubusercontent.com/k3s-io/k3s/${replace(k3s_version, "+", "%2B")}/install.sh' -o /root/k3s-install.sh;
+      echo '${k3s_install_sha256}  /root/k3s-install.sh' | sha256sum -c -;
+      INSTALL_K3S_VERSION='${k3s_version}' sh /root/k3s-install.sh
