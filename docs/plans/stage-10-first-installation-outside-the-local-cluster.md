@@ -14,7 +14,7 @@ a step's issue is opened when the step starts.
 | 0 · This plan, the stage in ROADMAP.md and TESTING.md, D-77 to D-79 | ◐ written on 7 October 2026; D-77, D-78 and D-79 accepted by the user the same day | PR #207 |
 | 1 · The EHOS image for amd64 and arm64 (D-78) | ◐ | [#208](https://github.com/EmpoweredHouse/eh-os/issues/208); PR #209; follow-ups #210, #211 |
 | 2 · `ehos-ledger` for both architectures | ☐ | — |
-| 3 · The server, by OpenTofu and cloud-init (D-77) | ☐ | — |
+| 3 · The server, by OpenTofu and cloud-init (D-77) | ◐ | [#212](https://github.com/EmpoweredHouse/eh-os/issues/212); PR #216; follow-ups #214, #215 |
 | 4 · `mix ehos.install` into a context (D-79) | ☐ | — |
 | 5 · The application deployed through EHOS on the server | ☐ | — |
 | 6 · The checks on the installation | ☐ | — |

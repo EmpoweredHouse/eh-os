@@ -1,0 +1,881 @@
+defmodule Ehos.Dev.Server do
+  @moduledoc """
+  Makes, reaches and removes the server under an installation (D-77), behind `mix ehos.server`.
+
+  The server is described by the OpenTofu module in `deploy/tofu/oci`, and k3s is installed on it
+  by its cloud-init document on the first boot. Each installation has a directory outside the
+  repository, `~/.ehos/<name>`, readable by its owner alone, which holds:
+
+    * `server.tfvars.json`, the module's variables, none of them secret: the tenancy and region
+      from `~/.oci/config`, the public SSH key, and the addresses SSH is admitted from;
+    * `terraform.tfstate`, OpenTofu's state, encrypted under the passphrase in
+      `EHOS_STATE_PASSPHRASE`, which OpenTofu gets in its environment and never on a command line;
+    * `known_hosts`, the server's SSH host key, recorded when `up` first reaches it;
+    * `kubeconfig`, written by `tunnel`, whose context `ehos-<name>` reaches the API server through
+      an SSH tunnel. Port 6443 is never open to the internet.
+
+  Every `tofu` and `ssh` call goes through `Ehos.Dev.CommandRunner`.
+  """
+
+  alias Ehos.Dev.CommandRunner
+
+  @module "deploy/tofu/oci"
+  @default_name "trial"
+  @default_port 16_443
+  @user "ubuntu"
+
+  @enforce_keys [:name, :dir, :passphrase, :ssh_key, :runner, :progress]
+  defstruct @enforce_keys ++ [:sleep]
+
+  @typedoc "One installation's server, and how to reach it."
+  @type t :: %__MODULE__{
+          name: String.t(),
+          dir: Path.t(),
+          passphrase: String.t(),
+          ssh_key: Path.t(),
+          runner: module(),
+          progress: (String.t() -> any()),
+          sleep: (non_neg_integer() -> any())
+        }
+
+  @typedoc "The outcome of a command, with a sentence an operator can act on."
+  @type result :: {:ok, String.t()} | {:error, String.t()}
+
+  @doc """
+  Creates the installation's server, or brings it in line with the module, and waits until its
+  first boot has installed k3s.
+
+  ## Options
+
+    * `:name` — the installation. Defaults to `#{@default_name}`.
+    * `:home` — where installations are kept. Defaults to `~/.ehos`.
+    * `:passphrase` — encrypts OpenTofu's state. Defaults to `EHOS_STATE_PASSPHRASE`.
+    * `:ssh_key` — the private key the operator logs in with; its `.pub` beside it is put on the
+      server. Defaults to `~/.ssh/ehos_oci`.
+    * `:oci_config` and `:oci_profile` — the provider's configuration file and profile, which
+      name the tenancy and region. Default to `~/.oci/config` and `DEFAULT`.
+    * `:ssh_from` — the CIDR blocks SSH is admitted from. Defaults to this machine's public
+      address, asked of `:detect_address`.
+    * `:availability_domain` — which availability domain, from 0. Defaults to the one `up` used
+      before, or 0.
+    * `:replace` — let `up` remove or replace the server when the module says so. Defaults to
+      false, and `up` then refuses such a plan without changing anything.
+    * `:runner`, `:progress`, `:sleep`, `:detect_address` — for tests.
+  """
+  @spec up(keyword()) :: result()
+  # Every path below is built from the operator's own options and home directory (`~/.ehos`, the
+  # SSH key, `~/.oci/config`), in a Mix task they run on their machine; none comes from a request.
+  # sobelow_skip ["Traversal.FileModule"]
+  def up(opts \\ []) do
+    with {:ok, server} <- setup(opts),
+         {:ok, public_key} <- read_public_key(server),
+         {:ok, oci} <- read_oci_config(opts),
+         {:ok, ssh_from} <- ssh_from(opts) do
+      # A plan refused for removing the server leaves the variables as they were, so the next
+      # `up` without options plans what the server already is.
+      before = File.read(vars_path(server))
+
+      with :ok <- write_vars(server, oci, public_key, ssh_from, opts),
+           :ok <- init(server),
+           :ok <- apply_module(server, ssh_from, Keyword.get(opts, :replace, false)),
+           {:ok, address} <- address(server),
+           :ok <- wait_for_first_boot(server, address) do
+        {:ok,
+         "The server ehos-#{server.name} is up at #{address} with k3s. " <>
+           host_key_note(server, address) <>
+           "Open the tunnel to its API server with `mix ehos.server tunnel`"}
+      else
+        {:refused, message} ->
+          refused(server, message, before)
+
+        error ->
+          error
+      end
+    end
+  end
+
+  defp refused(server, message, before) do
+    case restore(vars_path(server), before) do
+      :ok ->
+        {:error, message}
+
+      {:error, reason} ->
+        {:error,
+         message <>
+           ". Restoring #{vars_path(server)} failed (#{:file.format_error(reason)}): " <>
+           "it now names what was refused, so give `up` the previous options"}
+    end
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp restore(path, {:ok, contents}), do: File.write(path, contents)
+  # sobelow_skip ["Traversal.FileModule"]
+  defp restore(path, {:error, _none}), do: File.rm(path)
+
+  @doc """
+  Removes everything `up/1` made, closing the tunnel first, and forgets the server's host key and
+  kubeconfig. The state and the variables stay, so `up/1` can make the server again. Same options
+  as `up/1`.
+  """
+  @spec down(keyword()) :: result()
+  # sobelow_skip ["Traversal.FileModule"]
+  def down(opts \\ []) do
+    with {:ok, server} <- setup(opts),
+         :ok <- require_vars(server) do
+      _closed = close(server)
+      server.progress.("Removing the server ehos-#{server.name} and its network")
+
+      with :ok <- init(server),
+           :ok <- tofu(server, ["destroy", "-input=false", "-auto-approve" | var_file(server)]) do
+        forget_files(server)
+        {:ok, "The server ehos-#{server.name} and everything made with it are removed"}
+      end
+    end
+  end
+
+  @doc """
+  Opens an SSH tunnel from `127.0.0.1:<port>` on this machine to the server's API server, in the
+  background, and writes the installation's `kubeconfig` with a context `ehos-<name>` pointing
+  at it. A tunnel already open is kept. Same options as `up/1`, and `:port` (defaults to
+  #{@default_port}).
+  """
+  @spec tunnel(keyword()) :: result()
+  def tunnel(opts \\ []) do
+    port = Keyword.get(opts, :port, @default_port)
+
+    with {:ok, server} <- setup(opts),
+         :ok <- require_vars(server),
+         :ok <- init(server),
+         {:ok, address} <- refreshed_address(server),
+         :ok <- open(server, address, port),
+         :ok <- write_kubeconfig(server, address, port) do
+      kubeconfig = kubeconfig_path(server)
+
+      {:ok,
+       "The tunnel to ehos-#{server.name}'s API server is open on 127.0.0.1:#{port}. " <>
+         "Use it with `KUBECONFIG=#{kubeconfig} kubectl --context #{context(server)} get nodes`; " <>
+         "close it with `mix ehos.server tunnel --close`"}
+    end
+  end
+
+  @doc "Closes the tunnel `tunnel/1` opened. Same options as `up/1`."
+  @spec close_tunnel(keyword()) :: result()
+  def close_tunnel(opts \\ []) do
+    with {:ok, server} <- setup(opts) do
+      case close(server) do
+        :ok -> {:ok, "The tunnel to ehos-#{server.name} is closed"}
+        :not_open -> {:ok, "No tunnel to ehos-#{server.name} is open"}
+      end
+    end
+  end
+
+  @doc """
+  The server's address, how its first boot ended, and its Kubernetes node, read over SSH. Same
+  options as `up/1`.
+  """
+  @spec status(keyword()) :: result()
+  def status(opts \\ []) do
+    with {:ok, server} <- setup(opts),
+         :ok <- require_vars(server),
+         :ok <- init(server),
+         {:ok, address} <- refreshed_address(server) do
+      script = "cloud-init status; sudo k3s kubectl get nodes -o wide"
+
+      case ssh(server, address, [script]) do
+        {output, 0} -> {:ok, "ehos-#{server.name} at #{address}\n" <> output}
+        {output, 255} -> {:error, "`ssh` could not reach #{address}:\n" <> output <> ssh_hint()}
+        result -> failure("ssh", result)
+      end
+    end
+  end
+
+  @doc """
+  Reads the tenancy and the region of `profile` from the contents of an OCI configuration file.
+
+      iex> Ehos.Dev.Server.parse_oci_config("[DEFAULT]\\nuser=u\\ntenancy=ocid1.tenancy.oc1..t\\nregion=eu-frankfurt-1\\n", "DEFAULT")
+      {:ok, %{tenancy: "ocid1.tenancy.oc1..t", region: "eu-frankfurt-1"}}
+  """
+  @spec parse_oci_config(String.t(), String.t()) ::
+          {:ok, %{tenancy: String.t(), region: String.t()}} | {:error, String.t()}
+  def parse_oci_config(contents, profile) do
+    {_section, sections} =
+      contents
+      |> String.split(~r/\R/)
+      |> Enum.map(&String.trim/1)
+      |> Enum.reduce({nil, %{}}, &config_line/2)
+
+    # A profile inherits what it does not set from [DEFAULT], as the OCI SDKs read it.
+    case Map.merge(Map.get(sections, "DEFAULT", %{}), Map.get(sections, profile, %{})) do
+      %{"tenancy" => tenancy, "region" => region} when tenancy != "" and region != "" ->
+        {:ok, %{tenancy: tenancy, region: region}}
+
+      _other ->
+        {:error, "~/.oci/config has no `tenancy` and `region` in its [#{profile}] profile"}
+    end
+  end
+
+  defp config_line("[" <> rest, {_section, sections}),
+    do: {String.trim_trailing(rest, "]"), sections}
+
+  defp config_line(line, {section, sections}) when is_binary(section) do
+    case String.split(line, "=", parts: 2) do
+      [key, value] ->
+        {key, value} = {String.trim(key), String.trim(value)}
+        {section, Map.update(sections, section, %{key => value}, &Map.put(&1, key, value))}
+
+      _other ->
+        {section, sections}
+    end
+  end
+
+  defp config_line(_line, acc), do: acc
+
+  defp setup(opts) do
+    name = Keyword.get(opts, :name, @default_name)
+
+    passphrase =
+      Keyword.get_lazy(opts, :passphrase, fn -> System.get_env("EHOS_STATE_PASSPHRASE") end)
+
+    cond do
+      not Regex.match?(~r/\A[a-z][a-z0-9-]{0,14}[a-z0-9]\z/, name) ->
+        {:error, "The installation's name is 2 to 16 lowercase letters, digits and hyphens"}
+
+      not is_binary(passphrase) or String.length(passphrase) < 16 ->
+        {:error,
+         "Set EHOS_STATE_PASSPHRASE to the passphrase of this installation's state, at least 16 " <>
+           "characters. It encrypts OpenTofu's state (D-77); keep it where you keep passwords"}
+
+      true ->
+        home = opts |> Keyword.get(:home, "~/.ehos") |> Path.expand()
+
+        {:ok,
+         %__MODULE__{
+           name: name,
+           dir: Path.join(home, name),
+           passphrase: passphrase,
+           ssh_key: opts |> Keyword.get(:ssh_key, "~/.ssh/ehos_oci") |> Path.expand(),
+           runner: Keyword.get(opts, :runner, CommandRunner.System),
+           progress: Keyword.get(opts, :progress, fn _line -> :ok end),
+           sleep: Keyword.get(opts, :sleep, &Process.sleep/1)
+         }}
+    end
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp read_public_key(server) do
+    case File.read(server.ssh_key <> ".pub") do
+      {:ok, key} ->
+        {:ok, String.trim(key)}
+
+      {:error, _reason} ->
+        {:error,
+         "#{server.ssh_key}.pub is missing. Make the key with " <>
+           "`ssh-keygen -t ed25519 -f #{server.ssh_key}`"}
+    end
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp read_oci_config(opts) do
+    path = opts |> Keyword.get(:oci_config, "~/.oci/config") |> Path.expand()
+    profile = Keyword.get(opts, :oci_profile, "DEFAULT")
+
+    case File.read(path) do
+      {:ok, contents} ->
+        with {:ok, oci} <- parse_oci_config(contents, profile),
+             do: {:ok, Map.put(oci, :profile, profile)}
+
+      {:error, _reason} ->
+        {:error, "#{path} is missing. Create an API key in Oracle Cloud's console (D-77)"}
+    end
+  end
+
+  defp ssh_from(opts) do
+    case Keyword.get(opts, :ssh_from, []) do
+      [] ->
+        detect = Keyword.get(opts, :detect_address, &detect_address/0)
+
+        case detect.() do
+          {:ok, address} ->
+            {:ok, [address <> "/32"]}
+
+          {:error, reason} ->
+            {:error,
+             "This machine's public address is unknown (#{reason}); give it with --ssh-from"}
+        end
+
+      cidrs ->
+        {:ok, cidrs}
+    end
+  end
+
+  # The address the server sees SSH come from, so only it is admitted. Asked of a service that
+  # answers with the caller's address and nothing else.
+  defp detect_address do
+    with {:ok, _apps} <- Application.ensure_all_started(:req),
+         {:ok, %Req.Response{status: 200, body: body}} <-
+           Req.get("https://checkip.amazonaws.com", retry: false, receive_timeout: 10_000),
+         address = String.trim(body),
+         {:ok, _ip} <- :inet.parse_ipv4strict_address(String.to_charlist(address)) do
+      {:ok, address}
+    else
+      {:ok, %Req.Response{status: status}} -> {:error, "checkip.amazonaws.com answered #{status}"}
+      {:error, %{__exception__: true} = error} -> {:error, Exception.message(error)}
+      {:error, reason} -> {:error, inspect(reason)}
+    end
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp write_vars(server, oci, public_key, ssh_from, opts) do
+    vars = %{
+      name: server.name,
+      tenancy_ocid: oci.tenancy,
+      region: oci.region,
+      oci_profile: oci.profile,
+      availability_domain:
+        Keyword.get_lazy(opts, :availability_domain, fn ->
+          previous(server, "availability_domain", 0)
+        end),
+      ssh_public_key: public_key,
+      ssh_from: ssh_from
+    }
+
+    with :ok <- File.mkdir_p(server.dir),
+         :ok <- File.chmod(server.dir, 0o700),
+         :ok <- File.write(vars_path(server), Jason.encode_to_iodata!(vars, pretty: true)),
+         :ok <- File.chmod(vars_path(server), 0o600) do
+      :ok
+    else
+      {:error, reason} ->
+        {:error, "#{server.dir} cannot be written: #{:file.format_error(reason)}"}
+    end
+  end
+
+  # A variable `up` wrote before, so running it again without the option keeps it: a different
+  # availability domain is a different server.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp previous(server, key, default) do
+    with {:ok, contents} <- File.read(vars_path(server)),
+         {:ok, %{^key => value}} <- Jason.decode(contents) do
+      value
+    else
+      _none -> default
+    end
+  end
+
+  defp require_vars(server) do
+    if File.exists?(vars_path(server)),
+      do: :ok,
+      else:
+        {:error,
+         "No installation #{server.name} in #{server.dir}. Make it with `mix ehos.server up`"}
+  end
+
+  defp init(server) do
+    with :ok <- make_plugin_cache(server) do
+      init_module(server)
+    end
+  end
+
+  # Shared by every installation, so the provider is downloaded once; OpenTofu checks what it
+  # takes from here against the lock file's hashes. Two commands must not run at once: OpenTofu's
+  # cache is not safe for concurrent `init`, and neither are a tunnel's socket and record.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp make_plugin_cache(server) do
+    home = Path.dirname(server.dir)
+
+    with :ok <- File.mkdir_p(plugin_cache(server)),
+         :ok <- File.chmod(home, 0o700) do
+      :ok
+    else
+      {:error, reason} -> {:error, "#{home} cannot be written: #{:file.format_error(reason)}"}
+    end
+  end
+
+  defp init_module(server) do
+    tofu(server, [
+      "init",
+      "-input=false",
+      "-reconfigure",
+      "-lockfile=readonly",
+      "-backend-config=path=#{Path.join(server.dir, "terraform.tfstate")}"
+    ])
+  end
+
+  # The plan is read before it is applied. Changing a firewall rule or the admitted addresses is
+  # what running `up` again is for; replacing or removing the server loses everything on it, and
+  # Ampere capacity to make another may not be there, so that takes `replace`.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp apply_module(server, ssh_from, replace?) do
+    server.progress.(
+      "Making the server ehos-#{server.name}, SSH admitted from #{Enum.join(ssh_from, ", ")}; " <>
+        "this takes a few minutes"
+    )
+
+    plan = Path.join(server.dir, "up.tfplan")
+
+    try do
+      # `--replace` makes the server again even when nothing about it changed, which is how a
+      # changed cloud-init document or a newer image reaches it.
+      replacing = if replace?, do: ["-replace=oci_core_instance.server"], else: []
+
+      with :ok <-
+             tofu(server, ["plan", "-input=false", "-out=#{plan}" | replacing ++ var_file(server)]),
+           {:ok, removed} <- removed_by(server, plan),
+           :ok <- allow_removal(server, removed, replace?) do
+        case tofu_result(server, ["apply", "-input=false", "-auto-approve", plan]) do
+          # A server made again answers with another host key and another CA, perhaps at the
+          # same address: what was recorded about the old one is forgotten once it is gone, and
+          # kept when the apply failed and it is still there.
+          {_output, 0} ->
+            if "oci_core_instance.server" in removed, do: forget(server), else: :ok
+
+          {output, status} when is_binary(output) ->
+            {:error,
+             "`tofu apply` failed with exit status #{status}:\n" <>
+               errors(output) <>
+               capacity_hint(output)}
+
+          result ->
+            failure("tofu", result)
+        end
+      end
+    after
+      File.rm(plan)
+    end
+  end
+
+  defp removed_by(server, plan) do
+    case tofu_result(server, ["show", "-json", plan]) do
+      {output, 0} -> output |> json() |> Jason.decode() |> deleted_addresses()
+      result -> failure("tofu", result)
+    end
+  end
+
+  defp deleted_addresses({:ok, %{} = plan}) do
+    deleted =
+      for %{"address" => address, "change" => %{"actions" => actions}} <-
+            Map.get(plan, "resource_changes", []),
+          "delete" in actions,
+          do: address
+
+    {:ok, deleted}
+  end
+
+  defp deleted_addresses(_other), do: {:error, "`tofu show -json` did not print a plan"}
+
+  defp allow_removal(_server, [], _replace?), do: :ok
+  defp allow_removal(_server, _removed, true), do: :ok
+
+  defp allow_removal(server, removed, false) do
+    {:refused,
+     "Applying this would remove or replace #{Enum.join(removed, ", ")}, and everything on " <>
+       "ehos-#{server.name} with it. Nothing was changed. If that is meant, run `up` again with " <>
+       "--replace; a different --availability-domain than before is a different server"}
+  end
+
+  defp capacity_hint(output) do
+    if output =~ "Out of host capacity",
+      do:
+        "\nOracle has no Ampere capacity there now: run it again later, or, where the region " <>
+          "has more than one availability domain, with another --availability-domain (from 0)",
+      else: ""
+  end
+
+  # The state's address is what the last apply saw. One interrupted while the server was being
+  # made can keep the address the server had then, which the provider may since have given to
+  # someone else's machine, so the state is refreshed from the provider first.
+  defp refreshed_address(server) do
+    with :ok <-
+           tofu(server, [
+             "apply",
+             "-refresh-only",
+             # The instance and what it depends on, not the rest: its address is all this needs.
+             "-target=oci_core_instance.server",
+             "-input=false",
+             "-auto-approve" | var_file(server)
+           ]),
+         do: address(server)
+  end
+
+  defp address(server) do
+    case tofu_result(server, ["output", "-json"]) do
+      {output, 0} ->
+        case output |> json() |> Jason.decode() do
+          {:ok, %{"public_ip" => %{"value" => address}}} when is_binary(address) -> {:ok, address}
+          _other -> {:error, "The state has no server. Make it with `mix ehos.server up`"}
+        end
+
+      {output, status} when is_binary(output) ->
+        {:error, "`tofu output` failed with exit status #{status}:\n" <> errors(output)}
+
+      result ->
+        failure("tofu", result)
+    end
+  end
+
+  # cloud-init's `status --wait` returns once the first boot is done: 0 when every step passed.
+  # SSH refuses until the server's sshd starts, which is retried; 255 is ssh's own failure.
+  defp wait_for_first_boot(server, address, attempts \\ 30) do
+    case ssh(server, address, ["cloud-init status --wait >/dev/null; cloud-init status --long"]) do
+      {output, 0} ->
+        if output =~ "status: done",
+          do: :ok,
+          else: {:error, "The server's first boot did not finish cleanly:\n" <> output}
+
+      # cloud-init 23.4 and later exit 2 when the boot finished with recoverable errors, such as a
+      # deprecated key; what k3s needs ran.
+      {output, 2} ->
+        if output =~ "status: done" do
+          server.progress.("The first boot finished with recoverable errors:\n" <> output)
+          :ok
+        else
+          {:error, "The server's first boot did not finish cleanly:\n" <> output}
+        end
+
+      {_output, 255} when attempts > 1 ->
+        server.progress.("Waiting for the server to answer SSH")
+        server.sleep.(10_000)
+        wait_for_first_boot(server, address, attempts - 1)
+
+      {output, 255} ->
+        {:error, "The server at #{address} never answered SSH:\n" <> output <> ssh_hint()}
+
+      {output, status} when is_binary(output) ->
+        {:error,
+         "The server's first boot failed (exit status #{status}). Its log is " <>
+           "/var/log/cloud-init-output.log on the server:\n" <> output}
+
+      result ->
+        failure("ssh", result)
+    end
+  end
+
+  # The tunnel is kept when it already goes where it should; one to another address or port, or
+  # a control socket left by a master that is gone, is cleared first, since `ssh -M` beside a
+  # stale socket would open a forward nothing can close.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp open(server, address, port) do
+    target = %{"address" => address, "port" => port}
+
+    case control(server, address, "check") do
+      :ok ->
+        if tunnel_target(server) == target do
+          :ok
+        else
+          _closed = close(server)
+          start_tunnel(server, target)
+        end
+
+      :not_open ->
+        start_tunnel(server, target)
+    end
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp start_tunnel(server, %{"address" => address, "port" => port} = target) do
+    server.progress.("Opening the tunnel to #{address}")
+    # `-O exit` returns before the old master unlinks its socket; `ssh -M` beside a socket that
+    # exists opens a forward without one, which nothing could close.
+    _removed = File.rm(socket_path(server))
+
+    args =
+      ssh_options(server) ++
+        [
+          "-f",
+          "-N",
+          "-M",
+          "-S",
+          socket_path(server),
+          "-o",
+          "ExitOnForwardFailure=yes",
+          "-L",
+          "127.0.0.1:#{port}:127.0.0.1:6443",
+          "#{@user}@#{address}"
+        ]
+
+    # `ssh -f` goes to the background once the forward is up, keeping the output it was given; a
+    # pipe would then never close and the call would never return. So its output goes to a file
+    # in the installation, read back when it fails.
+    log = Path.join(server.dir, "tunnel.log")
+    script = ~S(exec ssh "$@" </dev/null >"$0" 2>&1)
+
+    case server.runner.run("sh", ["-c", script, log | args]) do
+      {_output, 0} ->
+        case File.write(tunnel_path(server), Jason.encode!(target)) do
+          :ok ->
+            :ok
+
+          {:error, reason} ->
+            {:error,
+             "The tunnel is open, but #{tunnel_path(server)} cannot be written: " <>
+               "#{:file.format_error(reason)}. Close it with `mix ehos.server tunnel --close`"}
+        end
+
+      {_output, status} when is_integer(status) ->
+        {:error,
+         "`ssh` could not open the tunnel (exit status #{status}):\n" <>
+           read_log(log) <> ssh_hint()}
+
+      result ->
+        failure("sh", result)
+    end
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp tunnel_target(server) do
+    with {:ok, contents} <- File.read(tunnel_path(server)),
+         {:ok, %{} = target} <- Jason.decode(contents) do
+      target
+    else
+      _none -> nil
+    end
+  end
+
+  # The host key was trusted on first contact. Its fingerprint, as `ssh-keygen -l` prints it, can
+  # be compared with the ones cloud-init writes to the instance's console history in Oracle's
+  # console, which no one between this machine and the server can change.
+  defp host_key_note(server, address) do
+    case host_key_fingerprints(Path.join(server.dir, "known_hosts"), address) do
+      [] ->
+        ""
+
+      fingerprints ->
+        "Its SSH host key, trusted on first contact, is #{Enum.join(fingerprints, ", ")}; " <>
+          "compare it with the console history of the instance in Oracle's console. "
+    end
+  end
+
+  @doc """
+  The SHA-256 fingerprints of `address`'s keys in a `known_hosts` file, as `ssh-keygen -l` prints
+  them, or none when the file is missing or names other hosts only.
+  """
+  @spec host_key_fingerprints(Path.t(), String.t()) :: [String.t()]
+  # sobelow_skip ["Traversal.FileModule"]
+  def host_key_fingerprints(path, address) do
+    case File.read(path) do
+      {:ok, contents} ->
+        for line <- String.split(contents, "\n", trim: true),
+            [hosts, type, key | _] <- [String.split(line, " ")],
+            address in String.split(hosts, ","),
+            {:ok, blob} <- [Base.decode64(key)] do
+          "#{type} SHA256:" <> Base.encode64(:crypto.hash(:sha256, blob), padding: false)
+        end
+
+      {:error, _reason} ->
+        []
+    end
+  end
+
+  # SSH is admitted from the addresses `up` wrote, by default the one this machine had then. A
+  # connection that changes its public address, as many home and mobile ones do, is then dropped
+  # by the cloud's firewall without an answer.
+  defp ssh_hint do
+    "\nIf this machine's public address changed since `mix ehos.server up`, run `up` again: it " <>
+      "admits the current one. Or give `--ssh-from` the range your provider assigns from"
+  end
+
+  # The runner gives a program's errors with its output, and OpenTofu warns on stderr. `-json`
+  # prints one object, which starts a line with `{` and ends a line with `}`: the first such
+  # stretch that decodes is it, so a warning beside it, braces and all, is left out. When none
+  # decodes, the caller refuses rather than guesses.
+  defp json(output) do
+    lines = output |> String.split("\n") |> Enum.drop_while(&(not String.starts_with?(&1, "{")))
+
+    1..max(length(lines), 1)//1
+    |> Stream.map(&(lines |> Enum.take(&1) |> Enum.join("\n")))
+    |> Enum.find(output, &match?({:ok, %{}}, Jason.decode(&1)))
+  end
+
+  # OpenTofu prints the whole plan before an error; the error and what follows it is what says
+  # what went wrong.
+  defp errors(output) do
+    case :binary.match(output, "Error:") do
+      {start, _length} -> binary_part(output, start, byte_size(output) - start)
+      :nomatch -> output
+    end
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp read_log(path) do
+    case File.read(path) do
+      {:ok, contents} -> contents
+      {:error, _reason} -> ""
+    end
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp close(server) do
+    closed = File.exists?(socket_path(server)) and control(server, "server", "exit")
+    _removed = File.rm(tunnel_path(server))
+
+    case closed do
+      :ok -> :ok
+      _not_open -> :not_open
+    end
+  end
+
+  # What the installation knows about a server that is going: the tunnel to it, its host key and
+  # its kubeconfig.
+  defp forget(server) do
+    _closed = close(server)
+    forget_files(server)
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp forget_files(server),
+    do: Enum.each(["known_hosts", "kubeconfig"], &File.rm(Path.join(server.dir, &1)))
+
+  defp control(server, address, command) do
+    args = ["-S", socket_path(server), "-O", command, "#{@user}@#{address}"]
+
+    case server.runner.run("ssh", args) do
+      {_output, 0} -> :ok
+      _not_open -> :not_open
+    end
+  end
+
+  # The kubeconfig k3s writes holds the cluster's CA and an admin client key. It is read over SSH
+  # and written readable by this user alone; it is never printed, so a failure says what went
+  # wrong without its contents.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp write_kubeconfig(server, address, port) do
+    with {:ok, contents} <- read_remote_kubeconfig(server, address),
+         {:ok, config} <- rewrite_kubeconfig(contents, context(server), port),
+         :ok <- File.write(kubeconfig_path(server), Jason.encode_to_iodata!(config, pretty: true)),
+         :ok <- File.chmod(kubeconfig_path(server), 0o600) do
+      :ok
+    else
+      {:error, reason} when is_atom(reason) ->
+        {:error, "#{kubeconfig_path(server)} cannot be written: #{:file.format_error(reason)}"}
+
+      error ->
+        error
+    end
+  end
+
+  defp read_remote_kubeconfig(server, address) do
+    case ssh(server, address, ["sudo cat /etc/rancher/k3s/k3s.yaml 2>/dev/null"]) do
+      {contents, 0} ->
+        {:ok, contents}
+
+      {_contents, status} when is_integer(status) ->
+        {:error, "The server's kubeconfig could not be read over SSH (exit status #{status})"}
+
+      result ->
+        failure("ssh", result)
+    end
+  end
+
+  @doc """
+  Turns the kubeconfig k3s writes, whose cluster, user and context are all `default` and whose
+  server is `https://127.0.0.1:6443`, into one whose names are `context` and whose server is the
+  tunnel's local `port`. k3s's certificate names 127.0.0.1, so TLS is verified as it is on the
+  server.
+  """
+  @spec rewrite_kubeconfig(String.t(), String.t(), pos_integer()) ::
+          {:ok, map()} | {:error, String.t()}
+  def rewrite_kubeconfig(contents, context, port) do
+    with {:ok, %{"clusters" => [cluster], "users" => [user]} = config} <-
+           YamlElixir.read_from_string(contents),
+         %{"cluster" => %{} = cluster_data} <- cluster,
+         %{"user" => %{} = user_data} <- user do
+      {:ok,
+       %{
+         config
+         | "clusters" => [
+             %{
+               "name" => context,
+               "cluster" => Map.put(cluster_data, "server", "https://127.0.0.1:#{port}")
+             }
+           ],
+           "users" => [%{"name" => context, "user" => user_data}]
+       }
+       |> Map.put("contexts", [
+         %{"name" => context, "context" => %{"cluster" => context, "user" => context}}
+       ])
+       |> Map.put("current-context", context)}
+    else
+      _other ->
+        {:error, "The server's kubeconfig is not one cluster and one user, as k3s writes it"}
+    end
+  end
+
+  defp ssh(server, address, command) do
+    server.runner.run("ssh", ssh_options(server) ++ ["#{@user}@#{address}" | command])
+  end
+
+  # The host key is recorded on first contact in the installation's own known_hosts, which `down`
+  # removes, so a server made again is met as new and a different key at a known address is
+  # refused.
+  defp ssh_options(server) do
+    [
+      "-i",
+      server.ssh_key,
+      "-o",
+      "IdentitiesOnly=yes",
+      "-o",
+      "UserKnownHostsFile=#{Path.join(server.dir, "known_hosts")}",
+      "-o",
+      "StrictHostKeyChecking=accept-new",
+      "-o",
+      "BatchMode=yes",
+      "-o",
+      "ConnectTimeout=10",
+      # A session that goes silent, as when this machine's address changes during
+      # `cloud-init status --wait`, ends after a minute instead of never.
+      "-o",
+      "ServerAliveInterval=15",
+      "-o",
+      "ServerAliveCountMax=4",
+      "-o",
+      "LogLevel=ERROR",
+      # Plain host names, so the fingerprint `up` prints can be found; Debian and Ubuntu hash them
+      # by default.
+      "-o",
+      "HashKnownHosts=no"
+    ]
+  end
+
+  defp tofu(server, args) do
+    case tofu_result(server, args) do
+      {_output, 0} -> :ok
+      result -> failure("tofu", result)
+    end
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp tofu_result(server, args) do
+    result = run_tofu(server, args)
+    # OpenTofu writes the state, and its backup, readable by others; the directory is not, and the
+    # state is encrypted, but the files are kept as private as everything else here.
+    Enum.each(Path.wildcard(Path.join(server.dir, "terraform.tfstate*")), &File.chmod(&1, 0o600))
+    result
+  end
+
+  defp run_tofu(server, args) do
+    env = [
+      {"TF_VAR_state_passphrase", server.passphrase},
+      {"TF_DATA_DIR", Path.join(server.dir, "tofu")},
+      {"TF_PLUGIN_CACHE_DIR", plugin_cache(server)},
+      {"TF_IN_AUTOMATION", "1"}
+    ]
+
+    server.runner.run_env("tofu", ["-chdir=#{Path.expand(@module)}" | args] ++ ["-no-color"], env)
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp plugin_cache(server), do: Path.join(Path.dirname(server.dir), "plugin-cache")
+
+  defp var_file(server), do: ["-var-file=#{vars_path(server)}"]
+  defp vars_path(server), do: Path.join(server.dir, "server.tfvars.json")
+  defp kubeconfig_path(server), do: Path.join(server.dir, "kubeconfig")
+  defp tunnel_path(server), do: Path.join(server.dir, "tunnel.json")
+  defp socket_path(server), do: Path.join(server.dir, "tunnel.sock")
+  defp context(server), do: "ehos-#{server.name}"
+
+  defp failure(program, {:error, :not_found}),
+    do: {:error, "`#{program}` is not installed. Run `mix ehos.doctor` to see what is missing"}
+
+  defp failure(program, {output, status}),
+    do: {:error, "`#{program}` failed with exit status #{status}:\n" <> output}
+end

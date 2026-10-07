@@ -176,6 +176,7 @@ defmodule Ehos.MixProject do
         "ehos.gen.crds --check",
         "ehos.gen.ehos_yaml_doc --check",
         "ehos.chart.check",
+        "ehos.tofu.check",
         "credo --strict",
         "sobelow --config",
         "deps.audit",

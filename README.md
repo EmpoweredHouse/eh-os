@@ -59,6 +59,7 @@ asdf plugin add k3d
 asdf plugin add helm
 asdf plugin add kubeconform
 asdf plugin add helm-docs
+asdf plugin add opentofu
 asdf install
 mix setup
 mix phx.server

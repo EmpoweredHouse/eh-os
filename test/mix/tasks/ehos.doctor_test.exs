@@ -20,7 +20,9 @@ defmodule Mix.Tasks.Ehos.DoctorTest do
     end
 
     lines = collect_shell_output()
-    tools = "docker erlang elixir kubectl k3d helm kubeconform helm-docs" |> String.split()
+
+    tools =
+      "docker erlang elixir kubectl k3d helm kubeconform helm-docs opentofu" |> String.split()
 
     assert length(lines) == length(tools)
     assert Enum.all?(lines, &String.contains?(&1, ["ok ", "fail "]))

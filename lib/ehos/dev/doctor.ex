@@ -12,13 +12,15 @@ defmodule Ehos.Dev.Doctor do
   @typedoc "The outcome of one check, with a sentence a developer can act on."
   @type check :: {:ok | :error, name :: String.t(), message :: String.t()}
 
-  # How each external tool reports its version, and how that report is recognised.
+  # How each external tool reports its version, and how that report is recognised: the program,
+  # its arguments, and what precedes the version. asdf's `opentofu` runs as `tofu`.
   @version_commands %{
-    "kubectl" => {["version", "--client"], "Client Version: v"},
-    "k3d" => {["version"], "k3d version v"},
-    "helm" => {["version", "--short"], "v"},
-    "kubeconform" => {["-v"], "v"},
-    "helm-docs" => {["--version"], "helm-docs version "}
+    "kubectl" => {"kubectl", ["version", "--client"], "Client Version: v"},
+    "k3d" => {"k3d", ["version"], "k3d version v"},
+    "helm" => {"helm", ["version", "--short"], "v"},
+    "kubeconform" => {"kubeconform", ["-v"], "v"},
+    "helm-docs" => {"helm-docs", ["--version"], "helm-docs version "},
+    "opentofu" => {"tofu", ["version"], "OpenTofu v"}
   }
 
   @doc """
@@ -89,8 +91,8 @@ defmodule Ehos.Dev.Doctor do
 
   defp check_tool({tool, pinned}, runner, _runtime) do
     case Map.fetch(@version_commands, tool) do
-      {:ok, {args, prefix}} ->
-        check_external(tool, pinned, runner.run(tool, args), prefix)
+      {:ok, {program, args, prefix}} ->
+        check_external(tool, pinned, runner.run(program, args), prefix)
 
       :error ->
         {:error, tool, "`#{tool}` is pinned in .tool-versions but the doctor cannot check it"}

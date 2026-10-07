@@ -17,6 +17,8 @@ defmodule Ehos.Dev do
       Doctor,
       EhosYamlDoc,
       Ledger,
-      Review
+      Review,
+      Server,
+      Tofu
     ]
 end
