@@ -233,7 +233,12 @@ server's address and node; `mix ehos.server tunnel --close` closes the tunnel, a
 `mix ehos.server down` removes everything `up` made.
 
 When `up` says Oracle has no Ampere capacity, run it again later, or with
-`--availability-domain 1` or `2`.
+`--availability-domain 1` or `2`; `up` keeps that availability domain from then on.
+
+Capacity matters only when a server is made. Running `up` again on a server that exists changes its
+firewall rules and nothing else: it refuses a plan that would remove or replace the server, unless
+`--replace` says that is meant. Restart the server if it must be (`sudo reboot`), but do not stop it
+in Oracle's console: starting an Ampere instance again needs capacity as making one does.
 
 SSH is admitted only from the addresses `up` wrote. Many home and mobile connections change their
 public address, and the cloud's firewall then drops SSH without an answer: run `mix ehos.server up`

@@ -20,7 +20,10 @@ defmodule Mix.Tasks.Ehos.Server do
     * `--ssh-key` — the private key to log in with; its `.pub` is put on the server.
     * `--ssh-from` — a CIDR block SSH is admitted from; repeat it for several. By default, this
       machine's public address.
-    * `--availability-domain` — which of the region's availability domains, from 0.
+    * `--availability-domain` — which of the region's availability domains, from 0; `up` keeps
+      the one it used before unless this is given.
+    * `--replace` — with `up`, let it remove or replace the server when the plan says so; without
+      it, `up` refuses such a plan and changes nothing.
     * `--port` — the tunnel's local port, 16443 unless given.
     * `--close` — with `tunnel`, close it.
     * `--yes` — with `down`, do not ask.
@@ -38,6 +41,7 @@ defmodule Mix.Tasks.Ehos.Server do
     availability_domain: :integer,
     port: :integer,
     close: :boolean,
+    replace: :boolean,
     yes: :boolean
   ]
 
@@ -48,7 +52,7 @@ defmodule Mix.Tasks.Ehos.Server do
 
     opts =
       options
-      |> Keyword.take([:name, :ssh_key, :availability_domain, :port])
+      |> Keyword.take([:name, :ssh_key, :availability_domain, :port, :replace])
       |> Keyword.put(:ssh_from, Keyword.get_values(options, :ssh_from))
       |> Keyword.put(:progress, progress)
 

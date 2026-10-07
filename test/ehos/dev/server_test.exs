@@ -98,13 +98,9 @@ defmodule Ehos.Dev.ServerTest do
          %{opts: opts, dir: dir} do
       test_pid = self()
 
-      expect(CommandRunnerMock, :run_env, 3, fn "tofu", args, env ->
+      expect(CommandRunnerMock, :run_env, 5, fn "tofu", args, env ->
         send(test_pid, {:tofu, args, Map.new(env)})
-
-        case args do
-          [_chdir, "output" | _] -> {@outputs, 0}
-          _other -> {"", 0}
-        end
+        tofu(args)
       end)
 
       # sshd is not up on the first try; the second sees cloud-init done.
@@ -131,8 +127,11 @@ defmodule Ehos.Dev.ServerTest do
       assert env["TF_VAR_state_passphrase"] == @passphrase
       assert env["TF_DATA_DIR"] == Path.join(dir, "tofu")
 
-      assert_received {:tofu, [_chdir, "apply", "-input=false", "-auto-approve", var_file | _], _}
+      plan = Path.join(dir, "up.tfplan")
+      assert_received {:tofu, [_chdir, "plan", "-input=false", "-out=" <> ^plan, var_file | _], _}
       assert var_file == "-var-file=#{Path.join(dir, "server.tfvars.json")}"
+      assert_received {:tofu, [_chdir, "show", "-json", ^plan | _], _}
+      assert_received {:tofu, [_chdir, "apply", "-input=false", "-auto-approve", ^plan | _], _}
 
       vars = dir |> Path.join("server.tfvars.json") |> File.read!() |> Jason.decode!()
 
@@ -160,7 +159,7 @@ defmodule Ehos.Dev.ServerTest do
 
       stub(CommandRunnerMock, :run_env, fn "tofu", args, _env ->
         send(test_pid, {:args, args})
-        if "output" in args, do: {@outputs, 0}, else: {"", 0}
+        tofu(args)
       end)
 
       stub(CommandRunnerMock, :run, fn "ssh", args ->
@@ -175,12 +174,66 @@ defmodule Ehos.Dev.ServerTest do
       end
     end
 
+    test "refuses a plan that removes or replaces the server, and changes nothing", %{
+      opts: opts,
+      dir: dir
+    } do
+      test_pid = self()
+
+      stub(CommandRunnerMock, :run_env, fn "tofu", args, _env ->
+        send(test_pid, {:tofu, args})
+
+        if "show" in args,
+          do: {plan_json(["delete", "create"]), 0},
+          else: tofu(args)
+      end)
+
+      File.mkdir_p!(dir)
+      File.write!(Path.join(dir, "server.tfvars.json"), ~s({"availability_domain": 2}))
+
+      assert {:error, message} = Server.up(Keyword.put(opts, :availability_domain, 0))
+      assert message =~ "oci_core_instance.server" and message =~ "--replace"
+      assert File.read!(Path.join(dir, "server.tfvars.json")) == ~s({"availability_domain": 2})
+      refute Enum.any?(drain(), &match?({:tofu, [_chdir, "apply" | _]}, &1))
+      refute File.exists?(Path.join(dir, "up.tfplan"))
+    end
+
+    test "replaces the server when asked to", %{opts: opts} do
+      test_pid = self()
+
+      stub(CommandRunnerMock, :run_env, fn "tofu", args, _env ->
+        send(test_pid, {:tofu, args})
+        if "show" in args, do: {plan_json(["delete", "create"]), 0}, else: tofu(args)
+      end)
+
+      stub(CommandRunnerMock, :run, fn "ssh", _args -> {"status: done\n", 0} end)
+
+      assert {:ok, _message} = Server.up(Keyword.put(opts, :replace, true))
+      assert Enum.any?(drain(), &match?({:tofu, [_chdir, "apply" | _]}, &1))
+    end
+
+    test "keeps the availability domain it used before unless told another", %{
+      opts: opts,
+      dir: dir
+    } do
+      stub(CommandRunnerMock, :run_env, fn "tofu", args, _env -> tofu(args) end)
+      stub(CommandRunnerMock, :run, fn "ssh", _args -> {"status: done\n", 0} end)
+      vars = fn -> dir |> Path.join("server.tfvars.json") |> File.read!() |> Jason.decode!() end
+
+      assert {:ok, _} = Server.up(Keyword.put(opts, :availability_domain, 2))
+      assert vars.()["availability_domain"] == 2
+      assert {:ok, _} = Server.up(opts)
+      assert vars.()["availability_domain"] == 2
+      assert {:ok, _} = Server.up(Keyword.put(opts, :availability_domain, 1))
+      assert vars.()["availability_domain"] == 1
+    end
+
     test "admits SSH from the blocks given instead of this machine's address", %{
       opts: opts,
       dir: dir
     } do
       stub(CommandRunnerMock, :run_env, fn "tofu", args, _env ->
-        if "output" in args, do: {@outputs, 0}, else: {"", 0}
+        tofu(args)
       end)
 
       stub(CommandRunnerMock, :run, fn "ssh", _args -> {"status: done\n", 0} end)
@@ -201,6 +254,9 @@ defmodule Ehos.Dev.ServerTest do
 
         "tofu", [_chdir, "apply" | _], _env ->
           {"Error: 500-InternalError, Out of host capacity.", 1}
+
+        "tofu", args, _env ->
+          tofu(args)
       end)
 
       assert {:error, message} = Server.up(opts)
@@ -215,6 +271,9 @@ defmodule Ehos.Dev.ServerTest do
         "tofu", [_chdir, "apply" | _], _env ->
           {"Plan: 1 to add\n  + metadata = { user_data = \"I2Nsb3Vk\" }\nError: 404-NotAuthorizedOrNotFound\n",
            1}
+
+        "tofu", args, _env ->
+          tofu(args)
       end)
 
       assert {:error, message} = Server.up(opts)
@@ -224,7 +283,7 @@ defmodule Ehos.Dev.ServerTest do
 
     test "says to admit this machine's address again when SSH never answers", %{opts: opts} do
       stub(CommandRunnerMock, :run_env, fn "tofu", args, _env ->
-        if "output" in args, do: {@outputs, 0}, else: {"", 0}
+        tofu(args)
       end)
 
       stub(CommandRunnerMock, :run, fn "ssh", _args ->
@@ -240,7 +299,7 @@ defmodule Ehos.Dev.ServerTest do
         state = Path.join(dir, "terraform.tfstate")
         File.write!(state, "{}")
         File.chmod!(state, 0o644)
-        if "output" in args, do: {@outputs, 0}, else: {"", 0}
+        tofu(args)
       end)
 
       stub(CommandRunnerMock, :run, fn "ssh", _args -> {"status: done\n", 0} end)
@@ -251,7 +310,7 @@ defmodule Ehos.Dev.ServerTest do
 
     test "says where the log is when the first boot fails", %{opts: opts} do
       stub(CommandRunnerMock, :run_env, fn "tofu", args, _env ->
-        if "output" in args, do: {@outputs, 0}, else: {"", 0}
+        tofu(args)
       end)
 
       stub(CommandRunnerMock, :run, fn "ssh", _args -> {"status: error\n", 1} end)
@@ -329,7 +388,7 @@ defmodule Ehos.Dev.ServerTest do
 
       stub(CommandRunnerMock, :run_env, fn "tofu", [_chdir | args], _env ->
         send(test_pid, {:tofu, args})
-        if "output" in args, do: {@outputs, 0}, else: {"", 0}
+        tofu(args)
       end)
 
       stub(CommandRunnerMock, :run, fn
@@ -448,9 +507,28 @@ defmodule Ehos.Dev.ServerTest do
     end
   end
 
+  # What `tofu` answers when nothing goes wrong: a plan that removes nothing, and the server's
+  # address.
+  defp tofu(args) do
+    cond do
+      "output" in args -> {@outputs, 0}
+      "show" in args -> {plan_json(["update"]), 0}
+      true -> {"", 0}
+    end
+  end
+
+  defp plan_json(instance_actions) do
+    Jason.encode!(%{
+      "resource_changes" => [
+        %{"address" => "oci_core_security_list.this", "change" => %{"actions" => ["update"]}},
+        %{"address" => "oci_core_instance.server", "change" => %{"actions" => instance_actions}}
+      ]
+    })
+  end
+
   defp stub_tofu do
     stub(CommandRunnerMock, :run_env, fn "tofu", args, _env ->
-      if "output" in args, do: {@outputs, 0}, else: {"", 0}
+      tofu(args)
     end)
   end
 

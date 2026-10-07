@@ -56,7 +56,10 @@ defmodule Ehos.Dev.Server do
       name the tenancy and region. Default to `~/.oci/config` and `DEFAULT`.
     * `:ssh_from` — the CIDR blocks SSH is admitted from. Defaults to this machine's public
       address, asked of `:detect_address`.
-    * `:availability_domain` — which availability domain, from 0. Defaults to 0.
+    * `:availability_domain` — which availability domain, from 0. Defaults to the one `up` used
+      before, or 0.
+    * `:replace` — let `up` remove or replace the server when the module says so. Defaults to
+      false, and `up` then refuses such a plan without changing anything.
     * `:runner`, `:progress`, `:sleep`, `:detect_address` — for tests.
   """
   @spec up(keyword()) :: result()
@@ -64,17 +67,32 @@ defmodule Ehos.Dev.Server do
     with {:ok, server} <- setup(opts),
          {:ok, public_key} <- read_public_key(server),
          {:ok, oci} <- read_oci_config(opts),
-         {:ok, ssh_from} <- ssh_from(opts),
-         :ok <- write_vars(server, oci, public_key, ssh_from, opts),
-         :ok <- init(server),
-         :ok <- apply_module(server, ssh_from),
-         {:ok, address} <- address(server),
-         :ok <- wait_for_first_boot(server, address) do
-      {:ok,
-       "The server ehos-#{server.name} is up at #{address} with k3s. " <>
-         "Open the tunnel to its API server with `mix ehos.server tunnel`"}
+         {:ok, ssh_from} <- ssh_from(opts) do
+      # A plan refused for removing the server leaves the variables as they were, so the next
+      # `up` without options plans what the server already is.
+      before = File.read(vars_path(server))
+
+      with :ok <- write_vars(server, oci, public_key, ssh_from, opts),
+           :ok <- init(server),
+           :ok <- apply_module(server, ssh_from, Keyword.get(opts, :replace, false)),
+           {:ok, address} <- address(server),
+           :ok <- wait_for_first_boot(server, address) do
+        {:ok,
+         "The server ehos-#{server.name} is up at #{address} with k3s. " <>
+           "Open the tunnel to its API server with `mix ehos.server tunnel`"}
+      else
+        {:refused, message} ->
+          restore(vars_path(server), before)
+          {:error, message}
+
+        error ->
+          error
+      end
     end
   end
+
+  defp restore(path, {:ok, contents}), do: File.write(path, contents)
+  defp restore(path, {:error, _none}), do: File.rm(path)
 
   @doc """
   Removes everything `up/1` made, closing the tunnel first, and forgets the server's host key and
@@ -289,7 +307,10 @@ defmodule Ehos.Dev.Server do
       tenancy_ocid: oci.tenancy,
       region: oci.region,
       oci_profile: oci.profile,
-      availability_domain: Keyword.get(opts, :availability_domain, 0),
+      availability_domain:
+        Keyword.get_lazy(opts, :availability_domain, fn ->
+          previous(server, "availability_domain", 0)
+        end),
       ssh_public_key: public_key,
       ssh_from: ssh_from
     }
@@ -301,6 +322,17 @@ defmodule Ehos.Dev.Server do
     else
       {:error, reason} ->
         {:error, "#{server.dir} cannot be written: #{:file.format_error(reason)}"}
+    end
+  end
+
+  # A variable `up` wrote before, so running it again without the option keeps it: a different
+  # availability domain is a different server.
+  defp previous(server, key, default) do
+    with {:ok, contents} <- File.read(vars_path(server)),
+         {:ok, %{^key => value}} <- Jason.decode(contents) do
+      value
+    else
+      _none -> default
     end
   end
 
@@ -322,28 +354,78 @@ defmodule Ehos.Dev.Server do
     ])
   end
 
-  defp apply_module(server, ssh_from) do
+  # The plan is read before it is applied. Changing a firewall rule or the admitted addresses is
+  # what running `up` again is for; replacing or removing the server loses everything on it, and
+  # Ampere capacity to make another may not be there, so that takes `replace`.
+  defp apply_module(server, ssh_from, replace?) do
     server.progress.(
       "Making the server ehos-#{server.name}, SSH admitted from #{Enum.join(ssh_from, ", ")}; " <>
         "this takes a few minutes"
     )
 
-    case tofu_result(server, ["apply", "-input=false", "-auto-approve" | var_file(server)]) do
-      {_output, 0} ->
-        :ok
+    plan = Path.join(server.dir, "up.tfplan")
 
-      {output, status} when is_binary(output) ->
-        hint =
-          if output =~ "Out of host capacity",
-            do:
-              "\nOracle has no Ampere capacity there now: run it again later, or with --availability-domain 1 or 2",
-            else: ""
+    try do
+      with :ok <- tofu(server, ["plan", "-input=false", "-out=#{plan}" | var_file(server)]),
+           {:ok, removed} <- removed_by(server, plan),
+           :ok <- allow_removal(server, removed, replace?) do
+        case tofu_result(server, ["apply", "-input=false", "-auto-approve", plan]) do
+          {_output, 0} ->
+            :ok
 
-        {:error, "`tofu apply` failed with exit status #{status}:\n" <> errors(output) <> hint}
+          {output, status} when is_binary(output) ->
+            {:error,
+             "`tofu apply` failed with exit status #{status}:\n" <>
+               errors(output) <>
+               capacity_hint(output)}
+
+          result ->
+            failure("tofu", result)
+        end
+      end
+    after
+      File.rm(plan)
+    end
+  end
+
+  defp removed_by(server, plan) do
+    case tofu_result(server, ["show", "-json", plan]) do
+      {output, 0} ->
+        case Jason.decode(output) do
+          {:ok, %{} = decoded} ->
+            removed =
+              for %{"address" => address, "change" => %{"actions" => actions}} <-
+                    Map.get(decoded, "resource_changes", []),
+                  "delete" in actions,
+                  do: address
+
+            {:ok, removed}
+
+          _other ->
+            {:error, "`tofu show -json` did not print a plan"}
+        end
 
       result ->
         failure("tofu", result)
     end
+  end
+
+  defp allow_removal(_server, [], _replace?), do: :ok
+  defp allow_removal(_server, _removed, true), do: :ok
+
+  defp allow_removal(server, removed, false) do
+    {:refused,
+     "Applying this would remove or replace #{Enum.join(removed, ", ")}, and everything on " <>
+       "ehos-#{server.name} with it. Nothing was changed. If that is meant, run `up` again with " <>
+       "--replace; a different --availability-domain than before is a different server"}
+  end
+
+  defp capacity_hint(output) do
+    if output =~ "Out of host capacity",
+      do:
+        "\nOracle has no Ampere capacity there now: run it again later, or with " <>
+          "--availability-domain 1 or 2",
+      else: ""
   end
 
   # The state's address is what the last apply saw. One interrupted while the server was being
