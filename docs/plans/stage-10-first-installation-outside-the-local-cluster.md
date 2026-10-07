@@ -11,21 +11,22 @@ a step's issue is opened when the step starts.
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · This plan, the stage in ROADMAP.md and TESTING.md, D-77 to D-79 | ◐ written on 7 October 2026; D-77, D-78 and D-79 accepted by the user the same day | PR #207 |
-| 1 · The EHOS image for amd64 and arm64 (D-78) | ◐ | [#208](https://github.com/EmpoweredHouse/eh-os/issues/208); PR #209; follow-ups #210, #211 |
+| 0 · This plan, the stage in ROADMAP.md and TESTING.md, D-77 to D-79 | ☑ merged on 7 October 2026 (`4031d6c`), D-77, D-78 and D-79 accepted by the user | PR #207 |
+| 1 · The EHOS image for amd64 and arm64 (D-78) | ☑ merged on 7 October 2026 (`da7f458`) | [#208](https://github.com/EmpoweredHouse/eh-os/issues/208); PR #209; follow-ups #210, #211 |
 | 2 · `ehos-ledger` for both architectures | ☐ | — |
-| 3 · The server, by OpenTofu and cloud-init (D-77) | ◐ | [#212](https://github.com/EmpoweredHouse/eh-os/issues/212); PR #216; follow-ups #214, #215 |
+| 3 · The server, by OpenTofu and cloud-init (D-77) | ☑ merged on 7 October 2026 (`f89d41c`); `down` is checked in step 6 (the user's choice) | [#212](https://github.com/EmpoweredHouse/eh-os/issues/212); PR #216; follow-ups #214, #215 |
 | 4 · `mix ehos.install` into a context (D-79) | ☐ | — |
 | 5 · The application deployed through EHOS on the server | ☐ | — |
 | 6 · The checks on the installation | ☐ | — |
 | 7 · Close the stage | ☐ | — |
 
-**Current:** step 0's pull request (#207) is open, with D-77, D-78 and D-79 accepted by the user on
-7 October 2026, and step 1 (#208) is in PR #209, based on #207. In parallel, the user is
-creating the Oracle Cloud account (below, "What the user does").
+**Current:** steps 0, 1 and 3 are merged. `main` publishes the EHOS image as one index for amd64
+and arm64 (`ghcr.io/empoweredhouse/ehos@sha256:48f4d9ed…`, run 37686799681), and the server
+`ehos-trial` runs in Oracle Cloud (Frankfurt, AD-3) with k3s `v1.36.4+k3s1` on one `arm64` node,
+reached with `mix ehos.server tunnel`. Nothing of EHOS is on it yet.
 
-**Next:** step 1's pull request, merged after #207; then step 2 in `ehos-ledger`, and step 3 once
-the Oracle account exists.
+**Next:** step 4, `mix ehos.install` into the server's context, which needs only the published
+index; and step 2 beside it, `ehos-ledger`'s image for both architectures, which step 5 needs.
 
 ## Context
 
