@@ -28,39 +28,18 @@ defmodule Ehos.Dev.Cluster do
   """
 
   alias Ehos.Dev.CommandRunner
-  alias Ehos.Dev.TmpDir
+  alias Ehos.Dev.Install
 
   @config_file "deploy/k3d/ehos.yaml"
-  @local_ca "deploy/k3d/local-ca.yaml"
-  @coredns_custom "deploy/k3d/coredns-custom.yaml"
   @ca_file "_build/k3d/ca.crt"
   @secret_dir "_build/ehos-build"
-  @chart "deploy/charts/ehos"
   @host "ehos.localhost"
   @namespace "ehos-system"
 
-  # D-30: CloudNativePG is a prerequisite release, pinned here.
-  @cnpg_repo "https://cloudnative-pg.github.io/charts"
-  @cnpg_version "0.29.1"
-
-  # D-45: cert-manager is a prerequisite of the local cluster, not of the chart. Its chart is pulled
-  # by the digest of v1.21.2's OCI artifact, so what installs is exactly what was checked.
-  @cert_manager_version "v1.21.2"
-  @cert_manager_chart "oci://quay.io/jetstack/charts/cert-manager@sha256:634dce9c13b56677a2c05e2ab76c312d0be2664022d5dd05815da67e1fd5f610"
+  # D-62: the installation's CA and its Secret, kept in cert-manager's namespace
+  # (Ehos.Dev.Install).
   @cert_manager_namespace "cert-manager"
-
-  # D-59: trust-manager copies the data CA's certificate, and EHOS's, into every environment's
-  # namespace. Its trust namespace is cert-manager's, where the data CA's key is kept; it writes
-  # ConfigMaps only, and installs no public trust bundle, which nothing here uses.
-  @trust_manager_version "v0.25.0"
-  @trust_manager_chart "oci://quay.io/jetstack/charts/trust-manager@sha256:ef4540d4c3b7eb8cd498e3420aa5171ccc7434b7fa5e3168f1218d22906dbecb"
-  # D-62: the CA's Certificate and Secret, in cert-manager's namespace, and the ClusterIssuer that
-  # signs from it (deploy/k3d/local-ca.yaml).
   @ca_name "ehos-local-ca"
-  # The pull credential a developer may create in EHOS's namespace for a private registry.
-  @pull_credential "ehos-pull-credential"
-  # The Secret cert-manager issues the console's certificate into, named in the Ingress.
-  @tls_secret "ehos-governance-tls"
 
   @enforce_keys [:name, :https_port, :registry, :registry_port]
   defstruct @enforce_keys
@@ -209,13 +188,14 @@ defmodule Ehos.Dev.Cluster do
     port_free? = Keyword.get(opts, :port_free?, &port_free?/1)
 
     # The token is looked up first, so that its absence is said before minutes of installing.
+    # D-79: what follows creating k3d is the installation every cluster gets.
+    target = target(cluster, runner, progress)
+
     with {:ok, token} <- github_token(opts, runner),
          :ok <- create(cluster, runner, progress, port_free?),
-         :ok <- install_cloudnativepg(cluster, runner, progress),
-         :ok <- install_cert_manager(cluster, runner, progress),
-         :ok <- install_trust_manager(cluster, runner, progress),
-         :ok <- create_local_ca(cluster, runner, progress),
-         :ok <- name_ehos_in_cluster(cluster, runner, progress) do
+         :ok <- Install.prerequisites(target),
+         :ok <- Install.certificate_authority(target),
+         :ok <- Install.name_in_cluster(target) do
       deploy(Keyword.put(opts, :github_token, token))
     end
   end
@@ -243,9 +223,20 @@ defmodule Ehos.Dev.Cluster do
            ),
          # D-59: the chart gives environments the CA's certificate, so it is read first.
          :ok <- write_ca_certificate(cluster, runner, ca_file),
-         pull? = pull_credential?(cluster, runner),
-         :ok <- install_ehos(cluster, runner, progress, digest, ca_file, pull?),
-         :ok <- wait_for_certificate(cluster, runner, progress, @namespace, @tls_secret) do
+         target = target(cluster, runner, progress),
+         :ok <-
+           Install.chart(target,
+             repository: "#{cluster.registry}:#{cluster.registry_port}/ehos",
+             digest: digest,
+             ca_file: ca_file,
+             # D-55: a pod in an environment runs images from the cluster's own registry, where
+             # the build is pushed, as well as from EmpoweredHouse's.
+             allowed_image_prefixes: [
+               "#{cluster.registry}:#{cluster.registry_port}/",
+               "ghcr.io/empoweredhouse/"
+             ],
+             pull_credential?: Install.pull_credential?(target)
+           ) do
       {:ok,
        "EHOS is running at #{url(cluster)} (image #{digest}). Its certificate is signed by the " <>
          "cluster's CA, in #{ca_file}"}
@@ -384,115 +375,6 @@ defmodule Ehos.Dev.Cluster do
     end
   end
 
-  defp install_cloudnativepg(cluster, runner, progress) do
-    progress.("Installing CloudNativePG (chart #{@cnpg_version})")
-
-    run(runner, "helm", [
-      "upgrade",
-      "--install",
-      "cnpg",
-      "cloudnative-pg",
-      "--repo",
-      @cnpg_repo,
-      "--version",
-      @cnpg_version,
-      "--namespace",
-      "cnpg-system",
-      "--create-namespace",
-      "--wait",
-      "--kube-context",
-      context(cluster)
-    ])
-  end
-
-  defp install_cert_manager(cluster, runner, progress) do
-    progress.("Installing cert-manager (chart #{@cert_manager_version})")
-
-    run(runner, "helm", [
-      "upgrade",
-      "--install",
-      "cert-manager",
-      @cert_manager_chart,
-      "--namespace",
-      @cert_manager_namespace,
-      "--create-namespace",
-      "--set",
-      "crds.enabled=true",
-      # D-62: a certificate's Secret belongs to its Certificate, which an Ingress's belongs to, so
-      # a route removed takes its key with it, whoever removes it.
-      "--set",
-      "enableCertificateOwnerRef=true",
-      "--wait",
-      "--kube-context",
-      context(cluster)
-    ])
-  end
-
-  defp install_trust_manager(cluster, runner, progress) do
-    progress.("Installing trust-manager (chart #{@trust_manager_version})")
-
-    run(runner, "helm", [
-      "upgrade",
-      "--install",
-      "trust-manager",
-      @trust_manager_chart,
-      "--namespace",
-      @cert_manager_namespace,
-      "--set",
-      "app.trust.namespace=#{@cert_manager_namespace}",
-      "--set",
-      "secretTargets.enabled=false",
-      "--set",
-      "defaultPackage.enabled=false",
-      "--wait",
-      "--kube-context",
-      context(cluster)
-    ])
-  end
-
-  defp create_local_ca(cluster, runner, progress) do
-    progress.("Creating the cluster's CA (#{@local_ca})")
-
-    with :ok <- kubectl(cluster, runner, ["apply", "-f", @local_ca]),
-         :ok <- wait_for_certificate(cluster, runner, progress, @cert_manager_namespace, @ca_name) do
-      # D-62: a cluster made before kept its CA in ehos-system, behind namespaced issuers.
-      kubectl(cluster, runner, [
-        "delete",
-        "issuer/#{@ca_name}",
-        "issuer/ehos-local-selfsigned",
-        "certificate/#{@ca_name}",
-        "secret/#{@ca_name}",
-        "-n",
-        @namespace,
-        "--ignore-not-found"
-      ])
-    end
-  end
-
-  # D-45: CoreDNS reads the imported file at start, so it is restarted to take the rule.
-  defp name_ehos_in_cluster(cluster, runner, progress) do
-    progress.("Giving pods the name #{@host} (#{@coredns_custom})")
-    coredns = ["-n", "kube-system", "deployment/coredns"]
-
-    with :ok <- kubectl(cluster, runner, ["apply", "-f", @coredns_custom]),
-         :ok <- kubectl(cluster, runner, ["rollout", "restart" | coredns]) do
-      kubectl(cluster, runner, ["rollout", "status", "--timeout=2m" | coredns])
-    end
-  end
-
-  defp wait_for_certificate(cluster, runner, progress, namespace, name) do
-    progress.("Waiting for the certificate #{namespace}/#{name}")
-
-    kubectl(cluster, runner, [
-      "wait",
-      "--for=condition=Ready",
-      "certificate/#{name}",
-      "-n",
-      namespace,
-      "--timeout=2m"
-    ])
-  end
-
   # The path is `_build/k3d/ca.crt` or the `:ca_file` a caller of this module passes, never
   # input from a request; this module runs only in `mix ehos.cluster` and its tests.
   # sobelow_skip ["Traversal.FileModule"]
@@ -505,44 +387,25 @@ defmodule Ehos.Dev.Cluster do
 
   # Only the certificate: the Secret's `tls.key` is the CA's key, and it stays in the cluster.
   defp read_ca_certificate(cluster, runner) do
-    args = [
-      "--context",
-      context(cluster),
-      "get",
-      "secret",
-      @ca_name,
-      "-n",
-      @cert_manager_namespace,
-      "-o",
-      "jsonpath={.data.ca\\.crt}"
-    ]
-
-    # The runner merges stderr into the output, and kubectl prints its warnings before the value,
-    # so the value is the last line.
-    with {output, 0} <- runner.run("kubectl", args),
-         {:ok, pem} <-
-           output |> String.split("\n", trim: true) |> List.last("") |> Base.decode64(),
-         true <- String.starts_with?(pem, "-----BEGIN CERTIFICATE-----") do
-      {:ok, pem}
-    else
-      # A failed command, or `{:error, :not_found}` when kubectl is missing.
+    case Install.ca_certificate(target(cluster, runner, &Install.quiet/1)) do
       # D-62: a cluster made before keeps its CA in ehos-system, and only `up` moves it.
-      {output, status} = result when is_integer(status) ->
+      {:error, {output, status}} ->
         if output =~ ~s(secrets "#{@ca_name}" not found),
           do:
             {:error,
              "The CA's secret #{@ca_name} is not in #{@cert_manager_namespace}: a cluster made " <>
                "before D-62 keeps it in #{@namespace}. Run `mix ehos.cluster up` once, then " <>
                "trust the new #{@ca_file}"},
-          else: failure("kubectl", result)
+          else: failure("kubectl", {output, status})
 
-      {:error, :not_found} = result ->
-        failure("kubectl", result)
-
-      _not_a_certificate ->
-        {:error, "The secret #{@ca_name} holds no CA certificate"}
+      result ->
+        result
     end
   end
+
+  # D-79: the local cluster as an installation's target, its console at ehos.localhost.
+  defp target(cluster, runner, progress),
+    do: %Install{context: context(cluster), host: @host, runner: runner, progress: progress}
 
   # D-72: the Dockerfile reads the token from the build secret `github_token`. It is handed to
   # `docker build` as a file only this user may read, never as an argument, and deleted after the
@@ -643,86 +506,6 @@ defmodule Ehos.Dev.Cluster do
     end
   end
 
-  # D-55: whether the developer made a pull credential for a private registry, which the chart then
-  # mounts into the operator. Anything but a clean answer means none.
-  defp pull_credential?(cluster, runner) do
-    args = [
-      "--context",
-      context(cluster),
-      "get",
-      "secret",
-      @pull_credential,
-      "-n",
-      @namespace,
-      "-o",
-      "name"
-    ]
-
-    match?({_output, 0}, runner.run("kubectl", args))
-  end
-
-  defp install_ehos(cluster, runner, progress, digest, ca_file, pull?) do
-    TmpDir.with_tmp_dir("ehos-cluster", fn dir ->
-      # Installed from the packaged chart, as a distribution is, not from the source directory.
-      with {:ok, package} <- package(runner, dir) do
-        progress.("Installing EHOS and waiting until it is ready")
-
-        run(runner, "helm", [
-          "upgrade",
-          "--install",
-          "ehos",
-          package,
-          "--namespace",
-          @namespace,
-          "--create-namespace",
-          "--wait",
-          "--timeout",
-          "10m",
-          "--kube-context",
-          context(cluster),
-          "--set",
-          "image.repository=#{cluster.registry}:#{cluster.registry_port}/ehos",
-          "--set",
-          "image.digest=#{digest}",
-          "--set",
-          "governance.host=#{@host}",
-          # D-45: cert-manager issues the console's certificate from the cluster's CA. The chart's
-          # defaults for the console's URL, https on 443, are what the cluster serves.
-          "--set",
-          "governance.ingress.tls.secretName=#{@tls_secret}",
-          "--set",
-          "governance.ingress.annotations.cert-manager\\.io/cluster-issuer=#{@ca_name}",
-          # D-62: every application's address gets a certificate of its own from the same CA.
-          "--set",
-          "environments.ingress.annotations.cert-manager\\.io/cluster-issuer=#{@ca_name}",
-          "--set",
-          "environments.ingress.tls=true",
-          # D-55: a pod in an environment runs images from the cluster's own registry, where the
-          # build is pushed, as well as from EmpoweredHouse's.
-          "--set",
-          "environments.allowedImagePrefixes={#{cluster.registry}:#{cluster.registry_port}/,ghcr.io/empoweredhouse/}",
-          # D-59: the cluster's CA certifies ehos.localhost, so environments are given it.
-          "--set-file",
-          "environments.caCertificate=#{ca_file}"
-          | if(pull?, do: ["--set", "environments.imagePullSecret=#{@pull_credential}"], else: [])
-        ])
-      end
-    end)
-  end
-
-  defp package(runner, dir) do
-    case runner.run("helm", ["package", @chart, "--destination", dir]) do
-      {output, 0} ->
-        case Regex.run(~r/saved it to: (\S+\.tgz)/, output, capture: :all_but_first) do
-          [path] -> {:ok, path}
-          nil -> {:error, "`helm package` did not say where it saved the chart:\n" <> output}
-        end
-
-      result ->
-        failure("helm", result)
-    end
-  end
-
   # Checked before building, which takes minutes, rather than discovered when the push fails.
   defp require_cluster(cluster, runner) do
     if exists?(cluster, runner),
@@ -794,7 +577,7 @@ defmodule Ehos.Dev.Cluster do
   """
   @spec kubectl(t(), module(), [String.t()]) :: :ok | {:error, String.t()}
   def kubectl(%__MODULE__{} = cluster, runner, args),
-    do: run(runner, "kubectl", ["--context", context(cluster) | args])
+    do: Install.kubectl(target(cluster, runner, &Install.quiet/1), args)
 
   defp run(runner, program, args) do
     case runner.run(program, args) do

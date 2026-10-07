@@ -248,6 +248,29 @@ public address, and the cloud's firewall then drops SSH without an answer: run `
 again, which admits the current address and changes nothing else, or give `--ssh-from` the range
 your provider assigns from.
 
+### EHOS on that server
+
+```bash
+GHCR_TOKEN=… mix ehos.install --digest sha256:…
+```
+
+It installs EHOS on the server through the tunnel, as `mix ehos.cluster up` does locally and with
+the same code
+([D-79](adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md)):
+CloudNativePG, cert-manager and trust-manager, the installation's own CA, and the chart with the
+published image of that digest, never one built here. Take the digest from the summary of CI's
+`Publish index` job on `main`; running it again with another digest upgrades EHOS.
+
+- The console answers at `https://ehos.<a-b-c-d>.sslip.io`, the server's address with dashes:
+  sslip.io answers every name under it with that address, so no domain is needed. Its
+  certificate is signed by the installation's CA, written to `~/.ehos/trial/ca.crt`; trust it, or
+  the browser warns.
+- EHOS's image is in a private GHCR package. `GHCR_TOKEN` is a classic GitHub token with
+  `read:packages` alone, valid 90 days (#218); `GHCR_USERNAME` is its user, the GitHub CLI's
+  unless set. It is written to the Secret `ehos-pull-credential` from a file only you can read,
+  never on a command line, so later runs need it only to replace it.
+- It prints how to invite the first person, as the release command does locally.
+
 ## Troubleshooting
 
 | Symptom | Cause and fix |

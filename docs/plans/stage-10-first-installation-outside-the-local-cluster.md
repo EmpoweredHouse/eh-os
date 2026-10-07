@@ -15,7 +15,7 @@ a step's issue is opened when the step starts.
 | 1 · The EHOS image for amd64 and arm64 (D-78) | ◐ | [#208](https://github.com/EmpoweredHouse/eh-os/issues/208); PR #209; follow-ups #210, #211 |
 | 2 · `ehos-ledger` for both architectures | ☐ | — |
 | 3 · The server, by OpenTofu and cloud-init (D-77) | ◐ | [#212](https://github.com/EmpoweredHouse/eh-os/issues/212); PR #216; follow-ups #214, #215 |
-| 4 · `mix ehos.install` into a context (D-79) | ☐ | — |
+| 4 · `mix ehos.install` into a context (D-79) | ◐ | [#218](https://github.com/EmpoweredHouse/eh-os/issues/218) |
 | 5 · The application deployed through EHOS on the server | ☐ | — |
 | 6 · The checks on the installation | ☐ | — |
 | 7 · Close the stage | ☐ | — |

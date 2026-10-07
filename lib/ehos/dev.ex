@@ -16,6 +16,7 @@ defmodule Ehos.Dev do
       CommandRunner.System,
       Doctor,
       EhosYamlDoc,
+      Install,
       Ledger,
       Review,
       Server,
