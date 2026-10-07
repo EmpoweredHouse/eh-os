@@ -1,6 +1,6 @@
 # Roadmap
 
-**Status: Stage 9 (browser sign-in) is in progress; its plan is [stage-9-browser-sign-in.md](plans/stage-9-browser-sign-in.md), and its open steps and follow-ups are under its [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/1).** Stage 5 closed with EHOS 0.3.0 ([evidence](evidence/stage-5.md)), Stage 4 with EHOS 0.2.0 ([evidence](evidence/stage-4.md)), Stage 3 with EHOS 0.1.0 ([evidence](evidence/stage-3.md)).
+**Status: Stage 9 (browser sign-in) is in progress; its plan is [stage-9-browser-sign-in.md](plans/stage-9-browser-sign-in.md), and its open steps and follow-ups are under its [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/1). Stage 10 (the first installation outside the local cluster) is being planned beside it, in [stage-10-first-installation-outside-the-local-cluster.md](plans/stage-10-first-installation-outside-the-local-cluster.md).** Stage 5 closed with EHOS 0.3.0 ([evidence](evidence/stage-5.md)), Stage 4 with EHOS 0.2.0 ([evidence](evidence/stage-4.md)), Stage 3 with EHOS 0.1.0 ([evidence](evidence/stage-3.md)).
 Stages are ordered by what each one needs from the one before, not by a calendar. A stage ends when
 its "done when" is true and there is evidence for it, per [TESTING.md](TESTING.md). A stage that
 takes longer than hoped is information, not failure.
@@ -233,6 +233,28 @@ its side agreed; and the provider passes the OpenID Foundation's conformance sui
 [D-66](adr/0066-pkce-stays-required-and-the-conformance-gate-runs-the-basic-modules-with-private-key-jwt.md) words it.
 
 **Not yet:** end users who are not EHOS people (G-3), MFA, a client's own identity provider.
+
+---
+
+## Stage 10 · The first installation outside the local cluster
+
+*Numbered after Stage 9 for the same reason; it needs only Stage 5 and runs beside Stage 9.*
+
+**What it is for.** To run EHOS on a server, created and installed from the repository by commands
+anyone with access can repeat, before a client's installation depends on it.
+
+- The server described in OpenTofu, with k3s installed by cloud-init, first on Oracle Cloud's Always
+  Free tier ([D-77](adr/0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md)).
+- The EHOS image for amd64 and arm64 under one digest ([D-78](adr/0078-the-ehos-image-is-published-for-amd64-and-arm64-under-one-digest-built-natively-on-each.md)).
+- EHOS installed into the server's cluster by the code that installs the local one
+  ([D-79](adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md)).
+
+**Done when** the server is created from nothing, EHOS installed on it, and an application deployed
+through EHOS there serves while the governance plane is stopped; the server, EHOS and the
+application are then removed and made again by the same commands, and the application serves again.
+
+**Not yet:** public certificates and a client's domain, backups to object storage, mail, a shared
+OpenTofu backend, a second provider.
 
 ---
 
