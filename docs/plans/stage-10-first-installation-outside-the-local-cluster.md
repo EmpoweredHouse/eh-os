@@ -5,13 +5,14 @@
 Updated at the end of every session. A new session starts here, then reads the step it is on.
 
 A step's row holds its state (☐ / ◐ / ☑), its issue and its pull requests; the reasons, decisions
-and evidence go on the issue (`CONTRIBUTING.md`, "Where the work is recorded"). The milestone and
-the steps' issues are opened once step 0 is merged.
+and evidence go on the issue (`CONTRIBUTING.md`, "Where the work is recorded"). Everything the
+stage opens is under the [Stage 10 milestone](https://github.com/EmpoweredHouse/eh-os/milestone/2);
+a step's issue is opened when the step starts.
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · This plan, the stage in ROADMAP.md and TESTING.md, D-77 to D-79 | ◐ written on 7 October 2026; D-77, D-78 and D-79 accepted by the user the same day | its pull request |
-| 1 · The EHOS image for amd64 and arm64 (D-78) | ☐ | — |
+| 0 · This plan, the stage in ROADMAP.md and TESTING.md, D-77 to D-79 | ◐ written on 7 October 2026; D-77, D-78 and D-79 accepted by the user the same day | PR #207 |
+| 1 · The EHOS image for amd64 and arm64 (D-78) | ◐ | [#208](https://github.com/EmpoweredHouse/eh-os/issues/208); PR #209; follow-ups #210, #211 |
 | 2 · `ehos-ledger` for both architectures | ☐ | — |
 | 3 · The server, by OpenTofu and cloud-init (D-77) | ☐ | — |
 | 4 · `mix ehos.install` into a context (D-79) | ☐ | — |
@@ -19,12 +20,12 @@ the steps' issues are opened once step 0 is merged.
 | 6 · The checks on the installation | ☐ | — |
 | 7 · Close the stage | ☐ | — |
 
-**Current:** step 0. D-77, D-78 and D-79 are accepted (the user, 7 October 2026); the plan's pull
-request is open. In parallel, the user is creating the Oracle Cloud account (below, "What the user
-does").
+**Current:** step 0's pull request (#207) is open, with D-77, D-78 and D-79 accepted by the user on
+7 October 2026, and step 1 (#208) is in PR #209, based on #207. In parallel, the user is
+creating the Oracle Cloud account (below, "What the user does").
 
-**Next:** the milestone and the issues of steps 1 to 7 are opened, and step 1 starts beside step
-0's pull request; step 1 merges after it.
+**Next:** step 1's pull request, merged after #207; then step 2 in `ehos-ledger`, and step 3 once
+the Oracle account exists.
 
 ## Context
 
@@ -163,7 +164,12 @@ Each is needed before a client's installation, and each gets its own record or i
 - mail through a real SMTP server (D-36), so invitations are sent rather than printed;
 - a shared, remote OpenTofu backend, once two people operate one installation;
 - a module for the client's provider (Hetzner, GCP or AWS), which D-77 makes a second root module;
-- the GHCR packages made public when EHOS is opened, which removes the pull credential.
+- the GHCR packages made public when EHOS is opened, which removes the pull credential;
+- removing untagged versions of the `ehos` package from GHCR. Each architecture's image is pushed
+  untagged and reached only through the index, and an index whose tags moved on stays pinned by
+  the installations that recorded its digest, so a cleanup must keep every index an installation
+  or a release records and every image such an index lists; a rule that deletes untagged versions
+  blindly would break installations (#208).
 
 ## Risks
 

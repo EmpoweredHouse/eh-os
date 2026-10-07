@@ -13,6 +13,13 @@ on:
 permissions:
   contents: read
 
+env:
+  # D-78: the tags of the published index, in metadata-action's form. Publish gives each image the
+  # version label they imply, and Publish index tags the index with them.
+  IMAGE_TAGS: |
+    type=sha,format=long
+    type=raw,value=main
+
 # A run started by hand has a group of its own: in one with main's pushes, it would cancel a pending
 # push, whose image is then never published, or be cancelled by one.
 concurrency:
@@ -234,11 +241,21 @@ jobs:
         with:
           advanced-security: false
 
+  # D-78: once per architecture, each on a runner of its own architecture, so the image is built,
+  # started and scanned natively on both.
   image:
-    name: Image
+    name: Image (${{ matrix.arch }})
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     # Building, starting and scanning publish nothing, so this job holds no `packages: write`: the
     # Publish job below does, and only on main (#188).
     permissions:
@@ -252,7 +269,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+      # It reads the Dockerfile, not the image, so one leg is enough; its own image is amd64 only.
+      - if: matrix.arch == 'amd64'
+        uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
         with:
           dockerfile: Dockerfile
 
@@ -278,10 +297,11 @@ jobs:
           tags: ehos:ci
           build-args: APT_REFRESH=${{ env.APT_REFRESH }}
           secrets: github_token=${{ steps.ehos-tools.outputs.token }}
-          cache-from: type=gha
+          # A scope per architecture, so neither leg's cache overwrites the other's.
+          cache-from: type=gha,scope=image-${{ matrix.arch }}
           # Written on main only, where Publish reads it: a pull request's layers would only take
           # the repository's cache space.
-          cache-to: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'type=gha,mode=max' || '' }}
+          cache-to: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && format('type=gha,mode=max,scope=image-{0}', matrix.arch) || '' }}
 
       - name: Start PostgreSQL
         run: |
@@ -384,16 +404,28 @@ jobs:
           ignore-unfixed: true
           exit-code: "1"
 
-  # Publishing to GHCR, on main only, once Image built, started and scanned the commit: the only job
-  # that holds `packages: write` (#188). It builds the image again from the cache, scans what it
-  # built, and pushes that, so what is published was scanned even when the cache missed or this job
-  # alone was run again. `!cancelled()`: on a push the Changes job is skipped, and a skipped job
-  # upstream would otherwise skip this one too.
+  # Publishing to GHCR, on main only, once Image built, started and scanned the commit on both
+  # architectures (D-78). Publish holds `packages: write` (#188), per architecture on a runner of its
+  # own: it builds the image again from that architecture's cache, scans what it built, and pushes
+  # that by digest alone, without a tag, so what is published was scanned even when the cache
+  # missed or this job alone was run again. Publish index then tags the two as one OCI index.
+  # `!cancelled()`: on a push the Changes job is skipped, and a skipped job upstream would otherwise
+  # skip this one too.
   publish:
-    name: Publish
+    name: Publish (${{ matrix.arch }})
     needs: image
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.image.result == 'success' }}
-    runs-on: ubuntu-24.04
+    strategy:
+      # A leg cancelled after it pushed would leave its image with no index; each finishes, and one
+      # that fails can be run again alone.
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
       packages: write
@@ -425,7 +457,7 @@ jobs:
           tags: ehos:publish
           build-args: APT_REFRESH=${{ env.APT_REFRESH }}
           secrets: github_token=${{ steps.ehos-tools.outputs.token }}
-          cache-from: type=gha
+          cache-from: type=gha,scope=image-${{ matrix.arch }}
 
       - name: Scan what is pushed
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -435,13 +467,12 @@ jobs:
           ignore-unfixed: true
           exit-code: "1"
 
+      # The tags the index gets in Publish index, so each image's version label agrees with them.
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ghcr.io/empoweredhouse/ehos
-          tags: |
-            type=sha,format=long
-            type=raw,value=main
+          tags: ${{ env.IMAGE_TAGS }}
 
       - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
         with:
@@ -449,25 +480,126 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # The image is published with an SBOM and build provenance, and identified by its digest,
-      # which is what later stages record and promote (ARCHITECTURE.md §5.5). Every layer comes
-      # from the build above, in this job's builder, so the layers pushed are the ones scanned.
+      # Pushed by digest alone: no tag names a single architecture's image, so nothing can pin one
+      # by mistake. It carries its SBOM and build provenance (ARCHITECTURE.md §5.5). Every layer
+      # comes from the build above, in this job's builder, so the layers pushed are the ones
+      # scanned.
       - id: push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          outputs: type=image,name=ghcr.io/empoweredhouse/ehos,push-by-digest=true,name-canonical=true,push=true
           sbom: true
           provenance: mode=max
           build-args: APT_REFRESH=${{ env.APT_REFRESH }}
           secrets: github_token=${{ steps.ehos-tools.outputs.token }}
-          cache-from: type=gha
+          cache-from: type=gha,scope=image-${{ matrix.arch }}
 
+      # The digest goes to Publish index as a file named by it, Docker's pattern for builds spread
+      # over runners.
       - env:
           DIGEST: ${{ steps.push.outputs.digest }}
-        run: echo "Published \`ghcr.io/empoweredhouse/ehos@${DIGEST}\`" >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          mkdir -p "$RUNNER_TEMP/digests"
+          touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
+
+      # Overwritten when a leg is run again, so Publish index never reads an earlier attempt's
+      # digest; kept long enough to run Publish index again alone.
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: digest-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  # D-78: one OCI index over both architectures' images, tagged as the single image was
+  # (`sha-<commit>`, `main`). Its digest is what an installation pins; the runtime picks the image
+  # matching the node.
+  publish-index:
+    name: Publish index
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    runs-on: ubuntu-24.04
+    # It checks nothing out; it writes the index and its tags to GHCR.
+    permissions:
+      packages: write # pushes the index and moves its tags
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: ${{ runner.temp }}/digests
+          pattern: digest-*
+          merge-multiple: true
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # GHCR reads a multi-platform package's source and description from the index's annotations.
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        env:
+          DOCKER_METADATA_ANNOTATIONS_LEVELS: index
+        with:
+          images: ghcr.io/empoweredhouse/ehos
+          tags: ${{ env.IMAGE_TAGS }}
+
+      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The index must hold exactly the two platforms; attestation manifests (SBOM, provenance) are
+      # listed as `unknown/unknown` and are not platforms. The dry run prints the index the push
+      # then writes, so the check gates the tags; the registry's copy is checked again, which only a
+      # registry that changed it could fail.
+      - name: Create and check the index
+        working-directory: ${{ runner.temp }}/digests
+        env:
+          IMAGE: ghcr.io/empoweredhouse/ehos
+          TAGS: ${{ steps.meta.outputs.tags }}
+          ANNOTATIONS: ${{ steps.meta.outputs.annotations }}
+        run: |
+          set -euo pipefail
+          two_platforms() {
+            local platforms
+            platforms=$(jq -r '[.manifests[].platform | select(.os != "unknown") | "\(.os)/\(.architecture)"] | sort | join(" ")')
+            if [ "$platforms" != "linux/amd64 linux/arm64" ]; then
+              echo "The index holds \"$platforms\", not linux/amd64 and linux/arm64" >&2
+              return 1
+            fi
+          }
+          tags=()
+          while IFS= read -r tag; do [ -n "$tag" ] && tags+=(-t "$tag"); done <<<"$TAGS"
+          # Without `created`, the time of the run: the same images then always make the same index,
+          # so running this job again moves no tag to a new digest.
+          annotations=()
+          while IFS= read -r annotation; do
+            case "$annotation" in
+              "" | *org.opencontainers.image.created=*) ;;
+              *) annotations+=(--annotation "$annotation") ;;
+            esac
+          done <<<"$ANNOTATIONS"
+          # Exactly one digest per Publish leg, each a bare SHA-256, before any becomes a reference.
+          shopt -s nullglob
+          digests=(*)
+          if [ "${#digests[@]}" -ne 2 ]; then
+            echo "Expected 2 digests, one per architecture, found ${#digests[@]}: ${digests[*]}" >&2
+            exit 1
+          fi
+          sources=()
+          for digest in "${digests[@]}"; do
+            [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || { echo "Not a digest: $digest" >&2; exit 1; }
+            sources+=("$IMAGE@sha256:$digest")
+          done
+          docker buildx imagetools create --dry-run "${annotations[@]}" "${sources[@]}" | two_platforms
+          docker buildx imagetools create "${tags[@]}" "${annotations[@]}" "${sources[@]}"
+
+          # The tag `type=sha,format=long` gives, read back from the registry.
+          index=$(docker buildx imagetools inspect "$IMAGE:sha-$GITHUB_SHA" --format '{{json .Manifest}}')
+          two_platforms <<<"$index"
+          digest=$(jq -r .digest <<<"$index")
+          echo "Published \`$IMAGE@$digest\` (linux/amd64, linux/arm64)" >> "$GITHUB_STEP_SUMMARY"
 
   # ROADMAP Stage 3's "done when": one command brings up a local cluster with EHOS installed from
   # its distribution and reachable in a browser. This job runs exactly that command.
@@ -583,8 +715,8 @@ jobs:
       # pulls it, since the package grants this repository's workflows read access ("Manage Actions
       # access" in its settings); GitHub Packages takes that token or a classic personal one, and
       # refused an installation token of the ehos-tools-ci App. With `packages: read` it reads
-      # every package this repository's workflows may: today `ehos`, which the Image job
-      # publishes, and `ehos-ledger`. It ends with the job.
+      # every package this repository's workflows may: today `ehos`, which the Publish jobs
+      # publish, and `ehos-ledger`. It ends with the job.
       #
       # The step below writes the Secret docs/DEVELOPMENT.md has a developer create, from stdin, so
       # the token is in no command's arguments, with its encoded form masked, and first asks the
