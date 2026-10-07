@@ -12,7 +12,7 @@ a step's issue is opened when the step starts.
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md and TESTING.md, D-77 to D-79 | ◐ written on 7 October 2026; D-77, D-78 and D-79 accepted by the user the same day | PR #207 |
-| 1 · The EHOS image for amd64 and arm64 (D-78) | ◐ | [#208](https://github.com/EmpoweredHouse/eh-os/issues/208) |
+| 1 · The EHOS image for amd64 and arm64 (D-78) | ◐ | [#208](https://github.com/EmpoweredHouse/eh-os/issues/208); PR #209; follow-ups #210, #211 |
 | 2 · `ehos-ledger` for both architectures | ☐ | — |
 | 3 · The server, by OpenTofu and cloud-init (D-77) | ☐ | — |
 | 4 · `mix ehos.install` into a context (D-79) | ☐ | — |
@@ -21,7 +21,7 @@ a step's issue is opened when the step starts.
 | 7 · Close the stage | ☐ | — |
 
 **Current:** step 0's pull request (#207) is open, with D-77, D-78 and D-79 accepted by the user on
-7 October 2026, and step 1 (#208) is on `stage-10/01-multi-arch-image`. In parallel, the user is
+7 October 2026, and step 1 (#208) is in PR #209, based on #207. In parallel, the user is
 creating the Oracle Cloud account (below, "What the user does").
 
 **Next:** step 1's pull request, merged after #207; then step 2 in `ehos-ledger`, and step 3 once
