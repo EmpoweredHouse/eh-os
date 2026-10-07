@@ -11,6 +11,9 @@ defmodule Ehos.Dev.CommandRunner.System do
   @impl true
   def run_in(dir, program, args), do: cmd(program, args, cd: dir)
 
+  @impl true
+  def run_env(program, args, env), do: cmd(program, args, env: env)
+
   # Running programs is this module's purpose. Callers are EHOS's own Mix tasks, which pass fixed
   # program names and directories; nothing here is reachable from a request.
   # sobelow_skip ["CI.System"]

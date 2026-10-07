@@ -1,0 +1,26 @@
+#cloud-config
+# D-77: what a new server runs on its first boot, on every provider. It runs once; a change reaches
+# a server only when the server is made again. `mix ehos.server up` waits for it to finish.
+
+write_files:
+  # Read by k3s at start. Secrets are encrypted in k3s's datastore, and the admin kubeconfig, which
+  # `mix ehos.server tunnel` copies over SSH, is readable by root alone.
+  - path: /etc/rancher/k3s/config.yaml
+    permissions: "0600"
+    content: |
+      secrets-encryption: true
+      write-kubeconfig-mode: "0600"
+
+runcmd:
+  # Oracle's Ubuntu images end iptables' INPUT and FORWARD chains with a REJECT, which refuses HTTP
+  # and HTTPS whatever the cloud's rules say, and drops pod traffic k3s forwards. The cloud's
+  # security list, which admits only SSH from the operator and HTTP and HTTPS, is the firewall.
+  # On images without the rules, deleting them fails and nothing changes.
+  - [sh, -c, "iptables -D INPUT -j REJECT --reject-with icmp-host-prohibited || true"]
+  - [sh, -c, "iptables -D FORWARD -j REJECT --reject-with icmp-host-prohibited || true"]
+  - [sh, -c, "if command -v netfilter-persistent >/dev/null; then netfilter-persistent save; fi"]
+  # k3s's own install script, at the tag of the release, refused unless it is the one whose
+  # SHA-256 is pinned. It verifies the binary it downloads against the release's checksums.
+  - [sh, -c, "curl -sfL 'https://raw.githubusercontent.com/k3s-io/k3s/${replace(k3s_version, "+", "%2B")}/install.sh' -o /root/k3s-install.sh"]
+  - [sh, -c, "echo '${k3s_install_sha256}  /root/k3s-install.sh' | sha256sum -c -"]
+  - [sh, -c, "INSTALL_K3S_VERSION='${k3s_version}' sh /root/k3s-install.sh"]

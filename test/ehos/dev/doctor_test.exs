@@ -18,6 +18,7 @@ defmodule Ehos.Dev.DoctorTest do
   helm 4.3.0
   kubeconform 0.8.0
   helm-docs 1.14.2
+  opentofu 1.13.1
   """
 
   @runtime %{erlang: "28.5.0.7", elixir: "1.20.4"}
@@ -28,7 +29,9 @@ defmodule Ehos.Dev.DoctorTest do
     "k3d" => {"k3d version v5.9.0\nk3s version v1.35.5-k3s1 (default)\n", 0},
     "helm" => {"v4.3.0+gbec5b06\n", 0},
     "kubeconform" => {"v0.8.0\n", 0},
-    "helm-docs" => {"helm-docs version 1.14.2\n", 0}
+    "helm-docs" => {"helm-docs version 1.14.2\n", 0},
+    # asdf's `opentofu` runs as `tofu`.
+    "tofu" => {"OpenTofu v1.13.1\non darwin_arm64\n", 0}
   }
 
   describe "run/1 asks Docker" do
@@ -57,7 +60,7 @@ defmodule Ehos.Dev.DoctorTest do
       checks = run_doctor()
 
       assert Enum.map(checks, &elem(&1, 1)) ==
-               ~w(docker erlang elixir kubectl k3d helm kubeconform helm-docs)
+               ~w(docker erlang elixir kubectl k3d helm kubeconform helm-docs opentofu)
 
       assert failures(checks) == []
     end

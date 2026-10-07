@@ -1,0 +1,404 @@
+defmodule Ehos.Dev.ServerTest do
+  use ExUnit.Case, async: true
+
+  import Mox
+
+  alias Ehos.Dev.CommandRunnerMock
+  alias Ehos.Dev.Server
+
+  doctest Server
+
+  setup :verify_on_exit!
+
+  @moduletag :tmp_dir
+
+  @passphrase "correct horse battery staple"
+  @tenancy "ocid1.tenancy.oc1..tenancy"
+  @address "203.0.113.7"
+  @outputs ~s({"public_ip": {"value": "#{@address}"}, "ssh_user": {"value": "ubuntu"}})
+
+  # As k3s writes it: everything named `default`, the server on the node's loopback.
+  @k3s_kubeconfig """
+  apiVersion: v1
+  clusters:
+  - cluster:
+      certificate-authority-data: Q0E=
+      server: https://127.0.0.1:6443
+    name: default
+  contexts:
+  - context:
+      cluster: default
+      user: default
+    name: default
+  current-context: default
+  kind: Config
+  users:
+  - name: default
+    user:
+      client-certificate-data: Q0VSVA==
+      client-key-data: S0VZ
+  """
+
+  setup %{tmp_dir: tmp_dir} do
+    home = Path.join(tmp_dir, "ehos")
+    key = Path.join(tmp_dir, "id_ed25519")
+    File.write!(key <> ".pub", "ssh-ed25519 AAAAkey operator\n")
+    config = Path.join(tmp_dir, "oci-config")
+
+    File.write!(config, """
+    [DEFAULT]
+    user=ocid1.user.oc1..user
+    fingerprint=aa:bb
+    tenancy=#{@tenancy}
+    region=eu-frankfurt-1
+    key_file=~/.oci/oci_api_key.pem
+    """)
+
+    opts = [
+      runner: CommandRunnerMock,
+      home: home,
+      ssh_key: key,
+      oci_config: config,
+      passphrase: @passphrase,
+      detect_address: fn -> {:ok, "198.51.100.4"} end,
+      sleep: fn _ms -> :ok end
+    ]
+
+    %{opts: opts, dir: Path.join(home, "trial")}
+  end
+
+  describe "parse_oci_config/2" do
+    test "reads the profile asked for, and says when it lacks the tenancy or region" do
+      contents = "[DEFAULT]\ntenancy=t1\nregion=r1\n[other]\ntenancy=t2\n"
+
+      assert {:ok, %{tenancy: "t1", region: "r1"}} = Server.parse_oci_config(contents, "DEFAULT")
+      assert {:error, message} = Server.parse_oci_config(contents, "other")
+      assert message =~ "[other]"
+    end
+  end
+
+  describe "every command" do
+    test "refuses without a passphrase of at least 16 characters, before running anything",
+         %{opts: opts} do
+      for passphrase <- [nil, "too short"],
+          command <- [&Server.up/1, &Server.down/1, &Server.tunnel/1, &Server.status/1] do
+        assert {:error, message} = command.(Keyword.put(opts, :passphrase, passphrase))
+        assert message =~ "EHOS_STATE_PASSPHRASE"
+      end
+    end
+
+    test "refuses a name OpenTofu's module would refuse", %{opts: opts} do
+      assert {:error, message} = Server.up(Keyword.put(opts, :name, "Trial_1"))
+      assert message =~ "lowercase"
+    end
+  end
+
+  describe "up/1" do
+    test "writes the variables, applies the module with the state encrypted, and waits for k3s",
+         %{opts: opts, dir: dir} do
+      test_pid = self()
+
+      expect(CommandRunnerMock, :run_env, 3, fn "tofu", args, env ->
+        send(test_pid, {:tofu, args, Map.new(env)})
+
+        case args do
+          [_chdir, "output" | _] -> {@outputs, 0}
+          _other -> {"", 0}
+        end
+      end)
+
+      # sshd is not up on the first try; the second sees cloud-init done.
+      expect(CommandRunnerMock, :run, 2, fn "ssh", args ->
+        send(test_pid, {:ssh, args})
+
+        case Process.get(:ssh_tries, 0) do
+          0 ->
+            Process.put(:ssh_tries, 1)
+            {"ssh: connect to host #{@address} port 22: Connection refused", 255}
+
+          _ ->
+            {"status: done\nboot_status_code: enabled-by-generator\n", 0}
+        end
+      end)
+
+      assert {:ok, message} = Server.up(opts)
+      assert message =~ @address
+
+      assert_received {:tofu, ["-chdir=" <> module, "init" | init], env}
+      assert String.ends_with?(module, "deploy/tofu/oci")
+      assert "-lockfile=readonly" in init
+      assert "-backend-config=path=#{Path.join(dir, "terraform.tfstate")}" in init
+      assert env["TF_VAR_state_passphrase"] == @passphrase
+      assert env["TF_DATA_DIR"] == Path.join(dir, "tofu")
+
+      assert_received {:tofu, [_chdir, "apply", "-input=false", "-auto-approve", var_file | _], _}
+      assert var_file == "-var-file=#{Path.join(dir, "server.tfvars.json")}"
+
+      vars = dir |> Path.join("server.tfvars.json") |> File.read!() |> Jason.decode!()
+
+      assert vars == %{
+               "name" => "trial",
+               "tenancy_ocid" => @tenancy,
+               "region" => "eu-frankfurt-1",
+               "oci_profile" => "DEFAULT",
+               "availability_domain" => 0,
+               "ssh_public_key" => "ssh-ed25519 AAAAkey operator",
+               "ssh_from" => ["198.51.100.4/32"]
+             }
+
+      assert mode(dir) == 0o700
+      assert mode(Path.join(dir, "server.tfvars.json")) == 0o600
+
+      assert_received {:ssh, ssh_args}
+      assert "StrictHostKeyChecking=accept-new" in ssh_args
+      assert "UserKnownHostsFile=#{Path.join(dir, "known_hosts")}" in ssh_args
+      assert "ubuntu@#{@address}" in ssh_args
+    end
+
+    test "never puts the passphrase on a command line", %{opts: opts} do
+      test_pid = self()
+
+      stub(CommandRunnerMock, :run_env, fn "tofu", args, _env ->
+        send(test_pid, {:args, args})
+        if "output" in args, do: {@outputs, 0}, else: {"", 0}
+      end)
+
+      stub(CommandRunnerMock, :run, fn "ssh", args ->
+        send(test_pid, {:args, args})
+        {"status: done\n", 0}
+      end)
+
+      assert {:ok, _message} = Server.up(opts)
+
+      for {:args, args} <- drain() do
+        refute Enum.any?(args, &String.contains?(&1, @passphrase))
+      end
+    end
+
+    test "admits SSH from the blocks given instead of this machine's address", %{
+      opts: opts,
+      dir: dir
+    } do
+      stub(CommandRunnerMock, :run_env, fn "tofu", args, _env ->
+        if "output" in args, do: {@outputs, 0}, else: {"", 0}
+      end)
+
+      stub(CommandRunnerMock, :run, fn "ssh", _args -> {"status: done\n", 0} end)
+
+      opts =
+        Keyword.merge(opts, ssh_from: ["192.0.2.0/24"], detect_address: fn -> flunk("asked") end)
+
+      assert {:ok, _message} = Server.up(opts)
+
+      vars = dir |> Path.join("server.tfvars.json") |> File.read!() |> Jason.decode!()
+      assert vars["ssh_from"] == ["192.0.2.0/24"]
+    end
+
+    test "says where to try again when Oracle has no Ampere capacity", %{opts: opts} do
+      stub(CommandRunnerMock, :run_env, fn
+        "tofu", [_chdir, "init" | _], _env ->
+          {"", 0}
+
+        "tofu", [_chdir, "apply" | _], _env ->
+          {"Error: 500-InternalError, Out of host capacity.", 1}
+      end)
+
+      assert {:error, message} = Server.up(opts)
+      assert message =~ "Out of host capacity" and message =~ "--availability-domain"
+    end
+
+    test "says where the log is when the first boot fails", %{opts: opts} do
+      stub(CommandRunnerMock, :run_env, fn "tofu", args, _env ->
+        if "output" in args, do: {@outputs, 0}, else: {"", 0}
+      end)
+
+      stub(CommandRunnerMock, :run, fn "ssh", _args -> {"status: error\n", 1} end)
+
+      assert {:error, message} = Server.up(opts)
+      assert message =~ "/var/log/cloud-init-output.log"
+    end
+
+    test "says how to make the SSH key when it is missing", %{opts: opts, tmp_dir: tmp_dir} do
+      assert {:error, message} =
+               Server.up(Keyword.put(opts, :ssh_key, Path.join(tmp_dir, "none")))
+
+      assert message =~ "ssh-keygen -t ed25519"
+    end
+  end
+
+  describe "tunnel/1" do
+    setup %{opts: opts, dir: dir} do
+      File.mkdir_p!(dir)
+      File.write!(Path.join(dir, "server.tfvars.json"), "{}")
+      %{opts: opts}
+    end
+
+    test "opens the tunnel in the background and writes a kubeconfig only its owner reads",
+         %{opts: opts, dir: dir} do
+      test_pid = self()
+      stub_tofu()
+
+      stub(CommandRunnerMock, :run, fn
+        "ssh", ["-S", _socket, "-O", "check" | _] ->
+          {"Control socket connect: No such file or directory", 255}
+
+        "sh", ["-c", script, log | args] ->
+          send(test_pid, {:tunnel, script, log, args})
+          {"", 0}
+
+        "ssh", args ->
+          true = "sudo cat /etc/rancher/k3s/k3s.yaml" in args
+          {@k3s_kubeconfig, 0}
+      end)
+
+      assert {:ok, message} = Server.tunnel(opts)
+      assert message =~ "127.0.0.1:16443" and message =~ "--context ehos-trial"
+      refute message =~ "S0VZ"
+
+      assert_received {:tunnel, ~S(exec ssh "$@" </dev/null >"$0" 2>&1), log, args}
+      assert log == Path.join(dir, "tunnel.log")
+      assert ["-f", "-N", "-M", "-S", socket | _] = Enum.drop_while(args, &(&1 != "-f"))
+      assert socket == Path.join(dir, "tunnel.sock")
+      assert "127.0.0.1:16443:127.0.0.1:6443" in args
+
+      kubeconfig = Path.join(dir, "kubeconfig")
+      assert mode(kubeconfig) == 0o600
+      config = kubeconfig |> File.read!() |> Jason.decode!()
+      assert config["current-context"] == "ehos-trial"
+
+      assert [%{"name" => "ehos-trial", "cluster" => cluster}] = config["clusters"]
+      assert cluster["server"] == "https://127.0.0.1:16443"
+      assert cluster["certificate-authority-data"] == "Q0E="
+
+      assert [%{"name" => "ehos-trial", "user" => %{"client-key-data" => "S0VZ"}}] =
+               config["users"]
+
+      assert config["contexts"] == [
+               %{
+                 "name" => "ehos-trial",
+                 "context" => %{"cluster" => "ehos-trial", "user" => "ehos-trial"}
+               }
+             ]
+    end
+
+    test "keeps a tunnel that is already open", %{opts: opts} do
+      stub_tofu()
+
+      stub(CommandRunnerMock, :run, fn
+        "ssh", ["-S", _socket, "-O", "check" | _] -> {"Master running (pid=42)", 0}
+        "ssh", _args -> {@k3s_kubeconfig, 0}
+        "sh", _args -> flunk("opened a second tunnel")
+      end)
+
+      assert {:ok, _message} = Server.tunnel(Keyword.put(opts, :port, 17_443))
+    end
+
+    test "says why the tunnel did not open, from ssh's log", %{opts: opts, dir: dir} do
+      stub_tofu()
+
+      stub(CommandRunnerMock, :run, fn
+        "ssh", ["-S" | _] ->
+          {"", 255}
+
+        "sh", ["-c", _script, log | _] ->
+          File.write!(log, "bind [127.0.0.1]:16443: Address already in use\n")
+          {"", 255}
+      end)
+
+      assert {:error, message} = Server.tunnel(opts)
+      assert message =~ "Address already in use"
+      refute File.exists?(Path.join(dir, "kubeconfig"))
+    end
+
+    test "never shows the kubeconfig when it cannot use it", %{opts: opts} do
+      stub_tofu()
+
+      stub(CommandRunnerMock, :run, fn
+        "ssh", ["-S" | _] -> {"Master running", 0}
+        "ssh", _args -> {"client-key-data: S0VZ\nnot: [a kubeconfig", 0}
+      end)
+
+      assert {:error, message} = Server.tunnel(opts)
+      refute message =~ "S0VZ"
+    end
+
+    test "says how to make the server when there is none", %{opts: opts} do
+      assert {:error, message} = Server.tunnel(Keyword.put(opts, :name, "other"))
+      assert message =~ "mix ehos.server up"
+    end
+  end
+
+  describe "down/1" do
+    test "closes the tunnel, destroys what the module made, and forgets the host key and kubeconfig",
+         %{opts: opts, dir: dir} do
+      test_pid = self()
+      File.mkdir_p!(dir)
+
+      for file <- ~w(server.tfvars.json known_hosts kubeconfig tunnel.sock),
+          do: File.write!(Path.join(dir, file), "")
+
+      expect(CommandRunnerMock, :run, fn "ssh", ["-S", _socket, "-O", "exit" | _] -> {"", 0} end)
+
+      expect(CommandRunnerMock, :run_env, 2, fn "tofu", args, _env ->
+        send(test_pid, {:tofu, args})
+        {"", 0}
+      end)
+
+      assert {:ok, _message} = Server.down(opts)
+      assert_received {:tofu, [_chdir, "init" | _]}
+
+      assert_received {:tofu,
+                       [_chdir, "destroy", "-input=false", "-auto-approve", "-var-file=" <> _ | _]}
+
+      refute File.exists?(Path.join(dir, "known_hosts"))
+      refute File.exists?(Path.join(dir, "kubeconfig"))
+      assert File.exists?(Path.join(dir, "server.tfvars.json"))
+    end
+
+    test "keeps the host key when the destroy fails", %{opts: opts, dir: dir} do
+      File.mkdir_p!(dir)
+      File.write!(Path.join(dir, "server.tfvars.json"), "{}")
+      File.write!(Path.join(dir, "known_hosts"), "")
+
+      stub(CommandRunnerMock, :run_env, fn
+        "tofu", [_chdir, "init" | _], _env -> {"", 0}
+        "tofu", [_chdir, "destroy" | _], _env -> {"Error: 409-Conflict", 1}
+      end)
+
+      assert {:error, message} = Server.down(opts)
+      assert message =~ "409-Conflict"
+      assert File.exists?(Path.join(dir, "known_hosts"))
+    end
+  end
+
+  describe "close_tunnel/1" do
+    test "says so when no tunnel is open", %{opts: opts} do
+      assert {:ok, "No tunnel to ehos-trial is open"} = Server.close_tunnel(opts)
+    end
+  end
+
+  describe "rewrite_kubeconfig/3" do
+    test "refuses anything but one cluster and one user" do
+      assert {:error, _} =
+               Server.rewrite_kubeconfig("clusters: []\nusers: []\n", "ehos-trial", 16_443)
+
+      assert {:error, _} = Server.rewrite_kubeconfig("[", "ehos-trial", 16_443)
+    end
+  end
+
+  defp stub_tofu do
+    stub(CommandRunnerMock, :run_env, fn "tofu", args, _env ->
+      if "output" in args, do: {@outputs, 0}, else: {"", 0}
+    end)
+  end
+
+  defp mode(path), do: Bitwise.band(File.stat!(path).mode, 0o777)
+
+  defp drain(acc \\ []) do
+    receive do
+      message -> drain([message | acc])
+    after
+      0 -> Enum.reverse(acc)
+    end
+  end
+end

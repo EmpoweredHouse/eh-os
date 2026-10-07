@@ -201,6 +201,40 @@ may pull `ehos-ledger`'s image because the package grants this repository's work
 ("Manage Actions access" in the package's settings on GitHub). GitHub Packages takes that token or
 a classic personal one, not an installation token of the App.
 
+## A server outside the local cluster
+
+An installation on a server starts with the server itself, described in OpenTofu under
+`deploy/tofu/` and made by `mix ehos.server`
+([D-77](adr/0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md)).
+The first module makes one Always Free Ampere server in Oracle Cloud, with k3s installed on its
+first boot. It needs:
+
+- an Oracle Cloud account and an API key in `~/.oci/config`, made in the console (profile, then
+  *API keys*); the key file stays where the console put it;
+- an SSH key for the server: `ssh-keygen -t ed25519 -f ~/.ssh/ehos_oci`;
+- `EHOS_STATE_PASSPHRASE`, at least 16 characters, which encrypts OpenTofu's state. Keep it with
+  your passwords; without it the installation cannot be changed or removed with these commands.
+
+```bash
+mix ehos.server up
+```
+
+It makes the server, admitting SSH only from this machine's public address (`--ssh-from` gives
+others), and waits until k3s is installed. The installation's files are in `~/.ehos/trial`
+(`--name` chooses another).
+
+```bash
+mix ehos.server tunnel
+```
+
+It opens an SSH tunnel to the API server, which is never open to the internet, and writes
+`~/.ehos/trial/kubeconfig` with the context `ehos-trial`. `mix ehos.server status` shows the
+server's address and node; `mix ehos.server tunnel --close` closes the tunnel, and
+`mix ehos.server down` removes everything `up` made.
+
+When `up` says Oracle has no Ampere capacity, run it again later, or with
+`--availability-domain 1` or `2`.
+
 ## Troubleshooting
 
 | Symptom | Cause and fix |
