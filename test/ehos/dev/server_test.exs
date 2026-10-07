@@ -153,6 +153,7 @@ defmodule Ehos.Dev.ServerTest do
 
       assert_received {:ssh, ssh_args}
       assert "StrictHostKeyChecking=accept-new" in ssh_args
+      assert "HashKnownHosts=no" in ssh_args
       assert "UserKnownHostsFile=#{Path.join(dir, "known_hosts")}" in ssh_args
       assert "ubuntu@#{@address}" in ssh_args
     end
@@ -217,9 +218,63 @@ defmodule Ehos.Dev.ServerTest do
       stub(CommandRunnerMock, :run, fn "ssh", _args -> {"status: done\n", 0} end)
 
       assert {:ok, _message} = Server.up(Keyword.put(opts, :replace, true))
-      assert Enum.any?(drain(), &match?({:tofu, [_chdir, "apply" | _]}, &1))
+      calls = drain()
+      assert Enum.any?(calls, &match?({:tofu, [_chdir, "apply" | _]}, &1))
+
+      assert [plan] = for({:tofu, [_chdir, "plan" | args]} <- calls, do: args)
+      assert "-replace=oci_core_instance.server" in plan
+
       refute File.exists?(Path.join(dir, "kubeconfig"))
       refute File.exists?(Path.join(dir, "known_hosts"))
+    end
+
+    test "keeps the old server's host key and kubeconfig when the replacement fails", %{
+      opts: opts,
+      dir: dir
+    } do
+      File.mkdir_p!(dir)
+      for file <- ~w(known_hosts kubeconfig), do: File.write!(Path.join(dir, file), "old")
+
+      stub(CommandRunnerMock, :run_env, fn
+        "tofu", [_chdir, "show" | _], _env -> {plan_json(["delete", "create"]), 0}
+        "tofu", [_chdir, "apply" | _], _env -> {"Error: 401-NotAuthenticated\n", 1}
+        "tofu", args, _env -> tofu(args)
+      end)
+
+      assert {:error, message} = Server.up(Keyword.put(opts, :replace, true))
+      assert message =~ "401-NotAuthenticated"
+      assert File.read!(Path.join(dir, "known_hosts")) == "old"
+      assert File.read!(Path.join(dir, "kubeconfig")) == "old"
+    end
+
+    test "reads a plan past a warning that holds braces of its own", %{opts: opts} do
+      stub(CommandRunnerMock, :run_env, fn "tofu", args, _env ->
+        case tofu(args) do
+          {"{" <> _ = json, 0} ->
+            {"Warning: argument \"${var.x}\" is deprecated {see docs}\n" <>
+               json <>
+               "\nWarning: { trailing }\n", 0}
+
+          other ->
+            other
+        end
+      end)
+
+      stub(CommandRunnerMock, :run, fn "ssh", _args -> {"status: done\n", 0} end)
+
+      assert {:ok, _message} = Server.up(opts)
+    end
+
+    test "says when its home cannot be written instead of stopping with a trace", %{
+      opts: opts,
+      tmp_dir: tmp_dir
+    } do
+      home = Path.join(tmp_dir, "ehos-home")
+      File.mkdir_p!(Path.join(home, "trial"))
+      File.write!(Path.join(home, "plugin-cache"), "a file, not a directory")
+
+      assert {:error, message} = Server.up(Keyword.put(opts, :home, home))
+      assert message =~ "cannot be written"
     end
 
     test "keeps the availability domain it used before unless told another", %{
@@ -490,10 +545,39 @@ defmodule Ehos.Dev.ServerTest do
           {@k3s_kubeconfig, 0}
       end)
 
+      socket = Path.join(dir, "tunnel.sock")
+
+      stub(CommandRunnerMock, :run, fn
+        "ssh", ["-S", _socket, "-O", command | _] ->
+          send(test_pid, {:control, command})
+          {"", 0}
+
+        "sh", ["-c", _script, _log | args] ->
+          refute File.exists?(socket)
+          send(test_pid, {:forward, Enum.find(args, &String.ends_with?(&1, ":127.0.0.1:6443"))})
+          {"", 0}
+
+        "ssh", _args ->
+          {@k3s_kubeconfig, 0}
+      end)
+
       assert {:ok, _message} = Server.tunnel(Keyword.put(opts, :port, 17_443))
       assert_received {:control, "exit"}
       assert_received {:forward, "127.0.0.1:17443:127.0.0.1:6443"}
       assert Jason.decode!(File.read!(Path.join(dir, "tunnel.json")))["port"] == 17_443
+    end
+
+    test "says when the tunnel's record cannot be written", %{opts: opts, dir: dir} do
+      stub_tofu()
+      File.mkdir_p!(Path.join(dir, "tunnel.json"))
+
+      stub(CommandRunnerMock, :run, fn
+        "ssh", ["-S" | _] -> {"", 255}
+        "sh", _args -> {"", 0}
+      end)
+
+      assert {:error, message} = Server.tunnel(opts)
+      assert message =~ "tunnel.json cannot be written" and message =~ "--close"
     end
 
     test "says what it cannot write instead of failing on the reason", %{opts: opts, dir: dir} do

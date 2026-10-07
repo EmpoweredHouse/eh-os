@@ -150,7 +150,10 @@ resource "oci_core_instance" "server" {
     }))
   }
 
+  # A newer image or a changed cloud-init document would each replace the server, and everything
+  # on it, on the next `up`. They reach a server when it is made again, which `mix ehos.server up
+  # --replace` asks for explicitly (D-77).
   lifecycle {
-    ignore_changes = [source_details[0].source_id]
+    ignore_changes = [source_details[0].source_id, metadata["user_data"]]
   }
 }

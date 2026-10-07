@@ -86,12 +86,24 @@ defmodule Ehos.Dev.Server do
            "Open the tunnel to its API server with `mix ehos.server tunnel`"}
       else
         {:refused, message} ->
-          _restored = restore(vars_path(server), before)
-          {:error, message}
+          refused(server, message, before)
 
         error ->
           error
       end
+    end
+  end
+
+  defp refused(server, message, before) do
+    case restore(vars_path(server), before) do
+      :ok ->
+        {:error, message}
+
+      {:error, reason} ->
+        {:error,
+         message <>
+           ". Restoring #{vars_path(server)} failed (#{:file.format_error(reason)}): " <>
+           "it now names what was refused, so give `up` the previous options"}
     end
   end
 
@@ -359,6 +371,27 @@ defmodule Ehos.Dev.Server do
   end
 
   defp init(server) do
+    with :ok <- make_plugin_cache(server) do
+      init_module(server)
+    end
+  end
+
+  # Shared by every installation, so the provider is downloaded once; OpenTofu checks what it
+  # takes from here against the lock file's hashes. Two commands must not run at once: OpenTofu's
+  # cache is not safe for concurrent `init`, and neither are a tunnel's socket and record.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp make_plugin_cache(server) do
+    home = Path.dirname(server.dir)
+
+    with :ok <- File.mkdir_p(plugin_cache(server)),
+         :ok <- File.chmod(home, 0o700) do
+      :ok
+    else
+      {:error, reason} -> {:error, "#{home} cannot be written: #{:file.format_error(reason)}"}
+    end
+  end
+
+  defp init_module(server) do
     tofu(server, [
       "init",
       "-input=false",
@@ -381,12 +414,20 @@ defmodule Ehos.Dev.Server do
     plan = Path.join(server.dir, "up.tfplan")
 
     try do
-      with :ok <- tofu(server, ["plan", "-input=false", "-out=#{plan}" | var_file(server)]),
+      # `--replace` makes the server again even when nothing about it changed, which is how a
+      # changed cloud-init document or a newer image reaches it.
+      replacing = if replace?, do: ["-replace=oci_core_instance.server"], else: []
+
+      with :ok <-
+             tofu(server, ["plan", "-input=false", "-out=#{plan}" | replacing ++ var_file(server)]),
            {:ok, removed} <- removed_by(server, plan),
            :ok <- allow_removal(server, removed, replace?) do
         case tofu_result(server, ["apply", "-input=false", "-auto-approve", plan]) do
+          # A server made again answers with another host key and another CA, perhaps at the
+          # same address: what was recorded about the old one is forgotten once it is gone, and
+          # kept when the apply failed and it is still there.
           {_output, 0} ->
-            :ok
+            if "oci_core_instance.server" in removed, do: forget(server), else: :ok
 
           {output, status} when is_binary(output) ->
             {:error,
@@ -423,12 +464,7 @@ defmodule Ehos.Dev.Server do
   defp deleted_addresses(_other), do: {:error, "`tofu show -json` did not print a plan"}
 
   defp allow_removal(_server, [], _replace?), do: :ok
-  # A server made again answers with another host key and another CA, perhaps at the same
-  # address: what was recorded about the old one is forgotten before it goes.
-  defp allow_removal(server, removed, true) do
-    if "oci_core_instance.server" in removed, do: forget(server)
-    :ok
-  end
+  defp allow_removal(_server, _removed, true), do: :ok
 
   defp allow_removal(server, removed, false) do
     {:refused,
@@ -453,8 +489,7 @@ defmodule Ehos.Dev.Server do
            tofu(server, [
              "apply",
              "-refresh-only",
-             # The instance alone: its address is all this needs, and refreshing every resource
-             # asks the provider for each of them.
+             # The instance and what it depends on, not the rest: its address is all this needs.
              "-target=oci_core_instance.server",
              "-input=false",
              "-auto-approve" | var_file(server)
@@ -524,18 +559,24 @@ defmodule Ehos.Dev.Server do
 
     case control(server, address, "check") do
       :ok ->
-        if tunnel_target(server) == target,
-          do: :ok,
-          else: start_tunnel(server, target, close(server))
+        if tunnel_target(server) == target do
+          :ok
+        else
+          _closed = close(server)
+          start_tunnel(server, target)
+        end
 
       :not_open ->
-        start_tunnel(server, target, File.rm(socket_path(server)))
+        start_tunnel(server, target)
     end
   end
 
   # sobelow_skip ["Traversal.FileModule"]
-  defp start_tunnel(server, %{"address" => address, "port" => port} = target, _cleared) do
+  defp start_tunnel(server, %{"address" => address, "port" => port} = target) do
     server.progress.("Opening the tunnel to #{address}")
+    # `-O exit` returns before the old master unlinks its socket; `ssh -M` beside a socket that
+    # exists opens a forward without one, which nothing could close.
+    _removed = File.rm(socket_path(server))
 
     args =
       ssh_options(server) ++
@@ -560,7 +601,15 @@ defmodule Ehos.Dev.Server do
 
     case server.runner.run("sh", ["-c", script, log | args]) do
       {_output, 0} ->
-        File.write(tunnel_path(server), Jason.encode!(target))
+        case File.write(tunnel_path(server), Jason.encode!(target)) do
+          :ok ->
+            :ok
+
+          {:error, reason} ->
+            {:error,
+             "The tunnel is open, but #{tunnel_path(server)} cannot be written: " <>
+               "#{:file.format_error(reason)}. Close it with `mix ehos.server tunnel --close`"}
+        end
 
       {_output, status} when is_integer(status) ->
         {:error,
@@ -625,16 +674,16 @@ defmodule Ehos.Dev.Server do
       "admits the current one. Or give `--ssh-from` the range your provider assigns from"
   end
 
-  # The runner gives a program's errors with its output, and OpenTofu warns on stderr: the JSON is
-  # what lies between the first `{` and the last `}`.
+  # The runner gives a program's errors with its output, and OpenTofu warns on stderr. `-json`
+  # prints one object, which starts a line with `{` and ends a line with `}`: the first such
+  # stretch that decodes is it, so a warning beside it, braces and all, is left out. When none
+  # decodes, the caller refuses rather than guesses.
   defp json(output) do
-    with {start, _} <- :binary.match(output, "{"),
-         [_ | _] = ends <- :binary.matches(output, "}") do
-      {stop, _} = List.last(ends)
-      binary_part(output, start, stop - start + 1)
-    else
-      _none -> output
-    end
+    lines = output |> String.split("\n") |> Enum.drop_while(&(not String.starts_with?(&1, "{")))
+
+    1..max(length(lines), 1)//1
+    |> Stream.map(&(lines |> Enum.take(&1) |> Enum.join("\n")))
+    |> Enum.find(output, &match?({:ok, %{}}, Jason.decode(&1)))
   end
 
   # OpenTofu prints the whole plan before an error; the error and what follows it is what says
@@ -779,7 +828,11 @@ defmodule Ehos.Dev.Server do
       "-o",
       "ServerAliveCountMax=4",
       "-o",
-      "LogLevel=ERROR"
+      "LogLevel=ERROR",
+      # Plain host names, so the fingerprint `up` prints can be found; Debian and Ubuntu hash them
+      # by default.
+      "-o",
+      "HashKnownHosts=no"
     ]
   end
 
@@ -803,8 +856,6 @@ defmodule Ehos.Dev.Server do
     env = [
       {"TF_VAR_state_passphrase", server.passphrase},
       {"TF_DATA_DIR", Path.join(server.dir, "tofu")},
-      # Shared by every installation, so the provider is downloaded once; OpenTofu checks what it
-      # takes from here against the lock file's hashes.
       {"TF_PLUGIN_CACHE_DIR", plugin_cache(server)},
       {"TF_IN_AUTOMATION", "1"}
     ]
@@ -813,11 +864,7 @@ defmodule Ehos.Dev.Server do
   end
 
   # sobelow_skip ["Traversal.FileModule"]
-  defp plugin_cache(server) do
-    dir = Path.join(Path.dirname(server.dir), "plugin-cache")
-    File.mkdir_p!(dir)
-    dir
-  end
+  defp plugin_cache(server), do: Path.join(Path.dirname(server.dir), "plugin-cache")
 
   defp var_file(server), do: ["-var-file=#{vars_path(server)}"]
   defp vars_path(server), do: Path.join(server.dir, "server.tfvars.json")

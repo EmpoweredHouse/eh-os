@@ -220,7 +220,9 @@ mix ehos.server up
 ```
 
 It makes the server, admitting SSH only from this machine's public address (`--ssh-from` gives
-others), and waits until k3s is installed. The installation's files are in `~/.ehos/trial`
+others), and waits until k3s is installed. It prints the SSH host key it trusted on first contact:
+compare it with the fingerprints in the instance's console history, in Oracle's console. Run one
+`mix ehos.server` command at a time. The installation's files are in `~/.ehos/trial`
 (`--name` chooses another).
 
 ```bash
@@ -237,7 +239,8 @@ When `up` says Oracle has no Ampere capacity, run it again later, or with
 
 Capacity matters only when a server is made. Running `up` again on a server that exists changes its
 firewall rules and nothing else: it refuses a plan that would remove or replace the server, unless
-`--replace` says that is meant. Restart the server if it must be (`sudo reboot`), but do not stop it
+`--replace` says that is meant. A changed cloud-init document or a newer Ubuntu image reaches the
+server only that way: `up --replace` makes it again. Restart the server if it must be (`sudo reboot`), but do not stop it
 in Oracle's console: starting an Ampere instance again needs capacity as making one does.
 
 SSH is admitted only from the addresses `up` wrote. Many home and mobile connections change their
