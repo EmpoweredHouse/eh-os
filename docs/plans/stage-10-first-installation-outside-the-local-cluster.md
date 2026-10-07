@@ -13,21 +13,24 @@ a step's issue is opened when the step starts.
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md and TESTING.md, D-77 to D-79 | ☑ merged on 7 October 2026 (`4031d6c`), D-77, D-78 and D-79 accepted by the user | PR #207 |
 | 1 · The EHOS image for amd64 and arm64 (D-78) | ☑ merged on 7 October 2026 (`da7f458`) | [#208](https://github.com/EmpoweredHouse/eh-os/issues/208); PR #209; follow-ups #210, #211 |
-| 2 · The application's image for both architectures | ◐ by `appunite-equipment`'s CI (the user's choice, 8 October) | [#222](https://github.com/EmpoweredHouse/eh-os/issues/222); [appunite-equipment#3](https://github.com/EmpoweredHouse/appunite-equipment/pull/3) |
+| 2 · The application's image for both architectures | ☑ appunite-equipment#3 merged on 8 October 2026 (`004a034`); its index published by `appunite-equipment`'s CI | [#222](https://github.com/EmpoweredHouse/eh-os/issues/222); [appunite-equipment#3](https://github.com/EmpoweredHouse/appunite-equipment/pull/3) |
 | 3 · The server, by OpenTofu and cloud-init (D-77) | ☑ merged on 7 October 2026 (`f89d41c`); `down` is checked in step 6 (the user's choice) | [#212](https://github.com/EmpoweredHouse/eh-os/issues/212); PR #216; follow-ups #214, #215 |
 | 4 · `mix ehos.install` into a context (D-79) | ☑ merged on 8 October 2026 (`6ea38db`) | [#218](https://github.com/EmpoweredHouse/eh-os/issues/218); PR #221; follow-ups #219, #220 |
 | 5 · The application deployed through EHOS on the server | ◐ | [#223](https://github.com/EmpoweredHouse/eh-os/issues/223) |
 | 6 · The checks on the installation | ☐ | — |
 | 7 · Close the stage | ☐ | — |
 
-**Current:** steps 0, 1, 3 and 4 are merged: EHOS runs on `ehos-trial` at
+**Current:** steps 0 to 4 are done: EHOS runs on `ehos-trial` at
 `https://ehos.152-70-8-238.sslip.io`, installed with `mix ehos.install` from the published index
-(`sha256:48f4d9ed…`). Step 2 is `appunite-equipment`'s, brought to eh-os-contract `main` in
-appunite-equipment#3 (draft); step 5 (#223) deploys it.
+(`sha256:48f4d9ed…`), and `appunite-equipment`'s `main` publishes its index (`sha256:f673f36c…`).
+In step 5 (#223) the first person is signed in, the production environment made and bound to
+`shared`, and that index deployed from the console; the deployment waits at `Granting`, because
+the grants Job pulled EHOS's private image without the pull credential, fixed in this step's pull
+request.
 
-**Next:** in step 5, the first person signs in, the production environment is created, and the
-`linux/arm64` image of appunite-equipment#3 is deployed from the console and tested by a person;
-then that pull request is merged and its published index deployed over it.
+**Next:** merge the fix, install its published index with `mix ehos.install`, and see the
+deployment become `active`; then a person tests the application, and a later index of
+`appunite-equipment` is deployed over it with the data kept.
 
 ## Context
 
@@ -100,7 +103,7 @@ application). Its CI already builds natively for both architectures and publishe
 the manifest. It is first brought to eh-os-contract `main` (appunite-equipment#3), in its own
 repository, with an issue here that is closed by hand when that is merged.
 
-**Done when** `appunite-equipment` publishes an index listing both platforms from the commit step 5
+**Done when** `appunite-equipment`'s `main` publishes an index listing both platforms, which step 5
 deploys.
 
 ### 3 · The server, by OpenTofu and cloud-init (D-77)
@@ -131,14 +134,14 @@ arm64 node, and a second run with the same digest changes nothing.
 ### 5 · The application deployed through EHOS on the server
 
 The first person invited with the release command; the production environment created and the
-shared data resource bound; `appunite-equipment` deployed from the console, first the `linux/arm64`
-image of appunite-equipment#3's CI with that branch's manifest, which a person tests before the pull
-request is made ready, then the index `main` publishes after its merge. Nothing about the
-application is installed by hand.
+shared data resource bound; `appunite-equipment` deployed from the console, from the index and the
+manifest its `main` publishes (a pull request's CI builds the image but publishes nothing), then a
+later index deployed over it. Nothing about the application is installed by hand.
 
 **Done when** the deployment is `active`, the application answers at the address EHOS gave it, a
-person signs in to it through EHOS in a browser and uses it, and the index published after the merge
-is deployed over the first with the application's data kept.
+person signs in to it through EHOS in a browser, as Stage 9 makes possible if it is merged and as
+Stage 5 defined otherwise, and uses it, and a later index is deployed over the first with the
+application's data kept.
 
 ### 6 · The checks on the installation
 
@@ -151,8 +154,8 @@ On the server, recorded on the issue with the build and the time:
   them ([D-14](../ADR.md#d-14)).
 - [G-23](../ADR.md#g-23) measured on this node: how long a new pod is unconfined, by the same probe
   as `Ehos.ClusterCase.probe/4`.
-- `mix ehos.server down`, then `up`, `mix ehos.install` and step 5's deployment of `ehos-ledger`
-  again: the time from nothing to the application serving at its address.
+- `mix ehos.server down`, then `up`, `mix ehos.install` and step 5's deployment of
+  `appunite-equipment` again: the time from nothing to the application serving at its address.
 
 **Done when** each check has a result on the issue — pass, fail, blocked or unrun, each unrun one
 explained, with what the check did not verify — and a failure has its own issue.
