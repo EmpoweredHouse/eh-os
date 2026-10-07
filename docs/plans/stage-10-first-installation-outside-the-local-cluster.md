@@ -221,7 +221,7 @@ knows best (7 October 2026), how far each is today:
 
 | Service | In place of | Today | What it takes |
 | --- | --- | --- | --- |
-| Artifact Registry | GHCR | Configuration | The chart's `image.repository` and `environments.allowedImagePrefixes` |
+| Artifact Registry | GHCR | Configuration | The chart's `image.repository` and `environments.allowedImagePrefixes`. A private repository needs a pull credential, as GHCR's private packages do now (step 4, #218): on a virtual machine with k3s, a Secret `mix ehos.install` writes from a key of a service account that may only read the repository, given to EHOS's own pods (`imagePullSecrets`) and to environments (`environments.imagePullSecret`); on GKE, the nodes' own service account, which needs no Secret |
 | Cloud Storage | Nothing yet | Configuration | CloudNativePG backs up to a bucket natively; the backups this plan leaves out land there |
 | Cloud SQL, for EHOS's own database | CloudNativePG's `Cluster` | Configuration, untried | The chart's external database (`governance.database.cloudnativepg.enabled: false` and the secrets naming its URLs, TLS verified against its CA); the installer creates the runtime role `ehos_app` that D-39 needs |
 | Secret Manager, for EHOS's own secrets | Secrets the chart or the operator writes | Configuration and a record | The chart takes the session key, the signing keys and the SMTP password from `existingSecret`s, so External Secrets Operator can fill them from Secret Manager without code; it is a new component in the security model, so it gets a record first |
