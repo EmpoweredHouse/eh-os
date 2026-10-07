@@ -15,13 +15,15 @@ defmodule Ehos.Dev.Install do
       issued.
 
   The CA and the CoreDNS rule are `deploy/k3d/local-ca.yaml` and `deploy/k3d/coredns-custom.yaml`,
-  written for `ehos.localhost`; for another host they are rendered with it.
+  written for `ehos.localhost` and rendered with the target's host, which for `ehos.localhost`
+  changes nothing, so the local cluster runs the rendering a server runs.
 
   Every `helm` and `kubectl` call names the target's context, and its kubeconfig when it has one,
   so no other cluster is ever touched. Everything runs through `Ehos.Dev.CommandRunner`.
   """
 
   alias Ehos.Dev.CommandRunner
+  alias Ehos.Dev.Server
   alias Ehos.Dev.TmpDir
 
   @local_ca "deploy/k3d/local-ca.yaml"
@@ -57,7 +59,12 @@ defmodule Ehos.Dev.Install do
 
   @enforce_keys [:context, :host]
   defstruct @enforce_keys ++
-              [kubeconfig: nil, runner: CommandRunner.System, progress: &__MODULE__.quiet/1]
+              [
+                kubeconfig: nil,
+                runner: CommandRunner.System,
+                progress: &__MODULE__.quiet/1,
+                sleep: &Process.sleep/1
+              ]
 
   @typedoc "The cluster EHOS is installed into, and the console's host there."
   @type t :: %__MODULE__{
@@ -65,7 +72,8 @@ defmodule Ehos.Dev.Install do
           host: String.t(),
           kubeconfig: Path.t() | nil,
           runner: module(),
-          progress: (String.t() -> any())
+          progress: (String.t() -> any()),
+          sleep: (non_neg_integer() -> any())
         }
 
   @doc false
@@ -100,17 +108,15 @@ defmodule Ehos.Dev.Install do
     * `:token` — the pull credential's token. Defaults to `GHCR_TOKEN`.
     * `:username` — the GitHub user the token belongs to. Defaults to `GHCR_USERNAME`, or the
       GitHub CLI's user.
-    * `:runner`, `:progress` — as for `Ehos.Dev.Server`.
+    * `:runner`, `:progress`, `:sleep` — as for `Ehos.Dev.Server`.
   """
   @spec server(keyword()) :: result()
   def server(opts) do
-    case Keyword.get(opts, :name, "trial") do
-      name when is_binary(name) ->
-        if name =~ ~r/\A[a-z][a-z0-9-]{0,14}[a-z0-9]\z/,
-          do: install_server(name, opts),
-          else:
-            {:error, "The installation's name is 2 to 16 lowercase letters, digits and hyphens"}
-    end
+    name = Keyword.get(opts, :name, "trial")
+
+    if Server.valid_name?(name),
+      do: install_server(name, opts),
+      else: {:error, Server.name_rule()}
   end
 
   defp install_server(name, opts) do
@@ -127,14 +133,16 @@ defmodule Ehos.Dev.Install do
            host: host,
            kubeconfig: kubeconfig,
            runner: runner,
-           progress: progress
+           progress: progress,
+           sleep: Keyword.get(opts, :sleep, &Process.sleep/1)
          },
          :ok <- reachable(target),
          :ok <- credential(target, opts),
          :ok <- prerequisites(target),
          :ok <- certificate_authority(target),
          :ok <- name_in_cluster(target),
-         :ok <- write_ca_file(target, ca_file),
+         {:ok, pem} <- ca_pem(target),
+         :ok <- write_file(ca_file, pem),
          :ok <-
            chart(target,
              repository: @repository,
@@ -144,7 +152,14 @@ defmodule Ehos.Dev.Install do
              pull_credential?: true,
              own_pull_credential?: true
            ),
-         :ok <- record(dir, %{"digest" => digest, "host" => host, "repository" => @repository}) do
+         :ok <-
+           write_file(
+             Path.join(dir, "install.json"),
+             Jason.encode_to_iodata!(
+               %{"digest" => digest, "host" => host, "repository" => @repository},
+               pretty: true
+             )
+           ) do
       {:ok,
        "EHOS is running at https://#{host} (image #{@repository}@#{digest}). Its certificate " <>
          "is signed by the installation's CA, in #{ca_file}: trust it to open the console " <>
@@ -154,12 +169,11 @@ defmodule Ehos.Dev.Install do
     end
   end
 
-  # D-79: what the installation runs, beside its other files, so the next upgrade starts from it.
+  # D-79: the installation's CA certificate and what it runs, `install.json`, are kept beside its
+  # other files, so the next upgrade starts from them.
   # sobelow_skip ["Traversal.FileModule"]
-  defp record(dir, installed) do
-    path = Path.join(dir, "install.json")
-
-    case File.write(path, Jason.encode_to_iodata!(installed, pretty: true)) do
+  defp write_file(path, contents) do
+    case File.write(path, contents) do
       :ok -> :ok
       {:error, reason} -> {:error, "#{path} cannot be written: #{:file.format_error(reason)}"}
     end
@@ -211,8 +225,10 @@ defmodule Ehos.Dev.Install do
   # public suffix.
   defp host(host) do
     label = "[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?"
+    # The last label starts with a letter, so no IP address reads as a name.
+    top = "[a-z]([-a-z0-9]{0,61}[a-z0-9])?"
 
-    if String.length(host) <= 253 and host =~ ~r/\A#{label}(\.#{label}){2,}\z/,
+    if String.length(host) <= 253 and host =~ ~r/\A(#{label}\.){2,}#{top}\z/,
       do: {:ok, host},
       else:
         {:error,
@@ -276,23 +292,6 @@ defmodule Ehos.Dev.Install do
     if login,
       do: {:ok, String.trim(login)},
       else: {:error, "Set GHCR_USERNAME to the GitHub user the token belongs to"}
-  end
-
-  # sobelow_skip ["Traversal.FileModule"]
-  defp write_ca_file(target, path) do
-    case ca_certificate(target) do
-      {:ok, pem} ->
-        case File.write(path, pem) do
-          :ok -> :ok
-          {:error, reason} -> {:error, "#{path} cannot be written: #{:file.format_error(reason)}"}
-        end
-
-      {:error, {output, status}} ->
-        failure("kubectl", {output, status})
-
-      error ->
-        error
-    end
   end
 
   @doc "Installs CloudNativePG, cert-manager and trust-manager, each waited for."
@@ -372,9 +371,24 @@ defmodule Ehos.Dev.Install do
   def certificate_authority(%__MODULE__{} = target) do
     target.progress.("Creating the installation's CA for #{target.host} (#{@local_ca})")
 
-    with {:ok, _applied} <- apply_for_host(target, @local_ca),
+    before =
+      case ca_certificate(target) do
+        {:ok, pem} -> pem
+        _none -> nil
+      end
+
+    with {:ok, _rendered} <- apply_for_host(target, @local_ca),
          :ok <- wait_for_certificate(target, @cert_manager_namespace, @ca_name),
-         :ok <- renew_without_ip_exclusion(target) do
+         {:ok, issued} <- ca_pem(target),
+         :ok <- if(excludes_every_ip?(issued), do: :ok, else: renew_ca(target)),
+         :ok <- await_ip_exclusion(target, 30) do
+      if before && not excludes_every_ip?(before) do
+        target.progress.(
+          "The CA was issued again, so that it may sign no IP address; its key is the same. " <>
+            "Replace any copy of its old certificate you trusted with the new one"
+        )
+      end
+
       kubectl(target, [
         "delete",
         "issuer/#{@ca_name}",
@@ -389,17 +403,10 @@ defmodule Ehos.Dev.Install do
   end
 
   # cert-manager issues a CA again when its names change, not when its name constraints do: a CA
-  # issued before they excluded every IP address keeps signing for any. One is renewed, as `cmctl
-  # renew` does, with the same key (`rotationPolicy: Never`), so what it signed still verifies.
-  defp renew_without_ip_exclusion(target) do
-    with {:ok, pem} <- ca_pem(target) do
-      if excludes_every_ip?(pem), do: :ok, else: renew_ca(target)
-    end
-  end
-
+  # made before #218 is renewed, as `cmctl renew` does, with the same key and name, so what it
+  # signed still verifies. Its Ready condition may still say the old certificate is: what decides
+  # is the issued certificate itself, read until it excludes every IP address.
   defp renew_ca(target) do
-    target.progress.("Renewing the CA, issued before it excluded IP addresses")
-
     issuing =
       Jason.encode!(%{
         "status" => %{
@@ -414,22 +421,33 @@ defmodule Ehos.Dev.Install do
         }
       })
 
-    with :ok <-
-           kubectl(target, [
-             "patch",
-             "certificate/#{@ca_name}",
-             "-n",
-             @cert_manager_namespace,
-             "--subresource=status",
-             "--type=merge",
-             "-p",
-             issuing
-           ]),
-         :ok <- wait_for_certificate(target, @cert_manager_namespace, @ca_name),
-         {:ok, renewed} <- ca_pem(target) do
-      if excludes_every_ip?(renewed),
-        do: :ok,
-        else: {:error, "The renewed CA still does not exclude every IP address"}
+    kubectl(target, [
+      "patch",
+      "certificate/#{@ca_name}",
+      "-n",
+      @cert_manager_namespace,
+      "--subresource=status",
+      "--type=merge",
+      "-p",
+      issuing
+    ])
+  end
+
+  defp await_ip_exclusion(target, attempts) do
+    with {:ok, pem} <- ca_pem(target) do
+      cond do
+        excludes_every_ip?(pem) ->
+          :ok
+
+        attempts > 1 ->
+          target.sleep.(2_000)
+          await_ip_exclusion(target, attempts - 1)
+
+        true ->
+          {:error,
+           "The CA #{@ca_name} was not issued again with its IP exclusion within a minute: " <>
+             "see `kubectl describe certificate #{@ca_name} -n #{@cert_manager_namespace}`"}
+      end
     end
   end
 
@@ -466,8 +484,9 @@ defmodule Ehos.Dev.Install do
 
   @doc """
   Gives pods the console's host and every name under it, through a CoreDNS rule that sends them
-  to the ingress (D-45). CoreDNS reads the rule at start, so it is restarted to take it; when the
-  rule was already there, as on an upgrade, it is not, so name lookups in the cluster do not stop.
+  to the ingress (D-45). CoreDNS reads the rule at start, so its pods are rolled out to take it,
+  once for each rule: the rule's hash is on their template, and the same rule changes nothing, so
+  an upgrade keeps name lookups in the cluster up.
   """
   @spec name_in_cluster(t()) :: :ok | {:error, String.t()}
   # The rule is read from the repository, its path a constant.
@@ -476,20 +495,16 @@ defmodule Ehos.Dev.Install do
     target.progress.("Giving pods the name #{target.host} (#{@coredns_custom})")
     coredns = ["-n", "kube-system", "deployment/coredns"]
 
-    rule = @coredns_custom |> File.read!() |> for_host(target.host)
-    hash = :sha256 |> :crypto.hash(rule) |> Base.encode16(case: :lower) |> binary_part(0, 16)
-
-    patch =
-      Jason.encode!(%{
-        "spec" => %{
-          "template" => %{"metadata" => %{"annotations" => %{@coredns_rule => hash}}}
-        }
-      })
-
-    # The rule's hash on CoreDNS's pods: patching it in rolls them out once, after the rule
-    # changed or after a run that applied it and stopped before they took it, and never again
-    # while it stays the same, so an upgrade keeps name lookups up.
-    with {:ok, _applied} <- apply_for_host(target, @coredns_custom),
+    # Patching the hash in rolls the pods out after the rule changed, or after a run that applied
+    # it and stopped before they took it, and never again while it stays the same.
+    with {:ok, rule} <- apply_for_host(target, @coredns_custom),
+         hash = :sha256 |> :crypto.hash(rule) |> Base.encode16(case: :lower) |> binary_part(0, 16),
+         patch =
+           Jason.encode!(%{
+             "spec" => %{
+               "template" => %{"metadata" => %{"annotations" => %{@coredns_rule => hash}}}
+             }
+           }),
          :ok <- kubectl(target, ["patch", "--type=merge", "-p", patch | coredns]) do
       kubectl(target, ["rollout", "status", "--timeout=2m" | coredns])
     end
@@ -500,14 +515,11 @@ defmodule Ehos.Dev.Install do
   # sobelow_skip ["Traversal.FileModule"]
   defp apply_for_host(target, file) do
     TmpDir.with_tmp_dir("ehos-install", fn dir ->
-      rendered = Path.join(dir, Path.basename(file))
-      File.write!(rendered, file |> File.read!() |> for_host(target.host))
-      apply_file(target, rendered)
+      path = Path.join(dir, Path.basename(file))
+      rendered = file |> File.read!() |> for_host(target.host)
+      File.write!(path, rendered)
+      with :ok <- kubectl(target, ["apply", "-f", path]), do: {:ok, rendered}
     end)
-  end
-
-  defp apply_file(target, file) do
-    with :ok <- kubectl(target, ["apply", "-f", file]), do: {:ok, file}
   end
 
   @doc """
@@ -597,13 +609,14 @@ defmodule Ehos.Dev.Install do
     target.progress.("Writing the pull credential for #{registry} (#{@pull_credential})")
     auth = Base.encode64("#{username}:#{token}")
     config = %{"auths" => %{registry => %{"username" => username, "auth" => auth}}}
+    dockerconfigjson = Base.encode64(Jason.encode!(config))
 
     secret = %{
       "apiVersion" => "v1",
       "kind" => "Secret",
       "type" => "kubernetes.io/dockerconfigjson",
       "metadata" => %{"name" => @pull_credential, "namespace" => @namespace},
-      "data" => %{".dockerconfigjson" => Base.encode64(Jason.encode!(config))}
+      "data" => %{".dockerconfigjson" => dockerconfigjson}
     }
 
     namespace = %{
@@ -612,18 +625,12 @@ defmodule Ehos.Dev.Install do
       "metadata" => %{"name" => @namespace}
     }
 
-    dockerconfigjson = Base.encode64(Jason.encode!(config))
-    secret = put_in(secret, ["data", ".dockerconfigjson"], dockerconfigjson)
-
     TmpDir.with_tmp_dir("ehos-pull-credential", fn dir ->
       path = Path.join(dir, "secret.json")
-      File.touch!(path)
+      list = %{"apiVersion" => "v1", "kind" => "List", "items" => [namespace, secret]}
+      # Made exclusively, so nothing already at the path, a link included, is written through.
+      :ok = File.write(path, Jason.encode!(list), [:exclusive])
       File.chmod!(path, 0o600)
-
-      File.write!(
-        path,
-        Jason.encode!(%{"apiVersion" => "v1", "kind" => "List", "items" => [namespace, secret]})
-      )
 
       # Server-side: a client-side apply keeps the whole object, the token in it, in the
       # `last-applied-configuration` annotation, a second copy anyone who may read the Secret's

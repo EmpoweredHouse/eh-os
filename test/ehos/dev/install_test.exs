@@ -88,7 +88,8 @@ defmodule Ehos.Dev.InstallTest do
         home: home,
         digest: @digest,
         token: @token,
-        username: "octocat"
+        username: "octocat",
+        sleep: fn _ms -> :ok end
       ]
 
       %{opts: opts, dir: dir}
@@ -121,8 +122,10 @@ defmodule Ehos.Dev.InstallTest do
                {"helm", ["upgrade", "--install", "cnpg"]},
                {"helm", ["upgrade", "--install", "cert-manager"]},
                {"helm", ["upgrade", "--install", "trust-manager"]},
+               {"kubectl", ["get", "secret", "ehos-local-ca"]},
                {"kubectl", ["apply", "-f", ca]},
                {"kubectl", ["wait", "--for=condition=Ready", "certificate/ehos-local-ca"]},
+               {"kubectl", ["get", "secret", "ehos-local-ca"]},
                {"kubectl", ["get", "secret", "ehos-local-ca"]},
                {"kubectl", ["delete" | _]},
                {"kubectl", ["apply", "-f", coredns]},
@@ -313,6 +316,7 @@ defmodule Ehos.Dev.InstallTest do
             "sslip.io",
             "EHOS.example.org",
             "ehos.(.*).org",
+            "10.0.0.5",
             "ehos.example.org\nkind: Secret"
           ] do
         assert {:error, message} = Install.server(Keyword.put(opts, :host, host))
@@ -325,17 +329,19 @@ defmodule Ehos.Dev.InstallTest do
       end
     end
 
-    test "renews a CA issued before it excluded IP addresses, keeping its key", %{opts: opts} do
+    test "waits until a CA made before #218 is issued again excluding IP addresses, and says to trust the new one",
+         %{opts: opts} do
+      test_pid = self()
       {:ok, reads} = Agent.start_link(fn -> 0 end)
 
       calls =
         record_calls(fn
           "kubectl", args ->
             if match?(["get", "secret", "ehos-local-ca" | _], step(args)) do
-              # The first read finds the CA as it was; after the renewal it excludes them.
+              # Before the apply, and once after it, the CA is as it was; then it is issued again.
               case Agent.get_and_update(reads, &{&1, &1 + 1}) do
-                0 -> {Base.encode64(@names_only_pem), 0}
-                _ -> {Base.encode64(@ca_pem), 0}
+                read when read < 2 -> {Base.encode64(@names_only_pem), 0}
+                _later -> {Base.encode64(@ca_pem), 0}
               end
             end
 
@@ -343,8 +349,14 @@ defmodule Ehos.Dev.InstallTest do
             nil
         end)
 
-      assert {:ok, _message} = Install.server(opts)
+      progress = fn line -> send(test_pid, {:progress, line}) end
+      assert {:ok, _message} = Install.server(Keyword.put(opts, :progress, progress))
 
+      messages = drain()
+      lines = for {:progress, line} <- messages, do: line
+      assert Enum.any?(lines, &(&1 =~ "issued again" and &1 =~ "Replace any copy"))
+
+      # Renewed as `cmctl renew` does: its key and name stay, so what it signed still verifies.
       assert [patch] =
                for(
                  {"kubectl", args} <- calls.(),
@@ -354,16 +366,11 @@ defmodule Ehos.Dev.InstallTest do
 
       assert "--subresource=status" in patch
 
-      assert patch
-             |> List.last()
-             |> Jason.decode!()
-             |> get_in(["status", "conditions"])
-             |> hd()
-             |> Map.take(["type", "status"]) ==
-               %{"type" => "Issuing", "status" => "True"}
+      [%{"type" => "Issuing", "status" => "True"}] =
+        patch |> List.last() |> Jason.decode!() |> get_in(["status", "conditions"])
     end
 
-    test "says so when the renewed CA still does not exclude IP addresses", %{opts: opts} do
+    test "says so when the CA is not issued again within a minute", %{opts: opts} do
       record_calls(fn
         "kubectl", args ->
           if match?(["get", "secret", "ehos-local-ca" | _], step(args)),
@@ -374,7 +381,7 @@ defmodule Ehos.Dev.InstallTest do
       end)
 
       assert {:error, message} = Install.server(opts)
-      assert message =~ "does not exclude every IP address"
+      assert message =~ "not issued again" and message =~ "kubectl describe certificate"
     end
 
     test "says to open the tunnel when the cluster does not answer", %{opts: opts} do
@@ -446,4 +453,12 @@ defmodule Ehos.Dev.InstallTest do
   defp step(args), do: args
 
   defp value_of(args, flag), do: args |> Enum.drop_while(&(&1 != flag)) |> Enum.at(1)
+
+  defp drain(acc \\ []) do
+    receive do
+      message -> drain([message | acc])
+    after
+      0 -> Enum.reverse(acc)
+    end
+  end
 end

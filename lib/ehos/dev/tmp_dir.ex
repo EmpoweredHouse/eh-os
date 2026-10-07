@@ -20,13 +20,31 @@ defmodule Ehos.Dev.TmpDir do
   def with_tmp_dir(prefix, fun) do
     suffix = 12 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false)
     dir = Path.join(System.tmp_dir!(), "#{prefix}-#{suffix}")
-    :ok = File.mkdir(dir)
-    :ok = File.chmod(dir, 0o700)
+
+    case File.mkdir(dir) do
+      :ok -> :ok
+      {:error, reason} -> raise "#{dir} cannot be made: #{:file.format_error(reason)}"
+    end
 
     try do
+      private!(dir)
       fun.(dir)
     after
       File.rm_rf!(dir)
+    end
+  end
+
+  # The directory is the one made above, still empty, and closed to everyone else, before anything
+  # is put in it: a directory made under a permissive umask is open for a moment.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp private!(dir) do
+    with :ok <- File.chmod(dir, 0o700),
+         {:ok, %File.Stat{type: :directory, mode: mode}} <- File.lstat(dir),
+         0o700 <- Bitwise.band(mode, 0o777),
+         {:ok, []} <- File.ls(dir) do
+      :ok
+    else
+      _other -> raise "#{dir} is not a new, empty directory only this user may read"
     end
   end
 end
