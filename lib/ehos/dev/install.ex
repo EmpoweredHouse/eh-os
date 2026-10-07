@@ -281,12 +281,20 @@ defmodule Ehos.Dev.Install do
     end
   end
 
-  # The GitHub CLI's user. The runner merges stderr into the output, so the login is the last line.
+  # The GitHub CLI's user. The runner merges stderr into the output, and gh may print a notice
+  # after the value, such as a new release's: the login is the last line that has a login's form.
   defp gh_login(runner) do
     login =
       case runner.run("gh", ["api", "user", "--jq", ".login"]) do
-        {output, 0} -> output |> String.split("\n", trim: true) |> List.last()
-        _no_cli -> nil
+        {output, 0} ->
+          output
+          |> String.split("\n")
+          |> Enum.map(&String.trim/1)
+          |> Enum.filter(&(&1 =~ ~r/\A[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\z/))
+          |> List.last()
+
+        _no_cli ->
+          nil
       end
 
     if login,

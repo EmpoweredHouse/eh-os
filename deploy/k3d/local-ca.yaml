@@ -9,7 +9,9 @@
 #     out;
 #   * its name constraints permit `ehos.localhost` and the names under it and exclude every IP
 #     address, which a constraint on names alone leaves open (RFC 5280), so even its key could
-#     sign no other site a verifier would accept;
+#     sign no other host name or address a verifier would accept; they do not constrain other
+#     forms of subject alternative name, such as URIs, which nothing in EHOS verifies and the
+#     policy below refuses to issue;
 #   * the policy below admits a certificate from it only to `ehos-system`, for the console's name,
 #     and to an environment's namespace, for that environment's names.
 apiVersion: cert-manager.io/v1

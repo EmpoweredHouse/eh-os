@@ -261,6 +261,36 @@ defmodule Ehos.Dev.InstallTest do
       assert Enum.any?(calls.(), &(&1 == {"gh", ["api", "user", "--jq", ".login"]}))
     end
 
+    test "takes the login past a notice the GitHub CLI prints after it", %{opts: opts} do
+      test_pid = self()
+
+      record_calls(fn
+        "gh", ["api", "user", "--jq", ".login"] ->
+          {"octocat\n\nA new release of gh is available: 2.80.0 → 2.81.0\n", 0}
+
+        "kubectl", args ->
+          case step(args) do
+            ["apply", "--server-side", "--force-conflicts", "-f", path] ->
+              if String.ends_with?(path, "secret.json"),
+                do: send(test_pid, {:secret, File.read!(path)})
+
+              nil
+
+            _other ->
+              nil
+          end
+
+        _program, _args ->
+          nil
+      end)
+
+      assert {:ok, _message} = Install.server(Keyword.put(opts, :username, nil))
+      assert_received {:secret, contents}
+      %{"items" => [_namespace, secret]} = Jason.decode!(contents)
+      config = secret["data"][".dockerconfigjson"] |> Base.decode64!() |> Jason.decode!()
+      assert config["auths"]["ghcr.io"]["username"] == "octocat"
+    end
+
     test "refuses a digest that is not one", %{opts: opts} do
       for digest <- [nil, "latest", "sha256:abc", "sha256:" <> String.duplicate("AB", 32)] do
         assert {:error, message} = Install.server(Keyword.put(opts, :digest, digest))
