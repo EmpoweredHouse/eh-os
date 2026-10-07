@@ -346,8 +346,8 @@ defmodule Ehos.Operator.Environment do
 
   @doc """
   The pull credential's copy in the environment's namespace, from the `.dockerconfigjson`
-  document the installation mounts into the operator, which a workload's pod names in
-  `imagePullSecrets` (D-55). The operator reads it from its file, since it may read no Secret in
+  document the installation mounts into the operator, which a workload's pod and a grants Job's
+  name in `imagePullSecrets` (D-55): it pulls EHOS's image as well as the applications'. The operator reads it from its file, since it may read no Secret in
   `ehos-system`.
   """
   @spec pull_secret(String.t(), binary()) :: map()

@@ -24,9 +24,8 @@ a step's issue is opened when the step starts.
 `https://ehos.152-70-8-238.sslip.io`, installed with `mix ehos.install` from the published index
 (`sha256:48f4d9ed…`), and `appunite-equipment`'s `main` publishes its index (`sha256:f673f36c…`).
 In step 5 (#223) the first person is signed in, the production environment made and bound to
-`shared`, and that index deployed from the console; the deployment waits at `Granting`, because
-the grants Job pulled EHOS's private image without the pull credential, fixed in this step's pull
-request.
+`shared`, and that index deployed from the console; the deployment waits at `Granting` until the
+fix in this step's pull request is installed.
 
 **Next:** merge the fix, install its published index with `mix ehos.install`, and see the
 deployment become `active`; then a person tests the application, and a later index of

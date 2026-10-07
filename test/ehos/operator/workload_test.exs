@@ -298,7 +298,7 @@ defmodule Ehos.Operator.WorkloadTest do
       refute Map.take(job_labels, Map.keys(selector)) == selector
     end
 
-    test "names the installation's pull credential only when the environment holds it" do
+    test "names the installation's pull credential only when the installation has one" do
       refute Map.has_key?(pod(deployment()), "imagePullSecrets")
 
       with_credential = settings(%{pull_credential: "/etc/ehos/pull/.dockerconfigjson"})
