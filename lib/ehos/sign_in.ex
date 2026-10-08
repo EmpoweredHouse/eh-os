@@ -132,11 +132,15 @@ defmodule Ehos.SignIn do
   """
   @spec userinfo(String.t() | nil) :: {:ok, map()} | :error
   def userinfo(access_token) when is_binary(access_token) do
-    with {:ok, %{"aud" => audience, "client_id" => client_id}}
-         when is_binary(audience) and is_binary(client_id) <- Joken.peek_claims(access_token),
+    # A client's id is its own application's (D-64), so another application's credential is refused
+    # before anything is read; the client is still fetched, so one that no longer signs people in
+    # is refused too.
+    with {:ok, %{"aud" => audience, "client_id" => audience}} when is_binary(audience) <-
+           Joken.peek_claims(access_token),
          {:ok, claims} <- Credentials.verify(access_token, audience),
-         {:ok, %Client{own: ^audience}} <- Clients.fetch(client_id),
-         %Person{disabled_at: nil} = person <- Ehos.Accounts.get_person(claims["sub"]) do
+         {:ok, %Client{own: ^audience}} <- Clients.fetch(audience),
+         %Person{} = person <- Ehos.Accounts.get_person(claims["sub"]),
+         false <- Person.disabled?(person) do
       {:ok, Map.put(identity_claims(person, granted_scopes(claims["scope"])), "sub", person.id)}
     else
       _invalid -> :error
@@ -151,21 +155,13 @@ defmodule Ehos.SignIn do
   """
   @spec identity_claims(Person.t(), [String.t()]) :: map()
   def identity_claims(%Person{} = person, scopes) do
-    %{}
-    |> then(fn claims ->
+    email =
       if "email" in scopes,
-        do:
-          Map.merge(claims, %{
-            "email" => person.email,
-            "email_verified" => not is_nil(person.confirmed_at)
-          }),
-        else: claims
-    end)
-    |> then(fn claims ->
-      if "profile" in scopes and person.name,
-        do: Map.put(claims, "name", person.name),
-        else: claims
-    end)
+        do: %{"email" => person.email, "email_verified" => not is_nil(person.confirmed_at)},
+        else: %{}
+
+    name = if "profile" in scopes and person.name, do: %{"name" => person.name}, else: %{}
+    Map.merge(email, name)
   end
 
   @doc "The scopes EHOS grants of those a request names, `openid` first (D-80)."

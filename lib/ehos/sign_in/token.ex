@@ -254,7 +254,7 @@ defmodule Ehos.SignIn.Token do
         %{
           subject: grant.subject,
           client_id: client.client_id,
-          scope: grant.scope,
+          scope: scopes,
           resource: grant.resource,
           auth_time: auth_time,
           claims: Map.take(grant.claims, ["granted", "sid"])
@@ -285,9 +285,23 @@ defmodule Ehos.SignIn.Token do
   defp refresh(client, %{"refresh_token" => presented} = params) when is_binary(presented) do
     with {:ok, record} <- found(RefreshStore.get(Secret.hash(presented))),
          true <- record.data.client_id == client.client_id || {:error, :client_mismatch} do
-      if record.consumed,
-        do: rotate_reused(client, presented),
-        else: renew(client, presented, record, params["resource"])
+      cond do
+        record.consumed ->
+          rotate_reused(client, presented)
+
+        scopes = narrowed(record.data.scope, params["scope"]) ->
+          # D-80: this renewal issues the scopes asked for; the refresh token keeps the grant's.
+          renew(
+            client,
+            presented,
+            %{record | data: %{record.data | scope: scopes}},
+            params["resource"]
+          )
+
+        true ->
+          {:error, 400, "invalid_scope",
+           "a renewal asks for openid and none beyond the sign-in's"}
+      end
     else
       {:error, reason} -> invalid_grant(reason)
     end
@@ -295,6 +309,20 @@ defmodule Ehos.SignIn.Token do
 
   defp refresh(_client, _params),
     do: {:error, 400, "invalid_request", "refresh_token is required"}
+
+  # RFC 6749 §6: a renewal may ask for fewer of the sign-in's scopes, never another; none asked is
+  # all of them. Checked before the refresh token is rotated, so a refused one stays usable.
+  defp narrowed(granted, nil), do: SignIn.granted_scopes(granted)
+
+  defp narrowed(granted, requested) when is_binary(requested) do
+    asked = String.split(requested, " ", trim: true)
+    granted = SignIn.granted_scopes(granted)
+
+    if "openid" in asked and Enum.all?(asked, &(&1 in granted)),
+      do: Enum.filter(granted, &(&1 in asked))
+  end
+
+  defp narrowed(_granted, _requested), do: nil
 
   # A token already rotated, presented again: attesto revokes its family, which is kept.
   defp rotate_reused(client, presented) do

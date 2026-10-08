@@ -11,6 +11,9 @@ defmodule Ehos.Credentials do
   - `cap`, the capabilities that the roles bound to `sub` grant for `aud`, sorted. An `ehos`
     credential only proves who is calling: EHOS authorizes each call against its database
     (D-31), so its `cap` is empty.
+  - through sign-in only, `client_id`, the client it was issued to, and `scope`, the scopes the
+    sign-in was granted (D-80). `scope` says what userinfo may answer of the person, and grants
+    nothing: what a caller may do is `cap`, never `scope`.
 
   Issuance is a decision and is in the audit record. In Stage 4 it always issues for the
   signed-in person; agents have no credentials yet (D-31). A credential for an application ×
@@ -285,10 +288,14 @@ defmodule Ehos.Credentials do
   """
   @spec issue_for_client(Person.t(), String.t(), String.t(), [String.t()]) ::
           {:ok, issued()} | {:error, refusal()}
-  def issue_for_client(%Person{} = person, audience, client_id, scopes \\ ["openid"]) do
+  def issue_for_client(%Person{} = person, audience, client_id, scopes) do
     scope = Scope.api(person)
 
-    Audit.decide(scope, "credential.issue", [details: %{"client_id" => client_id}], fn ->
+    # D-80: the row says which scopes a client was given, and so whether it learnt an email or a
+    # name; it holds neither.
+    details = %{"client_id" => client_id, "scope" => Enum.join(scopes, " ")}
+
+    Audit.decide(scope, "credential.issue", [details: details], fn ->
       with {:ok, person} <- signed_in(scope),
            {:ok, target} <- target_by_name(audience) do
         issue_decided(person, target, %{
@@ -302,8 +309,8 @@ defmodule Ehos.Credentials do
   @doc """
   Records that a credential for `audience` was refused to `person` through sign-in, naming
   `client_id`, for `reason`: `:no_capability`, or `:forbidden` for a person disabled, as `issue/2`
-  says them: what `issue_for_client/3` records when it refuses, for a refusal decided before a
-  transaction, which `issue_for_client/3` must not make inside one (D-66).
+  says them: what `issue_for_client/4` records when it refuses, for a refusal decided before a
+  transaction, which `issue_for_client/4` must not make inside one (D-66).
   """
   @spec record_refusal_for_client(Person.t(), String.t(), String.t(), refusal()) :: :ok
   def record_refusal_for_client(%Person{} = person, audience, client_id, reason \\ :no_capability) do

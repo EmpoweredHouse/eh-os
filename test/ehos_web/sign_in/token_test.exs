@@ -1009,6 +1009,44 @@ defmodule EhosWeb.SignIn.TokenTest do
     end
 
     @tag evidence: "D-80"
+    test "a renewal may ask for fewer of the sign-in's scopes, never another, and keeps the grant",
+         context do
+      all =
+        context
+        |> exchange(code(context, nil, %{"scope" => "openid email profile"}))
+        |> json_response(200)
+
+      # Asking beyond the grant, or without openid, is refused, and the refresh token stays usable.
+      for scope <- ["openid phone", "email", "openid email address"] do
+        assert %{"error" => "invalid_scope"} =
+                 context
+                 |> refresh(all["refresh_token"], %{"scope" => scope})
+                 |> json_response(400)
+      end
+
+      narrow =
+        context |> refresh(all["refresh_token"], %{"scope" => "openid"}) |> json_response(200)
+
+      assert narrow["scope"] == "openid"
+      {:ok, claims} = Joken.peek_claims(narrow["id_token"])
+      refute Map.has_key?(claims, "email")
+
+      # The grant is kept: a later renewal asking nothing gets every scope again.
+      again = context |> refresh(narrow["refresh_token"]) |> json_response(200)
+      assert again["scope"] == "openid email profile"
+
+      scopes =
+        Repo.all(
+          from e in Event,
+            where: e.action == "credential.issue" and e.outcome == :allowed,
+            order_by: e.occurred_at,
+            select: e.details["scope"]
+        )
+
+      assert scopes == ["openid email profile", "openid", "openid email profile"]
+    end
+
+    @tag evidence: "D-80"
     test "refuses a credential for an application other than the client's own", context do
       bind_role(
         context.grace,
