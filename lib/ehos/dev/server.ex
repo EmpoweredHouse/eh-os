@@ -580,7 +580,6 @@ defmodule Ehos.Dev.Server do
   # The plan is read before it is applied. Changing a firewall rule or the admitted addresses is
   # what running `up` again is for; replacing or removing the server loses everything on it, and
   # Ampere capacity to make another may not be there, so that takes `replace`.
-  # sobelow_skip ["Traversal.FileModule"]
   #
   # The variables are planned from a file beside the installation's own, which replaces it only
   # once the apply is reached: whatever stops `up` before, a failure, a refusal, an exception or an
@@ -677,7 +676,8 @@ defmodule Ehos.Dev.Server do
 
   # Written once, before anything is made, so a failed apply that made part of the server still
   # names where it is; and only then, so a first `up` that failed earlier binds the name to
-  # nothing.
+  # nothing. Only keeping the variables comes after it, a rename in the same directory, which
+  # fails only when that directory is broken.
   defp record_place(%__MODULE__{place: nil} = server, vars),
     do: write_place(server, Provider.place(server.provider, vars))
 

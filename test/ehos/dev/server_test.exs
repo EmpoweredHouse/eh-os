@@ -1104,6 +1104,10 @@ defmodule Ehos.Dev.ServerTest do
         Jason.encode!(%{port: 16_445, padding: String.duplicate("x", 5000)})
       )
 
+      # A record without a socket holds nothing either, and ssh is not asked about it.
+      File.mkdir_p!(Path.join(home, "delta"))
+      record_tunnel(Path.join(home, "delta"), 16_444)
+
       acme = Path.join(home, "acme")
       second = Keyword.put(opts, :name, "acme")
       File.write!(Path.join(acme, "server.tfvars.json"), "{}")
@@ -1113,6 +1117,8 @@ defmodule Ehos.Dev.ServerTest do
       assert_received {:forward, "127.0.0.1:16444:127.0.0.1:6443"}
       beta = Path.join([home, "beta", "tunnel.sock"])
       assert_received {:check, ^beta}
+      delta = Path.join([home, "delta", "tunnel.sock"])
+      refute_received {:check, ^delta}
 
       # acme's own tunnel holds 16443 and is kept there, though trial's is open now.
       assert {:ok, message} = Server.tunnel(second)
