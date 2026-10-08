@@ -350,7 +350,7 @@ defmodule Ehos.Dev.Server do
 
         case detect.() do
           {:ok, address} ->
-            ssh_cidrs([address], [])
+            {:ok, [address <> "/32"]}
 
           {:error, reason} ->
             {:error,
@@ -362,8 +362,8 @@ defmodule Ehos.Dev.Server do
     end
   end
 
-  # The same block given twice, as `192.0.2.1` and `192.0.2.1/32`, is admitted once: GCP takes the
-  # list as it is.
+  # The same block given twice, as `192.0.2.1` and `192.0.2.1/32`, is admitted once, rather than
+  # left to each module to collapse.
   defp ssh_cidrs([], cidrs), do: {:ok, cidrs |> Enum.reverse() |> Enum.uniq()}
 
   defp ssh_cidrs([value | rest], cidrs) do
@@ -377,7 +377,8 @@ defmodule Ehos.Dev.Server do
   A bare address is that address alone, `/32`. The block is refused when it is not IPv4 (no module
   gives the server an IPv6 address), when it is the whole internet (`/0`, as the modules refuse), and
   when it is not written as its network address, which AWS's provider refuses: `192.0.2.1/24` may
-  mean the block or the address, so the refusal names both rather than guessing.
+  mean the block or the address, so the refusal names both rather than guessing. A prefix length is
+  written as a plain number: `/024` and `/+24` are refused.
 
       iex> Ehos.Dev.Server.ssh_cidr("192.0.2.1")
       {:ok, "192.0.2.1/32"}

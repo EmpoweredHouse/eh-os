@@ -47,8 +47,9 @@ instance's console history in Oracle's console (#214).
   Run it again later, or with `--availability-domain 1` or `2`; `up` keeps the one that worked.
 - **SSH times out.** Your public address changed, or your network has two connections to the
   internet and sends requests from either. Run `curl -4 https://checkip.amazonaws.com` a few
-  times and `curl -4 https://ifconfig.me`, then `up` with `--ssh-from <address>` once
-  for each address you saw (an address alone means that address, `/32`), on every later `up` too: each run replaces the admitted addresses.
+  times and `curl -4 https://ifconfig.me`, then `mix ehos.server up --ssh-from <address>` once
+  for each address you saw (an address alone is that address, `/32`), on every later `up` too:
+  each run replaces the admitted addresses.
 - **`status: error` after the first boot.** cloud-init failed, usually a download; the reason is in
   `/var/log/cloud-init-output.log` on the server. `mix ehos.server down` and `up` make it again.
 
