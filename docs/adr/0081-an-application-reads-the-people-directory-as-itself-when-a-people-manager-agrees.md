@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-08
-decision-makers: []
+decision-makers: [Emil]
 consulted: []
 ---
 
@@ -116,9 +116,9 @@ people manager, for one environment (drivers 2 and 3).
   other applications' contracts stay G-20.
 - Bad, because a page that needs the list now depends on EHOS being up: a deliberate deviation
   from [P-7](../TESTING.md#a1-the-nine-properties) and [D-14](../ADR.md#d-14), that EHOS is not on
-  the path, kept to reading the directory. On acceptance P-7's statement and test name this
-  exception. Mitigation: the page fails in words, the form's other fields keep what was
-  entered, and an application that cannot accept this does not ask for people.
+  the path, kept to reading the directory; P-7's test names this exception. Mitigation: the page
+  fails in words, the form's other fields keep what was entered, and an application that cannot
+  accept this does not ask for people.
 - Bad, because every page that shows the list costs a call to EHOS, and EHOS limits no rate
   today. Mitigation: the library keeps the credential for its ten minutes rather than taking one
   per call; `/oauth/token` and `/api/people` are rate-limited per client and principal; a refused
@@ -174,7 +174,7 @@ people manager, for one environment (drivers 2 and 3).
 No step's issue: decided with D-80, from appunite-equipment's form and
 [#100](https://github.com/EmpoweredHouse/eh-os/issues/100).
 
-On acceptance these change with it: the G-20 row in [ADR.md](../ADR.md#g-20), FM-20's "the bound
+These changed with it: the G-20 row in [ADR.md](../ADR.md#g-20), FM-20's "the bound
 is unset" in [TESTING.md](../TESTING.md#authority) for a workload's grant from EHOS, which is
 decided per call, and P-7 (above). ARCHITECTURE.md §6.4 already names the exception.
 

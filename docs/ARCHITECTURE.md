@@ -1233,7 +1233,7 @@ not looked up per call ([D-33](adr/0033-credential-format-and-keys.md)). The cos
 removed binding takes effect when the credential expires, not instantly. For a person that is at
 most ten minutes. For a workload's own grants the bound is unset, because its credential is not
 designed yet, except for its reading of EHOS's people directory, which EHOS decides at each call
-([D-81](adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md), proposed) ([G-20](ADR.md#g-20), [FM-20](TESTING.md#authority)).
+([D-81](adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)) ([G-20](ADR.md#g-20), [FM-20](TESTING.md#authority)).
 
 EHOS is not on the path of a call, but it is on the path of a browser session every ten minutes
 ([D-64](adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md)). While the governance
