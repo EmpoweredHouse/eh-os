@@ -157,7 +157,8 @@ defmodule Ehos.Operator.PullCredentialTest do
     for {copy, said} <- [
           {{:error, :not_found}, "is not made yet"},
           {{:ok, %{"metadata" => %{"name" => "ehos-pull", "labels" => %{}}}},
-           "not the operator's"}
+           "delete or rename it"},
+          {{:error, :timeout}, "did not answer in time"}
         ] do
       test = self()
 

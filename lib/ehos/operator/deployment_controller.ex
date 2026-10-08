@@ -633,7 +633,7 @@ defmodule Ehos.Operator.DeploymentController do
             {:error, "EnvironmentNotReady", "The namespace #{namespace} is being deleted."}
 
           true ->
-            pull_copy(conn, environment, settings)
+            pull_copy(conn, environment, namespace, settings)
         end
 
       {:error, :not_found} ->
@@ -645,10 +645,9 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
-  defp pull_copy(_conn, _environment, %Environment{pull_credential: nil}), do: :ok
+  defp pull_copy(_conn, _environment, _namespace, %Environment{pull_credential: nil}), do: :ok
 
-  defp pull_copy(conn, environment, _settings) do
-    namespace = Environment.namespace_name(environment)
+  defp pull_copy(conn, environment, namespace, %Environment{}) do
     secret = Environment.pull_secret_name()
 
     case Kube.impl().get(conn, "v1", "Secret", namespace, secret) do
@@ -657,7 +656,8 @@ defmodule Ehos.Operator.DeploymentController do
           do: :ok,
           else:
             {:error, "EnvironmentNotReady",
-             "#{secret} in #{namespace} is not the operator's copy of the pull credential."}
+             "#{secret} in #{namespace} is not the operator's copy of the pull credential: " <>
+               "delete or rename it, and the operator writes its own."}
 
       {:error, :not_found} ->
         {:error, "EnvironmentNotReady",
