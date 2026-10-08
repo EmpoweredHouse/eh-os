@@ -15,7 +15,7 @@ a step's issue is opened when the step starts.
 | 1 · A person's name, `ehos.people.read` and its role (D-80) | ☑ merged on 8 October 2026 (`56cc449`) | [#229](https://github.com/EmpoweredHouse/eh-os/issues/229); PR #230 |
 | 2 · The people API (D-80) | ◐ | [#231](https://github.com/EmpoweredHouse/eh-os/issues/231); PR #234; follow-ups #235, #236 |
 | 3 · Sign-in's `email` and `profile` scopes (D-80) | ◐ | [#238](https://github.com/EmpoweredHouse/eh-os/issues/238); PR #239, stacked on #234 |
-| 4 · The console for people without a platform capability (D-82) | ◐ | [#240](https://github.com/EmpoweredHouse/eh-os/issues/240) |
+| 4 · The console for people without a platform capability (D-82) | ◐ | [#240](https://github.com/EmpoweredHouse/eh-os/issues/240); PR #243, stacked on #239; follow-up #242 |
 | 5 · `needs.people` in `ehos.yaml/v3` and the manifest (D-81) | ☐ | — |
 | 6 · The workload principal and the people manager's agreement (D-81) | ☐ | — |
 | 7 · `client_credentials` and a workload at `/api/people` (D-81) | ☐ | — |
@@ -27,8 +27,8 @@ a step's issue is opened when the step starts.
 **Current:** step 1 is merged: a person has a name, and `ehos.people_reader` sees the people
 without managing them. Step 2 is under way on `stage-11/02-people-api`.
 
-**Next:** merge PR #234 once CI is green; step 3 is under way on `stage-11/03-sign-in-scopes`,
-branched from step 2's; step 4 can start beside them.
+**Next:** merge PRs #234, #239 and #243 in that order once CI is green; then step 5, `needs.people`
+in `ehos.yaml/v3`.
 
 ## Context
 
