@@ -28,7 +28,8 @@ defmodule Ehos.Applications.Manifest do
   @type t :: %__MODULE__{}
 
   @schema "ehos.manifest/v1"
-  @versions [@schema | V2.schemas()]
+  @v2_schemas V2.schemas()
+  @versions [@schema | @v2_schemas]
   @max_bytes 1_048_576
   @max_messages 50
   @max_message_length 256
@@ -113,8 +114,7 @@ defmodule Ehos.Applications.Manifest do
 
   # A document that names no version EHOS accepts is validated as v1, the first, so that every
   # other reason it is refused for is listed too.
-  defp validate(%{"schema" => schema} = params)
-       when schema in ["ehos.manifest/v2", "ehos.manifest/v3"] do
+  defp validate(%{"schema" => schema} = params) when schema in @v2_schemas do
     changeset = V2.changeset(params)
 
     case {apply_action(changeset, :parse), V2.read_runtime(params)} do
@@ -356,8 +356,7 @@ defmodule Ehos.Applications.Manifest do
   version's stored document, or `canonical_map/1`'s.
   """
   @spec authority_form(map()) :: map()
-  def authority_form(%{"schema" => schema} = canonical)
-      when schema in ["ehos.manifest/v2", "ehos.manifest/v3"] do
+  def authority_form(%{"schema" => schema} = canonical) when schema in @v2_schemas do
     offers = Map.fetch!(canonical, "offers")
 
     authority(canonical, offers)

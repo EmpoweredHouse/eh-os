@@ -138,6 +138,8 @@ and the milestone.
 
 - Takes and renews the workload's credential, lists and reads people by id, maps EHOS's refusals
   and unavailability to errors an application shows; exposes `sub` as a person's key at sign-in.
+- The manifest generator (`mix eh_os_contract.manifest`) reads `ehos.yaml/v3` and writes an
+  `ehos.manifest/v3` for it; `docs/ehos-yaml.md`'s example then moves to v3.
 - Released with a tag, so applications pin it.
 
 ### 9 · appunite-equipment chooses an employee from EHOS

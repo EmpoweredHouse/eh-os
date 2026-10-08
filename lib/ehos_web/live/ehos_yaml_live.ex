@@ -160,7 +160,7 @@ defmodule EhosWeb.EhosYamlLive do
           port {@model.health.port} · ready {@model.health.ready} · live {@model.health.live}
         </span>
       </:item>
-      <:item title="needs.people">
+      <:item :if={EhosYaml.needs_people?(@model.version)} title="needs.people">
         <span id="check-people">{people(@model.people)}</span>
       </:item>
       <:item title="sign_in">
@@ -268,15 +268,15 @@ defmodule EhosWeb.EhosYamlLive do
     |> assign(:outcome, outcome)
   end
 
-  # D-69: whether its pages sign people in through EHOS, and for which other applications.
   # D-81: asking grants nothing until someone who manages people agrees.
-  defp people(nil), do: "Reads nobody"
+  defp people(nil), do: "None: it reads nobody."
 
   defp people(:read),
     do:
-      "Reads the company's people as itself, once someone who manages people agrees, and is " <>
-        "given the key it identifies itself with"
+      "It reads the company's people as itself, once someone who manages people agrees, and is " <>
+        "given the key it identifies itself with."
 
+  # D-69: whether its pages sign people in through EHOS, and for which other applications.
   defp sign_in(nil), do: "None: its pages sign nobody in through EHOS."
 
   defp sign_in(%{applications: []}),

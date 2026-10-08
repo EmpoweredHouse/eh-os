@@ -33,6 +33,10 @@ break what the one before it offered.
     unchanged but for `schema`. `ehos.manifest/v3` is v2 whose `ehos_yaml` may also be
     `ehos.yaml/v3`; `ehos.manifest/v2` keeps taking only v1 and v2. `needs.people` is in the
     manifest's digest, not its authority form. The console's **Check ehos.yaml** page shows it.
+  - A deployment of a manifest whose `needs` has `people: read` writes `spec.people`; the
+    operator gives the workload a client key and `EHOS_CLIENT_ID` and `EHOS_CLIENT_KEY_FILE`, with
+    or without `signIn`, and `EHOS_SIGN_IN_APPLICATIONS` only with it. The deploy preview says
+    when a deployment adds the request, which the authority digest does not show.
 - `ehos.yaml/v2` ([D-51](docs/adr/0051-ehos-yaml-is-defined-by-ehos.md),
   [D-69](docs/adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md)):
   v1 and the key `sign_in`, whose presence makes the workload a client of sign-in through EHOS.

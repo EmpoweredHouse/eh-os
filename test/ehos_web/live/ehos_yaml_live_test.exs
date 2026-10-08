@@ -166,7 +166,7 @@ defmodule EhosWeb.EhosYamlLiveTest do
       live: /l
     """
 
-    assert conn |> open() |> paste(file) |> text("#check-people") =~ "Reads nobody"
+    assert conn |> open() |> paste(file) |> text("#check-people") =~ "it reads nobody"
 
     assert conn
            |> open()

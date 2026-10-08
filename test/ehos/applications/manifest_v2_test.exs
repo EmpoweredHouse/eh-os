@@ -670,6 +670,24 @@ defmodule Ehos.Applications.ManifestV2Test do
       end
     end
 
+    test "every version from v2 on takes queries and recordings, as D-73 says of v2" do
+      for schema <- V2.schemas() do
+        query = %{
+          "name" => "ledger.entries",
+          "query" => "entries",
+          "label" => "Entries",
+          "principals" => ["human"]
+        }
+
+        document =
+          fixture()
+          |> Map.put("schema", schema)
+          |> update_in(["offers", "capabilities"], &[query | &1])
+
+        assert {:ok, _parsed} = parse(document), schema
+      end
+    end
+
     test "needs.people is in the manifest's digest and not in its authority form" do
       {:ok, without} = parse(v3(fixture()))
       people = put_in(fixture(), ["needs"], Map.put(fixture()["needs"] || %{}, "people", "read"))

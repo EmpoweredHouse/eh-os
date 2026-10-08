@@ -74,6 +74,9 @@ defmodule Ehos.Deployments do
     names, whether no deployment in force there names it (`new`, `Ehos.SignIn.Agreements.named/2`)
     and whether its side has agreed (`agreed`, D-70). One not agreed is deployed all the same, and its pages get
     no credential for it until its side agrees;
+  - `people`, nil when the manifest's `needs` has no `people`; otherwise whether the deployment
+    adds it (`adds`: no deployment in force there reads the people). The authority digest does
+    not show it, so it is said here; the reading itself waits for a people manager (D-81);
   - `refusals`, why the deployment would be refused, empty when it would not.
   """
   @type preview :: %{
@@ -94,6 +97,7 @@ defmodule Ehos.Deployments do
               applications: [%{name: String.t(), new: boolean(), agreed: boolean()}]
             }
             | nil,
+          people: %{adds: boolean()} | nil,
           refusals: [String.t()]
         }
 
@@ -208,6 +212,7 @@ defmodule Ehos.Deployments do
       register: %{needed: register_needed, held: register_held},
       needs: Enum.map(needs, &Map.delete(&1, :resolved)),
       sign_in: sign_in(environment, application, runtime),
+      people: people(environment, application, runtime),
       refusals:
         for(%{need: need, binding: {:refused, reason}} <- needs, do: "needs.#{need}: #{reason}") ++
           naming ++
@@ -236,6 +241,23 @@ defmodule Ehos.Deployments do
           %{name: name, new: before == nil or name not in before, agreed: name in agreed}
         end
     }
+  end
+
+  # D-81: what the deployment asks of the people, against the deployment in force there, which the
+  # authority digest does not show: needs.people is not part of a manifest's authority.
+  defp people(_environment, _application, %EhosYaml{people: nil}), do: nil
+  defp people(_environment, nil, %EhosYaml{people: :read}), do: %{adds: true}
+
+  defp people(environment, application, %EhosYaml{people: :read}) do
+    reads? =
+      Repo.exists?(
+        from d in Deployment,
+          where:
+            d.application_id == ^application.id and d.environment_id == ^environment.id and
+              d.state in @in_force and fragment("?->>'people' = 'read'", d.spec)
+      )
+
+    %{adds: not reads?}
   end
 
   defp needs(environment, application, %EhosYaml{database: database}) do

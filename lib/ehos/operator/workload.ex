@@ -36,7 +36,7 @@ defmodule Ehos.Operator.Workload do
   alias Ehos.Operator.{Binding, Environment}
 
   @enforce_keys [:application, :environment, :image, :serves, :health, :migrate, :binding]
-  defstruct @enforce_keys ++ [sign_in: nil]
+  defstruct @enforce_keys ++ [sign_in: nil, people: nil]
 
   @typedoc "An endpoint the workload listens on, and whether EHOS exposes it."
   @type serve :: %{name: String.t(), port: 1024..65_535, public: boolean()}
@@ -51,8 +51,8 @@ defmodule Ehos.Operator.Workload do
 
   @typedoc """
   A deployment's workload: its application and environment, the image by digest, what it serves,
-  where it is probed, the migrate command (empty when none runs), its data binding, if any, and
-  whether it signs people in.
+  where it is probed, the migrate command (empty when none runs), its data binding, if any,
+  whether it signs people in, and whether it reads the people (D-81).
   """
   @type t :: %__MODULE__{
           application: String.t(),
@@ -62,7 +62,8 @@ defmodule Ehos.Operator.Workload do
           health: health(),
           migrate: [String.t()],
           binding: Binding.t() | nil,
-          sign_in: sign_in() | nil
+          sign_in: sign_in() | nil,
+          people: :read | nil
         }
 
   @typedoc "The installation's settings (`Ehos.Operator.Environment`)."
@@ -98,7 +99,8 @@ defmodule Ehos.Operator.Workload do
          {:ok, serves} <- serves(spec["serves"], application, health),
          {:ok, binding} <- data_binding(deployment),
          {:ok, migrate} <- migrate(spec["migrate"], binding),
-         {:ok, sign_in} <- sign_in(spec["signIn"], application, serves) do
+         {:ok, sign_in} <- sign_in(spec["signIn"], application, serves),
+         {:ok, people} <- people(spec["people"]) do
       {:ok,
        %__MODULE__{
          application: application,
@@ -108,12 +110,18 @@ defmodule Ehos.Operator.Workload do
          health: health,
          migrate: migrate,
          binding: binding,
-         sign_in: sign_in
+         sign_in: sign_in,
+         people: people
        }}
     end
   end
 
   def from_deployment(_deployment), do: invalid("The deployment has no spec.")
+
+  # D-81: the one way to need the people.
+  defp people(nil), do: {:ok, nil}
+  defp people("read"), do: {:ok, :read}
+  defp people(_other), do: invalid("The deployment's people is not read.")
 
   defp spec_names(%{"application" => application, "environment" => environment}) do
     if matches?(application, @application_pattern) and matches?(environment, @environment_pattern),
@@ -362,6 +370,13 @@ defmodule Ehos.Operator.Workload do
   @spec signs_in?(t()) :: boolean()
   def signs_in?(%__MODULE__{sign_in: sign_in}), do: sign_in != nil
 
+  @doc """
+  Whether the workload has a client key (D-68): it signs people in, or it reads the people, which
+  it does as itself with that key (D-81, D-69 extended).
+  """
+  @spec client?(t()) :: boolean()
+  def client?(%__MODULE__{people: people} = workload), do: signs_in?(workload) or people == :read
+
   @doc "The workload's client identifier (D-64): `<application>/<environment>`."
   @spec client_id(names()) :: String.t()
   def client_id(%{application: application, environment: environment}),
@@ -534,7 +549,7 @@ defmodule Ehos.Operator.Workload do
   end
 
   defp sign_in_mount(workload) do
-    if signs_in?(workload),
+    if client?(workload),
       do: [%{"name" => "sign-in-key", "mountPath" => @sign_in_dir, "readOnly" => true}],
       else: []
   end
@@ -574,18 +589,30 @@ defmodule Ehos.Operator.Workload do
       ] ++ database(workload.binding, role) ++ client(workload, settings, role)
   end
 
-  # D-64, D-68: the serving container signs people in; the migration does not.
+  # D-64, D-68: the serving container is the client; the migration is not. The other
+  # applications' addresses are for pages that sign people in, so a workload that only reads the
+  # people (D-81) is given its identity and key alone.
   defp client(workload, settings, :app) do
-    if signs_in?(workload),
-      do: [
-        value("EHOS_CLIENT_ID", client_id(workload)),
-        value("EHOS_CLIENT_KEY_FILE", @sign_in_dir <> "/" <> @sign_in_file),
-        value("EHOS_SIGN_IN_APPLICATIONS", sign_in_applications(workload, settings))
-      ],
-      else: []
+    cond do
+      signs_in?(workload) ->
+        identity(workload) ++
+          [value("EHOS_SIGN_IN_APPLICATIONS", sign_in_applications(workload, settings))]
+
+      client?(workload) ->
+        identity(workload)
+
+      true ->
+        []
+    end
   end
 
   defp client(_workload, _settings, _role), do: []
+
+  defp identity(workload),
+    do: [
+      value("EHOS_CLIENT_ID", client_id(workload)),
+      value("EHOS_CLIENT_KEY_FILE", @sign_in_dir <> "/" <> @sign_in_file)
+    ]
 
   # D-68: each application its pages call, by name, to its application_address/3. Every declared
   # one has an address, agreed or not: an address is not a grant. Sorted by name, so a list written
@@ -662,7 +689,7 @@ defmodule Ehos.Operator.Workload do
 
   # Readable by the workload's group alone (fsGroup), and only the private JWK.
   defp sign_in_volume(workload) do
-    if signs_in?(workload),
+    if client?(workload),
       do: [
         %{
           "name" => "sign-in-key",

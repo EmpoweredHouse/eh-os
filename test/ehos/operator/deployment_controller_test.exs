@@ -624,6 +624,16 @@ defmodule Ehos.Operator.DeploymentControllerTest do
              ] == private["kid"]
     end
 
+    @tag evidence: "D-81"
+    test "of a workload that reads the people has a client key, without signing anyone in",
+         %{cluster: cluster} do
+      result = run(:add, put_in(deployment(data: false), ["spec", "people"], "read"))
+
+      secret = fetch(cluster, "Secret", "ehos-env-production", "ehos-sign-in-key-ledger")
+      private = secret["data"]["client.jwk"] |> Base.decode64!() |> Jason.decode!()
+      assert status(result)["clientKey"] == Map.delete(private, "d")
+    end
+
     test "keeps its client key: a later pass never writes another, and reports the same", %{
       cluster: cluster
     } do

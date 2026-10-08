@@ -83,6 +83,23 @@ defmodule EhosWeb.SignInAgreementLiveTest do
       view
     end
 
+    @tag evidence: "D-81"
+    test "says a deployment asks to read the people, which waits for a people manager", c do
+      document =
+        "ledger"
+        |> manifest(nil)
+        |> Jason.decode!()
+        |> Map.merge(%{"schema" => "ehos.manifest/v3", "ehos_yaml" => "ehos.yaml/v3"})
+        |> put_in(["needs", "people"], "read")
+        |> Jason.encode!()
+
+      view = preview(c, document)
+      assert has_element?(view, "#deploy-people", "asks to read the company's people")
+      refute has_element?(view, "#deploy-refusals")
+
+      refute has_element?(preview(c, manifest("ledger", nil)), "#deploy-people")
+    end
+
     test "says a deployment adds sign-in, and that the application it names waits", c do
       view = preview(c, manifest("ledger", %{"applications" => ["tax"]}))
 

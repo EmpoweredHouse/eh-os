@@ -199,6 +199,17 @@ defmodule EhosWeb.DeployLive do
         </:item>
       </.list>
 
+      <.notice :if={@pending.preview.people} id="deploy-people">
+        <%= if @pending.preview.people.adds do %>
+          This deployment asks to read the company's people: {@pending.preview.application} will be
+          given a key to identify itself to EHOS in {@pending.preview.environment.name}, and reads
+          the people only once someone who manages people agrees there.
+        <% else %>
+          It reads the company's people, as the deployment in force there does, once someone who
+          manages people agrees.
+        <% end %>
+      </.notice>
+
       <section :if={@pending.preview.sign_in} id="deploy-sign-in" class="space-y-2">
         <.notice :if={@pending.preview.sign_in.adds} id="deploy-sign-in-added">
           This deployment signs people in to {@pending.preview.application} through EHOS: its

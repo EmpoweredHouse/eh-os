@@ -88,7 +88,12 @@ defmodule Ehos.Deployments.Cluster do
     }
     |> put_data(deployment.data, runtime.database)
     |> put_sign_in(runtime.sign_in)
+    |> put_people(runtime.people)
   end
+
+  # D-81: the workload asks to read the people; the operator gives it a client key for it.
+  defp put_people(spec, nil), do: spec
+  defp put_people(spec, :read), do: Map.put(spec, "people", "read")
 
   defp put_sign_in(spec, nil), do: spec
 

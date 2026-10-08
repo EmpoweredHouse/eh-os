@@ -447,4 +447,31 @@ defmodule Ehos.DeploymentDecisionsTest do
   end
 
   # The same offers under another application's namespace.
+
+  describe "a deployment that asks to read the people (D-81)" do
+    @describetag evidence: "D-81"
+
+    defp reading do
+      v2()
+      |> Map.merge(%{"schema" => "ehos.manifest/v3", "ehos_yaml" => "ehos.yaml/v3"})
+      |> put_in(["needs", "people"], "read")
+    end
+
+    test "is shown in the preview as added, then as kept, and carried in the spec", c do
+      cluster_takes_it()
+
+      {:ok, preview} = Deployments.preview(c.admin, c.production, Jason.encode!(reading()))
+      assert preview.people == %{adds: true}
+      assert preview.authority == "unchanged"
+
+      assert {:ok, _deployment} = deploy(c.admin, c.production, reading())
+      assert_received {:deployment, %{"people" => "read"}, _states}
+
+      {:ok, again} = Deployments.preview(c.admin, c.production, Jason.encode!(reading()))
+      assert again.people == %{adds: false}
+
+      {:ok, without} = Deployments.preview(c.admin, c.production, Jason.encode!(v2()))
+      assert without.people == nil
+    end
+  end
 end

@@ -27,6 +27,7 @@ defmodule Ehos.Applications.EhosYaml do
   """
 
   alias Ehos.Applications.EhosYaml.{Database, Health, Path, Serve, SignIn, V1, V2, V3, Yaml}
+  alias Ehos.Applications.Manifest.V2, as: ManifestV2
 
   @enforce_keys [:version, :health]
   defstruct [:version, :application, :database, :health, :sign_in, :people, serves: []]
@@ -54,6 +55,11 @@ defmodule Ehos.Applications.EhosYaml do
 
   @versions %{"ehos.yaml/v1" => V1, "ehos.yaml/v2" => V2, "ehos.yaml/v3" => V3}
   @latest "ehos.yaml/v3"
+  # The keys of each version's needs, read once from its schema.
+  @need_keys Map.new(@versions, fn {version, parser} ->
+               {version,
+                parser.schema() |> get_in(["properties", "needs", "properties"]) |> Map.keys()}
+             end)
   @max_bytes 65_536
   @max_errors 50
   @max_length 256
@@ -165,21 +171,22 @@ defmodule Ehos.Applications.EhosYaml do
     end
   end
 
-  # v3 adds people to needs; absent is nil, as for every key the file does not ask for.
+  # Every key the version's needs has, as the file gives it or nil: database as a mapping, people
+  # as its one value.
   defp needs(model) do
-    database = %{"database" => model.database && Map.from_struct(model.database)}
-
-    if "people" in need_keys(model.version),
-      do: Map.put(database, "people", model.people && Atom.to_string(model.people)),
-      else: database
-  end
-
-  defp need_keys(version) do
-    case schema(version) do
-      {:ok, schema} -> schema |> get_in(["properties", "needs", "properties"]) |> Map.keys()
-      :error -> []
+    for key <- need_keys(model.version), into: %{} do
+      case key do
+        "database" -> {key, model.database && Map.from_struct(model.database)}
+        "people" -> {key, model.people && Atom.to_string(model.people)}
+      end
     end
   end
+
+  @doc "Whether `version` has `needs.people` (D-81)."
+  @spec needs_people?(String.t()) :: boolean()
+  def needs_people?(version), do: "people" in need_keys(version)
+
+  defp need_keys(version), do: Map.get(@need_keys, version, [])
 
   # v2's sign_in: absent is nil, as for every key the file does not ask for.
   defp put_sign_in(map, nil), do: Map.put(map, "sign_in", nil)
@@ -216,9 +223,9 @@ defmodule Ehos.Applications.EhosYaml do
       ]
   end
 
-  # D-81: a manifest whose ehos_yaml is v3 is an ehos.manifest/v3; an older file's stays v2.
-  defp manifest_version("ehos.yaml/v3"), do: "ehos.manifest/v3"
-  defp manifest_version(_older), do: "ehos.manifest/v2"
+  # D-81: the oldest manifest version that takes the file's version, so an older file's stays v2.
+  defp manifest_version(version),
+    do: Enum.find(ManifestV2.schemas(), &(version in ManifestV2.ehos_yamls(&1)))
 
   defp dispatch(%{"schema" => version} = data) when is_map_key(@versions, version),
     do: Map.fetch!(@versions, version).read(data)

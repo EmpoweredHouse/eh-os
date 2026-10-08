@@ -65,9 +65,12 @@ defmodule Ehos.Applications.Manifest.V2 do
   @spec schemas() :: [String.t()]
   def schemas, do: @ehos_yamls |> Map.keys() |> Enum.sort()
 
-  # The ehos.yaml versions the manifest's own version takes; v2's for anything else, so that a
-  # document of no version is told v2's.
-  defp ehos_yamls(schema), do: Map.get(@ehos_yamls, schema, @ehos_yamls[@schema])
+  @doc """
+  The ehos.yaml versions the manifest version `schema` takes; v2's for anything else, so that a
+  document of no version is told v2's.
+  """
+  @spec ehos_yamls(term()) :: [String.t()]
+  def ehos_yamls(schema), do: Map.get(@ehos_yamls, schema, @ehos_yamls[@schema])
 
   @doc "The keys under `needs` a manifest accepts, each marked `:authority` or `:runtime` (D-52)."
   @spec needs() :: %{String.t() => :authority | :runtime}
