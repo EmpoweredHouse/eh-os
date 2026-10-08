@@ -16,21 +16,18 @@ a step's issue is opened when the step starts.
 | 2 · The people API (D-80) | ☑ merged on 8 October 2026 (`a6a0ea0`) | [#231](https://github.com/EmpoweredHouse/eh-os/issues/231); PR #234; follow-ups #235, #236 |
 | 3 · Sign-in's `email` and `profile` scopes (D-80) | ☑ merged on 8 October 2026 (`fbbbf0e`) | [#238](https://github.com/EmpoweredHouse/eh-os/issues/238); PR #239 |
 | 4 · The console for people without a platform capability (D-82) | ☑ merged on 8 October 2026 (`60eb541`) | [#240](https://github.com/EmpoweredHouse/eh-os/issues/240); PR #243; follow-up #242 |
-| 5 · `needs.people` in `ehos.yaml/v3` and the manifest (D-81) | ◐ PR open, on `main` | [#244](https://github.com/EmpoweredHouse/eh-os/issues/244); PR #263; follow-up #247 |
-| 6 · The workload principal and the people manager's agreement (D-81) | ◐ reviewed, PR open, stacked on step 5 | [#266](https://github.com/EmpoweredHouse/eh-os/issues/266) |
+| 5 · `needs.people` in `ehos.yaml/v3` and the manifest (D-81) | ☑ merged on 8 October 2026 (`d2cdef4`) | [#244](https://github.com/EmpoweredHouse/eh-os/issues/244); PR #263; follow-up #247 |
+| 6 · The workload principal and the people manager's agreement (D-81) | ◐ reviewed, PR open | [#266](https://github.com/EmpoweredHouse/eh-os/issues/266); PR #271 |
 | 7 · `client_credentials` and a workload at `/api/people` (D-81) | ☐ | — |
 | 8 · The people client in `eh_os_contract_auth` (D-81, eh-os-contract) | ☐ | — |
 | 9 · appunite-equipment chooses an employee from EHOS | ☐ | — |
 | 10 · The closing test | ☐ | — |
 | 11 · Close the stage | ☐ | — |
 
-**Current:** steps 1 to 4 are merged. Step 5 is PR #263, on `main`, waiting for CI's Cluster job.
-Step 6 is reviewed and on `stage-11/06-workload-agreement`, stacked on step 5's branch: the
-workload principal, `Ehos.People.Agreements`, the people page's requests and the environment
-tab's state.
+**Current:** steps 1 to 5 are merged. Step 6 is reviewed, PR #271 on `main`: the workload
+principal, `Ehos.People.Agreements`, the people page's requests and the environment tab's state.
 
-**Next:** merge PR #263 once every check is green (without `--delete-branch`); retarget step 6's
-PR to `main`, merge `main` into it, then delete step 5's branch; then step 7, whose
+**Next:** merge PR #271 once every check, Cluster included, is green; then step 7, whose
 `client_credentials` asks `Ehos.People.Agreements.reading?/2` at each call.
 
 ## Context
