@@ -141,7 +141,7 @@ defmodule EhosWeb.MyRolesLiveTest do
       {:ok, deployment} = Ehos.Deployments.deploy(c.admin, environment, @image, manifest)
 
       Repo.update_all(from(d in Ehos.Deployments.Deployment, where: d.id == ^deployment.id),
-        set: [state: :active]
+        set: [state: :active, client_key: %{"kty" => "OKP"}]
       )
 
       {deployment, environment}
@@ -165,6 +165,28 @@ defmodule EhosWeb.MyRolesLiveTest do
       address = Ehos.Deployments.web_address("ledger", with_pages.name)
       assert view |> element("#open-#{a.id}") |> render() =~ ~s(href="#{address}")
       refute has_element?(view, "#open-#{b.id}")
+    end
+
+    test "links none of an agent's roles, a platform role, or a deployment not yet a client", c do
+      {signing, with_pages} = active(c, true)
+      person = person_fixture()
+      {:ok, agent} = Agents.create_agent(Scope.for_person(person), "helper")
+      scope = {:application, signing.application_id, with_pages.id}
+      agents = bind_role(agent, "ledger.clerk", scope)
+      platform = bind_role(person, "ehos.application_administrator", scope)
+
+      {:ok, view, _html} = c.conn |> log_in_person(person) |> live(~p"/me")
+      refute has_element?(view, "#open-#{agents.id}")
+      refute has_element?(view, "#open-#{platform.id}")
+
+      # Active, and signing people in, but with no key reported: no client yet.
+      Repo.update_all(from(d in Ehos.Deployments.Deployment, where: d.id == ^signing.id),
+        set: [client_key: nil]
+      )
+
+      own = bind_role(person, "ledger.clerk", scope)
+      {:ok, view, _html} = c.conn |> log_in_person(person) |> live(~p"/me")
+      refute has_element?(view, "#open-#{own.id}")
     end
   end
 end

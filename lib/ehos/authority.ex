@@ -163,17 +163,8 @@ defmodule Ehos.Authority do
     false
   end
 
-  def holds_any?(%Person{id: person_id}, capabilities) do
-    roles =
-      capabilities |> Enum.flat_map(&Map.fetch!(@roles_granting, capability!(&1))) |> Enum.uniq()
-
-    Repo.exists?(
-      from b in RoleBinding,
-        join: p in Person,
-        on: p.id == b.principal_id,
-        where: b.principal_id == ^person_id and b.role in ^roles and is_nil(p.disabled_at)
-    )
-  end
+  def holds_any?(%Person{id: person_id}, capabilities),
+    do: Repo.exists?(granting(person_id, capabilities))
 
   def holds_any?(principal, capabilities) when is_principal(principal),
     do: Enum.any?(capabilities, &(scopes(principal, &1) != []))
@@ -296,11 +287,19 @@ defmodule Ehos.Authority do
   def contains?({:application, a, e}, {:application, a, e}), do: true
   def contains?(_outer, _inner), do: false
 
-  # The principal's bindings of a role that grants `capability`. A disabled person's are left
-  # out; an agent has no row in people, so theirs are kept.
-  defp granting(principal_id, capability) do
-    roles = Map.fetch!(@roles_granting, capability!(capability))
+  # The principal's bindings of a role that grants `capability`, or any of a list of them. A
+  # disabled person's are left out; an agent has no row in people, so theirs are kept.
+  defp granting(principal_id, capabilities) when is_list(capabilities) do
+    roles =
+      capabilities |> Enum.flat_map(&Map.fetch!(@roles_granting, capability!(&1))) |> Enum.uniq()
 
+    granting_roles(principal_id, roles)
+  end
+
+  defp granting(principal_id, capability),
+    do: granting_roles(principal_id, Map.fetch!(@roles_granting, capability!(capability)))
+
+  defp granting_roles(principal_id, roles) do
     from b in RoleBinding,
       left_join: p in Person,
       on: p.id == b.principal_id,

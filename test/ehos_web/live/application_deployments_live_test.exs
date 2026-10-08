@@ -168,7 +168,7 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     assert {:error, {:redirect, %{to: "/", flash: %{"error" => error}}}} =
              live(conn, ~p"/applications/ledger")
 
-    assert error =~ "ehos.application.register or ehos.application.deploy"
+    assert error =~ "one of ehos.application.register, ehos.application.deploy"
 
     assert %Event{capability: "ehos.application.register", details: details} =
              Repo.get_by(Event, action: "page.open")

@@ -376,29 +376,52 @@ defmodule Ehos.Audit do
   end
 
   @doc """
-  The newest rows whose actor is the caller or an agent they own, at most `limit` (D-82): what was
-  done in their name, allowed and refused, read with no capability. A row where someone else acted
-  on them is not theirs, so it is left out.
+  The newest rows whose actor is the caller or an agent they own, at most `limit`, older than the
+  row `before` names when given (D-82): what was done in their name, allowed and refused, read
+  with no capability, in pages. A row where someone else acted on them is not theirs, so it is
+  left out.
+
+  Each actor is read on its own, newest first along the index `(actor_id, occurred_at, id)`, and
+  the pages merged: one read across all of them could not use the index's order.
   """
   @spec list_own_events(Scope.t() | nil, keyword()) :: [listed()]
   def list_own_events(scope, opts \\ [])
 
   def list_own_events(%Scope{person: %Person{id: person_id}}, opts) do
-    actors = [
-      person_id | Repo.all(from a in Agent, where: a.owner_id == ^person_id, select: a.id)
-    ]
+    limit = Keyword.get(opts, :limit, 200)
+    before = Keyword.get(opts, :before)
+    agents = Repo.all(from a in Agent, where: a.owner_id == ^person_id, select: a.id)
 
-    Repo.all(
-      from e in Event,
-        where: e.actor_id in ^actors,
-        order_by: [desc: e.occurred_at, desc: e.id],
-        limit: ^Keyword.get(opts, :limit, 200),
-        preload: [:application, :environment]
-    )
+    [person_id | agents]
+    |> Enum.flat_map(&own_page(&1, before, limit))
+    |> Enum.sort_by(&{&1.occurred_at, &1.id}, &>=/2)
+    |> Enum.take(limit)
+    |> Repo.preload([:application, :environment])
     |> labelled()
   end
 
   def list_own_events(_scope, _opts), do: []
+
+  defp own_page(actor_id, before, limit) do
+    Repo.all(
+      from(e in Event,
+        where: e.actor_id == ^actor_id,
+        order_by: [desc: e.occurred_at, desc: e.id],
+        limit: ^limit
+      )
+      |> older_than(before)
+    )
+  end
+
+  defp older_than(query, nil), do: query
+
+  defp older_than(query, {occurred_at, id}),
+    do:
+      where(
+        query,
+        [e],
+        fragment("(?, ?) < (?, ?)", e.occurred_at, e.id, ^occurred_at, type(^id, Ecto.UUID))
+      )
 
   defp labelled(events) do
     labels =

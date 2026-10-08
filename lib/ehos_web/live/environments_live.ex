@@ -4,10 +4,11 @@ defmodule EhosWeb.EnvironmentsLive do
   creates one (D-55, D-57, D-58), with its default resource for a database (D-54).
 
   Whoever holds a platform capability at any scope may see the environments, since their
-  bindings, credentials and deployments name them; nobody else does (D-82). Creating one needs `ehos.environment.manage` on the whole platform: the form is shown only
-  to its holders, and `Ehos.Environments.create/2` checks it again. What the operator reported is
-  read from the cluster once the page is connected and every few seconds while it is open, in a
-  task, so a slow cluster never holds the page up.
+  bindings, credentials and deployments name them; nobody else does (D-82). Creating one needs
+  `ehos.environment.manage` on the whole platform: the form is shown only to its holders, and
+  `Ehos.Environments.create/2` checks it again. What the operator reported is read from the
+  cluster once the page is connected and every few seconds while it is open, in a task, so a slow
+  cluster never holds the page up.
   """
 
   use EhosWeb, :live_view

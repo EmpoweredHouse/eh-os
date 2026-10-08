@@ -53,8 +53,17 @@ defmodule EhosWeb.Navigation do
   def links(nil), do: []
 
   def links(person) do
+    # Each check asked once, as several pages can name the same one (D-82's platform pages do).
+    permitted =
+      for {page, _link} <- pages(),
+          page != :signed_in,
+          check = page.__authorize__(),
+          uniq: true,
+          into: %{},
+          do: {check, EhosWeb.Authorize.permits?(person, check)}
+
     for {page, link} <- pages(),
-        page == :signed_in or EhosWeb.Authorize.permits?(person, page.__authorize__()),
+        page == :signed_in or Map.fetch!(permitted, page.__authorize__()),
         do: Map.merge(%{section: nil, nested?: false, active?: false}, link)
   end
 

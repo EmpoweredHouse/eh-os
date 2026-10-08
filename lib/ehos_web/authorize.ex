@@ -53,8 +53,11 @@ defmodule EhosWeb.Authorize do
     using(Keyword.fetch!(options, :capability), Keyword.get(options, :scope, :platform))
   end
 
-  defp using(:platform_capabilities, :anywhere) do
-    quoted(Authority.platform_capabilities(), :anywhere)
+  defp using(:platform_capabilities, :anywhere),
+    do: using(Authority.platform_capabilities(), :anywhere)
+
+  defp using([_ | _] = capabilities, :anywhere) do
+    capabilities |> Enum.map(&Authority.capability!/1) |> quoted(:anywhere)
   end
 
   defp using([_ | _] = capabilities, :within_application) do
@@ -156,7 +159,12 @@ defmodule EhosWeb.Authorize do
         Keyword.merge([capability: first, details: details], entry)
       )
 
-    message = "This page needs #{Enum.join(capabilities, " or ")}, which you do not hold."
+    message =
+      case capabilities do
+        [one] -> "This page needs #{one}, which you do not hold."
+        many -> "This page needs one of #{Enum.join(many, ", ")}, and you hold none."
+      end
+
     {:halt, redirect_with(socket, message, ~p"/")}
   end
 

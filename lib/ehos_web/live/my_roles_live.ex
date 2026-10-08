@@ -33,9 +33,9 @@ defmodule EhosWeb.MyRolesLive do
         <:col :let={{_id, listed}} label="Role"><.binding_role listed={listed} /></:col>
         <:col :let={{_id, listed}} label="Open">
           <a
-            :if={page(@pages, listed.binding)}
+            :if={page(@pages, listed)}
             id={"open-#{listed.binding.id}"}
-            href={page(@pages, listed.binding)}
+            href={page(@pages, listed)}
             target="_blank"
             rel="noopener"
           >
@@ -84,17 +84,24 @@ defmodule EhosWeb.MyRolesLive do
      |> stream(:agents, Agents.list_agents(scope), dom_id: &"my-agents-#{&1.id}")}
   end
 
-  # The applications' own pages, where a binding's environment has one (D-82).
+  # The applications' own pages, for the person's own roles in an application that still has them
+  # (D-82): an agent's binding, or a platform role at an application, signs the person in nowhere.
   defp pages(bindings) do
     Deployments.pages(
-      for %{binding: %{application_id: application_id, environment_id: environment_id}} <-
-            bindings,
-          application_id && environment_id,
-          do: {application_id, environment_id}
+      for %{binding: binding, kind: :person, gone?: false} <- bindings,
+          binding.environment_id,
+          not String.starts_with?(binding.role, "ehos."),
+          do: {binding.application_id, binding.environment_id}
     )
   end
 
-  defp page(pages, binding), do: Map.get(pages, {binding.application_id, binding.environment_id})
+  defp page(pages, %{kind: :person, gone?: false, binding: binding}) do
+    if String.starts_with?(binding.role, "ehos."),
+      do: nil,
+      else: Map.get(pages, {binding.application_id, binding.environment_id})
+  end
+
+  defp page(_pages, _listed), do: nil
 
   # The applications whose page the viewer may open: an application's role alone does not.
   defp openable(person, bindings) do
