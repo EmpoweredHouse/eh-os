@@ -155,6 +155,29 @@ defmodule EhosWeb.EhosYamlLiveTest do
            |> text("#check-sign-in") =~ "for ledger"
   end
 
+  # D-81: whether the workload reads the people.
+  @tag evidence: "D-81"
+  test "a v3 file shows whether it reads the people", %{conn: conn} do
+    file = """
+    schema: ehos.yaml/v3
+    health:
+      port: 4001
+      ready: /r
+      live: /l
+    """
+
+    assert conn |> open() |> paste(file) |> text("#check-people") =~ "it reads nobody"
+
+    # v1 and v2 have no needs.people, so the row is not shown for them.
+    v2 = String.replace(file, "ehos.yaml/v3", "ehos.yaml/v2")
+    refute conn |> open() |> paste(v2) |> has_element?("#check-people")
+
+    assert conn
+           |> open()
+           |> paste(file <> "needs:\n  people: read\n")
+           |> text("#check-people") =~ "once someone who manages people agrees"
+  end
+
   test "an uploaded file is checked as a pasted one is", %{conn: conn} do
     view = open(conn)
 

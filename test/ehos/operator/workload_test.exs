@@ -117,6 +117,28 @@ defmodule Ehos.Operator.WorkloadTest do
                "ledger-api.production.ehos.localhost"
     end
 
+    @tag evidence: "D-81"
+    test "give a workload that reads the people its identity and key, and no applications" do
+      deployment = deployment(%{"people" => "read"})
+      variables = variables(container(deployment))
+
+      assert %{
+               "EHOS_CLIENT_ID" => "ledger/production",
+               "EHOS_CLIENT_KEY_FILE" => "/etc/ehos/sign-in/client.jwk"
+             } = variables
+
+      refute Map.has_key?(variables, "EHOS_SIGN_IN_APPLICATIONS")
+      assert Enum.any?(pod(deployment)["volumes"], &(&1["name"] == "sign-in-key"))
+      refute Map.has_key?(variables(migration(deployment)), "EHOS_CLIENT_ID")
+
+      # Both: as for sign-in, the applications too.
+      both = deployment(%{"people" => "read", "signIn" => %{"applications" => []}})
+      assert variables(container(both))["EHOS_SIGN_IN_APPLICATIONS"] == "{}"
+
+      assert {:error, _reason, _message} =
+               Workload.from_deployment(%{"spec" => spec(%{"people" => "write"})})
+    end
+
     test "name a client and mount its key only for a workload whose spec signs people in (D-68, D-69)" do
       deployment = deployment(%{"signIn" => %{"applications" => []}})
 

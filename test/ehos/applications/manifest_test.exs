@@ -275,8 +275,8 @@ defmodule Ehos.Applications.ManifestTest do
     end
 
     test "the schema version, required fields and types are checked" do
-      assert "schema: must be ehos.manifest/v1 or ehos.manifest/v2" in refused(
-               Map.put(fixture(), "schema", "ehos.manifest/v3")
+      assert "schema: must be ehos.manifest/v1 or ehos.manifest/v2 or ehos.manifest/v3" in refused(
+               Map.put(fixture(), "schema", "ehos.manifest/v4")
              )
 
       assert "capabilities[0].label: can't be blank" in refused(

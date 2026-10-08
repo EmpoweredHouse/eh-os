@@ -144,8 +144,8 @@ defmodule EhosWeb.EhosYamlLive do
     """
   end
 
-  # What EHOS reads from an ehos.yaml's needs, serves, health and sign_in, defaults applied: a file's, or
-  # the keys an ehos.manifest/v2 carries. Only one result is shown at a time, so the ids are
+  # What EHOS reads from an ehos.yaml's needs, serves, health and sign_in, defaults applied: a
+  # file's, or the keys an ehos.manifest/v2 or v3 carries. Only one result is shown at a time, so the ids are
   # unique on the page.
   attr :model, EhosYaml, required: true
 
@@ -159,6 +159,9 @@ defmodule EhosWeb.EhosYamlLive do
         <span id="check-health" class="font-mono text-[12.5px]">
           port {@model.health.port} · ready {@model.health.ready} · live {@model.health.live}
         </span>
+      </:item>
+      <:item :if={EhosYaml.needs_people?(@model.version)} title="needs.people">
+        <span id="check-people">{people(@model.people)}</span>
       </:item>
       <:item title="sign_in">
         <span id="check-sign-in">{sign_in(@model.sign_in)}</span>
@@ -264,6 +267,14 @@ defmodule EhosWeb.EhosYamlLive do
     |> assign(assigns)
     |> assign(:outcome, outcome)
   end
+
+  # D-81: asking grants nothing until someone who manages people agrees.
+  defp people(nil), do: "None: it reads nobody."
+
+  defp people(:read),
+    do:
+      "It reads the company's people as itself, once someone who manages people agrees, and is " <>
+        "given the key it identifies itself with."
 
   # D-69: whether its pages sign people in through EHOS, and for which other applications.
   defp sign_in(nil), do: "None: its pages sign nobody in through EHOS."

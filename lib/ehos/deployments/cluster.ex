@@ -64,8 +64,9 @@ defmodule Ehos.Deployments.Cluster do
   The `EhosDeployment` spec for `deployment` (D-55), decided as the deployment with the id `id`:
   every entry the manifest serves, exposed as the developer asked, since every environment in
   Stage 5 allows exposure; the health port and paths; the migrate command when there is a database
-  to migrate; the data binding; and `signIn` when the manifest declares `sign_in` (D-69), with the
-  other applications it names, sorted, which the operator gives the workload a client key for.
+  to migrate; the data binding; `signIn` when the manifest declares `sign_in` (D-69), with the
+  other applications it names, sorted; and `people: read` when its `needs` asks to read the people
+  (D-81). The operator gives the workload a client key for either.
   `deployment` is the id, which the operator reports its status under and ignores when it builds
   the workload (D-65).
   """
@@ -88,7 +89,12 @@ defmodule Ehos.Deployments.Cluster do
     }
     |> put_data(deployment.data, runtime.database)
     |> put_sign_in(runtime.sign_in)
+    |> put_people(runtime.people)
   end
+
+  # D-81: the workload asks to read the people; the operator gives it a client key for it.
+  defp put_people(spec, nil), do: spec
+  defp put_people(spec, :read), do: Map.put(spec, "people", "read")
 
   defp put_sign_in(spec, nil), do: spec
 

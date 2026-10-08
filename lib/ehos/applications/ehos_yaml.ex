@@ -20,19 +20,22 @@ defmodule Ehos.Applications.EhosYaml do
 
   A refusal lists every reason with the path of the value it is about and the line it is on.
 
-  `ehos.yaml/v1` and `ehos.yaml/v2` exist; v2 adds `sign_in` (D-69). Each later version adds a
+  `ehos.yaml/v1`, `ehos.yaml/v2` and `ehos.yaml/v3` exist; v2 adds `sign_in` (D-69), v3
+  `needs.people` (D-81). Each later version adds a
   schema, a parser and a conversion from the one before it, which changes no meaning (D-51):
   `converted/1` gives a document of an older version in the newest.
   """
 
-  alias Ehos.Applications.EhosYaml.{Database, Health, Path, Serve, SignIn, V1, V2, Yaml}
+  alias Ehos.Applications.EhosYaml.{Database, Health, Path, Serve, SignIn, V1, V2, V3, Yaml}
+  alias Ehos.Applications.Manifest.V2, as: ManifestV2
 
   @enforce_keys [:version, :health]
-  defstruct [:version, :application, :database, :health, :sign_in, serves: []]
+  defstruct [:version, :application, :database, :health, :sign_in, :people, serves: []]
 
   @typedoc """
   A file as EHOS reads it: the version it was written in, the application it names, if any, the
-  database it needs, if any, what it serves, where it is probed, and whether it signs people in.
+  database it needs, if any, what it serves, where it is probed, whether it signs people in, and
+  whether it reads the people (`:read`, D-81).
   """
   @type t :: %__MODULE__{
           version: String.t(),
@@ -40,7 +43,8 @@ defmodule Ehos.Applications.EhosYaml do
           database: Database.t() | nil,
           serves: [Serve.t()],
           health: Health.t(),
-          sign_in: SignIn.t() | nil
+          sign_in: SignIn.t() | nil,
+          people: :read | nil
         }
 
   @typedoc """
@@ -49,8 +53,8 @@ defmodule Ehos.Applications.EhosYaml do
   """
   @type error :: %{path: String.t(), line: pos_integer() | nil, message: String.t()}
 
-  @versions %{"ehos.yaml/v1" => V1, "ehos.yaml/v2" => V2}
-  @latest "ehos.yaml/v2"
+  @versions %{"ehos.yaml/v1" => V1, "ehos.yaml/v2" => V2, "ehos.yaml/v3" => V3}
+  @latest "ehos.yaml/v3"
   @max_bytes 65_536
   @max_errors 50
   @max_length 256
@@ -131,6 +135,7 @@ defmodule Ehos.Applications.EhosYaml do
   """
   @spec converted(term()) :: {:ok, map()} | :error
   def converted(%{"schema" => "ehos.yaml/v1"} = document), do: converted(V2.from_v1(document))
+  def converted(%{"schema" => "ehos.yaml/v2"} = document), do: converted(V3.from_v2(document))
   def converted(%{"schema" => @latest} = document), do: {:ok, document}
   def converted(_document), do: :error
 
@@ -144,7 +149,7 @@ defmodule Ehos.Applications.EhosYaml do
     %{
       "schema" => model.version,
       "application" => model.application,
-      "needs" => %{"database" => model.database && Map.from_struct(model.database)},
+      "needs" => needs(model),
       "serves" => Enum.map(model.serves, &Map.from_struct/1),
       "health" => Map.from_struct(model.health)
     }
@@ -157,6 +162,30 @@ defmodule Ehos.Applications.EhosYaml do
   def keys(version) do
     case schema(version) do
       {:ok, schema} -> schema |> Map.fetch!("properties") |> Map.keys() |> Enum.sort()
+      :error -> []
+    end
+  end
+
+  # Every key the version's needs has, as the file gives it or nil: database as a mapping, people
+  # as its one value.
+  defp needs(model) do
+    for key <- need_keys(model.version), into: %{} do
+      case key do
+        "database" -> {key, model.database && Map.from_struct(model.database)}
+        "people" -> {key, model.people && Atom.to_string(model.people)}
+      end
+    end
+  end
+
+  @doc "Whether `version` has `needs.people` (D-81)."
+  @spec needs_people?(String.t()) :: boolean()
+  def needs_people?(version), do: "people" in need_keys(version)
+
+  # The keys of the version's needs, from its schema: read when asked, so this module does not
+  # depend on its parsers when it compiles.
+  defp need_keys(version) do
+    case schema(version) do
+      {:ok, schema} -> schema |> get_in(["properties", "needs", "properties"]) |> Map.keys()
       :error -> []
     end
   end
@@ -180,7 +209,10 @@ defmodule Ehos.Applications.EhosYaml do
   """
   @spec manifest_additions(t()) :: [{String.t(), String.t()}]
   def manifest_additions(%__MODULE__{} = model) do
-    [{"schema", "ehos.manifest/v2, in place of #{model.version}"}, {"ehos_yaml", model.version}] ++
+    [
+      {"schema", "#{manifest_version(model.version)}, in place of #{model.version}"},
+      {"ehos_yaml", model.version}
+    ] ++
       if(model.application,
         do: [],
         else: [{"application", "from the contract, when the manifest is generated"}]
@@ -192,6 +224,10 @@ defmodule Ehos.Applications.EhosYaml do
         {"offers", "from the contracts: the capabilities and roles they declare"}
       ]
   end
+
+  # D-81: the oldest manifest version that takes the file's version, so an older file's stays v2.
+  defp manifest_version(version),
+    do: Enum.find(ManifestV2.schemas(), &(version in ManifestV2.ehos_yamls(&1)))
 
   defp dispatch(%{"schema" => version} = data) when is_map_key(@versions, version),
     do: Map.fetch!(@versions, version).read(data)

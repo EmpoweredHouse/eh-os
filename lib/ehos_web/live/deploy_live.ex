@@ -1,7 +1,7 @@
 defmodule EhosWeb.DeployLive do
   @moduledoc """
-  Deploying an application's image, by digest, with its `ehos.manifest/v2`, to an environment
-  (D-52, D-53), as `POST /api/deployments` does.
+  Deploying an application's image, by digest, with its `ehos.manifest/v2` or `v3`, to an
+  environment (D-52, D-53), as `POST /api/deployments` does.
 
   The person chooses one of the environments their `ehos.application.deploy` reaches, names the
   image and pastes or uploads the manifest. `Ehos.Deployments.preview/3` then shows what the
@@ -32,7 +32,7 @@ defmodule EhosWeb.DeployLive do
       <.header>
         Deploy
         <:subtitle>
-          An image, by digest, with its ehos.manifest/v2, to an environment. See
+          An image, by digest, with its ehos.manifest/v2 or v3, to an environment. See
           docs/manifest.md for the manifest.
         </:subtitle>
       </.header>
@@ -198,6 +198,20 @@ defmodule EhosWeb.DeployLive do
           />
         </:item>
       </.list>
+
+      <.notice :if={@pending.preview.people} id="deploy-people">
+        <%= cond do %>
+          <% Map.get(@pending.preview.people, :removes) -> %>
+            This deployment stops reading the company's people: the deployment in force in {@pending.preview.environment.name} asks to, and this one does not.
+          <% @pending.preview.people.adds -> %>
+            This deployment asks to read the company's people: {@pending.preview.application} will be
+            given a key to identify itself to EHOS in {@pending.preview.environment.name}, and reads
+            the people only once someone who manages people agrees there.
+          <% true -> %>
+            It reads the company's people, as the deployment in force there does, once someone who
+            manages people agrees.
+        <% end %>
+      </.notice>
 
       <section :if={@pending.preview.sign_in} id="deploy-sign-in" class="space-y-2">
         <.notice :if={@pending.preview.sign_in.adds} id="deploy-sign-in-added">

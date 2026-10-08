@@ -18,7 +18,8 @@ defmodule Ehos.Applications.Manifest.Capability do
   # The declaration a capability is derived from, one per capability (D-73). v1 knows commands only.
   @declarations %{
     "ehos.manifest/v1" => [:command],
-    "ehos.manifest/v2" => [:command, :query, :record]
+    "ehos.manifest/v2" => [:command, :query, :record],
+    "ehos.manifest/v3" => [:command, :query, :record]
   }
 
   @primary_key false

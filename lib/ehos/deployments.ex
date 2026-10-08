@@ -74,6 +74,11 @@ defmodule Ehos.Deployments do
     names, whether no deployment in force there names it (`new`, `Ehos.SignIn.Agreements.named/2`)
     and whether its side has agreed (`agreed`, D-70). One not agreed is deployed all the same, and its pages get
     no credential for it until its side agrees;
+  - `people`, what the deployment changes of reading the people against the deployments in force
+    there: `%{adds: true}` when it asks and none of them does, `%{adds: false}` when it asks as
+    they do, `%{removes: true}` when it does not ask and one of them does, and nil when neither.
+    The authority digest does not show it, so it is said here; the reading itself waits for a
+    people manager (D-81);
   - `refusals`, why the deployment would be refused, empty when it would not.
   """
   @type preview :: %{
@@ -94,6 +99,7 @@ defmodule Ehos.Deployments do
               applications: [%{name: String.t(), new: boolean(), agreed: boolean()}]
             }
             | nil,
+          people: %{adds: boolean()} | %{removes: true} | nil,
           refusals: [String.t()]
         }
 
@@ -104,7 +110,7 @@ defmodule Ehos.Deployments do
 
   Someone who holds it nowhere that could reach the environment is refused before the document is
   read, as a submission is (D-50). A document EHOS refuses gives its reasons, as a submission
-  would. Only an `ehos.manifest/v2` can be deployed: a v1 says nothing about the workload.
+  would. Only an `ehos.manifest/v2` or `v3` can be deployed: a v1 says nothing about the workload.
   """
   @spec preview(Scope.t() | nil, Environment.t(), binary()) ::
           {:ok, preview()} | {:error, :forbidden} | {:error, [String.t()]}
@@ -147,7 +153,7 @@ defmodule Ehos.Deployments do
   defp deployable({:ok, %{manifest: %Manifest{}}}) do
     {:error,
      [
-       "a deployment needs an ehos.manifest/v2: an ehos.manifest/v1 says nothing about the " <>
+       "a deployment needs an ehos.manifest/v2 or v3: an ehos.manifest/v1 says nothing about the " <>
          "workload, what it needs, serves or is probed on"
      ]}
   end
@@ -208,6 +214,7 @@ defmodule Ehos.Deployments do
       register: %{needed: register_needed, held: register_held},
       needs: Enum.map(needs, &Map.delete(&1, :resolved)),
       sign_in: sign_in(environment, application, runtime),
+      people: people(environment, application, runtime),
       refusals:
         for(%{need: need, binding: {:refused, reason}} <- needs, do: "needs.#{need}: #{reason}") ++
           naming ++
@@ -236,6 +243,26 @@ defmodule Ehos.Deployments do
           %{name: name, new: before == nil or name not in before, agreed: name in agreed}
         end
     }
+  end
+
+  # D-81: what the deployment asks of the people, against the deployment in force there, which the
+  # authority digest does not show: needs.people is not part of a manifest's authority.
+  defp people(environment, application, %EhosYaml{people: people}) do
+    # An application EHOS does not know yet has no deployment there, so nothing reads.
+    case {people, application != nil and reads_people?(environment, application)} do
+      {:read, reads?} -> %{adds: not reads?}
+      {nil, true} -> %{removes: true}
+      {nil, _none} -> nil
+    end
+  end
+
+  defp reads_people?(environment, application) do
+    Repo.exists?(
+      from d in Deployment,
+        where:
+          d.application_id == ^application.id and d.environment_id == ^environment.id and
+            d.state in @in_force and fragment("?->>'people' = 'read'", d.spec)
+    )
   end
 
   defp needs(environment, application, %EhosYaml{database: database}) do
@@ -327,8 +354,8 @@ defmodule Ehos.Deployments do
   def summary(reason), do: "the deployment was refused (#{inspect(reason)})"
 
   @doc """
-  Deploys `image`, pinned by digest, with `document`, an `ehos.manifest/v2`, to `environment`, as
-  a decision of `scope` (D-52, D-53).
+  Deploys `image`, pinned by digest, with `document`, an `ehos.manifest/v2` or `v3`, to
+  `environment`, as a decision of `scope` (D-52, D-53).
 
   Refused, and recorded, without reading the document when the person holds
   `ehos.application.deploy` nowhere that reaches the environment (D-50), and without a decision
