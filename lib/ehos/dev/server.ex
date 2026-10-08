@@ -663,8 +663,7 @@ defmodule Ehos.Dev.Server do
       # may have made billable resources already, and a profile that later names another account
       # must not make a second set there.
       {_output, 0} ->
-        with :ok <- pin(server),
-             do: if(Provider.instance(server.provider) in removed, do: forget(server), else: :ok)
+        with :ok <- pin(server), do: forget_removed(server, removed)
 
       {output, status} when is_binary(output) ->
         unpinned =
@@ -680,6 +679,10 @@ defmodule Ehos.Dev.Server do
       result ->
         failure("tofu", result)
     end
+  end
+
+  defp forget_removed(server, removed) do
+    if Provider.instance(server.provider) in removed, do: forget(server), else: :ok
   end
 
   # Written once, before anything is made, so a failed apply that made part of the server still
