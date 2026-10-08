@@ -255,7 +255,9 @@ defmodule Ehos.RoleBindings do
   # P-6: an application role is bound in one environment, never at a wider scope.
   defp role_capabilities(_role, _binding_scope), do: {:error, :needs_environment}
 
-  defp namespace(role), do: role |> String.split(".", parts: 2) |> hd()
+  @doc "The part of a role's name before its first dot: `ehos`, or the application it belongs to."
+  @spec namespace(String.t()) :: String.t()
+  def namespace(role), do: role |> String.split(".", parts: 2) |> hd()
 
   defp in_force(application_id, environment_id),
     do: Applications.roles_in_force(application_id, environment_id) || %{}
@@ -263,12 +265,41 @@ defmodule Ehos.RoleBindings do
   defp not_escalating(_binder, :application, _capabilities, _binding_scope), do: :ok
 
   defp not_escalating(binder, :platform, capabilities, binding_scope) do
-    authority_scope = authority_scope(binding_scope)
-
-    if Enum.all?(capabilities, &Authority.allowed?(binder, &1, authority_scope)),
+    if holds_all?(binder, capabilities, authority_scope(binding_scope)),
       do: :ok,
       else: {:error, :escalation}
   end
+
+  @doc """
+  Where `binder` may bind each platform role without raising anyone above themselves (FM-17): a
+  function of the role and a scope, by ids, true where they hold every capability it grants. The
+  bindings page offers a platform role only there; `bind/4` decides, and records. The binder's
+  scopes are read once per capability, however many roles and scopes are asked about.
+  """
+  @spec within_binder(Person.t() | nil) :: (String.t(), Authority.scope() -> boolean())
+  def within_binder(binder) do
+    roles = Authority.roles()
+
+    held =
+      roles
+      |> Map.values()
+      |> List.flatten()
+      |> Enum.uniq()
+      |> Map.new(&{&1, Authority.scopes(binder, &1)})
+
+    fn role, scope ->
+      case Map.fetch(roles, role) do
+        {:ok, capabilities} -> Enum.all?(capabilities, &held_at?(held, &1, scope))
+        :error -> false
+      end
+    end
+  end
+
+  defp held_at?(held, capability, scope),
+    do: Enum.any?(Map.fetch!(held, capability), &Authority.contains?(&1, scope))
+
+  defp holds_all?(binder, capabilities, scope),
+    do: Enum.all?(capabilities, &Authority.allowed?(binder, &1, scope))
 
   # FM-18: an agent never holds more than its owner, whatever its role's kind. A disabled owner
   # holds nothing, so their agent can be bound nothing.

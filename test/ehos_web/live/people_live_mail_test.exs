@@ -89,11 +89,11 @@ defmodule EhosWeb.PeopleLiveMailTest do
       {:ok, _person, _token} = Accounts.invite_person(other.email)
       {:ok, bindings, _html} = conn |> log_in_person(administrator) |> live(~p"/bindings")
 
+      bindings |> element("[id='role-option-ehos.platform_operator']") |> render_click()
+
       html =
         bindings
-        |> form("#bind-form",
-          binding: %{principal_id: other.id, role: "ehos.platform_operator", scope: "platform"}
-        )
+        |> form("#bind-form", binding: %{principal_id: other.id, scope: "platform"})
         |> render_submit()
 
       assert html =~ "earlier sign-in link no longer works"
@@ -143,10 +143,10 @@ defmodule EhosWeb.PeopleLiveMailTest do
     {:ok, page, _html} = conn |> log_in_person(administrator) |> live(~p"/bindings")
 
     bind = fn view, person ->
+      view |> element("[id='role-option-ehos.platform_operator']") |> render_click()
+
       view
-      |> form("#bind-form",
-        binding: %{principal_id: person.id, role: "ehos.platform_operator", scope: "platform"}
-      )
+      |> form("#bind-form", binding: %{principal_id: person.id, scope: "platform"})
       |> render_submit()
     end
 

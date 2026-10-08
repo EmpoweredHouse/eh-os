@@ -20,16 +20,16 @@ a step's issue is opened when the step starts.
 | 6 · The workload principal and the people manager's agreement (D-81) | ☑ merged on 8 October 2026 (`d2307d6`) | [#266](https://github.com/EmpoweredHouse/eh-os/issues/266); PR #271 |
 | 7 · `client_credentials` and a workload at `/api/people` (D-81) | ☑ merged on 8 October 2026 (`8ae669f`) | [#274](https://github.com/EmpoweredHouse/eh-os/issues/274); PR #275 |
 | 8 · The people client in `eh_os_contract_auth` (D-81, eh-os-contract) | ☑ merged on 8 October 2026 (eh-os-contract `7e6b8c9`), no tag: pinned by SHA (the user's choice) | [eh-os-contract#252](https://github.com/EmpoweredHouse/eh-os-contract/issues/252); eh-os-contract PR #253 |
-| 9 · appunite-equipment chooses an employee from EHOS | ☐ | — |
+| 9 · appunite-equipment chooses an employee from EHOS | ☑ on Stage 10's server on 8 October 2026 (appunite-equipment `67e3e91`) | [#294](https://github.com/EmpoweredHouse/eh-os/issues/294); appunite-equipment PR #5 |
+| 9b · Binding a role from a list of what it grants (#295, found in step 9) | ◐ on `stage-11/09b-binding-picker`, under review | [#295](https://github.com/EmpoweredHouse/eh-os/issues/295) |
 | 10 · The closing test | ☐ | — |
 | 11 · Close the stage | ☐ | — |
 
-**Current:** steps 1 to 8 are merged. eh-os-contract carries the people client and
-`ehos.manifest/v3` at `7e6b8c9`, untagged: a tag would release the engine's unreleased work too,
-so an application pins that commit. `docs/ehos-yaml.md`'s example is `ehos.yaml/v3`.
+**Current:** steps 1 to 9 are done: appunite-equipment, on Stage 10's server, offers EHOS's
+people in its forms once a people manager agreed. Binding its role there showed the bindings page's
+role and scope fields hard to use; the user chose to fix it in this stage (9b, #295).
 
-**Next:** step 9, appunite-equipment chooses an employee from EHOS, pinning eh-os-contract at
-`7e6b8c9`.
+**Next:** 9b's pull request; then step 10, the closing test on the local cluster, and step 11.
 
 ## Context
 
@@ -165,6 +165,13 @@ and the milestone.
 - Deployed on the local cluster, then on Stage 10's server, where the administrator (the user)
   gives the agreement on the people page; a role holding `ehos.people.manage` alone waits until a
   client has someone who manages people without running the platform.
+
+### 9b · Binding a role from a list of what it grants (#295)
+
+Found binding `appunite-equipment.equipment_manager` on the server in step 9. The bindings page
+picks the role from a list grouped as the platform's and each application's, each row its title and
+what it grants, and offers only the scopes the chosen role can be bound in; one is chosen at once.
+`Ehos.RoleBindings.bind/4` still decides and records.
 
 ### 10 · The closing test
 
