@@ -67,17 +67,6 @@ defmodule Ehos.Dev.ServerTest do
     %{opts: opts, dir: Path.join(home, "trial")}
   end
 
-  describe "parse_oci_config/2" do
-    test "reads the profile asked for, inheriting from [DEFAULT], and says when it lacks one" do
-      contents = "[DEFAULT]\ntenancy=t1\nregion=r1\n[other]\ntenancy = t2\n"
-
-      assert {:ok, %{tenancy: "t1", region: "r1"}} = Server.parse_oci_config(contents, "DEFAULT")
-      assert {:ok, %{tenancy: "t2", region: "r1"}} = Server.parse_oci_config(contents, "other")
-      assert {:error, message} = Server.parse_oci_config("[other]\ntenancy=t2\n", "other")
-      assert message =~ "[other]"
-    end
-  end
-
   describe "every command" do
     test "refuses without a passphrase of at least 16 characters, before running anything",
          %{opts: opts} do
@@ -413,6 +402,134 @@ defmodule Ehos.Dev.ServerTest do
                Server.up(Keyword.put(opts, :ssh_key, Path.join(tmp_dir, "none")))
 
       assert message =~ "ssh-keygen -t ed25519"
+    end
+  end
+
+  describe "up/1 on AWS and GCP (D-83)" do
+    setup do
+      stub(CommandRunnerMock, :run, fn "ssh", _args -> {"status: done\n", 0} end)
+      :ok
+    end
+
+    test "runs the provider's module with its variables, and records the provider", %{
+      opts: opts,
+      dir: dir
+    } do
+      for {provider, extra, module, expected} <- [
+            {"aws", [aws_profile: "ehos"], "deploy/tofu/aws",
+             %{"region" => "eu-central-1", "aws_profile" => "ehos"}},
+            {"gcp", [gcp_project: "acme-ehos"], "deploy/tofu/gcp",
+             %{"region" => "europe-west3", "project" => "acme-ehos"}}
+          ] do
+        test_pid = self()
+        File.rm_rf!(dir)
+
+        stub(CommandRunnerMock, :run_env, fn "tofu", args, _env ->
+          send(test_pid, {:tofu, args})
+          tofu(args)
+        end)
+
+        opts =
+          opts |> Keyword.merge(extra) |> Keyword.merge(provider: provider, env: fn _ -> nil end)
+
+        assert {:ok, _message} = Server.up(opts)
+
+        assert [{:tofu, ["-chdir=" <> chdir | _]} | _] = drain()
+        assert String.ends_with?(chdir, module)
+
+        vars = dir |> Path.join("server.tfvars.json") |> File.read!() |> Jason.decode!()
+        assert Map.take(vars, Map.keys(expected)) == expected
+        refute Map.has_key?(vars, "tenancy_ocid")
+        assert vars["ssh_from"] == ["198.51.100.4/32"]
+
+        assert dir |> Path.join("installation.json") |> File.read!() |> Jason.decode!() ==
+                 %{"provider" => provider}
+      end
+    end
+
+    test "replaces the provider's own instance when asked to", %{opts: opts} do
+      test_pid = self()
+
+      stub(CommandRunnerMock, :run_env, fn "tofu", args, _env ->
+        send(test_pid, {:tofu, args})
+
+        if "show" in args,
+          do: {plan_json(["delete", "create"], "aws_instance.server"), 0},
+          else: tofu(args)
+      end)
+
+      assert {:ok, _message} = Server.up(Keyword.merge(opts, provider: "aws", replace: true))
+      assert [plan] = for({:tofu, [_chdir, "plan" | args]} <- drain(), do: args)
+      assert "-replace=aws_instance.server" in plan
+    end
+
+    test "keeps the provider, project and region it used before", %{opts: opts, dir: dir} do
+      stub(CommandRunnerMock, :run_env, fn "tofu", args, _env -> tofu(args) end)
+      vars = fn -> dir |> Path.join("server.tfvars.json") |> File.read!() |> Jason.decode!() end
+
+      first = Keyword.merge(opts, provider: "gcp", gcp_project: "acme", region: "europe-west4")
+      assert {:ok, _} = Server.up(first)
+      assert {:ok, _} = Server.up(Keyword.put(opts, :env, fn _ -> nil end))
+      assert %{"project" => "acme", "region" => "europe-west4"} = vars.()
+    end
+
+    test "refuses to move an installation to another provider", %{opts: opts, dir: dir} do
+      stub(CommandRunnerMock, :run_env, fn "tofu", args, _env -> tofu(args) end)
+      assert {:ok, _} = Server.up(Keyword.merge(opts, provider: "aws"))
+
+      assert {:error, message} = Server.up(Keyword.merge(opts, provider: "gcp", gcp_project: "p"))
+      assert message =~ "ehos-trial is on aws, not gcp" and message =~ "--name"
+
+      assert Jason.decode!(File.read!(Path.join(dir, "installation.json"))) == %{
+               "provider" => "aws"
+             }
+    end
+
+    test "reads an installation made before D-83 as Oracle's", %{opts: opts, dir: dir} do
+      File.mkdir_p!(dir)
+      File.write!(Path.join(dir, "server.tfvars.json"), ~s({"availability_domain": 0}))
+
+      assert {:error, message} = Server.up(Keyword.merge(opts, provider: "aws"))
+      assert message =~ "is on oci, not aws"
+    end
+
+    test "says which providers there are, and that GCP needs a project", %{opts: opts} do
+      assert {:error, message} = Server.up(Keyword.put(opts, :provider, "azure"))
+      assert message =~ "aws, gcp, oci"
+
+      assert {:error, message} =
+               Server.up(Keyword.merge(opts, provider: "gcp", env: fn _ -> nil end))
+
+      assert message =~ "--gcp-project"
+    end
+
+    test "says to try another zone when the provider has no capacity", %{opts: opts} do
+      stub(CommandRunnerMock, :run_env, fn
+        "tofu", [_chdir, "apply" | _], _env ->
+          {"Error: creating EC2 Instance: InsufficientInstanceCapacity", 1}
+
+        "tofu", args, _env ->
+          tofu(args)
+      end)
+
+      assert {:error, message} = Server.up(Keyword.put(opts, :provider, "aws"))
+      assert message =~ "another --availability-domain" and message =~ "zones"
+    end
+
+    test "says where to compare the host key on the provider's console", %{opts: opts, dir: dir} do
+      stub(CommandRunnerMock, :run_env, fn "tofu", args, _env ->
+        if "apply" in args and "-refresh-only" not in args do
+          File.write!(
+            Path.join(dir, "known_hosts"),
+            "#{@address} ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHJW8mIz6TFSkLmac1HAw5DFrXN80G7PEP11G/LYZ4qF\n"
+          )
+        end
+
+        tofu(args)
+      end)
+
+      assert {:ok, message} = Server.up(Keyword.merge(opts, provider: "gcp", gcp_project: "p"))
+      assert message =~ "serial port output"
     end
   end
 
@@ -756,11 +873,11 @@ defmodule Ehos.Dev.ServerTest do
     end
   end
 
-  defp plan_json(instance_actions) do
+  defp plan_json(instance_actions, instance \\ "oci_core_instance.server") do
     Jason.encode!(%{
       "resource_changes" => [
         %{"address" => "oci_core_security_list.this", "change" => %{"actions" => ["update"]}},
-        %{"address" => "oci_core_instance.server", "change" => %{"actions" => instance_actions}}
+        %{"address" => instance, "change" => %{"actions" => instance_actions}}
       ]
     })
   end

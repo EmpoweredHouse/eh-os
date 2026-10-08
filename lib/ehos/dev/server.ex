@@ -2,12 +2,15 @@ defmodule Ehos.Dev.Server do
   @moduledoc """
   Makes, reaches and removes the server under an installation (D-77), behind `mix ehos.server`.
 
-  The server is described by the OpenTofu module in `deploy/tofu/oci`, and k3s is installed on it
-  by its cloud-init document on the first boot. Each installation has a directory outside the
+  The server is described by its provider's OpenTofu module, `deploy/tofu/<provider>`: Oracle
+  Cloud, AWS or GCP (D-83, `Ehos.Dev.Server.Provider`), and k3s is installed on it by the shared
+  cloud-init document on the first boot. Each installation has a directory outside the
   repository, `~/.ehos/<name>`, readable by its owner alone, which holds:
 
-    * `server.tfvars.json`, the module's variables, none of them secret: the tenancy and region
-      from `~/.oci/config`, the public SSH key, and the addresses SSH is admitted from;
+    * `installation.json`, the provider `up` made the server on; an installation without it is
+      Oracle's, as every one was before D-83;
+    * `server.tfvars.json`, the module's variables, none of them secret: the provider's account,
+      region and profile, the public SSH key, and the addresses SSH is admitted from;
     * `terraform.tfstate`, OpenTofu's state, encrypted under the passphrase in
       `EHOS_STATE_PASSPHRASE`, which OpenTofu gets in its environment and never on a command line;
     * `known_hosts`, the server's SSH host key, recorded when `up` first reaches it;
@@ -18,18 +21,19 @@ defmodule Ehos.Dev.Server do
   """
 
   alias Ehos.Dev.CommandRunner
+  alias Ehos.Dev.Server.Provider
 
-  @module "deploy/tofu/oci"
   @default_name "trial"
   @default_port 16_443
   @user "ubuntu"
 
-  @enforce_keys [:name, :dir, :passphrase, :ssh_key, :runner, :progress]
+  @enforce_keys [:name, :provider, :dir, :passphrase, :ssh_key, :runner, :progress]
   defstruct @enforce_keys ++ [:sleep]
 
   @typedoc "One installation's server, and how to reach it."
   @type t :: %__MODULE__{
           name: String.t(),
+          provider: Provider.t(),
           dir: Path.t(),
           passphrase: String.t(),
           ssh_key: Path.t(),
@@ -52,8 +56,10 @@ defmodule Ehos.Dev.Server do
     * `:passphrase` — encrypts OpenTofu's state. Defaults to `EHOS_STATE_PASSPHRASE`.
     * `:ssh_key` — the private key the operator logs in with; its `.pub` beside it is put on the
       server. Defaults to `~/.ssh/ehos_oci`.
-    * `:oci_config` and `:oci_profile` — the provider's configuration file and profile, which
-      name the tenancy and region. Default to `~/.oci/config` and `DEFAULT`.
+    * `:provider` — `"oci"`, `"aws"` or `"gcp"`. Defaults to the one `up` made the server on, or
+      Oracle's. An installation stays on its provider: another one is refused.
+    * `:oci_config`, `:oci_profile`, `:aws_profile`, `:gcp_project` and `:region` — where the
+      provider's account and region come from; see `Ehos.Dev.Server.Provider.variables/3`.
     * `:ssh_from` — the CIDR blocks SSH is admitted from. Defaults to this machine's public
       address, asked of `:detect_address`.
     * `:availability_domain` — which availability domain, from 0. Defaults to the one `up` used
@@ -69,13 +75,14 @@ defmodule Ehos.Dev.Server do
   def up(opts \\ []) do
     with {:ok, server} <- setup(opts),
          {:ok, public_key} <- read_public_key(server),
-         {:ok, oci} <- read_oci_config(opts),
+         {:ok, provider_vars} <-
+           Provider.variables(server.provider, opts, &previous(server, &1, &2)),
          {:ok, ssh_from} <- ssh_from(opts) do
       # A plan refused for removing the server leaves the variables as they were, so the next
       # `up` without options plans what the server already is.
       before = File.read(vars_path(server))
 
-      with :ok <- write_vars(server, oci, public_key, ssh_from, opts),
+      with :ok <- write_vars(server, provider_vars, public_key, ssh_from, opts),
            :ok <- init(server),
            :ok <- apply_module(server, ssh_from, Keyword.get(opts, :replace, false)),
            {:ok, address} <- address(server),
@@ -190,47 +197,6 @@ defmodule Ehos.Dev.Server do
   end
 
   @doc """
-  Reads the tenancy and the region of `profile` from the contents of an OCI configuration file.
-
-      iex> Ehos.Dev.Server.parse_oci_config("[DEFAULT]\\nuser=u\\ntenancy=ocid1.tenancy.oc1..t\\nregion=eu-frankfurt-1\\n", "DEFAULT")
-      {:ok, %{tenancy: "ocid1.tenancy.oc1..t", region: "eu-frankfurt-1"}}
-  """
-  @spec parse_oci_config(String.t(), String.t()) ::
-          {:ok, %{tenancy: String.t(), region: String.t()}} | {:error, String.t()}
-  def parse_oci_config(contents, profile) do
-    {_section, sections} =
-      contents
-      |> String.split(~r/\R/)
-      |> Enum.map(&String.trim/1)
-      |> Enum.reduce({nil, %{}}, &config_line/2)
-
-    # A profile inherits what it does not set from [DEFAULT], as the OCI SDKs read it.
-    case Map.merge(Map.get(sections, "DEFAULT", %{}), Map.get(sections, profile, %{})) do
-      %{"tenancy" => tenancy, "region" => region} when tenancy != "" and region != "" ->
-        {:ok, %{tenancy: tenancy, region: region}}
-
-      _other ->
-        {:error, "~/.oci/config has no `tenancy` and `region` in its [#{profile}] profile"}
-    end
-  end
-
-  defp config_line("[" <> rest, {_section, sections}),
-    do: {String.trim_trailing(rest, "]"), sections}
-
-  defp config_line(line, {section, sections}) when is_binary(section) do
-    case String.split(line, "=", parts: 2) do
-      [key, value] ->
-        {key, value} = {String.trim(key), String.trim(value)}
-        {section, Map.update(sections, section, %{key => value}, &Map.put(&1, key, value))}
-
-      _other ->
-        {section, sections}
-    end
-  end
-
-  defp config_line(_line, acc), do: acc
-
-  @doc """
   Whether `name` may name an installation: 2 to 16 lowercase letters, digits and hyphens,
   starting with a letter, as the OpenTofu module's variable requires.
   """
@@ -258,19 +224,56 @@ defmodule Ehos.Dev.Server do
 
       true ->
         home = opts |> Keyword.get(:home, "~/.ehos") |> Path.expand()
+        dir = Path.join(home, name)
 
-        {:ok,
-         %__MODULE__{
-           name: name,
-           dir: Path.join(home, name),
-           passphrase: passphrase,
-           ssh_key: opts |> Keyword.get(:ssh_key, "~/.ssh/ehos_oci") |> Path.expand(),
-           runner: Keyword.get(opts, :runner, CommandRunner.System),
-           progress: Keyword.get(opts, :progress, fn _line -> :ok end),
-           sleep: Keyword.get(opts, :sleep, &Process.sleep/1)
-         }}
+        with {:ok, provider} <- provider(dir, name, opts[:provider]) do
+          {:ok,
+           %__MODULE__{
+             name: name,
+             provider: provider,
+             dir: dir,
+             passphrase: passphrase,
+             ssh_key: opts |> Keyword.get(:ssh_key, "~/.ssh/ehos_oci") |> Path.expand(),
+             runner: Keyword.get(opts, :runner, CommandRunner.System),
+             progress: Keyword.get(opts, :progress, fn _line -> :ok end),
+             sleep: Keyword.get(opts, :sleep, &Process.sleep/1)
+           }}
+        end
     end
   end
+
+  # The provider `up` recorded, or Oracle's for an installation made before D-83. Another provider
+  # for an installation that has one would plan to remove everything it made on the first, with
+  # the state of one module read by another, so it is refused.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp provider(dir, name, asked) do
+    recorded =
+      case File.read(Path.join(dir, "installation.json")) do
+        {:ok, contents} -> contents |> Jason.decode() |> recorded_provider()
+        {:error, _none} -> if File.exists?(Path.join(dir, "server.tfvars.json")), do: "oci"
+      end
+
+    case {recorded, asked} do
+      {nil, nil} ->
+        {:ok, :oci}
+
+      {nil, asked} ->
+        Provider.parse(asked)
+
+      {recorded, asked} when asked in [nil, recorded] ->
+        Provider.parse(recorded)
+
+      {recorded, asked} ->
+        with {:ok, _asked} <- Provider.parse(asked) do
+          {:error,
+           "ehos-#{name} is on #{recorded}, not #{asked}. Choose another --name for a server on " <>
+             "#{asked}; once `mix ehos.server down` has removed this one, #{dir} can be deleted"}
+        end
+    end
+  end
+
+  defp recorded_provider({:ok, %{"provider" => provider}}) when is_binary(provider), do: provider
+  defp recorded_provider(_other), do: "oci"
 
   # sobelow_skip ["Traversal.FileModule"]
   defp read_public_key(server) do
@@ -282,21 +285,6 @@ defmodule Ehos.Dev.Server do
         {:error,
          "#{server.ssh_key}.pub is missing. Make the key with " <>
            "`ssh-keygen -t ed25519 -f #{server.ssh_key}`"}
-    end
-  end
-
-  # sobelow_skip ["Traversal.FileModule"]
-  defp read_oci_config(opts) do
-    path = opts |> Keyword.get(:oci_config, "~/.oci/config") |> Path.expand()
-    profile = Keyword.get(opts, :oci_profile, "DEFAULT")
-
-    case File.read(path) do
-      {:ok, contents} ->
-        with {:ok, oci} <- parse_oci_config(contents, profile),
-             do: {:ok, Map.put(oci, :profile, profile)}
-
-      {:error, _reason} ->
-        {:error, "#{path} is missing. Create an API key in Oracle Cloud's console (D-77)"}
     end
   end
 
@@ -336,24 +324,27 @@ defmodule Ehos.Dev.Server do
   end
 
   # sobelow_skip ["Traversal.FileModule"]
-  defp write_vars(server, oci, public_key, ssh_from, opts) do
-    vars = %{
-      name: server.name,
-      tenancy_ocid: oci.tenancy,
-      region: oci.region,
-      oci_profile: oci.profile,
-      availability_domain:
-        Keyword.get_lazy(opts, :availability_domain, fn ->
-          previous(server, "availability_domain", 0)
-        end),
-      ssh_public_key: public_key,
-      ssh_from: ssh_from
-    }
+  defp write_vars(server, provider_vars, public_key, ssh_from, opts) do
+    vars =
+      Map.merge(provider_vars, %{
+        name: server.name,
+        # On AWS and GCP, which of the region's zones, in the provider's order.
+        availability_domain:
+          Keyword.get_lazy(opts, :availability_domain, fn ->
+            previous(server, "availability_domain", 0)
+          end),
+        ssh_public_key: public_key,
+        ssh_from: ssh_from
+      })
+
+    installation = %{provider: Provider.name(server.provider)}
 
     with :ok <- File.mkdir_p(server.dir),
          :ok <- File.chmod(server.dir, 0o700),
          :ok <- File.write(vars_path(server), Jason.encode_to_iodata!(vars, pretty: true)),
-         :ok <- File.chmod(vars_path(server), 0o600) do
+         :ok <- File.chmod(vars_path(server), 0o600),
+         :ok <- File.write(installation_path(server), Jason.encode_to_iodata!(installation)),
+         :ok <- File.chmod(installation_path(server), 0o600) do
       :ok
     else
       {:error, reason} ->
@@ -427,7 +418,8 @@ defmodule Ehos.Dev.Server do
     try do
       # `--replace` makes the server again even when nothing about it changed, which is how a
       # changed cloud-init document or a newer image reaches it.
-      replacing = if replace?, do: ["-replace=oci_core_instance.server"], else: []
+      instance = Provider.instance(server.provider)
+      replacing = if replace?, do: ["-replace=#{instance}"], else: []
 
       with :ok <-
              tofu(server, ["plan", "-input=false", "-out=#{plan}" | replacing ++ var_file(server)]),
@@ -438,13 +430,13 @@ defmodule Ehos.Dev.Server do
           # same address: what was recorded about the old one is forgotten once it is gone, and
           # kept when the apply failed and it is still there.
           {_output, 0} ->
-            if "oci_core_instance.server" in removed, do: forget(server), else: :ok
+            if instance in removed, do: forget(server), else: :ok
 
           {output, status} when is_binary(output) ->
             {:error,
              "`tofu apply` failed with exit status #{status}:\n" <>
                errors(output) <>
-               capacity_hint(output)}
+               Provider.capacity_hint(server.provider, output)}
 
           result ->
             failure("tofu", result)
@@ -484,14 +476,6 @@ defmodule Ehos.Dev.Server do
        "--replace; a different --availability-domain than before is a different server"}
   end
 
-  defp capacity_hint(output) do
-    if output =~ "Out of host capacity",
-      do:
-        "\nOracle has no Ampere capacity there now: run it again later, or, where the region " <>
-          "has more than one availability domain, with another --availability-domain (from 0)",
-      else: ""
-  end
-
   # The state's address is what the last apply saw. One interrupted while the server was being
   # made can keep the address the server had then, which the provider may since have given to
   # someone else's machine, so the state is refreshed from the provider first.
@@ -501,7 +485,7 @@ defmodule Ehos.Dev.Server do
              "apply",
              "-refresh-only",
              # The instance and what it depends on, not the rest: its address is all this needs.
-             "-target=oci_core_instance.server",
+             "-target=#{Provider.instance(server.provider)}",
              "-input=false",
              "-auto-approve" | var_file(server)
            ]),
@@ -643,8 +627,8 @@ defmodule Ehos.Dev.Server do
   end
 
   # The host key was trusted on first contact. Its fingerprint, as `ssh-keygen -l` prints it, can
-  # be compared with the ones cloud-init writes to the instance's console history in Oracle's
-  # console, which no one between this machine and the server can change.
+  # be compared with the ones cloud-init writes to the instance's console output, which no one
+  # between this machine and the server can change.
   defp host_key_note(server, address) do
     case host_key_fingerprints(Path.join(server.dir, "known_hosts"), address) do
       [] ->
@@ -652,7 +636,7 @@ defmodule Ehos.Dev.Server do
 
       fingerprints ->
         "Its SSH host key, trusted on first contact, is #{Enum.join(fingerprints, ", ")}; " <>
-          "compare it with the console history of the instance in Oracle's console. "
+          "compare it with #{Provider.console(server.provider)}. "
     end
   end
 
@@ -872,7 +856,8 @@ defmodule Ehos.Dev.Server do
       {"TF_IN_AUTOMATION", "1"}
     ]
 
-    server.runner.run_env("tofu", ["-chdir=#{Path.expand(@module)}" | args] ++ ["-no-color"], env)
+    module = Path.expand(Provider.module(server.provider))
+    server.runner.run_env("tofu", ["-chdir=#{module}" | args] ++ ["-no-color"], env)
   end
 
   # sobelow_skip ["Traversal.FileModule"]
@@ -880,6 +865,7 @@ defmodule Ehos.Dev.Server do
 
   defp var_file(server), do: ["-var-file=#{vars_path(server)}"]
   defp vars_path(server), do: Path.join(server.dir, "server.tfvars.json")
+  defp installation_path(server), do: Path.join(server.dir, "installation.json")
   defp kubeconfig_path(server), do: Path.join(server.dir, "kubeconfig")
   defp tunnel_path(server), do: Path.join(server.dir, "tunnel.json")
   defp socket_path(server), do: Path.join(server.dir, "tunnel.sock")
