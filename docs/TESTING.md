@@ -1,9 +1,9 @@
 # Testing and evidence
 
-**Status: proposed, run for Stages 3, 4, 5 and 10 only.** Their checks have run against EHOS
+**Status: proposed, run for Stages 3, 4, 5, 10 and 12 only.** Their checks have run against EHOS
 builds, recorded in [evidence/stage-3.md](evidence/stage-3.md),
-[evidence/stage-4.md](evidence/stage-4.md), [evidence/stage-5.md](evidence/stage-5.md) and
-[evidence/stage-10.md](evidence/stage-10.md).
+[evidence/stage-4.md](evidence/stage-4.md), [evidence/stage-5.md](evidence/stage-5.md),
+[evidence/stage-10.md](evidence/stage-10.md) and [evidence/stage-12.md](evidence/stage-12.md).
 Every other result reads *not run* until a stage produces evidence tied to a tested build.
 
 This document says how we know EHOS works. It answers three questions, each with a different kind of
@@ -336,6 +336,7 @@ its evidence record.
 | 9 · Browser sign-in | FM-16, FM-19, FM-20 and FM-21 through a browser session · the OpenID Foundation's suite as [D-66](adr/0066-pkce-stays-required-and-the-conformance-gate-runs-the-basic-modules-with-private-key-jwt.md) words gate 3: the Basic OP modules with `private_key_jwt` and the Config OP plan, with its named expected failures · the tests in [D-64](adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md)'s and D-66's *Confirmation* |
 | 10 · The first installation outside the local cluster | P-7 and FM-11 on the server's installation · the deployed workload runs the recorded index digest on an arm64 node · the server, EHOS and the deployed application recreated from nothing by the documented commands, and the application serving again · G-23 measured on the server's network policy controller · the confirmations of D-77, D-78 and D-79 |
 | 11 · The people directory | FM-20 for a workload's reading of the directory, refused at the next call · FM-21 for the people API's refusals · P-4 for the people API and the console · P-6 for `needs.people` across environments · P-7 with D-81's one exception |
+| 12 · Servers on AWS and GCP | `mix ehos.tofu.check` validates `deploy/tofu/aws` and `deploy/tofu/gcp` in CI · unit tests of `Ehos.Dev.Server` for each provider's module, credentials and replacement refusal · the confirmations of D-83 as far as CI reaches, the real runs on each provider an open issue |
 | Second application | FM-01 to FM-09 in full · the second Delivery implementation · C-1 to C-4 in A.3 · [PE-03](REQUIREMENTS.md#pe-03), [PE-06](REQUIREMENTS.md#pe-06) · bet 5 |
 | Safe change | DR-07 · C-5 surfaced, not failed · [PE-04](REQUIREMENTS.md#pe-04) including what the platform cannot check |
 | Running without us | P-7 · FM-11 to FM-15 · FM-20 with an agreed bound |
