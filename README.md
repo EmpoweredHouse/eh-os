@@ -73,6 +73,8 @@ mix phx.server
 
 **Review the design:** read the [architecture](docs/ARCHITECTURE.md), then [the detail](docs/ADR.md) and the [requirements](docs/REQUIREMENTS.md).
 
+**Install it on a server:** follow [Installing EHOS on a server](docs/INSTALLING.md), from an empty cloud account to an application serving.
+
 **Begin implementation:** read [Building EHOS](docs/BUILDING.md) and the [roadmap](docs/ROADMAP.md). The rules for code, tests and decision records are in [CONTRIBUTING.md](CONTRIBUTING.md); decisions from `D-24` on are in [docs/adr/](docs/adr/README.md).
 
 Setup, run and test commands will be documented when implementation makes them reproducible. Example APIs and package names in the specifications are proposed interfaces.

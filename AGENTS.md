@@ -15,6 +15,7 @@ built to be read, reviewed and eventually opened by people who were not in the r
 | Why was something decided? | `docs/adr/README.md` (D-24 on), `docs/ADR.md` (D-01–D-23); a smaller decision is a comment on its step's issue |
 | What counts as proof? | `docs/TESTING.md`, and the stage's record in `docs/evidence/` |
 | How must code, tests and commits look? | `CONTRIBUTING.md` — binding for agents as well as people |
+| How is EHOS installed on a server, and an application deployed there? | `docs/INSTALLING.md` |
 | How must the console look? | `docs/DESIGN.md`; the design system is the `ehos_design` package from ehos-tools (D-72) |
 
 ## Rules that are easy to break
