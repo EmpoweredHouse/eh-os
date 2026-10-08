@@ -147,7 +147,9 @@ and the milestone.
 - The names already stored as text are not carried over: the user chose on 8 October 2026 to
   empty appunite-equipment's database and start afresh once the picker is deployed. Emptying the
   database on ehos-trial is confirmed with the user at that moment, since it cannot be undone.
-- Deployed on the local cluster, then on Stage 10's server, with the agreement given there.
+- Deployed on the local cluster, then on Stage 10's server, where the administrator (the user)
+  gives the agreement on the people page; a role holding `ehos.people.manage` alone waits until a
+  client has someone who manages people without running the platform.
 
 ### 10 · The closing test
 
@@ -161,12 +163,6 @@ Environments or Resources.
 
 The evidence record from the milestone's closing comments, the roadmap's status line, the
 milestone closed.
-
-## Open questions, the user's
-
-1. **Who is the first people manager on ehos-trial** to give the agreement in step 9: the
-   administrator, or a person bound `ehos.people.manage` alone, which needs a role that holds it
-   without the rest of `ehos.administrator`?
 
 ## Not in this stage
 
