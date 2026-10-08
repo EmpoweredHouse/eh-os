@@ -19,7 +19,8 @@ defmodule Mix.Tasks.Ehos.Server do
     * `--name` — the installation, `trial` unless given.
     * `--ssh-key` — the private key to log in with; its `.pub` is put on the server.
     * `--ssh-from` — a CIDR block SSH is admitted from; repeat it for several. By default, this
-      machine's public address.
+      machine's public address. Each `up` replaces the blocks admitted before, so give all of
+      them every time.
     * `--availability-domain` — which of the region's availability domains, from 0; `up` keeps
       the one it used before unless this is given.
     * `--replace` — with `up`, let it remove or replace the server when the plan says so; without

@@ -16,20 +16,15 @@ a step's issue is opened when the step starts.
 | 2 · The application's image for both architectures | ☑ appunite-equipment#3 merged on 8 October 2026 (`004a034`); its index published by `appunite-equipment`'s CI | [#222](https://github.com/EmpoweredHouse/eh-os/issues/222); [appunite-equipment#3](https://github.com/EmpoweredHouse/appunite-equipment/pull/3) |
 | 3 · The server, by OpenTofu and cloud-init (D-77) | ☑ merged on 7 October 2026 (`f89d41c`); `down` is checked in step 6 (the user's choice) | [#212](https://github.com/EmpoweredHouse/eh-os/issues/212); PR #216; follow-ups #214, #215 |
 | 4 · `mix ehos.install` into a context (D-79) | ☑ merged on 8 October 2026 (`6ea38db`) | [#218](https://github.com/EmpoweredHouse/eh-os/issues/218); PR #221; follow-ups #219, #220 |
-| 5 · The application deployed through EHOS on the server | ◐ | [#223](https://github.com/EmpoweredHouse/eh-os/issues/223); PR #226, which also closes #224; follow-up #225 |
-| 6 · The checks on the installation | ☐ | — |
-| 7 · Close the stage | ☐ | — |
+| 5 · The application deployed through EHOS on the server | ☑ done on 8 October 2026: `appunite-equipment` 0.2.0 deployed over the first index, data kept | [#223](https://github.com/EmpoweredHouse/eh-os/issues/223); PR #226, which also closes #224; follow-up #225 |
+| 6 · The checks on the installation | ☑ done on 8 October 2026 | [#233](https://github.com/EmpoweredHouse/eh-os/issues/233); PR #241, which also closes #237 |
+| 7 · Close the stage | ☑ closed on the merge of `docs/evidence/stage-10.md` | [#245](https://github.com/EmpoweredHouse/eh-os/issues/245); PR #246 |
 
-**Current:** steps 0 to 4 are done: EHOS runs on `ehos-trial` at
-`https://ehos.152-70-8-238.sslip.io`, installed with `mix ehos.install` from the published index
-(`sha256:48f4d9ed…`), and `appunite-equipment`'s `main` publishes its index (`sha256:f673f36c…`).
-In step 5 (#223) the first person is signed in, the production environment made and bound to
-`shared`, and that index deployed from the console; the deployment waits at `Granting` until the
-fix in this step's pull request is installed.
+**Current:** the stage is closed. Its record is [evidence/stage-10.md](../evidence/stage-10.md);
+its open follow-ups stay under the milestone. The trial server keeps running EHOS and
+`appunite-equipment` at `https://ehos.92-5-148-138.sslip.io`.
 
-**Next:** merge the fix, install its published index with `mix ehos.install`, and see the
-deployment become `active`; then a person tests the application, and a later index of
-`appunite-equipment` is deployed over it with the data kept.
+**Next:** none in this stage.
 
 ## Context
 
@@ -155,6 +150,11 @@ On the server, recorded on the issue with the build and the time:
   as `Ehos.ClusterCase.probe/4`.
 - `mix ehos.server down`, then `up`, `mix ehos.install` and step 5's deployment of
   `appunite-equipment` again: the time from nothing to the application serving at its address.
+  It erases what the server holds, step 5's data included, so it runs last, with the user's
+  consent, as the restart does.
+
+P-7's check needs a person signed in to the application in a browser, the user; the others run
+from the workstation through the tunnel.
 
 **Done when** each check has a result on the issue — pass, fail, blocked or unrun, each unrun one
 explained, with what the check did not verify — and a failure has its own issue.
