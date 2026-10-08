@@ -394,7 +394,8 @@ defmodule Ehos.Audit do
 
     [person_id | agents]
     |> Enum.flat_map(&own_page(&1, before, limit))
-    |> Enum.sort_by(&{&1.occurred_at, &1.id}, &>=/2)
+    # By the instant, not the struct: a DateTime's fields do not compare in time order.
+    |> Enum.sort_by(&{DateTime.to_unix(&1.occurred_at, :microsecond), &1.id}, &>=/2)
     |> Enum.take(limit)
     |> Repo.preload([:application, :environment])
     |> labelled()

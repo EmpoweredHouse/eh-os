@@ -70,6 +70,31 @@ defmodule EhosWeb.MyActivityLiveTest do
     refute has_element?(view, "#older")
   end
 
+  test "orders the rows by when they happened, across days and months", %{conn: conn} do
+    person = person_fixture()
+    {:ok, agent} = Agents.create_agent(Scope.for_person(person), "helper")
+
+    # The struct compares day before month: the 2nd of March would sort after the 30th of January.
+    january = row_at(person.id, ~U[2026-01-30 12:00:00.000000Z])
+    march = row_at(agent.id, ~U[2026-03-02 12:00:00.000000Z])
+
+    {:ok, view, _html} = conn |> log_in_person(person) |> live(~p"/me/activity")
+    html = render(view)
+
+    assert :binary.match(html, "my-activity-#{march.id}") <
+             :binary.match(html, "my-activity-#{january.id}")
+  end
+
+  defp row_at(actor_id, at) do
+    Repo.insert!(%Event{
+      actor_id: actor_id,
+      via: :console,
+      action: "person.rename",
+      outcome: :allowed,
+      occurred_at: at
+    })
+  end
+
   test "needs no capability, and someone signed out is asked to sign in", %{conn: conn} do
     assert {:ok, _view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/me/activity")
     assert {:error, {:redirect, %{to: "/people/log-in"}}} = live(conn, ~p"/me/activity")
