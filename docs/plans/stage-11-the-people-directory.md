@@ -11,8 +11,8 @@ a step's issue is opened when the step starts.
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · This plan, the stage in ROADMAP.md and TESTING.md | ◐ | — (D-80 to D-82 accepted and merged on 8 October 2026 in PR #227, `c6755dc`) |
-| 1 · A person's name, `ehos.people.read` and its role (D-80) | ☐ | — |
+| 0 · This plan, the stage in ROADMAP.md and TESTING.md | ☑ merged on 8 October 2026 (`7110e46`) | PR #228; D-80 to D-82 accepted and merged in PR #227 (`c6755dc`) |
+| 1 · A person's name, `ehos.people.read` and its role (D-80) | ◐ | [#229](https://github.com/EmpoweredHouse/eh-os/issues/229); PR #230 |
 | 2 · The people API (D-80) | ☐ | — |
 | 3 · Sign-in's `email` and `profile` scopes (D-80) | ☐ | — |
 | 4 · The console for people without a platform capability (D-82) | ☐ | — |
@@ -24,9 +24,9 @@ a step's issue is opened when the step starts.
 | 10 · The closing test | ☐ | — |
 | 11 · Close the stage | ☐ | — |
 
-**Current:** the decisions are accepted; nothing is built.
+**Current:** step 0 is merged; step 1 is under way on `stage-11/01-people-read`.
 
-**Next:** merge this plan, then start step 1. Steps 1 to 4 are independent of each other and of
+**Next:** merge PR #230 once CI is green; then step 2, the people API. Steps 1 to 4 are independent of each other and of
 Stage 9's remaining steps; step 5 can start beside them.
 
 ## Context

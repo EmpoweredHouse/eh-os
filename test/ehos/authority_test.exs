@@ -23,9 +23,25 @@ defmodule Ehos.AuthorityTest do
     test "every capability is named under ehos. and says the stage whose action it allows" do
       for capability <- Authority.catalogue() do
         assert capability.name =~ ~r/^ehos\.[a-z_]+\.[a-z_]+$/
-        assert capability.stage in 4..8
+        assert capability.stage in 4..11
         assert capability.description != ""
       end
+    end
+
+    @tag evidence: "D-80"
+    test "the people reader holds only ehos.people.read, and managing people implies reading them" do
+      assert Authority.roles()["ehos.people_reader"] == ["ehos.people.read"]
+
+      for {role, capabilities} <- Authority.roles(), "ehos.people.manage" in capabilities do
+        manager = Ehos.AccountsFixtures.person_fixture()
+        Ehos.AuthorityFixtures.bind_role(manager, role)
+        assert Authority.allowed?(manager, "ehos.people.read", :platform)
+      end
+
+      reader = Ehos.AccountsFixtures.person_fixture()
+      Ehos.AuthorityFixtures.bind_role(reader, "ehos.people_reader")
+      assert Authority.allowed?(reader, "ehos.people.read", :platform)
+      refute Authority.allowed?(reader, "ehos.people.manage", :platform)
     end
 
     test "the administrator holds every capability, and the other roles hold D-31's and D-54's" do

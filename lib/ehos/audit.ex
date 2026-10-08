@@ -52,6 +52,7 @@ defmodule Ehos.Audit do
     "person.email_change" => "Change one's own email address with the link mailed for it",
     "person.password_change" => "Change one's own password",
     "person.invite" => "Invite a person",
+    "person.rename" => "Change a person's name, one's own or someone else's",
     "person.disable" => "Disable a person",
     "person.enable" => "Re-enable a person",
     "agent.create" => "Create an agent",

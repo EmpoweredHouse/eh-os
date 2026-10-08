@@ -191,6 +191,19 @@ defmodule Ehos.RoleBindingsTest do
       end
     end
 
+    @tag evidence: "D-80"
+    test "the people reader is bound only at the whole platform", c do
+      grace = person_fixture()
+
+      for scope <- [{:application, c.app}, {:application, c.app, c.staging}] do
+        assert RoleBindings.bind(c.admin, grace.id, "ehos.people_reader", scope) ==
+                 {:error, :platform_only}
+      end
+
+      assert {:ok, _binding} =
+               RoleBindings.bind(c.admin, grace.id, "ehos.people_reader", :platform)
+    end
+
     test "the same binding twice is refused", c do
       grace = person_fixture()
       scope = {:application, c.app, c.staging}

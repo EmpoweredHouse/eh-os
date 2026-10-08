@@ -12,6 +12,7 @@ defmodule Ehos.Accounts do
   alias Ehos.RoleBindings
 
   @manage "ehos.people.manage"
+  @read "ehos.people.read"
 
   ## Database getters
 
@@ -69,7 +70,7 @@ defmodule Ehos.Accounts do
   Gets a person by id, or `nil` when there is none or `id` is not a UUID, as it can be when it
   comes from a page's event.
   """
-  @spec get_person(String.t()) :: Person.t() | nil
+  @spec get_person(term()) :: Person.t() | nil
   def get_person(id) when is_binary(id) do
     case Ecto.UUID.cast(id) do
       {:ok, id} -> Repo.get(Person, id)
@@ -77,16 +78,24 @@ defmodule Ehos.Accounts do
     end
   end
 
+  def get_person(_not_an_id), do: nil
+
   @doc """
-  Lists every person, invited or joined, in the order of their email, for a caller who holds
-  `ehos.people.manage` (D-31).
+  Lists the people in the order of their email, for a caller who holds `ehos.people.read` at the
+  whole platform, which `ehos.people.manage` implies (D-80): every one, the disabled included, for
+  a manager, and the invited and joined for a reader, as the API answers them.
   """
   @spec list_people(Scope.t() | nil) :: {:ok, [Person.t()]} | {:error, :forbidden}
   def list_people(scope) do
-    if manager?(scope) do
-      {:ok, Repo.all(from p in Person, order_by: p.email)}
-    else
-      {:error, :forbidden}
+    cond do
+      manager?(scope) ->
+        {:ok, Repo.all(from p in Person, order_by: p.email)}
+
+      Authority.allowed?(scope && scope.person, @read, :platform) ->
+        {:ok, Repo.all(from p in Person, where: is_nil(p.disabled_at), order_by: p.email)}
+
+      true ->
+        {:error, :forbidden}
     end
   end
 
@@ -185,12 +194,14 @@ defmodule Ehos.Accounts do
   as that person. For the same reason, without mail, someone invited before is invited again only
   by a caller who could have bound each of their bindings themselves, so the link gives the caller
   nothing they could not give themselves (D-47); otherwise it is refused as `:beyond_inviter`.
+
+  `name:` gives the person a name (D-80), which an invitation again also replaces.
   """
-  @spec invite_person(Scope.t() | nil, String.t(), (String.t() -> String.t())) ::
+  @spec invite_person(Scope.t() | nil, String.t(), (String.t() -> String.t()), keyword()) ::
           {:ok, Person.t(), :mailed | {:link, String.t()}}
           | {:error,
              :forbidden | :joined | :beyond_inviter | :disabled | :not_mailed | Ecto.Changeset.t()}
-  def invite_person(scope, email, magic_link_url_fun)
+  def invite_person(scope, email, magic_link_url_fun, opts \\ [])
       when is_binary(email) and is_function(magic_link_url_fun, 1) do
     delivery = if Ehos.Mailer.enabled?(), do: "mail", else: "link"
     entry = [capability: @manage, details: %{"delivery" => delivery}]
@@ -203,6 +214,7 @@ defmodule Ehos.Accounts do
         with :ok <- authorize_manager(scope),
              :ok <- not_joined(email),
              {:ok, person, token} <- invite_person(email),
+             {:ok, person} <- named(person, Keyword.get(opts, :name)),
              :ok <- within_inviter(delivery, scope, person) do
           {:ok, {person, magic_link_url_fun.(token)},
            subject_id: person.id, details: %{"email" => person.email}}
@@ -214,6 +226,14 @@ defmodule Ehos.Accounts do
       {:ok, {person, url}} -> deliver_invitation(delivery, person, url)
       {:error, _reason} = refused -> refused
     end
+  end
+
+  # D-80: a name given at invitation is the person's, an invitation again included; none, or an
+  # empty field, leaves theirs as it is.
+  defp named(person, name) do
+    if is_nil(name) or (is_binary(name) and String.trim(name) == ""),
+      do: {:ok, person},
+      else: Repo.update(Person.name_changeset(person, %{name: name}))
   end
 
   defp deliver_invitation("link", person, url), do: {:ok, person, {:link, url}}
@@ -248,6 +268,42 @@ defmodule Ehos.Accounts do
       _ -> :ok
     end
   end
+
+  ## Naming
+
+  @doc """
+  Changes `person`'s name (D-80), for the person themselves or a caller who holds
+  `ehos.people.manage`. A blank name removes it. It is recorded, allowed or refused.
+  """
+  @spec rename_person(Scope.t() | nil, Person.t(), term()) ::
+          {:ok, Person.t()} | {:error, :forbidden | :disabled | Ecto.Changeset.t()}
+  def rename_person(scope, %Person{} = person, name) do
+    self? = match?(%Scope{person: %Person{id: id}} when id == person.id, scope)
+
+    entry =
+      if self?, do: [subject_id: person.id], else: [capability: @manage, subject_id: person.id]
+
+    Audit.decide(scope, "person.rename", entry, fn ->
+      with :ok <- may_rename(self?, scope),
+           {:ok, renamed} <- rename_current(person.id, name),
+           do: {:ok, renamed, []}
+    end)
+  end
+
+  # A person renames themselves while they are not disabled; anyone else needs to manage people,
+  # read under D-47's lock like every other change a manager makes.
+  defp may_rename(true = _self?, %Scope{person: person}) do
+    if Person.disabled?(lock_person!(person.id)), do: {:error, :disabled}, else: :ok
+  end
+
+  defp may_rename(false = _self?, scope) do
+    :ok = Authority.lock_bindings(:shared)
+    authorize_manager(scope)
+  end
+
+  # Read again and locked, as the caller's copy can be older than another change to the person.
+  defp rename_current(person_id, name),
+    do: person_id |> lock_person!() |> Person.name_changeset(%{name: name}) |> Repo.update()
 
   ## Disabling
 

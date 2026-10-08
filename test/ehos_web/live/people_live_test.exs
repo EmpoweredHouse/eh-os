@@ -7,7 +7,7 @@ defmodule EhosWeb.PeopleLiveTest do
   import Ehos.AuthorityFixtures
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.{Person, PersonToken}
+  alias Ehos.Accounts.{Person, PersonToken, Scope}
 
   @moduletag evidence: "D-31"
 
@@ -30,14 +30,110 @@ defmodule EhosWeb.PeopleLiveTest do
     assert has_element?(view, "#people-#{invited.id}", "invited")
   end
 
-  test "someone without it is sent away and told which capability they lack", %{conn: conn} do
+  test "someone who holds neither is sent away and told which capability they lack",
+       %{conn: conn} do
     operator = person_fixture()
     bind_role(operator, "ehos.platform_operator")
 
     assert {:error, {:redirect, %{to: "/", flash: flash}}} =
              conn |> log_in_person(operator) |> live(~p"/people")
 
-    assert flash["error"] =~ "ehos.people.manage"
+    assert flash["error"] =~ "ehos.people.read"
+  end
+
+  describe "for a reader" do
+    @describetag evidence: "D-80"
+
+    test "lists people by name and email, with no invitation and no actions", %{conn: conn} do
+      reader = person_fixture()
+      bind_role(reader, "ehos.people_reader")
+      named = person_fixture()
+      {:ok, named} = Accounts.rename_person(Scope.for_person(named), named, "Ada")
+
+      {:ok, view, _html} = conn |> log_in_person(reader) |> live(~p"/people")
+
+      assert has_element?(view, "#people-#{named.id}", "Ada")
+      assert has_element?(view, "#people-#{named.id}", named.email)
+      refute has_element?(view, "#invite-form")
+      refute has_element?(view, "#rename-#{named.id}")
+      refute has_element?(view, "#disable-#{named.id}")
+    end
+
+    test "is refused when the events are sent anyway", %{conn: conn} do
+      reader = person_fixture()
+      bind_role(reader, "ehos.people_reader")
+      person = person_fixture()
+
+      {:ok, view, _html} = conn |> log_in_person(reader) |> live(~p"/people")
+
+      render_hook(view, "rename", %{"id" => person.id, "person" => %{"name" => "Mallory"}})
+      render_hook(view, "disable", %{"id" => person.id})
+
+      person = Accounts.get_person!(person.id)
+      assert person.name == nil
+      refute Person.disabled?(person)
+    end
+
+    test "an event without an id, or with one that is not text, changes nothing", %{conn: conn} do
+      {view, _administrator} = administer(conn)
+
+      for event <- ["rename", "disable", "enable", "edit_name"] do
+        render_hook(view, event, %{})
+        render_hook(view, event, %{"id" => %{"a" => "b"}})
+      end
+
+      assert render(view) =~ "People"
+    end
+  end
+
+  describe "renaming" do
+    @describetag evidence: "D-80"
+
+    test "a manager renames someone in the list", %{conn: conn} do
+      person = person_fixture()
+      {view, _administrator} = administer(conn)
+
+      view |> element("#rename-#{person.id}") |> render_click()
+      view |> form("#name-form-#{person.id}", person: %{name: "Grace Hopper"}) |> render_submit()
+
+      assert has_element?(view, "#people-#{person.id}", "Grace Hopper")
+      assert Accounts.get_person!(person.id).name == "Grace Hopper"
+    end
+
+    test "only one row's form is open at a time", %{conn: conn} do
+      ada = person_fixture()
+      grace = person_fixture()
+      {view, _administrator} = administer(conn)
+
+      view |> element("#rename-#{ada.id}") |> render_click()
+      view |> element("#rename-#{grace.id}") |> render_click()
+
+      refute has_element?(view, "#name-form-#{ada.id}")
+      assert has_element?(view, "#rename-#{ada.id}")
+      assert has_element?(view, "#name-form-#{grace.id}")
+    end
+
+    test "a reader's crafted event opens no form", %{conn: conn} do
+      reader = person_fixture()
+      bind_role(reader, "ehos.people_reader")
+      person = person_fixture()
+      {:ok, view, _html} = conn |> log_in_person(reader) |> live(~p"/people")
+
+      render_hook(view, "edit_name", %{"id" => person.id})
+
+      refute has_element?(view, "#name-form-#{person.id}")
+    end
+
+    test "a manager names the person at invitation", %{conn: conn} do
+      {view, _administrator} = administer(conn)
+      email = unique_person_email()
+
+      view
+      |> form("#invite-form", invitation: %{email: email, name: "Ada Lovelace"})
+      |> render_submit()
+
+      assert Accounts.get_person_by_email(email).name == "Ada Lovelace"
+    end
   end
 
   test "someone signed out is asked to sign in first", %{conn: conn} do

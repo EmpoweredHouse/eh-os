@@ -57,4 +57,40 @@ defmodule Ehos.Text do
     do: leading_bytes(rest, left - 1, bytes + byte_size(<<char::utf8>>))
 
   defp leading_bytes(_rest, _left, bytes), do: bytes
+
+  # D-75: a label is what a person reads before granting authority, so it is one line of at most
+  # 256 characters, counted as a person sees them, and at most 2048 bytes, since one character a
+  # person sees can be built of any number of combining marks: eight bytes each, which a flag, an
+  # emoji with a skin tone and the Indic scripts fit. It holds no control or format character, line
+  # or paragraph separator or private-use code point: nothing that reorders, hides or joins the
+  # text around it, or draws as whatever a font makes of it. D-80 holds a person's name to it.
+  @max_label 256
+  @max_label_bytes 2048
+  @label_characters ~r/\A[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}]*\z/u
+
+  @doc """
+  Validates `field` of `changeset` as a label (D-75): one line of at most 256 characters and 2048
+  bytes, with no control, format, separator or private-use character. A value gets one reason.
+  """
+  @spec validate_label(Ecto.Changeset.t(), atom()) :: Ecto.Changeset.t()
+  def validate_label(changeset, field) do
+    changeset
+    |> Ecto.Changeset.validate_length(field, max: @max_label_bytes, count: :bytes)
+    |> if_field_valid(
+      field,
+      &Ecto.Changeset.validate_format(&1, field, @label_characters,
+        message:
+          "must hold no control, format or separator character, such as a line break or a " <>
+            "direction mark, and no private-use one"
+      )
+    )
+    |> if_field_valid(field, &Ecto.Changeset.validate_length(&1, field, max: @max_label))
+  end
+
+  @doc "Runs `validate` only while `field` has no error, so a value gets one reason, not two."
+  @spec if_field_valid(Ecto.Changeset.t(), atom(), (Ecto.Changeset.t() -> Ecto.Changeset.t())) ::
+          Ecto.Changeset.t()
+  def if_field_valid(changeset, field, validate) do
+    if Keyword.has_key?(changeset.errors, field), do: changeset, else: validate.(changeset)
+  end
 end

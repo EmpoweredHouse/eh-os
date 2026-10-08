@@ -5,7 +5,7 @@ defmodule EhosWeb.Authorize do
 
       defmodule EhosWeb.PeopleLive do
         use EhosWeb, :live_view
-        use EhosWeb.Authorize, "ehos.people.manage"
+        use EhosWeb.Authorize, "ehos.people.read"
       end
 
   That checks the capability at the whole platform. A page about one application, whose route

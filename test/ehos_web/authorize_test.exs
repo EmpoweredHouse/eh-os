@@ -50,6 +50,12 @@ defmodule EhosWeb.AuthorizeTest do
           into: MapSet.new(),
           do: capability
 
+    # D-80: the people page claims reading, which managing implies, and acts for a manager.
+    claimed =
+      if "ehos.people.read" in claimed,
+        do: MapSet.put(claimed, "ehos.people.manage"),
+        else: claimed
+
     # A capability of a later stage is claimed by that stage (D-31).
     for %{name: name, stage: stage} <- Ehos.Authority.catalogue(), stage <= 4 do
       assert name in claimed, "#{name} acts from Stage #{stage}, but no page claims it"
