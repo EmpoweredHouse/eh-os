@@ -314,7 +314,7 @@ defmodule Ehos.Credentials do
   workload may read is decided at each call, by its agreement. Recorded as the workload's, in its
   application's and environment's scope.
   """
-  @spec issue_for_workload(Workload.t(), String.t()) :: {:ok, issued()}
+  @spec issue_for_workload(Workload.t(), String.t()) :: {:ok, issued()} | {:error, term()}
   def issue_for_workload(%Workload{} = workload, client_id) do
     entry = [
       scope: {:application, workload.application_id, workload.environment_id},

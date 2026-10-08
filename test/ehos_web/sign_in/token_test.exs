@@ -255,6 +255,20 @@ defmodule EhosWeb.SignIn.TokenTest do
       assert %{"error" => "invalid_target"} = json_response(conn, 400)
     end
 
+    @tag evidence: "D-81"
+    test "EHOS's own address is never a resource of a sign-in, so its pages hold no credential for EHOS",
+         context do
+      conn = exchange(context, code(context), %{"resource" => Credentials.issuer()})
+      assert %{"error" => "invalid_target"} = json_response(conn, 400)
+
+      body = signed_in(context)
+
+      assert %{"error" => "invalid_target"} =
+               context
+               |> refresh(body["refresh_token"], %{"resource" => Credentials.issuer()})
+               |> json_response(400)
+    end
+
     @tag evidence: "FM-16"
     test "a person whose role was removed since the code is refused, and the refusal recorded",
          context do

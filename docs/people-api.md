@@ -14,6 +14,35 @@ Every call carries a credential for the audience `ehos` as `Authorization: Beare
 At most 600 calls a minute reach `/api/people` from one principal, counted on each node of the
 governance plane. One more is answered 429 with `Retry-After`, in seconds.
 
+## An application reading the people
+
+An application's server can read the people as itself
+([D-81](adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)),
+when its `ehos.yaml/v3` asks `needs.people: read` and a people manager has agreed, on the people
+page, for that environment. Its workload takes a credential at `/oauth/token` with OAuth's client
+credentials grant, proving itself with the key EHOS gave it (`private_key_jwt`):
+
+```
+POST /oauth/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=client_credentials
+&client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer
+&client_assertion=<a JWT signed with the client key, iss and sub the client_id, aud EHOS's token endpoint>
+```
+
+- The `client_id` is `<application>/<environment>`. `resource` may be EHOS's issuer, or left out;
+  any other is `invalid_target`, and any `scope` is `invalid_scope`.
+- The answer is `{"access_token", "token_type": "Bearer", "expires_in": 600}`: no refresh token and
+  no ID token. Keep it for its ten minutes and take another with a new assertion.
+- A client whose deployment does not ask for the people is `unauthorized_client`; at most 60 token
+  requests a minute from one client, then 429 `slow_down`.
+
+The credential reads `GET /api/people` and `GET /api/people/:id`, as a holder of `ehos.people.read`
+does, and nothing else: it never lists the disabled, every other call of EHOS's API answers it 403,
+and both reads answer 403 unless the agreement holds and the deployment there still asks, which is
+checked at each call. A withdrawal refuses the very next call, with a credential already issued.
+
 ## A person
 
 ```json
@@ -81,3 +110,6 @@ and the last administrator of the platform cannot be disabled (409, `last_admini
 Every invitation, rename, disabling and enabling, allowed or refused, and every refused read, with
 `via: api`. An allowed read is not recorded. A request that is not well formed is answered 422 and
 recorded nowhere.
+
+An application's workload is recorded as itself: each credential it takes (`credential.issue`), each
+read refused to it, and each call it makes outside reading the people (`api.call`, refused).

@@ -9,7 +9,9 @@ defmodule Ehos.Accounts do
   alias Ehos.Accounts.{Person, PersonNotifier, PersonToken, Principal, Scope}
   alias Ehos.Audit
   alias Ehos.Authority
+  alias Ehos.People.Agreements
   alias Ehos.RoleBindings
+  alias Ehos.Workloads.Workload
 
   @manage "ehos.people.manage"
   @read "ehos.people.read"
@@ -204,10 +206,10 @@ defmodule Ehos.Accounts do
   # D-81: an application's workload reads what a holder of ehos.people.read does, never the
   # disabled, and only while a people manager's agreement for it holds, asked at each call, so a
   # withdrawal refuses the next one.
-  defp may_read?(%Scope{workload: %Ehos.Workloads.Workload{} = workload}, capability),
+  defp may_read?(%Scope{workload: %Workload{} = workload}, capability),
     do:
       capability == @read and
-        Ehos.People.Agreements.reading?(workload.application_id, workload.environment_id)
+        Agreements.reading?(workload.application_id, workload.environment_id)
 
   defp may_read?(scope, capability),
     do: Authority.allowed?(scope && scope.person, capability, :platform)
