@@ -85,12 +85,24 @@ defmodule EhosWeb.Router do
     plug EhosWeb.Plugs.RateLimit, name: :people_api, limit: 600, window_ms: 60_000
   end
 
+  # D-81: reading the people admits an application's workload too, while its agreement holds; every
+  # other route of the API refuses it.
+  pipeline :api_reading_people do
+    plug :accepts, ["json"]
+    plug EhosWeb.Plugs.APIAuth, workloads: true
+  end
+
+  scope "/api/people", EhosWeb do
+    pipe_through [:api_reading_people, :people_api]
+
+    get "/", PeopleController, :index
+    get "/:id", PeopleController, :show
+  end
+
   scope "/api/people", EhosWeb do
     pipe_through [:api, :people_api]
 
-    get "/", PeopleController, :index
     post "/", PeopleController, :create
-    get "/:id", PeopleController, :show
     patch "/:id", PeopleController, :update
     post "/:id/disable", PeopleController, :disable
     post "/:id/enable", PeopleController, :enable

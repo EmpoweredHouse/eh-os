@@ -11,16 +11,17 @@ a step's issue is opened when the step starts.
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · This plan, D-83, the stage in ROADMAP.md and TESTING.md | ◐ | [#264](https://github.com/EmpoweredHouse/eh-os/issues/264) |
-| 1 · `mix ehos.server` names the provider (D-83) | ◐ | [#267](https://github.com/EmpoweredHouse/eh-os/issues/267); PR #268 |
-| 2 · `deploy/tofu/aws` (D-83) | ◐ | [#269](https://github.com/EmpoweredHouse/eh-os/issues/269); PR #272 |
-| 3 · `deploy/tofu/gcp` (D-83) | ◐ | [#270](https://github.com/EmpoweredHouse/eh-os/issues/270); PR #272 |
-| 4 · INSTALLING.md for each provider, and the real runs as an issue | ☐ | — |
-| 5 · Close the stage | ☐ | — |
+| 0 · This plan, D-83, the stage in ROADMAP.md and TESTING.md | ☑ merged on 8 October 2026 (`cc87d24`), D-83 accepted | [#264](https://github.com/EmpoweredHouse/eh-os/issues/264); PR #265 |
+| 1 · `mix ehos.server` names the provider (D-83) | ☑ merged on 8 October 2026 (`ff77413`) | [#267](https://github.com/EmpoweredHouse/eh-os/issues/267); PR #268 |
+| 2 · `deploy/tofu/aws` (D-83) | ☑ merged on 8 October 2026 (`4395bd7`), untested against AWS | [#269](https://github.com/EmpoweredHouse/eh-os/issues/269); PR #272 |
+| 3 · `deploy/tofu/gcp` (D-83) | ☑ merged on 8 October 2026 (`4395bd7`), untested against GCP | [#270](https://github.com/EmpoweredHouse/eh-os/issues/270); PR #272 |
+| 4 · INSTALLING.md for each provider, and the real runs as an issue | ☑ merged on 8 October 2026 (`3244278`) | [#276](https://github.com/EmpoweredHouse/eh-os/issues/276); PR #277; real runs [#273](https://github.com/EmpoweredHouse/eh-os/issues/273) |
+| 5 · Close the stage | ☑ closed on the merge of `docs/evidence/stage-12.md` | [#279](https://github.com/EmpoweredHouse/eh-os/issues/279) |
 
-**Current:** step 0, this plan and D-83, accepted by the user on 8 October 2026.
+**Current:** the stage is closed. Its record is [evidence/stage-12.md](../evidence/stage-12.md);
+the runs on AWS and GCP stay open in issue #273 under the milestone.
 
-**Next:** step 1, `mix ehos.server` names the provider.
+**Next:** none in this stage; issue #273 once an account exists.
 
 ## Context
 

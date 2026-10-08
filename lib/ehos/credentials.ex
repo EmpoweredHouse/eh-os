@@ -33,6 +33,7 @@ defmodule Ehos.Credentials do
   alias Ehos.Environments.Environment
   alias Ehos.Repo
   alias Ehos.RoleBindings
+  alias Ehos.Workloads.Workload
 
   @lifetime_seconds 600
   @schema "ehos.issuer/v1"
@@ -307,6 +308,27 @@ defmodule Ehos.Credentials do
   end
 
   @doc """
+  Issues the credential of an application's workload for EHOS's own API, taken with the client
+  credentials grant by `client_id` (D-81): D-33's for the audience `ehos`, ten minutes, its subject
+  the workload's principal, an empty `cap` and the `client_id`. It carries no authority: what the
+  workload may read is decided at each call, by its agreement. Recorded as the workload's, in its
+  application's and environment's scope.
+  """
+  @spec issue_for_workload(Workload.t(), String.t()) :: {:ok, issued()} | {:error, term()}
+  def issue_for_workload(%Workload{} = workload, client_id) do
+    entry = [
+      scope: {:application, workload.application_id, workload.environment_id},
+      subject_id: workload.id,
+      details: %{"audience" => @ehos, "client_id" => client_id}
+    ]
+
+    Audit.decide(Scope.workload(workload), "credential.issue", entry, fn ->
+      issued = sign(workload, @ehos, [], %{"client_id" => client_id})
+      {:ok, issued, details: details(issued)}
+    end)
+  end
+
+  @doc """
   Records that a credential for `audience` was refused to `person` through sign-in, naming
   `client_id`, for `reason`: `:no_capability`, or `:forbidden` for a person disabled, as `issue/2`
   says them: what `issue_for_client/4` records when it refuses, for a refusal decided before a
@@ -421,15 +443,16 @@ defmodule Ehos.Credentials do
 
   defp audience(application, environment), do: "#{application.name}/#{environment.name}"
 
-  # `extra` adds claims beside D-33's, never in place of one.
-  defp sign(person, audience, capabilities, extra) do
+  # `extra` adds claims beside D-33's, never in place of one. The subject is a person or, for EHOS's
+  # own API, a workload (D-81).
+  defp sign(%{id: _} = principal, audience, capabilities, extra) do
     %{current: %{signer: signer}} = Keys.get()
     issued_at = System.os_time(:second)
     jti = Ecto.UUID.generate()
 
     claims = %{
       "iss" => issuer(),
-      "sub" => person.id,
+      "sub" => principal.id,
       "aud" => audience,
       "iat" => issued_at,
       "exp" => issued_at + @lifetime_seconds,

@@ -43,6 +43,8 @@ defmodule Ehos do
       SignIn.Pruner,
       Role,
       RoleBindings,
-      Text
+      Text,
+      Workloads,
+      Workloads.Workload
     ]
 end

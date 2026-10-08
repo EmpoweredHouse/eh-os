@@ -5,9 +5,14 @@ after it. It is the path Stage 10 walked on 8 October 2026
 ([evidence](evidence/stage-10.md)): about 23 minutes from nothing, 8 of them the machine's. Every
 command runs on your workstation, from this repository; nothing is installed on the server by hand.
 
-Today the server is in Oracle Cloud's Always Free tier. AWS and GCP are planned
-([ROADMAP.md](ROADMAP.md)); everything from "Install EHOS" on is the same on any provider
+The server is in Oracle Cloud's Always Free tier, which Stage 10 walked, or on AWS or GCP
+([D-83](adr/0083-a-server-on-aws-is-an-ec2-graviton-instance-and-on-gcp-a-compute-engine-instance-each-made-by-its-own-module.md)).
+Everything from "Install EHOS" on is the same on any provider
 ([D-79](adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md)).
+
+> **AWS and GCP have not made a server yet.** Their modules are validated, but no account has run
+> them; the first run on each is #273. Until it passes, expect to find something only a real cloud
+> shows, and keep an eye on the provider's console for resources left behind.
 
 **Not for a client's data yet.** An installation made this way answers at a trial address, keeps
 its databases only on the server's disk, and sends no mail; see [What it does not do yet](#what-it-does-not-do-yet).
@@ -17,8 +22,10 @@ its databases only on the server's disk, and sends no mail; see [What it does no
 | What | Why | How |
 | --- | --- | --- |
 | This repository and its tools | Every step is a `mix` task | `asdf install` in the repository (Erlang, Elixir, OpenTofu, kubectl, helm, as `.tool-versions` pins them), then `mix deps.get` |
-| An Oracle Cloud account | The server | Sign up at cloud.oracle.com; an Always Free account is enough for a trial, a Pay As You Go one is not reclaimed when idle (#252) |
-| An Oracle API key | `mix ehos.server` acts as you | In Oracle's console: your profile, *API keys*, *Add API key*; paste the configuration it shows into `~/.oci/config` and leave the key file where it says |
+| **On Oracle:** an account | The server | Sign up at cloud.oracle.com; an Always Free account is enough for a trial, a Pay As You Go one is not reclaimed when idle (#252) |
+| **On Oracle:** an API key | `mix ehos.server` acts as you | In Oracle's console: your profile, *API keys*, *Add API key*; paste the configuration it shows into `~/.oci/config` and leave the key file where it says |
+| **On AWS:** an account and a profile | The server, about 60 USD a month while it runs | A profile in `~/.aws`, SSO included (`aws configure sso`); its name is given as `--aws-profile` or `AWS_PROFILE` |
+| **On GCP:** a project and your sign-in | The server, about 60–70 USD a month while it runs | A project with billing and the Compute Engine API on; `gcloud auth application-default login`; its id is given as `--gcp-project` |
 | An SSH key | Logging in to the server and the tunnel to its Kubernetes API | `ssh-keygen -t ed25519 -f ~/.ssh/ehos_oci` |
 | A state passphrase | Encrypts what OpenTofu records about the server; without it the installation cannot be changed or removed with these commands | At least 16 characters, kept with your passwords, given as `EHOS_STATE_PASSPHRASE` |
 | A GitHub token with `read:packages` | EHOS's image and the application's are private packages on `ghcr.io` | A classic token, `read:packages` only, 90 days, from an account that sees EmpoweredHouse's packages (#219), given as `GHCR_TOKEN` |
@@ -35,16 +42,32 @@ and later `EHOS_STATE_PASSPHRASE="$(security find-generic-password -s ehos-state
 ## 1 · Make the server
 
 ```bash
-mix ehos.server up
+mix ehos.server up                                                # Oracle
+mix ehos.server up --provider aws --aws-profile <profile>         # AWS, eu-central-1
+mix ehos.server up --provider gcp --gcp-project <project>         # GCP, europe-west3
 ```
 
-About four minutes. It makes a network, one `VM.Standard.A1.Flex` with 2 OCPUs and 12 GB on
-Ubuntu 24.04 for ARM, and k3s on its first boot, and admits SSH only from your public address. It
-prints the SSH host key it trusted on first contact: compare it with the fingerprints in the
-instance's console history in Oracle's console (#214).
+About four minutes. It makes a network of the installation's own, one server and k3s on its first
+boot, and admits SSH only from your public address:
 
-- **"Out of host capacity".** Oracle has no free ARM machine in that availability domain right now.
-  Run it again later, or with `--availability-domain 1` or `2`; `up` keeps the one that worked.
+| Provider | Server | Where to compare the host key it prints |
+| --- | --- | --- |
+| Oracle | `VM.Standard.A1.Flex`, 2 OCPUs, 12 GB, ARM | the instance's console history in Oracle's console |
+| AWS | EC2 `t4g.large`, 2 vCPUs, 8 GB, ARM, with an Elastic IP | the instance's system log (*Actions*, *Monitor and troubleshoot*) |
+| GCP | `e2-standard-2`, 2 vCPUs, 8 GB, x86, with a static address | the instance's serial port output |
+
+`--region` chooses another region on AWS and GCP; on Oracle it is the profile's. `up` records
+where it made the server, the provider, the account and the region, and refuses another on every
+later command: another would make a second server and leave the first running unseen. On AWS the
+account is pinned by its ID, whatever a profile names later. Choose another `--name` for a
+server elsewhere.
+
+- **"Out of host capacity"** (Oracle), **`InsufficientInstanceCapacity`** (AWS) or
+  **`ZONE_RESOURCE_POOL_EXHAUSTED`** (GCP). No machine of that shape is free in that zone right
+  now. Run it again later, or with `--availability-domain 1` or `2`; `up` keeps the one that worked.
+- **GCP: `up` waits for SSH that never comes.** An organisation policy that requires OS Login
+  (`constraints/compute.requireOsLogin`) overrides the instance's own setting, and the key `up`
+  put in its metadata is ignored. Use a project outside that policy.
 - **SSH times out.** Your public address changed, or your network has two connections to the
   internet and sends requests from either. Run `curl -4 https://checkip.amazonaws.com` a few
   times and `curl -4 https://ifconfig.me`, then `mix ehos.server up --ssh-from <address>/32` once
@@ -59,8 +82,8 @@ Its files are in `~/.ehos/trial` (`--name` chooses another installation). Run on
 proposed) is given to `up` in the provider's terms: `--ocpus` and `--memory-gb` on Oracle (2 and
 12 unless given, 1 to 64 GB per OCPU), `--instance-type` on AWS (an arm64 type, `t4g.large` unless
 given) and on GCP (an E2, N1, N2, N2D, T2D, C2, C2D, C3 or C3D machine type, `e2-standard-2`
-unless given). `up` keeps a size it was given until it is given another, as it keeps the availability domain. Another size on a server
-that exists is changed in place: the server restarts, so its applications are down for a few
+unless given). `up` keeps a size it was given until it is given another, as it keeps the
+availability domain. Another size on a server that exists is changed in place: the server restarts, so its applications are down for a few
 minutes, and its disk and address stay. A size that would replace the server instead is refused
 without `--replace`. A resize the provider refuses after stopping the server, such as a type the
 zone does not offer, can leave it stopped: start it in the provider's console, or run `up` again
@@ -69,8 +92,9 @@ with the size it had.
 **A second installation in the same account** takes another `--name`: its server, network, key
 pair and files are its own, and its tunnel takes the first port from 16443 that no other
 installation's open tunnel holds. Oracle's Always Free tier covers 2 OCPUs and 12 GB across the
-whole tenancy, so two free installations take `--ocpus 1 --memory-gb 6` each; on a Pay As You Go account, what is beyond that is billed. Two
-installations in one account have not been run yet (#253).
+whole tenancy, so two free installations take `--ocpus 1 --memory-gb 6` each; on a Pay As You
+Go account, what is beyond that is billed. Two installations in one account have not been run
+yet (#253).
 
 ## 2 · Open the tunnel
 
@@ -192,4 +216,5 @@ Each is an issue, and none of it is needed for a trial:
 - **Staying up on Oracle's free tier**: an idle instance can be reclaimed (#252).
 - **Two installations on one account, proven**: the options are there (step 1), the run against a
   real account is not (#253).
-- **AWS and GCP**, and their managed services (#254 to #258).
+- **A server made on AWS or GCP**, which no account has done yet (#273), and their managed services
+  (#254 to #258).

@@ -16,7 +16,10 @@ defmodule EhosWeb.Plugs.RateLimit do
   def init(opts), do: Map.new(opts)
 
   @impl true
-  def call(%{assigns: %{current_scope: %{person: %{id: id}}}} = conn, %{name: name} = opts) do
+  def call(%{assigns: %{current_scope: scope}} = conn, %{name: name} = opts) do
+    # A person, or an application's workload (D-81).
+    id = (scope.person || scope.workload).id
+
     %{limit: limit, window_ms: window_ms} =
       Map.merge(
         opts,

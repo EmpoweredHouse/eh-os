@@ -17,18 +17,18 @@ a step's issue is opened when the step starts.
 | 3 · Sign-in's `email` and `profile` scopes (D-80) | ☑ merged on 8 October 2026 (`fbbbf0e`) | [#238](https://github.com/EmpoweredHouse/eh-os/issues/238); PR #239 |
 | 4 · The console for people without a platform capability (D-82) | ☑ merged on 8 October 2026 (`60eb541`) | [#240](https://github.com/EmpoweredHouse/eh-os/issues/240); PR #243; follow-up #242 |
 | 5 · `needs.people` in `ehos.yaml/v3` and the manifest (D-81) | ☑ merged on 8 October 2026 (`d2cdef4`) | [#244](https://github.com/EmpoweredHouse/eh-os/issues/244); PR #263; follow-up #247 |
-| 6 · The workload principal and the people manager's agreement (D-81) | ◐ reviewed, PR open | [#266](https://github.com/EmpoweredHouse/eh-os/issues/266); PR #271 |
-| 7 · `client_credentials` and a workload at `/api/people` (D-81) | ☐ | — |
+| 6 · The workload principal and the people manager's agreement (D-81) | ☑ merged on 8 October 2026 (`d2307d6`) | [#266](https://github.com/EmpoweredHouse/eh-os/issues/266); PR #271 |
+| 7 · `client_credentials` and a workload at `/api/people` (D-81) | ◐ reviewed, PR open | [#274](https://github.com/EmpoweredHouse/eh-os/issues/274) |
 | 8 · The people client in `eh_os_contract_auth` (D-81, eh-os-contract) | ☐ | — |
 | 9 · appunite-equipment chooses an employee from EHOS | ☐ | — |
 | 10 · The closing test | ☐ | — |
 | 11 · Close the stage | ☐ | — |
 
-**Current:** steps 1 to 5 are merged. Step 6 is reviewed, PR #271 on `main`: the workload
-principal, `Ehos.People.Agreements`, the people page's requests and the environment tab's state.
+**Current:** steps 1 to 6 are merged. Step 7 is reviewed, its pull request open on `main`: the
+`client_credentials` grant, the workload's credential and its reading at `/api/people`.
 
-**Next:** merge PR #271 once every check, Cluster included, is green; then step 7, whose
-`client_credentials` asks `Ehos.People.Agreements.reading?/2` at each call.
+**Next:** merge step 7's pull request once every check, Cluster included, is green; then step 8,
+the people client in `eh_os_contract_auth` (eh-os-contract).
 
 ## Context
 
