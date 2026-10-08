@@ -75,7 +75,10 @@ defmodule Ehos.Authority do
 
   @capability_names Enum.map(@catalogue, & &1.name)
 
-  @roles %{
+  # D-80: whoever can invite and disable people can see them.
+  @implied %{"ehos.people.read" => ["ehos.people.manage"]}
+
+  @declared_roles %{
     "ehos.administrator" => @capability_names,
     "ehos.application_administrator" => [
       "ehos.role_binding.manage",
@@ -93,20 +96,20 @@ defmodule Ehos.Authority do
     "ehos.people_reader" => ["ehos.people.read"]
   }
 
-  # D-80: whoever can invite and disable people can see them.
-  @implied %{"ehos.people.read" => ["ehos.people.manage"]}
+  # Each role with what it implies, so every reader of roles/0 sees what allowed?/3 answers.
+  @roles Map.new(@declared_roles, fn {role, caps} ->
+           implied =
+             for {capability, by} <- @implied, Enum.any?(by, &(&1 in caps)), do: capability
 
-  # The roles that grant each capability, for allowed?/3: those that hold it, and those that hold
-  # a capability that implies it.
+           {role, Enum.sort(Enum.uniq(caps ++ implied))}
+         end)
+
+  # D-80: the roles that hold only at the whole platform, refused anywhere else.
+  @platform_only_roles ["ehos.people_reader"]
+
+  # The roles that grant each capability, for allowed?/3.
   @roles_granting Map.new(@capability_names, fn capability ->
-                    implying = [capability | Map.get(@implied, capability, [])]
-
-                    {capability,
-                     for(
-                       {role, caps} <- @roles,
-                       Enum.any?(implying, &(&1 in caps)),
-                       do: role
-                     )}
+                    {capability, for({role, caps} <- @roles, capability in caps, do: role)}
                   end)
 
   @administrator "ehos.administrator"
@@ -126,9 +129,16 @@ defmodule Ehos.Authority do
   @spec catalogue() :: [%{name: capability(), description: String.t(), stage: pos_integer()}]
   def catalogue, do: @catalogue
 
-  @doc "The platform roles and the capabilities each grants."
+  @doc """
+  The platform roles and the capabilities each grants, what a capability it grants implies
+  included: `ehos.people.manage` implies `ehos.people.read` (D-80).
+  """
   @spec roles() :: %{role() => [capability()]}
   def roles, do: @roles
+
+  @doc "Whether `role` may be bound only at the whole platform (D-80)."
+  @spec platform_only?(role()) :: boolean()
+  def platform_only?(role), do: role in @platform_only_roles
 
   @doc """
   Returns `capability` when it is in the catalogue, and raises otherwise, so an action cannot name

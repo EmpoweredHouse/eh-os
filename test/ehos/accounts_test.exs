@@ -462,12 +462,21 @@ defmodule Ehos.AccountsTest do
     end
 
     @tag evidence: "D-80"
-    test "lists everyone for a holder of ehos.people.read alone" do
+    test "lists the invited and joined for a holder of ehos.people.read alone, not the disabled" do
+      administrator = person_fixture()
+      Ehos.AuthorityFixtures.bind_role(administrator, "ehos.administrator")
       reader = person_fixture()
       Ehos.AuthorityFixtures.bind_role(reader, "ehos.people_reader")
+      gone = person_fixture()
+      {:ok, _} = Accounts.disable_person(Scope.for_person(administrator), gone)
 
       assert {:ok, people} = Accounts.list_people(Scope.for_person(reader))
-      assert reader.id in Enum.map(people, & &1.id)
+      ids = Enum.map(people, & &1.id)
+      assert reader.id in ids
+      refute gone.id in ids
+
+      assert {:ok, people} = Accounts.list_people(Scope.for_person(administrator))
+      assert gone.id in Enum.map(people, & &1.id)
     end
   end
 
@@ -518,6 +527,19 @@ defmodule Ehos.AccountsTest do
              ] = renames(person)
     end
 
+    test "a disabled person cannot rename themselves" do
+      administrator = person_fixture()
+      Ehos.AuthorityFixtures.bind_role(administrator, "ehos.administrator")
+      person = person_fixture()
+      {:ok, _} = Accounts.disable_person(Scope.for_person(administrator), person)
+
+      assert {:error, :disabled} =
+               Accounts.rename_person(Scope.for_person(person), person, "Mallory")
+
+      assert Repo.reload!(person).name == nil
+      assert [{:refused, "disabled", nil}] = renames(person)
+    end
+
     test "a name that is not a label by D-75's rule, or not text, is refused" do
       person = person_fixture()
       scope = Scope.for_person(person)
@@ -551,6 +573,19 @@ defmodule Ehos.AccountsTest do
                Accounts.invite_person(scope, other, &"/#{&1}", name: "Ada\u0000")
 
       refute Accounts.get_person_by_email(other)
+    end
+
+    test "an invitation again without a name, or with an empty one, keeps the name" do
+      manager = person_fixture()
+      Ehos.AuthorityFixtures.bind_role(manager, "ehos.administrator")
+      scope = Scope.for_person(manager)
+      email = unique_person_email()
+
+      {:ok, _, _} = Accounts.invite_person(scope, email, &"/#{&1}", name: "Ada")
+      {:ok, _, _} = Accounts.invite_person(scope, email, &"/#{&1}", name: "")
+      {:ok, _, _} = Accounts.invite_person(scope, email, &"/#{&1}")
+
+      assert Accounts.get_person_by_email(email).name == "Ada"
     end
   end
 

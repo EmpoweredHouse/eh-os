@@ -123,10 +123,7 @@ defmodule Ehos.Applications.Manifest.Strict do
   @spec validate_label(Ecto.Changeset.t()) :: Ecto.Changeset.t()
   def validate_label(changeset), do: Ehos.Text.validate_label(changeset, :label)
 
-  # Runs `validate` only while `field` has no error, so a value gets one reason, not two.
   @spec if_field_valid(Ecto.Changeset.t(), atom(), (Ecto.Changeset.t() -> Ecto.Changeset.t())) ::
           Ecto.Changeset.t()
-  def if_field_valid(changeset, field, validate) do
-    if field_valid?(changeset, field), do: validate.(changeset), else: changeset
-  end
+  defdelegate if_field_valid(changeset, field, validate), to: Ehos.Text
 end

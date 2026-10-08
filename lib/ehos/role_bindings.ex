@@ -214,16 +214,12 @@ defmodule Ehos.RoleBindings do
     end
   end
 
-  # D-80: the people directory is the installation's, so its reader holds only at the platform.
-  @platform_only ["ehos.people_reader"]
-
   defp role_capabilities("ehos." <> _ = role, binding_scope) do
     case Map.fetch(Authority.roles(), role) do
-      {:ok, _capabilities} when role in @platform_only and binding_scope != :platform ->
-        {:error, :platform_only}
-
       {:ok, capabilities} ->
-        {:ok, :platform, capabilities, nil}
+        if binding_scope != :platform and Authority.platform_only?(role),
+          do: {:error, :platform_only},
+          else: {:ok, :platform, capabilities, nil}
 
       :error ->
         {:error, :unknown_role}

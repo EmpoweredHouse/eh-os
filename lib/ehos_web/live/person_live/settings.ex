@@ -154,7 +154,7 @@ defmodule EhosWeb.PersonLive.Settings do
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply, assign(socket, :name_form, to_form(changeset, action: :update))}
 
-      {:error, :forbidden} ->
+      {:error, reason} when reason in [:forbidden, :disabled] ->
         {:noreply, put_flash(socket, :error, "Sign in to change your name.")}
     end
   end

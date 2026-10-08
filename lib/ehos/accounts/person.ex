@@ -144,6 +144,7 @@ defmodule Ehos.Accounts.Person do
     |> cast(attrs, [:name], empty_values: [])
     |> update_change(:name, &blank_as_nil/1)
     |> Ehos.Text.validate_label(:name)
+    |> check_constraint(:name, name: :name_length, message: "is too long")
   end
 
   defp blank_as_nil(name) when is_binary(name) do

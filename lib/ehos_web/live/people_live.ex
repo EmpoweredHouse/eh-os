@@ -152,11 +152,13 @@ defmodule EhosWeb.PeopleLive do
     end
   end
 
-  def handle_event("edit_name", %{"id" => id}, socket) do
+  # Only a manager opens the form; saving it asks again.
+  def handle_event("edit_name", %{"id" => id}, %{assigns: %{manager?: true}} = socket) do
     case Accounts.get_person(id) do
       %Person{} = person ->
         {:noreply,
          socket
+         |> close_name_form()
          |> assign(:editing, person.id)
          |> assign(:name_form, to_form(%{"name" => person.name || ""}, as: :person))
          |> stream_insert(:people, person)}
@@ -221,6 +223,21 @@ defmodule EhosWeb.PeopleLive do
     else
       nil -> {:noreply, put_flash(socket, :error, "That person no longer exists.")}
       {:error, reason} -> {:noreply, put_flash(socket, :error, refusal(reason, nil))}
+    end
+  end
+
+  # D-39: an event without an id, as a crafted one can be, changes nothing.
+  def handle_event(_event, _params, socket), do: {:noreply, socket}
+
+  # The row whose form was open is drawn again without it, so only one is ever open.
+  defp close_name_form(%{assigns: %{editing: nil}} = socket), do: socket
+
+  defp close_name_form(%{assigns: %{editing: id}} = socket) do
+    socket = assign(socket, :editing, nil)
+
+    case Accounts.get_person(id) do
+      %Person{} = person -> stream_insert(socket, :people, person)
+      nil -> socket
     end
   end
 

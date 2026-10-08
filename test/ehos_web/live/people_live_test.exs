@@ -73,6 +73,17 @@ defmodule EhosWeb.PeopleLiveTest do
       assert person.name == nil
       refute Person.disabled?(person)
     end
+
+    test "an event without an id, or with one that is not text, changes nothing", %{conn: conn} do
+      {view, _administrator} = administer(conn)
+
+      for event <- ["rename", "disable", "enable", "edit_name"] do
+        render_hook(view, event, %{})
+        render_hook(view, event, %{"id" => %{"a" => "b"}})
+      end
+
+      assert render(view) =~ "People"
+    end
   end
 
   describe "renaming" do
@@ -87,6 +98,30 @@ defmodule EhosWeb.PeopleLiveTest do
 
       assert has_element?(view, "#people-#{person.id}", "Grace Hopper")
       assert Accounts.get_person!(person.id).name == "Grace Hopper"
+    end
+
+    test "only one row's form is open at a time", %{conn: conn} do
+      ada = person_fixture()
+      grace = person_fixture()
+      {view, _administrator} = administer(conn)
+
+      view |> element("#rename-#{ada.id}") |> render_click()
+      view |> element("#rename-#{grace.id}") |> render_click()
+
+      refute has_element?(view, "#name-form-#{ada.id}")
+      assert has_element?(view, "#rename-#{ada.id}")
+      assert has_element?(view, "#name-form-#{grace.id}")
+    end
+
+    test "a reader's crafted event opens no form", %{conn: conn} do
+      reader = person_fixture()
+      bind_role(reader, "ehos.people_reader")
+      person = person_fixture()
+      {:ok, view, _html} = conn |> log_in_person(reader) |> live(~p"/people")
+
+      render_hook(view, "edit_name", %{"id" => person.id})
+
+      refute has_element?(view, "#name-form-#{person.id}")
     end
 
     test "a manager names the person at invitation", %{conn: conn} do

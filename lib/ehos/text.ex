@@ -76,7 +76,7 @@ defmodule Ehos.Text do
   def validate_label(changeset, field) do
     changeset
     |> Ecto.Changeset.validate_length(field, max: @max_label_bytes, count: :bytes)
-    |> if_valid(
+    |> if_field_valid(
       field,
       &Ecto.Changeset.validate_format(&1, field, @label_characters,
         message:
@@ -84,10 +84,13 @@ defmodule Ehos.Text do
             "direction mark, and no private-use one"
       )
     )
-    |> if_valid(field, &Ecto.Changeset.validate_length(&1, field, max: @max_label))
+    |> if_field_valid(field, &Ecto.Changeset.validate_length(&1, field, max: @max_label))
   end
 
-  defp if_valid(changeset, field, validate) do
+  @doc "Runs `validate` only while `field` has no error, so a value gets one reason, not two."
+  @spec if_field_valid(Ecto.Changeset.t(), atom(), (Ecto.Changeset.t() -> Ecto.Changeset.t())) ::
+          Ecto.Changeset.t()
+  def if_field_valid(changeset, field, validate) do
     if Keyword.has_key?(changeset.errors, field), do: changeset, else: validate.(changeset)
   end
 end
