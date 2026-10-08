@@ -157,8 +157,9 @@ defmodule Ehos.Operator.PullCredentialTest do
     for {copy, said} <- [
           {{:error, :not_found}, "is not made yet"},
           {{:ok, %{"metadata" => %{"name" => "ehos-pull", "labels" => %{}}}},
-           "delete or rename it"},
-          {{:error, :timeout}, "did not answer in time"}
+           ~r/not the operator's.*delete it/},
+          {{:error, :timeout},
+           "ehos-pull in ehos-env-production: the Kubernetes API did not answer"}
         ] do
       test = self()
 

@@ -657,14 +657,14 @@ defmodule Ehos.Operator.DeploymentController do
           else:
             {:error, "EnvironmentNotReady",
              "#{secret} in #{namespace} is not the operator's copy of the pull credential: " <>
-               "delete or rename it, and the operator writes its own."}
+               "once nothing else pulls with it, delete it, and the operator writes its own."}
 
       {:error, :not_found} ->
         {:error, "EnvironmentNotReady",
          "The environment's copy of the pull credential, #{secret}, is not made yet."}
 
       {:error, reason} ->
-        {:error, "EnvironmentNotReady", describe(reason)}
+        {:error, "EnvironmentNotReady", "#{secret} in #{namespace}: #{describe(reason)}"}
     end
   end
 
