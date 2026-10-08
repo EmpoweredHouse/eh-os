@@ -97,6 +97,11 @@ break what the one before it offered.
 
 ### Changed
 
+- The bindings page's role picker is `ehos_design` 0.2.0's `picker/1`
+  ([D-86](docs/adr/0086-the-design-system-s-source-holds-component-stylesheets-and-ehos-design-ships-the-components-built-on-them.md)):
+  a role is chosen from the keyboard too, with the arrow keys, Home, End, Enter and Escape, and
+  reaches the page as `binding[role_key]` with the form's change. A role the binder may no longer
+  bind after a reload is chosen no more.
 - The console is styled from the package `ehos_design` 0.1.0, from ehos-tools
   ([D-72](docs/adr/0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md)),
   instead of its own copy of the design system, which is deleted. It serves the fonts at

@@ -57,8 +57,10 @@ defmodule EhosWeb.BindingsLiveTest do
   end
 
   # The picker sends its choice with the form's change, as its hook dispatches it (D-86).
-  defp choose(view, role),
-    do: view |> element("#bind-form") |> render_change(%{binding: %{role_key: role}})
+  defp choose(view, role) do
+    assert has_element?(view, option(role)), "#{role} is not offered"
+    view |> element("#bind-form") |> render_change(%{binding: %{role_key: role}})
+  end
 
   defp option(role), do: "#role-listbox [role=option][data-value='#{role}']"
 
@@ -139,6 +141,61 @@ defmodule EhosWeb.BindingsLiveTest do
       assert length(texts) == 2
       assert Enum.any?(texts, &(&1 =~ "Główna księgowa (taxvision in production)"))
       assert Enum.any?(texts, &(&1 =~ "(taxvision in staging)"))
+    end
+
+    test "a role chosen and then no longer offered, after the page reloads, is chosen no more",
+         c do
+      grace = person_fixture()
+      view = open(c.conn, c.administrator)
+      bind(view, grace, "ehos.people_reader", "platform")
+      binding = Repo.get_by!(RoleBinding, principal_id: grace.id)
+
+      choose(view, "taxvision.accountant")
+      assert has_element?(view, "#binding_scope:not([disabled])")
+
+      # A version whose role is another, in force in both environments: the one chosen can be
+      # bound nowhere now.
+      document =
+        Map.update!(manifest_fixture(), "roles", fn roles ->
+          Enum.map(roles, fn
+            %{"name" => "taxvision.accountant"} = role ->
+              %{role | "name" => "taxvision.bookkeeper"}
+
+            role ->
+              role
+          end)
+        end)
+
+      version = submit_manifest!(c.administrator, document)
+      admin = Scope.for_person(c.administrator)
+
+      for environment <- [c.staging, c.production] do
+        {:ok, _} = Applications.activate(admin, version, environment)
+      end
+
+      # Unbinding reloads what the page offers.
+      render_hook(view, "unbind", %{"id" => binding.id})
+
+      refute has_element?(view, option("taxvision.accountant"))
+      assert has_element?(view, "#role-control .eh-picker-placeholder")
+      assert has_element?(view, "#binding_scope[disabled]")
+    end
+
+    test "a key the page did not offer is decided as its role, without the suffix of a description",
+         c do
+      grace = person_fixture()
+      view = open(c.conn, c.administrator)
+
+      render_hook(view, "bind", %{
+        "binding" => %{
+          "principal_id" => grace.id,
+          "role_key" => "taxvision.accountant~9",
+          "scope" => "application:#{c.app}:#{c.staging.id}"
+        }
+      })
+
+      assert %RoleBinding{role: "taxvision.accountant"} =
+               Repo.get_by!(RoleBinding, principal_id: grace.id)
     end
 
     test "a role that holds in one place alone is bound there without asking", c do

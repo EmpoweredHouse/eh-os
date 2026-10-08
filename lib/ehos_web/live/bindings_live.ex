@@ -162,7 +162,15 @@ defmodule EhosWeb.BindingsLive do
       :application_roles,
       Enum.map(application_roles, fn {label, _scope, roles} -> {label, roles} end)
     )
+    |> reoffer_role()
   end
+
+  # The role chosen, as it is offered now: one the binder may no longer bind is chosen no more, so
+  # "Where" never lists the scopes of a role the picker no longer shows.
+  defp reoffer_role(%{assigns: %{role: %{key: key}}} = socket),
+    do: assign(socket, :role, offered_role(socket, key))
+
+  defp reoffer_role(socket), do: socket
 
   # EhosWeb.Authorize has let only someone who manages bindings somewhere this far.
   defp load(socket) do
@@ -203,8 +211,11 @@ defmodule EhosWeb.BindingsLive do
     role =
       case offered_role(socket, key) do
         %{name: name} -> name
-        nil -> String.trim(key)
+        # Without the suffix that tells two descriptions of one role apart, so the decision is
+        # about the role, and its refusal says why.
+        nil -> key |> String.replace(~r/~\d+\z/, "") |> String.trim()
       end
+
     # A scope the binder does not manage is refused as not offered; whether the role holds there,
     # `RoleBindings.bind/4` decides.
     binding_scope = Map.get(socket.assigns.scopes, encoded, :not_offered)
@@ -330,7 +341,8 @@ defmodule EhosWeb.BindingsLive do
   # The picker's options: each role offered, its title and what it grants, in its group.
   defp role_options(groups) do
     for {group, roles} <- groups do
-      {group, for(role <- roles, do: %{value: role.key, title: role.title, subtitle: role.subtitle})}
+      {group,
+       for(role <- roles, do: %{value: role.key, title: role.title, subtitle: role.subtitle})}
     end
   end
 

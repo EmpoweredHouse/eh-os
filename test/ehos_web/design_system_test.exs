@@ -15,6 +15,8 @@ defmodule EhosWeb.DesignSystemTest do
   @layer Path.join(@package, "ehos_design.css")
   @chart_copy Path.join(@root, "deploy/charts/ehos/files/unavailable/colors_and_type.css")
   @console Path.join(@root, "assets/css/app.css")
+  @components @package |> Path.join("components/*.css") |> Path.wildcard()
+  @app_js Path.join(@root, "assets/js/app.js")
 
   # The custom properties a stylesheet defines: `--name:` at the start of a declaration.
   defp defined_properties(css) do
@@ -43,7 +45,9 @@ defmodule EhosWeb.DesignSystemTest do
   # The package's own tests check its files too, but a raised version must not reach the console
   # with a font or an import from another origin, which the Content-Security-Policy would block.
   test "neither the console's styles nor the package's name another origin, and the console redefines no token" do
-    for path <- [@console, @layer, @tokens] do
+    assert @components != []
+
+    for path <- [@console, @layer, @tokens | @components] do
       css = File.read!(path)
 
       refute css =~ ~r/url\(\s*["']?(?:[a-z]+:)?\/\//i, "#{path} loads a url from another origin"
@@ -95,5 +99,14 @@ defmodule EhosWeb.DesignSystemTest do
 
     assert has_element?(view, "#nav-credentials[aria-current=page]")
     refute has_element?(view, "#nav-my-roles[aria-current]")
+  end
+
+  # D-86: the role picker chooses only through the design system's hook; without it in the
+  # LiveSocket, no role can be chosen in a browser, though every LiveView test still passes.
+  test "the console's script gives the LiveSocket the design system's hooks" do
+    js = File.read!(@app_js)
+
+    assert js =~ ~s|import {hooks as designHooks} from "phoenix-colocated/ehos_design"|
+    assert js =~ ~r/hooks:\s*\{[^}]*\.\.\.designHooks/
   end
 end
