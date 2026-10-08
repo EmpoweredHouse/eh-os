@@ -7,6 +7,8 @@ consulted: []
 
 # D-72 · The EmpoweredHouse design system is a library, `ehos_design`, kept for now in ehos-tools, which generated applications use as their default look and which the console and the contract dashboard take from there
 
+*Amended by [D-86](0086-the-design-system-s-source-holds-component-stylesheets-and-ehos-design-ships-the-components-built-on-them.md) (accepted, 8 October 2026):* the design system's source also holds the look of its application components as stylesheets, which the package copies as it copies the tokens, and the package ships the components built on them, so it is code as well as files.
+
 ## Context and problem statement
 
 [D-42](0042-console-design-system-vendored-copy.md) styled the console from a copy of the
