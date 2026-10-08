@@ -18,9 +18,9 @@ a step's issue is opened when the step starts.
 | 4 · INSTALLING.md for each provider, and the real runs as an issue | ☐ | — |
 | 5 · Close the stage | ☐ | — |
 
-**Current:** step 0, this plan and D-83 (proposed).
+**Current:** step 0, this plan and D-83, accepted by the user on 8 October 2026.
 
-**Next:** the user accepts D-83; step 1.
+**Next:** step 1, `mix ehos.server` names the provider.
 
 ## Context
 
