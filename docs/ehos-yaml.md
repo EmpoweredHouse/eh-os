@@ -14,13 +14,14 @@ application manifest, which keeps every key of this file at the same path with t
 ## An example
 
 ```yaml
-# yaml-language-server: $schema=.ehos/ehos.yaml.v2.json
-schema: ehos.yaml/v2
+# yaml-language-server: $schema=.ehos/ehos.yaml.v3.json
+schema: ehos.yaml/v3
 needs:
   database:
     engine: postgres
     version: ">= 16"
     migrate: [/app/bin/migrate]   # run before the workload starts, as the schema's owner
+  people: read                    # reads the company's people once a people manager agrees
 serves:
   - name: web
     port: 4000
