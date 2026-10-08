@@ -246,9 +246,8 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
 
       assert html_response(conn, 400) =~ "names no application EHOS serves"
 
-      # Nor does userinfo answer for its credential.
-      {:ok, _} = agree(c)
-
+      # Nor does userinfo tell anything for the workload's own credential, which names no person and
+      # is for EHOS, not for an application.
       conn =
         c.conn
         |> put_req_header("authorization", "Bearer #{credential(c)}")
@@ -293,8 +292,6 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
 
       {:ok, _} = agree(c)
       assert %{"people" => [_ | _]} = c |> api(token, :get, ~p"/api/people") |> json_response(200)
-
-      person = c.admin.person
 
       assert %{"person" => %{"id" => id}} =
                c |> api(token, :get, ~p"/api/people/#{person.id}") |> json_response(200)
