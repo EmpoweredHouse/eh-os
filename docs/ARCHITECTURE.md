@@ -1241,6 +1241,12 @@ expires cannot be renewed: its person is signed out of the application's pages u
 and nobody new signs in. A longer credential would soften that at the cost of the bound above, and
 was not chosen.
 
+One read puts EHOS on the path deliberately: an application that lists the company's people asks
+EHOS's directory each time, and keeps no copy of it
+([D-81](adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)).
+While the governance plane is down, a page that needs the list says so; the application's other
+pages and every command are unaffected.
+
 ```mermaid
 flowchart TB
     A["The governance plane is down:<br/>registry · grants · deployment"] --> A1["Every application keeps serving.<br/>Nothing new can be deployed, granted<br/>or created."]
