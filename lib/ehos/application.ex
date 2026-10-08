@@ -56,6 +56,8 @@ defmodule Ehos.Application do
       # D-33: read once at start; EHOS does not serve without a key to sign credentials with.
       Ehos.Credentials.Keys,
       {Phoenix.PubSub, name: Ehos.PubSub},
+      # D-80: the API's limits per principal, counted on this node.
+      {Ehos.RateLimit, clean_period: :timer.minutes(1)},
       EhosWeb.Endpoint
     ] ++ health_server() ++ poller() ++ pruner()
   end

@@ -28,6 +28,7 @@ defmodule Ehos do
       Environments.Environment,
       Health,
       Mailer,
+      RateLimit,
       Repo,
       Resources,
       Resources.Binding,
