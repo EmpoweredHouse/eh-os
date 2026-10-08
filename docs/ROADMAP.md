@@ -1,6 +1,6 @@
 # Roadmap
 
-**Status: Stage 9 (browser sign-in) is in progress; its plan is [stage-9-browser-sign-in.md](plans/stage-9-browser-sign-in.md), and its open steps and follow-ups are under its [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/1). Stage 11 (the people directory) is planned in [stage-11-the-people-directory.md](plans/stage-11-the-people-directory.md).** Stage 10 closed on the merge of its record, without a release ([evidence](evidence/stage-10.md)). Stage 5 closed with EHOS 0.3.0 ([evidence](evidence/stage-5.md)), Stage 4 with EHOS 0.2.0 ([evidence](evidence/stage-4.md)), Stage 3 with EHOS 0.1.0 ([evidence](evidence/stage-3.md)).
+**Status: Stage 9 (browser sign-in) is in progress; its plan is [stage-9-browser-sign-in.md](plans/stage-9-browser-sign-in.md), and its open steps and follow-ups are under its [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/1). Stage 11 (the people directory) is planned in [stage-11-the-people-directory.md](plans/stage-11-the-people-directory.md). Stage 12 (servers on AWS and GCP) is planned in [stage-12-servers-on-aws-and-gcp.md](plans/stage-12-servers-on-aws-and-gcp.md).** Stage 10 closed on the merge of its record, without a release ([evidence](evidence/stage-10.md)). Stage 5 closed with EHOS 0.3.0 ([evidence](evidence/stage-5.md)), Stage 4 with EHOS 0.2.0 ([evidence](evidence/stage-4.md)), Stage 3 with EHOS 0.1.0 ([evidence](evidence/stage-3.md)).
 Stages are ordered by what each one needs from the one before, not by a calendar. A stage ends when
 its "done when" is true and there is evidence for it, per [TESTING.md](TESTING.md). A stage that
 takes longer than hoped is information, not failure.
@@ -286,6 +286,26 @@ says EHOS cannot be reached; a person invited with no role sees only their own a
 console.
 
 **Not yet:** filtering the directory by role or application, a name in parts, the rest of G-3.
+
+---
+
+## Stage 12 · Servers on AWS and GCP
+
+*Needs Stage 10's `mix ehos.server`; runs beside Stages 9 and 11.*
+
+**What it is for.** To make an installation's server on AWS or GCP by the same commands as on
+Oracle, so a client on either can have EHOS without new work
+([D-83](adr/0083-a-server-on-aws-is-an-ec2-graviton-instance-and-on-gcp-a-compute-engine-instance-each-made-by-its-own-module.md)).
+
+- `mix ehos.server up --provider oci | aws | gcp`.
+- An EC2 `t4g.large` with an Elastic IP, and a Compute Engine `e2-standard-2` with a static address,
+  each in its own network, with k3s by the same cloud-init.
+- The installation guide for each.
+
+**Done when** both modules are validated in CI, `mix ehos.server` drives each in unit tests, and the
+guide covers each, marked untested until an issue's real runs on both providers pass.
+
+**Not yet:** running on either provider (an open issue), managed services, a shared state backend.
 
 ---
 
