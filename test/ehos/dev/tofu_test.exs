@@ -128,6 +128,11 @@ defmodule Ehos.Dev.TofuTest do
     assert install =~ "'https://raw.githubusercontent.com/k3s-io/k3s/v1.2.3%2Bk3s4/install.sh'"
     assert install =~ "echo '#{sha256}  /root/k3s-install.sh' | sha256sum -c -;"
     assert install =~ "INSTALL_K3S_VERSION='#{version}' "
+
+    # The script runs only once its checksum has been checked.
+    {check, _} = :binary.match(install, "sha256sum -c -")
+    {run, _} = :binary.match(install, "sh /root/k3s-install.sh")
+    assert check < run, "k3s-install.sh runs before its checksum is checked"
   end
 
   # `tofu console` reads its expression from standard input, which System.cmd/3 cannot write, so a
