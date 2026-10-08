@@ -15,7 +15,7 @@ defmodule Ehos.Dev.MarkdownTest do
     File.mkdir_p!(tool)
     File.write!(Path.join(tool, "package.json"), ~s({"dependencies": {}}))
     File.write!(Path.join(tool, "package-lock.json"), ~s({"lockfileVersion": 3}))
-    %{opts: [runner: CommandRunnerMock, tool: tool, build: tmp_dir], tool: tool}
+    %{opts: [runner: CommandRunnerMock, root: tmp_dir, tool: tool, build: tmp_dir], tool: tool}
   end
 
   # What `npm ci` leaves behind: the binary the check then runs.
@@ -30,19 +30,21 @@ defmodule Ehos.Dev.MarkdownTest do
        %{opts: opts} = context do
     test_pid = self()
 
-    expect(CommandRunnerMock, :run, 3, fn
-      "npm", args ->
-        send(test_pid, {:npm, args})
-        installed(context)
+    expect(CommandRunnerMock, :run, fn "npm", args ->
+      send(test_pid, {:npm, args})
+      installed(context)
+    end)
 
-      binary, args ->
-        send(test_pid, {:lint, binary, args})
-        {"Summary: 0 issues in 0 files", 0}
+    expect(CommandRunnerMock, :run_in, 2, fn dir, binary, args ->
+      send(test_pid, {:lint, dir, binary, args})
+      {"Summary: 0 issues in 0 files", 0}
     end)
 
     assert {:ok, _message} = Markdown.check(opts)
     assert_received {:npm, ["ci", "--prefix", _install, "--ignore-scripts", "--no-audit" | _]}
-    assert_received {:lint, binary, ["**/*.md"]}
+    # In the repository's root, where its configuration is, whatever the caller's directory.
+    assert_received {:lint, dir, binary, ["**/*.md"]}
+    assert dir == Path.expand(context.tmp_dir)
     assert String.ends_with?(binary, "node_modules/.bin/markdownlint-cli2")
 
     # Installed for this lock file: the next run only lints.
@@ -59,8 +61,10 @@ defmodule Ehos.Dev.MarkdownTest do
         installed(context)
 
       _binary, _args ->
-        {"", 0}
+        flunk("the lint runs in the repository's root")
     end)
+
+    stub(CommandRunnerMock, :run_in, fn _dir, _binary, _args -> {"", 0} end)
 
     assert {:ok, _} = Markdown.check(opts)
     File.write!(Path.join(tool, "package-lock.json"), ~s({"lockfileVersion": 3, "x": 1}))
@@ -70,15 +74,13 @@ defmodule Ehos.Dev.MarkdownTest do
   end
 
   test "shows the findings, not the files it looked at", %{opts: opts} = context do
-    stub(CommandRunnerMock, :run, fn
-      "npm", _args ->
-        installed(context)
+    stub(CommandRunnerMock, :run, fn "npm", _args -> installed(context) end)
 
-      _binary, _args ->
-        {"Finding: **/*.md\nLinting: 95 files\nSummary: 1 issue in 1 file\n" <>
-           "guide/a.md:9:1 error MD018/no-missing-space-atx No space after hash\n" <>
-           "guide/a.md:12 warning MD040/fenced-code-language Fenced code blocks should have a language",
-         1}
+    stub(CommandRunnerMock, :run_in, fn _dir, _binary, _args ->
+      {"Finding: **/*.md\nLinting: 95 files\nSummary: 1 issue in 1 file\n" <>
+         "guide/a.md:9:1 error MD018/no-missing-space-atx No space after hash\n" <>
+         "guide/a.md:12 warning MD040/fenced-code-language Fenced code blocks should have a language",
+       1}
     end)
 
     assert {:error, message} = Markdown.check(opts)
@@ -103,8 +105,10 @@ defmodule Ehos.Dev.MarkdownTest do
         end
 
       _binary, _args ->
-        {"", 0}
+        flunk("the lint runs in the repository's root")
     end)
+
+    stub(CommandRunnerMock, :run_in, fn _dir, _binary, _args -> {"", 0} end)
 
     assert {:error, message} = Markdown.check(opts)
     assert message =~ "`npm ci` exited with 1" and message =~ "EINTEGRITY"

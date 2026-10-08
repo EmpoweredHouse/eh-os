@@ -37,17 +37,26 @@ defmodule Ehos.Dev.Markdown do
   ## Options
 
     * `:runner` — the `Ehos.Dev.CommandRunner` to use. Defaults to running real programs.
-    * `:tool` — the directory holding `package.json` and its lock file. Defaults to `#{@tool}`.
-    * `:build` — where the tool is installed. Defaults to `_build`.
+    * `:root` — the repository, whose configuration and Markdown are linted. Defaults to the
+      directory Mix runs in, which is the project's.
+    * `:tool` — the directory holding `package.json` and its lock file. Defaults to `#{@tool}`
+      under the root.
+    * `:build` — where the tool is installed. Defaults to `_build` under the root.
   """
   @spec check(keyword()) :: check()
   def check(opts \\ []) do
     runner = Keyword.get(opts, :runner, CommandRunner.System)
-    tool = Keyword.get(opts, :tool, @tool)
-    install = opts |> Keyword.get(:build, "_build") |> Path.join("markdownlint") |> Path.expand()
+    root = opts |> Keyword.get_lazy(:root, &File.cwd!/0) |> Path.expand()
+    tool = Keyword.get(opts, :tool, Path.join(root, @tool))
+
+    install =
+      opts
+      |> Keyword.get(:build, Path.join(root, "_build"))
+      |> Path.join("markdownlint")
+      |> Path.expand()
 
     with :ok <- install(runner, tool, install) do
-      lint(runner, install)
+      lint(runner, root, install)
     end
   end
 
@@ -84,9 +93,10 @@ defmodule Ehos.Dev.Markdown do
     end
   end
 
-  defp lint(runner, install) do
-    # The globs and the ignores are the configuration's, read from the repository's root.
-    case runner.run(binary(install), ["**/*.md"]) do
+  # The globs and the ignores are the configuration's, which the tool reads from the directory it
+  # runs in: the repository's root, wherever the caller is.
+  defp lint(runner, root, install) do
+    case runner.run_in(root, binary(install), ["**/*.md"]) do
       {_output, 0} ->
         {:ok, "the Markdown follows .markdownlint-cli2.jsonc"}
 
