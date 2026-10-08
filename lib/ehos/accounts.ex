@@ -12,6 +12,7 @@ defmodule Ehos.Accounts do
   alias Ehos.RoleBindings
 
   @manage "ehos.people.manage"
+  @read "ehos.people.read"
 
   ## Database getters
 
@@ -78,12 +79,12 @@ defmodule Ehos.Accounts do
   end
 
   @doc """
-  Lists every person, invited or joined, in the order of their email, for a caller who holds
-  `ehos.people.manage` (D-31).
+  Lists every person, invited, joined or disabled, in the order of their email, for a caller who
+  holds `ehos.people.read` at the whole platform, which `ehos.people.manage` implies (D-80).
   """
   @spec list_people(Scope.t() | nil) :: {:ok, [Person.t()]} | {:error, :forbidden}
   def list_people(scope) do
-    if manager?(scope) do
+    if Authority.allowed?(scope && scope.person, @read, :platform) do
       {:ok, Repo.all(from p in Person, order_by: p.email)}
     else
       {:error, :forbidden}
@@ -185,12 +186,14 @@ defmodule Ehos.Accounts do
   as that person. For the same reason, without mail, someone invited before is invited again only
   by a caller who could have bound each of their bindings themselves, so the link gives the caller
   nothing they could not give themselves (D-47); otherwise it is refused as `:beyond_inviter`.
+
+  `name:` gives the person a name (D-80), which an invitation again also replaces.
   """
-  @spec invite_person(Scope.t() | nil, String.t(), (String.t() -> String.t())) ::
+  @spec invite_person(Scope.t() | nil, String.t(), (String.t() -> String.t()), keyword()) ::
           {:ok, Person.t(), :mailed | {:link, String.t()}}
           | {:error,
              :forbidden | :joined | :beyond_inviter | :disabled | :not_mailed | Ecto.Changeset.t()}
-  def invite_person(scope, email, magic_link_url_fun)
+  def invite_person(scope, email, magic_link_url_fun, opts \\ [])
       when is_binary(email) and is_function(magic_link_url_fun, 1) do
     delivery = if Ehos.Mailer.enabled?(), do: "mail", else: "link"
     entry = [capability: @manage, details: %{"delivery" => delivery}]
@@ -203,6 +206,7 @@ defmodule Ehos.Accounts do
         with :ok <- authorize_manager(scope),
              :ok <- not_joined(email),
              {:ok, person, token} <- invite_person(email),
+             {:ok, person} <- named(person, Keyword.get(opts, :name)),
              :ok <- within_inviter(delivery, scope, person) do
           {:ok, {person, magic_link_url_fun.(token)},
            subject_id: person.id, details: %{"email" => person.email}}
@@ -215,6 +219,11 @@ defmodule Ehos.Accounts do
       {:error, _reason} = refused -> refused
     end
   end
+
+  # D-80: a name given at invitation is the person's, an invitation again included; none leaves
+  # theirs as it is.
+  defp named(person, nil), do: {:ok, person}
+  defp named(person, name), do: Repo.update(Person.name_changeset(person, %{name: name}))
 
   defp deliver_invitation("link", person, url), do: {:ok, person, {:link, url}}
 
@@ -248,6 +257,34 @@ defmodule Ehos.Accounts do
       _ -> :ok
     end
   end
+
+  ## Naming
+
+  @doc """
+  Changes `person`'s name (D-80), for the person themselves or a caller who holds
+  `ehos.people.manage`. A blank name removes it. It is recorded, allowed or refused.
+  """
+  @spec rename_person(Scope.t() | nil, Person.t(), term()) ::
+          {:ok, Person.t()} | {:error, :forbidden | Ecto.Changeset.t()}
+  def rename_person(scope, %Person{} = person, name) do
+    self? = match?(%Scope{person: %Person{id: id}} when id == person.id, scope)
+
+    entry =
+      if self?, do: [subject_id: person.id], else: [capability: @manage, subject_id: person.id]
+
+    Audit.decide(scope, "person.rename", entry, fn ->
+      with :ok <- may_rename(self?, scope),
+           {:ok, renamed} <- rename_current(person.id, name),
+           do: {:ok, renamed, []}
+    end)
+  end
+
+  defp may_rename(true = _self?, _scope), do: :ok
+  defp may_rename(false = _self?, scope), do: authorize_manager(scope)
+
+  # Read again and locked, as the caller's copy can be older than another change to the person.
+  defp rename_current(person_id, name),
+    do: person_id |> lock_person!() |> Person.name_changeset(%{name: name}) |> Repo.update()
 
   ## Disabling
 

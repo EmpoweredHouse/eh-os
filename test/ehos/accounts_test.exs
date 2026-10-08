@@ -460,6 +460,98 @@ defmodule Ehos.AccountsTest do
       assert {:error, :forbidden} = Accounts.list_people(Scope.for_person(invited))
       assert {:error, :forbidden} = Accounts.list_people(nil)
     end
+
+    @tag evidence: "D-80"
+    test "lists everyone for a holder of ehos.people.read alone" do
+      reader = person_fixture()
+      Ehos.AuthorityFixtures.bind_role(reader, "ehos.people_reader")
+
+      assert {:ok, people} = Accounts.list_people(Scope.for_person(reader))
+      assert reader.id in Enum.map(people, & &1.id)
+    end
+  end
+
+  describe "rename_person/3" do
+    @describetag evidence: "D-80"
+
+    defp renames(person) do
+      Repo.all(
+        from e in Ehos.Audit.Event,
+          where: e.action == "person.rename" and e.subject_id == ^person.id,
+          order_by: e.occurred_at,
+          select: {e.outcome, e.reason, e.capability}
+      )
+    end
+
+    test "a person names themselves, trimmed, and a blank name removes it" do
+      person = person_fixture()
+
+      assert {:ok, %Person{name: "Ada Lovelace"}} =
+               Accounts.rename_person(Scope.for_person(person), person, "  Ada Lovelace ")
+
+      assert {:ok, %Person{name: nil}} =
+               Accounts.rename_person(Scope.for_person(person), person, "   ")
+
+      assert renames(person) == [{:allowed, nil, nil}, {:allowed, nil, nil}]
+    end
+
+    test "a manager names someone else; anyone else is refused, and both are recorded" do
+      manager = person_fixture()
+      Ehos.AuthorityFixtures.bind_role(manager, "ehos.administrator")
+      reader = person_fixture()
+      Ehos.AuthorityFixtures.bind_role(reader, "ehos.people_reader")
+      person = person_fixture()
+
+      assert {:ok, %Person{name: "Grace"}} =
+               Accounts.rename_person(Scope.for_person(manager), person, "Grace")
+
+      assert {:error, :forbidden} =
+               Accounts.rename_person(Scope.for_person(reader), person, "Hopper")
+
+      assert {:error, :forbidden} = Accounts.rename_person(nil, person, "Hopper")
+      assert Repo.reload!(person).name == "Grace"
+
+      assert [
+               {:allowed, nil, "ehos.people.manage"},
+               {:refused, "forbidden", "ehos.people.manage"},
+               {:refused, "forbidden", "ehos.people.manage"}
+             ] = renames(person)
+    end
+
+    test "a name that is not a label by D-75's rule, or not text, is refused" do
+      person = person_fixture()
+      scope = Scope.for_person(person)
+
+      for name <- ["Ada\u202ELovelace", "Ada\nLovelace", String.duplicate("a", 257), %{}] do
+        assert {:error, %Ecto.Changeset{} = changeset} =
+                 Accounts.rename_person(scope, person, name)
+
+        assert errors_on(changeset).name != []
+      end
+
+      assert {:ok, _} = Accounts.rename_person(scope, person, String.duplicate("ä", 256))
+    end
+  end
+
+  describe "invite_person/4 with a name" do
+    @describetag evidence: "D-80"
+
+    test "gives the invited person the name, and an invalid one invites nobody" do
+      manager = person_fixture()
+      Ehos.AuthorityFixtures.bind_role(manager, "ehos.administrator")
+      scope = Scope.for_person(manager)
+      email = unique_person_email()
+
+      assert {:ok, %Person{name: "Ada"}, _delivery} =
+               Accounts.invite_person(scope, email, &"/#{&1}", name: "Ada")
+
+      other = unique_person_email()
+
+      assert {:error, %Ecto.Changeset{}} =
+               Accounts.invite_person(scope, other, &"/#{&1}", name: "Ada\u0000")
+
+      refute Accounts.get_person_by_email(other)
+    end
   end
 
   defp tokened(token), do: "[TOKEN]#{token}[TOKEN]"

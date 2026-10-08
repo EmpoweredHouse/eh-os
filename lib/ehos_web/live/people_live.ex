@@ -1,7 +1,9 @@
 defmodule EhosWeb.PeopleLive do
   @moduledoc """
-  The people who can sign in to the console, invited, joined or disabled, and the invitation of
-  new ones (D-35). Inviting, disabling and re-enabling all need `ehos.people.manage` (D-31).
+  The people who can sign in, invited, joined or disabled, and the invitation of new ones (D-35).
+  Seeing them needs `ehos.people.read`, which `ehos.people.manage` implies (D-80); inviting,
+  renaming, disabling and re-enabling need `ehos.people.manage` (D-31), and are shown only to its
+  holders.
 
   An invitation is mailed when the installation sends mail. When it does not (D-36), the page
   shows the sign-in link once, for the person inviting to pass on, as the release command prints
@@ -9,10 +11,11 @@ defmodule EhosWeb.PeopleLive do
   """
 
   use EhosWeb, :live_view
-  use EhosWeb.Authorize, "ehos.people.manage"
+  use EhosWeb.Authorize, "ehos.people.read"
 
   alias Ehos.Accounts
   alias Ehos.Accounts.Person
+  alias Ehos.Authority
   alias EhosWeb.PersonAuth
 
   @impl true
@@ -24,8 +27,9 @@ defmodule EhosWeb.PeopleLive do
         <:subtitle>Everyone who has been invited to this installation.</:subtitle>
       </.header>
 
-      <.form for={@invite_form} id="invite-form" phx-submit="invite">
+      <.form :if={@manager?} for={@invite_form} id="invite-form" phx-submit="invite">
         <.input field={@invite_form[:email]} type="email" label="Invite by email" required />
+        <.input field={@invite_form[:name]} type="text" label="Name (optional)" />
         <.button variant="primary" phx-disable-with="Inviting..." id="invite-button">
           Invite
         </.button>
@@ -40,10 +44,36 @@ defmodule EhosWeb.PeopleLive do
       </.notice>
 
       <.table id="people" rows={@streams.people}>
+        <:col :let={{_id, person}} label="Name">
+          <%= if @editing == person.id do %>
+            <.form
+              for={@name_form}
+              id={"name-form-#{person.id}"}
+              phx-submit="rename"
+              phx-value-id={person.id}
+            >
+              <.input field={@name_form[:name]} type="text" label="Name" />
+              <.button variant="primary" id={"save-name-#{person.id}"}>Save</.button>
+            </.form>
+          <% else %>
+            {person.name}
+          <% end %>
+        </:col>
         <:col :let={{_id, person}} label="Email">{person.email}</:col>
         <:col :let={{_id, person}} label="State">{state(person)}</:col>
         <:action :let={{_id, person}}>
+          <.link
+            :if={@manager? and @editing != person.id}
+            id={"rename-#{person.id}"}
+            phx-click="edit_name"
+            phx-value-id={person.id}
+          >
+            Rename
+          </.link>
+        </:action>
+        <:action :let={{_id, person}}>
           <%= cond do %>
+            <% not @manager? -> %>
             <% person.id == @current_scope.person.id -> %>
             <% Person.disabled?(person) -> %>
               <.link id={"enable-#{person.id}"} phx-click="enable" phx-value-id={person.id}>
@@ -67,11 +97,16 @@ defmodule EhosWeb.PeopleLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    # EhosWeb.Authorize has let only a holder of ehos.people.manage this far.
-    {:ok, people} = Accounts.list_people(socket.assigns.current_scope)
+    # EhosWeb.Authorize has let only a holder of ehos.people.read this far.
+    scope = socket.assigns.current_scope
+    {:ok, people} = Accounts.list_people(scope)
 
     {:ok,
      socket
+     # Only what is shown follows it: every action asks again.
+     |> assign(:manager?, Authority.allowed?(scope.person, "ehos.people.manage", :platform))
+     |> assign(:editing, nil)
+     |> assign(:name_form, to_form(%{"name" => ""}, as: :person))
      |> assign(:invite_form, invite_form())
      |> assign(:invitation_link, nil)
      |> stream(:people, people)}
@@ -87,10 +122,16 @@ defmodule EhosWeb.PeopleLive do
         _malformed -> ""
       end
 
+    name =
+      case params do
+        %{"invitation" => %{"name" => name}} when is_binary(name) -> name
+        _none -> nil
+      end
+
     scope = socket.assigns.current_scope
     socket = assign(socket, :invitation_link, nil)
 
-    case Accounts.invite_person(scope, email, &url(~p"/people/log-in/#{&1}")) do
+    case Accounts.invite_person(scope, email, &url(~p"/people/log-in/#{&1}"), name: name) do
       {:ok, person, :mailed} ->
         {:noreply,
          socket
@@ -108,6 +149,50 @@ defmodule EhosWeb.PeopleLive do
 
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, refusal(reason, email))}
+    end
+  end
+
+  def handle_event("edit_name", %{"id" => id}, socket) do
+    case Accounts.get_person(id) do
+      %Person{} = person ->
+        {:noreply,
+         socket
+         |> assign(:editing, person.id)
+         |> assign(:name_form, to_form(%{"name" => person.name || ""}, as: :person))
+         |> stream_insert(:people, person)}
+
+      nil ->
+        {:noreply, put_flash(socket, :error, "That person no longer exists.")}
+    end
+  end
+
+  def handle_event("rename", %{"id" => id} = params, socket) do
+    # D-39: only a string reaches the decision; anything else is refused as an invalid name.
+    name =
+      case params do
+        %{"person" => %{"name" => name}} when is_binary(name) -> name
+        _malformed -> %{}
+      end
+
+    with %Person{} = person <- Accounts.get_person(id),
+         {:ok, person} <- Accounts.rename_person(socket.assigns.current_scope, person, name) do
+      {:noreply,
+       socket
+       |> assign(:editing, nil)
+       |> stream_insert(:people, person)
+       |> put_flash(:info, "#{person.email} is renamed.")}
+    else
+      nil ->
+        {:noreply, put_flash(socket, :error, "That person no longer exists.")}
+
+      {:error, %Ecto.Changeset{} = changeset} ->
+        {:noreply,
+         socket
+         |> assign(:name_form, to_form(%{changeset | action: :update}, as: :person))
+         |> stream_insert(:people, changeset.data)}
+
+      {:error, reason} ->
+        {:noreply, put_flash(socket, :error, refusal(reason, nil))}
     end
   end
 
@@ -145,7 +230,7 @@ defmodule EhosWeb.PeopleLive do
     |> assign(:invite_form, invite_form())
   end
 
-  defp invite_form, do: to_form(%{"email" => ""}, as: :invitation)
+  defp invite_form, do: to_form(%{"email" => "", "name" => ""}, as: :invitation)
 
   defp invite_form(changeset),
     do: to_form(%{changeset | action: :insert}, as: :invitation)
@@ -159,7 +244,8 @@ defmodule EhosWeb.PeopleLive do
   end
 
   # Step 5 records the refusals.
-  defp refusal(:forbidden, _email), do: "Inviting and disabling people needs ehos.people.manage."
+  defp refusal(:forbidden, _email),
+    do: "Inviting, renaming and disabling people needs ehos.people.manage."
 
   defp refusal(:joined, email),
     do: "#{email} has already joined. They can ask the login page for a sign-in link."

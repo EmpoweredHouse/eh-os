@@ -37,6 +37,29 @@ defmodule EhosWeb.PersonLive.SettingsTest do
     end
   end
 
+  describe "update name form" do
+    @describetag evidence: "D-80"
+
+    setup %{conn: conn} do
+      person = person_fixture()
+      %{conn: log_in_person(conn, person), person: person}
+    end
+
+    test "saves the person's own name, and refuses one with a line break", %{
+      conn: conn,
+      person: person
+    } do
+      {:ok, lv, _html} = live(conn, ~p"/people/settings")
+
+      lv |> form("#name_form", person: %{name: "Ada Lovelace"}) |> render_submit()
+      assert Accounts.get_person!(person.id).name == "Ada Lovelace"
+
+      html = lv |> form("#name_form", person: %{name: "Ada\nLovelace"}) |> render_submit()
+      assert html =~ "must hold no control"
+      assert Accounts.get_person!(person.id).name == "Ada Lovelace"
+    end
+  end
+
   describe "update email form" do
     setup %{conn: conn} do
       person = person_fixture()

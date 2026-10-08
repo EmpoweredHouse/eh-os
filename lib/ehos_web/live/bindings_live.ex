@@ -235,6 +235,9 @@ defmodule EhosWeb.BindingsLive do
     do:
       "#{role} is not a role. A platform role is ehos.NAME; an application's is APPLICATION.NAME."
 
+  defp refusal(:platform_only, role),
+    do: "#{role} holds only at the whole platform: bind it there."
+
   defp refusal(:needs_environment, role),
     do: "#{role} is an application's role: bind it in one of the application's environments."
 

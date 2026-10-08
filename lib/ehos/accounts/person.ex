@@ -9,6 +9,8 @@ defmodule Ehos.Accounts.Person do
   @foreign_key_type :binary_id
   schema "people" do
     field :email, :string
+    # D-80: optional, as the person wants to be shown; never a key, which is the id.
+    field :name, :string
     field :password, :string, virtual: true, redact: true
     field :hashed_password, :string, redact: true
     field :confirmed_at, :utc_datetime
@@ -132,6 +134,26 @@ defmodule Ehos.Accounts.Person do
     now = DateTime.utc_now(:second)
     change(person, confirmed_at: now)
   end
+
+  @doc """
+  A person changeset for their name (D-80): trimmed, empty as none, and a label by D-75's rule.
+  """
+  @spec name_changeset(t(), map()) :: Ecto.Changeset.t()
+  def name_changeset(person, attrs) do
+    person
+    |> cast(attrs, [:name], empty_values: [])
+    |> update_change(:name, &blank_as_nil/1)
+    |> Ehos.Text.validate_label(:name)
+  end
+
+  defp blank_as_nil(name) when is_binary(name) do
+    case String.trim(name) do
+      "" -> nil
+      trimmed -> trimmed
+    end
+  end
+
+  defp blank_as_nil(name), do: name
 
   @doc """
   Disables the person, from now, or re-enables them with `nil`.

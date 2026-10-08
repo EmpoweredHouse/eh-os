@@ -65,6 +65,11 @@ defmodule Ehos.Authority do
       name: "ehos.release.approve",
       description: "Approve a permission expansion or a promotion",
       stage: 8
+    },
+    %{
+      name: "ehos.people.read",
+      description: "See the people of the installation, at the whole platform",
+      stage: 11
     }
   ]
 
@@ -83,12 +88,25 @@ defmodule Ehos.Authority do
       "ehos.resource.manage",
       "ehos.application.deploy",
       "ehos.audit.read"
-    ]
+    ],
+    # D-80: reading the directory without managing it. It holds only at the whole platform.
+    "ehos.people_reader" => ["ehos.people.read"]
   }
 
-  # The roles that grant each capability, for allowed?/3.
+  # D-80: whoever can invite and disable people can see them.
+  @implied %{"ehos.people.read" => ["ehos.people.manage"]}
+
+  # The roles that grant each capability, for allowed?/3: those that hold it, and those that hold
+  # a capability that implies it.
   @roles_granting Map.new(@capability_names, fn capability ->
-                    {capability, for({role, caps} <- @roles, capability in caps, do: role)}
+                    implying = [capability | Map.get(@implied, capability, [])]
+
+                    {capability,
+                     for(
+                       {role, caps} <- @roles,
+                       Enum.any?(implying, &(&1 in caps)),
+                       do: role
+                     )}
                   end)
 
   @administrator "ehos.administrator"

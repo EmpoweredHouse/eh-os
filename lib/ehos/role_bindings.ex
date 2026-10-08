@@ -50,6 +50,7 @@ defmodule Ehos.RoleBindings do
           | :wrong_application
           | :not_in_force
           | :already_bound
+          | :platform_only
 
   @typedoc """
   A binding as the console lists it: `gone?` when the version in force no longer has its role, and
@@ -213,10 +214,19 @@ defmodule Ehos.RoleBindings do
     end
   end
 
-  defp role_capabilities("ehos." <> _ = role, _binding_scope) do
+  # D-80: the people directory is the installation's, so its reader holds only at the platform.
+  @platform_only ["ehos.people_reader"]
+
+  defp role_capabilities("ehos." <> _ = role, binding_scope) do
     case Map.fetch(Authority.roles(), role) do
-      {:ok, capabilities} -> {:ok, :platform, capabilities, nil}
-      :error -> {:error, :unknown_role}
+      {:ok, _capabilities} when role in @platform_only and binding_scope != :platform ->
+        {:error, :platform_only}
+
+      {:ok, capabilities} ->
+        {:ok, :platform, capabilities, nil}
+
+      :error ->
+        {:error, :unknown_role}
     end
   end
 

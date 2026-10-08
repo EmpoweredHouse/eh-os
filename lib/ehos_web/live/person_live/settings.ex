@@ -13,9 +13,18 @@ defmodule EhosWeb.PersonLive.Settings do
       <div class="text-center">
         <.header>
           Account Settings
-          <:subtitle>Manage your account email address and password settings</:subtitle>
+          <:subtitle>Manage your name, email address and password</:subtitle>
         </.header>
       </div>
+
+      <.form for={@name_form} id="name_form" phx-submit="update_name">
+        <.input field={@name_form[:name]} type="text" label="Name" autocomplete="name" />
+        <.button variant="primary" phx-disable-with="Saving..." id="update-name-button">
+          Save Name
+        </.button>
+      </.form>
+
+      <div class="divider" />
 
       <p :if={not @mail_enabled?} id="email_change_needs_mail" class="text-sm">
         This installation does not send email, so the address cannot be changed here.
@@ -103,6 +112,7 @@ defmodule EhosWeb.PersonLive.Settings do
     socket =
       socket
       |> assign(:current_email, person.email)
+      |> assign(:name_form, to_form(Accounts.Person.name_changeset(person, %{})))
       |> assign(:email_form, to_form(email_changeset))
       |> assign(:password_form, to_form(password_changeset))
       |> assign(:trigger_submit, false)
@@ -122,6 +132,31 @@ defmodule EhosWeb.PersonLive.Settings do
       |> to_form()
 
     {:noreply, assign(socket, email_form: email_form)}
+  end
+
+  # D-80: a person names themselves. D-39: only a string reaches the decision.
+  def handle_event("update_name", params, socket) do
+    name =
+      case params do
+        %{"person" => %{"name" => name}} when is_binary(name) -> name
+        _malformed -> %{}
+      end
+
+    scope = socket.assigns.current_scope
+
+    case Accounts.rename_person(scope, scope.person, name) do
+      {:ok, person} ->
+        {:noreply,
+         socket
+         |> assign(:name_form, to_form(Accounts.Person.name_changeset(person, %{})))
+         |> put_flash(:info, "Your name is saved.")}
+
+      {:error, %Ecto.Changeset{} = changeset} ->
+        {:noreply, assign(socket, :name_form, to_form(changeset, action: :update))}
+
+      {:error, :forbidden} ->
+        {:noreply, put_flash(socket, :error, "Sign in to change your name.")}
+    end
   end
 
   # D-36: an email change is confirmed by mail, so without mail it cannot be made.
