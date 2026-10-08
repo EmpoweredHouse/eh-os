@@ -17,15 +17,15 @@ a step's issue is opened when the step starts.
 | 3 · The server, by OpenTofu and cloud-init (D-77) | ☑ merged on 7 October 2026 (`f89d41c`); `down` is checked in step 6 (the user's choice) | [#212](https://github.com/EmpoweredHouse/eh-os/issues/212); PR #216; follow-ups #214, #215 |
 | 4 · `mix ehos.install` into a context (D-79) | ☑ merged on 8 October 2026 (`6ea38db`) | [#218](https://github.com/EmpoweredHouse/eh-os/issues/218); PR #221; follow-ups #219, #220 |
 | 5 · The application deployed through EHOS on the server | ☑ done on 8 October 2026: `appunite-equipment` 0.2.0 deployed over the first index, data kept | [#223](https://github.com/EmpoweredHouse/eh-os/issues/223); PR #226, which also closes #224; follow-up #225 |
-| 6 · The checks on the installation | ☐ | — |
+| 6 · The checks on the installation | ☑ done on 8 October 2026 | [#233](https://github.com/EmpoweredHouse/eh-os/issues/233); PR #241, which also closes #237 |
 | 7 · Close the stage | ☐ | — |
 
-**Current:** steps 0 to 5 are done. EHOS runs on `ehos-trial` at
-`https://ehos.152-70-8-238.sslip.io` (`sha256:dd15df76…`, with #226), and `appunite-equipment` 0.2.0
-(`sha256:2f870d7a…`) serves at `https://appunite-equipment.production.ehos.152-70-8-238.sslip.io`,
-signed in through EHOS and holding the data of a person's test.
+**Current:** steps 0 to 6 are done. The server was made again from nothing on 8 October:
+EHOS runs at `https://ehos.92-5-148-138.sslip.io` (`sha256:dd15df76…`), and `appunite-equipment`
+0.2.0 at `https://appunite-equipment.production.ehos.92-5-148-138.sslip.io`. Every check of step
+6 has its result on #233.
 
-**Next:** step 6, the checks on the installation, recorded on its issue.
+**Next:** step 7, closing the stage: `docs/evidence/stage-10.md` from the milestone.
 
 ## Context
 
@@ -151,6 +151,11 @@ On the server, recorded on the issue with the build and the time:
   as `Ehos.ClusterCase.probe/4`.
 - `mix ehos.server down`, then `up`, `mix ehos.install` and step 5's deployment of
   `appunite-equipment` again: the time from nothing to the application serving at its address.
+  It erases what the server holds, step 5's data included, so it runs last, with the user's
+  consent, as the restart does.
+
+P-7's check needs a person signed in to the application in a browser, the user; the others run
+from the workstation through the tunnel.
 
 **Done when** each check has a result on the issue — pass, fail, blocked or unrun, each unrun one
 explained, with what the check did not verify — and a failure has its own issue.

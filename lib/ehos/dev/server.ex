@@ -682,7 +682,8 @@ defmodule Ehos.Dev.Server do
   # by the cloud's firewall without an answer.
   defp ssh_hint do
     "\nIf this machine's public address changed since `mix ehos.server up`, run `up` again: it " <>
-      "admits the current one. Or give `--ssh-from` the range your provider assigns from"
+      "admits the current one in place of those admitted before. Or give `--ssh-from` the range " <>
+      "your provider assigns from, or each of the addresses, as `<address>/32`"
   end
 
   # The runner gives a program's errors with its output, and OpenTofu warns on stderr. `-json`
