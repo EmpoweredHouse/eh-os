@@ -321,10 +321,10 @@ defmodule Ehos.Dev.ServerCheck do
   # put back whatever the checks found.
   defp governance_down(ctx) do
     with {:ok, replicas} <-
-           kubectl_value(ctx, ["get", "-o", "jsonpath={.spec.replicas}" | @governance]) do
+           kubectl_value(ctx, ["get", "-o", "jsonpath={.spec.replicas}" | @governance]),
+         {:ok, selector} <- governance_selector(ctx) do
       checked =
-        with {:ok, selector} <- governance_selector(ctx),
-             :ok <- scale_governance(ctx, 0),
+        with :ok <- scale_governance(ctx, 0),
              :ok <- governance_pods_gone(ctx, selector),
              :ok <- console_unavailable(ctx),
              do: ledger_decides(ctx)
@@ -335,7 +335,7 @@ defmodule Ehos.Dev.ServerCheck do
 
       case {checked, restored} do
         {{:ok, detail}, :ok} ->
-          {:ok, detail, ctx}
+          {:ok, detail, Map.put(ctx, :governance_selector, selector)}
 
         {{:ok, _detail}, {:error, back}} ->
           {:error, "EHOS did not come back: " <> back}
@@ -357,21 +357,44 @@ defmodule Ehos.Dev.ServerCheck do
         "--replicas=#{replicas}" | @governance
       ])
 
-  # The labels the governance Deployment selects its pods by, read from it, so a label the chart
+  # The selector the governance Deployment finds its pods by, read from it, so a label the chart
   # changed cannot make pods that still run look gone. Its `.status.replicas` would not do: a pod
   # being terminated, still serving through its grace period, is no longer counted there.
   defp governance_selector(ctx) do
-    with {:ok, labels} <-
-           kubectl_value(ctx, ["get", "-o", "jsonpath={.spec.selector.matchLabels}" | @governance]) do
-      case Jason.decode(labels) do
-        {:ok, %{} = labels} when map_size(labels) > 0 ->
-          {:ok, Enum.map_join(labels, ",", fn {key, value} -> "#{key}=#{value}" end)}
-
-        _other ->
-          {:error, "The governance Deployment names no labels it selects by: #{inspect(labels)}"}
+    with {:ok, json} <-
+           kubectl_value(ctx, ["get", "-o", "jsonpath={.spec.selector}" | @governance]) do
+      with {:ok, %{} = selector} <- Jason.decode(json),
+           {:ok, [_one | _more] = requirements} <- requirements(selector) do
+        {:ok, Enum.join(requirements, ",")}
+      else
+        _other -> {:error, "The governance Deployment's selector is not one: #{inspect(json)}"}
       end
     end
   end
+
+  # A label selector as `kubectl -l` reads it: its labels, then its expressions.
+  defp requirements(selector) do
+    labels = for {key, value} <- Map.get(selector, "matchLabels", %{}), do: "#{key}=#{value}"
+
+    selector
+    |> Map.get("matchExpressions", [])
+    |> Enum.reduce_while({:ok, labels}, fn expression, {:ok, done} ->
+      case requirement(expression) do
+        {:ok, requirement} -> {:cont, {:ok, done ++ [requirement]}}
+        :error -> {:halt, :error}
+      end
+    end)
+  end
+
+  defp requirement(%{"key" => key, "operator" => "In", "values" => [_ | _] = values}),
+    do: {:ok, "#{key} in (#{Enum.join(values, ",")})"}
+
+  defp requirement(%{"key" => key, "operator" => "NotIn", "values" => [_ | _] = values}),
+    do: {:ok, "#{key} notin (#{Enum.join(values, ",")})"}
+
+  defp requirement(%{"key" => key, "operator" => "Exists"}), do: {:ok, key}
+  defp requirement(%{"key" => key, "operator" => "DoesNotExist"}), do: {:ok, "!" <> key}
+  defp requirement(_other), do: :error
 
   # Gone when a listing by the Deployment's selector succeeds and names no pod: one that fails is
   # not taken for gone.
@@ -424,16 +447,16 @@ defmodule Ehos.Dev.ServerCheck do
   # tries the governance pod directly from its first instant, forty times, 50 ms apart. An attempt
   # gets a second, so a node slow to start bash is not read as a refusal; a dropped connection
   # takes that second, so a probe lasts under a minute.
+  # The governance pod is found by the selector the step before read from its Deployment.
   defp g23(ctx) do
-    with {:ok, selector} <- governance_selector(ctx),
-         {:ok, address} <-
+    with {:ok, address} <-
            kubectl_value(ctx, [
              "-n",
              @system_namespace,
              "get",
              "pod",
              "-l",
-             selector,
+             ctx.governance_selector,
              "-o",
              "jsonpath={.items[0].status.podIP}"
            ]),

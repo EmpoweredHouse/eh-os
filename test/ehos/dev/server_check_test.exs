@@ -20,7 +20,9 @@ defmodule Ehos.Dev.ServerCheckTest do
   @address "203.0.113.7"
   @host "ehos.203-0-113-7.sslip.io"
   @ehos_image "ghcr.io/empoweredhouse/ehos@" <> @digest
-  # The labels the governance Deployment selects its pods by.
+  # The labels the governance Deployment selects its pods by, as it says them and as `-l` reads
+  # them.
+  @labels ~s({"app.kubernetes.io/instance":"ehos","app.kubernetes.io/component":"governance"})
   @selector "app.kubernetes.io/component=governance,app.kubernetes.io/instance=ehos"
   @pod_address [
     "-n",
@@ -402,21 +404,41 @@ defmodule Ehos.Dev.ServerCheckTest do
       assert Enum.find(steps, &(&1.id == "governance_down")).detail =~ "did not go"
     end
 
-    test "refuses a governance Deployment that selects its pods by no labels", %{opts: opts} do
+    test "refuses a governance selector it cannot read, before scaling anything", %{opts: opts} do
+      for {printed, says} <- [
+            {"", "printed nothing"},
+            {"{}", "selector is not one"},
+            {~s({"matchExpressions":[{"key":"tier","operator":"Gt"}]}), "selector is not one"}
+          ] do
+        Process.put(:calls, [])
+
+        Process.put(:kubectl_answers, [{["get", "-o", "jsonpath={.spec.selector}"], {printed, 0}}])
+
+        assert {:error, steps} = ServerCheck.run(opts)
+        assert Enum.find(steps, &(&1.id == "governance_down")).detail =~ says
+        refute Enum.any?(Process.get(:calls), fn {_kubectl, args} -> "scale" in args end)
+      end
+    end
+
+    test "finds the governance pods by the Deployment's whole selector, read once",
+         %{opts: opts} do
       Process.put(:kubectl_answers, [
-        {["get", "-o", "jsonpath={.spec.selector.matchLabels}"], {"", 0}}
+        {["get", "-o", "jsonpath={.spec.selector}"],
+         {~s({"matchLabels":{"app":"ehos"},"matchExpressions":[) <>
+            ~s({"key":"tier","operator":"In","values":["a","b"]},) <>
+            ~s({"key":"canary","operator":"DoesNotExist"},) <>
+            ~s({"key":"zone","operator":"NotIn","values":["x"]},) <>
+            ~s({"key":"role","operator":"Exists"}]}), 0}}
       ])
 
-      assert {:error, steps} = ServerCheck.run(opts)
-      assert Enum.find(steps, &(&1.id == "governance_down")).detail =~ "printed nothing"
-      assert Process.get(:governance) == :up
+      {_outcome, _steps} = ServerCheck.run(opts)
+      calls = for {"kubectl", args} <- Process.get(:calls), do: strip(args)
+      selector = "app=ehos,tier in (a,b),!canary,zone notin (x),role"
 
-      Process.put(:kubectl_answers, [
-        {["get", "-o", "jsonpath={.spec.selector.matchLabels}"], {"{}", 0}}
-      ])
-
-      assert {:error, steps} = ServerCheck.run(opts)
-      assert Enum.find(steps, &(&1.id == "governance_down")).detail =~ "names no labels"
+      assert ["-n", "ehos-system", "get", "pod", "-l", selector, "-o", "name"] in calls
+      address = ["-n", "ehos-system", "get", "pod", "-l", selector, "-o"]
+      assert (address ++ ["jsonpath={.items[0].status.podIP}"]) in calls
+      assert Enum.count(calls, &match?(["get", "-o", "jsonpath={.spec.selector}" | _], &1)) == 1
     end
 
     test "bounds every kubectl call by a request timeout, but those that last as long as their work",
@@ -675,8 +697,8 @@ defmodule Ehos.Dev.ServerCheckTest do
 
   defp answer(["get", "-o", "jsonpath={.spec.replicas}" | _governance]), do: {"1", 0}
 
-  defp answer(["get", "-o", "jsonpath={.spec.selector.matchLabels}" | _governance]),
-    do: {~s({"app.kubernetes.io/instance":"ehos","app.kubernetes.io/component":"governance"}), 0}
+  defp answer(["get", "-o", "jsonpath={.spec.selector}" | _governance]),
+    do: {~s({"matchLabels":#{@labels}}), 0}
 
   # The governance pod, until it has been scaled down and terminated: a test makes it take
   # `:terminating` more looks to go.
