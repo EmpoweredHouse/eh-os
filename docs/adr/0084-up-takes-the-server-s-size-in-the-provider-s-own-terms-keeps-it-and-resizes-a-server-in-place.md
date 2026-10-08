@@ -16,7 +16,7 @@ fix one size per provider: an Oracle `VM.Standard.A1.Flex` with 2 OCPUs and 12 G
 (`ocpus` and `memory_gbs`, `instance_type`, `machine_type`), but `mix ehos.server up` sets none of
 them, so a server is always the default.
 
-#253 asks for the size to be chosen, and kept between runs as the availability domain is, so that
+Issue #253 asks for the size to be chosen, and kept between runs as the availability domain is, so that
 two installations can share one cloud account: another client's, or a test beside a trial. On
 Oracle that matters most. Its Always Free tier covers 2 OCPUs and 12 GB of Ampere in all, since
 June 2026 (D-77), so the default server takes all of it, and a second free installation in the
