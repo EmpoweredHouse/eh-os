@@ -102,8 +102,11 @@ Chosen options: **A1, G1 and P1**, chosen by the user on 8 October 2026.
 - Bad, because both cost money from the first minute, unlike Oracle's free tier: a trial left
   running costs about 2 USD a day. Mitigation: `down` removes everything a module made, and the
   Elastic IP and static address are released with it.
-- Bad, because GCP's pods can reach the metadata server, as Oracle's can (#215). Mitigation: #215's
-  network rule, written for every provider; the server's service account has no roles.
+- Bad, because GCP's pods can reach the metadata server, as Oracle's can (#215). Mitigation: the
+  instance has no service account, so the metadata server holds no token; #215's network rule
+  closes the rest on every provider.
+- Neutral: GCP's firewall cannot narrow ICMP to the one type path MTU discovery needs, as AWS's
+  and Oracle's can, so every ICMP type is admitted there.
 - Neutral: Lightsail and the `t2a` machines stay possible later as other modules, each its own
   record.
 

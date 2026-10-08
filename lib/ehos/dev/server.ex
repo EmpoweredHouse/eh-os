@@ -486,7 +486,12 @@ defmodule Ehos.Dev.Server do
           {_output, 0} ->
             if instance in removed, do: forget(server), else: :ok
 
+          # An apply that failed partway may have made billable resources already: the account
+          # they are in is pinned all the same, so a profile that later names another account
+          # cannot make a second set there.
           {output, status} when is_binary(output) ->
+            _pinned = pin(server)
+
             {:error,
              "`tofu apply` failed with exit status #{status}:\n" <>
                errors(output) <>

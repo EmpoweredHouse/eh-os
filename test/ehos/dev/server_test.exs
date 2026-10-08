@@ -527,6 +527,18 @@ defmodule Ehos.Dev.ServerTest do
       assert %{"aws_profile" => "acme"} = vars.()
     end
 
+    test "pins the account even when the first apply fails partway", %{opts: opts, dir: dir} do
+      stub(CommandRunnerMock, :run_env, fn
+        "tofu", [_chdir, "apply", "-input=false" | _], _env -> {"Error: creating EC2 Instance", 1}
+        "tofu", args, _env -> tofu(args)
+      end)
+
+      assert {:error, _message} = Server.up(Keyword.merge(opts, provider: "aws"))
+
+      assert %{"aws_account_id" => @account} =
+               Jason.decode!(File.read!(Path.join(dir, "installation.json")))
+    end
+
     test "refuses a plan that replaces the provider's instance without --replace", %{opts: opts} do
       for {provider, instance} <- [
             {"aws", "aws_instance.server"},

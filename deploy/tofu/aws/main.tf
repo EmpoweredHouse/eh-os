@@ -22,8 +22,13 @@ locals {
 
 data "aws_caller_identity" "current" {}
 
+# The region's own zones, never a Local Zone the account opted into, and whatever their health
+# today, so an availability_domain index names the same zone on every run.
 data "aws_availability_zones" "all" {
-  state = "available"
+  filter {
+    name   = "opt-in-status"
+    values = ["opt-in-not-required"]
+  }
 }
 
 # Canonical publishes the current Ubuntu 24.04 image for each architecture in a public SSM
@@ -112,23 +117,30 @@ resource "aws_vpc_security_group_egress_rule" "all" {
   ip_protocol       = "-1"
 }
 
+# EC2 writes a key into the server at its first boot only. The key's digest is in its name, so a
+# new key changes the instance's key_name, which replaces the server: `up` then refuses it unless
+# --replace says so, rather than reporting success while the old key still logs in.
 resource "aws_key_pair" "operator" {
-  key_name   = "ehos-${var.name}"
+  key_name   = "ehos-${var.name}-${substr(sha256(var.ssh_public_key), 0, 12)}"
   public_key = var.ssh_public_key
 }
 
 resource "aws_instance" "server" {
-  ami                    = data.aws_ssm_parameter.ubuntu.value
+  ami                    = data.aws_ssm_parameter.ubuntu.insecure_value
   instance_type          = var.instance_type
   subnet_id              = aws_subnet.this.id
   vpc_security_group_ids = [aws_security_group.this.id]
   key_name               = aws_key_pair.operator.key_name
   tags                   = { Name = "ehos-${var.name}" }
 
-  # Burstable instances in unlimited mode never throttle; their extra CPU is billed only when the
-  # credits run out, which a 10-to-15-person installation does not reach.
+  # A public address from the start, so the first boot reaches the internet before the Elastic IP
+  # is attached, which replaces it.
+  associate_public_ip_address = true
+
+  # Standard credits: past its baseline the instance slows down rather than billing extra CPU no
+  # one would notice, a crash loop's included.
   credit_specification {
-    cpu_credits = "unlimited"
+    cpu_credits = "standard"
   }
 
   root_block_device {

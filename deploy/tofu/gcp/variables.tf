@@ -23,6 +23,10 @@ variable "availability_domain" {
   description = "Which of the region's zones, from 0, in name order."
   type        = number
   default     = 0
+  validation {
+    condition     = var.availability_domain >= 0 && floor(var.availability_domain) == var.availability_domain
+    error_message = "availability_domain is a zone's index in the region, from 0."
+  }
 }
 
 variable "machine_type" {

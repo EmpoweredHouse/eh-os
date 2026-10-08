@@ -15,10 +15,10 @@ locals {
   labels = { "ehos-installation" = var.name }
 }
 
-# The region's zones in name order, so an availability_domain index names the same zone each run.
+# The region's zones in name order, whatever their health today, so an availability_domain index
+# names the same zone on every run.
 data "google_compute_zones" "all" {
   region = var.region
-  status = "UP"
 }
 
 # The newest image of Canonical's Ubuntu 24.04 family for x86. A newer one published later does not
@@ -66,7 +66,9 @@ resource "google_compute_firewall" "web" {
     ports    = ["80", "443"]
   }
 
-  # Fragmentation needed: without it, a path with a smaller MTU stalls TLS connections.
+  # Fragmentation needed: without it, a path with a smaller MTU stalls TLS connections. GCP's
+  # firewall cannot narrow ICMP to that type, as AWS's and Oracle's can, so every ICMP type is
+  # admitted; none of them reaches anything but the kernel.
   allow {
     protocol = "icmp"
   }

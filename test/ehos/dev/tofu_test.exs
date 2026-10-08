@@ -11,9 +11,8 @@ defmodule Ehos.Dev.TofuTest do
   @moduletag :tmp_dir
 
   test "finds each root module under deploy/tofu, the shared cloud-init document aside" do
-    modules = Tofu.root_modules("deploy/tofu")
-    assert "deploy/tofu/oci" in modules and "deploy/tofu/aws" in modules
-    refute "deploy/tofu/cloud-init" in modules
+    assert Tofu.root_modules("deploy/tofu") ==
+             ["deploy/tofu/aws", "deploy/tofu/gcp", "deploy/tofu/oci"]
   end
 
   test "checks the formatting, then initialises and validates each module with the lock file read only",
@@ -49,7 +48,9 @@ defmodule Ehos.Dev.TofuTest do
   test "says how to format and what validation found", %{tmp_dir: tmp_dir} do
     expect(CommandRunnerMock, :run, fn "tofu", _args -> {"main.tf\n", 3} end)
 
-    stub(CommandRunnerMock, :run_env, fn
+    modules = Tofu.root_modules("deploy/tofu")
+
+    expect(CommandRunnerMock, :run_env, 2 * length(modules), fn
       "tofu", ["-chdir=" <> _, "init" | _], _env -> {"", 0}
       "tofu", ["-chdir=" <> _, "validate" | _], _env -> {"Error: Unsupported argument", 1}
     end)
@@ -68,5 +69,26 @@ defmodule Ehos.Dev.TofuTest do
     for {:error, _name, message} <- Tofu.check(runner: CommandRunnerMock, build: tmp_dir) do
       assert message =~ "asdf install"
     end
+  end
+
+  # Every module installs the k3s the local cluster runs, with the same pinned install script: a
+  # version bumped in one alone would install another k3s there, or fail its checksum at boot.
+  test "every module pins the k3s of the local cluster, with one install script's checksum" do
+    [_, local] = Regex.run(~r/image: rancher\/k3s:(v\S+)/, File.read!("deploy/k3d/ehos.yaml"))
+
+    defaults =
+      for module <- Tofu.root_modules("deploy/tofu") do
+        variables = File.read!(Path.join(module, "variables.tf"))
+
+        for name <- ["k3s_version", "k3s_install_sha256"] do
+          [_, value] =
+            Regex.run(~r/variable "#{name}" \{[^}]*default\s*=\s*"([^"]+)"/s, variables)
+
+          value
+        end
+      end
+
+    assert [[version, _sha256]] = Enum.uniq(defaults)
+    assert String.replace(version, "+", "-") == local
   end
 end
