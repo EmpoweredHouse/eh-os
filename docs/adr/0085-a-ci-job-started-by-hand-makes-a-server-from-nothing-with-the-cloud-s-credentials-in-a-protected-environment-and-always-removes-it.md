@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-08
-decision-makers: []
+decision-makers: [Emil]
 consulted: []
 ---
 
@@ -129,7 +129,7 @@ once runs are known to pass and what they cost, which the user decides (#259).
 
 ## More information
 
-Decided under #259. Extends [D-77](0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md)
+Decided under #259, and accepted by Emil on 8 October 2026. Extends [D-77](0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md)
 and [D-83](0083-a-server-on-aws-is-an-ec2-graviton-instance-and-on-gcp-a-compute-engine-instance-each-made-by-its-own-module.md),
 whose `mix ehos.server` the job runs, and [D-74](0074-ci-runs-the-cluster-job-once-per-ready-pull-request-that-changes-code.md),
 whose Cluster job's closing test deploys the same application the same way.
