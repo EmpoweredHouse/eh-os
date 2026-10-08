@@ -13,22 +13,22 @@ a step's issue is opened when the step starts.
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md and TESTING.md | ☑ merged on 8 October 2026 (`7110e46`) | PR #228; D-80 to D-82 accepted and merged in PR #227 (`c6755dc`) |
 | 1 · A person's name, `ehos.people.read` and its role (D-80) | ☑ merged on 8 October 2026 (`56cc449`) | [#229](https://github.com/EmpoweredHouse/eh-os/issues/229); PR #230 |
-| 2 · The people API (D-80) | ◐ | [#231](https://github.com/EmpoweredHouse/eh-os/issues/231); PR #234; follow-ups #235, #236 |
-| 3 · Sign-in's `email` and `profile` scopes (D-80) | ◐ | [#238](https://github.com/EmpoweredHouse/eh-os/issues/238); PR #239, stacked on #234 |
-| 4 · The console for people without a platform capability (D-82) | ◐ | [#240](https://github.com/EmpoweredHouse/eh-os/issues/240); PR #243, stacked on #239; follow-up #242 |
-| 5 · `needs.people` in `ehos.yaml/v3` and the manifest (D-81) | ◐ | [#244](https://github.com/EmpoweredHouse/eh-os/issues/244); PR #263, stacked on #243; follow-up #247 |
-| 6 · The workload principal and the people manager's agreement (D-81) | ☐ | — |
+| 2 · The people API (D-80) | ☑ merged on 8 October 2026 (`a6a0ea0`) | [#231](https://github.com/EmpoweredHouse/eh-os/issues/231); PR #234; follow-ups #235, #236 |
+| 3 · Sign-in's `email` and `profile` scopes (D-80) | ☑ merged on 8 October 2026 (`fbbbf0e`) | [#238](https://github.com/EmpoweredHouse/eh-os/issues/238); PR #239 |
+| 4 · The console for people without a platform capability (D-82) | ☑ merged on 8 October 2026 (`60eb541`) | [#240](https://github.com/EmpoweredHouse/eh-os/issues/240); PR #243; follow-up #242 |
+| 5 · `needs.people` in `ehos.yaml/v3` and the manifest (D-81) | ☑ merged on 8 October 2026 (`d2cdef4`) | [#244](https://github.com/EmpoweredHouse/eh-os/issues/244); PR #263; follow-up #247 |
+| 6 · The workload principal and the people manager's agreement (D-81) | ◐ reviewed, PR open | [#266](https://github.com/EmpoweredHouse/eh-os/issues/266); PR #271 |
 | 7 · `client_credentials` and a workload at `/api/people` (D-81) | ☐ | — |
 | 8 · The people client in `eh_os_contract_auth` (D-81, eh-os-contract) | ☐ | — |
 | 9 · appunite-equipment chooses an employee from EHOS | ☐ | — |
 | 10 · The closing test | ☐ | — |
 | 11 · Close the stage | ☐ | — |
 
-**Current:** step 1 is merged: a person has a name, and `ehos.people_reader` sees the people
-without managing them. Step 2 is under way on `stage-11/02-people-api`.
+**Current:** steps 1 to 5 are merged. Step 6 is reviewed, PR #271 on `main`: the workload
+principal, `Ehos.People.Agreements`, the people page's requests and the environment tab's state.
 
-**Next:** merge PRs #239, #243 and #263 in that order once CI is green, retargeting each to `main`
-before its base branch is deleted; then step 6, the workload principal and the agreement.
+**Next:** merge PR #271 once every check, Cluster included, is green; then step 7, whose
+`client_credentials` asks `Ehos.People.Agreements.reading?/2` at each call.
 
 ## Context
 

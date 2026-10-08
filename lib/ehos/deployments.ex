@@ -28,6 +28,7 @@ defmodule Ehos.Deployments do
   alias Ehos.Repo
   alias Ehos.Resources
   alias Ehos.SignIn.Agreements
+  alias Ehos.Workloads
 
   import Ecto.Query, only: [from: 2]
 
@@ -662,10 +663,16 @@ defmodule Ehos.Deployments do
 
   # D-65: the spec its object is written with is kept, its own id in it, so that the poller writes
   # again exactly what was decided.
+  #
+  # D-81: the first deployment there that asks to read the people makes its workload a principal,
+  # which the record of a people manager's agreement for it names.
   defp recorded(scope, application, environment, version, names, objects) do
     id = Ecto.UUID.generate()
     image = objects.image
     [_repository, digest] = String.split(image, "@", parts: 2)
+    spec = Cluster.spec(objects, id)
+
+    _workload = if spec["people"] == "read", do: Workloads.ensure!(application.id, environment.id)
 
     Repo.insert!(%Deployment{
       id: id,
@@ -679,7 +686,7 @@ defmodule Ehos.Deployments do
       names: names,
       object: Cluster.name(application.name, environment.name),
       state: :pending,
-      spec: Cluster.spec(objects, id),
+      spec: spec,
       deployed_by_id: scope.person.id
     })
   end

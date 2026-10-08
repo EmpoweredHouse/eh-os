@@ -33,7 +33,7 @@ defmodule Ehos.Accounts.PrincipalTest do
   test "the database refuses a kind of principal it does not know" do
     assert_raise Postgrex.Error, ~r/kind_is_known/, fn ->
       Repo.query!(
-        "INSERT INTO principals (id, kind, inserted_at) VALUES ($1, 'workload', now())",
+        "INSERT INTO principals (id, kind, inserted_at) VALUES ($1, 'service', now())",
         [
           Ecto.UUID.dump!(Ecto.UUID.generate())
         ]

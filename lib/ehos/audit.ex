@@ -75,7 +75,9 @@ defmodule Ehos.Audit do
     "sign_in.authorize" => "Sign in to an application's pages through EHOS",
     "sign_in.agree" => "Agree that another application's pages may get credentials for this one",
     "sign_in.withdraw" =>
-      "Withdraw an agreement that another application's pages may get credentials"
+      "Withdraw an agreement that another application's pages may get credentials",
+    "people.agree" => "Agree that an application may read the company's people in an environment",
+    "people.withdraw" => "Withdraw an agreement that an application may read the company's people"
   }
 
   @read "ehos.audit.read"

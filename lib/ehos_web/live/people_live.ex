@@ -8,6 +8,9 @@ defmodule EhosWeb.PeopleLive do
   An invitation is mailed when the installation sends mail. When it does not (D-36), the page
   shows the sign-in link once, for the person inviting to pass on, as the release command prints
   it. Disabling someone ends their sessions at once, open pages included.
+
+  A manager also sees the applications that ask to read the people, per environment, and agrees
+  or withdraws there (D-81).
   """
 
   use EhosWeb, :live_view
@@ -16,6 +19,7 @@ defmodule EhosWeb.PeopleLive do
   alias Ehos.Accounts
   alias Ehos.Accounts.Person
   alias Ehos.Authority
+  alias Ehos.People.Agreements
   alias EhosWeb.PersonAuth
 
   @impl true
@@ -91,9 +95,66 @@ defmodule EhosWeb.PeopleLive do
           <% end %>
         </:action>
       </.table>
+
+      <.reading_requests :if={@manager? and @reading != []} requests={@reading} />
     </Layouts.app>
     """
   end
+
+  attr :requests, :list, required: true
+
+  # D-81: an agreement is given only to an application that asks, and listed until it is withdrawn.
+  defp reading_requests(assigns) do
+    ~H"""
+    <section id="reading-requests" class="space-y-3">
+      <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Applications reading people</h2>
+      <p class="text-sm">
+        These applications ask to read the people listed above, in one environment each. One reads them only once a people manager agrees, and only while its deployment there still asks.
+      </p>
+
+      <.table id="reading" rows={@requests} row_id={&"reading-#{key(&1)}"}>
+        <:col :let={request} label="Application">
+          <span class="font-mono">{request.application.name}</span>
+        </:col>
+        <:col :let={request} label="Environment">{request.environment.name}</:col>
+        <:col :let={request} label="Agreement">
+          <%= cond do %>
+            <% request.agreement && request.asks -> %>
+              <.badge kind={:accent}>agreed</.badge>
+            <% request.agreement -> %>
+              <.badge kind={:neutral}>agreed, no longer asked</.badge>
+            <% true -> %>
+              <.badge kind={:neutral}>asks</.badge>
+          <% end %>
+          <span :if={request.by} class="mt-1 block text-fg-tertiary">by {request.by}</span>
+        </:col>
+        <:col :let={request} label="">
+          <.button
+            :if={is_nil(request.agreement)}
+            id={"agree-#{key(request)}"}
+            phx-click="agree"
+            phx-value-application={request.application.id}
+            phx-value-environment={request.environment.id}
+          >
+            Agree
+          </.button>
+          <.button
+            :if={request.agreement}
+            id={"withdraw-#{key(request)}"}
+            phx-click="withdraw"
+            phx-value-application={request.application.id}
+            phx-value-environment={request.environment.id}
+          >
+            Withdraw
+          </.button>
+        </:col>
+      </.table>
+    </section>
+    """
+  end
+
+  # By ids: names joined with a hyphen can be the same for two pairs.
+  defp key(request), do: "#{request.application.id}-#{request.environment.id}"
 
   @impl true
   def mount(_params, _session, socket) do
@@ -109,7 +170,16 @@ defmodule EhosWeb.PeopleLive do
      |> assign(:name_form, to_form(%{"name" => ""}, as: :person))
      |> assign(:invite_form, invite_form())
      |> assign(:invitation_link, nil)
+     |> assign_reading()
      |> stream(:people, people)}
+  end
+
+  # Only a manager is shown the requests; agreeing asks again.
+  defp assign_reading(socket) do
+    case Agreements.requests(socket.assigns.current_scope) do
+      {:ok, requests} -> assign(socket, :reading, requests)
+      {:error, :forbidden} -> assign(socket, :reading, [])
+    end
   end
 
   @impl true
@@ -229,6 +299,27 @@ defmodule EhosWeb.PeopleLive do
     end
   end
 
+  def handle_event(event, %{"application" => application, "environment" => environment}, socket)
+      when event in ["agree", "withdraw"] do
+    scope = socket.assigns.current_scope
+
+    result =
+      case event do
+        "agree" -> Agreements.agree(scope, application, environment)
+        "withdraw" -> Agreements.withdraw(scope, application, environment)
+      end
+
+    socket = assign_reading(socket)
+
+    case result do
+      {:ok, _agreement} ->
+        {:noreply, put_flash(socket, :info, reading_done(event))}
+
+      {:error, reason} ->
+        {:noreply, put_flash(socket, :error, reading_refusal(reason))}
+    end
+  end
+
   # D-39: an event without an id, as a crafted one can be, changes nothing.
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
@@ -262,6 +353,18 @@ defmodule EhosWeb.PeopleLive do
       true -> "invited"
     end
   end
+
+  defp reading_done("agree"), do: "Agreed. The application may now read the people there."
+  defp reading_done("withdraw"), do: "Withdrawn. The application's next reading is refused."
+
+  defp reading_refusal(:forbidden),
+    do: "Agreeing that an application may read the people needs ehos.people.manage."
+
+  defp reading_refusal(:not_found),
+    do: "That application, environment or agreement no longer exists."
+
+  defp reading_refusal(:not_requested),
+    do: "That application no longer asks to read the people there."
 
   # Step 5 records the refusals.
   defp refusal(:forbidden, _email),
