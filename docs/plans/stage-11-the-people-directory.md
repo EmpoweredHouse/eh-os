@@ -21,15 +21,15 @@ a step's issue is opened when the step starts.
 | 7 · `client_credentials` and a workload at `/api/people` (D-81) | ☑ merged on 8 October 2026 (`8ae669f`) | [#274](https://github.com/EmpoweredHouse/eh-os/issues/274); PR #275 |
 | 8 · The people client in `eh_os_contract_auth` (D-81, eh-os-contract) | ☑ merged on 8 October 2026 (eh-os-contract `7e6b8c9`), no tag: pinned by SHA (the user's choice) | [eh-os-contract#252](https://github.com/EmpoweredHouse/eh-os-contract/issues/252); eh-os-contract PR #253 |
 | 9 · appunite-equipment chooses an employee from EHOS | ☑ on Stage 10's server on 8 October 2026 (appunite-equipment `67e3e91`) | [#294](https://github.com/EmpoweredHouse/eh-os/issues/294); appunite-equipment PR #5 |
-| 9b · Binding a role from a list of what it grants (#295, found in step 9) | ◐ on `stage-11/09b-binding-picker`, under review | [#295](https://github.com/EmpoweredHouse/eh-os/issues/295) |
-| 10 · The closing test | ☐ | — |
+| 9b · Binding a role from a list of what it grants (#295, found in step 9) | ☑ merged on 8 October 2026 (`c0e0c34`) | [#295](https://github.com/EmpoweredHouse/eh-os/issues/295); PR #296 |
+| 10 · The closing test | ◐ on `stage-11/10-closing-test` | [#299](https://github.com/EmpoweredHouse/eh-os/issues/299) |
 | 11 · Close the stage | ☐ | — |
 
-**Current:** steps 1 to 9 are done: appunite-equipment, on Stage 10's server, offers EHOS's
-people in its forms once a people manager agreed. Binding its role there showed the bindings page's
-role and scope fields hard to use; the user chose to fix it in this stage (9b, #295).
+**Current:** steps 1 to 9b are done: appunite-equipment, on Stage 10's server, offers EHOS's
+people in its forms once a people manager agreed, and the bindings page offers a role from a list
+of what it grants (#296). Step 10, the closing test on the local cluster, is under way (#299).
 
-**Next:** 9b's pull request; then step 10, the closing test on the local cluster, and step 11.
+**Next:** step 10's pull request, then step 11.
 
 ## Context
 
@@ -175,11 +175,15 @@ what it grants, and offers only the scopes the chosen role can be bound in; one 
 
 ### 10 · The closing test
 
-On the local cluster, in CI's Cluster job: an application asks for people and is refused until a
-people manager agrees; it lists people; a withdrawal refuses its next call; its credential is
-refused everywhere else in `/api`; with the governance plane stopped, its other pages and commands
-work and the list says EHOS cannot be reached; a person without a platform capability sees no
-Environments or Resources.
+On the local cluster, in CI's Cluster job (`test/cluster/people_directory_test.exs`): ehos-ledger,
+deployed through EHOS with an `ehos.manifest/v3` that asks for the people, takes a credential as
+its workload with the key the operator made, and is refused at `/api/people` until a people manager
+agrees; it lists people; a withdrawal refuses its next call; its credential is refused at every
+other route of `/api`; with the governance plane stopped, EHOS answers 503; a person bound only an
+application's role signs in and sees no Environments or Resources.
+
+ehos-ledger has no pages, so the page that says EHOS cannot be reached is not shown here:
+appunite-equipment showed it in step 9 (#294), and the evidence record says so.
 
 ### 11 · Close the stage
 
