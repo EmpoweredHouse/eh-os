@@ -11,7 +11,9 @@ defmodule Ehos.Dev.TofuTest do
   @moduletag :tmp_dir
 
   test "finds each root module under deploy/tofu, the shared cloud-init document aside" do
-    assert Tofu.root_modules("deploy/tofu") == ["deploy/tofu/oci"]
+    modules = Tofu.root_modules("deploy/tofu")
+    assert "deploy/tofu/oci" in modules and "deploy/tofu/aws" in modules
+    refute "deploy/tofu/cloud-init" in modules
   end
 
   test "checks the formatting, then initialises and validates each module with the lock file read only",
@@ -23,13 +25,18 @@ defmodule Ehos.Dev.TofuTest do
       {"", 0}
     end)
 
-    expect(CommandRunnerMock, :run_env, 2, fn "tofu", args, env ->
+    modules = Tofu.root_modules("deploy/tofu")
+
+    expect(CommandRunnerMock, :run_env, 2 * length(modules), fn "tofu", args, env ->
       send(test_pid, {:tofu, args, Map.new(env)})
       {"", 0}
     end)
 
-    assert [{:ok, "tofu fmt", _}, {:ok, "tofu validate deploy/tofu/oci", _}] =
+    assert [{:ok, "tofu fmt", _} | validated] =
              Tofu.check(runner: CommandRunnerMock, build: tmp_dir)
+
+    assert for({:ok, name, _} <- validated, do: name) ==
+             Enum.map(modules, &"tofu validate #{&1}")
 
     assert_received {:fmt, ["fmt", "-check", "-recursive", "-diff", "-no-color", "deploy/tofu"]}
     assert_received {:tofu, ["-chdir=deploy/tofu/oci", "init" | init], env}
@@ -42,12 +49,12 @@ defmodule Ehos.Dev.TofuTest do
   test "says how to format and what validation found", %{tmp_dir: tmp_dir} do
     expect(CommandRunnerMock, :run, fn "tofu", _args -> {"main.tf\n", 3} end)
 
-    expect(CommandRunnerMock, :run_env, 2, fn
+    stub(CommandRunnerMock, :run_env, fn
       "tofu", ["-chdir=" <> _, "init" | _], _env -> {"", 0}
       "tofu", ["-chdir=" <> _, "validate" | _], _env -> {"Error: Unsupported argument", 1}
     end)
 
-    assert [{:error, "tofu fmt", fmt}, {:error, _name, validate}] =
+    assert [{:error, "tofu fmt", fmt}, {:error, _name, validate} | _] =
              Tofu.check(runner: CommandRunnerMock, build: tmp_dir)
 
     assert fmt =~ "tofu fmt -recursive deploy/tofu"

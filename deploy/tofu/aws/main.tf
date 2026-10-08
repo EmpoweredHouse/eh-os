@@ -42,7 +42,7 @@ resource "aws_internet_gateway" "this" {
 resource "aws_subnet" "this" {
   vpc_id            = aws_vpc.this.id
   cidr_block        = "10.0.0.0/24"
-  availability_zone = data.aws_availability_zones.all.names[var.availability_domain]
+  availability_zone = sort(data.aws_availability_zones.all.names)[var.availability_domain]
   tags              = { Name = "ehos-${var.name}" }
 }
 

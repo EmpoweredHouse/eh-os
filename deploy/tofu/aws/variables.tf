@@ -21,7 +21,7 @@ variable "aws_profile" {
 }
 
 variable "availability_domain" {
-  description = "Which of the region's availability zones, from 0, in the order AWS lists them."
+  description = "Which of the region's availability zones, from 0, in name order."
   type        = number
   default     = 0
 }
