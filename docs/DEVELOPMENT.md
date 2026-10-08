@@ -251,6 +251,7 @@ the internet, as some offices have, sends requests from either address: when SSH
 after `up`, run `curl -4 https://checkip.amazonaws.com`, which `up` asks, a few times, and
 `curl -4 https://ifconfig.me` once or twice. Then give `--ssh-from` for each address you saw, as
 `<address>/32`, on every later `up` too, since a run without `--ssh-from` admits one address only.
+Requests can keep to one link however often they are made: whoever runs the network can name both.
 
 ### EHOS on that server
 
