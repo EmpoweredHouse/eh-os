@@ -100,7 +100,9 @@ defmodule EhosWeb.BindingComponents do
             class="block w-full text-left rounded px-3 py-2 hover:bg-surface-2"
           >
             <span class="block text-sm text-fg">{role.title}</span>
-            <span class="block text-[11px] text-fg-tertiary">{role.subtitle}</span>
+            <span class="block text-[11px] text-fg-tertiary line-clamp-2" title={role.subtitle}>
+              {role.subtitle}
+            </span>
           </button>
         </section>
       </div>
