@@ -114,6 +114,7 @@ defmodule EhosWeb.BindingComponents do
             type="button"
             role="option"
             id={"#{@id}-option-#{role.key}"}
+            aria-selected={to_string(@chosen != nil and @chosen.key == role.key)}
             phx-click={JS.push("choose_role", value: %{role: role.key}) |> hide_list(@id)}
             class="block w-full text-left rounded px-3 py-2 hover:bg-surface-2 focus:bg-surface-2"
           >

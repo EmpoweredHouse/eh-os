@@ -271,17 +271,32 @@ defmodule Ehos.RoleBindings do
   end
 
   @doc """
-  Whether binding the platform role `role` at `scope`, by ids, would not raise `binder` above
-  themselves: they hold every capability it grants there (FM-17). What the bindings page offers
-  follows it; `bind/4` decides, and records.
+  Where `binder` may bind each platform role without raising anyone above themselves (FM-17): a
+  function of the role and a scope, by ids, true where they hold every capability it grants. The
+  bindings page offers a platform role only there; `bind/4` decides, and records. The binder's
+  scopes are read once per capability, however many roles and scopes are asked about.
   """
-  @spec within_binder?(Person.t() | nil, String.t(), Authority.scope()) :: boolean()
-  def within_binder?(binder, role, scope) do
-    case Map.fetch(Authority.roles(), role) do
-      {:ok, capabilities} -> holds_all?(binder, capabilities, scope)
-      :error -> false
+  @spec within_binder(Person.t() | nil) :: (String.t(), Authority.scope() -> boolean())
+  def within_binder(binder) do
+    roles = Authority.roles()
+
+    held =
+      roles
+      |> Map.values()
+      |> List.flatten()
+      |> Enum.uniq()
+      |> Map.new(&{&1, Authority.scopes(binder, &1)})
+
+    fn role, scope ->
+      case Map.fetch(roles, role) do
+        {:ok, capabilities} -> Enum.all?(capabilities, &held_at?(held, &1, scope))
+        :error -> false
+      end
     end
   end
+
+  defp held_at?(held, capability, scope),
+    do: Enum.any?(Map.fetch!(held, capability), &Authority.contains?(&1, scope))
 
   defp holds_all?(binder, capabilities, scope),
     do: Enum.all?(capabilities, &Authority.allowed?(binder, &1, scope))

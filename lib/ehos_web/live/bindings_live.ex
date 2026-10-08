@@ -127,30 +127,42 @@ defmodule EhosWeb.BindingsLive do
   @impl true
   def mount(_params, _session, socket) do
     scope = socket.assigns.current_scope
-    scope_options = RoleBindings.scope_options(scope)
-    application_roles = application_roles(scope_options)
-    platform_roles = platform_roles()
 
     {:ok,
      socket
      |> assign(:bind_form, to_form(%{}, as: :binding))
      |> assign(:principal_options, RoleBindings.principal_options(scope))
-     |> assign(:scopes, Map.new(scope_options, fn {_label, s} -> {encode(s), s} end))
-     |> assign(:role_groups, role_groups(scope, scope_options, platform_roles, application_roles))
      |> assign(:role, nil)
-     |> assign(:platform_roles, platform_roles)
-     |> assign(
-       :application_roles,
-       Enum.map(application_roles, fn {label, _s, roles} -> {label, roles} end)
-     )
+     |> assign(:platform_roles, platform_roles())
      |> load()}
+  end
+
+  # What the binder may bind, and where: read again with the bindings, since binding or unbinding
+  # changes what the binder holds.
+  defp offer(socket) do
+    scope = socket.assigns.current_scope
+    scope_options = RoleBindings.scope_options(scope)
+    application_roles = application_roles(scope_options)
+
+    socket
+    |> assign(:scopes, Map.new(scope_options, fn {_label, s} -> {encode(s), s} end))
+    |> assign(
+      :role_groups,
+      role_groups(scope, scope_options, socket.assigns.platform_roles, application_roles)
+    )
+    |> assign(
+      :application_roles,
+      Enum.map(application_roles, fn {label, _scope, roles} -> {label, roles} end)
+    )
   end
 
   # EhosWeb.Authorize has let only someone who manages bindings somewhere this far.
   defp load(socket) do
     case RoleBindings.list_bindings(socket.assigns.current_scope) do
       {:ok, listed} ->
-        stream(socket, :bindings, listed, reset: true, dom_id: &"bindings-#{&1.binding.id}")
+        socket
+        |> offer()
+        |> stream(:bindings, listed, reset: true, dom_id: &"bindings-#{&1.binding.id}")
 
       # The binder removed their own last binding that manages bindings: the page is no longer theirs.
       {:error, :forbidden} ->
@@ -246,11 +258,11 @@ defmodule EhosWeb.BindingsLive do
   # A role described differently in two environments, by two versions, is a row for each. A role
   # with nowhere to bind it is not offered.
   defp role_groups(scope, scope_options, platform_roles, application_roles) do
-    binder = scope && scope.person
+    within_binder = RoleBindings.within_binder(scope && scope.person)
 
     platform =
       for {name, capabilities} <- platform_roles,
-          scopes = platform_scopes(binder, name, scope_options),
+          scopes = platform_scopes(within_binder, name, scope_options),
           scopes != [] do
         %{
           key: name,
@@ -299,10 +311,10 @@ defmodule EhosWeb.BindingsLive do
     }
   end
 
-  defp platform_scopes(binder, name, scope_options) do
+  defp platform_scopes(within_binder, name, scope_options) do
     for {label, scope} <- scope_options,
         scope == :platform or not Authority.platform_only?(name),
-        RoleBindings.within_binder?(binder, name, scope),
+        within_binder.(name, scope),
         do: {label, encode(scope)}
   end
 

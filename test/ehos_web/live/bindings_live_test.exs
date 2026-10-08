@@ -107,6 +107,36 @@ defmodule EhosWeb.BindingsLiveTest do
                ])
     end
 
+    test "a role two versions describe differently is a row for each, saying where", c do
+      document =
+        manifest_fixture()
+        |> Map.update!("roles", fn roles ->
+          Enum.map(roles, fn
+            %{"name" => "taxvision.accountant"} = role -> %{role | "label" => "Główna księgowa"}
+            role -> role
+          end)
+        end)
+
+      version = submit_manifest!(c.administrator, document)
+      admin = Scope.for_person(c.administrator)
+      production = Repo.get!(Ehos.Environments.Environment, c.production.id)
+      {:ok, _} = Applications.activate(admin, version, production)
+
+      view = open(c.conn, c.administrator)
+
+      rows =
+        view
+        |> render()
+        |> LazyHTML.from_document()
+        |> LazyHTML.query("[id^='role-option-taxvision.accountant']")
+
+      texts = Enum.map(rows, &LazyHTML.text/1)
+
+      assert length(texts) == 2
+      assert Enum.any?(texts, &(&1 =~ "Główna księgowa (taxvision in production)"))
+      assert Enum.any?(texts, &(&1 =~ "(taxvision in staging)"))
+    end
+
     test "a role that holds in one place alone is bound there without asking", c do
       view = open(c.conn, c.administrator)
       view |> element("[id='role-option-ehos.people_reader']") |> render_click()

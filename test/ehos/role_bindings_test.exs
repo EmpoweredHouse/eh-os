@@ -280,6 +280,38 @@ defmodule Ehos.RoleBindingsTest do
     end
   end
 
+  # #295: where the bindings page offers each platform role, by what the binder holds there.
+  describe "within_binder/1" do
+    test "is true where the binder holds everything a platform role grants, and nowhere else",
+         c do
+      {person, _scope} = app_administrator({:application, c.app})
+      within = RoleBindings.within_binder(person)
+
+      assert within.("ehos.application_administrator", {:application, c.app})
+      assert within.("ehos.application_administrator", {:application, c.app, c.staging})
+      refute within.("ehos.application_administrator", :platform)
+      refute within.("ehos.administrator", {:application, c.app})
+      refute within.("not.a_role", {:application, c.app})
+      refute RoleBindings.within_binder(nil).("ehos.people_reader", :platform)
+    end
+
+    test "says what bind/4 decides about escalation", c do
+      {person, binder} = app_administrator({:application, c.app})
+      within = RoleBindings.within_binder(person)
+      grace = person_fixture()
+
+      for role <- [
+            "ehos.administrator",
+            "ehos.application_administrator",
+            "ehos.platform_operator"
+          ] do
+        allowed? = within.(role, {:application, c.app})
+        result = RoleBindings.bind(binder, grace.id, role, {:application, c.app})
+        assert match?({:ok, _}, result) == allowed?, role
+      end
+    end
+  end
+
   describe "escalation is refused" do
     test "for a binding outside the binder's scope", c do
       {_person, staging_admin} = app_administrator({:application, c.app, c.staging})
