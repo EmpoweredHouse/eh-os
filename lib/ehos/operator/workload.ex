@@ -20,10 +20,11 @@ defmodule Ehos.Operator.Workload do
       since an environment denies all ingress otherwise;
     * `SECRET_KEY_BASE`, generated once and kept in the namespace (D-56);
     * when its spec has `signIn`, because its manifest declares `sign_in`, so it is a client of
-      sign-in (D-64, D-69), its client key: an Ed25519 key pair generated once and kept in the
+      sign-in (D-64, D-69), or `people: read`, because its manifest's `needs` asks to read the
+      people (D-81), its client key: an Ed25519 key pair generated once and kept in the
       namespace, the private JWK mounted into the serving container, whose public half the
-      operator reports in the deployment's status, and the addresses of the other applications
-      its pages call, `EHOS_SIGN_IN_APPLICATIONS` (D-68).
+      operator reports in the deployment's status, and, with `signIn` only, the addresses of the
+      other applications its pages call, `EHOS_SIGN_IN_APPLICATIONS` (D-68).
 
   The workload is given exactly what D-56 lists, the secret values from Secrets: the runtime
   role's `DATABASE_URL` to the serving container, the owner's to the migration. The health port is
@@ -593,17 +594,14 @@ defmodule Ehos.Operator.Workload do
   # applications' addresses are for pages that sign people in, so a workload that only reads the
   # people (D-81) is given its identity and key alone.
   defp client(workload, settings, :app) do
-    cond do
-      signs_in?(workload) ->
+    if client?(workload),
+      do:
         identity(workload) ++
-          [value("EHOS_SIGN_IN_APPLICATIONS", sign_in_applications(workload, settings))]
-
-      client?(workload) ->
-        identity(workload)
-
-      true ->
-        []
-    end
+          if(signs_in?(workload),
+            do: [value("EHOS_SIGN_IN_APPLICATIONS", sign_in_applications(workload, settings))],
+            else: []
+          ),
+      else: []
   end
 
   defp client(_workload, _settings, _role), do: []

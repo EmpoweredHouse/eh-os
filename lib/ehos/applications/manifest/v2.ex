@@ -63,7 +63,9 @@ defmodule Ehos.Applications.Manifest.V2 do
 
   @doc "The versions this module reads, oldest first."
   @spec schemas() :: [String.t()]
-  def schemas, do: @ehos_yamls |> Map.keys() |> Enum.sort()
+  def schemas, do: @ehos_yamls |> Map.keys() |> Enum.sort_by(&version_number/1)
+
+  defp version_number("ehos.manifest/v" <> number), do: String.to_integer(number)
 
   @doc """
   The ehos.yaml versions the manifest version `schema` takes; v2's for anything else, so that a

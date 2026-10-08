@@ -446,8 +446,6 @@ defmodule Ehos.DeploymentDecisionsTest do
     end
   end
 
-  # The same offers under another application's namespace.
-
   describe "a deployment that asks to read the people (D-81)" do
     @describetag evidence: "D-81"
 
@@ -470,8 +468,9 @@ defmodule Ehos.DeploymentDecisionsTest do
       {:ok, again} = Deployments.preview(c.admin, c.production, Jason.encode!(reading()))
       assert again.people == %{adds: false}
 
+      # Dropping it is said too: the authority digest does not show it.
       {:ok, without} = Deployments.preview(c.admin, c.production, Jason.encode!(v2()))
-      assert without.people == nil
+      assert without.people == %{removes: true}
     end
   end
 end

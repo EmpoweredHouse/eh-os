@@ -55,11 +55,6 @@ defmodule Ehos.Applications.EhosYaml do
 
   @versions %{"ehos.yaml/v1" => V1, "ehos.yaml/v2" => V2, "ehos.yaml/v3" => V3}
   @latest "ehos.yaml/v3"
-  # The keys of each version's needs, read once from its schema.
-  @need_keys Map.new(@versions, fn {version, parser} ->
-               {version,
-                parser.schema() |> get_in(["properties", "needs", "properties"]) |> Map.keys()}
-             end)
   @max_bytes 65_536
   @max_errors 50
   @max_length 256
@@ -186,7 +181,14 @@ defmodule Ehos.Applications.EhosYaml do
   @spec needs_people?(String.t()) :: boolean()
   def needs_people?(version), do: "people" in need_keys(version)
 
-  defp need_keys(version), do: Map.get(@need_keys, version, [])
+  # The keys of the version's needs, from its schema: read when asked, so this module does not
+  # depend on its parsers when it compiles.
+  defp need_keys(version) do
+    case schema(version) do
+      {:ok, schema} -> schema |> get_in(["properties", "needs", "properties"]) |> Map.keys()
+      :error -> []
+    end
+  end
 
   # v2's sign_in: absent is nil, as for every key the file does not ask for.
   defp put_sign_in(map, nil), do: Map.put(map, "sign_in", nil)

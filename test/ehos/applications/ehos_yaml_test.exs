@@ -468,6 +468,14 @@ defmodule Ehos.Applications.EhosYamlTest do
              )
     end
 
+    test "every key of every version's needs is one to_map/1 shows" do
+      for version <- EhosYaml.versions() do
+        {:ok, schema} = EhosYaml.schema(version)
+        keys = schema |> get_in(["properties", "needs", "properties"]) |> Map.keys()
+        assert keys -- ~w(database people) == [], version
+      end
+    end
+
     @tag evidence: "D-81"
     test "needs.people has one value, read, and v2 has no such key" do
       base = %{"health" => %{"port" => 4001, "ready" => "/r", "live" => "/l"}}

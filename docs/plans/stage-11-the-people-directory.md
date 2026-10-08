@@ -133,6 +133,10 @@ and the milestone.
 - `APIAuth` gives a workload a scope of its own; `GET /api/people[/:id]` admits it while its
   agreement is in force, every other route refuses it; a rate limit per client at the token
   endpoint.
+- The client a `client_credentials` request names is looked up as sign-in's are, on one row: the
+  application's active deployment there, its environment not removed, its key reported, and its
+  own spec asking `people: read`. The poller copies a reported key to every in-force row, so a
+  key alone never says the deployment still asks (found by step 5's review).
 
 ### 8 · The people client in `eh_os_contract_auth` (D-81, eh-os-contract)
 

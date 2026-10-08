@@ -632,6 +632,16 @@ defmodule Ehos.Operator.DeploymentControllerTest do
       secret = fetch(cluster, "Secret", "ehos-env-production", "ehos-sign-in-key-ledger")
       private = secret["data"]["client.jwk"] |> Base.decode64!() |> Jason.decode!()
       assert status(result)["clientKey"] == Map.delete(private, "d")
+
+      # A later deployment that no longer asks has no key reported, and its pods mount none.
+      result = run(:reconcile, deployment(data: false))
+      refute Map.has_key?(status(result), "clientKey")
+      workload = fetch(cluster, "Deployment", "ehos-env-production", "ledger")
+
+      refute Enum.any?(
+               workload["spec"]["template"]["spec"]["volumes"] || [],
+               &(&1["name"] == "sign-in-key")
+             )
     end
 
     test "keeps its client key: a later pass never writes another, and reports the same", %{

@@ -200,13 +200,16 @@ defmodule EhosWeb.DeployLive do
       </.list>
 
       <.notice :if={@pending.preview.people} id="deploy-people">
-        <%= if @pending.preview.people.adds do %>
-          This deployment asks to read the company's people: {@pending.preview.application} will be
-          given a key to identify itself to EHOS in {@pending.preview.environment.name}, and reads
-          the people only once someone who manages people agrees there.
-        <% else %>
-          It reads the company's people, as the deployment in force there does, once someone who
-          manages people agrees.
+        <%= cond do %>
+          <% Map.get(@pending.preview.people, :removes) -> %>
+            This deployment stops reading the company's people: the deployment in force in {@pending.preview.environment.name} asks to, and this one does not.
+          <% @pending.preview.people.adds -> %>
+            This deployment asks to read the company's people: {@pending.preview.application} will be
+            given a key to identify itself to EHOS in {@pending.preview.environment.name}, and reads
+            the people only once someone who manages people agrees there.
+          <% true -> %>
+            It reads the company's people, as the deployment in force there does, once someone who
+            manages people agrees.
         <% end %>
       </.notice>
 
