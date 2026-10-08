@@ -20,12 +20,15 @@ defmodule Mix.Tasks.Ehos.Server do
   ## Options
 
     * `--name` — the installation, `trial` unless given.
-    * `--provider` — with `up`, `oci`, `aws` or `gcp`; Oracle's unless given. Later commands
-      read it from the installation, which stays on it.
+    * `--provider` — `oci`, `aws` or `gcp`; Oracle's unless given. `up` records where it made
+      the server (provider, account, region) and every command after reads it: an installation
+      stays there, and another provider, account or region is refused.
     * `--region` — on AWS and GCP, `eu-central-1` and `europe-west3` unless given; `up` keeps the
       one it used before. On Oracle it is the profile's.
-    * `--aws-profile` — the AWS profile, `AWS_PROFILE` or `default` unless given.
-    * `--gcp-project` — the GCP project, `GOOGLE_CLOUD_PROJECT` unless given; `up` keeps it.
+    * `--aws-profile` — the AWS profile; unless given, the one `up` used before, then
+      `AWS_PROFILE`, then `default`.
+    * `--gcp-project` — the GCP project; unless given, the one `up` used before, then
+      `GOOGLE_CLOUD_PROJECT`.
     * `--ssh-key` — the private key to log in with; its `.pub` is put on the server.
     * `--ssh-from` — a CIDR block SSH is admitted from; repeat it for several. By default, this
       machine's public address. Each `up` replaces the blocks admitted before, so give all of

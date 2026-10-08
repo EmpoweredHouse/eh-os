@@ -406,9 +406,10 @@ defmodule Ehos.Dev.ServerTest do
   end
 
   describe "up/1 on AWS and GCP (D-83)" do
-    setup do
+    setup %{opts: opts} do
       stub(CommandRunnerMock, :run, fn "ssh", _args -> {"status: done\n", 0} end)
-      :ok
+      # The developer's own AWS_PROFILE and GOOGLE_CLOUD_PROJECT never reach these tests.
+      %{opts: Keyword.put(opts, :env, fn _name -> nil end)}
     end
 
     test "runs the provider's module with its variables, and records the provider", %{
@@ -443,7 +444,7 @@ defmodule Ehos.Dev.ServerTest do
         assert vars["ssh_from"] == ["198.51.100.4/32"]
 
         assert dir |> Path.join("installation.json") |> File.read!() |> Jason.decode!() ==
-                 %{"provider" => provider}
+                 Map.put(expected, "provider", provider)
       end
     end
 
@@ -480,17 +481,108 @@ defmodule Ehos.Dev.ServerTest do
       assert {:error, message} = Server.up(Keyword.merge(opts, provider: "gcp", gcp_project: "p"))
       assert message =~ "ehos-trial is on aws, not gcp" and message =~ "--name"
 
-      assert Jason.decode!(File.read!(Path.join(dir, "installation.json"))) == %{
-               "provider" => "aws"
-             }
+      assert %{"provider" => "aws"} =
+               Jason.decode!(File.read!(Path.join(dir, "installation.json")))
     end
 
     test "reads an installation made before D-83 as Oracle's", %{opts: opts, dir: dir} do
       File.mkdir_p!(dir)
-      File.write!(Path.join(dir, "server.tfvars.json"), ~s({"availability_domain": 0}))
+      File.write!(Path.join(dir, "server.tfvars.json"), ~s({"tenancy_ocid": "t", "region": "r"}))
 
       assert {:error, message} = Server.up(Keyword.merge(opts, provider: "aws"))
       assert message =~ "is on oci, not aws"
+    end
+
+    test "refuses another account or region, which would leave the first server running", %{
+      opts: opts,
+      dir: dir
+    } do
+      stub(CommandRunnerMock, :run_env, fn "tofu", args, _env -> tofu(args) end)
+      assert {:ok, _} = Server.up(Keyword.merge(opts, provider: "aws", aws_profile: "acme"))
+      vars = File.read!(Path.join(dir, "server.tfvars.json"))
+
+      for moved <- [[region: "us-east-1"], [aws_profile: "other"]] do
+        assert {:error, message} = Server.up(Keyword.merge(opts, moved))
+        assert message =~ "second server" and message =~ "--name"
+        assert File.read!(Path.join(dir, "server.tfvars.json")) == vars
+      end
+
+      # AWS_PROFILE set later in the shell keeps the profile the server was made with.
+      assert {:ok, _} = Server.up(Keyword.put(opts, :env, fn _ -> "other" end))
+    end
+
+    test "refuses a plan that replaces the provider's instance without --replace", %{opts: opts} do
+      for {provider, instance} <- [
+            {"aws", "aws_instance.server"},
+            {"gcp", "google_compute_instance.server"}
+          ] do
+        stub(CommandRunnerMock, :run_env, fn "tofu", args, _env ->
+          if "show" in args, do: {plan_json(["delete", "create"], instance), 0}, else: tofu(args)
+        end)
+
+        assert {:error, message} =
+                 Server.up(
+                   Keyword.merge(opts,
+                     provider: provider,
+                     gcp_project: "p",
+                     name: provider <> "x"
+                   )
+                 )
+
+        assert message =~ instance and message =~ "--replace"
+      end
+    end
+
+    test "binds the name to nothing when a first up fails before anything is made", %{
+      opts: opts,
+      dir: dir
+    } do
+      stub(CommandRunnerMock, :run_env, fn
+        "tofu", [_chdir, "plan" | _], _env -> {"Error: no valid credential sources", 1}
+        "tofu", args, _env -> tofu(args)
+      end)
+
+      assert {:error, _message} = Server.up(Keyword.merge(opts, provider: "aws"))
+      refute File.exists?(Path.join(dir, "installation.json"))
+
+      stub(CommandRunnerMock, :run_env, fn "tofu", args, _env -> tofu(args) end)
+      assert {:ok, _} = Server.up(Keyword.merge(opts, provider: "gcp", gcp_project: "p"))
+    end
+
+    test "refuses an installation.json it cannot read rather than guessing Oracle", %{
+      opts: opts,
+      dir: dir
+    } do
+      File.mkdir_p!(dir)
+      File.write!(Path.join(dir, "installation.json"), ~s({"provider": "aw))
+
+      assert {:error, message} = Server.status(opts)
+      assert message =~ "installation.json" and message =~ "restore"
+    end
+
+    test "on AWS, takes exported static keys out of OpenTofu's environment, and runs down and the tunnel's refresh on the provider's module",
+         %{opts: opts, dir: dir} do
+      test_pid = self()
+
+      stub(CommandRunnerMock, :run_env, fn "tofu", args, env ->
+        send(test_pid, {:tofu, args, env})
+        tofu(args)
+      end)
+
+      assert {:ok, _} = Server.up(Keyword.merge(opts, provider: "aws"))
+      assert [{:tofu, _args, env} | _] = drain()
+      assert {"AWS_ACCESS_KEY_ID", nil} in env
+
+      stub(CommandRunnerMock, :run, fn "ssh", _args -> {"status: done\n", 0} end)
+      assert {:ok, _} = Server.status(opts)
+      refresh = for {:tofu, [_chdir, "apply", "-refresh-only" | args], _env} <- drain(), do: args
+      assert ["-target=aws_instance.server" | _] = hd(refresh)
+
+      File.write!(Path.join(dir, "tunnel.sock"), "")
+      stub(CommandRunnerMock, :run, fn "ssh", _args -> {"", 0} end)
+      assert {:ok, _} = Server.down(opts)
+      assert [{:tofu, ["-chdir=" <> chdir | _], _env} | _] = drain()
+      assert String.ends_with?(chdir, "deploy/tofu/aws")
     end
 
     test "says which providers there are, and that GCP needs a project", %{opts: opts} do

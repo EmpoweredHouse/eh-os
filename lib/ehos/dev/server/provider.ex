@@ -99,8 +99,9 @@ defmodule Ehos.Dev.Server.Provider do
 
     * `:oci_config` and `:oci_profile` — Oracle's configuration file and profile, which name the
       tenancy and region. Default to `~/.oci/config` and `DEFAULT`.
-    * `:aws_profile` — the AWS profile, from `~/.aws`. Defaults to `AWS_PROFILE`, then the one
-      used before, then `default`.
+    * `:aws_profile` — the AWS profile, from `~/.aws`. Defaults to the one used before, then
+      `AWS_PROFILE`, then `default`: an `AWS_PROFILE` set later in a shell does not move an
+      installation to another account.
     * `:gcp_project` — the GCP project. Defaults to the one used before, then
       `GOOGLE_CLOUD_PROJECT`.
     * `:region` — on AWS and GCP. Defaults to the one used before, then `eu-central-1` or
@@ -108,27 +109,22 @@ defmodule Ehos.Dev.Server.Provider do
     * `:env` — reads an environment variable, for tests. Defaults to `System.get_env/1`.
   """
   @spec variables(t(), keyword(), previous()) :: {:ok, map()} | {:error, String.t()}
-  # The path is the operator's own option or their home directory, in a Mix task they run.
-  # sobelow_skip ["Traversal.FileModule"]
   def variables(:oci, opts, _previous) do
     path = opts |> Keyword.get(:oci_config, "~/.oci/config") |> Path.expand()
     profile = Keyword.get(opts, :oci_profile, "DEFAULT")
 
-    case File.read(path) do
-      {:ok, contents} ->
-        with {:ok, oci} <- parse_oci_config(contents, profile),
-             do: {:ok, %{tenancy_ocid: oci.tenancy, region: oci.region, oci_profile: profile}}
-
-      {:error, _reason} ->
-        {:error, "#{path} is missing. Create an API key in Oracle Cloud's console (D-77)"}
-    end
+    if opts[:region],
+      do:
+        {:error, "On Oracle the region is the profile's, in #{path}; --region is for AWS and GCP"},
+      else: oci_variables(path, profile)
   end
 
   def variables(:aws, opts, previous) do
     env = Keyword.get(opts, :env, &System.get_env/1)
 
     profile =
-      opts[:aws_profile] || present(env.("AWS_PROFILE")) || previous.("aws_profile", "default")
+      opts[:aws_profile] || previous.("aws_profile", nil) || present(env.("AWS_PROFILE")) ||
+        "default"
 
     {:ok,
      %{
@@ -151,6 +147,46 @@ defmodule Ehos.Dev.Server.Provider do
         {:ok, %{project: project, region: opts[:region] || previous.("region", "europe-west3")}}
     end
   end
+
+  # The path is the operator's own option or their home directory, in a Mix task they run.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp oci_variables(path, profile) do
+    case File.read(path) do
+      {:ok, contents} ->
+        with {:ok, oci} <- parse_oci_config(contents, profile),
+             do: {:ok, %{tenancy_ocid: oci.tenancy, region: oci.region, oci_profile: profile}}
+
+      {:error, _reason} ->
+        {:error, "#{path} is missing. Create an API key in Oracle Cloud's console (D-77)"}
+    end
+  end
+
+  @doc """
+  What makes a server this one and not another, from the module's variables: the provider, the
+  account and the region. A plan with another of any of them would refresh the state against a
+  place where nothing of the installation is, drop every resource from it, and make them all
+  again, leaving the first server running where no command reaches it; so `up` keeps an
+  installation in its place.
+  """
+  @spec place(t(), map()) :: %{String.t() => String.t()}
+  def place(provider, vars) do
+    vars = Map.new(vars, fn {key, value} -> {to_string(key), value} end)
+    keys = %{oci: ~w(tenancy_ocid region), aws: ~w(aws_profile region), gcp: ~w(project region)}
+
+    vars |> Map.take(keys[provider]) |> Map.put("provider", name(provider))
+  end
+
+  @doc """
+  The environment OpenTofu runs in, beyond the operator's: on AWS, static keys an operator may
+  have exported for something else are taken out, so the profile the installation was made with
+  is the only credential (D-83).
+  """
+  @spec env(t()) :: [{String.t(), nil}]
+  def env(:aws),
+    do:
+      for(name <- ~w(AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN), do: {name, nil})
+
+  def env(_provider), do: []
 
   defp present(""), do: nil
   defp present(value), do: value

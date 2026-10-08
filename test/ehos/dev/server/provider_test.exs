@@ -21,7 +21,7 @@ defmodule Ehos.Dev.Server.ProviderTest do
   end
 
   describe "variables/3" do
-    test "on AWS: the option, then AWS_PROFILE, then the profile used before, then default" do
+    test "on AWS: the option, then the profile used before, then AWS_PROFILE, then default" do
       env = fn "AWS_PROFILE" -> "from-env" end
 
       before = fn
@@ -36,8 +36,12 @@ defmodule Ehos.Dev.Server.ProviderTest do
                  before
                )
 
-      assert {:ok, %{aws_profile: "from-env", region: "eu-west-1"}} =
+      # An AWS_PROFILE set later in a shell does not move the installation to another account.
+      assert {:ok, %{aws_profile: "before", region: "eu-west-1"}} =
                Provider.variables(:aws, [env: env], before)
+
+      assert {:ok, %{aws_profile: "from-env"}} =
+               Provider.variables(:aws, [env: env], &nothing_before/2)
 
       assert {:ok, %{aws_profile: "default", region: "eu-central-1"}} =
                Provider.variables(:aws, [env: fn _name -> "" end], &nothing_before/2)
@@ -56,6 +60,13 @@ defmodule Ehos.Dev.Server.ProviderTest do
 
       assert {:ok, %{project: "given"}} =
                Provider.variables(:gcp, [gcp_project: "given", env: env], &nothing_before/2)
+    end
+
+    test "on Oracle: refuses --region, which is the profile's" do
+      assert {:error, message} =
+               Provider.variables(:oci, [region: "eu-amsterdam-1"], &nothing_before/2)
+
+      assert message =~ "--region is for AWS and GCP"
     end
 
     test "on Oracle: says when the configuration file is missing" do
@@ -85,5 +96,25 @@ defmodule Ehos.Dev.Server.ProviderTest do
     assert Provider.capacity_hint(:gcp, "ZONE_RESOURCE_POOL_EXHAUSTED") =~ "zones"
     assert Provider.capacity_hint(:aws, "Out of host capacity") == ""
     assert Provider.capacity_hint(:oci, "InsufficientInstanceCapacity") == ""
+  end
+
+  test "the place is the provider, the account and the region, nothing else" do
+    vars = %{
+      aws_profile: "acme",
+      region: "eu-central-1",
+      ssh_from: ["192.0.2.1/32"],
+      name: "trial"
+    }
+
+    assert Provider.place(:aws, vars) == %{
+             "provider" => "aws",
+             "aws_profile" => "acme",
+             "region" => "eu-central-1"
+           }
+  end
+
+  test "on AWS, static keys exported for something else are taken out of OpenTofu's environment" do
+    assert {"AWS_ACCESS_KEY_ID", nil} in Provider.env(:aws)
+    assert Provider.env(:gcp) == []
   end
 end

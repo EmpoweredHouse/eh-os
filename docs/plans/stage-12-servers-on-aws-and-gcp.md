@@ -55,8 +55,12 @@ a static address in `europe-west3`.
 
 ### 1 · `mix ehos.server` names the provider (D-83)
 
-`up --provider oci | aws | gcp`, Oracle by default, written with the installation's other settings
-in `~/.ehos/<name>/server.tfvars.json` and read from there by `tunnel`, `status` and `down`. Each
+`up --provider oci | aws | gcp`, Oracle by default. Where `up` made the server, the provider, the
+account and the region, is written to `~/.ehos/<name>/installation.json` just before the first
+apply (not to `server.tfvars.json`, which OpenTofu reads as the module's variables), and read from
+there by every command. Another provider, account or region is refused: OpenTofu would refresh
+the state against a place where nothing is, drop every resource and make them again, leaving the
+first server running where no command reaches it. Each
 provider is a small description, not a code path: its module (`deploy/tofu/<provider>`), how its
 credentials are found (`~/.oci/config`; an AWS profile, `AWS_PROFILE` or `--aws-profile`; a GCP
 project, `--gcp-project`, with Application Default Credentials), its server's resource address for
