@@ -116,6 +116,13 @@ import {hooks as designHooks} from "phoenix-colocated/ehos_design"
 `phoenix_live_view` is an optional dependency (`~> 1.1`), and the module compiles only when it is
 present. A consumer that takes only the styles fetches nothing new.
 
+*Clarification, 2026-10-08 (Emil, while implementing):* `phoenix_live_view` is a required
+dependency, not an optional one: the colocated hook's manifest is written by LiveView's compiler,
+which must be in the package's own `compilers`, and Mix cannot run a compiler a host lacks. Every
+consumer that takes the package from Mix is a Phoenix application with LiveView. In the combobox,
+Home and End are left to the text field, as the Authoring Practices give them for an editable
+combobox.
+
 **Writing to the source.** D-42 and D-72 said the repositories never write to Claude Design, which
 the product family shares. That stays true of a refresh: `sync-design-system` reads only. A change
 to the source is made in Claude Design by a maintainer, or by an agent at a maintainer's explicit
