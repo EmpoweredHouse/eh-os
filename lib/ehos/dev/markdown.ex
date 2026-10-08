@@ -6,8 +6,8 @@ defmodule Ehos.Dev.Markdown do
 
   The tool is the version `tools/markdownlint/package-lock.json` pins, the one CI's Docs job runs
   too, installed with `npm ci`, which checks every package against the lock file's integrity
-  hashes, into `_build`. It is installed again only when the lock file changes, so a run needs the
-  network once; run one at a time. `npm ci` runs with `--ignore-scripts`, so no package's install
+  hashes, into `_build`. It is installed again only when `package.json` or the lock file changes,
+  so a run needs the network once; run one at a time. `npm ci` runs with `--ignore-scripts`, so no package's install
   script runs, and `--no-audit`. The audit's findings, accepted on 8 October 2026, each need
   hostile input that here comes only from this repository, as trusted as its code:
 
@@ -60,13 +60,15 @@ defmodule Ehos.Dev.Markdown do
     end
   end
 
-  # The lock file's digest beside the installed tool says which lock file it came from.
+  # The package files' digest beside the installed tool says which ones it came from.
   # The paths are this repository's and its `_build`'s, or a test's temporary directory.
   # sobelow_skip ["Traversal.FileModule"]
   defp install(runner, tool, install) do
-    lock = File.read!(Path.join(tool, "package-lock.json"))
-    digest = :crypto.hash(:sha256, lock) |> Base.encode16(case: :lower)
-    stamp = Path.join(install, ".lock-sha256")
+    # Both files: a package.json changed without its lock file is what `npm ci` refuses, so it is
+    # installed again rather than passed over.
+    contents = Enum.map(@files, &File.read!(Path.join(tool, &1)))
+    digest = :crypto.hash(:sha256, contents) |> Base.encode16(case: :lower)
+    stamp = Path.join(install, ".package-files-sha256")
 
     if File.read(stamp) == {:ok, digest} and File.exists?(binary(install)) do
       :ok

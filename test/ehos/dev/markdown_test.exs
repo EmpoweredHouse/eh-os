@@ -52,7 +52,8 @@ defmodule Ehos.Dev.MarkdownTest do
     refute_received {:npm, _args}
   end
 
-  test "installs again when the lock file changes", %{opts: opts, tool: tool} = context do
+  test "installs again when package.json or its lock file changes",
+       %{opts: opts, tool: tool} = context do
     test_pid = self()
 
     stub(CommandRunnerMock, :run, fn
@@ -69,8 +70,11 @@ defmodule Ehos.Dev.MarkdownTest do
     assert {:ok, _} = Markdown.check(opts)
     File.write!(Path.join(tool, "package-lock.json"), ~s({"lockfileVersion": 3, "x": 1}))
     assert {:ok, _} = Markdown.check(opts)
-    assert_received :npm
-    assert_received :npm
+    # A package.json changed without its lock file is installed again too, where `npm ci` says so.
+    File.write!(Path.join(tool, "package.json"), ~s({"dependencies": {"x": "1"}}))
+    assert {:ok, _} = Markdown.check(opts)
+
+    for _run <- 1..3, do: assert_received(:npm)
   end
 
   test "shows the findings, not the files it looked at", %{opts: opts} = context do
