@@ -179,13 +179,18 @@ defmodule Ehos.Dev.Install do
     end
   end
 
-  defp digest(digest) when is_binary(digest) do
+  @doc """
+  The image's digest when it is one, `sha256:` and 64 hex digits, as CI publishes it; checked
+  before anything uses it, `mix ehos.server.check` among them, before it makes a server.
+  """
+  @spec digest(String.t() | nil) :: {:ok, String.t()} | {:error, String.t()}
+  def digest(digest) when is_binary(digest) do
     if digest =~ ~r/\Asha256:[0-9a-f]{64}\z/,
       do: {:ok, digest},
       else: {:error, "--digest must be sha256: and 64 hex digits, the index CI published"}
   end
 
-  defp digest(nil),
+  def digest(nil),
     do:
       {:error,
        "Give --digest: the image's index, as `sha256:…`, from the summary of CI's Publish index " <>

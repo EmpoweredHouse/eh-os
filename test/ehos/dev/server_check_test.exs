@@ -1,0 +1,632 @@
+defmodule Ehos.Dev.ServerCheckTest do
+  # Every program and request goes through the runner and the functions given as options, which
+  # answer as a server with EHOS installed would; the fakes keep their state in the test's own
+  # process, where the run calls them.
+  use ExUnit.Case, async: true
+
+  import Mox
+
+  alias Ehos.Dev.CommandRunnerMock
+  alias Ehos.Dev.Server.Provider
+  alias Ehos.Dev.ServerCheck
+
+  doctest ServerCheck
+
+  setup :verify_on_exit!
+
+  @moduletag :tmp_dir
+
+  @digest "sha256:" <> String.duplicate("ab", 32)
+  @address "203.0.113.7"
+  @host "ehos.203-0-113-7.sslip.io"
+  @ehos_image "ghcr.io/empoweredhouse/ehos@" <> @digest
+
+  setup %{tmp_dir: tmp_dir} do
+    home = Path.join(tmp_dir, "ehos")
+    dir = Path.join(home, "check")
+    test_pid = self()
+    Process.put(:boot, "boot-1")
+    Process.put(:governance, :up)
+
+    opts = [
+      digest: @digest,
+      token: "ghcr-token",
+      username: "octocat",
+      home: home,
+      provider: "oci",
+      ssh_key: Path.join(tmp_dir, "id_ed25519"),
+      replace: true,
+      runner: CommandRunnerMock,
+      sleep: fn _ms -> :ok end,
+      clock: fn -> Process.put(:now, Process.get(:now, 0) + 1_000) || 0 end,
+      up: fn opts ->
+        send(test_pid, {:up, opts})
+        File.mkdir_p!(dir)
+        File.write!(Path.join(dir, "server.tfvars.json"), "{}")
+        {:ok, "The server ehos-check is up at #{@address} with k3s."}
+      end,
+      tunnel: fn opts ->
+        send(test_pid, {:tunnel, opts})
+        File.write!(Path.join(dir, "tunnel.json"), ~s({"address":"#{@address}","port":16443}))
+        {:ok, "The tunnel is open"}
+      end,
+      install: fn opts ->
+        send(test_pid, {:install, opts})
+        File.write!(Path.join(dir, "install.json"), ~s({"host":"#{@host}"}))
+        {:ok, "EHOS is running"}
+      end,
+      remote: &remote/2,
+      http: &http/1
+    ]
+
+    stub(CommandRunnerMock, :run, fn "kubectl", args -> kubectl(args) end)
+
+    %{opts: opts, dir: dir}
+  end
+
+  describe "run/1" do
+    test "makes the server, installs EHOS, deploys ledger and runs every check, each timed",
+         %{opts: opts, dir: dir} do
+      assert {:ok, steps} = ServerCheck.run(opts)
+
+      assert Enum.map(steps, &{&1.id, &1.outcome}) == [
+               {"server", :passed},
+               {"tunnel", :passed},
+               {"install", :passed},
+               {"deploy", :passed},
+               {"serving", :passed},
+               {"governance_down", :passed},
+               {"g23", :passed},
+               {"restart", :passed}
+             ]
+
+      assert Enum.all?(steps, &(is_integer(&1.ms) and &1.ms > 0))
+
+      # The installation `check`, never replaced, and EHOS by the digest with the pull credential.
+      assert_received {:up, up}
+      assert up[:name] == "check" and up[:provider] == "oci"
+      refute Keyword.has_key?(up, :replace)
+      assert_received {:install, install}
+      assert install[:digest] == @digest and install[:token] == "ghcr-token"
+      assert install[:username] == "octocat"
+
+      g23 = Enum.find(steps, &(&1.id == "g23"))
+      assert g23.detail =~ "pod 1 reached it until 2 ms, refused from 55 ms"
+      assert g23.detail =~ "pod 3"
+
+      restart = Enum.find(steps, &(&1.id == "restart"))
+      assert restart.detail =~ "a fresh credential recorded an entry"
+      assert Process.get(:boot) == "boot-2"
+
+      # Every kubectl call names the installation's kubeconfig and context.
+      for {"kubectl", args} <- Process.get(:calls) do
+        assert ["--kubeconfig", kubeconfig, "--context", "ehos-check" | _rest] = args
+        assert kubeconfig == Path.join(dir, "kubeconfig")
+      end
+    end
+
+    test "deploys ledger by the console's script, in the governance pod, by digest", %{opts: opts} do
+      assert {:ok, _steps} = ServerCheck.run(opts)
+
+      [code | _again] =
+        for {"kubectl", args} <- Process.get(:calls),
+            ["-n", "ehos-system", "exec", "deployment/ehos-governance" | rest] <- [strip(args)],
+            do: List.last(rest)
+
+      assert code =~ ~s(image = "#{ServerCheck.ledger_image()}")
+      assert code =~ "manifest = "
+      assert code =~ "administrator = fn"
+      assert code =~ "served_by_shared = fn"
+      assert code =~ "Deployments.deploy(admin, environment, image, manifest)"
+    end
+
+    test "takes the governance plane down, checks the console refuses and ledger decides, and puts it back",
+         %{opts: opts} do
+      assert {:ok, _steps} = ServerCheck.run(opts)
+
+      scales =
+        for {"kubectl", args} <- Process.get(:calls),
+            ["scale", replicas | _governance] <- [strip(args)],
+            do: replicas
+
+      assert scales == ["--replicas=0", "--replicas=1"]
+
+      assert {:post, "/api/deployments?environment=production", :down} in Process.get(:console)
+      assert {"Bearer clerk-1", 200, :down} in Process.get(:ledger)
+      assert {"Bearer auditor-1", 403, :down} in Process.get(:ledger)
+    end
+
+    test "puts the governance plane back when ledger fails while it is down", %{opts: opts} do
+      Process.put(:ledger_down, 500)
+
+      assert {:error, steps} = ServerCheck.run(opts)
+      down = Enum.find(steps, &(&1.id == "governance_down"))
+      assert down.outcome == :failed
+      assert down.detail =~ "With EHOS down, ledger answered the clerk with 500"
+      assert Process.get(:governance) == :up
+
+      assert Enum.map(Enum.drop_while(steps, &(&1.id != "g23")), & &1.outcome) == [
+               :not_run,
+               :not_run
+             ]
+    end
+
+    test "stops at the first step that fails, and reports the rest as not run", %{opts: opts} do
+      opts = Keyword.put(opts, :install, fn _opts -> {:error, "`helm` failed"} end)
+
+      assert {:error, steps} = ServerCheck.run(opts)
+
+      assert Enum.map(steps, & &1.outcome) ==
+               [:passed, :passed, :failed, :not_run, :not_run, :not_run, :not_run, :not_run]
+
+      assert Enum.at(steps, 2).detail == "`helm` failed"
+      assert Enum.at(steps, 3).ms == nil
+    end
+
+    test "shows a failed console script without its credentials or sign-in links", %{opts: opts} do
+      stub(CommandRunnerMock, :run, fn "kubectl", args ->
+        case strip(args) do
+          ["-n", "ehos-system", "exec" | _rest] ->
+            {"invited: /people/log-in/SFMyNTY.secret\ntoken eyJhbGc.eyJzdWI.c2ln\n** (RuntimeError)",
+             1}
+
+          _other ->
+            kubectl(args)
+        end
+      end)
+
+      assert {:error, steps} = ServerCheck.run(opts)
+      deploy = Enum.find(steps, &(&1.id == "deploy"))
+      assert deploy.detail =~ "first_deployment.exs failed (exit status 1)"
+      assert deploy.detail =~ "/people/log-in/[token]"
+      assert deploy.detail =~ "token [credential]"
+      refute deploy.detail =~ "eyJ"
+      refute deploy.detail =~ "SFMyNTY"
+    end
+
+    test "retries ledger while Traefik has no route to it yet", %{opts: opts} do
+      Process.put(:not_routed, 2)
+
+      assert {:ok, _steps} = ServerCheck.run(opts)
+      assert Process.get(:not_routed) == 0
+    end
+
+    test "fails G-23 when the environment's rules never refuse the governance pod", %{opts: opts} do
+      Process.put(:probe_log, "1 reached\n52 reached\n")
+
+      assert {:error, steps} = ServerCheck.run(opts)
+      g23 = Enum.find(steps, &(&1.id == "g23"))
+      assert g23.detail =~ "network rules did not hold"
+    end
+  end
+
+  describe "run/1, when something goes wrong," do
+    test "names the kubectl call that failed, and still puts the governance plane back",
+         %{opts: opts} do
+      for {prefix, answer, step, says} <- [
+            {["-n", "ehos-env-production", "logs"], {"error: gone", 1}, "g23",
+             "The probe's log could not be read (exit status 1)"},
+            {["get", "-o", "jsonpath={.spec.replicas}"], {"error: forbidden", 1},
+             "governance_down", "`kubectl` failed with exit status 1"},
+            {["scale", "--replicas=1"], {"error: timeout", 1}, "governance_down",
+             "EHOS did not come back"},
+            {["-n", "ehos-system", "get", "deployment", "ehos-operator"], {"", 0}, "g23",
+             "printed nothing"},
+            {["-n", "ehos-system", "get", "pod"], {:error, :not_found}, "g23",
+             "`kubectl` is not installed"},
+            {["-n", "ehos-env-production", "logs"], {"", 0}, "g23",
+             "The probe printed no attempt"},
+            {["-n", "ehos-system", "exec"], {"Warning: nothing\n", 0}, "deploy",
+             "first_deployment.exs printed no FIRST_DEPLOYMENT line"},
+            {["-n", "ehos-system", "exec"], {"FIRST_DEPLOYMENT {}\n", 0}, "deploy",
+             "printed no clerk's and auditor's tokens"},
+            {["-n", "ehos-system", "exec"], {:error, :not_found}, "deploy",
+             "`kubectl` is not installed"}
+          ] do
+        Process.put(:governance, :up)
+        Process.put(:kubectl_answers, [{prefix, answer}])
+
+        assert {:error, steps} = ServerCheck.run(opts)
+        failed = Enum.find(steps, &(&1.outcome == :failed))
+        assert failed.id == step and failed.detail =~ says, inspect({prefix, failed})
+
+        # Scaled back up after every failure but the scaling back itself.
+        if prefix != ["scale", "--replicas=1"], do: assert(Process.get(:governance) == :up)
+      end
+    end
+
+    test "retries ledger while it refuses connections, and stops at any other transport error",
+         %{opts: opts} do
+      refused = {:error, %Req.TransportError{reason: :econnrefused}}
+      Process.put(:ledger_errors, [refused, refused])
+      assert {:ok, _steps} = ServerCheck.run(opts)
+
+      Process.put(:ledger_errors, [{:error, %Req.TransportError{reason: :timeout}}])
+      assert {:error, steps} = ServerCheck.run(opts)
+      serving = Enum.find(steps, &(&1.id == "serving"))
+      assert serving.detail == "ledger did not record the clerk's entry: timeout"
+    end
+
+    test "fails the restart at once when the reboot does not start", %{opts: opts} do
+      remote = fn opts, command ->
+        if command =~ "reboot",
+          do: {:ok, {"sudo: a terminal is required", 1}},
+          else: remote(opts, command)
+      end
+
+      assert {:error, steps} = ServerCheck.run(Keyword.put(opts, :remote, remote))
+      restart = Enum.find(steps, &(&1.id == "restart"))
+      assert restart.detail =~ "`sudo systemctl reboot` failed with exit status 1"
+    end
+
+    test "reports a step that raises as failed, with the summary still written", %{opts: opts} do
+      # The message of a KeyError or MatchError may hold the step's options: it is not shown.
+      install = fn opts -> raise KeyError, key: :nothing, term: opts end
+
+      assert {:error, steps} = ServerCheck.run(Keyword.put(opts, :install, install))
+      assert Enum.at(steps, 2).detail == "The step raised KeyError"
+      refute ServerCheck.summary(steps) =~ "ghcr-token"
+
+      tunnel = fn _opts -> exit(:noproc) end
+      assert {:error, steps} = ServerCheck.run(Keyword.put(opts, :tunnel, tunnel))
+      assert Enum.at(steps, 1).detail == "The step ended with exit"
+
+      install = fn _opts -> :ok end
+      assert {:error, steps} = ServerCheck.run(Keyword.put(opts, :install, install))
+      assert Enum.at(steps, 2).detail == "The step returned neither a result nor an error"
+    end
+
+    test "writes into the probe only the address it parsed, never a scope beside it", %{
+      opts: opts
+    } do
+      Process.put(:kubectl_answers, [
+        {["-n", "ehos-system", "get", "pod"], {"fe80::1%x' $(id) ;", 0}}
+      ])
+
+      assert {:ok, _steps} = ServerCheck.run(opts)
+
+      assert [manifest | _more] = Process.get(:probes)
+      assert manifest =~ "/dev/tcp/fe80::1/4000"
+      refute manifest =~ "$(id)"
+    end
+
+    test "takes governance pods gone before kubectl looked as gone", %{opts: opts} do
+      Process.put(:kubectl_answers, [
+        {["-n", "ehos-system", "wait"], {"error: no matching resources found", 1}}
+      ])
+
+      assert {:ok, _steps} = ServerCheck.run(opts)
+    end
+
+    test "does not count Traefik's 404 after the restart as the console answering", %{opts: opts} do
+      http = fn request ->
+        headers = Map.new(request[:headers])
+
+        if headers["host"] == @host and Process.get(:boot) == "boot-2" and
+             Process.get(:traefik_404, 2) > 0 do
+          Process.put(:traefik_404, Process.get(:traefik_404, 2) - 1)
+          {:ok, %{status: 404, body: "404 page not found\n"}}
+        else
+          http(request)
+        end
+      end
+
+      assert {:ok, _steps} = ServerCheck.run(Keyword.put(opts, :http, http))
+      assert Process.get(:traefik_404) == 0
+    end
+
+    test "after the restart, sends its requests to the address the tunnel reads again",
+         %{opts: opts, dir: dir} do
+      tunnel = opts[:tunnel]
+
+      moved = fn opts ->
+        result = tunnel.(opts)
+
+        if Process.get(:boot) == "boot-2",
+          do: File.write!(Path.join(dir, "tunnel.json"), ~s({"address":"203.0.113.8"}))
+
+        result
+      end
+
+      http = fn request ->
+        host = URI.parse(request[:url]).host
+        Process.put(:hosts, [host | Process.get(:hosts, [])])
+        http(Keyword.put(request, :url, String.replace(request[:url], host, @address)))
+      end
+
+      assert {:ok, _steps} = ServerCheck.run(Keyword.merge(opts, tunnel: moved, http: http))
+      assert hd(Process.get(:hosts)) == "203.0.113.8"
+    end
+
+    test "starts no step past its budget", %{opts: opts} do
+      clock = fn -> Process.put(:now, Process.get(:now, 0) + 60_000) || 0 end
+
+      assert {:error, steps} = ServerCheck.run(Keyword.merge(opts, clock: clock, budget: 4))
+      {passed, [failed | not_run]} = Enum.split_while(steps, &(&1.outcome == :passed))
+      assert passed != [] and failed.outcome == :failed and failed.ms == nil
+      assert failed.detail == "Not started: the run's budget is spent"
+      assert Enum.all?(not_run, &(&1.outcome == :not_run))
+    end
+
+    test "refuses a governance pod address that is not one, before any probe", %{opts: opts} do
+      Process.put(:kubectl_answers, [
+        {["-n", "ehos-system", "get", "pod"], {"10.0.0.1'; rm -rf /", 0}}
+      ])
+
+      assert {:error, steps} = ServerCheck.run(opts)
+      assert Enum.find(steps, &(&1.id == "g23")).detail =~ "is not one"
+      refute Enum.any?(Process.get(:calls), fn {_kubectl, args} -> "create" in args end)
+    end
+
+    test "says when the tunnel's record names no address", %{opts: opts} do
+      assert {:error, steps} =
+               ServerCheck.run(Keyword.put(opts, :tunnel, fn _opts -> {:ok, ""} end))
+
+      assert Enum.find(steps, &(&1.id == "tunnel")).detail =~
+               "tunnel.json does not say the address"
+    end
+
+    test "says when the server's boot cannot be read before the restart", %{opts: opts} do
+      remote = fn _opts, _command -> {:ok, {"Permission denied (publickey)", 255}} end
+
+      assert {:error, steps} = ServerCheck.run(Keyword.put(opts, :remote, remote))
+      restart = Enum.find(steps, &(&1.id == "restart"))
+      assert restart.detail =~ "ssh failed with exit status 255"
+    end
+
+    test "says when ledger does not record an entry after the restart", %{opts: opts} do
+      remote = fn opts, command ->
+        if command =~ "reboot", do: Process.put(:clerk_status, 500)
+        remote(opts, command)
+      end
+
+      assert {:error, steps} = ServerCheck.run(Keyword.put(opts, :remote, remote))
+      restart = Enum.find(steps, &(&1.id == "restart"))
+      assert restart.detail =~ "After the restart, ledger did not record an entry: 500"
+    end
+  end
+
+  describe "summary/1" do
+    test "times each step and compares the time from nothing with Stage 10's", %{opts: opts} do
+      clock = fn -> Process.put(:now, Process.get(:now, 0) + 60_000) || 0 end
+      {:ok, steps} = ServerCheck.run(Keyword.put(opts, :clock, clock))
+
+      summary = ServerCheck.summary(steps, digest: @digest, provider: "oci")
+      assert summary =~ "EHOS `#{@digest}` on `oci`, with `#{ServerCheck.ledger_image()}`"
+      assert summary =~ "| Server made from nothing (`mix ehos.server up`) | passed | 1 min 0 s |"
+      # A minute a step, and one more for the deploy's wait for ledger's workload.
+      assert summary =~ "**From nothing to the application serving: 6.0 min**, against 23.4 min"
+    end
+
+    test "says when the application never served", %{opts: opts} do
+      opts = Keyword.put(opts, :up, fn _opts -> {:error, "Out of host capacity | try again"} end)
+      {:error, steps} = ServerCheck.run(opts)
+
+      summary = ServerCheck.summary(steps)
+      assert summary =~ "| **failed** |"
+      assert summary =~ "Out of host capacity \\| try again"
+      assert summary =~ "| not run | — |"
+      assert summary =~ "The application never served"
+    end
+  end
+
+  describe "down/1" do
+    test "removes the server a run made, without asking", %{opts: opts, dir: dir} do
+      File.mkdir_p!(dir)
+      File.write!(Path.join(dir, "server.tfvars.json"), "{}")
+      test_pid = self()
+
+      down = fn opts ->
+        send(test_pid, {:down, opts})
+        {:ok, "removed"}
+      end
+
+      assert {:ok, "removed"} = ServerCheck.down(Keyword.put(opts, :down, down))
+      assert_received {:down, down_opts}
+      assert down_opts[:name] == "check"
+    end
+
+    test "succeeds without removing anything when no server was made", %{opts: opts} do
+      down = fn _opts -> flunk("nothing was made") end
+
+      assert {:ok, message} = ServerCheck.down(Keyword.put(opts, :down, down))
+      assert message =~ "No server ehos-check was made"
+    end
+  end
+
+  describe "oci_credentials/1" do
+    @oci %{
+      "OCI_TENANCY_OCID" => "ocid1.tenancy.oc1..t",
+      "OCI_USER_OCID" => "ocid1.user.oc1..u",
+      "OCI_FINGERPRINT" => "aa:bb",
+      "OCI_REGION" => "eu-frankfurt-1",
+      "OCI_PRIVATE_KEY" => "-----BEGIN PRIVATE KEY-----\nkey\n-----END PRIVATE KEY-----"
+    }
+
+    test "writes Oracle's configuration and key, readable by their owner alone", %{
+      tmp_dir: tmp_dir
+    } do
+      dir = Path.join(tmp_dir, "oci")
+
+      assert :ok = ServerCheck.oci_credentials(oci_dir: dir, env: &@oci[&1])
+
+      config = File.read!(Path.join(dir, "config"))
+      key_file = Path.join(dir, "ehos-ci-api-key.pem")
+
+      assert {:ok, %{tenancy: "ocid1.tenancy.oc1..t", region: "eu-frankfurt-1"}} =
+               Provider.parse_oci_config(config, "DEFAULT")
+
+      assert config =~ "key_file=#{key_file}"
+      assert File.read!(key_file) == @oci["OCI_PRIVATE_KEY"] <> "\n"
+
+      for path <- [dir, key_file, Path.join(dir, "config")] do
+        assert Bitwise.band(File.stat!(path).mode, 0o077) == 0, path
+      end
+
+      # A later step of the same job writes the same, which is kept.
+      assert :ok = ServerCheck.oci_credentials(oci_dir: dir, env: &@oci[&1])
+    end
+
+    test "leaves a person's configuration alone", %{tmp_dir: tmp_dir} do
+      dir = Path.join(tmp_dir, "oci")
+      File.mkdir_p!(dir)
+      File.write!(Path.join(dir, "config"), "[DEFAULT]\ntenancy=mine\n")
+
+      assert :ok = ServerCheck.oci_credentials(oci_dir: dir, env: fn _name -> nil end)
+
+      assert {:error, message} = ServerCheck.oci_credentials(oci_dir: dir, env: &@oci[&1])
+      assert message =~ "exists and differs"
+      assert File.read!(Path.join(dir, "config")) == "[DEFAULT]\ntenancy=mine\n"
+    end
+
+    test "refuses some of the variables without the others", %{tmp_dir: tmp_dir} do
+      env = fn name -> if name == "OCI_PRIVATE_KEY", do: "", else: @oci[name] end
+
+      assert {:error, message} = ServerCheck.oci_credentials(oci_dir: tmp_dir, env: env)
+      assert message =~ "OCI_PRIVATE_KEY unset"
+      refute File.exists?(Path.join(tmp_dir, "config"))
+    end
+  end
+
+  describe "ssh_key/2" do
+    test "makes a key when there is none, and keeps one that exists", %{tmp_dir: tmp_dir} do
+      path = Path.join([tmp_dir, "ssh", "ehos_check"])
+
+      expect(CommandRunnerMock, :run, fn "ssh-keygen", args ->
+        assert ["-t", "ed25519", "-N", "", "-q", "-C", "ehos-server-check", "-f", ^path] = args
+        File.write!(path, "private")
+        {"", 0}
+      end)
+
+      assert {:ok, ^path} = ServerCheck.ssh_key(path, CommandRunnerMock)
+      assert Bitwise.band(File.stat!(Path.dirname(path)).mode, 0o077) == 0
+      assert {:ok, ^path} = ServerCheck.ssh_key(path, CommandRunnerMock)
+    end
+
+    test "says why ssh-keygen made no key", %{tmp_dir: tmp_dir} do
+      path = Path.join(tmp_dir, "ehos_check")
+      expect(CommandRunnerMock, :run, fn "ssh-keygen", _args -> {"Saving key failed", 1} end)
+      expect(CommandRunnerMock, :run, fn "ssh-keygen", _args -> {:error, :not_found} end)
+
+      assert {:error, "`ssh-keygen` failed with exit status 1:\nSaving key failed"} =
+               ServerCheck.ssh_key(path, CommandRunnerMock)
+
+      assert {:error, "`ssh-keygen` is not installed"} =
+               ServerCheck.ssh_key(path, CommandRunnerMock)
+    end
+  end
+
+  # A server with EHOS installed, as kubectl sees it.
+  defp kubectl(args) do
+    Process.put(:calls, (Process.get(:calls) || []) ++ [{"kubectl", args}])
+    args = strip(args)
+
+    # A test makes the calls that start with one of these fail, or answer as it says.
+    case Enum.find(Process.get(:kubectl_answers, []), &List.starts_with?(args, elem(&1, 0))) do
+      {_prefix, answer} -> answer
+      nil -> answer(args)
+    end
+  end
+
+  defp answer(["-n", "ehos-system", "exec" | _rest]) do
+    n = (Process.put(:issued, (Process.get(:issued) || 0) + 1) || 0) + 1
+
+    printed = %{
+      deployment: %{id: "d"},
+      clerk: %{token: "clerk-#{n}"},
+      auditor: %{token: "auditor-#{n}"}
+    }
+
+    {"Warning: a notice\nFIRST_DEPLOYMENT " <> Jason.encode!(printed) <> "\n", 0}
+  end
+
+  defp answer(["get", "-o", "jsonpath={.spec.replicas}" | _governance]), do: {"1", 0}
+
+  defp answer(["-n", "ehos-env-production", "create", "-f", path]) do
+    Process.put(:probes, (Process.get(:probes) || []) ++ [File.read!(path)])
+    {"pod/created", 0}
+  end
+
+  defp answer(["scale", "--replicas=" <> replicas | _governance]) do
+    Process.put(:governance, if(replicas == "0", do: :down, else: :up))
+    {"scaled", 0}
+  end
+
+  defp answer(["-n", "ehos-system", "get", "pod", "-l", _pods, "-o", "jsonpath={.items[0]" <> _]),
+    do: {"10.42.0.9", 0}
+
+  defp answer(["-n", "ehos-system", "get", "deployment", "ehos-operator" | _rest]),
+    do: {@ehos_image, 0}
+
+  defp answer(["-n", "ehos-env-production", "get", "pod", _pod, "-o", "jsonpath={.status" <> _]),
+    do: {"Succeeded", 0}
+
+  defp answer(["-n", "ehos-env-production", "logs", _pod]),
+    do: {Process.get(:probe_log, "2 reached\n55 refused\n108 refused\n"), 0}
+
+  defp answer(_other), do: {"", 0}
+
+  defp strip(["--kubeconfig", _kubeconfig, "--context", _context | args]), do: args
+
+  defp remote(_opts, "cat /proc/sys/kernel/random/boot_id"),
+    do: {:ok, {Process.get(:boot) <> "\n", 0}}
+
+  defp remote(_opts, "sudo systemctl reboot") do
+    Process.put(:boot, "boot-2")
+    {:ok, {"Connection closed by remote host", 255}}
+  end
+
+  # EHOS's console and ledger, at the server's address.
+  defp http(request) do
+    url = URI.parse(request[:url])
+    assert url.host == @address
+    headers = Map.new(request[:headers])
+    assert request[:connect_options][:hostname] == headers["host"]
+
+    if headers["host"] == @host,
+      do: console_http(request[:method], url),
+      else: ledger_http(headers)
+  end
+
+  defp console_http(method, url) do
+    governance = Process.get(:governance)
+    path = if url.query, do: url.path <> "?" <> url.query, else: url.path
+    Process.put(:console, (Process.get(:console) || []) ++ [{method, path, governance}])
+    {:ok, %{status: if(governance == :down, do: 503, else: 200), body: ""}}
+  end
+
+  defp ledger_http(headers) do
+    assert headers["host"] == "ledger.production." <> @host
+    not_routed = Process.get(:not_routed, 0)
+
+    case Process.get(:ledger_errors, []) do
+      [error | rest] ->
+        Process.put(:ledger_errors, rest)
+        error
+
+      [] ->
+        ledger_answer(headers, not_routed)
+    end
+  end
+
+  defp ledger_answer(headers, not_routed) do
+    if not_routed > 0 do
+      Process.put(:not_routed, not_routed - 1)
+      {:ok, %{status: 404, body: "404 page not found\n"}}
+    else
+      auth = headers["authorization"]
+      governance = Process.get(:governance)
+      status = ledger_status(auth, governance, Process.get(:ledger_down))
+      Process.put(:ledger, (Process.get(:ledger) || []) ++ [{auth, status, governance}])
+      {:ok, %{status: status, body: %{}}}
+    end
+  end
+
+  defp ledger_status(_auth, :down, status) when is_integer(status), do: status
+  defp ledger_status(nil, _governance, _down), do: 401
+
+  defp ledger_status("Bearer clerk-" <> _n, _governance, _down),
+    do: Process.get(:clerk_status, 200)
+
+  defp ledger_status(_auditor, _governance, _down), do: 403
+end
