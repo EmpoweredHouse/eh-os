@@ -36,6 +36,7 @@ defmodule EhosWeb.ApplicationLive do
   alias Ehos.Applications.ManifestVersion
   alias Ehos.Authority
   alias Ehos.Deployments
+  alias Ehos.People.Agreements, as: PeopleAgreements
   alias Ehos.SignIn.Agreements
 
   @impl true
@@ -88,6 +89,13 @@ defmodule EhosWeb.ApplicationLive do
         environment={@environment}
         requests={@sign_in}
         deploy?={@deploy?}
+      />
+
+      <.people_reading
+        :if={@tab not in [:versions, nil] and @people}
+        application={@application}
+        environment={@environment}
+        request={@people}
       />
 
       <div :if={@tab == :versions} id="versions-tab" class="space-y-6">
@@ -359,6 +367,39 @@ defmodule EhosWeb.ApplicationLive do
     """
   end
 
+  attr :application, :map, required: true
+  attr :environment, :map, required: true
+  attr :request, :map, required: true
+
+  # D-81: the request and its state; a people manager agrees on the people page, not here.
+  defp people_reading(assigns) do
+    ~H"""
+    <section id="people-reading" class="space-y-3">
+      <h2 class="text-base font-medium tracking-[-0.012em] text-fg">People</h2>
+      <p id="people-reading-why" class="text-sm">
+        <%= if @request.asks do %>
+          {@application.name} asks to read the company's people in {@environment.name}. It reads them only once a people manager agrees, on the people page, and only while its deployment here still asks.
+        <% else %>
+          {@application.name} no longer asks to read the company's people in {@environment.name}, so it reads none. The agreement holds for a later deployment that asks again, until a people manager withdraws it on the people page.
+        <% end %>
+      </p>
+      <p id="people-reading-state" class="text-sm">
+        <%= cond do %>
+          <% @request.agreement && @request.asks -> %>
+            <.badge kind={:accent}>agreed</.badge>
+          <% @request.agreement -> %>
+            <.badge kind={:neutral}>agreed, no longer asked</.badge>
+          <% true -> %>
+            <.badge kind={:neutral}>asks, not agreed</.badge>
+        <% end %>
+        <span :if={@request.agreement} class="text-fg-tertiary">
+          {at(@request.agreement.inserted_at)}{if @request.by, do: " by #{@request.by}"}
+        </span>
+      </p>
+    </section>
+    """
+  end
+
   attr :id, :string, required: true
   attr :state, :atom, required: true
 
@@ -403,6 +444,7 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(:history, nil)
      |> assign(:deploy?, false)
      |> assign(:sign_in, [])
+     |> assign(:people, nil)
      |> stream_configure(:past, dom_id: &past_id/1)
      |> stream(:past, [])
      |> load()}
@@ -461,9 +503,11 @@ defmodule EhosWeb.ApplicationLive do
     %{current_scope: scope, application: application} = socket.assigns
 
     with {:ok, history} <- Deployments.history(scope, application, environment),
-         {:ok, sign_in} <- Agreements.requests(scope, application, environment) do
+         {:ok, sign_in} <- Agreements.requests(scope, application, environment),
+         {:ok, people} <- PeopleAgreements.status(scope, application, environment) do
       socket
       |> assign(:sign_in, sign_in)
+      |> assign(:people, people)
       |> assign(:tab, environment.id)
       |> assign(:environment, environment)
       # The list is streamed, and only whether there is one is kept.

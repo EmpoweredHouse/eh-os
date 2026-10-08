@@ -233,10 +233,11 @@ defmodule Ehos.Accounts do
 
   @doc """
   How each principal is shown, by id: a person by their email, an agent by its name and its
-  owner's email. An id that names nobody is left out.
+  owner's email, a workload by its application and environment (D-81). An id that names nobody
+  is left out.
   """
   @spec principal_labels([Ecto.UUID.t()]) :: %{
-          Ecto.UUID.t() => %{kind: :person | :agent, label: String.t()}
+          Ecto.UUID.t() => %{kind: :person | :agent | :workload, label: String.t()}
         }
   def principal_labels(ids) do
     ids = Enum.uniq(ids)
@@ -257,7 +258,15 @@ defmodule Ehos.Accounts do
           into: %{},
           do: {id, %{kind: :agent, label: "#{name} (agent of #{owner})"}}
 
-    Map.merge(people, agents)
+    # Only the ids neither a person's nor an agent's are looked up among workloads.
+    rest = Enum.reject(ids, &(is_nil(&1) or Map.has_key?(people, &1) or Map.has_key?(agents, &1)))
+
+    workloads =
+      for {id, label} <- if(rest == [], do: [], else: Ehos.Workloads.labels(rest)),
+          into: %{},
+          do: {id, %{kind: :workload, label: label}}
+
+    people |> Map.merge(agents) |> Map.merge(workloads)
   end
 
   ## Person registration
