@@ -22,7 +22,7 @@ when its `ehos.yaml/v3` asks `needs.people: read` and a people manager has agree
 page, for that environment. Its workload takes a credential at `/oauth/token` with OAuth's client
 credentials grant, proving itself with the key EHOS gave it (`private_key_jwt`):
 
-```
+```http
 POST /oauth/token
 Content-Type: application/x-www-form-urlencoded
 
