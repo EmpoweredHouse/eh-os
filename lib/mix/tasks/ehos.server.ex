@@ -30,7 +30,8 @@ defmodule Mix.Tasks.Ehos.Server do
     * `--gcp-project` — the GCP project; unless given, the one `up` used before, then
       `GOOGLE_CLOUD_PROJECT`.
     * `--ssh-key` — the private key to log in with; its `.pub` is put on the server.
-    * `--ssh-from` — a CIDR block SSH is admitted from; repeat it for several. By default, this
+    * `--ssh-from` — an IPv4 CIDR block SSH is admitted from, or an address alone; repeat it for
+      several. A value that is neither is refused before anything is planned. By default, this
       machine's public address. Each `up` replaces the blocks admitted before, so give all of
       them every time.
     * `--availability-domain` — which of the region's availability domains, or zones on AWS and

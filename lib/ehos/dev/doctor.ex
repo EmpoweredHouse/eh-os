@@ -13,14 +13,16 @@ defmodule Ehos.Dev.Doctor do
   @type check :: {:ok | :error, name :: String.t(), message :: String.t()}
 
   # How each external tool reports its version, and how that report is recognised: the program,
-  # its arguments, and what precedes the version. asdf's `opentofu` runs as `tofu`.
+  # its arguments, and what precedes the version. asdf's `opentofu` runs as `tofu`, and `nodejs` as
+  # `node`.
   @version_commands %{
     "kubectl" => {"kubectl", ["version", "--client"], "Client Version: v"},
     "k3d" => {"k3d", ["version"], "k3d version v"},
     "helm" => {"helm", ["version", "--short"], "v"},
     "kubeconform" => {"kubeconform", ["-v"], "v"},
     "helm-docs" => {"helm-docs", ["--version"], "helm-docs version "},
-    "opentofu" => {"tofu", ["version"], "OpenTofu v"}
+    "opentofu" => {"tofu", ["version"], "OpenTofu v"},
+    "nodejs" => {"node", ["--version"], "v"}
   }
 
   @doc """

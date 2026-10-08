@@ -17,7 +17,10 @@
     "MD060": false
   },
   "globs": ["**/*.md"],
-  "ignores": ["**/deps/**", "**/_build/**", "node_modules/**", "cover/**", "AGENTS.md", "CLAUDE.md",
+  // .claude/worktrees holds checkouts of other branches, which CI never sees; the skills beside it
+  // are this repository's and are linted.
+  "ignores": ["**/deps/**", "**/_build/**", "**/node_modules/**", ".claude/worktrees/**", "cover/**",
+    "AGENTS.md", "CLAUDE.md",
     // Rendered inside a pull request or an issue, where the title is the heading and sections
     // start at level two.
     ".github/pull_request_template.md", ".github/ISSUE_TEMPLATE/**"]
