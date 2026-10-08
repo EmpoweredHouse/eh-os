@@ -1,0 +1,107 @@
+defmodule Ehos.Dev.Markdown do
+  @moduledoc """
+  Checks the repository's Markdown with `markdownlint-cli2` and `.markdownlint-cli2.jsonc`, as
+  CI's Docs job does, so `mix check` refuses what that job would before a pull request is opened
+  (#278).
+
+  The tool is the version `tools/markdownlint/package-lock.json` pins, installed with `npm ci`,
+  which checks every package against the lock file's integrity hashes, into `_build`. It is
+  installed again only when the lock file changes, so a run needs the network once. `npm ci` runs
+  with `--ignore-scripts` and `--no-audit`: no package's install script runs, and the audit's one
+  finding (`braces`, a stack exhaustion on deeply nested glob patterns, with no fixed version)
+  concerns patterns that come only from this repository's configuration.
+  """
+
+  alias Ehos.Dev.CommandRunner
+
+  @typedoc "The outcome of the check, with a sentence a developer can act on."
+  @type check :: {:ok | :error, String.t()}
+
+  @tool "tools/markdownlint"
+  @files ["package.json", "package-lock.json"]
+
+  @doc """
+  Installs the pinned `markdownlint-cli2` if it is not installed yet, then lints every Markdown
+  file the configuration names.
+
+  ## Options
+
+    * `:runner` — the `Ehos.Dev.CommandRunner` to use. Defaults to running real programs.
+    * `:tool` — the directory holding `package.json` and its lock file. Defaults to `#{@tool}`.
+    * `:build` — where the tool is installed. Defaults to `_build`.
+  """
+  @spec check(keyword()) :: check()
+  def check(opts \\ []) do
+    runner = Keyword.get(opts, :runner, CommandRunner.System)
+    tool = Keyword.get(opts, :tool, @tool)
+    install = opts |> Keyword.get(:build, "_build") |> Path.join("markdownlint") |> Path.expand()
+
+    with :ok <- install(runner, tool, install) do
+      lint(runner, install)
+    end
+  end
+
+  # The lock file's digest beside the installed tool says which lock file it came from.
+  # The paths are this repository's and its `_build`'s, or a test's temporary directory.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp install(runner, tool, install) do
+    lock = File.read!(Path.join(tool, "package-lock.json"))
+    digest = :crypto.hash(:sha256, lock) |> Base.encode16(case: :lower)
+    stamp = Path.join(install, ".lock-sha256")
+
+    if File.read(stamp) == {:ok, digest} and File.exists?(binary(install)) do
+      :ok
+    else
+      _removed = File.rm_rf!(install)
+      File.mkdir_p!(install)
+      Enum.each(@files, &File.cp!(Path.join(tool, &1), Path.join(install, &1)))
+
+      args = ["ci", "--prefix", install, "--ignore-scripts", "--no-audit", "--no-fund"]
+
+      case runner.run("npm", args) do
+        {_output, 0} -> stamp(stamp, digest)
+        {:error, :not_found} -> {:error, not_found("npm")}
+        {output, status} -> {:error, "`npm ci` exited with #{status}:\n" <> output}
+      end
+    end
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp stamp(path, digest) do
+    case File.write(path, digest) do
+      :ok -> :ok
+      {:error, reason} -> {:error, "#{path} cannot be written: #{:file.format_error(reason)}"}
+    end
+  end
+
+  defp lint(runner, install) do
+    # The globs and the ignores are the configuration's, read from the repository's root.
+    case runner.run(binary(install), ["**/*.md"]) do
+      {_output, 0} ->
+        {:ok, "the Markdown follows .markdownlint-cli2.jsonc"}
+
+      {:error, :not_found} ->
+        {:error, not_found("markdownlint-cli2")}
+
+      {output, status} ->
+        {:error, "markdownlint-cli2 exited with #{status}:\n" <> findings(output)}
+    end
+  end
+
+  # The tool prints what it found, after the list of what it looked at.
+  defp findings(output) do
+    lines = String.split(output, "\n")
+
+    case Enum.filter(lines, &(&1 =~ ~r/:\d+(:\d+)? (error )?MD\d{3}/)) do
+      [] -> output
+      found -> Enum.join(found, "\n")
+    end
+  end
+
+  defp binary(install), do: Path.join([install, "node_modules", ".bin", "markdownlint-cli2"])
+
+  defp not_found(program),
+    do:
+      "`#{program}` is not installed. Install Node.js at the version in .tool-versions " <>
+        "(`asdf install nodejs`); run `mix ehos.doctor` to see what else is missing"
+end

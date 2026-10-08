@@ -1,0 +1,93 @@
+defmodule Ehos.Dev.MarkdownTest do
+  use ExUnit.Case, async: true
+
+  import Mox
+
+  alias Ehos.Dev.CommandRunnerMock
+  alias Ehos.Dev.Markdown
+
+  setup :verify_on_exit!
+
+  @moduletag :tmp_dir
+
+  setup %{tmp_dir: tmp_dir} do
+    tool = Path.join(tmp_dir, "tool")
+    File.mkdir_p!(tool)
+    File.write!(Path.join(tool, "package.json"), ~s({"dependencies": {}}))
+    File.write!(Path.join(tool, "package-lock.json"), ~s({"lockfileVersion": 3}))
+    %{opts: [runner: CommandRunnerMock, tool: tool, build: tmp_dir], tool: tool}
+  end
+
+  # What `npm ci` leaves behind: the binary the check then runs.
+  defp installed(%{tmp_dir: tmp_dir}) do
+    bin = Path.join([tmp_dir, "markdownlint", "node_modules", ".bin", "markdownlint-cli2"])
+    File.mkdir_p!(Path.dirname(bin))
+    File.write!(bin, "")
+    {"added 60 packages", 0}
+  end
+
+  test "installs the pinned tool once, from its lock file, then lints with the configuration",
+       %{opts: opts} = context do
+    test_pid = self()
+
+    expect(CommandRunnerMock, :run, 3, fn
+      "npm", args ->
+        send(test_pid, {:npm, args})
+        installed(context)
+
+      binary, args ->
+        send(test_pid, {:lint, binary, args})
+        {"Summary: 0 issues in 0 files", 0}
+    end)
+
+    assert {:ok, _message} = Markdown.check(opts)
+    assert_received {:npm, ["ci", "--prefix", _install, "--ignore-scripts", "--no-audit" | _]}
+    assert_received {:lint, binary, ["**/*.md"]}
+    assert String.ends_with?(binary, "node_modules/.bin/markdownlint-cli2")
+
+    # Installed for this lock file: the next run only lints.
+    assert {:ok, _message} = Markdown.check(opts)
+    refute_received {:npm, _args}
+  end
+
+  test "installs again when the lock file changes", %{opts: opts, tool: tool} = context do
+    test_pid = self()
+
+    stub(CommandRunnerMock, :run, fn
+      "npm", _args ->
+        send(test_pid, :npm)
+        installed(context)
+
+      _binary, _args ->
+        {"", 0}
+    end)
+
+    assert {:ok, _} = Markdown.check(opts)
+    File.write!(Path.join(tool, "package-lock.json"), ~s({"lockfileVersion": 3, "x": 1}))
+    assert {:ok, _} = Markdown.check(opts)
+    assert_received :npm
+    assert_received :npm
+  end
+
+  test "shows the findings, not the files it looked at", %{opts: opts} = context do
+    stub(CommandRunnerMock, :run, fn
+      "npm", _args ->
+        installed(context)
+
+      _binary, _args ->
+        {"Finding: **/*.md\nLinting: 95 files\nSummary: 1 issue in 1 file\n" <>
+           "guide/a.md:9:1 error MD018/no-missing-space-atx No space after hash", 1}
+    end)
+
+    assert {:error, message} = Markdown.check(opts)
+    assert message =~ "guide/a.md:9:1 error MD018"
+    refute message =~ "Linting: 95 files"
+  end
+
+  test "says how to get Node.js when npm is missing", %{opts: opts} do
+    stub(CommandRunnerMock, :run, fn "npm", _args -> {:error, :not_found} end)
+
+    assert {:error, message} = Markdown.check(opts)
+    assert message =~ "Node.js" and message =~ ".tool-versions"
+  end
+end

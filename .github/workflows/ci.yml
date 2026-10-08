@@ -102,6 +102,17 @@ jobs:
           opentofu https://github.com/virtualroot/asdf-opentofu ea1425d23da4b6d189b47b635d6910c108a33a5d
           PLUGINS
 
+      # Node.js for `mix ehos.docs.check`, at the version in .tool-versions, and the markdownlint-cli2
+      # its lock file pins, installed into _build once per lock file (#278).
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .tool-versions
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: _build/markdownlint
+          key: markdownlint-${{ runner.os }}-${{ hashFiles('tools/markdownlint/package-lock.json') }}
+
       # The providers `mix ehos.tofu.check` initialises, kept as the lock file pins them (D-77).
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
