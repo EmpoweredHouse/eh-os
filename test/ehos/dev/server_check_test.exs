@@ -261,16 +261,18 @@ defmodule Ehos.Dev.ServerCheckTest do
       assert serving.detail == "ledger did not record the clerk's entry: timeout"
     end
 
-    test "retries the first ten TLS alerts while Traefik serves its own certificate, no more",
+    test "retries thirty TLS alerts in a row while ledger's certificate is loaded, no more",
          %{opts: opts} do
       alert = {:error, %Req.TransportError{reason: {:tls_alert, {:unknown_ca, ~c"unknown ca"}}}}
-      Process.put(:ledger_errors, List.duplicate(alert, 9))
+      not_routed = {:ok, %{status: 404, body: "404 page not found\n"}}
+      alerts = List.duplicate(alert, 20)
+      Process.put(:ledger_errors, alerts ++ [not_routed | alerts])
       assert {:ok, _steps} = ServerCheck.run(opts)
 
-      # A CA that does not match fails within ten seconds, not after a minute of retries.
-      Process.put(:ledger_errors, List.duplicate(alert, 15))
+      # A CA that does not match fails within half a minute, not after a minute of retries.
+      Process.put(:ledger_errors, List.duplicate(alert, 40))
       assert {:error, steps} = ServerCheck.run(opts)
-      assert length(Process.get(:ledger_errors)) == 5
+      assert length(Process.get(:ledger_errors)) == 10
       serving = Enum.find(steps, &(&1.id == "serving"))
       assert serving.detail =~ "ledger did not record the clerk's entry: unknown ca"
     end

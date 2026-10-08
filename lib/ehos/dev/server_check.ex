@@ -44,10 +44,10 @@ defmodule Ehos.Dev.ServerCheck do
   # tunnel fails within the run's bounds instead of outlasting them. Not on `rollout status` or
   # `exec`, which last as long as what they wait for or run.
   @request_timeout "--request-timeout=30s"
-  # How many TLS alerts ledger's address may answer, while Traefik has not loaded ledger's
-  # certificate yet, before one is taken as the answer: a wrong CA fails in ten seconds, not a
-  # minute.
-  @tls_alerts 10
+  # How many TLS alerts in a row ledger's address may answer, while cert-manager issues ledger's
+  # certificate and Traefik loads it, before one is taken as the answer: a wrong CA fails in half
+  # a minute, not a whole one.
+  @tls_alerts 30
   # What SSH says when it exits 255 before a session opened: the address not reached, the
   # connection dropped while the two ends exchange identities, the host key or the login refused.
   @ssh_never_opened [
@@ -780,8 +780,8 @@ defmodule Ehos.Dev.ServerCheck do
   # A command to ledger at its own address (D-55), `<application>.<environment>.<console's host>`.
   # Traefik answers its own 404 until it has read the route, and 503 while the Service has no
   # ready endpoint, and a handshake fails while it serves its own certificate: those are retried,
-  # a second apart, a failed handshake only the first `@tls_alerts` times. Any other answer is not,
-  # since ledger may have decided the command.
+  # a second apart, a failed handshake until `@tls_alerts` have come in a row. Any other answer is
+  # not, since ledger may have decided the command.
   defp ledger_command(ctx, token, attempts \\ 60) do
     host = "ledger.#{@environment}.#{ctx.host}"
     auth = if token, do: [{"authorization", "Bearer #{token}"}], else: []
@@ -798,7 +798,7 @@ defmodule Ehos.Dev.ServerCheck do
       Enum.reduce_while(1..attempts, {nil, 0}, fn attempt, {_last, alerts} ->
         if attempt > 1, do: ctx.sleep.(1_000)
         result = ctx.http.(request)
-        alerts = if tls_alert?(result), do: alerts + 1, else: alerts
+        alerts = if tls_alert?(result), do: alerts + 1, else: 0
 
         answer =
           case result do
