@@ -22,14 +22,14 @@ a step's issue is opened when the step starts.
 | 8 · The people client in `eh_os_contract_auth` (D-81, eh-os-contract) | ☑ merged on 8 October 2026 (eh-os-contract `7e6b8c9`), no tag: pinned by SHA (the user's choice) | [eh-os-contract#252](https://github.com/EmpoweredHouse/eh-os-contract/issues/252); eh-os-contract PR #253 |
 | 9 · appunite-equipment chooses an employee from EHOS | ☑ on Stage 10's server on 8 October 2026 (appunite-equipment `67e3e91`) | [#294](https://github.com/EmpoweredHouse/eh-os/issues/294); appunite-equipment PR #5 |
 | 9b · Binding a role from a list of what it grants (#295, found in step 9) | ☑ merged on 8 October 2026 (`c0e0c34`) | [#295](https://github.com/EmpoweredHouse/eh-os/issues/295); PR #296 |
-| 10 · The closing test | ◐ on `stage-11/10-closing-test` | [#299](https://github.com/EmpoweredHouse/eh-os/issues/299) |
-| 11 · Close the stage | ☐ | — |
+| 10 · The closing test | ☑ merged on 8 October 2026 (`0c0e04d`) | [#299](https://github.com/EmpoweredHouse/eh-os/issues/299); PR #300 |
+| 11 · Close the stage | ☑ on the merge of [the evidence record](../evidence/stage-11.md) | this record's pull request |
 
-**Current:** steps 1 to 9b are done: appunite-equipment, on Stage 10's server, offers EHOS's
-people in its forms once a people manager agreed, and the bindings page offers a role from a list
-of what it grants (#296). Step 10, the closing test on the local cluster, is under way (#299).
+**Current:** the stage is closed ([evidence](../evidence/stage-11.md)). Its follow-ups stay
+open under the milestone: issues #235, #236, #242 and #247.
 
-**Next:** step 10's pull request, then step 11.
+**Next:** none in this stage. The role picker moves to `ehos_design`'s (D-86) in PR #302, outside
+the stage.
 
 ## Context
 
