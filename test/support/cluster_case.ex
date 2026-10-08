@@ -326,40 +326,10 @@ defmodule Ehos.ClusterCase do
   """
   @spec governance_eval!(Path.t(), String.t(), keyword()) :: term()
   def governance_eval!(script, marker, bindings) do
-    prelude =
-      for {name, value} <- bindings,
-          into: "",
-          do: "#{name} = #{inspect(value, limit: :infinity, printable_limit: :infinity)}\n"
-
-    support = "test/support/cluster"
-
-    {output, status} =
-      kubectl([
-        "-n",
-        namespace(),
-        "exec",
-        "deployment/ehos-governance",
-        "-c",
-        "governance",
-        "--",
-        "bin/ehos",
-        "eval",
-        prelude <>
-          File.read!(Path.join(support, "administrator.exs")) <>
-          File.read!(Path.join(support, "environment.exs")) <> File.read!(script)
-      ])
-
-    line = ~r/^#{Regex.escape(marker)} (.+)$/m
-
-    case {status, Regex.run(line, output, capture: :all_but_first)} do
-      {0, [json]} ->
-        Jason.decode!(json)
-
-      _failed ->
-        # The same redaction `mix ehos.server.check` applies, kept in one place.
-        redacted = ServerCheck.redact(output, line, marker)
-
-        ExUnit.Assertions.flunk("#{script} failed (exit #{status}):\n#{redacted}")
+    # The same way `mix ehos.server.check` runs them, kept in one place.
+    case ServerCheck.governance_eval(&kubectl/1, script, marker, bindings) do
+      {:ok, decoded} -> decoded
+      {:error, message} -> ExUnit.Assertions.flunk(message)
     end
   end
 

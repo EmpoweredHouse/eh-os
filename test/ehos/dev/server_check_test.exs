@@ -20,6 +20,20 @@ defmodule Ehos.Dev.ServerCheckTest do
   @address "203.0.113.7"
   @host "ehos.203-0-113-7.sslip.io"
   @ehos_image "ghcr.io/empoweredhouse/ehos@" <> @digest
+  # The labels the governance Deployment selects its pods by, as it says them and as `-l` reads
+  # them.
+  @labels ~s({"app.kubernetes.io/instance":"ehos","app.kubernetes.io/component":"governance"})
+  @selector "app.kubernetes.io/component=governance,app.kubernetes.io/instance=ehos"
+  @pod_address [
+    "-n",
+    "ehos-system",
+    "get",
+    "pod",
+    "-l",
+    @selector,
+    "-o",
+    "jsonpath={.items[0].status.podIP}"
+  ]
 
   setup %{tmp_dir: tmp_dir} do
     home = Path.join(tmp_dir, "ehos")
@@ -37,8 +51,11 @@ defmodule Ehos.Dev.ServerCheckTest do
       ssh_key: Path.join(tmp_dir, "id_ed25519"),
       replace: true,
       runner: CommandRunnerMock,
-      sleep: fn _ms -> :ok end,
-      clock: fn -> Process.put(:now, Process.get(:now, 0) + 1_000) || 0 end,
+      # Time passes only when the run sleeps, and a second as each step starts: what a test reads
+      # of it does not depend on how often the run looks at the clock.
+      sleep: &advance/1,
+      clock: fn -> Process.get(:now, 0) end,
+      progress: fn _step -> advance(1_000) end,
       up: fn opts ->
         send(test_pid, {:up, opts})
         File.mkdir_p!(dir)
@@ -212,8 +229,7 @@ defmodule Ehos.Dev.ServerCheckTest do
              "EHOS did not come back"},
             {["-n", "ehos-system", "get", "deployment", "ehos-operator"], {"", 0}, "g23",
              "printed nothing"},
-            {["-n", "ehos-system", "get", "pod"], {:error, :not_found}, "g23",
-             "`kubectl` is not installed"},
+            {@pod_address, {:error, :not_found}, "g23", "`kubectl` is not installed"},
             {["-n", "ehos-env-production", "logs"], {"", 0}, "g23",
              "The probe printed no attempt"},
             {["-n", "ehos-system", "exec"], {"Warning: nothing\n", 0}, "deploy",
@@ -247,6 +263,22 @@ defmodule Ehos.Dev.ServerCheckTest do
       assert serving.detail == "ledger did not record the clerk's entry: timeout"
     end
 
+    test "retries thirty TLS alerts in a row while ledger's certificate is loaded, no more",
+         %{opts: opts} do
+      alert = {:error, %Req.TransportError{reason: {:tls_alert, {:unknown_ca, ~c"unknown ca"}}}}
+      not_routed = {:ok, %{status: 404, body: "404 page not found\n"}}
+      alerts = List.duplicate(alert, 20)
+      Process.put(:ledger_errors, alerts ++ [not_routed | alerts])
+      assert {:ok, _steps} = ServerCheck.run(opts)
+
+      # A CA that does not match fails within half a minute, not after a minute of retries.
+      Process.put(:ledger_errors, List.duplicate(alert, 40))
+      assert {:error, steps} = ServerCheck.run(opts)
+      assert length(Process.get(:ledger_errors)) == 10
+      serving = Enum.find(steps, &(&1.id == "serving"))
+      assert serving.detail =~ "ledger did not record the clerk's entry: unknown ca"
+    end
+
     test "fails the restart at once when the reboot does not start", %{opts: opts} do
       remote = fn opts, command ->
         if command =~ "reboot",
@@ -257,6 +289,71 @@ defmodule Ehos.Dev.ServerCheckTest do
       assert {:error, steps} = ServerCheck.run(Keyword.put(opts, :remote, remote))
       restart = Enum.find(steps, &(&1.id == "restart"))
       assert restart.detail =~ "`sudo systemctl reboot` failed with exit status 1"
+    end
+
+    test "takes SSH's 255 for the reboot unless SSH says the connection never opened",
+         %{opts: opts} do
+      for {said, outcome} <- [
+            {"Connection to 203.0.113.7 closed by remote host.", :passed},
+            {"client_loop: send disconnect: Broken pipe", :passed},
+            {"Read from remote host 203.0.113.7: Connection reset by peer", :passed},
+            {"Timeout, server 203.0.113.7 not responding.", :passed},
+            # Keepalives unanswered, which `LogLevel=ERROR` does not print.
+            {"", :passed},
+            {"kex_exchange_identification: Connection closed by remote host", :failed},
+            {"Received disconnect from 203.0.113.7 port 22:2: Too many authentication failures",
+             :failed},
+            {"Connection timed out during banner exchange", :failed},
+            {"kex_exchange_identification: read: Connection reset by peer", :failed},
+            {"ssh: connect to host 203.0.113.7 port 22: Connection timed out", :failed},
+            {"Permission denied (publickey).", :failed}
+          ] do
+        Process.put(:boot, "boot-1")
+
+        remote = fn opts, command ->
+          if command =~ "reboot" and outcome == :failed,
+            do: {:ok, {said, 255}},
+            else: remote(opts, command, said)
+        end
+
+        {_outcome, steps} = ServerCheck.run(Keyword.put(opts, :remote, remote))
+        restart = Enum.find(steps, &(&1.id == "restart"))
+        assert restart.outcome == outcome, said
+
+        if outcome == :failed,
+          do: assert(restart.detail =~ "`sudo systemctl reboot` failed with exit status 255")
+      end
+    end
+
+    test "says how long a wait lasted when the run's budget cut it short", %{opts: opts} do
+      # The reboot ends about 45 minutes into a run of 35: the wait for the server to come back
+      # may last until 15 minutes past the budget, 50 minutes in, not 10 minutes more. Each step
+      # before it took a second.
+      for {after_reboot, says} <- [
+            {45 * 60_000,
+             "The server did not come back within 5 minutes: the run's budget left no more " <>
+               "of the 10 minutes it waits"},
+            {45 * 60_000 + 30_000,
+             "The server did not come back within 4 min 30 s: the run's budget left no more " <>
+               "of the 10 minutes it waits"},
+            {55 * 60_000,
+             "The server did not come back: the run's budget left no time to wait for it"}
+          ] do
+        Process.put(:now, 0)
+        Process.put(:boot, "boot-1")
+
+        remote = fn opts, command ->
+          if command =~ "reboot" do
+            advance(after_reboot)
+            {:ok, {"", 0}}
+          else
+            remote(opts, command)
+          end
+        end
+
+        assert {:error, steps} = ServerCheck.run(Keyword.put(opts, :remote, remote))
+        assert Enum.find(steps, &(&1.id == "restart")).detail == says
+      end
     end
 
     test "reports a step that raises as failed, with the summary still written", %{opts: opts} do
@@ -280,7 +377,7 @@ defmodule Ehos.Dev.ServerCheckTest do
       opts: opts
     } do
       Process.put(:kubectl_answers, [
-        {["-n", "ehos-system", "get", "pod"], {"fe80::1%x' $(id) ;", 0}}
+        {@pod_address, {"fe80::1%x' $(id) ;", 0}}
       ])
 
       assert {:ok, _steps} = ServerCheck.run(opts)
@@ -290,12 +387,85 @@ defmodule Ehos.Dev.ServerCheckTest do
       refute manifest =~ "$(id)"
     end
 
-    test "takes governance pods gone before kubectl looked as gone", %{opts: opts} do
-      Process.put(:kubectl_answers, [
-        {["-n", "ehos-system", "wait"], {"error: no matching resources found", 1}}
-      ])
+    test "waits for the pods the governance Deployment selects to go, by its own selector",
+         %{opts: opts} do
+      Process.put(:terminating, 2)
 
       assert {:ok, _steps} = ServerCheck.run(opts)
+      assert Process.get(:terminating) == 0
+    end
+
+    test "fails, and puts the governance plane back, while pods its Deployment selects remain",
+         %{opts: opts} do
+      # As if the chart's labels had changed: only the Deployment's own selector finds the pod.
+      Process.put(:kubectl_answers, [
+        {["-n", "ehos-system", "get", "pod", "-l", @selector, "-o", "name"],
+         {"pod/ehos-governance-7d9f-x2k\n", 0}}
+      ])
+
+      assert {:error, steps} = ServerCheck.run(opts)
+      down = Enum.find(steps, &(&1.id == "governance_down"))
+      assert down.detail == "The governance pods did not go within 2 minutes"
+      assert Process.get(:governance) == :up
+    end
+
+    test "does not take a listing that fails for the governance pods gone", %{opts: opts} do
+      Process.put(:kubectl_answers, [
+        {["-n", "ehos-system", "get", "pod", "-l", @selector, "-o", "name"],
+         {"error: the server has asked for the client to provide credentials", 1}}
+      ])
+
+      assert {:error, steps} = ServerCheck.run(opts)
+      assert Enum.find(steps, &(&1.id == "governance_down")).detail =~ "did not go"
+    end
+
+    test "refuses a governance selector it cannot read, before scaling anything", %{opts: opts} do
+      for {printed, says} <- [
+            {"", "printed nothing"},
+            {"{}", "selector is not one"},
+            {~s({"matchExpressions":[{"key":"tier","operator":"Gt"}]}), "selector is not one"}
+          ] do
+        Process.put(:calls, [])
+
+        Process.put(:kubectl_answers, [{["get", "-o", "jsonpath={.spec.selector}"], {printed, 0}}])
+
+        assert {:error, steps} = ServerCheck.run(opts)
+        assert Enum.find(steps, &(&1.id == "governance_down")).detail =~ says
+        refute Enum.any?(Process.get(:calls), fn {_kubectl, args} -> "scale" in args end)
+      end
+    end
+
+    test "finds the governance pods by the Deployment's whole selector, read once",
+         %{opts: opts} do
+      Process.put(:kubectl_answers, [
+        {["get", "-o", "jsonpath={.spec.selector}"],
+         {~s({"matchLabels":{"app":"ehos"},"matchExpressions":[) <>
+            ~s({"key":"tier","operator":"In","values":["a","b"]},) <>
+            ~s({"key":"canary","operator":"DoesNotExist"},) <>
+            ~s({"key":"zone","operator":"NotIn","values":["x"]},) <>
+            ~s({"key":"role","operator":"Exists"}]}), 0}}
+      ])
+
+      {_outcome, _steps} = ServerCheck.run(opts)
+      calls = for {"kubectl", args} <- Process.get(:calls), do: strip(args)
+      selector = "app=ehos,tier in (a,b),!canary,zone notin (x),role"
+
+      assert ["-n", "ehos-system", "get", "pod", "-l", selector, "-o", "name"] in calls
+      address = ["-n", "ehos-system", "get", "pod", "-l", selector, "-o"]
+      assert (address ++ ["jsonpath={.items[0].status.podIP}"]) in calls
+      assert Enum.count(calls, &match?(["get", "-o", "jsonpath={.spec.selector}" | _], &1)) == 1
+    end
+
+    test "bounds every kubectl call by a request timeout, but those that last as long as their work",
+         %{opts: opts} do
+      assert {:ok, _steps} = ServerCheck.run(opts)
+
+      for {"kubectl", ["--kubeconfig", _kubeconfig, "--context", _context | args]} <-
+            Process.get(:calls) do
+        if "exec" in args or "rollout" in args,
+          do: refute("--request-timeout=30s" in args, inspect(args)),
+          else: assert(["--request-timeout=30s" | _rest] = args)
+      end
     end
 
     test "does not count Traefik's 404 after the restart as the console answering", %{opts: opts} do
@@ -339,18 +509,18 @@ defmodule Ehos.Dev.ServerCheckTest do
     end
 
     test "starts no step past its budget", %{opts: opts} do
-      clock = fn -> Process.put(:now, Process.get(:now, 0) + 60_000) || 0 end
+      progress = fn _step -> advance(60_000) end
 
-      assert {:error, steps} = ServerCheck.run(Keyword.merge(opts, clock: clock, budget: 4))
+      assert {:error, steps} = ServerCheck.run(Keyword.merge(opts, progress: progress, budget: 4))
       {passed, [failed | not_run]} = Enum.split_while(steps, &(&1.outcome == :passed))
-      assert passed != [] and failed.outcome == :failed and failed.ms == nil
+      assert length(passed) == 4 and failed.outcome == :failed and failed.ms == nil
       assert failed.detail == "Not started: the run's budget is spent"
       assert Enum.all?(not_run, &(&1.outcome == :not_run))
     end
 
     test "refuses a governance pod address that is not one, before any probe", %{opts: opts} do
       Process.put(:kubectl_answers, [
-        {["-n", "ehos-system", "get", "pod"], {"10.0.0.1'; rm -rf /", 0}}
+        {@pod_address, {"10.0.0.1'; rm -rf /", 0}}
       ])
 
       assert {:error, steps} = ServerCheck.run(opts)
@@ -388,14 +558,14 @@ defmodule Ehos.Dev.ServerCheckTest do
 
   describe "summary/1" do
     test "times each step and compares the time from nothing with Stage 10's", %{opts: opts} do
-      clock = fn -> Process.put(:now, Process.get(:now, 0) + 60_000) || 0 end
-      {:ok, steps} = ServerCheck.run(Keyword.put(opts, :clock, clock))
+      # A minute as each step starts, and none while it runs: no wait of these steps sleeps.
+      progress = fn _step -> advance(60_000) end
+      {:ok, steps} = ServerCheck.run(Keyword.put(opts, :progress, progress))
 
       summary = ServerCheck.summary(steps, digest: @digest, provider: "oci")
       assert summary =~ "EHOS `#{@digest}` on `oci`, with `#{ServerCheck.ledger_image()}`"
       assert summary =~ "| Server made from nothing (`mix ehos.server up`) | passed | 1 min 0 s |"
-      # A minute a step, and one more for the deploy's wait for ledger's workload.
-      assert summary =~ "**From nothing to the application serving: 6.0 min**, against 23.4 min"
+      assert summary =~ "**From nothing to the application serving: 5.0 min**, against 23.4 min"
     end
 
     test "says when the application never served", %{opts: opts} do
@@ -431,6 +601,21 @@ defmodule Ehos.Dev.ServerCheckTest do
 
       assert {:ok, message} = ServerCheck.down(Keyword.put(opts, :down, down))
       assert message =~ "No server ehos-check was made"
+    end
+
+    test "refuses a name that cannot be an installation's before looking for its files", %{
+      opts: opts,
+      tmp_dir: tmp_dir
+    } do
+      # A server.tfvars.json outside the installations, which `../x` would reach.
+      File.mkdir_p!(Path.join(tmp_dir, "x"))
+      File.write!(Path.join([tmp_dir, "x", "server.tfvars.json"]), "{}")
+      down = fn _opts -> flunk("nothing is removed by that name") end
+
+      assert {:error, message} =
+               ServerCheck.down(Keyword.merge(opts, name: "../x", down: down))
+
+      assert message =~ "2 to 16 lowercase letters"
     end
   end
 
@@ -542,6 +727,27 @@ defmodule Ehos.Dev.ServerCheckTest do
 
   defp answer(["get", "-o", "jsonpath={.spec.replicas}" | _governance]), do: {"1", 0}
 
+  defp answer(["get", "-o", "jsonpath={.spec.selector}" | _governance]),
+    do: {~s({"matchLabels":#{@labels}}), 0}
+
+  # The governance pod, until it has been scaled down and terminated: a test makes it take
+  # `:terminating` more looks to go.
+  defp answer(["-n", "ehos-system", "get", "pod", "-l", @selector, "-o", "name"]) do
+    terminating = Process.get(:terminating, 0)
+
+    cond do
+      Process.get(:governance) == :up ->
+        {"pod/ehos-governance-7d9f-x2k\n", 0}
+
+      terminating > 0 ->
+        Process.put(:terminating, terminating - 1)
+        {"Warning: a notice\npod/ehos-governance-7d9f-x2k\n", 0}
+
+      true ->
+        {"Warning: a notice\n", 0}
+    end
+  end
+
   defp answer(["-n", "ehos-env-production", "create", "-f", path]) do
     Process.put(:probes, (Process.get(:probes) || []) ++ [File.read!(path)])
     {"pod/created", 0}
@@ -566,15 +772,29 @@ defmodule Ehos.Dev.ServerCheckTest do
 
   defp answer(_other), do: {"", 0}
 
+  defp strip([
+         "--kubeconfig",
+         _kubeconfig,
+         "--context",
+         _context,
+         "--request-timeout=30s" | args
+       ]),
+       do: args
+
   defp strip(["--kubeconfig", _kubeconfig, "--context", _context | args]), do: args
 
-  defp remote(_opts, "cat /proc/sys/kernel/random/boot_id"),
+  defp remote(opts, command), do: remote(opts, command, "Connection closed by remote host")
+
+  defp remote(_opts, "cat /proc/sys/kernel/random/boot_id", _said),
     do: {:ok, {Process.get(:boot) <> "\n", 0}}
 
-  defp remote(_opts, "sudo systemctl reboot") do
+  # The server goes down under SSH, which says so and exits 255.
+  defp remote(_opts, "sudo systemctl reboot", said) do
     Process.put(:boot, "boot-2")
-    {:ok, {"Connection closed by remote host", 255}}
+    {:ok, {said, 255}}
   end
+
+  defp advance(ms), do: Process.put(:now, Process.get(:now, 0) + ms)
 
   # EHOS's console and ledger, at the server's address.
   defp http(request) do

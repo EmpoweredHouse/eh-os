@@ -40,7 +40,28 @@ defmodule Ehos.Dev.ServerCheck do
   @env_namespace "ehos-env-production"
   @system_namespace "ehos-system"
   @governance ["-n", @system_namespace, "deployment/ehos-governance"]
-  @governance_pods "app.kubernetes.io/component=governance"
+  # A bound on each request a short kubectl call makes, so one stuck on a wedged API server or
+  # tunnel fails within the run's bounds instead of outlasting them. Not on `rollout status` or
+  # `exec`, which last as long as what they wait for or run.
+  @request_timeout "--request-timeout=30s"
+  # How many TLS alerts in a row ledger's address may answer, while cert-manager issues ledger's
+  # certificate and Traefik loads it, before one is taken as the answer: a wrong CA fails in half
+  # a minute, not a whole one.
+  @tls_alerts 30
+  # What SSH says when it exits 255 before a session opened: the address not reached, the
+  # connection dropped while the two ends exchange identities, the host key or the login refused.
+  @ssh_never_opened [
+    "connect to host",
+    "kex_exchange_identification",
+    "Could not resolve hostname",
+    "Permission denied",
+    "Host key verification failed",
+    "Too many authentication failures",
+    "Unable to negotiate",
+    "banner exchange",
+    "Load key",
+    "REMOTE HOST IDENTIFICATION HAS CHANGED"
+  ]
   # The governance container's HTTP port, which no pod in an environment may reach (G-23).
   @governance_port 4000
 
@@ -134,8 +155,8 @@ defmodule Ehos.Dev.ServerCheck do
   end
 
   defp timed_step({id, title, fun}, ctx) do
-    ctx.progress.(title)
     started = ctx.clock.()
+    ctx.progress.(title)
 
     {outcome, detail, next} =
       case attempt(fun, ctx) do
@@ -165,25 +186,26 @@ defmodule Ehos.Dev.ServerCheck do
   calls, for tests.
   """
   @spec down(keyword()) :: {:ok, String.t()} | {:error, String.t()}
-  # The installation's directory is the operator's own, under `~/.ehos`.
-  # sobelow_skip ["Traversal.FileModule"]
   def down(opts) do
     name = Keyword.get(opts, :name, @default_name)
-    dir = installation_dir(opts, name)
+    server_opts = server_opts(opts, name)
 
-    if File.exists?(Path.join(dir, "server.tfvars.json")),
-      do: Keyword.get(opts, :down, &Server.down/1).(server_opts(opts, name)),
-      else: {:ok, "No server ehos-#{name} was made, so nothing is removed"}
+    cond do
+      not Server.valid_name?(name) -> {:error, Server.name_rule()}
+      Server.made?(server_opts) -> Keyword.get(opts, :down, &Server.down/1).(server_opts)
+      true -> {:ok, "No server ehos-#{name} was made, so nothing is removed"}
+    end
   end
 
   defp context(opts) do
     name = Keyword.get(opts, :name, @default_name)
+    server_opts = server_opts(opts, name)
 
     %{
       opts: opts,
       name: name,
-      dir: installation_dir(opts, name),
-      server_opts: server_opts(opts, name),
+      dir: Server.dir(server_opts),
+      server_opts: server_opts,
       runner: Keyword.get(opts, :runner, CommandRunner.System),
       progress: Keyword.get(opts, :progress, fn _line -> :ok end),
       sleep: Keyword.get(opts, :sleep, &Process.sleep/1),
@@ -195,9 +217,6 @@ defmodule Ehos.Dev.ServerCheck do
       remote: Keyword.get(opts, :remote, &Server.remote/2)
     }
   end
-
-  defp installation_dir(opts, name),
-    do: opts |> Keyword.get(:home, "~/.ehos") |> Path.expand() |> Path.join(name)
 
   # What Ehos.Dev.Server reads, and never `:replace`: a run does not replace a server it finds.
   defp server_opts(opts, name) do
@@ -260,24 +279,15 @@ defmodule Ehos.Dev.ServerCheck do
   defp deploy(ctx) do
     with {:ok, ctx} <- issue_credentials(ctx),
          :ok <-
-           await(
-             ctx,
-             "The operator did not make ledger's workload within 5 minutes",
-             300,
-             5_000,
-             fn ->
-               match?({_output, 0}, kubectl_result(ctx, ["get", "deployment", "ledger"]))
-             end
-           ),
+           await(ctx, "The operator did not make ledger's workload", 300, 5_000, fn ->
+             match?({_output, 0}, kubectl_result(ctx, ["get", "deployment", "ledger"]))
+           end),
          :ok <-
-           Install.kubectl(ctx.target, [
-             "-n",
-             @env_namespace,
-             "rollout",
-             "status",
-             "deployment/ledger",
-             "--timeout=6m"
-           ]) do
+           kubectl_ok(
+             ctx,
+             ["-n", @env_namespace, "rollout", "status", "deployment/ledger", "--timeout=6m"],
+             :unbounded
+           ) do
       {:ok, "#{@ledger_image} rolled out in #{@environment}", ctx}
     end
   end
@@ -287,7 +297,10 @@ defmodule Ehos.Dev.ServerCheck do
   defp issue_credentials(ctx) do
     with {:ok, manifest} <- read_repository_file(@ledger_manifest),
          {:ok, %{"clerk" => %{"token" => clerk}, "auditor" => %{"token" => auditor}}} <-
-           governance_eval(ctx, "first_deployment.exs", "FIRST_DEPLOYMENT",
+           governance_eval(
+             &kubectl_run(ctx, &1, :unbounded),
+             Path.join(@scripts, "first_deployment.exs"),
+             "FIRST_DEPLOYMENT",
              manifest: manifest,
              image: @ledger_image,
              run: System.system_time(:millisecond)
@@ -311,21 +324,21 @@ defmodule Ehos.Dev.ServerCheck do
   # put back whatever the checks found.
   defp governance_down(ctx) do
     with {:ok, replicas} <-
-           kubectl_value(ctx, ["get", "-o", "jsonpath={.spec.replicas}" | @governance]) do
+           kubectl_value(ctx, ["get", "-o", "jsonpath={.spec.replicas}" | @governance]),
+         {:ok, selector} <- governance_selector(ctx) do
       checked =
-        with :ok <- Install.kubectl(ctx.target, ["scale", "--replicas=0" | @governance]),
-             :ok <-
-               governance_pods_gone(ctx),
+        with :ok <- scale_governance(ctx, 0),
+             :ok <- governance_pods_gone(ctx, selector),
              :ok <- console_unavailable(ctx),
              do: ledger_decides(ctx)
 
       restored =
-        with :ok <- Install.kubectl(ctx.target, ["scale", "--replicas=#{replicas}" | @governance]),
-             do: Install.kubectl(ctx.target, ["rollout", "status", "--timeout=5m" | @governance])
+        with :ok <- scale_governance(ctx, replicas),
+             do: kubectl_ok(ctx, ["rollout", "status", "--timeout=5m" | @governance], :unbounded)
 
       case {checked, restored} do
         {{:ok, detail}, :ok} ->
-          {:ok, detail, ctx}
+          {:ok, detail, Map.put(ctx, :governance_selector, selector)}
 
         {{:ok, _detail}, {:error, back}} ->
           {:error, "EHOS did not come back: " <> back}
@@ -339,27 +352,68 @@ defmodule Ehos.Dev.ServerCheck do
     end
   end
 
-  # kubectl says "no matching resources found", and fails, when the pods went before it looked.
-  defp governance_pods_gone(ctx) do
-    wait = ["wait", "--for=delete", "pod", "-l", @governance_pods, "--timeout=2m"]
+  defp scale_governance(ctx, replicas),
+    do: kubectl_ok(ctx, ["scale", "--replicas=#{replicas}" | @governance])
 
-    case kubectl_result(ctx, ["-n", @system_namespace | wait]) do
-      {_output, 0} -> :ok
-      {output, 1} when is_binary(output) -> gone_already(output)
-      result -> {:error, "The governance pods did not go: " <> describe(result)}
+  # The selector the governance Deployment finds its pods by, read from it, so a label the chart
+  # changed cannot make pods that still run look gone. Its `.status.replicas` would not do: a pod
+  # being terminated, still serving through its grace period, is no longer counted there.
+  defp governance_selector(ctx) do
+    with {:ok, json} <-
+           kubectl_value(ctx, ["get", "-o", "jsonpath={.spec.selector}" | @governance]) do
+      with {:ok, %{} = selector} <- Jason.decode(json),
+           {:ok, [_one | _more] = requirements} <- requirements(selector) do
+        {:ok, Enum.join(requirements, ",")}
+      else
+        _other -> {:error, "The governance Deployment's selector is not one: #{inspect(json)}"}
+      end
     end
   end
 
-  defp gone_already(output) do
-    if output =~ "no matching resources found",
-      do: :ok,
-      else: {:error, "The governance pods did not go:\n" <> output}
+  # A label selector as `kubectl -l` reads it: its labels, then its expressions.
+  defp requirements(selector) do
+    labels = for {key, value} <- Map.get(selector, "matchLabels", %{}), do: "#{key}=#{value}"
+
+    selector
+    |> Map.get("matchExpressions", [])
+    |> Enum.reduce_while({:ok, labels}, fn expression, {:ok, done} ->
+      case requirement(expression) do
+        {:ok, requirement} -> {:cont, {:ok, done ++ [requirement]}}
+        :error -> {:halt, :error}
+      end
+    end)
   end
+
+  defp requirement(%{"key" => key, "operator" => "In", "values" => [_ | _] = values}),
+    do: {:ok, "#{key} in (#{Enum.join(values, ",")})"}
+
+  defp requirement(%{"key" => key, "operator" => "NotIn", "values" => [_ | _] = values}),
+    do: {:ok, "#{key} notin (#{Enum.join(values, ",")})"}
+
+  defp requirement(%{"key" => key, "operator" => "Exists"}), do: {:ok, key}
+  defp requirement(%{"key" => key, "operator" => "DoesNotExist"}), do: {:ok, "!" <> key}
+  defp requirement(_other), do: :error
+
+  # Gone when a listing by the Deployment's selector succeeds and names no pod: one that fails is
+  # not taken for gone.
+  defp governance_pods_gone(ctx, selector) do
+    list = ["-n", @system_namespace, "get", "pod", "-l", selector, "-o", "name"]
+
+    await(ctx, "The governance pods did not go", 120, 2_000, fn ->
+      case kubectl_result(ctx, list) do
+        {output, 0} -> not Enum.any?(String.split(output, "\n"), &pod?/1)
+        _failed -> false
+      end
+    end)
+  end
+
+  # kubectl may merge a warning into what it prints; a pod is named `pod/<name>`.
+  defp pod?(line), do: String.starts_with?(String.trim(line), "pod/")
 
   # Traefik takes a moment to see the governance plane's endpoints gone and to route to the page.
   defp console_unavailable(ctx) do
     with :ok <-
-           await(ctx, "EHOS's address did not answer 503 within 30 seconds", 30, 1_000, fn ->
+           await(ctx, "EHOS's address did not answer 503", 30, 1_000, fn ->
              match?({:ok, %{status: 503}}, console(ctx, :get, "/"))
            end) do
       case console(ctx, :post, "/api/deployments?environment=#{@environment}") do
@@ -391,6 +445,7 @@ defmodule Ehos.Dev.ServerCheck do
   # tries the governance pod directly from its first instant, forty times, 50 ms apart. An attempt
   # gets a second, so a node slow to start bash is not read as a refusal; a dropped connection
   # takes that second, so a probe lasts under a minute.
+  # The governance pod is found by the selector the step before read from its Deployment.
   defp g23(ctx) do
     with {:ok, address} <-
            kubectl_value(ctx, [
@@ -399,7 +454,7 @@ defmodule Ehos.Dev.ServerCheck do
              "get",
              "pod",
              "-l",
-             @governance_pods,
+             ctx.governance_selector,
              "-o",
              "jsonpath={.items[0].status.podIP}"
            ]),
@@ -467,9 +522,9 @@ defmodule Ehos.Dev.ServerCheck do
   end
 
   defp run_probe(ctx, pod, path) do
-    unfinished = "The probe #{pod} did not finish within two minutes"
+    unfinished = "The probe #{pod} did not finish"
 
-    with :ok <- Install.kubectl(ctx.target, ["-n", @env_namespace, "create", "-f", path]),
+    with :ok <- kubectl_ok(ctx, ["-n", @env_namespace, "create", "-f", path]),
          :ok <- await(ctx, unfinished, 120, 2_000, fn -> probe_finished?(ctx, pod) end),
          {output, 0} <- kubectl_result(ctx, ["logs", pod]) do
       g23_window(output)
@@ -576,18 +631,26 @@ defmodule Ehos.Dev.ServerCheck do
          do: reboot(ctx, boot, started)
   end
 
-  # 0, or 255 when SSH loses the server going down under it; anything else means it is not going.
-  defp reboot_started({:ok, {_output, status}}) when status in [0, 255], do: :ok
+  # 0, or 255 when SSH loses the server going down under it. SSH's 255 is also a connection that
+  # never opened, which means the reboot was never asked for: those are told by what SSH says
+  # before a session exists. A session lost under it is not told by one message: closed, reset,
+  # a broken pipe, or keepalives unanswered, which `LogLevel=ERROR` does not even print.
+  defp reboot_started({:ok, {_output, 0}}), do: :ok
 
-  defp reboot_started({:ok, {output, status}}),
-    do: {:error, "`sudo systemctl reboot` failed with exit status #{status}:\n" <> output}
+  defp reboot_started({:ok, {output, 255}} = result) do
+    if String.contains?(output, @ssh_never_opened), do: reboot_failed(result), else: :ok
+  end
 
+  defp reboot_started({:ok, _result} = result), do: reboot_failed(result)
   defp reboot_started(error), do: error
 
+  defp reboot_failed({:ok, {output, status}}),
+    do: {:error, "`sudo systemctl reboot` failed with exit status #{status}:\n" <> output}
+
   defp reboot(ctx, boot, started) do
-    back = "The server did not come back within 10 minutes"
-    console = "The console did not answer within 10 minutes of the restart"
-    ledger = "ledger did not answer within 10 minutes of the restart"
+    back = "The server did not come back"
+    console = "The console did not answer"
+    ledger = "ledger did not answer"
 
     # A reboot keeps the public address on every provider (Oracle's ephemeral one stays with the
     # instance; AWS's and GCP's are reserved), so the polls use the one known; the tunnel's, read
@@ -642,10 +705,24 @@ defmodule Ehos.Dev.ServerCheck do
 
   ## The console's functions, in the governance pod
 
-  # As Ehos.ClusterCase.governance_eval!/3: the script, after its bindings, administrator.exs and
-  # environment.exs, with `bin/ehos eval`, printing one line `<marker> <json>`. Its output holds
-  # credentials, so a failure shows it without that line, tokens or sign-in links.
-  defp governance_eval(ctx, script, marker, bindings) do
+  @doc """
+  Runs `script`, a path from the repository's root, in the governance container with
+  `bin/ehos eval`, which holds the signing keys and reads `config/runtime.exs` as the server
+  does: the console's functions without its forms. Before it come `bindings`, each a variable
+  bound to its value, and `#{@scripts}/administrator.exs` and `environment.exs`. The script
+  prints one line, `<marker> <json>`, whose JSON is returned decoded.
+
+  `kubectl` runs kubectl, against the cluster EHOS is installed in, with the arguments it is
+  given. What a failure prints can reach CI's log, so it is shown as `redact/3` leaves it. This
+  check and the Cluster job's tests (`Ehos.ClusterCase`) both run the console's scripts by it.
+  """
+  @spec governance_eval(
+          ([String.t()] -> CommandRunner.result() | {:error, :not_found}),
+          Path.t(),
+          String.t(),
+          keyword()
+        ) :: {:ok, term()} | {:error, String.t()}
+  def governance_eval(kubectl, script, marker, bindings) do
     prelude =
       for {name, value} <- bindings,
           into: "",
@@ -653,7 +730,7 @@ defmodule Ehos.Dev.ServerCheck do
 
     with {:ok, administrator} <- read_repository_file(Path.join(@scripts, "administrator.exs")),
          {:ok, environment} <- read_repository_file(Path.join(@scripts, "environment.exs")),
-         {:ok, body} <- read_repository_file(Path.join(@scripts, script)) do
+         {:ok, body} <- read_repository_file(script) do
       line = ~r/^#{Regex.escape(marker)} (.+)$/m
 
       exec = [
@@ -669,7 +746,7 @@ defmodule Ehos.Dev.ServerCheck do
         prelude <> administrator <> environment <> body
       ]
 
-      printed(kubectl_result(ctx, exec), script, marker, line)
+      printed(kubectl.(exec), script, marker, line)
     end
   end
 
@@ -723,7 +800,8 @@ defmodule Ehos.Dev.ServerCheck do
   # A command to ledger at its own address (D-55), `<application>.<environment>.<console's host>`.
   # Traefik answers its own 404 until it has read the route, and 503 while the Service has no
   # ready endpoint, and a handshake fails while it serves its own certificate: those are retried,
-  # a second apart. Any other answer is not, since ledger may have decided the command.
+  # a second apart, a failed handshake until `@tls_alerts` have come in a row. Any other answer is
+  # not, since ledger may have decided the command.
   defp ledger_command(ctx, token, attempts \\ 60) do
     host = "ledger.#{@environment}.#{ctx.host}"
     auth = if token, do: [{"authorization", "Bearer #{token}"}], else: []
@@ -736,29 +814,41 @@ defmodule Ehos.Dev.ServerCheck do
       connect_options: connect_options(ctx, host)
     ]
 
-    Enum.reduce_while(1..attempts, nil, fn attempt, _last ->
-      if attempt > 1, do: ctx.sleep.(1_000)
-      result = ctx.http.(request)
+    {answer, _alerts} =
+      Enum.reduce_while(1..attempts, {nil, 0}, fn attempt, {_last, alerts} ->
+        if attempt > 1, do: ctx.sleep.(1_000)
+        result = ctx.http.(request)
+        alerts = if tls_alert?(result), do: alerts + 1, else: 0
 
-      answer =
-        case result do
-          {:ok, %{status: status, body: body}} -> {:ok, status, body}
-          error -> error
-        end
+        answer =
+          case result do
+            {:ok, %{status: status, body: body}} -> {:ok, status, body}
+            error -> error
+          end
 
-      if before_ledger?(result), do: {:cont, answer}, else: {:halt, answer}
-    end)
+        if before_ledger?(result, alerts),
+          do: {:cont, {answer, alerts}},
+          else: {:halt, {answer, alerts}}
+      end)
+
+    answer
   end
 
-  defp before_ledger?({:ok, %{status: 404, body: "404 page not found" <> _}}), do: true
+  defp before_ledger?({:ok, %{status: 404, body: "404 page not found" <> _}}, _alerts), do: true
 
-  defp before_ledger?({:ok, %{status: 503, body: body}}) when is_binary(body),
+  defp before_ledger?({:ok, %{status: 503, body: body}}, _alerts) when is_binary(body),
     do: String.starts_with?(body, ["Service Unavailable", "no available server"])
 
-  defp before_ledger?({:error, %{reason: reason}}),
-    do: match?({:tls_alert, _alert}, reason) or reason == :econnrefused
+  defp before_ledger?({:error, %{reason: :econnrefused}}, _alerts), do: true
 
-  defp before_ledger?(_other), do: false
+  # Traefik's own certificate is served for a moment, until it has loaded ledger's; past that, an
+  # alert is the answer, a CA that does not match among them.
+  defp before_ledger?({:error, %{reason: {:tls_alert, _alert}}}, alerts),
+    do: alerts < @tls_alerts
+
+  defp before_ledger?(_other, _alerts), do: false
+
+  defp tls_alert?(result), do: match?({:error, %{reason: {:tls_alert, _alert}}}, result)
 
   # The name the certificate must carry, verified against the installation's CA, and a bound on
   # connecting: options given here replace Req's own, its timeout included.
@@ -950,51 +1040,100 @@ defmodule Ehos.Dev.ServerCheck do
 
   ## Helpers
 
-  # kubectl against the installation; arguments that name no namespace are about ledger's own
-  # objects, in its environment's.
-  defp kubectl_result(ctx, ["-n" | _rest] = args),
+  # Every kubectl call against the installation goes through here, bound by `@request_timeout`.
+  # Only `rollout status` and the console script's `exec` are `:unbounded`: they last as long as
+  # what they wait for or run, and `rollout status` has a `--timeout` of its own.
+  defp kubectl_run(ctx, args, bound \\ :bounded)
+
+  defp kubectl_run(ctx, args, :bounded),
+    do: ctx.runner.run("kubectl", Install.kubectl_args(ctx.target, [@request_timeout | args]))
+
+  defp kubectl_run(ctx, args, :unbounded),
     do: ctx.runner.run("kubectl", Install.kubectl_args(ctx.target, args))
 
+  # Arguments that name no namespace are about ledger's own objects, in its environment's.
+  defp kubectl_result(ctx, ["-n" | _rest] = args), do: kubectl_run(ctx, args)
   defp kubectl_result(ctx, args), do: kubectl_result(ctx, ["-n", @env_namespace | args])
 
-  # The last line of what kubectl printed, which comes after any warning it merges in.
+  # `args` name their namespace.
+  defp kubectl_ok(ctx, args, bound \\ :bounded) do
+    case kubectl_run(ctx, args, bound) do
+      {_output, 0} -> :ok
+      result -> kubectl_failed(result)
+    end
+  end
+
+  # The last line of what kubectl printed, which comes after any warning it merges in. `args`
+  # name their namespace.
   defp kubectl_value(ctx, args) do
-    case ctx.runner.run("kubectl", Install.kubectl_args(ctx.target, args)) do
+    case kubectl_run(ctx, args) do
       {output, 0} ->
         case output |> String.split("\n", trim: true) |> List.last() do
           nil -> {:error, "`kubectl #{Enum.join(args, " ")}` printed nothing"}
           value -> {:ok, String.trim(value)}
         end
 
-      {output, status} when is_integer(status) ->
-        {:error, "`kubectl` failed with exit status #{status}:\n" <> output}
-
-      {:error, :not_found} ->
-        {:error, "`kubectl` is not installed. Run `mix ehos.doctor` to see what is missing"}
+      result ->
+        kubectl_failed(result)
     end
   end
 
+  defp kubectl_failed({output, status}) when is_integer(status),
+    do: {:error, "`kubectl` failed with exit status #{status}:\n" <> output}
+
+  defp kubectl_failed({:error, :not_found}),
+    do: {:error, "`kubectl` is not installed. Run `mix ehos.doctor` to see what is missing"}
+
   # Tries `fun`, `interval` milliseconds apart, until it is true or `seconds` have passed by the
   # clock: a try that itself takes long, an SSH or HTTPS timeout, counts against the bound.
-  # No wait outlasts the run's budget by more than fifteen minutes. With the step's other bounds
-  # (kubectl's own timeouts, a minute of retries at most), a step started inside the budget of 35
-  # ends inside CI's bound of 60, and the run with its summary.
+  # No wait outlasts the run's budget by more than fifteen minutes; a step's other calls have
+  # bounds of their own (kubectl's request and rollout timeouts, ledger's retries), though not
+  # every one of them is short (#290).
+  # `failure` says what did not happen; the time waited, and whether the budget cut the wait
+  # short, are added to it.
   defp await(ctx, failure, seconds, interval, fun) do
-    deadline = min(ctx.clock.() + seconds * 1_000, ctx.deadline + 15 * 60_000)
-    await_until(ctx, failure, deadline, interval, fun)
-  end
+    started = ctx.clock.()
+    bound = started + seconds * 1_000
+    cap = ctx.deadline + 15 * 60_000
 
-  defp await_until(ctx, failure, deadline, interval, fun) do
-    cond do
-      fun.() ->
+    case await_until(ctx, min(bound, cap), interval, fun) do
+      :ok ->
         :ok
 
-      ctx.clock.() >= deadline ->
-        {:error, failure}
+      {:timeout, _now} when cap <= started ->
+        {:error, "#{failure}: the run's budget left no time to wait for it"}
 
-      true ->
+      {:timeout, now} when cap < bound ->
+        {:error,
+         "#{failure} within #{span(now - started)}: the run's budget left no more of the " <>
+           "#{span(seconds * 1_000)} it waits"}
+
+      {:timeout, now} ->
+        {:error, "#{failure} within #{span(now - started)}"}
+    end
+  end
+
+  defp await_until(ctx, deadline, interval, fun) do
+    if fun.() do
+      :ok
+    else
+      now = ctx.clock.()
+
+      if now >= deadline do
+        {:timeout, now}
+      else
         ctx.sleep.(interval)
-        await_until(ctx, failure, deadline, interval, fun)
+        await_until(ctx, deadline, interval, fun)
+      end
+    end
+  end
+
+  defp span(ms) when ms < 120_000, do: "#{div(ms, 1_000)} seconds"
+
+  defp span(ms) do
+    case {div(ms, 60_000), div(rem(ms, 60_000), 1_000)} do
+      {minutes, 0} -> "#{minutes} minutes"
+      {minutes, seconds} -> "#{minutes} min #{seconds} s"
     end
   end
 
@@ -1008,7 +1147,8 @@ defmodule Ehos.Dev.ServerCheck do
     end
   end
 
-  # The scripts and the manifest are the repository's own, at fixed paths.
+  # The scripts and the manifest are the repository's own: fixed paths here, and literal ones from
+  # the callers of `governance_eval/4`, this module and the Cluster job's tests.
   # sobelow_skip ["Traversal.FileModule"]
   defp read_repository_file(path) do
     case File.read(path) do

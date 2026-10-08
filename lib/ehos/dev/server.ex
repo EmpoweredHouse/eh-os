@@ -218,6 +218,29 @@ defmodule Ehos.Dev.Server do
   @spec name_rule() :: String.t()
   def name_rule, do: "The installation's name is 2 to 16 lowercase letters, digits and hyphens"
 
+  @doc """
+  The installation's directory, `<home>/<name>`, from the options of `up/1`.
+
+      iex> Ehos.Dev.Server.dir(home: "/srv/ehos", name: "check")
+      "/srv/ehos/check"
+  """
+  @spec dir(keyword()) :: Path.t()
+  def dir(opts) do
+    opts
+    |> Keyword.get(:home, "~/.ehos")
+    |> Path.expand()
+    |> Path.join(Keyword.get(opts, :name, @default_name))
+  end
+
+  @doc """
+  Whether `up/1` was run for the installation: its variables were written, so `down/1` has
+  something to remove. Same options as `up/1`.
+  """
+  @spec made?(keyword()) :: boolean()
+  # The installation's directory is the operator's own, under `~/.ehos`.
+  # sobelow_skip ["Traversal.FileModule"]
+  def made?(opts), do: File.exists?(vars_path(%{dir: dir(opts)}))
+
   defp setup(opts) do
     name = Keyword.get(opts, :name, @default_name)
 
@@ -234,8 +257,7 @@ defmodule Ehos.Dev.Server do
            "characters. It encrypts OpenTofu's state (D-77); keep it where you keep passwords"}
 
       true ->
-        home = opts |> Keyword.get(:home, "~/.ehos") |> Path.expand()
-        dir = Path.join(home, name)
+        dir = dir(opts)
 
         with {:ok, place} <- recorded_place(dir),
              {:ok, provider} <- provider(place, dir, name, opts[:provider]),
