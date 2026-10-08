@@ -287,12 +287,17 @@ defmodule Ehos.Dev.ServerCheckTest do
       assert restart.detail =~ "`sudo systemctl reboot` failed with exit status 1"
     end
 
-    test "takes SSH's 255 for the reboot only when the server closed or reset the connection",
+    test "takes SSH's 255 for the reboot unless SSH says the connection never opened",
          %{opts: opts} do
       for {said, outcome} <- [
             {"Connection to 203.0.113.7 closed by remote host.", :passed},
             {"client_loop: send disconnect: Broken pipe", :passed},
             {"Read from remote host 203.0.113.7: Connection reset by peer", :passed},
+            {"Timeout, server 203.0.113.7 not responding.", :passed},
+            # Keepalives unanswered, which `LogLevel=ERROR` does not print.
+            {"", :passed},
+            {"kex_exchange_identification: Connection closed by remote host", :failed},
+            {"kex_exchange_identification: read: Connection reset by peer", :failed},
             {"ssh: connect to host 203.0.113.7 port 22: Connection timed out", :failed},
             {"Permission denied (publickey).", :failed}
           ] do

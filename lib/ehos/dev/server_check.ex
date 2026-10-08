@@ -48,6 +48,16 @@ defmodule Ehos.Dev.ServerCheck do
   # certificate yet, before one is taken as the answer: a wrong CA fails in ten seconds, not a
   # minute.
   @tls_alerts 10
+  # What SSH says when it exits 255 before a session opened: the address not reached, the
+  # connection dropped while the two ends exchange identities, the host key or the login refused.
+  @ssh_never_opened [
+    "connect to host",
+    "kex_exchange_identification",
+    "Could not resolve hostname",
+    "Permission denied",
+    "Host key verification failed",
+    "REMOTE HOST IDENTIFICATION HAS CHANGED"
+  ]
   # The governance container's HTTP port, which no pod in an environment may reach (G-23).
   @governance_port 4000
 
@@ -601,15 +611,14 @@ defmodule Ehos.Dev.ServerCheck do
          do: reboot(ctx, boot, started)
   end
 
-  # 0, or 255 when SSH loses the server going down under it, which it says as a connection the
-  # remote end closed or reset. SSH's 255 is also a connection that never opened (refused, timed
-  # out, a key refused), which means the reboot was never asked for.
+  # 0, or 255 when SSH loses the server going down under it. SSH's 255 is also a connection that
+  # never opened, which means the reboot was never asked for: those are told by what SSH says
+  # before a session exists. A session lost under it is not told by one message: closed, reset,
+  # a broken pipe, or keepalives unanswered, which `LogLevel=ERROR` does not even print.
   defp reboot_started({:ok, {_output, 0}}), do: :ok
 
   defp reboot_started({:ok, {output, 255}} = result) do
-    if output =~ ~r/closed by remote host|reset by peer|broken pipe/i,
-      do: :ok,
-      else: reboot_failed(result)
+    if String.contains?(output, @ssh_never_opened), do: reboot_failed(result), else: :ok
   end
 
   defp reboot_started({:ok, _result} = result), do: reboot_failed(result)
