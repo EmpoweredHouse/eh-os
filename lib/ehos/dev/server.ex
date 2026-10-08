@@ -741,7 +741,7 @@ defmodule Ehos.Dev.Server do
   end
 
   defp changes({:ok, %{} = plan}, provider) do
-    changes =
+    resources =
       for %{"address" => address, "change" => %{"actions" => actions} = change} <-
             Map.get(plan, "resource_changes", []),
           do: {address, actions, change}
@@ -750,14 +750,16 @@ defmodule Ehos.Dev.Server do
 
     {:ok,
      %{
-       deleted: for({address, actions, _change} <- changes, "delete" in actions, do: address),
+       deleted: for({address, actions, _change} <- resources, "delete" in actions, do: address),
+       # A value the plan does not know yet, or one it does not hold, is nil, which each binding
+       # below filters out.
        resized:
          for(
-           {^instance, ["update"], change} <- changes,
+           {^instance, ["update"], change} <- resources,
            path <- Provider.size_attributes(provider),
            old = dig(change["before"], path),
            new = dig(change["after"], path),
-           old != nil and new != nil and old != new,
+           old != new,
            do: "#{List.last(path)} #{shown(old)} → #{shown(new)}"
          )
      }}
