@@ -81,30 +81,41 @@ anyone without guessing at how names are built, and a principal the audit record
 2. **`ehos.people.read`** joins the catalogue in `Ehos.Authority`, at the platform scope only: the
    directory is the installation's, not an application's. It is held by `ehos.administrator`, as
    every capability is, and by a new role `ehos.people_reader` that holds only it.
-   `ehos.people.manage` includes reading: whoever can disable people can see them. The console's
-   people page lists them to either, and shows its actions only to a manager.
-3. **The API**, under `/api` with D-33's credential, every call recorded as the console's are, with
-   `via: api`:
+   `ehos.people.manage` includes reading: whoever can disable people can see them. Both are checked
+   at the platform scope, never anywhere: a reader role bound at one application opens nothing. The
+   console's people page lists people to either, and shows its actions only to a manager.
+3. **The API**, under `/api` with D-33's credential. Every write is recorded as the console's are,
+   with `via: api`, and so is every refusal; an allowed read is not, so a form that lists people
+   does not grow the append-only audit record with each page view. `/api/people` is rate-limited
+   per principal. The capability is checked before an id is looked up, so a caller without it is
+   refused alike whether the id exists or not, and an id that is not a person's (an agent's, a
+   workload's) is not found:
 
    | Call | Needs | Does |
    | --- | --- | --- |
-   | `GET /api/people` | `ehos.people.read` or `ehos.people.manage` | Every person, disabled ones included, ordered by email, in pages: `limit` (default 100, at most 500) and an opaque `after`, the next page in a `Link` header (RFC 8288) |
-   | `GET /api/people/:id` | the same | One person |
-   | `POST /api/people` | `ehos.people.manage` | Invites `email`, with an optional `name`, through `Ehos.Accounts.invite_person/3` and D-35's and D-47's rules |
+   | `GET /api/people` | `ehos.people.read` or `ehos.people.manage` | The people in `state` (default `invited,joined`; `disabled` only for a manager), optionally those whose name or email starts with `q`, ordered by email, in pages: `limit` (default 100, at most 500) and an opaque, validated `after` over `(email, id)`, the next page in a `Link` header (RFC 8288). A person whose email changes between two pages may be skipped or repeated |
+   | `GET /api/people/:id` | the same | One person, a disabled one included, so a stored id can always be shown |
+   | `POST /api/people` | `ehos.people.manage` | Invites `email`, with an optional `name`, through `Ehos.Accounts.invite_person/3` and D-35's and D-47's rules. With mail, the link goes only to the invitee and the answer says `mailed`; without mail, the person is invited and the answer carries no link (`delivery: none`): a sign-in link is handed over only in the console, never into another system's responses and logs |
    | `PATCH /api/people/:id` | `ehos.people.manage` | Changes `name`, and nothing else |
    | `POST /api/people/:id/disable`, `…/enable` | `ehos.people.manage` | `Ehos.Accounts.disable_person/2` and `enable_person/2` |
 
    A person is `{id, email, name, state}`, `state` one of `invited`, `joined` and `disabled`. The id
-   is the principal's (D-37): it never changes, and it is what an application stores. The email can
-   change, so an application shows it but does not key on it.
+   is the principal's (D-37): it never changes, and it is what an application stores, here and at
+   sign-in, where it is `sub`. An application never keys a person on `email` or `name`: an email
+   can change and later be given to someone else, and a name is whatever the person typed, which
+   two people can share. A list shows the email beside the name.
 4. **A manager does not change someone else's email.** The person changes it themselves, confirmed
    from the new address, as today. There is no `DELETE`: disabling ends sign-in at once and every
    credential within its ten minutes ([FM-20](../TESTING.md#authority)), and keeps the person the
    audit record names.
 5. **Sign-in offers the scopes `email` and `profile`.** With `email` the ID token and userinfo carry
    `email` and `email_verified` (whether the person has confirmed it); with `profile`, `name` when
-   the person has one. A client gets only the scopes it asked for, and a credential for an
-   application (D-33) carries none of these claims: who someone is stays out of what they may do.
+   the person has one. A client gets only the scopes it asked for. A credential for an application
+   (D-33) carries none of these claims, only the granted scopes as `scope` (RFC 9068 §2.2.3): who
+   someone is stays out of what they may do. Userinfo answers `email` and `name` only for the
+   scopes the credential carries, and only for a credential whose audience is the client's own
+   application, so an application handed a person's credential for itself by another's pages
+   (D-70) learns nothing it did not ask for.
 
 ### Consequences
 
@@ -115,8 +126,8 @@ anyone without guessing at how names are built, and a principal the audit record
 - Good, because the conformance suite's warning that userinfo has no `name`
   ([D-66](0066-pkce-stays-required-and-the-conformance-gate-runs-the-basic-modules-with-private-key-jwt.md))
   ends for a client that asks for `profile`.
-- Bad, because whoever reads the directory sees every person, TaxVision's clients and contractors
-  included, in a list meant for choosing an employee. Mitigation: reading is a capability someone
+- Bad, because whoever reads the directory sees every person who is not disabled, TaxVision's
+  clients and contractors included, in a list meant for choosing an employee. Mitigation: reading is a capability someone
   grants deliberately (and to an application, only with a people manager's agreement, D-81). A
   filter (by role, or by the applications a person is bound in) is the expected next step, decided
   when the first installation with outside people has an application that reads the directory.
@@ -136,6 +147,12 @@ anyone without guessing at how names are built, and a principal the audit record
 - An invitation, a rename, a disable and an enable through the API leave the same audit rows as
   through the console, with `via: api` ([P-4](../TESTING.md#a1-the-nine-properties)).
 - `PATCH` with `email` is refused and changes nothing.
+- `POST /api/people` answers no sign-in link, with mail or without.
+- A reader bound `ehos.people_reader` at one application is refused; a reader does not see disabled
+  people in the list, and does see one by id.
+- An allowed read leaves no audit row; a refused one does.
+- Userinfo refuses a credential for an application other than the client's own, and answers no
+  claim whose scope the credential does not carry.
 - A disabled person's credential is refused within its lifetime (FM-20, existing).
 - The ID token and userinfo carry `email` only for `email`, `name` only for `profile`, and nothing
   for a request with `openid` alone; a credential for an application carries none of them.

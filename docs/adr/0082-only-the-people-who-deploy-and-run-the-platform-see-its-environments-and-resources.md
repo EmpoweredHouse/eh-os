@@ -61,13 +61,20 @@ seeing it need them too.
      so this is where they find their applications.
    - **Credentials**, as today.
    - **Check `ehos.yaml`**, as today ([D-51](0051-ehos-yaml-is-defined-by-ehos.md)).
-   - **My activity**: the audit rows whose principal is them or an agent they own, refusals
-     included, read only.
+   - **My activity**: the audit rows whose actor is them or an agent they own, refusals included,
+     read only. It filters on the actor alone, never on the subject, so a row where someone else
+     acted on them is not shown; it reads newest first, in pages, on an index over
+     `(actor_id, occurred_at)`, and labels only the principals of the rows it returns.
    - Their settings.
 2. **Environments and Resources** need, at any scope, one of the platform capabilities:
    `ehos.application.register`, `ehos.application.deploy`, `ehos.release.approve`,
-   `ehos.environment.manage` and `ehos.resource.manage`. The check goes through
-   `EhosWeb.Authorize`, so the navigation follows. An environment's page goes with its list. Today
+   `ehos.environment.manage` and `ehos.resource.manage`. The check is one query in
+   `Ehos.Authority`, through `EhosWeb.Authorize`, so the navigation follows. Holding one at any
+   scope, one application included, opens the whole installation's environments and resources, as
+   the pages are today: the group that holds these capabilities is small and runs the platform.
+   Narrowing the pages to the holder's applications is left until someone holds a platform
+   capability for one application who must not see the others. Any later read of environments or
+   resources through `/api` needs the same. An environment's page goes with its list. Today
    the roles `ehos.administrator`, `ehos.application_administrator` and `ehos.platform_operator`
    hold them; `ehos.people_reader` (D-80), `ehos.audit.read` alone and
    `ehos.role_binding.manage` alone do not open them.
@@ -102,6 +109,7 @@ seeing it need them too.
 - A person holding any one of the five platform capabilities at any scope sees both.
 - My activity shows a person's own rows and their agents', never anyone else's, with and without
   `ehos.audit.read`.
+- My activity never shows a row whose actor is someone else, the person being only its subject.
 - My roles links each application environment a person holds a role in to its address, and no
   other.
 

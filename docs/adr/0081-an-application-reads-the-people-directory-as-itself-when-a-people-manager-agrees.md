@@ -57,25 +57,41 @@ people manager, for one environment (drivers 2 and 3).
    ([docs/ehos-yaml.md](../ehos-yaml.md)); v2 and v1 convert to v3 without it. `read` is the only
    value: an application never manages people.
 2. **A deployment asking for it is decided as any other, and only the reading waits.** Someone
-   holding `ehos.people.manage` agrees on the application's environment tab, to a request a
-   deployment in force makes. The agreement holds across the application's deployments in that
-   environment until withdrawn, grants only while the deployment in force still asks, and each
-   agreement and withdrawal is a recorded decision, as D-70's are.
-3. **The workload is a principal.** `principals.kind` gains `workload`, one per application ×
-   environment, created with its first deployment that asks for people
-   ([D-37](0037-principals-share-one-key.md) extended). A workload that asks for people is given
-   the client key D-68 describes even when it signs nobody in
-   ([D-69](0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md)
+   holding `ehos.people.manage` at the platform scope agrees, to a request a deployment in force
+   makes. The action is on the people page, which a people manager can open, and checks that
+   capability itself; the application's environment tab shows the request and its state, and its
+   gate is unchanged. The agreement is keyed by the application's and the environment's ids, not
+   their names, so an environment created again under a removed one's name inherits nothing. It
+   holds across the application's deployments in that environment until withdrawn, grants only
+   while the deployment in force still asks, and each agreement and withdrawal is a recorded
+   decision, as D-70's are.
+3. **The workload is a principal, and holds nothing but the agreement.** `principals.kind` gains
+   `workload`, one per application × environment by their ids, created with its first deployment
+   that asks for people ([D-37](0037-principals-share-one-key.md) extended). A workload can be
+   bound no role, platform or application: binding one is refused as `unknown_principal`. A
+   workload that asks for people is given the client key D-68 describes even when it signs nobody
+   in ([D-69](0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md)
    extended).
-4. **`/oauth/token` accepts `client_credentials`** from such a client, with `resource` naming
-   EHOS. The credential is D-33's: ten minutes, subject the workload's principal, audience `ehos`,
-   and `ehos.people.read` only while an agreement is in force, decided again at every issue.
-   `APIAuth` accepts a workload's credential beside a person's. A workload can be refused, but it
-   cannot be disabled; its grant is what is withdrawn.
-5. **No copy.** The application asks EHOS whenever a page needs the list. While EHOS cannot answer,
+4. **`/oauth/token` accepts `client_credentials`** from such a client. The credential is D-33's for
+   EHOS's own API: ten minutes, subject the workload's principal, audience `ehos`, and an empty
+   `cap`, like every `ehos` credential. Its authority is decided per call, not carried:
+   `GET /api/people` and `GET /api/people/:id` let a workload in only while an agreement is in
+   force, the deployment in force asks for people, and the environment is not removed, so a
+   withdrawal refuses the very next call. `APIAuth` gives a workload's credential a scope of its
+   own (`workload`, with no person), never a person's, and every other `/api` route refuses it
+   before it reaches a context function. A workload can be refused, but it cannot be disabled; its
+   agreement is what is withdrawn.
+5. **Sign-in and reading people stay apart in the provider.** A client carries the grant types it
+   may use: `authorization_code` and `refresh_token` only when its deployment declares `sign_in`,
+   `client_credentials` only when it asks for people. `client_credentials` accepts EHOS's own
+   address as `resource`, or none, and nothing else; the code and refresh grants never accept
+   EHOS's address, so a page never receives a person's credential for EHOS. A
+   `client_credentials` response carries no refresh token and no ID token (RFC 6749 §4.4.3), and a
+   `scope` parameter is refused.
+6. **No copy.** The application asks EHOS whenever a page needs the list. While EHOS cannot answer,
    the call fails and the page says so; the rest of the application, and every command, is
    unaffected. [ARCHITECTURE.md §6.4](../ARCHITECTURE.md#64-when-something-breaks) says so.
-6. **The contract library carries the client.** `eh_os_contract_auth` in eh-os-contract takes the
+7. **The contract library carries the client.** `eh_os_contract_auth` in eh-os-contract takes the
    credential, renews it before it expires, and lists people, so an application does not write
    OAuth.
 
@@ -85,16 +101,18 @@ people manager, for one environment (drivers 2 and 3).
   application after it does the same in a few lines.
 - Good, because the reading an application holds is visible and withdrawable in one place, by the
   people who answer for the company's people, per environment.
-- Good, because a workload's credential for EHOS gets the bound people have, ten minutes, which
-  closes the part of G-20 about a workload's grants from EHOS. Its grants in other applications'
-  contracts stay G-20.
+- Good, because a workload's grant from EHOS is decided at each call, so a withdrawal takes
+  effect at once, which closes the part of G-20 about a workload's grants from EHOS. Its grants in
+  other applications' contracts stay G-20.
 - Bad, because a page that needs the list now depends on EHOS being up, against what §6.4 and
   [P-7](../TESTING.md#a1-the-nine-properties) promise for calls. Accepted deliberately and kept to reading
   the directory. Mitigation: the page fails in words, the form's other fields keep what was
   entered, and an application that cannot accept this does not ask for people.
-- Bad, because every page that shows the list costs a call to EHOS. Mitigation: the library keeps
-  the credential for its ten minutes; if the calls ever matter, a cache that lives no longer than
-  the credential is the next step, which would not be a second directory.
+- Bad, because every page that shows the list costs a call to EHOS, and EHOS limits no rate
+  today. Mitigation: the library keeps the credential for its ten minutes rather than taking one
+  per call; `/oauth/token` and `/api/people` are rate-limited per client and principal; a refused
+  read is recorded and an allowed one is not (D-80). If the calls still matter, a cache that lives
+  no longer than the credential is the next step, which would not be a second directory.
 - Bad, because a third principal kind touches every place that branches on the kind: the audit
   record's labels, the bindings page, the credentials page.
 - Neutral: an application with `needs.people` and no agreement runs, and its reading is refused
@@ -104,9 +122,14 @@ people manager, for one environment (drivers 2 and 3).
 
 - A workload's credential before agreement, after withdrawal, or from another environment is
   refused at `GET /api/people`, each refusal recorded (P-6, [FM-21](../TESTING.md#authority)).
-- After a withdrawal, a credential already issued works for at most its ten minutes, and no new one
-  carries `ehos.people.read` (FM-20, for a workload's EHOS grants).
+- After a withdrawal, the next call with a credential already issued is refused (FM-20, at once for
+  a workload's EHOS grant).
 - A workload's credential is refused at every write of D-80 and at every other `/api` call.
+- Binding any role to a workload is refused.
+- An environment removed and created again under the same name does not inherit the agreement.
+- The authorization endpoint refuses a client that declares no `sign_in`; the code and refresh
+  grants refuse EHOS's address as `resource`; `client_credentials` refuses any other `resource`
+  and any `scope`, and answers with neither a refresh token nor an ID token.
 - `/oauth/token` refuses `client_credentials` from a client whose deployment does not ask for
   people, and from a client that cannot prove its key.
 - With the governance plane stopped, the application keeps serving its pages and commands, and the
