@@ -5,8 +5,8 @@ build, never a date alone.
 
 **Status: closed** on the merge of this record. The stage changed how EHOS is built and installed,
 not what it does, so it closes without a release tag. Each step's record of decisions and proof is
-its issue under the [Stage 10 milestone](https://github.com/EmpoweredHouse/eh-os/milestone/2):
-#208, #212, #218, #222, #223, #233.
+its issue under the [Stage 10 milestone](https://github.com/EmpoweredHouse/eh-os/milestone/2): issues
+#208, #212, #218, #222, #223 and #233.
 
 ## Build identity
 
