@@ -24,10 +24,17 @@ runcmd:
   # item under `set -e`: cloud-init runs its items one after another whatever each returned, so
   # a failed check in an item of its own would not stop the next from running the script. A
   # failure here ends the first boot in `status: error`, which `mix ehos.server up` reports.
+  # The network of a first boot can fail a request in its first seconds (#237): the script is
+  # fetched with retries, and the install, whose own downloads do not retry, runs up to three
+  # times. A wrong checksum is not retried.
   - - sh
     - -c
     - >-
       set -eu;
-      curl -sfL 'https://raw.githubusercontent.com/k3s-io/k3s/${replace(k3s_version, "+", "%2B")}/install.sh' -o /root/k3s-install.sh;
+      curl -sSfL --retry 10 --retry-delay 3 --retry-all-errors 'https://raw.githubusercontent.com/k3s-io/k3s/${replace(k3s_version, "+", "%2B")}/install.sh' -o /root/k3s-install.sh;
       echo '${k3s_install_sha256}  /root/k3s-install.sh' | sha256sum -c -;
-      INSTALL_K3S_VERSION='${k3s_version}' sh /root/k3s-install.sh
+      for attempt in 1 2 3; do
+      INSTALL_K3S_VERSION='${k3s_version}' sh /root/k3s-install.sh && break;
+      if [ "$attempt" = 3 ]; then exit 1; fi;
+      sleep 10;
+      done
