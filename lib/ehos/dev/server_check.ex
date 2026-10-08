@@ -1,7 +1,7 @@
 defmodule Ehos.Dev.ServerCheck do
   @moduledoc """
   Stage 10's checks on a server made from nothing, by one command: `mix ehos.server.check`
-  (#259, D-84). It does what a person did by hand on #233, in the same order, each step timed, so
+  (#259, D-85). It does what a person did by hand on #233, in the same order, each step timed, so
   a run can be compared with Stage 10's 23.4 minutes:
 
     1. the server made from nothing (`Ehos.Dev.Server.up/1`);
@@ -19,7 +19,7 @@ defmodule Ehos.Dev.ServerCheck do
        recorded after it with a fresh credential.
 
   A step that fails stops the run, and the steps after it are reported as not run. Removing the
-  server is not a step but `down/1`, which a CI job runs whatever happened before (D-84).
+  server is not a step but `down/1`, which a CI job runs whatever happened before (D-85).
 
   Nothing here asks a question or reads a keychain: every secret comes from the environment or an
   option. The console's steps are the scripts in `test/support/cluster`, read from the
@@ -778,7 +778,7 @@ defmodule Ehos.Dev.ServerCheck do
 
   @doc """
   Writes Oracle's API key where OpenTofu's provider and `Ehos.Dev.Server` read it, `~/.oci/config`
-  and a key file beside it, from #{Enum.join(@oci_env, ", ")}: a CI job's secrets (D-84). With
+  and a key file beside it, from #{Enum.join(@oci_env, ", ")}: a CI job's secrets (D-85). With
   none of them set it does nothing, and the configuration a person keeps is read as it is. A file
   already there is never overwritten: one with the same contents, as an earlier step of the same
   job wrote it, is kept, and one that differs is refused.

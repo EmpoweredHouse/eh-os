@@ -1,6 +1,6 @@
 name: Server check
 
-# D-84: a server made from nothing in a cloud, EHOS installed by digest, ehos-ledger deployed
+# D-85: a server made from nothing in a cloud, EHOS installed by digest, ehos-ledger deployed
 # through the console's functions, Stage 10's checks run against it, and everything removed
 # (#259). Started by hand only: whoever may run workflows here (write access) decides when, and
 # no pull request, from a fork or not, ever starts it or reaches its secrets.
@@ -12,7 +12,7 @@ on:
         required: true
         type: string
       provider:
-        # Oracle alone until AWS and GCP get credentials in CI without long-lived keys (D-84).
+        # Oracle alone until AWS and GCP get credentials in CI without long-lived keys (D-85).
         description: The cloud the server is made in
         required: true
         type: choice
@@ -36,7 +36,7 @@ jobs:
     # The bound on what a run can cost: setting up (about ten minutes, without a build cache), the
     # check's 60, then the 25 `down` may need, with room so the job's bound never cuts `down` off.
     timeout-minutes: 120
-    # D-84: the cloud's credentials and the state passphrase are this environment's secrets, so
+    # D-85: the cloud's credentials and the state passphrase are this environment's secrets, so
     # its protection rules (reviewers, the branches it may run from) gate them.
     environment: server-check
     permissions:
@@ -103,7 +103,7 @@ jobs:
       # summary, inside this bound of 60; only an `up` that itself ran past the bound would be cut
       # off in the middle of `tofu apply` (docs/INSTALLING.md, "if down fails"). The cloud's secrets reach
       # the two steps that need them alone; Mix loads the locked dependencies in both, so whoever
-      # publishes one could read them, as in the Cluster job (D-84).
+      # publishes one could read them, as in the Cluster job (D-85).
       - name: Make a server from nothing and check it
         timeout-minutes: 60
         env:

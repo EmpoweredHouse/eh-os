@@ -2,7 +2,7 @@ defmodule Mix.Tasks.Ehos.Server.Check do
   @shortdoc "Makes a server from nothing, installs EHOS, deploys an application and checks it"
 
   @moduledoc """
-  Stage 10's checks on a server made from nothing, without a person (#259, D-84): the server,
+  Stage 10's checks on a server made from nothing, without a person (#259, D-85): the server,
   the tunnel, EHOS by digest, `ehos-ledger` deployed through the console's functions, the
   governance plane down, G-23 measured and a restart, each step timed. See
   `Ehos.Dev.ServerCheck`. CI's Server check workflow runs it; it runs from a workstation too.

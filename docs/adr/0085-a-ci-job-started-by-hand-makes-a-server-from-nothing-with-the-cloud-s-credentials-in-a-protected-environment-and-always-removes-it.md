@@ -5,7 +5,7 @@ decision-makers: []
 consulted: []
 ---
 
-# D-84 · A CI job started by hand makes a server from nothing, with the cloud's credentials in a protected environment, and always removes it
+# D-85 · A CI job started by hand makes a server from nothing, with the cloud's credentials in a protected environment, and always removes it
 
 ## Context and problem statement
 
