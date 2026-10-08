@@ -2,7 +2,7 @@ defmodule EhosWeb.DeploymentController do
   @moduledoc """
   `POST /api/deployments?environment=<name>&image=<repository>@sha256:<digest>`: deploys an image,
   by digest, with its application manifest, to an environment, as the console's deploy page does
-  (D-52, D-53). The body is the manifest, an `ehos.manifest/v2`, read as it was sent, as a
+  (D-52, D-53). The body is the manifest, an `ehos.manifest/v2` or `v3`, read as it was sent, as a
   submission's is; the caller is authenticated by `EhosWeb.Plugs.APIAuth`, and
   `Ehos.Deployments.deploy/4` authorizes, decides and records.
 

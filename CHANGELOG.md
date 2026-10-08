@@ -9,6 +9,30 @@ break what the one before it offered.
 
 ### Added
 
+- The people directory (Stage 11,
+  [D-80](docs/adr/0080-ehos-s-api-lists-people-to-ehos-people-read-and-manages-them-for-ehos-people-manage.md),
+  [D-81](docs/adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md),
+  [D-82](docs/adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md)):
+  - A person has an optional name, given at invitation, changed by a people manager or by
+    themselves, each change recorded as `person.rename`. `ehos.people.read`, which
+    `ehos.people.manage` implies, and the role `ehos.people_reader`, bound only at the platform,
+    let someone see the people, without the disabled and without any action.
+  - EHOS's API lists people (`GET /api/people`, with `state`, a prefix `q` and pages through
+    `Link`) and reads one (`GET /api/people/:id`), and lets a people manager invite, rename,
+    disable and enable them, never answering a sign-in link; 600 calls a minute per principal on
+    each node (Hammer). `docs/people-api.md` describes the calls.
+  - Sign-in offers the scopes `email` and `profile`: the ID token and userinfo carry `email`,
+    `email_verified` and `name` for the scopes granted, read from the person at the time; the
+    credential carries the granted scopes as `scope`, which grants nothing; a renewal may ask for
+    fewer. Userinfo answers only for the client's own application.
+  - The console shows Environments and Resources only to whoever holds a platform capability
+    (register, deploy, release approve, environment manage, resource manage) at any scope. My
+    roles links each of the person's own application roles to the application's pages, and **My
+    activity** shows what was done in their name or their agents', in pages.
+  - `ehos.yaml/v3`: v2 and `needs.people: read`, its only value; v1 and v2 convert to it
+    unchanged but for `schema`. `ehos.manifest/v3` is v2 whose `ehos_yaml` may also be
+    `ehos.yaml/v3`; `ehos.manifest/v2` keeps taking only v1 and v2. `needs.people` is in the
+    manifest's digest, not its authority form. The console's **Check ehos.yaml** page shows it.
 - `ehos.yaml/v2` ([D-51](docs/adr/0051-ehos-yaml-is-defined-by-ehos.md),
   [D-69](docs/adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md)):
   v1 and the key `sign_in`, whose presence makes the workload a client of sign-in through EHOS.

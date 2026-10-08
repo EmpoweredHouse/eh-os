@@ -104,7 +104,7 @@ defmodule Ehos.Deployments do
 
   Someone who holds it nowhere that could reach the environment is refused before the document is
   read, as a submission is (D-50). A document EHOS refuses gives its reasons, as a submission
-  would. Only an `ehos.manifest/v2` can be deployed: a v1 says nothing about the workload.
+  would. Only an `ehos.manifest/v2` or `v3` can be deployed: a v1 says nothing about the workload.
   """
   @spec preview(Scope.t() | nil, Environment.t(), binary()) ::
           {:ok, preview()} | {:error, :forbidden} | {:error, [String.t()]}
@@ -147,7 +147,7 @@ defmodule Ehos.Deployments do
   defp deployable({:ok, %{manifest: %Manifest{}}}) do
     {:error,
      [
-       "a deployment needs an ehos.manifest/v2: an ehos.manifest/v1 says nothing about the " <>
+       "a deployment needs an ehos.manifest/v2 or v3: an ehos.manifest/v1 says nothing about the " <>
          "workload, what it needs, serves or is probed on"
      ]}
   end
@@ -327,8 +327,8 @@ defmodule Ehos.Deployments do
   def summary(reason), do: "the deployment was refused (#{inspect(reason)})"
 
   @doc """
-  Deploys `image`, pinned by digest, with `document`, an `ehos.manifest/v2`, to `environment`, as
-  a decision of `scope` (D-52, D-53).
+  Deploys `image`, pinned by digest, with `document`, an `ehos.manifest/v2` or `v3`, to
+  `environment`, as a decision of `scope` (D-52, D-53).
 
   Refused, and recorded, without reading the document when the person holds
   `ehos.application.deploy` nowhere that reaches the environment (D-50), and without a decision

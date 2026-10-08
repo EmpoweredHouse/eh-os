@@ -1,7 +1,7 @@
 defmodule EhosWeb.DeployLive do
   @moduledoc """
-  Deploying an application's image, by digest, with its `ehos.manifest/v2`, to an environment
-  (D-52, D-53), as `POST /api/deployments` does.
+  Deploying an application's image, by digest, with its `ehos.manifest/v2` or `v3`, to an
+  environment (D-52, D-53), as `POST /api/deployments` does.
 
   The person chooses one of the environments their `ehos.application.deploy` reaches, names the
   image and pastes or uploads the manifest. `Ehos.Deployments.preview/3` then shows what the
@@ -32,7 +32,7 @@ defmodule EhosWeb.DeployLive do
       <.header>
         Deploy
         <:subtitle>
-          An image, by digest, with its ehos.manifest/v2, to an environment. See
+          An image, by digest, with its ehos.manifest/v2 or v3, to an environment. See
           docs/manifest.md for the manifest.
         </:subtitle>
       </.header>

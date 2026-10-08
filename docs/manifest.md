@@ -1,4 +1,4 @@
-# The application manifest, `ehos.manifest/v1` and `v2`
+# The application manifest, `ehos.manifest/v1`, `v2` and `v3`
 
 An application tells EHOS what it offers in an application manifest: its capabilities, which are
 its declared commands, and the roles made of them ([D-32](adr/0032-application-manifest.md)).
@@ -53,7 +53,7 @@ health path, and the console says so instead.
 
 ## Deploying with one
 
-From Stage 5 an `ehos.manifest/v2` goes with an image to an environment in one decision, a
+From Stage 5 an `ehos.manifest/v2` or `v3` goes with an image to an environment in one decision, a
 deployment ([D-52](adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md),
 [D-53](adr/0053-stage-5-deploys-to-production-without-a-trial.md)). It needs
 `ehos.application.deploy` in the environment, and `ehos.application.register` there as well when
@@ -183,6 +183,20 @@ version is unmarked.
 | Key of `needs` | Comes from | In the authority form |
 | --- | --- | --- |
 | `database` | `ehos.yaml` | no |
+| `people` | `ehos.yaml/v3` ([D-81](adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)) | no: a people manager agrees to it on its own |
+
+## `ehos.manifest/v3`
+
+`ehos.manifest/v2` with one difference: `ehos_yaml` may also be `"ehos.yaml/v3"`, whose `needs`
+may hold `people: read` ([D-81](adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)).
+Every field, check and rule of v2 holds for v3 as written above, `schema` aside, which is
+`"ehos.manifest/v3"`. An `ehos.manifest/v2` naming `ehos.yaml/v3` is refused: a manifest keeps the
+meaning it had when EHOS accepted it, and v2 never read `needs.people`. The generator writes v3 for
+a file in `ehos.yaml/v3` and v2 for an older one, and EHOS deploys either.
+
+`needs.people` is in the manifest's digest, as every key it keeps, and not in its authority form:
+asking to read the people is decided by someone who manages them, not by a release's approval, so a
+release that adds it puts no other authority in force (D-76).
 
 ## The digests
 

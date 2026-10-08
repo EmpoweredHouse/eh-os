@@ -298,7 +298,8 @@ defmodule Ehos.Applications.ManifestV2Test do
 
       assert refused(fixture() |> Map.put("ehos_yaml", "ehos.yaml/v9") |> Map.delete("health")) ==
                [
-                 "ehos_yaml: must be a version of ehos.yaml EHOS accepts: ehos.yaml/v1, ehos.yaml/v2"
+                 "ehos_yaml: must be a version of ehos.yaml ehos.manifest/v2 takes: ehos.yaml/v1, " <>
+                   "ehos.yaml/v2"
                ]
     end
 
@@ -566,9 +567,9 @@ defmodule Ehos.Applications.ManifestV2Test do
       assert length(refused(Map.put(fixture(), "serves", List.duplicate(1, 256)))) == 50 + 1
     end
 
-    test "a document whose schema names no version is read as v1, and told both versions" do
-      assert "schema: must be ehos.manifest/v1 or ehos.manifest/v2" in refused(
-               Map.put(fixture(), "schema", "ehos.manifest/v3")
+    test "a document whose schema names no version is read as v1, and told every version" do
+      assert "schema: must be ehos.manifest/v1 or ehos.manifest/v2 or ehos.manifest/v3" in refused(
+               Map.put(fixture(), "schema", "ehos.manifest/v4")
              )
     end
   end
@@ -637,6 +638,46 @@ defmodule Ehos.Applications.ManifestV2Test do
                    put_in(fixture(), ["offers", "capabilities", Access.at(0)] ++ ["label"], label)
                  )
       end
+    end
+  end
+
+  describe "ehos.manifest/v3 (D-81)" do
+    @describetag evidence: "D-81"
+
+    defp v3(fixture),
+      do: Map.merge(fixture, %{"schema" => "ehos.manifest/v3", "ehos_yaml" => "ehos.yaml/v3"})
+
+    test "takes an ehos.yaml/v3 with needs.people, which v2 refuses" do
+      people = put_in(fixture(), ["needs"], Map.put(fixture()["needs"] || %{}, "people", "read"))
+
+      assert {:ok, parsed} = parse(v3(people))
+      assert parsed.manifest.runtime.people == :read
+      assert parsed.manifest.runtime.version == "ehos.yaml/v3"
+
+      assert refused(Map.put(people, "ehos_yaml", "ehos.yaml/v3")) == [
+               "ehos_yaml: must be a version of ehos.yaml ehos.manifest/v2 takes: ehos.yaml/v1, " <>
+                 "ehos.yaml/v2"
+             ]
+    end
+
+    test "takes every older ehos.yaml as v2 does" do
+      for version <- ~w(ehos.yaml/v1 ehos.yaml/v2) do
+        fixture =
+          fixture() |> Map.put("schema", "ehos.manifest/v3") |> Map.put("ehos_yaml", version)
+
+        fixture = if version == "ehos.yaml/v1", do: Map.delete(fixture, "sign_in"), else: fixture
+        assert {:ok, _parsed} = parse(fixture), version
+      end
+    end
+
+    test "needs.people is in the manifest's digest and not in its authority form" do
+      {:ok, without} = parse(v3(fixture()))
+      people = put_in(fixture(), ["needs"], Map.put(fixture()["needs"] || %{}, "people", "read"))
+      {:ok, with} = parse(v3(people))
+
+      refute with.digest == without.digest
+      assert with.authority_digest == without.authority_digest
+      refute Map.has_key?(with.authority["needs"] || %{}, "people")
     end
   end
 end

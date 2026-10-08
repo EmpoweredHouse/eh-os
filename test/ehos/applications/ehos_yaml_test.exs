@@ -26,8 +26,9 @@ defmodule Ehos.Applications.EhosYamlTest do
       assert {:ok, model} = EhosYaml.validate(documented_example())
 
       assert model == %EhosYaml{
-               version: "ehos.yaml/v2",
+               version: "ehos.yaml/v3",
                application: nil,
+               people: :read,
                database: %Database{
                  engine: "postgres",
                  version: ">= 16",
@@ -371,9 +372,10 @@ defmodule Ehos.Applications.EhosYamlTest do
   end
 
   describe "conversion (D-51)" do
-    # Each valid v1 file of the corpus, converted to v2 and checked against one written by hand;
-    # reading either gives the same model, but for the version it names.
-    test "a v1 file is the same file in v2, and reads the same" do
+    # Each valid v1 file of the corpus, converted to the newest version through each one between,
+    # and checked against one written by hand; reading either gives the same model, but for the
+    # version it names.
+    test "a v1 file is the same file in the newest version, and reads the same" do
       files = Path.wildcard(Path.join([@corpus, "valid", "*.yaml"]))
       assert files != []
 
@@ -388,31 +390,36 @@ defmodule Ehos.Applications.EhosYamlTest do
         {:ok, new} = EhosYaml.read(by_hand)
         assert %{old | version: nil} == %{new | version: nil}, file
         assert new.sign_in == nil
+        assert new.people == nil
       end
     end
 
-    test "a v2 file is kept as it is, and anything else is not converted" do
-      document = %{"schema" => "ehos.yaml/v2", "sign_in" => %{}}
-      assert EhosYaml.converted(document) == {:ok, document}
-      assert EhosYaml.converted(%{"schema" => "ehos.yaml/v3"}) == :error
+    @tag evidence: "D-81"
+    test "a v2 file is the same file in v3, which reads nobody, and a v3 file is kept as it is" do
+      v2 = %{"schema" => "ehos.yaml/v2", "sign_in" => %{}}
+      assert EhosYaml.converted(v2) == {:ok, %{v2 | "schema" => "ehos.yaml/v3"}}
+
+      v3 = %{"schema" => "ehos.yaml/v3", "needs" => %{"people" => "read"}}
+      assert EhosYaml.converted(v3) == {:ok, v3}
+      assert EhosYaml.converted(%{"schema" => "ehos.yaml/v4"}) == :error
       assert EhosYaml.converted("not a document") == :error
     end
   end
 
   describe "versions" do
-    test "v1 and v2, the newest" do
-      assert EhosYaml.versions() == ["ehos.yaml/v1", "ehos.yaml/v2"]
-      assert EhosYaml.latest() == "ehos.yaml/v2"
+    test "v1, v2 and v3, the newest" do
+      assert EhosYaml.versions() == ["ehos.yaml/v1", "ehos.yaml/v2", "ehos.yaml/v3"]
+      assert EhosYaml.latest() == "ehos.yaml/v3"
     end
 
     test "each version's schema is the file the release carries, byte for byte" do
-      for version <- ~w(v1 v2) do
+      for version <- ~w(v1 v2 v3) do
         assert EhosYaml.schema_document("ehos.yaml/" <> version) ==
                  {:ok, File.read!("priv/schemas/ehos.yaml/#{version}.json")}
       end
 
-      assert EhosYaml.schema_document("ehos.yaml/v3") == :error
-      assert EhosYaml.schema("ehos.yaml/v3") == :error
+      assert EhosYaml.schema_document("ehos.yaml/v4") == :error
+      assert EhosYaml.schema("ehos.yaml/v4") == :error
     end
 
     test "every schema in priv/schemas/ehos.yaml is a version EHOS accepts, named by its title" do
@@ -433,7 +440,7 @@ defmodule Ehos.Applications.EhosYamlTest do
 
     test "to_map/1 is the model as JSON, defaults applied", %{model: model} do
       assert EhosYaml.to_map(model) == %{
-               "schema" => "ehos.yaml/v2",
+               "schema" => "ehos.yaml/v3",
                "application" => nil,
                "sign_in" => %{"applications" => []},
                "needs" => %{
@@ -441,11 +448,42 @@ defmodule Ehos.Applications.EhosYamlTest do
                    "engine" => "postgres",
                    "version" => ">= 16",
                    "migrate" => ["/app/bin/migrate"]
-                 }
+                 },
+                 "people" => "read"
                },
                "serves" => [%{"name" => "web", "port" => 4000, "public" => true}],
                "health" => %{"port" => 4001, "ready" => "/health/ready", "live" => "/health/live"}
              }
+    end
+
+    @tag evidence: "D-81"
+    test "a v3 file's manifest is an ehos.manifest/v3, an older file's an ehos.manifest/v2",
+         %{model: model} do
+      assert {"schema", "ehos.manifest/v3, in place of ehos.yaml/v3"} in EhosYaml.manifest_additions(
+               model
+             )
+
+      older = %{model | version: "ehos.yaml/v2", people: nil}
+
+      assert {"schema", "ehos.manifest/v2, in place of ehos.yaml/v2"} in EhosYaml.manifest_additions(
+               older
+             )
+    end
+
+    @tag evidence: "D-81"
+    test "needs.people has one value, read, and v2 has no such key" do
+      base = %{"health" => %{"port" => 4001, "ready" => "/r", "live" => "/l"}}
+
+      for value <- ["write", true, ["read"]] do
+        v3 = Map.merge(base, %{"schema" => "ehos.yaml/v3", "needs" => %{"people" => value}})
+        assert {:error, [%{path: "needs.people"}]} = EhosYaml.read(v3)
+      end
+
+      v2 = Map.merge(base, %{"schema" => "ehos.yaml/v2", "needs" => %{"people" => "read"}})
+      assert {:error, [%{path: "needs.people"}]} = EhosYaml.read(v2)
+
+      assert {:ok, %EhosYaml{people: nil}} =
+               EhosYaml.read(Map.put(base, "schema", "ehos.yaml/v3"))
     end
 
     test "the generator adds the application only when the file names none", %{model: model} do

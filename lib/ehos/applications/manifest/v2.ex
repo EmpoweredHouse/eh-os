@@ -1,8 +1,11 @@
 defmodule Ehos.Applications.Manifest.V2 do
   @moduledoc """
-  An application manifest `ehos.manifest/v2`: an `ehos.yaml` that `eh-os-contract` has extended
-  with what the application's contracts offer (D-52). Every key of that `ehos.yaml` but `schema`
-  is at the same path, and `ehos_yaml` names the version it was written in.
+  An application manifest `ehos.manifest/v2`, or `ehos.manifest/v3`: an `ehos.yaml` that
+  `eh-os-contract` has extended with what the application's contracts offer (D-52). Every key of
+  that `ehos.yaml` but `schema` is at the same path, and `ehos_yaml` names the version it was
+  written in. The two differ only there: v2's `ehos_yaml` is `ehos.yaml/v1` or `/v2`, and v3's may
+  also be `ehos.yaml/v3`, with `needs.people` (D-81), so that a manifest EHOS accepted keeps the
+  meaning it had when a later `ehos.yaml` arrives.
 
   `offers` is validated as v1's capabilities and roles are, except that a capability may be a query or a recording (D-73). `needs`, `serves`, `health` and, from
   `ehos.yaml/v2`, `sign_in` are validated as an `ehos.yaml` of the version `ehos_yaml` names, by
@@ -21,6 +24,11 @@ defmodule Ehos.Applications.Manifest.V2 do
   @type t :: %__MODULE__{}
 
   @schema "ehos.manifest/v2"
+  # D-81: the versions of ehos.yaml each manifest version takes.
+  @ehos_yamls %{
+    "ehos.manifest/v2" => ~w(ehos.yaml/v1 ehos.yaml/v2),
+    "ehos.manifest/v3" => ~w(ehos.yaml/v1 ehos.yaml/v2 ehos.yaml/v3)
+  }
   @ehos_yaml_keys ~w(needs serves health sign_in)
 
   # D-52: every key a manifest accepts under `needs`, marked `:authority` when it names a
@@ -30,7 +38,7 @@ defmodule Ehos.Applications.Manifest.V2 do
   # be the first `:authority` one, and the migration that gave stored versions their authority
   # digest, `20260929120000`, then needs the key too. A test fails while a key of any `ehos.yaml`
   # version's `needs` is not marked.
-  @needs %{"database" => :runtime}
+  @needs %{"database" => :runtime, "people" => :runtime}
 
   @primary_key false
   embedded_schema do
@@ -49,9 +57,17 @@ defmodule Ehos.Applications.Manifest.V2 do
     field :runtime, :any, virtual: true
   end
 
-  @doc "The version this module reads."
+  @doc "The first version this module reads."
   @spec schema() :: String.t()
   def schema, do: @schema
+
+  @doc "The versions this module reads, oldest first."
+  @spec schemas() :: [String.t()]
+  def schemas, do: @ehos_yamls |> Map.keys() |> Enum.sort()
+
+  # The ehos.yaml versions the manifest's own version takes; v2's for anything else, so that a
+  # document of no version is told v2's.
+  defp ehos_yamls(schema), do: Map.get(@ehos_yamls, schema, @ehos_yamls[@schema])
 
   @doc "The keys under `needs` a manifest accepts, each marked `:authority` or `:runtime` (D-52)."
   @spec needs() :: %{String.t() => :authority | :runtime}
@@ -64,6 +80,9 @@ defmodule Ehos.Applications.Manifest.V2 do
   @doc false
   @spec changeset(map()) :: Ecto.Changeset.t()
   def changeset(params) do
+    schema = if params["schema"] in schemas(), do: params["schema"], else: @schema
+    accepted = ehos_yamls(schema)
+
     params =
       Strict.as_the_schema_has_them(params, arrays: ~w(contracts), objects: ~w(engine offers))
 
@@ -73,7 +92,7 @@ defmodule Ehos.Applications.Manifest.V2 do
       |> Strict.refuse_unknown(
         params,
         ~w(schema ehos_yaml application engine contracts offers) ++ @ehos_yaml_keys,
-        @schema
+        schema
       )
       |> validate_required([:schema, :application])
       |> validate_required(:ehos_yaml,
@@ -81,21 +100,20 @@ defmodule Ehos.Applications.Manifest.V2 do
           "is required: it names the version of ehos.yaml that needs, serves, health and " <>
             "sign_in are in"
       )
-      |> validate_inclusion(:ehos_yaml, EhosYaml.versions(),
-        message:
-          "must be a version of ehos.yaml EHOS accepts: #{Enum.join(EhosYaml.versions(), ", ")}"
+      |> validate_inclusion(:ehos_yaml, accepted,
+        message: "must be a version of ehos.yaml #{schema} takes: #{Enum.join(accepted, ", ")}"
       )
       |> Strict.validate_application()
 
     application = Strict.valid_application(changeset)
 
     changeset
-    |> cast_embed(:engine, with: &Engine.changeset(&1, &2, @schema))
-    |> cast_embed(:contracts, with: &Contract.changeset(&1, &2, @schema))
+    |> cast_embed(:engine, with: &Engine.changeset(&1, &2, schema))
+    |> cast_embed(:contracts, with: &Contract.changeset(&1, &2, schema))
     |> cast_embed(:offers,
       required: true,
       required_message: "is required: the capabilities and roles the application offers",
-      with: &Offers.changeset(&1, &2, application, @schema)
+      with: &Offers.changeset(&1, &2, application, schema)
     )
     |> Strict.validate_unique_names(:contracts)
   end
@@ -110,7 +128,7 @@ defmodule Ehos.Applications.Manifest.V2 do
   """
   @spec read_runtime(map()) :: {:ok, EhosYaml.t()} | {:error, [String.t()]}
   def read_runtime(%{"ehos_yaml" => version} = params) do
-    if version in EhosYaml.versions() do
+    if version in ehos_yamls(params["schema"]) do
       data = params |> Map.take(@ehos_yaml_keys) |> Map.put("schema", version)
 
       case EhosYaml.read(data) do
