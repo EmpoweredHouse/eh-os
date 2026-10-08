@@ -25,7 +25,8 @@ defmodule Mix.Tasks.Ehos.Server.CheckTest do
        %{tmp_dir: tmp_dir} do
     key = Path.join(tmp_dir, "id_ed25519")
     File.write!(key, "private")
-    summary = Path.join(tmp_dir, "summary.md")
+    # Not `.md`: the test's directory stays under tmp/, where `mix check` lints Markdown.
+    summary = Path.join(tmp_dir, "summary.txt")
     File.write!(summary, "# Before\n")
 
     error =
