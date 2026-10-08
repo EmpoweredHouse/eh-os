@@ -26,8 +26,9 @@ defmodule Ehos.Applications.EhosYamlTest do
       assert {:ok, model} = EhosYaml.validate(documented_example())
 
       assert model == %EhosYaml{
-               version: "ehos.yaml/v2",
+               version: "ehos.yaml/v3",
                application: nil,
+               people: :read,
                database: %Database{
                  engine: "postgres",
                  version: ">= 16",
@@ -439,7 +440,7 @@ defmodule Ehos.Applications.EhosYamlTest do
 
     test "to_map/1 is the model as JSON, defaults applied", %{model: model} do
       assert EhosYaml.to_map(model) == %{
-               "schema" => "ehos.yaml/v2",
+               "schema" => "ehos.yaml/v3",
                "application" => nil,
                "sign_in" => %{"applications" => []},
                "needs" => %{
@@ -447,7 +448,8 @@ defmodule Ehos.Applications.EhosYamlTest do
                    "engine" => "postgres",
                    "version" => ">= 16",
                    "migrate" => ["/app/bin/migrate"]
-                 }
+                 },
+                 "people" => "read"
                },
                "serves" => [%{"name" => "web", "port" => 4000, "public" => true}],
                "health" => %{"port" => 4001, "ready" => "/health/ready", "live" => "/health/live"}
@@ -458,13 +460,14 @@ defmodule Ehos.Applications.EhosYamlTest do
     test "a v3 file's manifest is an ehos.manifest/v3, an older file's an ehos.manifest/v2",
          %{model: model} do
       v3 = %{model | version: "ehos.yaml/v3", people: :read}
+      v2 = %{model | version: "ehos.yaml/v2", people: nil}
 
       assert {"schema", "ehos.manifest/v3, in place of ehos.yaml/v3"} in EhosYaml.manifest_additions(
                v3
              )
 
       assert {"schema", "ehos.manifest/v2, in place of ehos.yaml/v2"} in EhosYaml.manifest_additions(
-               model
+               v2
              )
     end
 

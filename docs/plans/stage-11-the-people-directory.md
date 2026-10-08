@@ -18,17 +18,18 @@ a step's issue is opened when the step starts.
 | 4 · The console for people without a platform capability (D-82) | ☑ merged on 8 October 2026 (`60eb541`) | [#240](https://github.com/EmpoweredHouse/eh-os/issues/240); PR #243; follow-up #242 |
 | 5 · `needs.people` in `ehos.yaml/v3` and the manifest (D-81) | ☑ merged on 8 October 2026 (`d2cdef4`) | [#244](https://github.com/EmpoweredHouse/eh-os/issues/244); PR #263; follow-up #247 |
 | 6 · The workload principal and the people manager's agreement (D-81) | ☑ merged on 8 October 2026 (`d2307d6`) | [#266](https://github.com/EmpoweredHouse/eh-os/issues/266); PR #271 |
-| 7 · `client_credentials` and a workload at `/api/people` (D-81) | ◐ reviewed, PR open | [#274](https://github.com/EmpoweredHouse/eh-os/issues/274) |
-| 8 · The people client in `eh_os_contract_auth` (D-81, eh-os-contract) | ☐ | — |
+| 7 · `client_credentials` and a workload at `/api/people` (D-81) | ☑ merged on 8 October 2026 (`8ae669f`) | [#274](https://github.com/EmpoweredHouse/eh-os/issues/274); PR #275 |
+| 8 · The people client in `eh_os_contract_auth` (D-81, eh-os-contract) | ☑ merged on 8 October 2026 (eh-os-contract `7e6b8c9`), no tag: pinned by SHA (the user's choice) | [eh-os-contract#252](https://github.com/EmpoweredHouse/eh-os-contract/issues/252); eh-os-contract PR #253 |
 | 9 · appunite-equipment chooses an employee from EHOS | ☐ | — |
 | 10 · The closing test | ☐ | — |
 | 11 · Close the stage | ☐ | — |
 
-**Current:** steps 1 to 6 are merged. Step 7 is reviewed, its pull request open on `main`: the
-`client_credentials` grant, the workload's credential and its reading at `/api/people`.
+**Current:** steps 1 to 8 are merged. eh-os-contract carries the people client and
+`ehos.manifest/v3` at `7e6b8c9`, untagged: a tag would release the engine's unreleased work too,
+so an application pins that commit. `docs/ehos-yaml.md`'s example is `ehos.yaml/v3`.
 
-**Next:** merge step 7's pull request once every check, Cluster included, is green; then step 8,
-the people client in `eh_os_contract_auth` (eh-os-contract).
+**Next:** step 9, appunite-equipment chooses an employee from EHOS, pinning eh-os-contract at
+`7e6b8c9`.
 
 ## Context
 
@@ -144,7 +145,9 @@ and the milestone.
   and unavailability to errors an application shows; exposes `sub` as a person's key at sign-in.
 - The manifest generator (`mix eh_os_contract.manifest`) reads `ehos.yaml/v3` and writes an
   `ehos.manifest/v3` for it; `docs/ehos-yaml.md`'s example then moves to v3.
-- Released with a tag, so applications pin it.
+- Released with a tag, so applications pin it. Not done, by the user's choice (8 October 2026):
+  a tag releases the whole repository, the engine's unreleased work included; applications pin
+  the merge commit instead.
 
 ### 9 · appunite-equipment chooses an employee from EHOS
 
