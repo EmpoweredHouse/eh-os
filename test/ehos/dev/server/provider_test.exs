@@ -127,6 +127,16 @@ defmodule Ehos.Dev.Server.ProviderTest do
             do: assert(variables =~ ~s(variable "#{variable}" {))
       end
     end
+
+    test "every size attribute is one its provider's module sets from a variable" do
+      for name <- Provider.names(), {:ok, provider} = Provider.parse(name) do
+        main = File.read!(Path.join(Provider.module(provider), "main.tf"))
+
+        for path <- Provider.size_attributes(provider),
+            attribute = List.last(path),
+            do: assert(main =~ ~r/^\s*#{attribute}\s*=\s*var\./m, "#{name}: #{attribute}")
+      end
+    end
   end
 
   describe "place/2 and moved/3" do
