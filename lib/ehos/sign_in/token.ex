@@ -48,6 +48,7 @@ defmodule Ehos.SignIn.Token do
   alias Ehos.Repo
   alias Ehos.SignIn
   alias Ehos.SignIn.{Client, Clients, CodeStore, RefreshStore}
+  alias Ehos.Workloads
 
   import Ecto.Query, only: [from: 2]
 
@@ -65,7 +66,8 @@ defmodule Ehos.SignIn.Token do
 
   @typedoc "A response of the token endpoint: its body, or its HTTP status and OAuth error."
   @type response ::
-          {:ok, map()} | {:error, 400 | 401, error :: String.t(), description :: String.t()}
+          {:ok, map()}
+          | {:error, 400 | 401 | 429, error :: String.t(), description :: String.t()}
 
   @doc "The token endpoint's path, under the issuer."
   @spec path() :: String.t()
@@ -80,13 +82,61 @@ defmodule Ehos.SignIn.Token do
   def token(params) when is_map(params) do
     with :ok <- served(),
          {:ok, client} <- authenticate(params) do
-      case params["grant_type"] do
-        "authorization_code" -> exchange(client, params)
-        "refresh_token" -> refresh(client, params)
-        _other -> {:error, 400, "unsupported_grant_type", "authorization_code or refresh_token"}
-      end
+      grant(client, params["grant_type"], params)
     end
   end
+
+  # D-81: at most this many client credentials requests a minute from one client, counted once it
+  # has proved its key, so nobody else can spend a client's allowance by naming it. The sign-in
+  # grants, which every person signed in renews, are not counted. The application's environment,
+  # `:ehos, :rate_limits, :token`, may set another, as for the people API.
+  @token_limit 60
+  @token_window_ms 60_000
+
+  defp within_rate(client) do
+    %{limit: limit, window_ms: window_ms} =
+      Map.merge(
+        %{limit: @token_limit, window_ms: @token_window_ms},
+        :ehos
+        |> Elixir.Application.get_env(:rate_limits, %{})
+        |> Map.new()
+        |> Map.get(:token, %{})
+        |> Map.new()
+      )
+
+    case Ehos.RateLimit.hit("token:#{client.client_id}", window_ms, limit) do
+      {:allow, _count} -> :ok
+      {:deny, _retry_after_ms} -> {:error, 429, "slow_down", "too many token requests"}
+    end
+  end
+
+  @grant_types ["authorization_code", "refresh_token", "client_credentials"]
+
+  # D-81: a client uses only the grants its deployment allows: the code and its renewal when it
+  # signs people in, the client credentials grant when it reads the people.
+  defp grant(client, grant_type, params) when grant_type in @grant_types do
+    cond do
+      not allowed_grant?(client, grant_type) ->
+        {:error, 400, "unauthorized_client", "this client may not use #{grant_type}"}
+
+      grant_type == "authorization_code" ->
+        exchange(client, params)
+
+      grant_type == "refresh_token" ->
+        refresh(client, params)
+
+      true ->
+        with :ok <- within_rate(client), do: client_credentials(client, params)
+    end
+  end
+
+  defp grant(_client, _grant_type, _params),
+    do:
+      {:error, 400, "unsupported_grant_type",
+       "authorization_code, refresh_token or client_credentials"}
+
+  defp allowed_grant?(client, "client_credentials"), do: Client.reads_people?(client)
+  defp allowed_grant?(client, grant_type), do: grant_type in client.grant_types
 
   # attesto signs ID tokens only under an https issuer (RFC 8414 §2), as a release has. Refused
   # before anything is consumed, so a code is not spent where nothing could be issued for it.
@@ -150,6 +200,37 @@ defmodule Ehos.SignIn.Token do
          ) do
       {1, _rows} -> :ok
       {0, _rows} -> {:error, :replayed}
+    end
+  end
+
+  ## The client credentials grant
+
+  # D-81: the workload's own credential for EHOS's API. RFC 8707's `resource` may name EHOS's
+  # issuer, or nothing; a `scope` is refused, as the credential carries none. No refresh token
+  # and no ID token (RFC 6749 §4.4.3): the workload asks again, with a new assertion.
+  defp client_credentials(client, params) do
+    cond do
+      Map.has_key?(params, "scope") ->
+        {:error, 400, "invalid_scope", "client_credentials takes no scope"}
+
+      params["resource"] not in [nil, Credentials.issuer()] ->
+        {:error, 400, "invalid_target", "the only resource is EHOS's issuer"}
+
+      true ->
+        {application_id, environment_id} = client.workload
+
+        # Made by its deployment's decision; one deployed before D-81's step 6 is made here, once.
+        {:ok, workload} =
+          Repo.transact(fn -> {:ok, Workloads.ensure!(application_id, environment_id)} end)
+
+        {:ok, issued} = Credentials.issue_for_workload(workload, client.client_id)
+
+        {:ok,
+         %{
+           "access_token" => issued.token,
+           "token_type" => "Bearer",
+           "expires_in" => Credentials.lifetime_seconds()
+         }}
     end
   end
 

@@ -371,7 +371,8 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
 
   # D-81: its key identifies it to EHOS once step 7's grant takes it, never as a client of sign-in.
   @tag evidence: "D-81"
-  test "a deployment that only reads the people is no client of sign-in, its key reported or not",
+  @tag evidence: "D-81"
+  test "a deployment that only reads the people is a client of client_credentials alone, once its key is reported",
        c do
     {_private, public} = key()
 
@@ -383,10 +384,42 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
       |> Jason.encode!()
 
     deployment = deploy(c, people)
+    assert FromDeployments.fetch(client_id(c)) == :error
+
+    reconcile(reported(deployment, public))
+    assert Repo.reload!(deployment).client_key
+
+    assert {:ok, %Client{} = client} = FromDeployments.fetch(client_id(c))
+    assert client.grant_types == ["client_credentials"]
+    assert client.workload == {deployment.application_id, deployment.environment_id}
+
+    assert {client.redirect_uri, client.post_logout_redirect_uri, client.resources} ==
+             {nil, nil, %{}}
+
+    refute Client.signs_in?(client)
+    assert Client.reads_people?(client)
+  end
+
+  @tag evidence: "D-81"
+  test "a deployment that signs people in and reads them is one client with all three grants",
+       c do
+    {_private, public} = key()
+
+    both =
+      manifest()
+      |> Jason.decode!()
+      |> Map.merge(%{"schema" => "ehos.manifest/v3", "ehos_yaml" => "ehos.yaml/v3"})
+      |> put_in(["needs", "people"], "read")
+      |> Jason.encode!()
+
+    deployment = deploy(c, both)
     reconcile(reported(deployment, public))
 
-    assert Repo.reload!(deployment).client_key
-    assert FromDeployments.fetch(client_id(c)) == :error
+    assert {:ok, %Client{} = client} = FromDeployments.fetch(client_id(c))
+    assert client.grant_types == ["authorization_code", "refresh_token", "client_credentials"]
+    assert client.workload == {deployment.application_id, deployment.environment_id}
+    assert client.redirect_uri =~ "/auth/ehos/callback"
+    assert Client.signs_in?(client) and Client.reads_people?(client)
   end
 
   test "a client_id that names no application in an environment is none" do

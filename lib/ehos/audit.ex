@@ -224,7 +224,7 @@ defmodule Ehos.Audit do
     {application_id, environment_id} = ids(Keyword.get(entry, :scope, :platform))
 
     %Event{
-      actor_id: scope && scope.person && scope.person.id,
+      actor_id: actor_id(scope),
       via: (scope && scope.via) || :console,
       action: action,
       capability: Keyword.get(entry, :capability),
@@ -236,6 +236,11 @@ defmodule Ehos.Audit do
       details: Keyword.get(entry, :details, %{})
     }
   end
+
+  # D-81: a workload acts as itself, with no person.
+  defp actor_id(%Scope{person: %{id: id}}), do: id
+  defp actor_id(%Scope{workload: %{id: id}}), do: id
+  defp actor_id(_scope), do: nil
 
   defp ids({:application, application_id, environment_id}), do: {application_id, environment_id}
   defp ids({:application, application_id}), do: {application_id, nil}

@@ -96,7 +96,7 @@ defmodule Ehos.SignIn do
       "userinfo_endpoint" => issuer <> "/oauth/userinfo",
       "response_types_supported" => ["code"],
       "response_modes_supported" => ["query"],
-      "grant_types_supported" => ["authorization_code", "refresh_token"],
+      "grant_types_supported" => ["authorization_code", "refresh_token", "client_credentials"],
       "subject_types_supported" => ["public"],
       # D-64: Ed25519 only; RFC 9864's name, as the JWKS and credentials say (D-66).
       "id_token_signing_alg_values_supported" => ["Ed25519"],
@@ -137,7 +137,7 @@ defmodule Ehos.SignIn do
     with {:ok, %{"aud" => audience, "client_id" => client_id}}
          when is_binary(audience) and is_binary(client_id) <- Joken.peek_claims(access_token),
          {:ok, claims} <- Credentials.verify(access_token, audience),
-         {:ok, %Client{own: ^audience}} <- Clients.fetch(client_id),
+         {:ok, %Client{own: ^audience}} <- signing_in(client_id),
          %Person{} = person <- Ehos.Accounts.get_person(claims["sub"]),
          false <- Person.disabled?(person) do
       {:ok, Map.put(identity_claims(person, granted_scopes(claims["scope"])), "sub", person.id)}
@@ -366,7 +366,7 @@ defmodule Ehos.SignIn do
     do: {:error, :invalid_post_logout_redirect_uri}
 
   defp post_logout_target(%EndSession{client_id: client_id} = request) do
-    case Clients.fetch(client_id) do
+    case signing_in(client_id) do
       {:ok, %Client{} = client} ->
         EndSession.confirm_redirect(request, [client.post_logout_redirect_uri])
 
@@ -386,6 +386,14 @@ defmodule Ehos.SignIn do
       "state" => request.state
     }
     |> Map.reject(fn {_key, value} -> is_nil(value) end)
+  end
+
+  # The client `client_id` names, if it signs people in (D-69, D-81).
+  defp signing_in(client_id) do
+    case Clients.fetch(client_id) do
+      {:ok, %Client{} = client} -> if Client.signs_in?(client), do: {:ok, client}, else: :error
+      :error -> :error
+    end
   end
 
   ## The authorization endpoint
@@ -408,7 +416,8 @@ defmodule Ehos.SignIn do
   end
 
   defp known_client(params) do
-    case Clients.fetch(params["client_id"]) do
+    # D-81: a client that only reads the people signs nobody in, and is no client here.
+    case signing_in(params["client_id"]) do
       {:ok, %Client{} = client} -> {:ok, client}
       :error -> {:refused, :unknown_client}
     end

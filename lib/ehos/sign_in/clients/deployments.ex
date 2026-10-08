@@ -1,9 +1,13 @@
 defmodule Ehos.SignIn.Clients.Deployments do
   @moduledoc """
-  The clients of sign-in, derived from the deployments EHOS has made (D-64): `<application>/
-  <environment>` is a client while that application's active deployment there, in an environment
-  not removed, has a spec that signs people in (`signIn`, D-69) and a client key the operator
-  reported for it (D-68).
+  The clients of EHOS's provider, derived from the deployments EHOS has made (D-64):
+  `<application>/<environment>` is a client while that application's active deployment there, in
+  an environment not removed, has a client key the operator reported for it (D-68) and a spec that
+  signs people in (`signIn`, D-69), asks to read the people (`people`, D-81), or both. What it may
+  do is read from that one row: a key alone never says the deployment still asks, since the poller
+  copies a reported key to every deployment in force.
+
+  A client that signs people in has:
 
   - `redirect_uri` is `https://<application>.<environment>.<installation domain>/auth/ehos/callback`
     and `post_logout_redirect_uri` the same host's root, each exactly (D-64, D-68);
@@ -13,6 +17,9 @@ defmodule Ehos.SignIn.Clients.Deployments do
     other application its `signIn` names and whose side has agreed (D-70) to that application's
     audience, `<other>/<environment>`. One named and not agreed is not there, so a request naming
     it is `invalid_target`; one agreed and no longer named is not there either.
+
+  One that only reads the people has no addresses, and only `client_credentials`; one that reads
+  them has its workload's application and environment ids (D-81).
 
   Every address is `Ehos.Deployments.web_address/2`'s, as for every application's address (D-55,
   D-68). The key is the poller's copy of what the operator reported, so a rotated key is trusted
@@ -33,13 +40,14 @@ defmodule Ehos.SignIn.Clients.Deployments do
   def fetch(client_id) when is_binary(client_id) do
     with [application, environment] <- String.split(client_id, "/"),
          %Deployment{client_key: %{} = key} = deployment <- active(application, environment) do
-      {:ok, client(application, environment, key, agreed(deployment))}
+      {:ok, client(application, environment, key, deployment)}
     else
       _none -> :error
     end
   end
 
-  # The application's active deployment there, when it signs people in and its key is known.
+  # The application's active deployment there, when it signs people in or reads the people, and
+  # its key is known.
   defp active(application, environment) do
     Repo.one(
       from d in Deployment,
@@ -48,7 +56,8 @@ defmodule Ehos.SignIn.Clients.Deployments do
         where:
           a.name == ^application and e.name == ^environment and is_nil(e.removed_at) and
             d.state == :active and not is_nil(d.client_key) and
-            fragment("jsonb_typeof(?->'signIn') = 'object'", d.spec),
+            (fragment("jsonb_typeof(?->'signIn') = 'object'", d.spec) or
+               fragment("?->>'people' = 'read'", d.spec)),
         order_by: [desc: d.inserted_at, desc: d.id],
         limit: 1
     )
@@ -62,20 +71,38 @@ defmodule Ehos.SignIn.Clients.Deployments do
 
   defp agreed(_deployment), do: []
 
-  defp client(application, environment, key, others) do
-    address = Deployments.web_address(application, environment)
+  defp client(application, environment, key, deployment) do
     own = "#{application}/#{environment}"
+    reads? = deployment.spec["people"] == "read"
+
+    client = %Client{
+      client_id: own,
+      redirect_uri: nil,
+      post_logout_redirect_uri: nil,
+      jwks: %{"keys" => [key]},
+      own: own,
+      resources: %{},
+      grant_types: if(reads?, do: ["client_credentials"], else: []),
+      workload: if(reads?, do: {deployment.application_id, deployment.environment_id})
+    }
+
+    if is_map(deployment.spec["signIn"]),
+      do: signing_in(client, application, environment, agreed(deployment)),
+      else: client
+  end
+
+  defp signing_in(%Client{} = client, application, environment, others) do
+    address = Deployments.web_address(application, environment)
 
     resources =
       Map.new(others, &{Deployments.web_address(&1, environment), "#{&1}/#{environment}"})
 
     %Client{
-      client_id: own,
-      redirect_uri: address <> "/auth/ehos/callback",
-      post_logout_redirect_uri: address <> "/",
-      jwks: %{"keys" => [key]},
-      own: own,
-      resources: Map.put(resources, address, own)
+      client
+      | redirect_uri: address <> "/auth/ehos/callback",
+        post_logout_redirect_uri: address <> "/",
+        resources: Map.put(resources, address, client.own),
+        grant_types: Client.sign_in_grants() ++ client.grant_types
     }
   end
 end

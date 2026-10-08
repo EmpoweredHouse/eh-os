@@ -255,6 +255,20 @@ defmodule EhosWeb.SignIn.TokenTest do
       assert %{"error" => "invalid_target"} = json_response(conn, 400)
     end
 
+    @tag evidence: "D-81"
+    test "EHOS's own address is never a resource of a sign-in, so its pages hold no credential for EHOS",
+         context do
+      conn = exchange(context, code(context), %{"resource" => Credentials.issuer()})
+      assert %{"error" => "invalid_target"} = json_response(conn, 400)
+
+      body = signed_in(context)
+
+      assert %{"error" => "invalid_target"} =
+               context
+               |> refresh(body["refresh_token"], %{"resource" => Credentials.issuer()})
+               |> json_response(400)
+    end
+
     @tag evidence: "FM-16"
     test "a person whose role was removed since the code is refused, and the refusal recorded",
          context do
@@ -496,14 +510,16 @@ defmodule EhosWeb.SignIn.TokenTest do
     end
 
     test "a grant type EHOS does not serve is refused", context do
-      for grant_type <- [
-            "client_credentials",
-            "password",
-            "urn:ietf:params:oauth:grant-type:device_code"
-          ] do
+      for grant_type <- ["password", "urn:ietf:params:oauth:grant-type:device_code"] do
         params = Map.put(client_auth(context), "grant_type", grant_type)
         assert %{"error" => "unsupported_grant_type"} = params |> token() |> json_response(400)
       end
+    end
+
+    @tag evidence: "D-81"
+    test "client_credentials is refused to a client that does not read the people", context do
+      params = Map.put(client_auth(context), "grant_type", "client_credentials")
+      assert %{"error" => "unauthorized_client"} = params |> token() |> json_response(400)
     end
   end
 
@@ -1215,7 +1231,10 @@ defmodule EhosWeb.SignIn.TokenTest do
       assert document["token_endpoint"] == issuer <> "/oauth/token"
       assert document["userinfo_endpoint"] == issuer <> "/oauth/userinfo"
       assert document["response_types_supported"] == ["code"]
-      assert document["grant_types_supported"] == ["authorization_code", "refresh_token"]
+
+      assert document["grant_types_supported"] ==
+               ["authorization_code", "refresh_token", "client_credentials"]
+
       assert document["id_token_signing_alg_values_supported"] == ["Ed25519"]
       assert document["token_endpoint_auth_methods_supported"] == ["private_key_jwt"]
       assert document["code_challenge_methods_supported"] == ["S256"]

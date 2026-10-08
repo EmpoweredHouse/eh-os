@@ -9,7 +9,9 @@ defmodule Ehos.Accounts do
   alias Ehos.Accounts.{Person, PersonNotifier, PersonToken, Principal, Scope}
   alias Ehos.Audit
   alias Ehos.Authority
+  alias Ehos.People.Agreements
   alias Ehos.RoleBindings
+  alias Ehos.Workloads.Workload
 
   @manage "ehos.people.manage"
   @read "ehos.people.read"
@@ -115,7 +117,8 @@ defmodule Ehos.Accounts do
 
   @doc """
   One page of the people, in the order of their email, for a caller who holds `ehos.people.read`
-  at the whole platform (D-80). Only a manager may ask for `:disabled`. Returns the page and the
+  at the whole platform (D-80), or an application's workload while its agreement holds (D-81). Only
+  a manager may ask for `:disabled`. Returns the page and the
   `(email, id)` the next one starts after, `nil` on the last.
 
   A refusal is recorded; an allowed read is not, so a form that lists people does not grow the
@@ -126,7 +129,7 @@ defmodule Ehos.Accounts do
   def page_people(scope, %{states: states, q: q, limit: limit, after: after_key}) do
     capability = if :disabled in states, do: @manage, else: @read
 
-    if Authority.allowed?(scope && scope.person, capability, :platform) do
+    if may_read?(scope, capability) do
       people =
         Repo.all(
           from(p in Person, order_by: [p.email, p.id], limit: ^(limit + 1))
@@ -145,13 +148,14 @@ defmodule Ehos.Accounts do
 
   @doc """
   The person `id` names, a disabled one included, for a caller who holds `ehos.people.read` at the
-  whole platform (D-80). The capability is asked before the id is looked up, so a caller without it
+  whole platform (D-80), or an application's workload while its agreement holds (D-81). The
+  capability is asked before the id is looked up, so a caller without it
   learns nothing of who exists. An id that is not a person's is `:not_found`.
   """
   @spec read_person(Scope.t() | nil, term()) ::
           {:ok, Person.t()} | {:error, :forbidden | :not_found}
   def read_person(scope, id) do
-    if Authority.allowed?(scope && scope.person, @read, :platform) do
+    if may_read?(scope, @read) do
       case get_person(id) do
         %Person{} = person -> {:ok, person}
         nil -> {:error, :not_found}
@@ -198,6 +202,18 @@ defmodule Ehos.Accounts do
   def state(%Person{disabled_at: %DateTime{}}), do: :disabled
   def state(%Person{confirmed_at: %DateTime{}}), do: :joined
   def state(%Person{}), do: :invited
+
+  # D-81: an application's workload reads what a holder of ehos.people.read does (D-80): it is
+  # never listed the disabled, which needs ehos.people.manage, and reads one by id as a reader does;
+  # and only while a people manager's agreement for it holds, asked at each call, so a withdrawal
+  # refuses the next one.
+  defp may_read?(%Scope{workload: %Workload{} = workload}, capability),
+    do:
+      capability == @read and
+        Agreements.reading?(workload.application_id, workload.environment_id)
+
+  defp may_read?(scope, capability),
+    do: Authority.allowed?(scope && scope.person, capability, :platform)
 
   # Audit keeps an id that names nobody, or is not one, aside in the row's details.
   defp refuse_reading(scope, capability, id) do
