@@ -58,8 +58,8 @@ Its files are in `~/.ehos/trial` (`--name` chooses another installation). Run on
 **The server's size** ([D-84](adr/0084-up-takes-the-server-s-size-in-the-provider-s-own-terms-keeps-it-and-resizes-a-server-in-place.md),
 proposed) is given to `up` in the provider's terms: `--ocpus` and `--memory-gb` on Oracle (2 and
 12 unless given, 1 to 64 GB per OCPU), `--instance-type` on AWS (an arm64 type, `t4g.large` unless
-given) and on GCP (an x86 machine type, `e2-standard-2` unless given). `up` keeps a size it was
-given until it is given another, as it keeps the availability domain. Another size on a server
+given) and on GCP (an E2, N1, N2, N2D, T2D, C2, C2D, C3 or C3D machine type, `e2-standard-2`
+unless given). `up` keeps a size it was given until it is given another, as it keeps the availability domain. Another size on a server
 that exists is changed in place: the server restarts, so its applications are down for a few
 minutes, and its disk and address stay. A size that would replace the server instead is refused
 without `--replace`. A resize the provider refuses after stopping the server, such as a type the
@@ -68,8 +68,8 @@ with the size it had.
 
 **A second installation in the same account** takes another `--name`: its server, network, key
 pair and files are its own, and its tunnel takes the first port from 16443 that no other
-installation's open tunnel holds. Oracle's Always Free tier covers 2 OCPUs and 12 GB across the whole tenancy, so two free installations take
-`--ocpus 1 --memory-gb 6` each; on a Pay As You Go account, what is beyond that is billed. Two
+installation's open tunnel holds. Oracle's Always Free tier covers 2 OCPUs and 12 GB across the
+whole tenancy, so two free installations take `--ocpus 1 --memory-gb 6` each; on a Pay As You Go account, what is beyond that is billed. Two
 installations in one account have not been run yet (#253).
 
 ## 2 · Open the tunnel

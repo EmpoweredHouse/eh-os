@@ -77,8 +77,9 @@ Chosen options: **1 and A**, proposed, awaiting the user.
   not kept.
 - The modules check what they can at plan time: on Oracle, whole OCPUs from 1 and 1 to 64 GB per
   OCPU; on AWS, a precondition that the type is arm64, and CPU credits set only on a burstable
-  type; on GCP, a validation that refuses the Arm series (T2A, C4A, N4A) and the series that take
-  only Hyperdisk (C4, C4D, N4, N4D, X4).
+  type; on GCP, a validation that admits only the x86 series that take a pd-balanced disk (E2, N1,
+  N2, N2D, T2D, C2, C2D, C3, C3D), since the Arm series cannot boot the image and the newer series
+  take only Hyperdisk.
 
 ### Consequences
 

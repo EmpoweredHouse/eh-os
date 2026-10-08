@@ -39,7 +39,8 @@ defmodule Mix.Tasks.Ehos.Server do
       unless given (D-84). Oracle's Always Free tier covers 2 OCPUs and 12 GB in all, so two
       installations in one free account take 1 and 6 each.
     * `--instance-type` — on AWS, the EC2 instance type, an arm64 one, `t4g.large` unless given;
-      on GCP, the machine type, an x86 one, `e2-standard-2` unless given (D-83, D-84).
+      on GCP, the machine type, of an x86 series that takes a pd-balanced disk (E2, N2, C3 and
+      the like), `e2-standard-2` unless given (D-83, D-84).
     * Each size option is kept by `up` until another is given, as the availability domain is.
       Another size resizes the server in place, which restarts it; a size the plan can only reach
       by replacing the server is refused without `--replace`.

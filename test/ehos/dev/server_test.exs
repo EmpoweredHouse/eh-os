@@ -302,7 +302,7 @@ defmodule Ehos.Dev.ServerTest do
       assert %{"ocpus" => 1, "memory_gbs" => 6} = vars.()
 
       assert [resized] = for({:progress, "Resizing ehos-trial" <> _ = l} <- drain(), do: l)
-      assert resized =~ "memory_gbs :default → 6, ocpus :default → 1"
+      assert resized =~ "memory_gbs default → 6, ocpus default → 1"
 
       assert {:ok, _} = Server.up(opts)
       assert %{"ocpus" => 1, "memory_gbs" => 6} = vars.()

@@ -129,7 +129,7 @@ defmodule Ehos.Dev.Server do
         {:error,
          message <>
            ". Restoring #{vars_path(server)} failed (#{:file.format_error(reason)}): " <>
-           "it now names what was refused, so give `up` the previous options"}
+           "it now names what was not applied, so give `up` the previous options"}
     end
   end
 
@@ -438,7 +438,7 @@ defmodule Ehos.Dev.Server do
 
     for {variable, value} <- Enum.sort(size),
         recorded[variable] != value,
-        do: "#{variable} #{inspect(Map.get(recorded, variable, :default))} → #{inspect(value)}"
+        do: "#{variable} #{Map.get(recorded, variable, "default")} → #{value}"
   end
 
   # D-84: a server that exists is resized in place, which every provider does by stopping and
