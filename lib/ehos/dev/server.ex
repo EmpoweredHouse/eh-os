@@ -12,7 +12,8 @@ defmodule Ehos.Dev.Server do
       another place, which would leave this server running where no command reaches it. An
       installation made before D-83 has none and is Oracle's;
     * `server.tfvars.json`, the module's variables, none of them secret: the provider's account,
-      region and profile, the public SSH key, and the addresses SSH is admitted from;
+      region and profile, the server's size once one was given (D-84), the public SSH key, and
+      the addresses SSH is admitted from;
     * `terraform.tfstate`, OpenTofu's state, encrypted under the passphrase in
       `EHOS_STATE_PASSPHRASE`, which OpenTofu gets in its environment and never on a command line;
     * `known_hosts`, the server's SSH host key, recorded when `up` first reaches it;
@@ -68,6 +69,9 @@ defmodule Ehos.Dev.Server do
       address, asked of `:detect_address`.
     * `:availability_domain` — which availability domain, from 0. Defaults to the one `up` used
       before, or 0.
+    * `:ocpus` and `:memory_gb` on Oracle, `:instance_type` on AWS and GCP — the server's size
+      (D-84); see `Ehos.Dev.Server.Provider.size/3`. Each defaults to the one `up` used before,
+      or the module's default. Changing it resizes the server in place, with a restart.
     * `:replace` — let `up` remove or replace the server when the module says so. Defaults to
       false, and `up` then refuses such a plan without changing anything.
     * `:runner`, `:progress`, `:sleep`, `:detect_address` — for tests.
@@ -80,12 +84,14 @@ defmodule Ehos.Dev.Server do
     with {:ok, server} <- setup(opts),
          {:ok, public_key} <- read_public_key(server),
          {:ok, provider_vars} <- Provider.variables(server.provider, opts, server.place),
+         {:ok, size} <- Provider.size(server.provider, opts, recorded_vars(server)),
          {:ok, ssh_from} <- ssh_from(opts) do
       # A plan refused for removing the server leaves the variables as they were, so the next
       # `up` without options plans what the server already is.
       before = File.read(vars_path(server))
 
-      vars = variables(server, provider_vars, public_key, ssh_from, opts)
+      vars = server |> variables(provider_vars, public_key, ssh_from, opts) |> Map.merge(size)
+      resizing(server, size)
 
       with :ok <- same_place(server, vars),
            :ok <- write_vars(server, vars),
@@ -149,14 +155,14 @@ defmodule Ehos.Dev.Server do
   @doc """
   Opens an SSH tunnel from `127.0.0.1:<port>` on this machine to the server's API server, in the
   background, and writes the installation's `kubeconfig` with a context `ehos-<name>` pointing
-  at it. A tunnel already open is kept. Same options as `up/1`, and `:port` (defaults to
-  #{@default_port}).
+  at it. A tunnel already open is kept. Same options as `up/1`, and `:port`, which defaults to the
+  port this installation's tunnel used before, else the first from #{@default_port} that no other
+  installation's open tunnel holds.
   """
   @spec tunnel(keyword()) :: result()
   def tunnel(opts \\ []) do
-    port = Keyword.get(opts, :port, @default_port)
-
     with {:ok, server} <- setup(opts),
+         port = Keyword.get_lazy(opts, :port, fn -> default_port(server) end),
          :ok <- require_vars(server),
          :ok <- init(server),
          {:ok, address} <- refreshed_address(server),
@@ -406,13 +412,36 @@ defmodule Ehos.Dev.Server do
 
   # A variable `up` wrote before, so running it again without the option keeps it: a different
   # availability domain is a different server.
+  defp previous(server, key, default), do: Map.get(recorded_vars(server), key, default)
+
+  # The variables the last `up` wrote, or none.
   # sobelow_skip ["Traversal.FileModule"]
-  defp previous(server, key, default) do
+  defp recorded_vars(server) do
     with {:ok, contents} <- File.read(vars_path(server)),
-         {:ok, %{^key => value}} <- Jason.decode(contents) do
-      value
+         {:ok, %{} = vars} <- Jason.decode(contents) do
+      vars
     else
-      _none -> default
+      _none -> %{}
+    end
+  end
+
+  # D-84: a server that exists is resized in place, which every provider does by stopping and
+  # starting it; its disk and its address stay. The plan check still refuses a size that would
+  # replace it, such as an AWS type the server's zone does not offer.
+  defp resizing(server, size) do
+    recorded = recorded_vars(server)
+
+    changed =
+      for {variable, value} <- Enum.sort(size),
+          recorded[variable] != value,
+          do: "#{variable} #{Map.get(recorded, variable, "as the module's default")} → #{value}"
+
+    if changed != [] and File.exists?(Path.join(server.dir, "terraform.tfstate")) do
+      server.progress.(
+        "Asking ehos-#{server.name} for another size (#{Enum.join(changed, ", ")}): where it " <>
+          "differs from the server's, the provider stops and starts the server to resize it, " <>
+          "and its disk and address stay"
+      )
     end
   end
 
@@ -735,6 +764,28 @@ defmodule Ehos.Dev.Server do
 
       result ->
         failure("sh", result)
+    end
+  end
+
+  # The port this installation's tunnel went to before, or the first from 16443 that no
+  # other installation's tunnel records: two installations' tunnels on one port would fail, the
+  # second with `ExitOnForwardFailure` (#253).
+  # sobelow_skip ["Traversal.FileModule"]
+  defp default_port(server) do
+    case tunnel_target(server) do
+      %{"port" => port} when is_integer(port) ->
+        port
+
+      _none ->
+        taken =
+          for path <- Path.wildcard(Path.join([Path.dirname(server.dir), "*", "tunnel.json"])),
+              Path.dirname(path) != server.dir,
+              {:ok, contents} <- [File.read(path)],
+              {:ok, %{"port" => port}} <- [Jason.decode(contents)],
+              into: MapSet.new(),
+              do: port
+
+        Enum.find(Stream.iterate(@default_port, &(&1 + 1)), &(&1 not in taken))
     end
   end
 

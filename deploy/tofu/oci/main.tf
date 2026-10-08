@@ -125,6 +125,8 @@ resource "oci_core_instance" "server" {
   shape               = "VM.Standard.A1.Flex"
   freeform_tags       = local.tags
 
+  # D-84: another size (`up --ocpus --memory-gb`) is set in place; Oracle restarts the instance,
+  # keeping its boot volume and its address.
   shape_config {
     ocpus         = var.ocpus
     memory_in_gbs = var.memory_gbs

@@ -34,6 +34,18 @@ defmodule Mix.Tasks.Ehos.ServerTest do
       end
 
     assert error.message =~ "EHOS_STATE_PASSPHRASE"
+
+    for size <- [~w(--ocpus 1 --memory-gb 6), ~w(--instance-type t4g.xlarge)] do
+      error = assert_raise Mix.Error, fn -> Server.run(~w(up) ++ size) end
+      assert error.message =~ "EHOS_STATE_PASSPHRASE"
+    end
+  end
+
+  test "takes a size on up alone, which resizes the server" do
+    for args <- [~w(status --ocpus 1), ~w(down --yes --instance-type t4g.large)] do
+      error = assert_raise Mix.Error, fn -> Server.run(args) end
+      assert error.message =~ "are for `up`"
+    end
   end
 
   test "removes nothing when down is not confirmed" do

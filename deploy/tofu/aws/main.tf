@@ -40,6 +40,10 @@ data "aws_ec2_instance_type_offerings" "server" {
   }
 }
 
+data "aws_ec2_instance_type" "server" {
+  instance_type = var.instance_type
+}
+
 locals {
   zones = sort(setintersection(
     data.aws_availability_zones.all.names,
@@ -156,9 +160,14 @@ resource "aws_instance" "server" {
 
   # Standard credits: past its baseline (30% of each vCPU) the instance slows down rather than
   # billing extra CPU no one would notice, a crash loop's included. It starts with no credits, so
-  # the first boot and the first install run at that baseline, slower than they could.
-  credit_specification {
-    cpu_credits = "standard"
+  # the first boot and the first install run at that baseline, slower than they could. Only a
+  # burstable type (T4g) has credits; another (D-84: `up --instance-type`) has none to set.
+  dynamic "credit_specification" {
+    for_each = data.aws_ec2_instance_type.server.burstable_performance_supported ? [1] : []
+
+    content {
+      cpu_credits = "standard"
+    }
   }
 
   root_block_device {
@@ -186,6 +195,14 @@ resource "aws_instance" "server" {
   # --replace` asks for explicitly (D-77).
   lifecycle {
     ignore_changes = [ami, user_data_base64]
+
+    # D-84: the AMI is Canonical's for arm64, so another type is a Graviton one. Another type of
+    # the same architecture is set in place: the provider stops the instance, changes it and
+    # starts it, and the Elastic IP and the volume stay.
+    precondition {
+      condition     = contains(data.aws_ec2_instance_type.server.supported_architectures, "arm64")
+      error_message = "The instance type is not arm64, and the image is: choose a Graviton type, such as t4g.large or m7g.large."
+    }
   }
 }
 

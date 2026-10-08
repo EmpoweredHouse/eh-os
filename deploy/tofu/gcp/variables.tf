@@ -30,9 +30,16 @@ variable "availability_domain" {
 }
 
 variable "machine_type" {
-  description = "The Compute Engine machine type (D-83: e2-standard-2, 2 vCPUs and 8 GB)."
+  description = "The Compute Engine machine type (D-83: e2-standard-2, 2 vCPUs and 8 GB; D-84: `up --instance-type`). An x86 type, as the image is."
   type        = string
   default     = "e2-standard-2"
+
+  # Compute Engine's Arm series (Ampere's T2A, Google's Axion C4A and N4A) cannot boot the amd64
+  # image the module takes.
+  validation {
+    condition     = !can(regex("^(t2a|c4a|n4a)-", var.machine_type))
+    error_message = "machine_type is an x86 type: T2A, C4A and N4A are Arm, and the image is amd64."
+  }
 }
 
 variable "disk_gb" {

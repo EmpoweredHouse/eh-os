@@ -163,6 +163,75 @@ defmodule Ehos.Dev.Server.Provider do
     end
   end
 
+  @size_options %{
+    oci: [ocpus: "ocpus", memory_gb: "memory_gbs"],
+    aws: [instance_type: "instance_type"],
+    gcp: [instance_type: "machine_type"]
+  }
+
+  @size_flags [ocpus: "--ocpus", memory_gb: "--memory-gb", instance_type: "--instance-type"]
+
+  @doc """
+  The options that size the server on a provider, each with the module's variable it sets (D-84):
+  an Oracle flex shape's OCPUs and memory, an EC2 instance type, a Compute Engine machine type.
+  """
+  @spec size_options(t()) :: [{atom(), String.t()}]
+  def size_options(provider), do: Map.fetch!(@size_options, provider)
+
+  @doc """
+  The server's size as the module's variables, from `opts` and, for what they do not give, the
+  `recorded` variables of the last `up`; what neither holds is left to the module's default
+  (D-84). An option of another provider's is refused, as is a value no provider would take.
+
+      iex> Ehos.Dev.Server.Provider.size(:oci, [ocpus: 1], %{"memory_gbs" => 6})
+      {:ok, %{"ocpus" => 1, "memory_gbs" => 6}}
+
+      iex> Ehos.Dev.Server.Provider.size(:gcp, [instance_type: "e2-standard-4"], %{})
+      {:ok, %{"machine_type" => "e2-standard-4"}}
+  """
+  @spec size(t(), keyword(), map()) :: {:ok, %{String.t() => term()}} | {:error, String.t()}
+  def size(provider, opts, recorded) do
+    own = size_options(provider)
+
+    foreign =
+      for {option, _flag} <- @size_flags,
+          opts[option] != nil,
+          not Keyword.has_key?(own, option),
+          do: option
+
+    case foreign do
+      [] ->
+        Enum.reduce_while(own, {:ok, %{}}, fn {option, variable}, {:ok, size} ->
+          option |> size_value(opts[option], recorded[variable]) |> add_size(variable, size)
+        end)
+
+      options ->
+        flags = Enum.map_join(options, " and ", &@size_flags[&1])
+        own_flags = Enum.map_join(own, " and ", fn {option, _variable} -> @size_flags[option] end)
+
+        {:error,
+         "#{flags} does not size a server on #{name(provider)}; give #{own_flags} there (D-84)"}
+    end
+  end
+
+  defp add_size({:ok, nil}, _variable, size), do: {:cont, {:ok, size}}
+  defp add_size({:ok, value}, variable, size), do: {:cont, {:ok, Map.put(size, variable, value)}}
+  defp add_size({:error, message}, _variable, _size), do: {:halt, {:error, message}}
+
+  defp size_value(_option, nil, recorded), do: {:ok, recorded}
+
+  defp size_value(option, value, _recorded) when option in [:ocpus, :memory_gb] do
+    if is_integer(value) and value >= 1,
+      do: {:ok, value},
+      else: {:error, "#{@size_flags[option]} is a whole number from 1, not #{inspect(value)}"}
+  end
+
+  defp size_value(:instance_type, value, _recorded) do
+    if is_binary(value) and value =~ ~r/\A[a-z0-9][a-z0-9.-]{0,62}\z/,
+      do: {:ok, value},
+      else: {:error, "--instance-type is a type's name, such as t4g.large, not #{inspect(value)}"}
+  end
+
   @doc """
   What `installation.json` records from the module's variables: the provider, its `identity/1`,
   and the profile the next command uses again.
