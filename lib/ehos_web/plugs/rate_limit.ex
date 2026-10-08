@@ -1,0 +1,42 @@
+defmodule EhosWeb.Plugs.RateLimit do
+  @moduledoc """
+  Bounds how often one principal calls a part of EHOS's API (D-80), after
+  `EhosWeb.Plugs.APIAuth` has named them: `limit` calls in each window of `window_ms`, counted
+  under `name`. One more is answered 429 with `Retry-After`, in seconds, and reaches nothing.
+
+  The limit comes from the application's environment, `:ehos, :rate_limits`, by `name`, so a test
+  can set a small one; without one, `limit` and `window_ms` given here apply.
+  """
+
+  @behaviour Plug
+
+  import Plug.Conn
+
+  @impl true
+  def init(opts), do: Map.new(opts)
+
+  @impl true
+  def call(%{assigns: %{current_scope: %{person: %{id: id}}}} = conn, %{name: name} = opts) do
+    %{limit: limit, window_ms: window_ms} =
+      Map.merge(
+        opts,
+        :ehos
+        |> Application.get_env(:rate_limits, %{})
+        |> Map.new()
+        |> Map.get(name, %{})
+        |> Map.new()
+      )
+
+    case Ehos.RateLimit.hit("#{name}:#{id}", window_ms, limit) do
+      {:allow, _count} ->
+        conn
+
+      {:deny, retry_after_ms} ->
+        conn
+        |> put_resp_header("retry-after", Integer.to_string(div(retry_after_ms, 1000) + 1))
+        |> put_status(:too_many_requests)
+        |> Phoenix.Controller.json(%{errors: %{detail: "too many calls; try again later"}})
+        |> halt()
+    end
+  end
+end

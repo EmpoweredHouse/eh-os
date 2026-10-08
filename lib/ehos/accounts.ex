@@ -99,6 +99,138 @@ defmodule Ehos.Accounts do
     end
   end
 
+  @typedoc "A person's state, as the people API names it (D-80)."
+  @type state :: :invited | :joined | :disabled
+
+  @typedoc """
+  What `page_people/2` is asked: the states to list, a prefix of the name or the email, at most
+  how many, and the `(email, id)` after which the page starts.
+  """
+  @type page_query :: %{
+          states: [state()],
+          q: String.t() | nil,
+          limit: pos_integer(),
+          after: {String.t(), Ecto.UUID.t()} | nil
+        }
+
+  @doc """
+  One page of the people, in the order of their email, for a caller who holds `ehos.people.read`
+  at the whole platform (D-80). Only a manager may ask for `:disabled`. Returns the page and the
+  `(email, id)` the next one starts after, `nil` on the last.
+
+  A refusal is recorded; an allowed read is not, so a form that lists people does not grow the
+  record with each view.
+  """
+  @spec page_people(Scope.t() | nil, page_query()) ::
+          {:ok, [Person.t()], {String.t(), Ecto.UUID.t()} | nil} | {:error, :forbidden}
+  def page_people(scope, %{states: states, q: q, limit: limit, after: after_key}) do
+    capability = if :disabled in states, do: @manage, else: @read
+
+    if Authority.allowed?(scope && scope.person, capability, :platform) do
+      people =
+        Repo.all(
+          from(p in Person, order_by: [p.email, p.id], limit: ^(limit + 1))
+          |> where(^in_states(states))
+          |> where(^starting_with(q))
+          |> where(^after_key(after_key))
+        )
+
+      {page, more} = Enum.split(people, limit)
+      next = if more != [] and page != [], do: key(List.last(page))
+      {:ok, page, next}
+    else
+      refuse_reading(scope, capability, nil)
+    end
+  end
+
+  @doc """
+  The person `id` names, a disabled one included, for a caller who holds `ehos.people.read` at the
+  whole platform (D-80). The capability is asked before the id is looked up, so a caller without it
+  learns nothing of who exists. An id that is not a person's is `:not_found`.
+  """
+  @spec read_person(Scope.t() | nil, term()) ::
+          {:ok, Person.t()} | {:error, :forbidden | :not_found}
+  def read_person(scope, id) do
+    if Authority.allowed?(scope && scope.person, @read, :platform) do
+      case get_person(id) do
+        %Person{} = person -> {:ok, person}
+        nil -> {:error, :not_found}
+      end
+    else
+      refuse_reading(scope, @read, id)
+    end
+  end
+
+  @doc """
+  The person `id` names, for a caller about to change them with `action`, one of the actions a
+  manager takes (D-80). The capability is asked first, and a refusal recorded, so a caller without
+  it learns nothing of who exists; the change itself asks again, under its lock.
+  """
+  @spec person_to_manage(Scope.t() | nil, Audit.action(), term()) ::
+          {:ok, Person.t()} | {:error, :forbidden | :not_found}
+  def person_to_manage(scope, action, id) do
+    with :ok <- may_manage_people(scope, action, id) do
+      case get_person(id) do
+        %Person{} = person -> {:ok, person}
+        nil -> {:error, :not_found}
+      end
+    end
+  end
+
+  @doc """
+  Whether the caller may take `action`, one a manager takes, asked without a lock, and a refusal
+  recorded (D-80). Asked before a decision that takes D-47's lock, so a caller who may not cannot
+  hold every change to the bindings up; the decision asks again under the lock.
+  """
+  @spec may_manage_people(Scope.t() | nil, Audit.action(), term()) :: :ok | {:error, :forbidden}
+  def may_manage_people(scope, action, subject \\ nil) do
+    if manager?(scope) do
+      :ok
+    else
+      # The row names whom the attempt was aimed at; Audit keeps an id that names nobody aside.
+      _ = Audit.refused(scope, action, :forbidden, capability: @manage, subject_id: subject)
+      {:error, :forbidden}
+    end
+  end
+
+  @doc "A person's state as the people API names it (D-80)."
+  @spec state(Person.t()) :: state()
+  def state(%Person{disabled_at: %DateTime{}}), do: :disabled
+  def state(%Person{confirmed_at: %DateTime{}}), do: :joined
+  def state(%Person{}), do: :invited
+
+  # Audit keeps an id that names nobody, or is not one, aside in the row's details.
+  defp refuse_reading(scope, capability, id) do
+    _ = Audit.refused(scope, "person.read", :forbidden, capability: capability, subject_id: id)
+    {:error, :forbidden}
+  end
+
+  defp key(%Person{email: email, id: id}), do: {email, id}
+
+  defp in_states(states) do
+    Enum.reduce(states, dynamic(false), fn
+      :disabled, acc -> dynamic([p], ^acc or not is_nil(p.disabled_at))
+      :joined, acc -> dynamic([p], ^acc or (is_nil(p.disabled_at) and not is_nil(p.confirmed_at)))
+      :invited, acc -> dynamic([p], ^acc or (is_nil(p.disabled_at) and is_nil(p.confirmed_at)))
+    end)
+  end
+
+  defp starting_with(nil), do: dynamic(true)
+
+  defp starting_with(q) do
+    prefix = String.replace(q, ~r/[\\%_]/u, "\\\\\\0") <> "%"
+    dynamic([p], ilike(p.email, ^prefix) or ilike(p.name, ^prefix))
+  end
+
+  defp after_key(nil), do: dynamic(true)
+
+  defp after_key({email, id}),
+    do:
+      dynamic(
+        [p],
+        fragment("(?, ?) > (?::citext, ?)", p.email, p.id, ^email, type(^id, Ecto.UUID))
+      )
+
   @doc """
   How each principal is shown, by id: a person by their email, an agent by its name and its
   owner's email. An id that names nobody is left out.
@@ -195,15 +327,23 @@ defmodule Ehos.Accounts do
   by a caller who could have bound each of their bindings themselves, so the link gives the caller
   nothing they could not give themselves (D-47); otherwise it is refused as `:beyond_inviter`.
 
-  `name:` gives the person a name (D-80), which an invitation again also replaces.
+  `name:` gives the person a name (D-80), which an invitation again also replaces. `hand_link:
+  false`, which the API passes, invites without mail and hands no link to anyone (`:none`): a
+  sign-in link goes only into the console, never into another system's responses and logs (D-80).
   """
   @spec invite_person(Scope.t() | nil, String.t(), (String.t() -> String.t()), keyword()) ::
-          {:ok, Person.t(), :mailed | {:link, String.t()}}
+          {:ok, Person.t(), :mailed | {:link, String.t()} | :none}
           | {:error,
              :forbidden | :joined | :beyond_inviter | :disabled | :not_mailed | Ecto.Changeset.t()}
   def invite_person(scope, email, magic_link_url_fun, opts \\ [])
       when is_binary(email) and is_function(magic_link_url_fun, 1) do
-    delivery = if Ehos.Mailer.enabled?(), do: "mail", else: "link"
+    delivery =
+      cond do
+        Ehos.Mailer.enabled?() -> "mail"
+        Keyword.get(opts, :hand_link, true) -> "link"
+        true -> "none"
+      end
+
     entry = [capability: @manage, details: %{"delivery" => delivery}]
 
     decided =
@@ -213,11 +353,10 @@ defmodule Ehos.Accounts do
 
         with :ok <- authorize_manager(scope),
              :ok <- not_joined(email),
-             {:ok, person, token} <- invite_person(email),
+             {:ok, person, url} <- invitation(delivery, email, magic_link_url_fun),
              {:ok, person} <- named(person, Keyword.get(opts, :name)),
              :ok <- within_inviter(delivery, scope, person) do
-          {:ok, {person, magic_link_url_fun.(token)},
-           subject_id: person.id, details: %{"email" => person.email}}
+          {:ok, {person, url}, subject_id: person.id, details: %{"email" => person.email}}
         end
       end)
 
@@ -236,7 +375,24 @@ defmodule Ehos.Accounts do
       else: Repo.update(Person.name_changeset(person, %{name: name}))
   end
 
+  # D-80: an invitation that hands its link to nobody makes no link, so no live token waits unsent.
+  defp invitation("none", email, _magic_link_url_fun) do
+    with {:ok, person} <- fetch_or_register_person(email),
+         false <- Person.disabled?(person) do
+      {:ok, person, nil}
+    else
+      true -> {:error, :disabled}
+      {:error, _changeset} = error -> error
+    end
+  end
+
+  defp invitation(_delivery, email, magic_link_url_fun) do
+    with {:ok, person, token} <- invite_person(email),
+         do: {:ok, person, magic_link_url_fun.(token)}
+  end
+
   defp deliver_invitation("link", person, url), do: {:ok, person, {:link, url}}
+  defp deliver_invitation("none", person, _url), do: {:ok, person, :none}
 
   # A relay that refuses leaves the person, who can be invited again.
   defp deliver_invitation("mail", person, url) do
@@ -254,7 +410,7 @@ defmodule Ehos.Accounts do
 
   # D-47: a link handed to the inviter carries everything the invitee holds. A refusal here rolls
   # the invitation's token back with the decision.
-  defp within_inviter("mail", _scope, _invitee), do: :ok
+  defp within_inviter(delivery, _scope, _invitee) when delivery in ["mail", "none"], do: :ok
 
   defp within_inviter("link", %Scope{person: inviter}, invitee) do
     if RoleBindings.covers?(inviter, invitee),

@@ -80,6 +80,22 @@ defmodule EhosWeb.Router do
     post "/deployments", DeploymentController, :create
   end
 
+  # D-80: the people, read and managed through the API, at most 600 calls a minute per principal.
+  pipeline :people_api do
+    plug EhosWeb.Plugs.RateLimit, name: :people_api, limit: 600, window_ms: 60_000
+  end
+
+  scope "/api/people", EhosWeb do
+    pipe_through [:api, :people_api]
+
+    get "/", PeopleController, :index
+    post "/", PeopleController, :create
+    get "/:id", PeopleController, :show
+    patch "/:id", PeopleController, :update
+    post "/:id/disable", PeopleController, :disable
+    post "/:id/enable", PeopleController, :enable
+  end
+
   # Enable LiveDashboard and Swoosh mailbox preview in development
   if Application.compile_env(:ehos, :dev_routes) do
     # If you want to use the LiveDashboard in production, you should put

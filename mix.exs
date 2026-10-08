@@ -115,6 +115,8 @@ defmodule Ehos.MixProject do
       # The SMTP adapter's transport (D-36).
       {:gen_smtp, "~> 1.3"},
       {:req, "~> 0.5"},
+      # D-80: the people API is rate-limited per principal, in memory on each node.
+      {:hammer, "~> 7.5"},
       {:telemetry_metrics, "~> 1.0"},
       {:telemetry_poller, "~> 1.0"},
       {:gettext, "~> 0.26"},

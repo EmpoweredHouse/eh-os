@@ -1,0 +1,264 @@
+defmodule EhosWeb.PeopleController do
+  @moduledoc """
+  The people through EHOS's API (D-80), for a caller `EhosWeb.Plugs.APIAuth` has authenticated and
+  `EhosWeb.Plugs.RateLimit` has let through. `Ehos.Accounts` authorizes, decides and records, as it
+  does for the console; `docs/people-api.md` describes each call.
+
+  A person is `{id, email, name, state}`. Every write and every refusal is recorded with
+  `via: api`; an allowed read is not. A request that is not well formed is answered 422 and
+  recorded nowhere, as no decision was made about anyone.
+  """
+
+  use EhosWeb, :controller
+
+  alias Ehos.Accounts
+  alias Ehos.Accounts.Person
+  alias EhosWeb.PersonAuth
+
+  @states %{"invited" => :invited, "joined" => :joined, "disabled" => :disabled}
+  @default_limit 100
+  @max_limit 500
+  # A prefix longer than any name or email matches nothing, so it is refused; counted in bytes, as
+  # one character a person sees can hold any number of code points (D-75).
+  @max_q_bytes 2048
+
+  @doc false
+  def index(conn, params) do
+    case page_query(params) do
+      {:ok, query} ->
+        conn.assigns.current_scope |> Accounts.page_people(query) |> listed(conn, params)
+
+      {:error, detail} ->
+        unprocessable(conn, detail)
+    end
+  end
+
+  defp listed({:ok, people, next}, conn, params),
+    do: conn |> next_link(params, next) |> json(%{people: Enum.map(people, &person/1)})
+
+  defp listed({:error, :forbidden}, conn, _params),
+    do: forbidden(conn, "this needs ehos.people.read, and ehos.people.manage for disabled people")
+
+  @doc false
+  def show(conn, %{"id" => id}) do
+    case Accounts.read_person(conn.assigns.current_scope, id) do
+      {:ok, person} -> json(conn, %{person: person(person)})
+      {:error, :forbidden} -> forbidden(conn, "this needs ehos.people.read")
+      {:error, :not_found} -> not_found(conn)
+    end
+  end
+
+  @doc false
+  def create(conn, params) do
+    # Refused before the body is read and before the invitation takes D-47's lock, so a caller who
+    # may not invite is answered 403 and recorded whatever they send, and cannot hold every change
+    # to the bindings up; the invitation asks again under the lock.
+    with :ok <- Accounts.may_manage_people(conn.assigns.current_scope, "person.invite"),
+         {:ok, email} <- given_text(params, "email", required: true),
+         {:ok, name} <- given_text(params, "name") do
+      conn.assigns.current_scope
+      |> Accounts.invite_person(email, &url(~p"/people/log-in/#{&1}"),
+        name: name,
+        hand_link: false
+      )
+      |> invited(conn)
+    else
+      error -> refused(conn, error)
+    end
+  end
+
+  @doc false
+  def update(conn, %{"id" => id}) do
+    scope = conn.assigns.current_scope
+
+    # The capability first, then the body, and the name only from the body: null or blank removes
+    # it.
+    with {:ok, person} <- Accounts.person_to_manage(scope, "person.rename", id),
+         :ok <- only_name(conn.body_params),
+         {:ok, name} <- new_name(conn.body_params),
+         {:ok, renamed} <- Accounts.rename_person(scope, person, name) do
+      json(conn, %{person: person(renamed)})
+    else
+      error -> refused(conn, error)
+    end
+  end
+
+  @doc false
+  def disable(conn, %{"id" => id}) do
+    scope = conn.assigns.current_scope
+
+    with {:ok, person} <- Accounts.person_to_manage(scope, "person.disable", id),
+         {:ok, {disabled, tokens}} <- Accounts.disable_person(scope, person) do
+      # Their sessions end now, open console pages included, as when disabled in the console.
+      :ok = PersonAuth.disconnect_sessions(tokens)
+      json(conn, %{person: person(disabled)})
+    else
+      error -> refused(conn, error)
+    end
+  end
+
+  @doc false
+  def enable(conn, %{"id" => id}) do
+    scope = conn.assigns.current_scope
+
+    with {:ok, person} <- Accounts.person_to_manage(scope, "person.enable", id),
+         {:ok, enabled} <- Accounts.enable_person(scope, person) do
+      json(conn, %{person: person(enabled)})
+    else
+      error -> refused(conn, error)
+    end
+  end
+
+  # The answer to an invitation: the person, and how the link went, never the link itself (D-80).
+  defp invited({:ok, person, delivery}, conn) do
+    delivery = if delivery == :mailed, do: "mailed", else: "none"
+    conn |> put_status(:created) |> json(%{person: person(person), delivery: delivery})
+  end
+
+  defp invited(error, conn), do: refused(conn, error)
+
+  defp refused(conn, {:error, :forbidden}),
+    do: forbidden(conn, "this needs ehos.people.manage")
+
+  defp refused(conn, {:error, :not_found}), do: not_found(conn)
+
+  defp refused(conn, {:error, %Ecto.Changeset{} = changeset}) do
+    conn
+    |> put_status(:unprocessable_entity)
+    |> json(%{errors: Ecto.Changeset.traverse_errors(changeset, &translate_error/1)})
+  end
+
+  defp refused(conn, {:error, detail}) when is_binary(detail), do: unprocessable(conn, detail)
+
+  defp refused(conn, {:error, reason}) when is_atom(reason) do
+    {status, detail} = refusal(reason)
+    conn |> put_status(status) |> json(%{errors: %{detail: detail, reason: reason}})
+  end
+
+  defp refusal(:joined),
+    do: {:conflict, "they have already joined; they ask the login page for a sign-in link"}
+
+  defp refusal(:disabled), do: {:conflict, "they are disabled; enable them first"}
+  defp refusal(:self), do: {:conflict, "nobody can disable themselves"}
+
+  defp refusal(:last_administrator),
+    do: {:conflict, "they are the last administrator of the platform"}
+
+  defp refusal(:not_mailed),
+    do: {:bad_gateway, "they are invited, but the mail could not be sent; invite them again"}
+
+  defp refusal(:beyond_inviter), do: {:forbidden, "they hold roles you could not bind yourself"}
+
+  defp new_name(%{"name" => nil}), do: {:ok, ""}
+  defp new_name(body), do: given_text(body, "name", required: true)
+
+  # D-80: a manager changes a name, and nothing else of someone.
+  defp only_name(body) do
+    case Map.keys(body) -- ["name"] do
+      [] -> :ok
+      other -> {:error, "only name can be changed; refused: #{Enum.join(Enum.sort(other), ", ")}"}
+    end
+  end
+
+  defp given_text(params, key, opts \\ []) do
+    case Map.fetch(params, key) do
+      {:ok, value} when is_binary(value) -> {:ok, value}
+      {:ok, nil} -> if opts[:required], do: missing(key), else: {:ok, nil}
+      {:ok, _other} -> {:error, "#{key} must be text"}
+      :error -> if opts[:required], do: missing(key), else: {:ok, nil}
+    end
+  end
+
+  defp missing(key), do: {:error, "#{key} is required"}
+
+  defp page_query(params) do
+    with {:ok, states} <- states(params["state"]),
+         {:ok, q} <- q(params["q"]),
+         {:ok, limit} <- limit(params["limit"]),
+         {:ok, after_key} <- after_key(params["after"]) do
+      {:ok, %{states: states, q: q, limit: limit, after: after_key}}
+    end
+  end
+
+  defp states(nil), do: {:ok, [:invited, :joined]}
+
+  defp states(given) when is_binary(given) do
+    names = given |> String.split(",", trim: true) |> Enum.uniq()
+
+    if names != [] and Enum.all?(names, &Map.has_key?(@states, &1)),
+      do: {:ok, Enum.map(names, &Map.fetch!(@states, &1))},
+      else: {:error, "state is a comma-separated list of invited, joined and disabled"}
+  end
+
+  defp states(_other),
+    do: {:error, "state is a comma-separated list of invited, joined and disabled"}
+
+  defp q(nil), do: {:ok, nil}
+
+  defp q(q) when is_binary(q) and q != "" and byte_size(q) <= @max_q_bytes, do: {:ok, q}
+
+  defp q(q) when is_binary(q) and q != "",
+    do: {:error, "q is at most #{@max_q_bytes} bytes"}
+
+  defp q(_other), do: {:error, "q is a non-empty prefix of a name or an email"}
+
+  defp limit(nil), do: {:ok, @default_limit}
+
+  defp limit(given) when is_binary(given) do
+    case Integer.parse(given) do
+      {limit, ""} when limit in 1..@max_limit -> {:ok, limit}
+      _other -> {:error, "limit is a whole number from 1 to #{@max_limit}"}
+    end
+  end
+
+  defp limit(_other), do: {:error, "limit is a whole number from 1 to #{@max_limit}"}
+
+  # The cursor is the last person's email and id, as JSON in unpadded base64url: opaque to the
+  # caller, and read back only when both are what they must be.
+  defp after_key(nil), do: {:ok, nil}
+
+  defp after_key(cursor) when is_binary(cursor) do
+    with {:ok, json} <- Base.url_decode64(cursor, padding: false),
+         {:ok, [email, id]} when is_binary(email) and byte_size(email) <= 640 <-
+           Jason.decode(json),
+         true <- Ehos.Text.storable?(email),
+         {:ok, id} <- Ecto.UUID.cast(id) do
+      {:ok, {email, id}}
+    else
+      _invalid -> {:error, "after is not a cursor this API gave"}
+    end
+  end
+
+  defp after_key(_other), do: {:error, "after is not a cursor this API gave"}
+
+  defp next_link(conn, _params, nil), do: conn
+
+  defp next_link(conn, params, {email, id}) do
+    cursor = Base.url_encode64(Jason.encode!([email, id]), padding: false)
+    query = params |> Map.take(["state", "q", "limit"]) |> Map.put("after", cursor)
+    put_resp_header(conn, "link", ~s(<#{url(~p"/api/people?#{query}")}>; rel="next"))
+  end
+
+  defp person(%Person{} = person),
+    do: %{
+      id: person.id,
+      email: person.email,
+      name: person.name,
+      state: Accounts.state(person)
+    }
+
+  defp forbidden(conn, detail),
+    do: conn |> put_status(:forbidden) |> json(%{errors: %{detail: detail}})
+
+  defp not_found(conn),
+    do: conn |> put_status(:not_found) |> json(%{errors: %{detail: "there is no such person"}})
+
+  defp unprocessable(conn, detail),
+    do: conn |> put_status(:unprocessable_entity) |> json(%{errors: %{detail: detail}})
+
+  defp translate_error({message, opts}) do
+    Enum.reduce(opts, message, fn {key, value}, acc ->
+      String.replace(acc, "%{#{key}}", fn _ -> to_string(value) end)
+    end)
+  end
+end
