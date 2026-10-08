@@ -81,14 +81,14 @@ defmodule Ehos.SignIn.Token do
   @spec token(map()) :: response()
   def token(params) when is_map(params) do
     with :ok <- served(),
-         {:ok, client} <- authenticate(params),
-         :ok <- within_rate(client) do
+         {:ok, client} <- authenticate(params) do
       grant(client, params["grant_type"], params)
     end
   end
 
-  # D-81: at most this many requests a minute from one client, counted once it has proved its key,
-  # so nobody else can spend a client's allowance by naming it. The application's environment,
+  # D-81: at most this many client credentials requests a minute from one client, counted once it
+  # has proved its key, so nobody else can spend a client's allowance by naming it. The sign-in
+  # grants, which every person signed in renews, are not counted. The application's environment,
   # `:ehos, :rate_limits, :token`, may set another, as for the people API.
   @token_limit 60
   @token_window_ms 60_000
@@ -126,7 +126,7 @@ defmodule Ehos.SignIn.Token do
         refresh(client, params)
 
       true ->
-        client_credentials(client, params)
+        with :ok <- within_rate(client), do: client_credentials(client, params)
     end
   end
 

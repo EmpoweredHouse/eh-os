@@ -400,6 +400,28 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
     assert Client.reads_people?(client)
   end
 
+  @tag evidence: "D-81"
+  test "a deployment that signs people in and reads them is one client with all three grants",
+       c do
+    {_private, public} = key()
+
+    both =
+      manifest()
+      |> Jason.decode!()
+      |> Map.merge(%{"schema" => "ehos.manifest/v3", "ehos_yaml" => "ehos.yaml/v3"})
+      |> put_in(["needs", "people"], "read")
+      |> Jason.encode!()
+
+    deployment = deploy(c, both)
+    reconcile(reported(deployment, public))
+
+    assert {:ok, %Client{} = client} = FromDeployments.fetch(client_id(c))
+    assert client.grant_types == ["authorization_code", "refresh_token", "client_credentials"]
+    assert client.workload == {deployment.application_id, deployment.environment_id}
+    assert client.redirect_uri =~ "/auth/ehos/callback"
+    assert Client.signs_in?(client) and Client.reads_people?(client)
+  end
+
   test "a client_id that names no application in an environment is none" do
     for id <- ["ledger", "ledger/production/x", "", "/", "nobody/production"] do
       assert FromDeployments.fetch(id) == :error, inspect(id)

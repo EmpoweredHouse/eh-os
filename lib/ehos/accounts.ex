@@ -203,9 +203,10 @@ defmodule Ehos.Accounts do
   def state(%Person{confirmed_at: %DateTime{}}), do: :joined
   def state(%Person{}), do: :invited
 
-  # D-81: an application's workload reads what a holder of ehos.people.read does, never the
-  # disabled, and only while a people manager's agreement for it holds, asked at each call, so a
-  # withdrawal refuses the next one.
+  # D-81: an application's workload reads what a holder of ehos.people.read does (D-80): it is
+  # never listed the disabled, which needs ehos.people.manage, and reads one by id as a reader does;
+  # and only while a people manager's agreement for it holds, asked at each call, so a withdrawal
+  # refuses the next one.
   defp may_read?(%Scope{workload: %Workload{} = workload}, capability),
     do:
       capability == @read and

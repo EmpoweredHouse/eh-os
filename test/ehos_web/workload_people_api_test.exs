@@ -230,16 +230,44 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
                  c |> token_request(%{"grant_type" => grant}) |> json_response(400)
       end
 
+      # Its own address, as it would be if it signed people in: still no client of sign-in.
+      callback = Deployments.web_address("ledger", c.production.name) <> "/auth/ehos/callback"
+
       conn =
         get(c.conn, ~p"/oauth/authorize", %{
           "client_id" => c.client_id,
           "response_type" => "code",
-          "redirect_uri" => "https://ledger.example/auth/ehos/callback",
-          "scope" => "openid"
+          "redirect_uri" => callback,
+          "scope" => "openid",
+          "code_challenge" => String.duplicate("a", 43),
+          "code_challenge_method" => "S256",
+          "nonce" => "n"
         })
 
-      # Refused on EHOS's own page: an unknown client's redirect URI is never trusted.
-      assert html_response(conn, 400)
+      assert html_response(conn, 400) =~ "names no application EHOS serves"
+
+      # Nor does userinfo answer for its credential.
+      {:ok, _} = agree(c)
+
+      conn =
+        c.conn
+        |> put_req_header("authorization", "Bearer #{credential(c)}")
+        |> get(~p"/oauth/userinfo")
+
+      assert conn.status == 401
+    end
+
+    test "does not count the sign-in grants against a client's limit", c do
+      limits = Application.get_env(:ehos, :rate_limits, %{})
+      Application.put_env(:ehos, :rate_limits, %{token: %{limit: 1, window_ms: 60_000}})
+      on_exit(fn -> Application.put_env(:ehos, :rate_limits, limits) end)
+
+      for _ <- 1..3 do
+        assert %{"error" => "unauthorized_client"} =
+                 c |> token_request(%{"grant_type" => "refresh_token"}) |> json_response(400)
+      end
+
+      assert c |> token_request() |> json_response(200)
     end
 
     test "is limited per client", c do
@@ -257,8 +285,11 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
          c do
       token = credential(c)
 
+      person = c.admin.person
       assert c |> api(token, :get, ~p"/api/people") |> json_response(403)
-      assert [%{reason: "forbidden"}] = events("person.read", :refused)
+      assert c |> api(token, :get, ~p"/api/people/#{person.id}") |> json_response(403)
+      assert [_, %{reason: "forbidden", subject_id: subject}] = events("person.read", :refused)
+      assert subject == person.id
 
       {:ok, _} = agree(c)
       assert %{"people" => [_ | _]} = c |> api(token, :get, ~p"/api/people") |> json_response(200)
@@ -273,6 +304,7 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
       # The credential already issued is refused at its next call.
       {:ok, _} = Agreements.withdraw(c.admin, c.ledger.id, c.production.id)
       assert c |> api(token, :get, ~p"/api/people") |> json_response(403)
+      assert c |> api(token, :get, ~p"/api/people/#{person.id}") |> json_response(403)
 
       workload = Workloads.get(c.ledger.id, c.production.id)
       assert Enum.all?(events("person.read", :refused), &(&1.actor_id == workload.id))
