@@ -597,8 +597,8 @@ defmodule Ehos.Dev.Server do
         run_apply(server, plan, removed)
       end
     after
-      File.rm(plan)
-      File.rm(next)
+      _removed = File.rm(plan)
+      _removed = File.rm(next)
     end
   end
 

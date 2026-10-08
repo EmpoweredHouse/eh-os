@@ -370,7 +370,7 @@ defmodule Ehos.Dev.ServerTest do
     end
 
     test "says no resize when the size asked is the server's own, though the plan updates it (#285)",
-         %{opts: opts, dir: dir} do
+         %{opts: opts} do
       test_pid = self()
       stub_oracle_server()
       stub(CommandRunnerMock, :run, fn "ssh", _args -> {"status: done\n", 0} end)
