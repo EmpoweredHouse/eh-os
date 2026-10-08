@@ -341,7 +341,7 @@ defmodule Ehos.Dev.ServerTest do
     test "keeps the size it used before unless told another, and says a server is resized (D-84)",
          %{opts: opts, dir: dir} do
       test_pid = self()
-      stub(CommandRunnerMock, :run_env, fn "tofu", args, _env -> tofu(args) end)
+      stub_oracle_server(dir)
       stub(CommandRunnerMock, :run, fn "ssh", _args -> {"status: done\n", 0} end)
       vars = fn -> dir |> Path.join("server.tfvars.json") |> File.read!() |> Jason.decode!() end
       opts = Keyword.put(opts, :progress, &send(test_pid, {:progress, &1}))
@@ -352,12 +352,11 @@ defmodule Ehos.Dev.ServerTest do
 
       _ = drain()
 
-      # The stub's plan updates the instance in place.
       assert {:ok, _} = Server.up(Keyword.merge(opts, ocpus: 1, memory_gb: 6))
       assert %{"ocpus" => 1, "memory_gbs" => 6} = vars.()
 
       assert [resized] = for({:progress, "Resizing ehos-trial" <> _ = l} <- drain(), do: l)
-      assert resized =~ "memory_gbs default → 6, ocpus default → 1"
+      assert resized =~ "(ocpus 2 → 1, memory_in_gbs 12 → 6)"
 
       assert {:ok, _} = Server.up(opts)
       assert %{"ocpus" => 1, "memory_gbs" => 6} = vars.()
@@ -366,6 +365,36 @@ defmodule Ehos.Dev.ServerTest do
       assert {:ok, _} = Server.up(Keyword.put(opts, :memory_gb, 8))
       assert %{"ocpus" => 1, "memory_gbs" => 8} = vars.()
       assert Enum.any?(drain(), &match?({:progress, "Resizing" <> _}, &1))
+    end
+
+    test "says no resize when the size asked is the server's own, though the plan updates it (#285)",
+         %{opts: opts, dir: dir} do
+      test_pid = self()
+      stub_oracle_server(dir)
+      stub(CommandRunnerMock, :run, fn "ssh", _args -> {"status: done\n", 0} end)
+      opts = Keyword.put(opts, :progress, &send(test_pid, {:progress, &1}))
+
+      assert {:ok, _} = Server.up(opts)
+      _ = drain()
+
+      # The module's default, asked for by name: nothing recorded, nothing resized.
+      assert {:ok, _} = Server.up(Keyword.merge(opts, ocpus: 2, memory_gb: 12))
+      refute Enum.any?(drain(), &match?({:progress, "Resizing" <> _}, &1))
+    end
+
+    test "restores the variables when any step before the apply fails, recording the place included (#285)",
+         %{opts: opts, dir: dir} do
+      File.mkdir_p!(dir)
+      recorded = ~s({"ocpus": 1, "memory_gbs": 6})
+      File.write!(Path.join(dir, "server.tfvars.json"), recorded)
+      # No place recorded yet, so `up` writes installation.json before its first apply, and here
+      # cannot.
+      File.mkdir_p!(Path.join(dir, "installation.json.partial"))
+      stub_tofu()
+
+      assert {:error, message} = Server.up(Keyword.merge(opts, ocpus: 4, memory_gb: 24))
+      assert message =~ "installation.json cannot be written"
+      assert File.read!(Path.join(dir, "server.tfvars.json")) == recorded
     end
 
     test "keeps the size it had when the plan fails or would replace the server, and says no resize",
@@ -660,6 +689,40 @@ defmodule Ehos.Dev.ServerTest do
       assert {:ok, _message} = Server.up(Keyword.merge(opts, provider: "aws", replace: true))
       assert [plan] = for({:tofu, [_chdir, "plan" | args]} <- drain(), do: args)
       assert "-replace=aws_instance.server" in plan
+    end
+
+    test "says a server is resized from its type before and after in the plan (D-84)", %{
+      opts: opts
+    } do
+      test_pid = self()
+      opts = Keyword.put(opts, :progress, &send(test_pid, {:progress, &1}))
+
+      for {provider, instance, attribute} <- [
+            {"aws", "aws_instance.server", "instance_type"},
+            {"gcp", "google_compute_instance.server", "machine_type"}
+          ] do
+        stub(CommandRunnerMock, :run_env, fn "tofu", args, _env ->
+          if "show" in args,
+            do:
+              {plan_json(["update"], instance, %{attribute => "small-1"}, %{
+                 attribute => "large-2"
+               }), 0},
+            else: tofu(args)
+        end)
+
+        assert {:ok, _message} =
+                 Server.up(
+                   Keyword.merge(opts,
+                     provider: provider,
+                     gcp_project: "p",
+                     name: provider <> "x",
+                     instance_type: "large-2"
+                   )
+                 )
+
+        assert [resized] = for({:progress, "Resizing" <> _ = line} <- drain(), do: line)
+        assert resized =~ "(#{attribute} small-1 → large-2)"
+      end
     end
 
     test "keeps the provider, project and region it used before", %{opts: opts, dir: dir} do
@@ -978,14 +1041,20 @@ defmodule Ehos.Dev.ServerTest do
       assert {:ok, _message} = Server.tunnel(opts)
     end
 
-    test "takes a port no other installation's tunnel holds, and keeps its own (#253)",
+    test "takes a port no other installation's open tunnel holds, and keeps its own (#253, #285)",
          %{opts: opts, tmp_dir: tmp_dir} do
       test_pid = self()
       stub_tofu()
+      home = Path.join(tmp_dir, "ehos")
 
+      # acme's master answers on its control socket; beta's died in a reboot, leaving its record.
       stub(CommandRunnerMock, :run, fn
-        "ssh", ["-S", _socket, "-O", "check" | _] ->
-          {"No such file or directory", 255}
+        "ssh", ["-S", socket, "-O", "check", "ubuntu@" <> _host] ->
+          send(test_pid, {:check, socket})
+
+          if socket == Path.join([home, "acme", "tunnel.sock"]),
+            do: {"Master running (pid=42)", 0},
+            else: {"Control socket connect: No such file or directory", 255}
 
         "sh", ["-c", _script, _log | args] ->
           send(test_pid, {:forward, Enum.at(args, -2)})
@@ -994,8 +1063,6 @@ defmodule Ehos.Dev.ServerTest do
         "ssh", _args ->
           {@k3s_kubeconfig, 0}
       end)
-
-      home = Path.join(tmp_dir, "ehos")
 
       for {name, port} <- [{"acme", 16_443}, {"beta", 16_444}] do
         File.mkdir_p!(Path.join(home, name))
@@ -1015,12 +1082,41 @@ defmodule Ehos.Dev.ServerTest do
       File.write!(Path.join(acme, "server.tfvars.json"), "{}")
 
       assert {:ok, message} = Server.tunnel(opts)
-      assert message =~ "127.0.0.1:16445"
-      assert_received {:forward, "127.0.0.1:16445:127.0.0.1:6443"}
+      assert message =~ "127.0.0.1:16444"
+      assert_received {:forward, "127.0.0.1:16444:127.0.0.1:6443"}
+      beta = Path.join([home, "beta", "tunnel.sock"])
+      assert_received {:check, ^beta}
 
-      # acme's own tunnel went to 16443 and goes there again, though trial's is open now.
-      assert {:ok, _message} = Server.tunnel(second)
-      assert_received {:forward, "127.0.0.1:16443:127.0.0.1:6443"}
+      # acme's own tunnel holds 16443 and is kept there, though trial's is open now.
+      assert {:ok, message} = Server.tunnel(second)
+      assert message =~ "127.0.0.1:16443"
+      refute_received {:forward, _}
+    end
+
+    test "never reads a tunnel's record from what is not a small regular file", %{
+      opts: opts,
+      tmp_dir: tmp_dir
+    } do
+      stub_tofu()
+      home = Path.join(tmp_dir, "ehos")
+
+      stub(CommandRunnerMock, :run, fn
+        "ssh", ["-S", _socket, "-O", "check" | _] -> {"Master running (pid=42)", 0}
+        "ssh", _args -> {@k3s_kubeconfig, 0}
+        "sh", _args -> {"", 0}
+      end)
+
+      # Each would block, never end, or be a record that is not where it seems.
+      for name <- ~w(fifo device link), do: File.mkdir_p!(Path.join(home, name))
+      {_, 0} = System.cmd("mkfifo", [Path.join([home, "fifo", "tunnel.json"])])
+      File.ln_s!("/dev/zero", Path.join([home, "device", "tunnel.json"]))
+      record = Path.join(tmp_dir, "elsewhere.json")
+      File.write!(record, Jason.encode!(%{address: @address, port: 16_443}))
+      File.ln_s!(record, Path.join([home, "link", "tunnel.json"]))
+
+      task = Task.async(fn -> Server.tunnel(opts) end)
+      assert {:ok, {:ok, message}} = Task.yield(task, 10_000) || Task.shutdown(task)
+      assert message =~ "127.0.0.1:16443"
     end
 
     test "opens the tunnel again when the open one goes to another port", %{opts: opts, dir: dir} do
@@ -1295,13 +1391,49 @@ defmodule Ehos.Dev.ServerTest do
     end
   end
 
-  defp plan_json(instance_actions, instance \\ "oci_core_instance.server") do
+  # A plan that updates the firewall and does `instance_actions` to the server, whose attributes
+  # are `before` and `after` it.
+  defp plan_json(
+         instance_actions,
+         instance \\ "oci_core_instance.server",
+         before \\ %{},
+         after_ \\ %{}
+       ) do
     Jason.encode!(%{
       "resource_changes" => [
         %{"address" => "oci_core_security_list.this", "change" => %{"actions" => ["update"]}},
-        %{"address" => instance, "change" => %{"actions" => instance_actions}}
+        %{
+          "address" => instance,
+          "change" => %{"actions" => instance_actions, "before" => before, "after" => after_}
+        }
       ]
     })
+  end
+
+  # An Oracle instance's attributes, as a plan shows them, with a flex shape of that size.
+  defp shape(ocpus, memory),
+    do: %{
+      "shape_config" => [%{"ocpus" => ocpus, "memory_in_gbs" => memory, "vcpus" => 2 * ocpus}]
+    }
+
+  # OpenTofu on a server that exists: the plan's attributes before are what the last apply made,
+  # and after them the size in the variables, else the module's default of 2 OCPUs and 12 GB; an
+  # SSH key or a firewall rule changed besides, so the instance is always updated.
+  defp stub_oracle_server(dir) do
+    stub(CommandRunnerMock, :run_env, fn
+      "tofu", [_chdir, "show" | _], _env ->
+        vars = dir |> Path.join("server.tfvars.json") |> File.read!() |> Jason.decode!()
+        Process.put(:planned, shape(vars["ocpus"] || 2, vars["memory_gbs"] || 12))
+        before = Process.get(:applied, shape(2, 12))
+        {plan_json(["update"], "oci_core_instance.server", before, Process.get(:planned)), 0}
+
+      "tofu", [_chdir, "apply", "-input=false", "-auto-approve" | _] = args, _env ->
+        Process.put(:applied, Process.get(:planned))
+        tofu(args)
+
+      "tofu", args, _env ->
+        tofu(args)
+    end)
   end
 
   defp record_tunnel(dir, port),

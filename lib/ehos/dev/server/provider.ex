@@ -214,6 +214,18 @@ defmodule Ehos.Dev.Server.Provider do
     end
   end
 
+  @doc """
+  Where the server's size is among its resource's attributes, each as a path into them, so a plan's
+  values before and after say whether the server is resized (D-84): an Oracle flex shape's OCPUs
+  and memory, an EC2 instance type, a Compute Engine machine type.
+  """
+  @spec size_attributes(t()) :: [[String.t() | non_neg_integer()]]
+  def size_attributes(:oci),
+    do: [["shape_config", 0, "ocpus"], ["shape_config", 0, "memory_in_gbs"]]
+
+  def size_attributes(:aws), do: [["instance_type"]]
+  def size_attributes(:gcp), do: [["machine_type"]]
+
   defp add_size({:ok, nil}, _variable, size), do: {:cont, {:ok, size}}
   defp add_size({:ok, value}, variable, size), do: {:cont, {:ok, Map.put(size, variable, value)}}
   defp add_size({:error, message}, _variable, _size), do: {:halt, {:error, message}}
