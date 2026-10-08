@@ -152,6 +152,8 @@ defmodule Ehos.Dev.TofuTest do
           {"TF_DATA_DIR", tmp_dir},
           {"TF_IN_AUTOMATION", "1"},
           {"TF_LOG", nil},
+          {"TF_LOG_CORE", nil},
+          {"TF_LOG_PROVIDER", nil},
           {"TF_CLI_ARGS", nil},
           {"TF_CLI_ARGS_console", nil}
         ],
@@ -162,7 +164,8 @@ defmodule Ehos.Dev.TofuTest do
       {0, {:ok, document}} ->
         document
 
-      {127, _} ->
+      # 127: not on the PATH; 126: an asdf shim with no OpenTofu installed.
+      {not_installed, _} when not_installed in [126, 127] ->
         flunk("`tofu` is not installed. Run `asdf install` in this directory:\n#{output}")
 
       _ ->
@@ -171,11 +174,17 @@ defmodule Ehos.Dev.TofuTest do
   end
 
   # cloud-init runs a string item with `sh -c`, and a list as the program and its arguments, which
-  # holds no shell to parse unless the program is `sh -c`.
+  # holds no shell to parse unless the program is a shell. A shell item in any other form fails, so
+  # it is not skipped unread.
   defp shell_script(command) when is_binary(command), do: [command]
-  defp shell_script(["sh", "-c", script]), do: [script]
-  defp shell_script([program | _]) when program != "sh", do: []
-  defp shell_script(command), do: flunk("an `sh` item this test cannot read: #{inspect(command)}")
+
+  defp shell_script([program | arguments]) do
+    case {Path.basename(program) in ~w(sh dash bash), arguments} do
+      {false, _} -> []
+      {true, ["-c", script]} -> [script]
+      {true, _} -> flunk("a shell item this test cannot read: #{inspect([program | arguments])}")
+    end
+  end
 
   # dash where it is installed, as on Ubuntu; otherwise the system's `sh`, which on macOS is bash in
   # POSIX mode and accepts some constructs dash refuses.
