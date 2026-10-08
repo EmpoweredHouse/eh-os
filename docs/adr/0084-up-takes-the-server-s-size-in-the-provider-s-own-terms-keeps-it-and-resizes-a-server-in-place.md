@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-08
-decision-makers: []
+decision-makers: [Emil]
 consulted: []
 ---
 
@@ -56,7 +56,7 @@ For another size on a server that exists:
 
 ## Decision outcome
 
-Chosen options: **1 and A**, proposed, awaiting the user.
+Chosen options: **1 and A**, accepted by the user on 8 October 2026.
 
 - `up --ocpus N --memory-gb N` on Oracle; `up --instance-type T` on AWS (an arm64, Graviton type,
   since the image is arm64) and on GCP (an x86 machine type, since the image is amd64). Any of them
@@ -146,7 +146,7 @@ Chosen options: **1 and A**, proposed, awaiting the user.
 
 ## More information
 
-Decided under #253, which holds the discussion. The real run, two installations made, reached,
+Decided under #253, which holds the discussion; accepted by the user on 8 October 2026. The real run, two installations made, reached,
 resized and removed in one account, is left to the user there.
 
 - Oracle Cloud, "Compute Shapes", flexible shapes: Ampere A1 from 1 to 64 GB of memory per OCPU;

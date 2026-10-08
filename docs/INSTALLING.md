@@ -79,8 +79,8 @@ server elsewhere.
 Its files are in `~/.ehos/trial` (`--name` chooses another installation). Run one
 `mix ehos.server` command at a time.
 
-**The server's size** ([D-84](adr/0084-up-takes-the-server-s-size-in-the-provider-s-own-terms-keeps-it-and-resizes-a-server-in-place.md),
-proposed) is given to `up` in the provider's terms: `--ocpus` and `--memory-gb` on Oracle (2 and
+**The server's size** ([D-84](adr/0084-up-takes-the-server-s-size-in-the-provider-s-own-terms-keeps-it-and-resizes-a-server-in-place.md))
+is given to `up` in the provider's terms: `--ocpus` and `--memory-gb` on Oracle (2 and
 12 unless given, 1 to 64 GB per OCPU), `--instance-type` on AWS (an arm64 type, `t4g.large` unless
 given) and on GCP (an E2, N1, N2, N2D, T2D, C2, C2D, C3 or C3D machine type, `e2-standard-2`
 unless given). `up` keeps a size it was given until it is given another, as it keeps the
