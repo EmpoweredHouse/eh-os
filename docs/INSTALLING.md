@@ -182,7 +182,7 @@ the functions the console calls, runs Stage 10's checks, and prints each step's 
 10's 23.4 minutes; `mix ehos.server.check down` removes it, and succeeds when nothing was made. It
 asks nothing and reads no keychain. CI's **Server check** workflow runs both, started by hand only
 ([D-85](adr/0085-a-ci-job-started-by-hand-makes-a-server-from-nothing-with-the-cloud-s-credentials-in-a-protected-environment-and-always-removes-it.md),
-#259), on Oracle for now.
+issue #259), on Oracle for now.
 
 Before the first run, in the repository's *Settings*, *Environments*, make the environment
 `server-check`, with yourself as its required reviewer: until it is limited to `main`, which it

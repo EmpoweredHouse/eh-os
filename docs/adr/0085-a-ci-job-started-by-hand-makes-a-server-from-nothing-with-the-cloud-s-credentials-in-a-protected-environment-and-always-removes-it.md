@@ -13,7 +13,7 @@ Stage 10's checks on a real server ran once, by hand, from a workstation
 ([evidence](../evidence/stage-10.md), "The checks are by hand"): a server made from nothing,
 EHOS installed, an application deployed, a restart, the governance plane down, and G-23 measured.
 A change that breaks a server made from nothing shows only the next time a person runs `up`, as
-#237 did. #259 asks for a CI job that does all of it and removes everything after.
+issue #237 did. Issue #259 asks for a CI job that does all of it and removes everything after.
 
 Such a job is the first time EHOS's CI holds credentials that make billable resources in a cloud
 account, and the first that leaves something running outside GitHub when it fails. Who may start
