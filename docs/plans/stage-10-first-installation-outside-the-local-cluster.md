@@ -18,14 +18,13 @@ a step's issue is opened when the step starts.
 | 4 · `mix ehos.install` into a context (D-79) | ☑ merged on 8 October 2026 (`6ea38db`) | [#218](https://github.com/EmpoweredHouse/eh-os/issues/218); PR #221; follow-ups #219, #220 |
 | 5 · The application deployed through EHOS on the server | ☑ done on 8 October 2026: `appunite-equipment` 0.2.0 deployed over the first index, data kept | [#223](https://github.com/EmpoweredHouse/eh-os/issues/223); PR #226, which also closes #224; follow-up #225 |
 | 6 · The checks on the installation | ☑ done on 8 October 2026 | [#233](https://github.com/EmpoweredHouse/eh-os/issues/233); PR #241, which also closes #237 |
-| 7 · Close the stage | ☐ | — |
+| 7 · Close the stage | ☑ closed on the merge of `docs/evidence/stage-10.md` | [#245](https://github.com/EmpoweredHouse/eh-os/issues/245) |
 
-**Current:** steps 0 to 6 are done. The server was made again from nothing on 8 October:
-EHOS runs at `https://ehos.92-5-148-138.sslip.io` (`sha256:dd15df76…`), and `appunite-equipment`
-0.2.0 at `https://appunite-equipment.production.ehos.92-5-148-138.sslip.io`. Every check of step
-6 has its result on #233.
+**Current:** the stage is closed. Its record is [evidence/stage-10.md](../evidence/stage-10.md);
+its open follow-ups stay under the milestone. The trial server keeps running EHOS and
+`appunite-equipment` at `https://ehos.92-5-148-138.sslip.io`.
 
-**Next:** step 7, closing the stage: `docs/evidence/stage-10.md` from the milestone.
+**Next:** none in this stage.
 
 ## Context
 
