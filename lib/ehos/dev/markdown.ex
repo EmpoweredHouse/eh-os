@@ -18,7 +18,8 @@ defmodule Ehos.Dev.Markdown do
     * `katex` (GHSA-238p-pmpm-9mq7, low): a trust bypass in `$$` math, which the Markdown does not
       use.
 
-  Renovate proposes a newer version when one comes.
+  Renovate proposes a newer `markdownlint-cli2` when one comes; what it pulls in changes with it,
+  since the lock file is not maintained on its own.
   """
 
   alias Ehos.Dev.CommandRunner
