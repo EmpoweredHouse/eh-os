@@ -338,6 +338,108 @@ defmodule Ehos.Dev.ServerTest do
       assert vars.()["availability_domain"] == 1
     end
 
+    test "keeps the size it used before unless told another, and says a server is resized (D-84)",
+         %{opts: opts, dir: dir} do
+      test_pid = self()
+      stub(CommandRunnerMock, :run_env, fn "tofu", args, _env -> tofu(args) end)
+      stub(CommandRunnerMock, :run, fn "ssh", _args -> {"status: done\n", 0} end)
+      vars = fn -> dir |> Path.join("server.tfvars.json") |> File.read!() |> Jason.decode!() end
+      opts = Keyword.put(opts, :progress, &send(test_pid, {:progress, &1}))
+
+      # Nothing asked is the module's default, which the variables leave to it.
+      assert {:ok, _} = Server.up(opts)
+      refute Map.has_key?(vars.(), "ocpus") or Map.has_key?(vars.(), "memory_gbs")
+
+      _ = drain()
+
+      # The stub's plan updates the instance in place.
+      assert {:ok, _} = Server.up(Keyword.merge(opts, ocpus: 1, memory_gb: 6))
+      assert %{"ocpus" => 1, "memory_gbs" => 6} = vars.()
+
+      assert [resized] = for({:progress, "Resizing ehos-trial" <> _ = l} <- drain(), do: l)
+      assert resized =~ "memory_gbs default → 6, ocpus default → 1"
+
+      assert {:ok, _} = Server.up(opts)
+      assert %{"ocpus" => 1, "memory_gbs" => 6} = vars.()
+      refute Enum.any?(drain(), &match?({:progress, "Resizing" <> _}, &1))
+
+      assert {:ok, _} = Server.up(Keyword.put(opts, :memory_gb, 8))
+      assert %{"ocpus" => 1, "memory_gbs" => 8} = vars.()
+      assert Enum.any?(drain(), &match?({:progress, "Resizing" <> _}, &1))
+    end
+
+    test "keeps the size it had when the plan fails or would replace the server, and says no resize",
+         %{opts: opts, dir: dir} do
+      test_pid = self()
+      File.mkdir_p!(dir)
+      recorded = ~s({"ocpus": 1, "memory_gbs": 6})
+      File.write!(Path.join(dir, "server.tfvars.json"), recorded)
+      opts = Keyword.put(opts, :progress, &send(test_pid, {:progress, &1}))
+
+      for {plan, show} <- [
+            {{"Error: Invalid value for variable\n", 1}, nil},
+            {{"", 0}, {plan_json(["delete", "create"]), 0}}
+          ] do
+        stub(CommandRunnerMock, :run_env, fn
+          "tofu", [_chdir, "plan" | _], _env -> plan
+          "tofu", [_chdir, "show" | _], _env -> show
+          "tofu", args, _env -> tofu(args)
+        end)
+
+        assert {:error, _message} = Server.up(Keyword.merge(opts, ocpus: 4, memory_gb: 2))
+        assert File.read!(Path.join(dir, "server.tfvars.json")) == recorded
+        refute Enum.any?(drain(), &match?({:progress, "Resizing" <> _}, &1))
+      end
+    end
+
+    test "refuses a recorded size no option would take", %{opts: opts, dir: dir} do
+      File.mkdir_p!(dir)
+      File.write!(Path.join(dir, "server.tfvars.json"), ~s({"ocpus": {"a": 1}}))
+
+      assert {:error, message} = Server.up(opts)
+      assert message =~ "--ocpus is a whole number"
+    end
+
+    test "refuses another provider's size before running anything", %{opts: opts} do
+      assert {:error, message} = Server.up(Keyword.put(opts, :instance_type, "t4g.large"))
+      assert message =~ "does not size a server on oci"
+    end
+
+    test "keeps two installations in one home apart: files, state, OpenTofu's data and names",
+         %{opts: opts, tmp_dir: tmp_dir} do
+      test_pid = self()
+
+      stub(CommandRunnerMock, :run_env, fn "tofu", args, env ->
+        send(test_pid, {:tofu, args, Map.new(env)})
+        tofu(args)
+      end)
+
+      stub(CommandRunnerMock, :run, fn "ssh", _args -> {"status: done\n", 0} end)
+
+      home = Path.join(tmp_dir, "ehos")
+
+      for {name, other} <- [{"trial", "acme"}, {"acme", "trial"}] do
+        assert {:ok, message} = Server.up(Keyword.merge(opts, name: name, ocpus: 1, memory_gb: 6))
+        assert message =~ "ehos-#{name}"
+
+        dir = Path.join(home, name)
+        calls = drain()
+        assert calls != []
+
+        for {:tofu, args, env} <- calls do
+          assert env["TF_DATA_DIR"] == Path.join(dir, "tofu")
+          refute Enum.any?(args, &String.contains?(&1, Path.join(home, other) <> "/"))
+        end
+
+        assert Enum.any?(calls, fn {:tofu, args, _env} ->
+                 "-backend-config=path=#{Path.join(dir, "terraform.tfstate")}" in args
+               end)
+
+        vars = dir |> Path.join("server.tfvars.json") |> File.read!() |> Jason.decode!()
+        assert %{"name" => ^name, "ocpus" => 1, "memory_gbs" => 6} = vars
+      end
+    end
+
     test "admits SSH from the blocks given instead of this machine's address", %{
       opts: opts,
       dir: dir
@@ -874,6 +976,51 @@ defmodule Ehos.Dev.ServerTest do
       end)
 
       assert {:ok, _message} = Server.tunnel(opts)
+    end
+
+    test "takes a port no other installation's tunnel holds, and keeps its own (#253)",
+         %{opts: opts, tmp_dir: tmp_dir} do
+      test_pid = self()
+      stub_tofu()
+
+      stub(CommandRunnerMock, :run, fn
+        "ssh", ["-S", _socket, "-O", "check" | _] ->
+          {"No such file or directory", 255}
+
+        "sh", ["-c", _script, _log | args] ->
+          send(test_pid, {:forward, Enum.at(args, -2)})
+          {"", 0}
+
+        "ssh", _args ->
+          {@k3s_kubeconfig, 0}
+      end)
+
+      home = Path.join(tmp_dir, "ehos")
+
+      for {name, port} <- [{"acme", 16_443}, {"beta", 16_444}] do
+        File.mkdir_p!(Path.join(home, name))
+        record_tunnel(Path.join(home, name), port)
+      end
+
+      # A record no tunnel writes, too large to be one, holds nothing.
+      File.mkdir_p!(Path.join(home, "gamma"))
+
+      File.write!(
+        Path.join([home, "gamma", "tunnel.json"]),
+        Jason.encode!(%{port: 16_445, padding: String.duplicate("x", 5000)})
+      )
+
+      acme = Path.join(home, "acme")
+      second = Keyword.put(opts, :name, "acme")
+      File.write!(Path.join(acme, "server.tfvars.json"), "{}")
+
+      assert {:ok, message} = Server.tunnel(opts)
+      assert message =~ "127.0.0.1:16445"
+      assert_received {:forward, "127.0.0.1:16445:127.0.0.1:6443"}
+
+      # acme's own tunnel went to 16443 and goes there again, though trial's is open now.
+      assert {:ok, _message} = Server.tunnel(second)
+      assert_received {:forward, "127.0.0.1:16443:127.0.0.1:6443"}
     end
 
     test "opens the tunnel again when the open one goes to another port", %{opts: opts, dir: dir} do
