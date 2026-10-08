@@ -292,11 +292,13 @@ slowly, and it is the honest evidence that the product is worth what it costs.
 | Locally | A.1, A.2 except environment rows, A.3, B.2 | One command, the same one CI runs. People and agents building EHOS run the same thing |
 | CI, every change of code | Everything above | Real PostgreSQL, real relay. The cluster tests run once a pull request is ready, and on `main` only when started by hand ([D-74](adr/0074-ci-runs-the-cluster-job-once-per-ready-pull-request-that-changes-code.md)). A flaky test is a failing test; a quarantined test is reported as blocked, not omitted |
 | Ephemeral environment | FM-22 to FM-28, composition checks | Created for the run, destroyed after; never production bindings |
+| A server made from nothing, in CI by hand | Stage 10's checks: from nothing to an application serving, timed; P-7 and FM-11; a restart; G-23 measured | The Server check workflow, `mix ehos.server.check`, started by hand only, the server removed after every run ([D-84](adr/0084-a-ci-job-started-by-hand-makes-a-server-from-nothing-with-the-cloud-s-credentials-in-a-protected-environment-and-always-removes-it.md)). Its secrets are in the `server-check` environment ([INSTALLING.md](INSTALLING.md#the-server-check-in-ci)). A result counts as evidence only with its run, the digest and the job's summary |
 | Realistic log | B.3 false-alarm rate, volume | Once per stage, with the threshold set beforehand |
 | Pilot | C | With the named users |
 
 No test reaches a network outside the fixture. A test that needs the internet is testing the
-internet.
+internet. The server check is not a test of the suite: its fixture is a server in a cloud, and the
+internet is part of what it checks.
 
 ---
 
