@@ -17,10 +17,11 @@ defmodule Ehos.Dev.Server.Provider do
   @type t :: :oci | :aws | :gcp
 
   @typedoc """
-  A variable `up` wrote before, read with its default, so running it again without an option
-  keeps what the server was made with.
+  Where `up` made an installation's server, as `installation.json` keeps it: the provider, what
+  says which server it is (`identity/1`), and what the next command should use again, such as the
+  profile. `nil` before the first apply.
   """
-  @type previous :: (String.t(), term() -> term())
+  @type place :: %{String.t() => term()} | nil
 
   @doc "The providers' names, as `--provider` takes them."
   @spec names() :: [String.t()]
@@ -92,26 +93,28 @@ defmodule Ehos.Dev.Server.Provider do
   end
 
   @doc """
-  The module's variables that depend on the provider, from `opts`, the environment, the
-  provider's own configuration, and what `up` wrote before.
+  The module's variables that depend on the provider, from `opts`, the installation's recorded
+  `place`, the environment and the provider's own configuration, in that order. A first `up` that
+  failed before anything was made recorded nothing, so it binds nothing.
 
   ## Options
 
     * `:oci_config` and `:oci_profile` — Oracle's configuration file and profile, which name the
-      tenancy and region. Default to `~/.oci/config` and `DEFAULT`.
-    * `:aws_profile` — the AWS profile, from `~/.aws`. Defaults to the one used before, then
-      `AWS_PROFILE`, then `default`: an `AWS_PROFILE` set later in a shell does not move an
-      installation to another account.
-    * `:gcp_project` — the GCP project. Defaults to the one used before, then
-      `GOOGLE_CLOUD_PROJECT`.
-    * `:region` — on AWS and GCP. Defaults to the one used before, then `eu-central-1` or
+      tenancy and region. Default to `~/.oci/config` and the recorded profile, or `DEFAULT`.
+    * `:aws_profile` — the AWS profile, from `~/.aws`. Defaults to the recorded one, then
+      `AWS_PROFILE`, then `default`. The account is pinned by its ID once known, whatever the
+      profile (`aws_account_id`, the provider's `allowed_account_ids`).
+    * `:gcp_project` — the GCP project. Defaults to the recorded one, then `GOOGLE_CLOUD_PROJECT`.
+    * `:region` — on AWS and GCP. Defaults to the recorded one, then `eu-central-1` or
       `europe-west3` (D-83). On Oracle the region is the profile's.
     * `:env` — reads an environment variable, for tests. Defaults to `System.get_env/1`.
   """
-  @spec variables(t(), keyword(), previous()) :: {:ok, map()} | {:error, String.t()}
-  def variables(:oci, opts, _previous) do
+  @spec variables(t(), keyword(), place()) :: {:ok, map()} | {:error, String.t()}
+  def variables(provider, opts, nil), do: variables(provider, opts, %{})
+
+  def variables(:oci, opts, place) do
     path = opts |> Keyword.get(:oci_config, "~/.oci/config") |> Path.expand()
-    profile = Keyword.get(opts, :oci_profile, "DEFAULT")
+    profile = opts[:oci_profile] || place["oci_profile"] || "DEFAULT"
 
     if opts[:region],
       do:
@@ -119,32 +122,31 @@ defmodule Ehos.Dev.Server.Provider do
       else: oci_variables(path, profile)
   end
 
-  def variables(:aws, opts, previous) do
+  def variables(:aws, opts, place) do
     env = Keyword.get(opts, :env, &System.get_env/1)
 
     profile =
-      opts[:aws_profile] || previous.("aws_profile", nil) || present(env.("AWS_PROFILE")) ||
-        "default"
+      opts[:aws_profile] || place["aws_profile"] || present(env.("AWS_PROFILE")) || "default"
 
     {:ok,
      %{
-       region: opts[:region] || previous.("region", "eu-central-1"),
-       aws_profile: profile
+       region: opts[:region] || place["region"] || "eu-central-1",
+       aws_profile: profile,
+       aws_account_id: place["aws_account_id"] || ""
      }}
   end
 
-  def variables(:gcp, opts, previous) do
+  def variables(:gcp, opts, place) do
     env = Keyword.get(opts, :env, &System.get_env/1)
 
-    case opts[:gcp_project] || previous.("project", nil) ||
-           present(env.("GOOGLE_CLOUD_PROJECT")) do
+    case opts[:gcp_project] || place["project"] || present(env.("GOOGLE_CLOUD_PROJECT")) do
       nil ->
         {:error,
          "Name the GCP project with --gcp-project, and sign in with " <>
            "`gcloud auth application-default login` (D-83)"}
 
       project ->
-        {:ok, %{project: project, region: opts[:region] || previous.("region", "europe-west3")}}
+        {:ok, %{project: project, region: opts[:region] || place["region"] || "europe-west3"}}
     end
   end
 
@@ -162,29 +164,73 @@ defmodule Ehos.Dev.Server.Provider do
   end
 
   @doc """
-  What makes a server this one and not another, from the module's variables: the provider, the
-  account and the region. A plan with another of any of them would refresh the state against a
-  place where nothing of the installation is, drop every resource from it, and make them all
-  again, leaving the first server running where no command reaches it; so `up` keeps an
-  installation in its place.
+  What `installation.json` records from the module's variables: the provider, its `identity/1`,
+  and the profile the next command uses again.
   """
-  @spec place(t(), map()) :: %{String.t() => String.t()}
+  @spec place(t(), map()) :: %{String.t() => term()}
   def place(provider, vars) do
     vars = Map.new(vars, fn {key, value} -> {to_string(key), value} end)
-    keys = %{oci: ~w(tenancy_ocid region), aws: ~w(aws_profile region), gcp: ~w(project region)}
+    remembered = %{oci: ~w(oci_profile), aws: ~w(aws_profile), gcp: []}
 
-    vars |> Map.take(keys[provider]) |> Map.put("provider", name(provider))
+    vars
+    |> Map.take(identity(provider) ++ remembered[provider])
+    |> Map.reject(fn {_key, value} -> value in [nil, ""] end)
+    |> Map.put("provider", name(provider))
   end
 
   @doc """
-  The environment OpenTofu runs in, beyond the operator's: on AWS, static keys an operator may
-  have exported for something else are taken out, so the profile the installation was made with
-  is the only credential (D-83).
+  What makes a server this one and not another: the account and the region. A plan with another
+  of either would refresh the state against a place where nothing of the installation is, drop
+  every resource from it and make them all again, leaving the first server running where no
+  command reaches it. On AWS the account is its ID, recorded after the first apply: a profile is
+  only a name for one.
+  """
+  @spec identity(t()) :: [String.t()]
+  def identity(:oci), do: ~w(tenancy_ocid region)
+  def identity(:aws), do: ~w(aws_account_id region)
+  def identity(:gcp), do: ~w(project region)
+
+  @doc """
+  The recorded `place`'s identity that `vars` would change, as `"key old → new"`, or none. A key
+  the place does not hold yet, such as an AWS account before the first apply, changes nothing.
+  """
+  @spec moved(t(), place(), map()) :: [String.t()]
+  def moved(_provider, nil, _vars), do: []
+
+  def moved(provider, place, vars) do
+    asked = place(provider, vars)
+
+    for key <- identity(provider),
+        Map.has_key?(place, key),
+        Map.has_key?(asked, key),
+        place[key] != asked[key],
+        do: "#{key} #{place[key]} → #{asked[key]}"
+  end
+
+  @doc """
+  An output of the module `up` records in the place after an apply, as `{output, key}`: on AWS,
+  the account the server was made in, which the provider is then pinned to.
+  """
+  @spec pinned_output(t()) :: {String.t(), String.t()} | nil
+  def pinned_output(:aws), do: {"account_id", "aws_account_id"}
+  def pinned_output(_provider), do: nil
+
+  @doc """
+  The environment OpenTofu runs in, beyond the operator's: on AWS, every credential an operator
+  may have exported for something else (static keys, a profile, a web identity, a container's) is
+  taken out, so the recorded profile is the only source, and the account ID it is pinned to the
+  check (D-83).
   """
   @spec env(t()) :: [{String.t(), nil}]
-  def env(:aws),
-    do:
-      for(name <- ~w(AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN), do: {name, nil})
+  def env(:aws) do
+    for name <-
+          ~w(AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_SECURITY_TOKEN
+             AWS_ACCESS_KEY AWS_SECRET_KEY AWS_PROFILE AWS_DEFAULT_PROFILE
+             AWS_WEB_IDENTITY_TOKEN_FILE AWS_ROLE_ARN AWS_ROLE_SESSION_NAME
+             AWS_CONTAINER_CREDENTIALS_FULL_URI AWS_CONTAINER_CREDENTIALS_RELATIVE_URI
+             AWS_CONTAINER_AUTHORIZATION_TOKEN),
+        do: {name, nil}
+  end
 
   def env(_provider), do: []
 

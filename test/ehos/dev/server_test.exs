@@ -15,7 +15,8 @@ defmodule Ehos.Dev.ServerTest do
   @passphrase "correct horse battery staple"
   @tenancy "ocid1.tenancy.oc1..tenancy"
   @address "203.0.113.7"
-  @outputs ~s({"public_ip": {"value": "#{@address}"}, "ssh_user": {"value": "ubuntu"}})
+  @account "111122223333"
+  @outputs ~s({"public_ip": {"value": "#{@address}"}, "ssh_user": {"value": "ubuntu"}, "account_id": {"value": "#{@account}"}})
 
   # As k3s writes it: everything named `default`, the server on the node's loopback.
   @k3s_kubeconfig """
@@ -418,7 +419,7 @@ defmodule Ehos.Dev.ServerTest do
     } do
       for {provider, extra, module, expected} <- [
             {"aws", [aws_profile: "ehos"], "deploy/tofu/aws",
-             %{"region" => "eu-central-1", "aws_profile" => "ehos"}},
+             %{"region" => "eu-central-1", "aws_profile" => "ehos", "aws_account_id" => @account}},
             {"gcp", [gcp_project: "acme-ehos"], "deploy/tofu/gcp",
              %{"region" => "europe-west3", "project" => "acme-ehos"}}
           ] do
@@ -439,7 +440,10 @@ defmodule Ehos.Dev.ServerTest do
         assert String.ends_with?(chdir, module)
 
         vars = dir |> Path.join("server.tfvars.json") |> File.read!() |> Jason.decode!()
-        assert Map.take(vars, Map.keys(expected)) == expected
+        # The account is the module's to say, after the apply; the variables had none yet.
+        assert Map.take(vars, Map.keys(expected) -- ["aws_account_id"]) ==
+                 Map.delete(expected, "aws_account_id")
+
         refute Map.has_key?(vars, "tenancy_ocid")
         assert vars["ssh_from"] == ["198.51.100.4/32"]
 
@@ -488,27 +492,39 @@ defmodule Ehos.Dev.ServerTest do
     test "reads an installation made before D-83 as Oracle's", %{opts: opts, dir: dir} do
       File.mkdir_p!(dir)
       File.write!(Path.join(dir, "server.tfvars.json"), ~s({"tenancy_ocid": "t", "region": "r"}))
+      File.write!(Path.join(dir, "terraform.tfstate"), "encrypted")
 
       assert {:error, message} = Server.up(Keyword.merge(opts, provider: "aws"))
       assert message =~ "is on oci, not aws"
     end
 
-    test "refuses another account or region, which would leave the first server running", %{
+    test "pins the account it made the server in, and refuses another account or region", %{
       opts: opts,
       dir: dir
     } do
       stub(CommandRunnerMock, :run_env, fn "tofu", args, _env -> tofu(args) end)
+      vars = fn -> dir |> Path.join("server.tfvars.json") |> File.read!() |> Jason.decode!() end
       assert {:ok, _} = Server.up(Keyword.merge(opts, provider: "aws", aws_profile: "acme"))
-      vars = File.read!(Path.join(dir, "server.tfvars.json"))
 
-      for moved <- [[region: "us-east-1"], [aws_profile: "other"]] do
-        assert {:error, message} = Server.up(Keyword.merge(opts, moved))
-        assert message =~ "second server" and message =~ "--name"
-        assert File.read!(Path.join(dir, "server.tfvars.json")) == vars
-      end
+      assert %{"aws_account_id" => @account, "region" => "eu-central-1"} =
+               Jason.decode!(File.read!(Path.join(dir, "installation.json")))
 
-      # AWS_PROFILE set later in the shell keeps the profile the server was made with.
+      # The next run pins the provider to that account, whatever the profile names.
+      assert {:ok, _} = Server.up(Keyword.put(opts, :aws_profile, "renamed"))
+      assert %{"aws_account_id" => @account, "aws_profile" => "renamed"} = vars.()
+
+      before = File.read!(Path.join(dir, "server.tfvars.json"))
+      assert {:error, message} = Server.up(Keyword.put(opts, :region, "us-east-1"))
+      assert message =~ "second server" and message =~ "--name"
+      assert File.read!(Path.join(dir, "server.tfvars.json")) == before
+
+      # status, tunnel and down hold a given region to the recorded one too.
+      assert {:error, message} = Server.status(Keyword.put(opts, :region, "us-east-1"))
+      assert message =~ "region eu-central-1 → us-east-1"
+
+      # AWS_PROFILE set later in the shell keeps the recorded profile.
       assert {:ok, _} = Server.up(Keyword.put(opts, :env, fn _ -> "other" end))
+      assert %{"aws_profile" => "acme"} = vars.()
     end
 
     test "refuses a plan that replaces the provider's instance without --replace", %{opts: opts} do
@@ -542,7 +558,11 @@ defmodule Ehos.Dev.ServerTest do
         "tofu", args, _env -> tofu(args)
       end)
 
-      assert {:error, _message} = Server.up(Keyword.merge(opts, provider: "aws"))
+      assert {:error, _message} = Server.up(Keyword.drop(opts, [:env]))
+
+      assert {:error, _message} =
+               Server.up(Keyword.merge(opts, provider: "aws", aws_profile: "x"))
+
       refute File.exists?(Path.join(dir, "installation.json"))
 
       stub(CommandRunnerMock, :run_env, fn "tofu", args, _env -> tofu(args) end)
@@ -572,6 +592,7 @@ defmodule Ehos.Dev.ServerTest do
       assert {:ok, _} = Server.up(Keyword.merge(opts, provider: "aws"))
       assert [{:tofu, _args, env} | _] = drain()
       assert {"AWS_ACCESS_KEY_ID", nil} in env
+      assert {"TF_CLI_ARGS_plan", nil} in env
 
       stub(CommandRunnerMock, :run, fn "ssh", _args -> {"status: done\n", 0} end)
       assert {:ok, _} = Server.status(opts)

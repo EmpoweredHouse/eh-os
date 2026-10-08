@@ -79,8 +79,7 @@ defmodule Ehos.Dev.Server do
   def up(opts \\ []) do
     with {:ok, server} <- setup(opts),
          {:ok, public_key} <- read_public_key(server),
-         {:ok, provider_vars} <-
-           Provider.variables(server.provider, opts, &previous(server, &1, &2)),
+         {:ok, provider_vars} <- Provider.variables(server.provider, opts, server.place),
          {:ok, ssh_from} <- ssh_from(opts) do
       # A plan refused for removing the server leaves the variables as they were, so the next
       # `up` without options plans what the server already is.
@@ -91,7 +90,8 @@ defmodule Ehos.Dev.Server do
       with :ok <- same_place(server, vars),
            :ok <- write_vars(server, vars),
            :ok <- init(server),
-           :ok <- apply_module(server, ssh_from, Keyword.get(opts, :replace, false)),
+           :ok <- apply_module(server, vars, ssh_from, Keyword.get(opts, :replace, false)),
+           :ok <- pin(server),
            {:ok, address} <- address(server),
            :ok <- wait_for_first_boot(server, address) do
         {:ok,
@@ -234,7 +234,8 @@ defmodule Ehos.Dev.Server do
         dir = Path.join(home, name)
 
         with {:ok, place} <- recorded_place(dir),
-             {:ok, provider} <- provider(place, dir, name, opts[:provider]) do
+             {:ok, provider} <- provider(place, dir, name, opts[:provider]),
+             :ok <- same_options(place, name, opts) do
           {:ok,
            %__MODULE__{
              name: name,
@@ -252,9 +253,10 @@ defmodule Ehos.Dev.Server do
   end
 
   # Where `up` made the server, or, for an installation made before D-83, Oracle with its
-  # variables: none of those has an installation.json, and every one has a tenancy. A file that
-  # cannot be read is refused rather than guessed at, since a wrong provider would run another
-  # module against this state.
+  # variables: none of those has an installation.json, and every one has a tenancy and a state. A
+  # first `up` that failed before anything was made left variables but no state, and binds
+  # nothing. A file that cannot be read is refused rather than guessed at, since a wrong provider
+  # would run another module against this state.
   # sobelow_skip ["Traversal.FileModule"]
   defp recorded_place(dir) do
     path = Path.join(dir, "installation.json")
@@ -267,7 +269,8 @@ defmodule Ehos.Dev.Server do
         end
 
       {:error, :enoent} ->
-        with {:ok, contents} <- File.read(Path.join(dir, "server.tfvars.json")),
+        with true <- File.exists?(Path.join(dir, "terraform.tfstate")),
+             {:ok, contents} <- File.read(Path.join(dir, "server.tfvars.json")),
              {:ok, %{"tenancy_ocid" => _} = vars} <- Jason.decode(contents) do
           {:ok, Provider.place(:oci, vars)}
         else
@@ -294,25 +297,38 @@ defmodule Ehos.Dev.Server do
     end
   end
 
-  # Another account or region than the recorded one is another server (`Provider.place/2`).
-  defp same_place(%__MODULE__{place: nil}, _vars), do: :ok
+  # A region or project given on any command is held to the recorded one: `down` or `status`
+  # with another would otherwise read as if it were this installation's.
+  defp same_options(nil, _name, _opts), do: :ok
 
-  defp same_place(server, vars) do
-    case Provider.place(server.provider, vars) do
-      place when place == server.place ->
-        :ok
+  defp same_options(place, name, opts) do
+    given = %{"region" => opts[:region], "project" => opts[:gcp_project]}
 
-      place ->
-        moved =
-          for {key, value} <- place,
-              Map.get(server.place, key) != value,
-              do: "#{key} #{Map.get(server.place, key)} → #{value}"
-
-        {:refused,
-         "ehos-#{server.name} was made in another place than this asks (#{Enum.join(moved, ", ")}): " <>
-           "that would make a second server and leave the first running where no command reaches " <>
-           "it. Nothing was changed. Give the options it was made with, or choose another --name"}
+    case for(
+           {key, value} <- given,
+           value != nil,
+           Map.has_key?(place, key),
+           place[key] != value,
+           do: "#{key} #{place[key]} → #{value}"
+         ) do
+      [] -> :ok
+      moved -> {:error, moved_message(name, moved)}
     end
+  end
+
+  # Another account or region than the recorded one is another server (`Provider.identity/1`).
+  defp same_place(server, vars) do
+    case Provider.moved(server.provider, server.place, vars) do
+      [] -> :ok
+      moved -> {:error, moved_message(server.name, moved)}
+    end
+  end
+
+  defp moved_message(name, moved) do
+    "ehos-#{name} was made in another place than this asks (#{Enum.join(moved, ", ")}): that " <>
+      "would make a second server and leave the first running where no command reaches it. " <>
+      "Nothing was changed. Give the options it was made with (on Oracle, the profile in " <>
+      "~/.oci/config it was made with), or choose another --name"
   end
 
   # sobelow_skip ["Traversal.FileModule"]
@@ -363,7 +379,6 @@ defmodule Ehos.Dev.Server do
     end
   end
 
-  # sobelow_skip ["Traversal.FileModule"]
   defp variables(server, provider_vars, public_key, ssh_from, opts) do
     Map.merge(provider_vars, %{
       name: server.name,
@@ -445,7 +460,7 @@ defmodule Ehos.Dev.Server do
   # what running `up` again is for; replacing or removing the server loses everything on it, and
   # Ampere capacity to make another may not be there, so that takes `replace`.
   # sobelow_skip ["Traversal.FileModule"]
-  defp apply_module(server, ssh_from, replace?) do
+  defp apply_module(server, vars, ssh_from, replace?) do
     server.progress.(
       "Making the server ehos-#{server.name}, SSH admitted from #{Enum.join(ssh_from, ", ")}; " <>
         "this takes a few minutes"
@@ -463,7 +478,7 @@ defmodule Ehos.Dev.Server do
              tofu(server, ["plan", "-input=false", "-out=#{plan}" | replacing ++ var_file(server)]),
            {:ok, removed} <- removed_by(server, plan),
            :ok <- allow_removal(server, removed, replace?),
-           :ok <- record_place(server) do
+           :ok <- record_place(server, vars) do
         case tofu_result(server, ["apply", "-input=false", "-auto-approve", plan]) do
           # A server made again answers with another host key and another CA, perhaps at the
           # same address: what was recorded about the old one is forgotten once it is gone, and
@@ -486,25 +501,59 @@ defmodule Ehos.Dev.Server do
     end
   end
 
-  # Written before anything is made, so a failed apply that made part of the server still names
-  # where it is; and only then, so a first `up` that failed earlier binds the name to nothing.
-  # sobelow_skip ["Traversal.FileModule"]
-  defp record_place(server) do
-    place =
-      with {:ok, contents} <- File.read(vars_path(server)),
-           {:ok, vars} <- Jason.decode(contents),
-           do: Provider.place(server.provider, vars)
+  # Written once, before anything is made, so a failed apply that made part of the server still
+  # names where it is; and only then, so a first `up` that failed earlier binds the name to
+  # nothing.
+  defp record_place(%__MODULE__{place: nil} = server, vars),
+    do: write_place(server, Provider.place(server.provider, vars))
 
-    with %{} <- place,
-         :ok <- File.write(installation_path(server), Jason.encode_to_iodata!(place)),
-         :ok <- File.chmod(installation_path(server), 0o600) do
+  defp record_place(_server, _vars), do: :ok
+
+  # After an apply, what the module says about where the server is that the variables could not:
+  # on AWS the account's ID, which the provider is pinned to from then on (D-83).
+  # sobelow_skip ["Traversal.FileModule"]
+  defp pin(server) do
+    with {output, key} <- Provider.pinned_output(server.provider),
+         {:ok, contents} <- File.read(installation_path(server)),
+         {:ok, %{} = place} <- Jason.decode(contents),
+         false <- Map.has_key?(place, key),
+         {:ok, value} <- output_value(server, output) do
+      write_place(server, Map.put(place, key, value))
+    else
+      {:error, message} when is_binary(message) -> {:error, message}
+      _nothing_to_pin -> :ok
+    end
+  end
+
+  defp output_value(server, name) do
+    case tofu_result(server, ["output", "-json"]) do
+      {output, 0} ->
+        case output |> json() |> Jason.decode() do
+          {:ok, %{^name => %{"value" => value}}} when is_binary(value) and value != "" ->
+            {:ok, value}
+
+          _other ->
+            {:error, "The module did not say its #{name}; run `up` again to record it"}
+        end
+
+      result ->
+        failure("tofu", result)
+    end
+  end
+
+  # Through a file beside it and a rename, so a write cut short leaves the old place, never half
+  # of one.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp write_place(server, place) do
+    path = installation_path(server)
+    partial = path <> ".partial"
+
+    with :ok <- File.write(partial, Jason.encode_to_iodata!(place)),
+         :ok <- File.chmod(partial, 0o600),
+         :ok <- File.rename(partial, path) do
       :ok
     else
-      {:error, reason} when is_atom(reason) ->
-        {:error, "#{installation_path(server)} cannot be written: #{:file.format_error(reason)}"}
-
-      _other ->
-        {:error, "#{vars_path(server)} cannot be read back"}
+      {:error, reason} -> {:error, "#{path} cannot be written: #{:file.format_error(reason)}"}
     end
   end
 
@@ -915,11 +964,18 @@ defmodule Ehos.Dev.Server do
       {"TF_DATA_DIR", Path.join(server.dir, "tofu")},
       {"TF_PLUGIN_CACHE_DIR", plugin_cache(server)},
       {"TF_IN_AUTOMATION", "1"}
-      | Provider.env(server.provider)
+      | cli_args() ++ Provider.env(server.provider)
     ]
 
     module = Path.expand(Provider.module(server.provider))
     server.runner.run_env("tofu", ["-chdir=#{module}" | args] ++ ["-no-color"], env)
+  end
+
+  # Arguments an operator's shell would add to every OpenTofu command, a `-var` among them, which
+  # would beat the installation's variables file.
+  defp cli_args do
+    for command <- ["", "_init", "_plan", "_apply", "_destroy", "_output", "_show"],
+        do: {"TF_CLI_ARGS" <> command, nil}
   end
 
   # sobelow_skip ["Traversal.FileModule"]
