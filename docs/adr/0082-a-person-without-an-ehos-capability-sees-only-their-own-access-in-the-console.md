@@ -5,7 +5,7 @@ decision-makers: []
 consulted: []
 ---
 
-# D-82 · A person without an EHOS capability sees only their own access in the console: their applications, roles, credentials, the `ehos.yaml` check and their own audit rows
+# D-82 · Only the people who deploy and run the platform see its environments and resources; everyone else sees only their own access in the console
 
 ## Context and problem statement
 
@@ -38,19 +38,23 @@ missing: which applications they can open, and what was done in their name.
 
 ## Considered options
 
-1. **The infrastructure pages need an EHOS capability.** Environments and Resources open to whoever
-   holds any `ehos.*` capability at any scope; everyone else sees only their own access.
-2. **A capability of its own for the infrastructure pages**, `ehos.platform.view`, bound like any
+1. **The infrastructure pages need a platform capability**: one of those that register, deploy,
+   approve releases, manage environments or manage resources, at any scope. Everyone else sees only
+   their own access.
+2. **The infrastructure pages need any EHOS capability**, whatever it is.
+3. **A capability of its own for the infrastructure pages**, `ehos.platform.view`, bound like any
    other.
-3. **Keep the pages open to anyone signed in.**
+4. **Keep the pages open to anyone signed in.**
 
 ## Decision outcome
 
-Chosen option: **"The infrastructure pages need an EHOS capability"**, because whoever holds one
-already works on EHOS and needs the environments and resources their bindings, credentials and
-deployments name, and whoever holds none never does, so no one has to bind anything (driver 4).
+Chosen option: **"The infrastructure pages need a platform capability"**, because exactly the
+people who register, deploy and run applications need the environments and resources their work
+names, they are a small group someone bound deliberately, and nobody else has to be bound anything
+(driver 4). Deploying and changing the platform already need these capabilities; this record makes
+seeing it need them too.
 
-1. **A person who holds no `ehos.*` capability** at any scope sees, under "Your access":
+1. **Every person** sees, under "Your access":
    - **My roles**: each binding they hold, an application's roles included, and their agents, as
      today. Each application environment they hold a role in has a link to its pages, at its
      address ([D-68](0068-a-workload-that-serves-pages-is-given-a-jwk-and-the-other-applications-addresses-and-signs-out-to-its-root.md)),
@@ -60,8 +64,13 @@ deployments name, and whoever holds none never does, so no one has to bind anyth
    - **My activity**: the audit rows whose principal is them or an agent they own, refusals
      included, read only.
    - Their settings.
-2. **Environments and Resources** need some `ehos.*` capability at any scope, through
-   `EhosWeb.Authorize`, so the navigation follows. An environment's page goes with its list.
+2. **Environments and Resources** need, at any scope, one of the platform capabilities:
+   `ehos.application.register`, `ehos.application.deploy`, `ehos.release.approve`,
+   `ehos.environment.manage` and `ehos.resource.manage`. The check goes through
+   `EhosWeb.Authorize`, so the navigation follows. An environment's page goes with its list. Today
+   the roles `ehos.administrator`, `ehos.application_administrator` and `ehos.platform_operator`
+   hold them; `ehos.people_reader` (D-80), `ehos.audit.read` alone and
+   `ehos.role_binding.manage` alone do not open them.
 3. **A capability someone holds opens what it opens today**: `ehos.audit.read` the full record
    within its scopes, `ehos.application.register` the applications, `ehos.people.read` the people
    (D-80), and so on. My activity stays for everyone, a holder of `ehos.audit.read` included.
@@ -73,20 +82,24 @@ deployments name, and whoever holds none never does, so no one has to bind anyth
 - Good, because an employee, a contractor or a client signing in to the console sees where they
   can go and what was done in their name, and nothing of the installation's infrastructure.
 - Good, because nothing has to be bound for that; an invitation stays enough.
-- Bad, because "holds any `ehos.*` capability" is coarse: someone who only reads people
-  (`ehos.people_reader`) also sees the environments. Mitigation: environments and resources hold
-  no secret ([FM-24](../TESTING.md#authority)), and option 2 can still be taken if a role appears
-  that must not see them.
+- Bad, because the list of platform capabilities is one more thing to keep current: a capability
+  added later about the platform has to join it, or its holders will not see the environments it
+  names. Mitigation: the list lives in `Ehos.Authority` beside the catalogue, and a test fails when
+  a catalogue entry is in neither the list nor an explicit exclusion.
+- Bad, because a role binding manager who is not also an operator picks environments by name
+  without seeing their page. Accepted: binding a role needs the name, not the operator's report.
 - Bad, because the decision moves two pages from "anyone signed in" to a check, so the tests and
   the navigation that assume them open change.
 - Neutral: the audit record is unchanged; My activity is a narrower query over it.
 
 ### Confirmation
 
-- A person with no binding, and a person with only an application's role, see exactly My roles,
-  Credentials, Check `ehos.yaml`, My activity and their settings in the navigation, and are
-  refused at `/environments`, `/environments/:name` and `/resources`.
-- A person holding any `ehos.*` capability at any scope sees Environments and Resources.
+- A person with no binding, a person with only an application's role, and a person with only
+  `ehos.people_reader`, `ehos.audit.read` or `ehos.role_binding.manage` see no Environments or
+  Resources in the navigation and are refused at `/environments`, `/environments/:name` and
+  `/resources`. Someone with no binding at all sees exactly My roles, Credentials, Check
+  `ehos.yaml`, My activity and their settings.
+- A person holding any one of the five platform capabilities at any scope sees both.
 - My activity shows a person's own rows and their agents', never anyone else's, with and without
   `ehos.audit.read`.
 - My roles links each application environment a person holds a role in to its address, and no
@@ -94,10 +107,17 @@ deployments name, and whoever holds none never does, so no one has to bind anyth
 
 ## Pros and cons of the options
 
-### The infrastructure pages need an EHOS capability
+### The infrastructure pages need a platform capability
 
-- Good, because it follows from what people already hold, with nothing to bind.
-- Bad, because any EHOS capability opens both pages, however unrelated.
+- Good, because it follows from what the people who run the platform already hold, with nothing to
+  bind, and nobody else sees the infrastructure.
+- Bad, because the list of platform capabilities has to be kept current.
+
+### The infrastructure pages need any EHOS capability
+
+- Good, because there is no list to keep.
+- Bad, because unrelated capabilities open the infrastructure: someone who only reads the people
+  directory, or only reads the audit record, would see every environment and resource.
 
 ### `ehos.platform.view`
 
@@ -116,5 +136,5 @@ deployments name, and whoever holds none never does, so no one has to bind anyth
 No step's issue: decided with D-80 and
 [D-81](0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md).
 
-Revisit when a role appears that holds an EHOS capability but must not see the infrastructure,
-which is option 2's condition.
+Revisit when a role appears that holds a platform capability but must not see the
+infrastructure, which is the condition for `ehos.platform.view`.
