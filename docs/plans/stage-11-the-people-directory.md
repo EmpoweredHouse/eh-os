@@ -18,17 +18,17 @@ a step's issue is opened when the step starts.
 | 4 · The console for people without a platform capability (D-82) | ☑ merged on 8 October 2026 (`60eb541`) | [#240](https://github.com/EmpoweredHouse/eh-os/issues/240); PR #243; follow-up #242 |
 | 5 · `needs.people` in `ehos.yaml/v3` and the manifest (D-81) | ☑ merged on 8 October 2026 (`d2cdef4`) | [#244](https://github.com/EmpoweredHouse/eh-os/issues/244); PR #263; follow-up #247 |
 | 6 · The workload principal and the people manager's agreement (D-81) | ☑ merged on 8 October 2026 (`d2307d6`) | [#266](https://github.com/EmpoweredHouse/eh-os/issues/266); PR #271 |
-| 7 · `client_credentials` and a workload at `/api/people` (D-81) | ◐ started on `stage-11/07-client-credentials` | [#274](https://github.com/EmpoweredHouse/eh-os/issues/274) |
+| 7 · `client_credentials` and a workload at `/api/people` (D-81) | ◐ reviewed, PR open | [#274](https://github.com/EmpoweredHouse/eh-os/issues/274) |
 | 8 · The people client in `eh_os_contract_auth` (D-81, eh-os-contract) | ☐ | — |
 | 9 · appunite-equipment chooses an employee from EHOS | ☐ | — |
 | 10 · The closing test | ☐ | — |
 | 11 · Close the stage | ☐ | — |
 
-**Current:** steps 1 to 6 are merged. Step 7 is on `stage-11/07-client-credentials`: the
+**Current:** steps 1 to 6 are merged. Step 7 is reviewed, its pull request open on `main`: the
 `client_credentials` grant, the workload's credential and its reading at `/api/people`.
 
-**Next:** review step 7 and open its pull request; then step 8, the people client in
-`eh_os_contract_auth`.
+**Next:** merge step 7's pull request once every check, Cluster included, is green; then step 8,
+the people client in `eh_os_contract_auth` (eh-os-contract).
 
 ## Context
 
