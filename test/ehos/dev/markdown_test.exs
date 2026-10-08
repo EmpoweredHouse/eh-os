@@ -18,21 +18,22 @@ defmodule Ehos.Dev.MarkdownTest do
     %{opts: [runner: CommandRunnerMock, root: tmp_dir, tool: tool, build: tmp_dir], tool: tool}
   end
 
-  # What `npm ci` leaves behind: the binary the check then runs.
-  defp installed(%{tmp_dir: tmp_dir}) do
-    bin = Path.join([tmp_dir, "markdownlint", "node_modules", ".bin", "markdownlint-cli2"])
+  # What `npm ci --prefix <dir>` leaves behind: the binary the check then runs.
+  defp installed(args) do
+    [prefix] = for {"--prefix", dir} <- Enum.zip(args, tl(args) ++ [nil]), do: dir
+    bin = Path.join([prefix, "node_modules", ".bin", "markdownlint-cli2"])
     File.mkdir_p!(Path.dirname(bin))
     File.write!(bin, "")
     {"added 60 packages", 0}
   end
 
   test "installs the pinned tool once, from its lock file, then lints with the configuration",
-       %{opts: opts} = context do
+       %{opts: opts, tmp_dir: tmp_dir} do
     test_pid = self()
 
     expect(CommandRunnerMock, :run, fn "npm", args ->
       send(test_pid, {:npm, args})
-      installed(context)
+      installed(args)
     end)
 
     expect(CommandRunnerMock, :run_in, 2, fn dir, binary, args ->
@@ -44,7 +45,18 @@ defmodule Ehos.Dev.MarkdownTest do
     assert_received {:npm, ["ci", "--prefix", _install, "--ignore-scripts", "--no-audit" | _]}
     # In the repository's root, where its configuration is, whatever the caller's directory.
     assert_received {:lint, dir, binary, ["**/*.md"]}
-    assert dir == Path.expand(context.tmp_dir)
+    assert dir == Path.expand(tmp_dir)
+    # From the install renamed into place, with nothing left of the directory it was made in.
+    assert binary ==
+             Path.join([
+               tmp_dir,
+               "markdownlint",
+               "node_modules",
+               ".bin",
+               "markdownlint-cli2"
+             ])
+
+    assert Path.wildcard(Path.join(tmp_dir, "markdownlint.*")) == []
     assert String.ends_with?(binary, "node_modules/.bin/markdownlint-cli2")
 
     # Installed for this lock file: the next run only lints.
@@ -53,13 +65,13 @@ defmodule Ehos.Dev.MarkdownTest do
   end
 
   test "installs again when package.json or its lock file changes",
-       %{opts: opts, tool: tool} = context do
+       %{opts: opts, tool: tool} do
     test_pid = self()
 
     stub(CommandRunnerMock, :run, fn
-      "npm", _args ->
+      "npm", args ->
         send(test_pid, :npm)
-        installed(context)
+        installed(args)
 
       _binary, _args ->
         flunk("the lint runs in the repository's root")
@@ -77,8 +89,8 @@ defmodule Ehos.Dev.MarkdownTest do
     for _run <- 1..3, do: assert_received(:npm)
   end
 
-  test "shows the findings, not the files it looked at", %{opts: opts} = context do
-    stub(CommandRunnerMock, :run, fn "npm", _args -> installed(context) end)
+  test "shows the findings, not the files it looked at", %{opts: opts} do
+    stub(CommandRunnerMock, :run, fn "npm", args -> installed(args) end)
 
     stub(CommandRunnerMock, :run_in, fn _dir, _binary, _args ->
       {"Finding: **/*.md\nLinting: 95 files\nSummary: 1 issue in 1 file\n" <>
@@ -92,11 +104,11 @@ defmodule Ehos.Dev.MarkdownTest do
     refute message =~ "Linting: 95 files"
   end
 
-  test "shows why npm ci failed, and installs again on the next run", %{opts: opts} = context do
+  test "shows why npm ci failed, and installs again on the next run", %{opts: opts} do
     test_pid = self()
 
     stub(CommandRunnerMock, :run, fn
-      "npm", _args ->
+      "npm", args ->
         send(test_pid, :npm)
 
         case Process.get(:npm_tries, 0) do
@@ -105,7 +117,7 @@ defmodule Ehos.Dev.MarkdownTest do
             {"npm error code EINTEGRITY", 1}
 
           _again ->
-            installed(context)
+            installed(args)
         end
 
       _binary, _args ->

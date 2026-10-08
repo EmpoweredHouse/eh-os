@@ -7,7 +7,8 @@ defmodule Ehos.Dev.Markdown do
   The tool is the version `tools/markdownlint/package-lock.json` pins, the one CI's Docs job runs
   too, installed with `npm ci`, which checks every package against the lock file's integrity
   hashes, into `_build`. It is installed again only when `package.json` or the lock file changes,
-  so a run needs the network once; run one at a time. `npm ci` runs with `--ignore-scripts`, so no package's install
+  so a run needs the network once. A new install is renamed into place whole, so two checks at
+  once do not break each other. `npm ci` runs with `--ignore-scripts`, so no package's install
   script runs, and `--no-audit`. The audit's findings, accepted on 8 October 2026, each need
   hostile input that here comes only from this repository, as trusted as its code:
 
@@ -29,6 +30,7 @@ defmodule Ehos.Dev.Markdown do
 
   @tool "tools/markdownlint"
   @files ["package.json", "package-lock.json"]
+  @stamp ".package-files-sha256"
 
   @doc """
   Installs the pinned `markdownlint-cli2` if it is not installed yet, then lints every Markdown
@@ -60,7 +62,10 @@ defmodule Ehos.Dev.Markdown do
     end
   end
 
-  # The package files' digest beside the installed tool says which ones it came from.
+  # The package files' digest beside the installed tool says which ones it came from. A new install
+  # is made in a directory of its own and renamed into place, so a check running at the same time
+  # never sees one half made or half removed; when another run renamed its own in first, for the
+  # same files, that one is used.
   # The paths are this repository's and its `_build`'s, or a test's temporary directory.
   # sobelow_skip ["Traversal.FileModule"]
   defp install(runner, tool, install) do
@@ -68,22 +73,54 @@ defmodule Ehos.Dev.Markdown do
     # installed again rather than passed over.
     contents = Enum.map(@files, &File.read!(Path.join(tool, &1)))
     digest = :crypto.hash(:sha256, contents) |> Base.encode16(case: :lower)
-    stamp = Path.join(install, ".package-files-sha256")
 
-    if File.read(stamp) == {:ok, digest} and File.exists?(binary(install)) do
+    if installed?(install, digest) do
       :ok
     else
-      _removed = File.rm_rf!(install)
-      File.mkdir_p!(install)
-      Enum.each(@files, &File.cp!(Path.join(tool, &1), Path.join(install, &1)))
+      staging = "#{install}.#{System.unique_integer([:positive])}"
+      File.mkdir_p!(staging)
+      Enum.each(@files, &File.cp!(Path.join(tool, &1), Path.join(staging, &1)))
 
-      args = ["ci", "--prefix", install, "--ignore-scripts", "--no-audit", "--no-fund"]
+      result =
+        with :ok <- npm_ci(runner, staging),
+             :ok <- stamp(Path.join(staging, @stamp), digest),
+             do: swap(staging, install, digest)
 
-      case runner.run("npm", args) do
-        {_output, 0} -> stamp(stamp, digest)
-        {:error, :not_found} -> {:error, not_found("npm")}
-        {output, status} -> {:error, "`npm ci` exited with #{status}:\n" <> output}
-      end
+      _removed = File.rm_rf!(staging)
+      result
+    end
+  end
+
+  defp npm_ci(runner, prefix) do
+    args = ["ci", "--prefix", prefix, "--ignore-scripts", "--no-audit", "--no-fund"]
+
+    case runner.run("npm", args) do
+      {_output, 0} -> :ok
+      {:error, :not_found} -> {:error, not_found("npm")}
+      {output, status} -> {:error, "`npm ci` exited with #{status}:\n" <> output}
+    end
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp installed?(install, digest),
+    do: File.read(Path.join(install, @stamp)) == {:ok, digest} and File.exists?(binary(install))
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp swap(staging, install, digest) do
+    old = "#{staging}.old"
+    _moved = File.rename(install, old)
+
+    case File.rename(staging, install) do
+      :ok ->
+        _removed = File.rm_rf!(old)
+        :ok
+
+      {:error, reason} ->
+        _removed = File.rm_rf!(old)
+
+        if installed?(install, digest),
+          do: :ok,
+          else: {:error, "#{install} cannot be replaced: #{:file.format_error(reason)}"}
     end
   end
 
