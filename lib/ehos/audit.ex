@@ -36,7 +36,8 @@ defmodule Ehos.Audit do
   import Ecto.Query, warn: false
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.{Principal, Scope}
+  alias Ehos.Accounts.{Person, Principal, Scope}
+  alias Ehos.Agents.Agent
   alias Ehos.Applications.Application
   alias Ehos.Audit.Event
   alias Ehos.Authority
@@ -362,29 +363,80 @@ defmodule Ehos.Audit do
       held ->
         within = Enum.reduce(held, dynamic(false), &dynamic([e], ^&2 or ^inside(&1)))
 
-        events =
-          Repo.all(
-            from e in Event,
-              where: ^within,
-              order_by: [desc: e.occurred_at, desc: e.id],
-              limit: ^Keyword.get(opts, :limit, 200),
-              preload: [:application, :environment]
-          )
-
-        labels =
-          events
-          |> Enum.flat_map(&[&1.actor_id, &1.subject_id])
-          |> Enum.reject(&is_nil/1)
-          |> Accounts.principal_labels()
-
         {:ok,
-         for event <- events do
-           %{
-             event: event,
-             actor: label(labels, event.actor_id),
-             subject: label(labels, event.subject_id)
-           }
-         end}
+         Repo.all(
+           from e in Event,
+             where: ^within,
+             order_by: [desc: e.occurred_at, desc: e.id],
+             limit: ^Keyword.get(opts, :limit, 200),
+             preload: [:application, :environment]
+         )
+         |> labelled()}
+    end
+  end
+
+  @doc """
+  The newest rows whose actor is the caller or an agent they own, at most `limit`, older than the
+  row `before` names when given (D-82): what was done in their name, allowed and refused, read
+  with no capability, in pages. A row where someone else acted on them is not theirs, so it is
+  left out.
+
+  Each actor is read on its own, newest first along the index `(actor_id, occurred_at, id)`, and
+  the pages merged: one read across all of them could not use the index's order.
+  """
+  @spec list_own_events(Scope.t() | nil, keyword()) :: [listed()]
+  def list_own_events(scope, opts \\ [])
+
+  def list_own_events(%Scope{person: %Person{id: person_id}}, opts) do
+    limit = Keyword.get(opts, :limit, 200)
+    before = Keyword.get(opts, :before)
+    agents = Repo.all(from a in Agent, where: a.owner_id == ^person_id, select: a.id)
+
+    [person_id | agents]
+    |> Enum.flat_map(&own_page(&1, before, limit))
+    # By the instant, not the struct: a DateTime's fields do not compare in time order.
+    |> Enum.sort_by(&{DateTime.to_unix(&1.occurred_at, :microsecond), &1.id}, &>=/2)
+    |> Enum.take(limit)
+    |> Repo.preload([:application, :environment])
+    |> labelled()
+  end
+
+  def list_own_events(_scope, _opts), do: []
+
+  defp own_page(actor_id, before, limit) do
+    Repo.all(
+      from(e in Event,
+        where: e.actor_id == ^actor_id,
+        order_by: [desc: e.occurred_at, desc: e.id],
+        limit: ^limit
+      )
+      |> older_than(before)
+    )
+  end
+
+  defp older_than(query, nil), do: query
+
+  defp older_than(query, {occurred_at, id}),
+    do:
+      where(
+        query,
+        [e],
+        fragment("(?, ?) < (?, ?)", e.occurred_at, e.id, ^occurred_at, type(^id, Ecto.UUID))
+      )
+
+  defp labelled(events) do
+    labels =
+      events
+      |> Enum.flat_map(&[&1.actor_id, &1.subject_id])
+      |> Enum.reject(&is_nil/1)
+      |> Accounts.principal_labels()
+
+    for event <- events do
+      %{
+        event: event,
+        actor: label(labels, event.actor_id),
+        subject: label(labels, event.subject_id)
+      }
     end
   end
 

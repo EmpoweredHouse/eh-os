@@ -31,7 +31,7 @@ defmodule EhosWeb.ResourcesLiveTest do
     %{conn: log_in_person(conn, operator), operator: Scope.for_person(operator)}
   end
 
-  defp someone(conn), do: log_in_person(conn, person_fixture())
+  defp someone(conn), do: log_in_person(conn, platform_viewer_fixture())
 
   describe "/resources" do
     test "lists every resource with its kind, version and class", %{conn: conn} do

@@ -34,16 +34,61 @@ defmodule EhosWeb.NavigationTest do
     refute has_element?(view, "#nav-people")
   end
 
-  test "someone who holds no role is shown only their own roles and credentials, and can sign out",
+  @tag evidence: "D-82"
+  test "someone who holds no role is shown only their own access and the check, and can sign out",
        %{conn: conn} do
     view = settings(conn, person_fixture())
 
-    assert has_element?(view, "#nav-my-roles")
-    assert has_element?(view, "#nav-credentials")
-    refute has_element?(view, "#nav-people")
-    refute has_element?(view, "#nav-applications")
-    refute has_element?(view, "#nav-bindings")
+    assert links(view) == ~w(nav-my-roles nav-credentials nav-my-activity nav-ehos-yaml)
     assert has_element?(view, "#log-out")
+  end
+
+  @tag evidence: "D-82"
+  test "an application's role, a people reader and an audit reader see no infrastructure",
+       %{conn: conn} do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    version = submit_manifest!(administrator)
+    environment = environment_fixture()
+
+    user = person_fixture()
+
+    bind_role(
+      user,
+      "taxvision.accountant",
+      {:application, version.application_id, environment.id}
+    )
+
+    reader = person_fixture()
+    bind_role(reader, "ehos.people_reader")
+
+    for person <- [user, reader] do
+      view = settings(conn, person)
+      refute has_element?(view, "#nav-environments")
+      refute has_element?(view, "#nav-resources")
+
+      for path <- [~p"/environments", ~p"/environments/#{environment.name}", ~p"/resources"] do
+        assert {:error, {:redirect, %{to: "/"}}} = conn |> log_in_person(person) |> live(path)
+      end
+    end
+  end
+
+  @tag evidence: "D-82"
+  test "a platform capability at any scope shows the environments and the resources", %{
+    conn: conn
+  } do
+    view = settings(conn, platform_viewer_fixture())
+
+    assert has_element?(view, "#nav-environments")
+    assert has_element?(view, "#nav-resources")
+  end
+
+  defp links(view) do
+    view
+    |> render()
+    |> LazyHTML.from_document()
+    |> LazyHTML.query("nav a[id^=nav-]")
+    |> LazyHTML.attribute("id")
   end
 
   test "someone who manages bindings in one environment is shown the bindings", %{conn: conn} do

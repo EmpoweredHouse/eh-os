@@ -149,6 +149,7 @@ defmodule EhosWeb.Router do
       live "/resources", ResourcesLive, :index
       live "/bindings", BindingsLive, :index
       live "/me", MyRolesLive, :index
+      live "/me/activity", MyActivityLive, :index
       live "/credentials", CredentialsLive, :index
       live "/ehos-yaml", EhosYamlLive, :index
       live "/audit", AuditLive, :index

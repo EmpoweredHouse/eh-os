@@ -5,7 +5,8 @@ defmodule EhosWeb.MyRolesLive do
   It needs no capability: it shows only what is the viewer's, and anyone signed in may create an
   agent, which holds nothing until someone who manages bindings binds it a role, never beyond what
   its owner holds (FM-18). A binding is linked to its application when the viewer may open the
-  application's page.
+  application's page, and to the application's own pages where its deployment in force there signs
+  people in (D-82): this is where a person finds the applications they may use.
   """
 
   use EhosWeb, :live_view
@@ -15,6 +16,7 @@ defmodule EhosWeb.MyRolesLive do
   alias Ehos.Agents
   alias Ehos.Applications
   alias Ehos.Authority
+  alias Ehos.Deployments
   alias Ehos.RoleBindings
 
   @impl true
@@ -29,6 +31,17 @@ defmodule EhosWeb.MyRolesLive do
       <.table id="my-bindings" rows={@streams.bindings}>
         <:col :let={{_id, listed}} label="Held by">{listed.principal}</:col>
         <:col :let={{_id, listed}} label="Role"><.binding_role listed={listed} /></:col>
+        <:col :let={{_id, listed}} label="Open">
+          <a
+            :if={page(@pages, listed)}
+            id={"open-#{listed.binding.id}"}
+            href={page(@pages, listed)}
+            target="_blank"
+            rel="noopener"
+          >
+            Open
+          </a>
+        </:col>
         <:col :let={{_id, listed}} label="Scope">
           <%= if listed.binding.application_id in @openable do %>
             <.link navigate={~p"/applications/#{listed.binding.application.name}"}>
@@ -65,10 +78,30 @@ defmodule EhosWeb.MyRolesLive do
      socket
      |> assign(:bindings_empty?, bindings == [])
      |> assign(:openable, openable(scope.person, bindings))
+     |> assign(:pages, pages(bindings))
      |> assign(:agent_form, to_form(Agents.change_agent()))
      |> stream(:bindings, bindings, dom_id: &"my-bindings-#{&1.binding.id}")
      |> stream(:agents, Agents.list_agents(scope), dom_id: &"my-agents-#{&1.id}")}
   end
+
+  # The applications' own pages, for the person's own roles in an application that still has them
+  # (D-82): an agent's binding, or a platform role at an application, signs the person in nowhere.
+  defp pages(bindings) do
+    Deployments.pages(
+      for %{binding: binding, kind: :person, gone?: false} <- bindings,
+          binding.environment_id,
+          not String.starts_with?(binding.role, "ehos."),
+          do: {binding.application_id, binding.environment_id}
+    )
+  end
+
+  defp page(pages, %{kind: :person, gone?: false, binding: binding}) do
+    if String.starts_with?(binding.role, "ehos."),
+      do: nil,
+      else: Map.get(pages, {binding.application_id, binding.environment_id})
+  end
+
+  defp page(_pages, _listed), do: nil
 
   # The applications whose page the viewer may open: an application's role alone does not.
   defp openable(person, bindings) do
