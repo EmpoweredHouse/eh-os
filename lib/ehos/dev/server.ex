@@ -271,7 +271,7 @@ defmodule Ehos.Dev.Server do
   @spec made?(keyword()) :: boolean()
   # The installation's directory is the operator's own, under `~/.ehos`.
   # sobelow_skip ["Traversal.FileModule"]
-  def made?(opts), do: File.exists?(Path.join(dir(opts), "server.tfvars.json"))
+  def made?(opts), do: File.exists?(vars_path(%{dir: dir(opts)}))
 
   defp setup(opts) do
     name = Keyword.get(opts, :name, @default_name)

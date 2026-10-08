@@ -599,6 +599,21 @@ defmodule Ehos.Dev.ServerCheckTest do
       assert {:ok, message} = ServerCheck.down(Keyword.put(opts, :down, down))
       assert message =~ "No server ehos-check was made"
     end
+
+    test "refuses a name that cannot be an installation's before looking for its files", %{
+      opts: opts,
+      tmp_dir: tmp_dir
+    } do
+      # A server.tfvars.json outside the installations, which `../x` would reach.
+      File.mkdir_p!(Path.join(tmp_dir, "x"))
+      File.write!(Path.join([tmp_dir, "x", "server.tfvars.json"]), "{}")
+      down = fn _opts -> flunk("nothing is removed by that name") end
+
+      assert {:error, message} =
+               ServerCheck.down(Keyword.merge(opts, name: "../x", down: down))
+
+      assert message =~ "2 to 16 lowercase letters"
+    end
   end
 
   describe "oci_credentials/1" do

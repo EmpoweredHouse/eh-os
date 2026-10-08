@@ -186,9 +186,11 @@ defmodule Ehos.Dev.ServerCheck do
     name = Keyword.get(opts, :name, @default_name)
     server_opts = server_opts(opts, name)
 
-    if Server.made?(server_opts),
-      do: Keyword.get(opts, :down, &Server.down/1).(server_opts),
-      else: {:ok, "No server ehos-#{name} was made, so nothing is removed"}
+    cond do
+      not Server.valid_name?(name) -> {:error, Server.name_rule()}
+      Server.made?(server_opts) -> Keyword.get(opts, :down, &Server.down/1).(server_opts)
+      true -> {:ok, "No server ehos-#{name} was made, so nothing is removed"}
+    end
   end
 
   defp context(opts) do
@@ -277,14 +279,11 @@ defmodule Ehos.Dev.ServerCheck do
              match?({_output, 0}, kubectl_result(ctx, ["get", "deployment", "ledger"]))
            end),
          :ok <-
-           Install.kubectl(ctx.target, [
-             "-n",
-             @env_namespace,
-             "rollout",
-             "status",
-             "deployment/ledger",
-             "--timeout=6m"
-           ]) do
+           kubectl_ok(
+             ctx,
+             ["-n", @env_namespace, "rollout", "status", "deployment/ledger", "--timeout=6m"],
+             :unbounded
+           ) do
       {:ok, "#{@ledger_image} rolled out in #{@environment}", ctx}
     end
   end
@@ -295,7 +294,7 @@ defmodule Ehos.Dev.ServerCheck do
     with {:ok, manifest} <- read_repository_file(@ledger_manifest),
          {:ok, %{"clerk" => %{"token" => clerk}, "auditor" => %{"token" => auditor}}} <-
            governance_eval(
-             &kubectl_result(ctx, &1, []),
+             &kubectl_run(ctx, &1, :unbounded),
              Path.join(@scripts, "first_deployment.exs"),
              "FIRST_DEPLOYMENT",
              manifest: manifest,
@@ -331,7 +330,7 @@ defmodule Ehos.Dev.ServerCheck do
 
       restored =
         with :ok <- scale_governance(ctx, replicas),
-             do: Install.kubectl(ctx.target, ["rollout", "status", "--timeout=5m" | @governance])
+             do: kubectl_ok(ctx, ["rollout", "status", "--timeout=5m" | @governance], :unbounded)
 
       case {checked, restored} do
         {{:ok, detail}, :ok} ->
@@ -350,12 +349,7 @@ defmodule Ehos.Dev.ServerCheck do
   end
 
   defp scale_governance(ctx, replicas),
-    do:
-      Install.kubectl(ctx.target, [
-        @request_timeout,
-        "scale",
-        "--replicas=#{replicas}" | @governance
-      ])
+    do: kubectl_ok(ctx, ["scale", "--replicas=#{replicas}" | @governance])
 
   # The selector the governance Deployment finds its pods by, read from it, so a label the chart
   # changed cannot make pods that still run look gone. Its `.status.replicas` would not do: a pod
@@ -525,9 +519,8 @@ defmodule Ehos.Dev.ServerCheck do
 
   defp run_probe(ctx, pod, path) do
     unfinished = "The probe #{pod} did not finish"
-    create = [@request_timeout, "-n", @env_namespace, "create", "-f", path]
 
-    with :ok <- Install.kubectl(ctx.target, create),
+    with :ok <- kubectl_ok(ctx, ["-n", @env_namespace, "create", "-f", path]),
          :ok <- await(ctx, unfinished, 120, 2_000, fn -> probe_finished?(ctx, pod) end),
          {output, 0} <- kubectl_result(ctx, ["logs", pod]) do
       g23_window(output)
@@ -1043,34 +1036,49 @@ defmodule Ehos.Dev.ServerCheck do
 
   ## Helpers
 
-  # kubectl against the installation; arguments that name no namespace are about ledger's own
-  # objects, in its environment's. Each call is bound by `@request_timeout` unless `bound` says
-  # otherwise.
-  defp kubectl_result(ctx, args, bound \\ [@request_timeout])
+  # Every kubectl call against the installation goes through here, bound by `@request_timeout`.
+  # Only `rollout status` and the console script's `exec` are `:unbounded`: they last as long as
+  # what they wait for or run, and `rollout status` has a `--timeout` of its own.
+  defp kubectl_run(ctx, args, bound \\ :bounded)
 
-  defp kubectl_result(ctx, ["-n" | _rest] = args, bound),
-    do: ctx.runner.run("kubectl", Install.kubectl_args(ctx.target, bound ++ args))
+  defp kubectl_run(ctx, args, :bounded),
+    do: ctx.runner.run("kubectl", Install.kubectl_args(ctx.target, [@request_timeout | args]))
 
-  defp kubectl_result(ctx, args, bound),
-    do: kubectl_result(ctx, ["-n", @env_namespace | args], bound)
+  defp kubectl_run(ctx, args, :unbounded),
+    do: ctx.runner.run("kubectl", Install.kubectl_args(ctx.target, args))
+
+  # Arguments that name no namespace are about ledger's own objects, in its environment's.
+  defp kubectl_result(ctx, ["-n" | _rest] = args), do: kubectl_run(ctx, args)
+  defp kubectl_result(ctx, args), do: kubectl_result(ctx, ["-n", @env_namespace | args])
+
+  # `args` name their namespace.
+  defp kubectl_ok(ctx, args, bound \\ :bounded) do
+    case kubectl_run(ctx, args, bound) do
+      {_output, 0} -> :ok
+      result -> kubectl_failed(result)
+    end
+  end
 
   # The last line of what kubectl printed, which comes after any warning it merges in. `args`
   # name their namespace.
   defp kubectl_value(ctx, args) do
-    case ctx.runner.run("kubectl", Install.kubectl_args(ctx.target, [@request_timeout | args])) do
+    case kubectl_run(ctx, args) do
       {output, 0} ->
         case output |> String.split("\n", trim: true) |> List.last() do
           nil -> {:error, "`kubectl #{Enum.join(args, " ")}` printed nothing"}
           value -> {:ok, String.trim(value)}
         end
 
-      {output, status} when is_integer(status) ->
-        {:error, "`kubectl` failed with exit status #{status}:\n" <> output}
-
-      {:error, :not_found} ->
-        {:error, "`kubectl` is not installed. Run `mix ehos.doctor` to see what is missing"}
+      result ->
+        kubectl_failed(result)
     end
   end
+
+  defp kubectl_failed({output, status}) when is_integer(status),
+    do: {:error, "`kubectl` failed with exit status #{status}:\n" <> output}
+
+  defp kubectl_failed({:error, :not_found}),
+    do: {:error, "`kubectl` is not installed. Run `mix ehos.doctor` to see what is missing"}
 
   # Tries `fun`, `interval` milliseconds apart, until it is true or `seconds` have passed by the
   # clock: a try that itself takes long, an SSH or HTTPS timeout, counts against the bound.
@@ -1135,7 +1143,8 @@ defmodule Ehos.Dev.ServerCheck do
     end
   end
 
-  # The scripts and the manifest are the repository's own, at fixed paths.
+  # The scripts and the manifest are the repository's own: fixed paths here, and literal ones from
+  # the callers of `governance_eval/4`, this module and the Cluster job's tests.
   # sobelow_skip ["Traversal.FileModule"]
   defp read_repository_file(path) do
     case File.read(path) do
