@@ -52,6 +52,8 @@ defmodule Ehos.Conformance.Seed do
         password_confirmation: password
       })
 
+    # D-80: a name, so the profile scope's modules have one to find.
+    {:ok, person} = Accounts.rename_person(Scope.for_person(person), person, "Conformance Person")
     person
   end
 

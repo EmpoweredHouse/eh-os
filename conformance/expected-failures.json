@@ -33,7 +33,7 @@
     "current-block": "",
     "condition": "EnsureUserInfoContainsName",
     "expected-result": "warning",
-    "comment": "D-66: EHOS offers only the openid scope, so userinfo has no name."
+    "comment": "D-66, D-80: the module asks for name through the claims parameter, which EHOS does not support; name comes only with the profile scope."
   },
   {
     "test-name": "oidcc-ensure-request-with-acr-values-succeeds",
@@ -52,5 +52,32 @@
     "condition": "EnsureHttpStatusCodeIs4xx",
     "expected-result": "warning",
     "comment": "D-33, D-66: a credential cannot be revoked; it expires within ten minutes."
+  },
+  {
+    "test-name": "oidcc-scope-email",
+    "variant": "*",
+    "configuration-filename": "*suite.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "EnsureIdTokenDoesNotContainEmailForScopeEmail",
+    "expected-result": "warning",
+    "comment": "D-80: the ID token carries email for the email scope, as userinfo does, so a client need not call userinfo."
+  },
+  {
+    "test-name": "oidcc-alternate-happy-flow",
+    "variant": "*",
+    "configuration-filename": "*suite.json",
+    "current-block": "Verify authorization endpoint response",
+    "condition": "EnsureIdTokenDoesNotContainEmailForScopeEmail",
+    "expected-result": "warning",
+    "comment": "D-80: the ID token carries email for the email scope, as userinfo does, so a client need not call userinfo."
+  },
+  {
+    "test-name": "oidcc-scope-profile",
+    "variant": "*",
+    "configuration-filename": "*suite.json",
+    "current-block": "",
+    "condition": "VerifyScopesReturnedInUserInfoClaims",
+    "expected-result": "warning",
+    "comment": "D-80: of the profile scope's claims EHOS keeps only name."
   }
 ]
