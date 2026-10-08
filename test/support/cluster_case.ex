@@ -155,7 +155,7 @@ defmodule Ehos.ClusterCase do
 
   @doc """
   A request through the cluster's ingress, a GET unless `method:` says otherwise, with `body:` and
-  more `headers:` if given, returning Req's result.
+  more `headers:` if given, returning Req's result. Redirects are followed unless `redirect: false`.
 
   It connects to this machine's port 443 and verifies the certificate for `ehos.localhost`, so it
   does not depend on how this machine resolves `*.localhost`. With `ca: false` it verifies against
@@ -182,7 +182,7 @@ defmodule Ehos.ClusterCase do
         max_retries: 5,
         retry_log_level: false,
         receive_timeout: 5_000
-      ] ++ Keyword.take(opts, [:body])
+      ] ++ Keyword.take(opts, [:body, :redirect])
     )
   end
 
