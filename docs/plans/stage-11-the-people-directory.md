@@ -141,6 +141,11 @@ and the milestone.
 
 ### 9 · appunite-equipment chooses an employee from EHOS
 
+- Who sees the list is decided by the application's own roles, not by an EHOS capability of the
+  person (the user's choice, 8 October 2026): the list is fetched only for a page whose command
+  the signed-in person's role allows, so someone without the role is refused by the application
+  before EHOS is asked, and gets no data. EHOS decides only whether the application may read at
+  all (D-81's agreement).
 - `needs.people: read` in its `ehos.yaml`; the forms that name an employee or a buyer offer people
   from EHOS with a prefix search, store the person's id, show name and email; a page that cannot
   reach EHOS says so and keeps what was entered.
