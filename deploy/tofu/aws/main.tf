@@ -1,0 +1,164 @@
+# D-83: an EC2 Graviton instance in a VPC of the installation's own, with an Elastic IP.
+#
+# NOT YET RUN AGAINST AWS. It is validated in CI, and its real run is an issue of Stage 12; until
+# that run passes, treat it as a draft (docs/INSTALLING.md says the same).
+
+provider "aws" {
+  region  = var.region
+  profile = var.aws_profile
+
+  default_tags {
+    tags = local.tags
+  }
+}
+
+locals {
+  tags = { "ehos-installation" = var.name }
+}
+
+data "aws_availability_zones" "all" {
+  state = "available"
+}
+
+# Canonical publishes the current Ubuntu 24.04 image for each architecture in a public SSM
+# parameter, so the AMI is Canonical's and the newest. A newer one published later does not
+# replace a running server (see `lifecycle` below); a server made again takes it.
+data "aws_ssm_parameter" "ubuntu" {
+  name = "/aws/service/canonical/ubuntu/server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id"
+}
+
+resource "aws_vpc" "this" {
+  cidr_block           = "10.0.0.0/16"
+  enable_dns_support   = true
+  enable_dns_hostnames = true
+  tags                 = { Name = "ehos-${var.name}" }
+}
+
+resource "aws_internet_gateway" "this" {
+  vpc_id = aws_vpc.this.id
+  tags   = { Name = "ehos-${var.name}" }
+}
+
+resource "aws_subnet" "this" {
+  vpc_id            = aws_vpc.this.id
+  cidr_block        = "10.0.0.0/24"
+  availability_zone = data.aws_availability_zones.all.names[var.availability_domain]
+  tags              = { Name = "ehos-${var.name}" }
+}
+
+resource "aws_route_table" "this" {
+  vpc_id = aws_vpc.this.id
+  tags   = { Name = "ehos-${var.name}" }
+
+  route {
+    cidr_block = "0.0.0.0/0"
+    gateway_id = aws_internet_gateway.this.id
+  }
+}
+
+resource "aws_route_table_association" "this" {
+  subnet_id      = aws_subnet.this.id
+  route_table_id = aws_route_table.this.id
+}
+
+# D-77: the server's only firewall that matters. SSH from the operator's addresses, HTTP and HTTPS
+# from anywhere, and the ICMP that path MTU discovery needs. The API server's 6443 is reached
+# through SSH and is never listed here.
+resource "aws_security_group" "this" {
+  name        = "ehos-${var.name}"
+  description = "EHOS installation ${var.name}: SSH from the operator, HTTP and HTTPS from anywhere"
+  vpc_id      = aws_vpc.this.id
+  tags        = { Name = "ehos-${var.name}" }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "ssh" {
+  for_each = toset(var.ssh_from)
+
+  security_group_id = aws_security_group.this.id
+  cidr_ipv4         = each.value
+  ip_protocol       = "tcp"
+  from_port         = 22
+  to_port           = 22
+}
+
+resource "aws_vpc_security_group_ingress_rule" "web" {
+  for_each = toset(["80", "443"])
+
+  security_group_id = aws_security_group.this.id
+  cidr_ipv4         = "0.0.0.0/0"
+  ip_protocol       = "tcp"
+  from_port         = tonumber(each.value)
+  to_port           = tonumber(each.value)
+}
+
+# Fragmentation needed: without it, a path with a smaller MTU stalls TLS connections.
+resource "aws_vpc_security_group_ingress_rule" "fragmentation_needed" {
+  security_group_id = aws_security_group.this.id
+  cidr_ipv4         = "0.0.0.0/0"
+  ip_protocol       = "icmp"
+  from_port         = 3
+  to_port           = 4
+}
+
+resource "aws_vpc_security_group_egress_rule" "all" {
+  security_group_id = aws_security_group.this.id
+  cidr_ipv4         = "0.0.0.0/0"
+  ip_protocol       = "-1"
+}
+
+resource "aws_key_pair" "operator" {
+  key_name   = "ehos-${var.name}"
+  public_key = var.ssh_public_key
+}
+
+resource "aws_instance" "server" {
+  ami                    = data.aws_ssm_parameter.ubuntu.value
+  instance_type          = var.instance_type
+  subnet_id              = aws_subnet.this.id
+  vpc_security_group_ids = [aws_security_group.this.id]
+  key_name               = aws_key_pair.operator.key_name
+  tags                   = { Name = "ehos-${var.name}" }
+
+  # Burstable instances in unlimited mode never throttle; their extra CPU is billed only when the
+  # credits run out, which a 10-to-15-person installation does not reach.
+  credit_specification {
+    cpu_credits = "unlimited"
+  }
+
+  root_block_device {
+    volume_type           = "gp3"
+    volume_size           = var.disk_gb
+    encrypted             = true
+    delete_on_termination = true
+  }
+
+  # IMDSv2 only, with a hop limit of 1: the host reads its metadata, and a pod, one hop further
+  # behind k3s's bridge, cannot (D-83; #215 asks the same of every provider).
+  metadata_options {
+    http_endpoint               = "enabled"
+    http_tokens                 = "required"
+    http_put_response_hop_limit = 1
+  }
+
+  user_data_base64 = base64encode(templatefile("${path.module}/../cloud-init/k3s.yaml.tftpl", {
+    k3s_version        = var.k3s_version
+    k3s_install_sha256 = var.k3s_install_sha256
+  }))
+
+  # A newer image or a changed cloud-init document would each replace the server, and everything
+  # on it, on the next `up`. They reach a server when it is made again, which `mix ehos.server up
+  # --replace` asks for explicitly (D-77).
+  lifecycle {
+    ignore_changes = [ami, user_data_base64]
+  }
+}
+
+# The address stays the server's across a stop and a start, as the console's host and every
+# application's are derived from it. Released with the rest by `mix ehos.server down`.
+resource "aws_eip" "server" {
+  domain   = "vpc"
+  instance = aws_instance.server.id
+  tags     = { Name = "ehos-${var.name}" }
+
+  depends_on = [aws_internet_gateway.this]
+}
