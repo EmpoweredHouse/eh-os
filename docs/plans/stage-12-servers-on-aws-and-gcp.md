@@ -13,8 +13,8 @@ a step's issue is opened when the step starts.
 | --- | --- | --- |
 | 0 · This plan, D-83, the stage in ROADMAP.md and TESTING.md | ◐ | [#264](https://github.com/EmpoweredHouse/eh-os/issues/264) |
 | 1 · `mix ehos.server` names the provider (D-83) | ◐ | [#267](https://github.com/EmpoweredHouse/eh-os/issues/267); PR #268 |
-| 2 · `deploy/tofu/aws` (D-83) | ◐ | [#269](https://github.com/EmpoweredHouse/eh-os/issues/269) |
-| 3 · `deploy/tofu/gcp` (D-83) | ◐ | [#270](https://github.com/EmpoweredHouse/eh-os/issues/270) |
+| 2 · `deploy/tofu/aws` (D-83) | ◐ | [#269](https://github.com/EmpoweredHouse/eh-os/issues/269); PR #272 |
+| 3 · `deploy/tofu/gcp` (D-83) | ◐ | [#270](https://github.com/EmpoweredHouse/eh-os/issues/270); PR #272 |
 | 4 · INSTALLING.md for each provider, and the real runs as an issue | ☐ | — |
 | 5 · Close the stage | ☐ | — |
 
