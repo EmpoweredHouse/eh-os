@@ -15,6 +15,7 @@ defmodule Ehos.ClusterCase do
   use Boundary, top_level?: true, check: [out: false]
 
   alias Ehos.Dev.Cluster
+  alias Ehos.Dev.ServerCheck
 
   using do
     quote do
@@ -355,11 +356,8 @@ defmodule Ehos.ClusterCase do
         Jason.decode!(json)
 
       _failed ->
-        redacted =
-          output
-          |> String.replace(line, marker <> " [redacted]")
-          |> String.replace(~r/eyJ[\w-]+\.[\w-]+\.[\w-]+/, "[credential]")
-          |> String.replace(~r{/people/log-in/\S+}, "/people/log-in/[token]")
+        # The same redaction `mix ehos.server.check` applies, kept in one place.
+        redacted = ServerCheck.redact(output, line, marker)
 
         ExUnit.Assertions.flunk("#{script} failed (exit #{status}):\n#{redacted}")
     end

@@ -87,3 +87,7 @@ Network Trash Folder
 Temporary Items
 .apdisk
 *.icloud
+
+# The markdownlint-cli2 `mix ehos.docs.check` runs is installed into _build; one installed here by
+# hand, or by the Docs job, is not the repository's.
+/tools/markdownlint/node_modules/

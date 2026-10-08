@@ -42,7 +42,7 @@ variable "availability_domain" {
 }
 
 variable "instance_type" {
-  description = "The EC2 instance type (D-83: t4g.large, Graviton, 2 vCPUs and 8 GB). An arm64 type, as the image is."
+  description = "The EC2 instance type (D-83: t4g.large, Graviton, 2 vCPUs and 8 GB; D-84: `up --instance-type`). An arm64 type, as the image is, which the instance's precondition checks."
   type        = string
   default     = "t4g.large"
 }

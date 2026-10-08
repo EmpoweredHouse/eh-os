@@ -35,15 +35,26 @@ variable "availability_domain" {
 }
 
 variable "ocpus" {
-  description = "OCPUs of the server. Always Free covers 2 Ampere OCPUs in all."
+  description = "OCPUs of the server. Always Free covers 2 Ampere OCPUs in all, across every server in the tenancy (D-84)."
   type        = number
   default     = 2
+
+  validation {
+    condition     = var.ocpus >= 1 && floor(var.ocpus) == var.ocpus
+    error_message = "ocpus is a whole number from 1."
+  }
 }
 
 variable "memory_gbs" {
-  description = "Memory of the server in GB. Always Free covers 12 GB of Ampere memory in all."
+  description = "Memory of the server in GB. Always Free covers 12 GB of Ampere memory in all, across every server in the tenancy (D-84)."
   type        = number
   default     = 12
+
+  # An Ampere flex shape takes from 1 to 64 GB for each OCPU.
+  validation {
+    condition     = floor(var.memory_gbs) == var.memory_gbs && var.memory_gbs >= var.ocpus && var.memory_gbs <= 64 * var.ocpus
+    error_message = "memory_gbs is a whole number of GB, from 1 to 64 for each OCPU."
+  }
 }
 
 variable "ssh_public_key" {

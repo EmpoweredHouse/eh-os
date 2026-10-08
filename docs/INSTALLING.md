@@ -70,13 +70,32 @@ server elsewhere.
   put in its metadata is ignored. Use a project outside that policy.
 - **SSH times out.** Your public address changed, or your network has two connections to the
   internet and sends requests from either. Run `curl -4 https://checkip.amazonaws.com` a few
-  times and `curl -4 https://ifconfig.me`, then `mix ehos.server up --ssh-from <address>/32` once
-  for each address you saw, on every later `up` too: each run replaces the admitted addresses.
+  times and `curl -4 https://ifconfig.me`, then `mix ehos.server up --ssh-from <address>` once
+  for each address you saw (an address alone is that address, `/32`), on every later `up` too:
+  each run replaces the admitted addresses.
 - **`status: error` after the first boot.** cloud-init failed, usually a download; the reason is in
   `/var/log/cloud-init-output.log` on the server. `mix ehos.server down` and `up` make it again.
 
 Its files are in `~/.ehos/trial` (`--name` chooses another installation). Run one
 `mix ehos.server` command at a time.
+
+**The server's size** ([D-84](adr/0084-up-takes-the-server-s-size-in-the-provider-s-own-terms-keeps-it-and-resizes-a-server-in-place.md))
+is given to `up` in the provider's terms: `--ocpus` and `--memory-gb` on Oracle (2 and
+12 unless given, 1 to 64 GB per OCPU), `--instance-type` on AWS (an arm64 type, `t4g.large` unless
+given) and on GCP (an E2, N1, N2, N2D, T2D, C2, C2D, C3 or C3D machine type, `e2-standard-2`
+unless given). `up` keeps a size it was given until it is given another, as it keeps the
+availability domain. Another size on a server that exists is changed in place: the server restarts, so its applications are down for a few
+minutes, and its disk and address stay. A size that would replace the server instead is refused
+without `--replace`. A resize the provider refuses after stopping the server, such as a type the
+zone does not offer, can leave it stopped: start it in the provider's console, or run `up` again
+with the size it had.
+
+**A second installation in the same account** takes another `--name`: its server, network, key
+pair and files are its own, and its tunnel takes the first port from 16443 that no other
+installation's open tunnel holds. Oracle's Always Free tier covers 2 OCPUs and 12 GB across the
+whole tenancy, so two free installations take `--ocpus 1 --memory-gb 6` each; on a Pay As You
+Go account, what is beyond that is billed. Two installations in one account have not been run
+yet (#253).
 
 ## 2 · Open the tunnel
 
@@ -85,7 +104,8 @@ mix ehos.server tunnel
 ```
 
 The server's Kubernetes API is never open to the internet. The tunnel brings it to
-`127.0.0.1:16443` and writes `~/.ehos/trial/kubeconfig` with the context `ehos-trial`. It closes
+`127.0.0.1:16443` (or, while another installation's tunnel holds that, the next port; `--port`
+chooses one) and writes `~/.ehos/trial/kubeconfig` with the context `ehos-trial`. It closes
 when the server restarts, your address changes or the workstation sleeps: run it again. Check it
 with `KUBECONFIG=~/.ehos/trial/kubeconfig kubectl --context ehos-trial get nodes`.
 
@@ -174,12 +194,47 @@ People sign in at the application's address; it sends them to EHOS and back.
 - **Making it again**: `down`, then steps 1 to 7. The address changes, and with it every URL and
   the CA.
 
+## The server check in CI
+
+Steps 1 to 6, a restart, EHOS down and G-23, without a person: `mix ehos.server.check --digest
+<digest>` makes the installation `check` from nothing, installs EHOS, deploys `ehos-ledger` through
+the functions the console calls, runs Stage 10's checks, and prints each step's time beside Stage
+10's 23.4 minutes; `mix ehos.server.check down` removes it, and succeeds when nothing was made. It
+asks nothing and reads no keychain. CI's **Server check** workflow runs both, started by hand only
+([D-85](adr/0085-a-ci-job-started-by-hand-makes-a-server-from-nothing-with-the-cloud-s-credentials-in-a-protected-environment-and-always-removes-it.md),
+issue #259), on Oracle for now.
+
+Before the first run, in the repository's *Settings*, *Environments*, make the environment
+`server-check`, with yourself as its required reviewer: until it is limited to `main`, which it
+should be once a run has passed, anyone who may push a branch could run changed code with its
+secrets, and the reviewer is what stops that. Give it these secrets:
+
+| Secret | What |
+| --- | --- |
+| `EHOS_STATE_PASSPHRASE` | A passphrase of its own for the check's state, at least 16 characters; keep a copy, since it is what opens the state if `down` ever fails |
+| `OCI_TENANCY_OCID`, `OCI_REGION` | The tenancy and its home region, as in `~/.oci/config` |
+| `OCI_USER_OCID`, `OCI_FINGERPRINT`, `OCI_PRIVATE_KEY` | An API key of a user made for the check, in a group whose policy lets it manage the networks and instances `deploy/tofu/oci` makes in the tenancy and nothing else; the key's PEM, whole |
+
+The images are pulled with the job's own token, so no registry token is stored; the
+`ehos-ledger` package must grant this repository read access (*Manage Actions access*), as for the
+Cluster job. Then *Actions*, *Server check*, *Run workflow*, with the digest from a Publish index
+job's summary on `main`. The job's summary holds the steps and their times.
+
+The check's server is Always Free's 2 OCPUs and 12 GB, which a tenancy has one of: run it with no
+other ARM server up, your `trial` included, or the tenancy is billed for the second (on Pay As You
+Go) or `up` fails for capacity. If `down` fails, the run keeps the encrypted state as the artifact
+`server-check-state` for a week: download it into `~/.ehos/check/`, then run `mix
+ehos.server.check down` with the passphrase; a run cut off in the middle of `tofu apply` may have
+left the state locked (`tofu force-unlock`) or missing what it was making, which the console then
+shows. If even that is lost, every resource it made is tagged
+`ehos-installation: check` in Oracle's console.
+
 ## Troubleshooting
 
 | You see | Why | What to do |
 | --- | --- | --- |
 | `Out of host capacity` from `up` | Oracle has no free ARM machine there now | Again later, or `--availability-domain` |
-| `ssh: connect … Operation timed out` | The firewall does not admit your current address | `up` again, with every address as `--ssh-from <address>/32` (step 1) |
+| `ssh: connect … Operation timed out` | The firewall does not admit your current address | `up` again, with every address as `--ssh-from <address>` (step 1) |
 | `The cluster does not answer through the tunnel` | The tunnel closed | `mix ehos.server tunnel` |
 | The console answers 503, a page saying EHOS is unavailable | EHOS's console is restarting, or stopped | Wait a minute; `kubectl -n ehos-system get pods` |
 | `production has no resource bound for a postgres database` | Step 5 not finished | Classify `shared` and bind it |
@@ -195,6 +250,7 @@ Each is an issue, and none of it is needed for a trial:
 - **Mail**, so the console invites people itself (#250).
 - **Shared state**: only the workstation that ran `up` can change the server (#251).
 - **Staying up on Oracle's free tier**: an idle instance can be reclaimed (#252).
-- **The server's size, and two installations on one account** (#253).
+- **Two installations on one account, proven**: the options are there (step 1), the run against a
+  real account is not (#253).
 - **A server made on AWS or GCP**, which no account has done yet (#273), and their managed services
   (#254 to #258).

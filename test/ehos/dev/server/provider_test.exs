@@ -82,6 +82,53 @@ defmodule Ehos.Dev.Server.ProviderTest do
     end
   end
 
+  describe "size/3 (D-84)" do
+    test "takes the provider's own options, and keeps the recorded size for what is not given" do
+      recorded = %{"ocpus" => 1, "memory_gbs" => 6, "instance_type" => "m7g.large"}
+
+      assert Provider.size(:oci, [], recorded) == {:ok, %{"ocpus" => 1, "memory_gbs" => 6}}
+
+      assert Provider.size(:oci, [memory_gb: 8], recorded) ==
+               {:ok, %{"ocpus" => 1, "memory_gbs" => 8}}
+
+      assert Provider.size(:aws, [], recorded) == {:ok, %{"instance_type" => "m7g.large"}}
+
+      assert Provider.size(:aws, [instance_type: "t4g.xlarge"], recorded) ==
+               {:ok, %{"instance_type" => "t4g.xlarge"}}
+
+      assert Provider.size(:gcp, [instance_type: "e2-standard-4"], %{}) ==
+               {:ok, %{"machine_type" => "e2-standard-4"}}
+
+      # Nothing given or recorded is the module's default, which `up` does not repeat.
+      assert Provider.size(:oci, [], %{}) == {:ok, %{}}
+    end
+
+    test "refuses another provider's options and values no provider takes" do
+      assert {:error, message} = Provider.size(:aws, [ocpus: 2, memory_gb: 12], %{})
+      assert message =~ "--ocpus and --memory-gb does not size" and message =~ "--instance-type"
+
+      assert {:error, message} = Provider.size(:oci, [instance_type: "t4g.large"], %{})
+      assert message =~ "--instance-type" and message =~ "--ocpus and --memory-gb"
+
+      assert {:error, message} = Provider.size(:oci, [ocpus: 0], %{})
+      assert message =~ "--ocpus is a whole number from 1"
+
+      for type <- ["", "T4G.LARGE", "t4g.large; rm -rf", String.duplicate("a", 64)] do
+        assert {:error, message} = Provider.size(:gcp, [instance_type: type], %{})
+        assert message =~ "--instance-type"
+      end
+    end
+
+    test "every size variable is one its provider's module declares" do
+      for name <- Provider.names(), {:ok, provider} = Provider.parse(name) do
+        variables = File.read!(Path.join(Provider.module(provider), "variables.tf"))
+
+        for {_option, variable} <- Provider.size_options(provider),
+            do: assert(variables =~ ~s(variable "#{variable}" {))
+      end
+    end
+  end
+
   describe "place/2 and moved/3" do
     test "the place is the provider, its identity and the profile, nothing else" do
       vars = %{

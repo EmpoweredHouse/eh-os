@@ -30,14 +30,25 @@ defmodule Mix.Tasks.Ehos.Server do
     * `--gcp-project` — the GCP project; unless given, the one `up` used before, then
       `GOOGLE_CLOUD_PROJECT`.
     * `--ssh-key` — the private key to log in with; its `.pub` is put on the server.
-    * `--ssh-from` — a CIDR block SSH is admitted from; repeat it for several. By default, this
+    * `--ssh-from` — an IPv4 CIDR block SSH is admitted from, or an address alone; repeat it for
+      several. A value that is neither is refused before anything is planned. By default, this
       machine's public address. Each `up` replaces the blocks admitted before, so give all of
       them every time.
     * `--availability-domain` — which of the region's availability domains, or zones on AWS and
       GCP, from 0; `up` keeps the one it used before unless this is given.
+    * `--ocpus` and `--memory-gb` — on Oracle, the server's OCPUs and memory in GB, 2 and 12
+      unless given (D-84). Oracle's Always Free tier covers 2 OCPUs and 12 GB in all, so two
+      installations in one free account take 1 and 6 each.
+    * `--instance-type` — on AWS, the EC2 instance type, an arm64 one, `t4g.large` unless given;
+      on GCP, the machine type, of an x86 series that takes a pd-balanced disk (E2, N2, C3 and
+      the like), `e2-standard-2` unless given (D-83, D-84).
+    * Each size option is kept by `up` until another is given, as the availability domain is.
+      Another size resizes the server in place, which restarts it; a size the plan can only reach
+      by replacing the server is refused without `--replace`.
     * `--replace` — with `up`, let it remove or replace the server when the plan says so; without
       it, `up` refuses such a plan and changes nothing.
-    * `--port` — the tunnel's local port, 16443 unless given.
+    * `--port` — the tunnel's local port; unless given, the one this installation's open tunnel
+      holds, else the first from 16443 that no other installation's open tunnel holds.
     * `--close` — with `tunnel`, close it.
     * `--yes` — with `down`, do not ask.
   """
@@ -56,6 +67,9 @@ defmodule Mix.Tasks.Ehos.Server do
     ssh_key: :string,
     ssh_from: :keep,
     availability_domain: :integer,
+    ocpus: :integer,
+    memory_gb: :integer,
+    instance_type: :string,
     port: :integer,
     close: :boolean,
     replace: :boolean,
@@ -77,13 +91,26 @@ defmodule Mix.Tasks.Ehos.Server do
         :gcp_project,
         :ssh_key,
         :availability_domain,
+        :ocpus,
+        :memory_gb,
+        :instance_type,
         :port,
         :replace
       ])
       |> Keyword.put(:ssh_from, Keyword.get_values(options, :ssh_from))
       |> Keyword.put(:progress, progress)
 
-    case command(commands, options, opts) do
+    # The size is the server's, which only `up` changes; another command would ignore it.
+    resized? = Enum.any?([:ocpus, :memory_gb, :instance_type], &Keyword.has_key?(options, &1))
+
+    result =
+      if resized? and commands != ["up"],
+        do:
+          {:error,
+           "--ocpus, --memory-gb and --instance-type are for `up`, which resizes the server"},
+        else: command(commands, options, opts)
+
+    case result do
       {:ok, message} -> Mix.shell().info(message)
       {:error, message} -> Mix.raise(message)
     end

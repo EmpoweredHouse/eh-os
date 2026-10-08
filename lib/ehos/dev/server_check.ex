@@ -1,0 +1,1025 @@
+defmodule Ehos.Dev.ServerCheck do
+  @moduledoc """
+  Stage 10's checks on a server made from nothing, by one command: `mix ehos.server.check`
+  (#259, D-85). It does what a person did by hand on #233, in the same order, each step timed, so
+  a run can be compared with Stage 10's 23.4 minutes:
+
+    1. the server made from nothing (`Ehos.Dev.Server.up/1`);
+    2. the tunnel to its API server (`Ehos.Dev.Server.tunnel/1`);
+    3. EHOS installed by digest (`Ehos.Dev.Install.server/1`);
+    4. `ehos-ledger` deployed through the functions the console calls, by the script the Cluster
+       job's closing test runs in the governance pod (`Ehos.FirstDeployment`);
+    5. ledger serving at its address: a command recorded with a credential EHOS issued;
+    6. the governance plane down (P-7, FM-11): the console answers 503 and refuses a deployment,
+       ledger still decides with the credentials issued before, and the governance plane is put
+       back;
+    7. G-23 measured, not asserted: three pods in the environment try the governance pod
+       directly from their first instant, and how long they got through is recorded;
+    8. the server restarted: how long until the console, then ledger, answer again, and an entry
+       recorded after it with a fresh credential.
+
+  A step that fails stops the run, and the steps after it are reported as not run. Removing the
+  server is not a step but `down/1`, which a CI job runs whatever happened before (D-85).
+
+  Nothing here asks a question or reads a keychain: every secret comes from the environment or an
+  option. The console's steps are the scripts in `test/support/cluster`, read from the
+  repository, so this and the Cluster job's closing test deploy the same way.
+  """
+
+  alias Ehos.Dev.CommandRunner
+  alias Ehos.Dev.Install
+  alias Ehos.Dev.Server
+  alias Ehos.Dev.TmpDir
+
+  # The application Stage 5's closing test deploys (Ehos.FirstDeployment reads it from here): an
+  # index for linux/amd64 and arm64, so it runs on Oracle's Ampere and on GCP's x86 alike.
+  @ledger_image "ghcr.io/empoweredhouse/ehos-ledger@sha256:a31af83691f19fb994c49bc1f5a6460fc6e735dd2b63e1ed6048fba91046ad89"
+  @ledger_manifest "test/support/fixtures/manifests/ledger.v2.json"
+  @scripts "test/support/cluster"
+  @environment "production"
+  @env_namespace "ehos-env-production"
+  @system_namespace "ehos-system"
+  @governance ["-n", @system_namespace, "deployment/ehos-governance"]
+  @governance_pods "app.kubernetes.io/component=governance"
+  # The governance container's HTTP port, which no pod in an environment may reach (G-23).
+  @governance_port 4000
+
+  @default_name "check"
+  @stage_10_minutes 23.4
+
+  # The steps that, together, take a server from nothing to an application serving.
+  @from_nothing ["server", "tunnel", "install", "deploy", "serving"]
+
+  @typedoc "One step of a run: whether it passed, how long it took, and what it found."
+  @type step :: %{
+          id: String.t(),
+          title: String.t(),
+          outcome: :passed | :failed | :not_run,
+          ms: non_neg_integer() | nil,
+          detail: String.t()
+        }
+
+  @doc "The image of the application a run deploys, pinned by digest."
+  @spec ledger_image() :: String.t()
+  def ledger_image, do: @ledger_image
+
+  @doc "The manifest it is deployed with, an `ehos.manifest/v2`, from the repository's root."
+  @spec ledger_manifest() :: Path.t()
+  def ledger_manifest, do: @ledger_manifest
+
+  @doc "The installation a run makes unless told another: `#{@default_name}`."
+  @spec default_name() :: String.t()
+  def default_name, do: @default_name
+
+  @doc """
+  Runs every step in order and returns them, with `:ok` when all passed. A step that fails stops
+  the run; the server stays until `down/1`.
+
+  ## Options
+
+    * `:digest` — EHOS's image index, `sha256:…` (required).
+    * `:name` — the installation. Defaults to `#{@default_name}`, so a person's own `trial` is
+      never touched.
+    * `:token` and `:username` — the pull credential for `ghcr.io`, which must read both EHOS's
+      and ehos-ledger's packages. Default to `GHCR_TOKEN` and `GHCR_USERNAME`.
+    * The options of `Ehos.Dev.Server.up/1`, passed on to it: `:provider`, `:region`, `:ssh_key`,
+      `:ssh_from` and the rest, never `:replace`.
+    * `:up`, `:tunnel`, `:install`, `:remote` — the functions the steps call. Default to
+      `Ehos.Dev.Server`'s and `Ehos.Dev.Install`'s; for tests.
+    * `:runner`, `:progress`, `:sleep` — as for `Ehos.Dev.Server`.
+    * `:http` — makes one HTTPS request from Req's options. Defaults to Req; for tests.
+    * `:budget` — minutes after which no step is started, 35 unless given. A step started before
+      then runs to its own bounds.
+    * `:clock` — milliseconds from a fixed point; for tests.
+  """
+  @spec run(keyword()) :: {:ok | :error, [step()]}
+  def run(opts) do
+    steps = [
+      {"server", "Server made from nothing (`mix ehos.server up`)", &make_server/1},
+      {"tunnel", "Tunnel to its API server", &open_tunnel/1},
+      {"install", "EHOS installed (`mix ehos.install`)", &install/1},
+      {"deploy", "ehos-ledger deployed through the console's functions", &deploy/1},
+      {"serving", "ehos-ledger serving at its address", &serving/1},
+      {"governance_down", "Governance plane down (P-7, FM-11)", &governance_down/1},
+      {"g23", "G-23 measured", &g23/1},
+      {"restart", "Server restarted", &restart/1}
+    ]
+
+    ctx = context(opts)
+    ctx = Map.put(ctx, :deadline, ctx.clock.() + Keyword.get(opts, :budget, 35) * 60_000)
+    {results, _ctx} = Enum.map_reduce(steps, ctx, &run_step/2)
+    outcome = if Enum.all?(results, &(&1.outcome == :passed)), do: :ok, else: :error
+    {outcome, results}
+  end
+
+  defp run_step({id, title, _fun}, :stopped) do
+    {%{id: id, title: title, outcome: :not_run, ms: nil, detail: "An earlier step failed"},
+     :stopped}
+  end
+
+  # A step is not started past the run's budget, so a CI step's own bound, a little above it,
+  # stops the run between steps rather than in the middle of `tofu apply`.
+  defp run_step({id, title, fun}, %{deadline: deadline} = ctx) do
+    if ctx.clock.() >= deadline do
+      {%{
+         id: id,
+         title: title,
+         outcome: :failed,
+         ms: nil,
+         detail: "Not started: the run's budget is spent"
+       }, :stopped}
+    else
+      timed_step({id, title, fun}, ctx)
+    end
+  end
+
+  defp timed_step({id, title, fun}, ctx) do
+    ctx.progress.(title)
+    started = ctx.clock.()
+
+    {outcome, detail, next} =
+      case attempt(fun, ctx) do
+        {:ok, detail, ctx} -> {:passed, detail, ctx}
+        {:error, message} when is_binary(message) -> {:failed, message, :stopped}
+        _other -> {:failed, "The step returned neither a result nor an error", :stopped}
+      end
+
+    {%{id: id, title: title, outcome: outcome, ms: ctx.clock.() - started, detail: detail}, next}
+  end
+
+  # A step that raises is a failed step, so the run still ends with its summary.
+  # Only the exception's kind is told: its message may hold the step's context, whose options and
+  # credentials must not reach CI's log.
+  defp attempt(fun, ctx) do
+    fun.(ctx)
+  rescue
+    exception -> {:error, "The step raised #{inspect(exception.__struct__)}"}
+  catch
+    kind, _reason -> {:error, "The step ended with #{kind}"}
+  end
+
+  @doc """
+  Removes the installation's server when a run made one: `Ehos.Dev.Server.down/1`, without a
+  question. When nothing was made, no variables were written, it says so and succeeds, so a CI
+  job can run it whatever happened before. Takes `run/1`'s options, and `:down`, the function it
+  calls, for tests.
+  """
+  @spec down(keyword()) :: {:ok, String.t()} | {:error, String.t()}
+  # The installation's directory is the operator's own, under `~/.ehos`.
+  # sobelow_skip ["Traversal.FileModule"]
+  def down(opts) do
+    name = Keyword.get(opts, :name, @default_name)
+    dir = installation_dir(opts, name)
+
+    if File.exists?(Path.join(dir, "server.tfvars.json")),
+      do: Keyword.get(opts, :down, &Server.down/1).(server_opts(opts, name)),
+      else: {:ok, "No server ehos-#{name} was made, so nothing is removed"}
+  end
+
+  defp context(opts) do
+    name = Keyword.get(opts, :name, @default_name)
+
+    %{
+      opts: opts,
+      name: name,
+      dir: installation_dir(opts, name),
+      server_opts: server_opts(opts, name),
+      runner: Keyword.get(opts, :runner, CommandRunner.System),
+      progress: Keyword.get(opts, :progress, fn _line -> :ok end),
+      sleep: Keyword.get(opts, :sleep, &Process.sleep/1),
+      clock: Keyword.get(opts, :clock, fn -> System.monotonic_time(:millisecond) end),
+      http: Keyword.get(opts, :http, &request/1),
+      up: Keyword.get(opts, :up, &Server.up/1),
+      tunnel: Keyword.get(opts, :tunnel, &Server.tunnel/1),
+      install: Keyword.get(opts, :install, &Install.server/1),
+      remote: Keyword.get(opts, :remote, &Server.remote/2)
+    }
+  end
+
+  defp installation_dir(opts, name),
+    do: opts |> Keyword.get(:home, "~/.ehos") |> Path.expand() |> Path.join(name)
+
+  # What Ehos.Dev.Server reads, and never `:replace`: a run does not replace a server it finds.
+  defp server_opts(opts, name) do
+    opts
+    |> Keyword.take([
+      :home,
+      :passphrase,
+      :provider,
+      :region,
+      :aws_profile,
+      :gcp_project,
+      :ssh_key,
+      :ssh_from,
+      :availability_domain,
+      :oci_config,
+      :oci_profile,
+      :runner,
+      :progress,
+      :sleep,
+      :detect_address
+    ])
+    |> Keyword.put(:name, name)
+  end
+
+  ## The steps
+
+  defp make_server(ctx) do
+    with {:ok, message} <- ctx.up.(ctx.server_opts), do: {:ok, message, ctx}
+  end
+
+  defp open_tunnel(ctx) do
+    with {:ok, _message} <- ctx.tunnel.(ctx.server_opts),
+         {:ok, address} <- read_json_key(Path.join(ctx.dir, "tunnel.json"), "address") do
+      {:ok, "The API server answers through the tunnel; the server is at #{address}",
+       Map.put(ctx, :address, address)}
+    end
+  end
+
+  defp install(ctx) do
+    install_opts = ctx.server_opts ++ Keyword.take(ctx.opts, [:digest, :token, :username])
+
+    with {:ok, _message} <- ctx.install.(install_opts),
+         {:ok, host} <- read_json_key(Path.join(ctx.dir, "install.json"), "host") do
+      target = %Install{
+        context: "ehos-#{ctx.name}",
+        host: host,
+        kubeconfig: Path.join(ctx.dir, "kubeconfig"),
+        runner: ctx.runner,
+        progress: ctx.progress,
+        sleep: ctx.sleep
+      }
+
+      {:ok, "EHOS #{ctx.opts[:digest]} answers at https://#{host}",
+       Map.merge(ctx, %{host: host, target: target, ca_file: Path.join(ctx.dir, "ca.crt")})}
+    end
+  end
+
+  # The console's steps, as an administrator: the environment, its database, the deployment, and
+  # a clerk and an auditor with a credential each (test/support/cluster/first_deployment.exs).
+  defp deploy(ctx) do
+    with {:ok, ctx} <- issue_credentials(ctx),
+         :ok <-
+           await(
+             ctx,
+             "The operator did not make ledger's workload within 5 minutes",
+             300,
+             5_000,
+             fn ->
+               match?({_output, 0}, kubectl_result(ctx, ["get", "deployment", "ledger"]))
+             end
+           ),
+         :ok <-
+           Install.kubectl(ctx.target, [
+             "-n",
+             @env_namespace,
+             "rollout",
+             "status",
+             "deployment/ledger",
+             "--timeout=6m"
+           ]) do
+      {:ok, "#{@ledger_image} rolled out in #{@environment}", ctx}
+    end
+  end
+
+  # Deploys ledger again on a later call: a new decision whose spec differs only by its id, so
+  # nothing rolls out, and two new people with fresh credentials.
+  defp issue_credentials(ctx) do
+    with {:ok, manifest} <- read_repository_file(@ledger_manifest),
+         {:ok, %{"clerk" => %{"token" => clerk}, "auditor" => %{"token" => auditor}}} <-
+           governance_eval(ctx, "first_deployment.exs", "FIRST_DEPLOYMENT",
+             manifest: manifest,
+             image: @ledger_image,
+             run: System.system_time(:millisecond)
+           ) do
+      {:ok, Map.merge(ctx, %{clerk: clerk, auditor: auditor})}
+    else
+      # Not shown: what it printed would show the credentials in CI's log.
+      {:ok, _other} -> {:error, "first_deployment.exs printed no clerk's and auditor's tokens"}
+      error -> error
+    end
+  end
+
+  defp serving(ctx) do
+    case ledger_command(ctx, ctx.clerk) do
+      {:ok, 200, _body} -> {:ok, "The clerk's credential recorded an entry", ctx}
+      result -> {:error, "ledger did not record the clerk's entry: " <> describe(result)}
+    end
+  end
+
+  # P-7 and FM-11, as governance_stopped_test.exs and #233 checked them. The governance plane is
+  # put back whatever the checks found.
+  defp governance_down(ctx) do
+    with {:ok, replicas} <-
+           kubectl_value(ctx, ["get", "-o", "jsonpath={.spec.replicas}" | @governance]) do
+      checked =
+        with :ok <- Install.kubectl(ctx.target, ["scale", "--replicas=0" | @governance]),
+             :ok <-
+               governance_pods_gone(ctx),
+             :ok <- console_unavailable(ctx),
+             do: ledger_decides(ctx)
+
+      restored =
+        with :ok <- Install.kubectl(ctx.target, ["scale", "--replicas=#{replicas}" | @governance]),
+             do: Install.kubectl(ctx.target, ["rollout", "status", "--timeout=5m" | @governance])
+
+      case {checked, restored} do
+        {{:ok, detail}, :ok} ->
+          {:ok, detail, ctx}
+
+        {{:ok, _detail}, {:error, back}} ->
+          {:error, "EHOS did not come back: " <> back}
+
+        {{:error, message}, :ok} ->
+          {:error, message}
+
+        {{:error, message}, {:error, back}} ->
+          {:error, message <> "\nEHOS did not come back: " <> back}
+      end
+    end
+  end
+
+  # kubectl says "no matching resources found", and fails, when the pods went before it looked.
+  defp governance_pods_gone(ctx) do
+    wait = ["wait", "--for=delete", "pod", "-l", @governance_pods, "--timeout=2m"]
+
+    case kubectl_result(ctx, ["-n", @system_namespace | wait]) do
+      {_output, 0} -> :ok
+      {output, 1} when is_binary(output) -> gone_already(output)
+      result -> {:error, "The governance pods did not go: " <> describe(result)}
+    end
+  end
+
+  defp gone_already(output) do
+    if output =~ "no matching resources found",
+      do: :ok,
+      else: {:error, "The governance pods did not go:\n" <> output}
+  end
+
+  # Traefik takes a moment to see the governance plane's endpoints gone and to route to the page.
+  defp console_unavailable(ctx) do
+    with :ok <-
+           await(ctx, "EHOS's address did not answer 503 within 30 seconds", 30, 1_000, fn ->
+             match?({:ok, %{status: 503}}, console(ctx, :get, "/"))
+           end) do
+      case console(ctx, :post, "/api/deployments?environment=#{@environment}") do
+        {:ok, %{status: 503}} ->
+          :ok
+
+        result ->
+          {:error, "A deployment through the API was not refused with 503: " <> describe(result)}
+      end
+    end
+  end
+
+  defp ledger_decides(ctx) do
+    case {ledger_command(ctx, ctx.clerk), ledger_command(ctx, ctx.auditor)} do
+      {{:ok, 200, _recorded}, {:ok, 403, _refused}} ->
+        {:ok,
+         "The console answered 503 and refused a deployment; ledger recorded the clerk's entry " <>
+           "and refused the auditor's, its credentials verified locally"}
+
+      {clerk, auditor} ->
+        {:error,
+         "With EHOS down, ledger answered the clerk with " <>
+           describe(clerk) <>
+           " (200 expected) and the auditor with " <> describe(auditor) <> " (403 expected)"}
+    end
+  end
+
+  # G-23: kube-router programs a new pod's rules a moment after the pod starts. Each of three pods
+  # tries the governance pod directly from its first instant, forty times, 50 ms apart. An attempt
+  # gets a second, so a node slow to start bash is not read as a refusal; a dropped connection
+  # takes that second, so a probe lasts under a minute.
+  defp g23(ctx) do
+    with {:ok, address} <-
+           kubectl_value(ctx, [
+             "-n",
+             @system_namespace,
+             "get",
+             "pod",
+             "-l",
+             @governance_pods,
+             "-o",
+             "jsonpath={.items[0].status.podIP}"
+           ]),
+         {:ok, image} <-
+           kubectl_value(ctx, [
+             "-n",
+             @system_namespace,
+             "get",
+             "deployment",
+             "ehos-operator",
+             "-o",
+             "jsonpath={.spec.template.spec.containers[0].image}"
+           ]),
+         # Written into the probe's shell line: an address and nothing else.
+         {:ok, ip} <- ip_address(address),
+         # Written back from the parsed address, so nothing the address carried beside it, an
+         # IPv6 scope among them, reaches the shell.
+         {:ok, windows} <- probe_all(ctx, ip |> :inet.ntoa() |> to_string(), image, 3) do
+      {:ok, Enum.join(windows, "; "), ctx}
+    end
+  end
+
+  defp ip_address(address) do
+    case :inet.parse_strict_address(String.to_charlist(address)) do
+      {:ok, ip} ->
+        {:ok, ip}
+
+      {:error, _einval} ->
+        {:error, "The governance pod's address is not one: #{inspect(address)}"}
+    end
+  end
+
+  defp probe_all(ctx, address, image, count) do
+    Enum.reduce_while(1..count, {:ok, []}, fn n, {:ok, windows} ->
+      case probe(ctx, address, image, n) do
+        {:ok, window} -> {:cont, {:ok, windows ++ ["pod #{n} #{window}"]}}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp probe(ctx, address, image, n) do
+    pod = "g23-probe-#{n}-#{System.unique_integer([:positive])}"
+
+    script = """
+    start=$(date +%s%N)
+    for i in $(seq 1 40); do
+      at=$(( ($(date +%s%N) - start) / 1000000 ))
+      if timeout 1 bash -c '< /dev/tcp/#{address}/#{@governance_port}' 2>/dev/null; then
+        echo "$at reached"
+      else
+        echo "$at refused"
+      fi
+      sleep 0.05
+    done
+    """
+
+    TmpDir.with_tmp_dir("ehos-g23", fn dir ->
+      path = Path.join(dir, "#{pod}.json")
+      :ok = write_new(path, Jason.encode!(probe_pod(pod, image, script)))
+      result = run_probe(ctx, pod, path)
+      _deleted = kubectl_result(ctx, ["delete", "pod", pod, "--wait=false"])
+      result
+    end)
+  end
+
+  defp run_probe(ctx, pod, path) do
+    unfinished = "The probe #{pod} did not finish within two minutes"
+
+    with :ok <- Install.kubectl(ctx.target, ["-n", @env_namespace, "create", "-f", path]),
+         :ok <- await(ctx, unfinished, 120, 2_000, fn -> probe_finished?(ctx, pod) end),
+         {output, 0} <- kubectl_result(ctx, ["logs", pod]) do
+      g23_window(output)
+    else
+      {output, status} when is_integer(status) ->
+        {:error, "The probe's log could not be read (exit status #{status}):\n" <> output}
+
+      error ->
+        error
+    end
+  end
+
+  defp probe_finished?(ctx, pod) do
+    phase = ["-n", @env_namespace, "get", "pod", pod, "-o", "jsonpath={.status.phase}"]
+    match?({:ok, done} when done in ["Succeeded", "Failed"], kubectl_value(ctx, phase))
+  end
+
+  # In a directory TmpDir made for this alone.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp write_new(path, contents), do: File.write(path, contents, [:exclusive])
+
+  # As restricted as an environment's own pods: no service account token, no root, no privilege.
+  defp probe_pod(pod, image, script) do
+    %{
+      "apiVersion" => "v1",
+      "kind" => "Pod",
+      "metadata" => %{"name" => pod, "labels" => %{"ehos.empowered.house/probe" => "g-23"}},
+      "spec" => %{
+        "restartPolicy" => "Never",
+        "automountServiceAccountToken" => false,
+        "imagePullSecrets" => [%{"name" => "ehos-pull"}],
+        "securityContext" => %{
+          "runAsNonRoot" => true,
+          "runAsUser" => 65_534,
+          "seccompProfile" => %{"type" => "RuntimeDefault"}
+        },
+        "containers" => [
+          %{
+            "name" => "probe",
+            "image" => image,
+            "command" => ["bash", "-c", script],
+            "securityContext" => %{
+              "allowPrivilegeEscalation" => false,
+              "capabilities" => %{"drop" => ["ALL"]}
+            }
+          }
+        ]
+      }
+    }
+  end
+
+  @doc """
+  Reads a G-23 probe's log, one `<ms> reached|refused` line per attempt, and says until when the
+  attempts reached the governance pod and from when every one was refused. A probe whose last
+  attempt still reached it found the rules not holding at all, which fails.
+
+      iex> Ehos.Dev.ServerCheck.g23_window("1 reached\\n52 reached\\n104 refused\\n156 refused\\n")
+      {:ok, "reached it until 52 ms, refused from 104 ms"}
+
+      iex> Ehos.Dev.ServerCheck.g23_window("0 refused\\n51 refused\\n")
+      {:ok, "was refused from the first attempt, at 0 ms"}
+  """
+  @spec g23_window(String.t()) :: {:ok, String.t()} | {:error, String.t()}
+  def g23_window(log) do
+    attempts =
+      for line <- String.split(log, "\n", trim: true),
+          [at, outcome] <- [String.split(String.trim(line), " ")],
+          {ms, ""} <- [Integer.parse(at)],
+          outcome in ["reached", "refused"],
+          do: {ms, outcome}
+
+    reached = for {ms, "reached"} <- attempts, do: ms
+
+    case {attempts, List.last(reached)} do
+      {[], _none} ->
+        {:error, "The probe printed no attempt:\n" <> log}
+
+      {[{first, _refused} | _rest], nil} ->
+        {:ok, "was refused from the first attempt, at #{first} ms"}
+
+      {_attempts, until} ->
+        refused_after(attempts, until)
+    end
+  end
+
+  defp refused_after(attempts, until) do
+    case Enum.find(attempts, fn {ms, outcome} -> ms > until and outcome == "refused" end) do
+      nil ->
+        {:error,
+         "Every attempt until the last, at #{until} ms, reached the governance pod: the " <>
+           "environment's network rules did not hold"}
+
+      {from, _refused} ->
+        {:ok, "reached it until #{until} ms, refused from #{from} ms"}
+    end
+  end
+
+  # As #233: `systemctl reboot`, then how long until the console and ledger answer again. The
+  # boot's id tells the server that came back from one that has not gone down yet.
+  defp restart(ctx) do
+    with {:ok, boot} <- boot_id(ctx),
+         started = ctx.clock.(),
+         :ok <- reboot_started(ctx.remote.(remote_opts(ctx), "sudo systemctl reboot")),
+         do: reboot(ctx, boot, started)
+  end
+
+  # 0, or 255 when SSH loses the server going down under it; anything else means it is not going.
+  defp reboot_started({:ok, {_output, status}}) when status in [0, 255], do: :ok
+
+  defp reboot_started({:ok, {output, status}}),
+    do: {:error, "`sudo systemctl reboot` failed with exit status #{status}:\n" <> output}
+
+  defp reboot_started(error), do: error
+
+  defp reboot(ctx, boot, started) do
+    back = "The server did not come back within 10 minutes"
+    console = "The console did not answer within 10 minutes of the restart"
+    ledger = "ledger did not answer within 10 minutes of the restart"
+
+    # A reboot keeps the public address on every provider (Oracle's ephemeral one stays with the
+    # instance; AWS's and GCP's are reserved), so the polls use the one known; the tunnel's, read
+    # again after it, is what the requests use.
+    with :ok <- await(ctx, back, 600, 10_000, fn -> rebooted?(ctx, boot) end),
+         {:ok, ctx} <- tunnel_ctx(open_tunnel(ctx)),
+         :ok <- await(ctx, console, 600, 5_000, fn -> console_answers?(ctx) end),
+         console_ms = ctx.clock.() - started,
+         :ok <- await(ctx, ledger, 600, 5_000, fn -> ledger_answers?(ctx) end),
+         ledger_ms = ctx.clock.() - started,
+         {:ok, ctx} <- issue_credentials(ctx),
+         {:ok, 200, _body} <- ledger_command(ctx, ctx.clerk) do
+      {:ok,
+       "The console answered #{seconds(console_ms)} s after the restart and ledger " <>
+         "#{seconds(ledger_ms)} s after it; a fresh credential recorded an entry", ctx}
+    else
+      {:error, message} when is_binary(message) ->
+        {:error, message}
+
+      result ->
+        {:error, "After the restart, ledger did not record an entry: " <> describe(result)}
+    end
+  end
+
+  defp tunnel_ctx({:ok, _detail, ctx}), do: {:ok, ctx}
+  defp tunnel_ctx(error), do: error
+
+  defp rebooted?(ctx, boot), do: match?({:ok, id} when id != boot, boot_id(ctx))
+
+  # EHOS's own answer, not Traefik's 404 before it has read the console's route again.
+  defp console_answers?(ctx) do
+    case console(ctx, :get, "/") do
+      {:ok, %{status: 404, body: "404 page not found" <> _}} -> false
+      {:ok, %{status: status}} -> status in 200..499
+      _error -> false
+    end
+  end
+
+  # ledger's own answer to a command without a credential: it is up and deciding.
+  defp ledger_answers?(ctx), do: match?({:ok, 401, _body}, ledger_command(ctx, nil, 1))
+
+  # The address the tunnel found, so a poll reaches the server by SSH alone.
+  defp remote_opts(ctx), do: Keyword.put(ctx.server_opts, :address, ctx.address)
+
+  defp boot_id(ctx) do
+    case ctx.remote.(remote_opts(ctx), "cat /proc/sys/kernel/random/boot_id") do
+      {:ok, {output, 0}} -> {:ok, String.trim(output)}
+      {:ok, {output, status}} -> {:error, "ssh failed with exit status #{status}:\n" <> output}
+      error -> error
+    end
+  end
+
+  ## The console's functions, in the governance pod
+
+  # As Ehos.ClusterCase.governance_eval!/3: the script, after its bindings, administrator.exs and
+  # environment.exs, with `bin/ehos eval`, printing one line `<marker> <json>`. Its output holds
+  # credentials, so a failure shows it without that line, tokens or sign-in links.
+  defp governance_eval(ctx, script, marker, bindings) do
+    prelude =
+      for {name, value} <- bindings,
+          into: "",
+          do: "#{name} = #{inspect(value, limit: :infinity, printable_limit: :infinity)}\n"
+
+    with {:ok, administrator} <- read_repository_file(Path.join(@scripts, "administrator.exs")),
+         {:ok, environment} <- read_repository_file(Path.join(@scripts, "environment.exs")),
+         {:ok, body} <- read_repository_file(Path.join(@scripts, script)) do
+      line = ~r/^#{Regex.escape(marker)} (.+)$/m
+
+      exec = [
+        "-n",
+        @system_namespace,
+        "exec",
+        "deployment/ehos-governance",
+        "-c",
+        "governance",
+        "--",
+        "bin/ehos",
+        "eval",
+        prelude <> administrator <> environment <> body
+      ]
+
+      printed(kubectl_result(ctx, exec), script, marker, line)
+    end
+  end
+
+  defp printed({output, 0}, script, marker, line) do
+    with [json] <- Regex.run(line, output, capture: :all_but_first),
+         {:ok, decoded} <- Jason.decode(json) do
+      {:ok, decoded}
+    else
+      _none -> {:error, "#{script} printed no #{marker} line:\n" <> redact(output, line, marker)}
+    end
+  end
+
+  defp printed({output, status}, script, marker, line) when is_integer(status),
+    do: {:error, "#{script} failed (exit status #{status}):\n" <> redact(output, line, marker)}
+
+  defp printed({:error, :not_found}, _script, _marker, _line),
+    do: {:error, "`kubectl` is not installed. Run `mix ehos.doctor` to see what is missing"}
+
+  @doc """
+  What a console script printed, made safe for a CI log: its result line, credentials and
+  one-time sign-in links taken out.
+
+      iex> Ehos.Dev.ServerCheck.redact("DONE {}\\n/people/log-in/abc eyJa.eyJb.sig", ~r/^DONE (.+)$/m, "DONE")
+      "DONE [redacted]\\n/people/log-in/[token] [credential]"
+  """
+  @spec redact(String.t(), Regex.t(), String.t()) :: String.t()
+  def redact(output, line, marker) do
+    output
+    |> String.replace(line, marker <> " [redacted]")
+    |> String.replace(~r/eyJ[\w-]+\.[\w-]+\.[\w-]+/, "[credential]")
+    |> String.replace(~r{/people/log-in/\S+}, "/people/log-in/[token]")
+  end
+
+  ## Requests at the server's addresses
+
+  # The console, at the server's address with the console's name, verified against the
+  # installation's CA.
+  defp console(ctx, method, path) do
+    body = if method == :post, do: [body: "{}"], else: []
+
+    ctx.http.(
+      [
+        method: method,
+        url: "https://#{ctx.address}#{path}",
+        headers: [{"host", ctx.host}],
+        connect_options: connect_options(ctx, ctx.host)
+      ] ++ body
+    )
+  end
+
+  # A command to ledger at its own address (D-55), `<application>.<environment>.<console's host>`.
+  # Traefik answers its own 404 until it has read the route, and 503 while the Service has no
+  # ready endpoint, and a handshake fails while it serves its own certificate: those are retried,
+  # a second apart. Any other answer is not, since ledger may have decided the command.
+  defp ledger_command(ctx, token, attempts \\ 60) do
+    host = "ledger.#{@environment}.#{ctx.host}"
+    auth = if token, do: [{"authorization", "Bearer #{token}"}], else: []
+
+    request = [
+      method: :post,
+      url: "https://#{ctx.address}/api/commands/ledger.record_entry",
+      headers: [{"host", host} | auth],
+      json: %{entry_id: "entry-#{System.unique_integer([:positive])}", amount: 100},
+      connect_options: connect_options(ctx, host)
+    ]
+
+    Enum.reduce_while(1..attempts, nil, fn attempt, _last ->
+      if attempt > 1, do: ctx.sleep.(1_000)
+      result = ctx.http.(request)
+
+      answer =
+        case result do
+          {:ok, %{status: status, body: body}} -> {:ok, status, body}
+          error -> error
+        end
+
+      if before_ledger?(result), do: {:cont, answer}, else: {:halt, answer}
+    end)
+  end
+
+  defp before_ledger?({:ok, %{status: 404, body: "404 page not found" <> _}}), do: true
+
+  defp before_ledger?({:ok, %{status: 503, body: body}}) when is_binary(body),
+    do: String.starts_with?(body, ["Service Unavailable", "no available server"])
+
+  defp before_ledger?({:error, %{reason: reason}}),
+    do: match?({:tls_alert, _alert}, reason) or reason == :econnrefused
+
+  defp before_ledger?(_other), do: false
+
+  # The name the certificate must carry, verified against the installation's CA, and a bound on
+  # connecting: options given here replace Req's own, its timeout included.
+  defp connect_options(ctx, host),
+    do: [hostname: host, timeout: 5_000, transport_opts: [cacertfile: ctx.ca_file]]
+
+  # Req, with no retry of its own, each caller saying what it waits for, and no redirect: the
+  # console's own answer is what is checked, not the sign-in page it sends a browser to.
+  defp request(options) do
+    {:ok, _apps} = Application.ensure_all_started(:req)
+    Req.request([retry: false, redirect: false, receive_timeout: 10_000] ++ options)
+  end
+
+  ## Credentials without a person
+
+  @oci_env ~w(OCI_TENANCY_OCID OCI_USER_OCID OCI_FINGERPRINT OCI_REGION OCI_PRIVATE_KEY)
+
+  @doc """
+  Writes Oracle's API key where OpenTofu's provider and `Ehos.Dev.Server` read it, `~/.oci/config`
+  and a key file beside it, from #{Enum.join(@oci_env, ", ")}: a CI job's secrets (D-85). With
+  none of them set it does nothing, and the configuration a person keeps is read as it is. A file
+  already there is never overwritten: one with the same contents, as an earlier step of the same
+  job wrote it, is kept, and one that differs is refused.
+
+  ## Options
+
+    * `:oci_dir` — where the files go. Defaults to `~/.oci`.
+    * `:env` — reads an environment variable. Defaults to `System.get_env/1`; for tests.
+  """
+  @spec oci_credentials(keyword()) :: :ok | {:error, String.t()}
+  def oci_credentials(opts \\ []) do
+    env = Keyword.get(opts, :env, &System.get_env/1)
+    values = Map.new(@oci_env, fn name -> {name, present(env.(name))} end)
+
+    case Enum.filter(@oci_env, &is_nil(values[&1])) do
+      @oci_env ->
+        :ok
+
+      [] ->
+        dir = opts |> Keyword.get(:oci_dir, "~/.oci") |> Path.expand()
+        write_oci_config(dir, values)
+
+      missing ->
+        {:error,
+         "Set all of #{Enum.join(@oci_env, ", ")}, or none; #{Enum.join(missing, ", ")} unset"}
+    end
+  end
+
+  defp write_oci_config(dir, values) do
+    key_file = Path.join(dir, "ehos-ci-api-key.pem")
+    key = String.trim(values["OCI_PRIVATE_KEY"]) <> "\n"
+
+    config = """
+    [DEFAULT]
+    user=#{values["OCI_USER_OCID"]}
+    fingerprint=#{values["OCI_FINGERPRINT"]}
+    tenancy=#{values["OCI_TENANCY_OCID"]}
+    region=#{values["OCI_REGION"]}
+    key_file=#{key_file}
+    """
+
+    with :ok <- private_dir(dir),
+         :ok <- write_private(key_file, key),
+         do: write_private(Path.join(dir, "config"), config)
+  end
+
+  @doc """
+  The SSH key a run logs in with: `path`, made with `ssh-keygen` (ed25519, no passphrase, for
+  this run's server alone) when it does not exist yet, as on a CI runner, which starts with none.
+  """
+  @spec ssh_key(Path.t(), module()) :: {:ok, Path.t()} | {:error, String.t()}
+  def ssh_key(path, runner \\ CommandRunner.System) do
+    path = Path.expand(path)
+
+    if File.exists?(path), do: {:ok, path}, else: make_key(path, runner)
+  end
+
+  defp make_key(path, runner) do
+    args = ["-t", "ed25519", "-N", "", "-q", "-C", "ehos-server-check", "-f", path]
+
+    with :ok <- private_dir(Path.dirname(path)) do
+      case runner.run("ssh-keygen", args) do
+        {_output, 0} ->
+          {:ok, path}
+
+        {:error, :not_found} ->
+          {:error, "`ssh-keygen` is not installed"}
+
+        {output, status} ->
+          {:error, "`ssh-keygen` failed with exit status #{status}:\n" <> output}
+      end
+    end
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp private_dir(dir) do
+    with :ok <- File.mkdir_p(dir), :ok <- File.chmod(dir, 0o700) do
+      :ok
+    else
+      {:error, reason} -> {:error, "#{dir} cannot be made: #{:file.format_error(reason)}"}
+    end
+  end
+
+  # Made exclusively, empty, and closed to everyone else before the secret goes in; the same
+  # contents already there are kept.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp write_private(path, contents) do
+    case File.read(path) do
+      {:ok, ^contents} ->
+        :ok
+
+      {:ok, _other} ->
+        {:error,
+         "#{path} exists and differs from the one the secrets give; it was not overwritten"}
+
+      {:error, :enoent} ->
+        with :ok <- File.write(path, "", [:exclusive]),
+             :ok <- File.chmod(path, 0o600),
+             :ok <- File.write(path, contents) do
+          :ok
+        else
+          {:error, reason} -> {:error, "#{path} cannot be written: #{:file.format_error(reason)}"}
+        end
+
+      {:error, reason} ->
+        {:error, "#{path} cannot be read: #{:file.format_error(reason)}"}
+    end
+  end
+
+  defp present(nil), do: nil
+
+  defp present(value) do
+    if String.trim(value) == "", do: nil, else: value
+  end
+
+  ## Summary
+
+  @doc """
+  The run as Markdown, for a CI job's summary (`GITHUB_STEP_SUMMARY`): each step with its outcome
+  and time, and the time from nothing to the application serving beside Stage 10's. With
+  `:digest` and `:provider`, it names what ran, as evidence must (TESTING.md).
+  """
+  @spec summary([step()], keyword()) :: String.t()
+  def summary(steps, opts \\ []) do
+    rows =
+      for step <- steps do
+        note = step.detail |> String.split("\n") |> hd() |> String.replace("|", "\\|")
+        "| #{step.title} | #{outcome(step.outcome)} | #{duration(step.ms)} | #{note} |"
+      end
+
+    """
+    ## A server from nothing, with Stage 10's checks
+
+    EHOS `#{Keyword.get(opts, :digest, "?")}` on `#{Keyword.get(opts, :provider) || "oci"}`, \
+    with `#{@ledger_image}`.
+
+    | Step | Outcome | Time | Notes |
+    | --- | --- | --- | --- |
+    #{Enum.join(rows, "\n")}
+
+    #{from_nothing(steps)}
+    """
+  end
+
+  defp from_nothing(steps) do
+    made = Enum.filter(steps, &(&1.id in @from_nothing))
+
+    if length(made) == length(@from_nothing) and Enum.all?(made, &(&1.outcome == :passed)) do
+      ms = made |> Enum.map(& &1.ms) |> Enum.sum()
+
+      "**From nothing to the application serving: #{Float.round(ms / 60_000, 1)} min**, " <>
+        "against #{@stage_10_minutes} min in Stage 10, where a person took the console's steps " <>
+        "by hand and the machine about 8 of them (docs/evidence/stage-10.md)."
+    else
+      "The application never served, so there is no time from nothing to compare with " <>
+        "Stage 10's #{@stage_10_minutes} min."
+    end
+  end
+
+  defp outcome(:passed), do: "passed"
+  defp outcome(:failed), do: "**failed**"
+  defp outcome(:not_run), do: "not run"
+
+  defp duration(nil), do: "—"
+  defp duration(ms) when ms < 60_000, do: "#{seconds(ms)} s"
+  defp duration(ms), do: "#{div(ms, 60_000)} min #{rem(seconds(ms), 60)} s"
+
+  defp seconds(ms), do: div(ms, 1000)
+
+  ## Helpers
+
+  # kubectl against the installation; arguments that name no namespace are about ledger's own
+  # objects, in its environment's.
+  defp kubectl_result(ctx, ["-n" | _rest] = args),
+    do: ctx.runner.run("kubectl", Install.kubectl_args(ctx.target, args))
+
+  defp kubectl_result(ctx, args), do: kubectl_result(ctx, ["-n", @env_namespace | args])
+
+  # The last line of what kubectl printed, which comes after any warning it merges in.
+  defp kubectl_value(ctx, args) do
+    case ctx.runner.run("kubectl", Install.kubectl_args(ctx.target, args)) do
+      {output, 0} ->
+        case output |> String.split("\n", trim: true) |> List.last() do
+          nil -> {:error, "`kubectl #{Enum.join(args, " ")}` printed nothing"}
+          value -> {:ok, String.trim(value)}
+        end
+
+      {output, status} when is_integer(status) ->
+        {:error, "`kubectl` failed with exit status #{status}:\n" <> output}
+
+      {:error, :not_found} ->
+        {:error, "`kubectl` is not installed. Run `mix ehos.doctor` to see what is missing"}
+    end
+  end
+
+  # Tries `fun`, `interval` milliseconds apart, until it is true or `seconds` have passed by the
+  # clock: a try that itself takes long, an SSH or HTTPS timeout, counts against the bound.
+  # No wait outlasts the run's budget by more than fifteen minutes. With the step's other bounds
+  # (kubectl's own timeouts, a minute of retries at most), a step started inside the budget of 35
+  # ends inside CI's bound of 60, and the run with its summary.
+  defp await(ctx, failure, seconds, interval, fun) do
+    deadline = min(ctx.clock.() + seconds * 1_000, ctx.deadline + 15 * 60_000)
+    await_until(ctx, failure, deadline, interval, fun)
+  end
+
+  defp await_until(ctx, failure, deadline, interval, fun) do
+    cond do
+      fun.() ->
+        :ok
+
+      ctx.clock.() >= deadline ->
+        {:error, failure}
+
+      true ->
+        ctx.sleep.(interval)
+        await_until(ctx, failure, deadline, interval, fun)
+    end
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp read_json_key(path, key) do
+    with {:ok, contents} <- File.read(path),
+         {:ok, %{^key => value}} when is_binary(value) <- Jason.decode(contents) do
+      {:ok, value}
+    else
+      _none -> {:error, "#{path} does not say the #{key}"}
+    end
+  end
+
+  # The scripts and the manifest are the repository's own, at fixed paths.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp read_repository_file(path) do
+    case File.read(path) do
+      {:ok, contents} -> {:ok, contents}
+      {:error, reason} -> {:error, "#{path} cannot be read: #{:file.format_error(reason)}"}
+    end
+  end
+
+  defp describe({:ok, status, body}), do: "#{status} #{inspect(body, limit: 5)}"
+  defp describe({:ok, %{status: status}}), do: "#{status}"
+  defp describe({:error, %{__exception__: true} = error}), do: Exception.message(error)
+  defp describe({:error, reason}) when is_binary(reason), do: reason
+  defp describe(other), do: inspect(other, limit: 5)
+end

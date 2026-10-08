@@ -24,9 +24,10 @@ defmodule Ehos.FirstDeployment do
   # published it with an `ehos.manifest/v1`. A deployment takes only a v2, which
   # `mix eh_os_contract.manifest` does not write yet (D-52): the fixture is ehos-ledger's
   # `ehos.yaml` at that commit, its keys at their paths, with that v1's capabilities and roles as
-  # its offers, both compared with it by hand on 1 October 2026.
-  @image "ghcr.io/empoweredhouse/ehos-ledger@sha256:a31af83691f19fb994c49bc1f5a6460fc6e735dd2b63e1ed6048fba91046ad89"
-  @manifest "test/support/fixtures/manifests/ledger.v2.json"
+  # its offers, both compared with it by hand on 1 October 2026. `mix ehos.server.check` deploys
+  # the same on a server (#259), so both are kept in Ehos.Dev.ServerCheck.
+  @image Ehos.Dev.ServerCheck.ledger_image()
+  @manifest Ehos.Dev.ServerCheck.ledger_manifest()
 
   @script "test/support/cluster/first_deployment.exs"
 

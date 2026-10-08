@@ -9,7 +9,8 @@
     "helpers:pinGitHubActionDigests",
   ],
   // Mix, GitHub Actions, Docker and asdf's .tool-versions are detected by default.
-  enabledManagers: ["mix", "github-actions", "dockerfile", "docker-compose", "asdf", "custom.regex"],
+  // npm: the markdownlint-cli2 in tools/markdownlint, the one version CI and `mix check` lint with.
+  enabledManagers: ["mix", "github-actions", "dockerfile", "docker-compose", "asdf", "custom.regex", "npm"],
   customManagers: [
     {
       // helm-unittest is a Helm plugin, which asdf cannot pin; Ehos.Dev.Chart pins it.
