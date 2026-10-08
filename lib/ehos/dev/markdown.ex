@@ -4,12 +4,21 @@ defmodule Ehos.Dev.Markdown do
   CI's Docs job does, so `mix check` refuses what that job would before a pull request is opened
   (#278).
 
-  The tool is the version `tools/markdownlint/package-lock.json` pins, installed with `npm ci`,
-  which checks every package against the lock file's integrity hashes, into `_build`. It is
-  installed again only when the lock file changes, so a run needs the network once. `npm ci` runs
-  with `--ignore-scripts` and `--no-audit`: no package's install script runs, and the audit's one
-  finding (`braces`, a stack exhaustion on deeply nested glob patterns, with no fixed version)
-  concerns patterns that come only from this repository's configuration.
+  The tool is the version `tools/markdownlint/package-lock.json` pins, the one CI's Docs job runs
+  too, installed with `npm ci`, which checks every package against the lock file's integrity
+  hashes, into `_build`. It is installed again only when the lock file changes, so a run needs the
+  network once; run one at a time. `npm ci` runs with `--ignore-scripts`, so no package's install
+  script runs, and `--no-audit`. The audit's findings, accepted on 8 October 2026, each need
+  hostile input that here comes only from this repository, as trusted as its code:
+
+    * `braces` (GHSA-vfj7-8cjw-p6xm, high, no fixed version): a stack exhaustion on deeply nested
+      glob patterns, which come from `.markdownlint-cli2.jsonc`;
+    * `smol-toml` (GHSA-r4xh-jqrq-34v2, moderate): quadratic parsing of TOML, of which the
+      repository has none for the tool to read;
+    * `katex` (GHSA-238p-pmpm-9mq7, low): a trust bypass in `$$` math, which the Markdown does not
+      use.
+
+  Renovate proposes a newer version when one comes.
   """
 
   alias Ehos.Dev.CommandRunner
@@ -92,7 +101,7 @@ defmodule Ehos.Dev.Markdown do
   defp findings(output) do
     lines = String.split(output, "\n")
 
-    case Enum.filter(lines, &(&1 =~ ~r/:\d+(:\d+)? (error )?MD\d{3}/)) do
+    case Enum.filter(lines, &(&1 =~ ~r/:\d+(:\d+)? .*MD\d{3}/)) do
       [] -> output
       found -> Enum.join(found, "\n")
     end

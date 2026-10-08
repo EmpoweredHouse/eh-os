@@ -76,12 +76,41 @@ defmodule Ehos.Dev.MarkdownTest do
 
       _binary, _args ->
         {"Finding: **/*.md\nLinting: 95 files\nSummary: 1 issue in 1 file\n" <>
-           "guide/a.md:9:1 error MD018/no-missing-space-atx No space after hash", 1}
+           "guide/a.md:9:1 error MD018/no-missing-space-atx No space after hash\n" <>
+           "guide/a.md:12 warning MD040/fenced-code-language Fenced code blocks should have a language",
+         1}
     end)
 
     assert {:error, message} = Markdown.check(opts)
-    assert message =~ "guide/a.md:9:1 error MD018"
+    assert message =~ "guide/a.md:9:1 error MD018" and message =~ "guide/a.md:12 warning MD040"
     refute message =~ "Linting: 95 files"
+  end
+
+  test "shows why npm ci failed, and installs again on the next run", %{opts: opts} = context do
+    test_pid = self()
+
+    stub(CommandRunnerMock, :run, fn
+      "npm", _args ->
+        send(test_pid, :npm)
+
+        case Process.get(:npm_tries, 0) do
+          0 ->
+            Process.put(:npm_tries, 1)
+            {"npm error code EINTEGRITY", 1}
+
+          _again ->
+            installed(context)
+        end
+
+      _binary, _args ->
+        {"", 0}
+    end)
+
+    assert {:error, message} = Markdown.check(opts)
+    assert message =~ "`npm ci` exited with 1" and message =~ "EINTEGRITY"
+    assert {:ok, _} = Markdown.check(opts)
+    assert_received :npm
+    assert_received :npm
   end
 
   test "says how to get Node.js when npm is missing", %{opts: opts} do

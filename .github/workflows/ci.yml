@@ -102,16 +102,14 @@ jobs:
           opentofu https://github.com/virtualroot/asdf-opentofu ea1425d23da4b6d189b47b635d6910c108a33a5d
           PLUGINS
 
-      # Node.js for `mix ehos.docs.check`, at the version in .tool-versions, and the markdownlint-cli2
-      # its lock file pins, installed into _build once per lock file (#278).
+      # Node.js for `mix ehos.docs.check`, at the version in .tool-versions. The tool is installed
+      # into _build on each run, which is not cached, so `npm ci` checks it against the lock file's
+      # hashes every time; npm's cache only saves the download (#278).
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version-file: .tool-versions
-
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: _build/markdownlint
-          key: markdownlint-${{ runner.os }}-${{ hashFiles('tools/markdownlint/package-lock.json') }}
+          cache: npm
+          cache-dependency-path: tools/markdownlint/package-lock.json
 
       # The providers `mix ehos.tofu.check` initialises, kept as the lock file pins them (D-77).
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -237,7 +235,19 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: DavidAnson/markdownlint-cli2-action@21c1be1b93ad9ed58fa840aacc3f279cde2a72ff # v24.2.0
+      # The markdownlint-cli2 `mix ehos.docs.check` runs, from the same lock file, so CI and a
+      # developer's machine apply one version's rules (#278). `npm ci` checks every package against
+      # the lock file's hashes on every run; npm's cache only saves the download.
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .tool-versions
+          cache: npm
+          cache-dependency-path: tools/markdownlint/package-lock.json
+
+      - name: Lint the Markdown
+        run: |
+          npm ci --prefix tools/markdownlint --ignore-scripts --no-audit --no-fund
+          tools/markdownlint/node_modules/.bin/markdownlint-cli2 '**/*.md'
 
       - uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
