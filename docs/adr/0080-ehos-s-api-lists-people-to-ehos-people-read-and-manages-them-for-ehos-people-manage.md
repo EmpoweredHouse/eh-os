@@ -14,9 +14,12 @@ which employee a computer is issued to, and today that is a text field: whoever 
 name, and nothing ties it to the person who signs in. EHOS already keeps the company's people
 ([D-24](0024-identity-issued-by-ehos.md), [D-35](0035-people-join-by-invitation.md)), and
 [D-64](0064-people-sign-in-to-applications-through-ehos-with-oidc.md) forbids a second directory of
-them in an application. But nothing outside the console can read that directory. The only list is
-`Ehos.Accounts.list_people/1`, behind `ehos.people.manage`, which is the power to invite and
-disable people. EHOS's API (`/api`, D-33's credential for the audience `ehos`) offers manifests,
+them in an application. But nothing outside the console can read that directory. The console's
+lists are `Ehos.Accounts.list_people/1`, behind `ehos.people.manage`, which is the power to invite
+and disable people, and the principals a binding manager may choose from
+(`Ehos.RoleBindings.principal_options/1`), which lists the email of every person not disabled to
+whoever holds `ehos.role_binding.manage` anywhere. This record leaves that second list as it is: a
+binding manager has to find the person they bind. EHOS's API (`/api`, D-33's credential for the audience `ehos`) offers manifests,
 `ehos.yaml` checks and deployments, and nothing about people. Sign-in offers only the scope `openid`,
 so an application does not learn even the signed-in person's email or name. A person also has no
 name in EHOS, only an email.
@@ -47,7 +50,7 @@ people API and what a person is. How an application calls it as itself is
 4. **Nobody gains authority over someone else's account.** Email is how a person signs in (D-35's
    magic link), so whoever can change it can take the account.
 5. **A principal is never removed** while the audit record names it
-   ([D-37](0037-principals-share-one-key.md), [D-46](0046-audit-records-own-account-links-and-api-refusals.md)).
+   ([D-37](0037-principals-share-one-key.md), [D-39](0039-audit-record-of-platform-decisions.md)).
 6. **Standard claims for what sign-in tells an application** (OpenID Connect Core, §5.4).
 
 ## Considered options
@@ -79,9 +82,11 @@ anyone without guessing at how names are built, and a principal the audit record
    A people manager gives it at invitation or later, and the person changes it in their settings.
    People invited before it have none until someone gives it.
 2. **`ehos.people.read`** joins the catalogue in `Ehos.Authority`, at the platform scope only: the
-   directory is the installation's, not an application's. It is held by `ehos.administrator`, as
+   directory is the installation's, not an application's. A reader role bound below the platform
+   is inert, and the bindings page offers it only at the platform. It is held by `ehos.administrator`, as
    every capability is, and by a new role `ehos.people_reader` that holds only it.
-   `ehos.people.manage` includes reading: whoever can disable people can see them. Both are checked
+   `ehos.people.manage` includes reading, in `Ehos.Authority` itself: whoever can disable people
+   can see them. Both are checked
    at the platform scope, never anywhere: a reader role bound at one application opens nothing. The
    console's people page lists people to either, and shows its actions only to a manager.
 3. **The API**, under `/api` with D-33's credential. Every write is recorded as the console's are,
@@ -108,7 +113,10 @@ anyone without guessing at how names are built, and a principal the audit record
    from the new address, as today. There is no `DELETE`: disabling ends sign-in at once and every
    credential within its ten minutes ([FM-20](../TESTING.md#authority)), and keeps the person the
    audit record names.
-5. **Sign-in offers the scopes `email` and `profile`.** With `email` the ID token and userinfo carry
+5. **Sign-in offers the scopes `email` and `profile`**, beside `openid`, which amends [D-64](0064-people-sign-in-to-applications-through-ehos-with-oidc.md)'s
+   "the one scope is `openid`" and the conformance gate of [D-66](0066-pkce-stays-required-and-the-conformance-gate-runs-the-basic-modules-with-private-key-jwt.md): its expected warning about `name`
+   in userinfo, and the modules it skips because EHOS offered no profile scope, are run again for a
+   client that asks for `profile`. With `email` the ID token and userinfo carry
    `email` and `email_verified` (whether the person has confirmed it); with `profile`, `name` when
    the person has one. A client gets only the scopes it asked for. A credential for an application
    (D-33) carries none of these claims, only the granted scopes as `scope` (RFC 9068 §2.2.3): who

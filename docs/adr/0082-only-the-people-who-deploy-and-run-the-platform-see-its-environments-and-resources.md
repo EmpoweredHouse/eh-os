@@ -16,7 +16,7 @@ makes everyone who signs in to any application a person in EHOS: every Appunite 
 staff, TaxVision's clients. They sign in to the console with the same account, and most of them hold
 no EHOS capability at all, only roles in the applications they use.
 
-An invitation already gives nothing ([D-35](0035-people-join-by-invitation.md)), and each page that
+An invitation already gives nothing ([D-47](0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)), and each page that
 changes something checks its capability. But some pages are open to anyone signed in. A person
 with no role sees today every environment and what the operator reported about it, and every data
 resource with its provider and version, because a binding, a credential and a deployment name
@@ -54,22 +54,23 @@ names, they are a small group someone bound deliberately, and nobody else has to
 (driver 4). Deploying and changing the platform already need these capabilities; this record makes
 seeing it need them too.
 
-1. **Every person** sees, under "Your access":
+1. **Every person** sees, in the console:
    - **My roles**: each binding they hold, an application's roles included, and their agents, as
-     today. Each application environment they hold a role in has a link to its pages, at its
-     address ([D-68](0068-a-workload-that-serves-pages-is-given-a-jwk-and-the-other-applications-addresses-and-signs-out-to-its-root.md)),
-     so this is where they find their applications.
+     today. Each application environment they hold a role in that serves pages (its deployment in
+     force declares `sign_in`) has a link to them, at its address ([D-68](0068-a-workload-that-serves-pages-is-given-a-jwk-and-the-other-applications-addresses-and-signs-out-to-its-root.md)),
+     so this is where they find their applications; one without pages is named, without a link.
    - **Credentials**, as today.
-   - **Check `ehos.yaml`**, as today ([D-51](0051-ehos-yaml-is-defined-by-ehos.md)).
+   - **Check `ehos.yaml`**, as today, under Tools ([D-51](0051-ehos-yaml-is-defined-by-ehos.md)).
    - **My activity**: the audit rows whose actor is them or an agent they own, refusals included,
      read only. It filters on the actor alone, never on the subject, so a row where someone else
      acted on them is not shown; it reads newest first, in pages, on an index over
      `(actor_id, occurred_at)`, and labels only the principals of the rows it returns.
-   - Their settings.
+   - Their settings, from the menu at the sidebar's foot.
 2. **Environments and Resources** need, at any scope, one of the platform capabilities:
    `ehos.application.register`, `ehos.application.deploy`, `ehos.release.approve`,
    `ehos.environment.manage` and `ehos.resource.manage`. The check is one query in
-   `Ehos.Authority`, through `EhosWeb.Authorize`, so the navigation follows. Holding one at any
+   `Ehos.Authority`; `EhosWeb.Authorize`, which today takes a list of capabilities only within an
+   application, gains "any of these, at any scope", so the navigation follows. Holding one at any
    scope, one application included, opens the whole installation's environments and resources, as
    the pages are today: the group that holds these capabilities is small and runs the platform.
    Narrowing the pages to the holder's applications is left until someone holds a platform
@@ -93,17 +94,16 @@ seeing it need them too.
   added later about the platform has to join it, or its holders will not see the environments it
   names. Mitigation: the list lives in `Ehos.Authority` beside the catalogue, and a test fails when
   a catalogue entry is in neither the list nor an explicit exclusion.
-- Bad, because a role binding manager who is not also an operator picks environments by name
-  without seeing their page. Accepted: binding a role needs the name, not the operator's report.
+- Bad, because an application administrator bound to one application, who may be a contractor,
+  sees every application's environments and resources. Accepted for now, as stated above.
 - Bad, because the decision moves two pages from "anyone signed in" to a check, so the tests and
   the navigation that assume them open change.
 - Neutral: the audit record is unchanged; My activity is a narrower query over it.
 
 ### Confirmation
 
-- A person with no binding, a person with only an application's role, and a person with only
-  `ehos.people_reader`, `ehos.audit.read` or `ehos.role_binding.manage` see no Environments or
-  Resources in the navigation and are refused at `/environments`, `/environments/:name` and
+- A person with no binding, a person with only an application's role, and a person bound only
+  `ehos.people_reader` see no Environments or Resources in the navigation and are refused at `/environments`, `/environments/:name` and
   `/resources`. Someone with no binding at all sees exactly My roles, Credentials, Check
   `ehos.yaml`, My activity and their settings.
 - A person holding any one of the five platform capabilities at any scope sees both.

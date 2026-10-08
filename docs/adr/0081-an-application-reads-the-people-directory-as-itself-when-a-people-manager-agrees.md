@@ -33,8 +33,9 @@ application may read the company's people, and what happens to the page when EHO
 3. **Asking is not having; a grant belongs to one environment** ([P-6](../TESTING.md#a1-the-nine-properties)).
 4. **A withdrawn grant stops within a stated bound** ([FM-20](../TESTING.md#authority)).
 5. **No second directory in the application** (D-64, driver 1), so no copy of the people kept there.
-6. **A standard protocol and a library already in use**: OAuth's client credentials grant, which
-   attesto, the provider behind sign-in, supports.
+6. **A standard protocol and a library already in use**: OAuth's client credentials grant,
+   built on the client assertion and token primitives of attesto, which sign-in already uses; the
+   grant handling itself is EHOS's, in `Ehos.SignIn.Token`, beside the code and refresh grants.
 
 ## Considered options
 
@@ -56,7 +57,12 @@ people manager, for one environment (drivers 2 and 3).
 1. **`ehos.yaml/v3` adds `needs.people: read`.** A new key is a new version
    ([docs/ehos-yaml.md](../ehos-yaml.md)); v2 and v1 convert to v3 without it. `read` is the only
    value: an application never manages people.
-2. **A deployment asking for it is decided as any other, and only the reading waits.** Someone
+2. **A deployment asking for it is decided as any other, and only the reading waits**, as an
+   application's agreement to another's pages waits in D-70, rather than holding the whole release
+   as an expansion of its contract authority does ([D-10](../ADR.md#d-10)). `needs.people` is
+   runtime, in the manifest's `ehos_yaml` and so in its digest, and not in the authority form
+   ([D-76](0076-the-authority-form-leaves-out-a-capability-s-process-and-the-manifest-s-contracts.md));
+   the manifest whose `ehos_yaml` may be `ehos.yaml/v3` is a new version of `ehos.manifest`. Someone
    holding `ehos.people.manage` at the platform scope agrees, to a request a deployment in force
    makes. The action is on the people page, which a people manager can open, and checks that
    capability itself; the application's environment tab shows the request and its state, and its
@@ -80,11 +86,15 @@ people manager, for one environment (drivers 2 and 3).
    withdrawal refuses the very next call. `APIAuth` gives a workload's credential a scope of its
    own (`workload`, with no person), never a person's, and every other `/api` route refuses it
    before it reaches a context function. A workload can be refused, but it cannot be disabled; its
-   agreement is what is withdrawn.
+   agreement is what is withdrawn. A workload's authority from an agreement, not from a role, is
+   the one exception to [D-31](0031-roles-and-the-union-credential.md)'s "authority comes from
+   bound roles", which this record extends: D-31's check at the time of the call stays, so
+   [D-33](0033-credential-format-and-keys.md)'s `ehos` credential is unchanged.
 5. **Sign-in and reading people stay apart in the provider.** A client carries the grant types it
    may use: `authorization_code` and `refresh_token` only when its deployment declares `sign_in`,
    `client_credentials` only when it asks for people. `client_credentials` accepts EHOS's own
-   address as `resource`, or none, and nothing else; the code and refresh grants never accept
+   address, its issuer URL, as `resource` (RFC 8707 needs an absolute URI; the credential's
+   audience stays `ehos`), or none, and nothing else; the code and refresh grants never accept
    EHOS's address, so a page never receives a person's credential for EHOS. A
    `client_credentials` response carries no refresh token and no ID token (RFC 6749 §4.4.3), and a
    `scope` parameter is refused.
@@ -104,9 +114,10 @@ people manager, for one environment (drivers 2 and 3).
 - Good, because a workload's grant from EHOS is decided at each call, so a withdrawal takes
   effect at once, which closes the part of G-20 about a workload's grants from EHOS. Its grants in
   other applications' contracts stay G-20.
-- Bad, because a page that needs the list now depends on EHOS being up, against what §6.4 and
-  [P-7](../TESTING.md#a1-the-nine-properties) promise for calls. Accepted deliberately and kept to reading
-  the directory. Mitigation: the page fails in words, the form's other fields keep what was
+- Bad, because a page that needs the list now depends on EHOS being up: a deliberate deviation
+  from [P-7](../TESTING.md#a1-the-nine-properties) and [D-14](../ADR.md#d-14), that EHOS is not on
+  the path, kept to reading the directory. On acceptance P-7's statement and test name this
+  exception. Mitigation: the page fails in words, the form's other fields keep what was
   entered, and an application that cannot accept this does not ask for people.
 - Bad, because every page that shows the list costs a call to EHOS, and EHOS limits no rate
   today. Mitigation: the library keeps the credential for its ten minutes rather than taking one
@@ -146,8 +157,8 @@ people manager, for one environment (drivers 2 and 3).
 ### The pages call as the signed-in person
 
 - Good, because nothing new is a principal, and the directory is read by whoever is looking.
-- Bad, because the pages would hold a credential for EHOS carrying everything the person may do
-  there. An administrator signing in to the equipment application would hand it the power to
+- Bad, because the pages would hold a credential that lets the application act as the person on
+  EHOS's API, with everything the person may do there. An administrator signing in to the equipment application would hand it the power to
   invite, disable and deploy, which breaks driver 1.
 - Bad, because every person who fills the form would need a role with `ehos.people.read`, bound
   one by one.
@@ -162,6 +173,10 @@ people manager, for one environment (drivers 2 and 3).
 
 No step's issue: decided with D-80, from appunite-equipment's form and
 [#100](https://github.com/EmpoweredHouse/eh-os/issues/100).
+
+On acceptance these change with it: the G-20 row in [ADR.md](../ADR.md#g-20), FM-20's "the bound
+is unset" in [TESTING.md](../TESTING.md#authority) for a workload's grant from EHOS, which is
+decided per call, and P-7 (above). ARCHITECTURE.md §6.4 already names the exception.
 
 Revisit when an application needs a person's details beyond D-80's four fields, or when the
 dependency on EHOS for the list hurts in practice, which is the condition for the cache above.
