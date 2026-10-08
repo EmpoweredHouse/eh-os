@@ -29,7 +29,13 @@ defmodule EhosWeb.BindingsLive do
         <:subtitle>Who holds which role, and where.</:subtitle>
       </.header>
 
-      <.form for={@bind_form} id="bind-form" phx-submit="bind" class="space-y-2">
+      <.form
+        for={@bind_form}
+        id="bind-form"
+        phx-change="draft"
+        phx-submit="bind"
+        class="space-y-2"
+      >
         <.input
           field={@bind_form[:principal_id]}
           type="select"
@@ -38,24 +44,35 @@ defmodule EhosWeb.BindingsLive do
           prompt="Choose a person or an agent"
           required
         />
-        <.input
-          field={@bind_form[:role]}
-          type="text"
-          label="Role"
-          list="known-roles"
-          placeholder="ehos.application_administrator or taxvision.accountant"
-          required
-        />
-        <datalist id="known-roles">
-          <option :for={role <- @known_roles} value={role} />
-        </datalist>
-        <.input
-          field={@bind_form[:scope]}
-          type="select"
-          label="Scope"
-          options={@scope_options}
-          required
-        />
+        <.role_picker id="role" groups={@role_groups} chosen={@role} />
+        <%= case @role && @role.scopes do %>
+          <% nil -> %>
+            <.input
+              name="binding[scope]"
+              id="binding_scope"
+              type="select"
+              label="Where"
+              options={[]}
+              prompt="Choose a role first"
+              value=""
+              disabled
+            />
+          <% [{label, encoded}] -> %>
+            <div class="fieldset mb-2">
+              <span class="label mb-1">Where</span>
+              <p id="binding_scope_only" class="text-sm text-fg">{label}</p>
+              <input type="hidden" name="binding[scope]" value={encoded} />
+            </div>
+          <% scopes -> %>
+            <.input
+              field={@bind_form[:scope]}
+              type="select"
+              label="Where"
+              options={scopes}
+              prompt="Choose where it holds"
+              required
+            />
+        <% end %>
         <.button variant="primary" id="bind-button" phx-disable-with="Binding...">Bind</.button>
       </.form>
 
@@ -119,7 +136,8 @@ defmodule EhosWeb.BindingsLive do
      |> assign(:principal_options, RoleBindings.principal_options(scope))
      |> assign(:scopes, Map.new(scope_options, fn {_label, s} -> {encode(s), s} end))
      |> assign(:scope_options, Enum.map(scope_options, fn {label, s} -> {label, encode(s)} end))
-     |> assign(:known_roles, known_roles(application_roles))
+     |> assign(:role_groups, role_groups(scope_options, application_roles))
+     |> assign(:role, nil)
      |> assign(:platform_roles, platform_roles())
      |> assign(:application_roles, application_roles)
      |> load()}
@@ -138,6 +156,25 @@ defmodule EhosWeb.BindingsLive do
   end
 
   @impl true
+  # A role chosen from the picker: where it can be bound follows from it.
+  def handle_event("choose_role", %{"role" => name}, socket) when is_binary(name) do
+    role =
+      Enum.find_value(socket.assigns.role_groups, fn {_group, roles} ->
+        Enum.find(roles, &(&1.name == name))
+      end)
+
+    {:noreply, assign(socket, :role, role)}
+  end
+
+  def handle_event("choose_role", _params, socket), do: {:noreply, socket}
+
+  # What is entered so far is kept, so choosing a role does not reset the principal.
+  def handle_event("draft", params, socket) do
+    binding = if is_map(params), do: params["binding"]
+    draft = strings(binding, ["principal_id", "scope"])
+    {:noreply, assign(socket, :bind_form, to_form(draft, as: :binding))}
+  end
+
   def handle_event("bind", params, socket) do
     # Only strings reach the decision and the form: a crafted event can send anything.
     binding = if is_map(params), do: params["binding"]
@@ -156,6 +193,7 @@ defmodule EhosWeb.BindingsLive do
            "Bound #{role}." <> pending_note(socket.assigns.current_scope, binding)
          )
          |> assign(:bind_form, to_form(%{}, as: :binding))
+         |> assign(:role, nil)
          |> load()}
 
       {:error, reason} ->
@@ -189,13 +227,52 @@ defmodule EhosWeb.BindingsLive do
   defp encode({:application, application_id, environment_id}),
     do: "application:#{application_id}:#{environment_id}"
 
-  # The platform roles, and the roles in force wherever the binder may bind.
-  defp known_roles(application_roles) do
-    application_roles =
-      for {_where, roles} <- application_roles, role <- roles, do: role.name
+  # The roles the binder may bind somewhere, each with where (#295): the platform's roles where
+  # the binder manages bindings, one only at the whole platform there alone, and each
+  # application's roles in the environments where the version in force has them. A role with
+  # nowhere to bind it is not offered.
+  defp role_groups(scope_options, application_roles) do
+    platform =
+      for {name, capabilities} <- platform_roles(),
+          scopes = platform_scopes(name, scope_options),
+          scopes != [] do
+        %{
+          name: name,
+          title: name,
+          subtitle: Enum.map_join(capabilities, "; ", & &1.description),
+          scopes: scopes
+        }
+      end
 
-    Enum.uniq(Map.keys(Authority.roles()) ++ Enum.sort(application_roles))
+    applications =
+      for {where, roles} <- application_roles,
+          {_label, {:application, _app, _env} = scope} <- [List.keyfind(scope_options, where, 0)],
+          role <- roles do
+        {role, {where, encode(scope)}}
+      end
+      |> Enum.group_by(fn {role, _scope} -> role.name end)
+      |> Enum.map(fn {_name, [{role, _} | _] = found} ->
+        %{
+          name: role.name,
+          title: role.label,
+          subtitle: role.name <> " — " <> Enum.map_join(role.capabilities, ", ", & &1.label),
+          scopes: Enum.map(found, &elem(&1, 1))
+        }
+      end)
+      |> Enum.group_by(&application_of/1)
+      |> Enum.sort()
+
+    [{"Platform", platform} | applications]
+    |> Enum.reject(fn {_group, roles} -> roles == [] end)
   end
+
+  defp platform_scopes(name, scope_options) do
+    for {label, scope} <- scope_options,
+        scope == :platform or not Authority.platform_only?(name),
+        do: {label, encode(scope)}
+  end
+
+  defp application_of(%{name: name}), do: name |> String.split(".", parts: 2) |> hd()
 
   # The roles in force wherever the binder may bind one, with what each grants (#177).
   defp application_roles(scope_options) do

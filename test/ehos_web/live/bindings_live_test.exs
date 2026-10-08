@@ -38,10 +38,13 @@ defmodule EhosWeb.BindingsLiveTest do
     view
   end
 
+  # #295: the role is picked from the list, and where it holds follows from it.
   defp bind(view, principal, role, scope) do
+    view |> element("[id='role-option-#{role}']") |> render_click()
+
     view
-    |> form("#bind-form", binding: %{principal_id: principal.id, role: role, scope: scope})
-    |> render_submit()
+    |> form("#bind-form", binding: %{principal_id: principal.id})
+    |> render_submit(%{"binding" => %{"scope" => scope}})
   end
 
   test "an administrator binds an application role in one environment, and sees it listed", c do
@@ -53,6 +56,63 @@ defmodule EhosWeb.BindingsLiveTest do
     binding = Repo.get_by!(RoleBinding, principal_id: grace.id)
     assert has_element?(view, "#bindings-#{binding.id}", grace.email)
     assert has_element?(view, "#bindings-#{binding.id}", "taxvision in staging")
+  end
+
+  describe "choosing the role (#295)" do
+    test "lists the roles grouped, each with its title and what it grants", c do
+      view = open(c.conn, c.administrator)
+
+      assert has_element?(view, "#role-list h3", "Platform")
+      assert has_element?(view, "#role-list h3", "taxvision")
+      assert has_element?(view, "[id='role-option-ehos.administrator']")
+
+      [row] =
+        view
+        |> render()
+        |> LazyHTML.from_document()
+        |> LazyHTML.query("[id='role-option-taxvision.accountant']")
+        |> Enum.to_list()
+
+      # The title is the role's label from the contract; the subtitle, its name and what it grants.
+      assert LazyHTML.text(row) =~ "taxvision.accountant — "
+    end
+
+    test "an application role is offered only where its version is in force", c do
+      view = open(c.conn, c.administrator)
+      view |> element("[id='role-option-taxvision.accountant']") |> render_click()
+
+      options =
+        view
+        |> render()
+        |> LazyHTML.from_document()
+        |> LazyHTML.query("#binding_scope option[value]")
+        |> Enum.map(&(&1 |> LazyHTML.attribute("value") |> List.first()))
+        |> Enum.reject(&(&1 == ""))
+
+      assert Enum.sort(options) ==
+               Enum.sort([
+                 "application:#{c.app}:#{c.staging.id}",
+                 "application:#{c.app}:#{c.production.id}"
+               ])
+    end
+
+    test "a role that holds in one place alone is bound there without asking", c do
+      view = open(c.conn, c.administrator)
+      view |> element("[id='role-option-ehos.people_reader']") |> render_click()
+
+      assert has_element?(view, "#binding_scope_only", "the whole platform")
+      refute has_element?(view, "#binding_scope")
+    end
+
+    test "the person chosen stays chosen when the role is", c do
+      grace = person_fixture()
+      view = open(c.conn, c.administrator)
+
+      view |> form("#bind-form", binding: %{principal_id: grace.id}) |> render_change()
+      view |> element("[id='role-option-taxvision.accountant']") |> render_click()
+
+      assert has_element?(view, ~s(#binding_principal_id option[selected][value="#{grace.id}"]))
+    end
   end
 
   # #177: what binding an application role grants, before it is bound.
@@ -185,16 +245,7 @@ defmodule EhosWeb.BindingsLiveTest do
     {:ok, _person, _token} = Ehos.Accounts.invite_person(invited.email)
     view = open(c.conn, manager)
 
-    html =
-      view
-      |> form("#bind-form",
-        binding: %{
-          principal_id: invited.id,
-          role: "taxvision.accountant",
-          scope: "application:#{c.app}:#{c.staging.id}"
-        }
-      )
-      |> render_submit()
+    html = bind(view, invited, "taxvision.accountant", "application:#{c.app}:#{c.staging.id}")
 
     assert html =~ "Bound taxvision.accountant."
     refute html =~ "sign-in link"
