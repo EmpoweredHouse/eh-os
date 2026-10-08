@@ -207,13 +207,13 @@ defmodule EhosWeb.BindingsLive do
     params = strings(binding, ["principal_id", "role_key", "scope"])
     %{"principal_id" => principal_id, "role_key" => key, "scope" => encoded} = params
     # The role offered under the key the picker sent; a key the page did not offer, as a crafted
-    # event sends, goes to the decision as it is, to be refused and recorded there.
+    # event sends, goes to the decision as a role's name, to be refused and recorded there.
     role =
       case offered_role(socket, key) do
         %{name: name} -> name
         # Without the suffix that tells two descriptions of one role apart, so the decision is
         # about the role, and its refusal says why.
-        nil -> key |> String.replace(~r/~\d+\z/, "") |> String.trim()
+        nil -> key |> String.trim() |> String.replace(~r/~\d+\z/, "")
       end
 
     # A scope the binder does not manage is refused as not offered; whether the role holds there,

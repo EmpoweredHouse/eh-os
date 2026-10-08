@@ -15,7 +15,6 @@ defmodule EhosWeb.DesignSystemTest do
   @layer Path.join(@package, "ehos_design.css")
   @chart_copy Path.join(@root, "deploy/charts/ehos/files/unavailable/colors_and_type.css")
   @console Path.join(@root, "assets/css/app.css")
-  @components @package |> Path.join("components/*.css") |> Path.wildcard()
   @app_js Path.join(@root, "assets/js/app.js")
 
   # The custom properties a stylesheet defines: `--name:` at the start of a declaration.
@@ -45,9 +44,11 @@ defmodule EhosWeb.DesignSystemTest do
   # The package's own tests check its files too, but a raised version must not reach the console
   # with a font or an import from another origin, which the Content-Security-Policy would block.
   test "neither the console's styles nor the package's name another origin, and the console redefines no token" do
-    assert @components != []
+    # Read when the test runs, not when it compiles: a raised package brings its own.
+    components = @package |> Path.join("components/*.css") |> Path.wildcard()
+    assert components != []
 
-    for path <- [@console, @layer, @tokens | @components] do
+    for path <- [@console, @layer, @tokens | components] do
       css = File.read!(path)
 
       refute css =~ ~r/url\(\s*["']?(?:[a-z]+:)?\/\//i, "#{path} loads a url from another origin"
