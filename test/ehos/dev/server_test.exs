@@ -177,7 +177,9 @@ defmodule Ehos.Dev.ServerTest do
 
       plan = Path.join(dir, "up.tfplan")
       assert_received {:tofu, [_chdir, "plan", "-input=false", "-out=" <> ^plan, var_file | _], _}
-      assert var_file == "-var-file=#{Path.join(dir, "server.tfvars.json")}"
+      # Planned from the variables beside the recorded ones, which they replace once applied.
+      assert var_file == "-var-file=#{Path.join(dir, "server.tfvars.json.next")}"
+      refute File.exists?(Path.join(dir, "server.tfvars.json.next"))
       assert_received {:tofu, [_chdir, "show", "-json", ^plan | _], _}
       assert_received {:tofu, [_chdir, "apply", "-input=false", "-auto-approve", ^plan | _], _}
 
@@ -341,7 +343,7 @@ defmodule Ehos.Dev.ServerTest do
     test "keeps the size it used before unless told another, and says a server is resized (D-84)",
          %{opts: opts, dir: dir} do
       test_pid = self()
-      stub_oracle_server(dir)
+      stub_oracle_server()
       stub(CommandRunnerMock, :run, fn "ssh", _args -> {"status: done\n", 0} end)
       vars = fn -> dir |> Path.join("server.tfvars.json") |> File.read!() |> Jason.decode!() end
       opts = Keyword.put(opts, :progress, &send(test_pid, {:progress, &1}))
@@ -370,7 +372,7 @@ defmodule Ehos.Dev.ServerTest do
     test "says no resize when the size asked is the server's own, though the plan updates it (#285)",
          %{opts: opts, dir: dir} do
       test_pid = self()
-      stub_oracle_server(dir)
+      stub_oracle_server()
       stub(CommandRunnerMock, :run, fn "ssh", _args -> {"status: done\n", 0} end)
       opts = Keyword.put(opts, :progress, &send(test_pid, {:progress, &1}))
 
@@ -382,19 +384,43 @@ defmodule Ehos.Dev.ServerTest do
       refute Enum.any?(drain(), &match?({:progress, "Resizing" <> _}, &1))
     end
 
-    test "restores the variables when any step before the apply fails, recording the place included (#285)",
+    test "keeps the variables when anything stops it before the apply, and says no resize (#285)",
          %{opts: opts, dir: dir} do
+      test_pid = self()
       File.mkdir_p!(dir)
+      path = Path.join(dir, "server.tfvars.json")
       recorded = ~s({"ocpus": 1, "memory_gbs": 6})
-      File.write!(Path.join(dir, "server.tfvars.json"), recorded)
-      # No place recorded yet, so `up` writes installation.json before its first apply, and here
-      # cannot.
-      File.mkdir_p!(Path.join(dir, "installation.json.partial"))
-      stub_tofu()
+      File.write!(path, recorded)
 
-      assert {:error, message} = Server.up(Keyword.merge(opts, ocpus: 4, memory_gb: 24))
+      opts =
+        Keyword.merge(opts, ocpus: 4, memory_gb: 24, progress: &send(test_pid, {:progress, &1}))
+
+      stub_oracle_server()
+
+      # No place recorded yet, so `up` writes installation.json before its first apply, and here
+      # cannot, after a plan that would resize the server.
+      File.mkdir_p!(Path.join(dir, "installation.json.partial"))
+      assert {:error, message} = Server.up(opts)
       assert message =~ "installation.json cannot be written"
-      assert File.read!(Path.join(dir, "server.tfvars.json")) == recorded
+      assert File.read!(path) == recorded
+      refute Enum.any?(drain(), &match?({:progress, "Resizing" <> _}, &1))
+      File.rmdir!(Path.join(dir, "installation.json.partial"))
+
+      # A step that raises, as an interrupt would stop it.
+      stub(CommandRunnerMock, :run_env, fn
+        "tofu", [_chdir, "plan" | _], _env -> raise "interrupted"
+        "tofu", args, _env -> tofu(args)
+      end)
+
+      assert_raise RuntimeError, fn -> Server.up(opts) end
+      assert File.read!(path) == recorded
+
+      # Variables it could not read are left as they are, never removed.
+      File.chmod!(path, 0o200)
+      stub(CommandRunnerMock, :run_env, fn "tofu", _args, _env -> {"Error: no network\n", 1} end)
+      assert {:error, _message} = Server.up(opts)
+      File.chmod!(path, 0o600)
+      assert File.read!(path) == recorded
     end
 
     test "keeps the size it had when the plan fails or would replace the server, and says no resize",
@@ -1452,11 +1478,15 @@ defmodule Ehos.Dev.ServerTest do
   # OpenTofu on a server that exists: the plan's attributes before are what the last apply made,
   # and after them the size in the variables, else the module's default of 2 OCPUs and 12 GB; an
   # SSH key or a firewall rule changed besides, so the instance is always updated.
-  defp stub_oracle_server(dir) do
+  defp stub_oracle_server do
     stub(CommandRunnerMock, :run_env, fn
-      "tofu", [_chdir, "show" | _], _env ->
-        vars = dir |> Path.join("server.tfvars.json") |> File.read!() |> Jason.decode!()
+      "tofu", [_chdir, "plan" | args] = all, _env ->
+        "-var-file=" <> path = Enum.find(args, &String.starts_with?(&1, "-var-file="))
+        vars = path |> File.read!() |> Jason.decode!()
         Process.put(:planned, shape(vars["ocpus"] || 2, vars["memory_gbs"] || 12))
+        tofu(all)
+
+      "tofu", [_chdir, "show" | _], _env ->
         before = Process.get(:applied, shape(2, 12))
         {plan_json(["update"], "oci_core_instance.server", before, Process.get(:planned)), 0}
 

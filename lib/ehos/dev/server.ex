@@ -106,32 +106,6 @@ defmodule Ehos.Dev.Server do
     end
   end
 
-  # What failed before the apply changed nothing, so the variables are put back as they were, and
-  # the next `up` without options plans what the server already is, its size included.
-  defp not_applied(server, message, before) do
-    case restore(vars_path(server), before) do
-      :ok ->
-        {:error, message}
-
-      {:error, reason} ->
-        {:error,
-         message <>
-           ". Restoring #{vars_path(server)} failed (#{:file.format_error(reason)}): " <>
-           "it now names what was not applied, so give `up` the previous options"}
-    end
-  end
-
-  # sobelow_skip ["Traversal.FileModule"]
-  defp restore(path, {:ok, contents}), do: File.write(path, contents)
-
-  # sobelow_skip ["Traversal.FileModule"]
-  defp restore(path, {:error, _none}) do
-    case File.rm(path) do
-      {:error, reason} when reason in [:enoent, :enotdir] -> :ok
-      result -> result
-    end
-  end
-
   @doc """
   Removes everything `up/1` made, closing the tunnel first, and forgets the server's host key and
   kubeconfig. The state and the variables stay, so `up/1` can make the server again. Same options
@@ -522,11 +496,11 @@ defmodule Ehos.Dev.Server do
   end
 
   # sobelow_skip ["Traversal.FileModule"]
-  defp write_vars(server, vars) do
+  defp write_vars(server, vars, path) do
     with :ok <- File.mkdir_p(server.dir),
          :ok <- File.chmod(server.dir, 0o700),
-         :ok <- File.write(vars_path(server), Jason.encode_to_iodata!(vars, pretty: true)),
-         :ok <- File.chmod(vars_path(server), 0o600) do
+         :ok <- File.write(path, Jason.encode_to_iodata!(vars, pretty: true)),
+         :ok <- File.chmod(path, 0o600) do
       :ok
     else
       {:error, reason} ->
@@ -607,41 +581,57 @@ defmodule Ehos.Dev.Server do
   # what running `up` again is for; replacing or removing the server loses everything on it, and
   # Ampere capacity to make another may not be there, so that takes `replace`.
   # sobelow_skip ["Traversal.FileModule"]
+  #
+  # The variables are planned from a file beside the installation's own, which replaces it only
+  # once the apply is reached: whatever stops `up` before, a failure, a refusal, an exception or an
+  # interrupt, leaves the recorded variables as they were, so the next `up` without options plans
+  # what the server already is, its size included.
+  # sobelow_skip ["Traversal.FileModule"]
   defp apply_module(server, vars, ssh_from, replace?) do
     plan = Path.join(server.dir, "up.tfplan")
-    before = File.read(vars_path(server))
+    next = vars_path(server) <> ".next"
 
     try do
-      # Every step up to the apply is here, and whichever of them fails, the variables are put
-      # back: a step added later cannot forget to.
-      case prepare_apply(server, vars, ssh_from, replace?, plan) do
-        {:ok, removed} -> run_apply(server, plan, removed)
-        {:error, message} -> not_applied(server, message, before)
+      with {:ok, removed} <- prepare_apply(server, vars, ssh_from, replace?, plan, next),
+           :ok <- keep_vars(server, next) do
+        run_apply(server, plan, removed)
       end
     after
       File.rm(plan)
+      File.rm(next)
     end
   end
 
-  # The variables written, the module initialised, and the plan made, read and announced: the
-  # addresses it removes, which `replace?` must allow.
-  defp prepare_apply(server, vars, ssh_from, replace?, plan) do
+  # The variables written, the module initialised, the plan made and read, and the place recorded:
+  # the addresses the plan removes, which `replace?` must allow.
+  defp prepare_apply(server, vars, ssh_from, replace?, plan, next) do
     # `--replace` makes the server again even when nothing about it changed, which is how a
     # changed cloud-init document or a newer image reaches it.
     replacing =
       if replace?, do: ["-replace=#{Provider.instance(server.provider)}"], else: []
 
-    planning = ["plan", "-input=false", "-out=#{plan}" | replacing ++ var_file(server)]
+    planning = ["plan", "-input=false", "-out=#{plan}", "-var-file=#{next}" | replacing]
 
-    with :ok <- write_vars(server, vars),
+    with :ok <- write_vars(server, vars, next),
          :ok <- init(server),
          :ok <- making(server, ssh_from),
          :ok <- tofu(server, planning),
          {:ok, %{deleted: removed, resized: resized}} <- planned(server, plan),
          :ok <- allow_removal(server, removed, replace?),
-         :ok <- announce_resize(server, resized),
-         :ok <- record_place(server, vars) do
+         :ok <- record_place(server, vars),
+         :ok <- announce_resize(server, resized) do
       {:ok, removed}
+    end
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp keep_vars(server, next) do
+    case File.rename(next, vars_path(server)) do
+      :ok ->
+        :ok
+
+      {:error, reason} ->
+        {:error, "#{vars_path(server)} cannot be written: #{:file.format_error(reason)}"}
     end
   end
 
