@@ -30,9 +30,17 @@ variable "availability_domain" {
 }
 
 variable "machine_type" {
-  description = "The Compute Engine machine type (D-83: e2-standard-2, 2 vCPUs and 8 GB)."
+  description = "The Compute Engine machine type (D-83: e2-standard-2, 2 vCPUs and 8 GB; D-84: `up --instance-type`). An x86 type, as the image is."
   type        = string
   default     = "e2-standard-2"
+
+  # Only the general-purpose and compute-optimized x86 series that take the module's pd-balanced
+  # disk: Compute Engine's Arm series cannot boot the amd64 image, and its newer series take only
+  # Hyperdisk. Either would fail only once the instance is stopped to resize it, leaving it stopped.
+  validation {
+    condition     = can(regex("^(e2|n1|n2|n2d|t2d|c2|c2d|c3|c3d)-", var.machine_type))
+    error_message = "machine_type is of a series that boots the amd64 image from a pd-balanced disk: E2, N1, N2, N2D, T2D, C2, C2D, C3 or C3D."
+  }
 }
 
 variable "disk_gb" {

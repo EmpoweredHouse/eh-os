@@ -87,6 +87,11 @@ resource "google_compute_instance" "server" {
   zone         = sort(data.google_compute_zones.all.names)[var.availability_domain]
   tags         = ["ehos-${var.name}"]
 
+  # D-84: another machine type is set in place, which Compute Engine does only on a stopped
+  # instance. Without this the apply fails rather than stopping it; with it the server restarts,
+  # keeping its disk and its static address.
+  allow_stopping_for_update = true
+
   boot_disk {
     initialize_params {
       image = data.google_compute_image.ubuntu.self_link
