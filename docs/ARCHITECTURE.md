@@ -1232,7 +1232,8 @@ against the keys EHOS publishes, which the application fetches and caches (§4.1
 not looked up per call ([D-33](adr/0033-credential-format-and-keys.md)). The cost is paid openly: a
 removed binding takes effect when the credential expires, not instantly. For a person that is at
 most ten minutes. For a workload's own grants the bound is unset, because its credential is not
-designed yet ([G-20](ADR.md#g-20), [FM-20](TESTING.md#authority)).
+designed yet, except for its reading of EHOS's people directory, which EHOS decides at each call
+([D-81](adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)) ([G-20](ADR.md#g-20), [FM-20](TESTING.md#authority)).
 
 EHOS is not on the path of a call, but it is on the path of a browser session every ten minutes
 ([D-64](adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md)). While the governance
@@ -1240,6 +1241,12 @@ plane is down, a request that carries a credential is still decided, and a sessi
 expires cannot be renewed: its person is signed out of the application's pages until EHOS returns,
 and nobody new signs in. A longer credential would soften that at the cost of the bound above, and
 was not chosen.
+
+One read puts EHOS on the path deliberately: an application that lists the company's people asks
+EHOS's directory each time, and keeps no copy of it
+([D-81](adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)).
+While the governance plane is down, a page that needs the list says so; the application's other
+pages and every command are unaffected.
 
 ```mermaid
 flowchart TB
