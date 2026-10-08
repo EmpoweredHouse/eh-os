@@ -7,6 +7,10 @@ provider "aws" {
   region  = var.region
   profile = var.aws_profile
 
+  # D-83: once `up` has recorded the account the server was made in, the provider refuses any
+  # other, whatever the profile resolves to then.
+  allowed_account_ids = var.aws_account_id == "" ? null : [var.aws_account_id]
+
   default_tags {
     tags = local.tags
   }
@@ -15,6 +19,8 @@ provider "aws" {
 locals {
   tags = { "ehos-installation" = var.name }
 }
+
+data "aws_caller_identity" "current" {}
 
 data "aws_availability_zones" "all" {
   state = "available"

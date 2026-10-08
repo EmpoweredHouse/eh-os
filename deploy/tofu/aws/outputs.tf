@@ -7,3 +7,8 @@ output "ssh_user" {
   description = "The user Canonical's Ubuntu image creates for the key pair."
   value       = "ubuntu"
 }
+
+output "account_id" {
+  description = "The account the server is in, which `mix ehos.server up` records and pins the provider to."
+  value       = data.aws_caller_identity.current.account_id
+}

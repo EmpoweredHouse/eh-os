@@ -20,6 +20,17 @@ variable "aws_profile" {
   default     = "default"
 }
 
+variable "aws_account_id" {
+  description = "The account the server was made in, which `up` records after the first apply; the provider refuses any other. Empty before then."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.aws_account_id == "" || can(regex("^[0-9]{12}$", var.aws_account_id))
+    error_message = "aws_account_id is empty or a 12-digit AWS account ID."
+  }
+}
+
 variable "availability_domain" {
   description = "Which of the region's availability zones, from 0, in name order."
   type        = number
