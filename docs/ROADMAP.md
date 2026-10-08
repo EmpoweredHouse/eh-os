@@ -1,6 +1,6 @@
 # Roadmap
 
-**Status: Stage 9 (browser sign-in) is in progress; its plan is [stage-9-browser-sign-in.md](plans/stage-9-browser-sign-in.md), and its open steps and follow-ups are under its [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/1). Stage 10 (the first installation outside the local cluster) is being planned beside it, in [stage-10-first-installation-outside-the-local-cluster.md](plans/stage-10-first-installation-outside-the-local-cluster.md).** Stage 5 closed with EHOS 0.3.0 ([evidence](evidence/stage-5.md)), Stage 4 with EHOS 0.2.0 ([evidence](evidence/stage-4.md)), Stage 3 with EHOS 0.1.0 ([evidence](evidence/stage-3.md)).
+**Status: Stage 9 (browser sign-in) is in progress; its plan is [stage-9-browser-sign-in.md](plans/stage-9-browser-sign-in.md), and its open steps and follow-ups are under its [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/1). Stage 10 (the first installation outside the local cluster) is being planned beside it, in [stage-10-first-installation-outside-the-local-cluster.md](plans/stage-10-first-installation-outside-the-local-cluster.md). Stage 11 (the people directory) is planned in [stage-11-the-people-directory.md](plans/stage-11-the-people-directory.md).** Stage 5 closed with EHOS 0.3.0 ([evidence](evidence/stage-5.md)), Stage 4 with EHOS 0.2.0 ([evidence](evidence/stage-4.md)), Stage 3 with EHOS 0.1.0 ([evidence](evidence/stage-3.md)).
 Stages are ordered by what each one needs from the one before, not by a calendar. A stage ends when
 its "done when" is true and there is evidence for it, per [TESTING.md](TESTING.md). A stage that
 takes longer than hoped is information, not failure.
@@ -255,6 +255,37 @@ application are then removed and made again by the same commands, and the applic
 
 **Not yet:** public certificates and a client's domain, backups to object storage, mail, a shared
 OpenTofu backend, a second provider.
+
+---
+
+## Stage 11 · The people directory
+
+*Needs Stage 9's provider and client keys, which are on `main`, not Stage 9's close; its last step
+deploys on Stage 10's server.*
+
+**What it is for.** To let an application name the company's people as EHOS holds them, instead of
+typing them, and to let the people who sign in only to applications use the console without seeing
+the platform
+([D-80](adr/0080-ehos-s-api-lists-people-to-ehos-people-read-and-manages-them-for-ehos-people-manage.md),
+[D-81](adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md),
+[D-82](adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md)).
+
+- A person's name, `ehos.people.read`, and the people API: read for readers, invite, rename,
+  disable and enable for managers.
+- Sign-in's `email` and `profile` scopes.
+- An application's workload as a principal that reads the directory with `client_credentials`,
+  once a people manager agrees, decided at each call.
+- The console narrowed for people without a platform capability, with their applications and
+  their own activity.
+- appunite-equipment choosing an employee from EHOS.
+
+**Done when** appunite-equipment, deployed through EHOS, offers EHOS's people in its forms after a
+people manager agreed, stores their ids, and is refused at the next call once the agreement is
+withdrawn; with the governance plane stopped, its other pages and commands keep working and the list
+says EHOS cannot be reached; a person invited with no role sees only their own access in the
+console.
+
+**Not yet:** filtering the directory by role or application, a name in parts, the rest of G-3.
 
 ---
 
