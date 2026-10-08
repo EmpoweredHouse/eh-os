@@ -64,8 +64,8 @@ defmodule Ehos.Dev.Server do
       refused, on every command.
     * `:oci_config`, `:oci_profile`, `:aws_profile`, `:gcp_project` and `:region` — where the
       provider's account and region come from; see `Ehos.Dev.Server.Provider.variables/3`.
-    * `:ssh_from` — the CIDR blocks SSH is admitted from. Defaults to this machine's public
-      address, asked of `:detect_address`.
+    * `:ssh_from` — the IPv4 CIDR blocks SSH is admitted from, each read by `ssh_cidr/1`.
+      Defaults to this machine's public address, asked of `:detect_address`.
     * `:availability_domain` — which availability domain, from 0. Defaults to the one `up` used
       before, or 0.
     * `:replace` — let `up` remove or replace the server when the module says so. Defaults to
@@ -79,8 +79,8 @@ defmodule Ehos.Dev.Server do
   def up(opts \\ []) do
     with {:ok, server} <- setup(opts),
          {:ok, public_key} <- read_public_key(server),
-         {:ok, provider_vars} <- Provider.variables(server.provider, opts, server.place),
-         {:ok, ssh_from} <- ssh_from(opts) do
+         {:ok, ssh_from} <- ssh_from(opts),
+         {:ok, provider_vars} <- Provider.variables(server.provider, opts, server.place) do
       # A plan refused for removing the server leaves the variables as they were, so the next
       # `up` without options plans what the server already is.
       before = File.read(vars_path(server))
@@ -357,9 +357,105 @@ defmodule Ehos.Dev.Server do
              "This machine's public address is unknown (#{reason}); give it with --ssh-from"}
         end
 
-      cidrs ->
-        {:ok, cidrs}
+      values ->
+        ssh_cidrs(values, [])
     end
+  end
+
+  defp ssh_cidrs([], cidrs), do: {:ok, Enum.reverse(cidrs)}
+
+  defp ssh_cidrs([value | rest], cidrs) do
+    with {:ok, cidr} <- ssh_cidr(value), do: ssh_cidrs(rest, [cidr | cidrs])
+  end
+
+  @doc """
+  Reads one `--ssh-from` value as the IPv4 CIDR block the provider's firewall admits SSH from, so a
+  value every cloud would refuse is refused before OpenTofu plans anything (#260).
+
+  A bare address is that address alone, `/32`. The block is refused when it is not IPv4 (no module
+  gives the server an IPv6 address), when it is the whole internet (`/0`, as the modules refuse), and
+  when it is not written as its network address, which AWS's provider refuses: `192.0.2.1/24` may
+  mean the block or the address, so the refusal names both rather than guessing.
+
+      iex> Ehos.Dev.Server.ssh_cidr("192.0.2.1")
+      {:ok, "192.0.2.1/32"}
+
+      iex> Ehos.Dev.Server.ssh_cidr("192.0.2.0/24")
+      {:ok, "192.0.2.0/24"}
+
+      iex> {:error, message} = Ehos.Dev.Server.ssh_cidr("192.0.2.1/24")
+      iex> message =~ "192.0.2.0/24" and message =~ "192.0.2.1/32"
+      true
+  """
+  @spec ssh_cidr(String.t()) :: {:ok, String.t()} | {:error, String.t()}
+  def ssh_cidr(value) do
+    {address, prefix} =
+      case String.split(value, "/") do
+        [address] -> {address, "32"}
+        [address, prefix] -> {address, prefix}
+        _more -> {value, nil}
+      end
+
+    with {:ok, ip} <- ipv4(value, address),
+         {:ok, bits} <- prefix_length(value, prefix) do
+      network = network_address(ip, bits)
+      cidr = "#{:inet.ntoa(network)}/#{bits}"
+
+      cond do
+        network != ip ->
+          {:error,
+           "--ssh-from #{value} has host bits set; give the block as #{cidr}, " <>
+             "or the address alone as #{:inet.ntoa(ip)}/32"}
+
+        cidr != "#{address}/#{prefix}" ->
+          {:error, "--ssh-from #{value} is not written as a CIDR block; give it as #{cidr}"}
+
+        true ->
+          {:ok, cidr}
+      end
+    end
+  end
+
+  defp ipv4(value, address) do
+    charlist = String.to_charlist(address)
+
+    case {:inet.parse_ipv4strict_address(charlist), :inet.parse_ipv6strict_address(charlist)} do
+      {{:ok, ip}, _ipv6} ->
+        {:ok, ip}
+
+      {_not_ipv4, {:ok, _ip}} ->
+        {:error,
+         "--ssh-from #{value} is IPv6; the server is reached over IPv4 alone, " <>
+           "so give the IPv4 address SSH comes from"}
+
+      _neither ->
+        {:error,
+         "--ssh-from #{value} is not an IPv4 address or CIDR block, " <>
+           "such as 192.0.2.4 or 192.0.2.0/24"}
+    end
+  end
+
+  defp prefix_length(value, prefix) do
+    case prefix && Integer.parse(prefix) do
+      {0, ""} ->
+        {:error,
+         "--ssh-from #{value} admits the whole internet; give the addresses SSH comes from"}
+
+      {bits, ""} when bits in 1..32 ->
+        {:ok, bits}
+
+      _other ->
+        {:error,
+         "--ssh-from #{value} is not an IPv4 address or CIDR block, " <>
+           "such as 192.0.2.4 or 192.0.2.0/24"}
+    end
+  end
+
+  defp network_address({a, b, c, d}, bits) do
+    <<address::32>> = <<a, b, c, d>>
+    host = Bitwise.bsl(1, 32 - bits) - 1
+    <<a, b, c, d>> = <<Bitwise.band(address, Bitwise.bnot(host))::32>>
+    {a, b, c, d}
   end
 
   # The address the server sees SSH come from, so only it is admitted. Asked of a service that
