@@ -81,10 +81,10 @@ defmodule Ehos.Dev.TofuTest do
         variables = File.read!(Path.join(module, "variables.tf"))
 
         for name <- ["k3s_version", "k3s_install_sha256"] do
-          [_, value] =
-            Regex.run(~r/variable "#{name}" \{[^}]*default\s*=\s*"([^"]+)"/s, variables)
-
-          value
+          case Regex.run(~r/variable "#{name}" \{.*?\n  default\s*=\s*"([^"]+)"/s, variables) do
+            [_, value] -> value
+            nil -> flunk("#{module}/variables.tf has no default for #{name}")
+          end
         end
       end
 

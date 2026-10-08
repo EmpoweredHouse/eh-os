@@ -28,6 +28,10 @@ variable "availability_domain" {
   description = "Which of the region's availability domains, from 0. Another one may have Ampere capacity when the first has none."
   type        = number
   default     = 0
+  validation {
+    condition     = var.availability_domain >= 0 && floor(var.availability_domain) == var.availability_domain
+    error_message = "availability_domain is an index in the region, from 0."
+  }
 }
 
 variable "ocpus" {

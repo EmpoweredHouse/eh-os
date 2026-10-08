@@ -539,6 +539,22 @@ defmodule Ehos.Dev.ServerTest do
                Jason.decode!(File.read!(Path.join(dir, "installation.json")))
     end
 
+    test "says so when a failed apply leaves the account unrecorded", %{opts: opts, dir: dir} do
+      stub(CommandRunnerMock, :run_env, fn
+        "tofu", [_chdir, "apply", "-input=false" | _], _env -> {"Error: creating VPC", 1}
+        "tofu", [_chdir, "output" | _], _env -> {~s({"public_ip": {"value": null}}), 0}
+        "tofu", args, _env -> tofu(args)
+      end)
+
+      assert {:error, message} = Server.up(Keyword.merge(opts, provider: "aws"))
+      assert message =~ "creating VPC" and message =~ "account it was applied in is not recorded"
+
+      refute Map.has_key?(
+               Jason.decode!(File.read!(Path.join(dir, "installation.json"))),
+               "aws_account_id"
+             )
+    end
+
     test "refuses a plan that replaces the provider's instance without --replace", %{opts: opts} do
       for {provider, instance} <- [
             {"aws", "aws_instance.server"},

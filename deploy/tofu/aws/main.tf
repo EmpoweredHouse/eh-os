@@ -22,13 +22,29 @@ locals {
 
 data "aws_caller_identity" "current" {}
 
-# The region's own zones, never a Local Zone the account opted into, and whatever their health
-# today, so an availability_domain index names the same zone on every run.
+# The region's own zones, never a Local Zone the account opted into, that offer the instance type,
+# whatever their health today, so an availability_domain index names the same zone on every run.
 data "aws_availability_zones" "all" {
   filter {
     name   = "opt-in-status"
     values = ["opt-in-not-required"]
   }
+}
+
+data "aws_ec2_instance_type_offerings" "server" {
+  location_type = "availability-zone"
+
+  filter {
+    name   = "instance-type"
+    values = [var.instance_type]
+  }
+}
+
+locals {
+  zones = sort(setintersection(
+    data.aws_availability_zones.all.names,
+    data.aws_ec2_instance_type_offerings.server.locations
+  ))
 }
 
 # Canonical publishes the current Ubuntu 24.04 image for each architecture in a public SSM
@@ -53,7 +69,7 @@ resource "aws_internet_gateway" "this" {
 resource "aws_subnet" "this" {
   vpc_id            = aws_vpc.this.id
   cidr_block        = "10.0.0.0/24"
-  availability_zone = sort(data.aws_availability_zones.all.names)[var.availability_domain]
+  availability_zone = local.zones[var.availability_domain]
   tags              = { Name = "ehos-${var.name}" }
 }
 
@@ -117,11 +133,12 @@ resource "aws_vpc_security_group_egress_rule" "all" {
   ip_protocol       = "-1"
 }
 
-# EC2 writes a key into the server at its first boot only. The key's digest is in its name, so a
-# new key changes the instance's key_name, which replaces the server: `up` then refuses it unless
-# --replace says so, rather than reporting success while the old key still logs in.
+# EC2 writes a key into the server at its first boot only, so a new key needs a new server. The
+# digest of the key itself, its type and its data but not its comment, is in the key pair's name:
+# a new key changes the instance's key_name, so the plan shows the server replaced, which `up`
+# refuses without --replace; a new comment on the same key changes nothing.
 resource "aws_key_pair" "operator" {
-  key_name   = "ehos-${var.name}-${substr(sha256(var.ssh_public_key), 0, 12)}"
+  key_name   = "ehos-${var.name}-${substr(sha256(join(" ", slice(split(" ", trimspace(var.ssh_public_key)), 0, 2))), 0, 12)}"
   public_key = var.ssh_public_key
 }
 
@@ -137,8 +154,9 @@ resource "aws_instance" "server" {
   # is attached, which replaces it.
   associate_public_ip_address = true
 
-  # Standard credits: past its baseline the instance slows down rather than billing extra CPU no
-  # one would notice, a crash loop's included.
+  # Standard credits: past its baseline (30% of each vCPU) the instance slows down rather than
+  # billing extra CPU no one would notice, a crash loop's included. It starts with no credits, so
+  # the first boot and the first install run at that baseline, slower than they could.
   credit_specification {
     cpu_credits = "standard"
   }

@@ -91,7 +91,6 @@ defmodule Ehos.Dev.Server do
            :ok <- write_vars(server, vars),
            :ok <- init(server),
            :ok <- apply_module(server, vars, ssh_from, Keyword.get(opts, :replace, false)),
-           :ok <- pin(server),
            {:ok, address} <- address(server),
            :ok <- wait_for_first_boot(server, address) do
         {:ok,
@@ -483,19 +482,27 @@ defmodule Ehos.Dev.Server do
           # A server made again answers with another host key and another CA, perhaps at the
           # same address: what was recorded about the old one is forgotten once it is gone, and
           # kept when the apply failed and it is still there.
+          # The account is pinned after every apply, a failed one included: one that failed
+          # partway may have made billable resources already, and a profile that later names
+          # another account must not make a second set there.
           {_output, 0} ->
-            if instance in removed, do: forget(server), else: :ok
+            with :ok <- pin(server),
+                 do: if(instance in removed, do: forget(server), else: :ok)
 
-          # An apply that failed partway may have made billable resources already: the account
-          # they are in is pinned all the same, so a profile that later names another account
-          # cannot make a second set there.
           {output, status} when is_binary(output) ->
-            _pinned = pin(server)
+            unpinned =
+              case pin(server) do
+                :ok ->
+                  ""
+
+                {:error, message} ->
+                  "\nThe account it was applied in is not recorded: " <> message
+              end
 
             {:error,
              "`tofu apply` failed with exit status #{status}:\n" <>
                errors(output) <>
-               Provider.capacity_hint(server.provider, output)}
+               Provider.capacity_hint(server.provider, output) <> unpinned}
 
           result ->
             failure("tofu", result)
