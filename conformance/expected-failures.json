@@ -57,7 +57,7 @@
     "test-name": "oidcc-scope-email",
     "variant": "*",
     "configuration-filename": "*suite.json",
-    "current-block": "",
+    "current-block": "Verify authorization endpoint response",
     "condition": "EnsureIdTokenDoesNotContainEmailForScopeEmail",
     "expected-result": "warning",
     "comment": "D-80: the ID token carries email for the email scope, as userinfo does, so a client need not call userinfo."
@@ -66,7 +66,7 @@
     "test-name": "oidcc-alternate-happy-flow",
     "variant": "*",
     "configuration-filename": "*suite.json",
-    "current-block": "",
+    "current-block": "Verify authorization endpoint response",
     "condition": "EnsureIdTokenDoesNotContainEmailForScopeEmail",
     "expected-result": "warning",
     "comment": "D-80: the ID token carries email for the email scope, as userinfo does, so a client need not call userinfo."

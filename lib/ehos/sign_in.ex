@@ -132,13 +132,12 @@ defmodule Ehos.SignIn do
   """
   @spec userinfo(String.t() | nil) :: {:ok, map()} | :error
   def userinfo(access_token) when is_binary(access_token) do
-    # A client's id is its own application's (D-64), so another application's credential is refused
-    # before anything is read; the client is still fetched, so one that no longer signs people in
-    # is refused too.
-    with {:ok, %{"aud" => audience, "client_id" => audience}} when is_binary(audience) <-
-           Joken.peek_claims(access_token),
+    # The client is fetched, so one that no longer signs people in is refused, and its own
+    # application compared with the credential's audience: several clients may share one.
+    with {:ok, %{"aud" => audience, "client_id" => client_id}}
+         when is_binary(audience) and is_binary(client_id) <- Joken.peek_claims(access_token),
          {:ok, claims} <- Credentials.verify(access_token, audience),
-         {:ok, %Client{own: ^audience}} <- Clients.fetch(audience),
+         {:ok, %Client{own: ^audience}} <- Clients.fetch(client_id),
          %Person{} = person <- Ehos.Accounts.get_person(claims["sub"]),
          false <- Person.disabled?(person) do
       {:ok, Map.put(identity_claims(person, granted_scopes(claims["scope"])), "sub", person.id)}
