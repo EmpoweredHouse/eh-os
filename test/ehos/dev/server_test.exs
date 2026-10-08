@@ -1067,6 +1067,7 @@ defmodule Ehos.Dev.ServerTest do
       for {name, port} <- [{"acme", 16_443}, {"beta", 16_444}] do
         File.mkdir_p!(Path.join(home, name))
         record_tunnel(Path.join(home, name), port)
+        File.write!(Path.join([home, name, "tunnel.sock"]), "")
       end
 
       # A record no tunnel writes, too large to be one, holds nothing.
@@ -1091,6 +1092,38 @@ defmodule Ehos.Dev.ServerTest do
       assert {:ok, message} = Server.tunnel(second)
       assert message =~ "127.0.0.1:16443"
       refute_received {:forward, _}
+    end
+
+    test "gives up its own port when its tunnel died and another's open tunnel holds it (#285)",
+         %{opts: opts, dir: dir, tmp_dir: tmp_dir} do
+      test_pid = self()
+      stub_tofu()
+      acme = Path.join([tmp_dir, "ehos", "acme"])
+
+      stub(CommandRunnerMock, :run, fn
+        "ssh", ["-S", socket, "-O", "check" | _] ->
+          if socket == Path.join(acme, "tunnel.sock"),
+            do: {"Master running (pid=42)", 0},
+            else: {"Control socket connect: Connection refused", 255}
+
+        "sh", ["-c", _script, _log | args] ->
+          send(test_pid, {:forward, Enum.at(args, -2)})
+          {"", 0}
+
+        "ssh", _args ->
+          {@k3s_kubeconfig, 0}
+      end)
+
+      # trial's master died in a reboot, leaving its record and socket; acme took 16443 since.
+      record_tunnel(dir, 16_443)
+      File.write!(Path.join(dir, "tunnel.sock"), "")
+      File.mkdir_p!(acme)
+      record_tunnel(acme, 16_443)
+      File.write!(Path.join(acme, "tunnel.sock"), "")
+
+      assert {:ok, message} = Server.tunnel(opts)
+      assert message =~ "127.0.0.1:16444"
+      assert_received {:forward, "127.0.0.1:16444:127.0.0.1:6443"}
     end
 
     test "never reads a tunnel's record from what is not a small regular file", %{

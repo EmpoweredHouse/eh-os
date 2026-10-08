@@ -941,39 +941,47 @@ defmodule Ehos.Dev.Server do
   # installation's open tunnel holds: two installations' tunnels on one port would fail, the
   # second with `ExitOnForwardFailure` (#253). Another installation's record counts only while
   # its control socket answers: a master that died without `tunnel --close`, in a reboot or a
-  # sleep, leaves its record behind and holds nothing (#285).
+  # sleep, leaves its record behind and holds nothing (#285). So does this installation's own: a
+  # port it held before a reboot may be another's open tunnel's now.
   # sobelow_skip ["Traversal.FileModule"]
   defp default_port(server) do
     case tunnel_target(server) do
       %{"port" => port} when port in 1..65_535//1 ->
-        port
+        if open?(server, socket_path(server)), do: port, else: free_port(server)
 
       _none ->
-        home = Path.dirname(server.dir)
-
-        others =
-          case File.ls(home) do
-            {:ok, names} -> names -- [server.name]
-            {:error, _reason} -> []
-          end
-
-        taken =
-          for name <- others,
-              dir = Path.join(home, name),
-              %{"port" => port} <- [read_tunnel(Path.join(dir, "tunnel.json"))],
-              open?(server, Path.join(dir, "tunnel.sock")),
-              into: MapSet.new(),
-              do: port
-
-        Enum.find(@default_port..65_535//1, @default_port, &(&1 not in taken))
+        free_port(server)
     end
   end
 
-  # Whether an ssh master answers on `socket`. The host is a placeholder, as for `-O exit`: the
-  # socket names the master, and nothing read from another installation's record reaches ssh's
-  # command line.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp free_port(server) do
+    home = Path.dirname(server.dir)
+
+    # Installations only: a name `up` takes holds no `%` or `~`, which ssh would expand in `-S`.
+    others =
+      case File.ls(home) do
+        {:ok, names} -> Enum.filter(names -- [server.name], &valid_name?/1)
+        {:error, _reason} -> []
+      end
+
+    taken =
+      for name <- others,
+          dir = Path.join(home, name),
+          %{"port" => port} <- [read_tunnel(Path.join(dir, "tunnel.json"))],
+          open?(server, Path.join(dir, "tunnel.sock")),
+          into: MapSet.new(),
+          do: port
+
+    Enum.find(@default_port..65_535//1, @default_port, &(&1 not in taken))
+  end
+
+  # Whether an ssh master answers on `socket`; none is asked where there is no socket. The host is
+  # a placeholder, as for `-O exit`: the socket names the master, and nothing read from another
+  # installation's record reaches ssh's command line.
+  # sobelow_skip ["Traversal.FileModule"]
   defp open?(server, socket),
-    do: control_socket(server, socket, "server", "check") == :ok
+    do: File.exists?(socket) and control_socket(server, socket, "server", "check") == :ok
 
   defp tunnel_target(server), do: read_tunnel(tunnel_path(server))
 
