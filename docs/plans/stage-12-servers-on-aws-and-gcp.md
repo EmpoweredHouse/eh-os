@@ -11,16 +11,18 @@ a step's issue is opened when the step starts.
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · This plan, D-83, the stage in ROADMAP.md and TESTING.md | ◐ | [#264](https://github.com/EmpoweredHouse/eh-os/issues/264) |
-| 1 · `mix ehos.server` names the provider (D-83) | ◐ | [#267](https://github.com/EmpoweredHouse/eh-os/issues/267); PR #268 |
-| 2 · `deploy/tofu/aws` (D-83) | ◐ | [#269](https://github.com/EmpoweredHouse/eh-os/issues/269); PR #272 |
-| 3 · `deploy/tofu/gcp` (D-83) | ◐ | [#270](https://github.com/EmpoweredHouse/eh-os/issues/270); PR #272 |
-| 4 · INSTALLING.md for each provider, and the real runs as an issue | ☐ | — |
+| 0 · This plan, D-83, the stage in ROADMAP.md and TESTING.md | ☑ merged on 8 October 2026 (`cc87d24`), D-83 accepted | [#264](https://github.com/EmpoweredHouse/eh-os/issues/264); PR #265 |
+| 1 · `mix ehos.server` names the provider (D-83) | ☑ merged on 8 October 2026 (`ff77413`) | [#267](https://github.com/EmpoweredHouse/eh-os/issues/267); PR #268 |
+| 2 · `deploy/tofu/aws` (D-83) | ☑ merged on 8 October 2026 (`4395bd7`), untested against AWS | [#269](https://github.com/EmpoweredHouse/eh-os/issues/269); PR #272 |
+| 3 · `deploy/tofu/gcp` (D-83) | ☑ merged on 8 October 2026 (`4395bd7`), untested against GCP | [#270](https://github.com/EmpoweredHouse/eh-os/issues/270); PR #272 |
+| 4 · INSTALLING.md for each provider, and the real runs as an issue | ◐ | [#276](https://github.com/EmpoweredHouse/eh-os/issues/276); real runs [#273](https://github.com/EmpoweredHouse/eh-os/issues/273) |
 | 5 · Close the stage | ☐ | — |
 
-**Current:** step 0, this plan and D-83, accepted by the user on 8 October 2026.
+**Current:** steps 0 to 3 are merged: `mix ehos.server up --provider aws | gcp` and both
+modules, untested against the clouds. Step 4 (#276) puts them in the guide; their real runs are in
+issue #273.
 
-**Next:** step 1, `mix ehos.server` names the provider.
+**Next:** step 5, closing the stage, with #273 left open under the milestone.
 
 ## Context
 
