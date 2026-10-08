@@ -241,8 +241,9 @@ defmodule Ehos.SignIn.Token do
 
   defp issue_tokens(client, code, grant, person, audience) do
     auth_time = grant.claims["auth_time"]
-    {:ok, issued} = Credentials.issue_for_client(person, audience, client.client_id)
-    {:ok, id_token} = id_token(client, person, grant.claims)
+    scopes = SignIn.granted_scopes(grant.scope)
+    {:ok, issued} = Credentials.issue_for_client(person, audience, client.client_id, scopes)
+    {:ok, id_token} = id_token(client, person, grant.claims, scopes)
 
     {:ok, refresh} =
       AuthorizationCode.issue_refresh_and_finalize(
@@ -253,7 +254,7 @@ defmodule Ehos.SignIn.Token do
         %{
           subject: grant.subject,
           client_id: client.client_id,
-          scope: grant.scope,
+          scope: scopes,
           resource: grant.resource,
           auth_time: auth_time,
           claims: Map.take(grant.claims, ["granted", "sid"])
@@ -261,7 +262,7 @@ defmodule Ehos.SignIn.Token do
         ttl: refresh_ttl(auth_time)
       )
 
-    response(issued, refresh.token, id_token)
+    response(issued, refresh.token, id_token, scopes)
   end
 
   defp exchanged({:ok, body}, _client, _person, _resource), do: {:ok, body}
@@ -284,9 +285,23 @@ defmodule Ehos.SignIn.Token do
   defp refresh(client, %{"refresh_token" => presented} = params) when is_binary(presented) do
     with {:ok, record} <- found(RefreshStore.get(Secret.hash(presented))),
          true <- record.data.client_id == client.client_id || {:error, :client_mismatch} do
-      if record.consumed,
-        do: rotate_reused(client, presented),
-        else: renew(client, presented, record, params["resource"])
+      cond do
+        record.consumed ->
+          rotate_reused(client, presented)
+
+        scopes = narrowed(record.data.scope, params["scope"]) ->
+          # D-80: this renewal issues the scopes asked for; the refresh token keeps the grant's.
+          renew(
+            client,
+            presented,
+            %{record | data: %{record.data | scope: scopes}},
+            params["resource"]
+          )
+
+        true ->
+          {:error, 400, "invalid_scope",
+           "a renewal asks for openid and none beyond the sign-in's"}
+      end
     else
       {:error, reason} -> invalid_grant(reason)
     end
@@ -294,6 +309,20 @@ defmodule Ehos.SignIn.Token do
 
   defp refresh(_client, _params),
     do: {:error, 400, "invalid_request", "refresh_token is required"}
+
+  # RFC 6749 §6: a renewal may ask for fewer of the sign-in's scopes, never another; none asked is
+  # all of them. Checked before the refresh token is rotated, so a refused one stays usable.
+  defp narrowed(granted, nil), do: SignIn.granted_scopes(granted)
+
+  defp narrowed(granted, requested) when is_binary(requested) do
+    asked = String.split(requested, " ", trim: true)
+    granted = SignIn.granted_scopes(granted)
+
+    if "openid" in asked and Enum.all?(asked, &(&1 in granted)),
+      do: Enum.filter(granted, &(&1 in asked))
+  end
+
+  defp narrowed(_granted, _requested), do: nil
 
   # A token already rotated, presented again: attesto revokes its family, which is kept.
   defp rotate_reused(client, presented) do
@@ -363,9 +392,10 @@ defmodule Ehos.SignIn.Token do
   defp rotated(client, presented, record, person, audience) do
     case rotate(client, presented, refresh_ttl(record.data.auth_time)) do
       {:ok, rotated} ->
-        {:ok, issued} = Credentials.issue_for_client(person, audience, client.client_id)
-        {:ok, id_token} = id_token(client, person, renewal_claims(record))
-        {:ok, response(issued, rotated.token, id_token)}
+        scopes = SignIn.granted_scopes(record.data.scope)
+        {:ok, issued} = Credentials.issue_for_client(person, audience, client.client_id, scopes)
+        {:ok, id_token} = id_token(client, person, renewal_claims(record), scopes)
+        {:ok, response(issued, rotated.token, id_token, scopes)}
 
       {:error, reason} ->
         {:error, reason}
@@ -465,10 +495,12 @@ defmodule Ehos.SignIn.Token do
   defp found(:error), do: {:error, :unknown_refresh_token}
 
   # D-66: no at_hash, which oidcc cannot digest under alg Ed25519.
-  defp id_token(client, person, claims) do
+  # D-80: the claims of the granted scopes, read from the person now, as userinfo answers them.
+  defp id_token(client, person, claims, scopes) do
     opts =
       [auth_time: claims["auth_time"], sid: claims["sid"]]
       |> then(&if claims["nonce"], do: Keyword.put(&1, :nonce, claims["nonce"]), else: &1)
+      |> Keyword.put(:extra_claims, SignIn.identity_claims(person, scopes))
 
     # Each one, at the code exchange or a renewal, lives as long as the credential beside it.
     IDToken.mint(
@@ -479,13 +511,13 @@ defmodule Ehos.SignIn.Token do
     )
   end
 
-  defp response(issued, refresh_token, id_token) do
+  defp response(issued, refresh_token, id_token, scopes) do
     %{
       "access_token" => issued.token,
       "token_type" => "Bearer",
       "expires_in" => Credentials.lifetime_seconds(),
       "refresh_token" => refresh_token,
-      "scope" => "openid"
+      "scope" => Enum.join(scopes, " ")
     }
     |> then(&if id_token, do: Map.put(&1, "id_token", id_token), else: &1)
   end

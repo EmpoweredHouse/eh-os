@@ -203,6 +203,9 @@ a classic personal one, not an installation token of the App.
 
 ## A server outside the local cluster
 
+The whole path, from an empty account to an application serving and how to look after it, is
+[INSTALLING.md](INSTALLING.md); this section is what a developer of EHOS needs on top of it.
+
 An installation on a server starts with the server itself, described in OpenTofu under
 `deploy/tofu/` and made by `mix ehos.server`
 ([D-77](adr/0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md)).

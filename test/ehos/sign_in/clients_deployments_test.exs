@@ -369,6 +369,26 @@ defmodule Ehos.SignIn.ClientsDeploymentsTest do
     assert FromDeployments.fetch(client_id(c)) == :error
   end
 
+  # D-81: its key identifies it to EHOS once step 7's grant takes it, never as a client of sign-in.
+  @tag evidence: "D-81"
+  test "a deployment that only reads the people is no client of sign-in, its key reported or not",
+       c do
+    {_private, public} = key()
+
+    people =
+      manifest(nil)
+      |> Jason.decode!()
+      |> Map.merge(%{"schema" => "ehos.manifest/v3", "ehos_yaml" => "ehos.yaml/v3"})
+      |> put_in(["needs", "people"], "read")
+      |> Jason.encode!()
+
+    deployment = deploy(c, people)
+    reconcile(reported(deployment, public))
+
+    assert Repo.reload!(deployment).client_key
+    assert FromDeployments.fetch(client_id(c)) == :error
+  end
+
   test "a client_id that names no application in an environment is none" do
     for id <- ["ledger", "ledger/production/x", "", "/", "nobody/production"] do
       assert FromDeployments.fetch(id) == :error, inspect(id)

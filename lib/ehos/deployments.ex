@@ -28,6 +28,7 @@ defmodule Ehos.Deployments do
   alias Ehos.Repo
   alias Ehos.Resources
   alias Ehos.SignIn.Agreements
+  alias Ehos.Workloads
 
   import Ecto.Query, only: [from: 2]
 
@@ -74,6 +75,11 @@ defmodule Ehos.Deployments do
     names, whether no deployment in force there names it (`new`, `Ehos.SignIn.Agreements.named/2`)
     and whether its side has agreed (`agreed`, D-70). One not agreed is deployed all the same, and its pages get
     no credential for it until its side agrees;
+  - `people`, what the deployment changes of reading the people against the deployments in force
+    there: `%{adds: true}` when it asks and none of them does, `%{adds: false}` when it asks as
+    they do, `%{removes: true}` when it does not ask and one of them does, and nil when neither.
+    The authority digest does not show it, so it is said here; the reading itself waits for a
+    people manager (D-81);
   - `refusals`, why the deployment would be refused, empty when it would not.
   """
   @type preview :: %{
@@ -94,6 +100,7 @@ defmodule Ehos.Deployments do
               applications: [%{name: String.t(), new: boolean(), agreed: boolean()}]
             }
             | nil,
+          people: %{adds: boolean()} | %{removes: true} | nil,
           refusals: [String.t()]
         }
 
@@ -104,7 +111,7 @@ defmodule Ehos.Deployments do
 
   Someone who holds it nowhere that could reach the environment is refused before the document is
   read, as a submission is (D-50). A document EHOS refuses gives its reasons, as a submission
-  would. Only an `ehos.manifest/v2` can be deployed: a v1 says nothing about the workload.
+  would. Only an `ehos.manifest/v2` or `v3` can be deployed: a v1 says nothing about the workload.
   """
   @spec preview(Scope.t() | nil, Environment.t(), binary()) ::
           {:ok, preview()} | {:error, :forbidden} | {:error, [String.t()]}
@@ -147,7 +154,7 @@ defmodule Ehos.Deployments do
   defp deployable({:ok, %{manifest: %Manifest{}}}) do
     {:error,
      [
-       "a deployment needs an ehos.manifest/v2: an ehos.manifest/v1 says nothing about the " <>
+       "a deployment needs an ehos.manifest/v2 or v3: an ehos.manifest/v1 says nothing about the " <>
          "workload, what it needs, serves or is probed on"
      ]}
   end
@@ -208,6 +215,7 @@ defmodule Ehos.Deployments do
       register: %{needed: register_needed, held: register_held},
       needs: Enum.map(needs, &Map.delete(&1, :resolved)),
       sign_in: sign_in(environment, application, runtime),
+      people: people(environment, application, runtime),
       refusals:
         for(%{need: need, binding: {:refused, reason}} <- needs, do: "needs.#{need}: #{reason}") ++
           naming ++
@@ -236,6 +244,26 @@ defmodule Ehos.Deployments do
           %{name: name, new: before == nil or name not in before, agreed: name in agreed}
         end
     }
+  end
+
+  # D-81: what the deployment asks of the people, against the deployment in force there, which the
+  # authority digest does not show: needs.people is not part of a manifest's authority.
+  defp people(environment, application, %EhosYaml{people: people}) do
+    # An application EHOS does not know yet has no deployment there, so nothing reads.
+    case {people, application != nil and reads_people?(environment, application)} do
+      {:read, reads?} -> %{adds: not reads?}
+      {nil, true} -> %{removes: true}
+      {nil, _none} -> nil
+    end
+  end
+
+  defp reads_people?(environment, application) do
+    Repo.exists?(
+      from d in Deployment,
+        where:
+          d.application_id == ^application.id and d.environment_id == ^environment.id and
+            d.state in @in_force and fragment("?->>'people' = 'read'", d.spec)
+    )
   end
 
   defp needs(environment, application, %EhosYaml{database: database}) do
@@ -327,8 +355,8 @@ defmodule Ehos.Deployments do
   def summary(reason), do: "the deployment was refused (#{inspect(reason)})"
 
   @doc """
-  Deploys `image`, pinned by digest, with `document`, an `ehos.manifest/v2`, to `environment`, as
-  a decision of `scope` (D-52, D-53).
+  Deploys `image`, pinned by digest, with `document`, an `ehos.manifest/v2` or `v3`, to
+  `environment`, as a decision of `scope` (D-52, D-53).
 
   Refused, and recorded, without reading the document when the person holds
   `ehos.application.deploy` nowhere that reaches the environment (D-50), and without a decision
@@ -635,10 +663,16 @@ defmodule Ehos.Deployments do
 
   # D-65: the spec its object is written with is kept, its own id in it, so that the poller writes
   # again exactly what was decided.
+  #
+  # D-81: the first deployment there that asks to read the people makes its workload a principal,
+  # which the record of a people manager's agreement for it names.
   defp recorded(scope, application, environment, version, names, objects) do
     id = Ecto.UUID.generate()
     image = objects.image
     [_repository, digest] = String.split(image, "@", parts: 2)
+    spec = Cluster.spec(objects, id)
+
+    _workload = if spec["people"] == "read", do: Workloads.ensure!(application.id, environment.id)
 
     Repo.insert!(%Deployment{
       id: id,
@@ -652,7 +686,7 @@ defmodule Ehos.Deployments do
       names: names,
       object: Cluster.name(application.name, environment.name),
       state: :pending,
-      spec: Cluster.spec(objects, id),
+      spec: spec,
       deployed_by_id: scope.person.id
     })
   end
@@ -1289,6 +1323,35 @@ defmodule Ehos.Deployments do
   # D-55: as the operator's Ingress names it, from the domain the chart sets for both.
   defp host(application, entry, environment, domain),
     do: "#{Ehos.Cluster.entry_name(application, entry)}.#{environment.name}.#{domain}"
+
+  @doc """
+  Of the application × environment pairs given, by ids, those whose active deployment signs people
+  in (D-69) and is a client of sign-in, its key reported, as `Ehos.SignIn.Clients.Deployments`
+  has it; each with the address of its pages (D-68), for a person to open (D-82). One query.
+  """
+  @spec pages([{Ecto.UUID.t(), Ecto.UUID.t()}]) :: %{{Ecto.UUID.t(), Ecto.UUID.t()} => String.t()}
+  def pages([]), do: %{}
+
+  def pages(pairs) do
+    wanted = MapSet.new(pairs)
+    application_ids = pairs |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
+    environment_ids = pairs |> Enum.map(&elem(&1, 1)) |> Enum.uniq()
+
+    Repo.all(
+      from d in Deployment,
+        join: a in assoc(d, :application),
+        join: e in assoc(d, :environment),
+        where:
+          d.application_id in ^application_ids and d.environment_id in ^environment_ids and
+            d.state == :active and is_nil(e.removed_at) and not is_nil(d.client_key) and
+            fragment("jsonb_typeof(?->'signIn') = 'object'", d.spec),
+        select: {{d.application_id, d.environment_id}, {a.name, e.name}}
+    )
+    |> Enum.filter(fn {pair, _names} -> MapSet.member?(wanted, pair) end)
+    |> Map.new(fn {pair, {application, environment}} ->
+      {pair, web_address(application, environment)}
+    end)
+  end
 
   @doc """
   The address of `application`'s entry `web` in `environment`, both by name (D-55): its own host,

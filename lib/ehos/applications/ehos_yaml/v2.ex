@@ -35,9 +35,9 @@ defmodule Ehos.Applications.EhosYaml.V2 do
   @spec read(term()) :: {:ok, EhosYaml.t()} | {:error, [Schema.error()]}
   def read(data) do
     with {:ok, valid} <- Schema.validate(data, @root, @schema, @words) do
-      model = model(valid)
+      model = model(valid, @version)
 
-      case shared(valid) ++ sign_in(model) do
+      case beside_the_schema(valid, model) do
         [] -> {:ok, model}
         errors -> {:error, errors}
       end
@@ -51,6 +51,15 @@ defmodule Ehos.Applications.EhosYaml.V2 do
   @spec from_v1(map()) :: map()
   def from_v1(%{"schema" => "ehos.yaml/v1"} = document),
     do: Map.put(document, "schema", @version)
+
+  @doc false
+  # What v2 checks beside its schema, which later versions share: v1's, and sign_in's.
+  @spec beside_the_schema(map(), EhosYaml.t()) :: [Schema.error()]
+  def beside_the_schema(valid, model), do: shared(valid) ++ sign_in(model)
+
+  @doc false
+  @spec words() :: map()
+  def words, do: @words
 
   # What v1 checks beside its schema, which v2 shares.
   defp shared(valid) do
@@ -83,8 +92,11 @@ defmodule Ehos.Applications.EhosYaml.V2 do
         do: V1.error(["sign_in", "applications", index], "is the application this file names")
   end
 
-  defp model(valid) do
-    model = V1.model(valid, @version)
+  @doc false
+  # v1's model with v2's sign_in, under `version`, which later versions share.
+  @spec model(map(), String.t()) :: EhosYaml.t()
+  def model(valid, version) do
+    model = V1.model(valid, version)
 
     case Map.fetch(valid, "sign_in") do
       {:ok, sign_in} ->

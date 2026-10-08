@@ -94,6 +94,13 @@ defmodule Ehos.Deployments.Cluster.KubernetesTest do
     assert body["spec"]["deployment"] == @id
   end
 
+  @tag evidence: "D-81"
+  test "the spec has people only when the manifest's needs asks to read them" do
+    refute Map.has_key?(Cluster.spec(deployment(), @id), "people")
+    reading = put_in(deployment().runtime.people, :read)
+    assert Cluster.spec(reading, @id)["people"] == "read"
+  end
+
   # D-69: what the operator keys a client key on, written only for a manifest declaring sign_in.
   test "the spec has signIn only when the manifest declares sign_in, its applications sorted" do
     refute Map.has_key?(Cluster.spec(deployment(), @id), "signIn")

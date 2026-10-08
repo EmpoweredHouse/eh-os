@@ -27,6 +27,11 @@ defmodule EhosWeb.Authorize do
 
       use EhosWeb.Authorize, capability: "ehos.role_binding.manage", scope: :anywhere
 
+  A page about the platform itself lets in whoever holds any of the capabilities that register,
+  deploy and run it, at any scope (D-82, `Ehos.Authority.platform_capabilities/0`):
+
+      use EhosWeb.Authorize, capability: :platform_capabilities, scope: :anywhere
+
   The capability is checked against the catalogue when the LiveView compiles, so a page cannot
   name one that does not exist. `__capability__/0` says which one it named, or the list, and
   `__authorize__/0` names it with its scope. Someone without it is sent to the home page and told which capability
@@ -46,6 +51,13 @@ defmodule EhosWeb.Authorize do
 
   defmacro __using__(options) when is_list(options) do
     using(Keyword.fetch!(options, :capability), Keyword.get(options, :scope, :platform))
+  end
+
+  defp using(:platform_capabilities, :anywhere),
+    do: using(Authority.platform_capabilities(), :anywhere)
+
+  defp using([_ | _] = capabilities, :anywhere) do
+    capabilities |> Enum.map(&Authority.capability!/1) |> quoted(:anywhere)
   end
 
   defp using([_ | _] = capabilities, :within_application) do
@@ -72,9 +84,15 @@ defmodule EhosWeb.Authorize do
   Whether `person` would be let into a page that names `capability` at `scope`, without a route's
   parameters: for the navigation. A page about one application is not reached from there.
   """
-  @spec permits?(Ehos.Accounts.Person.t() | nil, {String.t(), :platform | :anywhere}) :: boolean()
+  @spec permits?(
+          Ehos.Accounts.Person.t() | nil,
+          {String.t() | [String.t()], :platform | :anywhere}
+        ) :: boolean()
   def permits?(person, {capability, :platform}),
     do: Authority.allowed?(person, capability, :platform)
+
+  def permits?(person, {[_ | _] = capabilities, :anywhere}),
+    do: Authority.holds_any?(person, capabilities)
 
   def permits?(person, {capability, :anywhere}), do: Authority.scopes(person, capability) != []
 
@@ -141,7 +159,12 @@ defmodule EhosWeb.Authorize do
         Keyword.merge([capability: first, details: details], entry)
       )
 
-    message = "This page needs #{Enum.join(capabilities, " or ")}, which you do not hold."
+    message =
+      case capabilities do
+        [one] -> "This page needs #{one}, which you do not hold."
+        many -> "This page needs one of #{Enum.join(many, ", ")}, and you hold none."
+      end
+
     {:halt, redirect_with(socket, message, ~p"/")}
   end
 

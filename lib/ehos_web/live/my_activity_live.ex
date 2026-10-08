@@ -1,0 +1,54 @@
+defmodule EhosWeb.MyActivityLive do
+  @moduledoc """
+  What was done in the signed-in person's name (D-82): the rows of the audit record whose actor is
+  them or one of their agents, allowed and refused, newest first, in pages. It needs no capability:
+  it shows only what is the viewer's, and never a row where someone else acted on them.
+  """
+
+  use EhosWeb, :live_view
+
+  import EhosWeb.AuditComponents
+
+  alias Ehos.Audit
+
+  @page 100
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
+      <.header>
+        My activity
+        <:subtitle>The decisions made in your name or your agents', allowed and refused.</:subtitle>
+      </.header>
+
+      <.audit_table id="my-activity" rows={@streams.events} />
+
+      <.button :if={@before} id="older" phx-click="older">Older</.button>
+    </Layouts.app>
+    """
+  end
+
+  @impl true
+  def mount(_params, _session, socket) do
+    {:ok, socket |> assign(:before, nil) |> stream(:events, [], dom_id: &dom_id/1) |> page(nil)}
+  end
+
+  @impl true
+  def handle_event("older", _params, socket), do: {:noreply, page(socket, socket.assigns.before)}
+
+  # A page, and where the next one starts: none after a page shorter than a full one.
+  defp page(socket, before) do
+    events = Audit.list_own_events(socket.assigns.current_scope, limit: @page, before: before)
+
+    next =
+      case List.last(events) do
+        %{event: event} when length(events) == @page -> {event.occurred_at, event.id}
+        _last -> nil
+      end
+
+    socket |> stream(:events, events) |> assign(:before, next)
+  end
+
+  defp dom_id(listed), do: "my-activity-#{listed.event.id}"
+end

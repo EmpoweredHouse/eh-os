@@ -1,0 +1,176 @@
+# Installing EHOS on a server
+
+How to take an empty cloud account to EHOS serving an application on one server, and how to look
+after it. It is the path Stage 10 walked on 8 October 2026
+([evidence](evidence/stage-10.md)): about 23 minutes from nothing, 8 of them the machine's. Every
+command runs on your workstation, from this repository; nothing is installed on the server by hand.
+
+Today the server is in Oracle Cloud's Always Free tier. AWS and GCP are planned
+([ROADMAP.md](ROADMAP.md)); everything from "Install EHOS" on is the same on any provider
+([D-79](adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md)).
+
+**Not for a client's data yet.** An installation made this way answers at a trial address, keeps
+its databases only on the server's disk, and sends no mail; see [What it does not do yet](#what-it-does-not-do-yet).
+
+## What you need
+
+| What | Why | How |
+| --- | --- | --- |
+| This repository and its tools | Every step is a `mix` task | `asdf install` in the repository (Erlang, Elixir, OpenTofu, kubectl, helm, as `.tool-versions` pins them), then `mix deps.get` |
+| An Oracle Cloud account | The server | Sign up at cloud.oracle.com; an Always Free account is enough for a trial, a Pay As You Go one is not reclaimed when idle (#252) |
+| An Oracle API key | `mix ehos.server` acts as you | In Oracle's console: your profile, *API keys*, *Add API key*; paste the configuration it shows into `~/.oci/config` and leave the key file where it says |
+| An SSH key | Logging in to the server and the tunnel to its Kubernetes API | `ssh-keygen -t ed25519 -f ~/.ssh/ehos_oci` |
+| A state passphrase | Encrypts what OpenTofu records about the server; without it the installation cannot be changed or removed with these commands | At least 16 characters, kept with your passwords, given as `EHOS_STATE_PASSPHRASE` |
+| A GitHub token with `read:packages` | EHOS's image and the application's are private packages on `ghcr.io` | A classic token, `read:packages` only, 90 days, from an account that sees EmpoweredHouse's packages (#219), given as `GHCR_TOKEN` |
+
+On macOS the secrets can live in the keychain and reach a command without being typed or shown:
+
+```bash
+security add-generic-password -s ehos-state-trial -a "$USER" -w   # asks for the passphrase
+security add-generic-password -s ehos-ghcr-token -a "$USER" -w    # asks for the token
+```
+
+and later `EHOS_STATE_PASSPHRASE="$(security find-generic-password -s ehos-state-trial -w)"`.
+
+## 1 · Make the server
+
+```bash
+mix ehos.server up
+```
+
+About four minutes. It makes a network, one `VM.Standard.A1.Flex` with 2 OCPUs and 12 GB on
+Ubuntu 24.04 for ARM, and k3s on its first boot, and admits SSH only from your public address. It
+prints the SSH host key it trusted on first contact: compare it with the fingerprints in the
+instance's console history in Oracle's console (#214).
+
+- **"Out of host capacity".** Oracle has no free ARM machine in that availability domain right now.
+  Run it again later, or with `--availability-domain 1` or `2`; `up` keeps the one that worked.
+- **SSH times out.** Your public address changed, or your network has two connections to the
+  internet and sends requests from either. Run `curl -4 https://checkip.amazonaws.com` a few
+  times and `curl -4 https://ifconfig.me`, then `mix ehos.server up --ssh-from <address>/32` once
+  for each address you saw, on every later `up` too: each run replaces the admitted addresses.
+- **`status: error` after the first boot.** cloud-init failed, usually a download; the reason is in
+  `/var/log/cloud-init-output.log` on the server. `mix ehos.server down` and `up` make it again.
+
+Its files are in `~/.ehos/trial` (`--name` chooses another installation). Run one
+`mix ehos.server` command at a time.
+
+## 2 · Open the tunnel
+
+```bash
+mix ehos.server tunnel
+```
+
+The server's Kubernetes API is never open to the internet. The tunnel brings it to
+`127.0.0.1:16443` and writes `~/.ehos/trial/kubeconfig` with the context `ehos-trial`. It closes
+when the server restarts, your address changes or the workstation sleeps: run it again. Check it
+with `KUBECONFIG=~/.ehos/trial/kubeconfig kubectl --context ehos-trial get nodes`.
+
+## 3 · Install EHOS
+
+Take the image's digest from the summary of the latest *Publish index* job of CI on `main`
+(`Published ghcr.io/empoweredhouse/ehos@sha256:…`), then:
+
+```bash
+GHCR_TOKEN=… mix ehos.install --digest sha256:…
+```
+
+About three minutes. It installs CloudNativePG, cert-manager and trust-manager, the installation's
+own certificate authority, and EHOS from that published image, never one built on your machine.
+The console then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with dashes.
+
+- Its certificate comes from the installation's CA, in `~/.ehos/trial/ca.crt`: trust it in your
+  system, or click through the browser's warning. A made-again server has a new CA.
+- Running it again with the same digest changes nothing; with another digest it upgrades EHOS.
+- `--host` gives the console another name, if you have a DNS record for the server; its
+  certificate still comes from the installation's CA (#248).
+
+## 4 · Invite the first person
+
+```bash
+KUBECONFIG=~/.ehos/trial/kubeconfig kubectl --context ehos-trial -n ehos-system exec deployment/ehos-governance -c governance -- bin/ehos eval 'Ehos.Release.invite("you@example.com")'
+```
+
+It prints a link that signs that person in once, for 15 minutes. The link is a password: open it
+yourself, do not paste it anywhere. The first person invited is the platform's administrator.
+Everyone after is invited the same way, since the installation sends no mail yet (#250).
+
+## 5 · Prepare an environment
+
+In the console:
+
+1. **Environments**: create `production`, of type *production*.
+2. **Resources**: the PostgreSQL instance `shared` is there; set **Serves** to *production*. A
+   resource serves production environments or the others, never both, and one not set serves none.
+3. **Environments → production**, section *Resources*: choose `shared` as the default for
+   postgres and **Bind**.
+
+Skip step 3 and every deployment that needs a database is refused with
+`needs.database: production has no resource bound for a postgres database`.
+
+## 6 · Deploy an application
+
+An application made from EHOS's template publishes, from its own CI on `main`, one image index for
+both architectures and the manifest EHOS reads, as the artifact `ehos-deployment`
+(`image` and `ehos.manifest.json`). A pull request's CI builds the image but publishes nothing.
+
+```bash
+gh run download <run> -R EmpoweredHouse/<application> -n ehos-deployment -D ~/.ehos/trial/<application>
+```
+
+In the console, **Deploy**: the environment, the image as `ghcr.io/empoweredhouse/<application>@sha256:…`
+from `image`, and the manifest file. **Preview** shows what EHOS would do and why it would refuse;
+nothing changes until you confirm. Then EHOS makes the application's database schema and roles,
+grants them, runs its migrations and starts it, in about a minute and a half. It answers at
+`https://<application>.<environment>.ehos.<a-b-c-d>.sslip.io`.
+
+A later index of the same application is deployed the same way, over the first; its data is kept.
+
+## 7 · Let people in
+
+Nobody may use an application until a role of it is bound to them, the platform's administrator
+included. In **Bindings**: the person, the application's role (`<application>.<role>`, offered as
+you type) and the scope, then **Bind**. Without it, signing in to the application says *No role
+bound to you there grants anything*.
+
+People sign in at the application's address; it sends them to EHOS and back.
+
+## Looking after it
+
+- **A restart** (`sudo reboot` on the server, or Oracle restarting it) needs nothing: k3s, the
+  databases, EHOS and the applications come back in under two minutes, with their data. Reopen
+  the tunnel. Do not *stop* the instance in Oracle's console: starting it again needs free capacity,
+  as making it does.
+- **EHOS down**: if the console is unreachable, applications keep serving the people already signed
+  in; nobody new can sign in, and nothing can be deployed until it is back.
+- **Upgrades**: EHOS with `mix ehos.install --digest <newer>`; an application from the console, as
+  in step 6.
+- **The token** expires after 90 days; run `mix ehos.install` with the new one and the same digest.
+- **Removing everything**: `mix ehos.server down` removes the server, its network and its disk, with
+  every database on it. There are no backups yet (#249): this cannot be undone.
+- **Making it again**: `down`, then steps 1 to 7. The address changes, and with it every URL and
+  the CA.
+
+## Troubleshooting
+
+| You see | Why | What to do |
+| --- | --- | --- |
+| `Out of host capacity` from `up` | Oracle has no free ARM machine there now | Again later, or `--availability-domain` |
+| `ssh: connect … Operation timed out` | The firewall does not admit your current address | `up` again, with every address as `--ssh-from <address>/32` (step 1) |
+| `The cluster does not answer through the tunnel` | The tunnel closed | `mix ehos.server tunnel` |
+| The console answers 503, a page saying EHOS is unavailable | EHOS's console is restarting, or stopped | Wait a minute; `kubectl -n ehos-system get pods` |
+| `production has no resource bound for a postgres database` | Step 5 not finished | Classify `shared` and bind it |
+| A deployment waits at `Granting` or `EnvironmentNotReady` | Its pods cannot pull yet, or the environment lacks the pull credential | `kubectl -n ehos-system get ehosdeploy -o yaml` names the reason |
+| *You cannot sign in to this application* | No role of the application is bound to you | Step 7 |
+
+## What it does not do yet
+
+Each is an issue, and none of it is needed for a trial:
+
+- **A client's domain and public certificates** instead of sslip.io and the installation's CA (#248).
+- **Backups** of the databases to object storage (#249).
+- **Mail**, so the console invites people itself (#250).
+- **Shared state**: only the workstation that ran `up` can change the server (#251).
+- **Staying up on Oracle's free tier**: an idle instance can be reclaimed (#252).
+- **The server's size, and two installations on one account** (#253).
+- **AWS and GCP**, and their managed services (#254 to #258).

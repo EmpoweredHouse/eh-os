@@ -22,7 +22,8 @@ defmodule Ehos.Operator.DeploymentController do
 
   Once the data is in place, so a migration never runs before the grants, it applies what
   `Ehos.Operator.Workload` lists: `SECRET_KEY_BASE`'s Secret, made once; for a workload that
-  signs people in (its spec has `signIn`, D-69), its client key's Secret, made once too, whose
+  signs people in (its spec has `signIn`, D-69) or reads the people (`people: read`, D-81), its
+  client key's Secret, made once too, whose
   public half it reports as `clientKey` (D-68), or `SignInKeyInvalid` when the Secret holds no
   such key; a `Service` per entry the deployment serves; an `Ingress` per public one; the rule
   admitting the ingress controller to them; and the `Deployment`, whose pods name the client
@@ -393,12 +394,13 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
-  # D-64, D-68, D-69: a workload that signs people in has a client key, made once like
-  # SECRET_KEY_BASE and never rewritten, so a redeploy keeps the client's key; its public half is
-  # what the pass reports. One that signs nobody in has no key reported, and any key it had is
-  # left until the deployment goes. A Secret that is not D-68's key is reported, never replaced.
+  # D-64, D-68, D-69, D-81: a workload that signs people in or reads the people has a client key,
+  # made once like SECRET_KEY_BASE and never rewritten, so a redeploy keeps the client's key; its
+  # public half is what the pass reports. One that does neither has no key reported, and any key
+  # it had is left until the deployment goes. A Secret that is not D-68's key is reported, never
+  # replaced.
   defp sign_in_key(conn, workload) do
-    if Workload.signs_in?(workload),
+    if Workload.client?(workload),
       do: kept_sign_in_key(conn, workload),
       else: {:ok, nil}
   end

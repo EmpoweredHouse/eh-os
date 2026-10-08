@@ -102,6 +102,11 @@ spec:
                   maxItems: 32
                   minItems: 1
                   type: array
+                people:
+                  description: "Present when the manifest's needs.people asks to read the company's people (D-81): the workload is given a client key to identify itself to EHOS with, as for signIn."
+                  enum:
+                    - read
+                  type: string
                 serves:
                   description: Each endpoint the workload listens on, and whether EHOS exposes it.
                   items:
@@ -307,6 +312,11 @@ spec:
                       maxItems: 32
                       minItems: 1
                       type: array
+                    people:
+                      description: "Present when the manifest's needs.people asks to read the company's people (D-81): the workload is given a client key to identify itself to EHOS with, as for signIn."
+                      enum:
+                        - read
+                      type: string
                     serves:
                       description: Each endpoint the workload listens on, and whether EHOS exposes it.
                       items:

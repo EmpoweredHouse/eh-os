@@ -245,6 +245,13 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
           }
         }
       },
+      people: %{
+        type: :string,
+        enum: ["read"],
+        description:
+          "Present when the manifest's needs.people asks to read the company's people (D-81): " <>
+            "the workload is given a client key to identify itself to EHOS with, as for signIn."
+      },
       health: %{
         type: :object,
         required: ["port", "ready", "live"],
