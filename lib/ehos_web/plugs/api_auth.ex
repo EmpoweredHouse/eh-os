@@ -23,18 +23,41 @@ defmodule EhosWeb.Plugs.APIAuth do
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Audit
   alias Ehos.Credentials
+  alias Ehos.Workloads
+  alias Ehos.Workloads.Workload
 
   @impl true
-  def init(opts), do: opts
+  def init(opts), do: %{workloads: Keyword.get(opts, :workloads, false)}
 
   @impl true
-  def call(conn, _opts) do
+  def call(conn, %{workloads: workloads?}) do
     with {:ok, token} <- bearer(conn),
          {:ok, claims} <- Credentials.verify(token, "ehos"),
-         {:ok, person} <- person(conn, claims) do
-      assign(conn, :current_scope, Scope.api(person))
+         {:ok, scope} <- principal(conn, claims, workloads?) do
+      assign(conn, :current_scope, scope)
     else
+      {:error, :workload} -> forbidden(conn)
       {:error, reason} -> refuse(conn, reason)
+    end
+  end
+
+  # A person, or, by the same claims, a workload (D-81): the subject is one or the other.
+  defp principal(conn, %{"sub" => id} = claims, workloads?) do
+    case Workloads.fetch(id) do
+      %Workload{} = workload when workloads? ->
+        {:ok, Scope.workload(workload)}
+
+      %Workload{} = workload ->
+        _ =
+          Audit.refused(Scope.workload(workload), "api.call", :forbidden,
+            subject_id: workload.id,
+            details: request(conn, claims)
+          )
+
+        {:error, :workload}
+
+      nil ->
+        with {:ok, person} <- person(conn, claims), do: {:ok, Scope.api(person)}
     end
   end
 
@@ -58,11 +81,7 @@ defmodule EhosWeb.Plugs.APIAuth do
         _ =
           Audit.refused(Scope.api(person), "api.call", :disabled,
             subject_id: person.id,
-            details: %{
-              "jti" => claims["jti"],
-              # The path is as sent, slashes and all, so it is cut (D-46).
-              "request" => Audit.given("#{conn.method} #{conn.request_path}")
-            }
+            details: request(conn, claims)
           )
 
         {:error, :disabled}
@@ -70,6 +89,23 @@ defmodule EhosWeb.Plugs.APIAuth do
       nil ->
         {:error, :unknown_principal}
     end
+  end
+
+  defp request(conn, claims) do
+    %{
+      "jti" => claims["jti"],
+      # The path is as sent, slashes and all, so it is cut (D-46).
+      "request" => Audit.given("#{conn.method} #{conn.request_path}")
+    }
+  end
+
+  defp forbidden(conn) do
+    conn
+    |> put_status(:forbidden)
+    |> Phoenix.Controller.json(%{
+      errors: %{detail: "an application's workload may only read the people"}
+    })
+    |> halt()
   end
 
   defp refuse(conn, :missing) do

@@ -44,6 +44,15 @@ defmodule Ehos.Workloads do
   def get(application_id, environment_id),
     do: Repo.get_by(Workload, application_id: application_id, environment_id: environment_id)
 
+  @doc "The workload whose principal is `id`, or nil; anything but an id names none."
+  @spec fetch(term()) :: Workload.t() | nil
+  def fetch(id) do
+    case Ecto.UUID.cast(id) do
+      {:ok, id} when is_binary(id) and byte_size(id) == 36 -> Repo.get(Workload, id)
+      _not_an_id -> nil
+    end
+  end
+
   @doc "How each workload of `ids` is shown: `<application> in <environment>`."
   @spec labels([Ecto.UUID.t()]) :: %{Ecto.UUID.t() => String.t()}
   def labels(ids) do

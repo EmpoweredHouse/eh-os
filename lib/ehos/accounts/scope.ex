@@ -17,15 +17,21 @@ defmodule Ehos.Accounts.Scope do
   """
 
   alias Ehos.Accounts.Person
+  alias Ehos.Workloads.Workload
 
   @typedoc """
   The person acting, if any, and how the decision was asked for, which the audit record keeps
   (D-39): `:console` from the console, `:release` from a release command, and `:api` from EHOS's
-  API, authenticated by a credential (D-33).
+  API, authenticated by a credential (D-33). Or, with no person, an application's workload calling
+  EHOS's API as itself (D-81), which holds nothing a role gives.
   """
-  @type t :: %__MODULE__{person: Person.t() | nil, via: :console | :release | :api}
+  @type t :: %__MODULE__{
+          person: Person.t() | nil,
+          workload: Workload.t() | nil,
+          via: :console | :release | :api
+        }
 
-  defstruct person: nil, via: :console
+  defstruct person: nil, workload: nil, via: :console
 
   @doc """
   Creates a scope for the given person.
@@ -44,6 +50,14 @@ defmodule Ehos.Accounts.Scope do
   """
   @spec api(Person.t()) :: t()
   def api(%Person{} = person), do: %__MODULE__{person: person, via: :api}
+
+  @doc """
+  The scope of a call to EHOS's API by an application's workload, authenticated by a credential it
+  took with the client credentials grant (D-81). It has no person, so every check of a capability
+  refuses it; only reading the people asks its agreement instead.
+  """
+  @spec workload(Workload.t()) :: t()
+  def workload(%Workload{} = workload), do: %__MODULE__{workload: workload, via: :api}
 
   @doc "The scope of a release command run in the governance plane's container, where nobody signed in."
   @spec release() :: t()
