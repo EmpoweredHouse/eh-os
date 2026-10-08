@@ -5,14 +5,17 @@
 # does, and starts Ehos.PubSub, which a decision broadcasts its moves on. It prints one line,
 # `PEOPLE_DIRECTORY <json>`.
 #
-# Everything goes through the functions the console calls, as the platform's administrator, so each
-# step is decided and recorded as it is there (D-81):
+# The deployment, the binding and the agreements go through the functions the console calls, as the
+# platform's administrator, so each is decided and recorded as it is there (D-81):
 #
-# - `"deploy"`, with `environment`, `image`, `manifest` (an `ehos.manifest/v3` asking for the
-#   people) and `run` (a number unique to the test run): deploys the image there, in an environment
-#   served by `shared` (environment.exs), and invites a person bound only `ledger.clerk` there.
-#   Prints the deployment, the application's and the environment's ids, and the path of a one-time
-#   sign-in link for the person, which is a credential: the test never prints it.
+# - `"deploy"`, with `environment`, `image` and `manifest` (an `ehos.manifest/v3` asking for the
+#   people): deploys the image there, in an environment served by `shared` (environment.exs).
+#   Prints the deployment and the application's and the environment's ids.
+# - `"clerk"`, with `application_id`, `environment_id` and `run` (a number unique to the test run):
+#   invites a person as the console does when it sends no mail, handing the link back, binds them
+#   only `ledger.clerk` there, and invites them again, since binding a role ends the links of
+#   someone who has not joined (D-47). Prints the path of the second one-time sign-in link, which
+#   lives 15 minutes and is a credential: the test never prints it.
 # - `"agree"` and `"withdraw"`, with `application_id` and `environment_id`: a people manager's
 #   agreement that the application's workload may read the people there, and its withdrawal,
 #   which prints the refusal when there is none to withdraw.
@@ -52,19 +55,29 @@ given = Map.new(binding())
               {:error, reason} -> raise "the deployment was refused: #{inspect(reason)}"
             end
 
-          # D-82: someone who uses an application and runs nothing of the platform.
-          email = "clerk-#{given.run}@people-directory.test"
-          person = invite.(email)
-          where = {:application, deployment.application_id, environment.id}
-          {:ok, _binding} = RoleBindings.bind(admin, person.id, "ledger.clerk", where)
-          {:ok, _person, token} = Ehos.Accounts.invite_person(email)
-
           %{
             deployment: Map.take(deployment, [:id, :state, :object]),
             application_id: deployment.application_id,
-            environment_id: environment.id,
-            sign_in: "/people/log-in/" <> token
+            environment_id: environment.id
           }
+
+        "clerk" ->
+          # D-82: someone who uses an application and runs nothing of the platform.
+          email = "clerk-#{given.run}@people-directory.test"
+
+          invited = fn ->
+            case Ehos.Accounts.invite_person(admin, email, & &1) do
+              {:ok, person, {:link, token}} -> {person, token}
+              {:ok, _person, other} -> raise "the invitation was delivered as #{inspect(other)}"
+              {:error, reason} -> raise "the invitation was refused: #{inspect(reason)}"
+            end
+          end
+
+          {person, _ended} = invited.()
+          where = {:application, given.application_id, given.environment_id}
+          {:ok, _binding} = RoleBindings.bind(admin, person.id, "ledger.clerk", where)
+          {_person, token} = invited.()
+          %{sign_in: "/people/log-in/" <> token}
 
         "agree" ->
           case Agreements.agree(admin, given.application_id, given.environment_id) do

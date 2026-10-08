@@ -179,11 +179,9 @@ On the local cluster, in CI's Cluster job (`test/cluster/people_directory_test.e
 deployed through EHOS with an `ehos.manifest/v3` that asks for the people, takes a credential as
 its workload with the key the operator made, and is refused at `/api/people` until a people manager
 agrees; it lists people; a withdrawal refuses its next call; its credential is refused at every
-other route of `/api`; with the governance plane stopped, EHOS answers 503; a person bound only an
-application's role signs in and sees no Environments or Resources.
-
-ehos-ledger has no pages, so the page that says EHOS cannot be reached is not shown here:
-appunite-equipment showed it in step 9 (#294), and the evidence record says so.
+other route of `/api`; with the governance plane stopped, EHOS answers 503 and ledger keeps
+deciding at its address; a person bound only an application's role signs in and sees no
+Environments or Resources. The page that says EHOS cannot be reached is step 9's (#299 says why).
 
 ### 11 · Close the stage
 

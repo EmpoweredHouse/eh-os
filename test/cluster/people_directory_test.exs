@@ -24,8 +24,9 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
   @marker "PEOPLE_DIRECTORY"
   @image Ehos.FirstDeployment.image()
   @environment "people"
-  @env_namespace "ehos-env-people"
-  @client_id "ledger/people"
+  @env_namespace "ehos-env-#{@environment}"
+  @client_id "ledger/#{@environment}"
+  @ledger "ledger.#{@environment}.ehos.localhost"
   @governance ["-n", "ehos-system", "deployment/ehos-governance"]
   @assertion_type "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
 
@@ -37,15 +38,13 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
         action: "deploy",
         environment: @environment,
         image: @image,
-        manifest: manifest(),
-        run: System.system_time(:millisecond)
+        manifest: manifest()
       )
 
-    # Matched without printing it: what does not match would show the sign-in link in CI's log.
     context =
       case deployed do
-        %{"deployment" => d, "application_id" => a, "environment_id" => e, "sign_in" => s} ->
-          %{deployment: d, application_id: a, environment_id: e, sign_in: s}
+        %{"deployment" => d, "application_id" => a, "environment_id" => e} ->
+          %{deployment: d, application_id: a, environment_id: e}
 
         other ->
           flunk("#{@script} printed #{inspect(Map.keys(other))}")
@@ -54,7 +53,12 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
     # An earlier run may have left its agreement in place.
     _withdrawn = decide("withdraw", context)
 
-    await_deployment(context.deployment, "active", 300)
+    # The installation's credential, copied into the environment, which the kubelet pulls with.
+    await("the pull credential was not copied into #{@env_namespace}", 60, fn ->
+      match?({_output, 0}, kubectl(["-n", @env_namespace, "get", "secret", "ehos-pull"]))
+    end)
+
+    await_deployment(context.deployment, "active", 600)
 
     Map.put(context, :key, workload_key())
   end
@@ -82,26 +86,30 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
   # deployment that asks for the people is active.
   defp workload_key do
     await("the operator made no key for ledger in #{@env_namespace}", 60, fn ->
-      case kubectl([
-             "-n",
-             @env_namespace,
-             "get",
-             "secret",
-             "ehos-sign-in-key-ledger",
-             "-o",
-             "jsonpath={.data.client\\.jwk}"
-           ]) do
-        {output, 0} ->
-          case output |> last_line() |> Base.decode64() do
-            {:ok, json} -> Jason.decode!(json)
-            :error -> nil
-          end
-
-        _missing ->
-          nil
-      end
+      kubectl([
+        "-n",
+        @env_namespace,
+        "get",
+        "secret",
+        "ehos-sign-in-key-ledger",
+        "-o",
+        "jsonpath={.data.client\\.jwk}"
+      ])
+      |> decoded_key()
     end)
   end
+
+  # Never `decode!`: its error would quote the key.
+  defp decoded_key({output, 0}) do
+    with {:ok, json} <- output |> last_line() |> Base.decode64(),
+         {:ok, key} <- Jason.decode(json) do
+      key
+    else
+      _undecoded -> nil
+    end
+  end
+
+  defp decoded_key(_missing), do: nil
 
   # The workload's credential, as the workload takes it: a `private_key_jwt` assertion signed with
   # its key, for the client credentials grant at EHOS's token endpoint.
@@ -134,11 +142,25 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
     )
   end
 
-  defp credential(key) do
-    assert {:ok, %Req.Response{status: 200, body: %{"access_token" => token}}} =
-             token_request(key)
+  # What a failure may show of a response: its status, never its body or headers, which can hold a
+  # credential, a cookie or the people's names (a failure message can reach CI's log).
+  defp status({:ok, %Req.Response{status: status}}), do: status
+  defp status({:error, exception}), do: {:error, exception.__struct__}
 
-    token
+  # A gateway's error is asked again, with a new assertion, since an assertion is used once: just
+  # after the governance plane comes back, Traefik answers 503 for a moment.
+  defp credential(key, tries \\ 10) do
+    case token_request(key) do
+      {:ok, %Req.Response{status: 200, body: %{"access_token" => token}}} ->
+        token
+
+      {:ok, %Req.Response{status: gateway}} when gateway in 502..504 and tries > 1 ->
+        Process.sleep(1_000)
+        credential(key, tries - 1)
+
+      other ->
+        flunk("the token endpoint answered #{inspect(status(other))}")
+    end
   end
 
   # The principal a credential names: the workload's id (D-81).
@@ -147,15 +169,29 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
     payload |> Base.url_decode64!(padding: false) |> Jason.decode!() |> Map.fetch!("sub")
   end
 
+  # A call of EHOS's API as the workload, summed up as what a failure may show: the status, the
+  # refusal's detail, and how many people a list held. Not retried: each attempt that reaches EHOS
+  # is recorded, and the tests count the records.
   defp api(token, method, path) do
-    {:ok, response} =
+    result =
       request(path,
         method: method,
         headers: [{"authorization", "Bearer #{token}"}, {"content-type", "application/json"}],
-        body: if(method == :get, do: nil, else: "{}")
+        body: if(method == :get, do: nil, else: "{}"),
+        retry: false
       )
 
-    response
+    body =
+      case result do
+        {:ok, %Req.Response{body: %{} = body}} -> body
+        _other -> %{}
+      end
+
+    %{
+      status: status(result),
+      detail: get_in(body, ["errors", "detail"]),
+      people: if(is_list(body["people"]), do: length(body["people"]))
+    }
   end
 
   defp refusals(token),
@@ -167,18 +203,20 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
     token = credential(key)
     before = refusals(token)
 
-    # Before agreement (P-6, FM-21).
-    assert %Req.Response{status: 403} = api(token, :get, "/api/people")
+    # Before agreement, refused as reading the people is refused (P-6, FM-21).
+    assert %{status: 403, detail: "this needs ehos.people.read" <> _} =
+             api(token, :get, "/api/people")
 
     # Agreed: it lists them.
     assert %{"agreed" => _id} = decide("agree", context)
-
-    assert %Req.Response{status: 200, body: %{"people" => [_ | _]}} =
-             api(token, :get, "/api/people")
+    assert %{status: 200, people: people} = api(token, :get, "/api/people")
+    assert people > 0
 
     # Withdrawn: its next call, with the credential it already holds, is refused (FM-20).
     assert %{"withdrawn" => _id} = decide("withdraw", context)
-    assert %Req.Response{status: 403} = api(token, :get, "/api/people")
+
+    assert %{status: 403, detail: "this needs ehos.people.read" <> _} =
+             api(token, :get, "/api/people")
 
     assert Map.get(refusals(token), "person.read", 0) == Map.get(before, "person.read", 0) + 2
   end
@@ -201,20 +239,25 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
     assert length(routes) >= 7
 
     for {verb, path} <- routes do
-      assert %Req.Response{status: 403, body: %{"errors" => %{"detail" => detail}}} =
-               api(token, verb, path)
-
-      assert detail =~ "may only read the people", "#{verb} #{path}"
+      assert %{status: 403, detail: "an application's workload may only read the people"} =
+               api(token, verb, path),
+             "#{verb} #{path}"
     end
 
     assert Map.get(refusals(token), "api.call", 0) ==
              Map.get(before, "api.call", 0) + length(routes)
+
+    # Nor does sign-in's userinfo tell it anything: its credential names no person.
+    assert status(request("/oauth/userinfo", headers: [{"authorization", "Bearer #{token}"}])) ==
+             401
   end
 
   @tag evidence: "P-7"
   test "with the governance plane stopped, the workload can take no credential and read no one",
        %{key: key} = context do
     assert %{"agreed" => _id} = decide("agree", context)
+    # Registered first, so it runs last, once the governance plane is back.
+    on_exit(fn -> decide("withdraw", context) end)
     token = credential(key)
 
     replicas = kubectl!(["get", "-o", "jsonpath={.spec.replicas}" | @governance]) |> last_line()
@@ -223,7 +266,6 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
     on_exit(fn ->
       kubectl!(["scale", "--replicas=#{replicas}" | @governance])
       kubectl!(["rollout", "status", "--timeout=5m" | @governance])
-      decide("withdraw", context)
     end)
 
     kubectl!([
@@ -242,31 +284,66 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
       match?({:ok, %Req.Response{status: 503}}, request("/api/people", retry: false))
     end)
 
-    assert {:ok, %Req.Response{status: 503}} = token_request(key)
+    assert status(token_request(key)) == 503
 
-    assert {:ok, %Req.Response{status: 503}} =
-             request("/api/people",
-               headers: [{"authorization", "Bearer #{token}"}],
-               retry: false
-             )
+    assert status(
+             request("/api/people", headers: [{"authorization", "Bearer #{token}"}], retry: false)
+           ) == 503
+
+    # The application itself keeps serving and deciding at its address: a command without a
+    # credential is refused by ledger, not by a gateway (P-7, FM-11).
+    assert {401, %{"error" => "no_credential"}} = ledger_command()
   end
 
   # D-82: someone bound only an application's role signs in, with the one-time link an
   # invitation makes, and the console shows them nothing of the platform.
   @tag evidence: "D-82"
   test "a person bound only an application's role signs in and sees no Environments or Resources",
-       %{sign_in: sign_in} do
+       context do
+    # The link lives 15 minutes, so it is made here rather than before the module's tests.
+    %{"sign_in" => sign_in} =
+      governance_eval!(@script, @marker,
+        action: "clerk",
+        application_id: context.application_id,
+        environment_id: context.environment_id,
+        run: System.system_time(:millisecond)
+      )
+
     session = sign_in!(sign_in)
 
-    assert {:ok, %Req.Response{status: 200, body: home}} = browse("/", session)
-    assert home =~ ~s|href="/me"|
-    refute home =~ ~s|href="/environments"|
-    refute home =~ ~s|href="/resources"|
+    home =
+      case browse("/", session) do
+        {:ok, %Req.Response{status: 200, body: body}} -> body
+        other -> flunk("the console's home answered #{inspect(status(other))}")
+      end
+
+    assert String.contains?(home, ~s|href="/me"|), "the console shows no navigation"
+    refute String.contains?(home, ~s|href="/environments"|), "the console links Environments"
+    refute String.contains?(home, ~s|href="/resources"|), "the console links Resources"
 
     for path <- ["/environments", "/environments/#{@environment}", "/resources"] do
-      assert {:ok, %Req.Response{status: 302} = refused} = browse(path, session)
-      assert Req.Response.get_header(refused, "location") == ["/"], path
+      case browse(path, session) do
+        {:ok, %Req.Response{status: 302} = refused} ->
+          assert Req.Response.get_header(refused, "location") == ["/"], path
+
+        other ->
+          flunk("#{path} answered #{inspect(status(other))}, not a redirect to /")
+      end
     end
+  end
+
+  # A command to ledger at its own address, through the ingress, verified against the cluster's CA.
+  defp ledger_command do
+    {:ok, response} =
+      Req.post("https://127.0.0.1:#{cluster().https_port}/api/commands/ledger.record_entry",
+        json: %{entry_id: "entry-#{System.unique_integer([:positive])}", amount: 100},
+        headers: [host: @ledger],
+        connect_options: [hostname: @ledger, transport_opts: [cacertfile: ca_file()]],
+        retry: false,
+        receive_timeout: 10_000
+      )
+
+    {response.status, response.body}
   end
 
   defp browse(path, cookie),
@@ -277,13 +354,18 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
   # here may print the link or a cookie: a failure message can reach CI's log.
   defp sign_in!(path) do
     "/people/log-in/" <> token = path
-    {:ok, %Req.Response{status: 200} = page} = request(path, redirect: false)
+
+    page =
+      case request(path, redirect: false) do
+        {:ok, %Req.Response{status: 200} = page} -> page
+        other -> flunk("the sign-in link's page answered #{inspect(status(other))}")
+      end
 
     [csrf] =
       Regex.run(~r/<meta name="csrf-token" content="([^"]+)"/, page.body, capture: :all_but_first) ||
         flunk("the sign-in page holds no CSRF token")
 
-    {:ok, %Req.Response{status: 302} = signed_in} =
+    submitted =
       request("/people/log-in?_action=confirmed",
         method: :post,
         headers: [
@@ -294,8 +376,16 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
         redirect: false
       )
 
-    assert Req.Response.get_header(signed_in, "location") == ["/"]
-    session_cookie(signed_in)
+    case submitted do
+      {:ok, %Req.Response{status: 302} = signed_in} ->
+        if Req.Response.get_header(signed_in, "location") != ["/"],
+          do: flunk("signing in sent the person somewhere else than /")
+
+        session_cookie(signed_in)
+
+      other ->
+        flunk("signing in answered #{inspect(status(other))}, not a redirect")
+    end
   end
 
   defp session_cookie(response) do
