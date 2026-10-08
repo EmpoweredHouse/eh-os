@@ -230,8 +230,11 @@ defmodule Ehos.Accounts do
 
   # D-80: a name given at invitation is the person's, an invitation again included; none, or an
   # empty field, leaves theirs as it is.
-  defp named(person, name) when name in [nil, ""], do: {:ok, person}
-  defp named(person, name), do: Repo.update(Person.name_changeset(person, %{name: name}))
+  defp named(person, name) do
+    if is_nil(name) or (is_binary(name) and String.trim(name) == ""),
+      do: {:ok, person},
+      else: Repo.update(Person.name_changeset(person, %{name: name}))
+  end
 
   defp deliver_invitation("link", person, url), do: {:ok, person, {:link, url}}
 

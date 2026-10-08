@@ -583,6 +583,7 @@ defmodule Ehos.AccountsTest do
 
       {:ok, _, _} = Accounts.invite_person(scope, email, &"/#{&1}", name: "Ada")
       {:ok, _, _} = Accounts.invite_person(scope, email, &"/#{&1}", name: "")
+      {:ok, _, _} = Accounts.invite_person(scope, email, &"/#{&1}", name: "   ")
       {:ok, _, _} = Accounts.invite_person(scope, email, &"/#{&1}")
 
       assert Accounts.get_person_by_email(email).name == "Ada"

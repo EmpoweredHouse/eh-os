@@ -101,7 +101,7 @@ defmodule Ehos.Authority do
            implied =
              for {capability, by} <- @implied, Enum.any?(by, &(&1 in caps)), do: capability
 
-           {role, Enum.sort(Enum.uniq(caps ++ implied))}
+           {role, Enum.uniq(caps ++ implied)}
          end)
 
   # D-80: the roles that hold only at the whole platform, refused anywhere else.

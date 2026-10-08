@@ -187,6 +187,9 @@ defmodule EhosWeb.PeopleLive do
       nil ->
         {:noreply, put_flash(socket, :error, "That person no longer exists.")}
 
+      {:error, :disabled} ->
+        {:noreply, put_flash(socket, :error, "You are disabled, so your name cannot change.")}
+
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply,
          socket
