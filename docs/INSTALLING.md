@@ -194,6 +194,41 @@ People sign in at the application's address; it sends them to EHOS and back.
 - **Making it again**: `down`, then steps 1 to 7. The address changes, and with it every URL and
   the CA.
 
+## The server check in CI
+
+Steps 1 to 6, a restart, EHOS down and G-23, without a person: `mix ehos.server.check --digest
+<digest>` makes the installation `check` from nothing, installs EHOS, deploys `ehos-ledger` through
+the functions the console calls, runs Stage 10's checks, and prints each step's time beside Stage
+10's 23.4 minutes; `mix ehos.server.check down` removes it, and succeeds when nothing was made. It
+asks nothing and reads no keychain. CI's **Server check** workflow runs both, started by hand only
+([D-85](adr/0085-a-ci-job-started-by-hand-makes-a-server-from-nothing-with-the-cloud-s-credentials-in-a-protected-environment-and-always-removes-it.md),
+issue #259), on Oracle for now.
+
+Before the first run, in the repository's *Settings*, *Environments*, make the environment
+`server-check`, with yourself as its required reviewer: until it is limited to `main`, which it
+should be once a run has passed, anyone who may push a branch could run changed code with its
+secrets, and the reviewer is what stops that. Give it these secrets:
+
+| Secret | What |
+| --- | --- |
+| `EHOS_STATE_PASSPHRASE` | A passphrase of its own for the check's state, at least 16 characters; keep a copy, since it is what opens the state if `down` ever fails |
+| `OCI_TENANCY_OCID`, `OCI_REGION` | The tenancy and its home region, as in `~/.oci/config` |
+| `OCI_USER_OCID`, `OCI_FINGERPRINT`, `OCI_PRIVATE_KEY` | An API key of a user made for the check, in a group whose policy lets it manage the networks and instances `deploy/tofu/oci` makes in the tenancy and nothing else; the key's PEM, whole |
+
+The images are pulled with the job's own token, so no registry token is stored; the
+`ehos-ledger` package must grant this repository read access (*Manage Actions access*), as for the
+Cluster job. Then *Actions*, *Server check*, *Run workflow*, with the digest from a Publish index
+job's summary on `main`. The job's summary holds the steps and their times.
+
+The check's server is Always Free's 2 OCPUs and 12 GB, which a tenancy has one of: run it with no
+other ARM server up, your `trial` included, or the tenancy is billed for the second (on Pay As You
+Go) or `up` fails for capacity. If `down` fails, the run keeps the encrypted state as the artifact
+`server-check-state` for a week: download it into `~/.ehos/check/`, then run `mix
+ehos.server.check down` with the passphrase; a run cut off in the middle of `tofu apply` may have
+left the state locked (`tofu force-unlock`) or missing what it was making, which the console then
+shows. If even that is lost, every resource it made is tagged
+`ehos-installation: check` in Oracle's console.
+
 ## Troubleshooting
 
 | You see | Why | What to do |

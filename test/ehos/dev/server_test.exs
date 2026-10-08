@@ -1218,6 +1218,48 @@ defmodule Ehos.Dev.ServerTest do
     end
   end
 
+  describe "remote/2" do
+    test "runs a command on the server over SSH and returns its output and status, failures included",
+         %{opts: opts, dir: dir} do
+      File.mkdir_p!(dir)
+      File.write!(Path.join(dir, "server.tfvars.json"), "{}")
+      stub_tofu()
+
+      expect(CommandRunnerMock, :run, 2, fn "ssh", args ->
+        assert "ubuntu@#{@address}" in args
+        assert "UserKnownHostsFile=#{Path.join(dir, "known_hosts")}" in args
+
+        case List.last(args) do
+          "cat /proc/sys/kernel/random/boot_id" -> {"b1\n", 0}
+          "sudo systemctl reboot" -> {"Connection closed", 255}
+        end
+      end)
+
+      assert {:ok, {"b1\n", 0}} = Server.remote(opts, "cat /proc/sys/kernel/random/boot_id")
+      assert {:ok, {"Connection closed", 255}} = Server.remote(opts, "sudo systemctl reboot")
+    end
+
+    test "reaches an address it is given without reading OpenTofu's state", %{
+      opts: opts,
+      dir: dir
+    } do
+      File.mkdir_p!(dir)
+      File.write!(Path.join(dir, "server.tfvars.json"), "{}")
+
+      expect(CommandRunnerMock, :run, fn "ssh", args ->
+        assert "ubuntu@198.51.100.9" in args
+        {"", 0}
+      end)
+
+      assert {:ok, {"", 0}} = Server.remote(Keyword.put(opts, :address, "198.51.100.9"), "true")
+    end
+
+    test "says how to make the server when there is none", %{opts: opts} do
+      assert {:error, message} = Server.remote(opts, "true")
+      assert message =~ "mix ehos.server up"
+    end
+  end
+
   describe "host_key_fingerprints/2" do
     test "prints the address's keys as ssh-keygen -l does, and nothing for other hosts",
          %{tmp_dir: tmp_dir} do
