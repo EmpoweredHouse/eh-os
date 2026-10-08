@@ -79,8 +79,8 @@ defmodule Ehos.Dev.Server do
   def up(opts \\ []) do
     with {:ok, server} <- setup(opts),
          {:ok, public_key} <- read_public_key(server),
-         {:ok, ssh_from} <- ssh_from(opts),
-         {:ok, provider_vars} <- Provider.variables(server.provider, opts, server.place) do
+         {:ok, provider_vars} <- Provider.variables(server.provider, opts, server.place),
+         {:ok, ssh_from} <- ssh_from(opts) do
       # A plan refused for removing the server leaves the variables as they were, so the next
       # `up` without options plans what the server already is.
       before = File.read(vars_path(server))
@@ -350,7 +350,7 @@ defmodule Ehos.Dev.Server do
 
         case detect.() do
           {:ok, address} ->
-            {:ok, [address <> "/32"]}
+            ssh_cidrs([address], [])
 
           {:error, reason} ->
             {:error,
@@ -362,7 +362,9 @@ defmodule Ehos.Dev.Server do
     end
   end
 
-  defp ssh_cidrs([], cidrs), do: {:ok, Enum.reverse(cidrs)}
+  # The same block given twice, as `192.0.2.1` and `192.0.2.1/32`, is admitted once: GCP takes the
+  # list as it is.
+  defp ssh_cidrs([], cidrs), do: {:ok, cidrs |> Enum.reverse() |> Enum.uniq()}
 
   defp ssh_cidrs([value | rest], cidrs) do
     with {:ok, cidr} <- ssh_cidr(value), do: ssh_cidrs(rest, [cidr | cidrs])
@@ -401,17 +403,12 @@ defmodule Ehos.Dev.Server do
       network = network_address(ip, bits)
       cidr = "#{:inet.ntoa(network)}/#{bits}"
 
-      cond do
-        network != ip ->
-          {:error,
-           "--ssh-from #{value} has host bits set; give the block as #{cidr}, " <>
-             "or the address alone as #{:inet.ntoa(ip)}/32"}
-
-        cidr != "#{address}/#{prefix}" ->
-          {:error, "--ssh-from #{value} is not written as a CIDR block; give it as #{cidr}"}
-
-        true ->
-          {:ok, cidr}
+      if network == ip do
+        {:ok, cidr}
+      else
+        {:error,
+         "--ssh-from #{value} has host bits set; give the block as #{cidr}, " <>
+           "or the address alone as #{:inet.ntoa(ip)}/32"}
       end
     end
   end
@@ -442,7 +439,12 @@ defmodule Ehos.Dev.Server do
          "--ssh-from #{value} admits the whole internet; give the addresses SSH comes from"}
 
       {bits, ""} when bits in 1..32 ->
-        {:ok, bits}
+        if prefix == Integer.to_string(bits) do
+          {:ok, bits}
+        else
+          {:error,
+           "--ssh-from #{value} writes its prefix length as #{prefix}; write it as #{bits}"}
+        end
 
       _other ->
         {:error,

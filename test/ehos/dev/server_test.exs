@@ -112,15 +112,12 @@ defmodule Ehos.Dev.ServerTest do
       assert message =~ "--ssh-from 0.0.0.0/0 admits the whole internet"
     end
 
-    test "refuses a block written other than in its canonical form, saying which that is" do
-      for {value, canonical} <- [
-            {"192.0.2.0/024", "192.0.2.0/24"},
-            {"192.0.2.0/+24", "192.0.2.0/24"}
-          ] do
+    test "refuses a prefix length written other than as a plain number, saying how to write it" do
+      for {value, prefix} <- [{"192.0.2.0/024", "024"}, {"192.0.2.0/+24", "+24"}] do
         assert {:error, message} = Server.ssh_cidr(value)
 
         assert message =~
-                 "--ssh-from #{value} is not written as a CIDR block; give it as #{canonical}"
+                 "--ssh-from #{value} writes its prefix length as #{prefix}; write it as 24"
       end
     end
 
@@ -369,6 +366,12 @@ defmodule Ehos.Dev.ServerTest do
 
       vars = dir |> Path.join("server.tfvars.json") |> File.read!() |> Jason.decode!()
       assert vars["ssh_from"] == ["83.8.86.65/32", "192.0.2.0/24"]
+
+      assert {:ok, _message} =
+               Server.up(Keyword.put(opts, :ssh_from, ["83.8.86.65", "83.8.86.65/32"]))
+
+      vars = dir |> Path.join("server.tfvars.json") |> File.read!() |> Jason.decode!()
+      assert vars["ssh_from"] == ["83.8.86.65/32"]
     end
 
     # No runner is stubbed: a refused value runs nothing, on every provider.
