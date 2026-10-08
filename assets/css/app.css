@@ -14,6 +14,8 @@
 @source "../css";
 @source "../js";
 @source "../../lib/ehos_web";
+/* D-86: the design system's components, for the utilities their templates use. */
+@source "../../deps/ehos_design/packages/ehos_design/lib";
 
 /* A Tailwind plugin that makes "hero-#{ICON}" classes available.
    The heroicons installation itself is managed by your mix.exs */

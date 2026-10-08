@@ -14,6 +14,7 @@ defmodule EhosWeb.BindingsLive do
   use EhosWeb.Authorize, capability: "ehos.role_binding.manage", scope: :anywhere
 
   import EhosWeb.BindingComponents
+  import EhosDesign.Components, only: [picker: 1]
   import EhosWeb.CapabilityComponents
 
   alias Ehos.Applications
@@ -44,7 +45,14 @@ defmodule EhosWeb.BindingsLive do
           prompt="Choose a person or an agent"
           required
         />
-        <.role_picker id="role" groups={@role_groups} chosen={@role} />
+        <.picker
+          id="role"
+          name="binding[role_key]"
+          label="Role"
+          placeholder="Choose a role"
+          value={@role && @role.key}
+          options={role_options(@role_groups)}
+        />
         <%= case @role && @role.scopes do %>
           <% nil -> %>
             <.input
@@ -171,18 +179,13 @@ defmodule EhosWeb.BindingsLive do
   end
 
   @impl true
-  # A role chosen from the picker: where it can be bound follows from it.
-  def handle_event("choose_role", %{"role" => key}, socket) when is_binary(key),
-    do: {:noreply, assign(socket, :role, offered_role(socket, key))}
-
-  def handle_event("choose_role", _params, socket), do: {:noreply, socket}
-
   # What is entered so far is kept, so choosing a role does not reset the principal; and the role
-  # comes back with it when a form is recovered after a reconnect.
+  # comes back with it when a form is recovered after a reconnect. The picker sends its choice as
+  # `binding[role_key]` with the form's change (D-86): where it can be bound follows from it.
   def handle_event("draft", params, socket) do
     binding = if is_map(params), do: params["binding"]
     draft = strings(binding, ["principal_id", "scope", "role_key"])
-    role = offered_role(socket, draft["role_key"]) || socket.assigns.role
+    role = offered_role(socket, draft["role_key"])
 
     {:noreply,
      socket
@@ -193,12 +196,18 @@ defmodule EhosWeb.BindingsLive do
   def handle_event("bind", params, socket) do
     # Only strings reach the decision and the form: a crafted event can send anything.
     binding = if is_map(params), do: params["binding"]
-    params = strings(binding, ["principal_id", "role", "scope"])
-    %{"principal_id" => principal_id, "role" => role, "scope" => encoded} = params
+    params = strings(binding, ["principal_id", "role_key", "scope"])
+    %{"principal_id" => principal_id, "role_key" => key, "scope" => encoded} = params
+    # The role offered under the key the picker sent; a key the page did not offer, as a crafted
+    # event sends, goes to the decision as it is, to be refused and recorded there.
+    role =
+      case offered_role(socket, key) do
+        %{name: name} -> name
+        nil -> String.trim(key)
+      end
     # A scope the binder does not manage is refused as not offered; whether the role holds there,
     # `RoleBindings.bind/4` decides.
     binding_scope = Map.get(socket.assigns.scopes, encoded, :not_offered)
-    role = String.trim(role)
 
     if role == "" do
       # Nothing was asked for: no decision to record.
@@ -316,6 +325,13 @@ defmodule EhosWeb.BindingsLive do
         scope == :platform or not Authority.platform_only?(name),
         within_binder.(name, scope),
         do: {label, encode(scope)}
+  end
+
+  # The picker's options: each role offered, its title and what it grants, in its group.
+  defp role_options(groups) do
+    for {group, roles} <- groups do
+      {group, for(role <- roles, do: %{value: role.key, title: role.title, subtitle: role.subtitle})}
+    end
   end
 
   defp offered_role(_socket, key) when key in [nil, ""], do: nil

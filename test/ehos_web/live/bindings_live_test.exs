@@ -56,7 +56,11 @@ defmodule EhosWeb.BindingsLiveTest do
     end
   end
 
-  defp choose(view, role), do: view |> element("[id='role-option-#{role}']") |> render_click()
+  # The picker sends its choice with the form's change, as its hook dispatches it (D-86).
+  defp choose(view, role),
+    do: view |> element("#bind-form") |> render_change(%{binding: %{role_key: role}})
+
+  defp option(role), do: "#role-listbox [role=option][data-value='#{role}']"
 
   test "an administrator binds an application role in one environment, and sees it listed", c do
     grace = person_fixture()
@@ -73,15 +77,15 @@ defmodule EhosWeb.BindingsLiveTest do
     test "lists the roles grouped, each with its title and what it grants", c do
       view = open(c.conn, c.administrator)
 
-      assert has_element?(view, "#role-list h3", "Platform")
-      assert has_element?(view, "#role-list h3", "taxvision")
-      assert has_element?(view, "[id='role-option-ehos.administrator']")
+      assert has_element?(view, "#role-listbox .eh-listbox-group-label", "Platform")
+      assert has_element?(view, "#role-listbox .eh-listbox-group-label", "taxvision")
+      assert has_element?(view, option("ehos.administrator"))
 
       [row] =
         view
         |> render()
         |> LazyHTML.from_document()
-        |> LazyHTML.query("[id='role-option-taxvision.accountant']")
+        |> LazyHTML.query(option("taxvision.accountant"))
         |> Enum.to_list()
 
       # The title is the role's label from the contract; the subtitle, its name and what it grants.
@@ -90,7 +94,7 @@ defmodule EhosWeb.BindingsLiveTest do
 
     test "an application role is offered only where its version is in force", c do
       view = open(c.conn, c.administrator)
-      view |> element("[id='role-option-taxvision.accountant']") |> render_click()
+      choose(view, "taxvision.accountant")
 
       options =
         view
@@ -128,7 +132,7 @@ defmodule EhosWeb.BindingsLiveTest do
         view
         |> render()
         |> LazyHTML.from_document()
-        |> LazyHTML.query("[id^='role-option-taxvision.accountant']")
+        |> LazyHTML.query("#role-listbox [role=option][data-value^='taxvision.accountant']")
 
       texts = Enum.map(rows, &LazyHTML.text/1)
 
@@ -139,7 +143,7 @@ defmodule EhosWeb.BindingsLiveTest do
 
     test "a role that holds in one place alone is bound there without asking", c do
       view = open(c.conn, c.administrator)
-      view |> element("[id='role-option-ehos.people_reader']") |> render_click()
+      choose(view, "ehos.people_reader")
 
       assert has_element?(view, "#binding_scope_only", "the whole platform")
       refute has_element?(view, "#binding_scope")
@@ -171,7 +175,7 @@ defmodule EhosWeb.BindingsLiveTest do
       view = open(c.conn, c.administrator)
 
       view |> form("#bind-form", binding: %{principal_id: grace.id}) |> render_change()
-      view |> element("[id='role-option-taxvision.accountant']") |> render_click()
+      choose(view, "taxvision.accountant")
 
       assert has_element?(view, ~s(#binding_principal_id option[selected][value="#{grace.id}"]))
     end
@@ -200,12 +204,12 @@ defmodule EhosWeb.BindingsLiveTest do
     view = open(c.conn, app_admin)
 
     # FM-17: they hold less than it grants anywhere they manage, so the list has it nowhere.
-    refute has_element?(view, "[id='role-option-ehos.administrator']")
+    refute has_element?(view, option("ehos.administrator"))
 
     render_hook(view, "bind", %{
       "binding" => %{
         "principal_id" => app_admin.id,
-        "role" => "ehos.administrator",
+        "role_key" => "ehos.administrator",
         "scope" => "application:#{c.app}"
       }
     })
@@ -237,7 +241,7 @@ defmodule EhosWeb.BindingsLiveTest do
       render_submit(view, "bind", %{
         "binding" => %{
           "principal_id" => grace.id,
-          "role" => "taxvision.accountant",
+          "role_key" => "taxvision.accountant",
           "scope" => "application:#{c.app}:#{c.production.id}"
         }
       })
@@ -329,7 +333,7 @@ defmodule EhosWeb.BindingsLiveTest do
     view = open(c.conn, c.administrator)
 
     render_hook(view, "bind", %{
-      "binding" => %{"principal_id" => %{"x" => "y"}, "role" => %{}, "scope" => ["a"]}
+      "binding" => %{"principal_id" => %{"x" => "y"}, "role_key" => %{}, "scope" => ["a"]}
     })
 
     # A role that is not text is no role: nothing is asked for, and nothing recorded.
@@ -338,7 +342,7 @@ defmodule EhosWeb.BindingsLiveTest do
     render_hook(view, "bind", %{
       "binding" => %{
         "principal_id" => %{"x" => "y"},
-        "role" => "ehos.people_reader",
+        "role_key" => "ehos.people_reader",
         "scope" => ["a"]
       }
     })
@@ -368,7 +372,7 @@ defmodule EhosWeb.BindingsLiveTest do
     render_hook(view, "bind", %{
       "binding" => %{
         "principal_id" => c.administrator.id,
-        "role" => long,
+        "role_key" => long,
         "scope" => "application:#{c.app}:#{c.staging.id}"
       }
     })
