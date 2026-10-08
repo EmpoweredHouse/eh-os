@@ -93,8 +93,8 @@ defmodule EhosWeb.PeopleLiveMailTest do
 
       html =
         bindings
-        |> form("#bind-form", binding: %{principal_id: other.id})
-        |> render_submit(%{"binding" => %{"scope" => "platform"}})
+        |> form("#bind-form", binding: %{principal_id: other.id, scope: "platform"})
+        |> render_submit()
 
       assert html =~ "earlier sign-in link no longer works"
     end
@@ -146,8 +146,8 @@ defmodule EhosWeb.PeopleLiveMailTest do
       view |> element("[id='role-option-ehos.platform_operator']") |> render_click()
 
       view
-      |> form("#bind-form", binding: %{principal_id: person.id})
-      |> render_submit(%{"binding" => %{"scope" => "platform"}})
+      |> form("#bind-form", binding: %{principal_id: person.id, scope: "platform"})
+      |> render_submit()
     end
 
     # With mail, and a link to end: they can ask for another.

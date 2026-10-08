@@ -38,14 +38,25 @@ defmodule EhosWeb.BindingsLiveTest do
     view
   end
 
-  # #295: the role is picked from the list, and where it holds follows from it.
+  # #295: the role is picked from the list, and where it holds follows from it: the scope sent is
+  # one the form shows for that role, never one added to the request.
   defp bind(view, principal, role, scope) do
-    view |> element("[id='role-option-#{role}']") |> render_click()
+    choose(view, role)
 
-    view
-    |> form("#bind-form", binding: %{principal_id: principal.id})
-    |> render_submit(%{"binding" => %{"scope" => scope}})
+    if has_element?(view, "#binding_scope_only") do
+      assert has_element?(view, ~s(#binding_scope_value[value="#{scope}"]))
+
+      view
+      |> form("#bind-form", binding: %{principal_id: principal.id})
+      |> render_submit()
+    else
+      view
+      |> form("#bind-form", binding: %{principal_id: principal.id, scope: scope})
+      |> render_submit()
+    end
   end
+
+  defp choose(view, role), do: view |> element("[id='role-option-#{role}']") |> render_click()
 
   test "an administrator binds an application role in one environment, and sees it listed", c do
     grace = person_fixture()
@@ -104,6 +115,27 @@ defmodule EhosWeb.BindingsLiveTest do
       refute has_element?(view, "#binding_scope")
     end
 
+    test "a form sent with no role says so, and records nothing", c do
+      grace = person_fixture()
+      view = open(c.conn, c.administrator)
+      before = Repo.aggregate(Event, :count)
+
+      html = view |> form("#bind-form", binding: %{principal_id: grace.id}) |> render_submit()
+
+      assert html =~ "Choose a role."
+      assert Repo.aggregate(Event, :count) == before
+    end
+
+    test "the role chosen comes back with a form recovered after a reconnect", c do
+      view = open(c.conn, c.administrator)
+
+      view
+      |> form("#bind-form")
+      |> render_change(%{"binding" => %{"role_key" => "ehos.people_reader"}})
+
+      assert has_element?(view, "#binding_scope_only", "the whole platform")
+    end
+
     test "the person chosen stays chosen when the role is", c do
       grace = person_fixture()
       view = open(c.conn, c.administrator)
@@ -131,14 +163,24 @@ defmodule EhosWeb.BindingsLiveTest do
            )
   end
 
-  test "an application administrator binding ehos.administrator is refused and told why", c do
+  test "an application administrator is not offered ehos.administrator, and binding it is refused",
+       c do
     app_admin = person_fixture()
     bind_role(app_admin, "ehos.application_administrator", {:application, c.app})
     view = open(c.conn, app_admin)
 
-    html = bind(view, app_admin, "ehos.administrator", "application:#{c.app}")
+    # FM-17: they hold less than it grants anywhere they manage, so the list has it nowhere.
+    refute has_element?(view, "[id='role-option-ehos.administrator']")
 
-    assert html =~ "every capability ehos.administrator grants"
+    render_hook(view, "bind", %{
+      "binding" => %{
+        "principal_id" => app_admin.id,
+        "role" => "ehos.administrator",
+        "scope" => "application:#{c.app}"
+      }
+    })
+
+    assert has_element?(view, "#flash-error", "every capability ehos.administrator grants")
     refute Repo.get_by(RoleBinding, principal_id: app_admin.id, role: "ehos.administrator")
   end
 
@@ -153,6 +195,8 @@ defmodule EhosWeb.BindingsLiveTest do
 
     view = open(c.conn, staging_admin)
     grace = person_fixture()
+    choose(view, "taxvision.accountant")
+    assert has_element?(view, "#binding_scope_only", "taxvision in staging")
 
     refute has_element?(
              view,
@@ -256,6 +300,17 @@ defmodule EhosWeb.BindingsLiveTest do
 
     render_hook(view, "bind", %{
       "binding" => %{"principal_id" => %{"x" => "y"}, "role" => %{}, "scope" => ["a"]}
+    })
+
+    # A role that is not text is no role: nothing is asked for, and nothing recorded.
+    assert has_element?(view, "#flash-error", "Choose a role.")
+
+    render_hook(view, "bind", %{
+      "binding" => %{
+        "principal_id" => %{"x" => "y"},
+        "role" => "ehos.people_reader",
+        "scope" => ["a"]
+      }
     })
 
     # The scope it sent is none the page offered, which is the first refusal.

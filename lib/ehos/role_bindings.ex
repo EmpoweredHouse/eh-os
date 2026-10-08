@@ -255,7 +255,9 @@ defmodule Ehos.RoleBindings do
   # P-6: an application role is bound in one environment, never at a wider scope.
   defp role_capabilities(_role, _binding_scope), do: {:error, :needs_environment}
 
-  defp namespace(role), do: role |> String.split(".", parts: 2) |> hd()
+  @doc "The part of a role's name before its first dot: `ehos`, or the application it belongs to."
+  @spec namespace(String.t()) :: String.t()
+  def namespace(role), do: role |> String.split(".", parts: 2) |> hd()
 
   defp in_force(application_id, environment_id),
     do: Applications.roles_in_force(application_id, environment_id) || %{}
@@ -263,12 +265,26 @@ defmodule Ehos.RoleBindings do
   defp not_escalating(_binder, :application, _capabilities, _binding_scope), do: :ok
 
   defp not_escalating(binder, :platform, capabilities, binding_scope) do
-    authority_scope = authority_scope(binding_scope)
-
-    if Enum.all?(capabilities, &Authority.allowed?(binder, &1, authority_scope)),
+    if holds_all?(binder, capabilities, authority_scope(binding_scope)),
       do: :ok,
       else: {:error, :escalation}
   end
+
+  @doc """
+  Whether binding the platform role `role` at `scope`, by ids, would not raise `binder` above
+  themselves: they hold every capability it grants there (FM-17). What the bindings page offers
+  follows it; `bind/4` decides, and records.
+  """
+  @spec within_binder?(Person.t() | nil, String.t(), Authority.scope()) :: boolean()
+  def within_binder?(binder, role, scope) do
+    case Map.fetch(Authority.roles(), role) do
+      {:ok, capabilities} -> holds_all?(binder, capabilities, scope)
+      :error -> false
+    end
+  end
+
+  defp holds_all?(binder, capabilities, scope),
+    do: Enum.all?(capabilities, &Authority.allowed?(binder, &1, scope))
 
   # FM-18: an agent never holds more than its owner, whatever its role's kind. A disabled owner
   # holds nothing, so their agent can be bound nothing.
