@@ -86,6 +86,61 @@ defmodule Ehos.Dev.ServerTest do
     end
   end
 
+  describe "ssh_cidr/1" do
+    test "reads an address alone as /32 and a CIDR block as given" do
+      assert Server.ssh_cidr("83.8.86.65") == {:ok, "83.8.86.65/32"}
+      assert Server.ssh_cidr("83.8.86.65/32") == {:ok, "83.8.86.65/32"}
+      assert Server.ssh_cidr("10.0.0.0/8") == {:ok, "10.0.0.0/8"}
+      assert Server.ssh_cidr("128.0.0.0/1") == {:ok, "128.0.0.0/1"}
+    end
+
+    test "refuses host bits, naming the block and the address either could mean" do
+      assert {:error, message} = Server.ssh_cidr("83.8.86.65/24")
+      assert message =~ "--ssh-from 83.8.86.65/24 has host bits set"
+      assert message =~ "83.8.86.0/24" and message =~ "83.8.86.65/32"
+    end
+
+    test "refuses IPv6, which no module admits SSH over" do
+      for value <- ["2001:db8::1", "2001:db8::/32", "::ffff:192.0.2.1"] do
+        assert {:error, message} = Server.ssh_cidr(value)
+        assert message =~ "--ssh-from #{value} is IPv6"
+      end
+    end
+
+    test "refuses the whole internet" do
+      assert {:error, message} = Server.ssh_cidr("0.0.0.0/0")
+      assert message =~ "--ssh-from 0.0.0.0/0 admits the whole internet"
+    end
+
+    test "refuses a prefix length written other than as a plain number, saying how to write it" do
+      for {value, prefix} <- [{"192.0.2.0/024", "024"}, {"192.0.2.0/+24", "+24"}] do
+        assert {:error, message} = Server.ssh_cidr(value)
+
+        assert message =~
+                 "--ssh-from #{value} writes its prefix length as #{prefix}; write it as 24"
+      end
+    end
+
+    test "refuses what is not an address" do
+      for value <-
+            [
+              "",
+              "host.example",
+              "192.0.2",
+              "192.0.2.256",
+              "192.0.2.0/",
+              "192.0.2.0/33",
+              "192.0.2.0/-1",
+              "192.0.2.0/24/8",
+              " 192.0.2.1",
+              "192.0.2.1/32 "
+            ] do
+        assert {:error, message} = Server.ssh_cidr(value)
+        assert message =~ "--ssh-from #{value} is not an IPv4 address or CIDR block"
+      end
+    end
+  end
+
   describe "up/1" do
     test "writes the variables, applies the module with the state encrypted, and waits for k3s",
          %{opts: opts, dir: dir} do
@@ -300,6 +355,43 @@ defmodule Ehos.Dev.ServerTest do
 
       vars = dir |> Path.join("server.tfvars.json") |> File.read!() |> Jason.decode!()
       assert vars["ssh_from"] == ["192.0.2.0/24"]
+    end
+
+    test "admits a bare --ssh-from address as that address alone", %{opts: opts, dir: dir} do
+      stub(CommandRunnerMock, :run_env, fn "tofu", args, _env -> tofu(args) end)
+      stub(CommandRunnerMock, :run, fn "ssh", _args -> {"status: done\n", 0} end)
+
+      assert {:ok, _message} =
+               Server.up(Keyword.put(opts, :ssh_from, ["83.8.86.65", "192.0.2.0/24"]))
+
+      vars = dir |> Path.join("server.tfvars.json") |> File.read!() |> Jason.decode!()
+      assert vars["ssh_from"] == ["83.8.86.65/32", "192.0.2.0/24"]
+
+      assert {:ok, _message} =
+               Server.up(Keyword.put(opts, :ssh_from, ["83.8.86.65", "83.8.86.65/32"]))
+
+      vars = dir |> Path.join("server.tfvars.json") |> File.read!() |> Jason.decode!()
+      assert vars["ssh_from"] == ["83.8.86.65/32"]
+    end
+
+    # No runner is stubbed: a refused value runs nothing, on every provider.
+    test "refuses an --ssh-from value the clouds would refuse before running anything, naming it",
+         %{opts: opts, dir: dir} do
+      for provider <- [
+            [],
+            [provider: "aws", aws_profile: "ehos"],
+            [provider: "gcp", gcp_project: "p"]
+          ],
+          value <- ["192.0.2.1/24", "2001:db8::1", "0.0.0.0/0", "host.example", "192.0.2.0/33"] do
+        opts =
+          opts
+          |> Keyword.merge(provider)
+          |> Keyword.merge(env: fn _ -> nil end, ssh_from: ["198.51.100.0/24", value])
+
+        assert {:error, message} = Server.up(opts)
+        assert message =~ "--ssh-from #{value} "
+        refute File.exists?(Path.join(dir, "server.tfvars.json"))
+      end
     end
 
     test "says where to try again when Oracle has no Ampere capacity", %{opts: opts} do
