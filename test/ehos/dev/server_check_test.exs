@@ -301,6 +301,9 @@ defmodule Ehos.Dev.ServerCheckTest do
             # Keepalives unanswered, which `LogLevel=ERROR` does not print.
             {"", :passed},
             {"kex_exchange_identification: Connection closed by remote host", :failed},
+            {"Received disconnect from 203.0.113.7 port 22:2: Too many authentication failures",
+             :failed},
+            {"Connection timed out during banner exchange", :failed},
             {"kex_exchange_identification: read: Connection reset by peer", :failed},
             {"ssh: connect to host 203.0.113.7 port 22: Connection timed out", :failed},
             {"Permission denied (publickey).", :failed}

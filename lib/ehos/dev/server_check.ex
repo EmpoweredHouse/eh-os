@@ -56,6 +56,10 @@ defmodule Ehos.Dev.ServerCheck do
     "Could not resolve hostname",
     "Permission denied",
     "Host key verification failed",
+    "Too many authentication failures",
+    "Unable to negotiate",
+    "banner exchange",
+    "Load key",
     "REMOTE HOST IDENTIFICATION HAS CHANGED"
   ]
   # The governance container's HTTP port, which no pod in an environment may reach (G-23).
