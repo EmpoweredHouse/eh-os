@@ -91,4 +91,59 @@ defmodule Ehos.Dev.TofuTest do
     assert [[version, _sha256]] = Enum.uniq(defaults)
     assert String.replace(version, "+", "-") == local
   end
+
+  # A mistake in the first-boot document shows only on the next server made from nothing, as a
+  # first boot in `status: error` (#261). So the document is rendered by OpenTofu's own
+  # templatefile(), as every module renders it, and each command is parsed by the shell that runs it.
+  # It needs OpenTofu, which `mix check` needs as well.
+  test "the first-boot document renders to cloud-config whose commands parse as shell and install the pinned k3s",
+       %{tmp_dir: tmp_dir} do
+    version = "v1.2.3+k3s4"
+    sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+    document = render_cloud_init(%{k3s_version: version, k3s_install_sha256: sha256}, tmp_dir)
+
+    assert "#cloud-config\n" <> _ = document
+    assert %{"runcmd" => [_ | _] = commands} = YamlElixir.read_from_string!(document)
+
+    scripts = Enum.map(commands, &shell_script/1)
+
+    for script <- scripts do
+      {output, status} = System.cmd("sh", ["-n", "-c", script], stderr_to_stdout: true)
+      assert status == 0, "`sh -n` refused a command:\n#{output}"
+    end
+
+    assert [install] = Enum.filter(scripts, &String.contains?(&1, "k3s-install.sh"))
+    assert "set -eu; " <> _ = install
+    assert install =~ "'https://raw.githubusercontent.com/k3s-io/k3s/v1.2.3%2Bk3s4/install.sh'"
+    assert install =~ "echo '#{sha256}  /root/k3s-install.sh' | sha256sum -c -;"
+    assert install =~ "INSTALL_K3S_VERSION='#{version}' "
+  end
+
+  # `tofu console` reads its expression from standard input, which System.cmd/3 cannot write, so a
+  # shell hands it over. The directory holds no configuration, so nothing has to be initialised.
+  defp render_cloud_init(vars, tmp_dir) do
+    arguments = Enum.map_join(vars, ", ", fn {name, value} -> ~s(#{name} = "#{value}") end)
+    expression = ~s[base64encode(templatefile("k3s.yaml.tftpl", {#{arguments}}))]
+
+    case System.cmd(
+           "sh",
+           [
+             "-c",
+             ~s(printf '%s\\n' "$1" | tofu -chdir=deploy/tofu/cloud-init console -no-color),
+             "sh",
+             expression
+           ],
+           env: [{"TF_DATA_DIR", tmp_dir}, {"TF_IN_AUTOMATION", "1"}],
+           stderr_to_stdout: true
+         ) do
+      {output, 0} -> output |> String.trim() |> String.trim("\"") |> Base.decode64!()
+      {output, status} -> flunk("`tofu console` exited with #{status}:\n#{output}")
+    end
+  end
+
+  # cloud-init runs a string item with `sh -c`, and a list as the program and its arguments.
+  defp shell_script(command) when is_binary(command), do: command
+  defp shell_script(["sh", "-c", script]), do: script
+  defp shell_script(command), do: flunk("not a shell command: #{inspect(command)}")
 end
