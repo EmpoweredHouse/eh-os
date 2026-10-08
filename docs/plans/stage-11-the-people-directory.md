@@ -18,17 +18,17 @@ a step's issue is opened when the step starts.
 | 4 · The console for people without a platform capability (D-82) | ☑ merged on 8 October 2026 (`60eb541`) | [#240](https://github.com/EmpoweredHouse/eh-os/issues/240); PR #243; follow-up #242 |
 | 5 · `needs.people` in `ehos.yaml/v3` and the manifest (D-81) | ☑ merged on 8 October 2026 (`d2cdef4`) | [#244](https://github.com/EmpoweredHouse/eh-os/issues/244); PR #263; follow-up #247 |
 | 6 · The workload principal and the people manager's agreement (D-81) | ☑ merged on 8 October 2026 (`d2307d6`) | [#266](https://github.com/EmpoweredHouse/eh-os/issues/266); PR #271 |
-| 7 · `client_credentials` and a workload at `/api/people` (D-81) | ◐ reviewed, PR open | [#274](https://github.com/EmpoweredHouse/eh-os/issues/274) |
-| 8 · The people client in `eh_os_contract_auth` (D-81, eh-os-contract) | ☐ | — |
+| 7 · `client_credentials` and a workload at `/api/people` (D-81) | ☑ merged on 8 October 2026 (`8ae669f`) | [#274](https://github.com/EmpoweredHouse/eh-os/issues/274); PR #275 |
+| 8 · The people client in `eh_os_contract_auth` (D-81, eh-os-contract) | ◐ started in eh-os-contract on `ehos/stage-11-people-client` | [eh-os-contract#252](https://github.com/EmpoweredHouse/eh-os-contract/issues/252) |
 | 9 · appunite-equipment chooses an employee from EHOS | ☐ | — |
 | 10 · The closing test | ☐ | — |
 | 11 · Close the stage | ☐ | — |
 
-**Current:** steps 1 to 6 are merged. Step 7 is reviewed, its pull request open on `main`: the
-`client_credentials` grant, the workload's credential and its reading at `/api/people`.
+**Current:** steps 1 to 7 are merged. Step 8 is in eh-os-contract (#252 there): the people client
+in `eh_os_contract_auth` and the generator's `ehos.manifest/v3`, under review.
 
-**Next:** merge step 7's pull request once every check, Cluster included, is green; then step 8,
-the people client in `eh_os_contract_auth` (eh-os-contract).
+**Next:** merge and tag step 8 in eh-os-contract; then `docs/ehos-yaml.md`'s example moves to v3
+here, and step 9, appunite-equipment's form.
 
 ## Context
 
