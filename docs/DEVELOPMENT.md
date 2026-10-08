@@ -245,11 +245,12 @@ in Oracle's console: starting an Ampere instance again needs capacity as making 
 
 SSH is admitted only from the addresses `up` wrote. Many home and mobile connections change their
 public address, and the cloud's firewall then drops SSH without an answer: run `mix ehos.server up`
-again, which admits the current address and changes nothing else, or give `--ssh-from` the range
-your provider assigns from. A network with two connections to the internet, as some offices have,
-sends requests from either address: when SSH still times out after `up`, compare
-`curl -4 https://ifconfig.me` and `curl -4 https://api.ipify.org`, and give `--ssh-from` once for
-each address.
+again, which replaces the admitted addresses with this machine's current one and changes nothing
+else, or give `--ssh-from` the range your provider assigns from. A network with two connections to
+the internet, as some offices have, sends requests from either address: when SSH still times out
+after `up`, run `curl -4 https://checkip.amazonaws.com`, which `up` asks, a few times, and
+`curl -4 https://ifconfig.me` once or twice. Then give `--ssh-from` for each address you saw, as
+`<address>/32`, on every later `up` too, since a run without `--ssh-from` admits one address only.
 
 ### EHOS on that server
 

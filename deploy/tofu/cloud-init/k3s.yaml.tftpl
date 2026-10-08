@@ -24,15 +24,15 @@ runcmd:
   # item under `set -e`: cloud-init runs its items one after another whatever each returned, so
   # a failed check in an item of its own would not stop the next from running the script. A
   # failure here ends the first boot in `status: error`, which `mix ehos.server up` reports.
-  # A network made in the same apply does not route to the internet for the first half minute
-  # or more of the server's first boot: every connection is refused at once (#237). The script is
-  # fetched with retries for up to five minutes, and the install, whose own downloads do not
-  # retry, runs up to three times. A wrong checksum is not retried.
+  # A network made in the same apply may not reach the internet yet at first boot (#237): the
+  # script is fetched with retries for at most five minutes, each attempt bounded, and the
+  # install, whose own downloads do not retry, runs up to three times. A wrong checksum of the
+  # script is not retried.
   - - sh
     - -c
     - >-
       set -eu;
-      curl -sSfL --retry 60 --retry-delay 5 --retry-all-errors 'https://raw.githubusercontent.com/k3s-io/k3s/${replace(k3s_version, "+", "%2B")}/install.sh' -o /root/k3s-install.sh;
+      curl -sSfL --connect-timeout 10 --max-time 60 --retry 60 --retry-delay 5 --retry-max-time 300 --retry-all-errors 'https://raw.githubusercontent.com/k3s-io/k3s/${replace(k3s_version, "+", "%2B")}/install.sh' -o /root/k3s-install.sh;
       echo '${k3s_install_sha256}  /root/k3s-install.sh' | sha256sum -c -;
       for attempt in 1 2 3; do
       INSTALL_K3S_VERSION='${k3s_version}' sh /root/k3s-install.sh && break;
