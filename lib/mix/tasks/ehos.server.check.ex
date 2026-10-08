@@ -88,6 +88,11 @@ defmodule Mix.Tasks.Ehos.Server.Check do
 
   defp command([], options, opts) do
     if is_nil(opts[:digest]), do: Mix.raise(@usage)
+
+    # Checked before a server is made, which a digest refused only at the install would waste.
+    unless opts[:digest] =~ ~r/\Asha256:[0-9a-f]{64}\z/,
+      do: Mix.raise("--digest must be sha256: and 64 hex digits, the index CI published")
+
     key = Keyword.get(options, :ssh_key, "~/.ssh/ehos_#{opts[:name]}")
 
     with {:ok, key} <- ServerCheck.ssh_key(key) do

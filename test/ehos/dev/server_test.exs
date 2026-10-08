@@ -1000,6 +1000,21 @@ defmodule Ehos.Dev.ServerTest do
       assert {:ok, {"Connection closed", 255}} = Server.remote(opts, "sudo systemctl reboot")
     end
 
+    test "reaches an address it is given without reading OpenTofu's state", %{
+      opts: opts,
+      dir: dir
+    } do
+      File.mkdir_p!(dir)
+      File.write!(Path.join(dir, "server.tfvars.json"), "{}")
+
+      expect(CommandRunnerMock, :run, fn "ssh", args ->
+        assert "ubuntu@198.51.100.9" in args
+        {"", 0}
+      end)
+
+      assert {:ok, {"", 0}} = Server.remote(Keyword.put(opts, :address, "198.51.100.9"), "true")
+    end
+
     test "says how to make the server when there is none", %{opts: opts} do
       assert {:error, message} = Server.remote(opts, "true")
       assert message =~ "mix ehos.server up"

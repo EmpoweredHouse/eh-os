@@ -247,6 +247,71 @@ defmodule Ehos.Dev.ServerCheckTest do
       assert serving.detail == "ledger did not record the clerk's entry: timeout"
     end
 
+    test "fails the restart at once when the reboot does not start", %{opts: opts} do
+      remote = fn opts, command ->
+        if command =~ "reboot",
+          do: {:ok, {"sudo: a terminal is required", 1}},
+          else: remote(opts, command)
+      end
+
+      assert {:error, steps} = ServerCheck.run(Keyword.put(opts, :remote, remote))
+      restart = Enum.find(steps, &(&1.id == "restart"))
+      assert restart.detail =~ "`sudo systemctl reboot` failed with exit status 1"
+    end
+
+    test "reports a step that raises as failed, with the summary still written", %{opts: opts} do
+      install = fn _opts -> raise "helm crashed" end
+
+      assert {:error, steps} = ServerCheck.run(Keyword.put(opts, :install, install))
+      assert Enum.at(steps, 2).detail == "The step raised: helm crashed"
+      assert ServerCheck.summary(steps) =~ "The step raised: helm crashed"
+    end
+
+    test "takes governance pods gone before kubectl looked as gone", %{opts: opts} do
+      Process.put(:kubectl_answers, [
+        {["-n", "ehos-system", "wait"], {"error: no matching resources found", 1}}
+      ])
+
+      assert {:ok, _steps} = ServerCheck.run(opts)
+    end
+
+    test "does not count Traefik's 404 after the restart as the console answering", %{opts: opts} do
+      http = fn request ->
+        headers = Map.new(request[:headers])
+
+        if headers["host"] == @host and Process.get(:boot) == "boot-2" and
+             Process.get(:traefik_404, 2) > 0 do
+          Process.put(:traefik_404, Process.get(:traefik_404, 2) - 1)
+          {:ok, %{status: 404, body: "404 page not found\n"}}
+        else
+          http(request)
+        end
+      end
+
+      assert {:ok, _steps} = ServerCheck.run(Keyword.put(opts, :http, http))
+      assert Process.get(:traefik_404) == 0
+    end
+
+    test "starts no step past its budget", %{opts: opts} do
+      clock = fn -> Process.put(:now, Process.get(:now, 0) + 60_000) || 0 end
+
+      assert {:error, steps} = ServerCheck.run(Keyword.merge(opts, clock: clock, budget: 4))
+      {passed, [failed | not_run]} = Enum.split_while(steps, &(&1.outcome == :passed))
+      assert passed != [] and failed.outcome == :failed and failed.ms == nil
+      assert failed.detail == "Not started: the run's budget is spent"
+      assert Enum.all?(not_run, &(&1.outcome == :not_run))
+    end
+
+    test "refuses a governance pod address that is not one, before any probe", %{opts: opts} do
+      Process.put(:kubectl_answers, [
+        {["-n", "ehos-system", "get", "pod"], {"10.0.0.1'; rm -rf /", 0}}
+      ])
+
+      assert {:error, steps} = ServerCheck.run(opts)
+      assert Enum.find(steps, &(&1.id == "g23")).detail =~ "is not one"
+      refute Enum.any?(Process.get(:calls), fn {_kubectl, args} -> "create" in args end)
+    end
+
     test "says when the tunnel's record names no address", %{opts: opts} do
       assert {:error, steps} =
                ServerCheck.run(Keyword.put(opts, :tunnel, fn _opts -> {:ok, ""} end))
@@ -283,7 +348,8 @@ defmodule Ehos.Dev.ServerCheckTest do
       summary = ServerCheck.summary(steps, digest: @digest, provider: "oci")
       assert summary =~ "EHOS `#{@digest}` on `oci`, with `#{ServerCheck.ledger_image()}`"
       assert summary =~ "| Server made from nothing (`mix ehos.server up`) | passed | 1 min 0 s |"
-      assert summary =~ "**From nothing to the application serving: 5.0 min**, against 23.4 min"
+      # A minute a step, and one more for the deploy's wait for ledger's workload.
+      assert summary =~ "**From nothing to the application serving: 6.0 min**, against 23.4 min"
     end
 
     test "says when the application never served", %{opts: opts} do

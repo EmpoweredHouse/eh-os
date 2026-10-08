@@ -185,8 +185,9 @@ asks nothing and reads no keychain. CI's **Server check** workflow runs both, st
 #259), on Oracle for now.
 
 Before the first run, in the repository's *Settings*, *Environments*, make the environment
-`server-check` (add yourself as its required reviewer, and limit it to `main` once a run has
-passed) and give it these secrets:
+`server-check`, with yourself as its required reviewer: until it is limited to `main`, which it
+should be once a run has passed, anyone who may push a branch could run changed code with its
+secrets, and the reviewer is what stops that. Give it these secrets:
 
 | Secret | What |
 | --- | --- |
@@ -203,7 +204,9 @@ The check's server is Always Free's 2 OCPUs and 12 GB, which a tenancy has one o
 other ARM server up, your `trial` included, or the tenancy is billed for the second (on Pay As You
 Go) or `up` fails for capacity. If `down` fails, the run keeps the encrypted state as the artifact
 `server-check-state` for a week: download it into `~/.ehos/check/`, then run `mix
-ehos.server.check down` with the passphrase. If even that is lost, every resource it made is tagged
+ehos.server.check down` with the passphrase; a run cut off in the middle of `tofu apply` may have
+left the state locked (`tofu force-unlock`) or missing what it was making, which the console then
+shows. If even that is lost, every resource it made is tagged
 `ehos-installation: check` in Oracle's console.
 
 ## Troubleshooting

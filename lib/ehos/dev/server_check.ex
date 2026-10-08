@@ -88,6 +88,8 @@ defmodule Ehos.Dev.ServerCheck do
       `Ehos.Dev.Server`'s and `Ehos.Dev.Install`'s; for tests.
     * `:runner`, `:progress`, `:sleep` — as for `Ehos.Dev.Server`.
     * `:http` — makes one HTTPS request from Req's options. Defaults to Req; for tests.
+    * `:budget` — minutes after which no step is started, 50 unless given. A step started before
+      then runs to its own bounds.
     * `:clock` — milliseconds from a fixed point; for tests.
   """
   @spec run(keyword()) :: {:ok | :error, [step()]}
@@ -103,7 +105,9 @@ defmodule Ehos.Dev.ServerCheck do
       {"restart", "Server restarted", &restart/1}
     ]
 
-    {results, _ctx} = Enum.map_reduce(steps, context(opts), &run_step/2)
+    ctx = context(opts)
+    ctx = Map.put(ctx, :deadline, ctx.clock.() + Keyword.get(opts, :budget, 50) * 60_000)
+    {results, _ctx} = Enum.map_reduce(steps, ctx, &run_step/2)
     outcome = if Enum.all?(results, &(&1.outcome == :passed)), do: :ok, else: :error
     {outcome, results}
   end
@@ -113,17 +117,41 @@ defmodule Ehos.Dev.ServerCheck do
      :stopped}
   end
 
-  defp run_step({id, title, fun}, ctx) do
+  # A step is not started past the run's budget, so a CI step's own bound, a little above it,
+  # stops the run between steps rather than in the middle of `tofu apply`.
+  defp run_step({id, title, fun}, %{deadline: deadline} = ctx) do
+    if ctx.clock.() >= deadline do
+      {%{
+         id: id,
+         title: title,
+         outcome: :failed,
+         ms: nil,
+         detail: "Not started: the run's budget is spent"
+       }, :stopped}
+    else
+      timed_step({id, title, fun}, ctx)
+    end
+  end
+
+  defp timed_step({id, title, fun}, ctx) do
     ctx.progress.(title)
     started = ctx.clock.()
 
     {outcome, detail, next} =
-      case fun.(ctx) do
+      case attempt(fun, ctx) do
         {:ok, detail, ctx} -> {:passed, detail, ctx}
-        {:error, message} -> {:failed, message, :stopped}
+        {:error, message} when is_binary(message) -> {:failed, message, :stopped}
+        other -> {:failed, "The step ended with #{inspect(other, limit: 5)}", :stopped}
       end
 
     {%{id: id, title: title, outcome: outcome, ms: ctx.clock.() - started, detail: detail}, next}
+  end
+
+  # A step that raises is a failed step, so the run still ends with its summary.
+  defp attempt(fun, ctx) do
+    fun.(ctx)
+  rescue
+    exception -> {:error, "The step raised: " <> Exception.message(exception)}
   end
 
   @doc """
@@ -231,7 +259,7 @@ defmodule Ehos.Dev.ServerCheck do
            await(
              ctx,
              "The operator did not make ledger's workload within 5 minutes",
-             60,
+             300,
              5_000,
              fn ->
                match?({_output, 0}, kubectl_result(ctx, ["get", "deployment", "ledger"]))
@@ -283,16 +311,7 @@ defmodule Ehos.Dev.ServerCheck do
       checked =
         with :ok <- Install.kubectl(ctx.target, ["scale", "--replicas=0" | @governance]),
              :ok <-
-               Install.kubectl(ctx.target, [
-                 "-n",
-                 @system_namespace,
-                 "wait",
-                 "--for=delete",
-                 "pod",
-                 "-l",
-                 @governance_pods,
-                 "--timeout=2m"
-               ]),
+               governance_pods_gone(ctx),
              :ok <- console_unavailable(ctx),
              do: ledger_decides(ctx)
 
@@ -314,6 +333,23 @@ defmodule Ehos.Dev.ServerCheck do
           {:error, message <> "\nEHOS did not come back: " <> back}
       end
     end
+  end
+
+  # kubectl says "no matching resources found", and fails, when the pods went before it looked.
+  defp governance_pods_gone(ctx) do
+    wait = ["wait", "--for=delete", "pod", "-l", @governance_pods, "--timeout=2m"]
+
+    case kubectl_result(ctx, ["-n", @system_namespace | wait]) do
+      {_output, 0} -> :ok
+      {output, 1} when is_binary(output) -> gone_already(output)
+      result -> {:error, "The governance pods did not go: " <> describe(result)}
+    end
+  end
+
+  defp gone_already(output) do
+    if output =~ "no matching resources found",
+      do: :ok,
+      else: {:error, "The governance pods did not go:\n" <> output}
   end
 
   # Traefik takes a moment to see the governance plane's endpoints gone and to route to the page.
@@ -348,7 +384,9 @@ defmodule Ehos.Dev.ServerCheck do
   end
 
   # G-23: kube-router programs a new pod's rules a moment after the pod starts. Each of three pods
-  # tries the governance pod directly from its first instant, about every 50 ms, forty times.
+  # tries the governance pod directly from its first instant, forty times, 50 ms apart. An attempt
+  # gets a second, so a node slow to start bash is not read as a refusal; a dropped connection
+  # takes that second, so a probe lasts under a minute.
   defp g23(ctx) do
     with {:ok, address} <-
            kubectl_value(ctx, [
@@ -371,8 +409,20 @@ defmodule Ehos.Dev.ServerCheck do
              "-o",
              "jsonpath={.spec.template.spec.containers[0].image}"
            ]),
+         # Written into the probe's shell line: an address and nothing else.
+         {:ok, _ip} <- ip_address(address),
          {:ok, windows} <- probe_all(ctx, address, image, 3) do
       {:ok, Enum.join(windows, "; "), ctx}
+    end
+  end
+
+  defp ip_address(address) do
+    case :inet.parse_strict_address(String.to_charlist(address)) do
+      {:ok, ip} ->
+        {:ok, ip}
+
+      {:error, _einval} ->
+        {:error, "The governance pod's address is not one: #{inspect(address)}"}
     end
   end
 
@@ -392,7 +442,7 @@ defmodule Ehos.Dev.ServerCheck do
     start=$(date +%s%N)
     for i in $(seq 1 40); do
       at=$(( ($(date +%s%N) - start) / 1000000 ))
-      if timeout 0.1 bash -c '< /dev/tcp/#{address}/#{@governance_port}' 2>/dev/null; then
+      if timeout 1 bash -c '< /dev/tcp/#{address}/#{@governance_port}' 2>/dev/null; then
         echo "$at reached"
       else
         echo "$at refused"
@@ -411,10 +461,10 @@ defmodule Ehos.Dev.ServerCheck do
   end
 
   defp run_probe(ctx, pod, path) do
-    unfinished = "The probe #{pod} did not finish within a minute"
+    unfinished = "The probe #{pod} did not finish within two minutes"
 
     with :ok <- Install.kubectl(ctx.target, ["-n", @env_namespace, "create", "-f", path]),
-         :ok <- await(ctx, unfinished, 60, 1_000, fn -> probe_finished?(ctx, pod) end),
+         :ok <- await(ctx, unfinished, 120, 2_000, fn -> probe_finished?(ctx, pod) end),
          {output, 0} <- kubectl_result(ctx, ["logs", pod]) do
       g23_window(output)
     else
@@ -514,22 +564,30 @@ defmodule Ehos.Dev.ServerCheck do
   # As #233: `systemctl reboot`, then how long until the console and ledger answer again. The
   # boot's id tells the server that came back from one that has not gone down yet.
   defp restart(ctx) do
-    with {:ok, boot} <- boot_id(ctx), do: reboot(ctx, boot)
+    with {:ok, boot} <- boot_id(ctx),
+         started = ctx.clock.(),
+         :ok <- reboot_started(ctx.remote.(remote_opts(ctx), "sudo systemctl reboot")),
+         do: reboot(ctx, boot, started)
   end
 
-  defp reboot(ctx, boot) do
-    started = ctx.clock.()
-    # SSH ends without the command's status when the server goes down under it.
-    _rebooting = ctx.remote.(ctx.server_opts, "sudo systemctl reboot")
+  # 0, or 255 when SSH loses the server going down under it; anything else means it is not going.
+  defp reboot_started({:ok, {_output, status}}) when status in [0, 255], do: :ok
+
+  defp reboot_started({:ok, {output, status}}),
+    do: {:error, "`sudo systemctl reboot` failed with exit status #{status}:\n" <> output}
+
+  defp reboot_started(error), do: error
+
+  defp reboot(ctx, boot, started) do
     back = "The server did not come back within 10 minutes"
     console = "The console did not answer within 10 minutes of the restart"
     ledger = "ledger did not answer within 10 minutes of the restart"
 
-    with :ok <- await(ctx, back, 60, 10_000, fn -> rebooted?(ctx, boot) end),
+    with :ok <- await(ctx, back, 600, 10_000, fn -> rebooted?(ctx, boot) end),
          {:ok, _message} <- ctx.tunnel.(ctx.server_opts),
-         :ok <- await(ctx, console, 120, 5_000, fn -> console_answers?(ctx) end),
+         :ok <- await(ctx, console, 600, 5_000, fn -> console_answers?(ctx) end),
          console_ms = ctx.clock.() - started,
-         :ok <- await(ctx, ledger, 120, 5_000, fn -> ledger_answers?(ctx) end),
+         :ok <- await(ctx, ledger, 600, 5_000, fn -> ledger_answers?(ctx) end),
          ledger_ms = ctx.clock.() - started,
          {:ok, ctx} <- issue_credentials(ctx),
          {:ok, 200, _body} <- ledger_command(ctx, ctx.clerk) do
@@ -547,14 +605,23 @@ defmodule Ehos.Dev.ServerCheck do
 
   defp rebooted?(ctx, boot), do: match?({:ok, id} when id != boot, boot_id(ctx))
 
-  defp console_answers?(ctx),
-    do: match?({:ok, %{status: status}} when status in 200..499, console(ctx, :get, "/"))
+  # EHOS's own answer, not Traefik's 404 before it has read the console's route again.
+  defp console_answers?(ctx) do
+    case console(ctx, :get, "/") do
+      {:ok, %{status: 404, body: "404 page not found" <> _}} -> false
+      {:ok, %{status: status}} -> status in 200..499
+      _error -> false
+    end
+  end
 
   # ledger's own answer to a command without a credential: it is up and deciding.
   defp ledger_answers?(ctx), do: match?({:ok, 401, _body}, ledger_command(ctx, nil, 1))
 
+  # The address the tunnel found, so a poll reaches the server by SSH alone.
+  defp remote_opts(ctx), do: Keyword.put(ctx.server_opts, :address, ctx.address)
+
   defp boot_id(ctx) do
-    case ctx.remote.(ctx.server_opts, "cat /proc/sys/kernel/random/boot_id") do
+    case ctx.remote.(remote_opts(ctx), "cat /proc/sys/kernel/random/boot_id") do
       {:ok, {output, 0}} -> {:ok, String.trim(output)}
       {:ok, {output, status}} -> {:error, "ssh failed with exit status #{status}:\n" <> output}
       error -> error
@@ -636,7 +703,7 @@ defmodule Ehos.Dev.ServerCheck do
         method: method,
         url: "https://#{ctx.address}#{path}",
         headers: [{"host", ctx.host}],
-        connect_options: [hostname: ctx.host, transport_opts: [cacertfile: ctx.ca_file]]
+        connect_options: connect_options(ctx, ctx.host)
       ] ++ body
     )
   end
@@ -654,7 +721,7 @@ defmodule Ehos.Dev.ServerCheck do
       url: "https://#{ctx.address}/api/commands/ledger.record_entry",
       headers: [{"host", host} | auth],
       json: %{entry_id: "entry-#{System.unique_integer([:positive])}", amount: 100},
-      connect_options: [hostname: host, transport_opts: [cacertfile: ctx.ca_file]]
+      connect_options: connect_options(ctx, host)
     ]
 
     Enum.reduce_while(1..attempts, nil, fn attempt, _last ->
@@ -680,6 +747,11 @@ defmodule Ehos.Dev.ServerCheck do
     do: match?({:tls_alert, _alert}, reason) or reason == :econnrefused
 
   defp before_ledger?(_other), do: false
+
+  # The name the certificate must carry, verified against the installation's CA, and a bound on
+  # connecting: options given here replace Req's own, its timeout included.
+  defp connect_options(ctx, host),
+    do: [hostname: host, timeout: 5_000, transport_opts: [cacertfile: ctx.ca_file]]
 
   # Req, with no retry of its own, each caller saying what it waits for, and no redirect: the
   # console's own answer is what is checked, not the sign-in page it sends a browser to.
@@ -890,15 +962,27 @@ defmodule Ehos.Dev.ServerCheck do
     end
   end
 
-  # Tries `fun` up to `attempts` times, `interval` milliseconds apart, until it is true.
-  defp await(ctx, failure, attempts, interval, fun) do
-    found =
-      Enum.find_value(1..attempts, fn attempt ->
-        if attempt > 1, do: ctx.sleep.(interval)
-        fun.()
-      end)
+  # Tries `fun`, `interval` milliseconds apart, until it is true or `seconds` have passed by the
+  # clock: a try that itself takes long, an SSH or HTTPS timeout, counts against the bound.
+  # No wait outlasts the run's budget by more than five minutes, so a CI step's bound of ten more
+  # still finds the run ending with its summary.
+  defp await(ctx, failure, seconds, interval, fun) do
+    deadline = min(ctx.clock.() + seconds * 1_000, ctx.deadline + 5 * 60_000)
+    await_until(ctx, failure, deadline, interval, fun)
+  end
 
-    if found, do: :ok, else: {:error, failure}
+  defp await_until(ctx, failure, deadline, interval, fun) do
+    cond do
+      fun.() ->
+        :ok
+
+      ctx.clock.() >= deadline ->
+        {:error, failure}
+
+      true ->
+        ctx.sleep.(interval)
+        await_until(ctx, failure, deadline, interval, fun)
+    end
   end
 
   # sobelow_skip ["Traversal.FileModule"]

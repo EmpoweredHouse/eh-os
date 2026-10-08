@@ -205,21 +205,26 @@ defmodule Ehos.Dev.Server do
   @doc """
   Runs `command`, a shell line, on the server over SSH as `status/1` does, and returns what it
   printed and its exit status, 255 when SSH itself failed. For `mix ehos.server.check`, which
-  restarts the server and waits for it to answer again (#259). Same options as `up/1`.
+  restarts the server and waits for it to answer again (#259). `command` runs in the server's
+  shell: callers pass fixed commands, never a value from elsewhere. Same options as `up/1`, and
+  `:address`, the server's address when the caller knows it, which spares reading OpenTofu's
+  state on every call of a poll.
   """
   @spec remote(keyword(), String.t()) ::
           {:ok, CommandRunner.result()} | {:error, String.t()}
   def remote(opts, command) do
     with {:ok, server} <- setup(opts),
          :ok <- require_vars(server),
-         :ok <- init(server),
-         {:ok, address} <- address(server) do
+         {:ok, address} <- known_address(server, opts[:address]) do
       case ssh(server, address, [command]) do
         {output, status} when is_integer(status) -> {:ok, {output, status}}
         result -> failure("ssh", result)
       end
     end
   end
+
+  defp known_address(server, nil), do: with(:ok <- init(server), do: address(server))
+  defp known_address(_server, address), do: {:ok, address}
 
   @doc """
   Whether `name` may name an installation: 2 to 16 lowercase letters, digits and hyphens,

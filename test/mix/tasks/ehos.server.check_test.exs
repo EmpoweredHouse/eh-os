@@ -51,6 +51,12 @@ defmodule Mix.Tasks.Ehos.Server.CheckTest do
     assert message =~ "No server ehos-nothing-made was made"
   end
 
+  test "refuses a digest that is not one before anything is made" do
+    error = assert_raise Mix.Error, fn -> Check.run(~w(--digest latest --name nothing-made)) end
+    assert error.message =~ "--digest must be sha256:"
+    refute_received {:mix_shell, :info, _summary}
+  end
+
   test "says how to use it" do
     for args <- [[], ~w(restart --digest #{@digest}), ~w(up down)] do
       error = assert_raise Mix.Error, fn -> Check.run(args) end

@@ -23,8 +23,8 @@ permissions:
   contents: read
 
 # One server at a time: Oracle's Always Free tier covers one such server per tenancy, and a second
-# run beside a first would make a second set of resources. A run waits; none is cancelled, since a
-# cancelled run's server would be removed by its own last step, not by the next.
+# run beside a first would make a second set of resources. The run in progress is never cancelled;
+# one more waits, and GitHub keeps one waiting run per group, so a third dispatch replaces it.
 concurrency:
   group: server-check
   cancel-in-progress: false
@@ -33,8 +33,9 @@ jobs:
   check:
     name: Server check
     runs-on: ubuntu-24.04
-    # The bound on what a run can cost: the check's own bound below, then the time `down` needs.
-    timeout-minutes: 90
+    # The bound on what a run can cost: setting up (about ten minutes, without a build cache), the
+    # check's 60, then the 25 `down` may need, with room so the job's bound never cuts `down` off.
+    timeout-minutes: 120
     # D-84: the cloud's credentials and the state passphrase are this environment's secrets, so
     # its protection rules (reviewers, the branches it may run from) gate them.
     environment: server-check
@@ -98,7 +99,8 @@ jobs:
       - run: mix compile
 
       # Every step is in the task (Ehos.Dev.ServerCheck), which writes its timed summary to the
-      # job's. Its own bound leaves the job's last half hour for `down`. The cloud's secrets reach
+      # job's. It starts no step after 50 minutes, so this bound of 60 stops it between steps
+      # rather than in the middle of `tofu apply`, whose state `down` then reads. The cloud's secrets reach
       # the two steps that need them alone; Mix loads the locked dependencies in both, so whoever
       # publishes one could read them, as in the Cluster job (D-84).
       - name: Make a server from nothing and check it
