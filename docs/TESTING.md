@@ -1,9 +1,9 @@
 # Testing and evidence
 
-**Status: proposed, run for Stages 3, 4, 5 and 10 only.** Their checks have run against EHOS
+**Status: proposed, run for Stages 3, 4, 5, 10 and 12 only.** Their checks have run against EHOS
 builds, recorded in [evidence/stage-3.md](evidence/stage-3.md),
-[evidence/stage-4.md](evidence/stage-4.md), [evidence/stage-5.md](evidence/stage-5.md) and
-[evidence/stage-10.md](evidence/stage-10.md).
+[evidence/stage-4.md](evidence/stage-4.md), [evidence/stage-5.md](evidence/stage-5.md),
+[evidence/stage-10.md](evidence/stage-10.md) and [evidence/stage-12.md](evidence/stage-12.md).
 Every other result reads *not run* until a stage produces evidence tied to a tested build.
 
 This document says how we know EHOS works. It answers three questions, each with a different kind of
