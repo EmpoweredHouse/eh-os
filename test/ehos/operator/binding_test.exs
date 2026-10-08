@@ -213,6 +213,15 @@ defmodule Ehos.Operator.BindingTest do
                Binding.job_name(%{long | application: String.duplicate("a", 62)}, settings())
     end
 
+    test "pulls EHOS's image with the environment's copy of the pull credential, when there is one" do
+      spec = Binding.grants_job(@binding, settings())["spec"]["template"]["spec"]
+      refute Map.has_key?(spec, "imagePullSecrets")
+
+      with_credential = %{settings() | pull_credential: "/etc/ehos/pull/.dockerconfigjson"}
+      spec = Binding.grants_job(@binding, with_credential)["spec"]["template"]["spec"]
+      assert spec["imagePullSecrets"] == [%{"name" => "ehos-pull"}]
+    end
+
     test "is deleted, with its pod, an hour after it finishes" do
       assert Binding.grants_job(@binding, settings())["spec"]["ttlSecondsAfterFinished"] == 3_600
     end
@@ -223,6 +232,10 @@ defmodule Ehos.Operator.BindingTest do
       assert name =~ ~r/\Aehos-grants-ledger-[0-9a-f]{10}\z/
       assert Binding.job_name(@binding, settings()) == name
       refute Binding.job_name(%{@binding | resource: "other"}, settings()) == name
+
+      # One made before the installation had a pull credential is not taken for one that has it.
+      with_credential = %{settings() | pull_credential: "/etc/ehos/pull/.dockerconfigjson"}
+      refute Binding.job_name(@binding, with_credential) == name
 
       refute Binding.job_name(@binding, %{
                settings()

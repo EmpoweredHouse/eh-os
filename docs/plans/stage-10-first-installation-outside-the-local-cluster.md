@@ -13,20 +13,23 @@ a step's issue is opened when the step starts.
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md and TESTING.md, D-77 to D-79 | ☑ merged on 7 October 2026 (`4031d6c`), D-77, D-78 and D-79 accepted by the user | PR #207 |
 | 1 · The EHOS image for amd64 and arm64 (D-78) | ☑ merged on 7 October 2026 (`da7f458`) | [#208](https://github.com/EmpoweredHouse/eh-os/issues/208); PR #209; follow-ups #210, #211 |
-| 2 · `ehos-ledger` for both architectures | ☐ | — |
+| 2 · The application's image for both architectures | ☑ appunite-equipment#3 merged on 8 October 2026 (`004a034`); its index published by `appunite-equipment`'s CI | [#222](https://github.com/EmpoweredHouse/eh-os/issues/222); [appunite-equipment#3](https://github.com/EmpoweredHouse/appunite-equipment/pull/3) |
 | 3 · The server, by OpenTofu and cloud-init (D-77) | ☑ merged on 7 October 2026 (`f89d41c`); `down` is checked in step 6 (the user's choice) | [#212](https://github.com/EmpoweredHouse/eh-os/issues/212); PR #216; follow-ups #214, #215 |
-| 4 · `mix ehos.install` into a context (D-79) | ◐ | [#218](https://github.com/EmpoweredHouse/eh-os/issues/218); PR #221; follow-ups #219, #220 |
-| 5 · The application deployed through EHOS on the server | ☐ | — |
+| 4 · `mix ehos.install` into a context (D-79) | ☑ merged on 8 October 2026 (`6ea38db`) | [#218](https://github.com/EmpoweredHouse/eh-os/issues/218); PR #221; follow-ups #219, #220 |
+| 5 · The application deployed through EHOS on the server | ◐ | [#223](https://github.com/EmpoweredHouse/eh-os/issues/223); PR #226, which also closes #224; follow-up #225 |
 | 6 · The checks on the installation | ☐ | — |
 | 7 · Close the stage | ☐ | — |
 
-**Current:** steps 0, 1 and 3 are merged. `main` publishes the EHOS image as one index for amd64
-and arm64 (`ghcr.io/empoweredhouse/ehos@sha256:48f4d9ed…`, run 37686799681), and the server
-`ehos-trial` runs in Oracle Cloud (Frankfurt, AD-3) with k3s `v1.36.4+k3s1` on one `arm64` node,
-reached with `mix ehos.server tunnel`. Nothing of EHOS is on it yet.
+**Current:** steps 0 to 4 are done: EHOS runs on `ehos-trial` at
+`https://ehos.152-70-8-238.sslip.io`, installed with `mix ehos.install` from the published index
+(`sha256:48f4d9ed…`), and `appunite-equipment`'s `main` publishes its index (`sha256:f673f36c…`).
+In step 5 (#223) the first person is signed in, the production environment made and bound to
+`shared`, and that index deployed from the console; the deployment waits at `Granting` until the
+fix in this step's pull request is installed.
 
-**Next:** step 4, `mix ehos.install` into the server's context, which needs only the published
-index; and step 2 beside it, `ehos-ledger`'s image for both architectures, which step 5 needs.
+**Next:** merge the fix, install its published index with `mix ehos.install`, and see the
+deployment become `active`; then a person tests the application, and a later index of
+`appunite-equipment` is deployed over it with the data kept.
 
 ## Context
 
@@ -91,14 +94,16 @@ tags it, checks it lists exactly the two platforms, and writes its digest to the
 **Done when** a run on `main` publishes an index whose `imagetools inspect` lists `linux/amd64` and
 `linux/arm64`, and both legs passed their role checks and scans.
 
-### 2 · `ehos-ledger` for both architectures
+### 2 · The application's image for both architectures
 
-The application deployed in step 5 is `ehos-ledger` (Stage 9's step 7), built on the template. Its
-CI, in its own repository, publishes an index the same way; the template's CI in `ehos-tools`
-follows, so every application created from it can run on arm64. Work in those repositories, with
-an issue here that is closed by hand when it is merged there.
+The application deployed in step 5 is AppUnite's equipment app, `appunite-equipment`, built on the
+template (the user's choice on 8 October, in place of `ehos-ledger`, which stays the cluster tests'
+application). Its CI already builds natively for both architectures and publishes one index with
+the manifest. It is first brought to eh-os-contract `main` (appunite-equipment#3), in its own
+repository, with an issue here that is closed by hand when that is merged.
 
-**Done when** `ehos-ledger` has a published index digest listing both platforms.
+**Done when** `appunite-equipment`'s `main` publishes an index listing both platforms, which step 5
+deploys.
 
 ### 3 · The server, by OpenTofu and cloud-init (D-77)
 
@@ -127,13 +132,15 @@ arm64 node, and a second run with the same digest changes nothing.
 
 ### 5 · The application deployed through EHOS on the server
 
-The first person invited with the release command; a data resource registered; the production
-environment created; `ehos-ledger` deployed by its index digest from the console. Nothing about the
-application is installed by hand.
+The first person invited with the release command; the production environment created and the
+shared data resource bound; `appunite-equipment` deployed from the console, from the index and the
+manifest its `main` publishes (a pull request's CI builds the image but publishes nothing), then a
+later index deployed over it. Nothing about the application is installed by hand.
 
-**Done when** the deployment is `active`, the application answers at the address EHOS gave it, and
-a person signs in to it: through the browser if Stage 9 is merged by then, otherwise with a
-credential EHOS issued, as Stage 5 defined it.
+**Done when** the deployment is `active`, the application answers at the address EHOS gave it, a
+person signs in to it through EHOS in a browser, as Stage 9 makes possible if it is merged and as
+Stage 5 defined otherwise, and uses it, and a later index is deployed over the first with the
+application's data kept.
 
 ### 6 · The checks on the installation
 
@@ -146,8 +153,8 @@ On the server, recorded on the issue with the build and the time:
   them ([D-14](../ADR.md#d-14)).
 - [G-23](../ADR.md#g-23) measured on this node: how long a new pod is unconfined, by the same probe
   as `Ehos.ClusterCase.probe/4`.
-- `mix ehos.server down`, then `up`, `mix ehos.install` and step 5's deployment of `ehos-ledger`
-  again: the time from nothing to the application serving at its address.
+- `mix ehos.server down`, then `up`, `mix ehos.install` and step 5's deployment of
+  `appunite-equipment` again: the time from nothing to the application serving at its address.
 
 **Done when** each check has a result on the issue — pass, fail, blocked or unrun, each unrun one
 explained, with what the check did not verify — and a failure has its own issue.

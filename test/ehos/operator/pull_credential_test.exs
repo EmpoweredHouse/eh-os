@@ -133,26 +133,8 @@ defmodule Ehos.Operator.PullCredentialTest do
     refute_received {:applied, %{"kind" => "Secret"}}
   end
 
-  test "a workload's pod names it" do
-    test = self()
-
-    KubeMock
-    |> stub(:get, fn
-      _conn, "v1", "Namespace", nil, name ->
-        {:ok, Environment.namespace(String.replace_prefix(name, "ehos-env-", ""))}
-
-      _conn, _api, _kind, _namespace, _name ->
-        {:error, :not_found}
-    end)
-    |> stub(:put_finalizers, fn _conn, _object, _finalizers -> :ok end)
-    |> stub(:create, fn _conn, _manifest -> :ok end)
-    |> stub(:list, fn _conn, _api, _kind, _namespace, _labels -> {:ok, []} end)
-    |> stub(:apply, fn _conn, manifest ->
-      send(test, {:applied, manifest})
-      :ok
-    end)
-
-    deployment = %{
+  defp ledger_deployment do
+    %{
       "apiVersion" => "ehos.empowered.house/v1alpha1",
       "kind" => "EhosDeployment",
       "metadata" => %{
@@ -167,8 +149,73 @@ defmodule Ehos.Operator.PullCredentialTest do
         "health" => %{"port" => 4001, "ready" => "/health/ready", "live" => "/health/live"}
       }
     }
+  end
 
-    run(DeploymentController, deployment)
+  # #224: a pod made before the environment holds the copy cannot pull, and a workload's first
+  # rollout would stall on it.
+  test "a deployment waits until the environment holds the operator's copy" do
+    for {copy, said} <- [
+          {{:error, :not_found}, "is not made yet"},
+          {{:ok, %{"metadata" => %{"name" => "ehos-pull", "labels" => %{}}}},
+           ~r/not the operator's.*delete it/},
+          {{:error, :timeout},
+           "ehos-pull in ehos-env-production: the Kubernetes API did not answer"}
+        ] do
+      test = self()
+
+      KubeMock
+      |> stub(:get, fn
+        _conn, "v1", "Namespace", nil, name ->
+          {:ok, Environment.namespace(String.replace_prefix(name, "ehos-env-", ""))}
+
+        _conn, "v1", "Secret", "ehos-env-production", "ehos-pull" ->
+          copy
+
+        _conn, _api, _kind, _namespace, _name ->
+          {:error, :not_found}
+      end)
+      |> stub(:put_finalizers, fn _conn, _object, _finalizers -> :ok end)
+      |> stub(:create, fn _conn, manifest ->
+        send(test, {:created, manifest})
+        :ok
+      end)
+      |> stub(:apply, fn _conn, manifest ->
+        send(test, {:applied, manifest})
+        :ok
+      end)
+
+      assert %{"reason" => "EnvironmentNotReady", "message" => message} =
+               ready(run(DeploymentController, ledger_deployment()))
+
+      assert message =~ said
+      refute_received {:created, _manifest}
+      refute_received {:applied, _manifest}
+    end
+  end
+
+  test "a workload's pod names it" do
+    test = self()
+
+    KubeMock
+    |> stub(:get, fn
+      _conn, "v1", "Namespace", nil, name ->
+        {:ok, Environment.namespace(String.replace_prefix(name, "ehos-env-", ""))}
+
+      _conn, "v1", "Secret", "ehos-env-production", "ehos-pull" ->
+        {:ok, Environment.pull_secret("production", "{}")}
+
+      _conn, _api, _kind, _namespace, _name ->
+        {:error, :not_found}
+    end)
+    |> stub(:put_finalizers, fn _conn, _object, _finalizers -> :ok end)
+    |> stub(:create, fn _conn, _manifest -> :ok end)
+    |> stub(:list, fn _conn, _api, _kind, _namespace, _labels -> {:ok, []} end)
+    |> stub(:apply, fn _conn, manifest ->
+      send(test, {:applied, manifest})
+      :ok
+    end)
+
+    run(DeploymentController, ledger_deployment())
 
     assert_received {:applied, %{"kind" => "Deployment"} = applied}
     assert applied["spec"]["template"]["spec"]["imagePullSecrets"] == [%{"name" => "ehos-pull"}]

@@ -450,11 +450,11 @@ defmodule Ehos.Operator.Workload do
     do: "ehos-ingress-" <> application
 
   @doc """
-  The `Deployment` (D-55, D-56). `pull_secret?` says whether the environment holds the
-  installation's pull credential, which its pods then name.
+  The `Deployment` (D-55, D-56). Its pods name the installation's pull credential when the
+  installation has one (`Ehos.Operator.Environment.image_pull_secrets/1`).
   """
-  @spec deployment(t(), settings(), boolean()) :: map()
-  def deployment(%__MODULE__{} = workload, settings, pull_secret?) do
+  @spec deployment(t(), settings()) :: map()
+  def deployment(%__MODULE__{} = workload, settings) do
     pod_labels = Map.merge(labels(workload), selector(workload))
 
     %{
@@ -472,13 +472,13 @@ defmodule Ehos.Operator.Workload do
         "selector" => %{"matchLabels" => selector(workload)},
         "template" => %{
           "metadata" => %{"labels" => pod_labels},
-          "spec" => pod(workload, settings, pull_secret?)
+          "spec" => pod(workload, settings)
         }
       }
     }
   end
 
-  defp pod(workload, settings, pull_secret?) do
+  defp pod(workload, settings) do
     %{
       "automountServiceAccountToken" => false,
       # D-56: the workload is given exactly its variables, not one per Service in its namespace.
@@ -494,12 +494,7 @@ defmodule Ehos.Operator.Workload do
       "containers" => [serving(workload, settings)],
       "volumes" => volumes(workload, settings)
     }
-    |> then(
-      &if(pull_secret?,
-        do: Map.put(&1, "imagePullSecrets", [%{"name" => Environment.pull_secret_name()}]),
-        else: &1
-      )
-    )
+    |> Map.merge(Environment.image_pull_secrets(settings))
   end
 
   defp migration(%__MODULE__{migrate: []}, _settings), do: []

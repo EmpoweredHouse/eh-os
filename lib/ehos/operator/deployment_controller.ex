@@ -102,7 +102,7 @@ defmodule Ehos.Operator.DeploymentController do
       with {:ok, axn} <- hold(axn),
            {:ok, settings} <- settings(),
            {:ok, workload} <- Workload.from_deployment(axn.resource),
-           :ok <- environment(axn.conn, workload.environment),
+           :ok <- environment(axn.conn, workload.environment, settings),
            {:ok, axn} <- data(axn, workload.binding, settings),
            {:ok, axn, source} <- rollout(axn, workload),
            {:ok, applied, source} <- source_workload(axn, workload, source),
@@ -299,7 +299,7 @@ defmodule Ehos.Operator.DeploymentController do
            applied(
              conn,
              workload
-             |> Workload.deployment(settings, settings.pull_credential != nil)
+             |> Workload.deployment(settings)
              |> client_key_kid(client_key)
              |> Rollout.mark(resource, source),
              "DeploymentNotApplied"
@@ -616,8 +616,10 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
-  # The environment's namespace is the operator's, and not being deleted.
-  defp environment(conn, environment) do
+  # The environment's namespace is the operator's, and not being deleted, and it holds the
+  # operator's copy of the pull credential when the installation has one: a pod made before the
+  # copy cannot pull, and a workload's first rollout would stall on it (#224).
+  defp environment(conn, environment, settings) do
     namespace = Environment.namespace_name(environment)
 
     case Kube.impl().get(conn, "v1", "Namespace", nil, namespace) do
@@ -631,7 +633,7 @@ defmodule Ehos.Operator.DeploymentController do
             {:error, "EnvironmentNotReady", "The namespace #{namespace} is being deleted."}
 
           true ->
-            :ok
+            pull_copy(conn, environment, namespace, settings)
         end
 
       {:error, :not_found} ->
@@ -640,6 +642,29 @@ defmodule Ehos.Operator.DeploymentController do
 
       {:error, reason} ->
         {:error, "EnvironmentNotReady", describe(reason)}
+    end
+  end
+
+  defp pull_copy(_conn, _environment, _namespace, %Environment{pull_credential: nil}), do: :ok
+
+  defp pull_copy(conn, environment, namespace, %Environment{}) do
+    secret = Environment.pull_secret_name()
+
+    case Kube.impl().get(conn, "v1", "Secret", namespace, secret) do
+      {:ok, copy} ->
+        if Environment.ours?(copy, environment),
+          do: :ok,
+          else:
+            {:error, "EnvironmentNotReady",
+             "#{secret} in #{namespace} is not the operator's copy of the pull credential: " <>
+               "once nothing else pulls with it, delete it, and the operator writes its own."}
+
+      {:error, :not_found} ->
+        {:error, "EnvironmentNotReady",
+         "The environment's copy of the pull credential, #{secret}, is not made yet."}
+
+      {:error, reason} ->
+        {:error, "EnvironmentNotReady", "#{secret} in #{namespace}: #{describe(reason)}"}
     end
   end
 
