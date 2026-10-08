@@ -45,7 +45,7 @@ before the id is looked up, so a caller without it learns nothing of who exists.
 | Parameter | Default | |
 | --- | --- | --- |
 | `state` | `invited,joined` | Comma-separated. `disabled` only for a people manager |
-| `q` | none | A prefix of the name or the email, case-insensitive, at most 256 characters |
+| `q` | none | A prefix of the name or the email, case-insensitive, at most 2048 bytes |
 | `limit` | 100 | From 1 to 500 |
 | `after` | none | The cursor from the previous page's `Link` |
 
@@ -66,8 +66,8 @@ Someone who has joined is not invited again (409, `joined`); a disabled person i
 ### Changing a name
 
 The body is `{"name": "…"}`, and nothing else: an email is changed only by its owner, confirmed
-from the new address, so a request naming any other field is answered 422. A blank name removes
-it. A name is one line of at most 256 characters with no control, format, separator or private-use
+from the new address, so a request naming any other field is answered 422. `null` or a blank
+name removes it. A name is one line of at most 256 characters with no control, format, separator or private-use
 character (D-75).
 
 ### Disabling and enabling

@@ -169,16 +169,27 @@ defmodule Ehos.Accounts do
   @spec person_to_manage(Scope.t() | nil, Audit.action(), term()) ::
           {:ok, Person.t()} | {:error, :forbidden | :not_found}
   def person_to_manage(scope, action, id) do
-    cond do
-      not manager?(scope) ->
-        _ = Audit.refused(scope, action, :forbidden, capability: @manage)
-        {:error, :forbidden}
+    with :ok <- may_manage_people(scope, action, id) do
+      case get_person(id) do
+        %Person{} = person -> {:ok, person}
+        nil -> {:error, :not_found}
+      end
+    end
+  end
 
-      person = get_person(id) ->
-        {:ok, person}
-
-      true ->
-        {:error, :not_found}
+  @doc """
+  Whether the caller may take `action`, one a manager takes, asked without a lock, and a refusal
+  recorded (D-80). Asked before a decision that takes D-47's lock, so a caller who may not cannot
+  hold every change to the bindings up; the decision asks again under the lock.
+  """
+  @spec may_manage_people(Scope.t() | nil, Audit.action(), term()) :: :ok | {:error, :forbidden}
+  def may_manage_people(scope, action, subject \\ nil) do
+    if manager?(scope) do
+      :ok
+    else
+      # The row names whom the attempt was aimed at; Audit keeps an id that names nobody aside.
+      _ = Audit.refused(scope, action, :forbidden, capability: @manage, subject_id: subject)
+      {:error, :forbidden}
     end
   end
 
@@ -188,11 +199,9 @@ defmodule Ehos.Accounts do
   def state(%Person{confirmed_at: %DateTime{}}), do: :joined
   def state(%Person{}), do: :invited
 
+  # Audit keeps an id that names nobody, or is not one, aside in the row's details.
   defp refuse_reading(scope, capability, id) do
-    subject =
-      if is_binary(id) and match?({:ok, _}, Ecto.UUID.cast(id)), do: [subject_id: id], else: []
-
-    _ = Audit.refused(scope, "person.read", :forbidden, [capability: capability] ++ subject)
+    _ = Audit.refused(scope, "person.read", :forbidden, capability: capability, subject_id: id)
     {:error, :forbidden}
   end
 
@@ -344,11 +353,10 @@ defmodule Ehos.Accounts do
 
         with :ok <- authorize_manager(scope),
              :ok <- not_joined(email),
-             {:ok, person, token} <- invite_person(email),
+             {:ok, person, url} <- invitation(delivery, email, magic_link_url_fun),
              {:ok, person} <- named(person, Keyword.get(opts, :name)),
              :ok <- within_inviter(delivery, scope, person) do
-          {:ok, {person, magic_link_url_fun.(token)},
-           subject_id: person.id, details: %{"email" => person.email}}
+          {:ok, {person, url}, subject_id: person.id, details: %{"email" => person.email}}
         end
       end)
 
@@ -365,6 +373,22 @@ defmodule Ehos.Accounts do
     if is_nil(name) or (is_binary(name) and String.trim(name) == ""),
       do: {:ok, person},
       else: Repo.update(Person.name_changeset(person, %{name: name}))
+  end
+
+  # D-80: an invitation that hands its link to nobody makes no link, so no live token waits unsent.
+  defp invitation("none", email, _magic_link_url_fun) do
+    with {:ok, person} <- fetch_or_register_person(email),
+         false <- Person.disabled?(person) do
+      {:ok, person, nil}
+    else
+      true -> {:error, :disabled}
+      {:error, _changeset} = error -> error
+    end
+  end
+
+  defp invitation(_delivery, email, magic_link_url_fun) do
+    with {:ok, person, token} <- invite_person(email),
+         do: {:ok, person, magic_link_url_fun.(token)}
   end
 
   defp deliver_invitation("link", person, url), do: {:ok, person, {:link, url}}

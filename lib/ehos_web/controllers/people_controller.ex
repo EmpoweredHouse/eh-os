@@ -18,8 +18,9 @@ defmodule EhosWeb.PeopleController do
   @states %{"invited" => :invited, "joined" => :joined, "disabled" => :disabled}
   @default_limit 100
   @max_limit 500
-  # A prefix longer than any name or email matches nothing, so it is refused.
-  @max_q 256
+  # A prefix longer than any name or email matches nothing, so it is refused; counted in bytes, as
+  # one character a person sees can hold any number of code points (D-75).
+  @max_q_bytes 2048
 
   @doc false
   def index(conn, params) do
@@ -49,7 +50,11 @@ defmodule EhosWeb.PeopleController do
 
   @doc false
   def create(conn, params) do
-    with {:ok, email} <- given_text(params, "email", required: true),
+    # Refused before the body is read and before the invitation takes D-47's lock, so a caller who
+    # may not invite is answered 403 and recorded whatever they send, and cannot hold every change
+    # to the bindings up; the invitation asks again under the lock.
+    with :ok <- Accounts.may_manage_people(conn.assigns.current_scope, "person.invite"),
+         {:ok, email} <- given_text(params, "email", required: true),
          {:ok, name} <- given_text(params, "name") do
       conn.assigns.current_scope
       |> Accounts.invite_person(email, &url(~p"/people/log-in/#{&1}"),
@@ -58,17 +63,19 @@ defmodule EhosWeb.PeopleController do
       )
       |> invited(conn)
     else
-      {:error, detail} -> unprocessable(conn, detail)
+      error -> refused(conn, error)
     end
   end
 
   @doc false
-  def update(conn, %{"id" => id} = params) do
+  def update(conn, %{"id" => id}) do
     scope = conn.assigns.current_scope
 
-    with :ok <- only_name(conn.body_params),
-         {:ok, name} <- given_text(params, "name", required: true),
-         {:ok, person} <- Accounts.person_to_manage(scope, "person.rename", id),
+    # The capability first, then the body, and the name only from the body: null or blank removes
+    # it.
+    with {:ok, person} <- Accounts.person_to_manage(scope, "person.rename", id),
+         :ok <- only_name(conn.body_params),
+         {:ok, name} <- new_name(conn.body_params),
          {:ok, renamed} <- Accounts.rename_person(scope, person, name) do
       json(conn, %{person: person(renamed)})
     else
@@ -142,9 +149,12 @@ defmodule EhosWeb.PeopleController do
 
   defp refusal(:beyond_inviter), do: {:forbidden, "they hold roles you could not bind yourself"}
 
+  defp new_name(%{"name" => nil}), do: {:ok, ""}
+  defp new_name(body), do: given_text(body, "name", required: true)
+
   # D-80: a manager changes a name, and nothing else of someone.
   defp only_name(body) do
-    case Map.keys(body) -- ["name", "id"] do
+    case Map.keys(body) -- ["name"] do
       [] -> :ok
       other -> {:error, "only name can be changed; refused: #{Enum.join(Enum.sort(other), ", ")}"}
     end
@@ -185,12 +195,10 @@ defmodule EhosWeb.PeopleController do
 
   defp q(nil), do: {:ok, nil}
 
+  defp q(q) when is_binary(q) and q != "" and byte_size(q) <= @max_q_bytes, do: {:ok, q}
+
   defp q(q) when is_binary(q) and q != "",
-    do:
-      if(String.length(q) <= @max_q,
-        do: {:ok, q},
-        else: {:error, "q is at most #{@max_q} characters"}
-      )
+    do: {:error, "q is at most #{@max_q_bytes} bytes"}
 
   defp q(_other), do: {:error, "q is a non-empty prefix of a name or an email"}
 
@@ -213,7 +221,7 @@ defmodule EhosWeb.PeopleController do
     with {:ok, json} <- Base.url_decode64(cursor, padding: false),
          {:ok, [email, id]} when is_binary(email) and byte_size(email) <= 640 <-
            Jason.decode(json),
-         true <- String.valid?(email),
+         true <- Ehos.Text.storable?(email),
          {:ok, id} <- Ecto.UUID.cast(id) do
       {:ok, {email, id}}
     else

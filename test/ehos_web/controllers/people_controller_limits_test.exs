@@ -3,6 +3,7 @@ defmodule EhosWeb.PeopleControllerLimitsTest do
   # invitation without mail, and the rate limit.
   use EhosWeb.ConnCase, async: false
 
+  import Ecto.Query
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
 
@@ -36,7 +37,12 @@ defmodule EhosWeb.PeopleControllerLimitsTest do
 
     assert json_response(conn, 201)["delivery"] == "none"
     refute conn.resp_body =~ "log-in"
-    assert Accounts.get_person_by_email(email)
+    person = Accounts.get_person_by_email(email)
+
+    # No link was made, so none waits unsent.
+    refute Ehos.Repo.exists?(
+             from t in Ehos.Accounts.PersonToken, where: t.person_id == ^person.id
+           )
   end
 
   test "a principal over the limit is answered 429 with Retry-After, and reaches nothing", c do

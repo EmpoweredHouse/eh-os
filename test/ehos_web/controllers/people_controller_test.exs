@@ -129,7 +129,9 @@ defmodule EhosWeb.PeopleControllerTest do
             "q=",
             "after=not-a-cursor",
             "after=" <> Base.url_encode64(~s(["a@b", "not-a-uuid"]), padding: false),
-            "q=" <> String.duplicate("a", 257)
+            "after=" <>
+              Base.url_encode64(Jason.encode!(["a\u0000b", Ecto.UUID.generate()]), padding: false),
+            "q=" <> String.duplicate("a", 2049)
           ] do
         assert c.conn |> as(c.reader) |> get("/api/people?" <> query) |> json_response(422),
                query
@@ -179,12 +181,19 @@ defmodule EhosWeb.PeopleControllerTest do
       assert [%{via: :api}] = rows("person.invite", :allowed)
     end
 
-    test "a reader is refused, recorded, and nobody is invited", c do
+    test "a reader is refused once, recorded, and nobody is invited, whatever the body", c do
       email = unique_person_email()
 
+      assert c.conn |> as(c.reader) |> post("/api/people", %{}) |> json_response(403)
       assert c.conn |> as(c.reader) |> post("/api/people", %{email: email}) |> json_response(403)
       refute Accounts.get_person_by_email(email)
-      assert [%{reason: "forbidden", via: :api}] = rows("person.invite", :refused)
+
+      assert [_, _] = refused = rows("person.invite", :refused)
+
+      assert Enum.all?(
+               refused,
+               &match?(%{reason: "forbidden", via: :api, capability: "ehos.people.manage"}, &1)
+             )
     end
 
     test "answers 422 for a missing or non-text email, and for a name D-75 refuses", c do
@@ -224,6 +233,35 @@ defmodule EhosWeb.PeopleControllerTest do
       assert json_response(conn, 422)["errors"]["detail"] =~ "email"
       person = Repo.reload!(c.nobody)
       assert {person.name, person.email} == {"Grace", c.nobody.email}
+    end
+
+    test "null or blank removes the name; a name in the query string is not read", c do
+      {:ok, _} = Accounts.rename_person(Scope.for_person(c.nobody), c.nobody, "Ada")
+
+      conn =
+        c.conn
+        |> as(c.administrator)
+        |> patch("/api/people/#{c.nobody.id}?name=Mallory", %{name: nil})
+
+      assert json_response(conn, 200)["person"]["name"] == nil
+
+      conn =
+        c.conn |> as(c.administrator) |> patch("/api/people/#{c.nobody.id}?name=Mallory", %{})
+
+      assert json_response(conn, 422)
+      assert Repo.reload!(c.nobody).name == nil
+    end
+
+    test "a reader is refused whatever the body, recorded with whom it aimed at", c do
+      for body <- [%{}, %{email: "x@example.com"}, %{name: 1}] do
+        assert c.conn
+               |> as(c.reader)
+               |> patch("/api/people/#{c.nobody.id}", body)
+               |> json_response(403)
+      end
+
+      assert [_, _, _] = refused = rows("person.rename", :refused)
+      assert Enum.all?(refused, &(&1.subject_id == c.nobody.id))
     end
 
     test "a reader is refused before the id is looked up, recorded", c do

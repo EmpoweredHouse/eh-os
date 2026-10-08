@@ -18,7 +18,14 @@ defmodule EhosWeb.Plugs.RateLimit do
   @impl true
   def call(%{assigns: %{current_scope: %{person: %{id: id}}}} = conn, %{name: name} = opts) do
     %{limit: limit, window_ms: window_ms} =
-      Map.merge(opts, :ehos |> Application.get_env(:rate_limits, %{}) |> Map.get(name, %{}))
+      Map.merge(
+        opts,
+        :ehos
+        |> Application.get_env(:rate_limits, %{})
+        |> Map.new()
+        |> Map.get(name, %{})
+        |> Map.new()
+      )
 
     case Ehos.RateLimit.hit("#{name}:#{id}", window_ms, limit) do
       {:allow, _count} ->
