@@ -41,27 +41,27 @@ its plan check, its capacity hint and its SSH user), learns which provider an in
 
 For AWS:
 
-1. **EC2 `t4g.large` (Graviton, arm64, 2 vCPUs, 8 GB) in its own VPC, with an Elastic IP**, in
-   `eu-central-1`.
-2. **Lightsail**, an instance of 8 GB with its open ports.
-3. **EC2 `t3.large` (x86, 2 vCPUs, 8 GB)**, otherwise as option 1.
+- **A1. EC2 `t4g.large` (Graviton, arm64, 2 vCPUs, 8 GB) in its own VPC, with an Elastic IP**, in
+  `eu-central-1`.
+- **A2. Lightsail**, an instance of 8 GB with its open ports.
+- **A3. EC2 `t3.large` (x86, 2 vCPUs, 8 GB)**, otherwise as A1.
 
 For GCP:
 
-4. **Compute Engine `e2-standard-2` (x86, 2 vCPUs, 8 GB) in its own VPC network, with a static
-   external address**, in `europe-west3`.
-5. **Compute Engine `t2a-standard-2` (Ampere, arm64, 2 vCPUs, 8 GB)**, which `europe-west3` does
-   not offer, so in `europe-west4`.
+- **G1. Compute Engine `e2-standard-2` (x86, 2 vCPUs, 8 GB) in its own VPC network, with a static
+  external address**, in `europe-west3`.
+- **G2. Compute Engine `t2a-standard-2` (Ampere, arm64, 2 vCPUs, 8 GB)**, which `europe-west3` does
+  not offer, so in `europe-west4`.
 
 For how `mix ehos.server` learns the provider:
 
-6. **`--provider oci | aws | gcp` on `up`, kept with the installation's other settings**, each
-   provider's credentials read where its own tools keep them.
-7. **A task per provider** (`mix ehos.server.aws`, …).
+- **P1. `--provider oci | aws | gcp` on `up`, kept with the installation's other settings**, each
+  provider's credentials read where its own tools keep them.
+- **P2. A task per provider** (`mix ehos.server.aws`, …).
 
 ## Decision outcome
 
-Chosen options: **1, 4 and 6**, chosen by the user on 8 October 2026.
+Chosen options: **A1, G1 and P1**, chosen by the user on 8 October 2026.
 
 - **AWS**: `deploy/tofu/aws` makes a VPC with one public subnet, an internet gateway and its
   route, a security group (22 from the operator's addresses, 80 and 443 from anywhere, everything
