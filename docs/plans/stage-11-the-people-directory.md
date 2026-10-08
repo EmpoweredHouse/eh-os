@@ -144,7 +144,9 @@ and the milestone.
 - `needs.people: read` in its `ehos.yaml`; the forms that name an employee or a buyer offer people
   from EHOS with a prefix search, store the person's id, show name and email; a page that cannot
   reach EHOS says so and keeps what was entered.
-- What happens to the names already stored as text is the user's decision (below).
+- The names already stored as text are not carried over: the user chose on 8 October 2026 to
+  empty appunite-equipment's database and start afresh once the picker is deployed. Emptying the
+  database on ehos-trial is confirmed with the user at that moment, since it cannot be undone.
 - Deployed on the local cluster, then on Stage 10's server, with the agreement given there.
 
 ### 10 · The closing test
@@ -162,9 +164,7 @@ milestone closed.
 
 ## Open questions, the user's
 
-1. **appunite-equipment's existing employee names.** Keep them as they are, shown as text where no
-   id exists, or match them to EHOS's people once by hand on a page that offers the candidates?
-2. **Who is the first people manager on ehos-trial** to give the agreement in step 9: the
+1. **Who is the first people manager on ehos-trial** to give the agreement in step 9: the
    administrator, or a person bound `ehos.people.manage` alone, which needs a role that holds it
    without the rest of `ehos.administrator`?
 
