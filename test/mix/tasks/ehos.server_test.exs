@@ -28,7 +28,8 @@ defmodule Mix.Tasks.Ehos.ServerTest do
     error =
       assert_raise Mix.Error, fn ->
         Server.run(
-          ~w(up --ssh-from 192.0.2.0/24 --ssh-from 198.51.100.0/24 --availability-domain 2 --replace)
+          ~w(up --ssh-from 192.0.2.0/24 --ssh-from 198.51.100.0/24 --availability-domain 2 --replace) ++
+            ~w(--provider gcp --region europe-west4 --gcp-project p --aws-profile a)
         )
       end
 

@@ -12,7 +12,7 @@ a step's issue is opened when the step starts.
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · This plan, D-83, the stage in ROADMAP.md and TESTING.md | ◐ | [#264](https://github.com/EmpoweredHouse/eh-os/issues/264) |
-| 1 · `mix ehos.server` names the provider (D-83) | ☐ | — |
+| 1 · `mix ehos.server` names the provider (D-83) | ◐ | [#267](https://github.com/EmpoweredHouse/eh-os/issues/267); PR #268 |
 | 2 · `deploy/tofu/aws` (D-83) | ☐ | — |
 | 3 · `deploy/tofu/gcp` (D-83) | ☐ | — |
 | 4 · INSTALLING.md for each provider, and the real runs as an issue | ☐ | — |
@@ -55,8 +55,12 @@ a static address in `europe-west3`.
 
 ### 1 · `mix ehos.server` names the provider (D-83)
 
-`up --provider oci | aws | gcp`, Oracle by default, written with the installation's other settings
-in `~/.ehos/<name>/server.tfvars.json` and read from there by `tunnel`, `status` and `down`. Each
+`up --provider oci | aws | gcp`, Oracle by default. Where `up` made the server, the provider, the
+account and the region, is written to `~/.ehos/<name>/installation.json` just before the first
+apply (not to `server.tfvars.json`, which OpenTofu reads as the module's variables), and read from
+there by every command. Another provider, account or region is refused: OpenTofu would refresh
+the state against a place where nothing is, drop every resource and make them again, leaving the
+first server running where no command reaches it. Each
 provider is a small description, not a code path: its module (`deploy/tofu/<provider>`), how its
 credentials are found (`~/.oci/config`; an AWS profile, `AWS_PROFILE` or `--aws-profile`; a GCP
 project, `--gcp-project`, with Application Default Credentials), its server's resource address for

@@ -27,11 +27,11 @@ defmodule Ehos.Dev.CommandRunner do
   Runs `program` with `args` and these variables added to its environment, otherwise as `c:run/2`.
 
   For values a program must not get on its command line, where any user of the machine can read
-  them: a passphrase, for one.
+  them: a passphrase, for one. A variable given `nil` is taken out of the program's environment.
   """
   @callback run_env(
               program :: String.t(),
               args :: [String.t()],
-              env :: [{String.t(), String.t()}]
+              env :: [{String.t(), String.t() | nil}]
             ) :: result() | {:error, :not_found}
 end

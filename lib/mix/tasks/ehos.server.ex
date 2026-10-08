@@ -1,8 +1,9 @@
 defmodule Mix.Tasks.Ehos.Server do
-  @shortdoc "Makes, reaches and removes an installation's server in Oracle Cloud"
+  @shortdoc "Makes, reaches and removes an installation's server in Oracle Cloud, AWS or GCP"
 
   @moduledoc """
-  Makes, reaches and removes the server under an installation (D-77), in Oracle Cloud.
+  Makes, reaches and removes the server under an installation (D-77), in Oracle Cloud, AWS or
+  GCP (D-83). **AWS and GCP have not run against the providers yet.**
 
       $ mix ehos.server up               # make the server and wait until k3s is installed
       $ mix ehos.server tunnel           # open an SSH tunnel to its API server, write a kubeconfig
@@ -10,19 +11,30 @@ defmodule Mix.Tasks.Ehos.Server do
       $ mix ehos.server status           # its address, its first boot and its node
       $ mix ehos.server down             # remove everything `up` made, after asking
 
-  It needs `EHOS_STATE_PASSPHRASE`, which encrypts OpenTofu's state, an API key in
-  `~/.oci/config`, and an SSH key, `~/.ssh/ehos_oci` unless `--ssh-key` names another. The
-  installation's files are in `~/.ehos/<name>`; see `Ehos.Dev.Server`.
+  It needs `EHOS_STATE_PASSPHRASE`, which encrypts OpenTofu's state, an SSH key,
+  `~/.ssh/ehos_oci` unless `--ssh-key` names another, and the provider's credentials where its own
+  tools keep them: an API key in `~/.oci/config`, an AWS profile in `~/.aws`, or Google's
+  Application Default Credentials (`gcloud auth application-default login`). The installation's
+  files are in `~/.ehos/<name>`; see `Ehos.Dev.Server`.
 
   ## Options
 
     * `--name` — the installation, `trial` unless given.
+    * `--provider` — `oci`, `aws` or `gcp`; Oracle's unless given. `up` records where it made
+      the server (provider, account, region) and every command after reads it: an installation
+      stays there, and another provider, account or region is refused.
+    * `--region` — on AWS and GCP, `eu-central-1` and `europe-west3` unless given; `up` keeps the
+      one it used before. On Oracle it is the profile's.
+    * `--aws-profile` — the AWS profile; unless given, the one `up` used before, then
+      `AWS_PROFILE`, then `default`.
+    * `--gcp-project` — the GCP project; unless given, the one `up` used before, then
+      `GOOGLE_CLOUD_PROJECT`.
     * `--ssh-key` — the private key to log in with; its `.pub` is put on the server.
     * `--ssh-from` — a CIDR block SSH is admitted from; repeat it for several. By default, this
       machine's public address. Each `up` replaces the blocks admitted before, so give all of
       them every time.
-    * `--availability-domain` — which of the region's availability domains, from 0; `up` keeps
-      the one it used before unless this is given.
+    * `--availability-domain` — which of the region's availability domains, or zones on AWS and
+      GCP, from 0; `up` keeps the one it used before unless this is given.
     * `--replace` — with `up`, let it remove or replace the server when the plan says so; without
       it, `up` refuses such a plan and changes nothing.
     * `--port` — the tunnel's local port, 16443 unless given.
@@ -37,6 +49,10 @@ defmodule Mix.Tasks.Ehos.Server do
 
   @switches [
     name: :string,
+    provider: :string,
+    region: :string,
+    aws_profile: :string,
+    gcp_project: :string,
     ssh_key: :string,
     ssh_from: :keep,
     availability_domain: :integer,
@@ -53,7 +69,17 @@ defmodule Mix.Tasks.Ehos.Server do
 
     opts =
       options
-      |> Keyword.take([:name, :ssh_key, :availability_domain, :port, :replace])
+      |> Keyword.take([
+        :name,
+        :provider,
+        :region,
+        :aws_profile,
+        :gcp_project,
+        :ssh_key,
+        :availability_domain,
+        :port,
+        :replace
+      ])
       |> Keyword.put(:ssh_from, Keyword.get_values(options, :ssh_from))
       |> Keyword.put(:progress, progress)
 
