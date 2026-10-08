@@ -4,13 +4,15 @@ defmodule EhosWeb.ResourcesLive do
   PostgreSQL version, and whether it serves production environments or non-production ones
   (D-57).
 
-  Anyone signed in may see it, since an environment's page names the resources it binds. Setting a
+  Whoever holds a platform capability at any scope may see it, as the environments, whose pages
+  name the resources they bind (D-82). Setting a
   resource's class needs `ehos.resource.manage` on the whole platform: the form is shown only to
   its holders, and only for a resource whose class is not set, since it is set once.
   `Ehos.Resources.classify/3` checks both again.
   """
 
   use EhosWeb, :live_view
+  use EhosWeb.Authorize, capability: :platform_capabilities, scope: :anywhere
 
   alias Ehos.Resources
 

@@ -1291,6 +1291,34 @@ defmodule Ehos.Deployments do
     do: "#{Ehos.Cluster.entry_name(application, entry)}.#{environment.name}.#{domain}"
 
   @doc """
+  Of the application × environment pairs given, by ids, those whose deployment in force signs
+  people in (D-69), each with the address of its pages (D-68), for a person to open (D-82). One
+  query.
+  """
+  @spec pages([{Ecto.UUID.t(), Ecto.UUID.t()}]) :: %{{Ecto.UUID.t(), Ecto.UUID.t()} => String.t()}
+  def pages([]), do: %{}
+
+  def pages(pairs) do
+    application_ids = pairs |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
+    environment_ids = pairs |> Enum.map(&elem(&1, 1)) |> Enum.uniq()
+
+    Repo.all(
+      from d in Deployment,
+        join: a in assoc(d, :application),
+        join: e in assoc(d, :environment),
+        where:
+          d.application_id in ^application_ids and d.environment_id in ^environment_ids and
+            d.state == :active and is_nil(e.removed_at) and
+            fragment("jsonb_typeof(?->'signIn') = 'object'", d.spec),
+        select: {{d.application_id, d.environment_id}, {a.name, e.name}}
+    )
+    |> Enum.filter(fn {pair, _names} -> pair in pairs end)
+    |> Map.new(fn {pair, {application, environment}} ->
+      {pair, web_address(application, environment)}
+    end)
+  end
+
+  @doc """
   The address of `application`'s entry `web` in `environment`, both by name (D-55): its own host,
   `https://<application>.<environment>.<installation domain>`, the domain being EHOS's issuer's
   host, as the chart sets the operator's. Sign-in's callback and post-logout addresses, and the

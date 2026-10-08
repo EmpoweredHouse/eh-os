@@ -28,6 +28,28 @@ defmodule Ehos.AuthorityTest do
       end
     end
 
+    @tag evidence: "D-82"
+    test "every capability either opens the platform's pages or is named as one that does not" do
+      opens = Authority.platform_capabilities()
+
+      # Each of these is about people, bindings or the record, not the platform's infrastructure.
+      does_not =
+        ~w(ehos.people.manage ehos.people.read ehos.role_binding.manage ehos.audit.read)
+
+      assert Enum.sort(opens ++ does_not) == Enum.sort(Enum.map(Authority.catalogue(), & &1.name))
+    end
+
+    @tag evidence: "D-82"
+    test "holds_any? answers whether any of the capabilities is held at any scope" do
+      viewer = Ehos.AuthorityFixtures.platform_viewer_fixture()
+      reader = Ehos.AccountsFixtures.person_fixture()
+      Ehos.AuthorityFixtures.bind_role(reader, "ehos.people_reader")
+
+      assert Authority.holds_any?(viewer, Authority.platform_capabilities())
+      refute Authority.holds_any?(reader, Authority.platform_capabilities())
+      refute Authority.holds_any?(nil, Authority.platform_capabilities())
+    end
+
     @tag evidence: "D-80"
     test "the people reader holds only ehos.people.read, and managing people implies reading them" do
       assert Authority.roles()["ehos.people_reader"] == ["ehos.people.read"]

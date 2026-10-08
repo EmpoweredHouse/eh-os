@@ -27,6 +27,21 @@ defmodule Ehos.AuthorityFixtures do
     })
   end
 
+  @doc """
+  A person who may open the platform's environments and resources (D-82) and do nothing there:
+  the administrator of one application of their own, which nothing else in a test names.
+  """
+  def platform_viewer_fixture do
+    administrator = Ehos.AccountsFixtures.person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    name = "unrelated#{System.unique_integer([:positive])}"
+    version = submit_manifest!(administrator, rename_manifest(manifest_fixture(), name))
+
+    viewer = Ehos.AccountsFixtures.person_fixture()
+    bind_role(viewer, "ehos.application_administrator", {:application, version.application_id})
+    viewer
+  end
+
   def environment_fixture(attrs \\ %{}) do
     {:ok, environment} =
       attrs

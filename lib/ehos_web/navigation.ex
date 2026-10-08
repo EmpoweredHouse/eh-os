@@ -85,8 +85,8 @@ defmodule EhosWeb.Navigation do
        }},
       {EhosWeb.DeployLive,
        %{id: "nav-deploy", label: "Deploy", to: ~p"/deploy", icon: "hero-rocket-launch"}},
-      # Anyone signed in sees the environments; creating one needs ehos.environment.manage.
-      {:signed_in,
+      # D-82: those who run the platform see its environments; creating one needs more.
+      {EhosWeb.EnvironmentsLive,
        %{
          id: "nav-environments",
          label: "Environments",
@@ -94,8 +94,8 @@ defmodule EhosWeb.Navigation do
          icon: "hero-server-stack",
          nested?: true
        }},
-      # Anyone signed in sees the register; classifying and binding need ehos.resource.manage.
-      {:signed_in,
+      # D-82: and its resources; classifying and binding need ehos.resource.manage.
+      {EhosWeb.ResourcesLive,
        %{
          id: "nav-resources",
          label: "Resources",
@@ -121,6 +121,15 @@ defmodule EhosWeb.Navigation do
          label: "Credentials",
          to: ~p"/credentials",
          icon: "hero-key",
+         section: "Your access"
+       }},
+      # D-82: what was done in one's own name needs no capability.
+      {:signed_in,
+       %{
+         id: "nav-my-activity",
+         label: "My activity",
+         to: ~p"/me/activity",
+         icon: "hero-clock",
          section: "Your access"
        }},
       # Checking a file decides nothing, so anyone signed in may (D-51).

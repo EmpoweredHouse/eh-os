@@ -3,7 +3,7 @@ defmodule EhosWeb.EnvironmentLive do
   One environment: its type, its namespace, what the operator reported about it, and its removal
   (D-55, D-58).
 
-  Open to anyone signed in, as the list is; the operator's message, which can quote the API
+  Open to whoever holds a platform capability at any scope, as the list is (D-82); the operator's message, which can quote the API
   server, only to those who manage environments. Removing needs `ehos.environment.manage` on the
   whole platform, and is refused while anything names the environment. What the operator reported
   is read as the list reads it, in a task.
@@ -20,6 +20,7 @@ defmodule EhosWeb.EnvironmentLive do
   """
 
   use EhosWeb, :live_view
+  use EhosWeb.Authorize, capability: :platform_capabilities, scope: :anywhere
 
   import EhosWeb.EnvironmentComponents
 

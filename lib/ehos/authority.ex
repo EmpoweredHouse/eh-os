@@ -104,6 +104,16 @@ defmodule Ehos.Authority do
            {role, Enum.uniq(caps ++ implied)}
          end)
 
+  # D-82: what registers, deploys and runs the platform. Holding one of them anywhere opens the
+  # platform's environments and resources; the others do not.
+  @platform_capabilities [
+    "ehos.application.register",
+    "ehos.application.deploy",
+    "ehos.release.approve",
+    "ehos.environment.manage",
+    "ehos.resource.manage"
+  ]
+
   # D-80: the roles that hold only at the whole platform, refused anywhere else.
   @platform_only_roles ["ehos.people_reader"]
 
@@ -135,6 +145,38 @@ defmodule Ehos.Authority do
   """
   @spec roles() :: %{role() => [capability()]}
   def roles, do: @roles
+
+  @doc """
+  The capabilities that register, deploy and run the platform (D-82): holding any of them, at any
+  scope, opens the platform's environments and resources.
+  """
+  @spec platform_capabilities() :: [capability()]
+  def platform_capabilities, do: @platform_capabilities
+
+  @doc """
+  Whether `principal` holds any of `capabilities` at any scope (D-82). For a person it is one
+  query; an agent's are asked one by one, each within what its owner holds (D-47).
+  """
+  @spec holds_any?(principal() | nil, [capability()]) :: boolean()
+  def holds_any?(nil, capabilities) do
+    _ = Enum.each(capabilities, &capability!/1)
+    false
+  end
+
+  def holds_any?(%Person{id: person_id}, capabilities) do
+    roles =
+      capabilities |> Enum.flat_map(&Map.fetch!(@roles_granting, capability!(&1))) |> Enum.uniq()
+
+    Repo.exists?(
+      from b in RoleBinding,
+        join: p in Person,
+        on: p.id == b.principal_id,
+        where: b.principal_id == ^person_id and b.role in ^roles and is_nil(p.disabled_at)
+    )
+  end
+
+  def holds_any?(principal, capabilities) when is_principal(principal),
+    do: Enum.any?(capabilities, &(scopes(principal, &1) != []))
 
   @doc "Whether `role` may be bound only at the whole platform (D-80)."
   @spec platform_only?(role()) :: boolean()

@@ -199,7 +199,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
     test "shows no form to someone who may not create environments", %{conn: conn} do
       statuses({:ok, %{}})
-      person = person_fixture()
+      person = platform_viewer_fixture()
 
       {:ok, view, _html} = live(log_in_person(conn, person), ~p"/environments")
 
@@ -225,7 +225,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       # The message can quote the API server: only those who manage environments see it.
       {:ok, view, _html} =
-        live(log_in_person(conn, person_fixture()), ~p"/environments/production")
+        live(log_in_person(conn, platform_viewer_fixture()), ~p"/environments/production")
 
       render_async(view)
       assert has_element?(view, "#environment-state", "not ready")
@@ -291,7 +291,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       stub(ClusterMock, :environment_status, fn _name -> {:ok, @ready} end)
 
       {:ok, view, _html} =
-        live(log_in_person(conn, person_fixture()), ~p"/environments/review-10")
+        live(log_in_person(conn, platform_viewer_fixture()), ~p"/environments/review-10")
 
       refute has_element?(view, "#remove-environment")
     end
@@ -331,7 +331,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
              )
 
       {:ok, view, _html} =
-        live(log_in_person(conn, person_fixture()), ~p"/environments/#{production.name}")
+        live(log_in_person(conn, platform_viewer_fixture()), ~p"/environments/#{production.name}")
 
       refute has_element?(view, "#deployed")
       assert has_element?(view, "#nothing-deployed")

@@ -107,4 +107,64 @@ defmodule EhosWeb.MyRolesLiveTest do
   test "someone signed out is asked to sign in first", %{conn: conn} do
     assert {:error, {:redirect, %{to: "/people/log-in"}}} = live(conn, ~p"/me")
   end
+
+  describe "the applications a person can open" do
+    @describetag evidence: "D-82"
+
+    @v2 "test/support/fixtures/manifests/ledger.v2.json"
+    @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+
+    setup do
+      Mox.stub(Ehos.Deployments.ClusterMock, :apply_application, fn _name -> :ok end)
+      Mox.stub(Ehos.Deployments.ClusterMock, :apply_deployment, fn _spec -> :ok end)
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      %{admin: Scope.for_person(administrator)}
+    end
+
+    defp active(c, sign_in?) do
+      environment = environment_fixture(%{type: "production"})
+
+      Ehos.ResourcesFixtures.default_binding_fixture(
+        environment,
+        Ehos.ResourcesFixtures.resource_fixture(serves: :production)
+      )
+
+      manifest =
+        @v2
+        |> File.read!()
+        |> Jason.decode!()
+        |> Map.put("ehos_yaml", "ehos.yaml/v2")
+        |> then(&if(sign_in?, do: Map.put(&1, "sign_in", %{}), else: &1))
+        |> Jason.encode!()
+
+      {:ok, deployment} = Ehos.Deployments.deploy(c.admin, environment, @image, manifest)
+
+      Repo.update_all(from(d in Ehos.Deployments.Deployment, where: d.id == ^deployment.id),
+        set: [state: :active]
+      )
+
+      {deployment, environment}
+    end
+
+    test "links a role to the application's pages where its deployment signs people in", c do
+      {signing, with_pages} = active(c, true)
+      {_quiet, without_pages} = active(c, false)
+      person = person_fixture()
+      a = bind_role(person, "ledger.clerk", {:application, signing.application_id, with_pages.id})
+
+      b =
+        bind_role(
+          person,
+          "ledger.clerk",
+          {:application, signing.application_id, without_pages.id}
+        )
+
+      {:ok, view, _html} = c.conn |> log_in_person(person) |> live(~p"/me")
+
+      address = Ehos.Deployments.web_address("ledger", with_pages.name)
+      assert view |> element("#open-#{a.id}") |> render() =~ ~s(href="#{address}")
+      refute has_element?(view, "#open-#{b.id}")
+    end
+  end
 end

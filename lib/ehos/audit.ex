@@ -36,7 +36,8 @@ defmodule Ehos.Audit do
   import Ecto.Query, warn: false
 
   alias Ehos.Accounts
-  alias Ehos.Accounts.{Principal, Scope}
+  alias Ehos.Accounts.{Person, Principal, Scope}
+  alias Ehos.Agents.Agent
   alias Ehos.Applications.Application
   alias Ehos.Audit.Event
   alias Ehos.Authority
@@ -362,29 +363,56 @@ defmodule Ehos.Audit do
       held ->
         within = Enum.reduce(held, dynamic(false), &dynamic([e], ^&2 or ^inside(&1)))
 
-        events =
-          Repo.all(
-            from e in Event,
-              where: ^within,
-              order_by: [desc: e.occurred_at, desc: e.id],
-              limit: ^Keyword.get(opts, :limit, 200),
-              preload: [:application, :environment]
-          )
-
-        labels =
-          events
-          |> Enum.flat_map(&[&1.actor_id, &1.subject_id])
-          |> Enum.reject(&is_nil/1)
-          |> Accounts.principal_labels()
-
         {:ok,
-         for event <- events do
-           %{
-             event: event,
-             actor: label(labels, event.actor_id),
-             subject: label(labels, event.subject_id)
-           }
-         end}
+         Repo.all(
+           from e in Event,
+             where: ^within,
+             order_by: [desc: e.occurred_at, desc: e.id],
+             limit: ^Keyword.get(opts, :limit, 200),
+             preload: [:application, :environment]
+         )
+         |> labelled()}
+    end
+  end
+
+  @doc """
+  The newest rows whose actor is the caller or an agent they own, at most `limit` (D-82): what was
+  done in their name, allowed and refused, read with no capability. A row where someone else acted
+  on them is not theirs, so it is left out.
+  """
+  @spec list_own_events(Scope.t() | nil, keyword()) :: [listed()]
+  def list_own_events(scope, opts \\ [])
+
+  def list_own_events(%Scope{person: %Person{id: person_id}}, opts) do
+    actors = [
+      person_id | Repo.all(from a in Agent, where: a.owner_id == ^person_id, select: a.id)
+    ]
+
+    Repo.all(
+      from e in Event,
+        where: e.actor_id in ^actors,
+        order_by: [desc: e.occurred_at, desc: e.id],
+        limit: ^Keyword.get(opts, :limit, 200),
+        preload: [:application, :environment]
+    )
+    |> labelled()
+  end
+
+  def list_own_events(_scope, _opts), do: []
+
+  defp labelled(events) do
+    labels =
+      events
+      |> Enum.flat_map(&[&1.actor_id, &1.subject_id])
+      |> Enum.reject(&is_nil/1)
+      |> Accounts.principal_labels()
+
+    for event <- events do
+      %{
+        event: event,
+        actor: label(labels, event.actor_id),
+        subject: label(labels, event.subject_id)
+      }
     end
   end
 
