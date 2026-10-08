@@ -16,20 +16,16 @@ a step's issue is opened when the step starts.
 | 2 · The application's image for both architectures | ☑ appunite-equipment#3 merged on 8 October 2026 (`004a034`); its index published by `appunite-equipment`'s CI | [#222](https://github.com/EmpoweredHouse/eh-os/issues/222); [appunite-equipment#3](https://github.com/EmpoweredHouse/appunite-equipment/pull/3) |
 | 3 · The server, by OpenTofu and cloud-init (D-77) | ☑ merged on 7 October 2026 (`f89d41c`); `down` is checked in step 6 (the user's choice) | [#212](https://github.com/EmpoweredHouse/eh-os/issues/212); PR #216; follow-ups #214, #215 |
 | 4 · `mix ehos.install` into a context (D-79) | ☑ merged on 8 October 2026 (`6ea38db`) | [#218](https://github.com/EmpoweredHouse/eh-os/issues/218); PR #221; follow-ups #219, #220 |
-| 5 · The application deployed through EHOS on the server | ◐ | [#223](https://github.com/EmpoweredHouse/eh-os/issues/223); PR #226, which also closes #224; follow-up #225 |
+| 5 · The application deployed through EHOS on the server | ☑ done on 8 October 2026: `appunite-equipment` 0.2.0 deployed over the first index, data kept | [#223](https://github.com/EmpoweredHouse/eh-os/issues/223); PR #226, which also closes #224; follow-up #225 |
 | 6 · The checks on the installation | ☐ | — |
 | 7 · Close the stage | ☐ | — |
 
-**Current:** steps 0 to 4 are done: EHOS runs on `ehos-trial` at
-`https://ehos.152-70-8-238.sslip.io`, installed with `mix ehos.install` from the published index
-(`sha256:48f4d9ed…`), and `appunite-equipment`'s `main` publishes its index (`sha256:f673f36c…`).
-In step 5 (#223) the first person is signed in, the production environment made and bound to
-`shared`, and that index deployed from the console; the deployment waits at `Granting` until the
-fix in this step's pull request is installed.
+**Current:** steps 0 to 5 are done. EHOS runs on `ehos-trial` at
+`https://ehos.152-70-8-238.sslip.io` (`sha256:dd15df76…`, with #226), and `appunite-equipment` 0.2.0
+(`sha256:2f870d7a…`) serves at `https://appunite-equipment.production.ehos.152-70-8-238.sslip.io`,
+signed in through EHOS and holding the data of a person's test.
 
-**Next:** merge the fix, install its published index with `mix ehos.install`, and see the
-deployment become `active`; then a person tests the application, and a later index of
-`appunite-equipment` is deployed over it with the data kept.
+**Next:** step 6, the checks on the installation, recorded on its issue.
 
 ## Context
 
