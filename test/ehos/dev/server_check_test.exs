@@ -260,11 +260,34 @@ defmodule Ehos.Dev.ServerCheckTest do
     end
 
     test "reports a step that raises as failed, with the summary still written", %{opts: opts} do
-      install = fn _opts -> raise "helm crashed" end
+      # The message of a KeyError or MatchError may hold the step's options: it is not shown.
+      install = fn opts -> raise KeyError, key: :nothing, term: opts end
 
       assert {:error, steps} = ServerCheck.run(Keyword.put(opts, :install, install))
-      assert Enum.at(steps, 2).detail == "The step raised: helm crashed"
-      assert ServerCheck.summary(steps) =~ "The step raised: helm crashed"
+      assert Enum.at(steps, 2).detail == "The step raised KeyError"
+      refute ServerCheck.summary(steps) =~ "ghcr-token"
+
+      tunnel = fn _opts -> exit(:noproc) end
+      assert {:error, steps} = ServerCheck.run(Keyword.put(opts, :tunnel, tunnel))
+      assert Enum.at(steps, 1).detail == "The step ended with exit"
+
+      install = fn _opts -> :ok end
+      assert {:error, steps} = ServerCheck.run(Keyword.put(opts, :install, install))
+      assert Enum.at(steps, 2).detail == "The step returned neither a result nor an error"
+    end
+
+    test "writes into the probe only the address it parsed, never a scope beside it", %{
+      opts: opts
+    } do
+      Process.put(:kubectl_answers, [
+        {["-n", "ehos-system", "get", "pod"], {"fe80::1%x' $(id) ;", 0}}
+      ])
+
+      assert {:ok, _steps} = ServerCheck.run(opts)
+
+      assert [manifest | _more] = Process.get(:probes)
+      assert manifest =~ "/dev/tcp/fe80::1/4000"
+      refute manifest =~ "$(id)"
     end
 
     test "takes governance pods gone before kubectl looked as gone", %{opts: opts} do
@@ -290,6 +313,29 @@ defmodule Ehos.Dev.ServerCheckTest do
 
       assert {:ok, _steps} = ServerCheck.run(Keyword.put(opts, :http, http))
       assert Process.get(:traefik_404) == 0
+    end
+
+    test "after the restart, sends its requests to the address the tunnel reads again",
+         %{opts: opts, dir: dir} do
+      tunnel = opts[:tunnel]
+
+      moved = fn opts ->
+        result = tunnel.(opts)
+
+        if Process.get(:boot) == "boot-2",
+          do: File.write!(Path.join(dir, "tunnel.json"), ~s({"address":"203.0.113.8"}))
+
+        result
+      end
+
+      http = fn request ->
+        host = URI.parse(request[:url]).host
+        Process.put(:hosts, [host | Process.get(:hosts, [])])
+        http(Keyword.put(request, :url, String.replace(request[:url], host, @address)))
+      end
+
+      assert {:ok, _steps} = ServerCheck.run(Keyword.merge(opts, tunnel: moved, http: http))
+      assert hd(Process.get(:hosts)) == "203.0.113.8"
     end
 
     test "starts no step past its budget", %{opts: opts} do
@@ -495,6 +541,11 @@ defmodule Ehos.Dev.ServerCheckTest do
   end
 
   defp answer(["get", "-o", "jsonpath={.spec.replicas}" | _governance]), do: {"1", 0}
+
+  defp answer(["-n", "ehos-env-production", "create", "-f", path]) do
+    Process.put(:probes, (Process.get(:probes) || []) ++ [File.read!(path)])
+    {"pod/created", 0}
+  end
 
   defp answer(["scale", "--replicas=" <> replicas | _governance]) do
     Process.put(:governance, if(replicas == "0", do: :down, else: :up))

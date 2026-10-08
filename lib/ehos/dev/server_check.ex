@@ -88,7 +88,7 @@ defmodule Ehos.Dev.ServerCheck do
       `Ehos.Dev.Server`'s and `Ehos.Dev.Install`'s; for tests.
     * `:runner`, `:progress`, `:sleep` — as for `Ehos.Dev.Server`.
     * `:http` — makes one HTTPS request from Req's options. Defaults to Req; for tests.
-    * `:budget` — minutes after which no step is started, 50 unless given. A step started before
+    * `:budget` — minutes after which no step is started, 35 unless given. A step started before
       then runs to its own bounds.
     * `:clock` — milliseconds from a fixed point; for tests.
   """
@@ -106,7 +106,7 @@ defmodule Ehos.Dev.ServerCheck do
     ]
 
     ctx = context(opts)
-    ctx = Map.put(ctx, :deadline, ctx.clock.() + Keyword.get(opts, :budget, 50) * 60_000)
+    ctx = Map.put(ctx, :deadline, ctx.clock.() + Keyword.get(opts, :budget, 35) * 60_000)
     {results, _ctx} = Enum.map_reduce(steps, ctx, &run_step/2)
     outcome = if Enum.all?(results, &(&1.outcome == :passed)), do: :ok, else: :error
     {outcome, results}
@@ -141,17 +141,21 @@ defmodule Ehos.Dev.ServerCheck do
       case attempt(fun, ctx) do
         {:ok, detail, ctx} -> {:passed, detail, ctx}
         {:error, message} when is_binary(message) -> {:failed, message, :stopped}
-        other -> {:failed, "The step ended with #{inspect(other, limit: 5)}", :stopped}
+        _other -> {:failed, "The step returned neither a result nor an error", :stopped}
       end
 
     {%{id: id, title: title, outcome: outcome, ms: ctx.clock.() - started, detail: detail}, next}
   end
 
   # A step that raises is a failed step, so the run still ends with its summary.
+  # Only the exception's kind is told: its message may hold the step's context, whose options and
+  # credentials must not reach CI's log.
   defp attempt(fun, ctx) do
     fun.(ctx)
   rescue
-    exception -> {:error, "The step raised: " <> Exception.message(exception)}
+    exception -> {:error, "The step raised #{inspect(exception.__struct__)}"}
+  catch
+    kind, _reason -> {:error, "The step ended with #{kind}"}
   end
 
   @doc """
@@ -410,8 +414,10 @@ defmodule Ehos.Dev.ServerCheck do
              "jsonpath={.spec.template.spec.containers[0].image}"
            ]),
          # Written into the probe's shell line: an address and nothing else.
-         {:ok, _ip} <- ip_address(address),
-         {:ok, windows} <- probe_all(ctx, address, image, 3) do
+         {:ok, ip} <- ip_address(address),
+         # Written back from the parsed address, so nothing the address carried beside it, an
+         # IPv6 scope among them, reaches the shell.
+         {:ok, windows} <- probe_all(ctx, ip |> :inet.ntoa() |> to_string(), image, 3) do
       {:ok, Enum.join(windows, "; "), ctx}
     end
   end
@@ -583,8 +589,11 @@ defmodule Ehos.Dev.ServerCheck do
     console = "The console did not answer within 10 minutes of the restart"
     ledger = "ledger did not answer within 10 minutes of the restart"
 
+    # A reboot keeps the public address on every provider (Oracle's ephemeral one stays with the
+    # instance; AWS's and GCP's are reserved), so the polls use the one known; the tunnel's, read
+    # again after it, is what the requests use.
     with :ok <- await(ctx, back, 600, 10_000, fn -> rebooted?(ctx, boot) end),
-         {:ok, _message} <- ctx.tunnel.(ctx.server_opts),
+         {:ok, ctx} <- tunnel_ctx(open_tunnel(ctx)),
          :ok <- await(ctx, console, 600, 5_000, fn -> console_answers?(ctx) end),
          console_ms = ctx.clock.() - started,
          :ok <- await(ctx, ledger, 600, 5_000, fn -> ledger_answers?(ctx) end),
@@ -602,6 +611,9 @@ defmodule Ehos.Dev.ServerCheck do
         {:error, "After the restart, ledger did not record an entry: " <> describe(result)}
     end
   end
+
+  defp tunnel_ctx({:ok, _detail, ctx}), do: {:ok, ctx}
+  defp tunnel_ctx(error), do: error
 
   defp rebooted?(ctx, boot), do: match?({:ok, id} when id != boot, boot_id(ctx))
 
@@ -964,10 +976,11 @@ defmodule Ehos.Dev.ServerCheck do
 
   # Tries `fun`, `interval` milliseconds apart, until it is true or `seconds` have passed by the
   # clock: a try that itself takes long, an SSH or HTTPS timeout, counts against the bound.
-  # No wait outlasts the run's budget by more than five minutes, so a CI step's bound of ten more
-  # still finds the run ending with its summary.
+  # No wait outlasts the run's budget by more than fifteen minutes. With the step's other bounds
+  # (kubectl's own timeouts, a minute of retries at most), a step started inside the budget of 35
+  # ends inside CI's bound of 60, and the run with its summary.
   defp await(ctx, failure, seconds, interval, fun) do
-    deadline = min(ctx.clock.() + seconds * 1_000, ctx.deadline + 5 * 60_000)
+    deadline = min(ctx.clock.() + seconds * 1_000, ctx.deadline + 15 * 60_000)
     await_until(ctx, failure, deadline, interval, fun)
   end
 

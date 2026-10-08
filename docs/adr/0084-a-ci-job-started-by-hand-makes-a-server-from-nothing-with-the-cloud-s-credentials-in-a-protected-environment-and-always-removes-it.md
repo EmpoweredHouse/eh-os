@@ -69,7 +69,8 @@ once runs are known to pass and what they cost, which the user decides (#259).
   encrypted state is kept as an artifact for a week, so a person can run `down` with the
   passphrase; it opens only with that.
 - **Cost ceiling:** one run at a time (a concurrency group that never cancels the run in progress),
-  no step started after 50 minutes, a 60-minute bound on the check and 120 on the job, so the
+  no step started after 35 minutes and every wait bounded so the run ends with its summary, a
+  60-minute bound on the check and 120 on the job, so the
   job's bound never cuts `down` off, an installation of its own name (`check`) so a person's
   `trial` is never touched, and on Oracle the Always Free shape the module makes.
 

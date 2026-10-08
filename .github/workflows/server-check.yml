@@ -99,8 +99,9 @@ jobs:
       - run: mix compile
 
       # Every step is in the task (Ehos.Dev.ServerCheck), which writes its timed summary to the
-      # job's. It starts no step after 50 minutes, so this bound of 60 stops it between steps
-      # rather than in the middle of `tofu apply`, whose state `down` then reads. The cloud's secrets reach
+      # job's. It starts no step after 35 minutes and bounds every wait, so it ends, with its
+      # summary, inside this bound of 60; only an `up` that itself ran past the bound would be cut
+      # off in the middle of `tofu apply` (docs/INSTALLING.md, "if down fails"). The cloud's secrets reach
       # the two steps that need them alone; Mix loads the locked dependencies in both, so whoever
       # publishes one could read them, as in the Cluster job (D-84).
       - name: Make a server from nothing and check it

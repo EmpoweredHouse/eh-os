@@ -37,6 +37,7 @@ defmodule Mix.Tasks.Ehos.Server.Check do
   use Mix.Task
   use Boundary, classify_to: Ehos.Dev
 
+  alias Ehos.Dev.Install
   alias Ehos.Dev.ServerCheck
 
   @switches [
@@ -90,8 +91,10 @@ defmodule Mix.Tasks.Ehos.Server.Check do
     if is_nil(opts[:digest]), do: Mix.raise(@usage)
 
     # Checked before a server is made, which a digest refused only at the install would waste.
-    unless opts[:digest] =~ ~r/\Asha256:[0-9a-f]{64}\z/,
-      do: Mix.raise("--digest must be sha256: and 64 hex digits, the index CI published")
+    case Install.digest(opts[:digest]) do
+      {:ok, _digest} -> :ok
+      {:error, message} -> Mix.raise(message)
+    end
 
     key = Keyword.get(options, :ssh_key, "~/.ssh/ehos_#{opts[:name]}")
 
