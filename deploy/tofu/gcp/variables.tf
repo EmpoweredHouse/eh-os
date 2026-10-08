@@ -35,10 +35,11 @@ variable "machine_type" {
   default     = "e2-standard-2"
 
   # Compute Engine's Arm series (Ampere's T2A, Google's Axion C4A and N4A) cannot boot the amd64
-  # image the module takes.
+  # image the module takes, and the series that take only Hyperdisk (C4, C4D, N4, N4D, X4) cannot
+  # have its pd-balanced disk. Either would fail only once the instance is stopped to resize it.
   validation {
-    condition     = !can(regex("^(t2a|c4a|n4a)-", var.machine_type))
-    error_message = "machine_type is an x86 type: T2A, C4A and N4A are Arm, and the image is amd64."
+    condition     = !can(regex("^(t2a|c4a|n4a|c4|c4d|n4|n4d|x4)-", var.machine_type))
+    error_message = "machine_type is an x86 type that takes a pd-balanced disk: not T2A, C4A or N4A (Arm), nor C4, C4D, N4, N4D or X4 (Hyperdisk only)."
   }
 }
 

@@ -45,8 +45,8 @@ defmodule Mix.Tasks.Ehos.Server do
       by replacing the server is refused without `--replace`.
     * `--replace` — with `up`, let it remove or replace the server when the plan says so; without
       it, `up` refuses such a plan and changes nothing.
-    * `--port` — the tunnel's local port; unless given, the one this installation's tunnel used
-      before, else the first from 16443 that no other installation's open tunnel holds.
+    * `--port` — the tunnel's local port; unless given, the one this installation's open tunnel
+      holds, else the first from 16443 that no other installation's open tunnel holds.
     * `--close` — with `tunnel`, close it.
     * `--yes` — with `down`, do not ask.
   """

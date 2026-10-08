@@ -218,7 +218,9 @@ defmodule Ehos.Dev.Server.Provider do
   defp add_size({:ok, value}, variable, size), do: {:cont, {:ok, Map.put(size, variable, value)}}
   defp add_size({:error, message}, _variable, _size), do: {:halt, {:error, message}}
 
-  defp size_value(_option, nil, recorded), do: {:ok, recorded}
+  defp size_value(_option, nil, nil), do: {:ok, nil}
+  # A recorded size is held to what the option would take: the file is the operator's to edit.
+  defp size_value(option, nil, recorded), do: size_value(option, recorded, nil)
 
   defp size_value(option, value, _recorded) when option in [:ocpus, :memory_gb] do
     if is_integer(value) and value >= 1,

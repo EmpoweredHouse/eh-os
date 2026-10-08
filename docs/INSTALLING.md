@@ -62,11 +62,13 @@ given) and on GCP (an x86 machine type, `e2-standard-2` unless given). `up` keep
 given until it is given another, as it keeps the availability domain. Another size on a server
 that exists is changed in place: the server restarts, so its applications are down for a few
 minutes, and its disk and address stay. A size that would replace the server instead is refused
-without `--replace`.
+without `--replace`. A resize the provider refuses after stopping the server, such as a type the
+zone does not offer, can leave it stopped: start it in the provider's console, or run `up` again
+with the size it had.
 
 **A second installation in the same account** takes another `--name`: its server, network, key
-pair and files are its own, and its tunnel takes the next free port from 16443. Oracle's Always
-Free tier covers 2 OCPUs and 12 GB across the whole tenancy, so two free installations take
+pair and files are its own, and its tunnel takes the first port from 16443 that no other
+installation's open tunnel holds. Oracle's Always Free tier covers 2 OCPUs and 12 GB across the whole tenancy, so two free installations take
 `--ocpus 1 --memory-gb 6` each; on a Pay As You Go account, what is beyond that is billed. Two
 installations in one account have not been run yet (#253).
 
@@ -77,7 +79,8 @@ mix ehos.server tunnel
 ```
 
 The server's Kubernetes API is never open to the internet. The tunnel brings it to
-`127.0.0.1:16443` (another installation's tunnel takes the next free port; `--port` chooses one) and writes `~/.ehos/trial/kubeconfig` with the context `ehos-trial`. It closes
+`127.0.0.1:16443` (or, while another installation's tunnel holds that, the next port; `--port`
+chooses one) and writes `~/.ehos/trial/kubeconfig` with the context `ehos-trial`. It closes
 when the server restarts, your address changes or the workstation sleeps: run it again. Check it
 with `KUBECONFIG=~/.ehos/trial/kubeconfig kubectl --context ehos-trial get nodes`.
 

@@ -86,17 +86,24 @@ defmodule Ehos.Dev.Server do
          {:ok, provider_vars} <- Provider.variables(server.provider, opts, server.place),
          {:ok, size} <- Provider.size(server.provider, opts, recorded_vars(server)),
          {:ok, ssh_from} <- ssh_from(opts) do
-      # A plan refused for removing the server leaves the variables as they were, so the next
-      # `up` without options plans what the server already is.
+      # A plan that fails, or is refused for removing the server, leaves the variables as they
+      # were, so the next `up` without options plans what the server already is, its size
+      # included.
       before = File.read(vars_path(server))
 
-      vars = server |> variables(provider_vars, public_key, ssh_from, opts) |> Map.merge(size)
-      resizing(server, size)
+      vars =
+        server
+        |> variables(provider_vars, public_key, ssh_from, opts)
+        |> Map.merge(size)
+        |> Map.new(fn {key, value} -> {to_string(key), value} end)
+
+      resized = resized(server, size)
+      replace? = Keyword.get(opts, :replace, false)
 
       with :ok <- same_place(server, vars),
            :ok <- write_vars(server, vars),
-           :ok <- init(server),
-           :ok <- apply_module(server, vars, ssh_from, Keyword.get(opts, :replace, false)),
+           :ok <- before_apply(init(server)),
+           :ok <- apply_module(server, vars, ssh_from, replace?, resized),
            {:ok, address} <- address(server),
            :ok <- wait_for_first_boot(server, address) do
         {:ok,
@@ -156,7 +163,7 @@ defmodule Ehos.Dev.Server do
   Opens an SSH tunnel from `127.0.0.1:<port>` on this machine to the server's API server, in the
   background, and writes the installation's `kubeconfig` with a context `ehos-<name>` pointing
   at it. A tunnel already open is kept. Same options as `up/1`, and `:port`, which defaults to the
-  port this installation's tunnel used before, else the first from #{@default_port} that no other
+  port this installation's open tunnel holds, else the first from #{@default_port} that no other
   installation's open tunnel holds.
   """
   @spec tunnel(keyword()) :: result()
@@ -425,25 +432,35 @@ defmodule Ehos.Dev.Server do
     end
   end
 
-  # D-84: a server that exists is resized in place, which every provider does by stopping and
-  # starting it; its disk and its address stay. The plan check still refuses a size that would
-  # replace it, such as an AWS type the server's zone does not offer.
-  defp resizing(server, size) do
+  # The size asked that the last `up` did not, as "variable old → new".
+  defp resized(server, size) do
     recorded = recorded_vars(server)
 
-    changed =
-      for {variable, value} <- Enum.sort(size),
-          recorded[variable] != value,
-          do: "#{variable} #{Map.get(recorded, variable, "as the module's default")} → #{value}"
+    for {variable, value} <- Enum.sort(size),
+        recorded[variable] != value,
+        do: "#{variable} #{inspect(Map.get(recorded, variable, :default))} → #{inspect(value)}"
+  end
 
-    if changed != [] and File.exists?(Path.join(server.dir, "terraform.tfstate")) do
+  # D-84: a server that exists is resized in place, which every provider does by stopping and
+  # starting it; its disk and its address stay. Said only when the plan updates the instance: a
+  # plan that replaces it has been refused without `--replace` already, and one that makes it
+  # anew resizes nothing.
+  defp announce_resize(_server, [], _instance, _changes), do: :ok
+
+  defp announce_resize(server, resized, instance, %{updated: updated, deleted: deleted}) do
+    if instance in updated and instance not in deleted do
       server.progress.(
-        "Asking ehos-#{server.name} for another size (#{Enum.join(changed, ", ")}): where it " <>
-          "differs from the server's, the provider stops and starts the server to resize it, " <>
-          "and its disk and address stay"
+        "Resizing ehos-#{server.name} (#{Enum.join(resized, ", ")}): the provider stops and " <>
+          "starts it, and its disk and address stay"
       )
     end
+
+    :ok
   end
+
+  # A failure before anything is applied changes nothing, so the variables are put back.
+  defp before_apply({:error, message}), do: {:refused, message}
+  defp before_apply(result), do: result
 
   defp require_vars(server) do
     if File.exists?(vars_path(server)),
@@ -488,7 +505,7 @@ defmodule Ehos.Dev.Server do
   # what running `up` again is for; replacing or removing the server loses everything on it, and
   # Ampere capacity to make another may not be there, so that takes `replace`.
   # sobelow_skip ["Traversal.FileModule"]
-  defp apply_module(server, vars, ssh_from, replace?) do
+  defp apply_module(server, vars, ssh_from, replace?, resized) do
     server.progress.(
       "Making the server ehos-#{server.name}, SSH admitted from #{Enum.join(ssh_from, ", ")}; " <>
         "this takes a few minutes"
@@ -502,10 +519,12 @@ defmodule Ehos.Dev.Server do
       instance = Provider.instance(server.provider)
       replacing = if replace?, do: ["-replace=#{instance}"], else: []
 
-      with :ok <-
-             tofu(server, ["plan", "-input=false", "-out=#{plan}" | replacing ++ var_file(server)]),
-           {:ok, removed} <- removed_by(server, plan),
+      planning = ["plan", "-input=false", "-out=#{plan}" | replacing ++ var_file(server)]
+
+      with :ok <- before_apply(tofu(server, planning)),
+           {:ok, %{deleted: removed} = changes} <- before_apply(planned(server, plan)),
            :ok <- allow_removal(server, removed, replace?),
+           :ok <- announce_resize(server, resized, instance, changes),
            :ok <- record_place(server, vars) do
         case tofu_result(server, ["apply", "-input=false", "-auto-approve", plan]) do
           # A server made again answers with another host key and another CA, perhaps at the
@@ -598,24 +617,28 @@ defmodule Ehos.Dev.Server do
     end
   end
 
-  defp removed_by(server, plan) do
+  # The addresses the plan deletes, a replacement's included, and those it updates in place.
+  defp planned(server, plan) do
     case tofu_result(server, ["show", "-json", plan]) do
-      {output, 0} -> output |> json() |> Jason.decode() |> deleted_addresses()
+      {output, 0} -> output |> json() |> Jason.decode() |> changed_addresses()
       result -> failure("tofu", result)
     end
   end
 
-  defp deleted_addresses({:ok, %{} = plan}) do
-    deleted =
+  defp changed_addresses({:ok, %{} = plan}) do
+    changes =
       for %{"address" => address, "change" => %{"actions" => actions}} <-
             Map.get(plan, "resource_changes", []),
-          "delete" in actions,
-          do: address
+          do: {address, actions}
 
-    {:ok, deleted}
+    {:ok,
+     %{
+       deleted: for({address, actions} <- changes, "delete" in actions, do: address),
+       updated: for({address, actions} <- changes, "update" in actions, do: address)
+     }}
   end
 
-  defp deleted_addresses(_other), do: {:error, "`tofu show -json` did not print a plan"}
+  defp changed_addresses(_other), do: {:error, "`tofu show -json` did not print a plan"}
 
   defp allow_removal(_server, [], _replace?), do: :ok
   defp allow_removal(_server, _removed, true), do: :ok
@@ -767,31 +790,42 @@ defmodule Ehos.Dev.Server do
     end
   end
 
-  # The port this installation's tunnel went to before, or the first from 16443 that no
+  # The port this installation's open tunnel holds, or the first from 16443 that no
   # other installation's tunnel records: two installations' tunnels on one port would fail, the
   # second with `ExitOnForwardFailure` (#253).
   # sobelow_skip ["Traversal.FileModule"]
   defp default_port(server) do
     case tunnel_target(server) do
-      %{"port" => port} when is_integer(port) ->
+      %{"port" => port} when port in 1..65_535//1 ->
         port
 
       _none ->
+        home = Path.dirname(server.dir)
+
+        others =
+          case File.ls(home) do
+            {:ok, names} -> names -- [server.name]
+            {:error, _reason} -> []
+          end
+
         taken =
-          for path <- Path.wildcard(Path.join([Path.dirname(server.dir), "*", "tunnel.json"])),
-              Path.dirname(path) != server.dir,
-              {:ok, contents} <- [File.read(path)],
-              {:ok, %{"port" => port}} <- [Jason.decode(contents)],
+          for name <- others,
+              %{"port" => port} <- [read_tunnel(Path.join([home, name, "tunnel.json"]))],
               into: MapSet.new(),
               do: port
 
-        Enum.find(Stream.iterate(@default_port, &(&1 + 1)), &(&1 not in taken))
+        Enum.find(@default_port..65_535//1, @default_port, &(&1 not in taken))
     end
   end
 
+  defp tunnel_target(server), do: read_tunnel(tunnel_path(server))
+
+  # A tunnel's record: a small regular file, never a FIFO or a link to a device, which would
+  # block or never end.
   # sobelow_skip ["Traversal.FileModule"]
-  defp tunnel_target(server) do
-    with {:ok, contents} <- File.read(tunnel_path(server)),
+  defp read_tunnel(path) do
+    with {:ok, %File.Stat{type: :regular, size: size}} when size <= 4096 <- File.lstat(path),
+         {:ok, contents} <- File.read(path),
          {:ok, %{} = target} <- Jason.decode(contents) do
       target
     else

@@ -68,13 +68,17 @@ Chosen options: **1 and A**, proposed, awaiting the user.
   OCPUs and memory and restarts the instance; the AWS provider stops the instance, changes its
   type and starts it; Compute Engine changes a machine type only on a stopped instance, which the
   module now allows (`allow_stopping_for_update`). The disk and the address (Elastic IP, static
-  address, Oracle's public IP) stay. `up` says the server will restart before it applies.
+  address, Oracle's public IP) stay. `up` says the server will restart before it applies, when the
+  plan updates the instance in place.
 - The plan check is unchanged: a size whose plan replaces the server is refused without
   `--replace`. That happens on AWS when the region's zones that offer the new type are not those
-  that offered the old one, so the server's zone index names another zone.
-- The modules check what they can: on Oracle, whole OCPUs from 1 and 1 to 64 GB per OCPU; on AWS,
-  a precondition that the type is arm64, and CPU credits set only on a burstable type; on GCP, a
-  validation that refuses the Arm series (T2A, C4A, N4A).
+  that offered the old one, so the server's zone index names another zone. A plan that is refused
+  or fails, a module's validation included, puts the previous variables back, so the size asked is
+  not kept.
+- The modules check what they can at plan time: on Oracle, whole OCPUs from 1 and 1 to 64 GB per
+  OCPU; on AWS, a precondition that the type is arm64, and CPU credits set only on a burstable
+  type; on GCP, a validation that refuses the Arm series (T2A, C4A, N4A) and the series that take
+  only Hyperdisk (C4, C4D, N4, N4D, X4).
 
 ### Consequences
 
@@ -87,6 +91,12 @@ Chosen options: **1 and A**, proposed, awaiting the user.
   Mitigation: `up` says so before it applies, and the operator chose the moment by giving the option.
 - Bad, because the options differ by provider, so a size does not carry from one provider to
   another. Neither does anything else of a server's (D-83's place), so nothing is lost.
+- Bad, because a type the provider refuses only once the server is stopped, such as one its zone
+  does not offer, leaves it stopped. Mitigation: the modules refuse what they can at plan time,
+  and `docs/INSTALLING.md` says how to start the server again.
+- Bad, because on GCP `allow_stopping_for_update` lets any change that needs a stopped instance
+  through, not only the machine type. What the module sets is reviewed code, and the operator's
+  options reach only the size.
 - Bad, because a type's name is checked only for its shape in EHOS; that it exists, and that the
   account may run it, is known only to the provider at plan or apply time.
 - Neutral: Oracle's Always Free allowance covers a tenancy, not a server; EHOS does not add up the

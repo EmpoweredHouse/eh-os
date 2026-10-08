@@ -295,25 +295,54 @@ defmodule Ehos.Dev.ServerTest do
       assert {:ok, _} = Server.up(opts)
       refute Map.has_key?(vars.(), "ocpus") or Map.has_key?(vars.(), "memory_gbs")
 
-      File.write!(Path.join(dir, "terraform.tfstate"), "{}")
       _ = drain()
 
+      # The stub's plan updates the instance in place.
       assert {:ok, _} = Server.up(Keyword.merge(opts, ocpus: 1, memory_gb: 6))
       assert %{"ocpus" => 1, "memory_gbs" => 6} = vars.()
 
-      assert [resized] =
-               for({:progress, "Asking ehos-trial for another size" <> _ = l} <- drain(), do: l)
-
-      assert resized =~ "memory_gbs as the module's default → 6"
-      assert resized =~ "ocpus as the module's default → 1"
+      assert [resized] = for({:progress, "Resizing ehos-trial" <> _ = l} <- drain(), do: l)
+      assert resized =~ "memory_gbs :default → 6, ocpus :default → 1"
 
       assert {:ok, _} = Server.up(opts)
       assert %{"ocpus" => 1, "memory_gbs" => 6} = vars.()
-      refute Enum.any?(drain(), &match?({:progress, "Asking" <> _}, &1))
+      refute Enum.any?(drain(), &match?({:progress, "Resizing" <> _}, &1))
 
       assert {:ok, _} = Server.up(Keyword.put(opts, :memory_gb, 8))
       assert %{"ocpus" => 1, "memory_gbs" => 8} = vars.()
-      assert Enum.any?(drain(), &match?({:progress, "Asking" <> _}, &1))
+      assert Enum.any?(drain(), &match?({:progress, "Resizing" <> _}, &1))
+    end
+
+    test "keeps the size it had when the plan fails or would replace the server, and says no resize",
+         %{opts: opts, dir: dir} do
+      test_pid = self()
+      File.mkdir_p!(dir)
+      recorded = ~s({"ocpus": 1, "memory_gbs": 6})
+      File.write!(Path.join(dir, "server.tfvars.json"), recorded)
+      opts = Keyword.put(opts, :progress, &send(test_pid, {:progress, &1}))
+
+      for {plan, show} <- [
+            {{"Error: Invalid value for variable\n", 1}, nil},
+            {{"", 0}, {plan_json(["delete", "create"]), 0}}
+          ] do
+        stub(CommandRunnerMock, :run_env, fn
+          "tofu", [_chdir, "plan" | _], _env -> plan
+          "tofu", [_chdir, "show" | _], _env -> show
+          "tofu", args, _env -> tofu(args)
+        end)
+
+        assert {:error, _message} = Server.up(Keyword.merge(opts, ocpus: 4, memory_gb: 2))
+        assert File.read!(Path.join(dir, "server.tfvars.json")) == recorded
+        refute Enum.any?(drain(), &match?({:progress, "Resizing" <> _}, &1))
+      end
+    end
+
+    test "refuses a recorded size no option would take", %{opts: opts, dir: dir} do
+      File.mkdir_p!(dir)
+      File.write!(Path.join(dir, "server.tfvars.json"), ~s({"ocpus": {"a": 1}}))
+
+      assert {:error, message} = Server.up(opts)
+      assert message =~ "--ocpus is a whole number"
     end
 
     test "refuses another provider's size before running anything", %{opts: opts} do
@@ -880,6 +909,14 @@ defmodule Ehos.Dev.ServerTest do
         File.mkdir_p!(Path.join(home, name))
         record_tunnel(Path.join(home, name), port)
       end
+
+      # A record no tunnel writes, too large to be one, holds nothing.
+      File.mkdir_p!(Path.join(home, "gamma"))
+
+      File.write!(
+        Path.join([home, "gamma", "tunnel.json"]),
+        Jason.encode!(%{port: 16_445, padding: String.duplicate("x", 5000)})
+      )
 
       acme = Path.join(home, "acme")
       second = Keyword.put(opts, :name, "acme")
