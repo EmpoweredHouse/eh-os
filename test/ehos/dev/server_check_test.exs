@@ -323,22 +323,34 @@ defmodule Ehos.Dev.ServerCheckTest do
     end
 
     test "says how long a wait lasted when the run's budget cut it short", %{opts: opts} do
-      # The reboot ends 45 minutes into a run of 35: the wait for the server to come back may last
-      # until 15 minutes past the budget, 5 minutes after it, not 10.
-      remote = fn opts, command ->
-        if command =~ "reboot" do
-          advance(45 * 60_000)
-          {:ok, {"", 0}}
-        else
-          remote(opts, command)
+      # The reboot ends about 45 minutes into a run of 35: the wait for the server to come back
+      # may last until 15 minutes past the budget, 50 minutes in, not 10 minutes more. Each step
+      # before it took a second.
+      for {after_reboot, says} <- [
+            {45 * 60_000,
+             "The server did not come back within 5 minutes: the run's budget left no more " <>
+               "of the 10 minutes it waits"},
+            {45 * 60_000 + 30_000,
+             "The server did not come back within 4 min 30 s: the run's budget left no more " <>
+               "of the 10 minutes it waits"},
+            {55 * 60_000,
+             "The server did not come back: the run's budget left no time to wait for it"}
+          ] do
+        Process.put(:now, 0)
+        Process.put(:boot, "boot-1")
+
+        remote = fn opts, command ->
+          if command =~ "reboot" do
+            advance(after_reboot)
+            {:ok, {"", 0}}
+          else
+            remote(opts, command)
+          end
         end
+
+        assert {:error, steps} = ServerCheck.run(Keyword.put(opts, :remote, remote))
+        assert Enum.find(steps, &(&1.id == "restart")).detail == says
       end
-
-      assert {:error, steps} = ServerCheck.run(Keyword.put(opts, :remote, remote))
-
-      assert Enum.find(steps, &(&1.id == "restart")).detail ==
-               "The server did not come back within 5 minutes: the run's budget left no more " <>
-                 "of the 10 minutes it waits"
     end
 
     test "reports a step that raises as failed, with the summary still written", %{opts: opts} do

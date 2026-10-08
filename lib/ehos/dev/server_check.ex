@@ -1074,9 +1074,9 @@ defmodule Ehos.Dev.ServerCheck do
 
   # Tries `fun`, `interval` milliseconds apart, until it is true or `seconds` have passed by the
   # clock: a try that itself takes long, an SSH or HTTPS timeout, counts against the bound.
-  # No wait outlasts the run's budget by more than fifteen minutes. With the step's other bounds
-  # (kubectl's own timeouts, a minute of retries at most), a step started inside the budget of 35
-  # ends inside CI's bound of 60, and the run with its summary.
+  # No wait outlasts the run's budget by more than fifteen minutes; a step's other calls have
+  # bounds of their own (kubectl's request and rollout timeouts, ledger's retries), though not
+  # every one of them is short (#290).
   # `failure` says what did not happen; the time waited, and whether the budget cut the wait
   # short, are added to it.
   defp await(ctx, failure, seconds, interval, fun) do
@@ -1087,6 +1087,9 @@ defmodule Ehos.Dev.ServerCheck do
     case await_until(ctx, min(bound, cap), interval, fun) do
       :ok ->
         :ok
+
+      {:timeout, _now} when cap <= started ->
+        {:error, "#{failure}: the run's budget left no time to wait for it"}
 
       {:timeout, now} when cap < bound ->
         {:error,
@@ -1114,7 +1117,13 @@ defmodule Ehos.Dev.ServerCheck do
   end
 
   defp span(ms) when ms < 120_000, do: "#{div(ms, 1_000)} seconds"
-  defp span(ms), do: "#{div(ms, 60_000)} minutes"
+
+  defp span(ms) do
+    case {div(ms, 60_000), div(rem(ms, 60_000), 1_000)} do
+      {minutes, 0} -> "#{minutes} minutes"
+      {minutes, seconds} -> "#{minutes} min #{seconds} s"
+    end
+  end
 
   # sobelow_skip ["Traversal.FileModule"]
   defp read_json_key(path, key) do
