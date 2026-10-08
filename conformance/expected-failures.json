@@ -33,7 +33,7 @@
     "current-block": "",
     "condition": "EnsureUserInfoContainsName",
     "expected-result": "warning",
-    "comment": "D-66: EHOS offers only the openid scope, so userinfo has no name."
+    "comment": "D-66, D-80: the module asks for name through the claims parameter, which EHOS does not support; name comes only with the profile scope."
   },
   {
     "test-name": "oidcc-ensure-request-with-acr-values-succeeds",

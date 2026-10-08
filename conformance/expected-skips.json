@@ -3,37 +3,19 @@
     "test-name": "oidcc-scope-address",
     "variant": "*",
     "configuration-filename": "*suite.json",
-    "comment": "D-66: EHOS offers only the openid scope."
+    "comment": "D-66, D-80: EHOS offers the scopes openid, email and profile, not address or phone."
   },
   {
     "test-name": "oidcc-scope-all",
     "variant": "*",
     "configuration-filename": "*suite.json",
-    "comment": "D-66: EHOS offers only the openid scope."
-  },
-  {
-    "test-name": "oidcc-scope-email",
-    "variant": "*",
-    "configuration-filename": "*suite.json",
-    "comment": "D-66: EHOS offers only the openid scope."
+    "comment": "D-66, D-80: EHOS offers the scopes openid, email and profile, not address or phone."
   },
   {
     "test-name": "oidcc-scope-phone",
     "variant": "*",
     "configuration-filename": "*suite.json",
-    "comment": "D-66: EHOS offers only the openid scope."
-  },
-  {
-    "test-name": "oidcc-scope-profile",
-    "variant": "*",
-    "configuration-filename": "*suite.json",
-    "comment": "D-66: EHOS offers only the openid scope."
-  },
-  {
-    "test-name": "oidcc-alternate-happy-flow",
-    "variant": "*",
-    "configuration-filename": "*suite.json",
-    "comment": "D-66: EHOS offers only the openid scope."
+    "comment": "D-66, D-80: EHOS offers the scopes openid, email and profile, not address or phone."
   },
   {
     "test-name": "oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported",

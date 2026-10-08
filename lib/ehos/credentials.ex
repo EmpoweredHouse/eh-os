@@ -276,21 +276,25 @@ defmodule Ehos.Credentials do
   @doc """
   Issues a credential through sign-in (D-64): for `person`, for `audience`,
   `<application>/<environment>` by their names, naming `client_id`, the client it was issued to,
-  in a claim of its own (RFC 9068 §2.2). The same decision as `issue/2`, recorded the same way,
-  as a call by that client.
+  in a claim of its own (RFC 9068 §2.2), and the scopes the sign-in was granted as `scope` (RFC
+  9068 §2.2.3), which says what userinfo may answer and nothing of who the person is (D-80). The
+  same decision as `issue/2`, recorded the same way, as a call by that client.
 
   Called inside a transaction, it must not be refused there: a refusal's row would roll back with
   that transaction. Decide `capable?/2` first, under `Ehos.Authority.lock_bindings(:shared)`.
   """
-  @spec issue_for_client(Person.t(), String.t(), String.t()) ::
+  @spec issue_for_client(Person.t(), String.t(), String.t(), [String.t()]) ::
           {:ok, issued()} | {:error, refusal()}
-  def issue_for_client(%Person{} = person, audience, client_id) do
+  def issue_for_client(%Person{} = person, audience, client_id, scopes \\ ["openid"]) do
     scope = Scope.api(person)
 
     Audit.decide(scope, "credential.issue", [details: %{"client_id" => client_id}], fn ->
       with {:ok, person} <- signed_in(scope),
            {:ok, target} <- target_by_name(audience) do
-        issue_decided(person, target, %{"client_id" => client_id})
+        issue_decided(person, target, %{
+          "client_id" => client_id,
+          "scope" => Enum.join(scopes, " ")
+        })
       end
     end)
   end

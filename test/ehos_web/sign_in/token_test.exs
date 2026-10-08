@@ -953,6 +953,100 @@ defmodule EhosWeb.SignIn.TokenTest do
                expected
     end
 
+    @tag evidence: "D-80"
+    test "answers email and name for the scopes granted, read now, and nothing for openid alone",
+         context do
+      {:ok, _} = Accounts.rename_person(Scope.for_person(context.grace), context.grace, "Grace")
+
+      scoped = fn scope ->
+        context |> exchange(code(context, nil, %{"scope" => scope})) |> json_response(200)
+      end
+
+      userinfo = fn body ->
+        build_conn()
+        |> put_req_header("authorization", "Bearer " <> body["access_token"])
+        |> get("/oauth/userinfo")
+        |> json_response(200)
+      end
+
+      openid = scoped.("openid")
+      assert openid["scope"] == "openid"
+      assert userinfo.(openid) == %{"sub" => context.grace.id}
+
+      # An unknown scope is ignored, and the order is EHOS's.
+      all = scoped.("profile phone openid email")
+      assert all["scope"] == "openid email profile"
+
+      assert userinfo.(all) == %{
+               "sub" => context.grace.id,
+               "email" => context.grace.email,
+               "email_verified" => true,
+               "name" => "Grace"
+             }
+
+      {:ok, id_claims} = Joken.peek_claims(all["id_token"])
+
+      assert {id_claims["email"], id_claims["email_verified"], id_claims["name"]} ==
+               {context.grace.email, true, "Grace"}
+
+      {:ok, openid_claims} = Joken.peek_claims(openid["id_token"])
+      refute Enum.any?(~w(email email_verified name), &Map.has_key?(openid_claims, &1))
+
+      # The credential carries the scopes, and nothing of who the person is.
+      {:ok, access} = Joken.peek_claims(all["access_token"])
+      assert access["scope"] == "openid email profile"
+      refute Enum.any?(~w(email email_verified name), &Map.has_key?(access, &1))
+
+      # Read now: a name changed since is the one answered, at userinfo and on renewal.
+      {:ok, _} =
+        Accounts.rename_person(Scope.for_person(context.grace), context.grace, "Grace H.")
+
+      assert userinfo.(all)["name"] == "Grace H."
+      renewed = context |> refresh(all["refresh_token"]) |> json_response(200)
+      assert renewed["scope"] == "openid email profile"
+      {:ok, renewed_claims} = Joken.peek_claims(renewed["id_token"])
+      assert renewed_claims["name"] == "Grace H."
+    end
+
+    @tag evidence: "D-80"
+    test "refuses a credential for an application other than the client's own", context do
+      bind_role(
+        context.grace,
+        context.other_role,
+        {:application, context.other_application, context.production.id}
+      )
+
+      code = code(context, nil, %{"resource" => context.other_address, "scope" => "openid email"})
+
+      body =
+        context |> exchange(code, %{"resource" => context.other_address}) |> json_response(200)
+
+      {:ok, %{"aud" => audience}} = Joken.peek_claims(body["access_token"])
+      assert audience == context.other
+
+      conn =
+        build_conn()
+        |> put_req_header("authorization", "Bearer " <> body["access_token"])
+        |> get("/oauth/userinfo")
+
+      assert json_response(conn, 401) == %{"error" => "invalid_token"}
+    end
+
+    @tag evidence: "D-80"
+    test "refuses the credential of a person disabled since", context do
+      body = signed_in(context)
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      {:ok, _} = Accounts.disable_person(Scope.for_person(administrator), context.grace)
+
+      conn =
+        build_conn()
+        |> put_req_header("authorization", "Bearer " <> body["access_token"])
+        |> get("/oauth/userinfo")
+
+      assert json_response(conn, 401) == %{"error" => "invalid_token"}
+    end
+
     test "refuses an ID token, a credential copied from the console, and nothing at all",
          context do
       body = signed_in(context)
@@ -1087,7 +1181,8 @@ defmodule EhosWeb.SignIn.TokenTest do
       assert document["id_token_signing_alg_values_supported"] == ["Ed25519"]
       assert document["token_endpoint_auth_methods_supported"] == ["private_key_jwt"]
       assert document["code_challenge_methods_supported"] == ["S256"]
-      assert document["scopes_supported"] == ["openid"]
+      assert document["scopes_supported"] == ["openid", "email", "profile"]
+      assert ~w(email email_verified name) -- document["claims_supported"] == []
       assert document["authorization_response_iss_parameter_supported"] == true
 
       assert document["end_session_endpoint"] == issuer <> "/oauth/end_session"

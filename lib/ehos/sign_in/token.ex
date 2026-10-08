@@ -241,8 +241,9 @@ defmodule Ehos.SignIn.Token do
 
   defp issue_tokens(client, code, grant, person, audience) do
     auth_time = grant.claims["auth_time"]
-    {:ok, issued} = Credentials.issue_for_client(person, audience, client.client_id)
-    {:ok, id_token} = id_token(client, person, grant.claims)
+    scopes = SignIn.granted_scopes(grant.scope)
+    {:ok, issued} = Credentials.issue_for_client(person, audience, client.client_id, scopes)
+    {:ok, id_token} = id_token(client, person, grant.claims, scopes)
 
     {:ok, refresh} =
       AuthorizationCode.issue_refresh_and_finalize(
@@ -261,7 +262,7 @@ defmodule Ehos.SignIn.Token do
         ttl: refresh_ttl(auth_time)
       )
 
-    response(issued, refresh.token, id_token)
+    response(issued, refresh.token, id_token, scopes)
   end
 
   defp exchanged({:ok, body}, _client, _person, _resource), do: {:ok, body}
@@ -363,9 +364,10 @@ defmodule Ehos.SignIn.Token do
   defp rotated(client, presented, record, person, audience) do
     case rotate(client, presented, refresh_ttl(record.data.auth_time)) do
       {:ok, rotated} ->
-        {:ok, issued} = Credentials.issue_for_client(person, audience, client.client_id)
-        {:ok, id_token} = id_token(client, person, renewal_claims(record))
-        {:ok, response(issued, rotated.token, id_token)}
+        scopes = SignIn.granted_scopes(record.data.scope)
+        {:ok, issued} = Credentials.issue_for_client(person, audience, client.client_id, scopes)
+        {:ok, id_token} = id_token(client, person, renewal_claims(record), scopes)
+        {:ok, response(issued, rotated.token, id_token, scopes)}
 
       {:error, reason} ->
         {:error, reason}
@@ -465,10 +467,12 @@ defmodule Ehos.SignIn.Token do
   defp found(:error), do: {:error, :unknown_refresh_token}
 
   # D-66: no at_hash, which oidcc cannot digest under alg Ed25519.
-  defp id_token(client, person, claims) do
+  # D-80: the claims of the granted scopes, read from the person now, as userinfo answers them.
+  defp id_token(client, person, claims, scopes) do
     opts =
       [auth_time: claims["auth_time"], sid: claims["sid"]]
       |> then(&if claims["nonce"], do: Keyword.put(&1, :nonce, claims["nonce"]), else: &1)
+      |> Keyword.put(:extra_claims, SignIn.identity_claims(person, scopes))
 
     # Each one, at the code exchange or a renewal, lives as long as the credential beside it.
     IDToken.mint(
@@ -479,13 +483,13 @@ defmodule Ehos.SignIn.Token do
     )
   end
 
-  defp response(issued, refresh_token, id_token) do
+  defp response(issued, refresh_token, id_token, scopes) do
     %{
       "access_token" => issued.token,
       "token_type" => "Bearer",
       "expires_in" => Credentials.lifetime_seconds(),
       "refresh_token" => refresh_token,
-      "scope" => "openid"
+      "scope" => Enum.join(scopes, " ")
     }
     |> then(&if id_token, do: Map.put(&1, "id_token", id_token), else: &1)
   end

@@ -8,8 +8,9 @@ defmodule Ehos.SignIn do
 
   - its client is one `Ehos.SignIn.Clients` knows, and its `redirect_uri` is that client's one
     address, compared as an exact string; otherwise EHOS shows its own page and redirects nowhere;
-  - the code flow only, with PKCE (`S256`), `state` and `nonce` required, the one scope `openid`,
-    the default response mode, and no request objects;
+  - the code flow only, with PKCE (`S256`), `state` and `nonce` required, the scope `openid` and,
+    beside it, `email` and `profile` (D-80), any other ignored, the default response mode, and no
+    request objects;
   - the **granted set** is the client's own application and the applications the request names as
     `resource` (RFC 8707), each one the client may get credentials for; any other is
     `invalid_target`, recorded;
@@ -41,6 +42,8 @@ defmodule Ehos.SignIn do
   @absolute_limit_seconds 12 * 60 * 60
   # What a refusal's row keeps of the resources a request named (D-46): a request can name many.
   @recorded_resources 8
+  # D-80: the scopes EHOS grants. Any other a request names is ignored (OpenID Connect Core §3.1.2.1).
+  @scopes ["openid", "email", "profile"]
 
   @typedoc "Why a request is refused on EHOS's own page, without redirecting."
   @type refusal :: :unknown_client | :invalid_redirect_uri | :no_role
@@ -99,8 +102,8 @@ defmodule Ehos.SignIn do
       "id_token_signing_alg_values_supported" => ["Ed25519"],
       "token_endpoint_auth_methods_supported" => [method],
       "token_endpoint_auth_signing_alg_values_supported" => algs,
-      "scopes_supported" => ["openid"],
-      "claims_supported" => ["sub", "iss", "aud", "exp", "iat", "auth_time", "nonce"],
+      "scopes_supported" => @scopes,
+      "claims_supported" => ~w(sub iss aud exp iat auth_time nonce sid email email_verified name),
       "code_challenge_methods_supported" => ["S256"],
       "end_session_endpoint" => issuer <> "/oauth/end_session",
       "authorization_response_iss_parameter_supported" => true,
@@ -119,22 +122,61 @@ defmodule Ehos.SignIn do
   ## The userinfo endpoint
 
   @doc """
-  What the userinfo endpoint says of the holder of `access_token`: only `sub`, since the one scope
-  is `openid`. The token must be a credential sign-in issued, one naming its `client_id`, still
-  valid for the audience it names.
+  What the userinfo endpoint says of the holder of `access_token` (D-80): `sub`, and the claims of
+  the scopes its sign-in was granted, read now: `email` and `email_verified` for `email`, `name`
+  for `profile` when the person has one.
+
+  The token must be a credential sign-in issued, naming its `client_id`, still valid for the
+  audience it names, and that audience must be the client's own application: a credential the
+  pages of another application obtained for this one (D-70) tells this one nothing it did not ask.
   """
   @spec userinfo(String.t() | nil) :: {:ok, map()} | :error
   def userinfo(access_token) when is_binary(access_token) do
     with {:ok, %{"aud" => audience, "client_id" => client_id}}
          when is_binary(audience) and is_binary(client_id) <- Joken.peek_claims(access_token),
-         {:ok, claims} <- Credentials.verify(access_token, audience) do
-      {:ok, %{"sub" => claims["sub"]}}
+         {:ok, claims} <- Credentials.verify(access_token, audience),
+         {:ok, %Client{own: ^audience}} <- Clients.fetch(client_id),
+         %Person{disabled_at: nil} = person <- Ehos.Accounts.get_person(claims["sub"]) do
+      {:ok, Map.put(identity_claims(person, granted_scopes(claims["scope"])), "sub", person.id)}
     else
       _invalid -> :error
     end
   end
 
   def userinfo(_access_token), do: :error
+
+  @doc """
+  The claims of who `person` is that `scopes` grant (D-80): `email` and `email_verified` for
+  `email`, `name` for `profile` when they have one. The ID token and userinfo both answer these.
+  """
+  @spec identity_claims(Person.t(), [String.t()]) :: map()
+  def identity_claims(%Person{} = person, scopes) do
+    %{}
+    |> then(fn claims ->
+      if "email" in scopes,
+        do:
+          Map.merge(claims, %{
+            "email" => person.email,
+            "email_verified" => not is_nil(person.confirmed_at)
+          }),
+        else: claims
+    end)
+    |> then(fn claims ->
+      if "profile" in scopes and person.name,
+        do: Map.put(claims, "name", person.name),
+        else: claims
+    end)
+  end
+
+  @doc "The scopes EHOS grants of those a request names, `openid` first (D-80)."
+  @spec granted_scopes(term()) :: [String.t()]
+  def granted_scopes(requested) when is_list(requested),
+    do: Enum.filter(@scopes, &(&1 in requested))
+
+  def granted_scopes(requested) when is_binary(requested),
+    do: granted_scopes(String.split(requested, " ", trim: true))
+
+  def granted_scopes(_requested), do: ["openid"]
 
   ## Signing out
 
@@ -430,7 +472,7 @@ defmodule Ehos.SignIn do
   defp request_object(_params), do: nil
 
   # What attesto accepts and EHOS does not offer (D-64): response modes other than the query, a
-  # scope beyond `openid`, and a request without `state`. And `prompt=none` with anything else,
+  # request without `openid`, and a request without `state`. And `prompt=none` with anything else,
   # which OpenID Connect Core §3.1.2.1 refuses. `consent` and `select_account` ask nothing of
   # EHOS, which has no consent screen and one person per session.
   defp supported(request) do
@@ -438,8 +480,8 @@ defmodule Ehos.SignIn do
       request.response_mode not in [nil, "query"] ->
         refuse(request, "invalid_request", "the one response mode is query")
 
-      request.scope != ["openid"] ->
-        refuse(request, "invalid_scope", "the one scope is openid")
+      "openid" not in request.scope ->
+        refuse(request, "invalid_scope", "openid is required")
 
       request.state in [nil, ""] ->
         refuse(request, "invalid_request", "state is required")
@@ -576,7 +618,8 @@ defmodule Ehos.SignIn do
       code_challenge: request.code_challenge,
       code_challenge_method: request.code_challenge_method,
       subject: person.id,
-      scope: request.scope,
+      # D-80: only the scopes EHOS grants are kept, so a code and its refresh tokens carry no other.
+      scope: granted_scopes(request.scope),
       resource: request.resource,
       claims: %{
         "nonce" => request.nonce,
