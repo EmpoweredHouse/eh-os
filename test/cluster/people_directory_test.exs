@@ -60,6 +60,11 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
 
     await_deployment(context.deployment, "active", 600)
 
+    # Active is its pods ready; its route and certificate may take a moment more.
+    await("ledger did not answer at #{@ledger}", 60, fn ->
+      match?({401, %{"error" => "no_credential"}}, ledger_command())
+    end)
+
     Map.put(context, :key, workload_key())
   end
 
@@ -164,9 +169,15 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
   end
 
   # The principal a credential names: the workload's id (D-81).
+  # Never a bare match: its error would print the token.
   defp subject(token) do
-    [_header, payload, _signature] = String.split(token, ".")
-    payload |> Base.url_decode64!(padding: false) |> Jason.decode!() |> Map.fetch!("sub")
+    with [_header, payload, _signature] <- String.split(token, "."),
+         {:ok, json} <- Base.url_decode64(payload, padding: false),
+         {:ok, %{"sub" => sub}} <- Jason.decode(json) do
+      sub
+    else
+      _other -> flunk("the workload's credential is not a JWT naming a subject")
+    end
   end
 
   # A call of EHOS's API as the workload, summed up as what a failure may show: the status, the
@@ -210,7 +221,8 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
     # Agreed: it lists them.
     assert %{"agreed" => _id} = decide("agree", context)
     assert %{status: 200, people: people} = api(token, :get, "/api/people")
-    assert people > 0
+    # `nil > 0` holds in Erlang's term order, so the count is checked to be one.
+    assert is_integer(people) and people > 0
 
     # Withdrawn: its next call, with the credential it already holds, is refused (FM-20).
     assert %{"withdrawn" => _id} = decide("withdraw", context)
@@ -239,9 +251,11 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
     assert length(routes) >= 7
 
     for {verb, path} <- routes do
-      assert %{status: 403, detail: "an application's workload may only read the people"} =
-               api(token, verb, path),
-             "#{verb} #{path}"
+      assert match?(
+               %{status: 403, detail: "an application's workload may only read the people"},
+               api(token, verb, path)
+             ),
+             "#{verb} #{path} did not refuse the workload as a workload"
     end
 
     assert Map.get(refusals(token), "api.call", 0) ==
@@ -334,16 +348,17 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
 
   # A command to ledger at its own address, through the ingress, verified against the cluster's CA.
   defp ledger_command do
-    {:ok, response} =
-      Req.post("https://127.0.0.1:#{cluster().https_port}/api/commands/ledger.record_entry",
-        json: %{entry_id: "entry-#{System.unique_integer([:positive])}", amount: 100},
-        headers: [host: @ledger],
-        connect_options: [hostname: @ledger, transport_opts: [cacertfile: ca_file()]],
-        retry: false,
-        receive_timeout: 10_000
-      )
-
-    {response.status, response.body}
+    Req.post("https://127.0.0.1:#{cluster().https_port}/api/commands/ledger.record_entry",
+      json: %{entry_id: "entry-#{System.unique_integer([:positive])}", amount: 100},
+      headers: [host: @ledger],
+      connect_options: [hostname: @ledger, transport_opts: [cacertfile: ca_file()]],
+      retry: false,
+      receive_timeout: 10_000
+    )
+    |> case do
+      {:ok, response} -> {response.status, response.body}
+      {:error, exception} -> {:error, exception.__struct__}
+    end
   end
 
   defp browse(path, cookie),
