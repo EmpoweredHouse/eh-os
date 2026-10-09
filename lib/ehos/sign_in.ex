@@ -649,10 +649,7 @@ defmodule Ehos.SignIn do
   defp resolve_own(%Client{own: nil}), do: nil
   defp resolve_own(%Client{own: own}), do: {own, Credentials.audience_target(own)}
 
-  defp record_scope({_own, {:ok, target}}) do
-    {:ok, scope} = Credentials.audience_scope(target)
-    [scope: scope]
-  end
+  defp record_scope({_own, {:ok, target}}), do: [scope: Credentials.audience_scope(target)]
 
   defp record_scope(_own), do: []
 

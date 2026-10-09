@@ -263,7 +263,7 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
                         conn
                         |> authorize(context, %{"resource" => context.other_address})
                         |> returned()
-             end) == 1
+             end) == 2
     end
 
     test "resolves another application of the granted set only when it is reached", context do
@@ -282,11 +282,36 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
                         conn
                         |> authorize(context, %{"resource" => context.other_address})
                         |> returned()
-             end) == 2
+             end) == 4
+    end
+
+    test "resolves a client's own audience that names nothing once", context do
+      other = person_fixture()
+
+      bind_role(
+        other,
+        "#{String.split(context.other, "/") |> hd()}.accountant",
+        {:application, context.other_application, context.production.id}
+      )
+
+      gone = "gone#{System.unique_integer([:positive])}/#{context.production.name}"
+      client = %{context.client | client_id: gone, own: gone}
+      stub(ClientsMock, :fetch, fn id when id == gone -> {:ok, client} end)
+      context = %{context | client: client}
+      conn = log_in_person(build_conn(), other)
+
+      # The own audience's application is not found, so its environment is not looked up.
+      assert lookups_by_name(fn ->
+               assert {_address, %{"code" => _code}} =
+                        conn
+                        |> authorize(context, %{"resource" => context.other_address})
+                        |> returned()
+             end) == 3
     end
   end
 
-  # How many times this process looks an application up by its name while `run` runs.
+  # How many times this process looks an application or an environment up by its name while `run`
+  # runs.
   defp lookups_by_name(run) do
     test = self()
     ref = make_ref()
@@ -297,7 +322,7 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
         handler,
         [:ehos, :repo, :query],
         fn _event, _measurements, metadata, _config ->
-          if self() == test and metadata.source == "applications" and
+          if self() == test and metadata.source in ["applications", "environments"] and
                metadata.query =~ ~s("name" = ),
              do: send(test, {ref, :lookup})
         end,

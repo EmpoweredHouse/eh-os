@@ -270,28 +270,17 @@ defmodule Ehos.Credentials do
   """
   @spec audience_target(String.t()) :: {:ok, {Application.t(), Environment.t()}} | :error
   def audience_target(audience) when is_binary(audience) do
-    case target_by_name(audience) do
-      {:ok, target} -> {:ok, target}
-      {:error, :unknown_audience} -> :error
-    end
+    with {:error, :unknown_audience} <- target_by_name(audience), do: :error
   end
 
   @doc """
-  The scope of the application × environment `audience` names, `<application>/<environment>`, as
-  the audit record keeps it, if both exist. A target already resolved with `audience_target/1` is
-  taken as it is.
+  The scope of an application × environment resolved with `audience_target/1`, as the audit record
+  keeps it.
   """
-  @spec audience_scope(String.t() | {Application.t(), Environment.t()}) ::
-          {:ok, {:application, Ecto.UUID.t(), Ecto.UUID.t()}} | :error
+  @spec audience_scope({Application.t(), Environment.t()}) ::
+          {:application, Ecto.UUID.t(), Ecto.UUID.t()}
   def audience_scope({%Application{} = application, %Environment{} = environment}),
-    do: {:ok, {:application, application.id, environment.id}}
-
-  def audience_scope(audience) do
-    case audience_target(audience) do
-      {:ok, target} -> audience_scope(target)
-      :error -> :error
-    end
-  end
+    do: {:application, application.id, environment.id}
 
   defp target_by_name(audience) do
     with [application_name, environment_name] <- String.split(audience, "/"),
