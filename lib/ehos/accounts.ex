@@ -767,6 +767,19 @@ defmodule Ehos.Accounts do
 
   def session_sign_in(_none), do: nil
 
+  @doc """
+  Whether a session of the browser session `sign_in_sid` still exists: a password change, a
+  disabling or signing out deletes them (D-89).
+  """
+  @spec session_exists?(String.t() | nil) :: boolean()
+  def session_exists?(sign_in_sid) when is_binary(sign_in_sid) do
+    Repo.exists?(
+      from t in PersonToken, where: t.sign_in_sid == ^sign_in_sid and t.context == "session"
+    )
+  end
+
+  def session_exists?(_none), do: false
+
   @doc "The `sign_in_sid` of the session `token` belongs to, or nil for no session."
   @spec session_sign_in_sid(binary() | nil) :: String.t() | nil
   def session_sign_in_sid(token) do

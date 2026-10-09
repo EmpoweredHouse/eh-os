@@ -304,6 +304,18 @@ defmodule EhosWeb.SignIn.TerminalTest do
       assert returned |> recycle() |> authorize() |> redirected_to() == ~p"/people/log-in"
     end
 
+    test "no code is issued once the browser session asking is gone", %{grace: grace} do
+      # As when a password change ends the session while the request is decided (#324's review):
+      # the decision takes the terminals lock and finds the session it names no longer there.
+      params = URI.decode_query(request())
+      mark = %{"client_id" => "ehosctl", "at" => System.os_time(:second)}
+
+      assert {:sign_in, :required} =
+               SignIn.authorize(params, Scope.for_person(grace), "a-session-gone", mark)
+
+      assert Repo.aggregate(Ehos.SignIn.Code, :count) == 0
+    end
+
     test "prompt=none is refused, so no page gets a code silently", %{grace: grace} do
       url =
         grace
