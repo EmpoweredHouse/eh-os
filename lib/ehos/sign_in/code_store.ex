@@ -41,7 +41,7 @@ defmodule Ehos.SignIn.CodeStore do
     # Rows another pass or a redemption holds are left for the next prune, so the two never wait
     # on each other.
     kept = System.os_time(:second) - @kept_after_expiry_seconds
-    _deleted = Prune.delete_before(Code, [:code_hash], :expires_at, kept)
+    _deleted = Prune.delete_before(Code, :expires_at, kept)
     :ok
   end
 

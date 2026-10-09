@@ -291,7 +291,7 @@ defmodule Ehos.SignIn do
   @spec prune_ended_sessions() :: :ok
   def prune_ended_sessions do
     cutoff = System.os_time(:second) - @absolute_limit_seconds
-    _deleted = Prune.delete_before(EndedSession, [:sid], :ended_at, cutoff)
+    _deleted = Prune.delete_before(EndedSession, :ended_at, cutoff)
     :ok
   end
 

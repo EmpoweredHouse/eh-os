@@ -42,7 +42,7 @@ defmodule Ehos.SignIn.RefreshStore do
     # As long as a sign-in lives: its family can live no longer. Rows another pass or a sign-out
     # holds are left for the next prune, so the two never wait on each other.
     kept = now() - Ehos.SignIn.absolute_limit_seconds()
-    _deleted = Prune.delete_before(RefreshToken, [:token_hash], :expires_at, kept)
+    _deleted = Prune.delete_before(RefreshToken, :expires_at, kept)
     :ok
   end
 

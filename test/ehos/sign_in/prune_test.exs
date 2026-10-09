@@ -58,7 +58,7 @@ defmodule Ehos.SignIn.PruneTest do
 
     {deleted, statements} =
       deleted_by_statement(fn ->
-        Prune.delete_before(ClientAssertion, [:client_id, :jti], :expires_at, now, batch: 3)
+        Prune.delete_before(ClientAssertion, :expires_at, now, batch: 3)
       end)
 
     assert deleted == 10
@@ -73,7 +73,7 @@ defmodule Ehos.SignIn.PruneTest do
 
     {deleted, statements} =
       deleted_by_statement(fn ->
-        Prune.delete_before(ClientAssertion, [:client_id, :jti], :expires_at, now, batch: 3)
+        Prune.delete_before(ClientAssertion, :expires_at, now, batch: 3)
       end)
 
     assert {deleted, statements} == {6, [3, 3, 0]}
@@ -95,5 +95,18 @@ defmodule Ehos.SignIn.PruneTest do
 
     assert statements == [Prune.batch(), Prune.batch(), 1]
     assert Repo.all(from c in Code, select: c.code_hash) == [recent.code_hash]
+  end
+
+  test "a batch's generic plan finds its rows by ctid, without scanning the table" do
+    query = Prune.batch_query(ClientAssertion, :expires_at, 0, 3)
+    {sql, params} = Repo.to_sql(:delete_all, query)
+
+    # The plan a prepared statement may settle on, which knows neither the cutoff nor the batch.
+    plan =
+      Repo.query!("EXPLAIN (GENERIC_PLAN, COSTS OFF) " <> sql, params).rows
+      |> Enum.map_join("\n", &hd/1)
+
+    assert plan =~ "Tid Scan on sign_in_client_assertions"
+    refute plan =~ ~r/Seq Scan on sign_in_client_assertions s0\b/
   end
 end

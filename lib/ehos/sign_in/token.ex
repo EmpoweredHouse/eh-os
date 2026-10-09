@@ -203,7 +203,7 @@ defmodule Ehos.SignIn.Token do
     kept = System.os_time(:second) - @assertion_kept_after_expiry_seconds
 
     _deleted =
-      SignIn.Prune.delete_before(SignIn.ClientAssertion, [:client_id, :jti], :expires_at, kept)
+      SignIn.Prune.delete_before(SignIn.ClientAssertion, :expires_at, kept)
 
     :ok
   end
