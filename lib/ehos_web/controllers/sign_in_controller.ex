@@ -30,8 +30,17 @@ defmodule EhosWeb.SignInController do
     end
   end
 
+  # D-89: a log-in made for this sign-in (EhosWeb.PersonAuth) counts once, whatever is decided.
   defp decide(conn, pairs) do
-    case SignIn.authorize(params(pairs), conn.assigns.current_scope, sign_in_sid(conn)) do
+    signed_in_for = get_session(conn, :signed_in_for)
+    conn = delete_session(conn, :signed_in_for)
+
+    case SignIn.authorize(
+           params(pairs),
+           conn.assigns.current_scope,
+           sign_in_sid(conn),
+           signed_in_for
+         ) do
       {:redirect, url} ->
         redirect(conn, external: url)
 

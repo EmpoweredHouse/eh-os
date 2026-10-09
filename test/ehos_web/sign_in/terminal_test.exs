@@ -18,7 +18,7 @@ defmodule EhosWeb.SignIn.TerminalTest do
   alias Ehos.Deployments
   alias Ehos.Repo
   alias Ehos.SignIn
-  alias Ehos.SignIn.{ClientsMock, RefreshToken}
+  alias Ehos.SignIn.{Client, ClientsMock, RefreshToken}
 
   @moduletag evidence: "D-89"
 
@@ -81,10 +81,21 @@ defmodule EhosWeb.SignIn.TerminalTest do
     get(conn, "/oauth/authorize?" <> query)
   end
 
-  # A code for `person`, signed in at EHOS just now.
+  # A browser where `person` has just entered their password for the terminal's request, as
+  # EhosWeb.PersonAuth marks a log-in made for a sign-in in progress.
+  defp signed_in_for_terminal(person) do
+    build_conn()
+    |> log_in_person(person)
+    |> put_session(:signed_in_for, %{
+      "client_id" => "ehosctl",
+      "at" => System.os_time(:second)
+    })
+  end
+
+  # A code for `person`, who has just entered their password for it.
   defp code(person) do
     %{"code" => code} =
-      build_conn() |> log_in_person(person) |> authorize() |> redirected_to(302) |> query()
+      person |> signed_in_for_terminal() |> authorize() |> redirected_to(302) |> query()
 
     code
   end
@@ -168,8 +179,8 @@ defmodule EhosWeb.SignIn.TerminalTest do
     test "any port and the IPv6 loopback address are accepted", %{grace: grace} do
       for redirect <- ["http://127.0.0.1:1/callback", "http://[::1]:65535/callback"] do
         url =
-          build_conn()
-          |> log_in_person(grace)
+          grace
+          |> signed_in_for_terminal()
           |> authorize(%{"redirect_uri" => redirect})
           |> redirected_to(302)
 
@@ -188,21 +199,78 @@ defmodule EhosWeb.SignIn.TerminalTest do
             "http://127.0.0.1:99999/callback",
             "http://example.com:53682/callback"
           ] do
-        conn = build_conn() |> log_in_person(grace) |> authorize(%{"redirect_uri" => redirect})
+        conn = grace |> signed_in_for_terminal() |> authorize(%{"redirect_uri" => redirect})
         assert html_response(conn, 400) =~ "does not return to its application", redirect
       end
     end
 
-    test "a person signed in at EHOS more than five minutes ago signs in again", %{grace: grace} do
-      ten_minutes_ago = DateTime.add(DateTime.utc_now(:second), -600)
+    test "a person signed in to the console enters their password again for the terminal",
+         %{grace: grace} do
+      conn = build_conn() |> log_in_person(grace) |> authorize()
 
+      assert redirected_to(conn) == ~p"/people/log-in"
+      assert %{"why" => "again", "client_id" => "ehosctl"} = get_session(conn, :sign_in)
+    end
+
+    test "a log-in made for the terminal more than five minutes ago counts no more",
+         %{grace: grace} do
       conn =
         build_conn()
-        |> log_in_person(grace, token_authenticated_at: ten_minutes_ago)
+        |> log_in_person(grace)
+        |> put_session(:signed_in_for, %{
+          "client_id" => "ehosctl",
+          "at" => System.os_time(:second) - 301
+        })
         |> authorize()
 
       assert redirected_to(conn) == ~p"/people/log-in"
-      assert %{"why" => "again"} = get_session(conn, :sign_in)
+    end
+
+    test "a log-in made for a workload's pages does not count for the terminal",
+         %{grace: grace} do
+      conn =
+        build_conn()
+        |> log_in_person(grace)
+        |> put_session(:signed_in_for, %{
+          "client_id" => "ledger/production",
+          "at" => System.os_time(:second)
+        })
+        |> authorize()
+
+      assert redirected_to(conn) == ~p"/people/log-in"
+    end
+
+    test "the log-in made for the terminal's request gives it a code, once" do
+      person = person_fixture() |> set_password()
+
+      sent = build_conn() |> log_in_person(person) |> authorize()
+      assert redirected_to(sent) == ~p"/people/log-in"
+
+      logged_in =
+        sent
+        |> recycle()
+        |> post(~p"/people/log-in", %{
+          "person" => %{"email" => person.email, "password" => valid_person_password()}
+        })
+
+      assert %{"client_id" => "ehosctl"} = get_session(logged_in, :signed_in_for)
+
+      returned = logged_in |> recycle() |> authorize()
+      assert %{"code" => code} = returned |> redirected_to(302) |> query()
+      assert %{"access_token" => _} = code |> exchange() |> json_response(200)
+
+      # The mark is spent: the next request asks for the password again.
+      assert returned |> recycle() |> authorize() |> redirected_to() == ~p"/people/log-in"
+    end
+
+    test "prompt=none is refused, so no page gets a code silently", %{grace: grace} do
+      url =
+        grace
+        |> signed_in_for_terminal()
+        |> authorize(%{"prompt" => "none"})
+        |> redirected_to(302)
+
+      assert %{"error" => "login_required"} = query(url)
     end
 
     test "a person with no role bound signs in, to EHOS's API" do
@@ -213,8 +281,8 @@ defmodule EhosWeb.SignIn.TerminalTest do
 
     test "the terminal names no resource when it signs in", %{grace: grace, own_address: address} do
       url =
-        build_conn()
-        |> log_in_person(grace)
+        grace
+        |> signed_in_for_terminal()
         |> authorize(%{"resource" => address})
         |> redirected_to(302)
 
@@ -248,8 +316,28 @@ defmodule EhosWeb.SignIn.TerminalTest do
       assert %{"error" => "unauthorized_client"} = json_response(conn, 400)
     end
 
-    test "no other client is public" do
-      conn = token(%{"grant_type" => "client_credentials", "client_id" => "ledger/production"})
+    test "no other client is public: a workload's is refused without its assertion" do
+      workload = %Client{
+        client_id: "ledger/production",
+        redirect_uri: "https://ledger.production.ehos.test/auth/ehos/callback",
+        post_logout_redirect_uri: "https://ledger.production.ehos.test/",
+        jwks: %{"keys" => []},
+        own: "ledger/production",
+        resources: %{}
+      }
+
+      stub(ClientsMock, :fetch, fn "ledger/production" -> {:ok, workload} end)
+
+      for params <- [
+            %{"grant_type" => "authorization_code", "code" => "c", "code_verifier" => @verifier},
+            %{"grant_type" => "refresh_token", "refresh_token" => "r"},
+            %{"grant_type" => "client_credentials"}
+          ] do
+        conn = token(Map.put(params, "client_id", "ledger/production"))
+        assert %{"error" => "invalid_client"} = json_response(conn, 401), inspect(params)
+      end
+
+      conn = revoke(%{"client_id" => "ledger/production", "token" => "r"})
       assert %{"error" => "invalid_client"} = json_response(conn, 401)
     end
 
@@ -308,6 +396,28 @@ defmodule EhosWeb.SignIn.TerminalTest do
       assert %{"error" => "invalid_target"} = json_response(conn, 400)
     end
 
+    test "a person disabled is refused as such, whatever they name, and recorded so",
+         %{grace: grace, own_address: address} do
+      %{"refresh_token" => refresh_token} = signed_in(grace)
+      grace |> Ecto.Changeset.change(disabled_at: DateTime.utc_now(:second)) |> Repo.update!()
+
+      conn = refresh(refresh_token, %{"resource" => address})
+      assert %{"error" => "invalid_grant"} = json_response(conn, 400)
+      assert [_refusal] = refusals("credential.issue", "forbidden")
+    end
+
+    test "userinfo answers the terminal's credential for EHOS's API", %{grace: grace} do
+      %{"access_token" => credential} = signed_in(grace)
+
+      body =
+        build_conn()
+        |> put_req_header("authorization", "Bearer " <> credential)
+        |> get("/oauth/userinfo")
+        |> json_response(200)
+
+      assert body["sub"] == grace.id
+    end
+
     test "a refresh token used twice ends the sign-in", %{grace: grace} do
       %{"refresh_token" => first} = signed_in(grace)
       %{"refresh_token" => second} = refresh(first) |> json_response(200)
@@ -334,6 +444,13 @@ defmodule EhosWeb.SignIn.TerminalTest do
       assert %{"access_token" => _} = refresh(refresh_token) |> json_response(200)
     end
 
+    test "a sign-in renews until just before seven days", %{grace: grace} do
+      %{"refresh_token" => refresh_token} = signed_in(grace)
+      age(refresh_token, 7 * 24 * 60 * 60 - 60)
+
+      assert %{"access_token" => _} = refresh(refresh_token) |> json_response(200)
+    end
+
     test "a sign-in ends seven days after the person signed in", %{grace: grace} do
       %{"refresh_token" => refresh_token} = signed_in(grace)
       age(refresh_token, 7 * 24 * 60 * 60)
@@ -342,7 +459,7 @@ defmodule EhosWeb.SignIn.TerminalTest do
     end
 
     test "signing the browser out does not end the terminal's sign-in", %{grace: grace} do
-      conn = build_conn() |> log_in_person(grace)
+      conn = signed_in_for_terminal(grace)
       {sid, _at} = Accounts.session_sign_in(get_session(conn, :person_token))
 
       %{"code" => code} = conn |> authorize() |> redirected_to(302) |> query()
@@ -352,6 +469,28 @@ defmodule EhosWeb.SignIn.TerminalTest do
       :ok = SignIn.sign_out(sid)
 
       assert %{"access_token" => _} = refresh(refresh_token) |> json_response(200)
+    end
+
+    test "a password changed ends the terminal's sign-in", %{grace: grace} do
+      %{"refresh_token" => refresh_token} = signed_in(grace)
+
+      {:ok, _} =
+        Accounts.update_person_password(Scope.for_person(grace), %{password: "a new password!"})
+
+      assert %{"error" => "invalid_grant"} = refresh(refresh_token) |> json_response(400)
+    end
+
+    test "renewals of one sign-in are limited to sixty a minute",
+         %{grace: grace, other_address: address} do
+      %{"refresh_token" => refresh_token} = signed_in(grace)
+
+      # Refused renewals keep the token, so one token is presented again and again.
+      for _ <- 1..60 do
+        assert %{"error" => "invalid_target"} =
+                 refresh(refresh_token, %{"resource" => address}) |> json_response(400)
+      end
+
+      assert %{"error" => "slow_down"} = refresh(refresh_token) |> json_response(429)
     end
   end
 
@@ -384,7 +523,7 @@ defmodule EhosWeb.SignIn.TerminalTest do
 
     test "an unknown token, or a credential, is answered as served and changes nothing",
          %{grace: grace} do
-      %{"access_token" => credential} = signed_in(grace)
+      %{"access_token" => credential, "refresh_token" => refresh_token} = signed_in(grace)
 
       for token <- ["not-a-token", credential] do
         conn = revoke(%{"client_id" => "ehosctl", "token" => token})
@@ -392,6 +531,7 @@ defmodule EhosWeb.SignIn.TerminalTest do
       end
 
       assert [] = Repo.all(from e in Event, where: e.action == "sign_in.revoke")
+      assert %{"access_token" => _} = refresh(refresh_token) |> json_response(200)
     end
 
     test "only the terminal revokes, and a token is required" do

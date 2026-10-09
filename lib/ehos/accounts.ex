@@ -955,6 +955,9 @@ defmodule Ehos.Accounts do
         |> Enum.reject(&is_nil/1)
         |> Ehos.SignIn.sign_out_all()
 
+      # D-89: the terminal's sign-ins name no session, and end here too.
+      :ok = Ehos.SignIn.sign_out_terminals(person.id)
+
       {:ok, {person, tokens_to_expire}}
     end
   end

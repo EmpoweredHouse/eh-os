@@ -120,6 +120,31 @@ defmodule Ehos.SignIn.Token do
     end
   end
 
+  # D-89: at most this many renewals a minute of one terminal sign-in, counted by the refresh
+  # token's family, so a person who holds the token cannot flood the record with credentials or
+  # refusals. A command needs one or two; a script several.
+  @terminal_renewal_limit 60
+
+  defp terminal_within_rate(%Client{kind: :terminal}, %{"refresh_token" => presented})
+       when is_binary(presented) do
+    case RefreshStore.get(Secret.hash(presented)) do
+      {:ok, %{family_id: family}} ->
+        case Ehos.RateLimit.hit(
+               "token:ehosctl:#{family}",
+               @token_window_ms,
+               @terminal_renewal_limit
+             ) do
+          {:allow, _count} -> :ok
+          {:deny, _retry_after_ms} -> {:error, 429, "slow_down", "too many token requests"}
+        end
+
+      :error ->
+        :ok
+    end
+  end
+
+  defp terminal_within_rate(_client, _params), do: :ok
+
   @grant_types ["authorization_code", "refresh_token", "client_credentials"]
 
   # D-81: a client uses only the grants its deployment allows: the code and its renewal when it
@@ -133,7 +158,7 @@ defmodule Ehos.SignIn.Token do
         exchange(client, params)
 
       grant_type == "refresh_token" ->
-        refresh(client, params)
+        with :ok <- terminal_within_rate(client, params), do: refresh(client, params)
 
       true ->
         with :ok <- within_rate(client), do: client_credentials(client, params)
@@ -185,7 +210,7 @@ defmodule Ehos.SignIn.Token do
            &Map.has_key?(params, &1)
          ),
        do: {:ok, Client.terminal()},
-       else: authenticate(Map.delete(params, "client_id"))
+       else: {:error, 401, "invalid_client", "private_key_jwt is required"}
   end
 
   defp authenticate(_params),
@@ -251,20 +276,15 @@ defmodule Ehos.SignIn.Token do
     end
   end
 
+  # The family is revoked whenever the token is the terminal's; the record names the person while
+  # they exist.
   defp revoke_terminal(client, token) do
     with {:ok, record} <- RefreshStore.get(Secret.hash(token)),
-         true <- record.data.client_id == client.client_id,
-         %Person{} = person <- Repo.get(Person, record.data.subject) do
+         true <- record.data.client_id == client.client_id do
       {:ok, :ok} =
         Repo.transact(fn ->
           :ok = RefreshStore.revoke_family(record.family_id)
-
-          _ =
-            Audit.allowed!(Scope.api(person), "sign_in.revoke",
-              subject_id: person.id,
-              details: %{"client_id" => client.client_id, "how" => "logout"}
-            )
-
+          :ok = record_revocation(Repo.get(Person, record.data.subject), client)
           {:ok, :ok}
         end)
 
@@ -273,6 +293,18 @@ defmodule Ehos.SignIn.Token do
       _nothing_to_revoke -> :ok
     end
   end
+
+  defp record_revocation(%Person{} = person, client) do
+    _ =
+      Audit.allowed!(Scope.api(person), "sign_in.revoke",
+        subject_id: person.id,
+        details: %{"client_id" => client.client_id, "how" => "logout"}
+      )
+
+    :ok
+  end
+
+  defp record_revocation(nil, _client), do: :ok
 
   ## The client credentials grant
 
@@ -617,7 +649,8 @@ defmodule Ehos.SignIn.Token do
     issuer = Credentials.issuer()
 
     cond do
-      resource in [nil, issuer] ->
+      # A person disabled is refused as such under the lock, whatever they named, and recorded so.
+      resource in [nil, issuer] or person.disabled_at ->
         {:ok, "ehos"}
 
       audience = is_binary(resource) && bound_at(person, resource) ->

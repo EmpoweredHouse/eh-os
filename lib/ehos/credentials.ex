@@ -239,11 +239,13 @@ defmodule Ehos.Credentials do
   Whether a credential for `audience`, `<application>/<environment>` by their names, would be
   issued to `person`, with nothing recorded: they are not disabled, and a role bound to them there
   grants a capability in the version in force. Sign-in decides with it who may sign in, before
-  anything is issued (D-64, D-66).
+  anything is issued (D-64, D-66). For `"ehos"`, EHOS's API, it is whether they are not disabled
+  (D-89).
   """
   @spec capable?(Person.t(), String.t()) :: boolean()
-  # EHOS's API: a credential for it carries no capability and is issued to anyone not disabled; what
-  # a call may do is decided at the call (D-33). Only the terminal's sign-in asks for it (D-89).
+  # EHOS's API, `"ehos"`: a credential for it carries no capability and is issued to anyone not
+  # disabled; what a call may do is decided at the call (D-33). Only the terminal's sign-in asks
+  # for it (D-89). A caller passing an audience someone else chose must not pass this one.
   def capable?(%Person{disabled_at: nil}, @ehos), do: true
 
   def capable?(%Person{disabled_at: nil} = person, audience) when is_binary(audience) do
@@ -269,6 +271,10 @@ defmodule Ehos.Credentials do
       {:error, :unknown_audience} -> :error
     end
   end
+
+  # A sign-in's audience by name: EHOS's API (D-89), or an application × environment.
+  defp target_named(@ehos), do: {:ok, :ehos}
+  defp target_named(audience), do: target_by_name(audience)
 
   defp target_by_name(audience) do
     with [application_name, environment_name] <- String.split(audience, "/"),
@@ -296,16 +302,13 @@ defmodule Ehos.Credentials do
   def issue_for_client(%Person{} = person, audience, client_id, scopes) do
     scope = Scope.api(person)
 
-    target =
-      if audience == @ehos, do: fn -> {:ok, :ehos} end, else: fn -> target_by_name(audience) end
-
     # D-80: the row says which scopes a client was given, and so whether it learnt an email or a
     # name; it holds neither.
     details = %{"client_id" => client_id, "scope" => Enum.join(scopes, " ")}
 
     Audit.decide(scope, "credential.issue", [details: details], fn ->
       with {:ok, person} <- signed_in(scope),
-           {:ok, target} <- target.() do
+           {:ok, target} <- target_named(audience) do
         issue_decided(person, target, %{
           "client_id" => client_id,
           "scope" => Enum.join(scopes, " ")
@@ -486,16 +489,7 @@ defmodule Ehos.Credentials do
   """
   @spec audiences(Scope.t() | nil) :: [{String.t(), audience()}]
   def audiences(%Scope{person: %Person{id: person_id, disabled_at: nil}}) do
-    bound =
-      Repo.all(
-        from b in RoleBinding,
-          join: a in assoc(b, :application),
-          join: e in assoc(b, :environment),
-          where: b.principal_id == ^person_id and not like(b.role, "ehos.%"),
-          distinct: true,
-          order_by: [a.name, e.name],
-          select: {a.name, e.name, a.id, e.id}
-      )
+    bound = person_id |> application_bindings() |> Repo.all()
 
     [{"EHOS's API", :ehos}] ++
       for {application, environment, a, e} <- bound,
@@ -512,20 +506,24 @@ defmodule Ehos.Credentials do
   """
   @spec bound_audiences(Person.t()) :: [String.t()]
   def bound_audiences(%Person{id: person_id, disabled_at: nil}) do
-    Repo.all(
-      from b in RoleBinding,
-        join: a in assoc(b, :application),
-        join: e in assoc(b, :environment),
-        where:
-          b.principal_id == ^person_id and not like(b.role, "ehos.%") and is_nil(e.removed_at),
-        distinct: true,
-        order_by: [a.name, e.name],
-        select: {a.name, e.name}
-    )
-    |> Enum.map(fn {application, environment} -> "#{application}/#{environment}" end)
+    from([_b, _a, e] in application_bindings(person_id), where: is_nil(e.removed_at))
+    |> Repo.all()
+    |> Enum.map(fn {application, environment, _a, _e} -> "#{application}/#{environment}" end)
   end
 
   def bound_audiences(%Person{}), do: []
+
+  # The applications × environments where a role of the application is bound to the person, by
+  # name and id, each once, in order: what the Credentials page offers, and what the terminal names.
+  defp application_bindings(person_id) do
+    from b in RoleBinding,
+      join: a in assoc(b, :application),
+      join: e in assoc(b, :environment),
+      where: b.principal_id == ^person_id and not like(b.role, "ehos.%"),
+      distinct: true,
+      order_by: [a.name, e.name],
+      select: {a.name, e.name, a.id, e.id}
+  end
 
   ## Verifying
 

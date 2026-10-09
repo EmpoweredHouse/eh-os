@@ -50,13 +50,33 @@ defmodule Ehos.SignIn.RefreshStore do
     _ =
       Repo.query!(
         "DELETE FROM sign_in_refresh_tokens WHERE token_hash IN " <>
-          "(SELECT token_hash FROM sign_in_refresh_tokens WHERE " <>
-          "expires_at < CASE WHEN data->>'client_id' = $3::text THEN $2::bigint ELSE $1::bigint END " <>
+          "(SELECT token_hash FROM sign_in_refresh_tokens WHERE expires_at < $1 AND " <>
+          "(expires_at < $2 OR data->>'client_id' IS DISTINCT FROM $3) " <>
           "FOR UPDATE SKIP LOCKED)",
         [workload_kept, terminal_kept, Client.terminal_id()]
       )
 
     :ok
+  end
+
+  @doc """
+  Revokes every sign-in of `client_id` for the person `subject`: each family, as `revoke_family/1`
+  does. The terminal's sign-ins name no session (D-89), so a password changed or reset ends them
+  here rather than through the sessions it ends.
+  """
+  @spec revoke_subject(String.t(), String.t()) :: :ok
+  def revoke_subject(client_id, subject) do
+    families =
+      Repo.all(
+        from t in RefreshToken,
+          where:
+            fragment("?->>'client_id'", t.data) == ^client_id and
+              fragment("?->>'subject'", t.data) == ^subject,
+          distinct: true,
+          select: t.family_id
+      )
+
+    Enum.each(families, &(:ok = revoke_family(&1)))
   end
 
   @doc """
