@@ -52,16 +52,20 @@ Chosen option: **"EHOS puts every agreed application in the granted set"**, deci
 `eh_os_contract_auth`, and keeps the agreement the only thing that widens what a client's pages
 may get.
 
-- The **granted set** of a sign-in is the client's own application, then every application in the
-  client's `resources` at the authorization request (D-70: declared by the deployment in force and
-  agreed on its side), in the order of their audiences, `<application>/<environment>`.
-- An authorization request may still name applications as `resource`. Each must be in the client's
-  `resources`, or the request is refused `invalid_target` and recorded, as D-64 says; naming them
-  no longer changes the granted set.
-- At the **code exchange** without `resource`, the credential is for the client's own application,
-  or, where the person holds no role there, for the first application of the granted set, in the
-  order above, where they hold one (D-64 said "in the order the authorization request named
-  them").
+- The **granted set** of a sign-in is the client's own application, the applications its
+  authorization request names as `resource`, then every other application in the client's
+  `resources` at the authorization request (D-70: declared by the deployment in force and agreed
+  on its side), in the order of their audiences, `<application>/<environment>`.
+- An authorization request may still name applications as `resource`. Each must be in the
+  client's `resources`, or the request is refused `invalid_target` and recorded, as D-64 says.
+- Who may sign in is unchanged: a person needs a role in the client's own application or in one
+  the request names (D-64, FM-16), not in any application of the granted set. Someone with a role
+  only in an agreed application the request does not name is refused at EHOS, and recorded, as
+  before; their sign-in would give the client's pages nothing of their own.
+- At the **code exchange** without `resource`, the credential is for the client's own
+  application, or, where the person holds no role there, for the first application of the granted
+  set where they hold one, which signing in made one the request named, in its order, as D-64
+  says.
 - An agreement given after a person signed in is in their granted set from their next sign-in at
   EHOS. A withdrawal still takes effect at the next authorization request, code exchange or
   renewal (D-70).
@@ -72,14 +76,16 @@ may get.
   person signs in again, with nothing for the application or its library to change.
 - Good, because what a client's pages may ask for is decided by EHOS alone, from what the client's
   deployment declares and the other side agreed.
-- Bad, because a person with a role only in an agreed application, and none in the client's own,
-  now signs in to the client's pages, where before they were refused unless the request named it.
-  Their pages can do nothing in the client's own application, whose credential they are not
-  issued. Mitigation: it is what D-64 already allowed for a request naming that application, and
-  D-70 makes the agreement the other side's decision.
 - Bad, because a sign-in's granted set, and so its refresh tokens, cover every agreed application
   even when the pages never call some of them. Mitigation: each credential is still one audience,
   issued only where the person holds a role, and recorded.
+- Bad, because an agreement withdrawn and given again counts for the sign-ins that had it before
+  the withdrawal, without signing in again: their granted set still names it, and the client's
+  `resources` hold it again. Mitigation: the same held under D-64 for a sign-in that named it, and
+  the side that agrees again decides it knowingly.
+- Neutral: the audit record of an allowed sign-in (`granted`) names every agreed application, not
+  only what the request named. Its size is bounded by the applications the client's `ehos.yaml`
+  declares.
 - Neutral: it departs from RFC 8707's reading in which the request's `resource` bounds the grant;
   RFC 8707 leaves the authorization server's policy for a request naming none to it.
 
@@ -90,10 +96,11 @@ may get.
   request.
 - `test/ehos_web/sign_in/authorize_test.exs`, "the granted set": a code issued without `resource`
   holds the client's own application and every application in its `resources`; a person with a
-  role only in another of them signs in without the request naming it; a `resource` outside them
+  role only in another of them is refused unless the request names it; a `resource` outside them
   is still refused `invalid_target` and recorded.
-- `test/ehos_web/sign_in/token_test.exs`: a renewal naming an address outside `resources` is
-  refused `invalid_target`, recorded, and the refresh token kept.
+- `test/ehos_web/sign_in/token_test.exs`: an application agreed after the sign-in is refused
+  `invalid_target` at its renewal, and granted from the next sign-in; a code exchange or renewal
+  naming an address outside `resources` is refused `invalid_target`.
 
 ## Pros and cons of the options
 

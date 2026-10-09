@@ -152,7 +152,8 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
 
     @tag evidence: "FM-21"
     test "is recorded as signed in, naming the client and the granted set", context do
-      context |> signed_in() |> authorize(context, %{"resource" => context.other_address})
+      # D-88: the other application is in it, though the request does not name it.
+      context |> signed_in() |> authorize(context)
 
       assert [event] = events("sign_in.authorize", :allowed)
       assert event.subject_id == context.grace.id
@@ -208,9 +209,9 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
       assert grant.claims["granted"] == [context.own, context.other]
     end
 
-    @tag evidence: "D-88"
-    test "a person with a role only in another application the client may get signs in, " <>
-           "unnamed",
+    @tag evidence: "FM-16"
+    test "a person with a role only in another application the client may get is refused " <>
+           "unless the request names it",
          context do
       other = person_fixture()
 
@@ -220,10 +221,9 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
         {:application, context.other_application, context.production.id}
       )
 
-      {_address, query} =
-        build_conn() |> log_in_person(other) |> authorize(context) |> returned()
-
-      assert %{"code" => _code} = query
+      conn = build_conn() |> log_in_person(other) |> authorize(context)
+      assert html_response(conn, 403)
+      assert [_refused] = events("sign_in.authorize", :refused)
     end
 
     test "every resource a request repeats is in the granted set", context do

@@ -11,13 +11,14 @@ defmodule Ehos.SignIn do
   - the code flow only, with PKCE (`S256`), `state` and `nonce` required, the scope `openid` and,
     beside it, `email` and `profile` (D-80), any other ignored, the default response mode, and no
     request objects;
-  - the **granted set** is the client's own application and every application the client may get
-    credentials for, its `resources` (D-70), whether or not the request names them as `resource`
-    (RFC 8707, D-88); a `resource` outside them is `invalid_target`, recorded;
+  - the **granted set** is the client's own application, the applications the request names as
+    `resource` (RFC 8707), then every other application the client may get credentials for, its
+    `resources` (D-70), whether or not the request names them (D-88); a `resource` outside them is
+    `invalid_target`, recorded;
   - the person signs in at EHOS when nobody is signed in, when `prompt=login` asks it, and when the
     sign-in is past `max_age` or past the absolute limit of twelve hours from `auth_time` (D-66);
     so a fresh code never extends a sign-in;
-  - a person with no role in any application of the granted set is refused, on EHOS's page, or
+  - a person with no role in the client's own application or any the request names is refused, on EHOS's page, or
     sent back `access_denied` when the request asked `prompt=none`, and the refusal is recorded
     (FM-16, FM-21); otherwise a code is issued, recorded in the same transaction, and the response
     carries `iss` (RFC 9207).
@@ -407,8 +408,8 @@ defmodule Ehos.SignIn do
     with {:ok, client} <- known_client(params),
          {:ok, request} <- validate(client, params),
          :ok <- supported(request),
-         {:ok, granted} <- granted_set(scope, client, request) do
-      decide(scope, client, request, granted, sid)
+         {:ok, sets} <- granted_set(scope, client, request) do
+      decide(scope, client, request, sets, sid)
     else
       {:redirect, _url} = redirect -> redirect
       {:refused, _refusal} = refused -> refused
@@ -498,15 +499,18 @@ defmodule Ehos.SignIn do
     end
   end
 
-  # D-64: the client's own application, and each application the request names that the client
-  # may get credentials for, as audiences, in that order. A name outside them is refused and
-  # recorded.
+  # As audiences, the sign-in's requested set and its granted set. Requested (D-64): the client's
+  # own application and each application the request names, in that order; the person needs a
+  # role in one of them. Granted (D-88): those, then every other application the client may get
+  # credentials for, sorted, named or not, which later token requests may name. A name outside
+  # them is refused and recorded.
   defp granted_set(scope, client, request) do
     case ResourceIndicator.authorize(request.resource, Map.keys(client.resources)) do
-      # D-88: every agreed application, named or not; naming one outside them is still refused.
-      {:ok, _addresses} ->
+      {:ok, addresses} ->
+        named = Enum.map(addresses, &Map.fetch!(client.resources, &1))
+        requested = Enum.uniq(List.wrap(client.own) ++ named)
         agreed = client.resources |> Map.values() |> Enum.sort()
-        {:ok, Enum.uniq(List.wrap(client.own) ++ agreed)}
+        {:ok, {Enum.uniq(requested ++ agreed), requested}}
 
       {:error, :invalid_target} ->
         _ =
@@ -528,7 +532,7 @@ defmodule Ehos.SignIn do
     end
   end
 
-  defp decide(scope, client, request, granted, sid) do
+  defp decide(scope, client, request, {granted, requested}, sid) do
     now = System.os_time(:second)
     person = signed_in(scope)
     none? = "none" in request.prompt
@@ -544,7 +548,7 @@ defmodule Ehos.SignIn do
         if none?, do: refuse(request, "login_required", "sign in again"), else: {:sign_in, :again}
 
       true ->
-        issue_code(scope, person, client, request, {granted, sid}, none?)
+        issue_code(scope, person, client, request, {granted, sid}, requested, none?)
     end
   end
 
@@ -573,7 +577,7 @@ defmodule Ehos.SignIn do
   # shared with other sign-ins, so a binding removed meanwhile cannot still yield a code; the code
   # and the allowed row commit together. Nothing encloses this transaction, so a refusal's row is
   # kept after it rolls back.
-  defp issue_code(scope, person, client, request, {granted, _sid} = grant, none?) do
+  defp issue_code(scope, person, client, request, {granted, _sid} = grant, requested, none?) do
     about = [
       subject_id: person.id,
       details: %{"client_id" => client.client_id, "granted" => granted}
@@ -582,7 +586,7 @@ defmodule Ehos.SignIn do
     result =
       Audit.decide(scope, "sign_in.authorize", about ++ client_scope(client), fn ->
         :ok = Authority.lock_bindings(:shared)
-        code_for(person, client, request, grant)
+        code_for(person, client, request, grant, requested)
       end)
 
     case result do
@@ -604,8 +608,10 @@ defmodule Ehos.SignIn do
     end
   end
 
-  defp code_for(person, client, request, {granted, _sid} = grant) do
-    with true <- Enum.any?(granted, &Credentials.capable?(person, &1)) || {:error, :no_role},
+  # A person with a role only in an application the request did not name is refused, as before
+  # D-88: their sign-in could give the client nothing of its own.
+  defp code_for(person, client, request, grant, requested) do
+    with true <- Enum.any?(requested, &Credentials.capable?(person, &1)) || {:error, :no_role},
          {:ok, code} <-
            AuthorizationCode.issue(CodeStore, code_context(person, client, request, grant),
              ttl: @code_ttl_seconds
