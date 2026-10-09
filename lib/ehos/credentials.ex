@@ -511,7 +511,9 @@ defmodule Ehos.Credentials do
   """
   @spec bound_audiences(Person.t()) :: [String.t()]
   def bound_audiences(%Person{id: person_id, disabled_at: nil}) do
-    from([_b, _a, e] in application_bindings(person_id), where: is_nil(e.removed_at))
+    person_id
+    |> application_bindings()
+    |> where(^in_environments_not_removed())
     |> Repo.all()
     |> Enum.map(fn {application, environment, _a, _e} -> "#{application}/#{environment}" end)
   end
@@ -541,10 +543,12 @@ defmodule Ehos.Credentials do
   """
   @spec bound_applications(Scope.t() | nil) :: [bound_application()]
   def bound_applications(%Scope{person: %Person{id: person_id, disabled_at: nil}}) do
+    # In the order bound_audiences/1 gives, the database's, so the terminal and a renewal agree.
     bound =
       Repo.all(
         from [b, a, e] in held_application_roles(person_id),
-          where: is_nil(e.removed_at),
+          where: ^in_environments_not_removed(),
+          order_by: [a.name, e.name, b.role],
           select: {{a.id, e.id}, {a.name, e.name}, b.role}
       )
 
@@ -552,9 +556,9 @@ defmodule Ehos.Credentials do
       bound |> Enum.map(&elem(&1, 0)) |> Enum.uniq() |> Applications.described_roles_in_force()
 
     bound
-    |> Enum.group_by(&Tuple.delete_at(&1, 2), &elem(&1, 2))
-    |> Enum.map(fn {{pair, {application, environment}}, roles} ->
-      roles = Enum.sort(roles)
+    |> Enum.chunk_by(&elem(&1, 0))
+    |> Enum.map(fn [{pair, {application, environment}, _role} | _] = chunk ->
+      roles = chunk |> Enum.map(&elem(&1, 2)) |> Enum.dedup()
 
       capabilities =
         for %{name: role, capabilities: granted} <- Map.get(in_force, pair, []),
@@ -572,7 +576,6 @@ defmodule Ehos.Credentials do
         capabilities: Enum.sort_by(capabilities, & &1.name)
       }
     end)
-    |> Enum.sort_by(&{&1.application, &1.environment})
   end
 
   def bound_applications(_scope), do: []
@@ -585,6 +588,9 @@ defmodule Ehos.Credentials do
       order_by: [a.name, e.name],
       select: {a.name, e.name, a.id, e.id}
   end
+
+  # What the terminal may name at a renewal: an environment not removed (D-89).
+  defp in_environments_not_removed, do: dynamic([_b, _a, e], is_nil(e.removed_at))
 
   # The application's roles bound to the person, each with its application and environment.
   defp held_application_roles(person_id) do

@@ -37,7 +37,7 @@ curl --fail-with-body -H "Authorization: Bearer $EHOS_CREDENTIAL" \
 | --- | --- | --- |
 | 201 | `application`, `version`, `digest`, `outcome: "created"` | A new version was recorded |
 | 200 | The same, with `outcome: "known"` | The application already has a version with this digest |
-| 401 | `errors.detail`, and a `WWW-Authenticate` challenge | No credential, or one that is expired, signed by another key, or for another audience |
+| 401 | `error` and `message` ([terminal-api.md](terminal-api.md#calling-it)), and a `WWW-Authenticate` challenge | No credential, or one that is expired, signed by another key, or for another audience |
 | 403 | `errors.detail` | The caller does not hold `ehos.application.register` where it is needed, or holds it neither at the whole platform nor at an application, whatever the document is ([D-50](adr/0050-a-submission-is-refused-before-its-document-is-read.md)) |
 | 413 | `errors.detail` | The body is larger than 1 MiB |
 | 422 | `errors.detail`, and `errors.reasons`, each naming a field and at most 256 Unicode code points long: the first 50 in sorted order, then, if there are more, a line counting them | The document is refused |

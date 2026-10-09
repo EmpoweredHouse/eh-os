@@ -138,6 +138,21 @@ defmodule EhosWeb.MeControllerTest do
       assert Enum.map(applications, & &1["audience"]) == Credentials.bound_audiences(person)
     end
 
+    test "lists in the order a renewal and the Credentials page do, the database's", c do
+      person = person_fixture()
+      n = System.unique_integer([:positive])
+
+      # Byte order puts "a-d" first; a collation that ignores the hyphen puts "ac" first.
+      for name <- ["ac-#{n}", "a-d-#{n}"] do
+        bind_role(person, @accountant, {:application, c.app, environment_fixture(%{name: name}).id})
+      end
+
+      assert %{"applications" => applications} =
+               c.conn |> as(person) |> get(~p"/api/me/applications") |> json_response(200)
+
+      assert Enum.map(applications, & &1["audience"]) == Credentials.bound_audiences(person)
+    end
+
     test "leaves out a removed environment, a platform role and an agent's roles", c do
       person = person_fixture()
       bind_role(person, "ehos.people_reader")

@@ -24,9 +24,12 @@ recorded. A refusal is answered as `{"error": "<code>", "message": "<sentence>"}
 | 403 | `workload` | An application's credential, which may only read the people ([people-api.md](people-api.md)) | Yes, a refused `api.call` |
 | 429 | `too_many_calls` | More than 600 calls in a minute from one principal, with `Retry-After` in seconds | No |
 
-Every route of `/api` answers the first five so, and `/api/people` the last as well. The routes'
-own refusals, in `/api/people` and `/api/deployments`, still answer `{"errors": {"detail": …}}`
-until Stage 7's step 7 moves them.
+Every route of `/api` answers the first five so, and `/api/people` and `/api/me` the last as well.
+The routes' own refusals still answer `{"errors": {"detail": …}}` until the step that gives them a
+command moves them: `/api/people` and `/api/deployments` in Stage 7's step 7,
+`/api/applications/manifests` (403, 413, 422) and `/api/ehos-yaml/check` (413) later. So does the
+chart's page while the governance plane is stopped: every `/api` path answers 503
+`{"errors": {"detail": "EHOS is unavailable. …"}}`, which a client reads as Unavailable.
 
 ## `GET /api/me/roles`
 
@@ -52,8 +55,8 @@ The roles bound to the caller and to their agents, as My roles lists them:
 ## `GET /api/me/applications`
 
 Each application × environment where a role of the application is bound to the caller, in
-environments not removed: what the Credentials page offers, and what the terminal may renew a
-credential for.
+environments not removed: what the terminal may renew a credential for, in the same order. The
+Credentials page offers the same, and a removed environment as well, which it then refuses.
 
 ```json
 {"applications": [
