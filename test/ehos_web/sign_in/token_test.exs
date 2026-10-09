@@ -413,7 +413,8 @@ defmodule EhosWeb.SignIn.TokenTest do
     # #162: one replayed after its row is gone is refused by its expiry, compared with the clock.
     test "a used assertion is refused once it expired, though its row is gone", context do
       jti = Ecto.UUID.generate()
-      exp = System.os_time(:second) + 2
+      # Room for the first exchange on a slow runner: the assertion is accepted only before `exp`.
+      exp = System.os_time(:second) + 5
       once = client_auth(context, %{"jti" => jti, "exp" => exp})
 
       assert json_response(exchange(context, code(context), once), 200)
