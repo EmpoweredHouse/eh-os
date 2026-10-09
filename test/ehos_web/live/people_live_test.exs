@@ -6,8 +6,10 @@ defmodule EhosWeb.PeopleLiveTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
 
+  alias Attesto.{RefreshToken, Secret}
   alias Ehos.Accounts
   alias Ehos.Accounts.{Person, PersonToken, Scope}
+  alias Ehos.SignIn.RefreshStore
 
   @moduletag evidence: "D-31"
 
@@ -192,7 +194,7 @@ defmodule EhosWeb.PeopleLiveTest do
       view |> element("#sign-out-terminals-#{person.id}") |> render_click()
 
       assert render(view) =~ "Every terminal of #{person.email} is signed out."
-      assert Ehos.SignIn.RefreshStore.get(Attesto.Secret.hash(issued.token)) == :error
+      assert RefreshStore.get(Secret.hash(issued.token)) == :error
       refute has_element?(view, "#people-#{person.id}", "disabled")
     end
 
@@ -206,14 +208,14 @@ defmodule EhosWeb.PeopleLiveTest do
       refute has_element?(view, "#sign-out-terminals-#{person.id}")
       view |> render_hook("sign_out_terminals", %{"id" => person.id})
 
-      assert {:ok, _} = Ehos.SignIn.RefreshStore.get(Attesto.Secret.hash(issued.token))
+      assert {:ok, _} = RefreshStore.get(Secret.hash(issued.token))
     end
   end
 
   defp terminal_sign_in(person) do
     {:ok, issued} =
-      Attesto.RefreshToken.issue(
-        Ehos.SignIn.RefreshStore,
+      RefreshToken.issue(
+        RefreshStore,
         %{
           subject: person.id,
           client_id: "ehosctl",

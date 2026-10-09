@@ -1,7 +1,9 @@
 defmodule EhosWeb.PersonLive.SettingsTest do
   use EhosWeb.ConnCase, async: true
 
+  alias Attesto.{RefreshToken, Secret}
   alias Ehos.Accounts
+  alias Ehos.SignIn.RefreshStore
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
 
@@ -21,8 +23,8 @@ defmodule EhosWeb.PersonLive.SettingsTest do
       person = person_fixture()
 
       {:ok, issued} =
-        Attesto.RefreshToken.issue(
-          Ehos.SignIn.RefreshStore,
+        RefreshToken.issue(
+          RefreshStore,
           %{
             subject: person.id,
             client_id: "ehosctl",
@@ -40,7 +42,7 @@ defmodule EhosWeb.PersonLive.SettingsTest do
 
       refute has_element?(lv, "#terminals-#{issued.family_id}")
       assert has_element?(lv, "#no-terminals")
-      assert Ehos.SignIn.RefreshStore.get(Attesto.Secret.hash(issued.token)) == :error
+      assert RefreshStore.get(Secret.hash(issued.token)) == :error
     end
 
     test "redirects if person is not logged in", %{conn: conn} do
