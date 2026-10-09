@@ -12,9 +12,9 @@ issue is closed by hand after its closing comment).
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · This plan, D-87, the stage in ROADMAP.md and TESTING.md | ◐ | PR [#313](https://github.com/EmpoweredHouse/eh-os/pull/313); D-87 accepted on 9 October 2026 |
-| 1 · The words | ☐ | |
-| 2 · The CLI's foundation (ehos-tools) | ☐ | |
+| 0 · This plan, D-87, the stage in ROADMAP.md and TESTING.md | ☑ merged on 9 October 2026 (`aad84c1`) | PR [#313](https://github.com/EmpoweredHouse/eh-os/pull/313); D-87 accepted on 9 October 2026 |
+| 1 · The words | ◐ | [#314](https://github.com/EmpoweredHouse/eh-os/issues/314); follow-up #317 |
+| 2 · The CLI's foundation (ehos-tools) | ☑ merged on 9 October 2026 (ehos-tools `a763457`), not released (the user's choice) | [#315](https://github.com/EmpoweredHouse/eh-os/issues/315); [ehos-tools#72](https://github.com/EmpoweredHouse/ehos-tools/issues/72), ehos-tools PR #74; T-06, T-07 |
 | 3 · How `ehosctl` signs in (eh-os) | ☐ | |
 | 4 · `login`, `logout`, `whoami` (ehos-tools) | ☐ | |
 | 5 · The API a person's terminal needs (eh-os) | ☐ | |
@@ -29,10 +29,13 @@ issue is closed by hand after its closing comment).
 | 14 · The closing test | ☐ | |
 | 15 · Close the stage | ☐ | |
 
-**Current:** step 0, in PR #313. D-87 is accepted; once the plan is merged, steps 1, 2 and 3 may
-start beside each other.
+**Current:** step 1, [#314](https://github.com/EmpoweredHouse/eh-os/issues/314), on branch
+`stage-7/01-the-words`. Steps 2 and 3 may start beside it.
 
-**Next, the user's:** merge PR #313. Then step 1's issue, and a session in ehos-tools for step 2.
+Step 2 is merged in ehos-tools (PR #74), unreleased until a later step's release; step 3's D-89 is
+proposed in PR #320.
+
+**Next:** step 3's decision record, how `ehosctl` signs in.
 
 ## Context
 
@@ -67,7 +70,7 @@ ehosctl people list | invite | rename | disable | enable
 ehosctl deploy <app> --env E --image <repository>@sha256:… --manifest <file>
 ehosctl env list | show | create | remove | bind | unbind
 ehosctl resources list | classify
-ehosctl bindings list | bind | unbind
+ehosctl role-bindings list | bind | unbind
 ehosctl apps register | review | activate
 ehosctl audit | activity
 ehosctl agents list | create
@@ -114,12 +117,21 @@ This file, D-87, Stage 7 in `docs/ROADMAP.md` with the two stages D-87 moves out
 
 ### 1 · The words
 
-The roadmap sets the terminal's words as the product's. A list in `docs/` of the nouns a person
-reads in the CLI and the console (installation, application, environment, deployment, capability,
-role, binding, credential, person, agent, workload, and the kinds of capability: command, query,
-recording), each with one sentence and the record that defines it, and the refusal reasons a person
-can be shown, in the words they are shown in. The console's labels that disagree are listed on the
-issue and changed in the step that next touches them.
+The roadmap sets the terminal's words as the product's, and G-8 leaves terminology open. The
+normative glossary already exists, [ARCHITECTURE.md, "The words it uses"](../ARCHITECTURE.md#the-words-it-uses);
+this step brings it up to date and makes it what the CLI and the console print:
+
+- Entries that decisions have overtaken: a query is declared and grants a capability (D-40, D-73),
+  and a capability is a command, a query or a recording.
+- Words a person reads and the table lacks: installation, application, deployment, resource,
+  credential, person, agent, recording.
+- Collisions, each settled: "operator" is EHOS's role in the cluster and, since D-87, the person
+  who runs an installation; "binding" is a role binding and a resource binding (D-54).
+- The refusals a person can be shown, each with the words it is shown in.
+
+Ends with the glossary merged, G-8's terminology part closed, and a list on the issue of the
+console's labels that disagree, each changed by the step that next touches its page. Depends on
+nothing; steps 2 and 6 print its words.
 
 ### 2 · The CLI's foundation (ehos-tools)
 
@@ -192,7 +204,7 @@ does not cover.
 ### 9 · Role bindings and a version's approval through the API and `ehosctl` (both)
 
 eh-os: routes for listing, binding and unbinding a role (D-31), and for registering a manifest's
-version, reviewing it and activating it in an environment (D-52). ehos-tools: `bindings`, and
+version, reviewing it and activating it in an environment (D-52). ehos-tools: `role-bindings`, and
 `apps register | review | activate`. Approval is a person's decision through either surface; the
 record says which.
 
