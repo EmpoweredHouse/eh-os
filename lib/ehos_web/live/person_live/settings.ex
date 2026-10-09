@@ -5,6 +5,7 @@ defmodule EhosWeb.PersonLive.Settings do
 
   alias Ehos.Accounts
   alias Ehos.Mailer
+  alias Ehos.SignIn.Terminals
 
   @impl true
   def render(assigns) do
@@ -13,7 +14,7 @@ defmodule EhosWeb.PersonLive.Settings do
       <div class="text-center">
         <.header>
           Account Settings
-          <:subtitle>Manage your name, email address and password</:subtitle>
+          <:subtitle>Manage your name, email address, password and signed-in terminals</:subtitle>
         </.header>
       </div>
 
@@ -81,6 +82,39 @@ defmodule EhosWeb.PersonLive.Settings do
           Save Password
         </.button>
       </.form>
+
+      <div class="divider" />
+
+      <%!-- D-89: each `ehosctl login`, until it ends; a lost laptop's is signed out here. --%>
+      <section id="terminals" class="space-y-2">
+        <h2 class="font-semibold">Signed-in terminals</h2>
+        <p class="text-sm text-fg-secondary">
+          Each <code>ehosctl login</code> stays signed in for up to seven days, or three without use.
+          Changing your password signs every terminal out.
+        </p>
+        <ul id="terminal-list" phx-update="stream" class="space-y-2">
+          <li id="no-terminals" class="hidden only:block text-sm">No terminal is signed in.</li>
+          <li
+            :for={{id, terminal} <- @streams.terminals}
+            id={id}
+            class="flex items-center justify-between gap-4 text-sm"
+          >
+            <span>
+              Signed in {at(terminal.signed_in_at)}, last used {at(terminal.last_used_at)}, ends by {at(
+                terminal.ends_at
+              )}
+            </span>
+            <.link
+              id={"sign-out-#{terminal.id}"}
+              phx-click="sign_out_terminal"
+              phx-value-id={terminal.id}
+              data-confirm="Sign this terminal out? Its next command is refused."
+            >
+              Sign out
+            </.link>
+          </li>
+        </ul>
+      </section>
     </Layouts.app>
     """
   end
@@ -117,11 +151,36 @@ defmodule EhosWeb.PersonLive.Settings do
       |> assign(:password_form, to_form(password_changeset))
       |> assign(:trigger_submit, false)
       |> assign(:mail_enabled?, Mailer.enabled?())
+      |> stream_terminals()
 
     {:ok, socket}
   end
 
+  defp stream_terminals(socket) do
+    scope = socket.assigns.current_scope
+    stream(socket, :terminals, Terminals.list(scope, scope.person.id), reset: true)
+  end
+
+  defp at(%DateTime{} = at), do: Calendar.strftime(at, "%Y-%m-%d %H:%M UTC")
+
   @impl true
+  def handle_event("sign_out_terminal", %{"id" => id}, socket) when is_binary(id) do
+    scope = socket.assigns.current_scope
+
+    case Terminals.revoke(scope, scope.person.id, id) do
+      :ok ->
+        {:noreply,
+         socket |> stream_terminals() |> put_flash(:info, "The terminal is signed out.")}
+
+      {:error, :not_found} ->
+        {:noreply,
+         socket |> stream_terminals() |> put_flash(:error, "That terminal is signed out already.")}
+
+      {:error, :forbidden} ->
+        {:noreply, put_flash(socket, :error, "Sign in to sign a terminal out.")}
+    end
+  end
+
   def handle_event("validate_email", params, socket) do
     %{"person" => person_params} = params
 

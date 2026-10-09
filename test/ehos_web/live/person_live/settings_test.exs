@@ -16,6 +16,33 @@ defmodule EhosWeb.PersonLive.SettingsTest do
       assert html =~ "Save Password"
     end
 
+    @tag evidence: "D-89"
+    test "lists the person's signed-in terminals, and signs one out", %{conn: conn} do
+      person = person_fixture()
+
+      {:ok, issued} =
+        Attesto.RefreshToken.issue(
+          Ehos.SignIn.RefreshStore,
+          %{
+            subject: person.id,
+            client_id: "ehosctl",
+            scope: ["openid"],
+            auth_time: System.os_time(:second),
+            claims: %{"granted" => [], "sid" => nil}
+          },
+          ttl: 3600
+        )
+
+      {:ok, lv, _html} = conn |> log_in_person(person) |> live(~p"/people/settings")
+
+      assert has_element?(lv, "#terminals-#{issued.family_id}")
+      lv |> element("#sign-out-#{issued.family_id}") |> render_click()
+
+      refute has_element?(lv, "#terminals-#{issued.family_id}")
+      assert has_element?(lv, "#no-terminals")
+      assert Ehos.SignIn.RefreshStore.get(Attesto.Secret.hash(issued.token)) == :error
+    end
+
     test "redirects if person is not logged in", %{conn: conn} do
       assert {:error, redirect} = live(conn, ~p"/people/settings")
 

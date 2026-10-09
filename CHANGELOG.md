@@ -23,6 +23,9 @@ break what the one before it offered.
   - `POST /oauth/revoke` (RFC 7009) ends a terminal's sign-in, recorded as `sign_in.revoke`;
     discovery lists `none` and the revocation endpoint, and the chart routes the endpoint to its
     page for when EHOS is unavailable.
+- The console lists a person's signed-in terminals in their settings, with when each was made,
+  last used and ends, and signs any of them out; a people manager signs out every terminal of a
+  person from the people page. Each is recorded as `sign_in.revoke` (D-89).
 
 ## [0.4.0] - 2026-10-09
 

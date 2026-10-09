@@ -180,6 +180,53 @@ defmodule EhosWeb.PeopleLiveTest do
     end
   end
 
+  describe "signing out a person's terminals" do
+    @describetag evidence: "D-89"
+
+    test "a manager signs every terminal of a person out, without disabling them",
+         %{conn: conn} do
+      person = person_fixture()
+      issued = terminal_sign_in(person)
+      {view, _administrator} = administer(conn)
+
+      view |> element("#sign-out-terminals-#{person.id}") |> render_click()
+
+      assert render(view) =~ "Every terminal of #{person.email} is signed out."
+      assert Ehos.SignIn.RefreshStore.get(Attesto.Secret.hash(issued.token)) == :error
+      refute has_element?(view, "#people-#{person.id}", "disabled")
+    end
+
+    test "a reader's crafted event signs nobody out", %{conn: conn} do
+      person = person_fixture()
+      issued = terminal_sign_in(person)
+      reader = person_fixture()
+      bind_role(reader, "ehos.people_reader")
+      {:ok, view, _html} = conn |> log_in_person(reader) |> live(~p"/people")
+
+      refute has_element?(view, "#sign-out-terminals-#{person.id}")
+      view |> render_hook("sign_out_terminals", %{"id" => person.id})
+
+      assert {:ok, _} = Ehos.SignIn.RefreshStore.get(Attesto.Secret.hash(issued.token))
+    end
+  end
+
+  defp terminal_sign_in(person) do
+    {:ok, issued} =
+      Attesto.RefreshToken.issue(
+        Ehos.SignIn.RefreshStore,
+        %{
+          subject: person.id,
+          client_id: "ehosctl",
+          scope: ["openid"],
+          auth_time: System.os_time(:second),
+          claims: %{"granted" => [], "sid" => nil}
+        },
+        ttl: 3600
+      )
+
+    issued
+  end
+
   describe "disabling" do
     test "ends the person's sessions and shows them as disabled", %{conn: conn} do
       {view, _administrator} = administer(conn)

@@ -15,8 +15,8 @@ issue is closed by hand after its closing comment).
 | 0 · This plan, D-87, the stage in ROADMAP.md and TESTING.md | ☑ merged on 9 October 2026 (`aad84c1`) | PR [#313](https://github.com/EmpoweredHouse/eh-os/pull/313); D-87 accepted on 9 October 2026 |
 | 1 · The words | ☑ merged on 9 October 2026 (`769501a`) | [#314](https://github.com/EmpoweredHouse/eh-os/issues/314); PR #318; follow-up #317 |
 | 2 · The CLI's foundation (ehos-tools) | ☑ merged on 9 October 2026 (ehos-tools `a763457`), not released (the user's choice) | [#315](https://github.com/EmpoweredHouse/eh-os/issues/315); [ehos-tools#72](https://github.com/EmpoweredHouse/ehos-tools/issues/72), ehos-tools PR #74; T-06, T-07 |
-| 3 · How `ehosctl` signs in (eh-os) | ◐ | [#319](https://github.com/EmpoweredHouse/eh-os/issues/319); PRs #320, #321; D-89 accepted on 9 October 2026 |
-| 4 · `login`, `logout`, `whoami` (ehos-tools) | ☐ | |
+| 3 · How `ehosctl` signs in (eh-os) | ◐ | [#319](https://github.com/EmpoweredHouse/eh-os/issues/319); PRs #320, #321 (D-89 accepted on 9 October 2026), #324 (the provider), and the console's list of terminals; follow-ups #322, #323 |
+| 4 · `login`, `logout`, `whoami` (ehos-tools) | ◐ | [#325](https://github.com/EmpoweredHouse/eh-os/issues/325); [ehos-tools#75](https://github.com/EmpoweredHouse/ehos-tools/issues/75) |
 | 5 · The API a person's terminal needs (eh-os) | ☐ | |
 | 6 · `roles`, `apps`, `credential`, `call` (ehos-tools) | ☐ | |
 | 7 · `people` and `deploy` (ehos-tools) | ☐ | |
@@ -29,12 +29,13 @@ issue is closed by hand after its closing comment).
 | 14 · The closing test | ☐ | |
 | 15 · Close the stage | ☐ | |
 
-**Current:** step 3, [#319](https://github.com/EmpoweredHouse/eh-os/issues/319): D-89 is accepted;
-the provider's changes are next. Steps 1 and 2 are merged; step 2's `ehosctl` waits for a later
-step's release.
+**Current:** step 3, [#319](https://github.com/EmpoweredHouse/eh-os/issues/319): the provider's
+side of D-89 in PR #324, the console's list of terminals stacked on it; left before it closes, the
+OpenID conformance gate (D-66) over the changed provider. Step 4,
+[#325](https://github.com/EmpoweredHouse/eh-os/issues/325), runs beside it in a session in
+ehos-tools ([ehos-tools#75](https://github.com/EmpoweredHouse/ehos-tools/issues/75)).
 
-**Next:** the provider's changes for D-89, here. Step 4, `login` in ehos-tools, can start beside
-them against D-89; step 5, the API for the terminal, can start now.
+**Next:** the conformance gate, then step 5, the API for the terminal.
 
 ## Context
 

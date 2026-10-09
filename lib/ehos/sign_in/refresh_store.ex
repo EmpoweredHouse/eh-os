@@ -194,7 +194,8 @@ defmodule Ehos.SignIn.RefreshStore do
         generation: entry.generation,
         data: entry.data,
         expires_at: entry.expires_at,
-        consumed: false
+        consumed: false,
+        issued_at: DateTime.utc_now(:second)
       })
 
     :ok
