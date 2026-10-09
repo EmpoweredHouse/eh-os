@@ -147,17 +147,18 @@ nothing; steps 2 and 6 print its words.
 
 ### 3 · How `ehosctl` signs in (eh-os)
 
-A decision record first: `ehosctl` as a public client of EHOS's provider, `authorization_code` with
-PKCE and a loopback redirect (RFC 8252), the token's audience `ehos`, its lifetime and refresh, and
-how the token for EHOS becomes a credential for an application × environment (a call to EHOS,
-decided from the bindings in force, refused and recorded as FM-16). Discovery publishes what the
-provider now offers (D-44). The device flow (RFC 8628) is weighed there and left for later unless
-the record finds a reason.
+D-89 first: `ehosctl` as one public client of D-64's provider, PKCE through a loopback redirect,
+each credential a renewal naming its audience. Its limits (the user's choice): a fresh password at
+`login`, seven days absolute, three idle, apart from the browser's session. Then the provider's
+changes: the client, loopback matching, `max_age`, the client's own limits, a revocation endpoint,
+discovery, and the console's list of a person's signed-in terminals, each revocable by them or by a
+people manager. The conformance gate (D-66) runs again.
 
 ### 4 · `login`, `logout`, `whoami` (ehos-tools)
 
-`login <url>` opens the browser, listens on the loopback address, and keeps the token where step 2's
-record says (a file readable only by the user, or the system's keychain: a `T-xx`). `whoami` says
+`login <url>` opens the browser, listens on the loopback address, and keeps the refresh token in the
+system's keychain, else a file only the user reads (D-89; how is a `T-xx`), never on a process's
+command line, with a lock around each renewal. `whoami` says
 who, in which installation, until when. `logout` forgets the token and ends the session at EHOS.
 
 ### 5 · The API a person's terminal needs (eh-os)
