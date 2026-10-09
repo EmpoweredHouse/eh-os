@@ -49,14 +49,16 @@ defmodule Ehos.SignIn.Terminals do
     if own?(scope, person_id) and not live?(person_id, id) do
       {:error, :not_found}
     else
-      decide(scope, person_id, fn ->
-        if live?(person_id, id) do
-          :ok = RefreshStore.revoke_family(id)
-          {:ok, %{"families" => [id]}}
-        else
-          {:error, :not_found}
-        end
-      end)
+      decide(scope, person_id, fn -> revoke_one(person_id, id) end)
+    end
+  end
+
+  defp revoke_one(person_id, id) do
+    if live?(person_id, id) do
+      :ok = RefreshStore.revoke_family(id)
+      {:ok, %{"families" => [id]}}
+    else
+      {:error, :not_found}
     end
   end
 
