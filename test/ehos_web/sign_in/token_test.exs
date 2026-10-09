@@ -765,14 +765,17 @@ defmodule EhosWeb.SignIn.TokenTest do
     test "a resource outside the granted set is invalid_target, recorded, and the refresh token is kept",
          context do
       body = signed_in(context)
+      # D-88: every application the client may get is in the granted set, so only one it may not
+      # get is outside it.
+      elsewhere = "https://elsewhere.ehos.test"
 
       assert %{"error" => "invalid_target"} =
                context
-               |> refresh(body["refresh_token"], %{"resource" => context.other_address})
+               |> refresh(body["refresh_token"], %{"resource" => elsewhere})
                |> json_response(400)
 
       assert [refused] = Repo.all(from e in Event, where: e.reason == "invalid_target")
-      assert refused.details["resource"] == context.other_address
+      assert refused.details["resource"] == elsewhere
       assert json_response(refresh(context, body["refresh_token"]), 200)
     end
 

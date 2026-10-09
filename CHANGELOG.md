@@ -7,6 +7,15 @@ break what the one before it offered.
 
 ## [Unreleased]
 
+### Fixed
+
+- Pages that call another application get its credential once that application's side agreed:
+  a sign-in's granted set is the client's own application and every application it may get
+  credentials for, whether or not the authorization request names them
+  ([D-88](docs/adr/0088-a-sign-in-s-granted-set-is-the-client-s-own-application-and-every-application-its-side-agreed-to.md)).
+  `eh_os_contract_auth` names none, so every such request was refused `invalid_target`. Found by
+  Stage 9's closing test (#198).
+
 ## [0.4.0] - 2026-10-09
 
 ### Added

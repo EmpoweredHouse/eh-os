@@ -200,6 +200,32 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
       assert %{"code" => _code} = query
     end
 
+    @tag evidence: "D-88"
+    test "a request naming no resource has every application the client may get in it", context do
+      {_address, %{"code" => code}} = context |> signed_in() |> authorize(context) |> returned()
+
+      assert {:ok, grant} = take(code, context)
+      assert grant.claims["granted"] == [context.own, context.other]
+    end
+
+    @tag evidence: "D-88"
+    test "a person with a role only in another application the client may get signs in, " <>
+           "unnamed",
+         context do
+      other = person_fixture()
+
+      bind_role(
+        other,
+        "#{String.split(context.other, "/") |> hd()}.accountant",
+        {:application, context.other_application, context.production.id}
+      )
+
+      {_address, query} =
+        build_conn() |> log_in_person(other) |> authorize(context) |> returned()
+
+      assert %{"code" => _code} = query
+    end
+
     test "every resource a request repeats is in the granted set", context do
       own_address =
         Enum.find_value(context.client.resources, fn {a, aud} -> aud == context.own && a end)

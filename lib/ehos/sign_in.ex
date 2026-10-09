@@ -11,9 +11,9 @@ defmodule Ehos.SignIn do
   - the code flow only, with PKCE (`S256`), `state` and `nonce` required, the scope `openid` and,
     beside it, `email` and `profile` (D-80), any other ignored, the default response mode, and no
     request objects;
-  - the **granted set** is the client's own application and the applications the request names as
-    `resource` (RFC 8707), each one the client may get credentials for; any other is
-    `invalid_target`, recorded;
+  - the **granted set** is the client's own application and every application the client may get
+    credentials for, its `resources` (D-70), whether or not the request names them as `resource`
+    (RFC 8707, D-88); a `resource` outside them is `invalid_target`, recorded;
   - the person signs in at EHOS when nobody is signed in, when `prompt=login` asks it, and when the
     sign-in is past `max_age` or past the absolute limit of twelve hours from `auth_time` (D-66);
     so a fresh code never extends a sign-in;
@@ -503,9 +503,10 @@ defmodule Ehos.SignIn do
   # recorded.
   defp granted_set(scope, client, request) do
     case ResourceIndicator.authorize(request.resource, Map.keys(client.resources)) do
-      {:ok, addresses} ->
-        named = Enum.map(addresses, &Map.fetch!(client.resources, &1))
-        {:ok, Enum.uniq(List.wrap(client.own) ++ named)}
+      # D-88: every agreed application, named or not; naming one outside them is still refused.
+      {:ok, _addresses} ->
+        agreed = client.resources |> Map.values() |> Enum.sort()
+        {:ok, Enum.uniq(List.wrap(client.own) ++ agreed)}
 
       {:error, :invalid_target} ->
         _ =

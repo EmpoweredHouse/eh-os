@@ -7,6 +7,9 @@ consulted: [issue 95, RFC 6749, RFC 7523, RFC 7636, RFC 8707, RFC 9068, RFC 9207
 
 # D-64 · A person signs in to an application's pages through EHOS with OpenID Connect, and the pages get the credential EHOS already issues, one for each application they call
 
+*Amended by [D-88](0088-a-sign-in-s-granted-set-is-the-client-s-own-application-and-every-application-its-side-agreed-to.md) (accepted, 9 October 2026):* the granted set is the client's own
+application and every agreed application, whether or not the authorization request names them.
+
 *Amended by [D-66](0066-pkce-stays-required-and-the-conformance-gate-runs-the-basic-modules-with-private-key-jwt.md) (accepted, 1 October 2026):* gate 3 runs the Basic
 OP modules in the suite's generic plan with `private_key_jwt`, and the Config OP plan, with named
 expected failures; PKCE stays required, and only a conformance build lets the suite's clients omit
