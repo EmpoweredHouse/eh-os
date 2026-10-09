@@ -226,7 +226,7 @@ defmodule Ehos.Cluster.BrowserSignInTest do
 
   # Signing in to ledger's pages as a browser does: ledger sends it to EHOS, which knows the person
   # from its console session and sends it back to ledger's callback with a code, which ledger
-  # exchanges. Returns the jar and EHOS's answer when EHOS did not send the browser back.
+  # exchanges. Returns the jar, or the status EHOS answered when it did not send the browser back.
   defp sign_in_to_ledger(jar) do
     {jar, to_ehos} = navigate(jar, "https://#{@ledger}/auth/ehos/sign-in")
     if to_ehos.status != 302, do: flunk("ledger's sign-in answered #{to_ehos.status}")
@@ -248,20 +248,21 @@ defmodule Ehos.Cluster.BrowserSignInTest do
         if home.status != 302, do: flunk("ledger's callback answered #{home.status}")
         {:signed_in, jar}
 
-      {jar, refused} ->
-        {:refused, jar, refused}
+      {_jar, refused} ->
+        {:refused, refused.status}
     end
   end
 
   defp signed_in!(jar) do
     case sign_in_to_ledger(jar) do
       {:signed_in, jar} -> jar
-      {:refused, _jar, refused} -> flunk("EHOS answered #{refused.status} to the sign-in")
+      {:refused, status} -> flunk("EHOS answered #{status} to the sign-in")
     end
   end
 
   # A command from ledger's page, as the page sends one: JSON, with the page's CSRF token, from the
-  # session the cookie names. Returns the jar, the status and the decoded answer.
+  # session the cookie names. Returns the jar, and the answer's status and decoded body apart from
+  # it, so that an assertion on the answer never prints a cookie.
   defp page_command(jar, path, body) do
     {jar, page} = navigate(jar, "https://#{@ledger}/")
     if page.status != 200, do: flunk("ledger's page answered #{page.status}")
@@ -276,7 +277,7 @@ defmodule Ehos.Cluster.BrowserSignInTest do
            json: body,
            headers: [{"x-csrf-token", csrf}, {"accept", "application/json"}]
          ) do
-      {:ok, response} -> {keep(jar, @ledger, response), response.status, response.body}
+      {:ok, response} -> {keep(jar, @ledger, response), {response.status, response.body}}
       {:error, exception} -> flunk("#{path}: #{exception.__struct__}")
     end
   end
@@ -304,8 +305,7 @@ defmodule Ehos.Cluster.BrowserSignInTest do
        context do
     nobody = person(context, [])
 
-    assert {:refused, _jar, refused} = sign_in_to_ledger(nobody.jar)
-    assert refused.status == 403
+    assert sign_in_to_ledger(nobody.jar) == {:refused, 403}
 
     assert "no_role" in governance_eval!(@script, @marker,
              action: "refusals",
@@ -323,20 +323,24 @@ defmodule Ehos.Cluster.BrowserSignInTest do
     # Before journal's side agrees, EHOS refuses the person a credential there. ledger remembers a
     # refusal for ten minutes, so this session is not used again.
     early = signed_in!(clerk.jar)
-    assert {_jar, 403, %{"error" => "credential_refused"}} = journal_command(early)
+    {_jar, answer} = journal_command(early)
+    assert {403, %{"error" => "credential_refused"}} = answer
 
     assert %{"agreed" => _id} = decide("agree", context)
     jar = signed_in!(clerk.jar)
 
     # journal verifies the credential, and its engine decides the command: the person is a clerk
     # of journal, not of the image's `ledger.record_entry` (see the module's comment).
-    assert {jar, 403, %{"refused" => "missing_capability"}} = journal_command(jar)
+    {jar, answer} = journal_command(jar)
+    assert {403, %{"refused" => "missing_capability"}} = answer
 
     # journal's credential is refused by ledger, which it was not issued for.
-    assert {jar, 401, _refused} = journal_command(jar, at: :self)
+    {jar, answer} = journal_command(jar, at: :self)
+    assert {401, _refused} = answer
 
     # ledger's own credential still serves ledger.
-    assert {_jar, 200, %{"events" => [%{"type" => "entries.recorded"}]}} = record_entry(jar)
+    {_jar, answer} = record_entry(jar)
+    assert {200, %{"events" => [%{"type" => "entries.recorded"}]}} = answer
   end
 
   @tag evidence: "FM-20"
@@ -352,8 +356,10 @@ defmodule Ehos.Cluster.BrowserSignInTest do
     idle_jar = signed_in!(idle.jar)
     signed_in_at = System.monotonic_time(:second)
 
-    assert {keeps_jar, 200, _events} = record_entry(keeps_jar)
-    assert {loses_jar, 200, _events} = record_entry(loses_jar)
+    {keeps_jar, answer} = record_entry(keeps_jar)
+    assert {200, _events} = answer
+    {loses_jar, answer} = record_entry(loses_jar)
+    assert {200, _events} = answer
 
     # The binding goes while the session lives; its credential still holds until it expires.
     assert [_unbound] =
@@ -364,11 +370,13 @@ defmodule Ehos.Cluster.BrowserSignInTest do
     if wait > 0, do: Process.sleep(:timer.seconds(wait))
 
     # Renewed through EHOS with the session's refresh token: the command is decided as the person.
-    assert {keeps_jar, 200, %{"events" => [_recorded]}} = record_entry(keeps_jar)
+    {keeps_jar, answer} = record_entry(keeps_jar)
+    assert {200, %{"events" => [_recorded]}} = answer
 
     # The person without the binding is refused a new credential, so ledger ends the session
     # (FM-20): a page's command is refused, not decided.
-    assert {_jar, 401, _refused} = record_entry(loses_jar)
+    {_jar, answer} = record_entry(loses_jar)
+    assert {401, _refused} = answer
 
     # The governance plane stopped (FM-19, ARCHITECTURE.md §6.4).
     replicas = kubectl!(["get", "-o", "jsonpath={.spec.replicas}" | @governance]) |> last_line()
@@ -395,15 +403,17 @@ defmodule Ehos.Cluster.BrowserSignInTest do
     end)
 
     # A renewal at EHOS is answered in OAuth's JSON, not the console's page (#127).
-    assert {:ok, %Req.Response{status: 503, body: %{"error" => "temporarily_unavailable"}}} =
-             token_request()
+    assert {:ok, %Req.Response{status: 503, body: body}} = token_request()
+    assert %{"error" => "temporarily_unavailable"} = body
 
     # The credential renewed above is still in force: ledger decides with it, with no call to EHOS.
-    assert {_jar, 200, %{"events" => [_recorded]}} = record_entry(keeps_jar)
+    {_jar, answer} = record_entry(keeps_jar)
+    assert {200, %{"events" => [_recorded]}} = answer
 
     # The session untouched since signing in holds an expired credential, which cannot be renewed:
     # ledger answers that signing in is unavailable, and decides nothing.
-    assert {_jar, 503, _unavailable} = record_entry(idle_jar)
+    {_jar, answer} = record_entry(idle_jar)
+    assert {503, _unavailable} = answer
   end
 
   # A renewal as a client would send one; with no client assertion it is never granted, and while
