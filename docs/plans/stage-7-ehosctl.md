@@ -14,7 +14,7 @@ issue is closed by hand after its closing comment).
 | --- | --- | --- |
 | 0 · This plan, D-87, the stage in ROADMAP.md and TESTING.md | ☑ merged on 9 October 2026 (`aad84c1`) | PR [#313](https://github.com/EmpoweredHouse/eh-os/pull/313); D-87 accepted on 9 October 2026 |
 | 1 · The words | ◐ | [#314](https://github.com/EmpoweredHouse/eh-os/issues/314) |
-| 2 · The CLI's foundation (ehos-tools) | ☐ | |
+| 2 · The CLI's foundation (ehos-tools) | ◐ | [#315](https://github.com/EmpoweredHouse/eh-os/issues/315); [ehos-tools#72](https://github.com/EmpoweredHouse/ehos-tools/issues/72) |
 | 3 · How `ehosctl` signs in (eh-os) | ☐ | |
 | 4 · `login`, `logout`, `whoami` (ehos-tools) | ☐ | |
 | 5 · The API a person's terminal needs (eh-os) | ☐ | |
@@ -32,7 +32,10 @@ issue is closed by hand after its closing comment).
 **Current:** step 1, [#314](https://github.com/EmpoweredHouse/eh-os/issues/314), on branch
 `stage-7/01-the-words`. Steps 2 and 3 may start beside it.
 
-**Next:** step 2 in a session in ehos-tools, and step 3's decision record here.
+Step 2, [#315](https://github.com/EmpoweredHouse/eh-os/issues/315), runs beside it in a session in
+ehos-tools ([ehos-tools#72](https://github.com/EmpoweredHouse/ehos-tools/issues/72)).
+
+**Next:** step 3's decision record, how `ehosctl` signs in.
 
 ## Context
 
