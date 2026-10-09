@@ -43,7 +43,7 @@ defmodule EhosWeb.Plugs.RateLimit do
         |> put_status(:too_many_requests)
         |> Phoenix.Controller.json(%{
           error: "too_many_calls",
-          message: "Too many calls in the last minute. Try again in #{seconds} seconds."
+          message: "Too many calls. Try again in #{seconds} seconds."
         })
         |> halt()
     end

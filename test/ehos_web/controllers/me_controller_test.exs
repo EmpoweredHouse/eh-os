@@ -142,9 +142,14 @@ defmodule EhosWeb.MeControllerTest do
       person = person_fixture()
       n = System.unique_integer([:positive])
 
-      # Byte order puts "a-d" first; a collation that ignores the hyphen puts "ac" first.
+      # Byte order puts "a-d" first; a collation that ignores the hyphen (glibc's en_US) puts
+      # "ac" first. Under C, or macOS' libc, both agree, and this passes either way.
       for name <- ["ac-#{n}", "a-d-#{n}"] do
-        bind_role(person, @accountant, {:application, c.app, environment_fixture(%{name: name}).id})
+        bind_role(
+          person,
+          @accountant,
+          {:application, c.app, environment_fixture(%{name: name}).id}
+        )
       end
 
       assert %{"applications" => applications} =

@@ -24,8 +24,7 @@ defmodule EhosWeb.MeControllerLimitsTest do
 
     assert json_response(refused, 429) == %{
              "error" => "too_many_calls",
-             "message" =>
-               "Too many calls in the last minute. Try again in #{retry_after} seconds."
+             "message" => "Too many calls. Try again in #{retry_after} seconds."
            }
   end
 end

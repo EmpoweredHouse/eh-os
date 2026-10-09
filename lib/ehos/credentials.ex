@@ -558,7 +558,7 @@ defmodule Ehos.Credentials do
     bound
     |> Enum.chunk_by(&elem(&1, 0))
     |> Enum.map(fn [{pair, {application, environment}, _role} | _] = chunk ->
-      roles = chunk |> Enum.map(&elem(&1, 2)) |> Enum.dedup()
+      roles = Enum.map(chunk, &elem(&1, 2))
 
       capabilities =
         for %{name: role, capabilities: granted} <- Map.get(in_force, pair, []),

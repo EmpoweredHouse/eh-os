@@ -21,15 +21,16 @@ recorded. A refusal is answered as `{"error": "<code>", "message": "<sentence>"}
 | 401 | `expired`, `wrong_audience`, `wrong_issuer`, `unknown_key`, `bad_signature`, `malformed` | A credential this installation does not accept for its API, with `error="invalid_token"` in the challenge | No |
 | 401 | `unknown_principal` | The credential names nobody this installation knows | No |
 | 401 | `disabled` | The person was disabled after the credential was issued | Yes, a refused `api.call` |
-| 403 | `workload` | An application's credential, which may only read the people ([people-api.md](people-api.md)) | Yes, a refused `api.call` |
-| 429 | `too_many_calls` | More than 600 calls in a minute from one principal, with `Retry-After` in seconds | No |
+| 403 | `workload` | An application's credential, which may only read the people ([people-api.md](people-api.md)): every route but `GET /api/people` and `GET /api/people/:id` | Yes, a refused `api.call` |
+| 429 | `too_many_calls` | More than 600 calls in a minute from one principal, with `Retry-After` in seconds; counted on each node of the governance plane, in fixed windows | No |
 
 Every route of `/api` answers the first five so, and `/api/people` and `/api/me` the last as well.
 The routes' own refusals still answer `{"errors": {"detail": …}}` until the step that gives them a
 command moves them: `/api/people` and `/api/deployments` in Stage 7's step 7,
-`/api/applications/manifests` (403, 413, 422) and `/api/ehos-yaml/check` (413) later. So does the
-chart's page while the governance plane is stopped: every `/api` path answers 503
-`{"errors": {"detail": "EHOS is unavailable. …"}}`, which a client reads as Unavailable.
+`/api/applications/manifests` (403, 413, 422) and `/api/ehos-yaml/check` (413) later. While the
+governance plane is stopped, the chart's page answers every `/api` path 503 with
+`{"error": "temporarily_unavailable", "error_description": "EHOS is unavailable. …"}` and the same
+sentence in `errors.detail`; a client reads it as Unavailable.
 
 ## `GET /api/me/roles`
 
@@ -45,9 +46,10 @@ The roles bound to the caller and to their agents, as My roles lists them:
 ```
 
 - `held_by.kind` is `person` or `agent`; an agent's `name` says whose agent it is.
-- `application` and `environment` are both null for a platform role held across the platform, and
-  `environment` alone for a platform role held at one application. An application's own role is
-  always bound in one environment (P-6).
+- `application` and `environment` are null where a role holds across them. A platform role
+  (`ehos.…`) may be held across the platform, at one application, or at one application in one
+  environment; an application's own role is always bound in one environment (P-6). Tell the two
+  apart by the role's name.
 - `gone`: the version in force no longer has the role, so the binding grants nothing.
 - `beyond_owner`: an agent's role grants something its owner does not hold there, which the agent
   then does not hold either.
