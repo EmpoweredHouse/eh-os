@@ -23,19 +23,20 @@ asked: in the console, in `ehosctl`, and in the body of an API's answer. The wor
 
 ## The kinds
 
-Every reason belongs to one kind. `ehosctl` exits with one code per kind (Stage 7, step 2), so a
-script can tell them apart without reading the sentence.
+Every reason belongs to one kind, and the kind gives `ehosctl`'s exit code (Stage 7, step 2,
+[#315](https://github.com/EmpoweredHouse/eh-os/issues/315)), so a script can decide without reading
+the sentence: sign in again (4), stop (3), fix the request (2), try again later (5), or look (1).
 
-| Kind | What it means | Examples |
-| --- | --- | --- |
-| **Not signed in** | No credential, or one that has expired or whose session ended. Signing in again fixes it | `missing`, `no_credential`, `expired`, `signed_out` |
-| **Not accepted** | A credential was presented and is not one this installation issued for this purpose. Signing in again fixes it, unless something is misconfigured | `unknown_key`, `bad_signature`, `wrong_issuer`, `wrong_audience`, `malformed`, `no_keys` |
-| **Refused** | The caller is known and may not do this. Recorded | `forbidden`, `missing_capability`, `outside_scope`, `no_capability`, `no_role`, `escalation`, `beyond_owner`, `beyond_inviter` |
-| **Not found** | What the request names does not exist, or no longer does | `not_found`, `unknown_audience`, `unknown_scope`, `not_created` |
-| **Conflict** | The request is valid, but what is there now stops it | `already_bound`, `in_use`, `joined`, `last_administrator`, `self`, `superseded`, `changed`, `conflict`, `idempotency_key_reused` |
-| **Invalid** | The request itself is wrong: a field, a document, a rule of the domain | `invalid`, `rejected`, `invalid_image`, the manifest's and `ehos.yaml`'s reasons |
-| **Unavailable** | Something EHOS depends on did not answer or did not take the change; trying again may work | `cluster_refused`, `not_mailed`, `ehos_unavailable`, `not_supplied`, too many calls |
-| **Gone** | The data existed and was erased on purpose | `subject_erased` |
+| Kind | What it means | Exit code | Examples |
+| --- | --- | --- | --- |
+| **Not signed in** | No credential, or one that has expired or whose session ended. Signing in again fixes it | 4 | `missing`, `no_credential`, `expired`, `signed_out` |
+| **Not accepted** | A credential was presented and is not one this installation issued for this purpose. Signing in again fixes it, unless something is misconfigured | 4 | `unknown_key`, `bad_signature`, `wrong_issuer`, `wrong_audience`, `malformed`, `no_keys` |
+| **Refused** | The caller is known and may not do this. Recorded | 3 | `forbidden`, `missing_capability`, `outside_scope`, `no_capability`, `no_role`, `escalation`, `beyond_owner`, `beyond_inviter` |
+| **Not found** | What the request names does not exist, or no longer does | 1 | `not_found`, `unknown_audience`, `unknown_scope`, `not_created` |
+| **Conflict** | The request is valid, but what is there now stops it | 1 | `already_bound`, `in_use`, `joined`, `last_administrator`, `self`, `superseded`, `changed`, `conflict`, `idempotency_key_reused` |
+| **Invalid** | The request itself is wrong: a field, a document, a rule of the domain | 2 | `invalid`, `rejected`, `invalid_image`, the manifest's and `ehos.yaml`'s reasons |
+| **Unavailable** | Something EHOS depends on did not answer or did not take the change; trying again may work | 5 | `cluster_refused`, `not_mailed`, `ehos_unavailable`, `not_supplied`, too many calls |
+| **Gone** | The data existed and was erased on purpose | 1 | `subject_erased` |
 
 ## Sentences for what has none today
 
