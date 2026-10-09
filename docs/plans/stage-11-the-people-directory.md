@@ -23,13 +23,16 @@ a step's issue is opened when the step starts.
 | 9 · appunite-equipment chooses an employee from EHOS | ☑ on Stage 10's server on 8 October 2026 (appunite-equipment `67e3e91`) | [#294](https://github.com/EmpoweredHouse/eh-os/issues/294); appunite-equipment PR #5 |
 | 9b · Binding a role from a list of what it grants (#295, found in step 9) | ☑ merged on 8 October 2026 (`c0e0c34`) | [#295](https://github.com/EmpoweredHouse/eh-os/issues/295); PR #296 |
 | 10 · The closing test | ☑ merged on 8 October 2026 (`0c0e04d`) | [#299](https://github.com/EmpoweredHouse/eh-os/issues/299); PR #300 |
-| 11 · Close the stage | ☑ on the merge of [the evidence record](../evidence/stage-11.md) | this record's pull request |
+| 11 · Close the stage | ☑ merged on 8 October 2026 (`fad2958`); released as EHOS 0.4.0 on 9 October 2026 (`v0.4.0` on `815e091`) | PR #303, [the evidence record](../evidence/stage-11.md); the release, PR #304 |
 
-**Current:** the stage is closed ([evidence](../evidence/stage-11.md)) and released as EHOS 0.4.0. Its follow-ups stay
-open under the milestone: issues #235, #236, #242 and #247.
+**Current:** the stage is closed ([evidence](../evidence/stage-11.md)) and released as EHOS
+0.4.0, which runs on Stage 10's server since 9 October 2026 (`sha256:0ebea5db…`). The role picker
+is `ehos_design` 0.2.0's (D-86, PR #302), in 0.4.0 and on the server. Open under the milestone:
+the follow-ups, issues #235, #236, #242 and #247.
 
-**Next:** none in this stage. The role picker moves to `ehos_design`'s (D-86) in PR #302, outside
-the stage.
+**Next, the user's:** withdraw the agreement on the server and see appunite-equipment's form say so
+(the evidence record's one deviation still open there), and test appunite-equipment's move to the
+design system's combobox, its draft PR #6. Neither changes this stage's code.
 
 ## Context
 
