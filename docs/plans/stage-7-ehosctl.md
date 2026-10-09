@@ -6,7 +6,7 @@ Updated at the end of every session. A new session starts here, then reads the s
 
 A step's row holds its state (☐ / ◐ / ☑), its issue and its pull requests; the reasons, decisions
 and evidence go on the issue (`CONTRIBUTING.md`, "Where the work is recorded"). Everything the
-stage opens is under the Stage 7 milestone; a step's issue is opened when the step starts, in
+stage opens is under the [Stage 7 milestone](https://github.com/EmpoweredHouse/eh-os/milestone/5); a step's issue is opened when the step starts, in
 eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its own, and the eh-os
 issue is closed by hand after its closing comment).
 
@@ -27,7 +27,8 @@ issue is closed by hand after its closing comment).
 **Current:** step 0. D-87 waits for the user's acceptance; steps 2 and 3 may start once it is
 accepted, beside each other.
 
-**Next:** the user accepts or changes D-87; then the milestone, and step 1's issue.
+**Next:** the user accepts or changes D-87, which this plan's pull request carries; then step 1's
+issue.
 
 ## Context
 
