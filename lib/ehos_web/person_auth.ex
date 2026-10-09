@@ -38,17 +38,47 @@ defmodule EhosWeb.PersonAuth do
   Redirects to the session's `:person_return_to` path
   or falls back to the `signed_in_path/1`.
   """
-  def log_in_person(conn, person, params \\ %{}) do
+  def log_in_person(conn, person, params \\ %{}, opts \\ []) do
     person_return_to = return_to(conn)
+    pending = if Keyword.get(opts, :password, false), do: pending_sign_in(conn)
 
     conn
     |> create_or_extend_session(person, params)
+    |> signed_in_for(pending, person_return_to)
     |> delete_session(:person_return_to)
     |> delete_session(:sign_in)
     # Left by a sign-in begun before `:sign_in` replaced it.
     |> delete_session(:sign_in_why)
     |> redirect(to: person_return_to || signed_in_path(conn))
   end
+
+  defp pending_sign_in(conn),
+    do:
+      EhosWeb.SignInController.pending_sign_in(
+        get_session(conn, :person_return_to),
+        get_session(conn, :sign_in)
+      )
+
+  # D-89: a log-in by password, made for a sign-in in progress, says so, once, for the one request
+  # it returns to: the terminal is given a code only for a password typed for that request. A
+  # mailed link names no client, so it never counts.
+  defp signed_in_for(conn, %{client_id: client_id}, "/oauth/authorize/continue?" <> query),
+    do:
+      put_session(conn, :signed_in_for, %{
+        "client_id" => client_id,
+        "request" => request_digest(query),
+        "at" => System.os_time(:second)
+      })
+
+  defp signed_in_for(conn, _pending, _return_to), do: delete_session(conn, :signed_in_for)
+
+  @doc """
+  The digest a log-in made for a sign-in keeps of the request it returns to (D-89), compared with
+  the authorization request that follows: the same query, as the continue page sends it again.
+  """
+  @spec request_digest(String.t()) :: String.t()
+  def request_digest(query),
+    do: :sha256 |> :crypto.hash(query) |> Base.url_encode64(padding: false)
 
   # Where a log-in returns: the session's path, unless it is an application's sign-in that is no
   # longer in progress, which a later log-in for the console does not follow (#178).

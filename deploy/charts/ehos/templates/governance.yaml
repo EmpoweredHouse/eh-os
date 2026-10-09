@@ -229,7 +229,7 @@ the console's.
 */}}
 {{- $paths := list (dict "kind" "page" "suffix" "" "paths" (list "/")) }}
 {{- if include "ehos.unavailablePageEnabled" . }}
-{{- $paths = append $paths (dict "kind" "api" "suffix" "-api" "paths" (list "/api" "/.well-known" "/schemas" "/oauth/token" "/oauth/userinfo")) }}
+{{- $paths = append $paths (dict "kind" "api" "suffix" "-api" "paths" (list "/api" "/.well-known" "/schemas" "/oauth/token" "/oauth/revoke" "/oauth/userinfo")) }}
 {{- end }}
 {{- range $paths }}
 {{- $annotations := include "ehos.ingressAnnotations" (dict "context" $ "kind" .kind) }}

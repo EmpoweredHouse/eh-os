@@ -21,12 +21,22 @@ defmodule Ehos.SignIn do
     sent back `access_denied` when the request asked `prompt=none`, and the refusal is recorded
     (FM-16, FM-21); otherwise a code is issued, recorded in the same transaction, and the response
     carries `iss` (RFC 9207).
+
+  **The terminal** (D-89), `ehosctl`, differs in four ways: it returns to a loopback address on any
+  port (`Ehos.SignIn.Client.loopback?/1`); it names no `resource`, since it names one at each
+  renewal; the person must have entered their password for this very request, within the last five
+  minutes, so `ehosctl login` always asks for it, its seven days run from then, and no page can get
+  a code silently (`prompt=none` is refused, RFC 8252 §8.6); and any person not disabled may sign
+  in, a role bound or not. Its code names no session at EHOS, so signing the browser out does
+  not end the terminal's sign-in; signing the person's terminals out (`sign_out_terminals/1`)
+  does, and refuses every code issued before it.
   """
 
   alias Attesto.AuthorizationCode
   alias Attesto.AuthorizationRequest
   alias Attesto.EndSession
   alias Attesto.ResourceIndicator
+  alias Ehos.Accounts
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Audit
   alias Ehos.Authority
@@ -38,8 +48,8 @@ defmodule Ehos.SignIn do
 
   # RFC 6749 §4.1.2 recommends at most ten minutes; a browser returns within seconds.
   @code_ttl_seconds 60
-  # D-66: a sign-in's absolute limit, from the person's sign-in at EHOS.
-  @absolute_limit_seconds 12 * 60 * 60
+  # D-89: how long a log-in made for the terminal's request counts for it.
+  @terminal_fresh_seconds 5 * 60
   # What a refusal's row keeps of the resources a request named (D-46): a request can name many.
   @recorded_resources 8
   # D-80: the scopes EHOS grants. Any other a request names is ignored (OpenID Connect Core §3.1.2.1).
@@ -74,9 +84,12 @@ defmodule Ehos.SignIn do
     )
   end
 
-  @doc "A sign-in's absolute limit, in seconds, from `auth_time` (D-66): twelve hours."
+  @doc """
+  A workload's sign-in's absolute limit, in seconds, from `auth_time` (D-66): twelve hours. The
+  terminal's is `Ehos.SignIn.Client.limits/1`'s (D-89).
+  """
   @spec absolute_limit_seconds() :: pos_integer()
-  def absolute_limit_seconds, do: @absolute_limit_seconds
+  def absolute_limit_seconds, do: Client.limits(:workload).absolute
 
   ## Discovery
 
@@ -88,7 +101,7 @@ defmodule Ehos.SignIn do
   @spec discovery() :: map()
   def discovery do
     issuer = Credentials.issuer()
-    {method, algs} = Token.authentication()
+    {methods, algs} = Token.authentication()
 
     Map.merge(Credentials.published(), %{
       "authorization_endpoint" => issuer <> "/oauth/authorize",
@@ -100,12 +113,15 @@ defmodule Ehos.SignIn do
       "subject_types_supported" => ["public"],
       # D-64: Ed25519 only; RFC 9864's name, as the JWKS and credentials say (D-66).
       "id_token_signing_alg_values_supported" => ["Ed25519"],
-      "token_endpoint_auth_methods_supported" => [method],
+      "token_endpoint_auth_methods_supported" => methods,
       "token_endpoint_auth_signing_alg_values_supported" => algs,
       "scopes_supported" => @scopes,
       "claims_supported" => ~w(sub iss aud exp iat auth_time nonce sid email email_verified name),
       "code_challenge_methods_supported" => ["S256"],
       "end_session_endpoint" => issuer <> "/oauth/end_session",
+      # D-89: the terminal's refresh tokens, and only those, revoked by the terminal itself.
+      "revocation_endpoint" => issuer <> "/oauth/revoke",
+      "revocation_endpoint_auth_methods_supported" => ["none"],
       "authorization_response_iss_parameter_supported" => true,
       "request_parameter_supported" => false,
       "request_uri_parameter_supported" => false,
@@ -118,6 +134,10 @@ defmodule Ehos.SignIn do
   @doc "Serves a token request (`Ehos.SignIn.Token`)."
   @spec token(map()) :: Token.response()
   defdelegate token(params), to: Token
+
+  @doc "Serves a revocation request (`Ehos.SignIn.Token.revoke/1`, D-89)."
+  @spec revoke(map()) :: Token.response()
+  defdelegate revoke(params), to: Token
 
   ## The userinfo endpoint
 
@@ -137,7 +157,8 @@ defmodule Ehos.SignIn do
     with {:ok, %{"aud" => audience, "client_id" => client_id}}
          when is_binary(audience) and is_binary(client_id) <- Joken.peek_claims(access_token),
          {:ok, claims} <- Credentials.verify(access_token, audience),
-         {:ok, %Client{own: ^audience}} <- signing_in(client_id),
+         {:ok, %Client{} = client} <- signing_in(client_id),
+         ^audience <- userinfo_audience(client),
          %Person{} = person <- Ehos.Accounts.get_person(claims["sub"]),
          false <- Person.disabled?(person) do
       {:ok, Map.put(identity_claims(person, granted_scopes(claims["scope"])), "sub", person.id)}
@@ -147,6 +168,10 @@ defmodule Ehos.SignIn do
   end
 
   def userinfo(_access_token), do: :error
+
+  # D-89: the terminal has no application; its own credential is EHOS's API's.
+  defp userinfo_audience(%Client{kind: :terminal}), do: Credentials.ehos_audience()
+  defp userinfo_audience(%Client{own: own}), do: own
 
   @doc """
   The claims of who `person` is that `scopes` grant (D-80): `email` and `email_verified` for
@@ -259,6 +284,40 @@ defmodule Ehos.SignIn do
     end
   end
 
+  @doc """
+  Ends every terminal sign-in of the person `person_id` (D-89), which no session at EHOS names:
+  what a password changed or reset ends, beside the sessions it ends.
+  """
+  @spec sign_out_terminals(Ecto.UUID.t()) :: :ok
+  def sign_out_terminals(person_id) do
+    {:ok, :ok} =
+      Repo.transact(fn ->
+        # Exclusive against a terminal's code exchange, which holds it shared: one under way
+        # either commits its sign-in first, revoked below, or reads the mark set here and is
+        # refused (D-89), whichever way the signing-out came.
+        :ok = lock_terminals(person_id, :exclusive)
+
+        _ =
+          Repo.update_all(from(p in Person, where: p.id == ^person_id),
+            set: [terminals_signed_out_at: DateTime.utc_now()]
+          )
+
+        # Its codes first, so one issued just before cannot start a sign-in after.
+        :ok = CodeStore.spend_subject(Client.terminal_id(), person_id)
+        :ok = RefreshStore.revoke_subject(Client.terminal_id(), person_id)
+        {:ok, :ok}
+      end)
+
+    :ok
+  end
+
+  @doc """
+  Takes the lock on the person's terminal sign-ins for the transaction: exclusive while they are
+  signed out, shared while one is started (D-89).
+  """
+  @spec lock_terminals(Ecto.UUID.t(), :shared | :exclusive) :: :ok
+  def lock_terminals(person_id, mode), do: advisory_lock("sign_in_terminals", person_id, mode)
+
   defp end_sessions(sids) do
     {:ok, :ok} =
       Repo.transact(fn ->
@@ -280,7 +339,7 @@ defmodule Ehos.SignIn do
   """
   @spec prune_ended_sessions() :: :ok
   def prune_ended_sessions do
-    cutoff = System.os_time(:second) - @absolute_limit_seconds
+    cutoff = System.os_time(:second) - absolute_limit_seconds()
 
     _ =
       Repo.query!(
@@ -304,15 +363,19 @@ defmodule Ehos.SignIn do
 
   def session_ended?(nil), do: false
 
-  defp lock_session(sid, :exclusive) do
-    _ = Repo.query!("SELECT pg_advisory_xact_lock(hashtext('sign_in_sid'), hashtext($1))", [sid])
+  defp lock_session(sid, mode), do: advisory_lock("sign_in_sid", sid, mode)
+
+  # A transaction's advisory lock on `key` in `namespace`, exclusive or shared.
+  defp advisory_lock(namespace, key, :exclusive) do
+    _ = Repo.query!("SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))", [namespace, key])
     :ok
   end
 
-  defp lock_session(sid, :shared) do
+  defp advisory_lock(namespace, key, :shared) do
     _ =
-      Repo.query!("SELECT pg_advisory_xact_lock_shared(hashtext('sign_in_sid'), hashtext($1))", [
-        sid
+      Repo.query!("SELECT pg_advisory_xact_lock_shared(hashtext($1), hashtext($2))", [
+        namespace,
+        key
       ])
 
     :ok
@@ -402,13 +465,13 @@ defmodule Ehos.SignIn do
   Decides an authorization request, `params` as the query or form sent them, for whoever `scope`
   says is signed in at EHOS.
   """
-  @spec authorize(map(), Scope.t() | nil, String.t() | nil) :: outcome()
-  def authorize(params, scope, sid) when is_map(params) do
+  @spec authorize(map(), Scope.t() | nil, String.t() | nil, map() | nil) :: outcome()
+  def authorize(params, scope, sid, signed_in_for \\ nil) when is_map(params) do
     with {:ok, client} <- known_client(params),
          {:ok, request} <- validate(client, params),
          :ok <- supported(request),
          {:ok, granted} <- granted_set(scope, client, request) do
-      decide(scope, client, request, granted, sid)
+      decide(scope, client, request, granted, {sid, signed_in_for})
     else
       {:redirect, _url} = redirect -> redirect
       {:refused, _refusal} = refused -> refused
@@ -446,7 +509,7 @@ defmodule Ehos.SignIn do
     params
     |> Map.drop(["request", "request_uri"])
     |> AuthorizationRequest.validate(
-      registered_redirect_uris: [client.redirect_uri],
+      registered_redirect_uris: registered_redirect_uris(client, params),
       require_pkce: require_pkce?(client, refused_anyway?),
       require_nonce: not refused_anyway?
     )
@@ -466,6 +529,14 @@ defmodule Ehos.SignIn do
          error_url(error.redirect_uri, error.error, error.error_description, error.state)}
     end
   end
+
+  # D-89: the terminal returns to the loopback address it names, on any port, when it is one; a
+  # workload's pages to their one address.
+  defp registered_redirect_uris(%Client{kind: :terminal}, params) do
+    if Client.loopback?(params["redirect_uri"]), do: [params["redirect_uri"]], else: []
+  end
+
+  defp registered_redirect_uris(%Client{redirect_uri: redirect_uri}, _params), do: [redirect_uri]
 
   defp request_object(%{"request" => _object}),
     do: {"request_not_supported", "request objects are not supported"}
@@ -527,7 +598,23 @@ defmodule Ehos.SignIn do
     end
   end
 
-  defp decide(scope, client, request, granted, sid) do
+  # D-89: the terminal is given a code only for a log-in made for this request, minutes ago, and
+  # never without showing a page.
+  defp decide(scope, %Client{kind: :terminal} = client, request, granted, {sid, signed_in_for}) do
+    cond do
+      "none" in request.prompt ->
+        refuse(request, "login_required", "the terminal signs in with a password")
+
+      # Not "again": the console's own sign-in may be a minute old; the terminal asks its own.
+      is_nil(signed_in(scope)) or not signed_in_for?(client, signed_in_for) ->
+        {:sign_in, :required}
+
+      true ->
+        issue_code(scope, signed_in(scope), client, request, {granted, sid}, false)
+    end
+  end
+
+  defp decide(scope, client, request, granted, {sid, _signed_in_for}) do
     now = System.os_time(:second)
     person = signed_in(scope)
     none? = "none" in request.prompt
@@ -550,6 +637,12 @@ defmodule Ehos.SignIn do
   defp signed_in(%Scope{person: %Person{disabled_at: nil} = person}), do: person
   defp signed_in(_scope), do: nil
 
+  defp signed_in_for?(%Client{client_id: client_id}, %{"client_id" => client_id, "at" => at})
+       when is_integer(at),
+       do: System.os_time(:second) - at <= @terminal_fresh_seconds
+
+  defp signed_in_for?(_client, _signed_in_for), do: false
+
   # D-64: the absolute limit runs from the person's sign-in at EHOS, whatever the client asks;
   # `max_age` can only shorten it.
   # A session that does not say when its person signed in is past every limit.
@@ -560,7 +653,7 @@ defmodule Ehos.SignIn do
 
       auth_time ->
         age = now - auth_time
-        age >= @absolute_limit_seconds or (is_integer(max_age) and age > max_age)
+        age >= absolute_limit_seconds() or (is_integer(max_age) and age > max_age)
     end
   end
 
@@ -596,6 +689,10 @@ defmodule Ehos.SignIn do
       {:error, :no_role} ->
         {:refused, :no_role}
 
+      # D-89: the terminal's browser session ended while the code was decided.
+      {:error, :session_ended} ->
+        {:sign_in, :required}
+
       # attesto keeps a code's context only as portable JSON. EhosWeb.StorableText refuses U+0000
       # before it reaches here; anything else attesto refuses is answered, not raised.
       {:error, _unkept} ->
@@ -603,8 +700,9 @@ defmodule Ehos.SignIn do
     end
   end
 
-  defp code_for(person, client, request, {granted, _sid} = grant) do
-    with true <- Enum.any?(granted, &Credentials.capable?(person, &1)) || {:error, :no_role},
+  defp code_for(person, client, request, {granted, sid} = grant) do
+    with :ok <- session_holds(client, person, sid),
+         true <- may_sign_in?(person, client, granted) || {:error, :no_role},
          {:ok, code} <-
            AuthorizationCode.issue(CodeStore, code_context(person, client, request, grant),
              ttl: @code_ttl_seconds
@@ -613,8 +711,26 @@ defmodule Ehos.SignIn do
     end
   end
 
+  # D-89: a terminal's code is issued under the lock signing a person's terminals out holds
+  # exclusively, and only while the browser session asking still exists. A password change ends
+  # that session under the same lock, so a request already under way either commits its code first,
+  # which the change then spends, or finds the session gone and signs the person in again.
+  defp session_holds(%Client{kind: :terminal}, person, sid) do
+    :ok = lock_terminals(person.id, :shared)
+    if Accounts.session_exists?(sid), do: :ok, else: {:error, :session_ended}
+  end
+
+  defp session_holds(_client, _person, _sid), do: :ok
+
+  # D-89: any person not disabled signs in to the terminal; its credentials are decided at each
+  # renewal. A workload's pages need a role in an application of the granted set (D-64).
+  defp may_sign_in?(_person, %Client{kind: :terminal}, _granted), do: true
+
+  defp may_sign_in?(person, _client, granted),
+    do: Enum.any?(granted, &Credentials.capable?(person, &1))
+
   # `sid` names the browser's session at EHOS, so that signing out of it revokes what it signed in
-  # to (D-64, *Signing out*).
+  # to (D-64, *Signing out*). The terminal's names none: its sign-in is its own (D-89).
   defp code_context(person, client, request, {granted, sid}) do
     %{
       client_id: client.client_id,
@@ -629,7 +745,10 @@ defmodule Ehos.SignIn do
         "nonce" => request.nonce,
         "auth_time" => auth_time(person),
         "granted" => granted,
-        "sid" => sid
+        "sid" => if(Client.terminal?(client), do: nil, else: sid),
+        # D-89: when the code was issued, to the microsecond, against which a signing-out of the
+        # person's terminals is compared.
+        "issued_us" => System.os_time(:microsecond)
       }
     }
   end

@@ -73,6 +73,7 @@ defmodule Ehos.Audit do
     "resource.unbind" => "Remove a data resource's binding",
     "credential.issue" => "Issue a credential",
     "sign_in.authorize" => "Sign in to an application's pages through EHOS",
+    "sign_in.revoke" => "End a terminal's sign-in",
     "sign_in.agree" => "Agree that another application's pages may get credentials for this one",
     "sign_in.withdraw" =>
       "Withdraw an agreement that another application's pages may get credentials",

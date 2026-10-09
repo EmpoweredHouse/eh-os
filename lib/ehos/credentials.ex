@@ -64,6 +64,10 @@ defmodule Ehos.Credentials do
   @type invalid ::
           :malformed | :unknown_key | :bad_signature | :wrong_issuer | :wrong_audience | :expired
 
+  @doc "The audience of a credential for EHOS's own API (D-33)."
+  @spec ehos_audience() :: String.t()
+  def ehos_audience, do: @ehos
+
   @doc "How long a credential lives, in seconds: ten minutes (D-33)."
   @spec lifetime_seconds() :: pos_integer()
   def lifetime_seconds, do: @lifetime_seconds
@@ -239,9 +243,15 @@ defmodule Ehos.Credentials do
   Whether a credential for `audience`, `<application>/<environment>` by their names, would be
   issued to `person`, with nothing recorded: they are not disabled, and a role bound to them there
   grants a capability in the version in force. Sign-in decides with it who may sign in, before
-  anything is issued (D-64, D-66).
+  anything is issued (D-64, D-66). For `"ehos"`, EHOS's API, it is whether they are not disabled
+  (D-89).
   """
   @spec capable?(Person.t(), String.t()) :: boolean()
+  # EHOS's API, `"ehos"`: a credential for it carries no capability and is issued to anyone not
+  # disabled; what a call may do is decided at the call (D-33). Only the terminal's sign-in asks
+  # for it (D-89). A caller passing an audience someone else chose must not pass this one.
+  def capable?(%Person{disabled_at: nil}, @ehos), do: true
+
   def capable?(%Person{disabled_at: nil} = person, audience) when is_binary(audience) do
     case target_by_name(audience) do
       {:ok, {application, environment}} ->
@@ -265,6 +275,10 @@ defmodule Ehos.Credentials do
       {:error, :unknown_audience} -> :error
     end
   end
+
+  # A sign-in's audience by name: EHOS's API (D-89), or an application × environment.
+  defp target_named(@ehos), do: {:ok, :ehos}
+  defp target_named(audience), do: target_by_name(audience)
 
   defp target_by_name(audience) do
     with [application_name, environment_name] <- String.split(audience, "/"),
@@ -298,7 +312,7 @@ defmodule Ehos.Credentials do
 
     Audit.decide(scope, "credential.issue", [details: details], fn ->
       with {:ok, person} <- signed_in(scope),
-           {:ok, target} <- target_by_name(audience) do
+           {:ok, target} <- target_named(audience) do
         issue_decided(person, target, %{
           "client_id" => client_id,
           "scope" => Enum.join(scopes, " ")
@@ -390,8 +404,8 @@ defmodule Ehos.Credentials do
 
   defp issue_decided(person, target, extra \\ %{})
 
-  defp issue_decided(person, :ehos, _extra) do
-    issued = sign(person, @ehos, [], %{})
+  defp issue_decided(person, :ehos, extra) do
+    issued = sign(person, @ehos, [], extra)
     {:ok, issued, subject_id: person.id, details: details(issued)}
   end
 
@@ -479,16 +493,7 @@ defmodule Ehos.Credentials do
   """
   @spec audiences(Scope.t() | nil) :: [{String.t(), audience()}]
   def audiences(%Scope{person: %Person{id: person_id, disabled_at: nil}}) do
-    bound =
-      Repo.all(
-        from b in RoleBinding,
-          join: a in assoc(b, :application),
-          join: e in assoc(b, :environment),
-          where: b.principal_id == ^person_id and not like(b.role, "ehos.%"),
-          distinct: true,
-          order_by: [a.name, e.name],
-          select: {a.name, e.name, a.id, e.id}
-      )
+    bound = person_id |> application_bindings() |> Repo.all()
 
     [{"EHOS's API", :ehos}] ++
       for {application, environment, a, e} <- bound,
@@ -496,6 +501,33 @@ defmodule Ehos.Credentials do
   end
 
   def audiences(_scope), do: []
+
+  @doc """
+  The applications × environments, `<application>/<environment>` by their names, where a role of
+  the application is bound to `person`, in environments not removed: what the terminal may name at
+  a renewal besides EHOS's API (D-89), as `audiences/1` offers them on the Credentials page. A
+  binding that grants nothing any more is among them, and refused when asked for (FM-16).
+  """
+  @spec bound_audiences(Person.t()) :: [String.t()]
+  def bound_audiences(%Person{id: person_id, disabled_at: nil}) do
+    from([_b, _a, e] in application_bindings(person_id), where: is_nil(e.removed_at))
+    |> Repo.all()
+    |> Enum.map(fn {application, environment, _a, _e} -> "#{application}/#{environment}" end)
+  end
+
+  def bound_audiences(%Person{}), do: []
+
+  # The applications × environments where a role of the application is bound to the person, by
+  # name and id, each once, in order: what the Credentials page offers, and what the terminal names.
+  defp application_bindings(person_id) do
+    from b in RoleBinding,
+      join: a in assoc(b, :application),
+      join: e in assoc(b, :environment),
+      where: b.principal_id == ^person_id and not like(b.role, "ehos.%"),
+      distinct: true,
+      order_by: [a.name, e.name],
+      select: {a.name, e.name, a.id, e.id}
+  end
 
   ## Verifying
 
