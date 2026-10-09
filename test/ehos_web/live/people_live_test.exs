@@ -6,7 +6,7 @@ defmodule EhosWeb.PeopleLiveTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
 
-  alias Attesto.{RefreshToken, Secret}
+  alias Attesto.Secret
   alias Ehos.Accounts
   alias Ehos.Accounts.{Person, PersonToken, Scope}
   alias Ehos.SignIn.RefreshStore
@@ -188,7 +188,7 @@ defmodule EhosWeb.PeopleLiveTest do
     test "a manager signs every terminal of a person out, without disabling them",
          %{conn: conn} do
       person = person_fixture()
-      issued = terminal_sign_in(person)
+      issued = terminal_sign_in_fixture(person)
       {view, _administrator} = administer(conn)
 
       view |> element("#sign-out-terminals-#{person.id}") |> render_click()
@@ -200,7 +200,7 @@ defmodule EhosWeb.PeopleLiveTest do
 
     test "a reader's crafted event signs nobody out", %{conn: conn} do
       person = person_fixture()
-      issued = terminal_sign_in(person)
+      issued = terminal_sign_in_fixture(person)
       reader = person_fixture()
       bind_role(reader, "ehos.people_reader")
       {:ok, view, _html} = conn |> log_in_person(reader) |> live(~p"/people")
@@ -210,23 +210,6 @@ defmodule EhosWeb.PeopleLiveTest do
 
       assert {:ok, _} = RefreshStore.get(Secret.hash(issued.token))
     end
-  end
-
-  defp terminal_sign_in(person) do
-    {:ok, issued} =
-      RefreshToken.issue(
-        RefreshStore,
-        %{
-          subject: person.id,
-          client_id: "ehosctl",
-          scope: ["openid"],
-          auth_time: System.os_time(:second),
-          claims: %{"granted" => [], "sid" => nil}
-        },
-        ttl: 3600
-      )
-
-    issued
   end
 
   describe "disabling" do

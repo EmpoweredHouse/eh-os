@@ -108,7 +108,7 @@ defmodule EhosWeb.PersonLive.Settings do
               id={"sign-out-#{terminal.id}"}
               phx-click="sign_out_terminal"
               phx-value-id={terminal.id}
-              data-confirm="Sign this terminal out? Its next command is refused."
+              data-confirm="Sign this terminal out? It can no longer renew, so its commands stop within ten minutes."
             >
               Sign out
             </.link>
@@ -180,6 +180,8 @@ defmodule EhosWeb.PersonLive.Settings do
         {:noreply, put_flash(socket, :error, "Sign in to sign a terminal out.")}
     end
   end
+
+  def handle_event("sign_out_terminal", _params, socket), do: {:noreply, socket}
 
   def handle_event("validate_email", params, socket) do
     %{"person" => person_params} = params

@@ -90,7 +90,7 @@ defmodule EhosWeb.PeopleLive do
                 id={"sign-out-terminals-#{person.id}"}
                 phx-click="sign_out_terminals"
                 phx-value-id={person.id}
-                data-confirm={"Sign out every terminal of #{person.email}? Their next command is refused."}
+                data-confirm={"Sign out every terminal of #{person.email}? Their commands stop within ten minutes."}
               >
                 Sign out terminals
               </.link>

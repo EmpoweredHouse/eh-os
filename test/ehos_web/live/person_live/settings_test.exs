@@ -1,7 +1,7 @@
 defmodule EhosWeb.PersonLive.SettingsTest do
   use EhosWeb.ConnCase, async: true
 
-  alias Attesto.{RefreshToken, Secret}
+  alias Attesto.Secret
   alias Ehos.Accounts
   alias Ehos.SignIn.RefreshStore
   import Phoenix.LiveViewTest
@@ -22,18 +22,7 @@ defmodule EhosWeb.PersonLive.SettingsTest do
     test "lists the person's signed-in terminals, and signs one out", %{conn: conn} do
       person = person_fixture()
 
-      {:ok, issued} =
-        RefreshToken.issue(
-          RefreshStore,
-          %{
-            subject: person.id,
-            client_id: "ehosctl",
-            scope: ["openid"],
-            auth_time: System.os_time(:second),
-            claims: %{"granted" => [], "sid" => nil}
-          },
-          ttl: 3600
-        )
+      issued = terminal_sign_in_fixture(person)
 
       {:ok, lv, _html} = conn |> log_in_person(person) |> live(~p"/people/settings")
 

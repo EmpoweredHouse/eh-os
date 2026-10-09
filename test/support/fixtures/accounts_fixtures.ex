@@ -81,6 +81,27 @@ defmodule Ehos.AccountsFixtures do
     {encoded_token, person_token.token}
   end
 
+  @doc """
+  A sign-in of `person` from the terminal (D-89), as the token endpoint starts one: its refresh
+  token, issued `:ago` seconds after a sign-in at EHOS that many seconds back, living `:ttl`.
+  """
+  def terminal_sign_in_fixture(person, opts \\ []) do
+    {:ok, issued} =
+      Attesto.RefreshToken.issue(
+        Ehos.SignIn.RefreshStore,
+        %{
+          subject: person.id,
+          client_id: Keyword.get(opts, :client_id, "ehosctl"),
+          scope: ["openid"],
+          auth_time: System.os_time(:second) - Keyword.get(opts, :ago, 0),
+          claims: %{"granted" => [], "sid" => nil}
+        },
+        ttl: Keyword.get(opts, :ttl, 3 * 86_400)
+      )
+
+    issued
+  end
+
   def offset_person_token(token, amount_to_add, unit) do
     dt = DateTime.add(DateTime.utc_now(:second), amount_to_add, unit)
 
