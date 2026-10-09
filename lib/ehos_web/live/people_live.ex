@@ -20,6 +20,7 @@ defmodule EhosWeb.PeopleLive do
   alias Ehos.Accounts.Person
   alias Ehos.Authority
   alias Ehos.People.Agreements
+  alias Ehos.SignIn.Terminals
   alias EhosWeb.PersonAuth
 
   @impl true
@@ -84,6 +85,15 @@ defmodule EhosWeb.PeopleLive do
                 Re-enable
               </.link>
             <% true -> %>
+              <%!-- D-89: a person's terminals signed out, without disabling them. --%>
+              <.link
+                id={"sign-out-terminals-#{person.id}"}
+                phx-click="sign_out_terminals"
+                phx-value-id={person.id}
+                data-confirm={"Sign out every terminal of #{person.email}? Their commands stop within ten minutes."}
+              >
+                Sign out terminals
+              </.link>
               <.link
                 id={"disable-#{person.id}"}
                 phx-click="disable"
@@ -286,6 +296,16 @@ defmodule EhosWeb.PeopleLive do
     end
   end
 
+  def handle_event("sign_out_terminals", %{"id" => id}, socket) do
+    with %Person{} = person <- Accounts.get_person(id),
+         :ok <- Terminals.revoke_all(socket.assigns.current_scope, person.id) do
+      {:noreply, put_flash(socket, :info, "Every terminal of #{person.email} is signed out.")}
+    else
+      nil -> {:noreply, put_flash(socket, :error, "That person no longer exists.")}
+      {:error, reason} -> {:noreply, put_flash(socket, :error, refusal(reason, nil))}
+    end
+  end
+
   def handle_event("enable", %{"id" => id}, socket) do
     with %Person{} = person <- Accounts.get_person(id),
          {:ok, person} <- Accounts.enable_person(socket.assigns.current_scope, person) do
@@ -368,7 +388,8 @@ defmodule EhosWeb.PeopleLive do
 
   # Step 5 records the refusals.
   defp refusal(:forbidden, _email),
-    do: "Inviting, renaming and disabling people needs ehos.people.manage."
+    do:
+      "Inviting, renaming and disabling people, and signing out their terminals, needs ehos.people.manage."
 
   defp refusal(:joined, email),
     do: "#{email} has already joined. They can ask the login page for a sign-in link."
@@ -385,6 +406,7 @@ defmodule EhosWeb.PeopleLive do
     do: "#{email} is invited, but the mail could not be sent. Invite them again to retry."
 
   defp refusal(:self, _email), do: "You cannot disable yourself."
+  defp refusal(:not_found, _email), do: "That person no longer exists."
 
   defp refusal(:last_administrator, _email),
     do:

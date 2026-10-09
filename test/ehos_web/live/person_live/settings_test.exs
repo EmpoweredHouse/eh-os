@@ -1,7 +1,9 @@
 defmodule EhosWeb.PersonLive.SettingsTest do
   use EhosWeb.ConnCase, async: true
 
+  alias Attesto.Secret
   alias Ehos.Accounts
+  alias Ehos.SignIn.RefreshStore
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
 
@@ -14,6 +16,22 @@ defmodule EhosWeb.PersonLive.SettingsTest do
 
       assert html =~ "Change Email"
       assert html =~ "Save Password"
+    end
+
+    @tag evidence: "D-89"
+    test "lists the person's signed-in terminals, and signs one out", %{conn: conn} do
+      person = person_fixture()
+
+      issued = terminal_sign_in_fixture(person)
+
+      {:ok, lv, _html} = conn |> log_in_person(person) |> live(~p"/people/settings")
+
+      assert has_element?(lv, "#terminals-#{issued.family_id}")
+      lv |> element("#sign-out-#{issued.family_id}") |> render_click()
+
+      refute has_element?(lv, "#terminals-#{issued.family_id}")
+      assert has_element?(lv, "#no-terminals")
+      assert RefreshStore.get(Secret.hash(issued.token)) == :error
     end
 
     test "redirects if person is not logged in", %{conn: conn} do
