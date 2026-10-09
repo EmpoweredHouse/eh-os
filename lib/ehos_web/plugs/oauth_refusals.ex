@@ -10,13 +10,16 @@ defmodule EhosWeb.Plugs.OAuthRefusals do
   that expects OAuth's shape would report an unknown failure. So at those two paths, whatever the
   method (`EhosWeb.Plugs.TokenBody.path?/1`), such a refusal is answered here, as
   `invalid_request` with its status, `cache-control: no-store`, and at userinfo
-  `WWW-Authenticate` (RFC 6750 §3.1). Anything else, the HTTP server's own errors reading the body
-  included, is raised again, as it was.
+  `WWW-Authenticate` (RFC 6750 §3.1). Anything else is raised again, as it was: the HTTP server's
+  own errors reading the body, which the multipart parser wraps in a `ParseError`, and
+  `Plug.TimeoutError`, the server's time running out; `Plug.Parsers.UnsupportedMediaTypeError`
+  cannot be raised while the endpoint passes every media type.
 
-  The answer closes the connection, as Phoenix's does once the exception reaches the server: the
-  parser has read part of the body from the socket, which the connection it is answered on does
-  not know, so a server keeping it open would read what is left of the body, or the next request,
-  as this one's.
+  Over HTTP/1 the answer closes the connection, as Phoenix's does once the exception reaches the
+  server: the parser has read part of the body from the socket, which the connection it is
+  answered on does not know, so a server keeping it open would read what is left of the body, or
+  the next request, as this one's. HTTP/2 frames each stream, and forbids the header (RFC 9113
+  §8.2.2).
 
       plug EhosWeb.Plugs.OAuthRefusals, plug: {Plug.Parsers, parsers: [:urlencoded]}
       plug EhosWeb.Plugs.OAuthRefusals, plug: EhosWeb.StorableText
@@ -50,16 +53,21 @@ defmodule EhosWeb.Plugs.OAuthRefusals do
     plug.call(conn, opts)
   rescue
     refusal in @refusals ->
-      if TokenBody.path?(conn.path_info),
+      if TokenBody.path?(conn.path_info) and not server_error?(refusal),
         do: refuse(conn, refusal),
         else: reraise(refusal, __STACKTRACE__)
   end
+
+  defp server_error?(%Plug.Parsers.ParseError{exception: %module{}}),
+    do: module in [Bandit.HTTPError, Bandit.TransportError]
+
+  defp server_error?(_refusal), do: false
 
   defp refuse(conn, refusal) do
     conn
     |> Plug.Conn.put_resp_header("cache-control", "no-store")
     |> Plug.Conn.put_resp_header("pragma", "no-cache")
-    |> Plug.Conn.put_resp_header("connection", "close")
+    |> close()
     |> challenge()
     |> Plug.Conn.put_status(Plug.Exception.status(refusal))
     |> Phoenix.Controller.json(%{
@@ -67,6 +75,12 @@ defmodule EhosWeb.Plugs.OAuthRefusals do
       "error_description" => description(refusal)
     })
     |> Plug.Conn.halt()
+  end
+
+  defp close(conn) do
+    if Plug.Conn.get_http_protocol(conn) in [:"HTTP/1.0", :"HTTP/1.1"],
+      do: Plug.Conn.put_resp_header(conn, "connection", "close"),
+      else: conn
   end
 
   defp challenge(conn) do
