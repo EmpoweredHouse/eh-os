@@ -8,8 +8,8 @@ consulted: []
 # D-87 · `ehosctl` is one tool for the developer and the operator, with a governed plane through EHOS's API and a platform plane outside it
 
 Extends [D-79](0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md):
-the installation code it chose moves behind `ehosctl` in a later stage, and `mix ehos.*` keeps it
-for EHOS's contributors.
+the installation code it chose moves behind `ehosctl` in a later stage, and the Mix tasks that only
+an operator runs go, rather than stay beside it.
 
 ## Context and problem statement
 
@@ -76,11 +76,20 @@ governance (driver 1).
   says so in its help. `server status` reports what the provider and the node say, the node's usage
   included, and works with EHOS stopped. None of these reads or writes an application's data, and
   none is offered as a way to.
-- **The installation code is not copied.** When `server` and `install` move into `ehosctl`, the code
-  behind `mix ehos.server` and `mix ehos.install` becomes a package both depend on; the Mix tasks
-  stay as thin entry points for EHOS's contributors, and CI's Cluster job keeps testing that code
-  (D-79). Where the package lives, and how `ehosctl` gets the chart and the OpenTofu modules of the
-  EHOS version it installs, is decided with that stage.
+- **One entry point per job, not two.** When `server` and `install` move into `ehosctl`,
+  `mix ehos.server` and `mix ehos.install` are removed, and the server check CI starts by hand
+  (D-85) drives the `ehosctl` binary instead, so CI tests the tool the operator runs. The local
+  bootstrap tasks that write to the governance database directly (`mix ehos.invite`,
+  `mix ehos.environment.create`, `mix ehos.resources.register`) are removed once the API and
+  `ehosctl` cover what they do; the first administrator of an installation stays a server-side
+  operation, since nobody can be authorized before them. The tasks for building EHOS itself
+  (`mix ehos.cluster`, the checks, the generators, `mix ehos.review`) stay: they need the source,
+  and nobody using EHOS runs them.
+- **The installation code is not copied.** `mix ehos.cluster` installs into k3d with the code that
+  installs a server (D-79), and keeps doing so: either the code is a library both `ehosctl` and
+  `mix ehos.cluster` use, or `mix ehos.cluster` creates k3d and calls a pinned `ehosctl install`
+  with the chart from the checkout. Which, and how `ehosctl` gets the chart and the OpenTofu modules
+  of the EHOS version it installs, is decided with that stage.
 - **Order.** Stage 7 builds the governed plane's first commands. The platform plane and governed
   data access are stages of their own in the roadmap.
 
@@ -99,6 +108,9 @@ governance (driver 1).
   calls, checked by `doctor`, as `init` calls `mise`; the governed plane needs none of them.
 - Bad, because the installation code has to be extracted from eh-os before it can move. Accepted:
   D-79 already split it from creating k3d.
+- Bad, because a contributor who changes how EHOS is installed may need a release of `ehosctl`
+  before eh-os's CI tests it, if `mix ehos.cluster` calls the binary. Weighed with that stage's
+  choice; the library avoids it at the cost of a package both repositories depend on.
 - Neutral: `installation` and the console show the same numbers from the same function, so one is
   the other's test (P-4).
 

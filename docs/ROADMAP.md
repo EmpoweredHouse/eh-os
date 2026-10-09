@@ -326,14 +326,14 @@ numbers already cited are never shifted.*
 platform plane).
 
 - `ehosctl server up | down | status | tunnel`, `ehosctl install`, `ehosctl doctor`, on the code
-  `mix ehos.server` and `mix ehos.install` run today, moved into a package both use rather than
-  copied.
+  `mix ehos.server` and `mix ehos.install` run today, moved rather than copied; those two tasks are
+  removed, and the server check (D-85) drives `ehosctl`.
 - `server status` reports the server, its provider and region, and its node's CPU and memory, with
   EHOS stopped.
 
 **Done when** someone with the cloud's credentials and no checkout of eh-os makes a server, installs
-EHOS on it and upgrades it with `ehosctl`, and CI's Cluster job still tests the same code through
-`mix ehos.cluster`.
+EHOS on it and upgrades it with `ehosctl`, no Mix task does any of it any more, and CI's Cluster job
+still tests the same installation code through `mix ehos.cluster`.
 
 **Not yet:** a partner's installation run without us, a GitOps controller (D-79's revisit).
 
