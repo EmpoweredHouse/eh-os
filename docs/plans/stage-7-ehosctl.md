@@ -20,10 +20,13 @@ issue is closed by hand after its closing comment).
 | 5 · The API a person's terminal needs (eh-os) | ☐ | |
 | 6 · `roles`, `apps`, `credential`, `call` (ehos-tools) | ☐ | |
 | 7 · `people` and `deploy` (ehos-tools) | ☐ | |
-| 8 · `installation`: where it runs and what it uses (both) | ☐ | |
-| 9 · `verify` (ehos-tools) | ☐ | |
-| 10 · The closing test | ☐ | |
-| 11 · Close the stage | ☐ | |
+| 8 · Environments and resources through the API and `ehosctl` (both) | ☐ | |
+| 9 · Role bindings and a version's approval through the API and `ehosctl` (both) | ☐ | |
+| 10 · The audit record, a person's activity and agents through the API and `ehosctl` (both) | ☐ | |
+| 11 · `installation`: where it runs and what it uses (both) | ☐ | |
+| 12 · `verify` (ehos-tools) | ☐ | |
+| 13 · The closing test | ☐ | |
+| 14 · Close the stage | ☐ | |
 
 **Current:** step 0. D-87 waits for the user's acceptance; steps 2 and 3 may start once it is
 accepted, beside each other.
@@ -62,6 +65,12 @@ ehosctl call <app> <capability> [field=value … | --data @file.json] [--env E]
 ehosctl credential <app> [--env E]
 ehosctl people list | invite | rename | disable | enable
 ehosctl deploy <app> --env E --image <repository>@sha256:… --manifest <file>
+ehosctl env list | show | create | remove | bind | unbind
+ehosctl resources list | classify
+ehosctl bindings list | bind | unbind
+ehosctl apps register | review | activate
+ehosctl audit | activity
+ehosctl agents list | create
 ehosctl installation
 ehosctl verify
 ```
@@ -73,10 +82,12 @@ ehosctl verify
   the configuration's shape) are `T-xx` records there (T-01). Open issues there that touch
   `ehosctl`: #62 (a newer release goes unnoticed) and #63 (`init` into an existing repository);
   neither is a step of this stage.
-The console's other actions (environments, resources, role bindings, approving a version, the audit
-record, agents) have no route in `/api` yet: their functions exist and decide and record, but only
-the console calls them. They are Stage 15, "Console parity", so this stage takes only the commands
-whose API exists (`people`, `deploy`).
+**Console parity is part of this stage** (the user's choice, 9 October 2026). The console's other
+actions (environments, resources, role bindings, approving a version, the audit record, agents) have
+no route in `/api` yet: their functions take the person's scope, decide and record through
+`Audit.decide`, but only the console calls them. Steps 8 to 10 give each a route that calls the same
+function, and a command. A check made only in a page (a `mount`, `EhosWeb.Authorize`) moves into
+the function first, so the API is never wider than the console.
 
 - **`eh-os-contract`**: nothing expected. If `call` needs a capability's fields in the manifest to
   validate before sending, that is a change to `eh_os_contract.manifest`, decided on step 6's issue.
@@ -156,7 +167,26 @@ whether the invitation was mailed and never prints a link (D-80). Passwords stay
 there is no command that sets or resets one. Deploying from CI needs a deployment identity, which
 is Stage 8's.
 
-### 8 · `installation`: where it runs and what it uses (both)
+### 8 · Environments and resources through the API and `ehosctl` (both)
+
+eh-os: routes for listing, showing, creating and removing an environment, binding and unbinding its
+default resources and an application's, and listing and classifying resources (D-54, D-57, D-82's
+platform capabilities). ehos-tools: `env` and `resources`. Registering a resource stays a platform
+operation (`mix ehos.resources.register` today) until its own decision.
+
+### 9 · Role bindings and a version's approval through the API and `ehosctl` (both)
+
+eh-os: routes for listing, binding and unbinding a role (D-31), and for registering a manifest's
+version, reviewing it and activating it in an environment (D-52). ehos-tools: `bindings`, and
+`apps register | review | activate`. Approval is a person's decision through either surface; the
+record says which.
+
+### 10 · The audit record, a person's activity and agents through the API and `ehosctl` (both)
+
+eh-os: routes for the audit record (`ehos.audit.read`, in pages), a person's own activity (D-82), and
+listing and creating their agents. ehos-tools: `audit`, `activity`, `agents`.
+
+### 11 · `installation`: where it runs and what it uses (both)
 
 - eh-os: the installation's description (name, provider, region, size, the console's address) given
   to the chart by `mix ehos.install` and `mix ehos.cluster`; the governance plane reads the cluster's
@@ -168,22 +198,25 @@ is Stage 8's.
 - Where the metrics API is absent (a managed cluster without metrics-server), the usage says so and
   the rest is shown.
 
-### 9 · `verify` (ehos-tools)
+### 12 · `verify` (ehos-tools)
 
 In an application's directory, under its pinned toolchain as `init` runs: compile with warnings as
 errors, `mix eh_os_contract.check`, `mix eh_os_contract.manifest`; then, when signed in, the
 `ehos.yaml` and the manifest checked by EHOS (`POST /api/ehos-yaml/check`). It submits nothing:
 a candidate in an ephemeral environment is Stage 8's.
 
-### 10 · The closing test
+### 13 · The closing test
 
 In CI's Cluster job, with a released `ehosctl` binary against the local cluster: a person signs in
 (the browser's part driven by the test), sees their roles, deploys ehos-ledger by digest with `deploy`, calls a command on it
 and is accepted; a second person without the capability is refused, and the refusal's audit record is the
 same as for the same call through the API (FM-21, P-4); `installation` answers a holder of a
-platform capability and refuses the other, recorded; `verify` passes on ehos-ledger's checkout.
+platform capability and refuses the other, recorded; `verify` passes on ehos-ledger's checkout. P-4 for every action of the console: a
+test enumerates the console's actions and the routes of `/api` from the running router, and fails on
+an action without a route, a route without a command, or a refusal recorded differently through
+either.
 
-### 11 · Close the stage
+### 14 · Close the stage
 
 The evidence record from the milestone's closing comments, the roadmap's status line, the milestone
 closed, and `ehosctl`'s release named in it.
@@ -196,13 +229,14 @@ closed, and `ehosctl`'s release named in it.
 - The device flow, for a terminal without a browser.
 - Submitting a candidate, environments and promotion, and deploying from CI as a deployment identity
   (Stage 8).
-- Environments, resources, role bindings, approvals, the audit record and agents through the API
-  and `ehosctl` (Stage 15).
+- Setting or resetting a password from the terminal: passwords stay in the browser.
 - MCP, and agents acting through `ehosctl`.
 - A Homebrew tap, until ehos-tools is public.
 
 ## Risks
 
+- **The stage is large.** Fourteen steps over two repositories. Steps 8 to 10 are independent of each
+  other and of step 11, so they can run in parallel sessions once steps 2 and 5 are merged.
 - **A public client in the provider.** A client with no secret is where a mistake hands someone
   else's session to a terminal. Step 3's record and its tests come before its code, and the
   conformance gate (D-66) runs again.
