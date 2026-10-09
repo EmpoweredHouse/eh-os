@@ -395,20 +395,28 @@ defmodule EhosWeb.SignIn.TokenTest do
     end
 
     # #162: no request prunes the used assertions; the pruner does, only once they expired more
-    # than a minute ago. One replayed while it is valid meets its row; one replayed after its row
-    # is gone is refused by its expiry, compared with the clock.
-    test "a used assertion is refused again while it lives, and once it expired, row or not",
+    # than a minute ago. One replayed while it is valid meets its row, which the pruner keeps.
+    test "a used assertion is refused again while it lives, its row kept by the pruner",
          context do
       jti = Ecto.UUID.generate()
-      exp = System.os_time(:second) + 1
-      once = client_auth(context, %{"jti" => jti, "exp" => exp})
+      once = client_auth(context, %{"jti" => jti})
 
       assert json_response(exchange(context, code(context), once), 200)
 
       :ok = SignIn.Token.prune_client_assertions()
+      assert Repo.exists?(from a in ClientAssertion, where: a.jti == ^jti)
 
       assert %{"error" => "invalid_client"} =
                context |> exchange(code(context), once) |> json_response(401)
+    end
+
+    # #162: one replayed after its row is gone is refused by its expiry, compared with the clock.
+    test "a used assertion is refused once it expired, though its row is gone", context do
+      jti = Ecto.UUID.generate()
+      exp = System.os_time(:second) + 2
+      once = client_auth(context, %{"jti" => jti, "exp" => exp})
+
+      assert json_response(exchange(context, code(context), once), 200)
 
       wait_until_second(exp)
       assert {1, nil} = Repo.delete_all(from a in ClientAssertion, where: a.jti == ^jti)

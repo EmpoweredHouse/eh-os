@@ -14,8 +14,9 @@ defmodule Ehos.SignIn.PruneTest do
   defp kept(jtis),
     do: Repo.all(from a in ClientAssertion, where: a.jti in ^jtis, select: a.jti, order_by: a.jti)
 
-  # The statements this process sends, by the repository's telemetry, which runs in the caller.
-  defp count_deletes(fun) do
+  # The rows each DELETE this process sends removed, in order, by the repository's telemetry,
+  # which runs in the caller.
+  defp deleted_by_statement(fun) do
     test = self()
     handler = "prune-test-#{System.unique_integer([:positive])}"
 
@@ -23,9 +24,10 @@ defmodule Ehos.SignIn.PruneTest do
       :telemetry.attach(
         handler,
         [:ehos, :repo, :query],
-        fn _event, _measurements, %{query: query}, _config ->
-          if self() == test and String.starts_with?(query, "DELETE"),
-            do: send(test, :delete)
+        fn _event, _measurements, %{query: query, result: result}, _config ->
+          with true <- self() == test and query =~ "DELETE FROM",
+               {:ok, %{num_rows: rows}} <- result,
+               do: send(test, {:deleted, rows})
         end,
         nil
       )
@@ -37,14 +39,14 @@ defmodule Ehos.SignIn.PruneTest do
         :telemetry.detach(handler)
       end
 
-    {result, count_received(0)}
+    {result, received([])}
   end
 
-  defp count_received(n) do
+  defp received(rows) do
     receive do
-      :delete -> count_received(n + 1)
+      {:deleted, n} -> received([n | rows])
     after
-      0 -> n
+      0 -> Enum.reverse(rows)
     end
   end
 
@@ -54,13 +56,19 @@ defmodule Ehos.SignIn.PruneTest do
     live = ["live"]
     Repo.insert_all(ClientAssertion, assertions(expired, now - 60) ++ assertions(live, now))
 
+    # The plan under which a batch selected in a subquery was run again for each row of the join,
+    # so that one statement deleted every row: a nested loop, which large tables get. In the
+    # sandbox's transaction, so for this test alone.
+    Repo.query!("SET LOCAL enable_hashjoin = off")
+    Repo.query!("SET LOCAL enable_mergejoin = off")
+
     {deleted, statements} =
-      count_deletes(fn ->
+      deleted_by_statement(fn ->
         Prune.delete_before(ClientAssertion, [:client_id, :jti], :expires_at, now, batch: 3)
       end)
 
     assert deleted == 10
-    assert statements == 4
+    assert statements == [3, 3, 3, 1]
     assert kept(expired ++ live) == live
   end
 
@@ -70,11 +78,11 @@ defmodule Ehos.SignIn.PruneTest do
     Repo.insert_all(ClientAssertion, assertions(expired, now - 60))
 
     {deleted, statements} =
-      count_deletes(fn ->
+      deleted_by_statement(fn ->
         Prune.delete_before(ClientAssertion, [:client_id, :jti], :expires_at, now, batch: 3)
       end)
 
-    assert {deleted, statements} == {6, 3}
+    assert {deleted, statements} == {6, [3, 3, 0]}
     assert kept(expired) == []
   end
 
@@ -89,8 +97,9 @@ defmodule Ehos.SignIn.PruneTest do
     {^backlog, _rows} = Repo.insert_all(Code, rows)
     recent = Repo.insert!(%Code{code_hash: Secret.hash("recent"), expires_at: now - 60})
 
-    assert CodeStore.prune() == :ok
+    {:ok, statements} = deleted_by_statement(&CodeStore.prune/0)
 
+    assert statements == [Prune.batch(), Prune.batch(), 1]
     assert Repo.all(from c in Code, select: c.code_hash) == [recent.code_hash]
   end
 end
