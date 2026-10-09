@@ -3,6 +3,7 @@ defmodule EhosWeb.PersonLive.Login do
 
   alias Ehos.Accounts
   alias Ehos.Mailer
+  alias Ehos.SignIn.Client
   alias EhosWeb.SignInController
 
   @impl true
@@ -165,7 +166,7 @@ defmodule EhosWeb.PersonLive.Login do
   # D-89: the local port the terminal's request returns to, from the request the log-in returns to.
   defp terminal_port("ehosctl", "/oauth/authorize/continue?" <> query) do
     with %{"redirect_uri" => uri} <- URI.decode_query(query),
-         true <- Ehos.SignIn.Client.loopback?(uri) do
+         true <- Client.loopback?(uri) do
       URI.parse(uri).port
     else
       _other -> nil
