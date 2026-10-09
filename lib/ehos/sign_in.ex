@@ -287,8 +287,11 @@ defmodule Ehos.SignIn do
   what a password changed or reset ends, beside the sessions it ends.
   """
   @spec sign_out_terminals(Ecto.UUID.t()) :: :ok
-  def sign_out_terminals(person_id),
-    do: RefreshStore.revoke_subject(Client.terminal_id(), person_id)
+  def sign_out_terminals(person_id) do
+    # Its codes first, so one issued just before cannot start a sign-in after (D-89).
+    :ok = CodeStore.spend_subject(Client.terminal_id(), person_id)
+    RefreshStore.revoke_subject(Client.terminal_id(), person_id)
+  end
 
   defp end_sessions(sids) do
     {:ok, :ok} =

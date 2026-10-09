@@ -61,35 +61,43 @@ defmodule EhosWeb.SignIn.TerminalTest do
 
   ## Helpers
 
-  defp authorize(conn, extra \\ %{}) do
+  defp authorize(conn, extra \\ %{}), do: get(conn, "/oauth/authorize?" <> request(extra))
+
+  defp request(extra \\ %{}) do
     challenge = Base.url_encode64(:crypto.hash(:sha256, @verifier), padding: false)
 
-    query =
-      %{
-        "response_type" => "code",
-        "client_id" => "ehosctl",
-        "redirect_uri" => @redirect,
-        "scope" => "openid",
-        "state" => "the-state",
-        "nonce" => "the-nonce",
-        "code_challenge" => challenge,
-        "code_challenge_method" => "S256"
-      }
-      |> Map.merge(extra)
-      |> URI.encode_query()
-
-    get(conn, "/oauth/authorize?" <> query)
+    %{
+      "response_type" => "code",
+      "client_id" => "ehosctl",
+      "redirect_uri" => @redirect,
+      "scope" => "openid",
+      "state" => "the-state",
+      "nonce" => "the-nonce",
+      "code_challenge" => challenge,
+      "code_challenge_method" => "S256"
+    }
+    |> Map.merge(extra)
+    |> URI.encode_query()
   end
 
-  # A browser where `person` has just entered their password for the terminal's request, as
-  # EhosWeb.PersonAuth marks a log-in made for a sign-in in progress.
-  defp signed_in_for_terminal(person) do
-    build_conn()
-    |> log_in_person(person)
-    |> put_session(:signed_in_for, %{
-      "client_id" => "ehosctl",
-      "at" => System.os_time(:second)
-    })
+  # A browser where `person` has just typed their password for the terminal's request with
+  # `extra`, as EhosWeb.PersonAuth marks a log-in by password made for a sign-in in progress.
+  defp signed_in_for_terminal(person, extra \\ %{}),
+    do: build_conn() |> log_in_person(person) |> mark(request(extra))
+
+  defp mark(conn, query, overrides \\ %{}) do
+    put_session(
+      conn,
+      :signed_in_for,
+      Map.merge(
+        %{
+          "client_id" => "ehosctl",
+          "request" => EhosWeb.PersonAuth.request_digest(query),
+          "at" => System.os_time(:second)
+        },
+        overrides
+      )
+    )
   end
 
   # A code for `person`, who has just entered their password for it.
@@ -180,7 +188,7 @@ defmodule EhosWeb.SignIn.TerminalTest do
       for redirect <- ["http://127.0.0.1:1/callback", "http://[::1]:65535/callback"] do
         url =
           grace
-          |> signed_in_for_terminal()
+          |> signed_in_for_terminal(%{"redirect_uri" => redirect})
           |> authorize(%{"redirect_uri" => redirect})
           |> redirected_to(302)
 
@@ -199,7 +207,11 @@ defmodule EhosWeb.SignIn.TerminalTest do
             "http://127.0.0.1:99999/callback",
             "http://example.com:53682/callback"
           ] do
-        conn = grace |> signed_in_for_terminal() |> authorize(%{"redirect_uri" => redirect})
+        conn =
+          grace
+          |> signed_in_for_terminal(%{"redirect_uri" => redirect})
+          |> authorize(%{"redirect_uri" => redirect})
+
         assert html_response(conn, 400) =~ "does not return to its application", redirect
       end
     end
@@ -217,10 +229,7 @@ defmodule EhosWeb.SignIn.TerminalTest do
       conn =
         build_conn()
         |> log_in_person(grace)
-        |> put_session(:signed_in_for, %{
-          "client_id" => "ehosctl",
-          "at" => System.os_time(:second) - 301
-        })
+        |> mark(request(), %{"at" => System.os_time(:second) - 301})
         |> authorize()
 
       assert redirected_to(conn) == ~p"/people/log-in"
@@ -231,13 +240,32 @@ defmodule EhosWeb.SignIn.TerminalTest do
       conn =
         build_conn()
         |> log_in_person(grace)
-        |> put_session(:signed_in_for, %{
-          "client_id" => "ledger/production",
-          "at" => System.os_time(:second)
-        })
+        |> mark(request(), %{"client_id" => "ledger/production"})
         |> authorize()
 
       assert redirected_to(conn) == ~p"/people/log-in"
+    end
+
+    test "a log-in made for one request does not count for another", %{grace: grace} do
+      conn =
+        build_conn()
+        |> log_in_person(grace)
+        |> mark(request())
+        |> authorize(%{"redirect_uri" => "http://127.0.0.1:40000/callback"})
+
+      assert redirected_to(conn) == ~p"/people/log-in"
+    end
+
+    test "a mailed link does not count for the terminal: it names no client" do
+      person = person_fixture()
+      sent = build_conn() |> log_in_person(person) |> authorize()
+      {token, _hashed} = generate_person_magic_link_token(person)
+
+      logged_in =
+        sent |> recycle() |> post(~p"/people/log-in", %{"person" => %{"token" => token}})
+
+      refute get_session(logged_in, :signed_in_for)
+      assert logged_in |> recycle() |> authorize() |> redirected_to() == ~p"/people/log-in"
     end
 
     test "the log-in made for the terminal's request gives it a code, once" do
@@ -266,7 +294,7 @@ defmodule EhosWeb.SignIn.TerminalTest do
     test "prompt=none is refused, so no page gets a code silently", %{grace: grace} do
       url =
         grace
-        |> signed_in_for_terminal()
+        |> signed_in_for_terminal(%{"prompt" => "none"})
         |> authorize(%{"prompt" => "none"})
         |> redirected_to(302)
 
@@ -282,7 +310,7 @@ defmodule EhosWeb.SignIn.TerminalTest do
     test "the terminal names no resource when it signs in", %{grace: grace, own_address: address} do
       url =
         grace
-        |> signed_in_for_terminal()
+        |> signed_in_for_terminal(%{"resource" => address})
         |> authorize(%{"resource" => address})
         |> redirected_to(302)
 
@@ -469,6 +497,15 @@ defmodule EhosWeb.SignIn.TerminalTest do
       :ok = SignIn.sign_out(sid)
 
       assert %{"access_token" => _} = refresh(refresh_token) |> json_response(200)
+    end
+
+    test "a password changed spends the terminal's codes not yet exchanged", %{grace: grace} do
+      code = code(grace)
+
+      {:ok, _} =
+        Accounts.update_person_password(Scope.for_person(grace), %{password: "a new password!"})
+
+      assert %{"error" => "invalid_grant"} = code |> exchange() |> json_response(400)
     end
 
     test "a password changed ends the terminal's sign-in", %{grace: grace} do

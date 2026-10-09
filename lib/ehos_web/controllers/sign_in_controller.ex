@@ -32,8 +32,7 @@ defmodule EhosWeb.SignInController do
 
   # D-89: a log-in made for this sign-in (EhosWeb.PersonAuth) counts once, whatever is decided.
   defp decide(conn, pairs) do
-    signed_in_for = get_session(conn, :signed_in_for)
-    conn = delete_session(conn, :signed_in_for)
+    {signed_in_for, conn} = take_signed_in_for(conn)
 
     case SignIn.authorize(
            params(pairs),
@@ -62,6 +61,19 @@ defmodule EhosWeb.SignInController do
 
       {:refused, refusal} ->
         refused(conn, refusal)
+    end
+  end
+
+  # The mark, for this very request only: one made for another request's query counts for none.
+  defp take_signed_in_for(conn) do
+    case get_session(conn, :signed_in_for) do
+      nil ->
+        {nil, conn}
+
+      mark ->
+        digest = EhosWeb.PersonAuth.request_digest(conn.query_string)
+        mark = if is_map(mark) and mark["request"] == digest, do: mark
+        {mark, delete_session(conn, :signed_in_for)}
     end
   end
 
