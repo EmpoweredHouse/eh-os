@@ -605,8 +605,8 @@ defmodule Ehos.SignIn do
     end
   end
 
-  # Each audience is resolved only when `Enum.any?/2` reaches it; the client's own, first in the
-  # granted set, as it was resolved for the record (#121).
+  # Each audience is resolved only when `Enum.any?/2` reaches it; the client's own as it was
+  # resolved for the record (#121).
   defp code_for(person, client, request, {granted, _sid} = grant, own) do
     with true <- Enum.any?(granted, &capable?(person, &1, own)) || {:error, :no_role},
          {:ok, code} <-
@@ -642,7 +642,10 @@ defmodule Ehos.SignIn do
   # that application's record sees it (D-39).
   defp client_scope(client), do: client |> resolve_own() |> record_scope()
 
-  # The client's own audience with what it names, looked up once per decision (#121).
+  # The client's own audience with what it names, looked up once per decision (#121). It is looked
+  # up before the bindings lock, as the record's scope always was: an application keeps its name,
+  # and an environment is not removed while a binding names it, so a target found here can only
+  # hold fewer bindings once the lock is taken, and the decision under the lock reads them by id.
   defp resolve_own(%Client{own: nil}), do: nil
   defp resolve_own(%Client{own: own}), do: {own, Credentials.audience_target(own)}
 
