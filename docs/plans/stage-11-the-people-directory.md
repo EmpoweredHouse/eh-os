@@ -25,7 +25,7 @@ a step's issue is opened when the step starts.
 | 10 · The closing test | ☑ merged on 8 October 2026 (`0c0e04d`) | [#299](https://github.com/EmpoweredHouse/eh-os/issues/299); PR #300 |
 | 11 · Close the stage | ☑ on the merge of [the evidence record](../evidence/stage-11.md) | this record's pull request |
 
-**Current:** the stage is closed ([evidence](../evidence/stage-11.md)). Its follow-ups stay
+**Current:** the stage is closed ([evidence](../evidence/stage-11.md)) and released as EHOS 0.4.0. Its follow-ups stay
 open under the milestone: issues #235, #236, #242 and #247.
 
 **Next:** none in this stage. The role picker moves to `ehos_design`'s (D-86) in PR #302, outside

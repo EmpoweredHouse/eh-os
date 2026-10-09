@@ -9,9 +9,10 @@ points at where they fall. When this document and a
 decision record disagree, one of them is corrected in the open: a stale section is rewritten, a
 changed mind gets a new record. Neither is left to drift.
 
-Roadmap Stage 5 closed as EHOS 0.3.0 in October 2026
-([evidence/stage-3.md](evidence/stage-3.md), [evidence/stage-4.md](evidence/stage-4.md),
-[evidence/stage-5.md](evidence/stage-5.md), [CHANGELOG.md](../CHANGELOG.md)). What exists from
+Roadmap Stage 5 closed as EHOS 0.3.0 in October 2026, and Stage 11, the people directory, as EHOS
+0.4.0 ([evidence/stage-3.md](evidence/stage-3.md), [evidence/stage-4.md](evidence/stage-4.md),
+[evidence/stage-5.md](evidence/stage-5.md), [evidence/stage-11.md](evidence/stage-11.md),
+[CHANGELOG.md](../CHANGELOG.md)). What exists from
 Stage 3: one Phoenix application that starts as the governance plane or as the operator
 ([D-26](adr/0026-one-image-two-roles.md)); the three cluster objects
 ([D-28](adr/0028-cluster-api.md)); an operator that watches them and reports status and realises

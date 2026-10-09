@@ -7,6 +7,8 @@ break what the one before it offered.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-10-09
+
 ### Added
 
 - The people directory (Stage 11,
