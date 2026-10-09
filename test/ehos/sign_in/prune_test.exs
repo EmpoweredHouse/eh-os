@@ -97,8 +97,17 @@ defmodule Ehos.SignIn.PruneTest do
     assert Repo.all(from c in Code, select: c.code_hash) == [recent.code_hash]
   end
 
+  # The plan tests give their table statistics of its own: ANALYZE writes a table's size in place,
+  # so it outlives the sandbox's rollback, and on an empty table every plan is a sequential scan.
   test "a batch's generic plan finds its rows by ctid, without scanning the table" do
-    query = Prune.batch_query(ClientAssertion, :expires_at, 0, 3)
+    now = System.os_time(:second)
+    jtis = for n <- 1..20_000, do: "jti-#{n}"
+
+    for chunk <- Enum.chunk_every(jtis, 5_000),
+        do: Repo.insert_all(ClientAssertion, assertions(chunk, now + :rand.uniform(600)))
+
+    Repo.query!("ANALYZE sign_in_client_assertions")
+    query = Prune.batch_query(ClientAssertion, :expires_at, now, 3)
     {sql, params} = Repo.to_sql(:delete_all, query)
 
     # The plan a prepared statement may settle on, which knows neither the cutoff nor the batch.
@@ -110,7 +119,7 @@ defmodule Ehos.SignIn.PruneTest do
     refute plan =~ ~r/Seq Scan on sign_in_client_assertions s0\b/
   end
 
-  test "a batch's generic plan picks expired rows by the column's index, on a table not in its order" do
+  test "a batch's generic plan picks expired rows by the column's index, in no heap order" do
     now = System.os_time(:second)
 
     # Expiries in no order with the heap, half of them past: a scan in heap order would have
