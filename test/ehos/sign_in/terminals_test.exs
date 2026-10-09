@@ -146,6 +146,8 @@ defmodule Ehos.SignIn.TerminalsTest do
 
     assert :ok = Terminals.revoke_all(Scope.for_person(manager), grace.id)
     assert %{data: nil} = Repo.get!(Ehos.SignIn.Code, hash)
+    # And marks when, so a code being redeemed meanwhile is refused at its exchange.
+    assert %{terminals_signed_out_at: %DateTime{}} = Repo.reload!(grace)
   end
 
   test "no such person is not found" do
