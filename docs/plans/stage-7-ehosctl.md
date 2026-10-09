@@ -70,7 +70,7 @@ ehosctl people list | invite | rename | disable | enable
 ehosctl deploy <app> --env E --image <repository>@sha256:… --manifest <file>
 ehosctl env list | show | create | remove | bind | unbind
 ehosctl resources list | classify
-ehosctl bindings list | bind | unbind
+ehosctl role-bindings list | bind | unbind
 ehosctl apps register | review | activate
 ehosctl audit | activity
 ehosctl agents list | create
@@ -204,7 +204,7 @@ does not cover.
 ### 9 · Role bindings and a version's approval through the API and `ehosctl` (both)
 
 eh-os: routes for listing, binding and unbinding a role (D-31), and for registering a manifest's
-version, reviewing it and activating it in an environment (D-52). ehos-tools: `bindings`, and
+version, reviewing it and activating it in an environment (D-52). ehos-tools: `role-bindings`, and
 `apps register | review | activate`. Approval is a person's decision through either surface; the
 record says which.
 

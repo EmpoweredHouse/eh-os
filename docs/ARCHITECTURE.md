@@ -82,7 +82,11 @@ flowchart LR
 ### The words it uses
 
 This table is the normative glossary. When another document in this repository uses one of these
-words, it means this.
+words, it means this, and the console and `ehosctl` print these words and no others for these
+things. Words a person can confuse are never shown alone: a person reads "role binding" or
+"resource binding", never "binding", and "installation administrator", never "administrator" for the
+person who runs an installation. What a refusal says to a person is in
+[Refusals, in a person's words](#refusals-in-a-persons-words).
 
 | Word | What it means here |
 | --- | --- |
@@ -90,18 +94,29 @@ words, it means this.
 | **`ehos.yaml`** | The file in a workload's repository saying what it needs from the platform in order to run: data, secrets, capabilities, what it publishes, what it serves. Declares intent, never a grant and never a hostname. Not called a manifest: an OCI image manifest and the application manifest already use that word in this same pipeline. |
 | **Application manifest** | The document an application submits to say what it *offers*: its capabilities and its roles, generated from its contracts, never edited by hand. Each environment runs one version of it ([D-32](adr/0032-application-manifest.md)). Its schema is [manifest.md](manifest.md) ([D-38](adr/0038-manifest-schema-and-digest.md)). |
 | **Command** | An intention to change something. Declared in the contract, because a command is where a rule is decided and where a fact is born. |
-| **Query** | A request for current state. Not in the contract: it changes nothing and creates no fact. |
+| **Query** | A request for current state. Declared in the contract beside the commands, so reading is granted like acting ([D-73](adr/0073-a-capability-names-a-command-a-query-or-a-recording.md)); it changes nothing and creates no fact. |
+| **Recording** | A fact a person observed rather than decided, such as a visitor arriving, declared in the contract and entered by whoever its declaration names ([D-73](adr/0073-a-capability-names-a-command-a-query-or-a-recording.md)). |
 | **Fact** (event) | Something that already happened, recorded in the application's own log in the same transaction that changed the state. |
-| **Capability** | A grantable permission over one command or one subscription. Derived from the declared command, never written by hand. |
+| **Capability** | A grantable permission over one command, query, recording or subscription of an application, named `<application>.<name>`. Derived from the declaration, never written by hand ([D-73](adr/0073-a-capability-names-a-command-a-query-or-a-recording.md)). |
+| **Platform capability** | A capability over EHOS itself, named `ehos.<name>`: registering and deploying applications, managing environments, resources, people and role bindings, reading the audit record. Holding one at any scope opens the console's Environments and Resources ([D-82](adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md)). |
 | **Grant** | A capability given to somebody, for one application, in one environment. Never a global property. A person receives grants through role bindings. |
 | **Role** | A named set of capabilities of one application, declared by that application, never authored in the console ([D-31](adr/0031-roles-and-the-union-credential.md)). EHOS declares its own platform roles the same way. |
-| **Role binding** | A principal, a role and a scope: one application in one environment for an application role; the platform, one application, or one application in one environment for a platform role. |
+| **Role binding** | A principal, a role and a scope: one application in one environment for an application role; the platform, one application, or one application in one environment for a platform role ([D-31](adr/0031-roles-and-the-union-credential.md)). Never called just a binding. |
+| **Credential** | What a principal presents to prove who it is and what its roles grant: a signed token for one application in one environment, which the application checks without asking EHOS, or for EHOS's own API. It lasts ten minutes ([D-33](adr/0033-credential-format-and-keys.md)). |
 | **Principal** | Anything that can act and be held to it: a person, an agent, an application at runtime, a deployment, or a person acting through an application. |
+| **Person** | A human EHOS knows by an email address, invited by someone who may, who signs in to the console and to applications through EHOS. Disabled rather than deleted, so the record keeps naming them. |
+| **Agent** | A principal a person owns, bound roles like a person, never beyond what its owner holds ([D-37](adr/0037-principals-share-one-key.md), FM-18). |
 | **Process** | One business process, with one contract and one accountable role. Several can live inside one workload. |
 | **Workload** | Anything EHOS deploys: a business application, a utility service, or a frontend. Only the first has a contract. |
-| **Environment** | A separate instance of the platform with its own data, credentials and policies. |
+| **Installation** | One EHOS and everything it runs, for one company: its cluster, its environments and its people ([D-08](ADR.md#d-08)). `ehosctl` talks to one installation at a time. |
+| **Installation administrator** | The person who makes an installation's server and installs and upgrades EHOS on it, with the cloud's, the server's or the cluster's own access rather than with roles in EHOS ([D-79](adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md), the platform plane of [D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)). D-79 and D-87 call this person the operator; the word belongs to EHOS's role below. |
+| **Environment** | A part of an installation where applications run with their own data, credentials and policies: production, and from Stage 8 ephemeral ones. A production environment never uses a non-production resource ([D-57](adr/0057-several-production-environments-and-resources-apart.md)). |
+| **Application** | A workload with a contract, registered in EHOS by its application manifest and named as a DNS label (`my-shop`). The same application runs in several environments, one version of its manifest in each. |
+| **Deployment** | One image of an application, pinned by digest, put into one environment with one version of its manifest. The cluster refuses one whose image is not pinned ([D-28](adr/0028-cluster-api.md)), and production is reached by promoting that digest, never by building again ([FM-26](TESTING.md#environments-and-promotion)). |
+| **Resource** | Something real that satisfies a kind of need, such as a PostgreSQL instance, registered in EHOS and serving either production or non-production environments ([D-54](adr/0054-resources-bindings-and-a-schema-with-two-roles.md)). |
+| **Resource binding** | Which resource an environment uses for a kind of need, by default or for one application, from which EHOS gives the application its own schema with an owner and a runtime role ([D-54](adr/0054-resources-bindings-and-a-schema-with-two-roles.md)). Never called just a binding. |
 | **Governance plane** | The EHOS role that serves the console, the API and agents, holds the governance database, signs people in, and writes EHOS's cluster objects. It holds no permission over infrastructure. |
-| **Operator** | The EHOS role that reads those objects and produces the cluster's own: namespaces, workloads, addresses, network rules, secrets. It opens no port. |
+| **Operator** | The EHOS role that reads those objects and produces the cluster's own: namespaces, workloads, addresses, network rules, secrets. It opens no port. Never a person: the person who runs an installation is its installation administrator, and `ehos.platform_operator` is a role a person is bound, called "the platform operator role". |
 | **Conformance** | The comparison of what the contract declared against what the log observed. **Drift** is the difference: behaviour that was never declared, or declared behaviour that stopped. |
 
 ### Where the pieces physically are
