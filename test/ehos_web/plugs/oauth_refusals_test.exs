@@ -27,6 +27,8 @@ defmodule EhosWeb.Plugs.OAuthRefusalsTest do
     assert conn.status == 413
     assert %{"error" => "invalid_request"} = Jason.decode!(conn.resp_body)
     assert Plug.Conn.get_resp_header(conn, "www-authenticate") == []
+    # What is left of the body is never read as the next request.
+    assert Plug.Conn.get_resp_header(conn, "connection") == ["close"]
   end
 
   test "raises every other path's refusal again, for Phoenix to render" do
@@ -38,16 +40,22 @@ defmodule EhosWeb.Plugs.OAuthRefusalsTest do
   end
 
   @doc false
-  def fail(_conn, _opts), do: raise("not a refusal")
+  def fail(_conn, _opts, exception), do: raise(exception)
 
-  test "raises again what is not a refusal, at the token endpoint too" do
-    opts =
-      OAuthRefusals.init(
-        plug: {Plug.Parsers, parsers: [:urlencoded], body_reader: {__MODULE__, :fail, []}}
-      )
+  test "raises again what is not a refusal, the server's own errors reading the body included" do
+    for exception <- [
+          RuntimeError.exception("not a refusal"),
+          Bandit.HTTPError.exception(message: "Body read timeout", plug_status: :request_timeout)
+        ] do
+      opts =
+        OAuthRefusals.init(
+          plug:
+            {Plug.Parsers, parsers: [:urlencoded], body_reader: {__MODULE__, :fail, [exception]}}
+        )
 
-    assert_raise RuntimeError, "not a refusal", fn ->
-      "/oauth/token" |> too_large() |> OAuthRefusals.call(opts)
+      assert_raise exception.__struct__, fn ->
+        "/oauth/token" |> too_large() |> OAuthRefusals.call(opts)
+      end
     end
   end
 

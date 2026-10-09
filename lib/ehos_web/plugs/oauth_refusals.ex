@@ -7,10 +7,16 @@ defmodule EhosWeb.Plugs.OAuthRefusals do
   `EhosWeb.StorableText` for text EHOS cannot store (400). Raised in the endpoint, Phoenix renders
   them with `render_errors`: HTML, or `{"errors": {"detail": ...}}` to a client that accepts JSON,
   never `{"error": ..., "error_description": ...}` (RFC 6749 §5.2) nor uncached. A client library
-  that expects OAuth's shape would report an unknown failure. So at those two paths
-  (`EhosWeb.Plugs.TokenBody.path?/1`), a refusal with a 4xx status is answered here, as
-  `invalid_request` with that status, `cache-control: no-store`, and at userinfo
-  `WWW-Authenticate` (RFC 6750 §3.1). Anything else is raised again, as it was.
+  that expects OAuth's shape would report an unknown failure. So at those two paths, whatever the
+  method (`EhosWeb.Plugs.TokenBody.path?/1`), such a refusal is answered here, as
+  `invalid_request` with its status, `cache-control: no-store`, and at userinfo
+  `WWW-Authenticate` (RFC 6750 §3.1). Anything else, the HTTP server's own errors reading the body
+  included, is raised again, as it was.
+
+  The answer closes the connection, as Phoenix's does once the exception reaches the server: the
+  parser has read part of the body from the socket, which the connection it is answered on does
+  not know, so a server keeping it open would read what is left of the body, or the next request,
+  as this one's.
 
       plug EhosWeb.Plugs.OAuthRefusals, plug: {Plug.Parsers, parsers: [:urlencoded]}
       plug EhosWeb.Plugs.OAuthRefusals, plug: EhosWeb.StorableText
@@ -19,6 +25,14 @@ defmodule EhosWeb.Plugs.OAuthRefusals do
   @behaviour Plug
 
   alias EhosWeb.Plugs.TokenBody
+
+  @refusals [
+    Plug.Parsers.RequestTooLargeError,
+    Plug.Parsers.ParseError,
+    Plug.Parsers.BadEncodingError,
+    Plug.Conn.InvalidQueryError,
+    Plug.BadRequestError
+  ]
 
   @impl true
   def init(opts) do
@@ -35,33 +49,39 @@ defmodule EhosWeb.Plugs.OAuthRefusals do
   def call(conn, {plug, opts}) do
     plug.call(conn, opts)
   rescue
-    exception ->
-      status = Plug.Exception.status(exception)
-
-      if status in 400..499 and TokenBody.path?(conn.path_info),
-        do: refuse(conn, status),
-        else: reraise(exception, __STACKTRACE__)
+    refusal in @refusals ->
+      if TokenBody.path?(conn.path_info),
+        do: refuse(conn, refusal),
+        else: reraise(refusal, __STACKTRACE__)
   end
 
-  defp refuse(conn, status) do
+  defp refuse(conn, refusal) do
     conn
     |> Plug.Conn.put_resp_header("cache-control", "no-store")
     |> Plug.Conn.put_resp_header("pragma", "no-cache")
+    |> Plug.Conn.put_resp_header("connection", "close")
     |> challenge()
-    |> Plug.Conn.put_status(status)
+    |> Plug.Conn.put_status(Plug.Exception.status(refusal))
     |> Phoenix.Controller.json(%{
       "error" => "invalid_request",
-      "error_description" => description(status)
+      "error_description" => description(refusal)
     })
     |> Plug.Conn.halt()
   end
 
   defp challenge(conn) do
-    if conn.path_info |> List.last() |> URI.decode() == "userinfo",
+    if Enum.map(conn.path_info, &URI.decode/1) == ["oauth", "userinfo"],
       do: Plug.Conn.put_resp_header(conn, "www-authenticate", ~s(Bearer error="invalid_request")),
       else: conn
   end
 
-  defp description(413), do: "the request body is too large"
-  defp description(_status), do: "the request cannot be read"
+  defp description(%Plug.Parsers.RequestTooLargeError{}), do: "the request body is too large"
+
+  defp description(%Plug.BadRequestError{message: message}) do
+    if message == EhosWeb.StorableText.refused(),
+      do: "the request holds a NUL character, or bytes that are not UTF-8",
+      else: "the request cannot be read"
+  end
+
+  defp description(_refusal), do: "the request cannot be decoded"
 end

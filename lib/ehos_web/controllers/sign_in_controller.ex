@@ -133,8 +133,9 @@ defmodule EhosWeb.SignInController do
   # `resource`, and something in front of EHOS may read a request otherwise.
   defp pairs(conn), do: decode_pairs(conn.query_string)
 
-  # A query or a form body's pairs, in order. An empty segment, `a=1&&b=2`, names nothing, and Plug
-  # skips it too (#168). Decoded, it would be `{"", ""}`, as `=` is, which Plug reads as the name "".
+  # A query or a form body's pairs, in order. An empty segment, `a=1&&b=2`, names nothing, and
+  # Plug skips it too (#168). Decoded, it would be `{"", ""}`, as `=` is, which Plug reads as the
+  # name "".
   defp decode_pairs(query) do
     query
     |> String.split("&")

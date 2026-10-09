@@ -491,6 +491,7 @@ defmodule EhosWeb.SignIn.TokenTest do
 
         assert get_resp_header(conn, "cache-control") == ["no-store"]
         assert get_resp_header(conn, "www-authenticate") == []
+        assert get_resp_header(conn, "connection") == ["close"]
       end
 
       # Nothing was read: the code is served once sent within the bound.
@@ -502,10 +503,14 @@ defmodule EhosWeb.SignIn.TokenTest do
          context do
       params = exchange_params(context, code(context))
 
-      for {type, body} <- [
-            {"application/json", "{"},
-            {"application/x-www-form-urlencoded", "grant_type=%FF"},
-            {"application/x-www-form-urlencoded", URI.encode_query(params) <> "&state=%00"}
+      unstorable = "the request holds a NUL character, or bytes that are not UTF-8"
+
+      for {type, body, description} <- [
+            {"application/json", "{", "the request cannot be decoded"},
+            {"application/x-www-form-urlencoded", "grant_type=%FF",
+             "the request cannot be decoded"},
+            {"application/x-www-form-urlencoded", URI.encode_query(params) <> "&state=%00",
+             unstorable}
           ] do
         conn =
           build_conn()
@@ -513,8 +518,10 @@ defmodule EhosWeb.SignIn.TokenTest do
           |> put_req_header("content-type", type)
           |> post("/oauth/token", body)
 
-        assert %{"error" => "invalid_request", "error_description" => _} =
-                 json_response(conn, 400)
+        assert json_response(conn, 400) == %{
+                 "error" => "invalid_request",
+                 "error_description" => description
+               }
 
         assert get_resp_header(conn, "cache-control") == ["no-store"]
       end

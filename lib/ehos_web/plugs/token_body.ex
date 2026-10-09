@@ -13,8 +13,9 @@ defmodule EhosWeb.Plugs.TokenBody do
   this reader, the form's and JSON's, whatever their own limits: a token request is a few
   kilobytes, its client assertion the largest part, and its pairs are decoded a second time before
   anyone is authenticated. A longer one is refused by the parser, as one past the parser's own
-  limit is, and answered 413 in OAuth's JSON (`EhosWeb.Plugs.OAuthRefusals`). The multipart parser reads its parts itself, under its own limit, and the token
-  endpoint refuses what it parses, as userinfo reads no token from it.
+  limit is, and answered 413 in OAuth's JSON (`EhosWeb.Plugs.OAuthRefusals`). The multipart
+  parser reads its parts itself, under its own limit, and the token endpoint refuses what it
+  parses, as userinfo reads no token from it.
 
       plug Plug.Parsers, ..., body_reader: {EhosWeb.Plugs.TokenBody, :read_body, []}
   """
