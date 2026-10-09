@@ -200,7 +200,8 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
 
     %{
       status: status(result),
-      detail: get_in(body, ["errors", "detail"]),
+      # EHOS's API answers its own refusals as {"error", "message"} (#328), the routes' as before.
+      detail: get_in(body, ["errors", "detail"]) || body["message"],
       people: if(is_list(body["people"]), do: length(body["people"]))
     }
   end
@@ -252,7 +253,7 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
 
     for {verb, path} <- routes do
       assert match?(
-               %{status: 403, detail: "an application's workload may only read the people"},
+               %{status: 403, detail: "An application's credential may only read the people."},
                api(token, verb, path)
              ),
              "#{verb} #{path} did not refuse the workload as a workload"

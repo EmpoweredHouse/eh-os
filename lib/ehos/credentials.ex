@@ -29,6 +29,7 @@ defmodule Ehos.Credentials do
   alias Ehos.Audit
   alias Ehos.Authority.RoleBinding
   alias Ehos.Credentials.Keys
+  alias Ehos.Deployments
   alias Ehos.Environments
   alias Ehos.Environments.Environment
   alias Ehos.Repo
@@ -517,16 +518,80 @@ defmodule Ehos.Credentials do
 
   def bound_audiences(%Person{}), do: []
 
+  @typedoc """
+  An application × environment where a role of the application is bound to the person, as the
+  terminal reads it (D-89): its audience by name, the address it is renewed for and called at, the
+  roles bound there and what the version in force grants them, each capability described (D-73).
+  """
+  @type bound_application :: %{
+          application: String.t(),
+          environment: String.t(),
+          audience: String.t(),
+          address: String.t(),
+          roles: [String.t()],
+          capabilities: [Applications.described()]
+        }
+
+  @doc """
+  The applications × environments of `bound_audiences/1`, for the signed-in person, each described
+  as `t:bound_application/0`. A role the version in force no longer has is listed and grants
+  nothing, and so does every role where no version is in force: the entry is there with no
+  capabilities, and a credential for it is refused when asked for (FM-16). Three queries, whatever
+  the number of entries.
+  """
+  @spec bound_applications(Scope.t() | nil) :: [bound_application()]
+  def bound_applications(%Scope{person: %Person{id: person_id, disabled_at: nil}}) do
+    bound =
+      Repo.all(
+        from [b, a, e] in held_application_roles(person_id),
+          where: is_nil(e.removed_at),
+          select: {{a.id, e.id}, {a.name, e.name}, b.role}
+      )
+
+    in_force =
+      bound |> Enum.map(&elem(&1, 0)) |> Enum.uniq() |> Applications.described_roles_in_force()
+
+    bound
+    |> Enum.group_by(&Tuple.delete_at(&1, 2), &elem(&1, 2))
+    |> Enum.map(fn {{pair, {application, environment}}, roles} ->
+      roles = Enum.sort(roles)
+
+      capabilities =
+        for %{name: role, capabilities: granted} <- Map.get(in_force, pair, []),
+            role in roles,
+            capability <- granted,
+            uniq: true,
+            do: capability
+
+      %{
+        application: application,
+        environment: environment,
+        audience: "#{application}/#{environment}",
+        address: Deployments.web_address(application, environment),
+        roles: roles,
+        capabilities: Enum.sort_by(capabilities, & &1.name)
+      }
+    end)
+    |> Enum.sort_by(&{&1.application, &1.environment})
+  end
+
+  def bound_applications(_scope), do: []
+
   # The applications × environments where a role of the application is bound to the person, by
   # name and id, each once, in order: what the Credentials page offers, and what the terminal names.
   defp application_bindings(person_id) do
-    from b in RoleBinding,
-      join: a in assoc(b, :application),
-      join: e in assoc(b, :environment),
-      where: b.principal_id == ^person_id and not like(b.role, "ehos.%"),
+    from [_b, a, e] in held_application_roles(person_id),
       distinct: true,
       order_by: [a.name, e.name],
       select: {a.name, e.name, a.id, e.id}
+  end
+
+  # The application's roles bound to the person, each with its application and environment.
+  defp held_application_roles(person_id) do
+    from b in RoleBinding,
+      join: a in assoc(b, :application),
+      join: e in assoc(b, :environment),
+      where: b.principal_id == ^person_id and not like(b.role, "ehos.%")
   end
 
   ## Verifying

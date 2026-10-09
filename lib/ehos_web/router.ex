@@ -80,6 +80,10 @@ defmodule EhosWeb.Router do
     post "/applications/manifests", ManifestController, :create
     post "/ehos-yaml/check", EhosYamlController, :check
     post "/deployments", DeploymentController, :create
+
+    # Stage 7, step 5 (#328): what a person's terminal reads of itself.
+    get "/me/roles", MeController, :roles
+    get "/me/applications", MeController, :applications
   end
 
   # D-80: the people, read and managed through the API, at most 600 calls a minute per principal.
