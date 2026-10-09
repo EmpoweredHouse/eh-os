@@ -36,6 +36,7 @@ defmodule Ehos.SignIn do
   alias Attesto.AuthorizationRequest
   alias Attesto.EndSession
   alias Attesto.ResourceIndicator
+  alias Ehos.Accounts
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Audit
   alias Ehos.Authority
@@ -688,6 +689,10 @@ defmodule Ehos.SignIn do
       {:error, :no_role} ->
         {:refused, :no_role}
 
+      # D-89: the terminal's browser session ended while the code was decided.
+      {:error, :session_ended} ->
+        {:sign_in, :required}
+
       # attesto keeps a code's context only as portable JSON. EhosWeb.StorableText refuses U+0000
       # before it reaches here; anything else attesto refuses is answered, not raised.
       {:error, _unkept} ->
@@ -695,8 +700,9 @@ defmodule Ehos.SignIn do
     end
   end
 
-  defp code_for(person, client, request, {granted, _sid} = grant) do
-    with true <- may_sign_in?(person, client, granted) || {:error, :no_role},
+  defp code_for(person, client, request, {granted, sid} = grant) do
+    with :ok <- session_holds(client, person, sid),
+         true <- may_sign_in?(person, client, granted) || {:error, :no_role},
          {:ok, code} <-
            AuthorizationCode.issue(CodeStore, code_context(person, client, request, grant),
              ttl: @code_ttl_seconds
@@ -704,6 +710,17 @@ defmodule Ehos.SignIn do
       {:ok, code, []}
     end
   end
+
+  # D-89: a terminal's code is issued under the lock signing a person's terminals out holds
+  # exclusively, and only while the browser session asking still exists. A password change ends
+  # that session under the same lock, so a request already under way either commits its code first,
+  # which the change then spends, or finds the session gone and signs the person in again.
+  defp session_holds(%Client{kind: :terminal}, person, sid) do
+    :ok = lock_terminals(person.id, :shared)
+    if Accounts.session_exists?(sid), do: :ok, else: {:error, :session_ended}
+  end
+
+  defp session_holds(_client, _person, _sid), do: :ok
 
   # D-89: any person not disabled signs in to the terminal; its credentials are decided at each
   # renewal. A workload's pages need a role in an application of the granted set (D-64).
