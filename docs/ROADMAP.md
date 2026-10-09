@@ -187,13 +187,15 @@ contract, see CI pass and deploy it through EHOS, without asking us.
 
 *Planned in [stage-7-ehosctl.md](plans/stage-7-ehosctl.md). `ehosctl` carries two planes
 ([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md),
-proposed); this stage builds the governed one, and Stages 13 and 14 the rest.*
+proposed); this stage builds the governed one, and Stages 13 to 15 the rest.*
 
 **What it is for.** To give developers and operators one way in from the terminal, through the same
 API and the same authorization as the console.
 
 - `login`, `roles`, the applications a person can reach, and calling a declared command of an
   application.
+- `people` and `deploy`, over the routes of `/api` that exist; the rest of the console's actions are
+  Stage 15.
 - `installation`: where the installation runs and what it uses, its nodes' and its applications'
   CPU and memory, for the people who run the platform.
 - `verify`: the project checks itself against its own contract.
@@ -356,6 +358,27 @@ environment and one without it is refused, both recorded, and the credential the
 working when it expires.
 
 **Not yet:** recording what a session ran, a break-glass path for the operator's kubeconfig.
+
+---
+
+## Stage 15 · Console parity
+
+*Needs Stage 7's foundation.*
+
+**What it is for.** To make everything the console does reachable through EHOS's API and
+`ehosctl`, so no surface has a private path ([ARCHITECTURE.md §5.7](ARCHITECTURE.md#57-how-the-platform-itself-is-operated),
+[D-12](ADR.md#d-12)).
+
+- Routes in `/api` for what only the console does today: environments (create, remove, bind
+  resources and applications), resources (classify), role bindings (bind, unbind), a version's
+  review and activation, the audit record and a person's own activity, agents. Each calls the
+  function the console calls; a check made only in a page moves into that function first.
+- The `ehosctl` commands over them.
+
+**Done when** every action of the console has a route and a command, and P-4 holds for each: the
+same refusal through the console, the API and `ehosctl` leaves the same audit record.
+
+**Not yet:** passwords, which stay in the browser.
 
 ---
 

@@ -62,7 +62,8 @@ governance (driver 1).
 - **The governed plane** is every command that acts as a person. It holds only what `ehosctl login`
   obtained from EHOS, calls EHOS's API or an application's `/api` with a credential EHOS issued, and
   reaches exactly what the console would decide for that person: `login`, `logout`, `whoami`,
-  `roles`, `apps`, `call`, `credential`, `installation`, and the contacting half of `verify`.
+  `roles`, `apps`, `call`, `credential`, `people`, `deploy`, `installation`, the contacting half
+  of `verify`, and in time every action of the console.
   - `installation` says where the installation runs and what it uses: its nodes with their capacity
     and current CPU and memory, and each environment's and application's usage against its quota,
     read by EHOS from the cluster's metrics API. It needs a platform capability, as the console's

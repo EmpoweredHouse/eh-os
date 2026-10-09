@@ -19,10 +19,11 @@ issue is closed by hand after its closing comment).
 | 4 · `login`, `logout`, `whoami` (ehos-tools) | ☐ | |
 | 5 · The API a person's terminal needs (eh-os) | ☐ | |
 | 6 · `roles`, `apps`, `credential`, `call` (ehos-tools) | ☐ | |
-| 7 · `installation`: where it runs and what it uses (both) | ☐ | |
-| 8 · `verify` (ehos-tools) | ☐ | |
-| 9 · The closing test | ☐ | |
-| 10 · Close the stage | ☐ | |
+| 7 · `people` and `deploy` (ehos-tools) | ☐ | |
+| 8 · `installation`: where it runs and what it uses (both) | ☐ | |
+| 9 · `verify` (ehos-tools) | ☐ | |
+| 10 · The closing test | ☐ | |
+| 11 · Close the stage | ☐ | |
 
 **Current:** step 0. D-87 waits for the user's acceptance; steps 2 and 3 may start once it is
 accepted, beside each other.
@@ -59,6 +60,8 @@ ehosctl roles [--app A] [--env E]
 ehosctl apps
 ehosctl call <app> <capability> [field=value … | --data @file.json] [--env E]
 ehosctl credential <app> [--env E]
+ehosctl people list | invite | rename | disable | enable
+ehosctl deploy <app> --env E --image <repository>@sha256:… --manifest <file>
 ehosctl installation
 ehosctl verify
 ```
@@ -70,6 +73,11 @@ ehosctl verify
   the configuration's shape) are `T-xx` records there (T-01). Open issues there that touch
   `ehosctl`: #62 (a newer release goes unnoticed) and #63 (`init` into an existing repository);
   neither is a step of this stage.
+The console's other actions (environments, resources, role bindings, approving a version, the audit
+record, agents) have no route in `/api` yet: their functions exist and decide and record, but only
+the console calls them. They are Stage 15, "Console parity", so this stage takes only the commands
+whose API exists (`people`, `deploy`).
+
 - **`eh-os-contract`**: nothing expected. If `call` needs a capability's fields in the manifest to
   validate before sending, that is a change to `eh_os_contract.manifest`, decided on step 6's issue.
 
@@ -140,7 +148,15 @@ come as `field=value` or `--data @file.json`; a command that creates its aggrega
 with the refused code. `credential` prints a credential for curl and scripts. How this relates to
 D-12's generated client is decided on the issue.
 
-### 7 · `installation`: where it runs and what it uses (both)
+### 7 · `people` and `deploy` (ehos-tools)
+
+Commands over routes that exist: `people` over `/api/people` (D-80), `deploy` over
+`POST /api/deployments` (D-52, D-53), each refusal shown in step 1's words. `people invite` says
+whether the invitation was mailed and never prints a link (D-80). Passwords stay in the browser:
+there is no command that sets or resets one. Deploying from CI needs a deployment identity, which
+is Stage 8's.
+
+### 8 · `installation`: where it runs and what it uses (both)
 
 - eh-os: the installation's description (name, provider, region, size, the console's address) given
   to the chart by `mix ehos.install` and `mix ehos.cluster`; the governance plane reads the cluster's
@@ -152,22 +168,22 @@ D-12's generated client is decided on the issue.
 - Where the metrics API is absent (a managed cluster without metrics-server), the usage says so and
   the rest is shown.
 
-### 8 · `verify` (ehos-tools)
+### 9 · `verify` (ehos-tools)
 
 In an application's directory, under its pinned toolchain as `init` runs: compile with warnings as
 errors, `mix eh_os_contract.check`, `mix eh_os_contract.manifest`; then, when signed in, the
 `ehos.yaml` and the manifest checked by EHOS (`POST /api/ehos-yaml/check`). It submits nothing:
 a candidate in an ephemeral environment is Stage 8's.
 
-### 9 · The closing test
+### 10 · The closing test
 
 In CI's Cluster job, with a released `ehosctl` binary against the local cluster: a person signs in
-(the browser's part driven by the test), sees their roles, calls a command on ehos-ledger and is
-accepted; a second person without the capability is refused, and the refusal's audit record is the
+(the browser's part driven by the test), sees their roles, deploys ehos-ledger by digest with `deploy`, calls a command on it
+and is accepted; a second person without the capability is refused, and the refusal's audit record is the
 same as for the same call through the API (FM-21, P-4); `installation` answers a holder of a
 platform capability and refuses the other, recorded; `verify` passes on ehos-ledger's checkout.
 
-### 10 · Close the stage
+### 11 · Close the stage
 
 The evidence record from the milestone's closing comments, the roadmap's status line, the milestone
 closed, and `ehosctl`'s release named in it.
@@ -178,7 +194,10 @@ closed, and `ehosctl`'s release named in it.
 - Reaching an application's database or port, `db connect` and `tunnel` (D-87; its own stage, after
   Stage 8's secrets).
 - The device flow, for a terminal without a browser.
-- Submitting a candidate, environments and promotion (Stage 8).
+- Submitting a candidate, environments and promotion, and deploying from CI as a deployment identity
+  (Stage 8).
+- Environments, resources, role bindings, approvals, the audit record and agents through the API
+  and `ehosctl` (Stage 15).
 - MCP, and agents acting through `ehosctl`.
 - A Homebrew tap, until ehos-tools is public.
 
