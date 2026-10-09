@@ -3,7 +3,9 @@
 The record that closes Stage 11, per [TESTING.md](../TESTING.md#evidence). Every result cites a
 build, never a date alone.
 
-**Status: closed** on the merge of this record, without a release tag, as Stages 10 and 12 closed.
+**Status: closed** on the merge of this record, and released as EHOS 0.4.0 (`v0.4.0`), with the
+user's yes, on 9 October 2026. 0.4.0 carries Stages 10, 11 and 12, and the role picker from
+`ehos_design` 0.2.0 (PR #302).
 Each step's record of decisions and proof is its issue under the
 [Stage 11 milestone](https://github.com/EmpoweredHouse/eh-os/milestone/3), from step 1's issue
 (#229) to step 10's (#299), with eh-os-contract#252 for step 8.
