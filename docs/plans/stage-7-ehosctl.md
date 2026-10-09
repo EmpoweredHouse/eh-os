@@ -15,7 +15,7 @@ issue is closed by hand after its closing comment).
 | 0 · This plan, D-87, the stage in ROADMAP.md and TESTING.md | ☑ merged on 9 October 2026 (`aad84c1`) | PR [#313](https://github.com/EmpoweredHouse/eh-os/pull/313); D-87 accepted on 9 October 2026 |
 | 1 · The words | ☑ merged on 9 October 2026 (`769501a`) | [#314](https://github.com/EmpoweredHouse/eh-os/issues/314); PR #318; follow-up #317 |
 | 2 · The CLI's foundation (ehos-tools) | ☑ merged on 9 October 2026 (ehos-tools `a763457`), not released (the user's choice) | [#315](https://github.com/EmpoweredHouse/eh-os/issues/315); [ehos-tools#72](https://github.com/EmpoweredHouse/ehos-tools/issues/72), ehos-tools PR #74; T-06, T-07 |
-| 3 · How `ehosctl` signs in (eh-os) | ◐ | [#319](https://github.com/EmpoweredHouse/eh-os/issues/319); PR #320, D-89 proposed |
+| 3 · How `ehosctl` signs in (eh-os) | ◐ | [#319](https://github.com/EmpoweredHouse/eh-os/issues/319); PRs #320, #321; D-89 accepted on 9 October 2026 |
 | 4 · `login`, `logout`, `whoami` (ehos-tools) | ☐ | |
 | 5 · The API a person's terminal needs (eh-os) | ☐ | |
 | 6 · `roles`, `apps`, `credential`, `call` (ehos-tools) | ☐ | |
@@ -29,12 +29,12 @@ issue is closed by hand after its closing comment).
 | 14 · The closing test | ☐ | |
 | 15 · Close the stage | ☐ | |
 
-**Current:** step 3, [#319](https://github.com/EmpoweredHouse/eh-os/issues/319): D-89 is proposed in
-PR #320, and the provider's changes follow its acceptance. Steps 1 and 2 are merged; step 2's
-`ehosctl` waits for a later step's release.
+**Current:** step 3, [#319](https://github.com/EmpoweredHouse/eh-os/issues/319): D-89 is accepted;
+the provider's changes are next. Steps 1 and 2 are merged; step 2's `ehosctl` waits for a later
+step's release.
 
-**Next:** the user accepts or changes D-89. Step 4, `login` in ehos-tools, can start once D-89 is
-accepted; step 5, the API for the terminal, can start now.
+**Next:** the provider's changes for D-89, here. Step 4, `login` in ehos-tools, can start beside
+them against D-89; step 5, the API for the terminal, can start now.
 
 ## Context
 
@@ -147,17 +147,18 @@ nothing; steps 2 and 6 print its words.
 
 ### 3 · How `ehosctl` signs in (eh-os)
 
-A decision record first: `ehosctl` as a public client of EHOS's provider, `authorization_code` with
-PKCE and a loopback redirect (RFC 8252), the token's audience `ehos`, its lifetime and refresh, and
-how the token for EHOS becomes a credential for an application × environment (a call to EHOS,
-decided from the bindings in force, refused and recorded as FM-16). Discovery publishes what the
-provider now offers (D-44). The device flow (RFC 8628) is weighed there and left for later unless
-the record finds a reason.
+D-89 first: `ehosctl` as one public client of D-64's provider, PKCE through a loopback redirect,
+each credential a renewal naming its audience. Its limits (the user's choice): a fresh password at
+`login`, seven days absolute, three idle, apart from the browser's session. Then the provider's
+changes: the client, loopback matching, `max_age`, the client's own limits, a revocation endpoint,
+discovery, and the console's list of a person's signed-in terminals, each revocable by them or by a
+people manager. The conformance gate (D-66) runs again.
 
 ### 4 · `login`, `logout`, `whoami` (ehos-tools)
 
-`login <url>` opens the browser, listens on the loopback address, and keeps the token where step 2's
-record says (a file readable only by the user, or the system's keychain: a `T-xx`). `whoami` says
+`login <url>` opens the browser, listens on the loopback address, and keeps the refresh token in the
+system's keychain, else a file only the user reads (D-89; how is a `T-xx`), never on a process's
+command line, with a lock around each renewal. `whoami` says
 who, in which installation, until when. `logout` forgets the token and ends the session at EHOS.
 
 ### 5 · The API a person's terminal needs (eh-os)

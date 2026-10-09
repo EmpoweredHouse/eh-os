@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-09
 decision-makers: [Emil]
 consulted: []
@@ -8,7 +8,9 @@ consulted: []
 # D-89 · `ehosctl` signs a person in as a public client of EHOS's provider, through a loopback redirect, and gets each credential by a renewal that names its audience
 
 Extends [D-64](0064-people-sign-in-to-applications-through-ehos-with-oidc.md): EHOS's provider gains
-one client that is not a workload, the terminal.
+one client that is not a workload, the terminal. Amends
+[D-66](0066-pkce-stays-required-and-the-conformance-gate-runs-the-basic-modules-with-private-key-jwt.md)'s
+sign-in limits for that one client.
 
 ## Context and problem statement
 
@@ -43,7 +45,8 @@ from a flag, and machines never sign in.
 4. **As little new surface on the provider as possible.** It is security-critical and passes the
    OpenID Foundation's conformance suite
    ([D-66](0066-pkce-stays-required-and-the-conformance-gate-runs-the-basic-modules-with-private-key-jwt.md)).
-5. Signing in about once a working day, not every ten minutes.
+5. Typing a password about once a week, not every day: a terminal is used all week, and a sign-in
+   that ends every evening is one people work around.
 
 ## Considered options
 
@@ -89,17 +92,35 @@ terminal that the provider does not already issue (drivers 1, 3, 4).
 - **Renewals do not race.** A refresh token used twice revokes the whole sign-in (RFC 9700 §4.14),
   and two commands in two shells would do exactly that. `ehosctl` holds a lock on its stored token
   for the length of a renewal; how it does so is ehos-tools' record.
-- **How long it lives.** D-66's limits, unchanged: twelve hours from the person's sign-in at EHOS
-  (`auth_time`), so a terminal signed in from a browser session eight hours old has four. `ehosctl
-  whoami` says until when. Signing in again from the browser renews it.
-- **Where the token is kept** is the terminal's: readable by the person alone, never printed.
-  `ehosctl credential` prints a credential, ten minutes long, and never the refresh token. The choice
-  of file or system keychain is ehos-tools' `T-xx`.
-- **Signing out.** `ehosctl logout` revokes the terminal's refresh tokens, and only those: a
-  revocation endpoint ([RFC 7009](https://www.rfc-editor.org/rfc/rfc7009)) that accepts the
-  `ehosctl` client's refresh tokens and nothing else. The browser stays signed in. Signing out of
-  the console or of an application's pages ends the EHOS session, and with it, as D-64 says, every
-  refresh token that session issued, the terminal's included.
+- **How long it lives** (the user's choice, 9 October 2026). The terminal's sign-in has limits of
+  its own, which amend D-66's twelve hours for this client alone:
+  - **a fresh password at every `ehosctl login`**: the authorization request carries `max_age=0`, so
+    EHOS asks for the password even when the browser is signed in, and the limits run from that
+    moment, not from an older browser session;
+  - **seven days absolute** from that sign-in;
+  - **three days idle**: a sign-in no command renewed for three days ends, so a laptop left in a
+    drawer signs itself out, and a weekend does not;
+  - **renewal decides again**, as D-64 says: each ten-minute credential is decided from the bindings
+    in force, so a removed role binding or a disabled person stops the terminal within ten minutes,
+    whatever is left of the seven days.
+
+  `ehosctl whoami` says until when.
+- **Where the token is kept** (the user's choice, 9 October 2026): in the system's keychain where
+  there is one (macOS Keychain, the Secret Service on Linux), otherwise in a file readable by the
+  person alone, with a warning that says so. Never on a process's command line, never printed:
+  `ehosctl credential` prints a credential, ten minutes long, and never the refresh token. How, and
+  the cached credentials and the lock beside it, are ehos-tools' `T-xx`.
+- **Signing out, and the terminal apart from the browser.** A terminal's sign-in is its own: signing
+  out of the console or of an application's pages does not end it, and `ehosctl logout` does not
+  sign the browser out. This departs from D-64's "one sign-in" for this client only, since a
+  seven-day sign-in tied to a browser session would end whenever the browser does. It ends by:
+  - `ehosctl logout`, through a revocation endpoint ([RFC 7009](https://www.rfc-editor.org/rfc/rfc7009))
+    that accepts the `ehosctl` client's refresh tokens and nothing else;
+  - **the console's list of signed-in terminals** (the user's choice, 9 October 2026): each person
+    sees their terminals' sign-ins, with when each was signed in and last renewed, and revokes any of
+    them, a lost laptop's for one; someone holding `ehos.people.manage` can revoke a person's, as
+    they can disable the person. Each revocation is recorded;
+  - its limits, a refresh token used twice, or the person disabled.
 - **Discovery.** `/.well-known/openid-configuration` lists `none` among the token endpoint's
   authentication methods and gains `revocation_endpoint`, since the provider now offers both
   ([D-44](0044-issuer-publishes-credential-metadata.md) expected this). Nothing else becomes
@@ -117,6 +138,9 @@ terminal that the provider does not already issue (drivers 1, 3, 4).
   program asked. Mitigation: the code is bound to the PKCE verifier, the redirect never leaves the
   machine, and what a stolen code would give is what the person could already get on the
   Credentials page.
+- Bad, because a refresh token now lives seven days on a laptop, where a browser's lives twelve
+  hours. Mitigation: the keychain by default, three days idle, every renewal decided again, reuse of a
+  token ending the sign-in, and a revocation anyone can make from the console.
 - Bad, because `login` needs a browser on the same machine. Over SSH, the person forwards the port
   or signs in locally; the device flow is weighed again when someone needs it (below).
 - Bad, because the provider changes: a client kind, loopback matching, a revocation endpoint.
@@ -133,6 +157,9 @@ terminal that the provider does not already issue (drivers 1, 3, 4).
   exchange without the PKCE verifier; a public client at `client_credentials`; and a workload
   client's token at the revocation endpoint.
 - A test uses one refresh token twice and the sign-in ends (RFC 9700 §4.14).
+- Tests end a terminal's sign-in at seven days, and after three days unrenewed; one signs the
+  console out and the terminal still renews; one revokes a terminal from the console's list, and the
+  next renewal is refused and the revocation recorded.
 - The OpenID Foundation's conformance gate (D-66) passes over the changed provider.
 
 ## Pros and cons of the options
@@ -170,7 +197,8 @@ terminal that the provider does not already issue (drivers 1, 3, 4).
 
 ## More information
 
-Decided under [#319](https://github.com/EmpoweredHouse/eh-os/issues/319), Stage 7's step 3.
+Decided under [#319](https://github.com/EmpoweredHouse/eh-os/issues/319), Stage 7's step 3, and accepted
+by the user on 9 October 2026.
 
 - Revisit the device flow when a person needs `ehosctl` where no browser can reach it, with its
   phishing mitigations (showing the terminal's host name, a short code lifetime) in the record that
