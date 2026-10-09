@@ -960,6 +960,13 @@ browser. Both go through the EHOS API, which is also open to a customer's own sy
 through MCP. None of them has a private path: whatever the console can do, the CLI can do, and an
 agent reaches the same decision a person does (P-4).
 
+`ehosctl` is also the operator's tool, and each of its commands belongs to one of two planes
+([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md),
+proposed). The governed plane acts only as the person who signed in, through the API above, and
+reaching an application's database or port belongs to it: EHOS decides and records it. The platform
+plane (making the server, installing and upgrading EHOS) acts with a cloud account, an SSH key or a
+kubeconfig, works while EHOS is down, and never reaches an application's data.
+
 One installation holds one company ([D-08](ADR.md#d-08)), many projects and many processes, and
 most are not reachable from outside at all. EHOS decides which workloads are exposed and at what
 address, so "where does Sales live" is a platform answer rather than something each team arranges

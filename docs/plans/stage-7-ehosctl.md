@@ -1,0 +1,195 @@
+# Stage 7 · `ehosctl`
+
+## Status / handoff
+
+Updated at the end of every session. A new session starts here, then reads the step it is on.
+
+A step's row holds its state (☐ / ◐ / ☑), its issue and its pull requests; the reasons, decisions
+and evidence go on the issue (`CONTRIBUTING.md`, "Where the work is recorded"). Everything the
+stage opens is under the Stage 7 milestone; a step's issue is opened when the step starts, in
+eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its own, and the eh-os
+issue is closed by hand after its closing comment).
+
+| Step | State | Issue and pull requests |
+| --- | --- | --- |
+| 0 · This plan, D-87, the stage in ROADMAP.md and TESTING.md | ◐ | this branch, `stage-7/plan`; D-87 proposed |
+| 1 · The words | ☐ | |
+| 2 · The CLI's foundation (ehos-tools) | ☐ | |
+| 3 · How `ehosctl` signs in (eh-os) | ☐ | |
+| 4 · `login`, `logout`, `whoami` (ehos-tools) | ☐ | |
+| 5 · The API a person's terminal needs (eh-os) | ☐ | |
+| 6 · `roles`, `apps`, `credential`, `call` (ehos-tools) | ☐ | |
+| 7 · `installation`: where it runs and what it uses (both) | ☐ | |
+| 8 · `verify` (ehos-tools) | ☐ | |
+| 9 · The closing test | ☐ | |
+| 10 · Close the stage | ☐ | |
+
+**Current:** step 0. D-87 waits for the user's acceptance; steps 2 and 3 may start once it is
+accepted, beside each other.
+
+**Next:** the user accepts or changes D-87; then the milestone, and step 1's issue.
+
+## Context
+
+`ehosctl` exists in ehos-tools (0.2.0) with one command, `init`, which creates an application from
+the `ehos_app` template and needs no EHOS. It is a Burrito binary for four platforms, installed
+with mise, and its command line is read by hand (`Ehosctl.CLI`). It has no HTTP client, no
+configuration and no notion of an installation.
+
+EHOS has what the governed commands stand on: the credential (D-33) for an application × environment
+or for EHOS's API, issued today only by the console's Credentials page; the provider of Stage 9
+with `authorization_code` and PKCE, `refresh_token` and `client_credentials`, and no client for a
+terminal; `/api` behind `EhosWeb.Plugs.APIAuth`, with manifests, the `ehos.yaml` check, deployments
+and people, but no roles, no applications and no credentials. An application serves its commands,
+recordings and queries at `/api/commands|records|queries/<app>.<name>` through `EhOsContract.Plug`,
+and its `Authorizer` records every decision, refusals included.
+
+[D-87](../adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)
+(proposed) makes `ehosctl` one tool with two planes. This stage builds the governed plane's first
+commands; the platform plane and governed access to an application's data are later stages
+(ROADMAP.md).
+
+The commands, as this stage leaves them:
+
+```text
+ehosctl init <name>                          # exists; needs no EHOS
+ehosctl login <url> | logout | whoami
+ehosctl roles [--app A] [--env E]
+ehosctl apps
+ehosctl call <app> <capability> [field=value … | --data @file.json] [--env E]
+ehosctl credential <app> [--env E]
+ehosctl installation
+ehosctl verify
+```
+
+## Work in other repositories
+
+- **`ehos-tools`**: steps 2, 4, 6, 8 and the CLI's half of step 7, each with an issue there and a
+  release of `ehosctl`. Its own decisions (the parser and output libraries, where the token is kept,
+  the configuration's shape) are `T-xx` records there (T-01). Open issues there that touch
+  `ehosctl`: #62 (a newer release goes unnoticed) and #63 (`init` into an existing repository);
+  neither is a step of this stage.
+- **`eh-os-contract`**: nothing expected. If `call` needs a capability's fields in the manifest to
+  validate before sending, that is a change to `eh_os_contract.manifest`, decided on step 6's issue.
+
+## The steps
+
+Each is a few lines until it starts; its issue then holds the detail.
+
+### 0 · This plan, D-87, the stage in ROADMAP.md and TESTING.md
+
+This file, D-87, Stage 7 in `docs/ROADMAP.md` with the two stages D-87 moves out of it, its row in
+`docs/TESTING.md`, §5.7 of `docs/ARCHITECTURE.md`, and the milestone.
+
+### 1 · The words
+
+The roadmap sets the terminal's words as the product's. A list in `docs/` of the nouns a person
+reads in the CLI and the console (installation, application, environment, deployment, capability,
+role, binding, credential, person, agent, workload, and the kinds of capability: command, query,
+recording), each with one sentence and the record that defines it, and the refusal reasons a person
+can be shown, in the words they are shown in. The console's labels that disagree are listed on the
+issue and changed in the step that next touches them.
+
+### 2 · The CLI's foundation (ehos-tools)
+
+- A parser library for commands, subcommands, options and help instead of `Ehosctl.CLI`'s `case`:
+  Optimus is the first candidate; terminal output (tables, progress, prompts) from Owl. A `T-xx`
+  record for both, with the options they beat (D-87 notes Go and cobra as the alternative to
+  record).
+- Every command declares its plane (D-87), and a test fails on a command without one.
+- Installations as named contexts in the user's configuration directory, one current, as kubectl's
+  contexts; `--installation` on every governed command.
+- Output: words for a person by default, `--json` for scripts; errors on stderr, in the words of
+  step 1, with a stable exit code per kind (refused, not signed in, unreachable, invalid).
+- `init` moves onto it unchanged, and its tests pass as they are.
+
+### 3 · How `ehosctl` signs in (eh-os)
+
+A decision record first: `ehosctl` as a public client of EHOS's provider, `authorization_code` with
+PKCE and a loopback redirect (RFC 8252), the token's audience `ehos`, its lifetime and refresh, and
+how the token for EHOS becomes a credential for an application × environment (a call to EHOS,
+decided from the bindings in force, refused and recorded as FM-16). Discovery publishes what the
+provider now offers (D-44). The device flow (RFC 8628) is weighed there and left for later unless
+the record finds a reason.
+
+### 4 · `login`, `logout`, `whoami` (ehos-tools)
+
+`login <url>` opens the browser, listens on the loopback address, and keeps the token where step 2's
+record says (a file readable only by the user, or the system's keychain: a `T-xx`). `whoami` says
+who, in which installation, until when. `logout` forgets the token and ends the session at EHOS.
+
+### 5 · The API a person's terminal needs (eh-os)
+
+Through the console's functions, with the same checks, each refusal recorded:
+
+- the roles bound to the caller, by application and environment (what My roles shows);
+- the applications and environments where the caller holds a role, with each deployment's address
+  and its capabilities by kind;
+- a credential for an application × environment (what the Credentials page issues).
+
+A decision record only if one of these crosses the threshold; otherwise the shapes are decided on
+the issue.
+
+### 6 · `roles`, `apps`, `credential`, `call` (ehos-tools)
+
+`call` finds the capability's kind in what step 5 returns and sends a command or a recording as
+`POST`, a query as `GET`, with a credential it asked EHOS for and keeps until it expires. Fields
+come as `field=value` or `--data @file.json`; a command that creates its aggregate gets an
+`idempotency-key` the CLI makes and prints. A refusal prints its reason in step 1's words and exits
+with the refused code. `credential` prints a credential for curl and scripts. How this relates to
+D-12's generated client is decided on the issue.
+
+### 7 · `installation`: where it runs and what it uses (both)
+
+- eh-os: the installation's description (name, provider, region, size, the console's address) given
+  to the chart by `mix ehos.install` and `mix ehos.cluster`; the governance plane reads the cluster's
+  metrics API (metrics-server, which k3s runs) for each node's capacity and use, and each
+  environment's and application's CPU and memory against its namespace's quota; an RBAC rule in the
+  chart for that and nothing more. One function, read by the console and by a route of `/api`,
+  behind a platform capability (D-82); refused and recorded without one.
+- ehos-tools: `ehosctl installation` prints it.
+- Where the metrics API is absent (a managed cluster without metrics-server), the usage says so and
+  the rest is shown.
+
+### 8 · `verify` (ehos-tools)
+
+In an application's directory, under its pinned toolchain as `init` runs: compile with warnings as
+errors, `mix eh_os_contract.check`, `mix eh_os_contract.manifest`; then, when signed in, the
+`ehos.yaml` and the manifest checked by EHOS (`POST /api/ehos-yaml/check`). It submits nothing:
+a candidate in an ephemeral environment is Stage 8's.
+
+### 9 · The closing test
+
+In CI's Cluster job, with a released `ehosctl` binary against the local cluster: a person signs in
+(the browser's part driven by the test), sees their roles, calls a command on ehos-ledger and is
+accepted; a second person without the capability is refused, and the refusal's audit record is the
+same as for the same call through the API (FM-21, P-4); `installation` answers a holder of a
+platform capability and refuses the other, recorded; `verify` passes on ehos-ledger's checkout.
+
+### 10 · Close the stage
+
+The evidence record from the milestone's closing comments, the roadmap's status line, the milestone
+closed, and `ehosctl`'s release named in it.
+
+## Not in this stage
+
+- The platform plane in `ehosctl`: `server`, `install`, `doctor` (D-87; its own stage).
+- Reaching an application's database or port, `db connect` and `tunnel` (D-87; its own stage, after
+  Stage 8's secrets).
+- The device flow, for a terminal without a browser.
+- Submitting a candidate, environments and promotion (Stage 8).
+- MCP, and agents acting through `ehosctl`.
+- A Homebrew tap, until ehos-tools is public.
+
+## Risks
+
+- **A public client in the provider.** A client with no secret is where a mistake hands someone
+  else's session to a terminal. Step 3's record and its tests come before its code, and the
+  conformance gate (D-66) runs again.
+- **Two repositories, two releases.** A CLI released before its API is merged fails against a
+  released EHOS. Each CLI step starts after its API step is merged, and `ehosctl` says which EHOS
+  versions it speaks to.
+- **A token on a laptop.** It is a person's access to every application they hold a role in until
+  it expires. Its lifetime and where it is kept are step 3's and step 4's records, not defaults.
+- **The closing test drives a browser sign-in from CI.** Stage 9's cluster tests already do; the
+  test reuses their way rather than adding a back door for the CLI.
