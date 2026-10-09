@@ -13,9 +13,9 @@ issue is closed by hand after its closing comment).
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · This plan, D-87, the stage in ROADMAP.md and TESTING.md | ☑ merged on 9 October 2026 (`aad84c1`) | PR [#313](https://github.com/EmpoweredHouse/eh-os/pull/313); D-87 accepted on 9 October 2026 |
-| 1 · The words | ◐ | [#314](https://github.com/EmpoweredHouse/eh-os/issues/314); follow-up #317 |
+| 1 · The words | ☑ merged on 9 October 2026 (`769501a`) | [#314](https://github.com/EmpoweredHouse/eh-os/issues/314); PR #318; follow-up #317 |
 | 2 · The CLI's foundation (ehos-tools) | ☑ merged on 9 October 2026 (ehos-tools `a763457`), not released (the user's choice) | [#315](https://github.com/EmpoweredHouse/eh-os/issues/315); [ehos-tools#72](https://github.com/EmpoweredHouse/ehos-tools/issues/72), ehos-tools PR #74; T-06, T-07 |
-| 3 · How `ehosctl` signs in (eh-os) | ☐ | |
+| 3 · How `ehosctl` signs in (eh-os) | ◐ | [#319](https://github.com/EmpoweredHouse/eh-os/issues/319); PR #320, D-89 proposed |
 | 4 · `login`, `logout`, `whoami` (ehos-tools) | ☐ | |
 | 5 · The API a person's terminal needs (eh-os) | ☐ | |
 | 6 · `roles`, `apps`, `credential`, `call` (ehos-tools) | ☐ | |
@@ -29,13 +29,12 @@ issue is closed by hand after its closing comment).
 | 14 · The closing test | ☐ | |
 | 15 · Close the stage | ☐ | |
 
-**Current:** step 1, [#314](https://github.com/EmpoweredHouse/eh-os/issues/314), on branch
-`stage-7/01-the-words`. Steps 2 and 3 may start beside it.
+**Current:** step 3, [#319](https://github.com/EmpoweredHouse/eh-os/issues/319): D-89 is proposed in
+PR #320, and the provider's changes follow its acceptance. Steps 1 and 2 are merged; step 2's
+`ehosctl` waits for a later step's release.
 
-Step 2 is merged in ehos-tools (PR #74), unreleased until a later step's release; step 3's D-89 is
-proposed in PR #320.
-
-**Next:** step 3's decision record, how `ehosctl` signs in.
+**Next:** the user accepts or changes D-89. Step 4, `login` in ehos-tools, can start once D-89 is
+accepted; step 5, the API for the terminal, can start now.
 
 ## Context
 
