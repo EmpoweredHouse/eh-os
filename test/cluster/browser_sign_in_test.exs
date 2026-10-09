@@ -63,6 +63,11 @@ defmodule Ehos.Cluster.BrowserSignInTest do
     for {_name, %{"deployment" => deployment}} <- deployments,
         do: await_deployment(deployment, "active", 600)
 
+    # EHOS itself, which a run just after an install reached before it answered.
+    await("EHOS did not answer", 60, fn ->
+      match?({:ok, %Req.Response{status: 200}}, request("/", retry: false))
+    end)
+
     # Active is its pods ready; its route and certificate may take a moment more.
     for host <- [@ledger, @journal] do
       await("#{host} did not answer", 60, fn ->
@@ -157,9 +162,16 @@ defmodule Ehos.Cluster.BrowserSignInTest do
            headers: [{"accept", "text/html"}, {"sec-fetch-mode", "navigate"}]
          ) do
       {:ok, response} -> {keep(jar, host, response), response}
-      {:error, exception} -> flunk("#{host}#{URI.parse(url).path}: #{exception.__struct__}")
+      # Never the whole path: a sign-in link's is a credential.
+      {:error, exception} -> flunk("#{host} #{first_segment(url)}: #{inspect(reason(exception))}")
     end
   end
+
+  defp first_segment(url),
+    do: "/" <> (url |> URI.parse() |> Map.get(:path, "/") |> Path.split() |> Enum.at(1, ""))
+
+  defp reason(%{reason: reason}), do: reason
+  defp reason(exception), do: exception.__struct__
 
   # A cookie the response deletes (`Max-Age=0`, as Plug deletes one) leaves the jar, as a browser
   # drops it; Path and Domain are not kept, since every cookie here is the host's own at `/`.
@@ -267,7 +279,7 @@ defmodule Ehos.Cluster.BrowserSignInTest do
            headers: [{"x-csrf-token", csrf}, {"accept", "application/json"}]
          ) do
       {:ok, response} -> {keep(jar, @ledger, response), {response.status, response.body}}
-      {:error, exception} -> flunk("#{path}: #{exception.__struct__}")
+      {:error, exception} -> flunk("#{path}: #{inspect(reason(exception))}")
     end
   end
 
