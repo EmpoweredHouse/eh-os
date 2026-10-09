@@ -78,13 +78,6 @@ ehosctl versions
 ehosctl changelog <ehosctl | ehos | ehos_app | eh_os_contract> [--since <version>] [--web]
 ```
 
-## Work in other repositories
-
-- **`ehos-tools`**: steps 2, 4, 6, 8 and the CLI's half of step 7, each with an issue there and a
-  release of `ehosctl`. Its own decisions (the parser and output libraries, where the token is kept,
-  the configuration's shape) are `T-xx` records there (T-01). Open issues there that touch
-  `ehosctl`: #62 (a newer release goes unnoticed) and #63 (`init` into an existing repository);
-  neither is a step of this stage.
 **Console parity is part of this stage** (the user's choice, 9 October 2026). The console's other
 actions (environments, resources, role bindings, approving a version, the audit record, agents) have
 no route in `/api` yet: their functions take the person's scope, decide and record through
@@ -92,8 +85,24 @@ no route in `/api` yet: their functions take the person's scope, decide and reco
 function, and a command. A check made only in a page (a `mount`, `EhosWeb.Authorize`) moves into
 the function first, so the API is never wider than the console.
 
-- **`eh-os-contract`**: nothing expected. If `call` needs a capability's fields in the manifest to
-  validate before sending, that is a change to `eh_os_contract.manifest`, decided on step 6's issue.
+## Work in other repositories
+
+- **`ehos-tools`**: steps 2, 4, 6, 7, 12 and the CLI's half of steps 8 to 11 and 13, each with an
+  issue there and a release of `ehosctl`. Its own decisions (the parser and output libraries, where
+  the token is kept, the configuration's shape) are `T-xx` records there (T-01). Also there:
+  - the template's CI runs `ehosctl verify` (step 12);
+  - release notes from each package's `CHANGELOG.md` instead of GitHub's list of pull requests
+    (step 13);
+  - [#62](https://github.com/EmpoweredHouse/ehos-tools/issues/62), a newer release going unnoticed,
+    closed by step 13;
+  - [#71](https://github.com/EmpoweredHouse/ehos-tools/issues/71), the template's CI as one reusable
+    workflow, and [#63](https://github.com/EmpoweredHouse/ehos-tools/issues/63), `init` into an
+    existing repository: neither is a step of this stage.
+- **`eh-os-contract`**: GitHub releases with notes from its changelog once it tags again (step 13,
+  T-05). If `call` needs a capability's fields in the manifest to validate before sending, that is a
+  change to `eh_os_contract.manifest`, decided on step 6's issue.
+- **eh-os's own release** (step 13): a tag publishes a GitHub release with its `CHANGELOG.md` section
+  and the digest of the image index, which `versions`, `changelog` and Stage 13's `upgrade` read.
 
 ## The steps
 
@@ -175,7 +184,11 @@ is Stage 8's.
 eh-os: routes for listing, showing, creating and removing an environment, binding and unbinding its
 default resources and an application's, and listing and classifying resources (D-54, D-57, D-82's
 platform capabilities). ehos-tools: `env` and `resources`. Registering a resource stays a platform
-operation (`mix ehos.resources.register` today) until its own decision.
+operation (`mix ehos.resources.register` today) until its own decision. Once this step and step 7 are merged,
+`mix ehos.environment.create` and `mix ehos.invite` are removed (D-87): a contributor's local
+cluster is set up through `ehosctl`, except the first administrator, which stays a server-side
+operation. `mix ehos.environment.write_objects` goes with them unless its issue finds a use the API
+does not cover.
 
 ### 9 · Role bindings and a version's approval through the API and `ehosctl` (both)
 
@@ -234,9 +247,13 @@ installation runs, and in an application's directory its `ehos_app`, `eh_os_cont
 - **`ehosctl changelog`** prints a component's release notes between two versions, by default from
   the one in use to the newest; `--web` opens the release page.
 - **Releases on GitHub, first.** Each repository's release tag publishes a GitHub release whose notes
-  are its `CHANGELOG.md` section, not a list of pull requests: eh-os has tags and no releases, and
-  eh-os-contract neither while it follows `main` (T-05); there `versions` reports the commit in use
-  and how far behind `main` it is. While the repositories are private, GitHub's API is read with the
+  are its `CHANGELOG.md` section, not a list of pull requests, made by its CI on the tag:
+  - eh-os: tags only today; its release also names the image index's digest;
+  - ehos-tools: releases exist, with GitHub's generated notes; one release per package tag
+    (`ehosctl-v…`, `ehos_app-v…`, `ehos_design-v…`), each with its package's section;
+  - eh-os-contract: tags (`v0.2.x`) and no releases; generated applications follow its `main`
+    (T-05), so `versions` reports the commit in use and how far behind `main` it is until they pin
+    a tag again. While the repositories are private, GitHub's API is read with the
   token the developer already gives mise (`MISE_GITHUB_TOKEN` or `GITHUB_TOKEN`), and `ehosctl`
   says so when it has none.
 

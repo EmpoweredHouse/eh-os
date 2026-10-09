@@ -344,7 +344,9 @@ platform plane).
   what changed, then the same installation with the newer image, waiting until the console answers.
   A version is resolved to its published index digest, so nobody copies a digest from a CI job's
   summary; a release of EHOS therefore names its digest. A downgrade is refused unless asked for,
-  since migrations do not run backwards.
+  since migrations do not run backwards. Before an upgrade whose migrations change the governance
+  database, it asks for a backup, or says plainly that there is none while backups are not yet
+  built (Stage 10's "Not yet").
 
 **Done when** someone with the cloud's credentials and no checkout of eh-os makes a server, installs
 EHOS on it and upgrades it with `ehosctl`, no Mix task does any of it any more, and CI's Cluster job
