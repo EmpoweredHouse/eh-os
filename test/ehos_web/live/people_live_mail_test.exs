@@ -89,7 +89,10 @@ defmodule EhosWeb.PeopleLiveMailTest do
       {:ok, _person, _token} = Accounts.invite_person(other.email)
       {:ok, bindings, _html} = conn |> log_in_person(administrator) |> live(~p"/bindings")
 
-      bindings |> element("[id='role-option-ehos.platform_operator']") |> render_click()
+      # The role picker sends its choice with the form's change (D-86).
+      bindings
+      |> element("#bind-form")
+      |> render_change(%{binding: %{role_key: "ehos.platform_operator"}})
 
       html =
         bindings
@@ -143,7 +146,9 @@ defmodule EhosWeb.PeopleLiveMailTest do
     {:ok, page, _html} = conn |> log_in_person(administrator) |> live(~p"/bindings")
 
     bind = fn view, person ->
-      view |> element("[id='role-option-ehos.platform_operator']") |> render_click()
+      view
+      |> element("#bind-form")
+      |> render_change(%{binding: %{role_key: "ehos.platform_operator"}})
 
       view
       |> form("#bind-form", binding: %{principal_id: person.id, scope: "platform"})

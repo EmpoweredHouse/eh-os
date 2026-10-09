@@ -18,7 +18,7 @@ works this way is [D-72](adr/0072-the-design-system-is-a-library-ehos-design-kep
 | Which version of the package the console uses | `mix.exs`, pinned to the commit of its release tag | Anyone, with the chart's copy below |
 | The page for when EHOS is unavailable, served by the chart beside the console, with the tokens inline | `deploy/charts/ehos/files/unavailable/`, its copy of the tokens kept equal to the package's by a test, since a chart is packaged alone | Whoever raises the package |
 | The console's shell around the package: Tailwind's sources, heroicons, daisyUI, LiveView's variants | `assets/css/app.css` | Anyone |
-| Components | `lib/ehos_web/components/core_components.ex`, the shell in `layouts.ex` | Anyone |
+| Components | `lib/ehos_web/components/core_components.ex`, the shell in `layouts.ex`; the design system's own, such as the listbox, in `ehos_design`'s `EhosDesign.Components` ([D-86](adr/0086-the-design-system-s-source-holds-component-stylesheets-and-ehos-design-ships-the-components-built-on-them.md)), their look from the design system's source | Anyone here; the design system's in ehos-tools, their look in Claude Design |
 
 `app.css` refers to the design system's custom properties and never defines one of the same name;
 a test checks that. It may add a property the design system lacks, named for the console.
@@ -85,6 +85,10 @@ Use the component before writing markup: it already follows the rules.
 - `<.capability>` (`EhosWeb.CapabilityComponents`) for an application's capability wherever a role
   that holds it is reviewed or bound: the label its manifest gives the person who binds it, its
   kind (command, query or record) as a badge, and its name in small mono.
+- `<.picker>` (`EhosDesign.Components`) to choose one item from a list offered, each a title and
+  what it means, as the bindings page chooses a role; `<.combobox>` from the same module to choose
+  from what a search found. Both work from the keyboard, and send the choice with the form's
+  `phx-change`.
 - `<.notice>` for text to read before going on, such as a link to pass on or a warning about what an
   action will do.
 - `<.icon>` for icons: heroicons, outline (D-42). The design system suggests Lucide; the console
