@@ -22,9 +22,11 @@ recorded. A refusal is answered as `{"error": "<code>", "message": "<sentence>"}
 | 401 | `unknown_principal` | The credential names nobody this installation knows | No |
 | 401 | `disabled` | The person was disabled after the credential was issued | Yes, a refused `api.call` |
 | 403 | `workload` | An application's credential, which may only read the people ([people-api.md](people-api.md)) | Yes, a refused `api.call` |
+| 429 | `too_many_calls` | More than 600 calls in a minute from one principal, with `Retry-After` in seconds | No |
 
-Every route of `/api` answers these refusals so. The routes' own refusals, in `/api/people` and
-`/api/deployments`, still answer `{"errors": {"detail": …}}` until Stage 7's step 7 moves them.
+Every route of `/api` answers the first five so, and `/api/people` the last as well. The routes'
+own refusals, in `/api/people` and `/api/deployments`, still answer `{"errors": {"detail": …}}`
+until Stage 7's step 7 moves them.
 
 ## `GET /api/me/roles`
 
@@ -40,8 +42,9 @@ The roles bound to the caller and to their agents, as My roles lists them:
 ```
 
 - `held_by.kind` is `person` or `agent`; an agent's `name` says whose agent it is.
-- `application` and `environment` are null where the role holds across them: a platform role, or
-  an application's role in every environment.
+- `application` and `environment` are both null for a platform role held across the platform, and
+  `environment` alone for a platform role held at one application. An application's own role is
+  always bound in one environment (P-6).
 - `gone`: the version in force no longer has the role, so the binding grants nothing.
 - `beyond_owner`: an agent's role grants something its owner does not hold there, which the agent
   then does not hold either.
