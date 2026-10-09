@@ -1,0 +1,303 @@
+# Stage 7 · `ehosctl`
+
+## Status / handoff
+
+Updated at the end of every session. A new session starts here, then reads the step it is on.
+
+A step's row holds its state (☐ / ◐ / ☑), its issue and its pull requests; the reasons, decisions
+and evidence go on the issue (`CONTRIBUTING.md`, "Where the work is recorded"). Everything the
+stage opens is under the [Stage 7 milestone](https://github.com/EmpoweredHouse/eh-os/milestone/5); a step's issue is opened when the step starts, in
+eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its own, and the eh-os
+issue is closed by hand after its closing comment).
+
+| Step | State | Issue and pull requests |
+| --- | --- | --- |
+| 0 · This plan, D-87, the stage in ROADMAP.md and TESTING.md | ◐ | PR [#313](https://github.com/EmpoweredHouse/eh-os/pull/313); D-87 accepted on 9 October 2026 |
+| 1 · The words | ☐ | |
+| 2 · The CLI's foundation (ehos-tools) | ☐ | |
+| 3 · How `ehosctl` signs in (eh-os) | ☐ | |
+| 4 · `login`, `logout`, `whoami` (ehos-tools) | ☐ | |
+| 5 · The API a person's terminal needs (eh-os) | ☐ | |
+| 6 · `roles`, `apps`, `credential`, `call` (ehos-tools) | ☐ | |
+| 7 · `people` and `deploy` (ehos-tools) | ☐ | |
+| 8 · Environments and resources through the API and `ehosctl` (both) | ☐ | |
+| 9 · Role bindings and a version's approval through the API and `ehosctl` (both) | ☐ | |
+| 10 · The audit record, a person's activity and agents through the API and `ehosctl` (both) | ☐ | |
+| 11 · `installation`: where it runs and what it uses (both) | ☐ | |
+| 12 · `verify` (ehos-tools) | ☐ | |
+| 13 · Versions, and what changed (both) | ☐ | |
+| 14 · The closing test | ☐ | |
+| 15 · Close the stage | ☐ | |
+
+**Current:** step 0, in PR #313. D-87 is accepted; once the plan is merged, steps 1, 2 and 3 may
+start beside each other.
+
+**Next, the user's:** merge PR #313. Then step 1's issue, and a session in ehos-tools for step 2.
+
+## Context
+
+`ehosctl` exists in ehos-tools (0.2.0) with one command, `init`, which creates an application from
+the `ehos_app` template and needs no EHOS. It is a Burrito binary for four platforms, installed
+with mise, and its command line is read by hand (`Ehosctl.CLI`). It has no HTTP client, no
+configuration and no notion of an installation.
+
+EHOS has what the governed commands stand on: the credential (D-33) for an application × environment
+or for EHOS's API, issued today only by the console's Credentials page; the provider of Stage 9
+with `authorization_code` and PKCE, `refresh_token` and `client_credentials`, and no client for a
+terminal; `/api` behind `EhosWeb.Plugs.APIAuth`, with manifests, the `ehos.yaml` check, deployments
+and people, but no roles, no applications and no credentials. An application serves its commands,
+recordings and queries at `/api/commands|records|queries/<app>.<name>` through `EhOsContract.Plug`,
+and its `Authorizer` records every decision, refusals included.
+
+[D-87](../adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)
+makes `ehosctl` one tool with two planes. This stage builds the governed plane, the console's
+actions included; the platform plane and governed access to an application's data are later stages
+(ROADMAP.md).
+
+The commands, as this stage leaves them:
+
+```text
+ehosctl init <name>                          # exists; needs no EHOS
+ehosctl login <url> | logout | whoami
+ehosctl roles [--app A] [--env E]
+ehosctl apps
+ehosctl call <app> <capability> [field=value … | --data @file.json] [--env E]
+ehosctl credential <app> [--env E]
+ehosctl people list | invite | rename | disable | enable
+ehosctl deploy <app> --env E --image <repository>@sha256:… --manifest <file>
+ehosctl env list | show | create | remove | bind | unbind
+ehosctl resources list | classify
+ehosctl bindings list | bind | unbind
+ehosctl apps register | review | activate
+ehosctl audit | activity
+ehosctl agents list | create
+ehosctl installation
+ehosctl verify
+ehosctl versions
+ehosctl changelog <ehosctl | ehos | ehos_app | eh_os_contract> [--since <version>] [--web]
+```
+
+**Console parity is part of this stage** (the user's choice, 9 October 2026). The console's other
+actions (environments, resources, role bindings, approving a version, the audit record, agents) have
+no route in `/api` yet: their functions take the person's scope, decide and record through
+`Audit.decide`, but only the console calls them. Steps 8 to 10 give each a route that calls the same
+function, and a command. A check made only in a page (a `mount`, `EhosWeb.Authorize`) moves into
+the function first, so the API is never wider than the console.
+
+## Work in other repositories
+
+- **`ehos-tools`**: steps 2, 4, 6, 7, 12 and the CLI's half of steps 8 to 11 and 13, each with an
+  issue there and a release of `ehosctl`. Its own decisions (the parser and output libraries, where
+  the token is kept, the configuration's shape) are `T-xx` records there (T-01). Also there:
+  - the template's CI runs `ehosctl verify` (step 12);
+  - release notes from each package's `CHANGELOG.md` instead of GitHub's list of pull requests
+    (step 13);
+  - [#62](https://github.com/EmpoweredHouse/ehos-tools/issues/62), a newer release going unnoticed,
+    closed by step 13;
+  - [#71](https://github.com/EmpoweredHouse/ehos-tools/issues/71), the template's CI as one reusable
+    workflow, and [#63](https://github.com/EmpoweredHouse/ehos-tools/issues/63), `init` into an
+    existing repository: neither is a step of this stage.
+- **`eh-os-contract`**: GitHub releases with notes from its changelog once it tags again (step 13,
+  T-05). If `call` needs a capability's fields in the manifest to validate before sending, that is a
+  change to `eh_os_contract.manifest`, decided on step 6's issue.
+- **eh-os's own release** (step 13): a tag publishes a GitHub release with its `CHANGELOG.md` section
+  and the digest of the image index, which `versions`, `changelog` and Stage 13's `upgrade` read.
+
+## The steps
+
+Each is a few lines until it starts; its issue then holds the detail.
+
+### 0 · This plan, D-87, the stage in ROADMAP.md and TESTING.md
+
+This file, D-87, Stage 7 in `docs/ROADMAP.md` with the two stages D-87 moves out of it, its row in
+`docs/TESTING.md`, §5.7 of `docs/ARCHITECTURE.md`, and the milestone.
+
+### 1 · The words
+
+The roadmap sets the terminal's words as the product's. A list in `docs/` of the nouns a person
+reads in the CLI and the console (installation, application, environment, deployment, capability,
+role, binding, credential, person, agent, workload, and the kinds of capability: command, query,
+recording), each with one sentence and the record that defines it, and the refusal reasons a person
+can be shown, in the words they are shown in. The console's labels that disagree are listed on the
+issue and changed in the step that next touches them.
+
+### 2 · The CLI's foundation (ehos-tools)
+
+- A parser library for commands, subcommands, options and help instead of `Ehosctl.CLI`'s `case`:
+  Optimus is the first candidate; terminal output (tables, progress, prompts) from Owl. A `T-xx`
+  record for both, with the options they beat (D-87 notes Go and cobra as the alternative to
+  record).
+- Every command declares its plane (D-87), and a test fails on a command without one.
+- Installations as named contexts in the user's configuration directory, one current, as kubectl's
+  contexts; `--installation` on every governed command.
+- Output: words for a person by default, `--json` for scripts; errors on stderr, in the words of
+  step 1, with a stable exit code per kind (refused, not signed in, unreachable, invalid).
+- `init` moves onto it unchanged, and its tests pass as they are.
+
+### 3 · How `ehosctl` signs in (eh-os)
+
+A decision record first: `ehosctl` as a public client of EHOS's provider, `authorization_code` with
+PKCE and a loopback redirect (RFC 8252), the token's audience `ehos`, its lifetime and refresh, and
+how the token for EHOS becomes a credential for an application × environment (a call to EHOS,
+decided from the bindings in force, refused and recorded as FM-16). Discovery publishes what the
+provider now offers (D-44). The device flow (RFC 8628) is weighed there and left for later unless
+the record finds a reason.
+
+### 4 · `login`, `logout`, `whoami` (ehos-tools)
+
+`login <url>` opens the browser, listens on the loopback address, and keeps the token where step 2's
+record says (a file readable only by the user, or the system's keychain: a `T-xx`). `whoami` says
+who, in which installation, until when. `logout` forgets the token and ends the session at EHOS.
+
+### 5 · The API a person's terminal needs (eh-os)
+
+Through the console's functions, with the same checks, each refusal recorded:
+
+- the roles bound to the caller, by application and environment (what My roles shows);
+- the applications and environments where the caller holds a role, with each deployment's address
+  and its capabilities by kind;
+- a credential for an application × environment (what the Credentials page issues).
+
+A decision record only if one of these crosses the threshold; otherwise the shapes are decided on
+the issue.
+
+### 6 · `roles`, `apps`, `credential`, `call` (ehos-tools)
+
+`call` finds the capability's kind in what step 5 returns and sends a command or a recording as
+`POST`, a query as `GET`, with a credential it asked EHOS for and keeps until it expires. Fields
+come as `field=value` or `--data @file.json`; a command that creates its aggregate gets an
+`idempotency-key` the CLI makes and prints. A refusal prints its reason in step 1's words and exits
+with the refused code. `credential` prints a credential for curl and scripts. How this relates to
+D-12's generated client is decided on the issue.
+
+### 7 · `people` and `deploy` (ehos-tools)
+
+Commands over routes that exist: `people` over `/api/people` (D-80), `deploy` over
+`POST /api/deployments` (D-52, D-53), each refusal shown in step 1's words. `people invite` says
+whether the invitation was mailed and never prints a link (D-80). Passwords stay in the browser:
+there is no command that sets or resets one. Deploying from CI needs a deployment identity, which
+is Stage 8's.
+
+### 8 · Environments and resources through the API and `ehosctl` (both)
+
+eh-os: routes for listing, showing, creating and removing an environment, binding and unbinding its
+default resources and an application's, and listing and classifying resources (D-54, D-57, D-82's
+platform capabilities). ehos-tools: `env` and `resources`. Registering a resource stays a platform
+operation (`mix ehos.resources.register` today) until its own decision. Once this step and step 7 are merged,
+`mix ehos.environment.create` and `mix ehos.invite` are removed (D-87): a contributor's local
+cluster is set up through `ehosctl`, except the first administrator, which stays a server-side
+operation. `mix ehos.environment.write_objects` goes with them unless its issue finds a use the API
+does not cover.
+
+### 9 · Role bindings and a version's approval through the API and `ehosctl` (both)
+
+eh-os: routes for listing, binding and unbinding a role (D-31), and for registering a manifest's
+version, reviewing it and activating it in an environment (D-52). ehos-tools: `bindings`, and
+`apps register | review | activate`. Approval is a person's decision through either surface; the
+record says which.
+
+### 10 · The audit record, a person's activity and agents through the API and `ehosctl` (both)
+
+eh-os: routes for the audit record (`ehos.audit.read`, in pages), a person's own activity (D-82), and
+listing and creating their agents. ehos-tools: `audit`, `activity`, `agents`.
+
+### 11 · `installation`: where it runs and what it uses (both)
+
+- eh-os: the installation's description (name, provider, region, size, the console's address) given
+  to the chart by `mix ehos.install` and `mix ehos.cluster`; the governance plane reads the cluster's
+  metrics API (metrics-server, which k3s runs) for each node's capacity and use, and each
+  environment's and application's CPU and memory against its namespace's quota; an RBAC rule in the
+  chart for that and nothing more. One function, read by the console and by a route of `/api`,
+  behind a platform capability (D-82); refused and recorded without one.
+- ehos-tools: `ehosctl installation` prints it.
+- Where the metrics API is absent (a managed cluster without metrics-server), the usage says so and
+  the rest is shown.
+
+### 12 · `verify` (ehos-tools)
+
+In an application's directory, under its pinned toolchain as `init` runs: compile with warnings as
+errors, `mix eh_os_contract.check`, `mix eh_os_contract.manifest`; then, when signed in, the
+`ehos.yaml` and the manifest checked by EHOS (`POST /api/ehos-yaml/check`). It submits nothing:
+a candidate in an ephemeral environment is Stage 8's.
+
+The template's CI runs `ehosctl verify` instead of listing the gates, so the project checks itself
+the same way on a laptop and in CI (the user's choice, 9 October 2026). The template's jobs move
+into one reusable workflow in ehos-tools, [ehos-tools#71](https://github.com/EmpoweredHouse/ehos-tools/issues/71),
+which is not a step of this stage.
+
+### 13 · Versions, and what changed (both)
+
+What a developer runs against, and whether something newer exists: `ehosctl` itself, the EHOS the
+installation runs, and in an application's directory its `ehos_app`, `eh_os_contract` and
+`ehos_design`.
+
+- **Two sources, each for what it knows.** The installation says what it runs and what it accepts:
+  its EHOS version and the oldest `ehosctl`, `ehos.yaml` schema and `eh_os_contract` it works with,
+  from a route of `/api` built from the release. GitHub's releases say what is newest and what
+  changed. Newer is not always better: a template newer than the installation accepts is shown as
+  such.
+- **A decision record first**, for the compatibility contract: what an installation declares it
+  accepts, what a release publishes (its notes, its digest), and how `ehosctl` decides between the
+  two sources. The CLI, the releases and Stage 13's `upgrade` all rely on it.
+- **`ehosctl versions`** prints each component's version in use, the newest release, whether the
+  installation accepts it, and the command that upgrades it (`mise upgrade ehosctl`, moving
+  `ehos_app` and running `mix ehos_app.install` again per T-02, `ehosctl upgrade` for the operator).
+- **A notice after any command**, once a day at most, on stderr: a newer `ehosctl`, or an installation
+  that no longer accepts this one. Never in CI, under `--json` or without a terminal, never blocking,
+  silent offline, and off with an environment variable. This closes
+  [ehos-tools#62](https://github.com/EmpoweredHouse/ehos-tools/issues/62).
+- **`ehosctl changelog`** prints a component's release notes between two versions, by default from
+  the one in use to the newest; `--web` opens the release page.
+- **Releases on GitHub, first.** Each repository's release tag publishes a GitHub release whose notes
+  are its `CHANGELOG.md` section, not a list of pull requests, made by its CI on the tag:
+  - eh-os: tags only today; its release also names the image index's digest;
+  - ehos-tools: releases exist, with GitHub's generated notes; one release per package tag
+    (`ehosctl-v…`, `ehos_app-v…`, `ehos_design-v…`), each with its package's section;
+  - eh-os-contract: tags (`v0.2.x`) and no releases; generated applications follow its `main`
+    (T-05), so `versions` reports the commit in use and how far behind `main` it is until they pin
+    a tag again. While the repositories are private, GitHub's API is read with the
+  token the developer already gives mise (`MISE_GITHUB_TOKEN` or `GITHUB_TOKEN`), and `ehosctl`
+  says so when it has none.
+
+### 14 · The closing test
+
+In CI's Cluster job, with a released `ehosctl` binary against the local cluster: a person signs in
+(the browser's part driven by the test), sees their roles, deploys ehos-ledger by digest with `deploy`, calls a command on it
+and is accepted; a second person without the capability is refused, and the refusal's audit record is the
+same as for the same call through the API (FM-21, P-4); `installation` answers a holder of a
+platform capability and refuses the other, recorded; `verify` passes on ehos-ledger's checkout. P-4 for every action of the console: a
+test enumerates the console's actions and the routes of `/api` from the running router, and fails on
+an action without a route, a route without a command, or a refusal recorded differently through
+either.
+
+### 15 · Close the stage
+
+The evidence record from the milestone's closing comments, the roadmap's status line, the milestone
+closed, and `ehosctl`'s release named in it.
+
+## Not in this stage
+
+- The platform plane in `ehosctl`: `server`, `install`, `doctor` (D-87; its own stage).
+- Reaching an application's database or port, `db connect` and `tunnel` (D-87; its own stage, after
+  Stage 8's secrets).
+- The device flow, for a terminal without a browser.
+- Submitting a candidate, environments and promotion, and deploying from CI as a deployment identity
+  (Stage 8).
+- Setting or resetting a password from the terminal: passwords stay in the browser.
+- MCP, and agents acting through `ehosctl`.
+- A Homebrew tap, until ehos-tools is public.
+
+## Risks
+
+- **The stage is large.** Fifteen steps over two repositories. Steps 8 to 10 are independent of each
+  other and of step 11, so they can run in parallel sessions once steps 2 and 5 are merged.
+- **A public client in the provider.** A client with no secret is where a mistake hands someone
+  else's session to a terminal. Step 3's record and its tests come before its code, and the
+  conformance gate (D-66) runs again.
+- **Two repositories, two releases.** A CLI released before its API is merged fails against a
+  released EHOS. Each CLI step starts after its API step is merged, and `ehosctl` says which EHOS
+  versions it speaks to.
+- **A token on a laptop.** It is a person's access to every application they hold a role in until
+  it expires. Its lifetime and where it is kept are step 3's and step 4's records, not defaults.
+- **The closing test drives a browser sign-in from CI.** Stage 9's cluster tests already do; the
+  test reuses their way rather than adding a back door for the CLI.
