@@ -23,7 +23,7 @@ defmodule Ehos.SignIn.CodeStore do
   import Ecto.Query
 
   alias Ehos.Repo
-  alias Ehos.SignIn.Code
+  alias Ehos.SignIn.{Code, Prune}
 
   @kept_after_expiry_seconds 600
 
@@ -41,14 +41,7 @@ defmodule Ehos.SignIn.CodeStore do
     # Rows another pass or a redemption holds are left for the next prune, so the two never wait
     # on each other.
     kept = System.os_time(:second) - @kept_after_expiry_seconds
-
-    _ =
-      Repo.query!(
-        "DELETE FROM sign_in_codes WHERE code_hash IN " <>
-          "(SELECT code_hash FROM sign_in_codes WHERE expires_at < $1 FOR UPDATE SKIP LOCKED)",
-        [kept]
-      )
-
+    _deleted = Prune.delete_before(Code, [:code_hash], :expires_at, kept)
     :ok
   end
 

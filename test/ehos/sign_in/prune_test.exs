@@ -1,0 +1,96 @@
+defmodule Ehos.SignIn.PruneTest do
+  # #162: sign-in's tables are pruned in batches, one bounded statement each, until a batch comes
+  # back short, so a backlog larger than a batch is pruned whole in one pass.
+  use Ehos.DataCase, async: true
+
+  alias Attesto.Secret
+  alias Ehos.SignIn.{ClientAssertion, Code, CodeStore, Prune}
+
+  @moduletag evidence: "D-64"
+
+  defp assertions(jtis, expires_at),
+    do: for(jti <- jtis, do: %{client_id: "ledger/production", jti: jti, expires_at: expires_at})
+
+  defp kept(jtis),
+    do: Repo.all(from a in ClientAssertion, where: a.jti in ^jtis, select: a.jti, order_by: a.jti)
+
+  # The statements this process sends, by the repository's telemetry, which runs in the caller.
+  defp count_deletes(fun) do
+    test = self()
+    handler = "prune-test-#{System.unique_integer([:positive])}"
+
+    :ok =
+      :telemetry.attach(
+        handler,
+        [:ehos, :repo, :query],
+        fn _event, _measurements, %{query: query}, _config ->
+          if self() == test and String.starts_with?(query, "DELETE"),
+            do: send(test, :delete)
+        end,
+        nil
+      )
+
+    result =
+      try do
+        fun.()
+      after
+        :telemetry.detach(handler)
+      end
+
+    {result, count_received(0)}
+  end
+
+  defp count_received(n) do
+    receive do
+      :delete -> count_received(n + 1)
+    after
+      0 -> n
+    end
+  end
+
+  test "deletes the rows before the cutoff a batch per statement, until a batch comes back short" do
+    now = System.os_time(:second)
+    expired = for n <- 1..10, do: "expired-#{String.pad_leading("#{n}", 2, "0")}"
+    live = ["live"]
+    Repo.insert_all(ClientAssertion, assertions(expired, now - 60) ++ assertions(live, now))
+
+    {deleted, statements} =
+      count_deletes(fn ->
+        Prune.delete_before(ClientAssertion, [:client_id, :jti], :expires_at, now, batch: 3)
+      end)
+
+    assert deleted == 10
+    assert statements == 4
+    assert kept(expired ++ live) == live
+  end
+
+  test "a backlog that is a whole number of batches ends with one empty statement" do
+    now = System.os_time(:second)
+    expired = for n <- 1..6, do: "expired-#{n}"
+    Repo.insert_all(ClientAssertion, assertions(expired, now - 60))
+
+    {deleted, statements} =
+      count_deletes(fn ->
+        Prune.delete_before(ClientAssertion, [:client_id, :jti], :expires_at, now, batch: 3)
+      end)
+
+    assert {deleted, statements} == {6, 3}
+    assert kept(expired) == []
+  end
+
+  test "a store's prune removes a backlog larger than one batch in one pass" do
+    now = System.os_time(:second)
+    backlog = 2 * Prune.batch() + 1
+
+    rows =
+      for n <- 1..backlog,
+          do: %{code_hash: Secret.hash("old-#{n}"), expires_at: now - 3600}
+
+    {^backlog, _rows} = Repo.insert_all(Code, rows)
+    recent = Repo.insert!(%Code{code_hash: Secret.hash("recent"), expires_at: now - 60})
+
+    assert CodeStore.prune() == :ok
+
+    assert Repo.all(from c in Code, select: c.code_hash) == [recent.code_hash]
+  end
+end

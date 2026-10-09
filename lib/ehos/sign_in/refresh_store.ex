@@ -26,7 +26,7 @@ defmodule Ehos.SignIn.RefreshStore do
   import Ecto.Query
 
   alias Ehos.Repo
-  alias Ehos.SignIn.{RefreshToken, RevokedFamily}
+  alias Ehos.SignIn.{Prune, RefreshToken, RevokedFamily}
 
   # What attesto keeps of a refresh token's grant (Attesto.RefreshStore, *Record contract*), by
   # the names JSON stores them under. Read back by this list alone, so no other key becomes an atom.
@@ -42,14 +42,7 @@ defmodule Ehos.SignIn.RefreshStore do
     # As long as a sign-in lives: its family can live no longer. Rows another pass or a sign-out
     # holds are left for the next prune, so the two never wait on each other.
     kept = now() - Ehos.SignIn.absolute_limit_seconds()
-
-    _ =
-      Repo.query!(
-        "DELETE FROM sign_in_refresh_tokens WHERE token_hash IN " <>
-          "(SELECT token_hash FROM sign_in_refresh_tokens WHERE expires_at < $1 FOR UPDATE SKIP LOCKED)",
-        [kept]
-      )
-
+    _deleted = Prune.delete_before(RefreshToken, [:token_hash], :expires_at, kept)
     :ok
   end
 
