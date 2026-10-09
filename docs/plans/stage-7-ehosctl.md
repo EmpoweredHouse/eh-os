@@ -17,7 +17,7 @@ issue is closed by hand after its closing comment).
 | 2 · The CLI's foundation (ehos-tools) | ☑ merged on 9 October 2026 (ehos-tools `a763457`), not released (the user's choice) | [#315](https://github.com/EmpoweredHouse/eh-os/issues/315); [ehos-tools#72](https://github.com/EmpoweredHouse/ehos-tools/issues/72), ehos-tools PR #74; T-06, T-07 |
 | 3 · How `ehosctl` signs in (eh-os) | ☑ merged on 9 October 2026 (`f522761`, `79fda6b`); conformance gate passed at `79fda6b` | [#319](https://github.com/EmpoweredHouse/eh-os/issues/319); PRs #320, #321 (D-89), #324 (the provider), #326 (the console's list of terminals); follow-ups #322, #323 |
 | 4 · `login`, `logout`, `whoami` (ehos-tools) | ☑ merged on 9 October 2026 (ehos-tools `8f7c9c4`), not released (the user's choice: more commands first); checked on the local cluster | [#325](https://github.com/EmpoweredHouse/eh-os/issues/325); [ehos-tools#75](https://github.com/EmpoweredHouse/ehos-tools/issues/75), ehos-tools PRs #77, #78 (its follow-up #76); T-08, T-09 |
-| 5 · The API a person's terminal needs (eh-os) | ◐ started on 9 October 2026 | [#328](https://github.com/EmpoweredHouse/eh-os/issues/328) |
+| 5 · The API a person's terminal needs (eh-os) | ◐ in review | [#328](https://github.com/EmpoweredHouse/eh-os/issues/328); PR #330; follow-up #329 |
 | 6 · `roles`, `apps`, `credential`, `call` (ehos-tools) | ☐ | |
 | 7 · `people` and `deploy` (ehos-tools) | ☐ | |
 | 8 · Environments and resources through the API and `ehosctl` (both) | ☐ | |
