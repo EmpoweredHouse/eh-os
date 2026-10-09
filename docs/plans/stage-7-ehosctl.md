@@ -13,7 +13,7 @@ issue is closed by hand after its closing comment).
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · This plan, D-87, the stage in ROADMAP.md and TESTING.md | ☑ merged on 9 October 2026 (`aad84c1`) | PR [#313](https://github.com/EmpoweredHouse/eh-os/pull/313); D-87 accepted on 9 October 2026 |
-| 1 · The words | ◐ | [#314](https://github.com/EmpoweredHouse/eh-os/issues/314) |
+| 1 · The words | ◐ | [#314](https://github.com/EmpoweredHouse/eh-os/issues/314); follow-up #317 |
 | 2 · The CLI's foundation (ehos-tools) | ◐ | [#315](https://github.com/EmpoweredHouse/eh-os/issues/315); [ehos-tools#72](https://github.com/EmpoweredHouse/ehos-tools/issues/72) |
 | 3 · How `ehosctl` signs in (eh-os) | ☐ | |
 | 4 · `login`, `logout`, `whoami` (ehos-tools) | ☐ | |

@@ -86,7 +86,7 @@ words, it means this, and the console and `ehosctl` print these words and no oth
 things. Words a person can confuse are never shown alone: a person reads "role binding" or
 "resource binding", never "binding", and "installation administrator", never "administrator" for the
 person who runs an installation. What a refusal says to a person is in
-[Refusals, in a person's words](#refusals-in-a-persons-words).
+[refusals.md](refusals.md).
 
 | Word | What it means here |
 | --- | --- |
