@@ -521,15 +521,27 @@ defmodule EhosWeb.SignIn.TerminalTest do
       assert %{"error" => "invalid_grant"} = code |> exchange() |> json_response(400)
     end
 
-    test "a code is not exchanged once the browser session it came from is gone",
+    test "a code from before the person's terminals were signed out is not exchanged",
          %{grace: grace} do
       code = code(grace)
 
-      # What a password change does to sessions, without the spending of codes that follows it: a
-      # code redeemed meanwhile must still find no session (#324's review).
+      # The mark a signing-out sets, as one that ran while this code was being redeemed would have
+      # (#324's review): the spending of codes that comes with it cannot reach a redeemed one.
+      grace
+      |> Ecto.Changeset.change(terminals_signed_out_at: DateTime.utc_now())
+      |> Repo.update!()
+
+      body = code |> exchange() |> json_response(400)
+      assert body["error"] == "invalid_grant"
+      assert body["error_description"] =~ "terminals were signed out"
+    end
+
+    test "a browser signing out while the code is exchanged leaves the terminal's sign-in be",
+         %{grace: grace} do
+      code = code(grace)
       Repo.delete_all(from t in Accounts.PersonToken, where: t.person_id == ^grace.id)
 
-      assert %{"error" => "invalid_grant"} = code |> exchange() |> json_response(400)
+      assert %{"access_token" => _} = code |> exchange() |> json_response(200)
     end
 
     test "a password changed ends the terminal's sign-in", %{grace: grace} do

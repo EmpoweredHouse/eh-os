@@ -28,7 +28,8 @@ defmodule Ehos.SignIn do
   minutes, so `ehosctl login` always asks for it, its seven days run from then, and no page can get
   a code silently (`prompt=none` is refused, RFC 8252 §8.6); and any person not disabled may sign
   in, a role bound or not. Its code names no session at EHOS, so signing the browser out does
-  not end the terminal's sign-in.
+  not end the terminal's sign-in; signing the person's terminals out (`sign_out_terminals/1`)
+  does, and refuses every code issued before it.
   """
 
   alias Attesto.AuthorizationCode
@@ -291,8 +292,15 @@ defmodule Ehos.SignIn do
     {:ok, :ok} =
       Repo.transact(fn ->
         # Exclusive against a terminal's code exchange, which holds it shared: one under way
-        # either commits its sign-in first, revoked below, or finds the session gone (D-89).
+        # either commits its sign-in first, revoked below, or reads the mark set here and is
+        # refused (D-89), whichever way the signing-out came.
         :ok = lock_terminals(person_id, :exclusive)
+
+        _ =
+          Repo.update_all(from(p in Person, where: p.id == ^person_id),
+            set: [terminals_signed_out_at: DateTime.utc_now()]
+          )
+
         # Its codes first, so one issued just before cannot start a sign-in after.
         :ok = CodeStore.spend_subject(Client.terminal_id(), person_id)
         :ok = RefreshStore.revoke_subject(Client.terminal_id(), person_id)
@@ -307,24 +315,7 @@ defmodule Ehos.SignIn do
   signed out, shared while one is started (D-89).
   """
   @spec lock_terminals(Ecto.UUID.t(), :shared | :exclusive) :: :ok
-  def lock_terminals(person_id, :exclusive) do
-    _ =
-      Repo.query!("SELECT pg_advisory_xact_lock(hashtext('sign_in_terminals'), hashtext($1))", [
-        person_id
-      ])
-
-    :ok
-  end
-
-  def lock_terminals(person_id, :shared) do
-    _ =
-      Repo.query!(
-        "SELECT pg_advisory_xact_lock_shared(hashtext('sign_in_terminals'), hashtext($1))",
-        [person_id]
-      )
-
-    :ok
-  end
+  def lock_terminals(person_id, mode), do: advisory_lock("sign_in_terminals", person_id, mode)
 
   defp end_sessions(sids) do
     {:ok, :ok} =
@@ -371,15 +362,19 @@ defmodule Ehos.SignIn do
 
   def session_ended?(nil), do: false
 
-  defp lock_session(sid, :exclusive) do
-    _ = Repo.query!("SELECT pg_advisory_xact_lock(hashtext('sign_in_sid'), hashtext($1))", [sid])
+  defp lock_session(sid, mode), do: advisory_lock("sign_in_sid", sid, mode)
+
+  # A transaction's advisory lock on `key` in `namespace`, exclusive or shared.
+  defp advisory_lock(namespace, key, :exclusive) do
+    _ = Repo.query!("SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))", [namespace, key])
     :ok
   end
 
-  defp lock_session(sid, :shared) do
+  defp advisory_lock(namespace, key, :shared) do
     _ =
-      Repo.query!("SELECT pg_advisory_xact_lock_shared(hashtext('sign_in_sid'), hashtext($1))", [
-        sid
+      Repo.query!("SELECT pg_advisory_xact_lock_shared(hashtext($1), hashtext($2))", [
+        namespace,
+        key
       ])
 
     :ok
@@ -733,7 +728,10 @@ defmodule Ehos.SignIn do
         "nonce" => request.nonce,
         "auth_time" => auth_time(person),
         "granted" => granted,
-        "sid" => if(Client.terminal?(client), do: nil, else: sid)
+        "sid" => if(Client.terminal?(client), do: nil, else: sid),
+        # D-89: when the code was issued, to the microsecond, against which a signing-out of the
+        # person's terminals is compared.
+        "issued_us" => System.os_time(:microsecond)
       }
     }
   end

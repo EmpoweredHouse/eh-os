@@ -49,7 +49,6 @@ defmodule Ehos.SignIn.Token do
   alias Attesto.IDToken
   alias Attesto.RefreshToken
   alias Attesto.Secret
-  alias Ehos.Accounts
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Audit
   alias Ehos.Authority
@@ -416,13 +415,15 @@ defmodule Ehos.SignIn.Token do
   defp exchange_decided(client, code, grant, person, audiences) do
     Repo.transact(fn ->
       :ok = Authority.lock_bindings(:shared)
+      :ok = lock_terminals(client, person.id)
       # Read again under the lock: a person disabled meanwhile is refused.
       person = Repo.get!(Person, person.id)
 
-      case session_ended(grant.claims["sid"]) || terminal_session_ended(client, grant) ||
-             person.disabled_at ||
+      case session_ended(grant.claims["sid"]) || person.disabled_at ||
+             terminal_signed_out(client, grant, person) ||
              Enum.find(audiences, &Credentials.capable?(person, &1)) do
         :ended -> {:error, :session_ended}
+        :terminal_signed_out -> {:error, :terminal_signed_out}
         %DateTime{} -> {:error, {:disabled, List.first(audiences)}}
         nil -> {:error, {:no_role, List.first(audiences)}}
         audience -> {:ok, issue_tokens(client, code, grant, person, audience)}
@@ -460,6 +461,9 @@ defmodule Ehos.SignIn.Token do
 
   defp exchanged({:error, :session_ended}, _client, _person, _resource),
     do: invalid_grant("the session signed out")
+
+  defp exchanged({:error, :terminal_signed_out}, _client, _person, _resource),
+    do: invalid_grant("the person's terminals were signed out after this sign-in; sign in again")
 
   defp exchanged({:error, {:disabled, audience}}, client, person, _resource) do
     :ok = Credentials.record_refusal_for_client(person, audience, client.client_id, :forbidden)
@@ -686,18 +690,24 @@ defmodule Ehos.SignIn.Token do
   # A session that signed out, under the lock its sign-out takes, before anything is issued for it.
   defp session_ended(sid), do: if(SignIn.session_ended?(sid), do: :ended)
 
-  # D-89: the terminal's code names no session, so it is exchanged only while the browser session
-  # it was made from, signed in at its `auth_time`, still exists, under the lock a password change
-  # holds while it signs the terminals out: a change that ended that session ends this exchange.
-  defp terminal_session_ended(%Client{kind: :terminal}, grant) do
-    :ok = SignIn.lock_terminals(grant.subject, :shared)
+  # D-89: under the lock signing a person's terminals out holds exclusively, taken before the person
+  # is read, so a mark set meanwhile is seen.
+  defp lock_terminals(%Client{kind: :terminal}, person_id),
+    do: SignIn.lock_terminals(person_id, :shared)
 
-    if Accounts.session_signed_in_at?(grant.subject, grant.claims["auth_time"]),
-      do: nil,
-      else: :ended
+  defp lock_terminals(_client, _person_id), do: :ok
+
+  # D-89: a terminal's code issued no later than the person's terminals were last signed out (a
+  # password changed, disabled, or a people manager's signing-out) is not exchanged.
+  defp terminal_signed_out(%Client{kind: :terminal}, grant, %Person{terminals_signed_out_at: at})
+       when not is_nil(at) do
+    issued = grant.claims["issued_us"]
+
+    if not is_integer(issued) or issued <= DateTime.to_unix(at, :microsecond),
+      do: :terminal_signed_out
   end
 
-  defp terminal_session_ended(_client, _grant), do: nil
+  defp terminal_signed_out(_client, _grant, _person), do: nil
 
   # The person a grant names, while they exist; whether they may still be issued anything is
   # decided under the lock.
