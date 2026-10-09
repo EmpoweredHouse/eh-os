@@ -91,27 +91,8 @@ defmodule Ehos.Cluster.BrowserSignInTest do
       else: Jason.encode!(document)
   end
 
-  # As test/support/fixtures/authority_fixtures.ex renames it, which is not compiled for this run.
   defp rename(document, "ledger"), do: document
-
-  defp rename(document, name) do
-    renamed = &String.replace(&1, ~r/\Aledger\./, "#{name}.")
-
-    document
-    |> Map.put("application", name)
-    |> update_in(["offers", "capabilities"], fn capabilities ->
-      Enum.map(capabilities, &%{&1 | "name" => renamed.(&1["name"])})
-    end)
-    |> update_in(["offers", "roles"], fn roles ->
-      Enum.map(roles, fn role ->
-        %{
-          role
-          | "name" => renamed.(role["name"]),
-            "capabilities" => Enum.map(role["capabilities"], renamed)
-        }
-      end)
-    end)
-  end
+  defp rename(document, name), do: Ehos.AuthorityFixtures.rename_manifest_v2(document, name)
 
   defp decide(action, context) do
     governance_eval!(@script, @marker,
@@ -180,15 +161,21 @@ defmodule Ehos.Cluster.BrowserSignInTest do
     end
   end
 
+  # A cookie the response deletes (`Max-Age=0`, as Plug deletes one) leaves the jar, as a browser
+  # drops it; Path and Domain are not kept, since every cookie here is the host's own at `/`.
   defp keep(jar, host, response) do
-    set =
-      for header <- Req.Response.get_header(response, "set-cookie"),
-          [pair | _attributes] = String.split(header, ";"),
-          [name, value] = String.split(pair, "=", parts: 2),
-          into: %{},
-          do: {String.trim(name), value}
+    Enum.reduce(Req.Response.get_header(response, "set-cookie"), jar, fn header, jar ->
+      [pair | attributes] = String.split(header, ";")
+      [name, value] = String.split(pair, "=", parts: 2)
+      name = String.trim(name)
+      deleted? = Enum.any?(attributes, &(String.trim(&1) |> String.downcase() == "max-age=0"))
+      cookies = Map.get(jar, host, %{})
 
-    Map.update(jar, host, set, &Map.merge(&1, set))
+      cookies =
+        if deleted?, do: Map.delete(cookies, name), else: Map.put(cookies, name, value)
+
+      Map.put(jar, host, cookies)
+    end)
   end
 
   defp location(response) do
@@ -264,6 +251,8 @@ defmodule Ehos.Cluster.BrowserSignInTest do
   # session the cookie names. Returns the jar, and the answer's status and decoded body apart from
   # it, so that an assertion on the answer never prints a cookie.
   defp page_command(jar, path, body) do
+    # ledger's `/` is not behind its session plug, so reading the token renews and ends nothing:
+    # the command is the request whose session is decided.
     {jar, page} = navigate(jar, "https://#{@ledger}/")
     if page.status != 200, do: flunk("ledger's page answered #{page.status}")
 
@@ -305,7 +294,11 @@ defmodule Ehos.Cluster.BrowserSignInTest do
        context do
     nobody = person(context, [])
 
-    assert sign_in_to_ledger(nobody.jar) == {:refused, 403}
+    # Matched apart from the jar, which a signed-in result would print.
+    case sign_in_to_ledger(nobody.jar) do
+      {:refused, status} -> assert status == 403
+      {:signed_in, _jar} -> flunk("a person with no role was signed in to ledger")
+    end
 
     assert "no_role" in governance_eval!(@script, @marker,
              action: "refusals",
@@ -379,13 +372,21 @@ defmodule Ehos.Cluster.BrowserSignInTest do
     assert {401, _refused} = answer
 
     # The governance plane stopped (FM-19, ARCHITECTURE.md §6.4).
-    replicas = kubectl!(["get", "-o", "jsonpath={.spec.replicas}" | @governance]) |> last_line()
-    kubectl!(["scale", "--replicas=0" | @governance])
+    # Put back however the test ends, registered before anything is scaled.
+    replicas =
+      case kubectl!(["get", "-o", "jsonpath={.spec.replicas}" | @governance])
+           |> last_line()
+           |> Integer.parse() do
+        {count, ""} when count > 0 -> count
+        _unread -> 1
+      end
 
     on_exit(fn ->
       kubectl!(["scale", "--replicas=#{replicas}" | @governance])
       kubectl!(["rollout", "status", "--timeout=5m" | @governance])
     end)
+
+    kubectl!(["scale", "--replicas=0" | @governance])
 
     kubectl!([
       "-n",
@@ -398,13 +399,21 @@ defmodule Ehos.Cluster.BrowserSignInTest do
       "--timeout=2m"
     ])
 
-    await("EHOS's token endpoint did not answer 503", 30, fn ->
-      match?({:ok, %Req.Response{status: 503}}, token_request())
-    end)
+    # Traefik may take a moment to see the governance plane's endpoints gone. A renewal at EHOS is
+    # then answered in OAuth's JSON, not the console's page (#127).
+    unavailable =
+      Enum.find_value(1..30, fn _second ->
+        case token_request() do
+          {:ok, %Req.Response{status: 503} = response} ->
+            response
 
-    # A renewal at EHOS is answered in OAuth's JSON, not the console's page (#127).
-    assert {:ok, %Req.Response{status: 503, body: body}} = token_request()
-    assert %{"error" => "temporarily_unavailable"} = body
+          _other ->
+            Process.sleep(1_000)
+            nil
+        end
+      end) || flunk("EHOS's token endpoint did not answer 503")
+
+    assert %{"error" => "temporarily_unavailable"} = unavailable.body
 
     # The credential renewed above is still in force: ledger decides with it, with no call to EHOS.
     {_jar, answer} = record_entry(keeps_jar)
