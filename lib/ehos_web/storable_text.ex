@@ -13,7 +13,8 @@ defmodule EhosWeb.StorableText do
 
     * **As a plug**, in `EhosWeb.Endpoint` after `Plug.Parsers`: every decoded path segment and
       every parameter, keys included. Such a request is answered 400 (`Plug.BadRequestError`), as
-      the parsers answer one they cannot decode.
+      the parsers answer one they cannot decode; at sign-in's token endpoint and userinfo, in
+      OAuth's JSON (`EhosWeb.Plugs.OAuthRefusals`).
     * **As the first `on_mount` hook of every `live_session` of the console**: a LiveView's
       parameters when it mounts, which a websocket sends without passing the plug, and, through
       hooks, every patch's parameters and every event. Such a mount or patch is redirected home,

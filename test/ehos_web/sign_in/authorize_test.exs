@@ -472,6 +472,16 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
       assert get_resp_header(conn, "location") == []
     end
 
+    # #168: Plug, and the token endpoint's form, skip an empty pair; it names nothing.
+    test "an empty pair is not a parameter sent twice", context do
+      query = context |> request() |> URI.encode_query() |> String.replace("&", "&&")
+
+      {address, %{"code" => _}} =
+        context |> signed_in() |> get("/oauth/authorize?&&" <> query <> "&&") |> returned()
+
+      assert address == context.client.redirect_uri
+    end
+
     test "a request naming no client is refused on EHOS's page", context do
       conn =
         get(

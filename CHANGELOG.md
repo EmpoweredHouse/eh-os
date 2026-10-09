@@ -7,6 +7,16 @@ break what the one before it offered.
 
 ## [Unreleased]
 
+### Fixed
+
+- Sign-in's token endpoint and userinfo answer a body too large (413), one the parsers cannot
+  decode, and text EHOS cannot store (400) in OAuth's JSON, `"error": "invalid_request"` with
+  `error_description`, uncached, and at userinfo with `WWW-Authenticate` (RFC 6750 §3.1), whatever
+  the client accepts; they were refused before the router, as the console's HTML or Phoenix's
+  `errors.detail`. The authorization and end-session endpoints skip an empty pair, `a=1&&b=2`, as
+  Plug and the token endpoint's form do, where they refused it as a parameter sent twice
+  ([#168](https://github.com/EmpoweredHouse/eh-os/issues/168)).
+
 ## [0.4.0] - 2026-10-09
 
 ### Added
