@@ -200,6 +200,9 @@ API and the same authorization as the console.
 - `installation`: where the installation runs and what it uses, its nodes' and its applications'
   CPU and memory, for the people who run the platform.
 - `verify`: the project checks itself against its own contract.
+- Versions: what `ehosctl`, the installation and an application's EHOS libraries are at, what is
+  newer and whether the installation accepts it, and each one's release notes, from GitHub's
+  releases.
 - The words the CLI prints are the product's words from now on: terminology is set here, not in a
   console later.
 

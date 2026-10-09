@@ -25,8 +25,9 @@ issue is closed by hand after its closing comment).
 | 10 · The audit record, a person's activity and agents through the API and `ehosctl` (both) | ☐ | |
 | 11 · `installation`: where it runs and what it uses (both) | ☐ | |
 | 12 · `verify` (ehos-tools) | ☐ | |
-| 13 · The closing test | ☐ | |
-| 14 · Close the stage | ☐ | |
+| 13 · Versions, and what changed (both) | ☐ | |
+| 14 · The closing test | ☐ | |
+| 15 · Close the stage | ☐ | |
 
 **Current:** step 0. D-87 waits for the user's acceptance; steps 2 and 3 may start once it is
 accepted, beside each other.
@@ -73,6 +74,8 @@ ehosctl audit | activity
 ehosctl agents list | create
 ehosctl installation
 ehosctl verify
+ehosctl versions
+ehosctl changelog <ehosctl | ehos | ehos_app | eh_os_contract> [--since <version>] [--web]
 ```
 
 ## Work in other repositories
@@ -210,7 +213,34 @@ the same way on a laptop and in CI (the user's choice, 9 October 2026). The temp
 into one reusable workflow in ehos-tools, [ehos-tools#71](https://github.com/EmpoweredHouse/ehos-tools/issues/71),
 which is not a step of this stage.
 
-### 13 · The closing test
+### 13 · Versions, and what changed (both)
+
+What a developer runs against, and whether something newer exists: `ehosctl` itself, the EHOS the
+installation runs, and in an application's directory its `ehos_app`, `eh_os_contract` and
+`ehos_design`.
+
+- **Two sources, each for what it knows.** The installation says what it runs and what it accepts:
+  its EHOS version and the oldest `ehosctl`, `ehos.yaml` schema and `eh_os_contract` it works with,
+  from a route of `/api` built from the release. GitHub's releases say what is newest and what
+  changed. Newer is not always better: a template newer than the installation accepts is shown as
+  such.
+- **`ehosctl versions`** prints each component's version in use, the newest release, whether the
+  installation accepts it, and the command that upgrades it (`mise upgrade ehosctl`, moving
+  `ehos_app` and running `mix ehos_app.install` again per T-02, `ehosctl upgrade` for the operator).
+- **A notice after any command**, once a day at most, on stderr: a newer `ehosctl`, or an installation
+  that no longer accepts this one. Never in CI, under `--json` or without a terminal, never blocking,
+  silent offline, and off with an environment variable. This closes
+  [ehos-tools#62](https://github.com/EmpoweredHouse/ehos-tools/issues/62).
+- **`ehosctl changelog`** prints a component's release notes between two versions, by default from
+  the one in use to the newest; `--web` opens the release page.
+- **Releases on GitHub, first.** Each repository's release tag publishes a GitHub release whose notes
+  are its `CHANGELOG.md` section, not a list of pull requests: eh-os has tags and no releases, and
+  eh-os-contract neither while it follows `main` (T-05); there `versions` reports the commit in use
+  and how far behind `main` it is. While the repositories are private, GitHub's API is read with the
+  token the developer already gives mise (`MISE_GITHUB_TOKEN` or `GITHUB_TOKEN`), and `ehosctl`
+  says so when it has none.
+
+### 14 · The closing test
 
 In CI's Cluster job, with a released `ehosctl` binary against the local cluster: a person signs in
 (the browser's part driven by the test), sees their roles, deploys ehos-ledger by digest with `deploy`, calls a command on it
@@ -221,7 +251,7 @@ test enumerates the console's actions and the routes of `/api` from the running 
 an action without a route, a route without a command, or a refusal recorded differently through
 either.
 
-### 14 · Close the stage
+### 15 · Close the stage
 
 The evidence record from the milestone's closing comments, the roadmap's status line, the milestone
 closed, and `ehosctl`'s release named in it.
@@ -240,7 +270,7 @@ closed, and `ehosctl`'s release named in it.
 
 ## Risks
 
-- **The stage is large.** Fourteen steps over two repositories. Steps 8 to 10 are independent of each
+- **The stage is large.** Fifteen steps over two repositories. Steps 8 to 10 are independent of each
   other and of step 11, so they can run in parallel sessions once steps 2 and 5 are merged.
 - **A public client in the provider.** A client with no secret is where a mistake hands someone
   else's session to a terminal. Step 3's record and its tests come before its code, and the
