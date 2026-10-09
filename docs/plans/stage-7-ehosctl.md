@@ -205,6 +205,11 @@ errors, `mix eh_os_contract.check`, `mix eh_os_contract.manifest`; then, when si
 `ehos.yaml` and the manifest checked by EHOS (`POST /api/ehos-yaml/check`). It submits nothing:
 a candidate in an ephemeral environment is Stage 8's.
 
+The template's CI runs `ehosctl verify` instead of listing the gates, so the project checks itself
+the same way on a laptop and in CI (the user's choice, 9 October 2026). The template's jobs move
+into one reusable workflow in ehos-tools, [ehos-tools#71](https://github.com/EmpoweredHouse/ehos-tools/issues/71),
+which is not a step of this stage.
+
 ### 13 · The closing test
 
 In CI's Cluster job, with a released `ehosctl` binary against the local cluster: a person signs in

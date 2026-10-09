@@ -211,6 +211,9 @@ and a refusal is recorded as carefully as a success, the same through each surfa
 
 **What it is for.** To try a change without touching production.
 
+- A deployment identity for CI: a pipeline proves itself with the token its CI provider gives it
+  (GitHub Actions' OIDC), which EHOS exchanges for a credential scoped to that repository and
+  environment, so `ehosctl deploy` runs from CI without a stored secret. Its own record, first.
 - Ephemeral environments with an expiry, each with its own data, credentials and space for facts.
 - Secrets held by name and scope, never by value in a repository.
 - A candidate starts in an ephemeral environment and comes back as a link. Production is reached by
@@ -334,6 +337,11 @@ platform plane).
   removed, and the server check (D-85) drives `ehosctl`.
 - `server status` reports the server, its provider and region, and its node's CPU and memory, with
   EHOS stopped.
+- `ehosctl upgrade [--to <version>]`: the installation's running version, the versions after it and
+  what changed, then the same installation with the newer image, waiting until the console answers.
+  A version is resolved to its published index digest, so nobody copies a digest from a CI job's
+  summary; a release of EHOS therefore names its digest. A downgrade is refused unless asked for,
+  since migrations do not run backwards.
 
 **Done when** someone with the cloud's credentials and no checkout of eh-os makes a server, installs
 EHOS on it and upgrades it with `ehosctl`, no Mix task does any of it any more, and CI's Cluster job
