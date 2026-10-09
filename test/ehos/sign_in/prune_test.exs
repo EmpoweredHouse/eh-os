@@ -109,4 +109,26 @@ defmodule Ehos.SignIn.PruneTest do
     assert plan =~ "Tid Scan on sign_in_client_assertions"
     refute plan =~ ~r/Seq Scan on sign_in_client_assertions s0\b/
   end
+
+  test "a batch's generic plan picks expired rows by the column's index, on a table not in its order" do
+    now = System.os_time(:second)
+
+    # Expiries in no order with the heap, half of them past: a scan in heap order would have
+    # found a batch as cheaply, and a generic plan, which knows no cutoff, chose one.
+    rows =
+      for n <- 1..20_000,
+          do: %{code_hash: Secret.hash("code-#{n}"), expires_at: now + :rand.uniform(7200) - 3600}
+
+    for chunk <- Enum.chunk_every(rows, 5_000), do: Repo.insert_all(Code, chunk)
+    Repo.query!("ANALYZE sign_in_codes")
+
+    {sql, params} = Repo.to_sql(:delete_all, Prune.batch_query(Code, :expires_at, now, 3))
+
+    plan =
+      Repo.query!("EXPLAIN (GENERIC_PLAN, COSTS OFF) " <> sql, params).rows
+      |> Enum.map_join("\n", &hd/1)
+
+    assert plan =~ "Index Scan using sign_in_codes_expires_at_index"
+    refute plan =~ "Seq Scan"
+  end
 end

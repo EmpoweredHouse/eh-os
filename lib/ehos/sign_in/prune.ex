@@ -49,6 +49,9 @@ defmodule Ehos.SignIn.Prune do
     expired =
       from r in schema,
         where: field(r, ^column) < ^cutoff,
+        # Oldest first, so the column's index is the plan's natural way to the batch: without an
+        # order, a generic plan, which knows no cutoff, may scan the whole table instead.
+        order_by: field(r, ^column),
         limit: ^batch,
         lock: "FOR UPDATE SKIP LOCKED",
         select: fragment("ctid")
