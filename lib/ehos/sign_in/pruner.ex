@@ -17,8 +17,9 @@ defmodule Ehos.SignIn.Pruner do
   logged, the stores after it are still pruned, and the next pass prunes it again.
 
   Configured with `config :ehos, Ehos.SignIn.Pruner`: `enabled` (the governance plane starts it
-  when true), `interval` and `first_within`. Nothing else prunes these tables: on a node where it is
-  disabled they grow until another node's pruner runs.
+  when true), `interval` and `first_within`. Nothing else prunes these tables, the used client
+  assertions included, which no token request deletes any more: while no node's pruner runs, all
+  four grow.
   """
 
   use GenServer

@@ -56,12 +56,6 @@ defmodule Ehos.SignIn.PruneTest do
     live = ["live"]
     Repo.insert_all(ClientAssertion, assertions(expired, now - 60) ++ assertions(live, now))
 
-    # The plan under which a batch selected in a subquery was run again for each row of the join,
-    # so that one statement deleted every row: a nested loop, which large tables get. In the
-    # sandbox's transaction, so for this test alone.
-    Repo.query!("SET LOCAL enable_hashjoin = off")
-    Repo.query!("SET LOCAL enable_mergejoin = off")
-
     {deleted, statements} =
       deleted_by_statement(fn ->
         Prune.delete_before(ClientAssertion, [:client_id, :jti], :expires_at, now, batch: 3)

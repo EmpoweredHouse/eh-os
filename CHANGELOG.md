@@ -12,7 +12,8 @@ break what the one before it offered.
 - Sign-in's pruner deletes expired rows in batches of a thousand, one statement each, so a backlog
   left by a pruner disabled for long, or a database away for days, shrinks instead of timing out
   on every pass. It also prunes used client assertions, which each token request deleted before;
-  a token request no longer deletes anything (#162).
+  a token request no longer deletes anything, so `sign_in_client_assertions`, like the other three
+  tables, grows while no node's pruner runs (#162).
 
 ## [0.4.0] - 2026-10-09
 
