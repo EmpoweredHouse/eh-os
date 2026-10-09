@@ -97,9 +97,12 @@ defmodule Ehos.ClusterTest do
     test "has its shape at any length, and is a name only up to max_application_name/0" do
       max = Cluster.max_application_name()
 
-      for name <- ["a", "ledger-2", "ledger-", "2ledger", "Ledger", "le_dger", "ledger\0"],
-          length <- [1, max, max + 1] do
-        name = String.pad_trailing(name, length, "a")
+      # Each head and tail kept, whatever the length: a badly formed end stays badly formed.
+      for head <- ["a", "2", "-", "A"],
+          tail <- ["", "b", "-", "_", "\0"],
+          length <- [2, 3, max - 1, max, max + 1, max + 2] do
+        name = head <> String.duplicate("b", length - 1 - byte_size(tail)) <> tail
+        assert String.length(name) == length
 
         assert Cluster.application_name?(name) ==
                  (Cluster.application_name_shape?(name) and String.length(name) <= max),
