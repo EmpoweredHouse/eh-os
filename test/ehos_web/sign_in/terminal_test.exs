@@ -521,6 +521,17 @@ defmodule EhosWeb.SignIn.TerminalTest do
       assert %{"error" => "invalid_grant"} = code |> exchange() |> json_response(400)
     end
 
+    test "a code is not exchanged once the browser session it came from is gone",
+         %{grace: grace} do
+      code = code(grace)
+
+      # What a password change does to sessions, without the spending of codes that follows it: a
+      # code redeemed meanwhile must still find no session (#324's review).
+      Repo.delete_all(from t in Accounts.PersonToken, where: t.person_id == ^grace.id)
+
+      assert %{"error" => "invalid_grant"} = code |> exchange() |> json_response(400)
+    end
+
     test "a password changed ends the terminal's sign-in", %{grace: grace} do
       %{"refresh_token" => refresh_token} = signed_in(grace)
 

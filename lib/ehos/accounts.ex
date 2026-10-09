@@ -767,6 +767,22 @@ defmodule Ehos.Accounts do
 
   def session_sign_in(_none), do: nil
 
+  @doc """
+  Whether a session of the person `person_id` that signed in at `auth_time`, in Unix seconds, still
+  exists: a terminal's code is exchanged only while the browser session it came from does (D-89).
+  """
+  @spec session_signed_in_at?(Ecto.UUID.t(), term()) :: boolean()
+  def session_signed_in_at?(person_id, auth_time) when is_integer(auth_time) do
+    Repo.exists?(
+      from t in PersonToken,
+        where:
+          t.person_id == ^person_id and t.context == "session" and
+            t.authenticated_at == ^DateTime.from_unix!(auth_time)
+    )
+  end
+
+  def session_signed_in_at?(_person_id, _auth_time), do: false
+
   @doc "The `sign_in_sid` of the session `token` belongs to, or nil for no session."
   @spec session_sign_in_sid(binary() | nil) :: String.t() | nil
   def session_sign_in_sid(token) do

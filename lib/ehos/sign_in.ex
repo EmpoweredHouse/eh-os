@@ -288,9 +288,42 @@ defmodule Ehos.SignIn do
   """
   @spec sign_out_terminals(Ecto.UUID.t()) :: :ok
   def sign_out_terminals(person_id) do
-    # Its codes first, so one issued just before cannot start a sign-in after (D-89).
-    :ok = CodeStore.spend_subject(Client.terminal_id(), person_id)
-    RefreshStore.revoke_subject(Client.terminal_id(), person_id)
+    {:ok, :ok} =
+      Repo.transact(fn ->
+        # Exclusive against a terminal's code exchange, which holds it shared: one under way
+        # either commits its sign-in first, revoked below, or finds the session gone (D-89).
+        :ok = lock_terminals(person_id, :exclusive)
+        # Its codes first, so one issued just before cannot start a sign-in after.
+        :ok = CodeStore.spend_subject(Client.terminal_id(), person_id)
+        :ok = RefreshStore.revoke_subject(Client.terminal_id(), person_id)
+        {:ok, :ok}
+      end)
+
+    :ok
+  end
+
+  @doc """
+  Takes the lock on the person's terminal sign-ins for the transaction: exclusive while they are
+  signed out, shared while one is started (D-89).
+  """
+  @spec lock_terminals(Ecto.UUID.t(), :shared | :exclusive) :: :ok
+  def lock_terminals(person_id, :exclusive) do
+    _ =
+      Repo.query!("SELECT pg_advisory_xact_lock(hashtext('sign_in_terminals'), hashtext($1))", [
+        person_id
+      ])
+
+    :ok
+  end
+
+  def lock_terminals(person_id, :shared) do
+    _ =
+      Repo.query!(
+        "SELECT pg_advisory_xact_lock_shared(hashtext('sign_in_terminals'), hashtext($1))",
+        [person_id]
+      )
+
+    :ok
   end
 
   defp end_sessions(sids) do
