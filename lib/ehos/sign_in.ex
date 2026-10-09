@@ -18,9 +18,9 @@ defmodule Ehos.SignIn do
   - the person signs in at EHOS when nobody is signed in, when `prompt=login` asks it, and when the
     sign-in is past `max_age` or past the absolute limit of twelve hours from `auth_time` (D-66);
     so a fresh code never extends a sign-in;
-  - a person with no role in the client's own application or any the request names is refused, on EHOS's page, or
-    sent back `access_denied` when the request asked `prompt=none`, and the refusal is recorded
-    (FM-16, FM-21); otherwise a code is issued, recorded in the same transaction, and the response
+  - a person with no role in the client's own application or any the request names is refused,
+    on EHOS's page, or sent back `access_denied` when the request asked `prompt=none`, and the
+    refusal is recorded (FM-16, FM-21); otherwise a code is issued, recorded in the same transaction, and the response
     carries `iss` (RFC 9207).
   """
 
@@ -613,7 +613,9 @@ defmodule Ehos.SignIn do
   defp code_for(person, client, request, grant, requested) do
     with true <- Enum.any?(requested, &Credentials.capable?(person, &1)) || {:error, :no_role},
          {:ok, code} <-
-           AuthorizationCode.issue(CodeStore, code_context(person, client, request, grant),
+           AuthorizationCode.issue(
+             CodeStore,
+             code_context(person, client, request, grant, requested),
              ttl: @code_ttl_seconds
            ) do
       {:ok, code, []}
@@ -622,7 +624,7 @@ defmodule Ehos.SignIn do
 
   # `sid` names the browser's session at EHOS, so that signing out of it revokes what it signed in
   # to (D-64, *Signing out*).
-  defp code_context(person, client, request, {granted, sid}) do
+  defp code_context(person, client, request, {granted, sid}, requested) do
     %{
       client_id: client.client_id,
       redirect_uri: request.redirect_uri,
@@ -636,6 +638,8 @@ defmodule Ehos.SignIn do
         "nonce" => request.nonce,
         "auth_time" => auth_time(person),
         "granted" => granted,
+        # D-88: what the code exchange may fall back to when it names no application.
+        "requested" => requested,
         "sid" => sid
       }
     }

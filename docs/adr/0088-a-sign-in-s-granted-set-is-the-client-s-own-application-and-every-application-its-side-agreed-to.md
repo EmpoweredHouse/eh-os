@@ -63,9 +63,10 @@ may get.
   only in an agreed application the request does not name is refused at EHOS, and recorded, as
   before; their sign-in would give the client's pages nothing of their own.
 - At the **code exchange** without `resource`, the credential is for the client's own
-  application, or, where the person holds no role there, for the first application of the granted
-  set where they hold one, which signing in made one the request named, in its order, as D-64
-  says.
+  application, or, where the person holds no role there, for the first application the
+  authorization request named where they hold one, as D-64 says; never for an application only
+  this record put in the granted set, even when a role was removed since the code was issued. The
+  code keeps the requested set for it.
 - An agreement given after a person signed in is in their granted set from their next sign-in at
   EHOS. A withdrawal still takes effect at the next authorization request, code exchange or
   renewal (D-70).

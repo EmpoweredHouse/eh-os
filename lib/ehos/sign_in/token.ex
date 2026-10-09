@@ -10,10 +10,9 @@ defmodule Ehos.SignIn.Token do
   **What it returns.** Each request returns one credential, `Ehos.Credentials`', for one
   application: the one its `resource` names, which must be in the sign-in's granted set, or,
   naming none, the client's own. At the code exchange, naming none, a person with no role in the
-  client's own application gets one for the first application of the granted set, in its order
-  (the request's, then the others the client may get, D-88), where they hold one; signing in
-  needed a role in one the request named, so it is one of those. The credential carries `client_id`. The code
-  exchange adds an ID token, with `aud` the `client_id`, no `cap` and no `at_hash` (D-66), and
+  client's own application gets one for the first application the authorization request named,
+  in its order, where they hold one, never one only D-88 put in the granted set. The credential
+  carries `client_id`. The code exchange adds an ID token, with `aud` the `client_id`, no `cap` and no `at_hash` (D-66), and
   starts the sign-in's family of refresh tokens. A renewal adds one too, as OpenID Connect Core
   §12.2 allows and oidcc requires to renew: the same `iss`, `sub` and `aud`, the sign-in's
   `auth_time` and `sid`, and no `nonce`.
@@ -245,7 +244,7 @@ defmodule Ehos.SignIn.Token do
          {:ok, person} <- person(grant.subject),
          :ok <- within_limit(grant.claims["auth_time"]),
          {:ok, audiences} <-
-           code_audiences(person, client, grant.claims["granted"], params["resource"]) do
+           code_audiences(person, client, grant.claims, params["resource"]) do
       issue_at_exchange(client, code, grant, person, audiences, params["resource"])
     else
       # RFC 9700 §4.14: the sign-in the code started is revoked, if it is this client's: another
@@ -282,18 +281,21 @@ defmodule Ehos.SignIn.Token do
   end
 
   # D-64: the one resource named, if it is in the granted set; naming none, the client's own
-  # application, then the others in the granted set's order (D-88), for the first where the
-  # person holds a role. Either way only those the client may still get credentials for: an
-  # agreement withdrawn since the code was issued takes its application out (D-70).
-  defp code_audiences(person, client, granted, nil) do
-    case Enum.filter(List.wrap(granted), &(&1 in Map.values(client.resources))) do
+  # application, then the others the request named, in its order, for the first where the person
+  # holds a role: never an application only D-88 put in the granted set, even when a role was
+  # removed since the code was issued. Either way only those the client may still get credentials
+  # for: an agreement withdrawn since the code was issued takes its application out (D-70).
+  defp code_audiences(person, client, claims, nil) do
+    requested = Map.get(claims, "requested", claims["granted"])
+
+    case Enum.filter(List.wrap(requested), &(&1 in Map.values(client.resources))) do
       [] -> refuse_target(person, client, nil)
       audiences -> {:ok, audiences}
     end
   end
 
-  defp code_audiences(person, client, granted, resource) do
-    case named(person, client, granted, resource) do
+  defp code_audiences(person, client, claims, resource) do
+    case named(person, client, claims["granted"], resource) do
       {:ok, audience} -> {:ok, [audience]}
       error -> error
     end

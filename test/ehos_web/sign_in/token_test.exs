@@ -257,6 +257,69 @@ defmodule EhosWeb.SignIn.TokenTest do
     end
 
     @tag evidence: "D-88"
+    test "an exchange naming nothing never falls back to an application the request did not name",
+         context do
+      bind_role(
+        context.grace,
+        context.other_role,
+        {:application, context.other_application, context.production.id}
+      )
+
+      code = code(context)
+
+      # The role in the client's own application goes before the code is exchanged: the other
+      # application is in the granted set (D-88), but the request named only the client's own.
+      Repo.delete_all(
+        from b in RoleBinding,
+          where:
+            b.principal_id == ^context.grace.id and b.application_id == ^context.own_application
+      )
+
+      assert exchange(context, code).status == 400
+
+      refute Repo.exists?(
+               from e in Event, where: e.action == "credential.issue" and e.outcome == :allowed
+             )
+    end
+
+    @tag evidence: "D-88"
+    test "the granted set holds the applications named first, then the others agreed, sorted",
+         context do
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      admin = Scope.for_person(administrator)
+
+      # Sorts before the other application, which the request names.
+      first_name = "a#{System.unique_integer([:positive])}"
+      version = submit_manifest!(administrator, rename_manifest(manifest_fixture(), first_name))
+      {:ok, _} = Applications.activate(admin, version, context.production)
+      first = "#{first_name}/#{context.production.name}"
+      first_address = "https://#{first_name}.#{context.production.name}.ehos.test"
+
+      client = %{
+        context.client
+        | resources: Map.put(context.client.resources, first_address, first)
+      }
+
+      stub(ClientsMock, :fetch, fn
+        id when id == context.own -> {:ok, client}
+        _other -> :error
+      end)
+
+      code = code(context, nil, %{"resource" => context.other_address})
+
+      {:ok, grant} =
+        Attesto.AuthorizationCode.redeem(Ehos.SignIn.CodeStore, code, %{
+          redirect_uri: context.client.redirect_uri,
+          client_id: context.client.client_id,
+          code_verifier: verifier()
+        })
+
+      assert grant.claims["granted"] == [context.own, context.other, first]
+      assert grant.claims["requested"] == [context.own, context.other]
+    end
+
+    @tag evidence: "D-88"
     test "an application agreed after the sign-in is not in its granted set", context do
       bind_role(
         context.grace,
