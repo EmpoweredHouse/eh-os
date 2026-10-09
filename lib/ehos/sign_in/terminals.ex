@@ -41,7 +41,8 @@ defmodule Ehos.SignIn.Terminals do
   Revokes the terminal sign-in `id` of `person_id`, for `scope`, and records it. `:forbidden` for
   someone neither that person nor a people manager, `:not_found` for a sign-in that is not theirs
   or has ended. A person naming a sign-in not in their own list decides nothing about anyone, so
-  it is answered and not recorded: a page cannot fill the record by sending it again and again.
+  it is answered and not recorded: a page cannot fill the record by sending it again and again. A
+  people manager's request is a decision about the person either way, and is recorded.
   """
   @spec revoke(Scope.t() | nil, Ecto.UUID.t(), String.t()) ::
           :ok | {:error, :forbidden | :not_found}
@@ -66,24 +67,26 @@ defmodule Ehos.SignIn.Terminals do
   Signs every terminal of `person_id` out, for `scope`, and records it once: a people manager's
   way to sign a person's terminals out without disabling them. As a password change does
   (`Ehos.SignIn.sign_out_terminals/1`), it spends their codes not yet exchanged too, so one issued
-  a moment before cannot start a sign-in after. Nothing is recorded when there is nothing to sign
-  out; `:not_found` for no such person.
+  a moment before cannot start a sign-in after. Recorded even when there was nothing to sign out,
+  since spending a code is a decision about the person. `:not_found` for no such person.
   """
   @spec revoke_all(Scope.t() | nil, Ecto.UUID.t()) :: :ok | {:error, :forbidden | :not_found}
   def revoke_all(scope, person_id) do
-    cond do
-      not person?(person_id) ->
-        {:error, :not_found}
+    case Ecto.UUID.cast(person_id) do
+      {:ok, person_id} -> decide(scope, person_id, fn -> revoke_every(person_id) end)
+      :error -> {:error, :not_found}
+    end
+  end
 
-      live(person_id) == [] and may?(scope, person_id) ->
-        :ok = SignIn.sign_out_terminals(person_id)
-
-      true ->
-        decide(scope, person_id, fn ->
-          families = Enum.map(live(person_id), & &1.id)
-          :ok = SignIn.sign_out_terminals(person_id)
-          {:ok, %{"families" => families}}
-        end)
+  # Under the lock a code exchange holds shared, so the families listed are the families revoked.
+  defp revoke_every(person_id) do
+    if Repo.exists?(from p in Person, where: p.id == ^person_id) do
+      :ok = SignIn.lock_terminals(person_id, :exclusive)
+      families = Enum.map(live(person_id), & &1.id)
+      :ok = SignIn.sign_out_terminals(person_id)
+      {:ok, %{"families" => families}}
+    else
+      {:error, :not_found}
     end
   end
 
@@ -107,13 +110,6 @@ defmodule Ehos.SignIn.Terminals do
     case result do
       {:ok, :ok} -> :ok
       {:error, reason} -> {:error, reason}
-    end
-  end
-
-  defp person?(person_id) do
-    case Ecto.UUID.cast(person_id) do
-      {:ok, id} -> Repo.exists?(from p in Person, where: p.id == ^id)
-      :error -> false
     end
   end
 

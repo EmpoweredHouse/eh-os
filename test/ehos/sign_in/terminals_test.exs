@@ -21,6 +21,19 @@ defmodule Ehos.SignIn.TerminalsTest do
     Repo.all(from e in Event, where: e.action == "sign_in.revoke", order_by: e.occurred_at)
   end
 
+  # A terminal's code for `person`, not yet exchanged.
+  defp unexchanged_code(person) do
+    hash = "code-#{System.unique_integer([:positive])}"
+
+    Repo.insert!(%Ehos.SignIn.Code{
+      code_hash: hash,
+      data: %{"client_id" => "ehosctl", "subject" => person.id},
+      expires_at: System.os_time(:second) + 60
+    })
+
+    hash
+  end
+
   setup do
     grace = person_fixture()
     %{grace: grace, scope: Scope.for_person(grace)}
@@ -63,12 +76,15 @@ defmodule Ehos.SignIn.TerminalsTest do
     assert revocations() == []
   end
 
-  test "signing out a person with no terminal records nothing", %{grace: grace} do
+  test "signing out a person with no terminal spends their codes, and is recorded",
+       %{grace: grace} do
     manager = person_fixture()
     bind_role(manager, "ehos.administrator")
+    hash = unexchanged_code(grace)
 
     assert :ok = Terminals.revoke_all(Scope.for_person(manager), grace.id)
-    assert revocations() == []
+    assert %{data: nil} = Repo.get!(Ehos.SignIn.Code, hash)
+    assert [%Event{outcome: :allowed, details: %{"count" => 0}}] = revocations()
   end
 
   test "someone else sees nothing and revokes nothing, and the refusal is recorded",
@@ -84,21 +100,28 @@ defmodule Ehos.SignIn.TerminalsTest do
     assert [%Event{outcome: :refused}, %Event{outcome: :refused}] = revocations()
   end
 
-  test "a consumed or expired token is no terminal", %{grace: grace, scope: scope} do
-    sign_in(grace, ttl: 1)
+  test "an expired token, or a family whose only token is consumed, is no terminal",
+       %{grace: grace, scope: scope} do
+    expired = sign_in(grace)
     rotated = sign_in(grace)
+    kept = sign_in(grace)
 
-    {:ok, _} =
+    Repo.update_all(from(t in Ehos.SignIn.RefreshToken, where: t.family_id == ^expired.family_id),
+      set: [expires_at: System.os_time(:second) - 1]
+    )
+
+    # Rotated, then its child removed: the family's one token left is consumed.
+    {:ok, child} =
       Attesto.RefreshToken.rotate(RefreshStore, rotated.token,
         client_id: "ehosctl",
         ttl: 3600,
         rotation_grace_seconds: 0
       )
 
-    Process.sleep(1100)
-    # The rotated family is listed once, by its live token; the expired one not at all.
+    Repo.delete!(Repo.get!(Ehos.SignIn.RefreshToken, Secret.hash(child.token)))
+
     assert [%{id: id}] = Terminals.list(scope, grace.id)
-    assert id == rotated.family_id
+    assert id == kept.family_id
   end
 
   test "a disabled person, and a disabled manager, revoke nothing", %{grace: grace} do
@@ -119,27 +142,19 @@ defmodule Ehos.SignIn.TerminalsTest do
     bind_role(manager, "ehos.administrator")
     sign_in(grace)
 
-    hash = "code-#{System.unique_integer([:positive])}"
-
-    Repo.insert!(%Ehos.SignIn.Code{
-      code_hash: hash,
-      data: %{"client_id" => "ehosctl", "subject" => grace.id},
-      expires_at: System.os_time(:second) + 60
-    })
+    hash = unexchanged_code(grace)
 
     assert :ok = Terminals.revoke_all(Scope.for_person(manager), grace.id)
     assert %{data: nil} = Repo.get!(Ehos.SignIn.Code, hash)
   end
 
-  test "no such person is not found, and nothing is recorded" do
+  test "no such person is not found" do
     manager = person_fixture()
     bind_role(manager, "ehos.administrator")
 
     for id <- [Ecto.UUID.generate(), "not-a-uuid"] do
       assert {:error, :not_found} = Terminals.revoke_all(Scope.for_person(manager), id)
     end
-
-    assert revocations() == []
   end
 
   test "a people manager signs every terminal of a person out", %{grace: grace} do

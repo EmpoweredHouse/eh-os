@@ -406,6 +406,7 @@ defmodule EhosWeb.PeopleLive do
     do: "#{email} is invited, but the mail could not be sent. Invite them again to retry."
 
   defp refusal(:self, _email), do: "You cannot disable yourself."
+  defp refusal(:not_found, _email), do: "That person no longer exists."
 
   defp refusal(:last_administrator, _email),
     do:

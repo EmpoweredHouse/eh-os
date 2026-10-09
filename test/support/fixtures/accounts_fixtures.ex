@@ -83,7 +83,7 @@ defmodule Ehos.AccountsFixtures do
 
   @doc """
   A sign-in of `person` from the terminal (D-89), as the token endpoint starts one: its refresh
-  token, issued `:ago` seconds after a sign-in at EHOS that many seconds back, living `:ttl`.
+  token, issued now for a sign-in at EHOS `:ago` seconds back, living `:ttl` seconds.
   """
   def terminal_sign_in_fixture(person, opts \\ []) do
     {:ok, issued} =
