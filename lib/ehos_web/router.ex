@@ -61,6 +61,8 @@ defmodule EhosWeb.Router do
   # (deploy/charts/ehos/templates/governance.yaml, #127): a path added here is added there.
   scope "/oauth", EhosWeb do
     post "/token", SignInController, :token
+    # D-89: the terminal revokes its own sign-in (RFC 7009).
+    post "/revoke", SignInController, :revoke
     get "/userinfo", SignInController, :userinfo
 
     # A form's body may carry the token (RFC 6750 §2.2); an action of its own, so no GET reaches it.

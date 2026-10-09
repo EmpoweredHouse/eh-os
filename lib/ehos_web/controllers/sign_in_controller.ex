@@ -256,6 +256,15 @@ defmodule EhosWeb.SignInController do
     end
   end
 
+  @doc false
+  # RFC 7009 §2.1: a form body, as the token endpoint's, read the same way (D-89).
+  def revoke(conn, _params) do
+    case form_params(conn) do
+      {:ok, params} -> respond(conn, SignIn.revoke(params))
+      {:error, error, description} -> respond(conn, {:error, 400, error, description})
+    end
+  end
+
   # RFC 6749 §3.2: the request is `application/x-www-form-urlencoded`, not JSON or multipart, and
   # each of its parameters is sent at most once. It is read from the body as it was sent
   # (EhosWeb.Plugs.TokenBody), since the parser keeps only a repeated key's last value. The media

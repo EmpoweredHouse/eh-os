@@ -1,0 +1,405 @@
+defmodule EhosWeb.SignIn.TerminalTest do
+  # D-89: the terminal, `ehosctl`, as a public client of the provider. Its client is built in, so
+  # no Ehos.SignIn.ClientsMock is stubbed for it; a workload's is, where a test needs one.
+  use EhosWeb.ConnCase, async: true
+
+  import Ecto.Query
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Mox
+
+  alias Attesto.Secret
+  alias Ehos.Accounts
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications
+  alias Ehos.Applications.Application
+  alias Ehos.Audit.Event
+  alias Ehos.Credentials
+  alias Ehos.Deployments
+  alias Ehos.Repo
+  alias Ehos.SignIn
+  alias Ehos.SignIn.{ClientsMock, RefreshToken}
+
+  @moduletag evidence: "D-89"
+
+  @verifier String.duplicate("t", 43)
+  @redirect "http://127.0.0.1:53682/callback"
+
+  setup do
+    stub(ClientsMock, :fetch, fn _id -> :error end)
+
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    admin = Scope.for_person(administrator)
+
+    production = environment_fixture(%{name: "production-#{System.unique_integer([:positive])}"})
+    own_version = submit_manifest!(administrator)
+    other_name = "ledger#{System.unique_integer([:positive])}"
+
+    other_version =
+      submit_manifest!(administrator, rename_manifest(manifest_fixture(), other_name))
+
+    {:ok, _} = Applications.activate(admin, own_version, production)
+    {:ok, _} = Applications.activate(admin, other_version, production)
+    own_name = Repo.get!(Application, own_version.application_id).name
+
+    grace = person_fixture()
+
+    bind_role(
+      grace,
+      "taxvision.accountant",
+      {:application, own_version.application_id, production.id}
+    )
+
+    %{
+      grace: grace,
+      own: "#{own_name}/#{production.name}",
+      own_address: Deployments.web_address(own_name, production.name),
+      other_address: Deployments.web_address(other_name, production.name)
+    }
+  end
+
+  ## Helpers
+
+  defp authorize(conn, extra \\ %{}) do
+    challenge = Base.url_encode64(:crypto.hash(:sha256, @verifier), padding: false)
+
+    query =
+      %{
+        "response_type" => "code",
+        "client_id" => "ehosctl",
+        "redirect_uri" => @redirect,
+        "scope" => "openid",
+        "state" => "the-state",
+        "nonce" => "the-nonce",
+        "code_challenge" => challenge,
+        "code_challenge_method" => "S256"
+      }
+      |> Map.merge(extra)
+      |> URI.encode_query()
+
+    get(conn, "/oauth/authorize?" <> query)
+  end
+
+  # A code for `person`, signed in at EHOS just now.
+  defp code(person) do
+    %{"code" => code} =
+      build_conn() |> log_in_person(person) |> authorize() |> redirected_to(302) |> query()
+
+    code
+  end
+
+  defp query(url), do: url |> URI.parse() |> Map.fetch!(:query) |> URI.decode_query()
+
+  defp token(params) do
+    build_conn()
+    |> put_req_header("content-type", "application/x-www-form-urlencoded")
+    |> post("/oauth/token", URI.encode_query(params))
+  end
+
+  defp revoke(params) do
+    build_conn()
+    |> put_req_header("content-type", "application/x-www-form-urlencoded")
+    |> post("/oauth/revoke", URI.encode_query(params))
+  end
+
+  defp exchange(code, extra \\ %{}) do
+    token(
+      Map.merge(
+        %{
+          "grant_type" => "authorization_code",
+          "client_id" => "ehosctl",
+          "code" => code,
+          "redirect_uri" => @redirect,
+          "code_verifier" => @verifier
+        },
+        extra
+      )
+    )
+  end
+
+  defp refresh(refresh_token, extra \\ %{}) do
+    token(
+      Map.merge(
+        %{
+          "grant_type" => "refresh_token",
+          "client_id" => "ehosctl",
+          "refresh_token" => refresh_token
+        },
+        extra
+      )
+    )
+  end
+
+  defp signed_in(person), do: person |> code() |> exchange() |> json_response(200)
+
+  defp claims(token) do
+    {:ok, claims} = Joken.peek_claims(token)
+    claims
+  end
+
+  defp row(refresh_token), do: Repo.get(RefreshToken, Secret.hash(refresh_token))
+
+  defp refusals(action, reason) do
+    Repo.all(
+      from e in Event,
+        where: e.action == ^action and e.outcome == :refused and e.reason == ^reason
+    )
+  end
+
+  ## Signing in
+
+  describe "signing in" do
+    test "a person signs in through a loopback address with PKCE, and gets a credential for EHOS's API",
+         %{grace: grace} do
+      body = signed_in(grace)
+
+      credential = claims(body["access_token"])
+      assert credential["aud"] == "ehos"
+      assert credential["sub"] == grace.id
+      assert credential["client_id"] == "ehosctl"
+      assert credential["cap"] == []
+      assert {:ok, _claims} = Credentials.verify(body["access_token"], "ehos")
+
+      assert claims(body["id_token"])["aud"] == "ehosctl"
+      assert is_binary(body["refresh_token"])
+    end
+
+    test "any port and the IPv6 loopback address are accepted", %{grace: grace} do
+      for redirect <- ["http://127.0.0.1:1/callback", "http://[::1]:65535/callback"] do
+        url =
+          build_conn()
+          |> log_in_person(grace)
+          |> authorize(%{"redirect_uri" => redirect})
+          |> redirected_to(302)
+
+        assert String.starts_with?(url, redirect <> "?")
+        assert %{"code" => _code} = query(url)
+      end
+    end
+
+    test "a redirect that is not the loopback's callback is refused without redirecting",
+         %{grace: grace} do
+      for redirect <- [
+            "http://localhost:53682/callback",
+            "https://127.0.0.1:53682/callback",
+            "http://127.0.0.1:53682/other",
+            "http://127.0.0.1/callback",
+            "http://127.0.0.1:99999/callback",
+            "http://example.com:53682/callback"
+          ] do
+        conn = build_conn() |> log_in_person(grace) |> authorize(%{"redirect_uri" => redirect})
+        assert html_response(conn, 400) =~ "does not return to its application", redirect
+      end
+    end
+
+    test "a person signed in at EHOS more than five minutes ago signs in again", %{grace: grace} do
+      ten_minutes_ago = DateTime.add(DateTime.utc_now(:second), -600)
+
+      conn =
+        build_conn()
+        |> log_in_person(grace, token_authenticated_at: ten_minutes_ago)
+        |> authorize()
+
+      assert redirected_to(conn) == ~p"/people/log-in"
+      assert %{"why" => "again"} = get_session(conn, :sign_in)
+    end
+
+    test "a person with no role bound signs in, to EHOS's API" do
+      nobody = person_fixture()
+      assert %{"access_token" => token} = signed_in(nobody)
+      assert claims(token)["aud"] == "ehos"
+    end
+
+    test "the terminal names no resource when it signs in", %{grace: grace, own_address: address} do
+      url =
+        build_conn()
+        |> log_in_person(grace)
+        |> authorize(%{"resource" => address})
+        |> redirected_to(302)
+
+      assert %{"error" => "invalid_target"} = query(url)
+    end
+
+    test "the code exchange without the PKCE verifier is refused", %{grace: grace} do
+      conn = grace |> code() |> exchange(%{"code_verifier" => ""})
+      assert %{"error" => "invalid_grant"} = json_response(conn, 400)
+    end
+  end
+
+  ## The client
+
+  describe "the client" do
+    test "the terminal may not prove itself with an assertion or a secret", %{grace: grace} do
+      for extra <- [
+            %{"client_secret" => "anything"},
+            %{
+              "client_assertion_type" => "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+              "client_assertion" => "a.b.c"
+            }
+          ] do
+        conn = grace |> code() |> exchange(extra)
+        assert %{"error" => "invalid_client"} = json_response(conn, 401)
+      end
+    end
+
+    test "the terminal may not use the client credentials grant" do
+      conn = token(%{"grant_type" => "client_credentials", "client_id" => "ehosctl"})
+      assert %{"error" => "unauthorized_client"} = json_response(conn, 400)
+    end
+
+    test "no other client is public" do
+      conn = token(%{"grant_type" => "client_credentials", "client_id" => "ledger/production"})
+      assert %{"error" => "invalid_client"} = json_response(conn, 401)
+    end
+
+    test "discovery says the terminal is public and may revoke" do
+      document = build_conn() |> get("/.well-known/openid-configuration") |> json_response(200)
+
+      assert document["token_endpoint_auth_methods_supported"] == ["private_key_jwt", "none"]
+      assert document["revocation_endpoint"] == Credentials.issuer() <> "/oauth/revoke"
+      assert document["revocation_endpoint_auth_methods_supported"] == ["none"]
+    end
+  end
+
+  ## Credentials by renewal
+
+  describe "a renewal" do
+    test "names an application where a role is bound, and gets its credential",
+         %{grace: grace, own: own, own_address: address} do
+      %{"refresh_token" => refresh_token} = signed_in(grace)
+
+      body = refresh(refresh_token, %{"resource" => address}) |> json_response(200)
+
+      credential = claims(body["access_token"])
+      assert credential["aud"] == own
+      assert credential["client_id"] == "ehosctl"
+      assert credential["cap"] != []
+      assert is_binary(body["refresh_token"]) and body["refresh_token"] != refresh_token
+    end
+
+    test "naming nothing, or EHOS's issuer, gets EHOS's API", %{grace: grace} do
+      %{"refresh_token" => first} = signed_in(grace)
+      body = refresh(first) |> json_response(200)
+      assert claims(body["access_token"])["aud"] == "ehos"
+
+      body = refresh(body["refresh_token"], %{"resource" => Credentials.issuer()})
+      assert claims(json_response(body, 200)["access_token"])["aud"] == "ehos"
+    end
+
+    test "an application where no role is bound is refused, recorded, and the token kept",
+         %{grace: grace, other_address: address} do
+      %{"refresh_token" => refresh_token} = signed_in(grace)
+
+      conn = refresh(refresh_token, %{"resource" => address})
+      assert %{"error" => "invalid_target"} = json_response(conn, 400)
+      assert [_refusal] = refusals("credential.issue", "invalid_target")
+
+      assert %{"access_token" => _} = refresh(refresh_token) |> json_response(200)
+    end
+
+    test "a role binding removed stops the next credential for it",
+         %{grace: grace, own_address: address} do
+      %{"refresh_token" => refresh_token} = signed_in(grace)
+
+      Repo.delete_all(from b in Ehos.Authority.RoleBinding, where: b.principal_id == ^grace.id)
+
+      conn = refresh(refresh_token, %{"resource" => address})
+      assert %{"error" => "invalid_target"} = json_response(conn, 400)
+    end
+
+    test "a refresh token used twice ends the sign-in", %{grace: grace} do
+      %{"refresh_token" => first} = signed_in(grace)
+      %{"refresh_token" => second} = refresh(first) |> json_response(200)
+
+      assert %{"error" => "invalid_grant"} = refresh(first) |> json_response(400)
+      assert %{"error" => "invalid_grant"} = refresh(second) |> json_response(400)
+    end
+  end
+
+  ## Limits
+
+  describe "the terminal's limits" do
+    test "a refresh token lives three days unused", %{grace: grace} do
+      %{"refresh_token" => refresh_token} = signed_in(grace)
+      left = row(refresh_token).expires_at - System.os_time(:second)
+
+      assert_in_delta left, 3 * 24 * 60 * 60, 5
+    end
+
+    test "a sign-in two days old still renews, past a page's twelve hours", %{grace: grace} do
+      %{"refresh_token" => refresh_token} = signed_in(grace)
+      age(refresh_token, 2 * 24 * 60 * 60)
+
+      assert %{"access_token" => _} = refresh(refresh_token) |> json_response(200)
+    end
+
+    test "a sign-in ends seven days after the person signed in", %{grace: grace} do
+      %{"refresh_token" => refresh_token} = signed_in(grace)
+      age(refresh_token, 7 * 24 * 60 * 60)
+
+      assert %{"error" => "invalid_grant"} = refresh(refresh_token) |> json_response(400)
+    end
+
+    test "signing the browser out does not end the terminal's sign-in", %{grace: grace} do
+      conn = build_conn() |> log_in_person(grace)
+      {sid, _at} = Accounts.session_sign_in(get_session(conn, :person_token))
+
+      %{"code" => code} = conn |> authorize() |> redirected_to(302) |> query()
+      %{"refresh_token" => refresh_token} = code |> exchange() |> json_response(200)
+      assert row(refresh_token).data["claims"]["sid"] == nil
+
+      :ok = SignIn.sign_out(sid)
+
+      assert %{"access_token" => _} = refresh(refresh_token) |> json_response(200)
+    end
+  end
+
+  # The sign-in began `seconds` ago: its refresh token's `auth_time` moved back.
+  defp age(refresh_token, seconds) do
+    %RefreshToken{data: data} = row = row(refresh_token)
+
+    row
+    |> Ecto.Changeset.change(data: Map.update!(data, "auth_time", &(&1 - seconds)))
+    |> Repo.update!()
+  end
+
+  ## Signing out
+
+  describe "revocation" do
+    test "the terminal revokes its sign-in, recorded, and the token no longer renews",
+         %{grace: grace} do
+      %{"refresh_token" => refresh_token} = signed_in(grace)
+
+      conn = revoke(%{"client_id" => "ehosctl", "token" => refresh_token})
+      assert json_response(conn, 200) == %{}
+
+      assert %{"error" => "invalid_grant"} = refresh(refresh_token) |> json_response(400)
+
+      assert [%Event{outcome: :allowed, subject_id: subject}] =
+               Repo.all(from e in Event, where: e.action == "sign_in.revoke")
+
+      assert subject == grace.id
+    end
+
+    test "an unknown token, or a credential, is answered as served and changes nothing",
+         %{grace: grace} do
+      %{"access_token" => credential} = signed_in(grace)
+
+      for token <- ["not-a-token", credential] do
+        conn = revoke(%{"client_id" => "ehosctl", "token" => token})
+        assert json_response(conn, 200) == %{}
+      end
+
+      assert [] = Repo.all(from e in Event, where: e.action == "sign_in.revoke")
+    end
+
+    test "only the terminal revokes, and a token is required" do
+      conn = revoke(%{"client_id" => "ledger/production", "token" => "x"})
+      assert %{"error" => "invalid_client"} = json_response(conn, 401)
+
+      conn = revoke(%{"client_id" => "ehosctl"})
+      assert %{"error" => "invalid_request"} = json_response(conn, 400)
+    end
+  end
+end

@@ -34,6 +34,14 @@ defmodule Ehos.SignIn.Token do
   A code is redeemed outside any transaction, so it is spent even when the exchange fails. A code
   presented again by the client it was issued to revokes the family its first exchange started;
   presented by another client, it is refused and revokes nothing.
+
+  **The terminal** (D-89), `ehosctl`, is a public client: it sends its `client_id` and no
+  assertion, and the PKCE verifier is what proves the code is its own. Its credentials are for
+  EHOS's API, which a request naming no `resource`, or EHOS's issuer, gets, or for an application ×
+  environment where a role is bound to the person, named by its address: one where none is bound is
+  `invalid_target`, one bound that grants nothing is refused as any credential is, both recorded
+  (FM-16). Its sign-in lives seven days from the person's sign-in at EHOS, and a refresh token
+  three days unused (`Ehos.SignIn.Client.limits/1`).
   """
 
   alias Attesto.AuthorizationCode
@@ -45,6 +53,7 @@ defmodule Ehos.SignIn.Token do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Credentials
+  alias Ehos.Deployments
   alias Ehos.Repo
   alias Ehos.SignIn
   alias Ehos.SignIn.{Client, Clients, CodeStore, RefreshStore}
@@ -57,8 +66,6 @@ defmodule Ehos.SignIn.Token do
   @assertion_max_lifetime_seconds 300
   # The algorithms a client's key may sign with: the operator generates Ed25519 keys (D-64).
   @assertion_algs ["Ed25519", "EdDSA"]
-  # D-66: a refresh token's idle limit.
-  @idle_limit_seconds 60 * 60
   # What a used assertion's jti may be, as `sign_in_client_assertions` keeps it.
   @max_jti_bytes 255
   # How long past its expiry a used assertion is kept: more than replicas' clocks disagree by.
@@ -73,9 +80,12 @@ defmodule Ehos.SignIn.Token do
   @spec path() :: String.t()
   def path, do: "/oauth/token"
 
-  @doc "The client authentication method EHOS accepts, and the algorithms it accepts it in."
-  @spec authentication() :: {String.t(), [String.t()]}
-  def authentication, do: {"private_key_jwt", @assertion_algs}
+  @doc """
+  The client authentication methods EHOS accepts, and the algorithms it accepts assertions in:
+  `private_key_jwt` for a workload's pages (D-64), and `none` for the terminal alone (D-89).
+  """
+  @spec authentication() :: {[String.t()], [String.t()]}
+  def authentication, do: {["private_key_jwt", "none"], @assertion_algs}
 
   @doc "Serves a token request, its form's parameters as `params`."
   @spec token(map()) :: response()
@@ -167,6 +177,17 @@ defmodule Ehos.SignIn.Token do
     end
   end
 
+  # D-89: the terminal, public, names itself and sends nothing to prove it; no other client may.
+  defp authenticate(%{"client_id" => client_id} = params) when is_binary(client_id) do
+    if client_id == Client.terminal_id() and
+         not Enum.any?(
+           ~w(client_assertion client_assertion_type client_secret),
+           &Map.has_key?(params, &1)
+         ),
+       do: Clients.fetch(client_id),
+       else: authenticate(Map.delete(params, "client_id"))
+  end
+
   defp authenticate(_params),
     do: {:error, 401, "invalid_client", "private_key_jwt is required"}
 
@@ -200,6 +221,56 @@ defmodule Ehos.SignIn.Token do
          ) do
       {1, _rows} -> :ok
       {0, _rows} -> {:error, :replayed}
+    end
+  end
+
+  ## Revocation
+
+  @doc """
+  Serves a revocation request (RFC 7009), its form's parameters as `params`: the terminal ends its
+  own sign-in (D-89). Only the terminal's client may ask, and only its refresh tokens are revoked:
+  the whole family of the one presented, recorded as `sign_in.revoke`. Anything else presented, an
+  unknown token, one already revoked or a credential, is answered as served and changes nothing
+  (RFC 7009 §2.2), so the answer says nothing of what a token was.
+  """
+  @spec revoke(map()) :: response()
+  def revoke(params) when is_map(params) do
+    with {:ok, %Client{kind: :terminal} = client} <- authenticate(params),
+         token when is_binary(token) <- params["token"] do
+      :ok = revoke_terminal(client, token)
+      {:ok, %{}}
+    else
+      {:ok, %Client{}} ->
+        {:error, 400, "unauthorized_client", "only the terminal revokes its own tokens"}
+
+      {:error, _status, _error, _description} = refused ->
+        refused
+
+      _no_token ->
+        {:error, 400, "invalid_request", "token is required"}
+    end
+  end
+
+  defp revoke_terminal(client, token) do
+    with {:ok, record} <- RefreshStore.get(Secret.hash(token)),
+         true <- record.data.client_id == client.client_id,
+         %Person{} = person <- Repo.get(Person, record.data.subject) do
+      {:ok, :ok} =
+        Repo.transact(fn ->
+          :ok = RefreshStore.revoke_family(record.family_id)
+
+          _ =
+            Audit.allowed!(Scope.api(person), "sign_in.revoke",
+              subject_id: person.id,
+              details: %{"client_id" => client.client_id, "how" => "logout"}
+            )
+
+          {:ok, :ok}
+        end)
+
+      :ok
+    else
+      _nothing_to_revoke -> :ok
     end
   end
 
@@ -242,7 +313,7 @@ defmodule Ehos.SignIn.Token do
 
     with {:ok, grant} <- redeemed,
          {:ok, person} <- person(grant.subject),
-         :ok <- within_limit(grant.claims["auth_time"]),
+         :ok <- within_limit(client, grant.claims["auth_time"]),
          {:ok, audiences} <-
            code_audiences(person, client, grant.claims["granted"], params["resource"]) do
       issue_at_exchange(client, code, grant, person, audiences, params["resource"])
@@ -284,6 +355,11 @@ defmodule Ehos.SignIn.Token do
   # application, then the others in the order the request named them, for the first where the
   # person holds a role. Either way only those the client may still get credentials for: an
   # agreement withdrawn since the code was issued takes its application out (D-70).
+  # D-89: the terminal's, decided as at a renewal.
+  defp code_audiences(person, %Client{kind: :terminal} = client, _granted, resource) do
+    with {:ok, audience} <- terminal_audience(person, client, resource), do: {:ok, [audience]}
+  end
+
   defp code_audiences(person, client, granted, nil) do
     case Enum.filter(List.wrap(granted), &(&1 in Map.values(client.resources))) do
       [] -> refuse_target(person, client, nil)
@@ -340,7 +416,7 @@ defmodule Ehos.SignIn.Token do
           auth_time: auth_time,
           claims: Map.take(grant.claims, ["granted", "sid"])
         },
-        ttl: refresh_ttl(auth_time)
+        ttl: refresh_ttl(client, auth_time)
       )
 
     response(issued, refresh.token, id_token, scopes)
@@ -407,14 +483,14 @@ defmodule Ehos.SignIn.Token do
 
   # A token already rotated, presented again: attesto revokes its family, which is kept.
   defp rotate_reused(client, presented) do
-    {:error, reason} = rotate(client, presented, @idle_limit_seconds)
+    {:error, reason} = rotate(client, presented, Client.limits(client).idle)
     invalid_grant(reason)
   end
 
   defp renew(client, presented, record, resource) do
     with :ok <- unexpired(record),
          {:ok, person} <- person(record.data.subject),
-         :ok <- within_limit(record.data.auth_time),
+         :ok <- within_limit(client, record.data.auth_time),
          {:ok, audience} <-
            refresh_audience(person, client, record.data.claims["granted"], resource) do
       client
@@ -471,7 +547,7 @@ defmodule Ehos.SignIn.Token do
   end
 
   defp rotated(client, presented, record, person, audience) do
-    case rotate(client, presented, refresh_ttl(record.data.auth_time)) do
+    case rotate(client, presented, refresh_ttl(client, record.data.auth_time)) do
       {:ok, rotated} ->
         scopes = SignIn.granted_scopes(record.data.scope)
         {:ok, issued} = Credentials.issue_for_client(person, audience, client.client_id, scopes)
@@ -497,6 +573,9 @@ defmodule Ehos.SignIn.Token do
       rotation_grace_seconds: 0
     )
   end
+
+  defp refresh_audience(person, %Client{kind: :terminal} = client, _granted, resource),
+    do: terminal_audience(person, client, resource)
 
   defp refresh_audience(_person, %Client{own: own}, _granted, nil) when is_binary(own),
     do: {:ok, own}
@@ -532,6 +611,30 @@ defmodule Ehos.SignIn.Token do
     end
   end
 
+  # D-89: EHOS's API, named by its issuer or by nothing, or an application × environment where a
+  # role is bound to the person, named by its address; any other is refused and recorded.
+  defp terminal_audience(person, client, resource) do
+    issuer = Credentials.issuer()
+
+    cond do
+      resource in [nil, issuer] ->
+        {:ok, "ehos"}
+
+      audience = is_binary(resource) && bound_at(person, resource) ->
+        {:ok, audience}
+
+      true ->
+        refuse_target(person, client, resource)
+    end
+  end
+
+  defp bound_at(person, address) do
+    Enum.find(Credentials.bound_audiences(person), fn audience ->
+      [application, environment] = String.split(audience, "/", parts: 2)
+      Deployments.web_address(application, environment) == address
+    end)
+  end
+
   defp refuse_target(person, client, resource) do
     _ =
       Audit.refused(Scope.api(person), "credential.issue", :invalid_target,
@@ -557,19 +660,20 @@ defmodule Ehos.SignIn.Token do
     end
   end
 
-  # D-66: the absolute limit, from the person's sign-in at EHOS.
-  defp within_limit(auth_time) when is_integer(auth_time) do
-    if System.os_time(:second) - auth_time < SignIn.absolute_limit_seconds(),
+  # D-66, D-89: the client's absolute limit, from the person's sign-in at EHOS.
+  defp within_limit(client, auth_time) when is_integer(auth_time) do
+    if System.os_time(:second) - auth_time < Client.limits(client).absolute,
       do: :ok,
       else: {:error, :sign_in_expired}
   end
 
-  defp within_limit(_auth_time), do: {:error, :sign_in_expired}
+  defp within_limit(_client, _auth_time), do: {:error, :sign_in_expired}
 
-  # A refresh token lives an hour unused, and never past the absolute limit.
-  defp refresh_ttl(auth_time) do
-    left = auth_time + SignIn.absolute_limit_seconds() - System.os_time(:second)
-    max(1, min(@idle_limit_seconds, left))
+  # A refresh token lives the client's idle limit unused, and never past its absolute limit.
+  defp refresh_ttl(client, auth_time) do
+    %{absolute: absolute, idle: idle} = Client.limits(client)
+    left = auth_time + absolute - System.os_time(:second)
+    max(1, min(idle, left))
   end
 
   defp found({:ok, record}), do: {:ok, record}

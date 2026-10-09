@@ -14,11 +14,11 @@ defmodule Ehos.SignIn.RefreshStore do
   a transaction the caller opened, and commit or roll back with it. A revoked family's marker is
   kept for good, as `Attesto.RefreshStore` requires; there is one per detected reuse.
 
-  Rows are removed at least as long after their token expired as a sign-in's absolute limit,
-  twelve hours, by `prune/0`, which `Ehos.SignIn.Pruner` calls on a schedule. A consumed row is
-  what tells a reused token from an unknown one, and none of its family can be issued later than
-  twelve hours after the sign-in: kept that long, a token rotated away revokes its family for as
-  long as the family can live.
+  Rows are removed at least as long after their token expired as their client's absolute limit,
+  twelve hours for a workload's pages and seven days for the terminal's (D-89), by `prune/0`, which
+  `Ehos.SignIn.Pruner` calls on a schedule. A consumed row is what tells a reused token from an unknown one, and none of its
+  family can be issued later than its client's absolute limit after the sign-in: kept that long, a
+  token rotated away revokes its family for as long as the family can live.
   """
 
   @behaviour Attesto.RefreshStore
@@ -26,7 +26,7 @@ defmodule Ehos.SignIn.RefreshStore do
   import Ecto.Query
 
   alias Ehos.Repo
-  alias Ehos.SignIn.{RefreshToken, RevokedFamily}
+  alias Ehos.SignIn.{Client, RefreshToken, RevokedFamily}
 
   # What attesto keeps of a refresh token's grant (Attesto.RefreshStore, *Record contract*), by
   # the names JSON stores them under. Read back by this list alone, so no other key becomes an atom.
@@ -36,18 +36,24 @@ defmodule Ehos.SignIn.RefreshStore do
              )
   @successor_keys Map.new(~w(retry_until recoverable)a, &{Atom.to_string(&1), &1})
 
-  @doc "Removes the rows of tokens that expired longer ago than a sign-in's absolute limit."
+  @doc """
+  Removes the rows of tokens that expired longer ago than their client's absolute limit: twelve
+  hours for a workload's pages (D-66), seven days for the terminal's (D-89).
+  """
   @spec prune() :: :ok
   def prune do
     # As long as a sign-in lives: its family can live no longer. Rows another pass or a sign-out
     # holds are left for the next prune, so the two never wait on each other.
-    kept = now() - Ehos.SignIn.absolute_limit_seconds()
+    workload_kept = now() - Client.limits(:workload).absolute
+    terminal_kept = now() - Client.limits(:terminal).absolute
 
     _ =
       Repo.query!(
         "DELETE FROM sign_in_refresh_tokens WHERE token_hash IN " <>
-          "(SELECT token_hash FROM sign_in_refresh_tokens WHERE expires_at < $1 FOR UPDATE SKIP LOCKED)",
-        [kept]
+          "(SELECT token_hash FROM sign_in_refresh_tokens WHERE " <>
+          "expires_at < CASE WHEN data->>'client_id' = $3::text THEN $2::bigint ELSE $1::bigint END " <>
+          "FOR UPDATE SKIP LOCKED)",
+        [workload_kept, terminal_kept, Client.terminal_id()]
       )
 
     :ok

@@ -242,6 +242,10 @@ defmodule Ehos.Credentials do
   anything is issued (D-64, D-66).
   """
   @spec capable?(Person.t(), String.t()) :: boolean()
+  # EHOS's API: a credential for it carries no capability and is issued to anyone not disabled; what
+  # a call may do is decided at the call (D-33). Only the terminal's sign-in asks for it (D-89).
+  def capable?(%Person{disabled_at: nil}, @ehos), do: true
+
   def capable?(%Person{disabled_at: nil} = person, audience) when is_binary(audience) do
     case target_by_name(audience) do
       {:ok, {application, environment}} ->
@@ -292,13 +296,16 @@ defmodule Ehos.Credentials do
   def issue_for_client(%Person{} = person, audience, client_id, scopes) do
     scope = Scope.api(person)
 
+    target =
+      if audience == @ehos, do: fn -> {:ok, :ehos} end, else: fn -> target_by_name(audience) end
+
     # D-80: the row says which scopes a client was given, and so whether it learnt an email or a
     # name; it holds neither.
     details = %{"client_id" => client_id, "scope" => Enum.join(scopes, " ")}
 
     Audit.decide(scope, "credential.issue", [details: details], fn ->
       with {:ok, person} <- signed_in(scope),
-           {:ok, target} <- target_by_name(audience) do
+           {:ok, target} <- target.() do
         issue_decided(person, target, %{
           "client_id" => client_id,
           "scope" => Enum.join(scopes, " ")
@@ -390,8 +397,8 @@ defmodule Ehos.Credentials do
 
   defp issue_decided(person, target, extra \\ %{})
 
-  defp issue_decided(person, :ehos, _extra) do
-    issued = sign(person, @ehos, [], %{})
+  defp issue_decided(person, :ehos, extra) do
+    issued = sign(person, @ehos, [], extra)
     {:ok, issued, subject_id: person.id, details: details(issued)}
   end
 
@@ -496,6 +503,29 @@ defmodule Ehos.Credentials do
   end
 
   def audiences(_scope), do: []
+
+  @doc """
+  The applications × environments, `<application>/<environment>` by their names, where a role of
+  the application is bound to `person`, in environments not removed: what the terminal may name at
+  a renewal besides EHOS's API (D-89), as `audiences/1` offers them on the Credentials page. A
+  binding that grants nothing any more is among them, and refused when asked for (FM-16).
+  """
+  @spec bound_audiences(Person.t()) :: [String.t()]
+  def bound_audiences(%Person{id: person_id, disabled_at: nil}) do
+    Repo.all(
+      from b in RoleBinding,
+        join: a in assoc(b, :application),
+        join: e in assoc(b, :environment),
+        where:
+          b.principal_id == ^person_id and not like(b.role, "ehos.%") and is_nil(e.removed_at),
+        distinct: true,
+        order_by: [a.name, e.name],
+        select: {a.name, e.name}
+    )
+    |> Enum.map(fn {application, environment} -> "#{application}/#{environment}" end)
+  end
+
+  def bound_audiences(%Person{}), do: []
 
   ## Verifying
 

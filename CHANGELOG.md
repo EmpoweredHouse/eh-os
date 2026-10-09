@@ -7,6 +7,23 @@ break what the one before it offered.
 
 ## [Unreleased]
 
+### Added
+
+- `ehosctl` signs a person in as a public client of EHOS's provider
+  ([D-89](docs/adr/0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md),
+  Stage 7, #319):
+  - the client `ehosctl` is built in: it proves itself with nothing but PKCE, and returns to
+    `http://127.0.0.1:<port>/callback` or `http://[::1]:<port>/callback`, any port;
+  - a code is given only for a sign-in at EHOS of the last five minutes, to any person not
+    disabled, and names no session at EHOS, so signing the browser out does not end it;
+  - each credential, for EHOS's API (no `resource`, or EHOS's issuer) or for an application ×
+    environment where a role is bound to the person (its address), is a renewal decided and
+    recorded as the Credentials page's;
+  - the terminal's sign-in lives seven days, and a refresh token three days unused;
+  - `POST /oauth/revoke` (RFC 7009) ends a terminal's sign-in, recorded as `sign_in.revoke`;
+    discovery lists `none` and the revocation endpoint, and the chart routes the endpoint to its
+    page for when EHOS is unavailable.
+
 ## [0.4.0] - 2026-10-09
 
 ### Added
