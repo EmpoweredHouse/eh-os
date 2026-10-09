@@ -184,7 +184,7 @@ defmodule Ehos.SignIn.Token do
            ~w(client_assertion client_assertion_type client_secret),
            &Map.has_key?(params, &1)
          ),
-       do: Clients.fetch(client_id),
+       do: {:ok, Client.terminal()},
        else: authenticate(Map.delete(params, "client_id"))
   end
 
