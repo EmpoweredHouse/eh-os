@@ -3,13 +3,14 @@ defmodule Ehos.SignIn.Prune do
   Deletes a sign-in table's expired rows in batches (#162), for the stores `Ehos.SignIn.Pruner`
   prunes.
 
-  Each statement deletes at most one batch, picked once by a `SELECT … LIMIT … FOR UPDATE SKIP
-  LOCKED` whose rows the `DELETE` finds by `ctid`, and the batches are repeated until one comes
-  back short. After a long backlog — the pruner disabled on every node, or the database away for
-  days — no statement then runs past the query timeout or writes the whole backlog's WAL at once,
-  and each pass shrinks the table. Rows another pass or a request holds are skipped, so a short batch can also
-  mean they are left for the next pass. Every statement is its own transaction: it is called
-  outside any.
+  Each statement deletes at most one batch, the oldest rows picked once by a `SELECT … ORDER BY …
+  LIMIT … FOR UPDATE SKIP LOCKED` whose rows the `DELETE` finds by `ctid`, and the batches are
+  repeated until one comes back short. After a long backlog — the pruner disabled on every node,
+  or the database away for days — no statement then runs past the query timeout or writes the
+  whole backlog's WAL at once, and each pass shrinks the table. Rows another pass or a request
+  holds are skipped, and a row a request changed after the statement began is locked but not
+  deleted, so a short batch can also mean rows are left for the next pass. Every statement is its
+  own transaction: it is called outside any.
   """
 
   import Ecto.Query
@@ -38,7 +39,8 @@ defmodule Ehos.SignIn.Prune do
     # skipping the rows already deleted, so one statement deleted far more than a batch; a
     # materialized CTE joined on the key ran once, but its generic plan, which knows no `LIMIT`,
     # sequentially scanned the whole table for each batch. A locked row's `ctid` cannot change
-    # before the statement deletes it.
+    # before the statement ends; a row updated after the statement's snapshot is locked in its new
+    # version, which the `DELETE` does not see, so it stays, and the batch comes back short.
     delete_batches(batch_query(schema, column, cutoff, batch), batch, 0)
   end
 
