@@ -44,11 +44,15 @@ defmodule Ehos.SignIn.Terminals do
   @spec revoke(Scope.t() | nil, Ecto.UUID.t(), String.t()) ::
           :ok | {:error, :forbidden | :not_found}
   def revoke(scope, person_id, id) when is_binary(id) do
-    decide(scope, person_id, fn ->
-      if id in Enum.map(live(person_id), & &1.id),
-        do: {:ok, [id]},
-        else: {:error, :not_found}
-    end)
+    ids = Enum.map(live(person_id), & &1.id)
+
+    cond do
+      # A person naming a sign-in not in their own list decides nothing about anyone: answered,
+      # not recorded, so a page cannot fill the record by sending it again and again.
+      own?(scope, person_id) and id not in ids -> {:error, :not_found}
+      id in ids -> decide(scope, person_id, fn -> {:ok, [id]} end)
+      true -> decide(scope, person_id, fn -> {:error, :not_found} end)
+    end
   end
 
   @doc """
@@ -57,7 +61,14 @@ defmodule Ehos.SignIn.Terminals do
   """
   @spec revoke_all(Scope.t() | nil, Ecto.UUID.t()) :: :ok | {:error, :forbidden}
   def revoke_all(scope, person_id) do
-    decide(scope, person_id, fn -> {:ok, Enum.map(live(person_id), & &1.id)} end)
+    case live(person_id) do
+      # Nothing to sign out, for someone who may: nothing decided, nothing recorded.
+      [] ->
+        if may?(scope, person_id), do: :ok, else: decide(scope, person_id, fn -> {:ok, []} end)
+
+      terminals ->
+        decide(scope, person_id, fn -> {:ok, Enum.map(terminals, & &1.id)} end)
+    end
   end
 
   defp decide(scope, person_id, families) do
@@ -80,6 +91,9 @@ defmodule Ehos.SignIn.Terminals do
       {:error, reason} -> {:error, reason}
     end
   end
+
+  defp own?(%Scope{person: %Person{disabled_at: nil, id: id}}, id), do: true
+  defp own?(_scope, _person_id), do: false
 
   # The person themselves, or a people manager; never someone disabled.
   defp may?(%Scope{person: %Person{disabled_at: nil, id: id}}, id), do: true

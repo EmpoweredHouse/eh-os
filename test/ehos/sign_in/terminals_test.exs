@@ -76,6 +76,16 @@ defmodule Ehos.SignIn.TerminalsTest do
 
     assert {:error, :not_found} = Terminals.revoke(scope, grace.id, theirs.family_id)
     assert live?(theirs)
+    # Nothing was decided about anyone, so nothing fills the record.
+    assert revocations() == []
+  end
+
+  test "signing out a person with no terminal records nothing", %{grace: grace} do
+    manager = person_fixture()
+    bind_role(manager, "ehos.administrator")
+
+    assert :ok = Terminals.revoke_all(Scope.for_person(manager), grace.id)
+    assert revocations() == []
   end
 
   test "someone else sees nothing and revokes nothing, and the refusal is recorded",
