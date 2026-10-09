@@ -651,7 +651,7 @@ defmodule Ehos.SignIn.Token do
     cond do
       # A person disabled is refused as such under the lock, whatever they named, and recorded so.
       resource in [nil, issuer] or person.disabled_at ->
-        {:ok, "ehos"}
+        {:ok, Credentials.ehos_audience()}
 
       audience = is_binary(resource) && bound_at(person, resource) ->
         {:ok, audience}

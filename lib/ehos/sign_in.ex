@@ -168,7 +168,7 @@ defmodule Ehos.SignIn do
   def userinfo(_access_token), do: :error
 
   # D-89: the terminal has no application; its own credential is EHOS's API's.
-  defp userinfo_audience(%Client{kind: :terminal}), do: "ehos"
+  defp userinfo_audience(%Client{kind: :terminal}), do: Credentials.ehos_audience()
   defp userinfo_audience(%Client{own: own}), do: own
 
   @doc """
@@ -576,8 +576,9 @@ defmodule Ehos.SignIn do
       "none" in request.prompt ->
         refuse(request, "login_required", "the terminal signs in with a password")
 
+      # Not "again": the console's own sign-in may be a minute old; the terminal asks its own.
       is_nil(signed_in(scope)) or not signed_in_for?(client, signed_in_for) ->
-        {:sign_in, :again}
+        {:sign_in, :required}
 
       true ->
         issue_code(scope, signed_in(scope), client, request, {granted, sid}, false)

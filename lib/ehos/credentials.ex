@@ -64,6 +64,10 @@ defmodule Ehos.Credentials do
   @type invalid ::
           :malformed | :unknown_key | :bad_signature | :wrong_issuer | :wrong_audience | :expired
 
+  @doc "The audience of a credential for EHOS's own API (D-33)."
+  @spec ehos_audience() :: String.t()
+  def ehos_audience, do: @ehos
+
   @doc "How long a credential lives, in seconds: ten minutes (D-33)."
   @spec lifetime_seconds() :: pos_integer()
   def lifetime_seconds, do: @lifetime_seconds

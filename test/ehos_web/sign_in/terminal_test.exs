@@ -221,7 +221,7 @@ defmodule EhosWeb.SignIn.TerminalTest do
       conn = build_conn() |> log_in_person(grace) |> authorize()
 
       assert redirected_to(conn) == ~p"/people/log-in"
-      assert %{"why" => "again", "client_id" => "ehosctl"} = get_session(conn, :sign_in)
+      assert %{"why" => "required", "client_id" => "ehosctl"} = get_session(conn, :sign_in)
     end
 
     test "a log-in made for the terminal more than five minutes ago counts no more",
@@ -244,6 +244,19 @@ defmodule EhosWeb.SignIn.TerminalTest do
         |> authorize()
 
       assert redirected_to(conn) == ~p"/people/log-in"
+    end
+
+    test "a workload's pages signing in meanwhile leave the terminal's mark be", %{grace: grace} do
+      conn =
+        build_conn()
+        |> log_in_person(grace)
+        |> mark(request())
+        |> get("/oauth/authorize?client_id=ledger%2Fproduction&response_type=code")
+
+      assert get_session(conn, :signed_in_for)
+
+      assert %{"code" => _code} =
+               conn |> recycle() |> authorize() |> redirected_to(302) |> query()
     end
 
     test "a log-in made for one request does not count for another", %{grace: grace} do
