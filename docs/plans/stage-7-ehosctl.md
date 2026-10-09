@@ -12,7 +12,7 @@ issue is closed by hand after its closing comment).
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · This plan, D-87, the stage in ROADMAP.md and TESTING.md | ◐ | this branch, `stage-7/plan`; D-87 proposed |
+| 0 · This plan, D-87, the stage in ROADMAP.md and TESTING.md | ◐ | PR [#313](https://github.com/EmpoweredHouse/eh-os/pull/313); D-87 accepted on 9 October 2026 |
 | 1 · The words | ☐ | |
 | 2 · The CLI's foundation (ehos-tools) | ☐ | |
 | 3 · How `ehosctl` signs in (eh-os) | ☐ | |
@@ -29,11 +29,10 @@ issue is closed by hand after its closing comment).
 | 14 · The closing test | ☐ | |
 | 15 · Close the stage | ☐ | |
 
-**Current:** step 0. D-87 waits for the user's acceptance; steps 2 and 3 may start once it is
-accepted, beside each other.
+**Current:** step 0, in PR #313. D-87 is accepted; once the plan is merged, steps 1, 2 and 3 may
+start beside each other.
 
-**Next:** the user accepts or changes D-87, which this plan's pull request carries; then step 1's
-issue.
+**Next, the user's:** merge PR #313. Then step 1's issue, and a session in ehos-tools for step 2.
 
 ## Context
 
@@ -51,8 +50,8 @@ recordings and queries at `/api/commands|records|queries/<app>.<name>` through `
 and its `Authorizer` records every decision, refusals included.
 
 [D-87](../adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)
-(proposed) makes `ehosctl` one tool with two planes. This stage builds the governed plane's first
-commands; the platform plane and governed access to an application's data are later stages
+makes `ehosctl` one tool with two planes. This stage builds the governed plane, the console's
+actions included; the platform plane and governed access to an application's data are later stages
 (ROADMAP.md).
 
 The commands, as this stage leaves them:
@@ -237,6 +236,9 @@ installation runs, and in an application's directory its `ehos_app`, `eh_os_cont
   from a route of `/api` built from the release. GitHub's releases say what is newest and what
   changed. Newer is not always better: a template newer than the installation accepts is shown as
   such.
+- **A decision record first**, for the compatibility contract: what an installation declares it
+  accepts, what a release publishes (its notes, its digest), and how `ehosctl` decides between the
+  two sources. The CLI, the releases and Stage 13's `upgrade` all rely on it.
 - **`ehosctl versions`** prints each component's version in use, the newest release, whether the
   installation accepts it, and the command that upgrades it (`mise upgrade ehosctl`, moving
   `ehos_app` and running `mix ehos_app.install` again per T-02, `ehosctl upgrade` for the operator).

@@ -1,6 +1,6 @@
 # Roadmap
 
-**Status: Stage 9 (browser sign-in) is in progress; its plan is [stage-9-browser-sign-in.md](plans/stage-9-browser-sign-in.md), and its open steps and follow-ups are under its [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/1).** Stage 7 (`ehosctl`) is planned in [stage-7-ehosctl.md](plans/stage-7-ehosctl.md), waiting on D-87. Stage 11 closed with EHOS 0.4.0, with appunite-equipment offering EHOS's people on Stage 10's server ([evidence](evidence/stage-11.md)). Stage 12 closed on the merge of its record, without a release and with its runs on AWS and GCP open in #273 ([evidence](evidence/stage-12.md)). Stage 10 closed on the merge of its record, without a release ([evidence](evidence/stage-10.md)). Stage 5 closed with EHOS 0.3.0 ([evidence](evidence/stage-5.md)), Stage 4 with EHOS 0.2.0 ([evidence](evidence/stage-4.md)), Stage 3 with EHOS 0.1.0 ([evidence](evidence/stage-3.md)).
+**Status: Stage 9 (browser sign-in) is in progress; its plan is [stage-9-browser-sign-in.md](plans/stage-9-browser-sign-in.md), and its open steps and follow-ups are under its [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/1).** Stage 7 (`ehosctl`) is planned in [stage-7-ehosctl.md](plans/stage-7-ehosctl.md), beside Stage 9. Stage 11 closed with EHOS 0.4.0, with appunite-equipment offering EHOS's people on Stage 10's server ([evidence](evidence/stage-11.md)). Stage 12 closed on the merge of its record, without a release and with its runs on AWS and GCP open in #273 ([evidence](evidence/stage-12.md)). Stage 10 closed on the merge of its record, without a release ([evidence](evidence/stage-10.md)). Stage 5 closed with EHOS 0.3.0 ([evidence](evidence/stage-5.md)), Stage 4 with EHOS 0.2.0 ([evidence](evidence/stage-4.md)), Stage 3 with EHOS 0.1.0 ([evidence](evidence/stage-3.md)).
 Stages are ordered by what each one needs from the one before, not by a calendar. A stage ends when
 its "done when" is true and there is evidence for it, per [TESTING.md](TESTING.md). A stage that
 takes longer than hoped is information, not failure.
@@ -186,8 +186,8 @@ contract, see CI pass and deploy it through EHOS, without asking us.
 ## Stage 7 · `ehosctl`
 
 *Planned in [stage-7-ehosctl.md](plans/stage-7-ehosctl.md). `ehosctl` carries two planes
-([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md),
-proposed); this stage builds the governed one, and Stages 13 and 14 the rest.*
+([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md));
+this stage builds the governed one, and Stages 13 and 14 the rest.*
 
 **What it is for.** To give developers and operators one way in from the terminal, through the same
 API and the same authorization as the console.

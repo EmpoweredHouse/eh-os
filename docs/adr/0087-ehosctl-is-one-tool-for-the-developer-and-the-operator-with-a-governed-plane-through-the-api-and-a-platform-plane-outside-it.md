@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-09
 decision-makers: [Emil]
 consulted: []
@@ -155,8 +155,8 @@ governance (driver 1).
 
 ## More information
 
-Decided under the Stage 7 plan, in conversation with the user on 9 October 2026; the issue of
-Stage 7's first step cites it.
+Decided under the Stage 7 plan, in conversation with the user, and accepted by them on 9 October
+2026; the issue of Stage 7's first step cites it.
 
 - The libraries `ehosctl` is built on (a command-line parser, terminal output, OAuth) are
   ehos-tools' decisions, recorded there as `T-xx`

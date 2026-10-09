@@ -961,8 +961,8 @@ through MCP. None of them has a private path: whatever the console can do, the C
 agent reaches the same decision a person does (P-4).
 
 `ehosctl` is also the operator's tool, and each of its commands belongs to one of two planes
-([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md),
-proposed). The governed plane acts only as the person who signed in, through the API above, and
+([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)).
+The governed plane acts only as the person who signed in, through the API above, and
 reaching an application's database or port belongs to it: EHOS decides and records it. The platform
 plane (making the server, installing and upgrading EHOS) acts with a cloud account, an SSH key or a
 kubeconfig, works while EHOS is down, and never reaches an application's data.
