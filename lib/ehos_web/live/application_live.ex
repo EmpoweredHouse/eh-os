@@ -554,14 +554,29 @@ defmodule EhosWeb.ApplicationLive do
 
   @impl true
   # D-65: a deployment moved, by the poller or a decision, this application's or, for the sign-in
-  # section, another's there. Only the open tab shows it.
+  # section, another's there. Only the open tab shows it, and another's move only its sign-in
+  # section.
   def handle_info({Deployments, :moved, deployment}, socket) do
-    case socket.assigns.environment do
-      %{id: id} = environment when id == deployment.environment_id ->
+    case socket.assigns do
+      %{environment: %{id: id} = environment, application: %{id: application_id}}
+      when id == deployment.environment_id and application_id == deployment.application_id ->
         {:noreply, open_tab(socket, environment)}
+
+      %{environment: %{id: id} = environment} when id == deployment.environment_id ->
+        {:noreply, sign_in_again(socket, environment)}
 
       _other ->
         {:noreply, socket}
+    end
+  end
+
+  # A binding removed since the tab opened is handled as open_tab/2 handles it.
+  defp sign_in_again(socket, environment) do
+    %{current_scope: scope, application: application} = socket.assigns
+
+    case Agreements.requests(scope, application, environment) do
+      {:ok, sign_in} -> assign(socket, :sign_in, sign_in)
+      {:error, :forbidden} -> open_tab(socket, environment)
     end
   end
 

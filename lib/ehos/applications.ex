@@ -561,8 +561,9 @@ defmodule Ehos.Applications do
 
   @doc """
   Locks the application's row, by its id or its name, until the transaction ends, and returns it,
-  or nil when there is none: activations and deployments of one application take it, so what is
-  in force cannot change between their checks and their writes (D-32, D-52).
+  or nil when there is none, as for a name no application can have (`name?/1`): activations and
+  deployments of one application take it, so what is in force cannot change between their checks
+  and their writes (D-32, D-52).
 
   The lock is `FOR NO KEY UPDATE`, which the check of a foreign key does not wait for: another
   transaction may still insert a version or an audit row naming the application while it is held.
@@ -570,16 +571,34 @@ defmodule Ehos.Applications do
   being inserted, a deadlock.
   """
   @spec lock_application(Ecto.UUID.t() | {:name, String.t()}) :: Application.t() | nil
-  def lock_application({:name, name}),
-    do: Repo.one(from a in Application, where: a.name == ^name, lock: "FOR NO KEY UPDATE")
+  def lock_application({:name, name}) do
+    if name?(name),
+      do: Repo.one(from a in Application, where: a.name == ^name, lock: "FOR NO KEY UPDATE")
+  end
 
   def lock_application(id),
     do: Repo.one(from a in Application, where: a.id == ^id, lock: "FOR NO KEY UPDATE")
 
-  @doc "Gets the application with this name, or nil."
+  @doc """
+  Whether `name` is one an application can have (D-38, D-48): a DNS label of at most 63
+  characters that starts with a letter. It is `Ehos.Cluster.application_name?/1`, the rule the
+  operator checks too, which may not call into this module.
+
+  A lookup by name asks this first, so a name from a URL or an event that no application can have,
+  a NUL among its bytes, finds nothing rather than reaching PostgreSQL, which refuses it.
+
+      iex> Ehos.Applications.name?("ledger")
+      true
+      iex> Ehos.Applications.name?("-ledger")
+      false
+  """
+  @spec name?(term()) :: boolean()
+  defdelegate name?(name), to: Ehos.Cluster, as: :application_name?
+
+  @doc "Gets the application with this name, or nil, as for any name no application can have."
   @spec get_application_by_name(String.t()) :: Application.t() | nil
   def get_application_by_name(name) when is_binary(name) do
-    Repo.get_by(Application, name: name)
+    if name?(name), do: Repo.get_by(Application, name: name)
   end
 
   @doc "The application's versions, newest first."

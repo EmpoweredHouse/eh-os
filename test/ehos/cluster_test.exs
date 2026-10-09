@@ -56,4 +56,42 @@ defmodule Ehos.ClusterTest do
       refute "ghcr.io/empoweredhouse/ehos@sha256:abc" =~ image
     end
   end
+
+  describe "an application's name" do
+    setup do
+      [_, _, deployment] = Cluster.manifests()
+      [version] = deployment.spec.versions
+      spec = version.schema.openAPIV3Schema.properties.spec
+
+      %{
+        patterns: [
+          spec.properties.application.pattern,
+          spec.properties.signIn.properties.applications.items.pattern
+        ]
+      }
+    end
+
+    # #152: the definition carries the rule as a schema's string, which the API server reads; the
+    # governance plane and the operator check it with application_name?/1.
+    test "is the same rule in EhosDeployment's definition as in application_name?/1", %{
+      patterns: patterns
+    } do
+      assert patterns == [Cluster.application_name(), Cluster.application_name()]
+      assert Cluster.application_name() == "^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$"
+      definition = Regex.compile!(Cluster.application_name())
+
+      for name <-
+            ["a", "ledger", "ledger-2", "a" <> String.duplicate("b", 62)] ++
+              ["", "2ledger", "-ledger", "ledger-", "Ledger", "le_dger", "ledger\0", "ledger\n"] ++
+              ["a" <> String.duplicate("b", 63)] do
+        # PCRE's `$` matches before a final newline, which RE2's does not: that one name is
+        # refused by both, but only application_name?/1 says so here.
+        unless name == "ledger\n",
+          do: assert(Cluster.application_name?(name) == (name =~ definition), inspect(name))
+      end
+
+      refute Cluster.application_name?("ledger\n")
+      refute Cluster.application_name?(nil)
+    end
+  end
 end

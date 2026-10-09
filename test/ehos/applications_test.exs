@@ -19,6 +19,31 @@ defmodule Ehos.ApplicationsTest do
 
   defp submit(scope, document), do: Applications.submit_manifest(scope, Jason.encode!(document))
 
+  doctest Applications, only: [name?: 1]
+
+  # #152: a name no application can have finds nothing, and never reaches PostgreSQL, which
+  # refuses a NUL.
+  describe "a lookup by a name no application can have" do
+    setup %{administrator: administrator} do
+      submit_manifest!(administrator)
+      :ok
+    end
+
+    test "finds nothing, as get_application_by_name/1 and lock_application/1" do
+      assert %Application{} = Applications.get_application_by_name("taxvision")
+
+      for name <- ["tax\0vision", "taxvision\0", "Taxvision", String.duplicate("a", 64)] do
+        assert Applications.get_application_by_name(name) == nil
+
+        assert {:ok, nil} =
+                 Repo.transaction(fn -> Applications.lock_application({:name, name}) end)
+      end
+
+      assert {:ok, %Application{name: "taxvision"}} =
+               Repo.transaction(fn -> Applications.lock_application({:name, "taxvision"}) end)
+    end
+  end
+
   describe "submit_manifest/2" do
     test "the first submission creates the application and its first version", %{scope: scope} do
       assert {:ok, version, :created} = submit(scope, manifest_fixture())

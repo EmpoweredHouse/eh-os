@@ -210,13 +210,9 @@ defmodule Ehos.SignIn.Agreements do
     end)
   end
 
-  # Only a name an application can have is looked up: an event can carry any bytes, and a NUL
-  # PostgreSQL refuses would end the decision unrecorded.
-  @application_name ~r/\A[a-z]([-a-z0-9]{0,61}[a-z0-9])?\z/
-
-  defp client_application(client) do
-    if client =~ @application_name, do: Applications.lock_application({:name, client})
-  end
+  # An event can carry any bytes; lock_application/1 looks up only a name an application can
+  # have, so a NUL PostgreSQL refuses does not end the decision unrecorded.
+  defp client_application(client), do: Applications.lock_application({:name, client})
 
   defp allowed(scope, at) do
     if Authority.allowed?(scope && scope.person, @deploy, at),

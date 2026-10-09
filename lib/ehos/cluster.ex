@@ -31,6 +31,19 @@ defmodule Ehos.Cluster do
                      "(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)+@sha256:[a-f0-9]{64}$"
   @max_image_length 255
 
+  # D-38, D-48: an application's name is a DNS label that starts with a letter: its shape, at most
+  # 63 characters long. It reaches object names, API paths, host names and SQL, so the governance
+  # plane and the operator check it alike.
+  @application_name_shape "[a-z]([-a-z0-9]*[a-z0-9])?"
+  @max_application_name 63
+  @application_name "^" <>
+                      String.replace(
+                        @application_name_shape,
+                        "*",
+                        "{0,#{@max_application_name - 2}}"
+                      ) <> "$"
+  @application_name_shape_regex Regex.compile!("\\A" <> @application_name_shape <> "\\z")
+
   # Anchored at the text's very ends: PCRE's `$` also matches before a final newline, which
   # PostgreSQL's and RE2's do not.
   @image_regex Regex.compile!(
@@ -38,6 +51,14 @@ defmodule Ehos.Cluster do
                    (@image_by_digest |> String.trim_leading("^") |> String.trim_trailing("$")) <>
                    "\\z"
                )
+
+  # Anchored as the image's is, for the same reason.
+  @application_name_regex Regex.compile!(
+                            "\\A" <>
+                              (@application_name
+                               |> String.trim_leading("^")
+                               |> String.trim_trailing("$")) <> "\\z"
+                          )
 
   @doc """
   The pattern an image by digest matches, as a regular expression every engine EHOS uses reads
@@ -64,6 +85,41 @@ defmodule Ehos.Cluster do
     is_binary(image) and byte_size(image) <= @max_image_length and
       Regex.match?(@image_regex, image)
   end
+
+  @doc """
+  The pattern an application's name matches, as a regular expression every engine EHOS uses reads
+  alike: a DNS label of at most 63 characters that starts with a letter. The `EhosDeployment`
+  definition carries it; `application_name?/1` is the same rule in Elixir.
+  """
+  @spec application_name() :: String.t()
+  def application_name, do: @application_name
+
+  @doc """
+  Whether `name` is one an application can have, as `application_name/0` says: the one copy of the
+  rule the governance plane (`Ehos.Applications.name?/1`) and the operator both check, which
+  cannot depend on each other (D-23).
+
+      iex> Ehos.Cluster.application_name?("ledger-2")
+      true
+      iex> Ehos.Cluster.application_name?("Ledger")
+      false
+  """
+  @spec application_name?(term()) :: boolean()
+  def application_name?(name),
+    do: is_binary(name) and Regex.match?(@application_name_regex, name)
+
+  @doc """
+  Whether `name` has the shape of an application's name, whatever its length: so a name refused
+  by `application_name?/1` can be told to be too long, or badly formed.
+
+      iex> Ehos.Cluster.application_name_shape?(String.duplicate("a", 64))
+      true
+      iex> Ehos.Cluster.application_name_shape?("ledger-")
+      false
+  """
+  @spec application_name_shape?(term()) :: boolean()
+  def application_name_shape?(name),
+    do: is_binary(name) and Regex.match?(@application_name_shape_regex, name)
 
   @doc "The API group of every EHOS object."
   @spec group() :: String.t()
