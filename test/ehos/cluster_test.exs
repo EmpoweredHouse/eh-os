@@ -93,5 +93,18 @@ defmodule Ehos.ClusterTest do
       refute Cluster.application_name?("ledger\n")
       refute Cluster.application_name?(nil)
     end
+
+    test "has its shape at any length, and is a name only up to max_application_name/0" do
+      max = Cluster.max_application_name()
+
+      for name <- ["a", "ledger-2", "ledger-", "2ledger", "Ledger", "le_dger", "ledger\0"],
+          length <- [1, max, max + 1] do
+        name = String.pad_trailing(name, length, "a")
+
+        assert Cluster.application_name?(name) ==
+                 (Cluster.application_name_shape?(name) and String.length(name) <= max),
+               inspect(name)
+      end
+    end
   end
 end

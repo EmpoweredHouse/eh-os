@@ -34,14 +34,9 @@ defmodule Ehos.Cluster do
   # D-38, D-48: an application's name is a DNS label that starts with a letter: its shape, at most
   # 63 characters long. It reaches object names, API paths, host names and SQL, so the governance
   # plane and the operator check it alike.
+  @application_name "^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$"
   @application_name_shape "[a-z]([-a-z0-9]*[a-z0-9])?"
   @max_application_name 63
-  @application_name "^" <>
-                      String.replace(
-                        @application_name_shape,
-                        "*",
-                        "{0,#{@max_application_name - 2}}"
-                      ) <> "$"
   @application_name_shape_regex Regex.compile!("\\A" <> @application_name_shape <> "\\z")
 
   # Anchored at the text's very ends: PCRE's `$` also matches before a final newline, which
@@ -107,6 +102,10 @@ defmodule Ehos.Cluster do
   @spec application_name?(term()) :: boolean()
   def application_name?(name),
     do: is_binary(name) and Regex.match?(@application_name_regex, name)
+
+  @doc "The longest an application's name may be, a DNS label's length."
+  @spec max_application_name() :: pos_integer()
+  def max_application_name, do: @max_application_name
 
   @doc """
   Whether `name` has the shape of an application's name, whatever its length: so a name refused

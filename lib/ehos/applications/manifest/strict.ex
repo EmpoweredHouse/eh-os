@@ -26,18 +26,25 @@ defmodule Ehos.Applications.Manifest.Strict do
           []
 
         # A name both badly formed and too long gets the one reason, that it is badly formed.
-        not Ehos.Cluster.application_name_shape?(name) ->
-          [application: "must be lowercase letters, digits and dashes, starting with a letter"]
+        Ehos.Cluster.application_name_shape?(name) and
+            String.length(name) > Ehos.Cluster.max_application_name() ->
+          [application: {"should be at most %{count} character(s)", too_long()}]
 
         true ->
-          [application: {"should be at most %{count} character(s)", too_long()}]
+          [application: "must be lowercase letters, digits and dashes, starting with a letter"]
       end
     end)
     |> validate_exclusion(:application, ["ehos"], message: "is the platform's own namespace")
   end
 
   # What validate_length/3 gives a string that is too long, so the error reads the same.
-  defp too_long, do: [count: @max_name, validation: :length, kind: :max, type: :string]
+  defp too_long,
+    do: [
+      count: Ehos.Cluster.max_application_name(),
+      validation: :length,
+      kind: :max,
+      type: :string
+    ]
 
   # The application's name is every capability's and role's namespace, so it is only passed on
   # once it is valid; otherwise each capability would repeat the same error.
