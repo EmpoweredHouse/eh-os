@@ -243,26 +243,53 @@ defmodule Ehos.Credentials do
   """
   @spec capable?(Person.t(), String.t()) :: boolean()
   def capable?(%Person{disabled_at: nil} = person, audience) when is_binary(audience) do
-    case target_by_name(audience) do
-      {:ok, {application, environment}} ->
-        person |> capabilities(application, environment) |> Enum.any?()
-
-      {:error, :unknown_audience} ->
-        false
+    case audience_target(audience) do
+      {:ok, target} -> capable_at?(person, target)
+      :error -> false
     end
   end
 
   def capable?(_person, _audience), do: false
 
   @doc """
-  The scope of the application × environment `audience` names, `<application>/<environment>`, as
-  the audit record keeps it, if both exist.
+  `capable?/2` for an audience already resolved with `audience_target/1`, so that a decision that
+  needs it more than once looks it up by its names once (#121).
   """
-  @spec audience_scope(String.t()) :: {:ok, {:application, Ecto.UUID.t(), Ecto.UUID.t()}} | :error
-  def audience_scope(audience) do
+  @spec capable_at?(Person.t(), {Application.t(), Environment.t()}) :: boolean()
+  def capable_at?(
+        %Person{disabled_at: nil} = person,
+        {%Application{} = application, %Environment{} = environment}
+      ),
+      do: person |> capabilities(application, environment) |> Enum.any?()
+
+  def capable_at?(_person, _target), do: false
+
+  @doc """
+  The application and the environment `audience`, `<application>/<environment>`, names by their
+  names, if both exist.
+  """
+  @spec audience_target(String.t()) :: {:ok, {Application.t(), Environment.t()}} | :error
+  def audience_target(audience) when is_binary(audience) do
     case target_by_name(audience) do
-      {:ok, {application, environment}} -> {:ok, {:application, application.id, environment.id}}
+      {:ok, target} -> {:ok, target}
       {:error, :unknown_audience} -> :error
+    end
+  end
+
+  @doc """
+  The scope of the application × environment `audience` names, `<application>/<environment>`, as
+  the audit record keeps it, if both exist. A target already resolved with `audience_target/1` is
+  taken as it is.
+  """
+  @spec audience_scope(String.t() | {Application.t(), Environment.t()}) ::
+          {:ok, {:application, Ecto.UUID.t(), Ecto.UUID.t()}} | :error
+  def audience_scope({%Application{} = application, %Environment{} = environment}),
+    do: {:ok, {:application, application.id, environment.id}}
+
+  def audience_scope(audience) do
+    case audience_target(audience) do
+      {:ok, target} -> audience_scope(target)
+      :error -> :error
     end
   end
 

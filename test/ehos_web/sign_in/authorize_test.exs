@@ -252,6 +252,75 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
     end
   end
 
+  describe "a decision" do
+    # Each audience of the granted set is resolved by its names at most once, and only as far as
+    # the decision needs it (#121).
+    test "resolves the client's own application once, for the record and the decision", context do
+      conn = signed_in(context)
+
+      assert lookups_by_name(fn ->
+               assert {_address, %{"code" => _code}} =
+                        conn
+                        |> authorize(context, %{"resource" => context.other_address})
+                        |> returned()
+             end) == 1
+    end
+
+    test "resolves another application of the granted set only when it is reached", context do
+      other = person_fixture()
+
+      bind_role(
+        other,
+        "#{String.split(context.other, "/") |> hd()}.accountant",
+        {:application, context.other_application, context.production.id}
+      )
+
+      conn = log_in_person(build_conn(), other)
+
+      assert lookups_by_name(fn ->
+               assert {_address, %{"code" => _code}} =
+                        conn
+                        |> authorize(context, %{"resource" => context.other_address})
+                        |> returned()
+             end) == 2
+    end
+  end
+
+  # How many times this process looks an application up by its name while `run` runs.
+  defp lookups_by_name(run) do
+    test = self()
+    ref = make_ref()
+    handler = {__MODULE__, ref}
+
+    :ok =
+      :telemetry.attach(
+        handler,
+        [:ehos, :repo, :query],
+        fn _event, _measurements, metadata, _config ->
+          if self() == test and metadata.source == "applications" and
+               metadata.query =~ ~s("name" = ),
+             do: send(test, {ref, :lookup})
+        end,
+        nil
+      )
+
+    try do
+      run.()
+    after
+      :telemetry.detach(handler)
+    end
+
+    count(ref, 0)
+  end
+
+  defp count(ref, counted) do
+    receive do
+      {^ref, :lookup} -> count(ref, counted + 1)
+    after
+      0 -> counted
+    end
+  end
+
   ## A person who may not sign in
 
   describe "a person with no role in any application of the granted set" do
