@@ -21,8 +21,8 @@ opened, follow-ups included, is under the
 | 5 · The conformance suite in CI | merged on 2 October 2026 (PR #158, `ace0b79`): the conformance build, `mix ehos.conformance` and the CI job `Conformance`; follow-ups #156 (where a local run listens, and its time) and #157 (the runner in a container, not on the host's Python) | `mix ehos.conformance` locally on `68472f7` against the suite at `release-v5.3.1`: 38 modules of the Basic OP plan and 2 of the Config OP plan, every failure, warning and skip the listed ones. CI on `68472f7` (run 37050540720): Check, Conformance and Cluster not finished at the time of writing |
 | 6 · The browser-session Plug in `eh_os_contract_auth` | done on 2 October 2026, in `eh-os-contract`, by its PRs #82 and #84–#88; [eh-os-contract#78](https://github.com/EmpoweredHouse/eh-os-contract/issues/78) and #83 closed. `main` there is `da9f56f`; no tag carries it yet, `v0.2.1` is the last | eh-os-contract's own CI on each of its pull requests |
 | 7 · The template and `ehos-ledger` sign people in | ◐ [#197](https://github.com/EmpoweredHouse/eh-os/issues/197). Done outside EHOS on 3 October 2026: [ehos-tools#13](https://github.com/EmpoweredHouse/ehos-tools/pull/13) for [ehos-tools#8](https://github.com/EmpoweredHouse/ehos-tools/issues/8), tagged `ehos_app-v0.3.0`; [ehos-ledger#5](https://github.com/EmpoweredHouse/ehos-ledger/pull/5). Open: [ehos-ledger#6](https://github.com/EmpoweredHouse/ehos-ledger/pull/6), pages that act as the person, and the digest of its image | Before 6 October, ehos-tools#13: `mix check` in `packages/ehos_app`, 75 tests; a project generated from it passes `mix precommit` and its manifest carries `sign_in`. From then on: #197 |
-| 8 · The closing test | ◐ [#198](https://github.com/EmpoweredHouse/eh-os/issues/198). Before 6 October: 8a, D-66's race test (#123), merged on 2 October 2026 (PR #160, `786afe1`), and its follow-up #159 (PR #166, `fdb012b`); the cluster test on `stage-9/08-closing-test`, waiting for ehos-ledger#6's image | 8a: the test passes, and fails with "the second call did not wait" when `lock_bindings(:shared)` is taken out of the renewal (checked by its review). #159: the exchange's test fails the same way when it is taken out of `exchange_decided/5`. From then on: #198 |
-| 9 · Close the stage | ◐ [#199](https://github.com/EmpoweredHouse/eh-os/issues/199): no release, and the follow-ups sorted (the user, 9 October 2026); #164 closed. The fixes of #121, #152, #162 and #168 under way | — |
+| 8 · The closing test | ◐ [#198](https://github.com/EmpoweredHouse/eh-os/issues/198). Before 6 October: 8a, D-66's race test (#123), merged on 2 October 2026 (PR #160, `786afe1`), and its follow-up #159 (PR #166, `fdb012b`); the cluster test and D-88 in PR #316 (draft), waiting for ehos-ledger#6's image | 8a: the test passes, and fails with "the second call did not wait" when `lock_bindings(:shared)` is taken out of the renewal (checked by its review). #159: the exchange's test fails the same way when it is taken out of `exchange_decided/5`. From then on: #198 |
+| 9 · Close the stage | ◐ [#199](https://github.com/EmpoweredHouse/eh-os/issues/199): no release, and the follow-ups sorted (the user, 9 October 2026); #164 closed. The fixes in review: #152 (PR #306), #168 (PR #309), #121 (PR #310), #162 (PR #312); new follow-ups #307, #308, #311 | — |
 
 **Current:** steps 0 to 6 are done (1 and 2 October 2026), and EHOS's `main` now serves real
 clients of sign-in: an application whose `ehos.yaml/v2` declares `sign_in` and whose deployment is
@@ -57,11 +57,13 @@ closed:
 - **Then step 3**, with the other applications' addresses from D-68, and clients derived from
   deployments wired into step 4's provider; then steps 5, 7 and 8.
 
-**Next (9 October 2026):** merge [ehos-ledger#6](https://github.com/EmpoweredHouse/ehos-ledger/pull/6)
-and put its image's digest in `test/cluster/browser_sign_in_test.exs`, run that test locally and in
-CI's Cluster job, then step 9: the follow-ups' pull requests, the evidence record, and the next
-stage's milestone for the follow-ups that move. ehos-ledger's CI did not start on 9 October 2026:
-GitHub refused the job for the account's billing.
+**Next (9 October 2026):** GitHub refuses every CI job for the account's billing, so nothing
+can be merged with CI green until that is settled. Then: merge
+[ehos-ledger#6](https://github.com/EmpoweredHouse/ehos-ledger/pull/6), put its CI-built digest in
+`test/cluster/browser_sign_in_test.exs`'s `@image` on PR #316 and make it ready for the Cluster
+job; merge the follow-ups' pull requests; then step 9, for which the user names the next stage
+(its milestone takes the follow-ups that move). The closing test passed locally with ledger's
+image built from the pull request (#198).
 
 ## Context
 
