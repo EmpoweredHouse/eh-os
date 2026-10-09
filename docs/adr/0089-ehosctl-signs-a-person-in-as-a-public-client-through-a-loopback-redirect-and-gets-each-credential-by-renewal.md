@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-09
 decision-makers: [Emil]
 consulted: []
@@ -197,7 +197,8 @@ terminal that the provider does not already issue (drivers 1, 3, 4).
 
 ## More information
 
-Decided under [#319](https://github.com/EmpoweredHouse/eh-os/issues/319), Stage 7's step 3.
+Decided under [#319](https://github.com/EmpoweredHouse/eh-os/issues/319), Stage 7's step 3, and accepted
+by the user on 9 October 2026.
 
 - Revisit the device flow when a person needs `ehosctl` where no browser can reach it, with its
   phishing mitigations (showing the terminal's host name, a short code lifetime) in the record that
