@@ -26,7 +26,9 @@ An environment and a resource are named by their name; a binding by its `id`.
 | Binding, unbinding, classifying | `ehos.resource.manage`, at the whole platform |
 
 A refused read is recorded as `environment.read` or `resource.read`, an allowed one is not. Every
-change is recorded, allowed or refused, as on its page.
+change is recorded, allowed or refused, as on its page. A change asks for its capability before it
+looks up any name it was given, so a caller who may not make it is answered 403 whether or not the
+names exist, and the record keeps what they gave.
 
 ## The calls
 

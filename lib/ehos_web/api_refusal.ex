@@ -20,6 +20,28 @@ defmodule EhosWeb.APIRefusal do
   end
 
   @doc """
+  Answers a changeset's errors: `invalid`, a sentence naming each field and what is wrong with it,
+  and the errors by field as `fields`.
+  """
+  @spec refuse_changeset(Plug.Conn.t(), Plug.Conn.status(), Ecto.Changeset.t()) :: Plug.Conn.t()
+  def refuse_changeset(conn, status, %Ecto.Changeset{} = changeset) do
+    fields = Ecto.Changeset.traverse_errors(changeset, &interpolate/1)
+
+    said =
+      Enum.map_join(fields, "; ", fn {field, messages} ->
+        "#{field} #{Enum.join(messages, ", ")}"
+      end)
+
+    refuse(conn, status, :invalid, "Some fields do not fit: #{said}.", %{fields: fields})
+  end
+
+  defp interpolate({message, opts}) do
+    Enum.reduce(opts, message, fn {key, value}, acc ->
+      String.replace(acc, "%{#{key}}", fn _ -> to_string(value) end)
+    end)
+  end
+
+  @doc """
   `text`, a reason written as a fragment that starts with the field it is about ("email is
   required"), closed as a sentence with a full stop. The field's name keeps its case.
   """

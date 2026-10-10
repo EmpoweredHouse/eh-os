@@ -225,11 +225,52 @@ defmodule EhosWeb.EnvironmentControllerTest do
       assert %{"error" => "invalid", "message" => "resource is required."} =
                c.conn |> as(c.operator) |> post(path, %{}) |> json_response(422)
 
-      assert %{"error" => "not_found"} =
+      assert %{"error" => "not_found", "message" => "That binding no longer exists."} =
                c.conn
                |> as(c.operator)
                |> delete(~p"/api/environments/#{env.name}/bindings/#{Ecto.UUID.generate()}")
                |> json_response(404)
+    end
+
+    # #337: the capability is asked before any name the caller gave is looked up.
+    test "tells a caller who may not bind or classify nothing of which names exist", c do
+      env = environment_fixture()
+      deployer = person_fixture()
+      bind_role(deployer, "ehos.application_administrator")
+
+      for body <- [%{resource: "nothing"}, %{resource: "nothing", application: "nothing"}] do
+        assert %{
+                 "error" => "forbidden",
+                 "message" => "Classifying and binding resources needs" <> _
+               } =
+                 c.conn
+                 |> as(deployer)
+                 |> post(~p"/api/environments/#{env.name}/bindings", body)
+                 |> json_response(403)
+      end
+
+      assert %{"error" => "forbidden"} =
+               c.conn
+               |> as(deployer)
+               |> post(~p"/api/resources/nothing/classify", %{serves: "production"})
+               |> json_response(403)
+
+      assert %{"error" => "forbidden"} =
+               c.conn
+               |> as(deployer)
+               |> delete(~p"/api/environments/nowhere/bindings/#{Ecto.UUID.generate()}")
+               |> json_response(403)
+
+      assert %{"error" => "forbidden", "message" => "Creating and removing environments" <> _} =
+               c.conn
+               |> as(deployer)
+               |> delete(~p"/api/environments/nowhere")
+               |> json_response(403)
+
+      assert [_, _] = refused("resource.bind")
+      assert [%{reason: "forbidden"}] = refused("resource.classify")
+      assert [%{reason: "forbidden"}] = refused("resource.unbind")
+      assert [%{reason: "forbidden"}] = refused("environment.remove")
     end
 
     test "does not unbind a binding of another environment through this one", c do

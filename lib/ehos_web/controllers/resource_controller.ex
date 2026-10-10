@@ -33,9 +33,16 @@ defmodule EhosWeb.ResourceController do
 
   @doc "Sets the class of the resource named `name`: `serves`, `production` or `non_production`."
   def classify(conn, %{"name" => name} = params) do
-    with %Resource{} = resource <- Resources.get_resource_by_name(name),
-         {:ok, classified} <-
-           Resources.classify(conn.assigns.current_scope, resource, serves(params)) do
+    scope = conn.assigns.current_scope
+
+    # The capability before the name: a caller who may not classify learns no name (#337).
+    with :ok <-
+           Resources.may_manage(scope, "resource.classify", %{
+             "resource" => name,
+             "serves" => params["serves"]
+           }),
+         %Resource{} = resource <- Resources.get_resource_by_name(name),
+         {:ok, classified} <- Resources.classify(scope, resource, serves(params)) do
       json(conn, %{resource: resource(classified)})
     else
       nil -> refuse(conn, :not_found, :not_found, "There is no resource of that name.")
@@ -59,6 +66,5 @@ defmodule EhosWeb.ResourceController do
 
   defp status(:forbidden), do: :forbidden
   defp status(:invalid), do: :unprocessable_entity
-  defp status(:already_set), do: :conflict
   defp status(_reason), do: :conflict
 end

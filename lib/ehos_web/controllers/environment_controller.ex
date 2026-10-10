@@ -6,13 +6,15 @@ defmodule EhosWeb.EnvironmentController do
   never wider than the console; `docs/environments-api.md` describes each one.
 
   An environment and a resource are named by their name, as a deployment names an environment; a
-  binding by its id. A refusal answers `{"error", "message"}` with `docs/refusals.md`'s code and
-  the page's own sentence (`EhosWeb.EnvironmentsLive.refusal/1`, `EhosWeb.ResourcesLive.refusal/1`).
+  binding by its id. A change asks for its capability before it looks up any name the caller gave,
+  so a caller who may not make it learns nothing of which names exist, and is recorded with what
+  they gave. A refusal answers `{"error", "message"}` with `docs/refusals.md`'s code and the
+  page's own sentence (`EhosWeb.EnvironmentsLive.refusal/1`, `EhosWeb.ResourcesLive.refusal/1`).
   """
 
   use EhosWeb, :controller
 
-  import EhosWeb.APIRefusal, only: [refuse: 4, refuse: 5, sentence: 1]
+  import EhosWeb.APIRefusal, only: [refuse: 4, refuse_changeset: 3]
 
   alias Ehos.Environments
   alias Ehos.Environments.Environment
@@ -58,12 +60,12 @@ defmodule EhosWeb.EnvironmentController do
   def delete(conn, %{"name" => name}) do
     scope = conn.assigns.current_scope
 
-    with {:ok, env} <- Environments.fetch(scope, name),
+    with :ok <- Environments.may_manage(scope, "environment.remove", %{"name" => name}),
+         %Environment{} = env <- Environments.get_environment_by_name(name),
          {:ok, removed} <- Environments.remove(scope, env) do
       json(conn, %{environment: environment(removed)})
     else
-      {:error, :forbidden} -> environment_refused(conn, :forbidden, name)
-      {:error, :not_found} -> no_environment(conn)
+      nil -> no_environment(conn)
       {:error, reason} -> environment_refused(conn, reason, name)
     end
   end
@@ -74,15 +76,15 @@ defmodule EhosWeb.EnvironmentController do
   """
   def bind(conn, %{"name" => name} = params) do
     scope = conn.assigns.current_scope
+    given = Map.merge(Map.take(params, ["resource", "application"]), %{"environment" => name})
 
-    with {:ok, env} <- Environments.fetch(scope, name),
+    with :ok <- Resources.may_manage(scope, "resource.bind", given),
+         {:ok, env} <- environment_named(name),
          {:ok, resource} <- resource(params),
          {:ok, binding} <- bind(scope, env, resource, params["application"]) do
       conn
       |> put_status(:created)
-      |> json(%{
-        binding: binding |> Ehos.Repo.preload([:resource, :application]) |> listed_binding()
-      })
+      |> json(%{binding: binding |> Resources.with_names() |> listed_binding()})
     else
       error -> resource_refused(conn, error)
     end
@@ -91,23 +93,40 @@ defmodule EhosWeb.EnvironmentController do
   @doc false
   def unbind(conn, %{"name" => name, "id" => id}) do
     scope = conn.assigns.current_scope
+    given = %{"environment" => name, "binding" => id}
 
-    with {:ok, %Environment{id: environment_id}} <- Environments.fetch(scope, name),
+    with :ok <- Resources.may_manage(scope, "resource.unbind", given),
+         {:ok, %Environment{id: environment_id}} <- environment_named(name),
          %Binding{environment_id: ^environment_id} = binding <- Resources.get_binding(id),
          {:ok, removed} <- Resources.unbind(scope, binding) do
       json(conn, %{binding: %{id: removed.id}})
     else
       {:error, _reason} = error -> resource_refused(conn, error)
-      _none_here -> refuse(conn, :not_found, :not_found, ResourcesLive.refusal(:not_found))
+      # As the environment page says it, also for a binding that is not this environment's.
+      _gone -> refuse(conn, :not_found, :not_found, "That binding no longer exists.")
+    end
+  end
+
+  defp environment_named(name) do
+    case Environments.get_environment_by_name(name) do
+      nil -> {:error, :no_environment}
+      env -> {:ok, env}
     end
   end
 
   defp bind(scope, env, resource, nil), do: Resources.bind_default(scope, env, resource)
 
-  defp bind(scope, env, resource, application) when is_binary(application) do
-    case Ehos.Applications.get_application_by_name(application) do
-      nil -> {:error, :no_application}
-      found -> Resources.bind_application(scope, env, found, resource)
+  defp bind(scope, env, resource, name) when is_binary(name) do
+    with %_{} = application <-
+           Ehos.Applications.get_application_by_name(name) || {:error, :no_application} do
+      case Resources.bind_application(scope, env, application, resource) do
+        # As the environment page says it, naming where the schema would be too long.
+        {:error, :schema_too_long_elsewhere} ->
+          {:error, {:schema_too_long_elsewhere, Resources.too_long_elsewhere(application.name)}}
+
+        result ->
+          result
+      end
     end
   end
 
@@ -148,33 +167,18 @@ defmodule EhosWeb.EnvironmentController do
   defp no_environment(conn),
     do: refuse(conn, :not_found, :not_found, EnvironmentsLive.refusal(:not_found))
 
-  defp environment_refused(conn, %Ecto.Changeset{} = changeset, _name) do
-    fields = Ecto.Changeset.traverse_errors(changeset, &EhosWeb.CoreComponents.translate_error/1)
-
-    said =
-      Enum.map_join(fields, "; ", fn {field, messages} ->
-        "#{field} #{Enum.join(messages, ", ")}"
-      end)
-
-    refuse(conn, :unprocessable_entity, :invalid, sentence("Some fields do not fit: #{said}"), %{
-      fields: fields
-    })
-  end
+  defp environment_refused(conn, %Ecto.Changeset{} = changeset, _name),
+    do: refuse_changeset(conn, :unprocessable_entity, changeset)
 
   defp environment_refused(conn, :schema_too_long, name) do
     message = EnvironmentsLive.refusal({:schema_too_long, Resources.too_long_in(name || "")})
     refuse(conn, :unprocessable_entity, :schema_too_long, message)
   end
 
-  defp environment_refused(conn, reason, _name) do
-    refuse(conn, status(reason), reason, EnvironmentsLive.refusal(reason))
-  end
+  defp environment_refused(conn, reason, _name),
+    do: refuse(conn, status(reason), reason, EnvironmentsLive.refusal(reason))
 
-  defp resource_refused(conn, {:error, :forbidden}),
-    do: refuse(conn, :forbidden, :forbidden, ResourcesLive.refusal(:forbidden))
-
-  defp resource_refused(conn, {:error, :not_found}),
-    do: refuse(conn, :not_found, :not_found, ResourcesLive.refusal(:not_found))
+  defp resource_refused(conn, {:error, :no_environment}), do: no_environment(conn)
 
   defp resource_refused(conn, {:error, :resource_required}),
     do: refuse(conn, :unprocessable_entity, :invalid, "resource is required.")
@@ -191,14 +195,10 @@ defmodule EhosWeb.EnvironmentController do
   defp resource_refused(conn, {:error, %Ecto.Changeset{} = changeset}),
     do: refuse(conn, :conflict, :conflict, ResourcesLive.refusal(changeset))
 
-  defp resource_refused(conn, {:error, :schema_too_long_elsewhere}),
-    do:
-      refuse(
-        conn,
-        :unprocessable_entity,
-        :schema_too_long_elsewhere,
-        ResourcesLive.refusal(:schema_too_long_elsewhere)
-      )
+  defp resource_refused(conn, {:error, {:schema_too_long_elsewhere, _environments} = reason}) do
+    message = ResourcesLive.refusal(reason)
+    refuse(conn, :unprocessable_entity, :schema_too_long_elsewhere, message)
+  end
 
   defp resource_refused(conn, {:error, reason}),
     do: refuse(conn, status(reason), reason, ResourcesLive.refusal(reason))

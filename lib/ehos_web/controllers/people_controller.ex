@@ -16,7 +16,7 @@ defmodule EhosWeb.PeopleController do
   alias Ehos.Accounts.Person
   alias EhosWeb.PersonAuth
 
-  import EhosWeb.APIRefusal, only: [refuse: 4, refuse: 5, sentence: 1]
+  import EhosWeb.APIRefusal, only: [refuse: 4, refuse_changeset: 3, sentence: 1]
 
   @states %{"invited" => :invited, "joined" => :joined, "disabled" => :disabled}
   @default_limit 100
@@ -144,18 +144,8 @@ defmodule EhosWeb.PeopleController do
 
   defp refused(conn, {:error, :not_found}), do: not_found(conn)
 
-  defp refused(conn, {:error, %Ecto.Changeset{} = changeset}) do
-    fields = Ecto.Changeset.traverse_errors(changeset, &translate_error/1)
-
-    said =
-      Enum.map_join(fields, "; ", fn {field, messages} ->
-        "#{field} #{Enum.join(messages, ", ")}"
-      end)
-
-    refuse(conn, :unprocessable_entity, :invalid, "Some fields do not fit: #{said}.", %{
-      fields: fields
-    })
-  end
+  defp refused(conn, {:error, %Ecto.Changeset{} = changeset}),
+    do: refuse_changeset(conn, :unprocessable_entity, changeset)
 
   defp refused(conn, {:error, detail}) when is_binary(detail), do: unprocessable(conn, detail)
 
@@ -296,10 +286,4 @@ defmodule EhosWeb.PeopleController do
 
   defp unprocessable(conn, detail),
     do: refuse(conn, :unprocessable_entity, :invalid, sentence(detail))
-
-  defp translate_error({message, opts}) do
-    Enum.reduce(opts, message, fn {key, value}, acc ->
-      String.replace(acc, "%{#{key}}", fn _ -> to_string(value) end)
-    end)
-  end
 end

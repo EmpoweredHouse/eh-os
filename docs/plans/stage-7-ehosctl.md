@@ -292,6 +292,13 @@ either.
 The evidence record from the milestone's closing comments, the roadmap's status line, the milestone
 closed, and `ehosctl`'s release named in it.
 
+Also a rule that keeps the parity this stage builds (the user's request, 10 October 2026): from now
+on, a change that gives the console or EHOS's API something a person or an operator does also gives
+it to `ehosctl`, or names the issue that will. It goes where every later change is checked against
+it: `AGENTS.md`'s "Rules that are easy to break", `CONTRIBUTING.md`, and the `stage-step-issue` and
+`pre-pr-review` skills (a step's "In scope", a review's checklist). It is written at the stage's
+end, not now, because until then every step of this stage is that work.
+
 ## Not in this stage
 
 - The platform plane in `ehosctl`: `server`, `install`, `doctor` (D-87; its own stage).

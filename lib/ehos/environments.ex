@@ -338,6 +338,27 @@ defmodule Ehos.Environments do
     end
   end
 
+  @doc """
+  `:ok` when `scope` may create and remove environments, asked before an environment is looked up
+  by a name the caller gave, so a caller who may not learns nothing of which names exist; otherwise
+  the refusal is recorded as `action`, with what the caller gave as `details` (D-46), and
+  `{:error, :forbidden}`. The decision asks again.
+  """
+  @spec may_manage(Scope.t() | nil, Audit.action(), map()) :: :ok | {:error, :forbidden}
+  def may_manage(scope, action, details) do
+    if manage?(scope) do
+      :ok
+    else
+      _ = Audit.refused(scope, action, :forbidden, capability: @manage, details: given(details))
+      {:error, :forbidden}
+    end
+  end
+
+  @doc false
+  # What a caller gave, as the record keeps it: each value cut as `Audit.given/1` cuts it.
+  @spec given(map()) :: map()
+  def given(details), do: Map.new(details, fn {key, value} -> {key, Audit.given(value)} end)
+
   @doc "Lists every environment that is not removed, in the order of its name."
   @spec list_environments() :: [Environment.t()]
   def list_environments do
