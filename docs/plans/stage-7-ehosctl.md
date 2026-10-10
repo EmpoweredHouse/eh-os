@@ -20,7 +20,7 @@ issue is closed by hand after its closing comment).
 | 5 · The API a person's terminal needs (eh-os) | ☑ merged on 10 October 2026 (`a118ab7`, `e6fcb9c`) | [#328](https://github.com/EmpoweredHouse/eh-os/issues/328); PRs #330, #332 (its follow-up #329); follow-up #331 |
 | 6 · `roles`, `apps`, `credential`, `call` (ehos-tools) | ☑ merged on 10 October 2026 (ehos-tools `234ebb7`), not released (the user's choice); checked on the local cluster | [#333](https://github.com/EmpoweredHouse/eh-os/issues/333); [ehos-tools#79](https://github.com/EmpoweredHouse/ehos-tools/issues/79), ehos-tools PR #82; T-10; follow-ups ehos-tools#80, #81 |
 | 7 · `people` and `deploy` (both) | ☑ merged on 10 October 2026 (eh-os `4b582d3`, ehos-tools `601a7b0`), not released; checked on the local cluster | [#335](https://github.com/EmpoweredHouse/eh-os/issues/335); PR #336; [ehos-tools#83](https://github.com/EmpoweredHouse/ehos-tools/issues/83), ehos-tools PR #84; eh-os-contract#274 |
-| 8 · Environments and resources through the API and `ehosctl` (both) | ◐ started on 10 October 2026 | [#337](https://github.com/EmpoweredHouse/eh-os/issues/337) |
+| 8 · Environments and resources through the API and `ehosctl` (both) | ◐ eh-os half merged on 10 October 2026 (`e4b8668`), checked on the local cluster; the commands and the removal of the mix tasks in review | [#337](https://github.com/EmpoweredHouse/eh-os/issues/337); PR #338, the mix tasks' removal; [ehos-tools#85](https://github.com/EmpoweredHouse/ehos-tools/issues/85), ehos-tools PR #86 |
 | 9 · Role bindings and a version's approval through the API and `ehosctl` (both) | ☐ | |
 | 10 · The audit record, a person's activity and agents through the API and `ehosctl` (both) | ☐ | |
 | 11 · `installation`: where it runs and what it uses (both) | ☐ | |
@@ -30,11 +30,13 @@ issue is closed by hand after its closing comment).
 | 15 · Close the stage | ☐ | |
 
 **Current:** steps 0 to 7 are merged; `ehosctl` is not released until more commands land (the
-user's choice). A person manages people and deploys from their terminal, and every refusal of EHOS's
-API those commands reach is in `docs/refusals.md`'s words. Step 8 has started (#337).
+user's choice). EHOS's API manages environments and resources as their pages do (#338, checked on
+the local cluster); `ehosctl env` and `resources` (ehos-tools#86) and the removal of
+`mix ehos.invite`, `mix ehos.environment.create` and `mix ehos.environment.write_objects` are in
+review.
 
-**Next:** step 8's routes for environments and resources in eh-os, then `ehosctl env` and
-`resources` in ehos-tools, then removing `mix ehos.environment.create` and `mix ehos.invite`.
+**Next:** step 8's merges and its closing comment on #337, then step 9, role bindings and a
+version's approval through the API and `ehosctl`.
 
 ## Context
 
