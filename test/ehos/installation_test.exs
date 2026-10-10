@@ -1,0 +1,234 @@
+defmodule Ehos.InstallationTest do
+  # D-87, D-90 (#349): where the installation runs and what it uses, read by the console and the
+  # API through one function, behind D-82's platform capabilities.
+  use Ehos.DataCase, async: true
+
+  import Ecto.Query
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.InstallationCluster
+  import Mox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Audit.Event
+  alias Ehos.Installation
+
+  @moduletag evidence: "D-90"
+  @moduletag :capture_log
+
+  setup :verify_on_exit!
+
+  setup do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    %{scope: Scope.for_person(administrator)}
+  end
+
+  defp environment_named(prefix) do
+    environment_fixture(%{name: "#{prefix}-#{System.unique_integer([:positive])}"})
+  end
+
+  defp reading_of(environments, name), do: Enum.find(environments, &(&1.name == name))
+
+  describe "read/1" do
+    test "gives each node's capacity and use, and each environment's quota and use", c do
+      production = environment_named("production")
+      staging = environment_named("staging")
+
+      stub!(%{
+        nodes: [node_object()],
+        node_metrics: [node_metrics()],
+        quotas: [
+          quota(production.name, %{
+            "pods" => "2",
+            "requests.cpu" => "200m",
+            "requests.memory" => "512Mi",
+            "limits.memory" => "1Gi"
+          }),
+          quota(staging.name)
+        ],
+        pod_metrics: [
+          pod_metrics(production.name, "ledger", "8280561n", "286820Ki"),
+          pod_metrics(production.name, "ledger", "1m", "1Mi"),
+          pod_metrics(production.name, "appunite-equipment", "8559802n", "268704Ki")
+        ]
+      })
+
+      assert {:ok, reading} = Installation.read(c.scope)
+      assert reading.cluster == :available
+      assert reading.usage == :available
+      assert reading.description.console == "https://ehos.test"
+
+      assert reading.nodes == [
+               %{
+                 name: "k3d-ehos-server-0",
+                 capacity: %{cpu_millicores: 14_000, memory_bytes: 8_217_473_024},
+                 allocatable: %{cpu_millicores: 14_000, memory_bytes: 8_217_473_024},
+                 used: %{cpu_millicores: 299, memory_bytes: 4_866_347_008}
+               }
+             ]
+
+      assert %{
+               quota: %{
+                 cpu_requests_millicores: 2000,
+                 memory_requests_bytes: 4_294_967_296,
+                 memory_limits_bytes: 8_589_934_592,
+                 pods: 20
+               },
+               requested: %{
+                 cpu_requests_millicores: 200,
+                 memory_requests_bytes: 536_870_912,
+                 memory_limits_bytes: 1_073_741_824,
+                 pods: 2
+               },
+               used: %{cpu_millicores: 18, memory_bytes: 569_905_152},
+               applications: [
+                 %{
+                   name: "appunite-equipment",
+                   pods: 1,
+                   used: %{cpu_millicores: 9, memory_bytes: 275_152_896}
+                 },
+                 %{name: "ledger", pods: 2, used: %{cpu_millicores: 9, memory_bytes: 294_752_256}}
+               ]
+             } = reading_of(reading.environments, production.name)
+
+      assert %{used: %{cpu_millicores: 0, memory_bytes: 0}, applications: []} =
+               reading_of(reading.environments, staging.name)
+    end
+
+    test "shows an environment whose namespace is not made yet without a quota", c do
+      new = environment_named("new")
+      stub!(%{nodes: [node_object()], node_metrics: [node_metrics()]})
+
+      assert {:ok, reading} = Installation.read(c.scope)
+
+      assert %{quota: nil, requested: nil, used: %{cpu_millicores: 0}, applications: []} =
+               reading_of(reading.environments, new.name)
+    end
+
+    test "says the usage is unavailable without the metrics API, and shows the rest", c do
+      production = environment_named("production")
+
+      stub!(%{
+        nodes: [node_object()],
+        node_metrics: {:error, :not_found},
+        quotas: [quota(production.name, %{"requests.cpu" => "100m"})],
+        pod_metrics: {:error, :not_found}
+      })
+
+      assert {:ok, reading} = Installation.read(c.scope)
+      assert reading.cluster == :available
+      assert reading.usage == :unavailable
+      assert [%{capacity: %{cpu_millicores: 14_000}, used: nil}] = reading.nodes
+
+      assert %{quota: %{pods: 20}, requested: %{cpu_requests_millicores: 100}, used: nil} =
+               reading_of(reading.environments, production.name)
+    end
+
+    test "shows no node's use beside environments' none when only one metric is listed", c do
+      stub!(%{
+        nodes: [node_object()],
+        node_metrics: [node_metrics()],
+        pod_metrics: {:error, :timeout}
+      })
+
+      assert {:ok, %{usage: :unavailable, nodes: [%{used: nil}]}} = Installation.read(c.scope)
+    end
+
+    test "says the cluster is unavailable when it cannot be listed, and shows the description",
+         c do
+      environment = environment_named("production")
+
+      stub!(%{
+        nodes: {:error, :timeout},
+        node_metrics: {:error, :timeout},
+        quotas: {:error, {:forbidden, "denied"}},
+        pod_metrics: {:error, :timeout}
+      })
+
+      assert {:ok, reading} = Installation.read(c.scope)
+      assert %{cluster: :unavailable, usage: :unavailable, nodes: []} = reading
+      assert %{console: "https://ehos.test"} = reading.description
+
+      assert %{quota: nil, requested: nil, used: nil} =
+               reading_of(reading.environments, environment.name)
+    end
+
+    test "refuses someone without a platform capability, recorded, and asks nothing" do
+      reader = person_fixture()
+      bind_role(reader, "ehos.people_reader")
+
+      for person <- [person_fixture(), reader] do
+        assert Installation.read(Scope.for_person(person)) == {:error, :forbidden}
+      end
+
+      assert Installation.read(nil) == {:error, :forbidden}
+
+      rows =
+        Repo.all(
+          from e in Event,
+            where: e.action == "installation.read",
+            select: %{outcome: e.outcome, reason: e.reason, capability: e.capability}
+        )
+
+      assert [_, _, _] = rows
+
+      assert Enum.all?(
+               rows,
+               &(&1 == %{
+                   outcome: :refused,
+                   reason: "missing_capability",
+                   capability: "ehos.application.register"
+                 })
+             )
+    end
+
+    test "opens to a platform operator, who is not an administrator" do
+      deployer = person_fixture()
+      bind_role(deployer, "ehos.platform_operator")
+      stub!(%{})
+
+      assert {:ok, %{cluster: :available}} = Installation.read(Scope.for_person(deployer))
+    end
+  end
+
+  describe "description/0 and settings/1" do
+    test "an installation that says nothing has only the console's address" do
+      assert Installation.description() == %{
+               name: nil,
+               provider: nil,
+               region: nil,
+               size: nil,
+               console: "https://ehos.test"
+             }
+    end
+
+    test "reads what the chart gives" do
+      assert Installation.settings(
+               ~s({"name":"trial","provider":"oci","region":"eu-frankfurt-1","size":"4 OCPUs, 24 GB"})
+             ) ==
+               {:ok,
+                %{
+                  name: "trial",
+                  provider: "oci",
+                  region: "eu-frankfurt-1",
+                  size: "4 OCPUs, 24 GB"
+                }}
+
+      assert Installation.settings("{}") == {:ok, %{}}
+    end
+
+    test "refuses what is not a description" do
+      assert {:error, "the installation's description is not a JSON object"} =
+               Installation.settings("[]")
+
+      assert {:error, "the installation's description has fields EHOS does not know: owner"} =
+               Installation.settings(~s({"name":"a","owner":"b"}))
+
+      for value <- [~s(""), "1", ~s("a\\nb"), ~s("#{String.duplicate("a", 101)}")] do
+        assert {:error, "the installation's region is not a line of text" <> _} =
+                 Installation.settings(~s({"region":#{value}}))
+      end
+    end
+  end
+end
