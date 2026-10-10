@@ -21,21 +21,21 @@ issue is closed by hand after its closing comment).
 | 6 · `roles`, `apps`, `credential`, `call` (ehos-tools) | ☑ merged on 10 October 2026 (ehos-tools `234ebb7`), not released (the user's choice); checked on the local cluster | [#333](https://github.com/EmpoweredHouse/eh-os/issues/333); [ehos-tools#79](https://github.com/EmpoweredHouse/ehos-tools/issues/79), ehos-tools PR #82; T-10; follow-ups ehos-tools#80, #81 |
 | 7 · `people` and `deploy` (both) | ☑ merged on 10 October 2026 (eh-os `4b582d3`, ehos-tools `601a7b0`), not released; checked on the local cluster | [#335](https://github.com/EmpoweredHouse/eh-os/issues/335); PR #336; [ehos-tools#83](https://github.com/EmpoweredHouse/ehos-tools/issues/83), ehos-tools PR #84; eh-os-contract#274 |
 | 8 · Environments and resources through the API and `ehosctl` (both) | ☑ merged on 10 October 2026 (eh-os `e4b8668`, `f1c1d6f`; ehos-tools `69da832`), not released; checked on the local cluster | [#337](https://github.com/EmpoweredHouse/eh-os/issues/337); PRs #338, #339 (the mix tasks' removal); [ehos-tools#85](https://github.com/EmpoweredHouse/ehos-tools/issues/85), ehos-tools PR #86 |
-| 9 · Role bindings and a version's approval through the API and `ehosctl` (both) | ◐ started on 10 October 2026 | [#340](https://github.com/EmpoweredHouse/eh-os/issues/340); PR #342 (the routes); follow-up #341 |
-| 10 · The audit record, a person's activity and agents through the API and `ehosctl` (both) | ☐ | |
+| 9 · Role bindings and a version's approval through the API and `ehosctl` (both) | ☑ merged on 10 October 2026 (eh-os `2cdc62c`; ehos-tools `70aad68`), not released; checked on the local cluster | [#340](https://github.com/EmpoweredHouse/eh-os/issues/340); PR #342; [ehos-tools#87](https://github.com/EmpoweredHouse/ehos-tools/issues/87), ehos-tools PR #88; follow-up #341 |
+| 10 · The audit record, a person's activity and agents through the API and `ehosctl` (both) | ◐ started on 10 October 2026 | [#343](https://github.com/EmpoweredHouse/eh-os/issues/343) |
 | 11 · `installation`: where it runs and what it uses (both) | ☐ | |
 | 12 · `verify` (ehos-tools) | ☐ | |
 | 13 · Versions, and what changed (both) | ☐ | |
 | 14 · The closing test | ☐ | |
 | 15 · Close the stage | ☐ | |
 
-**Current:** steps 0 to 8 are merged; `ehosctl` is not released until more commands land (the
-user's choice). An operator manages environments and resources from their terminal, through the
-console's checks and records, and a local cluster is set up without the mix tasks that wrote past
-EHOS's API. Step 9's routes for role bindings and a version's approval are in review (#342).
+**Current:** steps 0 to 9 are merged; `ehosctl` is not released until more commands land (the
+user's choice). A person binds roles, and registers, reviews and activates an application's
+versions, from their terminal, through the console's checks and records. Step 10 has started
+(#343).
 
-**Next:** `ehosctl role-bindings` and `apps register | review | activate` in ehos-tools, once #342 is
-merged.
+**Next:** step 10's routes for the audit record, a person's activity and their agents in eh-os,
+then `ehosctl audit`, `activity` and `agents` in ehos-tools.
 
 ## Context
 
@@ -222,7 +222,10 @@ growth on a second person (D-10) is not this step's: the console has no such gat
 ### 10 · The audit record, a person's activity and agents through the API and `ehosctl` (both)
 
 eh-os: routes for the audit record (`ehos.audit.read`, in pages), a person's own activity (D-82), and
-listing and creating their agents. ehos-tools: `audit`, `activity`, `agents`.
+listing and creating their agents, each through the function the Audit, My activity and My roles
+pages call. A page's start is an opaque cursor, as `/api/people` gives one, and a refused read of
+the record is recorded, as step 9's are. Filtering the record is not this step's: the page has
+none. ehos-tools: `audit`, `activity`, `agents list | create`.
 
 ### 11 · `installation`: where it runs and what it uses (both)
 
