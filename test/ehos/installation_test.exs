@@ -55,7 +55,7 @@ defmodule Ehos.InstallationTest do
       })
 
       assert {:ok, reading} = Installation.read(c.scope)
-      assert reading.cluster == :available
+      assert reading.quotas == :available
       assert reading.usage == :available
       assert reading.description.console == "https://ehos.test"
 
@@ -136,6 +136,47 @@ defmodule Ehos.InstallationTest do
                reading_of(reading.environments, production.name)
     end
 
+    # #349's review: one list that fails leaves the others shown, and says which it was.
+    test "says which list failed, and shows the others", c do
+      production = environment_named("production")
+
+      stub!(%{
+        nodes: {:error, :timeout},
+        node_metrics: [node_metrics()],
+        quotas: [quota(production.name)],
+        pod_metrics: []
+      })
+
+      assert {:ok, reading} = Installation.read(c.scope)
+      assert %{nodes: nil, quotas: :available, usage: :available} = reading
+      assert %{quota: %{pods: 20}} = reading_of(reading.environments, production.name)
+    end
+
+    # #349's review: the metrics API is any backend's to serve, and what it sends is read, not
+    # trusted.
+    test "reads past what is not an object, a client that throws, and the smaller of two limits",
+         c do
+      production = environment_named("production")
+      shapeless = %{"metadata" => ["not", "an", "object"], "containers" => "none"}
+
+      quota =
+        put_in(quota(production.name), ["spec", "hard"], %{"cpu" => "1", "requests.cpu" => "4"})
+
+      stub(Ehos.Installation.ClusterMock, :list, fn
+        :nodes -> {:ok, [node_object(), shapeless, "a node", %{"status" => []}]}
+        :node_metrics -> throw(:nothing)
+        :quotas -> {:ok, [quota, shapeless]}
+        :pod_metrics -> {:ok, [shapeless, pod_metrics(production.name, "ledger", "1m", "1Mi")]}
+      end)
+
+      assert {:ok, reading} = Installation.read(c.scope)
+      assert [%{name: "k3d-ehos-server-0", used: nil}] = reading.nodes
+      assert reading.usage == :unavailable
+
+      assert %{quota: %{cpu_requests_millicores: 1000}} =
+               reading_of(reading.environments, production.name)
+    end
+
     test "shows an environment whose namespace is not made yet without a quota", c do
       new = environment_named("new")
       stub!(%{nodes: [node_object()], node_metrics: [node_metrics()]})
@@ -157,7 +198,7 @@ defmodule Ehos.InstallationTest do
       })
 
       assert {:ok, reading} = Installation.read(c.scope)
-      assert reading.cluster == :available
+      assert reading.quotas == :available
       assert reading.usage == :unavailable
       assert [%{capacity: %{cpu_millicores: 14_000}, used: nil}] = reading.nodes
 
@@ -175,8 +216,7 @@ defmodule Ehos.InstallationTest do
       assert {:ok, %{usage: :unavailable, nodes: [%{used: nil}]}} = Installation.read(c.scope)
     end
 
-    test "says the cluster is unavailable when it cannot be listed, and shows the description",
-         c do
+    test "says what it could not list, and shows the description", c do
       environment = environment_named("production")
 
       stub!(%{
@@ -187,7 +227,7 @@ defmodule Ehos.InstallationTest do
       })
 
       assert {:ok, reading} = Installation.read(c.scope)
-      assert %{cluster: :unavailable, usage: :unavailable, nodes: []} = reading
+      assert %{nodes: nil, quotas: :unavailable, usage: :unavailable} = reading
       assert %{console: "https://ehos.test"} = reading.description
 
       assert %{quota: nil, requested: nil, used: nil} =
@@ -226,7 +266,7 @@ defmodule Ehos.InstallationTest do
     test "opens to a platform capability held for one application only" do
       stub!(%{})
 
-      assert {:ok, %{cluster: :available}} =
+      assert {:ok, %{quotas: :available}} =
                Installation.read(Scope.for_person(platform_viewer_fixture()))
     end
   end

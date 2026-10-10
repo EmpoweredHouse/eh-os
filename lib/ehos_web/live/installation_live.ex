@@ -46,8 +46,16 @@ defmodule EhosWeb.InstallationLive do
         again shortly.
       </.notice>
 
-      <.notice :if={@cluster == :unavailable} id="cluster-unavailable" kind={:error}>
-        The cluster could not be asked about its nodes and quotas, so they are not shown.
+      <.notice :if={@reading == :failed} id="cluster-unavailable" kind={:error}>
+        The cluster could not be read, and it is asked again shortly.
+      </.notice>
+
+      <.notice :if={@nodes == :unavailable} id="nodes-unavailable" kind={:error}>
+        The cluster's nodes could not be listed, so they are not shown.
+      </.notice>
+
+      <.notice :if={@quotas == :unavailable} id="quotas-unavailable" kind={:error}>
+        The environments' quotas could not be listed, so they are not shown.
       </.notice>
 
       <.notice :if={@usage == :unavailable} id="usage-unavailable">
@@ -89,15 +97,15 @@ defmodule EhosWeb.InstallationLive do
           </:col>
           <:col :let={{id, environment}} label="CPU requested">
             <span id={"#{id}_cpu_quota"}>
-              {against(environment, :cpu_requests_millicores, @cluster)}
+              {against(environment, :cpu_requests_millicores, @quotas)}
             </span>
           </:col>
           <:col :let={{id, environment}} label="Memory requested">
             <span id={"#{id}_memory_quota"}>
-              {against(environment, :memory_requests_bytes, @cluster)}
+              {against(environment, :memory_requests_bytes, @quotas)}
             </span>
           </:col>
-          <:col :let={{_id, environment}} label="Pods">{against(environment, :pods, @cluster)}</:col>
+          <:col :let={{_id, environment}} label="Pods">{against(environment, :pods, @quotas)}</:col>
         </.table>
       </section>
 
@@ -142,12 +150,7 @@ defmodule EhosWeb.InstallationLive do
   @impl true
   def handle_async(:reading, {:ok, {:ok, reading}}, socket) do
     _timer = Process.send_after(self(), :refresh, @refresh_ms)
-
-    # A cluster that answered a moment ago and not now is more likely busy than gone: the last
-    # reading stays, said to be the last, rather than an empty page for the next 15 seconds.
-    if reading.cluster == :unavailable and socket.assigns.reading == :read,
-      do: {:noreply, assign(socket, :stale?, true)},
-      else: {:noreply, present(socket, reading)}
+    {:noreply, present(socket, reading)}
   end
 
   # The person lost their platform capability while the page was open: it stops reading.
@@ -160,14 +163,15 @@ defmodule EhosWeb.InstallationLive do
   end
 
   # The task itself failed, as on a database that did not answer: the last reading stays, said to
-  # be the last, and it is asked again. With none yet, the cluster is shown as one that could not
-  # be asked.
+  # be the last, and it is asked again. With none yet, the page says the cluster could not be read.
+  # A reading that comes back is shown as it is, what it could not read included, as the API
+  # shows it.
   def handle_async(:reading, {:exit, _reason}, socket) do
     _timer = Process.send_after(self(), :refresh, @refresh_ms)
 
     case socket.assigns.reading do
       :read -> {:noreply, assign(socket, :stale?, true)}
-      _none -> {:noreply, assign(socket, reading: :failed, cluster: :unavailable)}
+      _none -> {:noreply, assign(socket, :reading, :failed)}
     end
   end
 
@@ -186,7 +190,8 @@ defmodule EhosWeb.InstallationLive do
     |> assign(
       reading: :pending,
       stale?: false,
-      cluster: :available,
+      nodes: :available,
+      quotas: :available,
       usage: :available,
       applications: 0
     )
@@ -206,11 +211,12 @@ defmodule EhosWeb.InstallationLive do
       reading: :read,
       stale?: false,
       description: reading.description,
-      cluster: reading.cluster,
+      nodes: if(reading.nodes, do: :available, else: :unavailable),
+      quotas: reading.quotas,
       usage: reading.usage,
       applications: length(applications)
     )
-    |> stream(:nodes, reading.nodes, reset: true)
+    |> stream(:nodes, reading.nodes || [], reset: true)
     |> stream(:environments, reading.environments, reset: true)
     |> stream(:applications, applications, reset: true)
   end

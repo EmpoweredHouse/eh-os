@@ -50,7 +50,7 @@ defmodule EhosWeb.InstallationControllerTest do
              "console" => "https://ehos.test"
            }
 
-    assert %{"cluster" => "available", "usage" => "available"} = reading
+    assert %{"quotas" => "available", "usage" => "available"} = reading
 
     assert reading["nodes"] == [
              %{
@@ -89,7 +89,14 @@ defmodule EhosWeb.InstallationControllerTest do
   test "says what it could not read, and still answers 200", c do
     stub!(%{nodes: [node_object()], node_metrics: {:error, :not_found}})
 
-    assert %{"cluster" => "available", "usage" => "unavailable", "nodes" => [%{"used" => nil}]} =
+    assert %{"quotas" => "available", "usage" => "unavailable", "nodes" => [%{"used" => nil}]} =
+             c.conn |> as(c.operator) |> get(~p"/api/installation") |> json_response(200)
+  end
+
+  test "answers null nodes when they could not be listed", c do
+    stub!(%{nodes: {:error, :timeout}})
+
+    assert %{"nodes" => nil, "quotas" => "available"} =
              c.conn |> as(c.operator) |> get(~p"/api/installation") |> json_response(200)
   end
 

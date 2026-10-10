@@ -9,9 +9,9 @@ defmodule Ehos.Installation do
   as the Environments and Resources pages do; a refusal is recorded as `installation.read`.
 
   The numbers come from four lists of the cluster (`Ehos.Installation.Cluster`), made in parallel
-  while the person waits. When the metrics API is absent, as on a cluster without metrics-server,
-  the reading says the usage is unavailable and still shows capacity and quotas; when the cluster
-  cannot be read at all, it says so and shows the description.
+  while the person waits. Each part of a reading says whether it was read, and what was read is
+  shown: when the metrics API is absent, as on a cluster without metrics-server, the usage is
+  unavailable and capacity and quotas are shown; when nothing can be listed, the description is.
   """
 
   require Logger
@@ -76,14 +76,16 @@ defmodule Ehos.Installation do
         }
 
   @typedoc """
-  A reading. `cluster` is `:unavailable` when the nodes or the quotas could not be listed, `usage`
-  when the metrics could not: what could not be read is `nil` or empty, and the rest is shown.
+  A reading. Each part says whether it was read: `nodes` is `nil` when the nodes could not be
+  listed, `quotas` is `:unavailable` when the quotas could not be, and every environment's `quota`
+  and `requested` is then `nil`, and `usage` is `:unavailable` when the metrics could not be, and
+  every `used` is then `nil`. The rest is shown.
   """
   @type t :: %{
           description: description(),
-          cluster: :available | :unavailable,
+          nodes: [node_reading()] | nil,
+          quotas: :available | :unavailable,
           usage: :available | :unavailable,
-          nodes: [node_reading()],
           environments: [environment_reading()]
         }
 
@@ -157,26 +159,27 @@ defmodule Ehos.Installation do
   defp lists do
     cluster = Cluster.impl()
 
-    [:nodes, :node_metrics, :quotas, :pod_metrics]
+    kinds = [:nodes, :node_metrics, :quotas, :pod_metrics]
+
+    kinds
     |> Task.async_stream(&{&1, listed(cluster, &1)},
-      max_concurrency: 4,
+      max_concurrency: length(kinds),
       timeout: :infinity,
       ordered: false
     )
     |> Map.new(fn {:ok, pair} -> pair end)
   end
 
-  # Whatever a list raises or exits with is a list not read: the task runs linked to the page's.
+  # Whatever a list raises, throws or exits with is a list not read: the task runs linked to the
+  # page's. Only items that are objects are kept: the metrics API is any backend's to serve.
   defp listed(cluster, kind) do
     case contained(fn -> cluster.list(kind) end) do
-      {:ok, items} ->
-        {:ok, items}
+      {:ok, items} when is_list(items) ->
+        {:ok, Enum.filter(items, &is_map/1)}
 
-      # A cluster without metrics-server has no metrics API, which D-90 expects, and the reading
-      # says so: it is not logged as a warning on every reading.
       {:error, reason} ->
         Logger.log(
-          if(kind in [:node_metrics, :pod_metrics], do: :debug, else: :warning),
+          level(kind, reason),
           "The installation's #{kind} could not be listed: #{Ehos.Cluster.describe(reason)}"
         )
 
@@ -184,12 +187,21 @@ defmodule Ehos.Installation do
     end
   end
 
+  # A cluster without metrics-server has no metrics API, which D-90 expects and the reading says:
+  # that is not a warning on every reading. Any other failure, a refusal or a timeout, is.
+  defp level(kind, :not_found) when kind in [:node_metrics, :pod_metrics], do: :debug
+
+  defp level(kind, %K8s.Discovery.Error{}) when kind in [:node_metrics, :pod_metrics],
+    do: :debug
+
+  defp level(_kind, _reason), do: :warning
+
   defp contained(list) do
     list.()
   rescue
     exception -> {:error, exception}
   catch
-    :exit, reason -> {:error, {:exit, reason}}
+    kind, reason -> {:error, {kind, reason}}
   end
 
   defp reading(lists) do
@@ -207,9 +219,9 @@ defmodule Ehos.Installation do
 
     %{
       description: description(),
-      cluster: if(nodes && quotas, do: :available, else: :unavailable),
+      nodes: nodes && nodes(nodes, node_metrics),
+      quotas: if(quotas, do: :available, else: :unavailable),
       usage: if(node_metrics && pod_metrics, do: :available, else: :unavailable),
-      nodes: nodes(nodes || [], node_metrics),
       environments: environments(quotas, pod_metrics)
     }
   end
@@ -221,11 +233,12 @@ defmodule Ehos.Installation do
     used = metrics && Map.new(metrics, &{name(&1), measure(&1["usage"])})
 
     nodes
+    |> Enum.filter(&is_binary(name(&1)))
     |> Enum.map(fn node ->
       %{
         name: name(node),
-        capacity: measure(get_in(node, ["status", "capacity"])),
-        allocatable: measure(get_in(node, ["status", "allocatable"])),
+        capacity: measure(dig(node, ["status", "capacity"])),
+        allocatable: measure(dig(node, ["status", "allocatable"])),
         used: used && Map.get(used, name(node))
       }
     end)
@@ -244,8 +257,8 @@ defmodule Ehos.Installation do
 
       %{
         name: environment.name,
-        quota: quota && quota(get_in(quota, ["spec", "hard"])),
-        requested: quota && quota(get_in(quota, ["status", "used"])),
+        quota: quota && quota(dig(quota, ["spec", "hard"])),
+        requested: quota && quota(dig(quota, ["status", "used"])),
         used: pods && sum(Enum.map(pods, &pod_use/1)),
         applications: applications(pods)
       }
@@ -266,7 +279,7 @@ defmodule Ehos.Installation do
 
   defp pod_use(pod) do
     pod
-    |> Map.get("containers", [])
+    |> dig(["containers"])
     |> List.wrap()
     |> Enum.map(&measure(is_map(&1) && &1["usage"]))
     |> sum()
@@ -292,16 +305,17 @@ defmodule Ehos.Installation do
   defp measure(_none), do: %{cpu_millicores: 0, memory_bytes: 0}
 
   defp quota(resources) when is_map(resources) do
-    resources =
-      Enum.reduce(@quota_shorthands, resources, fn {short, long}, resources ->
-        case resources do
-          %{^short => amount} -> Map.put_new(resources, long, amount)
-          _without -> resources
-        end
-      end)
+    quota =
+      for {key, {field, unit}} <- @quota, is_map_key(resources, key), into: %{} do
+        {field, amount(Function.capture(Quantity, unit, 1), resources[key])}
+      end
 
-    for {key, {field, unit}} <- @quota, is_map_key(resources, key), into: %{} do
-      {field, amount(Function.capture(Quantity, unit, 1), resources[key])}
+    # Kubernetes enforces both a shorthand and its long key, so the smaller binds.
+    for {short, long} <- @quota_shorthands, is_map_key(resources, short), reduce: quota do
+      quota ->
+        {field, unit} = @quota[long]
+        amount = amount(Function.capture(Quantity, unit, 1), resources[short])
+        Map.update(quota, field, amount, &min(&1, amount))
     end
   end
 
@@ -320,11 +334,17 @@ defmodule Ehos.Installation do
     environment = label(object, @environment_label)
 
     if is_binary(environment) and
-         get_in(object, ["metadata", "namespace"]) ==
+         dig(object, ["metadata", "namespace"]) ==
            Ehos.Cluster.environment_namespace(environment),
        do: environment
   end
 
-  defp name(object), do: get_in(object, ["metadata", "name"])
-  defp label(object, label), do: get_in(object, ["metadata", "labels", label])
+  defp name(object), do: dig(object, ["metadata", "name"])
+  defp label(object, label), do: dig(object, ["metadata", "labels", label])
+
+  # `get_in/2` that answers `nil` where a level is not an object, rather than raising: what the
+  # API server and the metrics API send is read, not trusted.
+  defp dig(value, []), do: value
+  defp dig(%{} = object, [key | keys]), do: dig(Map.get(object, key), keys)
+  defp dig(_value, _keys), do: nil
 end

@@ -87,13 +87,15 @@ defmodule EhosWeb.InstallationLiveTest do
     assert has_element?(view, "#no-applications")
   end
 
-  test "says so when the cluster cannot be read", %{conn: conn} do
+  test "says which lists could not be read, and shows the description", %{conn: conn} do
     stub(Ehos.Installation.ClusterMock, :list, fn _kind -> {:error, :timeout} end)
 
     {:ok, view, _html} = live(conn, ~p"/installation")
     render_async(view)
 
-    assert has_element?(view, "#cluster-unavailable")
+    assert has_element?(view, "#nodes-unavailable")
+    assert has_element?(view, "#quotas-unavailable")
+    assert has_element?(view, "#usage-unavailable")
     assert has_element?(view, "#installation-console", "https://ehos.test")
   end
 
@@ -103,16 +105,10 @@ defmodule EhosWeb.InstallationLiveTest do
     web_cpu = environment_fixture(%{name: web.name <> "-cpu"})
     stub!(%{quotas: [quota(web.name), quota(web_cpu.name)]})
 
+    # LiveViewTest refuses a page that renders one id twice.
     {:ok, view, _html} = live(conn, ~p"/installation")
-    html = render_async(view)
+    render_async(view)
 
-    ids =
-      html
-      |> LazyHTML.from_fragment()
-      |> LazyHTML.query("[id]")
-      |> LazyHTML.attribute("id")
-
-    assert ids -- Enum.uniq(ids) == []
     assert has_element?(view, "#environment_#{web_cpu.name}")
     assert has_element?(view, "#environment_#{web.name}_cpu")
   end
@@ -127,21 +123,45 @@ defmodule EhosWeb.InstallationLiveTest do
     render_async(view)
 
     assert has_element?(view, "#environment_#{production.name}_cpu_quota", "not known")
+    refute has_element?(view, "#nodes-unavailable")
+
+    # With the quotas listed and the nodes not, an environment without one has none yet.
+    stub!(%{nodes: {:error, :timeout}})
+    send(view.pid, :refresh)
+    render_async(view)
+
+    assert has_element?(view, "#environment_#{production.name}_cpu_quota", "no quota yet")
   end
 
-  test "keeps the last reading, said to be the last, when the next one fails", %{conn: conn} do
+  test "shows a reading as it comes, a list that failed included, as the API does", %{
+    conn: conn
+  } do
     stub!(%{nodes: [node_object()], node_metrics: [node_metrics()]})
     {:ok, view, _html} = live(conn, ~p"/installation")
     render_async(view)
 
-    # Even a client that raises fails a list, not the page.
+    # A client that raises fails its list, not the page.
     stub(Ehos.Installation.ClusterMock, :list, fn _kind -> raise "the cluster's client fails" end)
     send(view.pid, :refresh)
     render_async(view)
 
-    assert has_element?(view, "#reading-stale")
-    assert has_element?(view, "#node_k3d-ehos-server-0_cpu", "299m CPU of 14 CPU")
-    refute has_element?(view, "#installation-pending")
+    assert has_element?(view, "#nodes-unavailable")
+    refute has_element?(view, "#node_k3d-ehos-server-0_cpu")
+    refute has_element?(view, "#reading-stale")
+  end
+
+  # The reading's task itself fails only when what it asks besides the cluster does, the database,
+  # which a test cannot stop for one process: its callback is called as LiveView calls it.
+  test "keeps the last reading, said to be the last, when the reading's task fails" do
+    socket = %Phoenix.LiveView.Socket{assigns: %{__changed__: %{}, reading: :read, stale?: false}}
+
+    assert {:noreply, %{assigns: %{reading: :read, stale?: true}}} =
+             EhosWeb.InstallationLive.handle_async(:reading, {:exit, :database_gone}, socket)
+
+    socket = %Phoenix.LiveView.Socket{assigns: %{__changed__: %{}, reading: :pending}}
+
+    assert {:noreply, %{assigns: %{reading: :failed}}} =
+             EhosWeb.InstallationLive.handle_async(:reading, {:exit, :database_gone}, socket)
   end
 
   test "reads the cluster again while it is open", %{conn: conn} do

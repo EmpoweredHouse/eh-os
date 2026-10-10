@@ -34,9 +34,9 @@ defmodule EhosWeb.InstallationController do
   defp reading(reading) do
     %{
       installation: reading.description,
-      cluster: reading.cluster,
-      usage: reading.usage,
       nodes: reading.nodes,
+      quotas: reading.quotas,
+      usage: reading.usage,
       environments: reading.environments
     }
   end
