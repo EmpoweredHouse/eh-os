@@ -1,0 +1,325 @@
+defmodule EhosWeb.EnvironmentControllerTest do
+  # Stage 7, step 8 (#337): the environments and resources through EHOS's API, with the console's
+  # checks, records and sentences.
+  use EhosWeb.ConnCase, async: true
+
+  import Ecto.Query
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.ResourcesFixtures
+  import Mox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Audit.Event
+  alias Ehos.Credentials
+  alias Ehos.Environments.ClusterMock
+  alias Ehos.Repo
+  alias Ehos.Resources.Binding
+
+  @moduletag evidence: "D-82"
+
+  setup :verify_on_exit!
+
+  setup do
+    operator = person_fixture()
+    bind_role(operator, "ehos.administrator")
+    %{operator: operator, nobody: person_fixture()}
+  end
+
+  defp as(conn, person) do
+    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person), :ehos)
+
+    conn
+    |> put_req_header("authorization", "Bearer #{token}")
+    |> put_req_header("content-type", "application/json")
+  end
+
+  defp refused(action) do
+    Repo.all(
+      from e in Event,
+        where: e.action == ^action and e.outcome == :refused,
+        select: %{reason: e.reason, via: e.via, capability: e.capability}
+    )
+  end
+
+  describe "reading" do
+    test "lists and shows the environments, with their bindings, to a platform capability", c do
+      env = environment_fixture(%{type: "production"})
+      resource = resource_fixture(serves: :production)
+      binding = default_binding_fixture(env, resource)
+
+      names =
+        c.conn |> as(c.operator) |> get(~p"/api/environments") |> json_response(200)
+
+      assert %{"name" => env.name, "type" => "production"} in names["environments"]
+
+      assert %{"environment" => shown} =
+               c.conn
+               |> as(c.operator)
+               |> get(~p"/api/environments/#{env.name}")
+               |> json_response(200)
+
+      assert shown["bindings"] == [
+               %{
+                 "id" => binding.id,
+                 "kind" => "postgres",
+                 "resource" => resource.name,
+                 "application" => nil,
+                 "schema" => nil,
+                 "used" => false
+               }
+             ]
+
+      assert %{"resources" => resources} =
+               c.conn |> as(c.operator) |> get(~p"/api/resources") |> json_response(200)
+
+      assert %{"kind" => "postgres", "serves" => "production"} =
+               Enum.find(resources, &(&1["name"] == resource.name))
+    end
+
+    test "refuses someone with no platform capability, recorded, as the pages do", c do
+      for path <- [~p"/api/environments", ~p"/api/environments/anything"] do
+        assert %{
+                 "error" => "forbidden",
+                 "message" => "Reading the environments needs one of " <> _
+               } =
+                 c.conn |> as(c.nobody) |> get(path) |> json_response(403)
+      end
+
+      assert %{"error" => "forbidden"} =
+               c.conn |> as(c.nobody) |> get(~p"/api/resources") |> json_response(403)
+
+      assert [_, _] = refused("environment.read")
+
+      assert [%{reason: "missing_capability", via: :api, capability: "ehos.application.register"}] =
+               refused("resource.read")
+    end
+
+    test "answers 404 for an environment of no name EHOS has", c do
+      assert %{"error" => "not_found", "message" => "That environment no longer exists."} =
+               c.conn
+               |> as(c.operator)
+               |> get(~p"/api/environments/nowhere")
+               |> json_response(404)
+    end
+  end
+
+  describe "creating and removing" do
+    test "creates an environment and writes its object, and removes it", c do
+      stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
+      expect(ClusterMock, :apply_environment, fn _environment -> :ok end)
+      expect(ClusterMock, :delete_environment, fn _name -> :ok end)
+      name = "e#{System.unique_integer([:positive])}"
+
+      assert %{"environment" => %{"name" => ^name, "type" => "ephemeral"}} =
+               c.conn
+               |> as(c.operator)
+               |> post(~p"/api/environments", %{name: name, type: "ephemeral"})
+               |> json_response(201)
+
+      assert %{"environment" => %{"name" => ^name}} =
+               c.conn
+               |> as(c.operator)
+               |> delete(~p"/api/environments/#{name}")
+               |> json_response(200)
+
+      assert c.conn |> as(c.operator) |> get(~p"/api/environments/#{name}") |> json_response(404)
+    end
+
+    test "refuses an invalid name with its fields, and a reader, recorded", c do
+      assert %{"error" => "invalid", "fields" => %{"name" => [_ | _]}} =
+               c.conn
+               |> as(c.operator)
+               |> post(~p"/api/environments", %{name: "Not A Name", type: "ephemeral"})
+               |> json_response(422)
+
+      reader = person_fixture()
+      bind_role(reader, "ehos.application_administrator")
+
+      assert %{
+               "error" => "forbidden",
+               "message" => "Creating and removing environments needs ehos.environment.manage."
+             } =
+               c.conn
+               |> as(reader)
+               |> post(~p"/api/environments", %{name: "anything", type: "ephemeral"})
+               |> json_response(403)
+
+      # Both are decisions, recorded as the console records them.
+      assert ["forbidden", "invalid"] =
+               "environment.create" |> refused() |> Enum.map(& &1.reason) |> Enum.sort()
+    end
+
+    test "refuses removing an environment something still names", c do
+      env = environment_fixture()
+      default_binding_fixture(env, resource_fixture(serves: :non_production))
+
+      assert %{"error" => "in_use", "message" => "Something still names this environment." <> _} =
+               c.conn
+               |> as(c.operator)
+               |> delete(~p"/api/environments/#{env.name}")
+               |> json_response(409)
+    end
+  end
+
+  describe "binding" do
+    test "binds a default and an application's own, and unbinds", c do
+      env = environment_fixture()
+      resource = resource_fixture(serves: :non_production)
+      version = submit_manifest!(c.operator)
+      application = Repo.get!(Ehos.Applications.Application, version.application_id)
+
+      assert %{"binding" => %{"id" => default_id, "application" => nil, "resource" => name}} =
+               c.conn
+               |> as(c.operator)
+               |> post(~p"/api/environments/#{env.name}/bindings", %{resource: resource.name})
+               |> json_response(201)
+
+      assert name == resource.name
+
+      assert %{"binding" => %{"application" => app, "schema" => "ehos_" <> _}} =
+               c.conn
+               |> as(c.operator)
+               |> post(~p"/api/environments/#{env.name}/bindings", %{
+                 resource: resource.name,
+                 application: application.name
+               })
+               |> json_response(201)
+
+      assert app == application.name
+
+      assert %{"binding" => %{"id" => ^default_id}} =
+               c.conn
+               |> as(c.operator)
+               |> delete(~p"/api/environments/#{env.name}/bindings/#{default_id}")
+               |> json_response(200)
+
+      refute Repo.get(Binding, default_id)
+    end
+
+    test "refuses a resource across D-57's line, one not classified, and unknown names", c do
+      env = environment_fixture(%{type: "production"})
+      path = ~p"/api/environments/#{env.name}/bindings"
+
+      assert %{
+               "error" => "across_the_line",
+               "message" => "A production environment binds only" <> _
+             } =
+               c.conn
+               |> as(c.operator)
+               |> post(path, %{resource: resource_fixture(serves: :non_production).name})
+               |> json_response(422)
+
+      assert %{"error" => "not_classified"} =
+               c.conn
+               |> as(c.operator)
+               |> post(path, %{resource: resource_fixture(serves: nil).name})
+               |> json_response(409)
+
+      assert %{"error" => "not_found", "message" => "There is no resource of that name."} =
+               c.conn
+               |> as(c.operator)
+               |> post(path, %{resource: "nothing"})
+               |> json_response(404)
+
+      assert %{"error" => "invalid", "message" => "resource is required."} =
+               c.conn |> as(c.operator) |> post(path, %{}) |> json_response(422)
+
+      assert %{"error" => "not_found", "message" => "That binding no longer exists."} =
+               c.conn
+               |> as(c.operator)
+               |> delete(~p"/api/environments/#{env.name}/bindings/#{Ecto.UUID.generate()}")
+               |> json_response(404)
+    end
+
+    # #337: the capability is asked before any name the caller gave is looked up.
+    test "tells a caller who may not bind or classify nothing of which names exist", c do
+      env = environment_fixture()
+      deployer = person_fixture()
+      bind_role(deployer, "ehos.application_administrator")
+
+      for body <- [%{resource: "nothing"}, %{resource: "nothing", application: "nothing"}] do
+        assert %{
+                 "error" => "forbidden",
+                 "message" => "Classifying and binding resources needs" <> _
+               } =
+                 c.conn
+                 |> as(deployer)
+                 |> post(~p"/api/environments/#{env.name}/bindings", body)
+                 |> json_response(403)
+      end
+
+      assert %{"error" => "forbidden"} =
+               c.conn
+               |> as(deployer)
+               |> post(~p"/api/resources/nothing/classify", %{serves: "production"})
+               |> json_response(403)
+
+      assert %{"error" => "forbidden"} =
+               c.conn
+               |> as(deployer)
+               |> delete(~p"/api/environments/nowhere/bindings/#{Ecto.UUID.generate()}")
+               |> json_response(403)
+
+      assert %{"error" => "forbidden", "message" => "Creating and removing environments" <> _} =
+               c.conn
+               |> as(deployer)
+               |> delete(~p"/api/environments/nowhere")
+               |> json_response(403)
+
+      assert [_, _] = refused("resource.bind")
+      assert [%{reason: "forbidden"}] = refused("resource.classify")
+      assert [%{reason: "forbidden"}] = refused("resource.unbind")
+
+      # What the caller gave, and nothing they did not.
+      assert [%{"resource" => "nothing", "serves" => "production"}] =
+               Repo.all(
+                 from e in Event, where: e.action == "resource.classify", select: e.details
+               )
+
+      assert [%{reason: "forbidden"}] = refused("environment.remove")
+    end
+
+    test "does not unbind a binding of another environment through this one", c do
+      here = environment_fixture()
+      there = environment_fixture()
+      binding = default_binding_fixture(there, resource_fixture(serves: :non_production))
+
+      assert c.conn
+             |> as(c.operator)
+             |> delete(~p"/api/environments/#{here.name}/bindings/#{binding.id}")
+             |> json_response(404)
+
+      assert Repo.get(Binding, binding.id)
+    end
+  end
+
+  describe "classifying" do
+    test "sets a resource's class once, then refuses, recorded", c do
+      resource = resource_fixture(serves: nil)
+      path = ~p"/api/resources/#{resource.name}/classify"
+
+      assert %{"resource" => %{"serves" => "non_production"}} =
+               c.conn
+               |> as(c.operator)
+               |> post(path, %{serves: "non_production"})
+               |> json_response(200)
+
+      assert %{"error" => "already_set", "message" => "That resource's class is set already" <> _} =
+               c.conn
+               |> as(c.operator)
+               |> post(path, %{serves: "production"})
+               |> json_response(409)
+
+      assert %{"error" => "invalid"} =
+               c.conn
+               |> as(c.operator)
+               |> post(~p"/api/resources/#{resource_fixture(serves: nil).name}/classify", %{
+                 serves: 1
+               })
+               |> json_response(422)
+
+      assert [_, _] = refused("resource.classify")
+    end
+  end
+end
