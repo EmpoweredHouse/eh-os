@@ -95,15 +95,20 @@ defmodule EhosWeb.ApplicationsLive do
          |> push_navigate(to: ~p"/applications/#{application.name}")}
 
       {:error, :forbidden} ->
-        {:noreply,
-         assign(socket, :refusals, [
-           "Registering this application needs ehos.application.register for it."
-         ])}
+        {:noreply, assign(socket, :refusals, [refusal(:forbidden)])}
 
       {:error, refusals} ->
         {:noreply, assign(socket, :refusals, refusals)}
     end
   end
+
+  @doc """
+  The sentence for a refused submission: the page's, and EHOS's API's for the same reason
+  (`docs/refusals.md`).
+  """
+  @spec refusal(:forbidden) :: String.t()
+  def refusal(:forbidden),
+    do: "Registering this application needs ehos.application.register for it."
 
   defp upload_error(:too_large), do: "The manifest is larger than 1 MiB."
   defp upload_error(:not_accepted), do: "A manifest is a .json file."

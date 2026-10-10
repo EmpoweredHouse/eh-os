@@ -628,10 +628,7 @@ defmodule EhosWeb.ApplicationLive do
       {:error, :changed} ->
         {:noreply,
          socket
-         |> put_flash(
-           :error,
-           "The version in force in #{environment.name} changed after the review. Review again."
-         )
+         |> put_flash(:error, refusal({:changed, environment.name}))
          |> assign(:pending, nil)
          |> load()}
 
@@ -665,15 +662,26 @@ defmodule EhosWeb.ApplicationLive do
 
   defp not_found(socket) do
     socket
-    |> put_flash(:error, "That version or environment does not exist.")
+    |> put_flash(:error, refusal(:not_found))
     |> assign(:pending, nil)
   end
 
   defp forbidden(socket, action) do
     socket
-    |> put_flash(:error, "To #{action} needs ehos.application.register there.")
+    |> put_flash(:error, refusal({:forbidden, action}))
     |> assign(:pending, nil)
   end
+
+  @doc """
+  The sentence for a refused review or activation: the page's, and EHOS's API's for the same
+  reason (`docs/refusals.md`). `action` is what was refused, "review" or "activate in ENVIRONMENT".
+  """
+  @spec refusal(:not_found | {:forbidden, String.t()} | {:changed, String.t()}) :: String.t()
+  def refusal(:not_found), do: "That version or environment does not exist."
+  def refusal({:forbidden, action}), do: "To #{action} needs ehos.application.register there."
+
+  def refusal({:changed, environment}),
+    do: "The version in force in #{environment} changed after the review. Review again."
 
   defp short(%ManifestVersion{digest: "sha256:" <> hex}),
     do: "sha256:" <> String.slice(hex, 0, 12)

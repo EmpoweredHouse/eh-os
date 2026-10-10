@@ -89,6 +89,89 @@ defmodule Ehos.RoleBindings do
     end)
   end
 
+  @doc """
+  As `bind/4`, with the scope named as EHOS's API names it (Stage 7, step 9, #340): an application
+  and an environment by their names, the environment only with the application, and neither for
+  the whole platform.
+
+  Someone who manages bindings nowhere is refused before any name is looked up, and recorded with
+  what they gave (D-46). A name that names nothing is told apart from a refusal only for someone
+  who manages bindings at the whole platform, as the application page tells an unknown name only
+  to someone who could see every application.
+  """
+  @spec bind_named(Scope.t() | nil, String.t(), String.t(), String.t() | nil, String.t() | nil) ::
+          {:ok, RoleBinding.t()} | {:error, refusal()}
+  def bind_named(scope, principal_id, role, application, environment)
+      when is_binary(role) and (is_binary(application) or is_nil(environment)) do
+    given =
+      %{
+        "principal" => principal_id,
+        "role" => role,
+        "application" => application,
+        "environment" => environment
+      }
+      |> Map.reject(fn {_key, value} -> is_nil(value) end)
+      |> Map.new(fn {key, value} -> {key, Audit.given(value)} end)
+
+    with :ok <- may_manage(scope, "role_binding.bind", given),
+         {:ok, binding_scope} <- named_scope(scope, application, environment, given) do
+      bind(scope, principal_id, role, binding_scope)
+    end
+  end
+
+  defp named_scope(_scope, nil, nil, _given), do: {:ok, :platform}
+
+  defp named_scope(scope, application, environment, given) do
+    with %Application{id: application_id} <- Applications.get_application_by_name(application),
+         {:ok, environment} <- named_environment(environment) do
+      case environment do
+        nil -> {:ok, {:application, application_id}}
+        %Environment{id: environment_id} -> {:ok, {:application, application_id, environment_id}}
+      end
+    else
+      _nothing -> unknown_scope(scope, given)
+    end
+  end
+
+  defp named_environment(nil), do: {:ok, nil}
+
+  defp named_environment(name) do
+    case Environments.get_environment_by_name(name) do
+      nil -> :error
+      environment -> {:ok, environment}
+    end
+  end
+
+  defp unknown_scope(scope, given) do
+    reason =
+      if Authority.allowed?(scope && scope.person, @manage, :platform),
+        do: :unknown_scope,
+        else: :forbidden
+
+    _ = Audit.refused(scope, "role_binding.bind", reason, capability: @manage, details: given)
+    {:error, reason}
+  end
+
+  @doc """
+  `:ok` when `scope` holds `ehos.role_binding.manage` anywhere, asked before anything is looked up
+  by a name or an id the caller gave, so someone who manages no binding learns nothing of which
+  exist; otherwise the refusal is recorded as `action`, with what the caller gave as `details`, each
+  value cut as `Ehos.Audit.given/1` cuts it, and `{:error, :forbidden}`. The decision asks again,
+  over the binding's own scope.
+  """
+  @spec may_manage(Scope.t() | nil, Audit.action(), map()) :: :ok | {:error, :forbidden}
+  def may_manage(scope, action, details) do
+    if manages_anywhere?(scope) do
+      :ok
+    else
+      details = Map.new(details, fn {key, value} -> {key, Audit.given(value)} end)
+      _ = Audit.refused(scope, action, :forbidden, capability: @manage, details: details)
+      {:error, :forbidden}
+    end
+  end
+
+  defp manages_anywhere?(scope), do: Authority.scopes(scope && scope.person, @manage) != []
+
   defp bind_decided(binder, principal_id, role, binding_scope) do
     with :ok <- manages(binder, binding_scope),
          {:ok, binding_scope} <- existing_scope(binding_scope),
@@ -481,14 +564,19 @@ defmodule Ehos.RoleBindings do
     details = if uuid?(binding_id), do: %{"binding_id" => binding_id}, else: %{}
     entry = [capability: @manage, details: details]
 
-    Audit.decide(scope, "role_binding.unbind", entry, fn ->
-      with true <- uuid?(binding_id),
-           %RoleBinding{} = binding <- Repo.get(RoleBinding, binding_id) do
-        unbind_found(scope && scope.person, binding)
-      else
-        _ -> {:error, :not_found}
-      end
-    end)
+    Audit.decide(scope, "role_binding.unbind", entry, fn -> unbind_given(scope, binding_id) end)
+  end
+
+  # Asked before the id is looked up, so someone who manages no binding learns nothing of which
+  # ids name one; the binding's own scope is asked once it is found.
+  defp unbind_given(scope, binding_id) do
+    with true <- manages_anywhere?(scope) || :forbidden,
+         true <- uuid?(binding_id) || :not_found,
+         %RoleBinding{} = binding <- Repo.get(RoleBinding, binding_id) || :not_found do
+      unbind_found(scope && scope.person, binding)
+    else
+      reason -> {:error, reason}
+    end
   end
 
   # Whatever is decided about it, the row says which binding it was.
@@ -530,6 +618,23 @@ defmodule Ehos.RoleBindings do
     do: {:application, application_id, environment_id}
 
   ## Listing
+
+  @doc """
+  `:ok` when `scope` holds `ehos.role_binding.manage` anywhere, which the Bindings page checks in
+  `EhosWeb.Authorize` before it lists anything; otherwise the refusal is recorded as a refused
+  `role_binding.read`, and `{:error, :forbidden}`. EHOS's API asks it before `list_bindings/1`,
+  which records nothing: the page lists again after each change, also one that took the binder's
+  own last binding, and is then sent away rather than refused.
+  """
+  @spec may_read(Scope.t() | nil) :: :ok | {:error, :forbidden}
+  def may_read(scope) do
+    if manages_anywhere?(scope) do
+      :ok
+    else
+      _ = Audit.refused(scope, "role_binding.read", :missing_capability, capability: @manage)
+      {:error, :forbidden}
+    end
+  end
 
   @doc """
   The bindings inside every scope where the caller holds `ehos.role_binding.manage`, ordered by
@@ -676,33 +781,58 @@ defmodule Ehos.RoleBindings do
 
   ## Choices for the console
 
+  @typedoc """
+  A principal a binding may name, as the Bindings page shows it: a person who is not disabled, by
+  email, or an agent, by its name and its owner's email.
+  """
+  @type principal ::
+          %{id: Ecto.UUID.t(), kind: :person, email: String.t()}
+          | %{id: Ecto.UUID.t(), kind: :agent, name: String.t(), owner: String.t()}
+
   @doc """
-  The principals a binder may bind: every person who is not disabled, and every agent, each with a
-  label, for someone who holds `ehos.role_binding.manage` somewhere.
+  The principals a binder may bind, as the Bindings page offers them: every person who is not
+  disabled, by email, then every agent, by its owner's email and its name. Someone who holds
+  `ehos.role_binding.manage` nowhere is refused, recorded as a refused `role_binding.read`.
+  """
+  @spec principals(Scope.t() | nil) :: {:ok, [principal()]} | {:error, :forbidden}
+  def principals(scope) do
+    with :ok <- may_read(scope), do: {:ok, list_principals()}
+  end
+
+  @doc """
+  `principals/1` as the Bindings page's choices, each with a label, and none for someone who holds
+  `ehos.role_binding.manage` nowhere, whom the page has refused already.
   """
   @spec principal_options(Scope.t() | nil) :: [{String.t(), Ecto.UUID.t()}]
   def principal_options(scope) do
-    if Authority.scopes(scope && scope.person, @manage) == [] do
-      []
-    else
-      people =
-        Repo.all(
-          from p in Person,
-            where: is_nil(p.disabled_at),
-            order_by: p.email,
-            select: {p.email, p.id}
-        )
+    if manages_anywhere?(scope),
+      do: Enum.map(list_principals(), &{principal_label(&1), &1.id}),
+      else: []
+  end
 
-      agents =
-        Repo.all(
-          from a in Agent,
-            join: o in assoc(a, :owner),
-            order_by: [o.email, a.name],
-            select: {a.name, o.email, a.id}
-        )
+  defp principal_label(%{kind: :person, email: email}), do: email
 
-      people ++ for({name, owner, id} <- agents, do: {"#{name} (agent of #{owner})", id})
-    end
+  defp principal_label(%{kind: :agent, name: name, owner: owner}),
+    do: "#{name} (agent of #{owner})"
+
+  defp list_principals do
+    people =
+      Repo.all(
+        from p in Person,
+          where: is_nil(p.disabled_at),
+          order_by: p.email,
+          select: %{id: p.id, kind: :person, email: p.email}
+      )
+
+    agents =
+      Repo.all(
+        from a in Agent,
+          join: o in assoc(a, :owner),
+          order_by: [o.email, a.name],
+          select: %{id: a.id, kind: :agent, name: a.name, owner: o.email}
+      )
+
+    people ++ agents
   end
 
   @doc """

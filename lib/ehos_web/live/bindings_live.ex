@@ -376,39 +376,43 @@ defmodule EhosWeb.BindingsLive do
         do: {role, Enum.map(capabilities, &Map.fetch!(catalogue, &1))}
   end
 
-  # Step 5 records the refusals.
-  defp refusal(:forbidden, _role),
+  @doc """
+  The sentence for a refused binding or unbinding of `role` (nil when unbinding): the page's, and
+  EHOS's API's for the same reason (`docs/refusals.md`).
+  """
+  @spec refusal(atom(), String.t() | nil) :: String.t()
+  def refusal(:forbidden, _role),
     do: "That needs ehos.role_binding.manage over a scope that contains it."
 
-  defp refusal(:escalation, role),
+  def refusal(:escalation, role),
     do: "You do not hold, in that scope, every capability #{role} grants."
 
-  defp refusal(:beyond_owner, role),
+  def refusal(:beyond_owner, role),
     do: "#{role} would give the agent more than its owner holds there."
 
-  defp refusal(:unknown_principal, _role), do: "Choose a person or an agent."
-  defp refusal(:unknown_scope, _role), do: "That application or environment no longer exists."
+  def refusal(:unknown_principal, _role), do: "Choose a person or an agent."
+  def refusal(:unknown_scope, _role), do: "That application or environment no longer exists."
 
-  defp refusal(:unknown_role, role),
+  def refusal(:unknown_role, role),
     do:
       "#{role} is not a role. A platform role is ehos.NAME; an application's is APPLICATION.NAME."
 
-  defp refusal(:platform_only, role),
+  def refusal(:platform_only, role),
     do: "#{role} holds only at the whole platform: bind it there."
 
-  defp refusal(:needs_environment, role),
+  def refusal(:needs_environment, role),
     do: "#{role} is an application's role: bind it in one of the application's environments."
 
-  defp refusal(:wrong_application, role),
+  def refusal(:wrong_application, role),
     do: "#{role} belongs to another application than the one chosen."
 
-  defp refusal(:not_in_force, role),
+  def refusal(:not_in_force, role),
     do: "#{role} is not a role of the version in force there."
 
-  defp refusal(:already_bound, role), do: "#{role} is bound there already."
-  defp refusal(:not_found, _role), do: "That binding no longer exists."
+  def refusal(:already_bound, role), do: "#{role} is bound there already."
+  def refusal(:not_found, _role), do: "That binding no longer exists."
 
-  defp refusal(:last_administrator, _role),
+  def refusal(:last_administrator, _role),
     do:
       "That is the last administrator of the platform. Make someone else ehos.administrator first."
 

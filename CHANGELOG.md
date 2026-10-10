@@ -31,6 +31,16 @@ break what the one before it offered.
   (`docs/terminal-api.md`, #328). These routes refuse with
   `{"error": "<code>", "message": "<sentence>"}`, in `docs/refusals.md`'s words, as the people's
   routes and a deployment do.
+- EHOS's API binds and unbinds roles (`docs/role-bindings-api.md`), and lists an application's
+  versions, reviews one and activates it in an environment (`docs/versions-api.md`), as the
+  Bindings and application pages do, through the same checks and audit record (#340). An
+  activation names the version it expects to replace, and is refused if another is in force by
+  then. A refused read of either is recorded, as `role_binding.read` or `manifest.read`.
+
+### Changed
+
+- A manifest submission's 403 and 422 answer `{"error": "<code>", "message": "<sentence>"}`, with
+  the reasons in `reasons` instead of `errors.reasons` (#340).
 
 ### Removed
 
