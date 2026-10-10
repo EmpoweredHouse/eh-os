@@ -9,7 +9,9 @@ enable them, with the same rules and the same audit record as the console.
 
 Every call carries a credential for the audience `ehos` as `Authorization: Bearer <credential>`
 (the console's Credentials page issues one, ten minutes long), and a body, where there is one, as
-`application/json`. A call without a valid credential is answered 401.
+`application/json`. A call without a valid credential is answered 401. Every refusal is
+`{"error": "<code>", "message": "<sentence>"}`: the code of [refusals.md](refusals.md), named
+below, and the sentence the people page says. A changeset's errors come as `fields` beside them.
 
 At most 600 calls a minute reach `/api/people` from one principal, counted on each node of the
 governance plane. One more is answered 429 with `Retry-After`, in seconds.
@@ -91,7 +93,7 @@ says `none`: the API never returns a sign-in link, which would sign whoever read
 person. A people manager then hands one over by inviting them again in the console.
 
 Someone who has joined is not invited again (409, `joined`); a disabled person is enabled first
-(409, `disabled`).
+(409, `person_disabled`).
 
 ### Changing a name
 

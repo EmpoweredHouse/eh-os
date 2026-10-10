@@ -35,8 +35,11 @@ defmodule EhosWeb.Plugs.RawBody do
 
       {:more, _partial, conn} ->
         conn
-        |> Plug.Conn.put_status(:request_entity_too_large)
-        |> Phoenix.Controller.json(%{errors: %{detail: "a document is at most #{length} bytes"}})
+        |> EhosWeb.APIRefusal.refuse(
+          :request_entity_too_large,
+          :too_large,
+          "The document is larger than #{length} bytes."
+        )
         |> Plug.Conn.halt()
 
       {:error, reason} ->

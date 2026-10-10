@@ -25,10 +25,11 @@ recorded. A refusal is answered as `{"error": "<code>", "message": "<sentence>"}
 | 429 | `too_many_calls` | More than 600 calls in a minute from one principal, with `Retry-After` in seconds; counted on each node of the governance plane, in fixed windows | No |
 
 Every route of `/api` answers the first five so, and `/api/people` and `/api/me` the last as well.
-The routes' own refusals still answer `{"errors": {"detail": …}}` until the step that gives them a
-command moves them: `/api/people` and `/api/deployments` in Stage 7's step 7,
-`/api/applications/manifests` (403, 413, 422) and `/api/ehos-yaml/check` (413) later. While the
-governance plane is stopped, the chart's page answers every `/api` path 503 with
+`/api/people` and `/api/deployments` answer their own refusals so too, and every route that reads
+a document its 413 (`too_large`) (#335). The submission's 403 and 422 at
+`/api/applications/manifests` still answer `{"errors": {"detail": …}}` until Stage 7's step 9 gives
+them a command, and so do errors Phoenix renders itself, such as a 400 for text EHOS cannot store.
+While the governance plane is stopped, the chart's page answers every `/api` path 503 with
 `{"error": "temporarily_unavailable", "error_description": "EHOS is unavailable. …"}` and the same
 sentence in `errors.detail`; a client reads it as Unavailable.
 

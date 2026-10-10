@@ -18,8 +18,8 @@ issue is closed by hand after its closing comment).
 | 3 · How `ehosctl` signs in (eh-os) | ☑ merged on 9 October 2026 (`f522761`, `79fda6b`); conformance gate passed at `79fda6b` | [#319](https://github.com/EmpoweredHouse/eh-os/issues/319); PRs #320, #321 (D-89), #324 (the provider), #326 (the console's list of terminals); follow-ups #322, #323 |
 | 4 · `login`, `logout`, `whoami` (ehos-tools) | ☑ merged on 9 October 2026 (ehos-tools `8f7c9c4`), not released (the user's choice: more commands first); checked on the local cluster | [#325](https://github.com/EmpoweredHouse/eh-os/issues/325); [ehos-tools#75](https://github.com/EmpoweredHouse/ehos-tools/issues/75), ehos-tools PRs #77, #78 (its follow-up #76); T-08, T-09 |
 | 5 · The API a person's terminal needs (eh-os) | ☑ merged on 10 October 2026 (`a118ab7`, `e6fcb9c`) | [#328](https://github.com/EmpoweredHouse/eh-os/issues/328); PRs #330, #332 (its follow-up #329); follow-up #331 |
-| 6 · `roles`, `apps`, `credential`, `call` (ehos-tools) | ◐ started on 10 October 2026, in a session of its own in ehos-tools | [#333](https://github.com/EmpoweredHouse/eh-os/issues/333) |
-| 7 · `people` and `deploy` (ehos-tools) | ☐ | |
+| 6 · `roles`, `apps`, `credential`, `call` (ehos-tools) | ☑ merged on 10 October 2026 (ehos-tools `234ebb7`), not released (the user's choice); checked on the local cluster | [#333](https://github.com/EmpoweredHouse/eh-os/issues/333); [ehos-tools#79](https://github.com/EmpoweredHouse/ehos-tools/issues/79), ehos-tools PR #82; T-10; follow-ups ehos-tools#80, #81 |
+| 7 · `people` and `deploy` (both) | ◐ started on 10 October 2026 | [#335](https://github.com/EmpoweredHouse/eh-os/issues/335) |
 | 8 · Environments and resources through the API and `ehosctl` (both) | ☐ | |
 | 9 · Role bindings and a version's approval through the API and `ehosctl` (both) | ☐ | |
 | 10 · The audit record, a person's activity and agents through the API and `ehosctl` (both) | ☐ | |
@@ -29,13 +29,13 @@ issue is closed by hand after its closing comment).
 | 14 · The closing test | ☐ | |
 | 15 · Close the stage | ☐ | |
 
-**Current:** steps 0 to 5 are merged; `ehosctl` is not released until more commands land (the
-user's choice). EHOS's API now tells a person's terminal their roles and the applications they may
-use, with each one's address and capabilities (`docs/terminal-api.md`), and refuses in
-`docs/refusals.md`'s words. Step 6 has started in ehos-tools (#333).
+**Current:** steps 0 to 6 are merged; `ehosctl` is not released until more commands land (the
+user's choice). A person's terminal lists their roles and applications, calls an application and
+gets a credential (T-10). Step 7 has started: the people and deployment routes' refusals in eh-os,
+then `people` and `deploy` in ehos-tools (#335).
 
-**Next:** step 6's commands in ehos-tools over `docs/terminal-api.md`, then step 7 (`people` and
-`deploy`), which moves those routes' own refusals to `{"error", "message"}`.
+**Next:** step 7's eh-os half, then its commands in ehos-tools; then step 8, environments and
+resources through the API and `ehosctl`.
 
 ## Context
 
@@ -187,13 +187,14 @@ come as `field=value` or `--data @file.json`; a command that creates its aggrega
 with the refused code. `credential` prints a credential for curl and scripts. How this relates to
 D-12's generated client is decided on the issue.
 
-### 7 · `people` and `deploy` (ehos-tools)
+### 7 · `people` and `deploy` (both)
 
-Commands over routes that exist: `people` over `/api/people` (D-80), `deploy` over
-`POST /api/deployments` (D-52, D-53), each refusal shown in step 1's words. `people invite` says
-whether the invitation was mailed and never prints a link (D-80). Passwords stay in the browser:
-there is no command that sets or resets one. Deploying from CI needs a deployment identity, which
-is Stage 8's.
+eh-os: the own refusals of `/api/people` and `POST /api/deployments`, and `RawBody`'s 413, answer
+`{"error", "message"}` with step 1's codes and the sentences the console already shows. ehos-tools:
+`people` over `/api/people` (D-80) and `deploy` over `POST /api/deployments` (D-52, D-53), each
+refusal shown in step 1's words. `people invite` says whether the invitation was mailed and never
+prints a link (D-80). Passwords stay in the browser: there is no command that sets or resets one.
+Deploying from CI needs a deployment identity, which is Stage 8's.
 
 ### 8 · Environments and resources through the API and `ehosctl` (both)
 

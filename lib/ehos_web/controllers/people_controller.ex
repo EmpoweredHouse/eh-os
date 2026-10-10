@@ -6,7 +6,8 @@ defmodule EhosWeb.PeopleController do
 
   A person is `{id, email, name, state}`. Every write and every refusal is recorded with
   `via: api`; an allowed read is not. A request that is not well formed is answered 422 and
-  recorded nowhere, as no decision was made about anyone.
+  recorded nowhere, as no decision was made about anyone. A refusal answers `{"error",
+  "message"}` with `docs/refusals.md`'s code and the console's sentence (#335).
   """
 
   use EhosWeb, :controller
@@ -14,6 +15,8 @@ defmodule EhosWeb.PeopleController do
   alias Ehos.Accounts
   alias Ehos.Accounts.Person
   alias EhosWeb.PersonAuth
+
+  import EhosWeb.APIRefusal, only: [refuse: 4, refuse: 5, sentence: 1]
 
   @states %{"invited" => :invited, "joined" => :joined, "disabled" => :disabled}
   @default_limit 100
@@ -37,13 +40,17 @@ defmodule EhosWeb.PeopleController do
     do: conn |> next_link(params, next) |> json(%{people: Enum.map(people, &person/1)})
 
   defp listed({:error, :forbidden}, conn, _params),
-    do: forbidden(conn, "this needs ehos.people.read, and ehos.people.manage for disabled people")
+    do:
+      forbidden(
+        conn,
+        "Reading the people needs ehos.people.read, and ehos.people.manage for disabled people."
+      )
 
   @doc false
   def show(conn, %{"id" => id}) do
     case Accounts.read_person(conn.assigns.current_scope, id) do
       {:ok, person} -> json(conn, %{person: person(person)})
-      {:error, :forbidden} -> forbidden(conn, "this needs ehos.people.read")
+      {:error, :forbidden} -> forbidden(conn, "Reading the people needs ehos.people.read.")
       {:error, :not_found} -> not_found(conn)
     end
   end
@@ -79,7 +86,18 @@ defmodule EhosWeb.PeopleController do
          {:ok, renamed} <- Accounts.rename_person(scope, person, name) do
       json(conn, %{person: person(renamed)})
     else
-      error -> refused(conn, error)
+      # Only their own name is refused so: the caller was disabled after EhosWeb.Plugs.APIAuth let
+      # them through, which it answers as it would have then (docs/refusals.md).
+      {:error, :disabled} ->
+        refuse(
+          conn,
+          :unauthorized,
+          :disabled,
+          "Your account is disabled. Ask someone who manages people to enable it."
+        )
+
+      error ->
+        refused(conn, error)
     end
   end
 
@@ -118,36 +136,61 @@ defmodule EhosWeb.PeopleController do
   defp invited(error, conn), do: refused(conn, error)
 
   defp refused(conn, {:error, :forbidden}),
-    do: forbidden(conn, "this needs ehos.people.manage")
+    do:
+      forbidden(
+        conn,
+        "Inviting, renaming, disabling and enabling people needs ehos.people.manage."
+      )
 
   defp refused(conn, {:error, :not_found}), do: not_found(conn)
 
   defp refused(conn, {:error, %Ecto.Changeset{} = changeset}) do
-    conn
-    |> put_status(:unprocessable_entity)
-    |> json(%{errors: Ecto.Changeset.traverse_errors(changeset, &translate_error/1)})
+    fields = Ecto.Changeset.traverse_errors(changeset, &translate_error/1)
+
+    said =
+      Enum.map_join(fields, "; ", fn {field, messages} ->
+        "#{field} #{Enum.join(messages, ", ")}"
+      end)
+
+    refuse(conn, :unprocessable_entity, :invalid, "Some fields do not fit: #{said}.", %{
+      fields: fields
+    })
   end
 
   defp refused(conn, {:error, detail}) when is_binary(detail), do: unprocessable(conn, detail)
 
   defp refused(conn, {:error, reason}) when is_atom(reason) do
-    {status, detail} = refusal(reason)
-    conn |> put_status(status) |> json(%{errors: %{detail: detail, reason: reason}})
+    {status, message} = refusal(reason)
+    refuse(conn, status, code(reason), message)
   end
 
-  defp refusal(:joined),
-    do: {:conflict, "they have already joined; they ask the login page for a sign-in link"}
+  # The record keeps `disabled`; the answer says whose, since `disabled` alone is the caller's own
+  # account, as a rename of themselves and EHOS's API say it (docs/refusals.md, #335).
+  defp code(:disabled), do: :person_disabled
+  defp code(reason), do: reason
 
-  defp refusal(:disabled), do: {:conflict, "they are disabled; enable them first"}
-  defp refusal(:self), do: {:conflict, "nobody can disable themselves"}
+  # The console's sentences (EhosWeb.PeopleLive), without the address the API was not given.
+  defp refusal(:joined),
+    do: {:conflict, "They have already joined. They can ask the login page for a sign-in link."}
+
+  defp refusal(:disabled), do: {:conflict, "They are disabled. Enable them first."}
+  defp refusal(:self), do: {:conflict, "You cannot disable yourself."}
 
   defp refusal(:last_administrator),
-    do: {:conflict, "they are the last administrator of the platform"}
+    do:
+      {:conflict,
+       "That is the last administrator of the platform. Make someone else ehos.administrator first."}
 
   defp refusal(:not_mailed),
-    do: {:bad_gateway, "they are invited, but the mail could not be sent; invite them again"}
+    do:
+      {:bad_gateway,
+       "They are invited, but the mail could not be sent. Invite them again to retry."}
 
-  defp refusal(:beyond_inviter), do: {:forbidden, "they hold roles you could not bind yourself"}
+  defp refusal(:beyond_inviter),
+    do:
+      {:forbidden,
+       "They hold roles you could not bind yourself. Without mail their sign-in link would let " <>
+         "you act as them, so an administrator, the release command, or mail has to invite them."}
 
   defp new_name(%{"name" => nil}), do: {:ok, ""}
   defp new_name(body), do: given_text(body, "name", required: true)
@@ -247,14 +290,12 @@ defmodule EhosWeb.PeopleController do
       state: Accounts.state(person)
     }
 
-  defp forbidden(conn, detail),
-    do: conn |> put_status(:forbidden) |> json(%{errors: %{detail: detail}})
+  defp forbidden(conn, message), do: refuse(conn, :forbidden, :forbidden, message)
 
-  defp not_found(conn),
-    do: conn |> put_status(:not_found) |> json(%{errors: %{detail: "there is no such person"}})
+  defp not_found(conn), do: refuse(conn, :not_found, :not_found, "That person no longer exists.")
 
   defp unprocessable(conn, detail),
-    do: conn |> put_status(:unprocessable_entity) |> json(%{errors: %{detail: detail}})
+    do: refuse(conn, :unprocessable_entity, :invalid, sentence(detail))
 
   defp translate_error({message, opts}) do
     Enum.reduce(opts, message, fn {key, value}, acc ->

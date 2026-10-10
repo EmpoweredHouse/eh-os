@@ -200,7 +200,7 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
 
     %{
       status: status(result),
-      # EHOS's API answers its own refusals as {"error", "message"} (#328), the routes' as before.
+      # EHOS's API answers its refusals as {"error", "message"} (#328, #335).
       detail: get_in(body, ["errors", "detail"]) || body["message"],
       people: if(is_list(body["people"]), do: length(body["people"]))
     }
@@ -216,7 +216,7 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
     before = refusals(token)
 
     # Before agreement, refused as reading the people is refused (P-6, FM-21).
-    assert %{status: 403, detail: "this needs ehos.people.read" <> _} =
+    assert %{status: 403, detail: "Reading the people needs ehos.people.read" <> _} =
              api(token, :get, "/api/people")
 
     # Agreed: it lists them.
@@ -228,7 +228,7 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
     # Withdrawn: its next call, with the credential it already holds, is refused (FM-20).
     assert %{"withdrawn" => _id} = decide("withdraw", context)
 
-    assert %{status: 403, detail: "this needs ehos.people.read" <> _} =
+    assert %{status: 403, detail: "Reading the people needs ehos.people.read" <> _} =
              api(token, :get, "/api/people")
 
     assert Map.get(refusals(token), "person.read", 0) == Map.get(before, "person.read", 0) + 2
