@@ -83,7 +83,7 @@ curl --fail-with-body -H "Authorization: Bearer $EHOS_CREDENTIAL" \
 | Status | Body | When |
 | --- | --- | --- |
 | 201 | `deployment`, `image`, `digest`, `authority_digest`, `state: "activating"` | The deployment was decided, and its objects written |
-| 401 | `errors.detail`, and a `WWW-Authenticate` challenge | As for a submission |
+| 401 | `error` and `message` ([terminal-api.md](terminal-api.md#calling-it)), and a `WWW-Authenticate` challenge | As for a submission |
 | 403 | `errors.detail` | The caller does not hold `ehos.application.deploy` there, or `ehos.application.register` too for a manifest that puts another authority in force |
 | 404 | `errors.detail` | No environment has that name, or it was removed meanwhile |
 | 409 | `errors.detail` | The environment cannot take it: a need it cannot bind, a database the application used there that the manifest drops, a name another application's there, an entry's name past 63 characters or an address past 253, or a schema another binding holds |
