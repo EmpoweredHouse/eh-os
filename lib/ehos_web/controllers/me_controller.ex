@@ -3,15 +3,22 @@ defmodule EhosWeb.MeController do
   What a person's terminal reads of its own person (Stage 7, step 5, #328), for a caller
   `EhosWeb.Plugs.APIAuth` has authenticated; `docs/terminal-api.md` describes each call.
 
-  Neither route needs a capability: each shows only what is the caller's, through the function the
-  console uses, so the API is never wider than the page. Their only refusals are `APIAuth`'s, which
-  records them; an allowed read is not recorded, as on the console.
+  No route needs a capability: each shows or makes only what is the caller's, through the function
+  the console uses, so the API is never wider than the page. Their only refusals are `APIAuth`'s,
+  which records them, and a parameter or an agent's name that does not fit; an allowed read is not
+  recorded, as on the console. Step 10 (#343) adds the caller's activity, in pages, and their
+  agents.
   """
 
   use EhosWeb, :controller
 
+  import EhosWeb.APIRefusal, only: [refuse: 4, refuse_changeset: 3, sentence: 1]
+
+  alias Ehos.Agents
+  alias Ehos.Audit
   alias Ehos.Credentials
   alias Ehos.RoleBindings
+  alias EhosWeb.AuditRows
 
   @doc "The roles bound to the caller and to their agents: what My roles lists."
   def roles(conn, _params) do
@@ -30,6 +37,57 @@ defmodule EhosWeb.MeController do
 
     json(conn, %{applications: applications})
   end
+
+  @doc """
+  What was done in the caller's name or their agents', as My activity lists it (D-82), newest
+  first, a page at a time, the next one named in a `Link` header.
+  """
+  def activity(conn, params) do
+    case AuditRows.page(params) do
+      {:ok, limit, before} ->
+        rows =
+          Audit.list_own_events(conn.assigns.current_scope, limit: limit, before: before)
+
+        conn
+        |> next_link(params, AuditRows.next(rows, limit))
+        |> json(%{events: Enum.map(rows, &AuditRows.row/1)})
+
+      {:error, detail} ->
+        refuse(conn, :unprocessable_entity, :invalid, sentence(detail))
+    end
+  end
+
+  @doc "The caller's agents, by name, as My roles lists them."
+  def agents(conn, _params) do
+    agents = conn.assigns.current_scope |> Agents.list_agents() |> Enum.map(&agent/1)
+    json(conn, %{agents: agents})
+  end
+
+  @doc "Creates an agent of the caller's, as My roles does, recorded as `agent.create`."
+  def create_agent(conn, %{"name" => name}) when is_binary(name) do
+    case Agents.create_agent(conn.assigns.current_scope, name) do
+      {:ok, agent} ->
+        conn |> put_status(:created) |> json(%{agent: agent(agent)})
+
+      {:error, %Ecto.Changeset{} = changeset} ->
+        refuse_changeset(conn, :unprocessable_entity, changeset)
+
+      {:error, :forbidden} ->
+        refuse(conn, :forbidden, :forbidden, "Only a person signed in creates an agent.")
+    end
+  end
+
+  def create_agent(conn, _params),
+    do: refuse(conn, :unprocessable_entity, :invalid, "name is required, as text.")
+
+  defp next_link(conn, _params, nil), do: conn
+
+  defp next_link(conn, params, cursor) do
+    query = params |> Map.take(["limit"]) |> Map.put("after", cursor)
+    put_resp_header(conn, "link", ~s(<#{url(~p"/api/me/activity?#{query}")}>; rel="next"))
+  end
+
+  defp agent(agent), do: %{id: agent.id, name: agent.name, created_at: agent.inserted_at}
 
   defp role(%{binding: binding} = listed) do
     %{

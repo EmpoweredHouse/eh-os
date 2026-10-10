@@ -37,6 +37,11 @@ break what the one before it offered.
   activation names the version it expects to replace, and is refused if another is in force by
   then. A refused read of either is recorded, as `role_binding.read` or `manifest.read`.
 
+- EHOS's API reads the audit record, in pages, inside the scopes where `ehos.audit.read` is held,
+  and a person's own activity, and lists and creates a person's agents (`docs/audit-api.md`,
+  `docs/terminal-api.md`, #343), as the Audit, My activity and My roles pages do. A refused read of
+  the record is recorded as `audit.read`.
+
 ### Changed
 
 - A manifest submission's 403 and 422 answer `{"error": "<code>", "message": "<sentence>"}`, with

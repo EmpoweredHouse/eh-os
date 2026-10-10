@@ -1,0 +1,187 @@
+defmodule EhosWeb.AuditControllerTest do
+  # Stage 7, step 10 (#343): the audit record, a person's activity and their agents through EHOS's
+  # API, as the Audit, My activity and My roles pages show them.
+  use EhosWeb.ConnCase, async: true
+
+  import Ecto.Query
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Agents
+  alias Ehos.Audit
+  alias Ehos.Audit.Event
+  alias Ehos.Credentials
+  alias Ehos.Repo
+
+  @moduletag evidence: "D-82"
+
+  setup do
+    auditor = person_fixture()
+    bind_role(auditor, "ehos.administrator")
+    %{auditor: auditor, nobody: person_fixture()}
+  end
+
+  defp as(conn, person) do
+    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person), :ehos)
+
+    conn
+    |> put_req_header("authorization", "Bearer #{token}")
+    |> put_req_header("content-type", "application/json")
+  end
+
+  defp refused(action),
+    do: Repo.all(from e in Event, where: e.action == ^action and e.outcome == :refused)
+
+  # Rows of a person's own: refusals they were given, each a decision in their name.
+  defp refusals!(person, count) do
+    for n <- 1..count do
+      Audit.refused(Scope.for_person(person), "person.invite", :forbidden,
+        capability: "ehos.people.manage",
+        details: %{"n" => n}
+      )
+    end
+  end
+
+  defp next_after(conn) do
+    [link] = get_resp_header(conn, "link")
+    [_, url] = Regex.run(~r/<([^>]+)>; rel="next"/, link)
+    URI.decode_query(URI.parse(url).query)["after"]
+  end
+
+  describe "the audit record" do
+    test "lists the newest rows in pages, the next named in a Link header", c do
+      # Issuing the credential is a row too, so it comes before the rows read.
+      auditor = as(c.conn, c.auditor)
+      refusals!(c.nobody, 3)
+
+      conn = get(auditor, ~p"/api/audit?limit=2")
+      assert %{"events" => [first, second]} = json_response(conn, 200)
+
+      assert %{
+               "action" => "person.invite",
+               "outcome" => "refused",
+               "reason" => "forbidden",
+               "actor" => actor,
+               "via" => "console",
+               "application" => nil,
+               "details" => %{"n" => 3}
+             } = first
+
+      assert actor == c.nobody.email
+      assert second["details"] == %{"n" => 2}
+
+      after_cursor = next_after(conn)
+
+      assert %{"events" => [third | _]} =
+               c.conn
+               |> as(c.auditor)
+               |> get(~p"/api/audit?limit=2&after=#{after_cursor}")
+               |> json_response(200)
+
+      assert third["details"] == %{"n" => 1}
+    end
+
+    test "gives no next page after a page that is not full", c do
+      conn = c.conn |> as(c.auditor) |> get(~p"/api/audit?limit=500")
+      assert %{"events" => _} = json_response(conn, 200)
+      assert get_resp_header(conn, "link") == []
+    end
+
+    test "lists only the rows inside the scopes where the record may be read", c do
+      version = submit_manifest!(c.auditor)
+      application_auditor = person_fixture()
+
+      bind_role(
+        application_auditor,
+        "ehos.application_administrator",
+        {:application, version.application_id}
+      )
+
+      refusals!(c.nobody, 1)
+
+      assert %{"events" => events} =
+               c.conn |> as(application_auditor) |> get(~p"/api/audit") |> json_response(200)
+
+      assert events != []
+      assert Enum.all?(events, &(&1["application"] == "taxvision"))
+    end
+
+    test "refuses someone who reads it nowhere, recorded, as the page does", c do
+      assert %{"error" => "forbidden", "message" => message} =
+               c.conn |> as(c.nobody) |> get(~p"/api/audit") |> json_response(403)
+
+      assert message =~ "ehos.audit.read"
+      assert [%Event{reason: "missing_capability", via: :api}] = refused("audit.read")
+    end
+
+    test "refuses a page it did not give, before anything is read", c do
+      for query <- ["limit=0", "limit=501", "limit=x", "after=nonsense"] do
+        assert %{"error" => "invalid"} =
+                 c.conn |> as(c.nobody) |> get("/api/audit?" <> query) |> json_response(422)
+      end
+
+      assert refused("audit.read") == []
+    end
+  end
+
+  describe "a person's activity" do
+    test "lists what was done in their name and their agents', in pages", c do
+      person = as(c.conn, c.nobody)
+      {:ok, agent} = Agents.create_agent(Scope.for_person(c.nobody), "helper")
+      refusals!(c.nobody, 2)
+      _ = Audit.refused(%Scope{person: agent}, "person.invite", :forbidden, details: %{"n" => 9})
+      refusals!(c.auditor, 1)
+
+      conn = get(person, ~p"/api/me/activity?limit=2")
+      assert %{"events" => [newest, _]} = json_response(conn, 200)
+      assert newest["details"] == %{"n" => 9}
+      assert newest["actor"] =~ "helper"
+
+      assert %{"events" => rest} =
+               c.conn
+               |> as(c.nobody)
+               |> get(~p"/api/me/activity?after=#{next_after(conn)}")
+               |> json_response(200)
+
+      actions = Enum.map(rest, & &1["action"])
+      assert "agent.create" in actions
+      refute Enum.any?(rest, &(&1["actor"] == c.auditor.email))
+    end
+  end
+
+  describe "a person's agents" do
+    test "creates an agent, recorded, and lists it", c do
+      assert %{"agent" => %{"name" => "month-closer", "id" => id}} =
+               c.conn
+               |> as(c.nobody)
+               |> post(~p"/api/me/agents", %{name: "month-closer"})
+               |> json_response(201)
+
+      assert %{"agents" => [%{"id" => ^id, "name" => "month-closer"}]} =
+               c.conn |> as(c.nobody) |> get(~p"/api/me/agents") |> json_response(200)
+
+      assert [%Event{via: :api, subject_id: ^id}] =
+               Repo.all(
+                 from e in Event, where: e.action == "agent.create" and e.outcome == :allowed
+               )
+    end
+
+    test "refuses a name already used, or none, with its fields", c do
+      {:ok, _agent} = Agents.create_agent(Scope.for_person(c.nobody), "helper")
+
+      assert %{"error" => "invalid", "fields" => %{"name" => [_]}} =
+               c.conn
+               |> as(c.nobody)
+               |> post(~p"/api/me/agents", %{name: "helper"})
+               |> json_response(422)
+
+      for body <- [%{}, %{name: 7}] do
+        assert %{"error" => "invalid"} =
+                 c.conn |> as(c.nobody) |> post(~p"/api/me/agents", body) |> json_response(422)
+      end
+
+      assert [%Event{reason: "invalid", via: :api}] = refused("agent.create")
+    end
+  end
+end

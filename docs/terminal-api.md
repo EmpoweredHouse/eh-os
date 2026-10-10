@@ -25,7 +25,8 @@ recorded. A refusal is answered as `{"error": "<code>", "message": "<sentence>"}
 | 429 | `too_many_calls` | More than 600 calls in a minute from one principal, with `Retry-After` in seconds; counted on each node of the governance plane, in fixed windows | No |
 
 Every route of `/api` answers the first five so, and `/api/people`, `/api/me`, the environments
-and the resources ([environments-api.md](environments-api.md)), the role bindings
+and the resources ([environments-api.md](environments-api.md)), the audit record
+([audit-api.md](audit-api.md)), the role bindings
 ([role-bindings-api.md](role-bindings-api.md)) and an application's versions
 ([versions-api.md](versions-api.md)) the last as well. Every route answers its own refusals so too,
 and every route that reads a document its 413 (`too_large`) (#335): the submission at
@@ -85,3 +86,23 @@ Credentials page offers the same, and a removed environment as well, which it th
 
 There is no call that issues a credential: the terminal gets one for an application by renewal
 (D-89), which decides and records it as the Credentials page does.
+
+## `GET /api/me/activity`
+
+What was done in the caller's name or their agents', allowed and refused, as My activity lists it,
+in pages: [audit-api.md](audit-api.md) describes its rows and its pages. Set by Stage 7's step 10
+([#343](https://github.com/EmpoweredHouse/eh-os/issues/343)).
+
+## `GET /api/me/agents` and `POST /api/me/agents`
+
+The caller's agents, by name, as My roles lists them, and a new one, as My roles creates it:
+
+```json
+{"agents": [{"id": "…", "name": "month-closer", "created_at": "2026-10-10T18:00:00Z"}]}
+```
+
+`POST` takes `{"name": "…"}` and answers 201 `{"agent": {…}}`. An agent holds nothing until a role
+is bound to it, and never more than its owner holds there
+([D-47](adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)). Its creation is
+recorded as `agent.create`, refused or not. A name that is empty, longer than 80 characters, or one
+the caller has used already, answers 422 `invalid`, with the reasons by field in `fields`.

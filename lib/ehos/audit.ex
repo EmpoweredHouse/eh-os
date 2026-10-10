@@ -57,6 +57,7 @@ defmodule Ehos.Audit do
     "person.read" => "Read the people (recorded only when refused, D-80)",
     "environment.read" => "Read the environments (recorded only when refused, D-82)",
     "resource.read" => "Read the resources (recorded only when refused, D-82)",
+    "audit.read" => "Read the audit record (recorded only when refused)",
     "person.disable" => "Disable a person",
     "person.enable" => "Re-enable a person",
     "agent.create" => "Create an agent",
@@ -363,8 +364,25 @@ defmodule Ehos.Audit do
   @type listed :: %{event: Event.t(), actor: String.t() | nil, subject: String.t() | nil}
 
   @doc """
-  The newest rows inside the scopes where the caller holds `ehos.audit.read`, at most `limit`.
-  Rows without an application, such as people's and sign-ins, belong to the whole platform.
+  `:ok` when `scope` holds `ehos.audit.read` anywhere, which the Audit page checks in
+  `EhosWeb.Authorize` before it lists anything; otherwise the refusal is recorded as a refused
+  `audit.read`, and `{:error, :forbidden}`. EHOS's API asks it before `list_events/2`, which records
+  nothing (Stage 7, step 10, #343).
+  """
+  @spec may_read(Scope.t() | nil) :: :ok | {:error, :forbidden}
+  def may_read(scope) do
+    if Authority.scopes(scope && scope.person, @read) != [] do
+      :ok
+    else
+      _ = refused(scope, "audit.read", :missing_capability, capability: @read)
+      {:error, :forbidden}
+    end
+  end
+
+  @doc """
+  The newest rows inside the scopes where the caller holds `ehos.audit.read`, at most `limit`,
+  older than the row `before` names when given, as `{occurred_at, id}`. Rows without an
+  application, such as people's and sign-ins, belong to the whole platform.
   """
   @spec list_events(Scope.t() | nil, keyword()) :: {:ok, [listed()]} | {:error, :forbidden}
   def list_events(scope, opts \\ []) do
@@ -377,11 +395,13 @@ defmodule Ehos.Audit do
 
         {:ok,
          Repo.all(
-           from e in Event,
+           from(e in Event,
              where: ^within,
              order_by: [desc: e.occurred_at, desc: e.id],
              limit: ^Keyword.get(opts, :limit, 200),
              preload: [:application, :environment]
+           )
+           |> older_than(Keyword.get(opts, :before))
          )
          |> labelled()}
     end

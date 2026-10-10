@@ -1,0 +1,58 @@
+# The audit record API
+
+EHOS records every decision it makes, allowed and refused
+([D-39](adr/0039-audit-record-of-platform-decisions.md)). These calls read it as the console's Audit page
+and My activity page do, through the same functions: the record inside the scopes where the caller
+may read it, and what was done in the caller's own name
+([D-82](adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md)).
+`ehosctl audit` and `ehosctl activity` are built on them. Set by Stage 7's step 10
+([#343](https://github.com/EmpoweredHouse/eh-os/issues/343)).
+
+## Calling it
+
+Every call carries a credential for the audience `ehos` ([terminal-api.md](terminal-api.md)). At
+most 600 calls a minute reach each from one principal. A refusal is
+`{"error": "<code>", "message": "<sentence>"}`, with the code of [refusals.md](refusals.md).
+
+| Call | Needs | Answer |
+| --- | --- | --- |
+| `GET /api/audit?limit=&after=` | `ehos.audit.read`, held anywhere | 200 `{"events": [...]}`: the rows inside every scope where it is held, newest first |
+| `GET /api/me/activity?limit=&after=` | nothing | 200 `{"events": [...]}`: the rows whose actor is the caller or one of their agents, newest first |
+
+`ehos.audit.read` held at the whole platform reads every row; held for one application, that
+application's. A row without an application, such as a person's or a sign-in's, belongs to the
+whole platform. A person's activity never holds a row where someone else acted on them.
+
+A refused read of the record is recorded as `audit.read`; an allowed read is not, and reading
+one's own activity is never refused.
+
+## A row
+
+```json
+{"id": "…", "occurred_at": "2026-10-10T18:32:31.004211Z",
+ "actor": "ada@example.com", "via": "api", "action": "role_binding.bind",
+ "capability": "ehos.role_binding.manage", "outcome": "refused", "reason": "not_in_force",
+ "application": "ledger", "environment": "staging", "subject": "bob@example.com",
+ "details": {"role": "ledger.nope"}}
+```
+
+- `actor` is who acted, an agent's name saying whose agent it is, or null: a release command
+  (`via: release`) or nobody signed in.
+- `via` is the surface the decision came through: `console`, `api` or `release`.
+- `reason` is the code of a refusal, as [refusals.md](refusals.md) names it, or null for one
+  allowed.
+- `application` and `environment` say where it was decided; null for the whole platform.
+- `subject` is the person or agent it was about, when there is one.
+- `details` holds what the decision recorded beside, each string bounded as
+  [D-46](adr/0046-audit-records-own-account-links-and-api-refusals.md) bounds it.
+
+## Pages
+
+`limit` is a whole number from 1 to 500, 100 when left out. When a page is full, the answer names
+the next one in a `Link` header, `<…?after=<cursor>&limit=…>; rel="next"`. The cursor is opaque:
+give it back as it is. A page that is not full is the last, and has no `Link`.
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 403 | `forbidden` | `GET /api/audit` by someone who holds `ehos.audit.read` nowhere |
+| 422 | `invalid` | `limit` is not a whole number from 1 to 500, or `after` is not a cursor this API gave |
