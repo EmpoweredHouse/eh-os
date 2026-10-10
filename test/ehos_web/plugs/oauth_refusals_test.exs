@@ -1,5 +1,6 @@
 defmodule EhosWeb.Plugs.OAuthRefusalsTest do
-  # #168: a refusal before the router, in OAuth's JSON at the token endpoint and userinfo only.
+  # #168: a refusal before the router, in OAuth's JSON at the token, revocation and userinfo
+  # endpoints only.
   use ExUnit.Case, async: true
 
   import Plug.Test

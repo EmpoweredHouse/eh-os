@@ -10,13 +10,13 @@ defmodule EhosWeb.Plugs.TokenBody do
   (`EhosWeb.SignInController`); userinfo refuses an `access_token` sent twice. Every other request
   is read as `Plug.Conn.read_body/2` reads it.
 
-  The token endpoint's body, and userinfo's, is read up to 64 KiB by the parsers that read through
-  this reader, the form's and JSON's, whatever their own limits: a token request is a few
-  kilobytes, its client assertion the largest part, and its pairs are decoded a second time before
-  anyone is authenticated. A longer one is refused by the parser, as one past the parser's own
-  limit is, and answered 413 in OAuth's JSON (`EhosWeb.Plugs.OAuthRefusals`). The multipart
-  parser reads its parts itself, under its own limit, and the token endpoint refuses what it
-  parses, as userinfo reads no token from it.
+  The token endpoint's body, the revocation endpoint's and userinfo's, is read up to 64 KiB by the
+  parsers that read through this reader, the form's and JSON's, whatever their own limits: a token
+  request is a few kilobytes, its client assertion the largest part, and its pairs are decoded a
+  second time before anyone is authenticated. A longer one is refused by the parser, as one past
+  the parser's own limit is, and answered 413 in OAuth's JSON (`EhosWeb.Plugs.OAuthRefusals`). The
+  multipart parser reads its parts itself, under its own limit, and the token endpoint refuses
+  what it parses, as userinfo reads no token from it.
 
       plug Plug.Parsers, ..., body_reader: {EhosWeb.Plugs.TokenBody, :read_body, []}
   """
@@ -43,9 +43,9 @@ defmodule EhosWeb.Plugs.TokenBody do
   end
 
   @doc """
-  Whether `path_info` is the token endpoint's or userinfo's, decoded as the router decodes it: so
-  `/oauth/%74oken`, which the router serves as the token endpoint, is one. A malformed escape is
-  no route's path.
+  Whether `path_info` is the token endpoint's, the revocation endpoint's or userinfo's, decoded as
+  the router decodes it: so `/oauth/%74oken`, which the router serves as the token endpoint, is
+  one. A malformed escape is no route's path.
   """
   @spec path?([String.t()]) :: boolean()
   def path?(path) do
@@ -54,7 +54,7 @@ defmodule EhosWeb.Plugs.TokenBody do
     ArgumentError -> false
   end
 
-  @doc "The most of the token endpoint's body, or userinfo's, that is read."
+  @doc "The most of the token, revocation or userinfo endpoint's body that is read."
   @spec max_bytes() :: pos_integer()
   def max_bytes, do: @max_bytes
 

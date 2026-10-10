@@ -1,14 +1,15 @@
 defmodule EhosWeb.Plugs.OAuthRefusals do
   @moduledoc """
   Runs a plug of the endpoint that may refuse a request before the router, and answers its
-  refusal at sign-in's token endpoint and userinfo in OAuth's JSON (#168).
+  refusal at sign-in's token endpoint, its revocation endpoint (D-89) and userinfo in OAuth's JSON
+  (#168).
 
   `Plug.Parsers` raises for a body too large (413) or one it cannot decode (400), and
   `EhosWeb.StorableText` for text EHOS cannot store (400). Raised in the endpoint, Phoenix renders
   them with `render_errors`: HTML, or `{"errors": {"detail": ...}}` to a client that accepts JSON,
   never `{"error": ..., "error_description": ...}` (RFC 6749 §5.2) nor uncached. A client library
-  that expects OAuth's shape would report an unknown failure. So at those two paths, whatever the
-  method (`EhosWeb.Plugs.TokenBody.path?/1`), such a refusal is answered here, as
+  that expects OAuth's shape would report an unknown failure. So at those three paths, whatever
+  the method (`EhosWeb.Plugs.TokenBody.path?/1`), such a refusal is answered here, as
   `invalid_request` with its status, `cache-control: no-store`, and at userinfo
   `WWW-Authenticate` (RFC 6750 §3.1). Anything else is raised again, as it was: the HTTP server's
   own errors reading the body, which the multipart parser wraps in a `ParseError`, and
