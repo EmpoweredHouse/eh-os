@@ -28,8 +28,9 @@ break what the one before it offered.
   person from the people page. Each is recorded as `sign_in.revoke` (D-89).
 - EHOS's API reads and manages environments and resources, as their console pages do
   (`docs/environments-api.md`, #337), and tells a person's terminal their roles and applications
-  (`docs/terminal-api.md`, #328). Every refusal of the API is `{"error", "message"}`, in
-  `docs/refusals.md`'s words.
+  (`docs/terminal-api.md`, #328). These routes refuse with
+  `{"error": "<code>", "message": "<sentence>"}`, in `docs/refusals.md`'s words, as the people's
+  routes and a deployment do.
 
 ### Removed
 
