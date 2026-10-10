@@ -32,21 +32,13 @@ defmodule Ehos.Installation.Cluster.Kubernetes do
   end
 
   defp items(operation) do
-    with {:ok, conn} <- conn(),
+    with {:ok, conn} <- Ehos.Environments.Cluster.Kubernetes.conn(),
          {:ok, %{"items" => items}} when is_list(items) <-
            Ehos.Cluster.run(conn, operation, Ehos.Environments.Cluster.timeout()) do
       {:ok, items}
     else
       {:ok, _other} -> {:error, :not_a_list}
       {:error, reason} -> {:error, reason}
-    end
-  end
-
-  # Built for each call, as `Ehos.Environments.Cluster.Kubernetes` builds it.
-  defp conn do
-    case Keyword.fetch(Application.get_env(:ehos, Ehos.Environments.Cluster, []), :conn) do
-      {:ok, connection} -> Ehos.Cluster.connect(connection)
-      :error -> {:error, :not_configured}
     end
   end
 end

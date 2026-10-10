@@ -63,16 +63,8 @@ defmodule Ehos.Deployments.Cluster.Kubernetes do
   end
 
   defp run(operation) do
-    with {:ok, conn} <- conn() do
+    with {:ok, conn} <- Ehos.Environments.Cluster.Kubernetes.conn() do
       Ehos.Cluster.run(conn, operation, Cluster.timeout())
-    end
-  end
-
-  # Built for each call: from a service account it reads the token the kubelet renews.
-  defp conn do
-    case Keyword.fetch(Application.get_env(:ehos, Ehos.Environments.Cluster, []), :conn) do
-      {:ok, connection} -> Ehos.Cluster.connect(connection)
-      :error -> {:error, :not_configured}
     end
   end
 end
