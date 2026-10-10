@@ -43,6 +43,18 @@ defmodule EhosWeb.AuditControllerTest do
     end
   end
 
+  # Every row's id, following each page's Link to the end.
+  defp walk(conn, person, path, limit, cursor \\ nil) do
+    query = if cursor, do: "?limit=#{limit}&after=#{cursor}", else: "?limit=#{limit}"
+    answer = conn |> as(person) |> get(path <> query)
+    ids = Enum.map(json_response(answer, 200)["events"], & &1["id"])
+
+    case get_resp_header(answer, "link") do
+      [] -> ids
+      [_link] -> ids ++ walk(conn, person, path, limit, next_after(answer))
+    end
+  end
+
   defp next_after(conn) do
     [link] = get_resp_header(conn, "link")
     [_, url] = Regex.run(~r/<([^>]+)>; rel="next"/, link)
@@ -82,6 +94,42 @@ defmodule EhosWeb.AuditControllerTest do
       assert third["details"] == %{"n" => 1}
     end
 
+    test "walks rows of the same instant once each, page after page", c do
+      at = ~U[2026-10-10 10:00:00.000001Z]
+
+      rows =
+        for n <- 1..11 do
+          %{
+            id: Ecto.UUID.generate(),
+            actor_id: c.nobody.id,
+            via: :console,
+            action: "person.invite",
+            outcome: :refused,
+            reason: "forbidden",
+            details: %{"n" => n},
+            # Three rows to an instant, a microsecond apart.
+            occurred_at: DateTime.add(at, div(n - 1, 3), :microsecond)
+          }
+        end
+
+      Repo.insert_all(Event, rows)
+      ids = Enum.map(rows, & &1.id)
+
+      expected =
+        Repo.all(
+          from e in Event,
+            where: e.id in ^ids,
+            order_by: [desc: e.occurred_at, desc: e.id],
+            select: e.id
+        )
+
+      for path <- ["/api/audit", "/api/me/activity"], limit <- [1, 2, 4] do
+        person = if path == "/api/audit", do: c.auditor, else: c.nobody
+        walked = walk(c.conn, person, path, limit) |> Enum.filter(&(&1 in ids))
+        assert walked == expected, "#{path} by #{limit}"
+      end
+    end
+
     test "gives no next page after a page that is not full", c do
       conn = c.conn |> as(c.auditor) |> get(~p"/api/audit?limit=500")
       assert %{"events" => _} = json_response(conn, 200)
@@ -116,7 +164,13 @@ defmodule EhosWeb.AuditControllerTest do
     end
 
     test "refuses a page it did not give, before anything is read", c do
-      for query <- ["limit=0", "limit=501", "limit=x", "after=nonsense"] do
+      # A time ISO 8601 reads but no row holds, which PostgreSQL could not compare with.
+      far =
+        Base.url_encode64(Jason.encode!(["-9999-01-01T00:00:00Z", Ecto.UUID.generate()]),
+          padding: false
+        )
+
+      for query <- ["limit=0", "limit=501", "limit=x", "after=nonsense", "after=" <> far] do
         assert %{"error" => "invalid"} =
                  c.conn |> as(c.nobody) |> get("/api/audit?" <> query) |> json_response(422)
       end
@@ -138,11 +192,16 @@ defmodule EhosWeb.AuditControllerTest do
       assert newest["details"] == %{"n" => 9}
       assert newest["actor"] =~ "helper"
 
+      first_page = Enum.map(json_response(conn, 200)["events"], & &1["id"])
+
       assert %{"events" => rest} =
                c.conn
                |> as(c.nobody)
                |> get(~p"/api/me/activity?after=#{next_after(conn)}")
                |> json_response(200)
+
+      # The next page starts after the first, and holds none of it.
+      assert Enum.all?(rest, &(&1["id"] not in first_page))
 
       actions = Enum.map(rest, & &1["action"])
       assert "agent.create" in actions

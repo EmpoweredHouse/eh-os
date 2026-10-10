@@ -42,6 +42,7 @@ defmodule EhosWeb.AuditRows do
     with {:ok, json} <- Base.url_decode64(cursor, padding: false),
          {:ok, [occurred_at, id]} when is_binary(occurred_at) <- Jason.decode(json),
          {:ok, occurred_at, 0} <- DateTime.from_iso8601(occurred_at),
+         true <- recorded_time?(occurred_at),
          {:ok, id} <- Ecto.UUID.cast(id) do
       {:ok, {occurred_at, id}}
     else
@@ -50,6 +51,13 @@ defmodule EhosWeb.AuditRows do
   end
 
   defp before(_other), do: {:error, "after is not a cursor this API gave"}
+
+  # A time no row can hold is no cursor this API gave: ISO 8601 reads years PostgreSQL's
+  # timestamps and Postgrex cannot take, which would fail the read rather than refuse it.
+  defp recorded_time?(time),
+    do:
+      DateTime.compare(time, ~U[2000-01-01 00:00:00Z]) != :lt and
+        DateTime.compare(time, DateTime.add(DateTime.utc_now(), 1, :day)) != :gt
 
   @doc """
   The cursor of the page after `rows`, when they fill one of `limit`; otherwise nil, as there is

@@ -613,10 +613,13 @@ defmodule Ehos.AuditTest do
 
   describe "the catalogue" do
     test "names every action recorded, and every action is recorded somewhere in the code" do
-      # Audit records one action itself, a refused read of the record; its catalogue is not code
-      # that records, so it is left out.
+      # Audit records one action itself, a refused read of the record; its catalogue and its
+      # moduledoc's example are not code that records, so they are left out.
       [before_catalogue, after_catalogue] =
-        String.split(File.read!("lib/ehos/audit.ex"), ~r/@actions %\{.*?\n  \}\n/s, parts: 2)
+        "lib/ehos/audit.ex"
+        |> File.read!()
+        |> String.replace(~r/@moduledoc """.*?\n  """\n/s, "", global: false)
+        |> String.split(~r/@actions %\{.*?\n  \}\n/s, parts: 2)
 
       sources =
         for path <- Path.wildcard("lib/**/*.ex"),

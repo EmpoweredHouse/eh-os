@@ -11,7 +11,8 @@ may read it, and what was done in the caller's own name
 ## Calling it
 
 Every call carries a credential for the audience `ehos` ([terminal-api.md](terminal-api.md)). At
-most 600 calls a minute reach each from one principal. A refusal is
+most 600 calls a minute reach `/api/audit` from one principal, counted with the environments', the
+role bindings' and the versions', and as many reach `/api/me`. A refusal is
 `{"error": "<code>", "message": "<sentence>"}`, with the code of [refusals.md](refusals.md).
 
 | Call | Needs | Answer |
@@ -50,7 +51,12 @@ one's own activity is never refused.
 
 `limit` is a whole number from 1 to 500, 100 when left out. When a page is full, the answer names
 the next one in a `Link` header, `<…?after=<cursor>&limit=…>; rel="next"`. The cursor is opaque:
-give it back as it is. A page that is not full is the last, and has no `Link`.
+give it back as it is. A page that is not full is the last, and has no `Link`; the page after a
+full last page is empty.
+
+A walk through the pages reads the record as each page finds it. A decision is written when it is
+made and seen when its transaction ends, so one whose transaction ends after the walk has passed
+its time is seen by the next walk, not this one.
 
 | Status | `error` | When |
 | --- | --- | --- |
