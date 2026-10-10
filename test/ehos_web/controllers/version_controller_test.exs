@@ -227,6 +227,12 @@ defmodule EhosWeb.VersionControllerTest do
       end
 
       assert rows("manifest.activate", :allowed) == []
+
+      # The short digest reached the decision: it is recorded refused, with what was given.
+      assert [%Event{reason: "unknown_replacing", details: details}] =
+               rows("manifest.activate", :refused)
+
+      assert details["replacing"] == short and details["digest"] == c.version.digest
     end
 
     test "refuses someone who may not activate there before the version is looked up", c do

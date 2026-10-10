@@ -627,7 +627,7 @@ defmodule Ehos.Applications do
          :ok <- may_register(scope, "manifest.activate", application, environment, given),
          {:ok, version} <- found(get_version_by_digest(application, digest)),
          {:ok, environment} <- found(environment),
-         {:ok, replacing} <- replacing_id(application, replacing) do
+         {:ok, replacing} <- replacing_id(scope, application, environment, replacing, given) do
       activate(scope, version, environment, replacing: replacing)
     end
   end
@@ -680,18 +680,29 @@ defmodule Ehos.Applications do
   # but a digest in its form whole, 71 characters, so the row names the version it was about.
   defp cut(given), do: Map.new(given, fn {key, value} -> {key, kept(key, value)} end)
 
-  defp kept("digest", digest) when is_binary(digest),
+  defp kept(key, digest) when key in ["digest", "replacing"] and is_binary(digest),
     do: if(digest =~ ~r/\Asha256:[0-9a-f]{64}\z/, do: digest, else: Audit.given(digest))
 
   defp kept(_key, value), do: Audit.given(value)
 
-  # The id of the version the caller expects in force, which activate/4 compares under its lock.
-  defp replacing_id(_application, nil), do: {:ok, nil}
+  # The id of the version the caller expects in force, which activate/4 compares under its lock. A
+  # digest of none is a refused activation of someone allowed there, recorded as every one is.
+  defp replacing_id(_scope, _application, _environment, nil, _given), do: {:ok, nil}
 
-  defp replacing_id(application, digest) do
+  defp replacing_id(scope, application, environment, digest, given) do
     case get_version_by_digest(application, digest) do
-      %ManifestVersion{id: id} -> {:ok, id}
-      nil -> {:error, :unknown_replacing}
+      %ManifestVersion{id: id} ->
+        {:ok, id}
+
+      nil ->
+        _ =
+          Audit.refused(scope, "manifest.activate", :unknown_replacing,
+            capability: @register,
+            scope: {:application, application.id, environment.id},
+            details: cut(Map.put(given, "replacing", digest))
+          )
+
+        {:error, :unknown_replacing}
     end
   end
 

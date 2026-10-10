@@ -33,7 +33,7 @@ defmodule EhosWeb.RoleBindingController do
   @doc "Whom a binding may name, as the Bindings page's form offers them."
   def principals(conn, _params) do
     case RoleBindings.principals(conn.assigns.current_scope) do
-      {:ok, principals} -> json(conn, %{principals: principals})
+      {:ok, principals} -> json(conn, %{principals: Enum.map(principals, &principal/1)})
       {:error, :forbidden} -> unreadable(conn)
     end
   end
@@ -96,6 +96,10 @@ defmodule EhosWeb.RoleBindingController do
       beyond_owner: listed.beyond_owner?
     }
   end
+
+  # The fields docs/role-bindings-api.md names, whatever else the listing holds.
+  defp principal(%{kind: :person} = person), do: Map.take(person, [:id, :kind, :email])
+  defp principal(%{kind: :agent} = agent), do: Map.take(agent, [:id, :kind, :name, :owner])
 
   # D-47: a binding of someone who has not joined ends their sign-in links, and says how many.
   defp made(binding) do
