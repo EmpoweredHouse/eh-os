@@ -43,15 +43,17 @@ defmodule EhosWeb.AuditControllerTest do
     end
   end
 
-  # Every row's id, following each page's Link to the end.
-  defp walk(conn, person, path, limit, cursor \\ nil) do
+  # Every row's id, following each page's Link to the end, in at most 50 pages: a cursor that
+  # stood still would otherwise walk for ever.
+  defp walk(conn, person, path, limit, cursor \\ nil, pages \\ 50) do
+    assert pages > 0, "#{path} did not end"
     query = if cursor, do: "?limit=#{limit}&after=#{cursor}", else: "?limit=#{limit}"
     answer = conn |> as(person) |> get(path <> query)
     ids = Enum.map(json_response(answer, 200)["events"], & &1["id"])
 
     case get_resp_header(answer, "link") do
       [] -> ids
-      [_link] -> ids ++ walk(conn, person, path, limit, next_after(answer))
+      [_link] -> ids ++ walk(conn, person, path, limit, next_after(answer), pages - 1)
     end
   end
 

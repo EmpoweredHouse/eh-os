@@ -52,12 +52,10 @@ defmodule EhosWeb.AuditRows do
 
   defp before(_other), do: {:error, "after is not a cursor this API gave"}
 
-  # A time no row can hold is no cursor this API gave: ISO 8601 reads years PostgreSQL's
-  # timestamps and Postgrex cannot take, which would fail the read rather than refuse it.
-  defp recorded_time?(time),
-    do:
-      DateTime.compare(time, ~U[2000-01-01 00:00:00Z]) != :lt and
-        DateTime.compare(time, DateTime.add(DateTime.utc_now(), 1, :day)) != :gt
+  # A time before any row is no cursor this API gave: ISO 8601 reads years down to -9999, which
+  # Postgrex and PostgreSQL's timestamps cannot take, and the read would fail rather than refuse
+  # it. No later bound is needed: ISO 8601 reads no year past 9999, which PostgreSQL holds.
+  defp recorded_time?(time), do: DateTime.compare(time, ~U[2000-01-01 00:00:00Z]) != :lt
 
   @doc """
   The cursor of the page after `rows`, when they fill one of `limit`; otherwise nil, as there is

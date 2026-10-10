@@ -448,15 +448,13 @@ defmodule Ehos.Audit do
 
   defp older_than(query, nil), do: query
 
-  # The first comparison says nothing the second does not, but lets the index on the time seek to
-  # the page rather than read every newer row first.
+  # PostgreSQL seeks the index on the time with the row comparison's first column itself.
   defp older_than(query, {occurred_at, id}),
     do:
       where(
         query,
         [e],
-        e.occurred_at <= ^occurred_at and
-          fragment("(?, ?) < (?, ?)", e.occurred_at, e.id, ^occurred_at, type(^id, Ecto.UUID))
+        fragment("(?, ?) < (?, ?)", e.occurred_at, e.id, ^occurred_at, type(^id, Ecto.UUID))
       )
 
   defp labelled(events) do
