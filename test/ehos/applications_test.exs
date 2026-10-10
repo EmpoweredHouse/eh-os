@@ -556,7 +556,8 @@ defmodule Ehos.ApplicationsTest do
                {b, two.id} => Applications.roles_in_force(b, two.id)
              }
 
-      assert Map.keys(in_force[{b, two.id}]) |> Enum.all?(&String.starts_with?(&1, "ledgerx."))
+      assert [_ | _] = names = Map.keys(in_force[{b, two.id}])
+      assert Enum.all?(names, &String.starts_with?(&1, "ledgerx."))
       assert Applications.roles_in_force([]) == %{}
     end
   end

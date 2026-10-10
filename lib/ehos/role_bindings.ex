@@ -400,8 +400,12 @@ defmodule Ehos.RoleBindings do
     end
   end
 
-  defp bound_capabilities(principal, application_id, environment_id, in_force) do
-    for role <- application_roles(principal, application_id, environment_id),
+  defp bound_capabilities(principal, application_id, environment_id, in_force),
+    do: principal |> application_roles(application_id, environment_id) |> granted_by(in_force)
+
+  # What `roles` grant, by the roles in force there.
+  defp granted_by(roles, in_force) do
+    for role <- roles,
         capability <- Map.get(in_force, role, []),
         into: MapSet.new(),
         do: capability
@@ -417,15 +421,21 @@ defmodule Ehos.RoleBindings do
 
   def application_roles(%{id: principal_id}, application_id, environment_id) do
     Repo.all(
-      from b in RoleBinding,
-        left_join: p in Person,
-        on: p.id == b.principal_id,
-        where: b.principal_id == ^principal_id and is_nil(p.disabled_at),
+      from b in held_application_roles([principal_id]),
         where: b.application_id == ^application_id and b.environment_id == ^environment_id,
-        where: not like(b.role, "ehos.%"),
         order_by: b.role,
         select: b.role
     )
+  end
+
+  # The application's roles bound to the principals, of a person only while they are not disabled:
+  # what `application_roles/3` reads for one, and the listing for every agent's owner at once.
+  defp held_application_roles(principal_ids) do
+    from b in RoleBinding,
+      left_join: p in Person,
+      on: p.id == b.principal_id,
+      where: b.principal_id in ^principal_ids and is_nil(p.disabled_at),
+      where: not like(b.role, "ehos.%")
   end
 
   @doc """
@@ -612,23 +622,22 @@ defmodule Ehos.RoleBindings do
   # The application's roles each agent's owner holds where the agent holds one, in one query for all
   # of them (#329), as `application_roles/3` reads them: a disabled owner holds none.
   defp owners_roles(bindings, owners) do
-    owner_ids =
+    held =
       for %RoleBinding{role: role, environment_id: environment_id} = binding <- bindings,
           environment_id,
           not String.starts_with?(role, "ehos."),
           owner_id = owners[binding.principal_id],
           uniq: true,
-          do: owner_id
+          do: {owner_id, binding.application_id}
 
-    if owner_ids == [] do
+    if held == [] do
       %{}
     else
+      {owner_ids, application_ids} = held |> Enum.unzip()
+
       Repo.all(
-        from b in RoleBinding,
-          join: p in Person,
-          on: p.id == b.principal_id,
-          where: b.principal_id in ^owner_ids and is_nil(p.disabled_at),
-          where: not is_nil(b.environment_id) and not like(b.role, "ehos.%"),
+        from b in held_application_roles(Enum.uniq(owner_ids)),
+          where: b.application_id in ^Enum.uniq(application_ids),
           select: {{b.principal_id, b.application_id, b.environment_id}, b.role}
       )
       |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
@@ -648,11 +657,7 @@ defmodule Ehos.RoleBindings do
     %RoleBinding{application_id: application_id, environment_id: environment_id} = binding
     roles = in_force[{application_id, environment_id}]
 
-    owners =
-      for role <- Map.get(held, {owner_id, application_id, environment_id}, []),
-          capability <- Map.get(roles, role, []),
-          into: MapSet.new(),
-          do: capability
+    owners = held |> Map.get({owner_id, application_id, environment_id}, []) |> granted_by(roles)
 
     binding |> granted(in_force) |> Enum.any?(&(not MapSet.member?(owners, &1)))
   end

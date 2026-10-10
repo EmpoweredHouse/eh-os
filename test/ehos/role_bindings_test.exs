@@ -702,18 +702,40 @@ defmodule Ehos.RoleBindingsTest do
       version = Repo.get!(Ehos.Applications.ManifestVersion, version_id)
       more = for _ <- 1..3, do: in_force_environment(c, version)
 
-      for environment_id <- [c.staging, c.production | more] do
-        bind_role(grace, @accountant, {:application, c.app, environment_id})
-        bind_role(agent, @accountant, {:application, c.app, environment_id})
-      end
+      for environment_id <- [c.staging, c.production | more],
+          do: bind_role(agent, @accountant, {:application, c.app, environment_id})
+
+      # The owner holds the role everywhere but in production, where the agent then holds nothing.
+      for environment_id <- [c.staging | more],
+          do: bind_role(grace, @accountant, {:application, c.app, environment_id})
 
       scope = Scope.for_person(grace)
-      list = fn -> assert length(RoleBindings.list_own_bindings(scope)) == 10 end
+      list = fn -> assert length(RoleBindings.list_own_bindings(scope)) == 9 end
+
+      beyond =
+        for %{kind: :agent, beyond_owner?: true, binding: binding} <-
+              RoleBindings.list_own_bindings(scope),
+            do: binding.environment_id
+
+      assert beyond == [c.production]
 
       assert queries(list, "versions_in_force") == 1
       assert queries(list, "manifest_versions") == 1
       # The bindings listed, and the owners' roles where their agents hold one.
       assert queries(list, "role_bindings") == 2
+    end
+
+    test "marks every application role of a disabled owner's agent as beyond its owner", c do
+      grace = person_fixture()
+      {:ok, agent} = Agents.create_agent(Scope.for_person(grace), "helper")
+      bind_role(grace, @accountant, {:application, c.app, c.staging})
+      bind_role(agent, @accountant, {:application, c.app, c.staging})
+      listed = fn -> c.admin |> RoleBindings.list_bindings() |> elem(1) end
+      agents = fn -> Enum.find(listed.(), &(&1.binding.principal_id == agent.id)) end
+
+      refute agents.().beyond_owner?
+      {:ok, _} = Ehos.Accounts.disable_person(c.admin, grace)
+      assert agents.().beyond_owner?
     end
 
     test "lists a binding where no version is in force as gone", c do
