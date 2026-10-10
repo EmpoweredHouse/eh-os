@@ -1,6 +1,6 @@
 # Roadmap
 
-**Status: Stage 9 (browser sign-in) is in progress; its plan is [stage-9-browser-sign-in.md](plans/stage-9-browser-sign-in.md), and its open steps and follow-ups are under its [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/1).** Stage 11 closed with EHOS 0.4.0, with appunite-equipment offering EHOS's people on Stage 10's server ([evidence](evidence/stage-11.md)). Stage 12 closed on the merge of its record, without a release and with its runs on AWS and GCP open in #273 ([evidence](evidence/stage-12.md)). Stage 10 closed on the merge of its record, without a release ([evidence](evidence/stage-10.md)). Stage 5 closed with EHOS 0.3.0 ([evidence](evidence/stage-5.md)), Stage 4 with EHOS 0.2.0 ([evidence](evidence/stage-4.md)), Stage 3 with EHOS 0.1.0 ([evidence](evidence/stage-3.md)).
+**Status: Stage 9 (browser sign-in) is in progress; its plan is [stage-9-browser-sign-in.md](plans/stage-9-browser-sign-in.md), and its open steps and follow-ups are under its [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/1).** Stage 7 (`ehosctl`) is planned in [stage-7-ehosctl.md](plans/stage-7-ehosctl.md), beside Stage 9. Stage 11 closed with EHOS 0.4.0, with appunite-equipment offering EHOS's people on Stage 10's server ([evidence](evidence/stage-11.md)). Stage 12 closed on the merge of its record, without a release and with its runs on AWS and GCP open in #273 ([evidence](evidence/stage-12.md)). Stage 10 closed on the merge of its record, without a release ([evidence](evidence/stage-10.md)). Stage 5 closed with EHOS 0.3.0 ([evidence](evidence/stage-5.md)), Stage 4 with EHOS 0.2.0 ([evidence](evidence/stage-4.md)), Stage 3 with EHOS 0.1.0 ([evidence](evidence/stage-3.md)).
 Stages are ordered by what each one needs from the one before, not by a calendar. A stage ends when
 its "done when" is true and there is evidence for it, per [TESTING.md](TESTING.md). A stage that
 takes longer than hoped is information, not failure.
@@ -185,21 +185,38 @@ contract, see CI pass and deploy it through EHOS, without asking us.
 
 ## Stage 7 · `ehosctl`
 
+*Planned in [stage-7-ehosctl.md](plans/stage-7-ehosctl.md). `ehosctl` carries two planes
+([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md));
+this stage builds the governed one, and Stages 13 and 14 the rest.*
+
 **What it is for.** To give developers and operators one way in from the terminal, through the same
 API and the same authorization as the console.
 
-- `login`, `roles`, and calling a declared command of an application.
+- `login`, `roles`, the applications a person can reach, and calling a declared command of an
+  application.
+- Everything the console does, through the API and the CLI: people, deploying, environments and
+  resources, role bindings, approving a version, the audit record, agents. A route calls the
+  function the console calls, so there is one decision and one record.
+- `installation`: where the installation runs and what it uses, its nodes' and its applications'
+  CPU and memory, for the people who run the platform.
 - `verify`: the project checks itself against its own contract.
+- Versions: what `ehosctl`, the installation and an application's EHOS libraries are at, what is
+  newer and whether the installation accepts it, and each one's release notes, from GitHub's
+  releases.
 - The words the CLI prints are the product's words from now on: terminology is set here, not in a
   console later.
 
 **Done when** a developer can sign in, see their roles and call a command on a running
-application from the terminal, and a refusal is recorded as carefully as a success.
+application from the terminal, every action of the console has a route in the API and a command,
+and a refusal is recorded as carefully as a success, the same through each surface.
 
 ## Stage 8 · Environments and promotion
 
 **What it is for.** To try a change without touching production.
 
+- A deployment identity for CI: a pipeline proves itself with the token its CI provider gives it
+  (GitHub Actions' OIDC), which EHOS exchanges for a credential scoped to that repository and
+  environment, so `ehosctl deploy` runs from CI without a stored secret. Its own record, first.
 - Ephemeral environments with an expiry, each with its own data, credentials and space for facts.
 - Secrets held by name and scope, never by value in a repository.
 - A candidate starts in an ephemeral environment and comes back as a link. Production is reached by
@@ -306,6 +323,56 @@ Oracle, so a client on either can have EHOS without new work
 guide covers each, marked untested until an issue's real runs on both providers pass.
 
 **Not yet:** running on either provider (an open issue), managed services, a shared state backend.
+
+---
+
+## Stage 13 · `ehosctl` for the operator
+
+*Needs Stage 7's foundation and Stage 10's installation code; numbered after Stage 12 because stage
+numbers already cited are never shifted.*
+
+**What it is for.** To make, reach, install and upgrade an installation without a checkout of eh-os
+([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)'s
+platform plane).
+
+- `ehosctl server up | down | status | tunnel`, `ehosctl install`, `ehosctl doctor`, on the code
+  `mix ehos.server` and `mix ehos.install` run today, moved rather than copied; those two tasks are
+  removed, and the server check (D-85) drives `ehosctl`.
+- `server status` reports the server, its provider and region, and its node's CPU and memory, with
+  EHOS stopped.
+- `ehosctl upgrade [--to <version>]`: the installation's running version, the versions after it and
+  what changed, then the same installation with the newer image, waiting until the console answers.
+  A version is resolved to its published index digest, so nobody copies a digest from a CI job's
+  summary; a release of EHOS therefore names its digest. A downgrade is refused unless asked for,
+  since migrations do not run backwards. Before an upgrade whose migrations change the governance
+  database, it asks for a backup, or says plainly that there is none while backups are not yet
+  built (Stage 10's "Not yet").
+
+**Done when** someone with the cloud's credentials and no checkout of eh-os makes a server, installs
+EHOS on it and upgrades it with `ehosctl`, no Mix task does any of it any more, and CI's Cluster job
+still tests the same installation code through `mix ehos.cluster`.
+
+**Not yet:** a partner's installation run without us, a GitOps controller (D-79's revisit).
+
+---
+
+## Stage 14 · Reaching an application's data through EHOS
+
+*Needs Stage 7 and Stage 8's secrets.*
+
+**What it is for.** To let a person open a session on an application's database, or a tunnel to its
+port, as EHOS decides from their roles, instead of with whoever's kubeconfig
+([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)).
+
+- `ehosctl db connect <app> --env E` and `ehosctl tunnel`, each decided by EHOS, with a short-lived
+  credential for that environment's schema, read-only unless a role grants more.
+- The session's start, end and refusal in the audit record.
+
+**Done when** a person bound the capability opens a database session on an application in an
+environment and one without it is refused, both recorded, and the credential they were given stops
+working when it expires.
+
+**Not yet:** recording what a session ran, a break-glass path for the operator's kubeconfig.
 
 ---
 

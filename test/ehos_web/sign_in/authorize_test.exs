@@ -700,7 +700,7 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
 
   describe "the protocol's other endpoints" do
     for path <-
-          ~w(/oauth/register /oauth/par /oauth/introspect /oauth/revoke /oauth/device_authorization
+          ~w(/oauth/register /oauth/par /oauth/introspect /oauth/device_authorization
                    /oauth/bc-authorize /.well-known/openid-credential-issuer /.well-known/oauth-authorization-server) do
       test "#{path} answers nothing" do
         assert post(build_conn(), unquote(path)).status == 404

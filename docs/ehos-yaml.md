@@ -204,8 +204,8 @@ curl --fail-with-body -H "Authorization: Bearer $EHOS_CREDENTIAL" \
 | --- | --- | --- |
 | 200 | `valid: true`, `version`, `latest`, `document`: what EHOS reads, defaults applied, and `manifest_adds`: each key the generator adds, with where its value comes from | The file is valid `ehos.yaml` |
 | 200 | `valid: true`, `version`, `application`, `digest`, `authority_digest`, `capabilities`, `roles`, and `runtime`: for a v2 or a v3, `ehos_yaml` and what EHOS reads from its `needs` (`people` from `ehos.yaml/v3`), `serves`, `health` and, from `ehos.yaml/v2`, `sign_in`, defaults applied; `null` for a v1 | The document is a valid application manifest ([docs/manifest.md](manifest.md)) |
-| 401 | `errors.detail` | No valid credential for EHOS's API |
-| 413 | `errors.detail` | The body is larger than 1 MiB |
+| 401 | `error` and `message` ([terminal-api.md](terminal-api.md#calling-it)) | No valid credential for EHOS's API |
+| 413 | `error: "too_large"` and `message` | The body is larger than 1 MiB |
 | 422 | `valid: false`, and `errors`, each with the `path` of the value it is about (`""` for the file as a whole), its `line` when known, and a `message`: the first 50, sorted by line with those that have none first, then one counting any more | The document is refused |
 
 A body is a manifest when it is a JSON object that names one, `"schema": "ehos.manifest/…"`;

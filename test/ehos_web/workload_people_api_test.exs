@@ -351,14 +351,16 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
           {:post, ~p"/api/people/#{id}/enable"},
           {:post, ~p"/api/deployments"},
           {:post, ~p"/api/applications/manifests"},
-          {:post, ~p"/api/ehos-yaml/check"}
+          {:post, ~p"/api/ehos-yaml/check"},
+          {:get, ~p"/api/me/roles"},
+          {:get, ~p"/api/me/applications"}
         ] do
-      assert %{"errors" => %{"detail" => detail}} =
+      assert %{"error" => "workload", "message" => message} =
                c |> api(token, method, path) |> json_response(403)
 
-      assert detail =~ "may only read the people"
+      assert message =~ "may only read the people"
     end
 
-    assert length(events("api.call", :refused)) == 7
+    assert length(events("api.call", :refused)) == 9
   end
 end
