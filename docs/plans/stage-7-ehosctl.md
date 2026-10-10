@@ -23,7 +23,7 @@ issue is closed by hand after its closing comment).
 | 8 · Environments and resources through the API and `ehosctl` (both) | ☑ merged on 10 October 2026 (eh-os `e4b8668`, `f1c1d6f`; ehos-tools `69da832`), not released; checked on the local cluster | [#337](https://github.com/EmpoweredHouse/eh-os/issues/337); PRs #338, #339 (the mix tasks' removal); [ehos-tools#85](https://github.com/EmpoweredHouse/ehos-tools/issues/85), ehos-tools PR #86 |
 | 9 · Role bindings and a version's approval through the API and `ehosctl` (both) | ☑ merged on 10 October 2026 (eh-os `2cdc62c`; ehos-tools `70aad68`), not released; checked on the local cluster | [#340](https://github.com/EmpoweredHouse/eh-os/issues/340); PR #342; [ehos-tools#87](https://github.com/EmpoweredHouse/ehos-tools/issues/87), ehos-tools PR #88; follow-up #341 |
 | 10 · The audit record, a person's activity and agents through the API and `ehosctl` (both) | ☑ merged on 10 October 2026 (eh-os `1ab3146`, `fc5df71`; ehos-tools `57666b8`), not released; checked on the local cluster | [#343](https://github.com/EmpoweredHouse/eh-os/issues/343); PRs #345, #347 (the cap of 200 agents, #344); [ehos-tools#89](https://github.com/EmpoweredHouse/ehos-tools/issues/89), ehos-tools PR #90; follow-up #346 |
-| 11 · `installation`: where it runs and what it uses (both) | ◐ started on 10 October 2026; D-90 proposed | [#349](https://github.com/EmpoweredHouse/eh-os/issues/349); PR #352 (draft); follow-ups #350, #351 |
+| 11 · `installation`: where it runs and what it uses (both) | ◐ started on 10 October 2026; D-90 accepted on 10 October 2026 | [#349](https://github.com/EmpoweredHouse/eh-os/issues/349); PR #352 (draft); follow-ups #350, #351 |
 | 12 · `verify` (ehos-tools) | ☐ | |
 | 13 · Versions, and what changed (both) | ☐ | |
 | 14 · The closing test | ☐ | |
@@ -31,10 +31,10 @@ issue is closed by hand after its closing comment).
 
 **Current:** steps 0 to 10 are merged; `ehosctl` is not released until more commands land (the
 user's choice). Step 11 has started: D-90, which lets the governance plane list the cluster's nodes,
-quotas and metrics, is proposed and waits for the user.
+quotas and metrics, is accepted.
 
-**Next:** step 11's eh-os half is PR #352, a draft until D-90 is accepted and the page is checked
-on the local cluster; then `ehosctl installation` in ehos-tools, once it is merged.
+**Next:** step 11's eh-os half is PR #352, a draft until the page is checked on the local cluster;
+then `ehosctl installation` in ehos-tools, once it is merged.
 
 ## Context
 
