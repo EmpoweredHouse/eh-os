@@ -19,8 +19,8 @@ issue is closed by hand after its closing comment).
 | 4 · `login`, `logout`, `whoami` (ehos-tools) | ☑ merged on 9 October 2026 (ehos-tools `8f7c9c4`), not released (the user's choice: more commands first); checked on the local cluster | [#325](https://github.com/EmpoweredHouse/eh-os/issues/325); [ehos-tools#75](https://github.com/EmpoweredHouse/ehos-tools/issues/75), ehos-tools PRs #77, #78 (its follow-up #76); T-08, T-09 |
 | 5 · The API a person's terminal needs (eh-os) | ☑ merged on 10 October 2026 (`a118ab7`, `e6fcb9c`) | [#328](https://github.com/EmpoweredHouse/eh-os/issues/328); PRs #330, #332 (its follow-up #329); follow-up #331 |
 | 6 · `roles`, `apps`, `credential`, `call` (ehos-tools) | ☑ merged on 10 October 2026 (ehos-tools `234ebb7`), not released (the user's choice); checked on the local cluster | [#333](https://github.com/EmpoweredHouse/eh-os/issues/333); [ehos-tools#79](https://github.com/EmpoweredHouse/ehos-tools/issues/79), ehos-tools PR #82; T-10; follow-ups ehos-tools#80, #81 |
-| 7 · `people` and `deploy` (both) | ◐ started on 10 October 2026 | [#335](https://github.com/EmpoweredHouse/eh-os/issues/335) |
-| 8 · Environments and resources through the API and `ehosctl` (both) | ☐ | |
+| 7 · `people` and `deploy` (both) | ☑ merged on 10 October 2026 (eh-os `4b582d3`, ehos-tools `601a7b0`), not released; checked on the local cluster | [#335](https://github.com/EmpoweredHouse/eh-os/issues/335); PR #336; [ehos-tools#83](https://github.com/EmpoweredHouse/ehos-tools/issues/83), ehos-tools PR #84; eh-os-contract#274 |
+| 8 · Environments and resources through the API and `ehosctl` (both) | ◐ started on 10 October 2026 | [#337](https://github.com/EmpoweredHouse/eh-os/issues/337) |
 | 9 · Role bindings and a version's approval through the API and `ehosctl` (both) | ☐ | |
 | 10 · The audit record, a person's activity and agents through the API and `ehosctl` (both) | ☐ | |
 | 11 · `installation`: where it runs and what it uses (both) | ☐ | |
@@ -29,13 +29,12 @@ issue is closed by hand after its closing comment).
 | 14 · The closing test | ☐ | |
 | 15 · Close the stage | ☐ | |
 
-**Current:** steps 0 to 6 are merged; `ehosctl` is not released until more commands land (the
-user's choice). A person's terminal lists their roles and applications, calls an application and
-gets a credential (T-10). Step 7 has started: the people and deployment routes' refusals in eh-os,
-then `people` and `deploy` in ehos-tools (#335).
+**Current:** steps 0 to 7 are merged; `ehosctl` is not released until more commands land (the
+user's choice). A person manages people and deploys from their terminal, and every refusal of EHOS's
+API those commands reach is in `docs/refusals.md`'s words. Step 8 has started (#337).
 
-**Next:** step 7's eh-os half, then its commands in ehos-tools; then step 8, environments and
-resources through the API and `ehosctl`.
+**Next:** step 8's routes for environments and resources in eh-os, then `ehosctl env` and
+`resources` in ehos-tools, then removing `mix ehos.environment.create` and `mix ehos.invite`.
 
 ## Context
 
