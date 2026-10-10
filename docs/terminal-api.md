@@ -24,8 +24,9 @@ recorded. A refusal is answered as `{"error": "<code>", "message": "<sentence>"}
 | 403 | `workload` | An application's credential, which may only read the people ([people-api.md](people-api.md)): every route but `GET /api/people` and `GET /api/people/:id` | Yes, a refused `api.call` |
 | 429 | `too_many_calls` | More than 600 calls in a minute from one principal, with `Retry-After` in seconds; counted on each node of the governance plane, in fixed windows | No |
 
-Every route of `/api` answers the first five so, and `/api/people` and `/api/me` the last as well.
-`/api/people` and `/api/deployments` answer their own refusals so too, and every route that reads
+Every route of `/api` answers the first five so, and `/api/people`, `/api/me`, the environments
+and the resources ([environments-api.md](environments-api.md)) the last as well. `/api/people`,
+`/api/deployments` and the environments and resources answer their own refusals so too, and every route that reads
 a document its 413 (`too_large`) (#335). The submission's 403 and 422 at
 `/api/applications/manifests` still answer `{"errors": {"detail": …}}` until Stage 7's step 9 gives
 them a command, and so do errors Phoenix renders itself, such as a 400 for text EHOS cannot store.

@@ -318,6 +318,16 @@ defmodule Ehos.Resources do
     end
   end
 
+  @doc """
+  Every registered resource, in the order of its name, for `scope`, who must hold one of D-82's
+  platform capabilities anywhere, as the Resources page asks. A refusal is recorded as
+  `resource.read`.
+  """
+  @spec list(Scope.t() | nil) :: {:ok, [Resource.t()]} | {:error, :forbidden}
+  def list(scope) do
+    with :ok <- Environments.may_read(scope, "resource.read"), do: {:ok, list_resources()}
+  end
+
   @doc "Every registered resource, in the order of its name."
   @spec list_resources() :: [Resource.t()]
   def list_resources, do: Repo.all(from r in Resource, order_by: r.name)

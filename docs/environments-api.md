@@ -1,0 +1,62 @@
+# The environments and resources API
+
+EHOS runs applications in environments, each with database servers, its resources, bound to it
+([D-54](adr/0054-resources-bindings-and-a-schema-with-two-roles.md),
+[D-57](adr/0057-several-production-environments-and-resources-apart.md)).
+These calls do what the console's Environments, environment and Resources pages do, through the
+same functions, with the same capabilities and the same audit record. `ehosctl env` and
+`ehosctl resources` are built on them. Set by Stage 7's step 8
+([#337](https://github.com/EmpoweredHouse/eh-os/issues/337)).
+
+## Calling it
+
+Every call carries a credential for the audience `ehos` ([terminal-api.md](terminal-api.md)), and
+a body, where there is one, as `application/json`. At most 600 calls a minute reach these routes
+from one principal. A refusal is `{"error": "<code>", "message": "<sentence>"}`, with the code of
+[refusals.md](refusals.md) and the page's own sentence.
+
+An environment and a resource are named by their name; a binding by its `id`.
+
+## Who may do what
+
+| Call | Needs |
+| --- | --- |
+| Reading environments, an environment's bindings, and resources | One of the platform capabilities ([D-82](adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md)): `ehos.application.register`, `ehos.application.deploy`, `ehos.release.approve`, `ehos.environment.manage`, `ehos.resource.manage`, held anywhere |
+| Creating and removing an environment | `ehos.environment.manage`, at the whole platform |
+| Binding, unbinding, classifying | `ehos.resource.manage`, at the whole platform |
+
+A refused read is recorded as `environment.read` or `resource.read`, an allowed one is not. Every
+change is recorded, allowed or refused, as on its page.
+
+## The calls
+
+| Call | Answer |
+| --- | --- |
+| `GET /api/environments` | 200 `{"environments": [{"name", "type"}]}`, those not removed, by name |
+| `GET /api/environments/:name` | 200 `{"environment": {"name", "type", "bindings": [...]}}`; 404 `not_found` |
+| `POST /api/environments` `{"name", "type"}` | 201 `{"environment": ...}`; `type` is `production` or `ephemeral` |
+| `DELETE /api/environments/:name` | 200 `{"environment": ...}`, removed |
+| `POST /api/environments/:name/bindings` `{"resource", "application"?}` | 201 `{"binding": ...}`: the default for the resource's kind, or with `application` that application's own |
+| `DELETE /api/environments/:name/bindings/:id` | 200 `{"binding": {"id"}}`; 404 for a binding that is not this environment's |
+| `GET /api/resources` | 200 `{"resources": [{"name", "kind", "provider", "version", "serves"}]}`; `serves` is `production`, `non_production` or null |
+| `POST /api/resources/:name/classify` `{"serves"}` | 200 `{"resource": ...}`; set once |
+
+A binding is `{"id", "kind", "resource", "application", "schema", "used"}`: `application` and
+`schema` are null for an environment's default, and `used` says a deployment has used it, after
+which it does not move (D-54).
+
+Registering a resource is not a call: it stays a platform operation, `mix ehos.resources.register`
+or the release command.
+
+## Refusals
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 403 | `forbidden` | The capability the table above names is not held |
+| 404 | `not_found` | No environment, resource, application or binding of that name or id |
+| 409 | `in_use` | Removing an environment something still names: role bindings, versions, resource bindings |
+| 409 | `being_removed` | An environment of that name is still being removed from the cluster; try again shortly |
+| 409 | `already_set`, `not_classified`, `used`, `schema_taken`, `conflict` | A resource's class is set already, or not yet; a binding a deployment used; a schema's name another binding's; a binding that changed meanwhile |
+| 422 | `invalid` | A field: an environment's name or type, with `fields`; a missing `resource`; a class that is neither |
+| 422 | `across_the_line`, `schema_too_long`, `schema_too_long_elsewhere`, `schema_reserved` | D-57's line, or a schema's name PostgreSQL would cut or reserves ([D-63](adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md)) |
+| 502 | `cluster_refused` | The cluster refused the environment's object or could not be reached; nothing changed |
