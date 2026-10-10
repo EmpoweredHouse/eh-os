@@ -4,10 +4,10 @@ defmodule EhosWeb.MeController do
   `EhosWeb.Plugs.APIAuth` has authenticated; `docs/terminal-api.md` describes each call.
 
   No route needs a capability: each shows or makes only what is the caller's, through the function
-  the console uses, so the API is never wider than the page. Their only refusals are `APIAuth`'s,
-  which records them, and a parameter or an agent's name that does not fit; an allowed read is not
-  recorded, as on the console. Step 10 (#343) adds the caller's activity, in pages, and their
-  agents.
+  the console uses, so the API is never wider than the page. Their refusals are `APIAuth`'s, which
+  records them, a parameter that does not fit, and an agent refused as My roles refuses it: its
+  name, or one past a person's 200 (#344). An allowed read is not recorded, as on the console.
+  Step 10 (#343) adds the caller's activity, in pages, and their agents.
   """
 
   use EhosWeb, :controller
@@ -19,6 +19,7 @@ defmodule EhosWeb.MeController do
   alias Ehos.Credentials
   alias Ehos.RoleBindings
   alias EhosWeb.AuditRows
+  alias EhosWeb.MyRolesLive
 
   @doc "The roles bound to the caller and to their agents: what My roles lists."
   def roles(conn, _params) do
@@ -71,6 +72,9 @@ defmodule EhosWeb.MeController do
 
       {:error, %Ecto.Changeset{} = changeset} ->
         refuse_changeset(conn, :unprocessable_entity, changeset)
+
+      {:error, :too_many_agents} ->
+        refuse(conn, :conflict, :too_many_agents, MyRolesLive.refusal(:too_many_agents))
 
       {:error, :forbidden} ->
         refuse(conn, :forbidden, :forbidden, "Only a person signed in creates an agent.")

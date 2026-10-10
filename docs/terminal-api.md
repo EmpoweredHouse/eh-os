@@ -109,4 +109,6 @@ is bound to it, and never more than its owner holds there
 recorded as `agent.create`, allowed or refused. A name that is empty, longer than 80 characters,
 or one the caller has used already, is refused so, 422 `invalid`, with the reasons by field in
 `fields`; a body without a name as text is answered 422 `invalid` before anything is decided, and
-is not recorded.
+is not recorded. A person has at most 200 agents: one more is refused, 409 `too_many_agents`, and
+recorded (#344). An agent cannot be removed yet, by the console or the API, so the cap holds once
+reached.
