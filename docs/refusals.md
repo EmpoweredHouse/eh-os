@@ -35,7 +35,7 @@ the sentence: sign in again (4), stop (3), fix the request (2), try again later 
 | **Not found** | What the request names does not exist, or no longer does | 1 | `not_found`, `unknown_audience`, `unknown_scope`, `not_created` |
 | **Conflict** | The request is valid, but what is there now stops it | 1 | `already_bound`, `in_use`, `joined`, `last_administrator`, `self`, `superseded`, `changed`, `conflict`, `idempotency_key_reused` |
 | **Invalid** | The request itself is wrong: a field, a document, a rule of the domain | 2 | `invalid`, `rejected`, `invalid_image`, the manifest's and `ehos.yaml`'s reasons |
-| **Unavailable** | Something EHOS depends on did not answer or did not take the change; trying again may work | 5 | `cluster_refused`, `not_mailed`, `ehos_unavailable`, `not_supplied`, too many calls |
+| **Unavailable** | Something EHOS depends on did not answer or did not take the change; trying again may work | 5 | `cluster_refused`, `not_mailed`, `ehos_unavailable`, `not_supplied`, `too_many_calls`, `temporarily_unavailable` |
 | **Gone** | The data existed and was erased on purpose | 1 | `subject_erased` |
 
 ## Sentences for what has none today
@@ -85,7 +85,7 @@ API's answers for the same reasons take them over. What follows has only a code 
 
 | Code | Kind | Sentence |
 | --- | --- | --- |
-| too many calls | Unavailable | Too many calls in the last minute. Try again in `<seconds>` seconds. |
+| `too_many_calls` | Unavailable | Too many calls. Try again in `<seconds>` seconds. |
 | document too large | Invalid | The document is larger than `<n>` bytes. |
 | text EHOS cannot store | Invalid | The request holds a NUL character, or bytes that are not UTF-8, which EHOS cannot store. |
 

@@ -82,6 +82,19 @@ defmodule EhosWeb.Router do
     post "/deployments", DeploymentController, :create
   end
 
+  # Stage 7, step 5 (#328): what a person's terminal reads of itself, at most 600 calls a minute per
+  # principal, as the people are read.
+  pipeline :me_api do
+    plug EhosWeb.Plugs.RateLimit, name: :me_api, limit: 600, window_ms: 60_000
+  end
+
+  scope "/api/me", EhosWeb do
+    pipe_through [:api, :me_api]
+
+    get "/roles", MeController, :roles
+    get "/applications", MeController, :applications
+  end
+
   # D-80: the people, read and managed through the API, at most 600 calls a minute per principal.
   pipeline :people_api do
     plug EhosWeb.Plugs.RateLimit, name: :people_api, limit: 600, window_ms: 60_000

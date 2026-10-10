@@ -99,19 +99,18 @@ defmodule EhosWeb.Plugs.APIAuth do
     }
   end
 
+  # Each refusal as `{"error", "message"}`, in docs/refusals.md's words (#314, #328).
   defp forbidden(conn) do
     conn
     |> put_status(:forbidden)
-    |> Phoenix.Controller.json(%{
-      errors: %{detail: "an application's workload may only read the people"}
-    })
-    |> halt()
+    |> refusal(:workload)
   end
 
   defp refuse(conn, :missing) do
     conn
     |> put_resp_header("www-authenticate", ~s(Bearer realm="ehos"))
-    |> unauthorized("a credential for the audience ehos is required")
+    |> put_status(:unauthorized)
+    |> refusal(:missing)
   end
 
   defp refuse(conn, reason) do
@@ -120,13 +119,37 @@ defmodule EhosWeb.Plugs.APIAuth do
       "www-authenticate",
       ~s(Bearer realm="ehos", error="invalid_token", error_description="#{reason}")
     )
-    |> unauthorized("the credential is not accepted: #{reason}")
+    |> put_status(:unauthorized)
+    |> refusal(reason)
   end
 
-  defp unauthorized(conn, detail) do
+  defp refusal(conn, reason) do
     conn
-    |> put_status(:unauthorized)
-    |> Phoenix.Controller.json(%{errors: %{detail: detail}})
+    |> Phoenix.Controller.json(%{error: reason, message: message(reason)})
     |> halt()
   end
+
+  defp message(:missing), do: "You are not signed in. Run `ehosctl login`."
+  defp message(:expired), do: "Your sign-in has expired. Run `ehosctl login`."
+
+  defp message(:unknown_key),
+    do:
+      "This installation does not recognise the key your credential was signed with. Sign in " <>
+        "again; if it happens again, the application has not yet learned EHOS's keys."
+
+  defp message(reason) when reason in [:bad_signature, :malformed],
+    do: "Your credential is damaged or was not issued by EHOS. Sign in again."
+
+  defp message(:wrong_issuer),
+    do: "Your credential was issued by another installation. Choose this one and sign in to it."
+
+  defp message(:wrong_audience), do: "Your credential is for another application or environment."
+
+  defp message(:disabled),
+    do: "Your account is disabled. Ask someone who manages people to enable it."
+
+  defp message(:unknown_principal),
+    do: "This installation does not know who your credential names. Sign in again."
+
+  defp message(:workload), do: "An application's credential may only read the people."
 end
