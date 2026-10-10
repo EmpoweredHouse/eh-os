@@ -41,6 +41,8 @@ break what the one before it offered.
   and a person's own activity, and lists and creates a person's agents (`docs/audit-api.md`,
   `docs/terminal-api.md`, #343), as the Audit, My activity and My roles pages do. A refused read of
   the record is recorded as `audit.read`.
+- A person has at most 200 agents, on My roles and through the API alike: one more is refused,
+  `too_many_agents`, and recorded (#344).
 
 ### Changed
 

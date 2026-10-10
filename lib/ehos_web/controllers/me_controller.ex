@@ -19,6 +19,7 @@ defmodule EhosWeb.MeController do
   alias Ehos.Credentials
   alias Ehos.RoleBindings
   alias EhosWeb.AuditRows
+  alias EhosWeb.MyRolesLive
 
   @doc "The roles bound to the caller and to their agents: what My roles lists."
   def roles(conn, _params) do
@@ -71,6 +72,9 @@ defmodule EhosWeb.MeController do
 
       {:error, %Ecto.Changeset{} = changeset} ->
         refuse_changeset(conn, :unprocessable_entity, changeset)
+
+      {:error, :too_many_agents} ->
+        refuse(conn, :conflict, :too_many_agents, MyRolesLive.refusal(:too_many_agents))
 
       {:error, :forbidden} ->
         refuse(conn, :forbidden, :forbidden, "Only a person signed in creates an agent.")

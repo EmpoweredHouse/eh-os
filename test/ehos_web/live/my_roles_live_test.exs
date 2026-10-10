@@ -70,6 +70,17 @@ defmodule EhosWeb.MyRolesLiveTest do
     assert html =~ "you have one already"
   end
 
+  @tag evidence: "#344"
+  test "says why an agent past the cap is refused", %{conn: conn} do
+    grace = person_fixture()
+    scope = Scope.for_person(grace)
+    for n <- 1..Agents.max_agents(), do: {:ok, _} = Agents.create_agent(scope, "a#{n}")
+    {:ok, view, _html} = conn |> log_in_person(grace) |> live(~p"/me")
+
+    html = view |> form("#agent-form", agent: %{name: "one more"}) |> render_submit()
+    assert html =~ EhosWeb.MyRolesLive.refusal(:too_many_agents)
+  end
+
   # D-39: a crafted event can send anything as the name, or none; it is refused as a name, not as
   # someone signed out.
   @tag evidence: "D-39"

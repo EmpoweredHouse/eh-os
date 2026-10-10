@@ -228,6 +228,19 @@ defmodule EhosWeb.AuditControllerTest do
                )
     end
 
+    test "refuses an agent past the cap as a conflict, in My roles' words", c do
+      scope = Scope.for_person(c.nobody)
+      for n <- 1..Agents.max_agents(), do: {:ok, _} = Agents.create_agent(scope, "a#{n}")
+
+      assert %{"error" => "too_many_agents", "message" => message} =
+               c.conn
+               |> as(c.nobody)
+               |> post(~p"/api/me/agents", %{name: "one more"})
+               |> json_response(409)
+
+      assert message == EhosWeb.MyRolesLive.refusal(:too_many_agents)
+    end
+
     test "refuses a name already used, or none, with its fields", c do
       {:ok, _agent} = Agents.create_agent(Scope.for_person(c.nobody), "helper")
 
