@@ -86,7 +86,12 @@ defmodule EhosWeb.PeopleController do
          {:ok, renamed} <- Accounts.rename_person(scope, person, name) do
       json(conn, %{person: person(renamed)})
     else
-      error -> refused(conn, error)
+      # Only their own name is refused so: the caller was disabled meanwhile (EhosWeb.PeopleLive).
+      {:error, :disabled} ->
+        refuse(conn, :conflict, :disabled, "You are disabled, so your name cannot change.")
+
+      error ->
+        refused(conn, error)
     end
   end
 
@@ -154,7 +159,7 @@ defmodule EhosWeb.PeopleController do
   end
 
   # The record keeps `disabled`; the answer says whose, since `disabled` alone is the caller's own
-  # account, refused by EHOS's API as Not accepted (docs/refusals.md, #335).
+  # account, as a rename of themselves and EHOS's API say it (docs/refusals.md, #335).
   defp code(:disabled), do: :person_disabled
   defp code(reason), do: reason
 

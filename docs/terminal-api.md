@@ -29,8 +29,7 @@ Every route of `/api` answers the first five so, and `/api/people` and `/api/me`
 a document its 413 (`too_large`) (#335). The submission's 403 and 422 at
 `/api/applications/manifests` still answer `{"errors": {"detail": …}}` until Stage 7's step 9 gives
 them a command, and so do errors Phoenix renders itself, such as a 400 for text EHOS cannot store.
-While the
-governance plane is stopped, the chart's page answers every `/api` path 503 with
+While the governance plane is stopped, the chart's page answers every `/api` path 503 with
 `{"error": "temporarily_unavailable", "error_description": "EHOS is unavailable. …"}` and the same
 sentence in `errors.detail`; a client reads it as Unavailable.
 

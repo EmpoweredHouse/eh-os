@@ -72,10 +72,13 @@ defmodule EhosWeb.DeploymentControllerTest do
   test "is 403 for a caller who may not deploy there, and records it", c do
     conn = deploy(c.conn, person_fixture(), %{environment: c.production.name, image: @image})
 
-    assert %{
+    assert json_response(conn, 403) == %{
              "error" => "forbidden",
-             "message" => "The deployment was refused: it needs ehos.application.deploy" <> _
-           } = json_response(conn, 403)
+             "message" =>
+               "Deploying this application to #{c.production.name} needs " <>
+                 "ehos.application.deploy for it there, and ehos.application.register as well " <>
+                 "for a manifest that puts another authority in force."
+           }
 
     assert [_] = refusals()
   end
@@ -97,10 +100,8 @@ defmodule EhosWeb.DeploymentControllerTest do
   test "is 422 for an image by tag, or a manifest refused, with its reasons", c do
     by_tag = deploy(c.conn, c.administrator, %{environment: c.production.name, image: "x:1"})
 
-    assert %{
-             "error" => "invalid_image",
-             "message" => "The deployment was refused: the image is named by digest" <> _
-           } = json_response(by_tag, 422)
+    assert %{"error" => "invalid_image", "message" => "Name the image by digest: " <> _} =
+             json_response(by_tag, 422)
 
     refused =
       deploy(build_conn(), c.administrator, %{environment: c.production.name, image: @image}, "{")
@@ -126,6 +127,16 @@ defmodule EhosWeb.DeploymentControllerTest do
            }
 
     assert [%Event{reason: "unbound"}] = refusals()
+  end
+
+  test "is 413 too_large for a body larger than a manifest may be", c do
+    too_large = String.duplicate(" ", Ehos.Applications.max_manifest_bytes() + 1)
+
+    conn =
+      deploy(c.conn, c.administrator, %{environment: c.production.name, image: @image}, too_large)
+
+    assert %{"error" => "too_large", "message" => "The document is larger than " <> _} =
+             json_response(conn, 413)
   end
 
   test "is 502 when the cluster does not take the objects", c do
