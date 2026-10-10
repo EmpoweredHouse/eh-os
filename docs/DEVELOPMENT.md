@@ -34,14 +34,17 @@ PostgreSQL.
 ```bash
 docker compose up --detach --wait    # if it is not running
 mix phx.server                       # http://localhost:4000
-mix ehos.invite you@example.com      # an account, and a link that signs you in once (D-35);
-                                     # the first person invited is administrator (D-37)
-mix ehos.environment.create production --type production   # an environment to bind in;
-                                     # it writes its EhosEnvironment to the local cluster
-                                     # (D-55), so run `mix ehos.cluster up` first
+mix run -e 'Ehos.Release.invite("you@example.com")'   # the first administrator (D-37), and
+                                     # a link that signs you in once (D-35)
 mix test                             # the suite, against the same PostgreSQL
 mix precommit                        # format, then everything CI checks
 ```
+
+Everyone else is invited from the console's People page, and an environment is created on its
+Environments page, which writes its `EhosEnvironment` to the local cluster (D-55): run
+`mix ehos.cluster up` first. On the local cluster, the same is `ehosctl people invite` and
+`ehosctl env create` (D-87). Only the first administrator is made on the server, since nobody can
+authorize anyone before them.
 
 In the Claude desktop app, the preview starts the same server from `.claude/launch.json`: it runs
 `mix deps.get` first, so a new worktree needs no manual step, and gives each checkout its own

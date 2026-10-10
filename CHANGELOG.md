@@ -26,6 +26,17 @@ break what the one before it offered.
 - The console lists a person's signed-in terminals in their settings, with when each was made,
   last used and ends, and signs any of them out; a people manager signs out every terminal of a
   person from the people page. Each is recorded as `sign_in.revoke` (D-89).
+- EHOS's API reads and manages environments and resources, as their console pages do
+  (`docs/environments-api.md`, #337), and tells a person's terminal their roles and applications
+  (`docs/terminal-api.md`, #328). Every refusal of the API is `{"error", "message"}`, in
+  `docs/refusals.md`'s words.
+
+### Removed
+
+- `mix ehos.invite`, `mix ehos.environment.create` and `mix ehos.environment.write_objects`
+  (D-87, #337). People are invited and environments created in the console or with `ehosctl`; the
+  first administrator from source is `mix run -e 'Ehos.Release.invite("you@example.com")'`, as a
+  release's is `bin/ehos eval`, and so is writing the objects of environments from before 0.3.0.
 
 ## [0.4.0] - 2026-10-09
 

@@ -6,7 +6,6 @@ defmodule Ehos.ReleaseEnvironmentTest do
 
   alias Ehos.Environments
   alias Ehos.Release
-  alias Mix.Tasks.Ehos.Environment.Create
 
   # D-58: the release command writes the environment's object, as the console does.
   setup do
@@ -56,27 +55,6 @@ defmodule Ehos.ReleaseEnvironmentTest do
 
     assert_raise ArgumentError, ~r/name it with at most 11 characters \(D-63\)/, fn ->
       Release.print_environment(String.duplicate("e", 12), "ephemeral")
-    end
-  end
-
-  test "mix ehos.environment.create creates from source, and says how to call it" do
-    output = capture_io(fn -> Create.run(["review-1", "--type", "ephemeral"]) end)
-
-    assert output =~ "Created the ephemeral environment review-1."
-    assert Environments.get_environment_by_name("review-1")
-
-    for args <- [
-          [],
-          ["review-2"],
-          ["review-2", "--type"],
-          ["a", "b", "--type", "ephemeral"],
-          ["x", "--kind", "ephemeral"]
-        ] do
-      assert_raise Mix.Error,
-                   "usage: mix ehos.environment.create NAME --type production|ephemeral",
-                   fn ->
-                     Create.run(args)
-                   end
     end
   end
 
