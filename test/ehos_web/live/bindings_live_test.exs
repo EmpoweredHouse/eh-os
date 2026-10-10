@@ -452,6 +452,9 @@ defmodule EhosWeb.BindingsLiveTest do
     view |> element("#unbind-#{own.id}") |> render_click()
 
     assert_redirect(view, "/")
+
+    # #340: the page lists again after the change, which is not a read anyone was refused.
+    refute Repo.exists?(from e in Ehos.Audit.Event, where: e.action == "role_binding.read")
   end
 
   test "someone who manages no bindings is sent away", c do

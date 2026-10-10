@@ -166,7 +166,7 @@ defmodule EhosWeb.EhosYamlControllerTest do
   end
 
   test "without a credential it is refused, and nothing is read", %{conn: conn} do
-    assert %{"errors" => %{"detail" => _}} =
+    assert %{"error" => "missing", "message" => _} =
              conn
              |> put_req_header("content-type", "application/yaml")
              |> post(@path, @valid)

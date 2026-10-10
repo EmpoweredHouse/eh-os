@@ -294,6 +294,71 @@ defmodule Ehos.Environments do
     |> Repo.insert()
   end
 
+  @doc """
+  Every environment that is not removed, in the order of its name, for `scope`, who must hold one of
+  D-82's platform capabilities anywhere, as the Environments page asks. A refusal is recorded as
+  `environment.read`.
+  """
+  @spec list(Scope.t() | nil) :: {:ok, [Environment.t()]} | {:error, :forbidden}
+  def list(scope) do
+    with :ok <- may_read(scope, "environment.read"), do: {:ok, list_environments()}
+  end
+
+  @doc "The environment named `name`, not removed, for `scope`, as `list/1` lets them read it."
+  @spec fetch(Scope.t() | nil, String.t()) ::
+          {:ok, Environment.t()} | {:error, :forbidden | :not_found}
+  def fetch(scope, name) when is_binary(name) do
+    with :ok <- may_read(scope, "environment.read") do
+      case get_environment_by_name(name) do
+        nil -> {:error, :not_found}
+        environment -> {:ok, environment}
+      end
+    end
+  end
+
+  @doc """
+  `:ok` when `scope` holds one of D-82's platform capabilities anywhere, which open the platform's
+  environments and resources (`EhosWeb.Authorize`'s `:platform_capabilities`); otherwise the refusal
+  is recorded as `action`, naming the capabilities, and `{:error, :forbidden}`.
+  """
+  @spec may_read(Scope.t() | nil, Audit.action()) :: :ok | {:error, :forbidden}
+  def may_read(scope, action) do
+    [first | others] = capabilities = Authority.platform_capabilities()
+
+    if Authority.holds_any?(scope && scope.person, capabilities) do
+      :ok
+    else
+      _ =
+        Audit.refused(scope, action, :missing_capability,
+          capability: first,
+          details: %{"or" => others}
+        )
+
+      {:error, :forbidden}
+    end
+  end
+
+  @doc """
+  `:ok` when `scope` may create and remove environments, asked before an environment is looked up
+  by a name the caller gave, so a caller who may not learns nothing of which names exist; otherwise
+  the refusal is recorded as `action`, with what the caller gave as `details` (D-46), and
+  `{:error, :forbidden}`. The decision asks again.
+  """
+  @spec may_manage(Scope.t() | nil, Audit.action(), map()) :: :ok | {:error, :forbidden}
+  def may_manage(scope, action, details) do
+    if manage?(scope) do
+      :ok
+    else
+      _ = Audit.refused(scope, action, :forbidden, capability: @manage, details: given(details))
+      {:error, :forbidden}
+    end
+  end
+
+  @doc false
+  # What a caller gave, as the record keeps it: each value cut as `Audit.given/1` cuts it.
+  @spec given(map()) :: map()
+  def given(details), do: Map.new(details, fn {key, value} -> {key, Audit.given(value)} end)
+
   @doc "Lists every environment that is not removed, in the order of its name."
   @spec list_environments() :: [Environment.t()]
   def list_environments do

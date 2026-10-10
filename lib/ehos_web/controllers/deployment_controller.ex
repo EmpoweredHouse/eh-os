@@ -13,8 +13,12 @@ defmodule EhosWeb.DeploymentController do
   | 404 | No environment has that name, or it was removed while the deployment was decided |
   | 409 | The environment cannot take it: a need it cannot bind (FM-28), a database the application used there and the manifest drops, a name another application's is there, a name or a host too long, a schema another binding holds, or a binding that moved meanwhile; or a later deployment of the application there was decided first, and this one is `superseded` |
   | 413 | The body is larger than a manifest may be (`EhosWeb.Plugs.RawBody`) |
-  | 422 | The environment or the image is missing, the image is not pinned by digest, or the manifest is refused, with `errors.reasons` as a submission's |
+  | 422 | The environment or the image is missing, the image is not pinned by digest, or the manifest is refused, with `reasons` as a submission's |
   | 502 | The deployment was decided, and the cluster did not take its objects: it is `failed`, with `failure` saying why |
+
+  A refusal answers `{"error", "message"}`: `docs/refusals.md`'s code, and the sentence the deploy
+  page says, with `failure` where the page says "its page" (#335). A refused manifest adds its
+  `reasons`; a 502 and a 409 `superseded` add the deployment, as a 201 has it.
 
   Every refusal is recorded, with why, but a 413, a missing parameter, and a name no environment has.
   A 502 is a decision recorded, and a deployment that failed: the Kubernetes API, which EHOS stands
@@ -28,6 +32,8 @@ defmodule EhosWeb.DeploymentController do
   alias Ehos.Deployments
   alias Ehos.Environments
 
+  import EhosWeb.APIRefusal, only: [refuse: 4, refuse: 5]
+
   @doc false
   def create(conn, _params) do
     conn = fetch_query_params(conn)
@@ -36,9 +42,9 @@ defmodule EhosWeb.DeploymentController do
          {:ok, environment} <- environment(name) do
       conn.assigns.current_scope
       |> Deployments.deploy(environment, image, conn.private.ehos_raw_body)
-      |> respond(conn)
+      |> respond(conn, environment)
     else
-      {:error, status, detail} -> conn |> put_status(status) |> json(%{errors: %{detail: detail}})
+      {:error, status, code, message} -> refuse(conn, status, code, message)
     end
   end
 
@@ -47,67 +53,70 @@ defmodule EhosWeb.DeploymentController do
        do: {:ok, name, image}
 
   defp parameters(_params),
-    do: {:error, :unprocessable_entity, "this needs the parameters environment and image"}
+    do:
+      {:error, :unprocessable_entity, :invalid,
+       "A deployment needs the parameters environment and image."}
 
   defp environment(name) do
     case Environments.get_environment_by_name(name) do
-      nil -> {:error, :not_found, "there is no environment of that name"}
+      nil -> {:error, :not_found, :not_found, "There is no environment of that name."}
       environment -> {:ok, environment}
     end
   end
 
-  defp respond({:ok, deployment}, conn),
+  defp respond({:ok, deployment}, conn, _environment),
     do: conn |> put_status(:created) |> json(body(deployment))
 
-  defp respond({:error, reasons}, conn) when is_list(reasons) do
-    conn
-    |> put_status(:unprocessable_entity)
-    |> json(%{errors: %{detail: "the manifest is refused", reasons: reasons}})
+  defp respond({:error, reasons}, conn, _environment) when is_list(reasons),
+    do: refused(conn, :unprocessable_entity, :invalid, reasons, %{reasons: reasons})
+
+  # The deploy page's sentences (EhosWeb.DeployLive), for the same reasons.
+  defp respond({:error, :forbidden}, conn, environment) do
+    message =
+      "Deploying this application to #{environment.name} needs ehos.application.deploy for it " <>
+        "there, and ehos.application.register as well for a manifest that puts another " <>
+        "authority in force."
+
+    refuse(conn, :forbidden, :forbidden, message)
   end
 
-  defp respond({:error, :forbidden}, conn) do
-    detail =
-      "this needs ehos.application.deploy in the environment, and ehos.application.register " <>
-        "there as well when the manifest puts another authority in force"
+  defp respond({:error, :not_found}, conn, environment),
+    do: refuse(conn, :not_found, :not_found, "#{environment.name} was removed meanwhile.")
 
-    conn |> put_status(:forbidden) |> json(%{errors: %{detail: detail}})
+  defp respond({:error, :invalid_image}, conn, _environment) do
+    message =
+      "Name the image by digest: <registry>[:<port>]/<repository>@sha256:<64 hexadecimal " <>
+        "digits>, in lowercase ASCII."
+
+    refuse(conn, :unprocessable_entity, :invalid_image, message)
   end
 
-  defp respond({:error, :not_found}, conn),
-    do: conn |> put_status(:not_found) |> json(%{errors: %{detail: "the environment is removed"}})
+  defp respond({:error, {:cluster_refused, deployment}}, conn, _environment) do
+    message =
+      "The deployment was decided, but the cluster did not take its objects, so it failed. " <>
+        "Its failure says what the cluster answered."
 
-  defp respond({:error, :invalid_image}, conn) do
-    detail =
-      "the image is named by digest, <registry>[:<port>]/<repository>@sha256:<64 hexadecimal " <>
-        "digits>, in lowercase ASCII"
-
-    conn |> put_status(:unprocessable_entity) |> json(%{errors: %{detail: detail}})
+    refuse(conn, :bad_gateway, :cluster_refused, message, body(deployment))
   end
 
-  defp respond({:error, {:cluster_refused, deployment}}, conn) do
-    detail = "the cluster did not take the deployment's objects, so it failed"
+  defp respond({:error, {:superseded, deployment}}, conn, _environment) do
+    message =
+      "A later deployment of the application there was decided first, so this one was not written."
 
-    conn
-    |> put_status(:bad_gateway)
-    |> json(Map.put(body(deployment), :errors, %{detail: detail}))
-  end
-
-  defp respond({:error, {:superseded, deployment}}, conn) do
-    detail = "a later deployment of the application there was decided first, so this one is not"
-
-    conn
-    |> put_status(:conflict)
-    |> json(Map.put(body(deployment), :errors, %{detail: detail}))
+    refuse(conn, :conflict, :superseded, message, body(deployment))
   end
 
   # Any other refusal is the environment's: it cannot take the deployment as it is now.
-  defp respond({:error, reason}, conn) when is_atom(reason),
-    do: conn |> put_status(:conflict) |> json(%{errors: %{detail: Deployments.summary(reason)}})
+  defp respond({:error, reason}, conn, _environment) when is_atom(reason),
+    do: refused(conn, :conflict, reason, reason)
 
-  defp respond({:error, %Ecto.Changeset{}}, conn) do
-    conn
-    |> put_status(:conflict)
-    |> json(%{errors: %{detail: "the deployment could not be recorded"}})
+  defp respond({:error, %Ecto.Changeset{} = changeset}, conn, _environment),
+    do: refused(conn, :conflict, :conflict, changeset)
+
+  # As the deploy page says a refusal the environment decided: "The deployment was refused: …".
+  defp refused(conn, status, code, reason, extra \\ %{}) do
+    message = "The deployment was refused: #{Deployments.summary(reason)}."
+    refuse(conn, status, code, message, extra)
   end
 
   defp body(deployment) do

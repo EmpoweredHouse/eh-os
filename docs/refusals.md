@@ -1,0 +1,99 @@
+# Refusals, in a person's words
+
+What EHOS and an application built on `eh_os_contract` say to a person when they do not do what was
+asked: in the console, in `ehosctl`, and in the body of an API's answer. The words are the
+[glossary's](ARCHITECTURE.md#the-words-it-uses). Set by Stage 7's step 1
+([#314](https://github.com/EmpoweredHouse/eh-os/issues/314)).
+
+## The rules
+
+- **A reason is a code, and a person reads a sentence.** The code (`missing_capability`) is for
+  programs and for the audit record. A person is shown the sentence, never the code alone.
+- **The sentence says what to do next** when there is something to do: whom to ask, what to run,
+  what to change. A refusal of authority names the capability that was missing, never what the
+  person would have seen.
+- **One sentence per reason, whichever surface shows it.** The console, `ehosctl` and the API's body
+  say the same thing. An API answer carries both, `{"error": "<code>", "message": "<sentence>"}`;
+  the routes Stage 7 adds answer so, and the existing ones move to it as their step touches them.
+- **Refusals that are decisions are recorded** (`Audit.decide`, `EhOsContract.Authorizer`), and the
+  sentence never carries more than the record: no value the caller did not send (v2 §17 of
+  `eh_os_contract`).
+- **Deliberately vague where precision would leak.** A wrong password and a disabled person get the
+  same sentence; a sign-in link asked for an unknown address is answered as if it were known.
+
+## The kinds
+
+Every reason belongs to one kind, and the kind gives `ehosctl`'s exit code (Stage 7, step 2,
+[#315](https://github.com/EmpoweredHouse/eh-os/issues/315)), so a script can decide without reading
+the sentence: sign in again (4), stop (3), fix the request (2), try again later (5), or look (1).
+
+| Kind | What it means | Exit code | Examples |
+| --- | --- | --- | --- |
+| **Not signed in** | No credential, or one that has expired or whose session ended. Signing in again fixes it | 4 | `missing`, `no_credential`, `expired`, `signed_out` |
+| **Not accepted** | A credential was presented and is not one this installation issued for this purpose. Signing in again fixes it, unless something is misconfigured | 4 | `unknown_key`, `bad_signature`, `wrong_issuer`, `wrong_audience`, `malformed`, `no_keys` |
+| **Refused** | The caller is known and may not do this. Recorded | 3 | `forbidden`, `missing_capability`, `outside_scope`, `no_capability`, `no_role`, `escalation`, `beyond_owner`, `beyond_inviter` |
+| **Not found** | What the request names does not exist, or no longer does | 1 | `not_found`, `unknown_audience`, `unknown_scope`, `not_created` |
+| **Conflict** | The request is valid, but what is there now stops it | 1 | `already_bound`, `in_use`, `joined`, `person_disabled` (inviting someone disabled), `last_administrator`, `self`, `superseded`, `changed`, `conflict`, `idempotency_key_reused`, and a deployment's `unbound`, `database_kept`, `name_taken`, `name_too_long`, `host_too_long`, `object_taken`, `schema_taken`, `binding_moved`; an environment's or a resource's `already_set`, `not_classified`, `used`; a role binding's `not_in_force`; an agent's `too_many_agents` |
+| **Invalid** | The request itself is wrong: a field, a document, a rule of the domain | 2 | `invalid`, `rejected`, `invalid_image`, `too_large`, `across_the_line`, `schema_too_long`, `schema_too_long_elsewhere`, `schema_reserved`, a role binding's `unknown_role`, `platform_only`, `needs_environment`, `wrong_application`, the manifest's and `ehos.yaml`'s reasons |
+| **Unavailable** | Something EHOS depends on did not answer or did not take the change; trying again may work | 5 | `cluster_refused`, `being_removed`, `not_mailed`, `ehos_unavailable`, `not_supplied`, `too_many_calls`, `temporarily_unavailable` |
+| **Gone** | The data existed and was erased on purpose | 1 | `subject_erased` |
+
+## Sentences for what has none today
+
+The console's pages already say each of their refusals in a sentence: people, role bindings,
+environments, resources, applications and deployments, sign-in. Those sentences stand, and the
+API's answers for the same reasons take them over. What follows has only a code today, and is what
+`ehosctl` shows.
+
+### A credential, at EHOS's API or at an application
+
+| Code | Kind | Sentence |
+| --- | --- | --- |
+| `missing`, `no_credential` | Not signed in | You are not signed in. Run `ehosctl login`. |
+| `expired` | Not signed in | Your sign-in has expired. Run `ehosctl login`. |
+| `unknown_key`, `no_keys` | Not accepted | This installation does not recognise the key your credential was signed with. Sign in again; if it happens again, the application has not yet learned EHOS's keys. |
+| `bad_signature`, `malformed` | Not accepted | Your credential is damaged or was not issued by EHOS. Sign in again. |
+| `wrong_issuer` | Not accepted | Your credential was issued by another installation. Choose this one and sign in to it. |
+| `wrong_audience` | Not accepted | Your credential is for another application or environment. |
+| `disabled` | Not accepted | Your account is disabled. Ask someone who manages people to enable it. |
+| `unknown_principal` | Not accepted | This installation does not know who your credential names. Sign in again. |
+| `workload` | Refused | An application's credential may only read the people. |
+| `no_capability` | Refused | None of your roles grants anything in that application and environment, so no credential was issued. Ask for a role binding there. |
+
+### A call to an application (`eh_os_contract`)
+
+| Code | Kind | Sentence |
+| --- | --- | --- |
+| `missing_capability` | Refused | You may not do this: it needs `<capability>`, which none of your roles grants here. Ask for a role binding that does. |
+| `unscoped_grant` | Refused | Your role grants this only for some values of `<field>`, and the role binding gives none. |
+| `outside_scope` | Refused | Your role does not grant this for that `<field>`. |
+| `not_found` | Not found | The application has no `<capability>`. Run `ehosctl apps` to see what it offers. |
+| `not_created` | Not found | That has not been created, so nothing can be recorded about it yet. |
+| `rejected` | Invalid | The application refused it: `<invariant>`. |
+| `invalid` | Invalid | Some fields do not fit: `<field>` is `<required, of the wrong type, given by the application, or breaks <invariant>>`. |
+| `idempotency_key_required` | Invalid | Creating this needs an idempotency key; `ehosctl` makes one unless you give your own. |
+| `idempotency_key_invalid` | Invalid | An idempotency key is printable ASCII of at most 255 bytes. |
+| `key_too_long` | Invalid | A value that names it is too long. |
+| `body_is_not_a_json_object`, `unreadable_body`, `invalid_query_string`, `correlation_id_is_not_a_uuid` | Invalid | The request could not be read: `<what>`. |
+| `idempotency_key_reused` | Conflict | That idempotency key was used for something else. Use a new one. |
+| `conflict` | Conflict | Something changed it at the same moment. Try again. |
+| `subject_erased` | Gone | The personal data asked for was erased. |
+| `not_supplied` | Unavailable | The application could not fill in a value it supplies itself, and nothing was written. Try again. |
+| `no_actor` | Not signed in | The application did not receive your credential. Run `ehosctl login`. |
+
+### EHOS's API itself
+
+| Code | Kind | Sentence |
+| --- | --- | --- |
+| `too_many_calls` | Unavailable | Too many calls. Try again in `<seconds>` seconds. |
+| `too_large` | Invalid | The document is larger than `<n>` bytes. |
+| text EHOS cannot store | Invalid | The request holds a NUL character, or bytes that are not UTF-8, which EHOS cannot store. |
+
+## Where the codes come from
+
+EHOS decides its refusals in its contexts, each through `Ehos.Audit.decide/4` (`lib/ehos/`), and
+the console turns them into sentences in each page's `refusal/1` or `message/1`. Its API's
+transport refusals are in `lib/ehos_web/plugs/`. An application's are `EhOsContract.Plug`'s,
+`EhOsContract.Authorizer`'s and `EhOsContract.Auth`'s, in `eh_os_contract` and
+`eh_os_contract_auth`. A new reason gets its sentence and its kind here, in the change that adds
+it.

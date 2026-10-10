@@ -106,6 +106,27 @@ defmodule Ehos.Resources do
   @spec max_schema_length() :: pos_integer()
   def max_schema_length, do: @max_schema_length
 
+  @doc """
+  `:ok` when `scope` may classify resources and bind them, asked before a resource or an
+  application is looked up by a name the caller gave, so a caller who may not learns nothing of
+  which names exist; otherwise the refusal is recorded as `action`, with what the caller gave as
+  `details` (D-46), and `{:error, :forbidden}`. The decision asks again.
+  """
+  @spec may_manage(Scope.t() | nil, Audit.action(), map()) :: :ok | {:error, :forbidden}
+  def may_manage(scope, action, details) do
+    if manage?(scope) do
+      :ok
+    else
+      _ =
+        Audit.refused(scope, action, :forbidden,
+          capability: @manage,
+          details: Environments.given(details)
+        )
+
+      {:error, :forbidden}
+    end
+  end
+
   @doc "Whether `scope`'s person may classify resources and bind them."
   @spec manage?(Scope.t() | nil) :: boolean()
   def manage?(%Scope{person: person}), do: Authority.allowed?(person, @manage, :platform)
@@ -318,6 +339,16 @@ defmodule Ehos.Resources do
     end
   end
 
+  @doc """
+  Every registered resource, in the order of its name, for `scope`, who must hold one of D-82's
+  platform capabilities anywhere, as the Resources page asks. A refusal is recorded as
+  `resource.read`.
+  """
+  @spec list(Scope.t() | nil) :: {:ok, [Resource.t()]} | {:error, :forbidden}
+  def list(scope) do
+    with :ok <- Environments.may_read(scope, "resource.read"), do: {:ok, list_resources()}
+  end
+
   @doc "Every registered resource, in the order of its name."
   @spec list_resources() :: [Resource.t()]
   def list_resources, do: Repo.all(from r in Resource, order_by: r.name)
@@ -528,6 +559,13 @@ defmodule Ehos.Resources do
   @spec applications(Scope.t() | nil) :: [Application.t()]
   def applications(scope) do
     if manage?(scope), do: Repo.all(from a in Application, order_by: a.name), else: []
+  end
+
+  @doc "`binding` with its resource and application, as `bindings/1` gives them."
+  @spec with_names(Binding.t()) :: Binding.t()
+  def with_names(%Binding{} = binding) do
+    # Matched, so the result is a binding and not the list Repo.preload/2 also returns.
+    %Binding{} = Repo.preload(binding, [:resource, :application])
   end
 
   @doc "Gets the binding with this id, or nil, also when the id is not a UUID."

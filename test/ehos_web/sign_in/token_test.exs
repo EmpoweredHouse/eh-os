@@ -1281,17 +1281,19 @@ defmodule EhosWeb.SignIn.TokenTest do
                ["authorization_code", "refresh_token", "client_credentials"]
 
       assert document["id_token_signing_alg_values_supported"] == ["Ed25519"]
-      assert document["token_endpoint_auth_methods_supported"] == ["private_key_jwt"]
+      # D-89: `none` is the terminal's alone.
+      assert document["token_endpoint_auth_methods_supported"] == ["private_key_jwt", "none"]
       assert document["code_challenge_methods_supported"] == ["S256"]
       assert document["scopes_supported"] == ["openid", "email", "profile"]
       assert ~w(email email_verified name) -- document["claims_supported"] == []
       assert document["authorization_response_iss_parameter_supported"] == true
 
       assert document["end_session_endpoint"] == issuer <> "/oauth/end_session"
+      assert document["revocation_endpoint"] == issuer <> "/oauth/revoke"
 
       for absent <-
             ~w(registration_endpoint pushed_authorization_request_endpoint
-                       introspection_endpoint revocation_endpoint device_authorization_endpoint
+                       introspection_endpoint device_authorization_endpoint
                        dpop_signing_alg_values_supported) do
         refute Map.has_key?(document, absent), absent
       end

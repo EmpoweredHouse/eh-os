@@ -149,6 +149,38 @@ defmodule EhosWeb.PersonLive.LoginTest do
       refute has_element?(lv, "#sign-in-again")
     end
 
+    @tag evidence: "D-89"
+    test "the terminal's sign-in says which local port asks, and to close the page if unasked",
+         %{conn: conn} do
+      return_to =
+        "/oauth/authorize/continue?" <>
+          URI.encode_query(%{
+            "client_id" => "ehosctl",
+            "redirect_uri" => "http://127.0.0.1:53682/callback"
+          })
+
+      at = System.os_time(:second)
+
+      conn =
+        conn
+        |> log_in_person(person_fixture())
+        |> put_session(:person_return_to, return_to)
+        |> put_session(:sign_in, %{"client_id" => "ehosctl", "why" => "required", "at" => at})
+
+      {:ok, lv, _html} = live(conn, ~p"/people/log-in")
+
+      notice = lv |> element("#terminal-sign-in") |> render()
+      assert notice =~ "port 53682"
+      assert notice =~ "ehosctl login"
+    end
+
+    test "an application's sign-in shows no terminal notice", %{conn: conn} do
+      conn = conn |> log_in_person(person_fixture()) |> signing_in("required")
+      {:ok, lv, _html} = live(conn, ~p"/people/log-in")
+
+      refute has_element?(lv, "#terminal-sign-in")
+    end
+
     test "someone not signed in is told which application they sign in to", %{conn: conn} do
       conn = conn |> init_test_session(%{}) |> signing_in("required")
       {:ok, lv, _html} = live(conn, ~p"/people/log-in")

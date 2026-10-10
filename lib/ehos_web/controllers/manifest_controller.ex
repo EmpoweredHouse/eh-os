@@ -8,14 +8,20 @@ defmodule EhosWeb.ManifestController do
   | --- | --- |
   | 201 | A new version was recorded |
   | 200 | The application already had a version with this digest; nothing was created |
-  | 403 | The caller does not hold `ehos.application.register` where it is needed, or at no platform or application, whatever the document (D-50) |
-  | 413 | The body is larger than a manifest may be (`EhosWeb.Plugs.RawBody`) |
-  | 422 | The document is refused; `errors.reasons` names the fields: the first 50 reasons, sorted and each cut to 256 code points, then a line counting any more |
+  | 403 | `forbidden`: the caller does not hold `ehos.application.register` where it is needed, or at no platform or application, whatever the document (D-50) |
+  | 413 | `too_large`: the body is larger than a manifest may be (`EhosWeb.Plugs.RawBody`) |
+  | 422 | `invalid`: the document is refused; `reasons` names the fields: the first 50 reasons, sorted and each cut to 256 code points, then a line counting any more |
+
+  A refusal answers `{"error", "message"}` (`docs/refusals.md`), with the Applications page's
+  sentence (`EhosWeb.ApplicationsLive.refusal/1`), as Stage 7's step 9 (#340) moved it.
   """
 
   use EhosWeb, :controller
 
+  import EhosWeb.APIRefusal, only: [refuse: 4, refuse: 5]
+
   alias Ehos.Applications
+  alias EhosWeb.ApplicationsLive
 
   @doc false
   def create(conn, _params) do
@@ -31,16 +37,12 @@ defmodule EhosWeb.ManifestController do
         })
 
       {:error, :forbidden} ->
-        conn
-        |> put_status(:forbidden)
-        |> json(%{
-          errors: %{detail: "this needs ehos.application.register, which you do not hold"}
-        })
+        refuse(conn, :forbidden, :forbidden, ApplicationsLive.refusal(:forbidden))
 
       {:error, reasons} when is_list(reasons) ->
-        conn
-        |> put_status(:unprocessable_entity)
-        |> json(%{errors: %{detail: "the manifest is refused", reasons: reasons}})
+        refuse(conn, :unprocessable_entity, :invalid, "The manifest is refused.", %{
+          reasons: reasons
+        })
     end
   end
 end
