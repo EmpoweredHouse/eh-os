@@ -7,6 +7,56 @@ break what the one before it offered.
 
 ## [Unreleased]
 
+### Added
+
+- `ehosctl` signs a person in as a public client of EHOS's provider
+  ([D-89](docs/adr/0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md),
+  Stage 7, #319):
+  - the client `ehosctl` is built in: it proves itself with nothing but PKCE, and returns to
+    `http://127.0.0.1:<port>/callback` or `http://[::1]:<port>/callback`, any port;
+  - a code is given only for a sign-in at EHOS of the last five minutes, to any person not
+    disabled, and names no session at EHOS, so signing the browser out does not end it;
+  - each credential, for EHOS's API (no `resource`, or EHOS's issuer) or for an application ×
+    environment where a role is bound to the person (its address), is a renewal decided and
+    recorded as the Credentials page's;
+  - the terminal's sign-in lives seven days, and a refresh token three days unused;
+  - `POST /oauth/revoke` (RFC 7009) ends a terminal's sign-in, recorded as `sign_in.revoke`;
+    discovery lists `none` and the revocation endpoint, and the chart routes the endpoint to its
+    page for when EHOS is unavailable.
+- The console lists a person's signed-in terminals in their settings, with when each was made,
+  last used and ends, and signs any of them out; a people manager signs out every terminal of a
+  person from the people page. Each is recorded as `sign_in.revoke` (D-89).
+- EHOS's API reads and manages environments and resources, as their console pages do
+  (`docs/environments-api.md`, #337), and tells a person's terminal their roles and applications
+  (`docs/terminal-api.md`, #328). These routes refuse with
+  `{"error": "<code>", "message": "<sentence>"}`, in `docs/refusals.md`'s words, as the people's
+  routes and a deployment do.
+- EHOS's API binds and unbinds roles (`docs/role-bindings-api.md`), and lists an application's
+  versions, reviews one and activates it in an environment (`docs/versions-api.md`), as the
+  Bindings and application pages do, through the same checks and audit record (#340). An
+  activation names the version it expects to replace, and is refused if another is in force by
+  then. A refused read of either is recorded, as `role_binding.read` or `manifest.read`.
+
+- EHOS's API reads the audit record, in pages, inside the scopes where `ehos.audit.read` is held,
+  and a person's own activity, and lists and creates a person's agents (`docs/audit-api.md`,
+  `docs/terminal-api.md`, #343), as the Audit, My activity and My roles pages do. A refused read of
+  the record is recorded as `audit.read`.
+- A person has at most 200 agents, on My roles and through the API alike: one more is refused,
+  `too_many_agents`, and recorded (#344).
+
+### Changed
+
+- A manifest submission's 403 and 422 answer `{"error": "<code>", "message": "<sentence>"}`, with
+  the reasons in `reasons` instead of `errors.reasons` (#340).
+
+### Removed
+
+- `mix ehos.invite`, `mix ehos.environment.create` and `mix ehos.environment.write_objects`
+  (D-87, #337). People are invited and environments created in the console or with `ehosctl`; the
+  first administrator from source is `mix run -e 'Ehos.Release.invite("you@example.com")'`, as a
+  release's is `bin/ehos eval`, and writing the objects of environments from before 0.3.0 is
+  `Ehos.Release.write_environment_objects()`, either way.
+
 ### Fixed
 
 - Sign-in's token endpoint and userinfo answer a body too large (413), one the parsers cannot

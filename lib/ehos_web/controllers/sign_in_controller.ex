@@ -30,8 +30,16 @@ defmodule EhosWeb.SignInController do
     end
   end
 
+  # D-89: a log-in made for this sign-in (EhosWeb.PersonAuth) counts once, whatever is decided.
   defp decide(conn, pairs) do
-    case SignIn.authorize(params(pairs), conn.assigns.current_scope, sign_in_sid(conn)) do
+    {signed_in_for, conn} = take_signed_in_for(conn, pairs)
+
+    case SignIn.authorize(
+           params(pairs),
+           conn.assigns.current_scope,
+           sign_in_sid(conn),
+           signed_in_for
+         ) do
       {:redirect, url} ->
         redirect(conn, external: url)
 
@@ -53,6 +61,24 @@ defmodule EhosWeb.SignInController do
 
       {:refused, refusal} ->
         refused(conn, refusal)
+    end
+  end
+
+  # The mark, for this very request only: one made for another request's query counts for none.
+  # Only a request of the client it names spends it, so a workload's pages signing in meanwhile in
+  # another tab leave the terminal's be.
+  defp take_signed_in_for(conn, pairs) do
+    mark = get_session(conn, :signed_in_for)
+    client_id = pairs |> List.keyfind("client_id", 0, {nil, nil}) |> elem(1)
+
+    case mark do
+      %{"client_id" => ^client_id} when is_binary(client_id) ->
+        digest = EhosWeb.PersonAuth.request_digest(conn.query_string)
+        mark = if mark["request"] == digest, do: mark
+        {mark, delete_session(conn, :signed_in_for)}
+
+      _none_for_this_client ->
+        {nil, conn}
     end
   end
 
@@ -264,6 +290,15 @@ defmodule EhosWeb.SignInController do
   def token(conn, _params) do
     case form_params(conn) do
       {:ok, params} -> respond(conn, SignIn.token(params))
+      {:error, error, description} -> respond(conn, {:error, 400, error, description})
+    end
+  end
+
+  @doc false
+  # RFC 7009 §2.1: a form body, as the token endpoint's, read the same way (D-89).
+  def revoke(conn, _params) do
+    case form_params(conn) do
+      {:ok, params} -> respond(conn, SignIn.revoke(params))
       {:error, error, description} -> respond(conn, {:error, 400, error, description})
     end
   end

@@ -21,12 +21,25 @@ defmodule Ehos.SignIn.Client do
 
   A client that signs nobody in has no addresses: `redirect_uri` and `post_logout_redirect_uri`
   are nil, and `resources` is empty.
+
+  `kind` is `:workload` for all of these, and `:terminal` for the one client that is not a
+  workload, `ehosctl` (D-89): public, with no key, returning to a loopback address on any port,
+  and getting a credential for EHOS's API or for any application × environment where a role is
+  bound to the person, named at each renewal. Its sign-in is its own, apart from the browser's,
+  and has limits of its own (`limits/1`).
   """
 
   @sign_in ["authorization_code", "refresh_token"]
 
+  # D-89: the terminal's client.
+  @terminal "ehosctl"
+
+  # D-66: a sign-in's absolute and idle limits, in seconds. D-89: the terminal's.
+  @workload_limits %{absolute: 12 * 60 * 60, idle: 60 * 60}
+  @terminal_limits %{absolute: 7 * 24 * 60 * 60, idle: 3 * 24 * 60 * 60}
+
   @enforce_keys [:client_id, :redirect_uri, :post_logout_redirect_uri, :jwks, :own, :resources]
-  defstruct @enforce_keys ++ [grant_types: @sign_in, workload: nil]
+  defstruct @enforce_keys ++ [grant_types: @sign_in, workload: nil, kind: :workload]
 
   @type t :: %__MODULE__{
           client_id: String.t(),
@@ -36,8 +49,68 @@ defmodule Ehos.SignIn.Client do
           own: String.t() | nil,
           resources: %{String.t() => String.t()},
           grant_types: [String.t()],
-          workload: {Ecto.UUID.t(), Ecto.UUID.t()} | nil
+          workload: {Ecto.UUID.t(), Ecto.UUID.t()} | nil,
+          kind: :workload | :terminal
         }
+
+  @doc "The `client_id` of the terminal's client (D-89)."
+  @spec terminal_id() :: String.t()
+  def terminal_id, do: @terminal
+
+  @doc """
+  The terminal's client (D-89), built into EHOS rather than derived from a deployment: it has no
+  key, no fixed address, no application of its own and no list of resources.
+  """
+  @spec terminal() :: t()
+  def terminal do
+    %__MODULE__{
+      client_id: @terminal,
+      redirect_uri: nil,
+      post_logout_redirect_uri: nil,
+      jwks: %{"keys" => []},
+      own: nil,
+      resources: %{},
+      kind: :terminal
+    }
+  end
+
+  @doc "Whether `client` is the terminal's (D-89)."
+  @spec terminal?(t()) :: boolean()
+  def terminal?(%__MODULE__{kind: kind}), do: kind == :terminal
+
+  @doc """
+  A sign-in's limits for `client`, or for a kind of client, in seconds: `absolute` from the person's sign-in at EHOS, and
+  `idle`, how long a refresh token lives unused. Twelve hours and one hour for a workload's pages
+  (D-66), seven days and three days for the terminal (D-89).
+  """
+  @spec limits(t() | :workload | :terminal) :: %{absolute: pos_integer(), idle: pos_integer()}
+  def limits(%__MODULE__{kind: kind}), do: limits(kind)
+  def limits(:terminal), do: @terminal_limits
+  def limits(:workload), do: @workload_limits
+
+  @doc """
+  Whether `uri` is a redirect the terminal may return to (D-89, RFC 8252 §7.3): `http` to the
+  loopback address `127.0.0.1` or `[::1]`, any port, the path `/callback`, and nothing else. Not
+  `localhost`, which a resolver may send elsewhere (RFC 8252 §8.3).
+
+      iex> Ehos.SignIn.Client.loopback?("http://127.0.0.1:53682/callback")
+      true
+      iex> Ehos.SignIn.Client.loopback?("http://[::1]:8080/callback")
+      true
+      iex> Ehos.SignIn.Client.loopback?("http://localhost:53682/callback")
+      false
+      iex> Ehos.SignIn.Client.loopback?("http://127.0.0.1:53682/callback?x=1")
+      false
+  """
+  @spec loopback?(term()) :: boolean()
+  def loopback?(uri) when is_binary(uri) do
+    Regex.match?(~r"\Ahttp://(127\.0\.0\.1|\[::1\]):([1-9][0-9]{0,4})/callback\z", uri) and
+      port(uri) in 1..65_535
+  end
+
+  def loopback?(_uri), do: false
+
+  defp port(uri), do: URI.parse(uri).port
 
   @doc "The grant types of a client that signs people in."
   @spec sign_in_grants() :: [String.t()]

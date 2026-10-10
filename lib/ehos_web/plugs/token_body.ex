@@ -1,7 +1,8 @@
 defmodule EhosWeb.Plugs.TokenBody do
   @moduledoc """
-  `Plug.Parsers`' body reader, which keeps the token endpoint's form body, and userinfo's, as it
-  was sent in `conn.private[:ehos_token_body]`, beside what the parser decodes from it (#124).
+  `Plug.Parsers`' body reader, which keeps the token endpoint's form body, the revocation
+  endpoint's (D-89) and userinfo's, as it was sent, in `conn.private[:ehos_token_body]`, beside
+  what the parser decodes from it (#124).
 
   `Plug.Parsers` keeps the last value of a repeated key, so `resource=A&resource=B` would be read
   as B alone, where RFC 6749 §3.2 says a parameter is sent at most once. The token endpoint reads
@@ -20,7 +21,7 @@ defmodule EhosWeb.Plugs.TokenBody do
       plug Plug.Parsers, ..., body_reader: {EhosWeb.Plugs.TokenBody, :read_body, []}
   """
 
-  @paths [["oauth", "token"], ["oauth", "userinfo"]]
+  @paths [["oauth", "token"], ["oauth", "revoke"], ["oauth", "userinfo"]]
   @max_bytes 64 * 1024
 
   @doc "Reads the body as `Plug.Conn.read_body/2` does, keeping the token and userinfo bodies."
