@@ -72,32 +72,44 @@ defmodule EhosWeb.DeploymentControllerTest do
   test "is 403 for a caller who may not deploy there, and records it", c do
     conn = deploy(c.conn, person_fixture(), %{environment: c.production.name, image: @image})
 
-    assert %{"errors" => %{"detail" => "this needs ehos.application.deploy" <> _}} =
-             json_response(conn, 403)
+    assert %{
+             "error" => "forbidden",
+             "message" => "The deployment was refused: it needs ehos.application.deploy" <> _
+           } = json_response(conn, 403)
 
     assert [_] = refusals()
   end
 
   test "is 404 for an environment of no name EHOS has, and 422 without the parameters", c do
     conn = deploy(c.conn, c.administrator, %{environment: "nowhere", image: @image})
-    assert json_response(conn, 404)
+
+    assert json_response(conn, 404) == %{
+             "error" => "not_found",
+             "message" => "There is no environment of that name."
+           }
 
     conn = deploy(build_conn(), c.administrator, %{image: @image})
 
-    assert %{"errors" => %{"detail" => "this needs the parameters" <> _}} =
+    assert %{"error" => "invalid", "message" => "A deployment needs the parameters" <> _} =
              json_response(conn, 422)
   end
 
   test "is 422 for an image by tag, or a manifest refused, with its reasons", c do
     by_tag = deploy(c.conn, c.administrator, %{environment: c.production.name, image: "x:1"})
 
-    assert %{"errors" => %{"detail" => "the image is named by digest" <> _}} =
-             json_response(by_tag, 422)
+    assert %{
+             "error" => "invalid_image",
+             "message" => "The deployment was refused: the image is named by digest" <> _
+           } = json_response(by_tag, 422)
 
     refused =
       deploy(build_conn(), c.administrator, %{environment: c.production.name, image: @image}, "{")
 
-    assert %{"errors" => %{"reasons" => [_ | _]}} = json_response(refused, 422)
+    assert %{
+             "error" => "invalid",
+             "message" => "The deployment was refused: the manifest is refused.",
+             "reasons" => [_ | _]
+           } = json_response(refused, 422)
   end
 
   @tag evidence: "FM-28"
@@ -106,8 +118,12 @@ defmodule EhosWeb.DeploymentControllerTest do
 
     conn = deploy(c.conn, c.administrator, %{environment: staging.name, image: @image})
 
-    assert %{"errors" => %{"detail" => "the environment cannot bind" <> _}} =
-             json_response(conn, 409)
+    assert json_response(conn, 409) == %{
+             "error" => "unbound",
+             "message" =>
+               "The deployment was refused: the environment cannot bind what the manifest needs; " <>
+                 "its preview says why."
+           }
 
     assert [%Event{reason: "unbound"}] = refusals()
   end
@@ -118,7 +134,13 @@ defmodule EhosWeb.DeploymentControllerTest do
 
     conn = deploy(c.conn, c.administrator, %{environment: c.production.name, image: @image})
 
-    assert %{"state" => "failed", "failure" => "the Kubernetes API did not answer in time"} =
-             json_response(conn, 502)
+    assert %{
+             "error" => "cluster_refused",
+             "message" =>
+               "The deployment was decided, and the cluster did not take its objects" <> _,
+             "deployment" => _id,
+             "state" => "failed",
+             "failure" => "the Kubernetes API did not answer in time"
+           } = json_response(conn, 502)
   end
 end

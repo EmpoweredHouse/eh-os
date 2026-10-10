@@ -155,8 +155,10 @@ defmodule EhosWeb.ManifestControllerTest do
 
       conn = submit(conn, credential(registrar()), too_large)
 
-      assert %{"errors" => %{"detail" => "a document is at most 1048576 bytes"}} =
-               json_response(conn, 413)
+      assert json_response(conn, 413) == %{
+               "error" => "too_large",
+               "message" => "The document is larger than 1048576 bytes."
+             }
     end
   end
 
