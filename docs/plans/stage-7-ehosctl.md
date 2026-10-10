@@ -22,7 +22,7 @@ issue is closed by hand after its closing comment).
 | 7 · `people` and `deploy` (both) | ☑ merged on 10 October 2026 (eh-os `4b582d3`, ehos-tools `601a7b0`), not released; checked on the local cluster | [#335](https://github.com/EmpoweredHouse/eh-os/issues/335); PR #336; [ehos-tools#83](https://github.com/EmpoweredHouse/ehos-tools/issues/83), ehos-tools PR #84; eh-os-contract#274 |
 | 8 · Environments and resources through the API and `ehosctl` (both) | ☑ merged on 10 October 2026 (eh-os `e4b8668`, `f1c1d6f`; ehos-tools `69da832`), not released; checked on the local cluster | [#337](https://github.com/EmpoweredHouse/eh-os/issues/337); PRs #338, #339 (the mix tasks' removal); [ehos-tools#85](https://github.com/EmpoweredHouse/ehos-tools/issues/85), ehos-tools PR #86 |
 | 9 · Role bindings and a version's approval through the API and `ehosctl` (both) | ☑ merged on 10 October 2026 (eh-os `2cdc62c`; ehos-tools `70aad68`), not released; checked on the local cluster | [#340](https://github.com/EmpoweredHouse/eh-os/issues/340); PR #342; [ehos-tools#87](https://github.com/EmpoweredHouse/ehos-tools/issues/87), ehos-tools PR #88; follow-up #341 |
-| 10 · The audit record, a person's activity and agents through the API and `ehosctl` (both) | ◐ started on 10 October 2026 | [#343](https://github.com/EmpoweredHouse/eh-os/issues/343) |
+| 10 · The audit record, a person's activity and agents through the API and `ehosctl` (both) | ◐ started on 10 October 2026 | [#343](https://github.com/EmpoweredHouse/eh-os/issues/343); PR #345 (the routes); follow-up #344 |
 | 11 · `installation`: where it runs and what it uses (both) | ☐ | |
 | 12 · `verify` (ehos-tools) | ☐ | |
 | 13 · Versions, and what changed (both) | ☐ | |
