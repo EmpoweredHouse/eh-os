@@ -22,20 +22,19 @@ issue is closed by hand after its closing comment).
 | 7 · `people` and `deploy` (both) | ☑ merged on 10 October 2026 (eh-os `4b582d3`, ehos-tools `601a7b0`), not released; checked on the local cluster | [#335](https://github.com/EmpoweredHouse/eh-os/issues/335); PR #336; [ehos-tools#83](https://github.com/EmpoweredHouse/ehos-tools/issues/83), ehos-tools PR #84; eh-os-contract#274 |
 | 8 · Environments and resources through the API and `ehosctl` (both) | ☑ merged on 10 October 2026 (eh-os `e4b8668`, `f1c1d6f`; ehos-tools `69da832`), not released; checked on the local cluster | [#337](https://github.com/EmpoweredHouse/eh-os/issues/337); PRs #338, #339 (the mix tasks' removal); [ehos-tools#85](https://github.com/EmpoweredHouse/ehos-tools/issues/85), ehos-tools PR #86 |
 | 9 · Role bindings and a version's approval through the API and `ehosctl` (both) | ☑ merged on 10 October 2026 (eh-os `2cdc62c`; ehos-tools `70aad68`), not released; checked on the local cluster | [#340](https://github.com/EmpoweredHouse/eh-os/issues/340); PR #342; [ehos-tools#87](https://github.com/EmpoweredHouse/ehos-tools/issues/87), ehos-tools PR #88; follow-up #341 |
-| 10 · The audit record, a person's activity and agents through the API and `ehosctl` (both) | ◐ started on 10 October 2026 | [#343](https://github.com/EmpoweredHouse/eh-os/issues/343); PR #345 (the routes); follow-up #344 |
+| 10 · The audit record, a person's activity and agents through the API and `ehosctl` (both) | ☑ merged on 10 October 2026 (eh-os `1ab3146`, `fc5df71`; ehos-tools `57666b8`), not released; checked on the local cluster | [#343](https://github.com/EmpoweredHouse/eh-os/issues/343); PRs #345, #347 (the cap of 200 agents, #344); [ehos-tools#89](https://github.com/EmpoweredHouse/ehos-tools/issues/89), ehos-tools PR #90; follow-up #346 |
 | 11 · `installation`: where it runs and what it uses (both) | ☐ | |
 | 12 · `verify` (ehos-tools) | ☐ | |
 | 13 · Versions, and what changed (both) | ☐ | |
 | 14 · The closing test | ☐ | |
 | 15 · Close the stage | ☐ | |
 
-**Current:** steps 0 to 9 are merged; `ehosctl` is not released until more commands land (the
-user's choice). A person binds roles, and registers, reviews and activates an application's
-versions, from their terminal, through the console's checks and records. Step 10 has started
-(#343).
+**Current:** steps 0 to 10 are merged; `ehosctl` is not released until more commands land (the
+user's choice). A person reads the audit record, their own activity and their agents, and creates
+agents, from their terminal, as the console's pages show them; a person has at most 200 agents.
 
-**Next:** step 10's routes for the audit record, a person's activity and their agents in eh-os,
-then `ehosctl audit`, `activity` and `agents` in ehos-tools.
+**Next:** step 11, `ehosctl installation`: its plan is a few lines below, and its issue is opened
+when it starts (`stage-step-issue`).
 
 ## Context
 
