@@ -147,13 +147,22 @@ defmodule EhosWeb.VersionControllerTest do
         assert message == EhosWeb.ApplicationLive.refusal({:forbidden, "review"})
       end
 
-      assert [%Event{via: :api}, %Event{via: :api}] = rows("manifest.review", :refused)
+      # The record keeps what was given, a digest that names no version included.
+      assert [known, given] = rows("manifest.review", :refused)
+      assert known.via == :api and known.environment_id == c.staging.id
+      assert given.details["digest"] == unknown.digest
+      assert given.details["environment"] == "nowhere"
     end
 
     test "answers a version or an environment that does not exist, to someone allowed", c do
       unknown = %{c.version | digest: "sha256:" <> String.duplicate("0", 64)}
 
-      for {version, environment} <- [{unknown, c.staging.name}, {c.version, "nowhere"}] do
+      # An environment's id is not its name, here as in an activation.
+      for {version, environment} <- [
+            {unknown, c.staging.name},
+            {c.version, "nowhere"},
+            {c.version, c.staging.id}
+          ] do
         assert %{"error" => "not_found"} =
                  c.conn |> review(c.administrator, version, environment) |> json_response(404)
       end
@@ -192,22 +201,25 @@ defmodule EhosWeb.VersionControllerTest do
 
       later = grown(c.administrator)
 
-      for replacing <- [nil, "sha256:" <> String.duplicate("0", 64)] do
-        body = %{environment: c.staging.name, replacing: replacing}
+      body = %{environment: c.staging.name, replacing: nil}
 
-        assert %{"error" => "changed", "message" => message} =
-                 c.conn |> activate(c.administrator, later, body) |> json_response(409)
+      assert %{"error" => "changed", "message" => message} =
+               c.conn |> activate(c.administrator, later, body) |> json_response(409)
 
-        assert message =~ "changed after the review"
-      end
+      assert message =~ "changed after the review"
 
       assert Applications.version_in_force(c.application, c.staging).id == c.version.id
     end
 
     test "needs replacing, so an activation says what it replaces", c do
+      # A digest of no version, such as the short one the console shows, was never in force:
+      # `changed` would send the caller to review again, which would not change it.
+      short = String.slice(c.version.digest, 0, 19)
+
       for body <- [
             %{environment: c.staging.name},
             %{environment: c.staging.name, replacing: 1},
+            %{environment: c.staging.name, replacing: short},
             %{replacing: nil}
           ] do
         assert %{"error" => "invalid"} =

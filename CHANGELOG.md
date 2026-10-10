@@ -29,8 +29,8 @@ break what the one before it offered.
 - EHOS's API binds and unbinds roles (`docs/role-bindings-api.md`), and lists an application's
   versions, reviews one and activates it in an environment (`docs/versions-api.md`), as the
   Bindings and application pages do, through the same checks and audit record (#340). An
-  activation names the version it replaces, so it is what was reviewed. A refused read of either is
-  recorded, as `role_binding.read` or `manifest.read`.
+  activation names the version it expects to replace, and is refused if another is in force by
+  then. A refused read of either is recorded, as `role_binding.read` or `manifest.read`.
 
 ### Changed
 

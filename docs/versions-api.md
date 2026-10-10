@@ -31,8 +31,9 @@ recorded as `manifest.review`, an allowed one changes nothing and is not. Every 
 recorded, allowed or refused, with what it changed: capabilities and roles added and removed, roles
 that grew or shrank, and descriptions changed under the same name. The record says it came through
 the API, `via: api`, as the console's says `via: console`. A review and an activation ask for the
-capability before they say whether the version or the environment exists, so someone who may not
-is answered 403 whether or not it does, and the record keeps what they gave.
+capability before they look up the version, in the environment named or, when no environment has
+that name, for the whole application, so someone who may not is answered 403 whether or not the
+version exists, and the record keeps what they gave.
 
 An unknown application is answered 404 only to someone who holds `ehos.application.register` at the
 whole platform, and so could see every application, as the application page tells it. Anyone else
@@ -72,9 +73,11 @@ A review is what the console shows before it activates:
   same name; `grants_changed` are those whose kind or principals did, which change what a binding
   lets someone do.
 
-An activation names in `replacing` the digest of the version in force as its review showed it, or
-null when none was. It is required: an activation where another version is in force by then is
-refused, `changed`, so what is activated is what was reviewed.
+An activation names in `replacing` the digest of the version it expects in force there, as its
+review showed it, or null when none was. It is required: an activation where another version is
+in force by then is refused, `changed`, as the console's is after its review. The API does not
+require a review first, as a deployment does not: it is the caller's to show what changes before
+they activate, as `ehosctl apps activate` does, and the record keeps the difference either way.
 
 ## Refusals
 
@@ -83,4 +86,4 @@ refused, `changed`, so what is activated is what was reviewed.
 | 403 | `forbidden` | `ehos.application.register` is not held where the call needs it |
 | 404 | `not_found` | No application of that name, to someone who could see every application; no version of that digest, or no environment of that name, to someone allowed there |
 | 409 | `changed` | The version in force there is not the one `replacing` names: review again |
-| 422 | `invalid` | `environment` missing or not text; `replacing` missing, or neither a digest nor null |
+| 422 | `invalid` | `environment` missing or not text; `replacing` missing, or neither null nor the digest of one of the application's versions |

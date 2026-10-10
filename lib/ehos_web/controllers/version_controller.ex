@@ -83,6 +83,7 @@ defmodule EhosWeb.VersionController do
     else
       {:error, :invalid, message} -> refuse(conn, :unprocessable_entity, :invalid, message)
       {:error, :changed} -> changed(conn, params["environment"])
+      {:error, :unknown_replacing} -> unknown_replacing(conn, name)
       {:error, reason} -> refused(conn, reason, name, "activate in #{params["environment"]}")
     end
   end
@@ -141,6 +142,17 @@ defmodule EhosWeb.VersionController do
 
   defp no_application(conn, name),
     do: refuse(conn, :not_found, :not_found, "No application is named #{name}.")
+
+  # Not `changed`: reviewing again would not change what was sent.
+  defp unknown_replacing(conn, name),
+    do:
+      refuse(
+        conn,
+        :unprocessable_entity,
+        :invalid,
+        "replacing names no version of #{name}: give the whole digest of the version in force " <>
+          "there, as the review shows it, or null for none."
+      )
 
   defp changed(conn, environment),
     do: refuse(conn, :conflict, :changed, ApplicationLive.refusal({:changed, environment}))
