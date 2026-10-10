@@ -26,6 +26,11 @@ break what the one before it offered.
 - The console lists a person's signed-in terminals in their settings, with when each was made,
   last used and ends, and signs any of them out; a people manager signs out every terminal of a
   person from the people page. Each is recorded as `sign_in.revoke` (D-89).
+- EHOS's API reads and manages environments and resources, as their console pages do
+  (`docs/environments-api.md`, #337), and tells a person's terminal their roles and applications
+  (`docs/terminal-api.md`, #328). These routes refuse with
+  `{"error": "<code>", "message": "<sentence>"}`, in `docs/refusals.md`'s words, as the people's
+  routes and a deployment do.
 - EHOS's API binds and unbinds roles (`docs/role-bindings-api.md`), and lists an application's
   versions, reviews one and activates it in an environment (`docs/versions-api.md`), as the
   Bindings and application pages do, through the same checks and audit record (#340). An
@@ -36,6 +41,14 @@ break what the one before it offered.
 
 - A manifest submission's 403 and 422 answer `{"error": "<code>", "message": "<sentence>"}`, with
   the reasons in `reasons` instead of `errors.reasons` (#340).
+
+### Removed
+
+- `mix ehos.invite`, `mix ehos.environment.create` and `mix ehos.environment.write_objects`
+  (D-87, #337). People are invited and environments created in the console or with `ehosctl`; the
+  first administrator from source is `mix run -e 'Ehos.Release.invite("you@example.com")'`, as a
+  release's is `bin/ehos eval`, and writing the objects of environments from before 0.3.0 is
+  `Ehos.Release.write_environment_objects()`, either way.
 
 ## [0.4.0] - 2026-10-09
 

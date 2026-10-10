@@ -6,7 +6,6 @@ defmodule Ehos.ReleaseEnvironmentTest do
 
   alias Ehos.Environments
   alias Ehos.Release
-  alias Mix.Tasks.Ehos.Environment.Create
 
   # D-58: the release command writes the environment's object, as the console does.
   setup do
@@ -59,27 +58,6 @@ defmodule Ehos.ReleaseEnvironmentTest do
     end
   end
 
-  test "mix ehos.environment.create creates from source, and says how to call it" do
-    output = capture_io(fn -> Create.run(["review-1", "--type", "ephemeral"]) end)
-
-    assert output =~ "Created the ephemeral environment review-1."
-    assert Environments.get_environment_by_name("review-1")
-
-    for args <- [
-          [],
-          ["review-2"],
-          ["review-2", "--type"],
-          ["a", "b", "--type", "ephemeral"],
-          ["x", "--kind", "ephemeral"]
-        ] do
-      assert_raise Mix.Error,
-                   "usage: mix ehos.environment.create NAME --type production|ephemeral",
-                   fn ->
-                     Create.run(args)
-                   end
-    end
-  end
-
   describe "writing the objects of environments made before 0.3.0" do
     import Ehos.AuthorityFixtures
 
@@ -109,6 +87,13 @@ defmodule Ehos.ReleaseEnvironmentTest do
       assert Enum.sort(written) == Enum.sort([staging.id, production.id])
       refute_received {:written, _removed}
       assert output =~ "Wrote the object of production."
+      assert output =~ "Wrote the object of staging."
+    end
+
+    test "the release command writes them through the repository it starts, or the one running" do
+      environment_fixture(%{name: "staging"})
+
+      output = capture_io(fn -> assert Release.write_environment_objects() == :ok end)
       assert output =~ "Wrote the object of staging."
     end
 
