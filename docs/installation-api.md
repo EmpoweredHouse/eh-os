@@ -1,0 +1,97 @@
+# The installation API
+
+An installation is one EHOS and everything it runs. This call says where it runs and what it uses,
+as the console's Installation page shows it, through the same function: what the installer said it
+is, each node's capacity and use now, and each environment's quota, what is requested against it,
+and what it and each of its applications use now
+([D-90](adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md)).
+`ehosctl installation` is built on it. Set by Stage 7's step 11
+([#349](https://github.com/EmpoweredHouse/eh-os/issues/349)).
+
+## Calling it
+
+The call carries a credential for the audience `ehos` ([terminal-api.md](terminal-api.md)). At most
+600 calls a minute reach it from one principal, counted with the environments', the role bindings',
+the versions' and the audit record's. A refusal is `{"error": "<code>", "message": "<sentence>"}`,
+with the code of [refusals.md](refusals.md).
+
+| Call | Needs | Answer |
+| --- | --- | --- |
+| `GET /api/installation` | One of the platform capabilities ([D-82](adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md)), held anywhere, as for the environments | 200, the reading below |
+
+A refused read is recorded as `installation.read`; an allowed one is not.
+
+## The reading
+
+```json
+{
+  "installation": {
+    "name": "trial",
+    "provider": "oci",
+    "region": "eu-frankfurt-1",
+    "size": "4 OCPUs, 24 GB",
+    "console": "https://ehos.152-70-8-238.sslip.io"
+  },
+  "cluster": "available",
+  "usage": "available",
+  "nodes": [
+    {
+      "name": "ehos-trial",
+      "capacity": {"cpu_millicores": 4000, "memory_bytes": 25125130240},
+      "allocatable": {"cpu_millicores": 4000, "memory_bytes": 25125130240},
+      "used": {"cpu_millicores": 640, "memory_bytes": 6442450944}
+    }
+  ],
+  "environments": [
+    {
+      "name": "production",
+      "quota": {
+        "cpu_requests_millicores": 2000,
+        "memory_requests_bytes": 4294967296,
+        "memory_limits_bytes": 8589934592,
+        "pods": 20
+      },
+      "requested": {
+        "cpu_requests_millicores": 200,
+        "memory_requests_bytes": 536870912,
+        "memory_limits_bytes": 1073741824,
+        "pods": 2
+      },
+      "used": {"cpu_millicores": 18, "memory_bytes": 569905152},
+      "applications": [
+        {"name": "ledger", "pods": 1, "used": {"cpu_millicores": 9, "memory_bytes": 294752256}}
+      ]
+    }
+  ]
+}
+```
+
+- **`installation`** is what `mix ehos.install` or `mix ehos.cluster` gave the chart, and the
+  console's address. `name`, `provider`, `region` and `size` are each null when nothing was said:
+  an installation made by hand says nothing. `size` is in the provider's own terms; a size left to
+  the module's default is not said, and the nodes' capacity shows it.
+- **CPU is in millicores and memory in bytes**, whole numbers, as Kubernetes counts them.
+- **A node** has its `capacity`, what it lets pods have of it (`allocatable`), and what it uses now
+  (`used`).
+- **An environment** is every one EHOS knows, by name.
+  - `quota` is what its namespace may request at most.
+  - `requested` is what its pods request against that quota now. The quota limits requests, not
+    use: a pod may use more than it requested, up to its limit.
+  - `used` is what its pods use now, and `applications` each application's share, by the label
+    the operator gives its pods.
+  - An environment whose namespace the operator has not made yet has `quota` and `requested`
+    null.
+- **`used` is a reading of metrics-server**, over a window of about 15 seconds, not an average
+  over time.
+- **`usage` is `unavailable`** when the cluster's metrics API could not be read, as on a cluster
+  without metrics-server. Every `used` is then null, and the rest is shown.
+- **`cluster` is `unavailable`** when the nodes or the quotas could not be listed. `nodes` is then
+  empty and every `quota` null, and the description is still shown.
+
+Either is a 200: the reading says what it could not read, rather than refusing the call.
+
+## Refusals
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 403 | `forbidden` | None of the platform capabilities is held |

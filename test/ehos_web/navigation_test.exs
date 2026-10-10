@@ -66,21 +66,27 @@ defmodule EhosWeb.NavigationTest do
       view = settings(conn, person)
       refute has_element?(view, "#nav-environments")
       refute has_element?(view, "#nav-resources")
+      refute has_element?(view, "#nav-installation")
 
-      for path <- [~p"/environments", ~p"/environments/#{environment.name}", ~p"/resources"] do
+      for path <- [
+            ~p"/environments",
+            ~p"/environments/#{environment.name}",
+            ~p"/resources",
+            ~p"/installation"
+          ] do
         assert {:error, {:redirect, %{to: "/"}}} = conn |> log_in_person(person) |> live(path)
       end
     end
   end
 
   @tag evidence: "D-82"
-  test "a platform capability at any scope shows the environments and the resources", %{
-    conn: conn
-  } do
+  test "a platform capability at any scope shows the environments, the resources and the installation",
+       %{conn: conn} do
     view = settings(conn, platform_viewer_fixture())
 
     assert has_element?(view, "#nav-environments")
     assert has_element?(view, "#nav-resources")
+    assert has_element?(view, "#nav-installation")
   end
 
   defp links(view) do
@@ -115,6 +121,8 @@ defmodule EhosWeb.NavigationTest do
     conn = log_in_person(conn, administrator)
     # /environments reads what the operator reported.
     Mox.stub(Ehos.Environments.ClusterMock, :environment_statuses, fn -> {:ok, %{}} end)
+    # /installation reads the cluster's nodes, quotas and metrics.
+    Mox.stub(Ehos.Installation.ClusterMock, :list, fn _kind -> {:ok, []} end)
 
     for link <- EhosWeb.Navigation.links(administrator) do
       assert {:ok, _view, _html} = live(conn, link.to)

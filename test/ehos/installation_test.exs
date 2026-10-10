@@ -183,12 +183,11 @@ defmodule Ehos.InstallationTest do
              )
     end
 
-    test "opens to a platform operator, who is not an administrator" do
-      deployer = person_fixture()
-      bind_role(deployer, "ehos.platform_operator")
+    test "opens to a platform capability held for one application only" do
       stub!(%{})
 
-      assert {:ok, %{cluster: :available}} = Installation.read(Scope.for_person(deployer))
+      assert {:ok, %{cluster: :available}} =
+               Installation.read(Scope.for_person(platform_viewer_fixture()))
     end
   end
 

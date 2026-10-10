@@ -125,21 +125,23 @@ defmodule Ehos.Installation do
   defp fields(object) do
     case Map.keys(object) -- Map.keys(@fields) do
       [] ->
-        Enum.reduce_while(object, {:ok, %{}}, fn {key, value}, {:ok, fields} ->
-          if text?(value),
-            do: {:cont, {:ok, Map.put(fields, Map.fetch!(@fields, key), value)}},
-            else:
-              {:halt,
-               {:error,
-                "the installation's #{key} is not a line of text of at most " <>
-                  "#{@max_field_length} characters"}}
-        end)
+        Enum.reduce_while(object, {:ok, %{}}, &field/2)
 
       unknown ->
         {:error,
          "the installation's description has fields EHOS does not know: " <>
            Enum.join(Enum.sort(unknown), ", ")}
     end
+  end
+
+  defp field({key, value}, {:ok, fields}) do
+    if text?(value),
+      do: {:cont, {:ok, Map.put(fields, Map.fetch!(@fields, key), value)}},
+      else:
+        {:halt,
+         {:error,
+          "the installation's #{key} is not a line of text of at most " <>
+            "#{@max_field_length} characters"}}
   end
 
   defp text?(value) do

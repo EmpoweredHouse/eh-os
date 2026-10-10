@@ -251,6 +251,7 @@ defmodule Ehos.Cluster do
 
   defp result(verb, {:ok, object}) when verb in [:get, :list, :list_all_namespaces],
     do: {:ok, object}
+
   defp result(_verb, {:ok, _object}), do: :ok
   defp result(_verb, {:error, %K8s.Client.APIError{} = error}), do: {:error, reason(error)}
   defp result(_verb, {:error, reason}), do: {:error, reason}
