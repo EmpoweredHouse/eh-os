@@ -400,8 +400,12 @@ defmodule Ehos.RoleBindings do
     end
   end
 
-  defp bound_capabilities(principal, application_id, environment_id, in_force) do
-    for role <- application_roles(principal, application_id, environment_id),
+  defp bound_capabilities(principal, application_id, environment_id, in_force),
+    do: principal |> application_roles(application_id, environment_id) |> granted_by(in_force)
+
+  # What `roles` grant, by the roles in force there.
+  defp granted_by(roles, in_force) do
+    for role <- roles,
         capability <- Map.get(in_force, role, []),
         into: MapSet.new(),
         do: capability
@@ -417,15 +421,21 @@ defmodule Ehos.RoleBindings do
 
   def application_roles(%{id: principal_id}, application_id, environment_id) do
     Repo.all(
-      from b in RoleBinding,
-        left_join: p in Person,
-        on: p.id == b.principal_id,
-        where: b.principal_id == ^principal_id and is_nil(p.disabled_at),
+      from b in held_application_roles([principal_id]),
         where: b.application_id == ^application_id and b.environment_id == ^environment_id,
-        where: not like(b.role, "ehos.%"),
         order_by: b.role,
         select: b.role
     )
+  end
+
+  # The application's roles bound to the principals, of a person only while they are not disabled:
+  # what `application_roles/3` reads for one, and the listing for every agent's owner at once.
+  defp held_application_roles(principal_ids) do
+    from b in RoleBinding,
+      left_join: p in Person,
+      on: p.id == b.principal_id,
+      where: b.principal_id in ^principal_ids and is_nil(p.disabled_at),
+      where: not like(b.role, "ehos.%")
   end
 
   @doc """
@@ -581,6 +591,8 @@ defmodule Ehos.RoleBindings do
       )
       |> Map.new()
 
+    held = owners_roles(bindings, owners)
+
     for binding <- bindings do
       %{kind: kind, label: label} = Map.fetch!(labels, binding.principal_id)
 
@@ -589,33 +601,64 @@ defmodule Ehos.RoleBindings do
         principal: label,
         kind: kind,
         gone?: gone?(binding, in_force),
-        beyond_owner?: beyond_owner?(binding, owners[binding.principal_id], in_force)
+        beyond_owner?: beyond_owner?(binding, owners[binding.principal_id], in_force, held)
       }
     end
   end
 
-  # The roles in force for each application × environment the bindings are in.
+  # The roles in force for each application × environment the bindings are in, in two queries for
+  # all of them (#329); none in force is no roles, as `in_force/2` says it.
   defp in_force_for(bindings) do
     bindings
     |> Enum.filter(& &1.environment_id)
     |> Enum.map(&{&1.application_id, &1.environment_id})
     |> Enum.uniq()
-    |> Map.new(fn {a, e} = key -> {key, in_force(a, e)} end)
+    |> then(fn pairs ->
+      in_force = Applications.roles_in_force(pairs)
+      Map.new(pairs, &{&1, Map.get(in_force, &1, %{})})
+    end)
   end
 
-  defp beyond_owner?(_binding, nil, _in_force), do: false
+  # The application's roles each agent's owner holds where the agent holds one, in one query for all
+  # of them (#329), as `application_roles/3` reads them: a disabled owner holds none.
+  defp owners_roles(bindings, owners) do
+    held =
+      for %RoleBinding{role: role, environment_id: environment_id} = binding <- bindings,
+          environment_id,
+          not String.starts_with?(role, "ehos."),
+          owner_id = owners[binding.principal_id],
+          uniq: true,
+          do: {owner_id, binding.application_id}
 
-  defp beyond_owner?(%RoleBinding{role: "ehos." <> _} = binding, owner_id, in_force) do
+    if held == [] do
+      %{}
+    else
+      {owner_ids, application_ids} = held |> Enum.unzip()
+
+      Repo.all(
+        from b in held_application_roles(Enum.uniq(owner_ids)),
+          where: b.application_id in ^Enum.uniq(application_ids),
+          select: {{b.principal_id, b.application_id, b.environment_id}, b.role}
+      )
+      |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+    end
+  end
+
+  defp beyond_owner?(_binding, nil, _in_force, _held), do: false
+
+  defp beyond_owner?(%RoleBinding{role: "ehos." <> _} = binding, owner_id, in_force, _held) do
     owner = %Person{id: owner_id}
     scope = scope_of(binding)
     binding |> granted(in_force) |> Enum.any?(&(not Authority.allowed?(owner, &1, scope)))
   end
 
-  # The owner's capabilities there are read once, against the roles in force already loaded.
-  defp beyond_owner?(binding, owner_id, in_force) do
+  # The owner's capabilities there, from their roles and the roles in force already loaded.
+  defp beyond_owner?(binding, owner_id, in_force, held) do
     %RoleBinding{application_id: application_id, environment_id: environment_id} = binding
     roles = in_force[{application_id, environment_id}]
-    owners = bound_capabilities(%Person{id: owner_id}, application_id, environment_id, roles)
+
+    owners = held |> Map.get({owner_id, application_id, environment_id}, []) |> granted_by(roles)
+
     binding |> granted(in_force) |> Enum.any?(&(not MapSet.member?(owners, &1)))
   end
 
