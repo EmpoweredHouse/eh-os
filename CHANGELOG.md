@@ -26,6 +26,16 @@ break what the one before it offered.
 - The console lists a person's signed-in terminals in their settings, with when each was made,
   last used and ends, and signs any of them out; a people manager signs out every terminal of a
   person from the people page. Each is recorded as `sign_in.revoke` (D-89).
+- EHOS's API binds and unbinds roles (`docs/role-bindings-api.md`), and lists an application's
+  versions, reviews one and activates it in an environment (`docs/versions-api.md`), as the
+  Bindings and application pages do, through the same checks and audit record (#340). An
+  activation names the version it replaces, so it is what was reviewed. A refused read of either is
+  recorded, as `role_binding.read` or `manifest.read`.
+
+### Changed
+
+- A manifest submission's 403 and 422 answer `{"error": "<code>", "message": "<sentence>"}`, with
+  the reasons in `reasons` instead of `errors.reasons` (#340).
 
 ## [0.4.0] - 2026-10-09
 

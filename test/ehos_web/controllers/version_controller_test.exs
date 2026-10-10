@@ -1,0 +1,247 @@
+defmodule EhosWeb.VersionControllerTest do
+  # Stage 7, step 9 (#340): an application's versions, a review and an activation through EHOS's
+  # API, with the application page's checks, records and sentences.
+  use EhosWeb.ConnCase, async: true
+
+  import Ecto.Query
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications
+  alias Ehos.Audit.Event
+  alias Ehos.Credentials
+  alias Ehos.Repo
+
+  @moduletag evidence: "D-32"
+
+  setup do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    version = submit_manifest!(administrator)
+
+    %{
+      administrator: administrator,
+      version: version,
+      application: Applications.get_application_by_name("taxvision"),
+      staging: environment_fixture(),
+      nobody: person_fixture()
+    }
+  end
+
+  defp as(conn, person) do
+    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person), :ehos)
+
+    conn
+    |> put_req_header("authorization", "Bearer #{token}")
+    |> put_req_header("content-type", "application/json")
+  end
+
+  defp rows(action, outcome) do
+    Repo.all(
+      from e in Event,
+        where: e.action == ^action and e.outcome == ^outcome,
+        order_by: e.occurred_at
+    )
+  end
+
+  # A later version of taxvision: its accountant may also do what a new capability does.
+  defp grown(administrator) do
+    document = manifest_fixture()
+    [first | _] = document["capabilities"]
+    added = %{first | "name" => "taxvision.close_month", "command" => "close_month"}
+
+    document
+    |> Map.update!("capabilities", &[added | &1])
+    |> Map.update!("roles", fn [role] ->
+      [%{role | "capabilities" => ["taxvision.close_month" | role["capabilities"]]}]
+    end)
+    |> then(&submit_manifest!(administrator, &1))
+  end
+
+  defp review(conn, person, version, environment) do
+    conn
+    |> as(person)
+    |> get(
+      ~p"/api/applications/taxvision/versions/#{version.digest}/review?environment=#{environment}"
+    )
+  end
+
+  defp activate(conn, person, version, body) do
+    conn
+    |> as(person)
+    |> post(~p"/api/applications/taxvision/versions/#{version.digest}/activate", body)
+  end
+
+  describe "listing the versions" do
+    test "lists the versions with their roles, and each environment with what is in force", c do
+      assert %{"application" => "taxvision", "versions" => [listed], "environments" => envs} =
+               c.conn
+               |> as(c.administrator)
+               |> get(~p"/api/applications/taxvision/versions")
+               |> json_response(200)
+
+      assert listed["digest"] == c.version.digest
+      assert [%{"name" => "taxvision.accountant", "capabilities" => [_ | _]}] = listed["roles"]
+      assert %{"name" => c.staging.name, "in_force" => nil} in envs
+    end
+
+    test "tells an unknown application only to someone who could see every application", c do
+      assert %{"error" => "not_found"} =
+               c.conn
+               |> as(c.administrator)
+               |> get(~p"/api/applications/nothing-here/versions")
+               |> json_response(404)
+
+      for name <- ["nothing-here", "taxvision"] do
+        assert %{"error" => "forbidden"} =
+                 c.conn
+                 |> as(c.nobody)
+                 |> get(~p"/api/applications/#{name}/versions")
+                 |> json_response(403)
+      end
+
+      assert [unknown, known] = rows("manifest.read", :refused)
+      assert unknown.details["application"] == "nothing-here"
+      assert known.application_id == c.application.id
+      assert known.reason == "missing_capability" and known.via == :api
+    end
+  end
+
+  describe "reviewing" do
+    test "shows what activating a version would change against what is in force", c do
+      assert %{"review" => review} =
+               c.conn |> review(c.administrator, c.version, c.staging.name) |> json_response(200)
+
+      assert %{
+               "application" => "taxvision",
+               "environment" => environment,
+               "version" => digest,
+               "in_force" => nil,
+               "authority" => "changed"
+             } = review
+
+      assert environment == c.staging.name and digest == c.version.digest
+      assert review["diff"]["roles_added"] == ["taxvision.accountant"]
+      assert [%{"name" => "taxvision.accountant"}] = review["described"]["roles_added"]
+
+      {:ok, _in_force} =
+        Applications.activate(Scope.for_person(c.administrator), c.version, c.staging)
+
+      later = grown(c.administrator)
+
+      assert %{"review" => %{"in_force" => in_force, "diff" => diff}} =
+               c.conn |> review(c.administrator, later, c.staging.name) |> json_response(200)
+
+      assert in_force == c.version.digest
+      assert diff["roles_grown"] == %{"taxvision.accountant" => ["taxvision.close_month"]}
+    end
+
+    test "refuses someone who may not activate there, recorded, whatever the names", c do
+      unknown = %{c.version | digest: "sha256:" <> String.duplicate("0", 64)}
+
+      for {version, environment} <- [{c.version, c.staging.name}, {unknown, "nowhere"}] do
+        assert %{"error" => "forbidden", "message" => message} =
+                 c.conn |> review(c.nobody, version, environment) |> json_response(403)
+
+        assert message == EhosWeb.ApplicationLive.refusal({:forbidden, "review"})
+      end
+
+      assert [%Event{via: :api}, %Event{via: :api}] = rows("manifest.review", :refused)
+    end
+
+    test "answers a version or an environment that does not exist, to someone allowed", c do
+      unknown = %{c.version | digest: "sha256:" <> String.duplicate("0", 64)}
+
+      for {version, environment} <- [{unknown, c.staging.name}, {c.version, "nowhere"}] do
+        assert %{"error" => "not_found"} =
+                 c.conn |> review(c.administrator, version, environment) |> json_response(404)
+      end
+
+      assert %{"error" => "invalid"} =
+               c.conn
+               |> as(c.administrator)
+               |> get(~p"/api/applications/taxvision/versions/#{c.version.digest}/review")
+               |> json_response(422)
+    end
+  end
+
+  describe "activating" do
+    test "puts the version in force where the one reviewed is still in force, recorded", c do
+      body = %{environment: c.staging.name, replacing: nil}
+
+      assert %{"in_force" => %{"version" => digest, "environment" => environment}} =
+               c.conn |> activate(c.administrator, c.version, body) |> json_response(200)
+
+      assert digest == c.version.digest and environment == c.staging.name
+      assert Applications.version_in_force(c.application, c.staging).id == c.version.id
+
+      assert [%Event{via: :api, details: %{"digest" => ^digest}}] =
+               rows("manifest.activate", :allowed)
+
+      later = grown(c.administrator)
+      body = %{environment: c.staging.name, replacing: c.version.digest}
+
+      assert %{"in_force" => _} =
+               c.conn |> activate(c.administrator, later, body) |> json_response(200)
+    end
+
+    test "refuses an activation after the version in force changed since the review", c do
+      {:ok, _in_force} =
+        Applications.activate(Scope.for_person(c.administrator), c.version, c.staging)
+
+      later = grown(c.administrator)
+
+      for replacing <- [nil, "sha256:" <> String.duplicate("0", 64)] do
+        body = %{environment: c.staging.name, replacing: replacing}
+
+        assert %{"error" => "changed", "message" => message} =
+                 c.conn |> activate(c.administrator, later, body) |> json_response(409)
+
+        assert message =~ "changed after the review"
+      end
+
+      assert Applications.version_in_force(c.application, c.staging).id == c.version.id
+    end
+
+    test "needs replacing, so an activation says what it replaces", c do
+      for body <- [
+            %{environment: c.staging.name},
+            %{environment: c.staging.name, replacing: 1},
+            %{replacing: nil}
+          ] do
+        assert %{"error" => "invalid"} =
+                 c.conn |> activate(c.administrator, c.version, body) |> json_response(422)
+      end
+
+      assert rows("manifest.activate", :allowed) == []
+    end
+
+    test "refuses someone who may not activate there before the version is looked up", c do
+      unknown = %{c.version | digest: "sha256:" <> String.duplicate("0", 64)}
+
+      for version <- [c.version, unknown] do
+        body = %{environment: c.staging.name, replacing: nil}
+
+        assert %{"error" => "forbidden"} =
+                 c.conn |> activate(c.nobody, version, body) |> json_response(403)
+      end
+
+      assert [first, second] = rows("manifest.activate", :refused)
+      assert first.details["digest"] == c.version.digest
+      assert second.details["digest"] == unknown.digest
+      assert first.environment_id == c.staging.id
+    end
+
+    test "answers a version or an environment that does not exist, to someone allowed", c do
+      unknown = %{c.version | digest: "sha256:" <> String.duplicate("0", 64)}
+
+      for {version, environment} <- [{unknown, c.staging.name}, {c.version, "nowhere"}] do
+        body = %{environment: environment, replacing: nil}
+
+        assert %{"error" => "not_found"} =
+                 c.conn |> activate(c.administrator, version, body) |> json_response(404)
+      end
+    end
+  end
+end

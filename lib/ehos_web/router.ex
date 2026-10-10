@@ -82,8 +82,8 @@ defmodule EhosWeb.Router do
     post "/deployments", DeploymentController, :create
   end
 
-  # Stage 7, step 8 (#337): the environments and resources, as their pages manage them, at most 600
-  # calls a minute per principal.
+  # Stage 7, steps 8 and 9 (#337, #340): the environments and resources, role bindings and an
+  # application's versions, as their pages manage them, at most 600 calls a minute per principal.
   pipeline :platform_api do
     plug EhosWeb.Plugs.RateLimit, name: :platform_api, limit: 600, window_ms: 60_000
   end
@@ -99,6 +99,13 @@ defmodule EhosWeb.Router do
     delete "/environments/:name/bindings/:id", EnvironmentController, :unbind
     get "/resources", ResourceController, :index
     post "/resources/:name/classify", ResourceController, :classify
+    get "/role-bindings", RoleBindingController, :index
+    get "/role-bindings/principals", RoleBindingController, :principals
+    post "/role-bindings", RoleBindingController, :create
+    delete "/role-bindings/:id", RoleBindingController, :delete
+    get "/applications/:name/versions", VersionController, :index
+    get "/applications/:name/versions/:digest/review", VersionController, :review
+    post "/applications/:name/versions/:digest/activate", VersionController, :activate
   end
 
   # Stage 7, step 5 (#328): what a person's terminal reads of itself, at most 600 calls a minute per

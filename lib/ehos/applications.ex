@@ -542,6 +542,164 @@ defmodule Ehos.Applications do
     }
   end
 
+  ## Through EHOS's API
+
+  @doc """
+  The application named `name` with what its page shows of it (`overview/2`), for EHOS's API
+  (Stage 7, step 9, #340). An unknown name is `:no_application` only for someone who holds
+  `ehos.application.register` at the whole platform, and so could see every application, as the
+  application page tells it. Anyone else not allowed is refused, recorded as a refused
+  `manifest.read`, which an allowed read is not.
+  """
+  @spec versions(Scope.t() | nil, String.t()) ::
+          {:ok, Application.t(), map()} | {:error, :forbidden | :no_application}
+  def versions(scope, name) when is_binary(name) do
+    given = %{"application" => Audit.given(name)}
+
+    case named(scope, name) do
+      {:ok, application} ->
+        case overview(scope, application) do
+          {:ok, overview} ->
+            {:ok, application, overview}
+
+          {:error, :forbidden} = refused ->
+            _ = refuse_read(scope, given, scope: {:application, application.id})
+            refused
+        end
+
+      {:error, :forbidden} = refused ->
+        _ = refuse_read(scope, given, [])
+        refused
+
+      {:error, :no_application} = nothing ->
+        nothing
+    end
+  end
+
+  defp refuse_read(scope, details, entry),
+    do:
+      Audit.refused(
+        scope,
+        "manifest.read",
+        :missing_capability,
+        Keyword.merge([capability: @register, details: details], entry)
+      )
+
+  @doc """
+  `review/4`, with the application, the version and the environment named as EHOS's API names
+  them: by the application's name, the version's digest and the environment's name. The review
+  authorizes before it says whether the version or the environment exists, as on the console; an
+  unknown application is told as `versions/2` tells it.
+  """
+  @spec review_named(Scope.t() | nil, String.t(), String.t(), String.t()) ::
+          {:ok, map()} | {:error, :forbidden | :not_found | :no_application}
+  def review_named(scope, name, digest, environment_name)
+      when is_binary(name) and is_binary(digest) and is_binary(environment_name) do
+    given = %{"application" => name, "digest" => digest, "environment" => environment_name}
+
+    with {:ok, application} <- named_for(scope, "manifest.review", name, given) do
+      version = get_version_by_digest(application, digest)
+      environment = Ehos.Environments.get_environment_by_name(environment_name)
+
+      # A name that names no environment is authorized as the whole application is, and kept
+      # as given, as review/4 keeps an id that names none.
+      review(
+        scope,
+        application,
+        version && version.id,
+        if(environment, do: environment.id, else: environment_name)
+      )
+    end
+  end
+
+  @doc """
+  `activate/4`, named as `review_named/4` names it. `replacing` is the digest of the version in
+  force there as the review showed it, or nil for none: an activation where another is in force by
+  then is refused, `:changed`, so it is exactly what was reviewed. Someone who may not activate
+  there is refused, and recorded with what they gave, before the version is looked up.
+  """
+  @spec activate_named(Scope.t() | nil, String.t(), String.t(), String.t(), String.t() | nil) ::
+          {:ok, VersionInForce.t()}
+          | {:error, :forbidden | :changed | :not_found | :no_application}
+  def activate_named(scope, name, digest, environment_name, replacing)
+      when is_binary(name) and is_binary(digest) and is_binary(environment_name) and
+             (is_binary(replacing) or is_nil(replacing)) do
+    given = %{"application" => name, "digest" => digest, "environment" => environment_name}
+
+    with {:ok, application} <- named_for(scope, "manifest.activate", name, given),
+         environment = Ehos.Environments.get_environment_by_name(environment_name),
+         :ok <- may_activate(scope, application, environment, given),
+         {:ok, version} <- found(get_version_by_digest(application, digest)),
+         {:ok, environment} <- found(environment) do
+      activate(scope, version, environment, replacing: replacing_id(application, replacing))
+    end
+  end
+
+  defp found(nil), do: {:error, :not_found}
+  defp found(found), do: {:ok, found}
+
+  # As the application page: only someone who could see every application learns that a name
+  # names none.
+  defp named(scope, name) do
+    case get_application_by_name(name) do
+      %Application{} = application ->
+        {:ok, application}
+
+      nil ->
+        if authorize(scope, :platform) == :ok,
+          do: {:error, :no_application},
+          else: {:error, :forbidden}
+    end
+  end
+
+  defp named_for(scope, action, name, given) do
+    with {:error, :forbidden} = refused <- named(scope, name) do
+      _ = Audit.refused(scope, action, :forbidden, capability: @register, details: cut(given))
+      refused
+    end
+  end
+
+  # Where the activation is decided: the environment, or the whole application when no environment
+  # has that name, which is then not found.
+  defp may_activate(scope, application, environment, given) do
+    at =
+      if environment,
+        do: {:application, application.id, environment.id},
+        else: {:application, application.id}
+
+    with {:error, :forbidden} = refused <- authorize(scope, at) do
+      _ =
+        Audit.refused(scope, "manifest.activate", :forbidden,
+          capability: @register,
+          scope: at,
+          details: cut(given)
+        )
+
+      refused
+    end
+  end
+
+  # What a caller gave, as the record keeps it (D-46): each value cut as `Audit.given/1` cuts it,
+  # but a digest in its form whole, 71 characters, so the row names the version it was about.
+  defp cut(given), do: Map.new(given, fn {key, value} -> {key, kept(key, value)} end)
+
+  defp kept("digest", digest) when is_binary(digest),
+    do: if(digest =~ ~r/\Asha256:[0-9a-f]{64}\z/, do: digest, else: Audit.given(digest))
+
+  defp kept(_key, value), do: Audit.given(value)
+
+  # The id of the version a review showed in force. A digest the application has no version of
+  # was never in force, so it is kept as it is: activate/4 compares it with an id, which it never
+  # equals, and answers `:changed`.
+  defp replacing_id(_application, nil), do: nil
+
+  defp replacing_id(application, digest) do
+    case get_version_by_digest(application, digest) do
+      %ManifestVersion{id: id} -> id
+      nil -> digest
+    end
+  end
+
   defp authorize(scope, authority_scope) do
     if Authority.allowed?(scope && scope.person, @register, authority_scope),
       do: :ok,
@@ -600,6 +758,11 @@ defmodule Ehos.Applications do
       :error -> nil
     end
   end
+
+  @doc "Gets the application's version with this digest, or nil."
+  @spec get_version_by_digest(Application.t(), String.t()) :: ManifestVersion.t() | nil
+  def get_version_by_digest(%Application{id: application_id}, digest) when is_binary(digest),
+    do: Repo.get_by(ManifestVersion, application_id: application_id, digest: digest)
 
   @doc "The version of the application in force in `environment`, or nil."
   @spec version_in_force(Application.t(), Environment.t()) :: ManifestVersion.t() | nil

@@ -1,0 +1,86 @@
+# The versions API
+
+An application's manifest is kept as a version, and a version is in force in no environment until
+someone activates it there ([D-32](adr/0032-application-manifest.md),
+[D-52](adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md)). These calls do what the
+console's application page does: list the versions, review what activating one would change, and
+activate it, through the same functions, with the same checks and the same audit record. Submitting
+a manifest is `POST /api/applications/manifests` ([manifest.md](manifest.md)).
+`ehosctl apps register | review | activate` is built on them. Set by Stage 7's step 9
+([#340](https://github.com/EmpoweredHouse/eh-os/issues/340)).
+
+## Calling it
+
+Every call carries a credential for the audience `ehos` ([terminal-api.md](terminal-api.md)), and
+a body, where there is one, as `application/json`. At most 600 calls a minute reach these routes
+from one principal, counted with the environments' and the role bindings'. A refusal is
+`{"error": "<code>", "message": "<sentence>"}`, with the code of [refusals.md](refusals.md) and the
+page's own sentence.
+
+An application and an environment are named by their names, and a version by its digest,
+`sha256:` and 64 hexadecimal digits, which the submission and the listing give.
+
+## Who may do what
+
+Each call needs `ehos.application.register`. Listing needs it for the application or in any of its
+environments, and lists only the environments where it is held. Reviewing and activating need it
+for the application in that environment.
+
+A refused listing is recorded as `manifest.read`, an allowed one is not. A refused review is
+recorded as `manifest.review`, an allowed one changes nothing and is not. Every activation is
+recorded, allowed or refused, with what it changed: capabilities and roles added and removed, roles
+that grew or shrank, and descriptions changed under the same name. The record says it came through
+the API, `via: api`, as the console's says `via: console`. A review and an activation ask for the
+capability before they say whether the version or the environment exists, so someone who may not
+is answered 403 whether or not it does, and the record keeps what they gave.
+
+An unknown application is answered 404 only to someone who holds `ehos.application.register` at the
+whole platform, and so could see every application, as the application page tells it. Anyone else
+is answered 403.
+
+## The calls
+
+| Call | Answer |
+| --- | --- |
+| `GET /api/applications/:name/versions` | 200 `{"application", "versions": [...], "environments": [...]}` |
+| `GET /api/applications/:name/versions/:digest/review?environment=E` | 200 `{"review": {...}}` |
+| `POST /api/applications/:name/versions/:digest/activate` `{"environment", "replacing"}` | 200 `{"in_force": {"application", "environment", "version", "activated_at"}}` |
+
+A version is `{"digest", "authority_digest", "submitted_at", "roles"}`, newest first, each role with
+its `name`, `label` and `capabilities`, each capability with its `name`, `label`, `kind` (`command`,
+`query` or `record`) and `principals`. An environment is `{"name", "in_force"}`, `in_force` the
+digest of the version in force there, or null.
+
+A review is what the console shows before it activates:
+
+```json
+{"review": {
+  "application": "ledger", "environment": "staging",
+  "version": "sha256:…", "in_force": "sha256:…", "authority": "changed",
+  "diff": {"capabilities_added": [], "capabilities_removed": [], "roles_added": [],
+           "roles_removed": [], "roles_grown": {"ledger.clerk": ["ledger.close_month"]},
+           "roles_shrunk": {}},
+  "described": {"capabilities": {…}, "roles_added": [], "redescribed": [], "grants_changed": []}
+}}
+```
+
+- `authority` is `unchanged` when the version's authority digest is the one in force: it changes
+  no one's authority, such as a new port or health path.
+- A role in `roles_grown` gives everyone bound to it more than they had.
+- `described` says each capability the diff names as a person reads it, each role added with what
+  binding it grants, and each capability or role whose label, kind or principals changed under the
+  same name; `grants_changed` are those whose kind or principals did, which change what a binding
+  lets someone do.
+
+An activation names in `replacing` the digest of the version in force as its review showed it, or
+null when none was. It is required: an activation where another version is in force by then is
+refused, `changed`, so what is activated is what was reviewed.
+
+## Refusals
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 403 | `forbidden` | `ehos.application.register` is not held where the call needs it |
+| 404 | `not_found` | No application of that name, to someone who could see every application; no version of that digest, or no environment of that name, to someone allowed there |
+| 409 | `changed` | The version in force there is not the one `replacing` names: review again |
+| 422 | `invalid` | `environment` missing or not text; `replacing` missing, or neither a digest nor null |

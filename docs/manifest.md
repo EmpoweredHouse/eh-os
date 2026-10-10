@@ -38,9 +38,9 @@ curl --fail-with-body -H "Authorization: Bearer $EHOS_CREDENTIAL" \
 | 201 | `application`, `version`, `digest`, `outcome: "created"` | A new version was recorded |
 | 200 | The same, with `outcome: "known"` | The application already has a version with this digest |
 | 401 | `error` and `message` ([terminal-api.md](terminal-api.md#calling-it)), and a `WWW-Authenticate` challenge | No credential, or one that is expired, signed by another key, or for another audience |
-| 403 | `errors.detail` | The caller does not hold `ehos.application.register` where it is needed, or holds it neither at the whole platform nor at an application, whatever the document is ([D-50](adr/0050-a-submission-is-refused-before-its-document-is-read.md)) |
+| 403 | `error: "forbidden"` and `message` | The caller does not hold `ehos.application.register` where it is needed, or holds it neither at the whole platform nor at an application, whatever the document is ([D-50](adr/0050-a-submission-is-refused-before-its-document-is-read.md)) |
 | 413 | `error: "too_large"` and `message` | The body is larger than 1 MiB |
-| 422 | `errors.detail`, and `errors.reasons`, each naming a field and at most 256 Unicode code points long: the first 50 in sorted order, then, if there are more, a line counting them | The document is refused |
+| 422 | `error: "invalid"` and `message`, and `reasons`, each naming a field and at most 256 Unicode code points long: the first 50 in sorted order, then, if there are more, a line counting them | The document is refused |
 
 Every submission that reaches a decision is in the audit record, refused or not.
 
@@ -49,7 +49,8 @@ A version is kept forever, and is in force in no environment until someone with
 activation changes: capabilities and roles added and removed, and roles whose capabilities grew.
 A role that grew gives everyone bound to it more than they had. A version whose authority digest,
 below, is the one in force changes no one's authority, such as one that changes only a port or a
-health path, and the console says so instead.
+health path, and the console says so instead. The API lists, reviews and activates versions as the
+console does ([versions-api.md](versions-api.md)).
 
 ## Deploying with one
 
