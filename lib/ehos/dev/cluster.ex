@@ -234,7 +234,9 @@ defmodule Ehos.Dev.Cluster do
                "#{cluster.registry}:#{cluster.registry_port}/",
                "ghcr.io/empoweredhouse/"
              ],
-             pull_credential?: Install.pull_credential?(target)
+             pull_credential?: Install.pull_credential?(target),
+             # D-90: the local cluster is an installation too, on k3d, sized by the machine.
+             installation: %{"name" => cluster.name, "provider" => "k3d"}
            ) do
       {:ok,
        "EHOS is running at #{url(cluster)} (image #{digest}). Its certificate is signed by the " <>
