@@ -20,8 +20,12 @@ defmodule EhosWeb.RoleBindingController do
 
   @doc false
   def index(conn, _params) do
-    case RoleBindings.list_bindings(conn.assigns.current_scope) do
-      {:ok, bindings} -> json(conn, %{role_bindings: Enum.map(bindings, &listed/1)})
+    scope = conn.assigns.current_scope
+
+    with :ok <- RoleBindings.may_read(scope),
+         {:ok, bindings} <- RoleBindings.list_bindings(scope) do
+      json(conn, %{role_bindings: Enum.map(bindings, &listed/1)})
+    else
       {:error, :forbidden} -> unreadable(conn)
     end
   end
@@ -29,7 +33,7 @@ defmodule EhosWeb.RoleBindingController do
   @doc "Whom a binding may name, as the Bindings page's form offers them."
   def principals(conn, _params) do
     case RoleBindings.principals(conn.assigns.current_scope) do
-      {:ok, principals} -> json(conn, %{principals: Enum.map(principals, &principal/1)})
+      {:ok, principals} -> json(conn, %{principals: principals})
       {:error, :forbidden} -> unreadable(conn)
     end
   end
@@ -93,9 +97,6 @@ defmodule EhosWeb.RoleBindingController do
     }
   end
 
-  defp principal(%{kind: :person} = person), do: Map.take(person, [:id, :kind, :email, :name])
-  defp principal(%{kind: :agent} = agent), do: Map.take(agent, [:id, :kind, :name, :owner])
-
   # D-47: a binding of someone who has not joined ends their sign-in links, and says how many.
   defp made(binding) do
     %{
@@ -118,7 +119,7 @@ defmodule EhosWeb.RoleBindingController do
   # `unknown_principal` is a credential's code in docs/refusals.md, which a terminal answers by
   # signing in again; a binding naming nobody is `not_found`, said for an id rather than a choice.
   defp refused(conn, :unknown_principal, _role),
-    do: refuse(conn, :not_found, :not_found, "No person or agent who may be bound has that id.")
+    do: refuse(conn, :not_found, :not_found, "No person or agent has that id.")
 
   defp refused(conn, reason, role),
     do: refuse(conn, status(reason), reason, BindingsLive.refusal(reason, role))

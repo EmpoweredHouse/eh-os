@@ -80,7 +80,8 @@ defmodule EhosWeb.RoleBindingControllerTest do
                |> get(~p"/api/role-bindings/principals")
                |> json_response(200)
 
-      assert %{"id" => c.ada.id, "kind" => "person", "email" => c.ada.email, "name" => c.ada.name} in principals
+      # As the page's form shows them: a person by email alone (#340).
+      assert %{"id" => c.ada.id, "kind" => "person", "email" => c.ada.email} in principals
 
       assert %{
                "id" => agent.id,
@@ -195,6 +196,17 @@ defmodule EhosWeb.RoleBindingControllerTest do
       assert %{"error" => "unknown_scope"} =
                c.conn |> bind(c.administrator, body) |> json_response(404)
 
+      # D-46: what the caller gave is kept cut, as every other refusal keeps it.
+      long = %{body | role: String.duplicate("x", 500)}
+
+      assert %{"error" => "unknown_scope"} =
+               c.conn |> bind(c.administrator, long) |> json_response(404)
+
+      assert %Event{details: %{"role" => role}} =
+               "role_binding.bind" |> rows(:refused) |> List.last()
+
+      assert role == String.duplicate("x", 64)
+
       binder = person_fixture()
       bind_role(binder, "ehos.application_administrator", {:application, c.application.id})
 
@@ -273,7 +285,9 @@ defmodule EhosWeb.RoleBindingControllerTest do
       end
 
       assert Repo.get(RoleBinding, binding.id)
-      assert [%Event{reason: "forbidden", via: :api}, _] = rows("role_binding.unbind", :refused)
+
+      assert [%Event{reason: "forbidden", via: :api}, %Event{reason: "forbidden", via: :api}] =
+               rows("role_binding.unbind", :refused)
     end
   end
 end

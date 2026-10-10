@@ -111,6 +111,7 @@ defmodule Ehos.RoleBindings do
         "environment" => environment
       }
       |> Map.reject(fn {_key, value} -> is_nil(value) end)
+      |> Map.new(fn {key, value} -> {key, Audit.given(value)} end)
 
     with :ok <- may_manage(scope, "role_binding.bind", given),
          {:ok, binding_scope} <- named_scope(scope, application, environment, given) do
@@ -619,16 +620,31 @@ defmodule Ehos.RoleBindings do
   ## Listing
 
   @doc """
+  `:ok` when `scope` holds `ehos.role_binding.manage` anywhere, which the Bindings page checks in
+  `EhosWeb.Authorize` before it lists anything; otherwise the refusal is recorded as a refused
+  `role_binding.read`, and `{:error, :forbidden}`. EHOS's API asks it before `list_bindings/1`,
+  which records nothing: the page lists again after each change, also one that took the binder's
+  own last binding, and is then sent away rather than refused.
+  """
+  @spec may_read(Scope.t() | nil) :: :ok | {:error, :forbidden}
+  def may_read(scope) do
+    if manages_anywhere?(scope) do
+      :ok
+    else
+      _ = Audit.refused(scope, "role_binding.read", :missing_capability, capability: @manage)
+      {:error, :forbidden}
+    end
+  end
+
+  @doc """
   The bindings inside every scope where the caller holds `ehos.role_binding.manage`, ordered by
-  role and then by when they were made, each marked when its role is gone. Someone who holds it
-  nowhere is refused, recorded as a refused `role_binding.read`, which the Bindings page also
-  checks before it lists them.
+  role and then by when they were made, each marked when its role is gone.
   """
   @spec list_bindings(Scope.t() | nil) :: {:ok, [listed()]} | {:error, :forbidden}
   def list_bindings(scope) do
     case Authority.scopes(scope && scope.person, @manage) do
       [] ->
-        refuse_read(scope)
+        {:error, :forbidden}
 
       managed ->
         within = Enum.reduce(managed, dynamic(false), &dynamic([b], ^&2 or ^inside(&1)))
@@ -765,9 +781,12 @@ defmodule Ehos.RoleBindings do
 
   ## Choices for the console
 
-  @typedoc "A principal a binding may name: a person who is not disabled, or an agent and its owner."
+  @typedoc """
+  A principal a binding may name, as the Bindings page shows it: a person who is not disabled, by
+  email, or an agent, by its name and its owner's email.
+  """
   @type principal ::
-          %{id: Ecto.UUID.t(), kind: :person, email: String.t(), name: String.t() | nil}
+          %{id: Ecto.UUID.t(), kind: :person, email: String.t()}
           | %{id: Ecto.UUID.t(), kind: :agent, name: String.t(), owner: String.t()}
 
   @doc """
@@ -777,7 +796,7 @@ defmodule Ehos.RoleBindings do
   """
   @spec principals(Scope.t() | nil) :: {:ok, [principal()]} | {:error, :forbidden}
   def principals(scope) do
-    if manages_anywhere?(scope), do: {:ok, list_principals()}, else: refuse_read(scope)
+    with :ok <- may_read(scope), do: {:ok, list_principals()}
   end
 
   @doc """
@@ -802,7 +821,7 @@ defmodule Ehos.RoleBindings do
         from p in Person,
           where: is_nil(p.disabled_at),
           order_by: p.email,
-          select: %{id: p.id, kind: :person, email: p.email, name: p.name}
+          select: %{id: p.id, kind: :person, email: p.email}
       )
 
     agents =
@@ -814,11 +833,6 @@ defmodule Ehos.RoleBindings do
       )
 
     people ++ agents
-  end
-
-  defp refuse_read(scope) do
-    _ = Audit.refused(scope, "role_binding.read", :missing_capability, capability: @manage)
-    {:error, :forbidden}
   end
 
   @doc """
