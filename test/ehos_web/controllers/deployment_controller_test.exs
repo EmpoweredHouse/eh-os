@@ -137,6 +137,8 @@ defmodule EhosWeb.DeploymentControllerTest do
 
     assert %{"error" => "too_large", "message" => "The document is larger than " <> _} =
              json_response(conn, 413)
+
+    assert refusals() == []
   end
 
   test "is 502 when the cluster does not take the objects", c do
@@ -148,7 +150,7 @@ defmodule EhosWeb.DeploymentControllerTest do
     assert %{
              "error" => "cluster_refused",
              "message" =>
-               "The deployment was decided, and the cluster did not take its objects" <> _,
+               "The deployment was decided, but the cluster did not take its objects" <> _,
              "deployment" => _id,
              "state" => "failed",
              "failure" => "the Kubernetes API did not answer in time"

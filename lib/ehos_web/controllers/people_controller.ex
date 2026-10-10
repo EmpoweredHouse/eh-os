@@ -86,9 +86,15 @@ defmodule EhosWeb.PeopleController do
          {:ok, renamed} <- Accounts.rename_person(scope, person, name) do
       json(conn, %{person: person(renamed)})
     else
-      # Only their own name is refused so: the caller was disabled meanwhile (EhosWeb.PeopleLive).
+      # Only their own name is refused so: the caller was disabled after EhosWeb.Plugs.APIAuth let
+      # them through, which it answers as it would have then (docs/refusals.md).
       {:error, :disabled} ->
-        refuse(conn, :conflict, :disabled, "You are disabled, so your name cannot change.")
+        refuse(
+          conn,
+          :unauthorized,
+          :disabled,
+          "Your account is disabled. Ask someone who manages people to enable it."
+        )
 
       error ->
         refused(conn, error)

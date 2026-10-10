@@ -17,8 +17,8 @@ defmodule EhosWeb.DeploymentController do
   | 502 | The deployment was decided, and the cluster did not take its objects: it is `failed`, with `failure` saying why |
 
   A refusal answers `{"error", "message"}`: `docs/refusals.md`'s code, and the sentence the deploy
-  page says (#335). A refused manifest adds its `reasons`; a 502
-  and a 409 `superseded` add the deployment, as a 201 has it.
+  page says, with `failure` where the page says "its page" (#335). A refused manifest adds its
+  `reasons`; a 502 and a 409 `superseded` add the deployment, as a 201 has it.
 
   Every refusal is recorded, with why, but a 413, a missing parameter, and a name no environment has.
   A 502 is a decision recorded, and a deployment that failed: the Kubernetes API, which EHOS stands
@@ -93,15 +93,15 @@ defmodule EhosWeb.DeploymentController do
 
   defp respond({:error, {:cluster_refused, deployment}}, conn, _environment) do
     message =
-      "The deployment was decided, and the cluster did not take its objects, so it failed. " <>
-        "Deploy it again."
+      "The deployment was decided, but the cluster did not take its objects, so it failed. " <>
+        "Its failure says what the cluster answered."
 
     refuse(conn, :bad_gateway, :cluster_refused, message, body(deployment))
   end
 
   defp respond({:error, {:superseded, deployment}}, conn, _environment) do
     message =
-      "The deployment was refused: a later deployment of the application there was decided first."
+      "A later deployment of the application there was decided first, so this one was not written."
 
     refuse(conn, :conflict, :superseded, message, body(deployment))
   end
@@ -114,15 +114,10 @@ defmodule EhosWeb.DeploymentController do
     do: refused(conn, :conflict, :conflict, changeset)
 
   # As the deploy page says a refusal the environment decided: "The deployment was refused: …".
-  defp refused(conn, status, code, reason, extra \\ %{}),
-    do:
-      refuse(
-        conn,
-        status,
-        code,
-        "The deployment was refused: #{Deployments.summary(reason)}.",
-        extra
-      )
+  defp refused(conn, status, code, reason, extra \\ %{}) do
+    message = "The deployment was refused: #{Deployments.summary(reason)}."
+    refuse(conn, status, code, message, extra)
+  end
 
   defp body(deployment) do
     %{
