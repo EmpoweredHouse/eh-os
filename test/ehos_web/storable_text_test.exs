@@ -87,8 +87,8 @@ defmodule EhosWeb.StorableTextTest do
           dispatch(build_conn(), EhosWeb.Endpoint, route.verb, path <> "?text=a%00b")
         end
 
-        # #168: sign-in's token endpoint and userinfo answer it in OAuth's JSON.
-        if path in ["/oauth/token", "/oauth/userinfo"],
+        # #168: sign-in's token, revocation and userinfo endpoints answer it in OAuth's JSON.
+        if path in ["/oauth/token", "/oauth/revoke", "/oauth/userinfo"],
           do: assert(%{"error" => "invalid_request"} = json_response(request.(), 400)),
           else: refused_over_http(request)
       end
