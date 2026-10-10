@@ -17,6 +17,7 @@ defmodule Ehos.Installation.QuantityTest do
           {"5815420n", 6},
           {"1500u", 2},
           {"1e3", 1_000_000},
+          {"1e15", 1_000_000_000_000_000_000},
           {"2E-3", 2},
           {"+1", 1000}
         ] do
@@ -50,5 +51,24 @@ defmodule Ehos.Installation.QuantityTest do
     end
 
     assert Quantity.bytes(String.duplicate("1", 65)) == :error
+  end
+
+  # Neither raises nor makes a number no page can print: one odd value from the API server must not
+  # fail a reading (#349's review).
+  test "refuses a quantity past Kubernetes' own range, or with more digits than it keeps" do
+    for text <- [
+          String.duplicate("1", 40),
+          "1." <> String.duplicate("1", 39),
+          "9e999",
+          "1e99",
+          "16Ei",
+          "9223372036854775808"
+        ] do
+      assert Quantity.bytes(text) == :error, text
+    end
+
+    assert Quantity.bytes("9223372036854775807") == {:ok, 9_223_372_036_854_775_807}
+    assert Quantity.bytes("7Ei") == {:ok, 7 * Integer.pow(2, 60)}
+    assert Quantity.millicores("0.000000001") == {:ok, 0}
   end
 end

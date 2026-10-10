@@ -8,6 +8,11 @@ defmodule Ehos.Installation.Quantity do
   (`e3`, `E-2`). No Hex package parses it, and the grammar is a few lines, so it is written here.
   The arithmetic is `Decimal`'s, so `100m` and `0.1` are the same and nothing is lost to floats
   before the one rounding at the end.
+
+  What the API server sends is trusted no further than its grammar: at most 19 digits before the
+  point and 9 after it, an exponent of two digits, and a result Kubernetes itself could hold, a
+  signed 64-bit integer. Anything else is `:error`, so one odd value cannot fail a reading or make
+  a number no page can print.
   """
 
   @binary %{
@@ -35,7 +40,11 @@ defmodule Ehos.Installation.Quantity do
   # Kubernetes bounds a quantity's text at far less; anything longer is not one.
   @max_length 64
 
-  @pattern ~r/\A([+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+))(?:([eE][+-]?[0-9]{1,3})|(Ki|Mi|Gi|Ti|Pi|Ei|[numkMGTPE])?)\z/
+  # Kubernetes keeps a quantity in an int64 of its smallest unit.
+  @max_integer Integer.pow(2, 63) - 1
+
+  # 19 digits and 9 more after the point stay under the 34 `Decimal.new/1` parses.
+  @pattern ~r/\A([+-]?(?:[0-9]{1,19}(?:\.[0-9]{0,9})?|\.[0-9]{1,9}))(?:([eE][+-]?[0-9]{1,2})|(Ki|Mi|Gi|Ti|Pi|Ei|[numkMGTPE])?)\z/
 
   @doc """
   The quantity in CPU millicores, rounded half up: `"2"` is 2000, `"299373016n"` is 299.
@@ -61,12 +70,15 @@ defmodule Ehos.Installation.Quantity do
 
   defp scaled(text, power) when is_binary(text) and byte_size(text) <= @max_length do
     case Regex.run(@pattern, text) do
-      [_all, number | suffix] -> {:ok, number |> Decimal.new() |> scale(suffix, power)}
+      [_all, number | suffix] -> bounded(number |> Decimal.new() |> scale(suffix, power))
       nil -> :error
     end
   end
 
   defp scaled(_text, _power), do: :error
+
+  defp bounded(amount) when abs(amount) <= @max_integer, do: {:ok, amount}
+  defp bounded(_amount), do: :error
 
   defp scale(number, suffix, power) do
     number
