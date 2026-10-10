@@ -74,9 +74,10 @@ defmodule EhosWeb.Endpoint do
     ],
     length: Ehos.Applications.max_manifest_bytes()
 
-  # #124: the token endpoint's form body, and userinfo's, is also kept as it was sent, so a
-  # repeated parameter, which the parser would read as its last value, is refused. #168: what the
-  # parsers refuse there, and EhosWeb.StorableText, is answered in OAuth's JSON.
+  # #124: the token endpoint's form body, the revocation endpoint's (D-89) and userinfo's, is also
+  # kept as it was sent, so a repeated parameter, which the parser would read as its last value,
+  # is refused. #168: what the parsers refuse there, and EhosWeb.StorableText, is answered in
+  # OAuth's JSON.
   plug EhosWeb.Plugs.OAuthRefusals,
     plug:
       {Plug.Parsers,

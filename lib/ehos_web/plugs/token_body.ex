@@ -24,7 +24,10 @@ defmodule EhosWeb.Plugs.TokenBody do
   @paths [["oauth", "token"], ["oauth", "revoke"], ["oauth", "userinfo"]]
   @max_bytes 64 * 1024
 
-  @doc "Reads the body as `Plug.Conn.read_body/2` does, keeping the token and userinfo bodies."
+  @doc """
+  Reads the body as `Plug.Conn.read_body/2` does, keeping the token, revocation and userinfo
+  endpoints' bodies.
+  """
   @spec read_body(Plug.Conn.t(), keyword()) ::
           {:ok, binary(), Plug.Conn.t()} | {:more, binary(), Plug.Conn.t()} | {:error, term()}
   def read_body(%Plug.Conn{method: "POST", path_info: path} = conn, opts) do
