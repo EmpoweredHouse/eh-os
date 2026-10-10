@@ -37,10 +37,11 @@ defmodule EhosWeb.ResourceController do
 
     # The capability before the name: a caller who may not classify learns no name (#337).
     with :ok <-
-           Resources.may_manage(scope, "resource.classify", %{
-             "resource" => name,
-             "serves" => params["serves"]
-           }),
+           Resources.may_manage(
+             scope,
+             "resource.classify",
+             Map.put(Map.take(params, ["serves"]), "resource", name)
+           ),
          %Resource{} = resource <- Resources.get_resource_by_name(name),
          {:ok, classified} <- Resources.classify(scope, resource, serves(params)) do
       json(conn, %{resource: resource(classified)})

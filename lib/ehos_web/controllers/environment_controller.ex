@@ -101,9 +101,11 @@ defmodule EhosWeb.EnvironmentController do
          {:ok, removed} <- Resources.unbind(scope, binding) do
       json(conn, %{binding: %{id: removed.id}})
     else
+      # Removed meanwhile, by another call: as when it was not there to begin with.
+      {:error, :not_found} -> no_binding(conn)
       {:error, _reason} = error -> resource_refused(conn, error)
       # As the environment page says it, also for a binding that is not this environment's.
-      _gone -> refuse(conn, :not_found, :not_found, "That binding no longer exists.")
+      _gone -> no_binding(conn)
     end
   end
 
@@ -117,16 +119,19 @@ defmodule EhosWeb.EnvironmentController do
   defp bind(scope, env, resource, nil), do: Resources.bind_default(scope, env, resource)
 
   defp bind(scope, env, resource, name) when is_binary(name) do
-    with %_{} = application <-
-           Ehos.Applications.get_application_by_name(name) || {:error, :no_application} do
-      case Resources.bind_application(scope, env, application, resource) do
-        # As the environment page says it, naming where the schema would be too long.
-        {:error, :schema_too_long_elsewhere} ->
-          {:error, {:schema_too_long_elsewhere, Resources.too_long_elsewhere(application.name)}}
+    case Ehos.Applications.get_application_by_name(name) do
+      nil ->
+        {:error, :no_application}
 
-        result ->
-          result
-      end
+      application ->
+        case Resources.bind_application(scope, env, application, resource) do
+          # As the environment page says it, naming where the schema would be too long.
+          {:error, :schema_too_long_elsewhere} ->
+            {:error, {:schema_too_long_elsewhere, Resources.too_long_elsewhere(application.name)}}
+
+          result ->
+            result
+        end
     end
   end
 
@@ -163,6 +168,10 @@ defmodule EhosWeb.EnvironmentController do
         Enum.join(Ehos.Authority.platform_capabilities(), ", ") <> "."
     )
   end
+
+  # As the environment page says it (EhosWeb.EnvironmentLive).
+  defp no_binding(conn),
+    do: refuse(conn, :not_found, :not_found, "That binding no longer exists.")
 
   defp no_environment(conn),
     do: refuse(conn, :not_found, :not_found, EnvironmentsLive.refusal(:not_found))

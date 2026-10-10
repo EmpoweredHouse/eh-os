@@ -564,8 +564,8 @@ defmodule Ehos.Resources do
   @doc "`binding` with its resource and application, as `bindings/1` gives them."
   @spec with_names(Binding.t()) :: Binding.t()
   def with_names(%Binding{} = binding) do
-    %Binding{} = preloaded = Repo.preload(binding, [:resource, :application])
-    preloaded
+    # Matched, so the result is a binding and not the list Repo.preload/2 also returns.
+    %Binding{} = Repo.preload(binding, [:resource, :application])
   end
 
   @doc "Gets the binding with this id, or nil, also when the id is not a UUID."

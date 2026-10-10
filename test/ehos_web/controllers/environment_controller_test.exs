@@ -270,6 +270,13 @@ defmodule EhosWeb.EnvironmentControllerTest do
       assert [_, _] = refused("resource.bind")
       assert [%{reason: "forbidden"}] = refused("resource.classify")
       assert [%{reason: "forbidden"}] = refused("resource.unbind")
+
+      # What the caller gave, and nothing they did not.
+      assert [%{"resource" => "nothing", "serves" => "production"}] =
+               Repo.all(
+                 from e in Event, where: e.action == "resource.classify", select: e.details
+               )
+
       assert [%{reason: "forbidden"}] = refused("environment.remove")
     end
 
