@@ -82,8 +82,9 @@ defmodule EhosWeb.Router do
     post "/deployments", DeploymentController, :create
   end
 
-  # Stage 7, steps 8 and 9 (#337, #340): the environments and resources, role bindings and an
-  # application's versions, as their pages manage them, at most 600 calls a minute per principal.
+  # Stage 7, steps 8 to 10 (#337, #340, #343): the environments and resources, role bindings, an
+  # application's versions and the audit record, as their pages manage them, at most 600 calls a
+  # minute per principal.
   pipeline :platform_api do
     plug EhosWeb.Plugs.RateLimit, name: :platform_api, limit: 600, window_ms: 60_000
   end
@@ -106,6 +107,7 @@ defmodule EhosWeb.Router do
     get "/applications/:name/versions", VersionController, :index
     get "/applications/:name/versions/:digest/review", VersionController, :review
     post "/applications/:name/versions/:digest/activate", VersionController, :activate
+    get "/audit", AuditController, :index
   end
 
   # Stage 7, step 5 (#328): what a person's terminal reads of itself, at most 600 calls a minute per
@@ -119,6 +121,9 @@ defmodule EhosWeb.Router do
 
     get "/roles", MeController, :roles
     get "/applications", MeController, :applications
+    get "/activity", MeController, :activity
+    get "/agents", MeController, :agents
+    post "/agents", MeController, :create_agent
   end
 
   # D-80: the people, read and managed through the API, at most 600 calls a minute per principal.
