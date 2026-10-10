@@ -19,14 +19,15 @@ defmodule Ehos.AgentsRaceTest do
       end)
 
     on_exit(fn ->
-      Unboxed.run(fn ->
-        agents = Repo.all(from a in Agent, where: a.owner_id == ^owner.id, select: a.id)
-        Repo.delete_all(from a in Agent, where: a.owner_id == ^owner.id)
-        # Their rows name them as subjects; remove_people removes those with the principals.
-        remove_people(agents)
-        Repo.delete_all(from p in Principal, where: p.id in ^agents)
-      end)
+      agents =
+        Unboxed.run(fn ->
+          agents = Repo.all(from a in Agent, where: a.owner_id == ^owner.id, select: a.id)
+          Repo.delete_all(from a in Agent, where: a.owner_id == ^owner.id)
+          agents
+        end)
 
+      # The rows naming the agents go with their principals, then the owner with theirs.
+      remove_people(agents)
       remove_people([owner.id])
     end)
 

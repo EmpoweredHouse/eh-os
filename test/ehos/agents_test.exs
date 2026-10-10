@@ -45,7 +45,8 @@ defmodule Ehos.AgentsTest do
            ] =
              Repo.all(
                from e in Ehos.Audit.Event,
-                 where: e.action == "agent.create" and e.outcome == :refused
+                 where: e.action == "agent.create" and e.outcome == :refused,
+                 order_by: e.occurred_at
              )
 
     # Another person's agents do not count toward it.
