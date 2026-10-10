@@ -703,13 +703,29 @@ defmodule Ehos.Applications do
           %{{Ecto.UUID.t(), Ecto.UUID.t()} => [described_role()]}
   def described_roles_in_force([]), do: %{}
 
-  def described_roles_in_force(pairs) when is_list(pairs) do
+  def described_roles_in_force(pairs) when is_list(pairs),
+    do: pairs |> versions_in_force() |> each_once(&described_roles/1)
+
+  @doc """
+  For each application × environment in `pairs`, the roles of the version in force there, each
+  with its capabilities, as `roles_in_force/2` says them: what a binding there grants (D-32). A
+  pair where no version is in force is left out. Two queries for all of them, and each version
+  read once, however many environments it is in force in (#329).
+  """
+  @spec roles_in_force([{Ecto.UUID.t(), Ecto.UUID.t()}]) ::
+          %{{Ecto.UUID.t(), Ecto.UUID.t()} => %{String.t() => [String.t()]}}
+  def roles_in_force([]), do: %{}
+
+  def roles_in_force(pairs) when is_list(pairs),
+    do: pairs |> versions_in_force() |> each_once(&roles/1)
+
+  # The version in force for each pair that has one: the keys first, light, over every application
+  # × environment the pairs name; then only the versions in force where a pair asks.
+  defp versions_in_force(pairs) do
     wanted = MapSet.new(pairs)
     applications = pairs |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
     environments = pairs |> Enum.map(&elem(&1, 1)) |> Enum.uniq()
 
-    # The keys first, light, over every application × environment the pairs name; then only the
-    # versions in force where a pair asks, each read and described once.
     in_force =
       Repo.all(
         from f in VersionInForce,
@@ -720,14 +736,22 @@ defmodule Ehos.Applications do
 
     version_ids = in_force |> Enum.map(&elem(&1, 1)) |> Enum.uniq()
 
-    described =
+    versions =
       if version_ids == [],
         do: %{},
         else:
           Repo.all(from v in ManifestVersion, where: v.id in ^version_ids)
-          |> Map.new(&{&1.id, described_roles(&1)})
+          |> Map.new(&{&1.id, &1})
 
-    Map.new(in_force, fn {pair, version_id} -> {pair, Map.fetch!(described, version_id)} end)
+    Map.new(in_force, fn {pair, version_id} -> {pair, Map.fetch!(versions, version_id)} end)
+  end
+
+  # `fun` applied to each version once, however many pairs it is in force for.
+  defp each_once(by_pair, fun) do
+    of_version =
+      by_pair |> Map.values() |> Enum.uniq_by(& &1.id) |> Map.new(&{&1.id, fun.(&1)})
+
+    Map.new(by_pair, fn {pair, version} -> {pair, Map.fetch!(of_version, version.id)} end)
   end
 
   @doc """

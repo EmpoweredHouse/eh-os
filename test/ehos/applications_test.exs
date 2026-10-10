@@ -532,6 +532,36 @@ defmodule Ehos.ApplicationsTest do
     end
   end
 
+  # #329: what a binding grants, for every pair the bindings listed are in.
+  describe "roles_in_force/1" do
+    test "gives each pair asked for its own version's roles, and no pair it was not asked for" do
+      administrator = Ehos.AccountsFixtures.person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      admin = Scope.for_person(administrator)
+      taxvision = submit_manifest!(administrator)
+      other = submit_manifest!(administrator, rename_manifest(manifest_fixture(), "ledgerx"))
+      [one, two, empty] = for _ <- 1..3, do: environment_fixture()
+
+      for {version, environment} <- [{taxvision, one}, {taxvision, two}, {other, two}],
+          do: {:ok, _} = Applications.activate(admin, version, environment)
+
+      a = taxvision.application_id
+      b = other.application_id
+
+      # {a, two} is in force too, and was not asked for.
+      in_force = Applications.roles_in_force([{a, one.id}, {b, two.id}, {a, empty.id}])
+
+      assert in_force == %{
+               {a, one.id} => Applications.roles_in_force(a, one.id),
+               {b, two.id} => Applications.roles_in_force(b, two.id)
+             }
+
+      assert [_ | _] = names = Map.keys(in_force[{b, two.id}])
+      assert Enum.all?(names, &String.starts_with?(&1, "ledgerx."))
+      assert Applications.roles_in_force([]) == %{}
+    end
+  end
+
   @doc false
   # Handlers run in the process that queried: another test's queries are not counted.
   def count_query(_event, _measurements, metadata, {test, ref}) do
