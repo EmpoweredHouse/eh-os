@@ -243,9 +243,9 @@ defmodule Ehos.Credentials do
   @doc """
   Whether a credential for `audience`, `<application>/<environment>` by their names, would be
   issued to `person`, with nothing recorded: they are not disabled, and a role bound to them there
-  grants a capability in the version in force. Sign-in decides with it who may sign in, before
-  anything is issued (D-64, D-66). For `"ehos"`, EHOS's API, it is whether they are not disabled
-  (D-89).
+  grants a capability in the version in force. Sign-in decides with it, or with `capable_at?/2` for
+  an audience it has already resolved, who may sign in, before anything is issued (D-64, D-66).
+  For `"ehos"`, EHOS's API, it is whether they are not disabled (D-89).
   """
   @spec capable?(Person.t(), String.t()) :: boolean()
   # EHOS's API, `"ehos"`: a credential for it carries no capability and is issued to anyone not
