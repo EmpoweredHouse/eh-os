@@ -21,7 +21,7 @@ issue is closed by hand after its closing comment).
 | 6 · `roles`, `apps`, `credential`, `call` (ehos-tools) | ☑ merged on 10 October 2026 (ehos-tools `234ebb7`), not released (the user's choice); checked on the local cluster | [#333](https://github.com/EmpoweredHouse/eh-os/issues/333); [ehos-tools#79](https://github.com/EmpoweredHouse/ehos-tools/issues/79), ehos-tools PR #82; T-10; follow-ups ehos-tools#80, #81 |
 | 7 · `people` and `deploy` (both) | ☑ merged on 10 October 2026 (eh-os `4b582d3`, ehos-tools `601a7b0`), not released; checked on the local cluster | [#335](https://github.com/EmpoweredHouse/eh-os/issues/335); PR #336; [ehos-tools#83](https://github.com/EmpoweredHouse/ehos-tools/issues/83), ehos-tools PR #84; eh-os-contract#274 |
 | 8 · Environments and resources through the API and `ehosctl` (both) | ◐ started on 10 October 2026 | [#337](https://github.com/EmpoweredHouse/eh-os/issues/337) |
-| 9 · Role bindings and a version's approval through the API and `ehosctl` (both) | ◐ started on 10 October 2026 | [#340](https://github.com/EmpoweredHouse/eh-os/issues/340) |
+| 9 · Role bindings and a version's approval through the API and `ehosctl` (both) | ◐ started on 10 October 2026 | [#340](https://github.com/EmpoweredHouse/eh-os/issues/340); PR #342 (the routes); follow-up #341 |
 | 10 · The audit record, a person's activity and agents through the API and `ehosctl` (both) | ☐ | |
 | 11 · `installation`: where it runs and what it uses (both) | ☐ | |
 | 12 · `verify` (ehos-tools) | ☐ | |
