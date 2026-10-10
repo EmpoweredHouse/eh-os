@@ -9,6 +9,7 @@ defmodule Ehos.Deployments.Cluster.Kubernetes do
   @behaviour Ehos.Deployments.Cluster
 
   alias Ehos.Deployments.Cluster
+  alias Ehos.Environments.Cluster.Kubernetes, as: Connection
 
   @api_version "#{Ehos.Cluster.group()}/v1alpha1"
   @field_manager "ehos-governance"
@@ -63,7 +64,7 @@ defmodule Ehos.Deployments.Cluster.Kubernetes do
   end
 
   defp run(operation) do
-    with {:ok, conn} <- Ehos.Environments.Cluster.Kubernetes.conn() do
+    with {:ok, conn} <- Connection.conn() do
       Ehos.Cluster.run(conn, operation, Cluster.timeout())
     end
   end

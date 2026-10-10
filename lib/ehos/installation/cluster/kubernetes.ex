@@ -10,6 +10,9 @@ defmodule Ehos.Installation.Cluster.Kubernetes do
 
   @behaviour Ehos.Installation.Cluster
 
+  alias Ehos.Environments.Cluster, as: Environments
+  alias Ehos.Environments.Cluster.Kubernetes, as: Connection
+
   @managed_by %{"app.kubernetes.io/managed-by" => "ehos-operator"}
   @metrics "metrics.k8s.io/v1beta1"
 
@@ -32,9 +35,9 @@ defmodule Ehos.Installation.Cluster.Kubernetes do
   end
 
   defp items(operation) do
-    with {:ok, conn} <- Ehos.Environments.Cluster.Kubernetes.conn(),
+    with {:ok, conn} <- Connection.conn(),
          {:ok, %{"items" => items}} when is_list(items) <-
-           Ehos.Cluster.run(conn, operation, Ehos.Environments.Cluster.timeout()) do
+           Ehos.Cluster.run(conn, operation, Environments.timeout()) do
       {:ok, items}
     else
       {:ok, _other} -> {:error, :not_a_list}
