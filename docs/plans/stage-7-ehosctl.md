@@ -17,8 +17,8 @@ issue is closed by hand after its closing comment).
 | 2 · The CLI's foundation (ehos-tools) | ☑ merged on 9 October 2026 (ehos-tools `a763457`), not released (the user's choice) | [#315](https://github.com/EmpoweredHouse/eh-os/issues/315); [ehos-tools#72](https://github.com/EmpoweredHouse/ehos-tools/issues/72), ehos-tools PR #74; T-06, T-07 |
 | 3 · How `ehosctl` signs in (eh-os) | ☑ merged on 9 October 2026 (`f522761`, `79fda6b`); conformance gate passed at `79fda6b` | [#319](https://github.com/EmpoweredHouse/eh-os/issues/319); PRs #320, #321 (D-89), #324 (the provider), #326 (the console's list of terminals); follow-ups #322, #323 |
 | 4 · `login`, `logout`, `whoami` (ehos-tools) | ☑ merged on 9 October 2026 (ehos-tools `8f7c9c4`), not released (the user's choice: more commands first); checked on the local cluster | [#325](https://github.com/EmpoweredHouse/eh-os/issues/325); [ehos-tools#75](https://github.com/EmpoweredHouse/ehos-tools/issues/75), ehos-tools PRs #77, #78 (its follow-up #76); T-08, T-09 |
-| 5 · The API a person's terminal needs (eh-os) | ◐ in review | [#328](https://github.com/EmpoweredHouse/eh-os/issues/328); PR #330; follow-up #329 |
-| 6 · `roles`, `apps`, `credential`, `call` (ehos-tools) | ☐ | |
+| 5 · The API a person's terminal needs (eh-os) | ☑ merged on 10 October 2026 (`a118ab7`, `e6fcb9c`) | [#328](https://github.com/EmpoweredHouse/eh-os/issues/328); PRs #330, #332 (its follow-up #329); follow-up #331 |
+| 6 · `roles`, `apps`, `credential`, `call` (ehos-tools) | ◐ started on 10 October 2026, in a session of its own in ehos-tools | [#333](https://github.com/EmpoweredHouse/eh-os/issues/333) |
 | 7 · `people` and `deploy` (ehos-tools) | ☐ | |
 | 8 · Environments and resources through the API and `ehosctl` (both) | ☐ | |
 | 9 · Role bindings and a version's approval through the API and `ehosctl` (both) | ☐ | |
@@ -29,13 +29,13 @@ issue is closed by hand after its closing comment).
 | 14 · The closing test | ☐ | |
 | 15 · Close the stage | ☐ | |
 
-**Current:** steps 0 to 4 are merged; `ehosctl` is not released until more commands land (the
-user's choice). Step 5 is in review: `GET /api/me/roles` and `GET /api/me/applications`, and
-`APIAuth`'s refusals as `{"error", "message"}` (#328). CI's Conformance and Cluster jobs on `main`
-wait for Docker Hub's pull limit; the conformance gate passed on a workstation at `79fda6b` (#319).
+**Current:** steps 0 to 5 are merged; `ehosctl` is not released until more commands land (the
+user's choice). EHOS's API now tells a person's terminal their roles and the applications they may
+use, with each one's address and capabilities (`docs/terminal-api.md`), and refuses in
+`docs/refusals.md`'s words. Step 6 has started in ehos-tools (#333).
 
-**Next:** step 5's merge, then step 6 in ehos-tools (`roles`, `apps`, `credential`, `call`) over
-`docs/terminal-api.md`.
+**Next:** step 6's commands in ehos-tools over `docs/terminal-api.md`, then step 7 (`people` and
+`deploy`), which moves those routes' own refusals to `{"error", "message"}`.
 
 ## Context
 
