@@ -41,6 +41,11 @@ defmodule EhosWeb.InstallationLive do
         Reading the cluster.
       </p>
 
+      <.notice :if={@stale?} id="reading-stale" kind={:error}>
+        The cluster could not be read again: what is shown is the last reading, and it is asked
+        again shortly.
+      </.notice>
+
       <.notice :if={@cluster == :unavailable} id="cluster-unavailable" kind={:error}>
         The cluster could not be asked about its nodes and quotas, so they are not shown.
       </.notice>
@@ -55,10 +60,10 @@ defmodule EhosWeb.InstallationLive do
         <.table id="nodes" rows={@streams.nodes}>
           <:col :let={{_id, node}} label="Node"><span class="font-mono">{node.name}</span></:col>
           <:col :let={{id, node}} label="CPU used">
-            <span id={"#{id}-cpu"}>{used(node.used, :cpu_millicores, node.allocatable)}</span>
+            <span id={"#{id}_cpu"}>{used(node.used, :cpu_millicores, node.allocatable)}</span>
           </:col>
           <:col :let={{id, node}} label="Memory used">
-            <span id={"#{id}-memory"}>{used(node.used, :memory_bytes, node.allocatable)}</span>
+            <span id={"#{id}_memory"}>{used(node.used, :memory_bytes, node.allocatable)}</span>
           </:col>
           <:col :let={{_id, node}} label="Capacity">
             {cpu(node.capacity.cpu_millicores)}, {memory(node.capacity.memory_bytes)}
@@ -77,18 +82,22 @@ defmodule EhosWeb.InstallationLive do
             <.link navigate={~p"/environments/#{environment.name}"}>{environment.name}</.link>
           </:col>
           <:col :let={{id, environment}} label="CPU used">
-            <span id={"#{id}-cpu"}>{measured(environment.used, :cpu_millicores)}</span>
+            <span id={"#{id}_cpu"}>{measured(environment.used, :cpu_millicores)}</span>
           </:col>
           <:col :let={{id, environment}} label="Memory used">
-            <span id={"#{id}-memory"}>{measured(environment.used, :memory_bytes)}</span>
+            <span id={"#{id}_memory"}>{measured(environment.used, :memory_bytes)}</span>
           </:col>
           <:col :let={{id, environment}} label="CPU requested">
-            <span id={"#{id}-cpu-quota"}>{against(environment, :cpu_requests_millicores)}</span>
+            <span id={"#{id}_cpu_quota"}>
+              {against(environment, :cpu_requests_millicores, @cluster)}
+            </span>
           </:col>
           <:col :let={{id, environment}} label="Memory requested">
-            <span id={"#{id}-memory-quota"}>{against(environment, :memory_requests_bytes)}</span>
+            <span id={"#{id}_memory_quota"}>
+              {against(environment, :memory_requests_bytes, @cluster)}
+            </span>
           </:col>
-          <:col :let={{_id, environment}} label="Pods">{against(environment, :pods)}</:col>
+          <:col :let={{_id, environment}} label="Pods">{against(environment, :pods, @cluster)}</:col>
         </.table>
       </section>
 
@@ -99,7 +108,7 @@ defmodule EhosWeb.InstallationLive do
           <:col :let={{_id, row}} label="Environment">{row.environment}</:col>
           <:col :let={{_id, row}} label="Pods">{row.pods}</:col>
           <:col :let={{id, row}} label="CPU used">
-            <span id={"#{id}-cpu"}>{cpu(row.used.cpu_millicores)}</span>
+            <span id={"#{id}_cpu"}>{cpu(row.used.cpu_millicores)}</span>
           </:col>
           <:col :let={{_id, row}} label="Memory used">{memory(row.used.memory_bytes)}</:col>
         </.table>
@@ -116,11 +125,12 @@ defmodule EhosWeb.InstallationLive do
     {:ok,
      socket
      |> assign(:description, Installation.description())
-     |> stream_configure(:nodes, dom_id: &"node-#{dom(&1.name)}")
-     |> stream_configure(:environments, dom_id: &"environment-#{&1.name}")
+     # `_` is in no name of a node, an environment or an application, so it parts a row's id from
+     # the names in it and from its cells' ids: no two rows or cells share one.
+     |> stream_configure(:nodes, dom_id: &"node_#{&1.name}")
+     |> stream_configure(:environments, dom_id: &"environment_#{&1.name}")
      |> stream_configure(:applications,
-       # `_` is in neither name, so no two pairs make one id.
-       dom_id: &"application-#{&1.environment}_#{&1.application}"
+       dom_id: &"application_#{&1.environment}_#{&1.application}"
      )
      |> present(:pending)
      |> ask()}
@@ -132,7 +142,12 @@ defmodule EhosWeb.InstallationLive do
   @impl true
   def handle_async(:reading, {:ok, {:ok, reading}}, socket) do
     _timer = Process.send_after(self(), :refresh, @refresh_ms)
-    {:noreply, present(socket, reading)}
+
+    # A cluster that answered a moment ago and not now is more likely busy than gone: the last
+    # reading stays, said to be the last, rather than an empty page for the next 15 seconds.
+    if reading.cluster == :unavailable and socket.assigns.reading == :read,
+      do: {:noreply, assign(socket, :stale?, true)},
+      else: {:noreply, present(socket, reading)}
   end
 
   # The person lost their platform capability while the page was open: it stops reading.
@@ -144,10 +159,16 @@ defmodule EhosWeb.InstallationLive do
      |> put_flash(:error, "Reading the installation needs a platform capability, now gone.")}
   end
 
-  # The task itself failed: shown as a cluster that could not be asked, and asked again.
+  # The task itself failed, as on a database that did not answer: the last reading stays, said to
+  # be the last, and it is asked again. With none yet, the cluster is shown as one that could not
+  # be asked.
   def handle_async(:reading, {:exit, _reason}, socket) do
     _timer = Process.send_after(self(), :refresh, @refresh_ms)
-    {:noreply, socket |> present(:pending) |> assign(:cluster, :unavailable)}
+
+    case socket.assigns.reading do
+      :read -> {:noreply, assign(socket, :stale?, true)}
+      _none -> {:noreply, assign(socket, reading: :failed, cluster: :unavailable)}
+    end
   end
 
   # Asks the cluster in a task once the page is connected; the first render waits for nothing.
@@ -162,7 +183,13 @@ defmodule EhosWeb.InstallationLive do
 
   defp present(socket, :pending) do
     socket
-    |> assign(reading: :pending, cluster: :available, usage: :available, applications: 0)
+    |> assign(
+      reading: :pending,
+      stale?: false,
+      cluster: :available,
+      usage: :available,
+      applications: 0
+    )
     |> stream(:nodes, [], reset: true)
     |> stream(:environments, [], reset: true)
     |> stream(:applications, [], reset: true)
@@ -177,6 +204,7 @@ defmodule EhosWeb.InstallationLive do
     socket
     |> assign(
       reading: :read,
+      stale?: false,
       description: reading.description,
       cluster: reading.cluster,
       usage: reading.usage,
@@ -187,9 +215,6 @@ defmodule EhosWeb.InstallationLive do
     |> stream(:applications, applications, reset: true)
   end
 
-  # A node's name is a DNS name, whose dots would make its id awkward to select.
-  defp dom(name), do: String.replace(name, ".", "-")
-
   defp used(nil, _key, _of), do: "not known"
 
   defp used(used, key, of),
@@ -198,9 +223,12 @@ defmodule EhosWeb.InstallationLive do
   defp measured(nil, _key), do: "not known"
   defp measured(used, key), do: format(key, Map.fetch!(used, key))
 
-  defp against(%{quota: nil}, _key), do: "no quota yet"
+  # Without the quotas listed, none is known; with them, an environment without one has no namespace
+  # yet.
+  defp against(%{quota: nil}, _key, :unavailable), do: "not known"
+  defp against(%{quota: nil}, _key, :available), do: "no quota yet"
 
-  defp against(%{quota: quota, requested: requested}, key) do
+  defp against(%{quota: quota, requested: requested}, key, _cluster) do
     case {Map.get(requested || %{}, key), Map.get(quota, key)} do
       {_requested, nil} -> "no limit"
       {nil, limit} -> "? of #{format(key, limit)}"

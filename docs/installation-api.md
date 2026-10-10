@@ -80,13 +80,15 @@ A refused read is recorded as `installation.read`; an allowed one is not.
   - `used` is what its pods use now, and `applications` each application's share, by the label
     the operator gives its pods.
   - An environment whose namespace the operator has not made yet has `quota` and `requested`
-    null.
+    null. So does every environment when `cluster` is `unavailable`.
+  - Only the quota and pods in the environment's own namespace, `ehos-env-<name>`, count.
 - **`used` is a reading of metrics-server**, over a window of about 15 seconds, not an average
   over time.
 - **`usage` is `unavailable`** when the cluster's metrics API could not be read, as on a cluster
   without metrics-server. Every `used` is then null, and the rest is shown.
-- **`cluster` is `unavailable`** when the nodes or the quotas could not be listed. `nodes` is then
-  empty and every `quota` null, and the description is still shown.
+- **`cluster` is `unavailable`** when the nodes or the quotas could not be listed. What could not
+  be listed is left out, `nodes` empty or every `quota` and `requested` null, and the rest is
+  shown, the description always.
 
 Either is a 200: the reading says what it could not read, rather than refusing the call.
 

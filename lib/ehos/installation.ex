@@ -166,8 +166,9 @@ defmodule Ehos.Installation do
     |> Map.new(fn {:ok, pair} -> pair end)
   end
 
+  # Whatever a list raises or exits with is a list not read: the task runs linked to the page's.
   defp listed(cluster, kind) do
-    case cluster.list(kind) do
+    case contained(fn -> cluster.list(kind) end) do
       {:ok, items} ->
         {:ok, items}
 
@@ -181,6 +182,14 @@ defmodule Ehos.Installation do
 
         :error
     end
+  end
+
+  defp contained(list) do
+    list.()
+  rescue
+    exception -> {:error, exception}
+  catch
+    :exit, reason -> {:error, {:exit, reason}}
   end
 
   defp reading(lists) do

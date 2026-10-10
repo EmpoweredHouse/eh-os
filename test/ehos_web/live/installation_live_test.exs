@@ -40,21 +40,21 @@ defmodule EhosWeb.InstallationLiveTest do
     render_async(view)
 
     assert has_element?(view, "#installation-console", "https://ehos.test")
-    assert has_element?(view, "#node-k3d-ehos-server-0-cpu", "299m CPU of 14 CPU")
-    assert has_element?(view, "#node-k3d-ehos-server-0-memory", "4.5 GiB of 7.7 GiB")
+    assert has_element?(view, "#node_k3d-ehos-server-0_cpu", "299m CPU of 14 CPU")
+    assert has_element?(view, "#node_k3d-ehos-server-0_memory", "4.5 GiB of 7.7 GiB")
 
-    assert has_element?(view, "#environment-#{production.name}-cpu", "8m CPU")
-    assert has_element?(view, "#environment-#{production.name}-memory", "280.1 MiB")
-    assert has_element?(view, "#environment-#{production.name}-cpu-quota", "200m CPU of 2 CPU")
+    assert has_element?(view, "#environment_#{production.name}_cpu", "8m CPU")
+    assert has_element?(view, "#environment_#{production.name}_memory", "280.1 MiB")
+    assert has_element?(view, "#environment_#{production.name}_cpu_quota", "200m CPU of 2 CPU")
 
     assert has_element?(
              view,
-             "#environment-#{production.name}-memory-quota",
+             "#environment_#{production.name}_memory_quota",
              "512 MiB of 4 GiB"
            )
 
-    assert has_element?(view, "#environment-#{new.name}-cpu-quota", "no quota yet")
-    assert has_element?(view, "#application-#{production.name}_ledger-cpu", "8m CPU")
+    assert has_element?(view, "#environment_#{new.name}_cpu_quota", "no quota yet")
+    assert has_element?(view, "#application_#{production.name}_ledger_cpu", "8m CPU")
     refute has_element?(view, "#usage-unavailable")
     refute has_element?(view, "#cluster-unavailable")
   end
@@ -81,9 +81,9 @@ defmodule EhosWeb.InstallationLiveTest do
     render_async(view)
 
     assert has_element?(view, "#usage-unavailable")
-    assert has_element?(view, "#node-k3d-ehos-server-0-cpu", "not known")
-    assert has_element?(view, "#environment-#{production.name}-cpu", "not known")
-    assert has_element?(view, "#environment-#{production.name}-cpu-quota", "0m CPU of 2 CPU")
+    assert has_element?(view, "#node_k3d-ehos-server-0_cpu", "not known")
+    assert has_element?(view, "#environment_#{production.name}_cpu", "not known")
+    assert has_element?(view, "#environment_#{production.name}_cpu_quota", "0m CPU of 2 CPU")
     assert has_element?(view, "#no-applications")
   end
 
@@ -97,18 +97,65 @@ defmodule EhosWeb.InstallationLiveTest do
     assert has_element?(view, "#installation-console", "https://ehos.test")
   end
 
+  # #349's review: a row's id and a cell's of another row never meet.
+  test "gives every row and cell an id of its own, whatever the names", %{conn: conn} do
+    web = environment_named("web")
+    web_cpu = environment_fixture(%{name: web.name <> "-cpu"})
+    stub!(%{quotas: [quota(web.name), quota(web_cpu.name)]})
+
+    {:ok, view, _html} = live(conn, ~p"/installation")
+    html = render_async(view)
+
+    ids =
+      html
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.query("[id]")
+      |> LazyHTML.attribute("id")
+
+    assert ids -- Enum.uniq(ids) == []
+    assert has_element?(view, "#environment_#{web_cpu.name}")
+    assert has_element?(view, "#environment_#{web.name}_cpu")
+  end
+
+  test "says a quota is not known, rather than not made, when the quotas cannot be listed", %{
+    conn: conn
+  } do
+    production = environment_named("production")
+    stub!(%{nodes: [node_object()], quotas: {:error, :timeout}})
+
+    {:ok, view, _html} = live(conn, ~p"/installation")
+    render_async(view)
+
+    assert has_element?(view, "#environment_#{production.name}_cpu_quota", "not known")
+  end
+
+  test "keeps the last reading, said to be the last, when the next one fails", %{conn: conn} do
+    stub!(%{nodes: [node_object()], node_metrics: [node_metrics()]})
+    {:ok, view, _html} = live(conn, ~p"/installation")
+    render_async(view)
+
+    # Even a client that raises fails a list, not the page.
+    stub(Ehos.Installation.ClusterMock, :list, fn _kind -> raise "the cluster's client fails" end)
+    send(view.pid, :refresh)
+    render_async(view)
+
+    assert has_element?(view, "#reading-stale")
+    assert has_element?(view, "#node_k3d-ehos-server-0_cpu", "299m CPU of 14 CPU")
+    refute has_element?(view, "#installation-pending")
+  end
+
   test "reads the cluster again while it is open", %{conn: conn} do
     stub!(%{nodes: [node_object()], node_metrics: [node_metrics()]})
     {:ok, view, _html} = live(conn, ~p"/installation")
     render_async(view)
-    assert has_element?(view, "#node-k3d-ehos-server-0-cpu", "299m CPU")
+    assert has_element?(view, "#node_k3d-ehos-server-0_cpu", "299m CPU")
 
     used = %{"cpu" => "1500m", "memory" => "1Gi"}
     stub!(%{nodes: [node_object()], node_metrics: [Map.put(node_metrics(), "usage", used)]})
     send(view.pid, :refresh)
     render_async(view)
 
-    assert has_element?(view, "#node-k3d-ehos-server-0-cpu", "1.50 CPU of 14 CPU")
+    assert has_element?(view, "#node_k3d-ehos-server-0_cpu", "1.50 CPU of 14 CPU")
   end
 
   test "is refused, and recorded, without a platform capability", %{conn: conn} do
