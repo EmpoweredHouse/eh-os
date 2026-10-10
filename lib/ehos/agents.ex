@@ -33,7 +33,12 @@ defmodule Ehos.Agents do
     # A refused name returns an error, which rolls the principal back with it. Its row keeps the
     # name only as far as Audit.given/1 cuts it; an agent's row keeps its name whole.
     Audit.decide(scope, "agent.create", [details: %{"name" => Audit.given(name)}], fn ->
-      if within_cap?(owner_id), do: insert(changeset), else: {:error, :too_many_agents}
+      # A name that does not fit is refused as such, before the owner's row is locked.
+      cond do
+        not changeset.valid? -> {:error, changeset}
+        within_cap?(owner_id) -> insert(changeset)
+        true -> {:error, :too_many_agents}
+      end
     end)
   end
 

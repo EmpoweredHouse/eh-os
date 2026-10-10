@@ -4,9 +4,9 @@ defmodule EhosWeb.MeController do
   `EhosWeb.Plugs.APIAuth` has authenticated; `docs/terminal-api.md` describes each call.
 
   No route needs a capability: each shows or makes only what is the caller's, through the function
-  the console uses, so the API is never wider than the page. Their only refusals are `APIAuth`'s,
-  which records them, and a parameter or an agent's name that does not fit; an allowed read is not
-  recorded, as on the console. Step 10 (#343) adds the caller's activity, in pages, and their
+  the console uses, so the API is never wider than the page. Their refusals are `APIAuth`'s, which
+  records them, a parameter that does not fit, and an agent refused as My roles refuses it: its
+  name, or one past a person's 200 (#344). An allowed read is not recorded, as on the console. Step 10 (#343) adds the caller's activity, in pages, and their
   agents.
   """
 
