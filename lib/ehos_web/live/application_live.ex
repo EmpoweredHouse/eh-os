@@ -116,7 +116,7 @@ defmodule EhosWeb.ApplicationLive do
         </.table>
 
         <p :if={not @environments?} id="no-environments" class="text-sm">
-          There are no environments yet. Create one with Ehos.Release.create_environment/2.
+          There are no environments yet. Create one on the Environments page.
         </p>
 
         <section :if={@pending} id="activation-review" class="space-y-2">

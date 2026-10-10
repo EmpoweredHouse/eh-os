@@ -36,7 +36,8 @@ break what the one before it offered.
 - `mix ehos.invite`, `mix ehos.environment.create` and `mix ehos.environment.write_objects`
   (D-87, #337). People are invited and environments created in the console or with `ehosctl`; the
   first administrator from source is `mix run -e 'Ehos.Release.invite("you@example.com")'`, as a
-  release's is `bin/ehos eval`, and so is writing the objects of environments from before 0.3.0.
+  release's is `bin/ehos eval`, and writing the objects of environments from before 0.3.0 is
+  `Ehos.Release.write_environment_objects()`, either way.
 
 ## [0.4.0] - 2026-10-09
 

@@ -90,6 +90,13 @@ defmodule Ehos.ReleaseEnvironmentTest do
       assert output =~ "Wrote the object of staging."
     end
 
+    test "the release command writes them through the repository it starts, or the one running" do
+      environment_fixture(%{name: "staging"})
+
+      output = capture_io(fn -> assert Release.write_environment_objects() == :ok end)
+      assert output =~ "Wrote the object of staging."
+    end
+
     test "says which it could not write, and fails" do
       environment_fixture(%{name: "staging"})
       environment_fixture(%{name: "production", type: "production"})
