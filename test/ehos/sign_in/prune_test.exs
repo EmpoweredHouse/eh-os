@@ -4,7 +4,7 @@ defmodule Ehos.SignIn.PruneTest do
   use Ehos.DataCase, async: true
 
   alias Attesto.Secret
-  alias Ehos.SignIn.{ClientAssertion, Code, CodeStore, Prune}
+  alias Ehos.SignIn.{ClientAssertion, Code, CodeStore, Prune, RefreshToken}
 
   @moduletag evidence: "D-64"
 
@@ -15,8 +15,8 @@ defmodule Ehos.SignIn.PruneTest do
     do: Repo.all(from a in ClientAssertion, where: a.jti in ^jtis, select: a.jti, order_by: a.jti)
 
   # The rows each DELETE this process sends removed, in order, by the repository's telemetry,
-  # which runs in the caller.
-  defp deleted_by_statement(fun) do
+  # which runs in the caller; with `with_params?`, each with the statement's parameters.
+  defp deleted_by_statement(fun, with_params? \\ false) do
     test = self()
     handler = "prune-test-#{System.unique_integer([:positive])}"
 
@@ -24,10 +24,10 @@ defmodule Ehos.SignIn.PruneTest do
       :telemetry.attach(
         handler,
         [:ehos, :repo, :query],
-        fn _event, _measurements, %{query: query, result: result}, _config ->
+        fn _event, _measurements, %{query: query, params: params, result: result}, _config ->
           with true <- self() == test and query =~ "DELETE FROM",
                {:ok, %{num_rows: rows}} <- result,
-               do: send(test, {:deleted, rows})
+               do: send(test, {:deleted, rows, params})
         end,
         nil
       )
@@ -39,12 +39,13 @@ defmodule Ehos.SignIn.PruneTest do
         :telemetry.detach(handler)
       end
 
-    {result, received([])}
+    {result, received([], with_params?)}
   end
 
-  defp received(rows) do
+  defp received(rows, with_params?) do
     receive do
-      {:deleted, n} -> received([n | rows])
+      {:deleted, n, params} ->
+        received([if(with_params?, do: {n, params}, else: n) | rows], with_params?)
     after
       0 -> Enum.reverse(rows)
     end
@@ -78,6 +79,43 @@ defmodule Ehos.SignIn.PruneTest do
 
     assert {deleted, statements} == {6, [3, 3, 0]}
     assert kept(expired) == []
+  end
+
+  # D-89 keeps the terminal's refresh tokens longer than a workload's, by such a condition.
+  test "a further condition keeps its rows, and each batch starts where the one before ended" do
+    now = System.os_time(:second)
+
+    kept_rows =
+      for n <- 1..4, do: %{client_id: "kept/production", jti: "kept-#{n}", expires_at: now - 200}
+
+    expired = for n <- 1..7, do: "expired-#{n}"
+
+    Repo.insert_all(
+      ClientAssertion,
+      kept_rows ++
+        for({jti, n} <- Enum.with_index(expired, 1), do: hd(assertions([jti], now - 100 + n)))
+    )
+
+    {deleted, statements} =
+      deleted_by_statement(
+        fn ->
+          Prune.delete_before(ClientAssertion, :expires_at, now,
+            batch: 3,
+            where: dynamic([a], a.client_id != "kept/production")
+          )
+        end,
+        true
+      )
+
+    assert deleted == 7
+    assert [{3, first}, {3, second}, {1, third}] = statements
+    assert kept(Enum.map(kept_rows, & &1.jti) ++ expired) == Enum.map(kept_rows, & &1.jti)
+
+    # The rows kept below the first batch are not read again: the second starts at the latest
+    # expiry the first deleted, the third at the second's.
+    refute (now - 100 + 3) in first
+    assert (now - 100 + 3) in second
+    assert (now - 100 + 6) in third
   end
 
   test "a store's prune removes a backlog larger than one batch in one pass" do
@@ -138,6 +176,45 @@ defmodule Ehos.SignIn.PruneTest do
       |> Enum.map_join("\n", &hd/1)
 
     assert plan =~ "Index Scan using sign_in_codes_expires_at_index"
+    refute plan =~ "Seq Scan"
+  end
+
+  # As Ehos.SignIn.RefreshStore.prune/0 narrows it: the terminal's rows kept longer (D-89).
+  test "a narrowed batch, resumed, still picks its rows by the column's index and finds them by ctid" do
+    now = System.os_time(:second)
+
+    rows =
+      for n <- 1..20_000 do
+        client = if rem(n, 3) == 0, do: "ehosctl", else: "ledger/production"
+
+        %{
+          token_hash: Secret.hash("token-#{n}"),
+          family_id: "family-#{n}",
+          generation: 0,
+          data: %{"client_id" => client},
+          expires_at: now + :rand.uniform(7200) - 3600
+        }
+      end
+
+    for chunk <- Enum.chunk_every(rows, 5_000), do: Repo.insert_all(RefreshToken, chunk)
+    Repo.query!("ANALYZE sign_in_refresh_tokens")
+
+    narrowing =
+      dynamic(
+        [t],
+        t.expires_at < ^(now - 600) or
+          fragment("?->>'client_id' IS DISTINCT FROM ?", t.data, ^"ehosctl")
+      )
+
+    query = Prune.batch_query(RefreshToken, :expires_at, now, 3, narrowing, now - 1800)
+    {sql, params} = Repo.to_sql(:delete_all, query)
+
+    plan =
+      Repo.query!("EXPLAIN (GENERIC_PLAN, COSTS OFF) " <> sql, params).rows
+      |> Enum.map_join("\n", &hd/1)
+
+    assert plan =~ "Index Scan using sign_in_refresh_tokens_expires_at_index"
+    assert plan =~ "Tid Scan on sign_in_refresh_tokens"
     refute plan =~ "Seq Scan"
   end
 end

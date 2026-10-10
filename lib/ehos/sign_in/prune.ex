@@ -28,7 +28,9 @@ defmodule Ehos.SignIn.Prune do
   and returns how many it deleted.
 
   `where:` narrows the rows deleted with a further condition, an `Ecto.Query.dynamic/2` on the
-  table, such as a later cutoff for some of its rows.
+  table, such as a later cutoff for some of its rows. Each batch after the first starts at the
+  latest `column` the one before deleted, so the rows the condition keeps below it are read once a
+  pass, not once a batch.
   """
   @spec delete_before(module(), atom(), integer(), keyword()) :: non_neg_integer()
   def delete_before(schema, column, cutoff, opts \\ []) do
@@ -45,16 +47,23 @@ defmodule Ehos.SignIn.Prune do
     # sequentially scanned the whole table for each batch. A locked row's `ctid` cannot change
     # before the statement ends; a row updated after the statement's snapshot is locked in its new
     # version, which the `DELETE` does not see, so it stays, and the batch comes back short.
-    delete_batches(batch_query(schema, column, cutoff, batch, where), batch, 0)
+    delete_batches(&batch_query(schema, column, cutoff, batch, where, &1), batch, nil, 0)
   end
 
   @doc false
   # The statement that deletes one batch, apart so a test can read its plan.
-  @spec batch_query(module(), atom(), integer(), pos_integer(), Ecto.Query.dynamic_expr() | nil) ::
-          Ecto.Query.t()
-  def batch_query(schema, column, cutoff, batch, where \\ nil) do
+  # It returns the `column` of each row it deleted; `since` is the latest one of the batch before.
+  @spec batch_query(
+          module(),
+          atom(),
+          integer(),
+          pos_integer(),
+          Ecto.Query.dynamic_expr() | nil,
+          integer() | nil
+        ) :: Ecto.Query.t()
+  def batch_query(schema, column, cutoff, batch, where \\ nil, since \\ nil) do
     expired =
-      from r in narrowed(schema, where),
+      from r in (schema |> narrowed(where) |> since(column, since)),
         where: field(r, ^column) < ^cutoff,
         # Oldest first, so the column's index is the plan's natural way to the batch: without an
         # order, a generic plan, which knows no cutoff, may scan the whole table instead.
@@ -63,16 +72,26 @@ defmodule Ehos.SignIn.Prune do
         lock: "FOR UPDATE SKIP LOCKED",
         select: fragment("ctid")
 
-    from r in schema, where: fragment("ctid = ANY(ARRAY(?))", subquery(expired))
+    from r in schema,
+      where: fragment("ctid = ANY(ARRAY(?))", subquery(expired)),
+      select: field(r, ^column)
   end
 
   defp narrowed(schema, nil), do: schema
   defp narrowed(schema, where), do: from(r in schema, where: ^where)
 
-  defp delete_batches(query, batch, deleted) do
-    case Repo.delete_all(query) do
-      {rows, _returned} when is_integer(rows) and rows < batch -> deleted + rows
-      {rows, _returned} when is_integer(rows) -> delete_batches(query, batch, deleted + rows)
+  # Rows below `since` are gone, left by `where:`, or held by another, which the next pass takes.
+  # From `since` itself, as rows sharing its value may be left past a full batch.
+  defp since(query, _column, nil), do: query
+  defp since(query, column, since), do: from(r in query, where: field(r, ^column) >= ^since)
+
+  defp delete_batches(query, batch, since, deleted) do
+    case Repo.delete_all(query.(since)) do
+      {rows, _returned} when is_integer(rows) and rows < batch ->
+        deleted + rows
+
+      {rows, returned} when is_integer(rows) ->
+        delete_batches(query, batch, Enum.max(returned), deleted + rows)
     end
   end
 end
