@@ -31,6 +31,9 @@ defmodule Ehos.Installation do
     "pods" => {:pods, :count}
   }
 
+  # Kubernetes takes `cpu` and `memory` in a quota for `requests.cpu` and `requests.memory`.
+  @quota_shorthands %{"cpu" => "requests.cpu", "memory" => "requests.memory"}
+
   @fields %{"name" => :name, "provider" => :provider, "region" => :region, "size" => :size}
 
   # What the chart may say of the installation, in code points: a name is a DNS label, the rest a
@@ -146,15 +149,20 @@ defmodule Ehos.Installation do
 
   defp text?(value) do
     is_binary(value) and value != "" and String.valid?(value) and
-      String.length(value) <= @max_field_length and not String.match?(value, ~r/[[:cntrl:]]/u)
+      String.length(value) <= @max_field_length and not String.match?(value, ~r/[\x00-\x1f\x7f]/)
   end
 
-  # The four lists at once: each waits at most the cluster's timeout, so a reading does too.
+  # The four lists at once, whatever the node's schedulers: each waits at most the cluster's
+  # timeout, so a reading does too.
   defp lists do
     cluster = Cluster.impl()
 
     [:nodes, :node_metrics, :quotas, :pod_metrics]
-    |> Task.async_stream(&{&1, listed(cluster, &1)}, timeout: :infinity, ordered: false)
+    |> Task.async_stream(&{&1, listed(cluster, &1)},
+      max_concurrency: 4,
+      timeout: :infinity,
+      ordered: false
+    )
     |> Map.new(fn {:ok, pair} -> pair end)
   end
 
@@ -163,8 +171,11 @@ defmodule Ehos.Installation do
       {:ok, items} ->
         {:ok, items}
 
+      # A cluster without metrics-server has no metrics API, which D-90 expects, and the reading
+      # says so: it is not logged as a warning on every reading.
       {:error, reason} ->
-        Logger.warning(
+        Logger.log(
+          if(kind in [:node_metrics, :pod_metrics], do: :debug, else: :warning),
           "The installation's #{kind} could not be listed: #{Ehos.Cluster.describe(reason)}"
         )
 
@@ -215,8 +226,8 @@ defmodule Ehos.Installation do
   # Every environment EHOS knows, with what the cluster says of it: an environment whose namespace
   # the operator has not made yet has no quota and no use.
   defp environments(quotas, pod_metrics) do
-    quotas = quotas && Map.new(quotas, &{label(&1, @environment_label), &1})
-    pods = pod_metrics && Enum.group_by(pod_metrics, &label(&1, @environment_label))
+    quotas = quotas && Map.new(quotas, &{environment(&1), &1})
+    pods = pod_metrics && Enum.group_by(pod_metrics, &environment/1)
 
     for environment <- Environments.list_environments() do
       quota = quotas && Map.get(quotas, environment.name)
@@ -272,6 +283,14 @@ defmodule Ehos.Installation do
   defp measure(_none), do: %{cpu_millicores: 0, memory_bytes: 0}
 
   defp quota(resources) when is_map(resources) do
+    resources =
+      Enum.reduce(@quota_shorthands, resources, fn {short, long}, resources ->
+        case resources do
+          %{^short => amount} -> Map.put_new(resources, long, amount)
+          _without -> resources
+        end
+      end)
+
     for {key, {field, unit}} <- @quota, is_map_key(resources, key), into: %{} do
       {field, amount(Function.capture(Quantity, unit, 1), resources[key])}
     end
@@ -284,6 +303,17 @@ defmodule Ehos.Installation do
       {:ok, amount} -> amount
       :error -> 0
     end
+  end
+
+  # The environment an object the operator made belongs to: its label, in that environment's own
+  # namespace. An object labelled for one environment in another namespace belongs to none.
+  defp environment(object) do
+    environment = label(object, @environment_label)
+
+    if is_binary(environment) and
+         get_in(object, ["metadata", "namespace"]) ==
+           Ehos.Cluster.environment_namespace(environment),
+       do: environment
   end
 
   defp name(object), do: get_in(object, ["metadata", "name"])

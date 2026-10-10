@@ -96,6 +96,46 @@ defmodule Ehos.InstallationTest do
                reading_of(reading.environments, staging.name)
     end
 
+    # #349's review: an object labelled for one environment in another namespace is not its.
+    test "counts only the quota and pods in an environment's own namespace", c do
+      production = environment_named("production")
+      elsewhere = &put_in(&1, ["metadata", "namespace"], "default")
+
+      stub!(%{
+        nodes: [node_object()],
+        node_metrics: [node_metrics()],
+        quotas: [
+          quota(production.name, %{"pods" => "1"}),
+          elsewhere.(quota(production.name, %{"pods" => "9"}))
+        ],
+        pod_metrics: [
+          pod_metrics(production.name, "ledger", "1m", "1Mi"),
+          elsewhere.(pod_metrics(production.name, "intruder", "5", "5Gi"))
+        ]
+      })
+
+      assert {:ok, reading} = Installation.read(c.scope)
+
+      assert %{
+               requested: %{pods: 1},
+               used: %{cpu_millicores: 1},
+               applications: [%{name: "ledger"}]
+             } = reading_of(reading.environments, production.name)
+    end
+
+    test "reads a quota written with Kubernetes' shorthand for requests", c do
+      production = environment_named("production")
+      hard = %{"cpu" => "1", "memory" => "2Gi", "pods" => "20"}
+      quota = put_in(quota(production.name), ["spec", "hard"], hard)
+
+      stub!(%{nodes: [node_object()], node_metrics: [node_metrics()], quotas: [quota]})
+
+      assert {:ok, reading} = Installation.read(c.scope)
+
+      assert %{quota: %{cpu_requests_millicores: 1000, memory_requests_bytes: 2_147_483_648}} =
+               reading_of(reading.environments, production.name)
+    end
+
     test "shows an environment whose namespace is not made yet without a quota", c do
       new = environment_named("new")
       stub!(%{nodes: [node_object()], node_metrics: [node_metrics()]})
@@ -215,6 +255,10 @@ defmodule Ehos.InstallationTest do
                 }}
 
       assert Installation.settings("{}") == {:ok, %{}}
+
+      # The chart's check, Go's [[:cntrl:]], is ASCII's; so is this one, or a value the chart
+      # accepted would stop the governance plane at boot (#349's review).
+      assert Installation.settings(~s({"size":"a\\u0085b"})) == {:ok, %{size: "a\u0085b"}}
     end
 
     test "refuses what is not a description" do
@@ -224,7 +268,13 @@ defmodule Ehos.InstallationTest do
       assert {:error, "the installation's description has fields EHOS does not know: owner"} =
                Installation.settings(~s({"name":"a","owner":"b"}))
 
-      for value <- [~s(""), "1", ~s("a\\nb"), ~s("#{String.duplicate("a", 101)}")] do
+      for value <- [
+            ~s(""),
+            "1",
+            ~s("a\\nb"),
+            ~s("a\\u007fb"),
+            ~s("#{String.duplicate("a", 101)}")
+          ] do
         assert {:error, "the installation's region is not a line of text" <> _} =
                  Installation.settings(~s({"region":#{value}}))
       end
