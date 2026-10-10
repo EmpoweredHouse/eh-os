@@ -37,10 +37,10 @@ curl --fail-with-body -H "Authorization: Bearer $EHOS_CREDENTIAL" \
 | --- | --- | --- |
 | 201 | `application`, `version`, `digest`, `outcome: "created"` | A new version was recorded |
 | 200 | The same, with `outcome: "known"` | The application already has a version with this digest |
-| 401 | `errors.detail`, and a `WWW-Authenticate` challenge | No credential, or one that is expired, signed by another key, or for another audience |
-| 403 | `errors.detail` | The caller does not hold `ehos.application.register` where it is needed, or holds it neither at the whole platform nor at an application, whatever the document is ([D-50](adr/0050-a-submission-is-refused-before-its-document-is-read.md)) |
-| 413 | `errors.detail` | The body is larger than 1 MiB |
-| 422 | `errors.detail`, and `errors.reasons`, each naming a field and at most 256 Unicode code points long: the first 50 in sorted order, then, if there are more, a line counting them | The document is refused |
+| 401 | `error` and `message` ([terminal-api.md](terminal-api.md#calling-it)), and a `WWW-Authenticate` challenge | No credential, or one that is expired, signed by another key, or for another audience |
+| 403 | `error: "forbidden"` and `message` | The caller does not hold `ehos.application.register` where it is needed, or holds it neither at the whole platform nor at an application, whatever the document is ([D-50](adr/0050-a-submission-is-refused-before-its-document-is-read.md)) |
+| 413 | `error: "too_large"` and `message` | The body is larger than 1 MiB |
+| 422 | `error: "invalid"` and `message`, and `reasons`, each naming a field and at most 256 Unicode code points long: the first 50 in sorted order, then, if there are more, a line counting them | The document is refused |
 
 Every submission that reaches a decision is in the audit record, refused or not.
 
@@ -49,7 +49,8 @@ A version is kept forever, and is in force in no environment until someone with
 activation changes: capabilities and roles added and removed, and roles whose capabilities grew.
 A role that grew gives everyone bound to it more than they had. A version whose authority digest,
 below, is the one in force changes no one's authority, such as one that changes only a port or a
-health path, and the console says so instead.
+health path, and the console says so instead. The API lists, reviews and activates versions as the
+console does ([versions-api.md](versions-api.md)).
 
 ## Deploying with one
 
@@ -83,14 +84,17 @@ curl --fail-with-body -H "Authorization: Bearer $EHOS_CREDENTIAL" \
 | Status | Body | When |
 | --- | --- | --- |
 | 201 | `deployment`, `image`, `digest`, `authority_digest`, `state: "activating"` | The deployment was decided, and its objects written |
-| 401 | `errors.detail`, and a `WWW-Authenticate` challenge | As for a submission |
-| 403 | `errors.detail` | The caller does not hold `ehos.application.deploy` there, or `ehos.application.register` too for a manifest that puts another authority in force |
-| 404 | `errors.detail` | No environment has that name, or it was removed meanwhile |
-| 409 | `errors.detail` | The environment cannot take it: a need it cannot bind, a database the application used there that the manifest drops, a name another application's there, an entry's name past 63 characters or an address past 253, or a schema another binding holds |
-| 413 | `errors.detail` | The body is larger than 1 MiB |
-| 422 | `errors.detail`, and `errors.reasons` for a manifest | A parameter is missing, the image is not named by digest, or the manifest is refused, or is an `ehos.manifest/v1` |
-| 409 | The deployment, with `state: "superseded"`, and `errors.detail` | A later deployment of the application there was decided before this one's objects were written, so they are not |
-| 502 | The deployment, with `state: "failed"` and `failure`, and `errors.detail` | The deployment was decided, and the cluster did not take its objects |
+| 401 | `error` and `message` ([terminal-api.md](terminal-api.md#calling-it)), and a `WWW-Authenticate` challenge | As for a submission |
+| 403 | `forbidden` | The caller does not hold `ehos.application.deploy` there, or `ehos.application.register` too for a manifest that puts another authority in force |
+| 404 | `not_found` | No environment has that name, or it was removed meanwhile |
+| 409 | `unbound`, `database_kept`, `name_taken`, `name_too_long`, `host_too_long`, `object_taken`, `schema_taken`, `binding_moved`, `conflict` | The environment cannot take it: a need it cannot bind, a database the application used there that the manifest drops, a name another application's there, an entry's name past 63 characters or an address past 253, the deployment's object or a schema another's, a binding that moved meanwhile, or the deployment could not be recorded |
+| 413 | `too_large` | The body is larger than 1 MiB |
+| 422 | `invalid`, with `reasons` for a manifest; `invalid_image` | A parameter is missing, or the manifest is refused, or is an `ehos.manifest/v1`; the image is not named by digest |
+| 409 | `superseded`, with the deployment, `state: "superseded"` | A later deployment of the application there was decided before this one's objects were written, so they are not |
+| 502 | `cluster_refused`, with the deployment, `state: "failed"` and `failure` | The deployment was decided, and the cluster did not take its objects |
+
+Every refusal is `{"error": "<code>", "message": "<sentence>"}`, the sentence the deploy page says
+([refusals.md](refusals.md)), with the fields the table names beside it.
 
 The decision is recorded, allowed or refused, but for a body too large, a missing parameter or a
 name no environment has. A deployment is `pending` once decided, and `activating` once the

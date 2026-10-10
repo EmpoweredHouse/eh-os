@@ -44,9 +44,10 @@ defmodule EhosWeb.PersonSessionController do
     if person = Accounts.get_person_by_email_and_password(email, password) do
       _ = signed_in!(person, "password")
 
+      # D-89: only a password typed on EHOS's page, which names the client, counts for the terminal.
       conn
       |> put_flash(:info, info)
-      |> PersonAuth.log_in_person(person, person_params)
+      |> PersonAuth.log_in_person(person, person_params, password: true)
     else
       _ = refused_password(email)
 

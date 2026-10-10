@@ -325,6 +325,13 @@ tests:
                   name: ehos-governance
                   port:
                     name: http
+            - path: /oauth/revoke
+              pathType: Prefix
+              backend:
+                service:
+                  name: ehos-governance
+                  port:
+                    name: http
             - path: /oauth/userinfo
               pathType: Prefix
               backend:

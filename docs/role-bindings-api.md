@@ -1,0 +1,86 @@
+# The role bindings API
+
+A person or an agent holds what a role grants where the role is bound to them
+([D-31](adr/0031-roles-and-the-union-credential.md)). These calls do what the console's Bindings
+page does, through the same functions, with the same checks and the same audit record.
+`ehosctl role-bindings` is built on them. Set by Stage 7's step 9
+([#340](https://github.com/EmpoweredHouse/eh-os/issues/340)).
+
+## Calling it
+
+Every call carries a credential for the audience `ehos` ([terminal-api.md](terminal-api.md)), and
+a body, where there is one, as `application/json`. At most 600 calls a minute reach these routes
+from one principal, counted with the environments' and the versions'. A refusal is
+`{"error": "<code>", "message": "<sentence>"}`, with the code of [refusals.md](refusals.md) and the
+page's own sentence.
+
+A principal and a binding are named by their `id`, which the listings below give; an application
+and an environment by their names.
+
+## Who may do what
+
+Each call needs `ehos.role_binding.manage`. Listing needs it anywhere, and lists the bindings inside
+every scope where it is held. Binding and unbinding need it over the binding's own scope, and
+beyond that:
+
+- **a platform role** (`ehos.…`) is refused, `escalation`, unless the binder also holds, in that
+  scope, every capability the role grants;
+- **an application's role** is bound in one application × environment, and must be a role of the
+  version in force there;
+- **an agent** is never bound a role that grants something its owner does not hold there,
+  `beyond_owner`.
+
+A refused read is recorded as `role_binding.read`, an allowed one is not. Every binding and
+unbinding is recorded, allowed or refused, as on the page. A change asks for
+`ehos.role_binding.manage` before it looks up any name or id it was given, so someone who manages
+no binding is answered 403 whether or not they exist, and the record keeps what they gave.
+
+## The calls
+
+| Call | Answer |
+| --- | --- |
+| `GET /api/role-bindings` | 200 `{"role_bindings": [...]}`, by role and then by when each was made |
+| `GET /api/role-bindings/principals` | 200 `{"principals": [...]}`: whom a binding may name, as the page's form offers them |
+| `POST /api/role-bindings` `{"principal", "role", "application"?, "environment"?}` | 201 `{"role_binding": {"id", "role", "principal", "sign_in_links_ended"}}` |
+| `DELETE /api/role-bindings/:id` | 200 `{"role_binding": {"id", "role"}}` |
+
+A listed binding is:
+
+```json
+{"id": "…", "role": "ledger.clerk",
+ "held_by": {"id": "…", "kind": "person", "name": "ada@example.com"},
+ "application": "ledger", "environment": "staging", "gone": false, "beyond_owner": false}
+```
+
+- `held_by.kind` is `person` or `agent`; an agent's `name` says whose agent it is.
+- `application` and `environment` are null where the binding holds across them: a platform role
+  at the whole platform, or at one application.
+- `gone`: the version in force no longer has the role, so the binding grants nothing.
+- `beyond_owner`: an agent's role grants something its owner does not hold there, which the agent
+  then does not hold either.
+
+A principal is a person who is not disabled, `{"id", "kind": "person", "email"}`, or an agent,
+`{"id", "kind": "agent", "name", "owner"}` with its owner's email: people first, by email, then
+agents, by owner and name, as the page's form shows them. A binding may still name a disabled
+person by id, as the page's form would if it were sent one; it grants nothing while they are
+disabled.
+
+A binding names no `application` for the whole platform, an `application` alone for all of it, and
+an `application` with an `environment` for one of its environments. `sign_in_links_ended` counts the
+sign-in links of someone who had not joined yet that the binding ended
+([D-47](adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)): they ask the login page for a
+new one, or are invited again.
+
+## Refusals
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 403 | `forbidden` | `ehos.role_binding.manage` is not held where the call needs it |
+| 403 | `escalation`, `beyond_owner` | A platform role grants something the binder does not hold there; an agent's role, something its owner does not |
+| 404 | `not_found` | No binding of that id, or no person or agent of that id |
+| 404 | `unknown_scope` | No application or environment of that name; told only to someone who manages bindings at the whole platform, anyone else is answered `forbidden` |
+| 409 | `already_bound` | The role is bound to them there already |
+| 409 | `not_in_force` | The role is not one of the version in force there |
+| 409 | `last_administrator` | The last `ehos.administrator` of the whole platform, held by someone not disabled, is kept |
+| 422 | `invalid` | A field: `principal` or `role` missing, a field that is not text, an `environment` without its `application` |
+| 422 | `unknown_role`, `platform_only`, `needs_environment`, `wrong_application` | Not a role; a role that holds only at the whole platform; an application's role bound outside one environment; a role of another application than the one named |

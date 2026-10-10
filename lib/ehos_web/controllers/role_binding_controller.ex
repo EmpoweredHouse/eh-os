@@ -1,0 +1,140 @@
+defmodule EhosWeb.RoleBindingController do
+  @moduledoc """
+  Role bindings through EHOS's API (Stage 7, step 9, #340), for a caller `EhosWeb.Plugs.APIAuth`
+  has authenticated. Each call goes through the function the Bindings page calls, which authorizes,
+  decides and records (D-31), so the API is never wider than the console;
+  `docs/role-bindings-api.md` describes each one.
+
+  A principal and a binding are named by their ids, which the listings give; an application and an
+  environment by their names. A change asks for `ehos.role_binding.manage` before it looks up any
+  name or id the caller gave. A refusal answers `{"error", "message"}` with `docs/refusals.md`'s
+  code and the page's own sentence (`EhosWeb.BindingsLive.refusal/2`).
+  """
+
+  use EhosWeb, :controller
+
+  import EhosWeb.APIRefusal, only: [refuse: 4]
+
+  alias Ehos.RoleBindings
+  alias EhosWeb.BindingsLive
+
+  @doc false
+  def index(conn, _params) do
+    scope = conn.assigns.current_scope
+
+    with :ok <- RoleBindings.may_read(scope),
+         {:ok, bindings} <- RoleBindings.list_bindings(scope) do
+      json(conn, %{role_bindings: Enum.map(bindings, &listed/1)})
+    else
+      {:error, :forbidden} -> unreadable(conn)
+    end
+  end
+
+  @doc "Whom a binding may name, as the Bindings page's form offers them."
+  def principals(conn, _params) do
+    case RoleBindings.principals(conn.assigns.current_scope) do
+      {:ok, principals} -> json(conn, %{principals: Enum.map(principals, &principal/1)})
+      {:error, :forbidden} -> unreadable(conn)
+    end
+  end
+
+  @doc false
+  def create(conn, params) do
+    with {:ok, principal, role, application, environment} <- given(params),
+         {:ok, binding} <-
+           RoleBindings.bind_named(
+             conn.assigns.current_scope,
+             principal,
+             role,
+             application,
+             environment
+           ) do
+      conn |> put_status(:created) |> json(%{role_binding: made(binding)})
+    else
+      {:error, :invalid, message} -> refuse(conn, :unprocessable_entity, :invalid, message)
+      {:error, reason} -> refused(conn, reason, params["role"])
+    end
+  end
+
+  @doc false
+  def delete(conn, %{"id" => id}) do
+    case RoleBindings.unbind(conn.assigns.current_scope, id) do
+      {:ok, binding} -> json(conn, %{role_binding: %{id: binding.id, role: binding.role}})
+      {:error, reason} -> refused(conn, reason, nil)
+    end
+  end
+
+  # The fields a binding is made of, each text; an environment only with its application.
+  defp given(params) do
+    with {:ok, principal} <- text(params, "principal", required: true),
+         {:ok, role} <- text(params, "role", required: true),
+         {:ok, application} <- text(params, "application", required: false),
+         {:ok, environment} <- text(params, "environment", required: false) do
+      if environment && is_nil(application),
+        do: {:error, :invalid, "environment is given only with application."},
+        else: {:ok, principal, role, application, environment}
+    end
+  end
+
+  defp text(params, field, required: required) do
+    case Map.get(params, field) do
+      value when is_binary(value) and value != "" -> {:ok, value}
+      nil when not required -> {:ok, nil}
+      nil -> {:error, :invalid, "#{field} is required."}
+      _other -> {:error, :invalid, "#{field} must be text."}
+    end
+  end
+
+  defp listed(%{binding: binding} = listed) do
+    %{
+      id: binding.id,
+      role: binding.role,
+      held_by: %{id: binding.principal_id, kind: listed.kind, name: listed.principal},
+      application: binding.application && binding.application.name,
+      environment: binding.environment && binding.environment.name,
+      gone: listed.gone?,
+      beyond_owner: listed.beyond_owner?
+    }
+  end
+
+  # The fields docs/role-bindings-api.md names, whatever else the listing holds.
+  defp principal(%{kind: :person} = person), do: Map.take(person, [:id, :kind, :email])
+  defp principal(%{kind: :agent} = agent), do: Map.take(agent, [:id, :kind, :name, :owner])
+
+  # D-47: a binding of someone who has not joined ends their sign-in links, and says how many.
+  defp made(binding) do
+    %{
+      id: binding.id,
+      role: binding.role,
+      principal: binding.principal_id,
+      sign_in_links_ended: binding.sign_in_links_ended
+    }
+  end
+
+  defp unreadable(conn),
+    do:
+      refuse(
+        conn,
+        :forbidden,
+        :forbidden,
+        "Reading the role bindings needs ehos.role_binding.manage, held anywhere."
+      )
+
+  # `unknown_principal` is a credential's code in docs/refusals.md, which a terminal answers by
+  # signing in again; a binding naming nobody is `not_found`, said for an id rather than a choice.
+  defp refused(conn, :unknown_principal, _role),
+    do: refuse(conn, :not_found, :not_found, "No person or agent has that id.")
+
+  defp refused(conn, reason, role),
+    do: refuse(conn, status(reason), reason, BindingsLive.refusal(reason, role))
+
+  # docs/refusals.md's kinds, as statuses.
+  defp status(reason) when reason in [:forbidden, :escalation, :beyond_owner], do: :forbidden
+  defp status(reason) when reason in [:not_found, :unknown_scope], do: :not_found
+
+  defp status(reason)
+       when reason in [:unknown_role, :platform_only, :needs_environment, :wrong_application],
+       do: :unprocessable_entity
+
+  defp status(_conflict), do: :conflict
+end

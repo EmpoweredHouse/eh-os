@@ -34,14 +34,22 @@ PostgreSQL.
 ```bash
 docker compose up --detach --wait    # if it is not running
 mix phx.server                       # http://localhost:4000
-mix ehos.invite you@example.com      # an account, and a link that signs you in once (D-35);
-                                     # the first person invited is administrator (D-37)
-mix ehos.environment.create production --type production   # an environment to bind in;
-                                     # it writes its EhosEnvironment to the local cluster
-                                     # (D-55), so run `mix ehos.cluster up` first
+mix run -e 'Ehos.Release.invite("you@example.com")'   # the first administrator (D-37), and
+                                     # a link that signs you in once (D-35); pass the server's
+                                     # PORT if it is not 4000, as the link names it
 mix test                             # the suite, against the same PostgreSQL
 mix precommit                        # format, then everything CI checks
 ```
+
+Everyone else is invited from the console's People page, whose mail lands in `/dev/mailbox`, and
+an environment is created on its Environments page, which writes its `EhosEnvironment` to the local
+cluster (D-55): run `mix ehos.cluster up` first. Only the first administrator is made on the server,
+since nobody can authorize anyone before them (D-87). `ehosctl` reaches EHOS over HTTPS only, so it
+works against the local cluster at `https://ehos.localhost`, not against this server; the cluster
+has a database of its own, and its first administrator is made in its governance pod:
+`kubectl --context k3d-ehos -n ehos-system exec deployment/ehos-governance -c governance -- bin/ehos eval 'Ehos.Release.invite("you@example.com")'`.
+The cluster sends no mail, and `ehosctl people invite` never prints a link (D-80), so someone
+invited there gets theirs from the same release command in the governance pod.
 
 In the Claude desktop app, the preview starts the same server from `.claude/launch.json`: it runs
 `mix deps.get` first, so a new worktree needs no manual step, and gives each checkout its own

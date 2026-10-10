@@ -3,6 +3,7 @@ defmodule EhosWeb.PersonLive.Login do
 
   alias Ehos.Accounts
   alias Ehos.Mailer
+  alias Ehos.SignIn.Client
   alias EhosWeb.SignInController
 
   @impl true
@@ -45,6 +46,19 @@ defmodule EhosWeb.PersonLive.Login do
             </:subtitle>
           </.header>
         </div>
+
+        <%!-- D-89: the log-in page is the terminal's consent; it says which terminal asks, and
+        that only the password signs it in. --%>
+        <.notice :if={@terminal_port} id="terminal-sign-in" class="flex gap-3">
+          <.icon name="hero-command-line" class="size-5 shrink-0 text-fg-tertiary" />
+          <div>
+            <p>
+              A terminal on this computer, listening on port {@terminal_port}, asks to sign in as you
+              with <code>ehosctl</code>. If you did not just run <code>ehosctl login</code>, close this page.
+            </p>
+            <p>Only your password signs the terminal in; a link by email does not.</p>
+          </div>
+        </.notice>
 
         <.notice :if={local_mail_adapter?()} class="flex gap-3">
           <.icon name="hero-information-circle" class="size-5 shrink-0 text-fg-tertiary" />
@@ -144,9 +158,22 @@ defmodule EhosWeb.PersonLive.Login do
        form: form,
        trigger_submit: false,
        application: pending && application(pending.client_id),
-       why: pending && pending.why
+       why: pending && pending.why,
+       terminal_port: pending && terminal_port(pending.client_id, session["person_return_to"])
      )}
   end
+
+  # D-89: the local port the terminal's request returns to, from the request the log-in returns to.
+  defp terminal_port("ehosctl", "/oauth/authorize/continue?" <> query) do
+    with %{"redirect_uri" => uri} <- URI.decode_query(query),
+         true <- Client.loopback?(uri) do
+      URI.parse(uri).port
+    else
+      _other -> nil
+    end
+  end
+
+  defp terminal_port(_client_id, _return_to), do: nil
 
   # The application a sign-in is in progress for, from its client, `<application>/<environment>`.
   # It is not looked up again: the authorization endpoint found it, and decides the request again

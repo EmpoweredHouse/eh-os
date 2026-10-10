@@ -1,0 +1,160 @@
+defmodule Ehos.SignIn.Terminals do
+  @moduledoc """
+  A person's sign-ins from the terminal (D-89), as the console lists them: when each was made, when
+  it was last used and when it ends at the latest. The person revokes any of theirs, a lost
+  laptop's for one, and a people manager revokes a person's, as they can disable the person. Each
+  revocation is recorded as `sign_in.revoke`, like `ehosctl logout`'s.
+
+  A sign-in is one family of refresh tokens of the client `ehosctl`; its one live token says when
+  it was last renewed.
+  """
+
+  import Ecto.Query
+
+  alias Ehos.Accounts.{Person, Scope}
+  alias Ehos.Audit
+  alias Ehos.Authority
+  alias Ehos.Repo
+  alias Ehos.SignIn
+  alias Ehos.SignIn.{Client, RefreshStore, RefreshToken}
+
+  @manage "ehos.people.manage"
+
+  @typedoc "A terminal's sign-in: its family, when it was made, last used, and when it ends."
+  @type t :: %{
+          id: String.t(),
+          signed_in_at: DateTime.t(),
+          last_used_at: DateTime.t(),
+          ends_at: DateTime.t()
+        }
+
+  @doc """
+  The live terminal sign-ins of `person_id`, newest first, as `scope` may see them: their own, or
+  anyone's for a people manager. Anyone else sees none.
+  """
+  @spec list(Scope.t() | nil, Ecto.UUID.t()) :: [t()]
+  def list(scope, person_id) do
+    if may?(scope, person_id), do: live(person_id), else: []
+  end
+
+  @doc """
+  Revokes the terminal sign-in `id` of `person_id`, for `scope`, and records it. `:forbidden` for
+  someone neither that person nor a people manager, `:not_found` for a sign-in that is not theirs
+  or has ended. A person naming a sign-in not in their own list decides nothing about anyone, so
+  it is answered and not recorded: a page cannot fill the record by sending it again and again. A
+  people manager's request is a decision about the person either way, and is recorded.
+  """
+  @spec revoke(Scope.t() | nil, Ecto.UUID.t(), String.t()) ::
+          :ok | {:error, :forbidden | :not_found}
+  def revoke(scope, person_id, id) when is_binary(id) do
+    if own?(scope, person_id) and not live?(person_id, id) do
+      {:error, :not_found}
+    else
+      decide(scope, person_id, fn -> revoke_one(person_id, id) end)
+    end
+  end
+
+  defp revoke_one(person_id, id) do
+    if live?(person_id, id) do
+      :ok = RefreshStore.revoke_family(id)
+      {:ok, %{"families" => [id]}}
+    else
+      {:error, :not_found}
+    end
+  end
+
+  @doc """
+  Signs every terminal of `person_id` out, for `scope`, and records it once: a people manager's
+  way to sign a person's terminals out without disabling them. As a password change does
+  (`Ehos.SignIn.sign_out_terminals/1`), it spends their codes not yet exchanged too, so one issued
+  a moment before cannot start a sign-in after. Recorded even when there was nothing to sign out,
+  since spending a code is a decision about the person. `:not_found` for no such person.
+  """
+  @spec revoke_all(Scope.t() | nil, Ecto.UUID.t()) :: :ok | {:error, :forbidden | :not_found}
+  def revoke_all(scope, person_id) do
+    case Ecto.UUID.cast(person_id) do
+      {:ok, person_id} -> decide(scope, person_id, fn -> revoke_every(person_id) end)
+      :error -> {:error, :not_found}
+    end
+  end
+
+  # Under the lock a code exchange holds shared, so the families listed are the families revoked.
+  defp revoke_every(person_id) do
+    if Repo.exists?(from p in Person, where: p.id == ^person_id) do
+      :ok = SignIn.lock_terminals(person_id, :exclusive)
+      families = Enum.map(live(person_id), & &1.id)
+      :ok = SignIn.sign_out_terminals(person_id)
+      {:ok, %{"families" => families}}
+    else
+      {:error, :not_found}
+    end
+  end
+
+  # D-47: who may is read under the lock every change to role bindings takes, so a manager whose
+  # binding is removed meanwhile is refused.
+  defp decide(scope, person_id, act) do
+    entry =
+      [subject_id: person_id, details: %{"client_id" => Client.terminal_id(), "how" => "console"}] ++
+        if own?(scope, person_id), do: [], else: [capability: @manage]
+
+    result =
+      Audit.decide(scope, "sign_in.revoke", entry, fn ->
+        :ok = Authority.lock_bindings(:shared)
+
+        with true <- may?(scope, person_id) || {:error, :forbidden},
+             {:ok, details} <- act.() do
+          {:ok, :ok, details: Map.put(details, "count", length(details["families"]))}
+        end
+      end)
+
+    case result do
+      {:ok, :ok} -> :ok
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp own?(%Scope{person: %Person{disabled_at: nil, id: id}}, id), do: true
+  defp own?(_scope, _person_id), do: false
+
+  # The person themselves, or a people manager; never someone disabled.
+  defp may?(%Scope{person: %Person{disabled_at: nil, id: id}}, id), do: true
+
+  defp may?(%Scope{person: %Person{disabled_at: nil} = person}, _person_id),
+    do: Authority.allowed?(person, @manage, :platform)
+
+  defp may?(_scope, _person_id), do: false
+
+  defp live?(person_id, family) do
+    Repo.exists?(from t in terminals(person_id), where: t.family_id == ^family)
+  end
+
+  defp terminals(person_id) do
+    now = System.os_time(:second)
+
+    from t in RefreshToken,
+      where:
+        fragment("?->>'client_id'", t.data) == ^Client.terminal_id() and
+          fragment("?->>'subject'", t.data) == ^person_id and not t.consumed and
+          t.expires_at > ^now
+  end
+
+  defp live(person_id) do
+    absolute = Client.limits(:terminal).absolute
+
+    Repo.all(
+      from t in terminals(person_id),
+        order_by: [desc: fragment("(?->>'auth_time')::bigint", t.data), desc: t.issued_at]
+    )
+    |> Enum.map(fn token ->
+      auth_time = token.data["auth_time"]
+
+      %{
+        id: token.family_id,
+        signed_in_at: DateTime.from_unix!(auth_time),
+        last_used_at: token.issued_at,
+        ends_at: DateTime.from_unix!(min(token.expires_at, auth_time + absolute))
+      }
+    end)
+    |> Enum.uniq_by(& &1.id)
+  end
+end
