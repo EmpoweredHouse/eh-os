@@ -1,6 +1,7 @@
 defmodule Ehos.Cluster.GovernanceAccessTest do
   # D-26 and ARCHITECTURE.md §5.8: the governance plane may write EHOS objects in ehos-system and
-  # nothing else. Each request is made as its service account and authorized by the API server.
+  # nothing else, and beyond them only list nodes, quotas and metrics (D-90). Each request is made
+  # as its service account and authorized by the API server.
   use Ehos.ClusterCase, async: true
 
   @moduletag evidence: "D-26"
@@ -56,6 +57,37 @@ defmodule Ehos.Cluster.GovernanceAccessTest do
         refute can_i?(governance, verb, resource, namespace(), subresource: "status"),
                "the governance plane may #{verb} #{resource}/status"
       end
+    end
+  end
+
+  # D-90: beyond EHOS objects, it may list what the installation uses, and nothing more.
+  @tag evidence: "D-90"
+  test "the governance plane's service account may list nodes, quotas and metrics, and only list",
+       %{governance: governance} do
+    for resource <- ~w(nodes resourcequotas nodes.metrics.k8s.io pods.metrics.k8s.io),
+        namespace <- [namespace(), "default"] do
+      assert can_i?(governance, "list", resource, namespace),
+             "the governance plane may not list #{resource} in #{namespace}"
+
+      for verb <- ~w(get watch create update patch delete) do
+        refute can_i?(governance, verb, resource, namespace),
+               "the governance plane may #{verb} #{resource} in #{namespace}"
+      end
+    end
+
+    for {verb, resource, opts} <- [
+          {"get", "pods", []},
+          {"list", "pods", []},
+          {"get", "secrets", []},
+          {"list", "secrets", []},
+          {"list", "configmaps", []},
+          {"list", "namespaces", []},
+          {"get", "nodes", [subresource: "proxy"]},
+          {"get", "pods", [subresource: "log"]},
+          {"create", "pods", [subresource: "exec"]}
+        ] do
+      refute can_i?(governance, verb, resource, namespace(), opts),
+             "the governance plane may #{verb} #{resource} #{inspect(opts)}"
     end
   end
 

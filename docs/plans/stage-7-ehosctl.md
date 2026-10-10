@@ -23,18 +23,18 @@ issue is closed by hand after its closing comment).
 | 8 · Environments and resources through the API and `ehosctl` (both) | ☑ merged on 10 October 2026 (eh-os `e4b8668`, `f1c1d6f`; ehos-tools `69da832`), not released; checked on the local cluster | [#337](https://github.com/EmpoweredHouse/eh-os/issues/337); PRs #338, #339 (the mix tasks' removal); [ehos-tools#85](https://github.com/EmpoweredHouse/ehos-tools/issues/85), ehos-tools PR #86 |
 | 9 · Role bindings and a version's approval through the API and `ehosctl` (both) | ☑ merged on 10 October 2026 (eh-os `2cdc62c`; ehos-tools `70aad68`), not released; checked on the local cluster | [#340](https://github.com/EmpoweredHouse/eh-os/issues/340); PR #342; [ehos-tools#87](https://github.com/EmpoweredHouse/ehos-tools/issues/87), ehos-tools PR #88; follow-up #341 |
 | 10 · The audit record, a person's activity and agents through the API and `ehosctl` (both) | ☑ merged on 10 October 2026 (eh-os `1ab3146`, `fc5df71`; ehos-tools `57666b8`), not released; checked on the local cluster | [#343](https://github.com/EmpoweredHouse/eh-os/issues/343); PRs #345, #347 (the cap of 200 agents, #344); [ehos-tools#89](https://github.com/EmpoweredHouse/ehos-tools/issues/89), ehos-tools PR #90; follow-up #346 |
-| 11 · `installation`: where it runs and what it uses (both) | ☐ | |
+| 11 · `installation`: where it runs and what it uses (both) | ◐ started on 10 October 2026; D-90 accepted on 10 October 2026 | [#349](https://github.com/EmpoweredHouse/eh-os/issues/349); PR #352 (draft); follow-ups #350, #351 |
 | 12 · `verify` (ehos-tools) | ☐ | |
 | 13 · Versions, and what changed (both) | ☐ | |
 | 14 · The closing test | ☐ | |
 | 15 · Close the stage | ☐ | |
 
 **Current:** steps 0 to 10 are merged; `ehosctl` is not released until more commands land (the
-user's choice). A person reads the audit record, their own activity and their agents, and creates
-agents, from their terminal, as the console's pages show them; a person has at most 200 agents.
+user's choice). Step 11 has started: D-90, which lets the governance plane list the cluster's nodes,
+quotas and metrics, is accepted.
 
-**Next:** step 11, `ehosctl installation`: its plan is a few lines below, and its issue is opened
-when it starts (`stage-step-issue`).
+**Next:** step 11's eh-os half is PR #352, a draft until the page is checked on the local cluster;
+then `ehosctl installation` in ehos-tools, once it is merged.
 
 ## Context
 
@@ -228,15 +228,22 @@ none. ehos-tools: `audit`, `activity`, `agents list | create`.
 
 ### 11 · `installation`: where it runs and what it uses (both)
 
-- eh-os: the installation's description (name, provider, region, size, the console's address) given
-  to the chart by `mix ehos.install` and `mix ehos.cluster`; the governance plane reads the cluster's
-  metrics API (metrics-server, which k3s runs) for each node's capacity and use, and each
-  environment's and application's CPU and memory against its namespace's quota; an RBAC rule in the
-  chart for that and nothing more. One function, read by the console and by a route of `/api`,
-  behind a platform capability (D-82); refused and recorded without one.
-- ehos-tools: `ehosctl installation` prints it.
-- Where the metrics API is absent (a managed cluster without metrics-server), the usage says so and
-  the rest is shown.
+- **The decision first**: [D-90](../adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md)
+  gives the governance plane one `ClusterRole`, `list` on nodes, quotas and the metrics API
+  (metrics-server, which k3s runs), and nothing else; its writes stay EHOS objects. It amends the
+  property "The governance plane touches no infrastructure" in ARCHITECTURE.md, in the same change.
+- **The description** (name, provider, region, size in the provider's terms) is the chart's
+  `installation` value, given by `mix ehos.install` from what `mix ehos.server` recorded and by
+  `mix ehos.cluster` for k3d, and reaches the governance plane as one setting. The console's
+  address is the one it already serves at.
+- **One function**, `Ehos.Installation.read/1`, for the console's Installation page and
+  `GET /api/installation`: the description, each node's capacity and current CPU and memory, and
+  each environment's quota, what is requested against it, and its and each application's current
+  use. It needs a platform capability (D-82); refused, it is recorded as `installation.read`. Without
+  the metrics API, the usage says so and the rest is shown.
+- ehos-tools: `ehosctl installation` prints it, once the route is merged.
+- Ends with both merged and checked on the local cluster: an administrator's `ehosctl installation`
+  and the page show the same numbers.
 
 ### 12 · `verify` (ehos-tools)
 

@@ -110,6 +110,14 @@ defmodule EhosWeb.Navigation do
          to: ~p"/resources",
          icon: "hero-circle-stack"
        }},
+      # D-82, D-90: and where it all runs, and what it uses.
+      {EhosWeb.InstallationLive,
+       %{
+         id: "nav-installation",
+         label: "Installation",
+         to: ~p"/installation",
+         icon: "hero-cpu-chip"
+       }},
       {EhosWeb.BindingsLive,
        %{id: "nav-bindings", label: "Bindings", to: ~p"/bindings", icon: "hero-link"}},
       {EhosWeb.AuditLive,
