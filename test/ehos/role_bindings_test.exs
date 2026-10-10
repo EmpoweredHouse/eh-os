@@ -91,6 +91,14 @@ defmodule Ehos.RoleBindingsTest do
     end
   end
 
+  # Another environment where the version `in_force` names is in force too.
+  defp in_force_environment(c, in_force) do
+    environment = environment_fixture()
+    version = Repo.get!(Ehos.Applications.ManifestVersion, in_force.manifest_version_id)
+    {:ok, _} = Applications.activate(c.admin, version, environment)
+    environment.id
+  end
+
   defp app_administrator(scope) do
     person = person_fixture()
     bind_role(person, "ehos.application_administrator", scope)
@@ -678,6 +686,35 @@ defmodule Ehos.RoleBindingsTest do
       refute production.id in ids
 
       assert RoleBindings.list_bindings(Scope.for_person(grace)) == {:error, :forbidden}
+    end
+
+    # #329: My roles and the terminal's /api/me/roles read every pair's version at once.
+    test "reads the versions in force for every pair in two queries, whatever their number", c do
+      grace = person_fixture()
+
+      version =
+        Repo.get_by!(Ehos.Applications.VersionInForce,
+          application_id: c.app,
+          environment_id: c.staging
+        )
+
+      for environment_id <-
+            [c.staging, c.production] ++ for(_ <- 1..3, do: in_force_environment(c, version)) do
+        bind_role(grace, @accountant, {:application, c.app, environment_id})
+      end
+
+      scope = Scope.for_person(grace)
+      list = fn -> assert length(RoleBindings.list_own_bindings(scope)) == 5 end
+
+      assert queries(list, "versions_in_force") == 1
+      assert queries(list, "manifest_versions") == 1
+    end
+
+    test "lists a binding where no version is in force as gone", c do
+      grace = person_fixture()
+      bind_role(grace, @accountant, {:application, c.app, environment_fixture().id})
+
+      assert [%{gone?: true}] = RoleBindings.list_own_bindings(Scope.for_person(grace))
     end
 
     @tag evidence: "D-32"

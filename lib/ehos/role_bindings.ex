@@ -594,13 +594,17 @@ defmodule Ehos.RoleBindings do
     end
   end
 
-  # The roles in force for each application × environment the bindings are in.
+  # The roles in force for each application × environment the bindings are in, in two queries for
+  # all of them (#329); none in force is no roles, as `in_force/2` says it.
   defp in_force_for(bindings) do
     bindings
     |> Enum.filter(& &1.environment_id)
     |> Enum.map(&{&1.application_id, &1.environment_id})
     |> Enum.uniq()
-    |> Map.new(fn {a, e} = key -> {key, in_force(a, e)} end)
+    |> then(fn pairs ->
+      in_force = Applications.roles_in_force(pairs)
+      Map.new(pairs, &{&1, Map.get(in_force, &1, %{})})
+    end)
   end
 
   defp beyond_owner?(_binding, nil, _in_force), do: false

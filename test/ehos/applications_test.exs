@@ -532,6 +532,25 @@ defmodule Ehos.ApplicationsTest do
     end
   end
 
+  # #329: what a binding grants, for every pair the bindings listed are in.
+  describe "roles_in_force/1" do
+    test "gives each pair's roles as roles_in_force/2 does, and leaves out a pair with none" do
+      administrator = Ehos.AccountsFixtures.person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      admin = Scope.for_person(administrator)
+      version = submit_manifest!(administrator)
+      staging = environment_fixture()
+      empty = environment_fixture()
+      {:ok, _} = Applications.activate(admin, version, staging)
+
+      app = version.application_id
+      in_force = Applications.roles_in_force([{app, staging.id}, {app, empty.id}])
+
+      assert in_force == %{{app, staging.id} => Applications.roles_in_force(app, staging.id)}
+      assert Applications.roles_in_force([]) == %{}
+    end
+  end
+
   @doc false
   # Handlers run in the process that queried: another test's queries are not counted.
   def count_query(_event, _measurements, metadata, {test, ref}) do
