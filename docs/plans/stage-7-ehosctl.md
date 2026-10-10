@@ -21,7 +21,7 @@ issue is closed by hand after its closing comment).
 | 6 · `roles`, `apps`, `credential`, `call` (ehos-tools) | ☑ merged on 10 October 2026 (ehos-tools `234ebb7`), not released (the user's choice); checked on the local cluster | [#333](https://github.com/EmpoweredHouse/eh-os/issues/333); [ehos-tools#79](https://github.com/EmpoweredHouse/ehos-tools/issues/79), ehos-tools PR #82; T-10; follow-ups ehos-tools#80, #81 |
 | 7 · `people` and `deploy` (both) | ☑ merged on 10 October 2026 (eh-os `4b582d3`, ehos-tools `601a7b0`), not released; checked on the local cluster | [#335](https://github.com/EmpoweredHouse/eh-os/issues/335); PR #336; [ehos-tools#83](https://github.com/EmpoweredHouse/ehos-tools/issues/83), ehos-tools PR #84; eh-os-contract#274 |
 | 8 · Environments and resources through the API and `ehosctl` (both) | ◐ started on 10 October 2026 | [#337](https://github.com/EmpoweredHouse/eh-os/issues/337) |
-| 9 · Role bindings and a version's approval through the API and `ehosctl` (both) | ☐ | |
+| 9 · Role bindings and a version's approval through the API and `ehosctl` (both) | ◐ started on 10 October 2026 | [#340](https://github.com/EmpoweredHouse/eh-os/issues/340) |
 | 10 · The audit record, a person's activity and agents through the API and `ehosctl` (both) | ☐ | |
 | 11 · `installation`: where it runs and what it uses (both) | ☐ | |
 | 12 · `verify` (ehos-tools) | ☐ | |
@@ -208,10 +208,15 @@ does not cover.
 
 ### 9 · Role bindings and a version's approval through the API and `ehosctl` (both)
 
-eh-os: routes for listing, binding and unbinding a role (D-31), and for registering a manifest's
-version, reviewing it and activating it in an environment (D-52). ehos-tools: `role-bindings`, and
-`apps register | review | activate`. Approval is a person's decision through either surface; the
-record says which.
+eh-os: routes for listing, binding and unbinding a role and for whom a binding may name (D-31), and
+for listing an application's versions, reviewing one and activating it in an environment (D-52), each
+through the function the console calls. A read the Bindings and application pages check only in
+`EhosWeb.Authorize` moves into its function, recorded when refused, as step 8's did. Registering
+already has its route, `POST /api/applications/manifests`; its own refusals move to
+`{"error", "message"}`. An activation names the version it replaces, so it is exactly what was
+reviewed. ehos-tools: `role-bindings list | bind | unbind`, and `apps register | review | activate`.
+Approval is a person's decision through either surface; the record says which. Gating a role's
+growth on a second person (D-10) is not this step's: the console has no such gate either.
 
 ### 10 · The audit record, a person's activity and agents through the API and `ehosctl` (both)
 
