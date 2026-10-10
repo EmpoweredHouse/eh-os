@@ -91,10 +91,9 @@ defmodule Ehos.RoleBindingsTest do
     end
   end
 
-  # Another environment where the version `in_force` names is in force too.
-  defp in_force_environment(c, in_force) do
+  # Another environment, where `version` is in force too.
+  defp in_force_environment(c, version) do
     environment = environment_fixture()
-    version = Repo.get!(Ehos.Applications.ManifestVersion, in_force.manifest_version_id)
     {:ok, _} = Applications.activate(c.admin, version, environment)
     environment.id
   end
@@ -688,26 +687,33 @@ defmodule Ehos.RoleBindingsTest do
       assert RoleBindings.list_bindings(Scope.for_person(grace)) == {:error, :forbidden}
     end
 
-    # #329: My roles and the terminal's /api/me/roles read every pair's version at once.
-    test "reads the versions in force for every pair in two queries, whatever their number", c do
+    # #329: what My roles and the bindings page read, whatever the number of pairs and agents.
+    test "reads the versions in force and the agents' owners' roles once, whatever their number",
+         c do
       grace = person_fixture()
+      {:ok, agent} = Agents.create_agent(Scope.for_person(grace), "helper")
 
-      version =
+      %{manifest_version_id: version_id} =
         Repo.get_by!(Ehos.Applications.VersionInForce,
           application_id: c.app,
           environment_id: c.staging
         )
 
-      for environment_id <-
-            [c.staging, c.production] ++ for(_ <- 1..3, do: in_force_environment(c, version)) do
+      version = Repo.get!(Ehos.Applications.ManifestVersion, version_id)
+      more = for _ <- 1..3, do: in_force_environment(c, version)
+
+      for environment_id <- [c.staging, c.production | more] do
         bind_role(grace, @accountant, {:application, c.app, environment_id})
+        bind_role(agent, @accountant, {:application, c.app, environment_id})
       end
 
       scope = Scope.for_person(grace)
-      list = fn -> assert length(RoleBindings.list_own_bindings(scope)) == 5 end
+      list = fn -> assert length(RoleBindings.list_own_bindings(scope)) == 10 end
 
       assert queries(list, "versions_in_force") == 1
       assert queries(list, "manifest_versions") == 1
+      # The bindings listed, and the owners' roles where their agents hold one.
+      assert queries(list, "role_bindings") == 2
     end
 
     test "lists a binding where no version is in force as gone", c do
