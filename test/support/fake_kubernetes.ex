@@ -22,6 +22,7 @@ defmodule Ehos.FakeKubernetes do
   @resources %{
     "v1" => [
       %{"name" => "namespaces", "kind" => "Namespace", "namespaced" => false},
+      %{"name" => "nodes", "kind" => "Node", "namespaced" => false},
       %{"name" => "resourcequotas", "kind" => "ResourceQuota", "namespaced" => true}
     ],
     "rbac.authorization.k8s.io/v1" => [
@@ -34,18 +35,28 @@ defmodule Ehos.FakeKubernetes do
     ],
     "postgresql.cnpg.io/v1" => [
       %{"name" => "databases", "kind" => "Database", "namespaced" => true}
+    ],
+    # metrics-server's (D-90), absent from a cluster without it: `start!/3`'s `:without`.
+    "metrics.k8s.io/v1beta1" => [
+      %{"name" => "nodes", "kind" => "NodeMetrics", "namespaced" => false},
+      %{"name" => "pods", "kind" => "PodMetrics", "namespaced" => true}
     ]
   }
 
   @doc """
   Starts the server for the current test, stopped with it, and writes a kubeconfig for it into
   `dir` under the context `fake`. `handler` answers every request but discovery.
+
+  `without:` names group versions discovery leaves out, as a cluster without metrics-server has
+  no `metrics.k8s.io/v1beta1`.
   """
-  @spec start!(Path.t(), (Plug.Conn.t() -> Plug.Conn.t())) :: %{
+  @spec start!(Path.t(), (Plug.Conn.t() -> Plug.Conn.t()), keyword()) :: %{
           kubeconfig: Path.t(),
           port: pos_integer()
         }
-  def start!(dir, handler) do
+  def start!(dir, handler, opts \\ []) do
+    resources = Map.drop(@resources, Keyword.get(opts, :without, []))
+
     # RSA, which Bandit's default cipher suites take; the test data's default EC curve they do not.
     rsa = [key: {:rsa, 2048, 65_537}]
 
@@ -58,7 +69,7 @@ defmodule Ehos.FakeKubernetes do
     server =
       ExUnit.Callbacks.start_supervised!(
         {Bandit,
-         plug: {__MODULE__, handler},
+         plug: {__MODULE__, {handler, resources}},
          scheme: :https,
          ip: {127, 0, 0, 1},
          port: 0,
@@ -108,15 +119,15 @@ defmodule Ehos.FakeKubernetes do
   end
 
   @impl Plug
-  def init(handler), do: handler
+  def init(options), do: options
 
   @impl Plug
-  def call(%Plug.Conn{method: "GET", request_path: "/api"} = conn, _handler),
+  def call(%Plug.Conn{method: "GET", request_path: "/api"} = conn, _options),
     do: respond(conn, 200, %{"kind" => "APIVersions", "versions" => ["v1"]})
 
-  def call(%Plug.Conn{method: "GET", request_path: "/apis"} = conn, _handler) do
+  def call(%Plug.Conn{method: "GET", request_path: "/apis"} = conn, {_handler, resources}) do
     groups =
-      for {group_version, _resources} <- @resources, String.contains?(group_version, "/") do
+      for {group_version, _resources} <- resources, String.contains?(group_version, "/") do
         [group, version] = String.split(group_version, "/")
 
         %{
@@ -129,20 +140,23 @@ defmodule Ehos.FakeKubernetes do
     respond(conn, 200, %{"kind" => "APIGroupList", "groups" => groups})
   end
 
-  def call(%Plug.Conn{method: "GET", request_path: "/api/v1"} = conn, _handler),
-    do: discovery(conn, "v1")
+  def call(%Plug.Conn{method: "GET", request_path: "/api/v1"} = conn, {_handler, resources}),
+    do: discovery(conn, resources, "v1")
 
-  def call(%Plug.Conn{method: "GET", path_info: ["apis", group, version]} = conn, _handler),
-    do: discovery(conn, group <> "/" <> version)
+  def call(
+        %Plug.Conn{method: "GET", path_info: ["apis", group, version]} = conn,
+        {_handler, resources}
+      ),
+      do: discovery(conn, resources, group <> "/" <> version)
 
-  def call(conn, handler) do
+  def call(conn, {handler, _resources}) do
     {:ok, body, conn} = read_body(conn)
     handler.(assign(conn, :body, if(body == "", do: nil, else: Jason.decode!(body))))
   end
 
-  defp discovery(conn, group_version) do
+  defp discovery(conn, resources, group_version) do
     resources =
-      for resource <- Map.get(@resources, group_version, []) do
+      for resource <- Map.get(resources, group_version, []) do
         Map.put(resource, "verbs", ~w(get list watch create update patch delete))
       end
 

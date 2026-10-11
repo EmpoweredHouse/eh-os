@@ -1,0 +1,115 @@
+# What a person's terminal reads
+
+After `ehosctl login`
+([D-89](adr/0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md)),
+a terminal holds a credential for EHOS's API and knows nothing else. The calls under `/api/me` tell
+it which roles the person holds, and which applications they may use: where each one is, and what
+they may do there. They also give what was done in the person's name, and list and create their
+agents. Each answers or does what the console shows or does for the same person, and needs no
+capability, because it reaches only what is the caller's. Set by Stage 7's step 5
+([#328](https://github.com/EmpoweredHouse/eh-os/issues/328)), and step 10
+([#343](https://github.com/EmpoweredHouse/eh-os/issues/343)) for the activity and the agents.
+
+## Calling it
+
+Every call carries a credential for the audience `ehos` as `Authorization: Bearer <credential>`:
+the one `ehosctl` keeps, or one from the console's Credentials page. An allowed read is not
+recorded. A refusal is answered as `{"error": "<code>", "message": "<sentence>"}`, in the words of
+[refusals.md](refusals.md):
+
+| Status | `error` | When | Recorded |
+| --- | --- | --- | --- |
+| 401 | `missing` | No credential, with `WWW-Authenticate: Bearer realm="ehos"` | No |
+| 401 | `expired`, `wrong_audience`, `wrong_issuer`, `unknown_key`, `bad_signature`, `malformed` | A credential this installation does not accept for its API, with `error="invalid_token"` in the challenge | No |
+| 401 | `unknown_principal` | The credential names nobody this installation knows | No |
+| 401 | `disabled` | The person was disabled after the credential was issued | Yes, a refused `api.call` |
+| 403 | `workload` | An application's credential, which may only read the people ([people-api.md](people-api.md)): every route but `GET /api/people` and `GET /api/people/:id` | Yes, a refused `api.call` |
+| 429 | `too_many_calls` | More than 600 calls in a minute from one principal, with `Retry-After` in seconds; counted on each node of the governance plane, in fixed windows | No |
+
+Every route of `/api` answers the first five so, and `/api/people`, `/api/me`, the environments
+and the resources ([environments-api.md](environments-api.md)), the audit record
+([audit-api.md](audit-api.md)), the role bindings
+([role-bindings-api.md](role-bindings-api.md)), an application's versions
+([versions-api.md](versions-api.md)) and the installation ([installation-api.md](installation-api.md))
+the last as well. Every route answers its own refusals so too,
+and every route that reads a document its 413 (`too_large`) (#335): the submission at
+`/api/applications/manifests` since Stage 7's step 9 (#340). Errors Phoenix renders itself, such as
+a 400 for text EHOS cannot store, still answer `{"errors": {"detail": …}}`.
+While the governance plane is stopped, the chart's page answers every `/api` path 503 with
+`{"error": "temporarily_unavailable", "error_description": "EHOS is unavailable. …"}` and the same
+sentence in `errors.detail`; a client reads it as Unavailable.
+
+## `GET /api/me/roles`
+
+The roles bound to the caller and to their agents, as My roles lists them:
+
+```json
+{"roles": [
+  {"role": "ledger.clerk", "held_by": {"kind": "person", "name": "ada@example.com"},
+   "application": "ledger", "environment": "staging", "gone": false, "beyond_owner": false},
+  {"role": "ehos.people_reader", "held_by": {"kind": "person", "name": "ada@example.com"},
+   "application": null, "environment": null, "gone": false, "beyond_owner": false}
+]}
+```
+
+- `held_by.kind` is `person` or `agent`; an agent's `name` says whose agent it is.
+- `application` and `environment` are null where a role holds across them. A platform role
+  (`ehos.…`) may be held across the platform, at one application, or at one application in one
+  environment; an application's own role is always bound in one environment (P-6). Tell the two
+  apart by the role's name.
+- `gone`: the version in force no longer has the role, so the binding grants nothing.
+- `beyond_owner`: an agent's role grants something its owner does not hold there, which the agent
+  then does not hold either.
+
+## `GET /api/me/applications`
+
+Each application × environment where a role of the application is bound to the caller, in
+environments not removed: what the terminal may renew a credential for, in the same order. The
+Credentials page offers the same, and a removed environment as well, which it then refuses.
+
+```json
+{"applications": [
+  {"application": "ledger", "environment": "staging", "audience": "ledger/staging",
+   "address": "https://ledger.staging.example.com", "roles": ["ledger.clerk"],
+   "capabilities": [
+     {"name": "ledger.record_entry", "label": "Record an entry", "kind": "command"}
+   ]}
+]}
+```
+
+- `address` is the application's own address there. The terminal names it as `resource` to renew
+  a credential for it (D-89), and calls its capabilities under it, at
+  `/api/commands|records|queries/<capability>`.
+- `capabilities` are those the caller's roles grant in the version in force, each with its `kind`,
+  `command`, `query` or `record`
+  ([D-73](adr/0073-a-capability-names-a-command-a-query-or-a-recording.md)): a command or a
+  recording is sent as `POST`, a query as `GET`. They are what a credential for it carries.
+- An entry with no capabilities is listed: its role is gone, or no version is in force. A
+  credential for it is refused, `no_capability`, and recorded.
+
+There is no call that issues a credential: the terminal gets one for an application by renewal
+(D-89), which decides and records it as the Credentials page does.
+
+## `GET /api/me/activity`
+
+What was done in the caller's name or their agents', allowed and refused, as My activity lists it,
+in pages: [audit-api.md](audit-api.md) describes its rows and its pages. Set by Stage 7's step 10
+([#343](https://github.com/EmpoweredHouse/eh-os/issues/343)).
+
+## `GET /api/me/agents` and `POST /api/me/agents`
+
+The caller's agents, by name, as My roles lists them, and a new one, as My roles creates it:
+
+```json
+{"agents": [{"id": "…", "name": "month-closer", "created_at": "2026-10-10T18:00:00Z"}]}
+```
+
+`POST` takes `{"name": "…"}` and answers 201 `{"agent": {…}}`. An agent holds nothing until a role
+is bound to it, and never more than its owner holds there
+([D-47](adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)). A creation is
+recorded as `agent.create`, allowed or refused. A name that is empty, longer than 80 characters,
+or one the caller has used already, is refused so, 422 `invalid`, with the reasons by field in
+`fields`; a body without a name as text is answered 422 `invalid` before anything is decided, and
+is not recorded. A person has at most 200 agents: one more is refused, 409 `too_many_agents`, and
+recorded (#344). An agent cannot be removed yet, by the console or the API, so the cap holds once
+reached.

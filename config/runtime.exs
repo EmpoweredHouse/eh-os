@@ -62,6 +62,17 @@ if role == :governance do
   end
 end
 
+# D-90: what the installer said the installation is, shown on the Installation page. A description
+# that cannot be read stops the governance role, as the data resources' list does.
+if role == :governance do
+  if json = System.get_env("EHOS_INSTALLATION") do
+    case Ehos.Installation.settings(json) do
+      {:ok, description} -> config :ehos, Ehos.Installation, description: description
+      {:error, message} -> raise "EHOS_INSTALLATION: #{message}"
+    end
+  end
+end
+
 if config_env() == :prod and role == :governance do
   # D-55: the server writes EHOS objects as its own service account.
   config :ehos, Ehos.Environments.Cluster, conn: :service_account

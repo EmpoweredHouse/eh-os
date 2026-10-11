@@ -168,6 +168,25 @@ defmodule EhosWeb.SignInAgreementLiveTest do
     assert has_element?(view, "#sign-in-client-ledger", "asks")
   end
 
+  # #152: another application's move reads only the sign-in section again, which still finds a
+  # binding removed since the tab opened.
+  test "another application's move closes a tab no longer theirs", c do
+    view = tab(c, c.tax_side)
+
+    Repo.delete_all(from b in Ehos.Authority.RoleBinding, where: b.principal_id == ^c.tax_side.id)
+
+    {:ok, _} =
+      Deployments.deploy(
+        c.admin,
+        c.production,
+        @image,
+        manifest("ledger", %{"applications" => ["tax"]})
+      )
+
+    assert has_element?(view, "#flash-error", "may no longer see tax")
+    refute has_element?(view, "#sign-in-requests")
+  end
+
   describe "the application's tab" do
     setup c do
       {:ok, _} =

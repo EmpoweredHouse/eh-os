@@ -8,12 +8,14 @@ defmodule Ehos.SignIn.RefreshStoreTest do
   @moduletag evidence: "D-64"
 
   defp issue(opts \\ []) do
+    {client_id, opts} = Keyword.pop(opts, :client_id, "ledger/production")
+
     {:ok, issued} =
       RefreshToken.issue(
         RefreshStore,
         %{
           subject: Ecto.UUID.generate(),
-          client_id: "ledger/production",
+          client_id: client_id,
           scope: ["openid"],
           auth_time: System.os_time(:second),
           claims: %{"granted" => ["ledger/production"]}
@@ -101,5 +103,16 @@ defmodule Ehos.SignIn.RefreshStoreTest do
     assert RefreshStore.prune() == :ok
     assert RefreshStore.get(Secret.hash(old.token)) == :error
     assert {:ok, _entry} = RefreshStore.get(Secret.hash(recent.token))
+  end
+
+  # D-89: the terminal's sign-in lives seven days, so its rows are kept that long past expiry.
+  test "pruning keeps the terminal's rows for seven days past their expiry" do
+    now = System.os_time(:second)
+    kept = issue(ttl: 1, now: now - 6 * 24 * 3600, client_id: "ehosctl")
+    old = issue(ttl: 1, now: now - 8 * 24 * 3600, client_id: "ehosctl")
+
+    assert RefreshStore.prune() == :ok
+    assert {:ok, _entry} = RefreshStore.get(Secret.hash(kept.token))
+    assert RefreshStore.get(Secret.hash(old.token)) == :error
   end
 end

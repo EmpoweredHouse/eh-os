@@ -40,6 +40,7 @@ config :ehos, Ehos.Operator, manager: false, kube: Ehos.Operator.KubeMock
 # The console's writes of EhosEnvironment objects go to a mock.
 config :ehos, :environments_cluster, Ehos.Environments.ClusterMock
 config :ehos, :deployments_cluster, Ehos.Deployments.ClusterMock
+config :ehos, :installation_cluster, Ehos.Installation.ClusterMock
 
 # attesto requires an https issuer (RFC 8414 §2), as a release has; tests never reach it.
 config :ehos, Ehos.Credentials, issuer: "https://ehos.test"

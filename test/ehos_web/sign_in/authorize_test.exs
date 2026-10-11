@@ -278,6 +278,100 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
     end
   end
 
+  describe "a decision" do
+    # Each audience of the granted set is resolved by its names at most once, and only as far as
+    # the decision needs it (#121).
+    test "resolves the client's own application once, for the record and the decision", context do
+      conn = signed_in(context)
+
+      assert lookups_by_name(fn ->
+               assert {_address, %{"code" => _code}} =
+                        conn
+                        |> authorize(context, %{"resource" => context.other_address})
+                        |> returned()
+             end) == 2
+    end
+
+    test "resolves another application of the granted set only when it is reached", context do
+      other = person_fixture()
+
+      bind_role(
+        other,
+        "#{String.split(context.other, "/") |> hd()}.accountant",
+        {:application, context.other_application, context.production.id}
+      )
+
+      conn = log_in_person(build_conn(), other)
+
+      assert lookups_by_name(fn ->
+               assert {_address, %{"code" => _code}} =
+                        conn
+                        |> authorize(context, %{"resource" => context.other_address})
+                        |> returned()
+             end) == 4
+    end
+
+    test "resolves a client's own audience that names nothing once", context do
+      other = person_fixture()
+
+      bind_role(
+        other,
+        "#{String.split(context.other, "/") |> hd()}.accountant",
+        {:application, context.other_application, context.production.id}
+      )
+
+      gone = "gone#{System.unique_integer([:positive])}/#{context.production.name}"
+      client = %{context.client | client_id: gone, own: gone}
+      stub(ClientsMock, :fetch, fn id when id == gone -> {:ok, client} end)
+      context = %{context | client: client}
+      conn = log_in_person(build_conn(), other)
+
+      # The own audience's application is not found, so its environment is not looked up.
+      assert lookups_by_name(fn ->
+               assert {_address, %{"code" => _code}} =
+                        conn
+                        |> authorize(context, %{"resource" => context.other_address})
+                        |> returned()
+             end) == 3
+    end
+  end
+
+  # How many times this process looks an application or an environment up by its name while `run`
+  # runs.
+  defp lookups_by_name(run) do
+    test = self()
+    ref = make_ref()
+    handler = {__MODULE__, ref}
+
+    :ok =
+      :telemetry.attach(
+        handler,
+        [:ehos, :repo, :query],
+        fn _event, _measurements, metadata, _config ->
+          if self() == test and metadata.source in ["applications", "environments"] and
+               metadata.query =~ ~s("name" = ),
+             do: send(test, {ref, :lookup})
+        end,
+        nil
+      )
+
+    try do
+      run.()
+    after
+      :telemetry.detach(handler)
+    end
+
+    count(ref, 0)
+  end
+
+  defp count(ref, counted) do
+    receive do
+      {^ref, :lookup} -> count(ref, counted + 1)
+    after
+      0 -> counted
+    end
+  end
+
   ## A person who may not sign in
 
   describe "a person with no role in any application of the granted set" do
@@ -498,6 +592,16 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
       assert get_resp_header(conn, "location") == []
     end
 
+    # #168: Plug, and the token endpoint's form, skip an empty pair; it names nothing.
+    test "an empty pair is not a parameter sent twice", context do
+      query = context |> request() |> URI.encode_query() |> String.replace("&", "&&")
+
+      {address, %{"code" => _}} =
+        context |> signed_in() |> get("/oauth/authorize?&&" <> query <> "&&") |> returned()
+
+      assert address == context.client.redirect_uri
+    end
+
     test "a request naming no client is refused on EHOS's page", context do
       conn =
         get(
@@ -632,7 +736,7 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
 
   describe "the protocol's other endpoints" do
     for path <-
-          ~w(/oauth/register /oauth/par /oauth/introspect /oauth/revoke /oauth/device_authorization
+          ~w(/oauth/register /oauth/par /oauth/introspect /oauth/device_authorization
                    /oauth/bc-authorize /.well-known/openid-credential-issuer /.well-known/oauth-authorization-server) do
       test "#{path} answers nothing" do
         assert post(build_conn(), unquote(path)).status == 404

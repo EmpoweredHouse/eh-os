@@ -135,8 +135,19 @@ defmodule EhosWeb.MyRolesLive do
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply, assign(socket, :agent_form, to_form(%{changeset | action: :insert}))}
 
+      {:error, :too_many_agents} ->
+        {:noreply, put_flash(socket, :error, refusal(:too_many_agents))}
+
       {:error, :forbidden} ->
         {:noreply, put_flash(socket, :error, "Sign in to create an agent.")}
     end
   end
+
+  @doc """
+  The sentence for a refused agent: the page's, and EHOS's API's for the same reason
+  (`docs/refusals.md`).
+  """
+  @spec refusal(:too_many_agents) :: String.t()
+  def refusal(:too_many_agents),
+    do: "You have #{Agents.max_agents()} agents already, the most a person may have."
 end

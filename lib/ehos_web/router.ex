@@ -61,6 +61,8 @@ defmodule EhosWeb.Router do
   # (deploy/charts/ehos/templates/governance.yaml, #127): a path added here is added there.
   scope "/oauth", EhosWeb do
     post "/token", SignInController, :token
+    # D-89: the terminal revokes its own sign-in (RFC 7009).
+    post "/revoke", SignInController, :revoke
     get "/userinfo", SignInController, :userinfo
 
     # A form's body may carry the token (RFC 6750 §2.2); an action of its own, so no GET reaches it.
@@ -78,6 +80,51 @@ defmodule EhosWeb.Router do
     post "/applications/manifests", ManifestController, :create
     post "/ehos-yaml/check", EhosYamlController, :check
     post "/deployments", DeploymentController, :create
+  end
+
+  # Stage 7, steps 8 to 11 (#337, #340, #343, #349): the environments and resources, role bindings,
+  # an application's versions, the audit record and the installation, as their pages manage them,
+  # at most 600 calls a minute per principal.
+  pipeline :platform_api do
+    plug EhosWeb.Plugs.RateLimit, name: :platform_api, limit: 600, window_ms: 60_000
+  end
+
+  scope "/api", EhosWeb do
+    pipe_through [:api, :platform_api]
+
+    get "/environments", EnvironmentController, :index
+    post "/environments", EnvironmentController, :create
+    get "/environments/:name", EnvironmentController, :show
+    delete "/environments/:name", EnvironmentController, :delete
+    post "/environments/:name/bindings", EnvironmentController, :bind
+    delete "/environments/:name/bindings/:id", EnvironmentController, :unbind
+    get "/resources", ResourceController, :index
+    post "/resources/:name/classify", ResourceController, :classify
+    get "/role-bindings", RoleBindingController, :index
+    get "/role-bindings/principals", RoleBindingController, :principals
+    post "/role-bindings", RoleBindingController, :create
+    delete "/role-bindings/:id", RoleBindingController, :delete
+    get "/applications/:name/versions", VersionController, :index
+    get "/applications/:name/versions/:digest/review", VersionController, :review
+    post "/applications/:name/versions/:digest/activate", VersionController, :activate
+    get "/audit", AuditController, :index
+    get "/installation", InstallationController, :show
+  end
+
+  # Stage 7, step 5 (#328): what a person's terminal reads of itself, at most 600 calls a minute per
+  # principal, as the people are read.
+  pipeline :me_api do
+    plug EhosWeb.Plugs.RateLimit, name: :me_api, limit: 600, window_ms: 60_000
+  end
+
+  scope "/api/me", EhosWeb do
+    pipe_through [:api, :me_api]
+
+    get "/roles", MeController, :roles
+    get "/applications", MeController, :applications
+    get "/activity", MeController, :activity
+    get "/agents", MeController, :agents
+    post "/agents", MeController, :create_agent
   end
 
   # D-80: the people, read and managed through the API, at most 600 calls a minute per principal.
@@ -159,6 +206,7 @@ defmodule EhosWeb.Router do
       live "/environments", EnvironmentsLive, :index
       live "/environments/:name", EnvironmentLive, :show
       live "/resources", ResourcesLive, :index
+      live "/installation", InstallationLive, :index
       live "/bindings", BindingsLive, :index
       live "/me", MyRolesLive, :index
       live "/me/activity", MyActivityLive, :index

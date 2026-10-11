@@ -82,7 +82,11 @@ flowchart LR
 ### The words it uses
 
 This table is the normative glossary. When another document in this repository uses one of these
-words, it means this.
+words, it means this, and the console and `ehosctl` print these words and no others for these
+things. Words a person can confuse are never shown alone: a person reads "role binding" or
+"resource binding", never "binding", and "installation administrator", never "administrator" for the
+person who runs an installation. What a refusal says to a person is in
+[refusals.md](refusals.md).
 
 | Word | What it means here |
 | --- | --- |
@@ -90,18 +94,29 @@ words, it means this.
 | **`ehos.yaml`** | The file in a workload's repository saying what it needs from the platform in order to run: data, secrets, capabilities, what it publishes, what it serves. Declares intent, never a grant and never a hostname. Not called a manifest: an OCI image manifest and the application manifest already use that word in this same pipeline. |
 | **Application manifest** | The document an application submits to say what it *offers*: its capabilities and its roles, generated from its contracts, never edited by hand. Each environment runs one version of it ([D-32](adr/0032-application-manifest.md)). Its schema is [manifest.md](manifest.md) ([D-38](adr/0038-manifest-schema-and-digest.md)). |
 | **Command** | An intention to change something. Declared in the contract, because a command is where a rule is decided and where a fact is born. |
-| **Query** | A request for current state. Not in the contract: it changes nothing and creates no fact. |
+| **Query** | A request for current state. Declared in the contract beside the commands, so reading is granted like acting ([D-73](adr/0073-a-capability-names-a-command-a-query-or-a-recording.md)); it changes nothing and creates no fact. |
+| **Recording** | A fact a person observed rather than decided, such as a visitor arriving, declared in the contract and entered by whoever its declaration names ([D-73](adr/0073-a-capability-names-a-command-a-query-or-a-recording.md)). |
 | **Fact** (event) | Something that already happened, recorded in the application's own log in the same transaction that changed the state. |
-| **Capability** | A grantable permission over one command or one subscription. Derived from the declared command, never written by hand. |
+| **Capability** | A grantable permission over one command, query, recording or subscription of an application, named `<application>.<name>`. Derived from the declaration, never written by hand ([D-73](adr/0073-a-capability-names-a-command-a-query-or-a-recording.md)). |
+| **Platform capability** | A capability over EHOS itself, named `ehos.<name>`: registering and deploying applications, managing environments, resources, people and role bindings, reading the audit record. Holding one at any scope opens the console's Environments and Resources ([D-82](adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md)). |
 | **Grant** | A capability given to somebody, for one application, in one environment. Never a global property. A person receives grants through role bindings. |
 | **Role** | A named set of capabilities of one application, declared by that application, never authored in the console ([D-31](adr/0031-roles-and-the-union-credential.md)). EHOS declares its own platform roles the same way. |
-| **Role binding** | A principal, a role and a scope: one application in one environment for an application role; the platform, one application, or one application in one environment for a platform role. |
+| **Role binding** | A principal, a role and a scope: one application in one environment for an application role; the platform, one application, or one application in one environment for a platform role ([D-31](adr/0031-roles-and-the-union-credential.md)). Never called just a binding. |
+| **Credential** | What a principal presents to prove who it is and what its roles grant: a signed token for one application in one environment, which the application checks without asking EHOS, or for EHOS's own API. It lasts ten minutes ([D-33](adr/0033-credential-format-and-keys.md)). |
 | **Principal** | Anything that can act and be held to it: a person, an agent, an application at runtime, a deployment, or a person acting through an application. |
+| **Person** | A human EHOS knows by an email address, invited by someone who may, who signs in to the console and to applications through EHOS. Disabled rather than deleted, so the record keeps naming them. |
+| **Agent** | A principal a person owns, bound roles like a person, never beyond what its owner holds ([D-37](adr/0037-principals-share-one-key.md), FM-18). |
 | **Process** | One business process, with one contract and one accountable role. Several can live inside one workload. |
 | **Workload** | Anything EHOS deploys: a business application, a utility service, or a frontend. Only the first has a contract. |
-| **Environment** | A separate instance of the platform with its own data, credentials and policies. |
+| **Installation** | One EHOS and everything it runs, for one company: its cluster, its environments and its people ([D-08](ADR.md#d-08)). `ehosctl` talks to one installation at a time. |
+| **Installation administrator** | The person who makes an installation's server and installs and upgrades EHOS on it, with the cloud's, the server's or the cluster's own access rather than with roles in EHOS ([D-79](adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md), the platform plane of [D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)). D-79 and D-87 call this person the operator; the word belongs to EHOS's role below. |
+| **Environment** | A part of an installation where applications run with their own data, credentials and policies: production, and from Stage 8 ephemeral ones. A production environment never uses a non-production resource ([D-57](adr/0057-several-production-environments-and-resources-apart.md)). |
+| **Application** | A workload with a contract, registered in EHOS by its application manifest and named as a DNS label (`my-shop`). The same application runs in several environments, one version of its manifest in each. |
+| **Deployment** | One image of an application, pinned by digest, put into one environment with one version of its manifest. The cluster refuses one whose image is not pinned ([D-28](adr/0028-cluster-api.md)), and production is reached by promoting that digest, never by building again ([FM-26](TESTING.md#environments-and-promotion)). |
+| **Resource** | Something real that satisfies a kind of need, such as a PostgreSQL instance, registered in EHOS and serving either production or non-production environments ([D-54](adr/0054-resources-bindings-and-a-schema-with-two-roles.md)). |
+| **Resource binding** | Which resource an environment uses for a kind of need, by default or for one application, from which EHOS gives the application its own schema with an owner and a runtime role ([D-54](adr/0054-resources-bindings-and-a-schema-with-two-roles.md)). Never called just a binding. |
 | **Governance plane** | The EHOS role that serves the console, the API and agents, holds the governance database, signs people in, and writes EHOS's cluster objects. It holds no permission over infrastructure. |
-| **Operator** | The EHOS role that reads those objects and produces the cluster's own: namespaces, workloads, addresses, network rules, secrets. It opens no port. |
+| **Operator** | The EHOS role that reads those objects and produces the cluster's own: namespaces, workloads, addresses, network rules, secrets. It opens no port. Never a person: the person who runs an installation is its installation administrator, and `ehos.platform_operator` is a role a person is bound, called "the platform operator role". |
 | **Conformance** | The comparison of what the contract declared against what the log observed. **Drift** is the difference: behaviour that was never declared, or declared behaviour that stopped. |
 
 ### Where the pieces physically are
@@ -960,6 +975,13 @@ browser. Both go through the EHOS API, which is also open to a customer's own sy
 through MCP. None of them has a private path: whatever the console can do, the CLI can do, and an
 agent reaches the same decision a person does (P-4).
 
+`ehosctl` is also the operator's tool, and each of its commands belongs to one of two planes
+([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)).
+The governed plane acts only as the person who signed in, through the API above, and
+reaching an application's database or port belongs to it: EHOS decides and records it. The platform
+plane (making the server, installing and upgrading EHOS) acts with a cloud account, an SSH key or a
+kubeconfig, works while EHOS is down, and never reaches an application's data.
+
 One installation holds one company ([D-08](ADR.md#d-08)), many projects and many processes, and
 most are not reachable from outside at all. EHOS decides which workloads are exposed and at what
 address, so "where does Sales live" is a platform answer rather than something each team arranges
@@ -1044,7 +1066,8 @@ chosen by the `EHOS_ROLE` variable, never both; in production the variable is re
 distribution runs them as two workloads with different service accounts, the identities a workload
 has inside the cluster, and that is where the boundary is enforced: the governance plane's account
 may write EHOS objects in `ehos-system` and nothing else, not their status, and not pods, secrets,
-network policies or namespaces anywhere; the operator's holds the narrow permissions in the
+network policies or namespaces anywhere, and besides EHOS objects it may only list the nodes, the
+quotas and the metrics API, to show what the installation uses ([D-90](adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md)); the operator's holds the narrow permissions in the
 namespaces it manages. Inside the code, the `boundary` library refuses a call from one role's modules
 into the other's at compile time; both depend only on the object definitions.
 
@@ -1054,14 +1077,16 @@ operator realises environments and deployments.
 | In this document | In the cluster |
 | --- | --- |
 | The environment, application and deployment objects | `EhosEnvironment`, `EhosApplication`, `EhosDeployment`, version `v1alpha1` in API group `ehos.empowered.house`, all in namespace `ehos-system` ([D-28](adr/0028-cluster-api.md)) |
-| The governance plane | Deployment and service account `ehos-governance`. Its Role allows EHOS objects in `ehos-system` and nothing else, not their status. Its server's container carries the account's token, since it writes those objects; the migrations' does not ([D-26](adr/0026-one-image-two-roles.md), [D-55](adr/0055-operator-realises-environments-and-deployments.md)) |
+| The governance plane | Deployment and service account `ehos-governance`. Its Role allows EHOS objects in `ehos-system` and nothing else, not their status. Its ClusterRole `ehos-governance-usage` allows only `list` on nodes, resource quotas and the metrics API's nodes and pods ([D-90](adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md)). Its server's container carries the account's token, since it writes those objects; the migrations' does not ([D-26](adr/0026-one-image-two-roles.md), [D-55](adr/0055-operator-realises-environments-and-deployments.md)) |
 | The operator | Deployment, service account and Role `ehos-operator`. It reads EHOS objects, patches them for its finalizer, writes their status, holds a leader-election lease and records events. It opens no port. The ClusterRole `ehos-operator` lets it make namespaces and read what is not secret; `ehos-operator-namespace`, which it binds in each namespace it made and nowhere else, holds its writes there and Secrets. The admission policies `ehos-operator-writes` and `ehos-environment-images` confine what it writes and what any pod in an environment runs ([D-55](adr/0055-operator-realises-environments-and-deployments.md)) |
 | EHOS's own database | The CloudNativePG cluster `ehos-governance-db`, reached over TLS verified against its CA ([D-30](adr/0030-distribution-chart-waits-and-encrypts.md)). Migrations connect as its owner; the server as `ehos_app`, whose password is in `ehos-governance-db-runtime` ([D-39](adr/0039-audit-record-of-platform-decisions.md)) |
 | The keys that sign credentials | The Secret `ehos-governance-signing-keys`, mounted into the governance plane's server only ([D-33](adr/0033-credential-format-and-keys.md)) |
 
-**The part facing the world never touches infrastructure.** The governance plane serves the console,
-the API and agents, which makes it the most exposed component in the system, so it may write EHOS
-objects and nothing else. The operator opens no port. Admission is the last line and holds even
+**The part facing the world never changes infrastructure.** The governance plane serves the
+console, the API and agents, which makes it the most exposed component in the system, so it may
+write EHOS objects and nothing else. To show what the installation uses it may list the nodes, the
+quotas and the metrics API, which are numbers about the platform; never a secret, a pod's spec or a
+log ([D-90](adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md)). The operator opens no port. Admission is the last line and holds even
 against a faulty operator: only images from the allowed registry, nothing privileged, nothing
 mounted from the host. A compromised console can at worst write a wrong desired state, which is
 recorded; it cannot reach the machine.
@@ -1425,7 +1450,7 @@ rule.
 | A principal is authenticated, never asserted | The token's subject is set by EHOS at sign-in; nothing in a call names who is calling ([D-31](adr/0031-roles-and-the-union-credential.md)) | [FM-16](TESTING.md#authority) |
 | A deployment credential is not a runtime credential | Separate principal kinds; audience-bound tokens | [FM-17](TESTING.md#authority) |
 | An agent never holds more than its owner | The grant is refused at creation | [FM-18](TESTING.md#authority) |
-| The governance plane touches no infrastructure | Its service account may write EHOS objects in `ehos-system` and nothing else ([D-26](adr/0026-one-image-two-roles.md)) | `test/cluster/governance_access_test.exs`, [evidence/stage-3.md](evidence/stage-3.md) |
+| The governance plane changes no infrastructure | Its service account may write EHOS objects in `ehos-system` and nothing else; beyond them it may only list nodes, quotas and the metrics API ([D-26](adr/0026-one-image-two-roles.md), [D-90](adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md)) | `test/cluster/governance_access_test.exs`, [evidence/stage-3.md](evidence/stage-3.md) |
 | The operator opens no port | Its release starts no endpoint; verified from the image and in the cluster | `test/cluster/operator_test.exs`, [evidence/stage-3.md](evidence/stage-3.md) |
 | Health endpoints are never public | Served on a port the Service and Ingress do not carry | [evidence/stage-3.md](evidence/stage-3.md) |
 | A manual change in a managed namespace does not persist | The operator's reconciliation loop, and its watches of what it made ([D-65](adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md)) | A change to a deployment's objects, undone within 25 s: `test/cluster/rollout_test.exs`, `test/cluster/governance_stopped_test.exs`, [evidence/stage-5.md](evidence/stage-5.md). An environment's own objects (its network rules, quota, limits) come back at the operator's periodic pass, every 30 s, which no test shows yet (#130); an object someone adds by hand, with the rights to, stays |

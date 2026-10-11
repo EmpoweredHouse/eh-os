@@ -6,6 +6,8 @@ defmodule Ehos.AgentsTest do
   alias Ehos.Accounts.{Principal, Scope}
   alias Ehos.Agents
 
+  import Ecto.Query
+
   @moduletag evidence: "D-37"
 
   test "an agent shares its principal's id, and belongs to the person who created it" do
@@ -27,6 +29,30 @@ defmodule Ehos.AgentsTest do
     assert Repo.aggregate(Principal, :count) == principals
   end
 
+  @tag evidence: "#344"
+  test "a person has at most the cap of agents, and one more is refused and recorded" do
+    owner = person_fixture()
+    fill_agents!(owner, Agents.max_agents())
+
+    assert {:error, :too_many_agents} = Agents.create_agent(Scope.for_person(owner), "one more")
+    # A name that does not fit is said so even then.
+    assert {:error, %Ecto.Changeset{}} = Agents.create_agent(Scope.for_person(owner), "  ")
+    assert length(Agents.list_agents(Scope.for_person(owner))) == Agents.max_agents()
+
+    assert [
+             %Ehos.Audit.Event{reason: "too_many_agents", details: %{"name" => "one more"}},
+             _blank
+           ] =
+             Repo.all(
+               from e in Ehos.Audit.Event,
+                 where: e.action == "agent.create" and e.outcome == :refused,
+                 order_by: e.occurred_at
+             )
+
+    # Another person's agents do not count toward it.
+    assert {:ok, _} = Agents.create_agent(Scope.for_person(person_fixture()), "theirs")
+  end
+
   test "a person sees only their own agents, and nobody may create one" do
     owner = person_fixture()
     {:ok, _} = Agents.create_agent(Scope.for_person(owner), "one")
@@ -35,5 +61,22 @@ defmodule Ehos.AgentsTest do
     assert [%{name: "one"}] = Agents.list_agents(Scope.for_person(owner))
     assert Agents.list_agents(nil) == []
     assert Agents.create_agent(nil, "x") == {:error, :forbidden}
+  end
+
+  # `count` agents of `owner`'s, written at once rather than decided one by one.
+  defp fill_agents!(owner, count) do
+    now = DateTime.utc_now(:second)
+    ids = for _ <- 1..count, do: Ecto.UUID.generate()
+
+    Repo.insert_all(Principal, Enum.map(ids, &%{id: &1, kind: :agent, inserted_at: now}))
+
+    Repo.insert_all(
+      Ehos.Agents.Agent,
+      ids
+      |> Enum.with_index()
+      |> Enum.map(fn {id, n} ->
+        %{id: id, owner_id: owner.id, name: "agent-#{n}", inserted_at: now}
+      end)
+    )
   end
 end

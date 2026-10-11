@@ -15,6 +15,8 @@ defmodule Ehos.SignIn.RefreshToken do
     field :consumed, :boolean, default: false
     field :consumed_at, :integer
     field :successor, :map
+    # D-89: when it was issued, so the console says when a terminal was last used.
+    field :issued_at, :utc_datetime
   end
 
   @type t :: %__MODULE__{}

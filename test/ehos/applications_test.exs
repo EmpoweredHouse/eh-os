@@ -19,6 +19,31 @@ defmodule Ehos.ApplicationsTest do
 
   defp submit(scope, document), do: Applications.submit_manifest(scope, Jason.encode!(document))
 
+  doctest Applications, only: [name?: 1]
+
+  # #152: a name no application can have finds nothing, and never reaches PostgreSQL, which
+  # refuses a NUL.
+  describe "a lookup by a name no application can have" do
+    setup %{administrator: administrator} do
+      submit_manifest!(administrator)
+      :ok
+    end
+
+    test "finds nothing, as get_application_by_name/1 and lock_application/1" do
+      assert %Application{} = Applications.get_application_by_name("taxvision")
+
+      for name <- ["tax\0vision", "taxvision\0", "Taxvision", String.duplicate("a", 64)] do
+        assert Applications.get_application_by_name(name) == nil
+
+        assert {:ok, nil} =
+                 Repo.transaction(fn -> Applications.lock_application({:name, name}) end)
+      end
+
+      assert {:ok, %Application{name: "taxvision"}} =
+               Repo.transaction(fn -> Applications.lock_application({:name, "taxvision"}) end)
+    end
+  end
+
   describe "submit_manifest/2" do
     test "the first submission creates the application and its first version", %{scope: scope} do
       assert {:ok, version, :created} = submit(scope, manifest_fixture())
@@ -529,6 +554,36 @@ defmodule Ehos.ApplicationsTest do
       assert_received {^ref, "versions_in_force"}
       assert_received {^ref, "manifest_versions"}
       refute_received {^ref, _source}
+    end
+  end
+
+  # #329: what a binding grants, for every pair the bindings listed are in.
+  describe "roles_in_force/1" do
+    test "gives each pair asked for its own version's roles, and no pair it was not asked for" do
+      administrator = Ehos.AccountsFixtures.person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      admin = Scope.for_person(administrator)
+      taxvision = submit_manifest!(administrator)
+      other = submit_manifest!(administrator, rename_manifest(manifest_fixture(), "ledgerx"))
+      [one, two, empty] = for _ <- 1..3, do: environment_fixture()
+
+      for {version, environment} <- [{taxvision, one}, {taxvision, two}, {other, two}],
+          do: {:ok, _} = Applications.activate(admin, version, environment)
+
+      a = taxvision.application_id
+      b = other.application_id
+
+      # {a, two} is in force too, and was not asked for.
+      in_force = Applications.roles_in_force([{a, one.id}, {b, two.id}, {a, empty.id}])
+
+      assert in_force == %{
+               {a, one.id} => Applications.roles_in_force(a, one.id),
+               {b, two.id} => Applications.roles_in_force(b, two.id)
+             }
+
+      assert [_ | _] = names = Map.keys(in_force[{b, two.id}])
+      assert Enum.all?(names, &String.starts_with?(&1, "ledgerx."))
+      assert Applications.roles_in_force([]) == %{}
     end
   end
 

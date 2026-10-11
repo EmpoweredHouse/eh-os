@@ -116,7 +116,7 @@ defmodule EhosWeb.ApplicationLive do
         </.table>
 
         <p :if={not @environments?} id="no-environments" class="text-sm">
-          There are no environments yet. Create one with Ehos.Release.create_environment/2.
+          There are no environments yet. Create one on the Environments page.
         </p>
 
         <section :if={@pending} id="activation-review" class="space-y-2">
@@ -554,14 +554,29 @@ defmodule EhosWeb.ApplicationLive do
 
   @impl true
   # D-65: a deployment moved, by the poller or a decision, this application's or, for the sign-in
-  # section, another's there. Only the open tab shows it.
+  # section, another's there. Only the open tab shows it, and another's move only its sign-in
+  # section.
   def handle_info({Deployments, :moved, deployment}, socket) do
-    case socket.assigns.environment do
-      %{id: id} = environment when id == deployment.environment_id ->
+    case socket.assigns do
+      %{environment: %{id: id} = environment, application: %{id: application_id}}
+      when id == deployment.environment_id and application_id == deployment.application_id ->
         {:noreply, open_tab(socket, environment)}
+
+      %{environment: %{id: id} = environment} when id == deployment.environment_id ->
+        {:noreply, sign_in_again(socket, environment)}
 
       _other ->
         {:noreply, socket}
+    end
+  end
+
+  # A binding removed since the tab opened is handled as open_tab/2 handles it.
+  defp sign_in_again(socket, environment) do
+    %{current_scope: scope, application: application} = socket.assigns
+
+    case Agreements.requests(scope, application, environment) do
+      {:ok, sign_in} -> assign(socket, :sign_in, sign_in)
+      {:error, :forbidden} -> open_tab(socket, environment)
     end
   end
 
@@ -628,10 +643,7 @@ defmodule EhosWeb.ApplicationLive do
       {:error, :changed} ->
         {:noreply,
          socket
-         |> put_flash(
-           :error,
-           "The version in force in #{environment.name} changed after the review. Review again."
-         )
+         |> put_flash(:error, refusal({:changed, environment.name}))
          |> assign(:pending, nil)
          |> load()}
 
@@ -665,15 +677,26 @@ defmodule EhosWeb.ApplicationLive do
 
   defp not_found(socket) do
     socket
-    |> put_flash(:error, "That version or environment does not exist.")
+    |> put_flash(:error, refusal(:not_found))
     |> assign(:pending, nil)
   end
 
   defp forbidden(socket, action) do
     socket
-    |> put_flash(:error, "To #{action} needs ehos.application.register there.")
+    |> put_flash(:error, refusal({:forbidden, action}))
     |> assign(:pending, nil)
   end
+
+  @doc """
+  The sentence for a refused review or activation: the page's, and EHOS's API's for the same
+  reason (`docs/refusals.md`). `action` is what was refused, "review" or "activate in ENVIRONMENT".
+  """
+  @spec refusal(:not_found | {:forbidden, String.t()} | {:changed, String.t()}) :: String.t()
+  def refusal(:not_found), do: "That version or environment does not exist."
+  def refusal({:forbidden, action}), do: "To #{action} needs ehos.application.register there."
+
+  def refusal({:changed, environment}),
+    do: "The version in force in #{environment} changed after the review. Review again."
 
   defp short(%ManifestVersion{digest: "sha256:" <> hex}),
     do: "sha256:" <> String.slice(hex, 0, 12)

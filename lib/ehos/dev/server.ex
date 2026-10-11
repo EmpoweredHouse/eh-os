@@ -233,6 +233,44 @@ defmodule Ehos.Dev.Server do
   end
 
   @doc """
+  What the installation in `dir` is, for the chart's `installation` value (D-90): `name`, and what
+  `up` recorded of it, its `provider` and `region` from `installation.json` and its `size` from
+  the variables, in the provider's own terms (D-84). A size `up` was not given is the module's
+  default, which is not recorded and is left out; the nodes' capacity shows it.
+  """
+  @spec description(Path.t(), String.t()) ::
+          {:ok, %{String.t() => String.t()}} | {:error, String.t()}
+  def description(dir, name) do
+    with {:ok, place} <- recorded_place(dir) do
+      vars = recorded_vars(%{dir: dir})
+
+      described =
+        case place do
+          %{"provider" => provider} ->
+            %{"provider" => provider, "region" => place["region"], "size" => size(provider, vars)}
+
+          nil ->
+            %{}
+        end
+
+      {:ok,
+       described
+       |> Map.put("name", name)
+       |> Map.reject(fn {_key, value} -> value in [nil, ""] end)}
+    end
+  end
+
+  defp size("oci", vars) do
+    [{vars["ocpus"], "OCPUs"}, {vars["memory_gbs"], "GB"}]
+    |> Enum.reject(fn {amount, _unit} -> is_nil(amount) end)
+    |> Enum.map_join(", ", fn {amount, unit} -> "#{amount} #{unit}" end)
+  end
+
+  defp size("aws", vars), do: vars["instance_type"]
+  defp size("gcp", vars), do: vars["machine_type"]
+  defp size(_provider, _vars), do: nil
+
+  @doc """
   Whether `up/1` was run for the installation: its variables were written, so `down/1` has
   something to remove. Same options as `up/1`.
   """

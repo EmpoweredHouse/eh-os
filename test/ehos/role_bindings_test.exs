@@ -91,6 +91,13 @@ defmodule Ehos.RoleBindingsTest do
     end
   end
 
+  # Another environment, where `version` is in force too.
+  defp in_force_environment(c, version) do
+    environment = environment_fixture()
+    {:ok, _} = Applications.activate(c.admin, version, environment)
+    environment.id
+  end
+
   defp app_administrator(scope) do
     person = person_fixture()
     bind_role(person, "ehos.application_administrator", scope)
@@ -678,6 +685,64 @@ defmodule Ehos.RoleBindingsTest do
       refute production.id in ids
 
       assert RoleBindings.list_bindings(Scope.for_person(grace)) == {:error, :forbidden}
+    end
+
+    # #329: what My roles and the bindings page read, whatever the number of pairs and agents.
+    test "reads the versions in force and the agents' owners' roles once, whatever their number",
+         c do
+      grace = person_fixture()
+      {:ok, agent} = Agents.create_agent(Scope.for_person(grace), "helper")
+
+      %{manifest_version_id: version_id} =
+        Repo.get_by!(Ehos.Applications.VersionInForce,
+          application_id: c.app,
+          environment_id: c.staging
+        )
+
+      version = Repo.get!(Ehos.Applications.ManifestVersion, version_id)
+      more = for _ <- 1..3, do: in_force_environment(c, version)
+
+      for environment_id <- [c.staging, c.production | more],
+          do: bind_role(agent, @accountant, {:application, c.app, environment_id})
+
+      # The owner holds the role everywhere but in production, where the agent then holds nothing.
+      for environment_id <- [c.staging | more],
+          do: bind_role(grace, @accountant, {:application, c.app, environment_id})
+
+      scope = Scope.for_person(grace)
+      list = fn -> assert length(RoleBindings.list_own_bindings(scope)) == 9 end
+
+      beyond =
+        for %{kind: :agent, beyond_owner?: true, binding: binding} <-
+              RoleBindings.list_own_bindings(scope),
+            do: binding.environment_id
+
+      assert beyond == [c.production]
+
+      assert queries(list, "versions_in_force") == 1
+      assert queries(list, "manifest_versions") == 1
+      # The bindings listed, and the owners' roles where their agents hold one.
+      assert queries(list, "role_bindings") == 2
+    end
+
+    test "marks every application role of a disabled owner's agent as beyond its owner", c do
+      grace = person_fixture()
+      {:ok, agent} = Agents.create_agent(Scope.for_person(grace), "helper")
+      bind_role(grace, @accountant, {:application, c.app, c.staging})
+      bind_role(agent, @accountant, {:application, c.app, c.staging})
+      listed = fn -> c.admin |> RoleBindings.list_bindings() |> elem(1) end
+      agents = fn -> Enum.find(listed.(), &(&1.binding.principal_id == agent.id)) end
+
+      refute agents.().beyond_owner?
+      {:ok, _} = Ehos.Accounts.disable_person(c.admin, grace)
+      assert agents.().beyond_owner?
+    end
+
+    test "lists a binding where no version is in force as gone", c do
+      grace = person_fixture()
+      bind_role(grace, @accountant, {:application, c.app, environment_fixture().id})
+
+      assert [%{gone?: true}] = RoleBindings.list_own_bindings(Scope.for_person(grace))
     end
 
     @tag evidence: "D-32"

@@ -542,6 +542,170 @@ defmodule Ehos.Applications do
     }
   end
 
+  ## Through EHOS's API
+
+  @doc """
+  The application named `name` with what its page shows of it (`overview/2`), for EHOS's API
+  (Stage 7, step 9, #340). An unknown name is `:no_application` only for someone who holds
+  `ehos.application.register` at the whole platform, and so could see every application, as the
+  application page tells it. Anyone else not allowed is refused, recorded as a refused
+  `manifest.read`, which an allowed read is not.
+  """
+  @spec versions(Scope.t() | nil, String.t()) ::
+          {:ok, Application.t(), map()} | {:error, :forbidden | :no_application}
+  def versions(scope, name) when is_binary(name) do
+    given = %{"application" => Audit.given(name)}
+
+    case named(scope, name) do
+      {:ok, application} ->
+        case overview(scope, application) do
+          {:ok, overview} ->
+            {:ok, application, overview}
+
+          {:error, :forbidden} = refused ->
+            _ = refuse_read(scope, given, scope: {:application, application.id})
+            refused
+        end
+
+      {:error, :forbidden} = refused ->
+        _ = refuse_read(scope, given, [])
+        refused
+
+      {:error, :no_application} = nothing ->
+        nothing
+    end
+  end
+
+  defp refuse_read(scope, details, entry),
+    do:
+      Audit.refused(
+        scope,
+        "manifest.read",
+        :missing_capability,
+        Keyword.merge([capability: @register, details: details], entry)
+      )
+
+  @doc """
+  `review/4`, with the application, the version and the environment named as EHOS's API names
+  them: by the application's name, the version's digest and the environment's name. Someone who
+  may not review there is refused, and recorded with what they gave, before the version is looked
+  up: in that environment, or for the whole application when no environment has that name, which
+  is then not found. An unknown application is told as `versions/2` tells it.
+  """
+  @spec review_named(Scope.t() | nil, String.t(), String.t(), String.t()) ::
+          {:ok, map()} | {:error, :forbidden | :not_found | :no_application}
+  def review_named(scope, name, digest, environment_name)
+      when is_binary(name) and is_binary(digest) and is_binary(environment_name) do
+    given = %{"application" => name, "digest" => digest, "environment" => environment_name}
+
+    with {:ok, application} <- named_for(scope, "manifest.review", name, given),
+         environment = Ehos.Environments.get_environment_by_name(environment_name),
+         :ok <- may_register(scope, "manifest.review", application, environment, given) do
+      version = get_version_by_digest(application, digest)
+      # review/4 authorizes again, and answers `:not_found` for a version or environment of none.
+      review(scope, application, version && version.id, environment && environment.id)
+    end
+  end
+
+  @doc """
+  `activate/4`, named as `review_named/4` names it, and refused before the version is looked up as
+  a review is. `replacing` is the digest of the version the caller expects in force there, or nil
+  for none: an activation where another is in force by then is refused, `:changed`, as the
+  console's is after its review. A digest that names none of the application's versions was never
+  in force, and is `:unknown_replacing`.
+  """
+  @spec activate_named(Scope.t() | nil, String.t(), String.t(), String.t(), String.t() | nil) ::
+          {:ok, VersionInForce.t()}
+          | {:error, :forbidden | :changed | :not_found | :no_application | :unknown_replacing}
+  def activate_named(scope, name, digest, environment_name, replacing)
+      when is_binary(name) and is_binary(digest) and is_binary(environment_name) and
+             (is_binary(replacing) or is_nil(replacing)) do
+    given = %{"application" => name, "digest" => digest, "environment" => environment_name}
+
+    with {:ok, application} <- named_for(scope, "manifest.activate", name, given),
+         environment = Ehos.Environments.get_environment_by_name(environment_name),
+         :ok <- may_register(scope, "manifest.activate", application, environment, given),
+         {:ok, version} <- found(get_version_by_digest(application, digest)),
+         {:ok, environment} <- found(environment),
+         {:ok, replacing} <- replacing_id(scope, application, environment, replacing, given) do
+      activate(scope, version, environment, replacing: replacing)
+    end
+  end
+
+  defp found(nil), do: {:error, :not_found}
+  defp found(found), do: {:ok, found}
+
+  # As the application page: only someone who could see every application learns that a name
+  # names none.
+  defp named(scope, name) do
+    case get_application_by_name(name) do
+      %Application{} = application ->
+        {:ok, application}
+
+      nil ->
+        if authorize(scope, :platform) == :ok,
+          do: {:error, :no_application},
+          else: {:error, :forbidden}
+    end
+  end
+
+  defp named_for(scope, action, name, given) do
+    with {:error, :forbidden} = refused <- named(scope, name) do
+      _ = Audit.refused(scope, action, :forbidden, capability: @register, details: cut(given))
+      refused
+    end
+  end
+
+  # Where a review or an activation is decided: the environment, or the whole application when no
+  # environment has that name, which is then not found.
+  defp may_register(scope, action, application, environment, given) do
+    at =
+      if environment,
+        do: {:application, application.id, environment.id},
+        else: {:application, application.id}
+
+    with {:error, :forbidden} = refused <- authorize(scope, at) do
+      _ =
+        Audit.refused(scope, action, :forbidden,
+          capability: @register,
+          scope: at,
+          details: cut(given)
+        )
+
+      refused
+    end
+  end
+
+  # What a caller gave, as the record keeps it (D-46): each value cut as `Audit.given/1` cuts it,
+  # but a digest in its form whole, 71 characters, so the row names the version it was about.
+  defp cut(given), do: Map.new(given, fn {key, value} -> {key, kept(key, value)} end)
+
+  defp kept(key, digest) when key in ["digest", "replacing"] and is_binary(digest),
+    do: if(digest =~ ~r/\Asha256:[0-9a-f]{64}\z/, do: digest, else: Audit.given(digest))
+
+  defp kept(_key, value), do: Audit.given(value)
+
+  # The id of the version the caller expects in force, which activate/4 compares under its lock. A
+  # digest of none is a refused activation of someone allowed there, recorded as every one is.
+  defp replacing_id(_scope, _application, _environment, nil, _given), do: {:ok, nil}
+
+  defp replacing_id(scope, application, environment, digest, given) do
+    case get_version_by_digest(application, digest) do
+      %ManifestVersion{id: id} ->
+        {:ok, id}
+
+      nil ->
+        _ =
+          Audit.refused(scope, "manifest.activate", :unknown_replacing,
+            capability: @register,
+            scope: {:application, application.id, environment.id},
+            details: cut(Map.put(given, "replacing", digest))
+          )
+
+        {:error, :unknown_replacing}
+    end
+  end
+
   defp authorize(scope, authority_scope) do
     if Authority.allowed?(scope && scope.person, @register, authority_scope),
       do: :ok,
@@ -561,8 +725,9 @@ defmodule Ehos.Applications do
 
   @doc """
   Locks the application's row, by its id or its name, until the transaction ends, and returns it,
-  or nil when there is none: activations and deployments of one application take it, so what is
-  in force cannot change between their checks and their writes (D-32, D-52).
+  or nil when there is none, as for a name no application can have (`name?/1`): activations and
+  deployments of one application take it, so what is in force cannot change between their checks
+  and their writes (D-32, D-52).
 
   The lock is `FOR NO KEY UPDATE`, which the check of a foreign key does not wait for: another
   transaction may still insert a version or an audit row naming the application while it is held.
@@ -570,16 +735,34 @@ defmodule Ehos.Applications do
   being inserted, a deadlock.
   """
   @spec lock_application(Ecto.UUID.t() | {:name, String.t()}) :: Application.t() | nil
-  def lock_application({:name, name}),
-    do: Repo.one(from a in Application, where: a.name == ^name, lock: "FOR NO KEY UPDATE")
+  def lock_application({:name, name}) do
+    if name?(name),
+      do: Repo.one(from a in Application, where: a.name == ^name, lock: "FOR NO KEY UPDATE")
+  end
 
   def lock_application(id),
     do: Repo.one(from a in Application, where: a.id == ^id, lock: "FOR NO KEY UPDATE")
 
-  @doc "Gets the application with this name, or nil."
+  @doc """
+  Whether `name` is one an application can have (D-38, D-48): a DNS label of at most 63
+  characters that starts with a letter. It is `Ehos.Cluster.application_name?/1`, the rule the
+  operator checks too, which may not call into this module.
+
+  A lookup by name asks this first, so a name from a URL or an event that no application can have,
+  a NUL among its bytes, finds nothing rather than reaching PostgreSQL, which refuses it.
+
+      iex> Ehos.Applications.name?("ledger")
+      true
+      iex> Ehos.Applications.name?("-ledger")
+      false
+  """
+  @spec name?(term()) :: boolean()
+  defdelegate name?(name), to: Ehos.Cluster, as: :application_name?
+
+  @doc "Gets the application with this name, or nil, as for any name no application can have."
   @spec get_application_by_name(String.t()) :: Application.t() | nil
   def get_application_by_name(name) when is_binary(name) do
-    Repo.get_by(Application, name: name)
+    if name?(name), do: Repo.get_by(Application, name: name)
   end
 
   @doc "The application's versions, newest first."
@@ -600,6 +783,11 @@ defmodule Ehos.Applications do
       :error -> nil
     end
   end
+
+  @doc "Gets the application's version with this digest, or nil."
+  @spec get_version_by_digest(Application.t(), String.t()) :: ManifestVersion.t() | nil
+  def get_version_by_digest(%Application{id: application_id}, digest) when is_binary(digest),
+    do: Repo.get_by(ManifestVersion, application_id: application_id, digest: digest)
 
   @doc "The version of the application in force in `environment`, or nil."
   @spec version_in_force(Application.t(), Environment.t()) :: ManifestVersion.t() | nil
@@ -703,13 +891,29 @@ defmodule Ehos.Applications do
           %{{Ecto.UUID.t(), Ecto.UUID.t()} => [described_role()]}
   def described_roles_in_force([]), do: %{}
 
-  def described_roles_in_force(pairs) when is_list(pairs) do
+  def described_roles_in_force(pairs) when is_list(pairs),
+    do: pairs |> versions_in_force() |> each_once(&described_roles/1)
+
+  @doc """
+  For each application × environment in `pairs`, the roles of the version in force there, each
+  with its capabilities, as `roles_in_force/2` says them: what a binding there grants (D-32). A
+  pair where no version is in force is left out. Two queries for all of them, and each version
+  read once, however many environments it is in force in (#329).
+  """
+  @spec roles_in_force([{Ecto.UUID.t(), Ecto.UUID.t()}]) ::
+          %{{Ecto.UUID.t(), Ecto.UUID.t()} => %{String.t() => [String.t()]}}
+  def roles_in_force([]), do: %{}
+
+  def roles_in_force(pairs) when is_list(pairs),
+    do: pairs |> versions_in_force() |> each_once(&roles/1)
+
+  # The version in force for each pair that has one: the keys first, light, over every application
+  # × environment the pairs name; then only the versions in force where a pair asks.
+  defp versions_in_force(pairs) do
     wanted = MapSet.new(pairs)
     applications = pairs |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
     environments = pairs |> Enum.map(&elem(&1, 1)) |> Enum.uniq()
 
-    # The keys first, light, over every application × environment the pairs name; then only the
-    # versions in force where a pair asks, each read and described once.
     in_force =
       Repo.all(
         from f in VersionInForce,
@@ -720,14 +924,22 @@ defmodule Ehos.Applications do
 
     version_ids = in_force |> Enum.map(&elem(&1, 1)) |> Enum.uniq()
 
-    described =
+    versions =
       if version_ids == [],
         do: %{},
         else:
           Repo.all(from v in ManifestVersion, where: v.id in ^version_ids)
-          |> Map.new(&{&1.id, described_roles(&1)})
+          |> Map.new(&{&1.id, &1})
 
-    Map.new(in_force, fn {pair, version_id} -> {pair, Map.fetch!(described, version_id)} end)
+    Map.new(in_force, fn {pair, version_id} -> {pair, Map.fetch!(versions, version_id)} end)
+  end
+
+  # `fun` applied to each version once, however many pairs it is in force for.
+  defp each_once(by_pair, fun) do
+    of_version =
+      by_pair |> Map.values() |> Enum.uniq_by(& &1.id) |> Map.new(&{&1.id, fun.(&1)})
+
+    Map.new(by_pair, fn {pair, version} -> {pair, Map.fetch!(of_version, version.id)} end)
   end
 
   @doc """

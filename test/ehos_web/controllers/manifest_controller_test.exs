@@ -64,7 +64,7 @@ defmodule EhosWeb.ManifestControllerTest do
 
       conn = submit(conn, credential(grace), Jason.encode!(manifest_fixture()))
 
-      assert %{"errors" => %{"detail" => detail}} = json_response(conn, 403)
+      assert %{"error" => "forbidden", "message" => detail} = json_response(conn, 403)
       assert detail =~ "ehos.application.register"
 
       assert %Event{outcome: :refused, reason: "forbidden", via: :api, actor_id: actor} =
@@ -82,7 +82,7 @@ defmodule EhosWeb.ManifestControllerTest do
 
       conn = submit(conn, credential(grace), document)
 
-      assert %{"errors" => %{"detail" => detail}} = json_response(conn, 403)
+      assert %{"error" => "forbidden", "message" => detail} = json_response(conn, 403)
       assert detail =~ "ehos.application.register"
 
       assert %Event{outcome: :refused, reason: "forbidden", details: details} =
@@ -115,7 +115,7 @@ defmodule EhosWeb.ManifestControllerTest do
     test "refuses, and records, a document that is not a manifest, naming why", %{conn: conn} do
       conn = submit(conn, credential(registrar()), "{not json")
 
-      assert %{"errors" => %{"reasons" => [reason]}} = json_response(conn, 422)
+      assert %{"error" => "invalid", "reasons" => [reason]} = json_response(conn, 422)
       assert reason =~ "not JSON"
       assert %Event{outcome: :refused, reason: "invalid", via: :api} = latest_submission()
     end
@@ -130,7 +130,7 @@ defmodule EhosWeb.ManifestControllerTest do
 
       conn = submit(conn, credential(registrar()), document)
 
-      assert %{"errors" => %{"reasons" => [reason]}} = json_response(conn, 422)
+      assert %{"error" => "invalid", "reasons" => [reason]} = json_response(conn, 422)
       assert reason =~ "NUL character"
 
       assert %Event{outcome: :refused, reason: "invalid", via: :api, details: details} =
@@ -155,8 +155,10 @@ defmodule EhosWeb.ManifestControllerTest do
 
       conn = submit(conn, credential(registrar()), too_large)
 
-      assert %{"errors" => %{"detail" => "a document is at most 1048576 bytes"}} =
-               json_response(conn, 413)
+      assert json_response(conn, 413) == %{
+               "error" => "too_large",
+               "message" => "The document is larger than 1048576 bytes."
+             }
     end
   end
 

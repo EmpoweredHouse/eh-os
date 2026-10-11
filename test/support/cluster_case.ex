@@ -115,16 +115,17 @@ defmodule Ehos.ClusterCase do
   Asks whether `user` may `verb` `resource` in `namespace`, as the API server decides it.
 
   A subresource is named with `subresource:`. Written as `resource/status`, kubectl would read
-  `status` as the name of an object instead.
+  `status` as the name of an object instead. For a resource of no namespace, such as nodes,
+  `namespace` is ignored, and the warning kubectl prints about it before its answer is skipped.
   """
   @spec can_i?(String.t(), String.t(), String.t(), String.t(), keyword()) :: boolean()
   def can_i?(user, verb, resource, namespace, opts \\ []) do
     subresource = for s <- List.wrap(opts[:subresource]), do: "--subresource=" <> s
 
-    match?(
-      {"yes" <> _, 0},
-      kubectl(["auth", "can-i", verb, resource, "--as", user, "-n", namespace | subresource])
-    )
+    case kubectl(["auth", "can-i", verb, resource, "--as", user, "-n", namespace | subresource]) do
+      {output, 0} -> output |> String.split("\n", trim: true) |> List.last() == "yes"
+      {_output, _refused} -> false
+    end
   end
 
   @doc "An `EhosEnvironment` manifest named `name`."

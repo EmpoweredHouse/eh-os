@@ -20,12 +20,31 @@ defmodule Ehos.Applications.Manifest.Strict do
   @spec validate_application(Ecto.Changeset.t()) :: Ecto.Changeset.t()
   def validate_application(changeset) do
     changeset
-    |> validate_format(:application, ~r/\A[a-z]([-a-z0-9]*[a-z0-9])?\z/,
-      message: "must be lowercase letters, digits and dashes, starting with a letter"
-    )
-    |> if_field_valid(:application, &validate_length(&1, :application, max: @max_name))
+    |> validate_change(:application, fn :application, name ->
+      cond do
+        Ehos.Applications.name?(name) ->
+          []
+
+        # A name both badly formed and too long gets the one reason, that it is badly formed.
+        Ehos.Cluster.application_name_shape?(name) and
+            String.length(name) > Ehos.Cluster.max_application_name() ->
+          [application: {"should be at most %{count} character(s)", too_long()}]
+
+        true ->
+          [application: "must be lowercase letters, digits and dashes, starting with a letter"]
+      end
+    end)
     |> validate_exclusion(:application, ["ehos"], message: "is the platform's own namespace")
   end
+
+  # What validate_length/3 gives a string that is too long, so the error reads the same.
+  defp too_long,
+    do: [
+      count: Ehos.Cluster.max_application_name(),
+      validation: :length,
+      kind: :max,
+      type: :string
+    ]
 
   # The application's name is every capability's and role's namespace, so it is only passed on
   # once it is valid; otherwise each capability would repeat the same error.
