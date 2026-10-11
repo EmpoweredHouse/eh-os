@@ -186,5 +186,10 @@ checks the workflows (`actionlint`, `zizmor`).
   what this EHOS produces, accepts and requires. [docs/releases.md](docs/releases.md) says how to
   make one, and holds the rules eh-os, ehos-tools and eh-os-contract share
   ([D-91](docs/adr/0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md)).
+- The `ehos-dev:release` skill applies those rules. It comes from the `ehos-dev` plugin, which
+  ehos-tools publishes as a Claude Code marketplace and `.claude/settings.json` enables, pinned to
+  its tag `ehos-dev-vX.Y.Z`; a new version of the plugin is taken by moving that `ref`. On a machine
+  without a GitHub SSH key, set `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` and store a credential with
+  `gh auth setup-git`, since the repository is private.
 - Elixir and Erlang versions are pinned in `.tool-versions` and in CI, and dependencies are locked in
   `mix.lock`.
