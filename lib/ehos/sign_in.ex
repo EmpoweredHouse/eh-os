@@ -42,7 +42,17 @@ defmodule Ehos.SignIn do
   alias Ehos.Authority
   alias Ehos.Credentials
   alias Ehos.Repo
-  alias Ehos.SignIn.{Client, Clients, CodeStore, EndedSession, Keystore, RefreshStore, Token}
+
+  alias Ehos.SignIn.{
+    Client,
+    Clients,
+    CodeStore,
+    EndedSession,
+    Keystore,
+    Prune,
+    RefreshStore,
+    Token
+  }
 
   import Ecto.Query, only: [from: 2]
 
@@ -340,14 +350,7 @@ defmodule Ehos.SignIn do
   @spec prune_ended_sessions() :: :ok
   def prune_ended_sessions do
     cutoff = System.os_time(:second) - absolute_limit_seconds()
-
-    _ =
-      Repo.query!(
-        "DELETE FROM sign_in_ended_sessions WHERE sid IN " <>
-          "(SELECT sid FROM sign_in_ended_sessions WHERE ended_at < $1 FOR UPDATE SKIP LOCKED)",
-        [cutoff]
-      )
-
+    _deleted = Prune.delete_before(EndedSession, :ended_at, cutoff)
     :ok
   end
 

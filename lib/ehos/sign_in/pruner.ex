@@ -1,22 +1,25 @@
 defmodule Ehos.SignIn.Pruner do
   @moduledoc """
-  Forgets what sign-in no longer needs, on a schedule (#129, #138): ended sessions
+  Forgets what sign-in no longer needs, on a schedule (#129, #138, #162): ended sessions
   (`Ehos.SignIn.prune_ended_sessions/0`), expired authorization codes
-  (`Ehos.SignIn.CodeStore.prune/0`) and expired refresh tokens (`Ehos.SignIn.RefreshStore.prune/0`),
-  a minute or less after the node starts and then `interval` milliseconds after each pass. Each
+  (`Ehos.SignIn.CodeStore.prune/0`), expired refresh tokens (`Ehos.SignIn.RefreshStore.prune/0`)
+  and used client assertions that expired (`Ehos.SignIn.Token.prune_client_assertions/0`), a
+  minute or less after the node starts and then `interval` milliseconds after each pass. Each
   table then holds what it must keep and about one interval more, whether or not anyone signs in.
   The first pass comes soon, at a random moment, so nodes that restart more often than the
   interval still prune, and not all at once.
 
   It runs apart from the requests that write those rows, and outside any transaction: a sign-out,
   an authorization, a code exchange or a renewal never fails because of it, after it has issued
-  something. One runs on each governance node; their deletes skip the rows another holds, so two
-  passes never wait on each other. A store whose prune raises is logged, the stores after it are
-  still pruned, and the next pass prunes it again.
+  something, nor waits on another request's delete. One runs on each governance node; their
+  deletes skip the rows another holds, so two passes never wait on each other, and delete in
+  batches (`Ehos.SignIn.Prune`), so a long backlog still shrinks. A store whose prune raises is
+  logged, the stores after it are still pruned, and the next pass prunes it again.
 
   Configured with `config :ehos, Ehos.SignIn.Pruner`: `enabled` (the governance plane starts it
-  when true), `interval` and `first_within`. Nothing else prunes these tables: on a node where it is
-  disabled they grow until another node's pruner runs.
+  when true), `interval` and `first_within`. Nothing else prunes these tables, the used client
+  assertions included, which no token request deletes any more: while no node's pruner runs, all
+  four grow.
   """
 
   use GenServer
@@ -24,7 +27,7 @@ defmodule Ehos.SignIn.Pruner do
   require Logger
 
   alias Ehos.SignIn
-  alias Ehos.SignIn.{CodeStore, RefreshStore}
+  alias Ehos.SignIn.{CodeStore, RefreshStore, Token}
 
   @defaults [enabled: true, interval: :timer.minutes(15), first_within: :timer.minutes(1)]
 
@@ -78,7 +81,8 @@ defmodule Ehos.SignIn.Pruner do
     do: [
       {"ended sign-in sessions", &SignIn.prune_ended_sessions/0},
       {"sign-in codes", &CodeStore.prune/0},
-      {"refresh tokens", &RefreshStore.prune/0}
+      {"refresh tokens", &RefreshStore.prune/0},
+      {"client assertions", &Token.prune_client_assertions/0}
     ]
 
   defp schedule(opts) do

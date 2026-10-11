@@ -19,7 +19,7 @@ defmodule EhosWeb.SignIn.TokenTest do
   alias Ehos.Credentials
   alias Ehos.Repo
   alias Ehos.SignIn
-  alias Ehos.SignIn.{Client, ClientsMock, Code, RefreshToken}
+  alias Ehos.SignIn.{Client, ClientAssertion, ClientsMock, Code, RefreshToken}
   alias EhosWeb.Plugs.TokenBody
 
   @moduletag evidence: "D-64"
@@ -134,6 +134,13 @@ defmodule EhosWeb.SignIn.TokenTest do
   end
 
   defp row(refresh_token), do: Repo.get(RefreshToken, Secret.hash(refresh_token))
+
+  defp wait_until_second(second) do
+    if System.os_time(:second) < second do
+      Process.sleep(50)
+      wait_until_second(second)
+    end
+  end
 
   ## The code exchange
 
@@ -382,6 +389,38 @@ defmodule EhosWeb.SignIn.TokenTest do
                context |> exchange(code(context), foreign) |> json_response(401)
 
       assert json_response(exchange(context, code(context), once), 200)
+
+      assert %{"error" => "invalid_client"} =
+               context |> exchange(code(context), once) |> json_response(401)
+    end
+
+    # #162: no request prunes the used assertions; the pruner does, only once they expired more
+    # than a minute ago. One replayed while it is valid meets its row, which the pruner keeps.
+    test "a used assertion is refused again while it lives, its row kept by the pruner",
+         context do
+      jti = Ecto.UUID.generate()
+      once = client_auth(context, %{"jti" => jti})
+
+      assert json_response(exchange(context, code(context), once), 200)
+
+      :ok = SignIn.Token.prune_client_assertions()
+      assert Repo.exists?(from a in ClientAssertion, where: a.jti == ^jti)
+
+      assert %{"error" => "invalid_client"} =
+               context |> exchange(code(context), once) |> json_response(401)
+    end
+
+    # #162: one replayed after its row is gone is refused by its expiry, compared with the clock.
+    test "a used assertion is refused once it expired, though its row is gone", context do
+      jti = Ecto.UUID.generate()
+      # Room for the first exchange on a slow runner: the assertion is accepted only before `exp`.
+      exp = System.os_time(:second) + 5
+      once = client_auth(context, %{"jti" => jti, "exp" => exp})
+
+      assert json_response(exchange(context, code(context), once), 200)
+
+      wait_until_second(exp)
+      assert {1, nil} = Repo.delete_all(from a in ClientAssertion, where: a.jti == ^jti)
 
       assert %{"error" => "invalid_client"} =
                context |> exchange(code(context), once) |> json_response(401)
@@ -933,6 +972,11 @@ defmodule EhosWeb.SignIn.TokenTest do
       now = System.os_time(:second)
       expired_code = "expired-code-#{System.unique_integer([:positive])}"
       expired_token = "expired-token-#{System.unique_integer([:positive])}"
+      expired_jti = "expired-jti-#{System.unique_integer([:positive])}"
+
+      Repo.insert_all(ClientAssertion, [
+        %{client_id: context.own, jti: expired_jti, expires_at: now - 3600}
+      ])
 
       Repo.insert!(%Code{code_hash: Secret.hash(expired_code), expires_at: now - 3600})
 
@@ -949,6 +993,7 @@ defmodule EhosWeb.SignIn.TokenTest do
 
       assert Repo.get(Code, Secret.hash(expired_code))
       assert Repo.get(RefreshToken, Secret.hash(expired_token))
+      assert Repo.exists?(from a in ClientAssertion, where: a.jti == ^expired_jti)
     end
   end
 
