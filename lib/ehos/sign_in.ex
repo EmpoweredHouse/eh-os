@@ -666,15 +666,17 @@ defmodule Ehos.SignIn do
   # and the allowed row commit together. Nothing encloses this transaction, so a refusal's row is
   # kept after it rolls back.
   defp issue_code(scope, person, client, request, {granted, _sid} = grant, none?) do
+    own = resolve_own(client)
+
     about = [
       subject_id: person.id,
       details: %{"client_id" => client.client_id, "granted" => granted}
     ]
 
     result =
-      Audit.decide(scope, "sign_in.authorize", about ++ client_scope(client), fn ->
+      Audit.decide(scope, "sign_in.authorize", about ++ record_scope(own), fn ->
         :ok = Authority.lock_bindings(:shared)
-        code_for(person, client, request, grant)
+        code_for(person, client, request, grant, own)
       end)
 
     case result do
@@ -700,9 +702,9 @@ defmodule Ehos.SignIn do
     end
   end
 
-  defp code_for(person, client, request, {granted, sid} = grant) do
+  defp code_for(person, client, request, {granted, sid} = grant, own) do
     with :ok <- session_holds(client, person, sid),
-         true <- may_sign_in?(person, client, granted) || {:error, :no_role},
+         true <- may_sign_in?(person, client, granted, own) || {:error, :no_role},
          {:ok, code} <-
            AuthorizationCode.issue(CodeStore, code_context(person, client, request, grant),
              ttl: @code_ttl_seconds
@@ -724,10 +726,12 @@ defmodule Ehos.SignIn do
 
   # D-89: any person not disabled signs in to the terminal; its credentials are decided at each
   # renewal. A workload's pages need a role in an application of the granted set (D-64).
-  defp may_sign_in?(_person, %Client{kind: :terminal}, _granted), do: true
+  defp may_sign_in?(_person, %Client{kind: :terminal}, _granted, _own), do: true
 
-  defp may_sign_in?(person, _client, granted),
-    do: Enum.any?(granted, &Credentials.capable?(person, &1))
+  # Each audience is resolved only when `Enum.any?/2` reaches it; the client's own as it was
+  # resolved for the record (#121).
+  defp may_sign_in?(person, _client, granted, own),
+    do: Enum.any?(granted, &capable?(person, &1, own))
 
   # `sid` names the browser's session at EHOS, so that signing out of it revokes what it signed in
   # to (D-64, *Signing out*). The terminal's names none: its sign-in is its own (D-89).
@@ -755,14 +759,24 @@ defmodule Ehos.SignIn do
 
   # A decision about a client is recorded in its own application's scope, so that whoever reads
   # that application's record sees it (D-39).
-  defp client_scope(%Client{own: nil}), do: []
+  defp client_scope(client), do: client |> resolve_own() |> record_scope()
 
-  defp client_scope(%Client{own: own}) do
-    case Credentials.audience_scope(own) do
-      {:ok, scope} -> [scope: scope]
-      :error -> []
-    end
-  end
+  # The client's own audience with what it names, looked up once per decision (#121). It is looked
+  # up before the bindings lock, as the record's scope always was: an application keeps its name,
+  # and an environment is not removed while a binding names it, so a target found here can only
+  # hold fewer bindings once the lock is taken, and the decision under the lock reads them by id.
+  defp resolve_own(%Client{own: nil}), do: nil
+  defp resolve_own(%Client{own: own}), do: {own, Credentials.audience_target(own)}
+
+  defp record_scope({_own, {:ok, target}}), do: [scope: Credentials.audience_scope(target)]
+
+  defp record_scope(_own), do: []
+
+  defp capable?(person, audience, {audience, {:ok, target}}),
+    do: Credentials.capable_at?(person, target)
+
+  defp capable?(_person, audience, {audience, :error}), do: false
+  defp capable?(person, audience, _own), do: Credentials.capable?(person, audience)
 
   ## Responses
 
