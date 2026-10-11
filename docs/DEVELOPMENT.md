@@ -206,7 +206,8 @@ the API leaves, and refused the installation's reading, compared with the consol
 `ehosctl verify` runs on ehos-ledger's checkout. It needs, besides the pull credential:
 
 - `EHOSCTL_RELEASE_TOKEN`, a token that reads `ehos-tools`' releases (`gh auth token` does), to
-  download the release's binary for this machine and check it against `SHA256SUMS`; or
+  download the release's binary for this machine and check it against `SHA256SUMS` and the SHA-256
+  `Ehos.Ehosctl` pins for it; or
   `EHOSCTL_TEST_BINARY`, a binary of your own to run instead, such as one built in ehos-tools'
   `packages/ehosctl` with `MIX_ENV=prod BURRITO_TARGET=macos_arm64 mix release`;
 - `EHOS_LEDGER_CHECKOUT`, a checkout of `ehos-ledger` of its own, since `verify` builds and tests it

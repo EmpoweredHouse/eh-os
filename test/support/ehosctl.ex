@@ -5,7 +5,8 @@ defmodule Ehos.Ehosctl do
 
   `binary!/1` is the release's binary for this machine, `ehosctl_<os>_<arch>` of the ehos-tools
   release `version/0` names, downloaded through GitHub's API with the token in
-  `EHOSCTL_RELEASE_TOKEN` and checked against the release's `SHA256SUMS`; `EHOSCTL_TEST_BINARY`
+  `EHOSCTL_RELEASE_TOKEN` and checked against the release's `SHA256SUMS` and against the SHA-256
+  pinned here for it; `EHOSCTL_TEST_BINARY`
   names a binary to run instead, built by hand before the release exists.
 
   Each person runs it in a terminal of their own (`terminal!/3`): its configuration and its
@@ -33,6 +34,14 @@ defmodule Ehos.Ehosctl do
 
   # The release the test runs, in one place: the one the stage closes with.
   @version "0.3.0"
+
+  # The SHA-256 of each binary of that release the test may download, as the release's SHA256SUMS
+  # lists them (`<sha256>  <asset>`, a line each), copied from it once it is tagged. SHA256SUMS
+  # comes from the same release as the binary, so it says the download is whole, not that it is
+  # the build pinned here: a release replaced since is refused. Empty until v0.3.0 is tagged, and
+  # a download is refused while its asset has no line here; EHOSCTL_TEST_BINARY needs none.
+  @pinned_sha256sums """
+  """
   @repository "EmpoweredHouse/ehos-tools"
   @api "https://api.github.com/repos/#{@repository}"
 
@@ -88,6 +97,16 @@ defmodule Ehos.Ehosctl do
   end
 
   defp download!(dir) do
+    asset = asset()
+
+    pinned =
+      sum(@pinned_sha256sums, asset) ||
+        flunk(
+          "Ehos.Ehosctl pins no SHA-256 for #{asset} of v#{@version} (@pinned_sha256sums): " <>
+            "copy its line from the release's SHA256SUMS, or set EHOSCTL_TEST_BINARY to a " <>
+            "binary to run instead"
+        )
+
     token =
       case :persistent_term.get({__MODULE__, :release_token}, "") do
         "" ->
@@ -99,8 +118,6 @@ defmodule Ehos.Ehosctl do
         token ->
           token
       end
-
-    asset = asset()
 
     assets =
       case github(token, "#{@api}/releases/tags/v#{@version}", []) do
@@ -114,23 +131,30 @@ defmodule Ehos.Ehosctl do
     sums = download_asset!(token, assets, "SHA256SUMS")
     binary = download_asset!(token, assets, asset)
 
-    expected =
-      Enum.find_value(String.split(sums, "\n", trim: true), fn line ->
-        case String.split(line) do
-          [sum, ^asset] -> String.downcase(sum)
-          _other -> nil
-        end
-      end) || flunk("SHA256SUMS of v#{@version} names no #{asset}")
+    expected = sum(sums, asset) || flunk("SHA256SUMS of v#{@version} names no #{asset}")
 
     actual = :sha256 |> :crypto.hash(binary) |> Base.encode16(case: :lower)
 
     if actual != expected,
       do: flunk("#{asset} of v#{@version} is not the one SHA256SUMS names: #{actual}")
 
+    if actual != pinned,
+      do: flunk("#{asset} of v#{@version} is not the build Ehos.Ehosctl pins: #{actual}")
+
     path = Path.join(dir, "ehosctl")
     File.write!(path, binary)
     File.chmod!(path, 0o700)
     path
+  end
+
+  # The SHA-256 a SHA256SUMS text gives `asset`, or nil.
+  defp sum(sha256sums, asset) do
+    Enum.find_value(String.split(sha256sums, "\n", trim: true), fn line ->
+      case String.split(line) do
+        [sum, ^asset] -> String.downcase(sum)
+        _other -> nil
+      end
+    end)
   end
 
   defp download_asset!(token, assets, name) do
