@@ -1,0 +1,236 @@
+defmodule EhosWeb.AgreementControllerTest do
+  # P-4 (#374): the console's two agreements, an application's pages getting credentials for another
+  # (D-70) and an application reading the people (D-81), through EHOS's API, decided and recorded
+  # as the console decides and records them.
+  use EhosWeb.ConnCase, async: true
+
+  import Ecto.Query
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.ResourcesFixtures
+  import Mox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications
+  alias Ehos.Audit.Event
+  alias Ehos.Credentials
+  alias Ehos.Deployments
+  alias Ehos.Deployments.ClusterMock
+  alias Ehos.People
+  alias Ehos.Repo
+  alias Ehos.SignIn
+
+  @moduletag evidence: "P-4"
+
+  @v2 "test/support/fixtures/manifests/ledger.v2.json"
+  @image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64)
+
+  setup :verify_on_exit!
+
+  setup do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    admin = Scope.for_person(administrator)
+    production = environment_fixture(%{type: "production"})
+    default_binding_fixture(production, resource_fixture(serves: :production))
+
+    ClusterMock
+    |> stub(:apply_application, fn _name -> :ok end)
+    |> stub(:apply_deployment, fn _spec -> :ok end)
+
+    %{admin: admin, administrator: administrator, production: production}
+  end
+
+  defp credential(person) do
+    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person), :ehos)
+    token
+  end
+
+  defp call(conn, person, method, path) do
+    conn
+    |> put_req_header("authorization", "Bearer #{credential(person)}")
+    |> dispatch(@endpoint, method, path)
+  end
+
+  defp v2(name) do
+    @v2 |> File.read!() |> Jason.decode!() |> rename_manifest_v2(name)
+  end
+
+  defp deploy!(c, document),
+    do: {:ok, _} = Deployments.deploy(c.admin, c.production, @image, Jason.encode!(document))
+
+  defp refusals(action),
+    do: Repo.all(from e in Event, where: e.action == ^action and e.outcome == :refused)
+
+  # The record of a refusal, as either surface leaves it; `via` is the surface itself.
+  defp kept(event),
+    do:
+      Map.take(event, [
+        :actor_id,
+        :action,
+        :capability,
+        :outcome,
+        :reason,
+        :application_id,
+        :environment_id,
+        :subject_id,
+        :details
+      ])
+
+  describe "sign-in (D-70)" do
+    setup c do
+      deploy!(c, v2("tax") |> Map.put("ehos_yaml", "ehos.yaml/v2"))
+
+      deploy!(
+        c,
+        v2("ledger")
+        |> Map.put("ehos_yaml", "ehos.yaml/v2")
+        |> Map.put("sign_in", %{"applications" => ["tax"]})
+      )
+
+      tax = Applications.get_application_by_name("tax")
+      tax_side = person_fixture()
+
+      bind_role(
+        tax_side,
+        "ehos.application_administrator",
+        {:application, tax.id, c.production.id}
+      )
+
+      %{tax: tax, tax_side: tax_side}
+    end
+
+    test "lists a request, agrees to it and withdraws it, as the environment tab does", c do
+      base = "/api/v1/applications/tax/environments/#{c.production.name}/sign-in"
+
+      assert %{"requests" => [%{"client" => "ledger", "asks" => true, "agreed" => false}]} =
+               c.conn |> call(c.tax_side, :get, base) |> json_response(200)
+
+      assert %{"client" => "ledger", "agreed" => true} =
+               build_conn() |> call(c.tax_side, :post, base <> "/ledger") |> json_response(200)
+
+      assert %{"requests" => [%{"agreed" => true, "by" => by}]} =
+               build_conn() |> call(c.tax_side, :get, base) |> json_response(200)
+
+      assert by == c.tax_side.email
+
+      assert %{"agreed" => false} =
+               build_conn() |> call(c.tax_side, :delete, base <> "/ledger") |> json_response(200)
+
+      assert [%Event{via: :api, outcome: :allowed}] =
+               Repo.all(from e in Event, where: e.action == "sign_in.agree")
+    end
+
+    test "is refused and recorded as the environment tab refuses and records it", c do
+      stranger = person_fixture()
+
+      assert {:error, :forbidden} =
+               SignIn.Agreements.agree(Scope.for_person(stranger), "ledger", c.tax, c.production)
+
+      [console] = refusals("sign_in.agree")
+
+      conn =
+        call(
+          c.conn,
+          stranger,
+          :post,
+          "/api/v1/applications/tax/environments/#{c.production.name}/sign-in/ledger"
+        )
+
+      assert %{"error" => "forbidden", "message" => "Only someone who may deploy tax in " <> _} =
+               json_response(conn, 403)
+
+      [api] = refusals("sign_in.agree") -- [console]
+      assert api.via == :api
+      assert kept(api) == kept(console)
+    end
+
+    test "is 409 not_requested for a client that does not ask, and 404 for names EHOS lacks", c do
+      base = "/api/v1/applications/tax/environments/#{c.production.name}/sign-in"
+
+      assert %{"error" => "not_requested"} =
+               c.conn |> call(c.tax_side, :post, base <> "/nobody") |> json_response(409)
+
+      assert %{"error" => "not_found"} =
+               build_conn() |> call(c.tax_side, :delete, base <> "/ledger") |> json_response(404)
+
+      assert %{"error" => "not_found", "message" => "No application is named nothing."} =
+               build_conn()
+               |> call(
+                 c.tax_side,
+                 :get,
+                 "/api/v1/applications/nothing/environments/#{c.production.name}/sign-in"
+               )
+               |> json_response(404)
+
+      assert %{"error" => "not_found"} =
+               build_conn()
+               |> call(c.tax_side, :get, "/api/v1/applications/tax/environments/nowhere/sign-in")
+               |> json_response(404)
+    end
+  end
+
+  describe "the people (D-81)" do
+    setup c do
+      deploy!(
+        c,
+        v2("ledger")
+        |> Map.merge(%{"schema" => "ehos.manifest/v3", "ehos_yaml" => "ehos.yaml/v3"})
+        |> put_in(["needs", "people"], "read")
+      )
+
+      :ok
+    end
+
+    test "lists a request, agrees to it and withdraws it, as the people page does", c do
+      path = "/api/v1/applications/ledger/environments/#{c.production.name}/people"
+
+      assert %{"requests" => [%{"application" => "ledger", "asks" => true, "agreed" => false}]} =
+               c.conn
+               |> call(c.administrator, :get, "/api/v1/people-agreements")
+               |> json_response(200)
+
+      assert %{"agreed" => true} =
+               build_conn() |> call(c.administrator, :post, path) |> json_response(200)
+
+      assert %{"requests" => [%{"agreed" => true}]} =
+               build_conn()
+               |> call(c.administrator, :get, "/api/v1/people-agreements")
+               |> json_response(200)
+
+      assert %{"agreed" => false} =
+               build_conn() |> call(c.administrator, :delete, path) |> json_response(200)
+    end
+
+    test "is refused and recorded as the people page refuses and records it", c do
+      operator = person_fixture()
+      bind_role(operator, "ehos.platform_operator")
+      ledger = Applications.get_application_by_name("ledger")
+
+      assert {:error, :forbidden} =
+               People.Agreements.agree(Scope.for_person(operator), ledger.id, c.production.id)
+
+      [console] = refusals("people.agree")
+
+      conn =
+        call(
+          c.conn,
+          operator,
+          :post,
+          "/api/v1/applications/ledger/environments/#{c.production.name}/people"
+        )
+
+      assert %{"error" => "forbidden", "message" => "Agreeing that an application may read" <> _} =
+               json_response(conn, 403)
+
+      [api] = refusals("people.agree") -- [console]
+      assert api.via == :api
+      assert kept(api) == kept(console)
+
+      assert %{"error" => "forbidden"} =
+               build_conn()
+               |> call(operator, :get, "/api/v1/people-agreements")
+               |> json_response(403)
+    end
+  end
+end

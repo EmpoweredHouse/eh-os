@@ -148,6 +148,29 @@ defmodule EhosWeb.Router do
       get "/applications/:name/versions", VersionController, :index
       get "/applications/:name/versions/:digest/review", VersionController, :review
       post "/applications/:name/versions/:digest/activate", VersionController, :activate
+      # P-4 (#374): the console's two agreements, D-70's and D-81's.
+      get "/applications/:name/environments/:environment/sign-in",
+          AgreementController,
+          :sign_in_requests
+
+      post "/applications/:name/environments/:environment/sign-in/:client",
+           AgreementController,
+           :sign_in_agree
+
+      delete "/applications/:name/environments/:environment/sign-in/:client",
+             AgreementController,
+             :sign_in_withdraw
+
+      get "/people-agreements", AgreementController, :people_requests
+
+      post "/applications/:name/environments/:environment/people",
+           AgreementController,
+           :people_agree
+
+      delete "/applications/:name/environments/:environment/people",
+             AgreementController,
+             :people_withdraw
+
       get "/audit", AuditController, :index
       get "/installation", InstallationController, :show
     end

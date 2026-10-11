@@ -61,6 +61,10 @@ GitHub (`docs/releases.md`).
 - EHOS's image carries the commit it was built from, as `EHOS_COMMIT` (D-91). `mix ehos.cluster
   deploy` gives it too, when the checkout has no changes, so a local cluster's `GET /api/v1` says
   which commit it runs (#366).
+- EHOS's API lists, agrees to and withdraws the console's two agreements: another application's
+  pages getting credentials for an application (D-70), and an application reading the people
+  (D-81), recorded and refused as the console records and refuses them
+  (`docs/agreements-api.md`, P-4, #374).
 - `GET /api/v1` says what this EHOS is and what it works with, to any credential for its API: its
   version and commit, the interfaces it produces (`ehos.api/v1`, `ehos.credential/v1`) and accepts
   (every `ehos.yaml` and manifest version), the oldest `ehosctl` it serves, and the routes of

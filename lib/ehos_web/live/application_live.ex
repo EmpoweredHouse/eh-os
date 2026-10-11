@@ -614,7 +614,7 @@ defmodule EhosWeb.ApplicationLive do
           put_flash(socket, :info, agreed(action, client, application, environment))
 
         {:error, reason} ->
-          put_flash(socket, :error, refused(action, reason, application, environment))
+          put_flash(socket, :error, agreement_refusal(action, reason, application, environment))
       end
 
     {:noreply, open_tab(socket, environment)}
@@ -664,15 +664,26 @@ defmodule EhosWeb.ApplicationLive do
       "#{client}'s pages get no more credentials for #{application.name} in " <>
         "#{environment.name}; one already issued expires within ten minutes."
 
-  defp refused(action, :forbidden, application, environment),
+  @doc """
+  What the tab says of a refused sign-in agreement or withdrawal (D-70), which the API says too
+  (`EhosWeb.AgreementController`).
+  """
+  @spec agreement_refusal(
+          String.t(),
+          atom(),
+          Ehos.Applications.Application.t(),
+          Ehos.Environments.Environment.t()
+        ) ::
+          String.t()
+  def agreement_refusal(action, :forbidden, application, environment),
     do:
       "Only someone who may deploy #{application.name} in #{environment.name} may #{action} " <>
         "(ehos.application.deploy)."
 
-  defp refused(_action, :not_requested, application, environment),
+  def agreement_refusal(_action, :not_requested, application, environment),
     do: "That application's pages no longer ask for #{application.name} in #{environment.name}."
 
-  defp refused(_action, :not_found, _application, _environment),
+  def agreement_refusal(_action, :not_found, _application, _environment),
     do: "There is no such agreement, or the environment was removed."
 
   defp not_found(socket) do
