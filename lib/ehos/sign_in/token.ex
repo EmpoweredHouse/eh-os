@@ -38,9 +38,10 @@ defmodule Ehos.SignIn.Token do
   **The terminal** (D-89), `ehosctl`, is a public client: it sends its `client_id` and no
   assertion, and the PKCE verifier is what proves the code is its own. Its credentials are for
   EHOS's API, which a request naming no `resource`, or EHOS's issuer, gets, or for an application ×
-  environment where a role is bound to the person, named by its address: one where none is bound is
-  `invalid_target`, one bound that grants nothing is refused as any credential is, both recorded
-  (FM-16). Its sign-in lives seven days from the person's sign-in at EHOS, and a refresh token
+  environment where a role is bound to the person, named by its address. One where none is bound
+  answers `invalid_target` and is recorded as the console records it, `no_capability` in that
+  application × environment (P-4); an address that is no application's is recorded as
+  `invalid_target`; one bound that grants nothing is refused as any credential is (FM-16). Its sign-in lives seven days from the person's sign-in at EHOS, and a refresh token
   three days unused (`Ehos.SignIn.Client.limits/1`).
   """
 
@@ -686,18 +687,21 @@ defmodule Ehos.SignIn.Token do
   end
 
   # The application × environment, `<application>/<environment>` by name, whose pages are at
-  # `address` (D-68), among the environments not removed, or nil. A refusal is rare and rate
-  # limited (sixty renewals a minute), so every pair is read.
+  # `address` (D-68), among the environments not removed, or nil. The address's host is
+  # `<application>.<environment>.<domain>` (`Deployments.web_address/2`); its first two labels are
+  # looked up by name, and the address rebuilt from them must be the one given.
   defp addressed(address) do
-    Repo.all(
-      from a in Ehos.Applications.Application,
-        cross_join: e in subquery(Ehos.Environments.current()),
-        select: {a.name, e.name}
-    )
-    |> Enum.find_value(fn {application, environment} ->
-      if Deployments.web_address(application, environment) == address,
-        do: "#{application}/#{environment}"
-    end)
+    with %URI{host: host} when is_binary(host) <- URI.parse(address),
+         [application, environment, _domain] <- String.split(host, ".", parts: 3),
+         true <- Deployments.web_address(application, environment) == address,
+         true <-
+           Repo.exists?(from a in Ehos.Applications.Application, where: a.name == ^application),
+         true <-
+           Repo.exists?(from e in Ehos.Environments.current(), where: e.name == ^environment) do
+      "#{application}/#{environment}"
+    else
+      _no_application -> nil
+    end
   end
 
   defp bound_at(person, address) do
