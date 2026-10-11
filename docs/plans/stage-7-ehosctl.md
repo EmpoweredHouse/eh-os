@@ -23,18 +23,20 @@ issue is closed by hand after its closing comment).
 | 8 · Environments and resources through the API and `ehosctl` (both) | ☑ merged on 10 October 2026 (eh-os `e4b8668`, `f1c1d6f`; ehos-tools `69da832`), not released; checked on the local cluster | [#337](https://github.com/EmpoweredHouse/eh-os/issues/337); PRs #338, #339 (the mix tasks' removal); [ehos-tools#85](https://github.com/EmpoweredHouse/ehos-tools/issues/85), ehos-tools PR #86 |
 | 9 · Role bindings and a version's approval through the API and `ehosctl` (both) | ☑ merged on 10 October 2026 (eh-os `2cdc62c`; ehos-tools `70aad68`), not released; checked on the local cluster | [#340](https://github.com/EmpoweredHouse/eh-os/issues/340); PR #342; [ehos-tools#87](https://github.com/EmpoweredHouse/ehos-tools/issues/87), ehos-tools PR #88; follow-up #341 |
 | 10 · The audit record, a person's activity and agents through the API and `ehosctl` (both) | ☑ merged on 10 October 2026 (eh-os `1ab3146`, `fc5df71`; ehos-tools `57666b8`), not released; checked on the local cluster | [#343](https://github.com/EmpoweredHouse/eh-os/issues/343); PRs #345, #347 (the cap of 200 agents, #344); [ehos-tools#89](https://github.com/EmpoweredHouse/ehos-tools/issues/89), ehos-tools PR #90; follow-up #346 |
-| 11 · `installation`: where it runs and what it uses (both) | ☐ | |
-| 12 · `verify` (ehos-tools) | ☐ | |
+| 11 · `installation`: where it runs and what it uses (both) | ☑ merged on 10 October 2026 (eh-os `c73c22e`; ehos-tools `4de46f5`), not released; D-90 accepted; checked on the local cluster | [#349](https://github.com/EmpoweredHouse/eh-os/issues/349); PR #352; [ehos-tools#91](https://github.com/EmpoweredHouse/ehos-tools/issues/91), ehos-tools PR #92; follow-ups #350, #351, #353 |
+| 12 · `verify` (ehos-tools) | ☑ merged on 11 October 2026 (ehos-tools `ed03fb5`), not released; checked on ehos-ledger and an application `init` made, against the local cluster | [#355](https://github.com/EmpoweredHouse/eh-os/issues/355); PR #356 (the plan); [ehos-tools#93](https://github.com/EmpoweredHouse/ehos-tools/issues/93), ehos-tools PR #94 |
 | 13 · Versions, and what changed (both) | ☐ | |
 | 14 · The closing test | ☐ | |
 | 15 · Close the stage | ☐ | |
 
-**Current:** steps 0 to 10 are merged; `ehosctl` is not released until more commands land (the
-user's choice). A person reads the audit record, their own activity and their agents, and creates
-agents, from their terminal, as the console's pages show them; a person has at most 200 agents.
+**Current:** steps 0 to 12 are merged; `ehosctl` is not released until more commands land (the
+user's choice). A developer checks an application as its CI does, and asks EHOS about its
+`ehos.yaml` and manifest, with `ehosctl verify`; the template's CI moves to it with the release
+(step 15).
 
-**Next:** step 11, `ehosctl installation`: its plan is a few lines below, and its issue is opened
-when it starts (`stage-step-issue`).
+**Next:** step 13, versions and what changed (both): its plan is a few lines below, and its issue is
+opened when it starts (`stage-step-issue`). It begins with a decision record for the compatibility
+contract.
 
 ## Context
 
@@ -228,27 +230,46 @@ none. ehos-tools: `audit`, `activity`, `agents list | create`.
 
 ### 11 · `installation`: where it runs and what it uses (both)
 
-- eh-os: the installation's description (name, provider, region, size, the console's address) given
-  to the chart by `mix ehos.install` and `mix ehos.cluster`; the governance plane reads the cluster's
-  metrics API (metrics-server, which k3s runs) for each node's capacity and use, and each
-  environment's and application's CPU and memory against its namespace's quota; an RBAC rule in the
-  chart for that and nothing more. One function, read by the console and by a route of `/api`,
-  behind a platform capability (D-82); refused and recorded without one.
-- ehos-tools: `ehosctl installation` prints it.
-- Where the metrics API is absent (a managed cluster without metrics-server), the usage says so and
-  the rest is shown.
+- **The decision first**: [D-90](../adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md)
+  gives the governance plane one `ClusterRole`, `list` on nodes, quotas and the metrics API
+  (metrics-server, which k3s runs), and nothing else; its writes stay EHOS objects. It amends the
+  property "The governance plane touches no infrastructure" in ARCHITECTURE.md, in the same change.
+- **The description** (name, provider, region, size in the provider's terms) is the chart's
+  `installation` value, given by `mix ehos.install` from what `mix ehos.server` recorded and by
+  `mix ehos.cluster` for k3d, and reaches the governance plane as one setting. The console's
+  address is the one it already serves at.
+- **One function**, `Ehos.Installation.read/1`, for the console's Installation page and
+  `GET /api/installation`: the description, each node's capacity and current CPU and memory, and
+  each environment's quota, what is requested against it, and its and each application's current
+  use. It needs a platform capability (D-82); refused, it is recorded as `installation.read`. Without
+  the metrics API, the usage says so and the rest is shown.
+- ehos-tools: `ehosctl installation` prints it, once the route is merged.
+- Ends with both merged and checked on the local cluster: an administrator's `ehosctl installation`
+  and the page show the same numbers.
 
 ### 12 · `verify` (ehos-tools)
 
-In an application's directory, under its pinned toolchain as `init` runs: compile with warnings as
-errors, `mix eh_os_contract.check`, `mix eh_os_contract.manifest`; then, when signed in, the
-`ehos.yaml` and the manifest checked by EHOS (`POST /api/ehos-yaml/check`). It submits nothing:
-a candidate in an ephemeral environment is Stage 8's.
-
-The template's CI runs `ehosctl verify` instead of listing the gates, so the project checks itself
-the same way on a laptop and in CI (the user's choice, 9 October 2026). The template's jobs move
-into one reusable workflow in ehos-tools, [ehos-tools#71](https://github.com/EmpoweredHouse/ehos-tools/issues/71),
-which is not a step of this stage.
+- In an application's directory, under the application's own pinned toolchain (its
+  `.tool-versions`, through `mise exec`, as `init` runs Mix), `ehosctl verify` runs the gates its CI
+  runs, in that order, and stops at the first that fails:
+  - `mix format --check-formatted`;
+  - `mix compile --warnings-as-errors`;
+  - `mix test`, left out with `--no-test` for a check without a database;
+  - `mix eh_os_contract.check`;
+  - `mix eh_os_contract.manifest --output ehos.manifest.json`.
+- Then, when signed in, EHOS checks the `ehos.yaml` and the manifest (`POST /api/ehos-yaml/check`,
+  once for each). Not signed in, it says the check was left out. It submits nothing: a candidate in
+  an ephemeral environment is Stage 8's.
+- A governed command (D-87: "the contacting half of `verify`"), which chooses its installation
+  itself, as `login` does, so it runs without one.
+- The template's CI runs `ehosctl verify` instead of listing the gates, so the project checks itself
+  the same way on a laptop and in CI (the user's choice, 9 October 2026). A generated project's CI
+  can install `ehosctl` only once it is released, so that change is step 15's (the user's choice,
+  11 October 2026). The template's jobs move into one reusable workflow in ehos-tools,
+  [ehos-tools#71](https://github.com/EmpoweredHouse/ehos-tools/issues/71), which is not a step of
+  this stage.
+- Ends with it merged, and `ehosctl verify` passing on ehos-ledger's checkout and on an application
+  `ehosctl init` made, signed in to the local cluster.
 
 ### 13 · Versions, and what changed (both)
 
@@ -299,6 +320,10 @@ either.
 
 The evidence record from the milestone's closing comments, the roadmap's status line, the milestone
 closed, and `ehosctl`'s release named in it.
+
+With that release, the template's CI runs `ehosctl verify` instead of listing the gates (step 12):
+a new `ehos_app` whose workflow installs the released `ehosctl`, which a project takes by running
+the installer again (T-02).
 
 Also a rule that keeps the parity this stage builds (the user's request, 10 October 2026): from now
 on, a change that gives the console or EHOS's API something a person or an operator does also gives

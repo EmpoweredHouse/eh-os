@@ -154,12 +154,75 @@ defmodule Ehos.Dev.InstallTest do
       assert value_of(chart, "--set-file") ==
                "environments.caCertificate=#{Path.join(dir, "ca.crt")}"
 
+      # D-90: an installation `up` did not make says only its name.
+      assert value_of(chart, "--set-json") == ~s(installation={"name":"trial"})
+
       assert File.read!(Path.join(dir, "ca.crt")) == @ca_pem
 
       assert dir |> Path.join("install.json") |> File.read!() |> Jason.decode!() == %{
                "digest" => @digest,
                "host" => @host,
                "repository" => "ghcr.io/empoweredhouse/ehos"
+             }
+    end
+
+    # D-90: what the installation's page says it is, from what `up` recorded.
+    test "describes the installation to the chart from where `up` made it", %{
+      opts: opts,
+      dir: dir
+    } do
+      for {place, vars, description} <- [
+            {%{"provider" => "aws", "aws_account_id" => "1", "region" => "eu-central-1"},
+             %{"instance_type" => "t4g.large"},
+             %{"provider" => "aws", "region" => "eu-central-1", "size" => "t4g.large"}},
+            {%{"provider" => "gcp", "project" => "p", "region" => "europe-west3"},
+             %{"machine_type" => "e2-standard-4"},
+             %{"provider" => "gcp", "region" => "europe-west3", "size" => "e2-standard-4"}},
+            {%{"provider" => "oci", "tenancy_ocid" => "t", "region" => "eu-frankfurt-1"},
+             %{"ocpus" => 4, "memory_gbs" => 24},
+             %{"provider" => "oci", "region" => "eu-frankfurt-1", "size" => "4 OCPUs, 24 GB"}},
+            # The module's default size is not recorded, so it is not said.
+            {%{"provider" => "oci", "tenancy_ocid" => "t", "region" => "eu-frankfurt-1"}, %{},
+             %{"provider" => "oci", "region" => "eu-frankfurt-1"}}
+          ] do
+        File.write!(Path.join(dir, "installation.json"), Jason.encode!(place))
+        File.write!(Path.join(dir, "server.tfvars.json"), Jason.encode!(vars))
+        calls = record_calls()
+
+        assert {:ok, _message} = Install.server(opts)
+
+        {_helm, chart} =
+          Enum.find(calls.(), &match?({"helm", ["upgrade", "--install", "ehos" | _]}, &1))
+
+        assert "installation=" <> json = value_of(chart, "--set-json")
+        assert Jason.decode!(json) == Map.put(description, "name", "trial")
+      end
+    end
+
+    test "describes an Oracle server made before installation.json from its variables", %{
+      opts: opts,
+      dir: dir
+    } do
+      File.write!(Path.join(dir, "terraform.tfstate"), "{}")
+
+      File.write!(
+        Path.join(dir, "server.tfvars.json"),
+        ~s({"tenancy_ocid":"t","region":"eu-frankfurt-1","ocpus":2})
+      )
+
+      calls = record_calls()
+      assert {:ok, _message} = Install.server(opts)
+
+      {_helm, chart} =
+        Enum.find(calls.(), &match?({"helm", ["upgrade", "--install", "ehos" | _]}, &1))
+
+      assert "installation=" <> json = value_of(chart, "--set-json")
+
+      assert Jason.decode!(json) == %{
+               "name" => "trial",
+               "provider" => "oci",
+               "region" => "eu-frankfurt-1",
+               "size" => "2 OCPUs"
              }
     end
 

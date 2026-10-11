@@ -371,6 +371,27 @@ environment has nothing to bind a database to, which refuses a deployment that n
 {{- end -}}
 
 {{/*
+What the installation is (D-90), as the governance role reads it (`EHOS_INSTALLATION`,
+Ehos.Installation.settings/1): the fields given, the empty ones left out. `installation` is missing
+under `helm upgrade --reuse-values` from before it, which says nothing.
+*/}}
+{{- define "ehos.installationSettings" -}}
+{{- $fields := dict -}}
+{{- range $key, $value := (.Values.installation | default dict) -}}
+{{- if not (has $key (list "name" "provider" "region" "size")) -}}
+{{- fail (printf "installation.%s: the installation is described by name, provider, region and size only (D-90)" $key) -}}
+{{- end -}}
+{{- if $value -}}
+{{- if or (gt (len (toString $value)) 100) (regexMatch "[[:cntrl:]]" (toString $value)) -}}
+{{- fail (printf "installation.%s must be one line of text of at most 100 characters (D-90)" $key) -}}
+{{- end -}}
+{{- $_ := set $fields $key (toString $value) -}}
+{{- end -}}
+{{- end -}}
+{{- toJson $fields -}}
+{{- end -}}
+
+{{/*
 The register's entries, as the governance role reads them (`EHOS_DATA_RESOURCES`,
 Ehos.Resources.settings/1).
 */}}

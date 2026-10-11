@@ -2,6 +2,7 @@ Mox.defmock(Ehos.Dev.CommandRunnerMock, for: Ehos.Dev.CommandRunner)
 Mox.defmock(Ehos.HealthMock, for: Ehos.Health)
 Mox.defmock(Ehos.Operator.KubeMock, for: Ehos.Operator.Kube)
 Mox.defmock(Ehos.Environments.ClusterMock, for: Ehos.Environments.Cluster)
+Mox.defmock(Ehos.Installation.ClusterMock, for: Ehos.Installation.Cluster)
 Mox.defmock(Ehos.Deployments.ClusterMock, for: Ehos.Deployments.Cluster)
 
 # What the operator makes for every environment, from the chart's defaults, as the chart hands them
