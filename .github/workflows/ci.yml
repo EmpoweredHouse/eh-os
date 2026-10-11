@@ -896,7 +896,11 @@ jobs:
 
       # Stage 7's closing test downloads ehosctl's release from ehos-tools, which is private, with a
       # token minted here, since the one above may have lived most of its hour by the time the test
-      # runs. It reads ehos-tools alone, and the test hands it to nothing it runs.
+      # runs. It reads ehos-tools alone. test/test_helper.exs takes it out of the environment before
+      # any test runs, so no process a cluster test starts inherits it; until then the step's own
+      # `mix` and the test aliases before the suite (`ecto.create`, `ecto.migrate`) hold it, and
+      # afterwards the test's BEAM, which ehos-ledger's code verify runs could read as the same
+      # user. A token of the same scope already reached ehos-ledger's `mix.exs` in its deps step.
       - id: ehosctl-release
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
         with:

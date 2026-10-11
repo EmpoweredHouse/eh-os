@@ -72,9 +72,24 @@ defmodule Ehos.Ehosctl do
     end
   end
 
+  @doc """
+  Takes the token `EHOSCTL_RELEASE_TOKEN` holds out of the process's environment, keeping it for
+  `binary!/1` alone. test/test_helper.exs calls it before any test runs, so no process a test
+  starts (kubectl, docker, `mix`, `ehosctl` and what they run) inherits the token.
+  """
+  @spec take_release_token() :: :ok
+  def take_release_token do
+    :persistent_term.put(
+      {__MODULE__, :release_token},
+      System.get_env("EHOSCTL_RELEASE_TOKEN", "")
+    )
+
+    System.delete_env("EHOSCTL_RELEASE_TOKEN")
+  end
+
   defp download!(dir) do
     token =
-      case System.get_env("EHOSCTL_RELEASE_TOKEN", "") do
+      case :persistent_term.get({__MODULE__, :release_token}, "") do
         "" ->
           flunk(
             "EHOSCTL_RELEASE_TOKEN is not set: it is a GitHub token that reads #{@repository}'s " <>
@@ -200,9 +215,9 @@ defmodule Ehos.Ehosctl do
         {"EHOSCTL_NO_UPDATE_NOTICE", "1"},
         {"EHOSCTL_INSTALL_DIR", runtime},
         # The terminal's own choice of installation is its configuration's, and no token of the
-        # test's reaches the binary or what it runs.
+        # job's reaches the binary or what it runs (the release's is out of the environment
+        # already, take_release_token/0).
         {"EHOSCTL_INSTALLATION", nil},
-        {"EHOSCTL_RELEASE_TOKEN", nil},
         {"EHOSCTL_TEST_BINARY", nil},
         {"GITHUB_TOKEN", nil},
         {"GH_TOKEN", nil},
