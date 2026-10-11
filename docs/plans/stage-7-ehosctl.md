@@ -25,20 +25,19 @@ issue is closed by hand after its closing comment).
 | 10 · The audit record, a person's activity and agents through the API and `ehosctl` (both) | ☑ merged on 10 October 2026 (eh-os `1ab3146`, `fc5df71`; ehos-tools `57666b8`), not released; checked on the local cluster | [#343](https://github.com/EmpoweredHouse/eh-os/issues/343); PRs #345, #347 (the cap of 200 agents, #344); [ehos-tools#89](https://github.com/EmpoweredHouse/ehos-tools/issues/89), ehos-tools PR #90; follow-up #346 |
 | 11 · `installation`: where it runs and what it uses (both) | ☑ merged on 10 October 2026 (eh-os `c73c22e`; ehos-tools `4de46f5`), not released; D-90 accepted; checked on the local cluster | [#349](https://github.com/EmpoweredHouse/eh-os/issues/349); PR #352; [ehos-tools#91](https://github.com/EmpoweredHouse/ehos-tools/issues/91), ehos-tools PR #92; follow-ups #350, #351, #353 |
 | 12 · `verify` (ehos-tools) | ☑ merged on 11 October 2026 (ehos-tools `ed03fb5`), not released; checked on ehos-ledger and an application `init` made, against the local cluster | [#355](https://github.com/EmpoweredHouse/eh-os/issues/355); PR #356 (the plan); [ehos-tools#93](https://github.com/EmpoweredHouse/ehos-tools/issues/93), ehos-tools PR #94 |
-| 13 · Versions, and what changed (eh-os, ehos-tools, eh-os-contract) | ◐ started on 11 October 2026; D-91 accepted; everything merged but ehos-tools' T-11 (accepted on 11 October 2026), whose installer change is in progress; eh-os-contract 0.3.0 released; `ehosctl versions` checked on the local cluster | [#358](https://github.com/EmpoweredHouse/eh-os/issues/358); PRs #359 (the plan, D-91), #361 (releases, the changelog check), #362 (`/api/v1`), #363, #364 (the `ehos-dev` plugin), #365 (`ehosctl` kept in step with the API), this row's; [ehos-tools#95](https://github.com/EmpoweredHouse/ehos-tools/issues/95), ehos-tools PR #96; [ehos-tools#97](https://github.com/EmpoweredHouse/ehos-tools/issues/97), ehos-tools PR #101; [eh-os-contract#275](https://github.com/EmpoweredHouse/eh-os-contract/issues/275), eh-os-contract PRs #276, #277 (0.3.0), #278, #279, #280; follow-ups #360, #366 (PR #368), #367, ehos-tools#99, #100 |
+| 13 · Versions, and what changed (eh-os, ehos-tools, eh-os-contract) | ☑ merged on 11 October 2026 (eh-os `0316351`, `f334185`; ehos-tools `80ef7ec`, `72934f1`); D-91 and ehos-tools' T-11 accepted; released: eh-os-contract 0.3.0, `ehos_app` 0.7.0, the `ehos-dev` plugin 0.1.0; `ehosctl versions`, `changelog` and the notice checked on the local cluster | [#358](https://github.com/EmpoweredHouse/eh-os/issues/358); PRs #359 (the plan, D-91), #361 (releases, the changelog check), #362 (`/api/v1`), #363, #364 (the `ehos-dev` plugin), #365 (`ehosctl` kept in step with the API), #368 (a local cluster's commit, #366), #369, this row's; [ehos-tools#95](https://github.com/EmpoweredHouse/ehos-tools/issues/95), ehos-tools PR #96; [ehos-tools#97](https://github.com/EmpoweredHouse/ehos-tools/issues/97), ehos-tools PR #101; ehos-tools PRs #103 (T-11), #104 and #105 (`ehos_app` 0.7.0); [eh-os-contract#275](https://github.com/EmpoweredHouse/eh-os-contract/issues/275), eh-os-contract PRs #276, #277 (0.3.0), #278, #279, #280; follow-ups #360, #367, ehos-tools#99, #100, #102 |
 | 14 · The closing test | ☐ | |
 | 15 · Close the stage | ☐ | |
 
-**Current:** steps 0 to 12 are merged; `ehosctl` is not released until more commands land (the
-user's choice). A developer checks an application as its CI does, and asks EHOS about its
-`ehos.yaml` and manifest, with `ehosctl verify`; the template's CI moves to it with the release
-(step 15).
+**Current:** steps 0 to 13 are merged; `ehosctl` is not released until more commands land (the
+user's choice). A developer checks an application as its CI does with `ehosctl verify`, and sees
+what it and its installation run, what is newer and whether it is accepted with `ehosctl versions`
+and `changelog`; every component releases from its changelog with a `release.json` (D-91), and a
+generated project pins eh-os-contract's release (ehos-tools' T-11) from the `ehos_app` that
+`ehosctl` pins with its release (step 15).
 
-**Next:** step 13, versions and what changed, [#358](https://github.com/EmpoweredHouse/eh-os/issues/358):
-`ehosctl versions`, `changelog` and the daily notice are merged (ehos-tools#101). Left is
-ehos-tools' T-11, accepted: `ehos_app`'s installer pins eh-os-contract 0.3.0 by the commit its
-tag names and moves projects that follow `main`, then a release of `ehos_app`. Then step 13
-closes, and step 14, the closing test, starts.
+**Next:** step 14, the closing test. Its first step is to tighten it in this plan and open its
+issue (`stage-step-issue`).
 
 ## Context
 
