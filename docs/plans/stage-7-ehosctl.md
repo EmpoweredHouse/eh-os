@@ -24,7 +24,7 @@ issue is closed by hand after its closing comment).
 | 9 · Role bindings and a version's approval through the API and `ehosctl` (both) | ☑ merged on 10 October 2026 (eh-os `2cdc62c`; ehos-tools `70aad68`), not released; checked on the local cluster | [#340](https://github.com/EmpoweredHouse/eh-os/issues/340); PR #342; [ehos-tools#87](https://github.com/EmpoweredHouse/ehos-tools/issues/87), ehos-tools PR #88; follow-up #341 |
 | 10 · The audit record, a person's activity and agents through the API and `ehosctl` (both) | ☑ merged on 10 October 2026 (eh-os `1ab3146`, `fc5df71`; ehos-tools `57666b8`), not released; checked on the local cluster | [#343](https://github.com/EmpoweredHouse/eh-os/issues/343); PRs #345, #347 (the cap of 200 agents, #344); [ehos-tools#89](https://github.com/EmpoweredHouse/ehos-tools/issues/89), ehos-tools PR #90; follow-up #346 |
 | 11 · `installation`: where it runs and what it uses (both) | ☑ merged on 10 October 2026 (eh-os `c73c22e`; ehos-tools `4de46f5`), not released; D-90 accepted; checked on the local cluster | [#349](https://github.com/EmpoweredHouse/eh-os/issues/349); PR #352; [ehos-tools#91](https://github.com/EmpoweredHouse/ehos-tools/issues/91), ehos-tools PR #92; follow-ups #350, #351, #353 |
-| 12 · `verify` (ehos-tools) | ☐ | |
+| 12 · `verify` (ehos-tools) | ◐ started on 11 October 2026 | [#355](https://github.com/EmpoweredHouse/eh-os/issues/355) |
 | 13 · Versions, and what changed (both) | ☐ | |
 | 14 · The closing test | ☐ | |
 | 15 · Close the stage | ☐ | |
@@ -34,8 +34,7 @@ user's choice). A person who runs the platform sees where the installation runs 
 on the console's Installation page and with `ehosctl installation`, from one reading of the
 cluster's nodes, quotas and metrics (D-90).
 
-**Next:** step 12, `ehosctl verify`: its plan is a few lines below, and its issue is opened when it
-starts (`stage-step-issue`).
+**Next:** step 12, `ehosctl verify` (#355), in ehos-tools.
 
 ## Context
 
@@ -248,15 +247,27 @@ none. ehos-tools: `audit`, `activity`, `agents list | create`.
 
 ### 12 · `verify` (ehos-tools)
 
-In an application's directory, under its pinned toolchain as `init` runs: compile with warnings as
-errors, `mix eh_os_contract.check`, `mix eh_os_contract.manifest`; then, when signed in, the
-`ehos.yaml` and the manifest checked by EHOS (`POST /api/ehos-yaml/check`). It submits nothing:
-a candidate in an ephemeral environment is Stage 8's.
-
-The template's CI runs `ehosctl verify` instead of listing the gates, so the project checks itself
-the same way on a laptop and in CI (the user's choice, 9 October 2026). The template's jobs move
-into one reusable workflow in ehos-tools, [ehos-tools#71](https://github.com/EmpoweredHouse/ehos-tools/issues/71),
-which is not a step of this stage.
+- In an application's directory, under the application's own pinned toolchain (its
+  `.tool-versions`, through `mise exec`, as `init` runs Mix), `ehosctl verify` runs the gates its CI
+  runs, in that order, and stops at the first that fails:
+  - `mix format --check-formatted`;
+  - `mix compile --warnings-as-errors`;
+  - `mix test`, left out with `--no-test` for a check without a database;
+  - `mix eh_os_contract.check`;
+  - `mix eh_os_contract.manifest --output ehos.manifest.json`.
+- Then, when signed in, EHOS checks the `ehos.yaml` and the manifest (`POST /api/ehos-yaml/check`,
+  once for each). Not signed in, it says the check was left out. It submits nothing: a candidate in
+  an ephemeral environment is Stage 8's.
+- A governed command (D-87: "the contacting half of `verify`"), which chooses its installation
+  itself, as `login` does, so it runs without one.
+- The template's CI runs `ehosctl verify` instead of listing the gates, so the project checks itself
+  the same way on a laptop and in CI (the user's choice, 9 October 2026). A generated project's CI
+  can install `ehosctl` only once it is released, so that change is step 15's (the user's choice,
+  11 October 2026). The template's jobs move into one reusable workflow in ehos-tools,
+  [ehos-tools#71](https://github.com/EmpoweredHouse/ehos-tools/issues/71), which is not a step of
+  this stage.
+- Ends with it merged, and `ehosctl verify` passing on ehos-ledger's checkout and on an application
+  `ehosctl init` made, signed in to the local cluster.
 
 ### 13 · Versions, and what changed (both)
 
@@ -307,6 +318,10 @@ either.
 
 The evidence record from the milestone's closing comments, the roadmap's status line, the milestone
 closed, and `ehosctl`'s release named in it.
+
+With that release, the template's CI runs `ehosctl verify` instead of listing the gates (step 12):
+a new `ehos_app` whose workflow installs the released `ehosctl`, which a project takes by running
+the installer again (T-02).
 
 Also a rule that keeps the parity this stage builds (the user's request, 10 October 2026): from now
 on, a change that gives the console or EHOS's API something a person or an operator does also gives
