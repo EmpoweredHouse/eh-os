@@ -29,6 +29,7 @@ defmodule Ehos.Ehosctl do
   import ExUnit.Assertions, only: [flunk: 1]
 
   alias Ehos.Dev.Cluster
+  alias Ehos.Dev.ServerCheck
 
   # The release the test runs, in one place: the one the stage closes with.
   @version "0.3.0"
@@ -261,16 +262,12 @@ defmodule Ehos.Ehosctl do
   end
 
   @doc """
-  What `ehosctl` printed, made safe for a CI log: a credential and an address with a query, which
-  a sign-in's are, taken out: `go to https://e.test/oauth/authorize?state=s` is shown as
-  `go to [address]`.
+  What `ehosctl` printed, made safe for a CI log as a console script's output is
+  (`Ehos.Dev.ServerCheck.redact/1`): credentials, sign-in links and addresses with a query taken
+  out.
   """
   @spec shown(String.t()) :: String.t()
-  def shown(output) do
-    output
-    |> String.replace(~r/eyJ[\w-]+\.[\w-]+\.[\w-]+/, "[credential]")
-    |> String.replace(~r{\bhttps?://\S*\?\S*}, "[address]")
-  end
+  def shown(output), do: ServerCheck.redact(output)
 
   @doc """
   Signs `person` (`email`, `password`) in to the installation at `url` with `ehosctl login` in
