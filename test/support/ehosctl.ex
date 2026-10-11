@@ -293,10 +293,15 @@ defmodule Ehos.Ehosctl do
         {status, _output} -> flunk("ehosctl login exited #{status}")
       end
     after
-      # Still waiting for its browser when the test failed: it is not left behind.
+      # Still waiting for its browser when the test failed: it is not left behind. The port's
+      # process is Burrito's wrapper, which runs the BEAM as its child, and the BEAM holds the
+      # loopback listener, for five minutes; so the wrapper's children are ended first, then the
+      # wrapper. Closing the port alone ends neither.
       if Port.info(port) do
         Port.close(port)
-        System.cmd("kill", [Integer.to_string(os_pid)], stderr_to_stdout: true)
+        pid = Integer.to_string(os_pid)
+        System.cmd("pkill", ["-TERM", "-P", pid], stderr_to_stdout: true)
+        System.cmd("kill", ["-TERM", pid], stderr_to_stdout: true)
       end
     end
   end
