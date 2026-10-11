@@ -64,6 +64,10 @@ GitHub (`docs/releases.md`).
 - `POST /api/v1/deployments/preview` answers what deploying a manifest to an environment would do,
   as the deploy page shows it before it is confirmed, and writes nothing; it is refused and recorded
   as the page is (`docs/manifest.md`, P-4, #373).
+- EHOS's API lists, agrees to and withdraws the console's two agreements: another application's
+  pages getting credentials for an application (D-70), and an application reading the people
+  (D-81), recorded and refused as the console records and refuses them
+  (`docs/agreements-api.md`, P-4, #374).
 - `GET /api/v1` says what this EHOS is and what it works with, to any credential for its API: its
   version and commit, the interfaces it produces (`ehos.api/v1`, `ehos.credential/v1`) and accepts
   (every `ehos.yaml` and manifest version), the oldest `ehosctl` it serves, and the routes of

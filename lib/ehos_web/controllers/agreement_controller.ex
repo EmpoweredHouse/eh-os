@@ -1,0 +1,196 @@
+defmodule EhosWeb.AgreementController do
+  @moduledoc """
+  The two agreements the console makes, through EHOS's API (P-4, #374), for a caller
+  `EhosWeb.Plugs.APIAuth` has authenticated. Each call goes through the function the console calls,
+  which authorizes, decides and records, so a refusal leaves the record the console's leaves:
+
+  - **Sign-in** (D-64, D-70): that another application's pages may get credentials for an
+    application in an environment, as the application's environment tab agrees. Listed with
+    `GET /api/v1/applications/:name/environments/:environment/sign-in`, agreed with `POST` and
+    withdrawn with `DELETE` on `…/sign-in/:client`, for someone who holds
+    `ehos.application.deploy` for the application there, or, to list, `ehos.application.register`
+    (`Ehos.SignIn.Agreements`);
+  - **The people** (D-81): that an application's workload may read the company's people in an
+    environment, as the people page agrees. Listed with `GET /api/v1/people-agreements`, agreed with
+    `POST` and withdrawn with `DELETE` on `/api/v1/applications/:name/environments/:environment/people`,
+    for someone who holds `ehos.people.manage` at the platform (`Ehos.People.Agreements`).
+
+  An application and an environment are named by their names. A refusal answers
+  `{"error", "message"}` with `docs/refusals.md`'s code and the console's own sentence: 403
+  `forbidden`, 404 `not_found`, 409 `not_requested` when no deployment in force asks. Nothing is
+  looked up before the caller is checked: a people agreement is decided, and recorded, by the
+  context from the first step, as the people page's is; a sign-in name that is none is refused as
+  one that exists, but for someone who may deploy across the platform, who hears 404.
+  """
+
+  use EhosWeb, :controller
+
+  import EhosWeb.APIRefusal, only: [refuse: 4]
+
+  alias Ehos.Applications
+  alias Ehos.Authority
+  alias Ehos.Environments
+  alias Ehos.People.Agreements, as: People
+  alias Ehos.SignIn.Agreements, as: SignIn
+  alias EhosWeb.ApplicationLive
+  alias EhosWeb.PeopleLive
+
+  @doc "Each application whose pages ask for the application there, or are agreed to."
+  def sign_in_requests(conn, params) do
+    sign_in_named(conn, params, &listing_refusal/2, fn application, environment ->
+      case SignIn.requests(conn.assigns.current_scope, application, environment) do
+        {:ok, requests} ->
+          json(conn, %{
+            application: application.name,
+            environment: environment.name,
+            requests: Enum.map(requests, &sign_in_request/1)
+          })
+
+        {:error, :forbidden} ->
+          refuse(conn, :forbidden, :forbidden, listing_refusal(application, environment))
+      end
+    end)
+  end
+
+  defp listing_refusal(application, environment),
+    do:
+      "Reading #{application.name}'s sign-in in #{environment.name} needs " <>
+        "ehos.application.deploy or ehos.application.register for it there."
+
+  @doc "Agrees that the client's pages may get credentials for the application there."
+  def sign_in_agree(conn, params), do: sign_in_decide(conn, params, "agree", &SignIn.agree/4)
+
+  @doc "Withdraws that agreement."
+  def sign_in_withdraw(conn, params),
+    do: sign_in_decide(conn, params, "withdraw", &SignIn.withdraw/4)
+
+  defp sign_in_decide(conn, %{"client" => client} = params, action, decide) do
+    forbidden = &ApplicationLive.agreement_refusal(action, :forbidden, &1, &2)
+
+    sign_in_named(conn, params, forbidden, fn application, environment ->
+      case decide.(conn.assigns.current_scope, client, application, environment) do
+        {:ok, _agreement} ->
+          json(conn, %{
+            application: application.name,
+            environment: environment.name,
+            client: client,
+            agreed: action == "agree"
+          })
+
+        {:error, reason} ->
+          refused(
+            conn,
+            reason,
+            ApplicationLive.agreement_refusal(action, reason, application, environment)
+          )
+      end
+    end)
+  end
+
+  @doc "Each application asking to read the people in an environment, or agreed to."
+  def people_requests(conn, _params) do
+    case People.requests(conn.assigns.current_scope) do
+      {:ok, requests} ->
+        json(conn, %{requests: Enum.map(requests, &people_request/1)})
+
+      {:error, :forbidden} ->
+        refuse(
+          conn,
+          :forbidden,
+          :forbidden,
+          "Reading which applications may read the people needs ehos.people.manage."
+        )
+    end
+  end
+
+  @doc "Agrees that the application's workload may read the people there."
+  def people_agree(conn, params), do: people_decide(conn, params, "agree", &People.agree/3)
+
+  @doc "Withdraws that agreement."
+  def people_withdraw(conn, params),
+    do: people_decide(conn, params, "withdraw", &People.withdraw/3)
+
+  # As the people page does, the decision is the context's from the first step: it checks
+  # `ehos.people.manage` before it looks anything up, and records every refusal, `not_found` for an
+  # application or an environment that is none, or was removed, included. A name that is none is
+  # given to it as it was sent, which names nothing and is kept in the record.
+  defp people_decide(conn, %{"name" => name, "environment" => environment_name}, action, decide) do
+    application = Applications.get_application_by_name(name)
+    environment = Environments.get_environment_by_name(environment_name)
+
+    case decide.(
+           conn.assigns.current_scope,
+           (application && application.id) || name,
+           (environment && environment.id) || environment_name
+         ) do
+      {:ok, _agreement} ->
+        json(conn, %{application: name, environment: environment_name, agreed: action == "agree"})
+
+      {:error, reason} ->
+        refused(conn, reason, PeopleLive.reading_refusal(reason))
+    end
+  end
+
+  # The application and the environment the path names. One that is none, or was removed, is 404
+  # only for someone who may deploy across the platform; anyone else is refused as for one that
+  # exists, with the same sentence, so a name is not learnt by trying it (as `Applications.named/2`
+  # answers a version's caller). Neither is recorded: the console never offers a name that is none.
+  defp sign_in_named(
+         conn,
+         %{"name" => name, "environment" => environment_name},
+         forbidden,
+         decided
+       ) do
+    case {Applications.get_application_by_name(name),
+          Environments.get_environment_by_name(environment_name)} do
+      {%{} = application, %{} = environment} ->
+        decided.(application, environment)
+
+      _none ->
+        person = conn.assigns.current_scope && conn.assigns.current_scope.person
+
+        if Authority.allowed?(person, "ehos.application.deploy", :platform),
+          do:
+            refuse(
+              conn,
+              :not_found,
+              :not_found,
+              "No application is named #{name}, or no environment #{environment_name}."
+            ),
+          else:
+            refuse(
+              conn,
+              :forbidden,
+              :forbidden,
+              forbidden.(%{name: name}, %{name: environment_name})
+            )
+    end
+  end
+
+  defp refused(conn, :forbidden, message), do: refuse(conn, :forbidden, :forbidden, message)
+  defp refused(conn, :not_found, message), do: refuse(conn, :not_found, :not_found, message)
+
+  defp refused(conn, :not_requested, message),
+    do: refuse(conn, :conflict, :not_requested, message)
+
+  defp sign_in_request(request) do
+    %{
+      client: request.client,
+      asks: request.asks,
+      agreed: request.agreement != nil,
+      agreed_at: request.agreement && request.agreement.inserted_at,
+      by: request.by
+    }
+  end
+
+  defp people_request(request) do
+    %{
+      application: request.application.name,
+      environment: request.environment.name,
+      asks: request.asks,
+      agreed: request.agreement != nil,
+      agreed_at: request.agreement && request.agreement.inserted_at,
+      by: request.by
+    }
+  end
+end
