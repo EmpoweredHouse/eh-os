@@ -101,9 +101,10 @@ same body and the environment's name alone as parameter (P-4, #373). It writes n
 200 with the preview: `application` and `known`, `environment`, `digest` and `authority_digest`,
 `in_force` and `authority`, `diff` and `described` as a version's review gives them, `register`
 (`needed`, `held`), `needs` (each with `need`, `engine`, `version`, and `bound` or `refused`),
-`sign_in`, `people`, and `refusals`, empty when the deployment would be taken. It is refused as the
-deploy page refuses it, and recorded as `deployment.preview`: 403 `forbidden`, 404 `not_found`, 422
-`invalid` with `reasons`.
+`sign_in`, `people`, and `refusals`, empty when the deployment would be taken. A caller who may not
+deploy the application there is refused, 403 `forbidden`, and recorded as `deployment.preview`, as
+the deploy page does. A name no environment has is 404 `not_found`, and a manifest EHOS refuses 422
+`invalid` with `reasons`; neither is a decision, and neither is recorded.
 
 The decision is recorded, allowed or refused, but for a body too large, a missing parameter or a
 name no environment has. A deployment is `pending` once decided, and `activating` once the

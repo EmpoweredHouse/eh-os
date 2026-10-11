@@ -203,16 +203,24 @@ defmodule EhosWeb.DeploymentControllerTest do
       assert Enum.any?(needs, &match?(%{"refused" => _}, &1))
     end
 
+    # Two refusals: one who may deploy nothing that reaches the environment, before the manifest
+    # is read; and one who may deploy another application, for this one's, with its digest.
     test "is refused and recorded as the deploy page refuses and records the same preview", c do
-      stranger = person_fixture()
+      for caller <- [person_fixture(), platform_viewer_fixture()] do
+        refused_alike(c, caller)
+      end
+    end
+
+    defp refused_alike(c, stranger) do
       document = File.read!(@v2)
+      before = preview_refusals()
 
       assert {:error, :forbidden} =
                Ehos.Deployments.preview(Scope.for_person(stranger), c.production, document)
 
-      [console] = preview_refusals()
+      [console] = preview_refusals() -- before
 
-      conn = preview(c.conn, stranger, %{environment: c.production.name}, document)
+      conn = preview(build_conn(), stranger, %{environment: c.production.name}, document)
 
       assert json_response(conn, 403) == %{
                "error" => "forbidden",
@@ -222,7 +230,7 @@ defmodule EhosWeb.DeploymentControllerTest do
                    "for a manifest that puts another authority in force."
              }
 
-      [api] = preview_refusals() -- [console]
+      [api] = preview_refusals() -- [console | before]
       assert api.via == :api
 
       # `via` is the surface itself, and differs by design.
@@ -252,7 +260,16 @@ defmodule EhosWeb.DeploymentControllerTest do
                json_response(conn, 422)
 
       conn = preview(build_conn(), c.administrator, %{environment: c.production.name}, "{")
-      assert %{"error" => "invalid", "reasons" => [_ | _]} = json_response(conn, 422)
+
+      assert %{
+               "error" => "invalid",
+               "message" => "The manifest is refused" <> _,
+               "reasons" => [_ | _]
+             } =
+               json_response(conn, 422)
+
+      # None of these is a decision: the manifest is refused before anything is decided.
+      assert preview_refusals() == []
     end
   end
 end

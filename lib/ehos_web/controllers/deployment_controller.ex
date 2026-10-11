@@ -19,10 +19,10 @@ defmodule EhosWeb.DeploymentController do
   `POST /api/v1/deployments/preview?environment=<name>`, with the same body and no image, answers
   200 with what deploying that manifest there would do, as the deploy page shows it before it is
   confirmed (`Ehos.Deployments.preview/3`), and writes nothing; `refusals` says why the deployment
-  would be refused, empty when it would not. It refuses, and records as `deployment.preview`, as the
-  deploy page does: 403 for a caller who holds `ehos.application.deploy` nowhere that reaches the
-  environment, or not for that application there; 422 for a manifest EHOS refuses, with `reasons`;
-  404 for a name no environment has (P-4, #373).
+  would be refused, empty when it would not. 403, refused and recorded as `deployment.preview` as
+  the deploy page does, for a caller who holds `ehos.application.deploy` nowhere that reaches the
+  environment, or not for that application there; 422 for a manifest EHOS refuses, with `reasons`,
+  and 404 for a name no environment has, neither of them a decision recorded (P-4, #373).
 
   A refusal answers `{"error", "message"}`: `docs/refusals.md`'s code, and the sentence the deploy
   page says, with `failure` where the page says "its page" (#335). A refused manifest adds its
@@ -68,13 +68,26 @@ defmodule EhosWeb.DeploymentController do
              conn.private.ehos_raw_body
            ) do
         {:ok, preview} -> json(conn, previewed(preview))
-        {:error, reasons} when is_list(reasons) -> respond({:error, reasons}, conn, environment)
+        {:error, reasons} when is_list(reasons) -> refuse_manifest(conn, reasons)
         {:error, :forbidden} -> respond({:error, :forbidden}, conn, environment)
       end
     else
       {:error, status, code, message} -> refuse(conn, status, code, message)
     end
   end
+
+  # Nothing was decided, so not "The deployment was refused": the manifest is, before it is.
+  defp refuse_manifest(conn, reasons),
+    do:
+      refuse(
+        conn,
+        :unprocessable_entity,
+        :invalid,
+        "The manifest is refused: #{Enum.join(reasons, "; ")}.",
+        %{
+          reasons: reasons
+        }
+      )
 
   defp preview_parameters(%{"environment" => name}) when is_binary(name), do: {:ok, name}
 
