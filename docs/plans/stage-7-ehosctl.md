@@ -27,18 +27,16 @@ issue is closed by hand after its closing comment).
 | 12 · `verify` (ehos-tools) | ☑ merged on 11 October 2026 (ehos-tools `ed03fb5`), not released; checked on ehos-ledger and an application `init` made, against the local cluster | [#355](https://github.com/EmpoweredHouse/eh-os/issues/355); PR #356 (the plan); [ehos-tools#93](https://github.com/EmpoweredHouse/ehos-tools/issues/93), ehos-tools PR #94 |
 | 13 · Versions, and what changed (eh-os, ehos-tools, eh-os-contract) | ☑ merged on 11 October 2026 (eh-os `0316351`, `f334185`; ehos-tools `80ef7ec`, `72934f1`); D-91 and ehos-tools' T-11 accepted; released: eh-os-contract 0.3.0, `ehos_app` 0.7.0, the `ehos-dev` plugin 0.1.0; `ehosctl versions`, `changelog` and the notice checked on the local cluster | [#358](https://github.com/EmpoweredHouse/eh-os/issues/358); PRs #359 (the plan, D-91), #361 (releases, the changelog check), #362 (`/api/v1`), #363, #364 (the `ehos-dev` plugin), #365 (`ehosctl` kept in step with the API), #368 (a local cluster's commit, #366), #369, this row's; [ehos-tools#95](https://github.com/EmpoweredHouse/ehos-tools/issues/95), ehos-tools PR #96; [ehos-tools#97](https://github.com/EmpoweredHouse/ehos-tools/issues/97), ehos-tools PR #101; ehos-tools PRs #103 (T-11), #104 and #105 (`ehos_app` 0.7.0); [eh-os-contract#275](https://github.com/EmpoweredHouse/eh-os-contract/issues/275), eh-os-contract PRs #276, #277 (0.3.0), #278, #279, #280; follow-ups #360, #367, ehos-tools#99, #100, #102 |
 | 14 · The closing test, after `ehosctl` 0.3.0's release (both) | ☑ merged on 11 October 2026 (eh-os `2bf4349`, `114566c`, `40ea29a`, `e551acc`, `7818e21`; ehos-tools `a602b96`, `1d9ce55`, `f740467`, `766133c`); `ehosctl` 0.3.0 released (tag `v0.3.0` on `a602b96`), with T-12 accepted; the closing test passed in the Cluster job on `main` ([run 38172116894](https://github.com/EmpoweredHouse/eh-os/actions/runs/38172116894)) | [#371](https://github.com/EmpoweredHouse/eh-os/issues/371); PRs #372 (the step), #377 (the console's actions), #378 (#376), #379 (#373), #380 (#374), #381 (#375), #384 (the closing test), this row's; ehos-tools PRs #106, #107 (0.3.0), #108, #116 (`call`, T-12); the commands: ehos-tools PRs #112 (#109), #115 (#110), #114 (#111); follow-up ehos-tools#113 |
-| 15 · Close the stage | ☐ | |
+| 15 · Close the stage | ☑ on the merge of this row's pull request, 11 October 2026: the template's CI runs `ehosctl verify` (ehos-tools `dc293b4`), passed on ehos-ledger; `ehos_app` 0.8.0 released (tag `ehos_app-v0.8.0` on ehos-tools `6e30425`); the evidence record and the roadmap's status line; the milestone closed after the merge | [#385](https://github.com/EmpoweredHouse/eh-os/issues/385); this row's pull request; [ehos-tools#117](https://github.com/EmpoweredHouse/ehos-tools/issues/117), ehos-tools PRs #119, #120 (0.8.0), #121 (0.9.0-dev); follow-up ehos-tools#118 |
 
-**Current:** steps 0 to 14 are merged, and `ehosctl` 0.3.0 is released. Every action a person takes
-in the console is done through EHOS's API and `ehosctl`, refused and recorded alike (P-4), and the
-released binary signs in, deploys, calls, is refused, reads the installation and verifies an
-application against EHOS in CI's Cluster job. A developer checks an application as its CI does with
-`ehosctl verify`, and sees what it and its installation run, what is newer and whether it is
-accepted with `ehosctl versions` and `changelog`; every component releases from its changelog with a
-`release.json` (D-91).
+**Current:** Stage 7 is closed ([evidence](../evidence/stage-7.md)). `ehosctl` 0.3.0 is released:
+every action a person takes in the console is done through EHOS's API and `ehosctl`, refused and
+recorded alike (P-4), and the released binary signs in, deploys, calls, is refused, reads the
+installation and verifies an application against EHOS in CI's Cluster job. A project generated with
+`ehos_app` 0.8.0 checks itself in CI with that `ehosctl verify`, the command a developer runs.
 
-**Next:** step 15: the template's CI runs `ehosctl verify` with a new `ehos_app`, then the evidence
-record, the roadmap's status line and the milestone closed.
+**Next:** none in this stage. Its follow-ups stay open under the milestone, listed in the evidence
+record; `docs/ROADMAP.md`'s status line names the stage in progress.
 
 ## Context
 
@@ -367,12 +365,28 @@ Check.
 
 ### 15 · Close the stage
 
-The evidence record from the milestone's closing comments, the roadmap's status line, and the
-milestone closed. `ehosctl` 0.3.0, released in step 14, is named in it.
+The template's part starts at once; the evidence waits for step 14's closing comment on #371,
+which it cites.
 
-With that release, the template's CI runs `ehosctl verify` instead of listing the gates (step 12):
-a new `ehos_app` whose workflow installs the released `ehosctl`, which a project takes by running
-the installer again (T-02).
+- **The template's CI runs `ehosctl verify`** instead of listing the gates (step 12), in ehos-tools:
+  - the check job installs the released `ehosctl`, 0.3.0, through mise, as a developer does, with a
+    token of the GitHub App the workflow already uses. The version is pinned in the workflow, not
+    in the project's `.tool-versions`, which mise installs without that token;
+  - the dependencies are still fetched in a step of their own, the one that sees the token, so no
+    gate runs the project's code with it; `verify`'s own `deps.get` then finds them fetched;
+  - the manifest is uploaded from where `verify` writes it, `_build/ehos.manifest.json`;
+  - `verify` in CI is not signed in, so EHOS's check of the files is left out, as `verify` says;
+  - a workflow an earlier `ehos_app` wrote is replaced by the new one (T-02), and one the developer
+    changed is left with the diff.
+- **`ehos_app` 0.8.0**, released with it (`docs/releases.md`); the tag is the user's. `ehosctl`
+  pins it in its next release, not in this step.
+- **eh-os:** `docs/evidence/stage-7.md` from each step's closing comment, the roadmap's status line,
+  and the milestone closed. `ehosctl` 0.3.0, released in step 14, is named in it.
+- **Not in it:** the template's jobs as one reusable workflow
+  ([ehos-tools#71](https://github.com/EmpoweredHouse/ehos-tools/issues/71)); a release of EHOS.
+- **Ends** when the workflow `ehos_app` 0.8.0 writes passes in GitHub Actions with `ehosctl verify`
+  on an application's checkout (ehos-ledger, on a branch not meant to merge), `ehos_app` 0.8.0 is
+  released, the evidence is merged, and the milestone is closed.
 
 The rule that keeps the parity this stage builds (the user's request, 10 October 2026) moved to
 step 13 (the user's choice, 11 October 2026): `docs/ehosctl.md` and its test, and the rule in
