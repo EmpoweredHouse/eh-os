@@ -8,7 +8,19 @@ defmodule Ehos.Dev.ClusterTest do
 
   doctest Cluster
 
+  # #382: `deploy/1` writes the CA's certificate, by default to the developer's own
+  # `_build/k3d/ca.crt`, so every test writes it into its own directory instead (`ca_file/0`).
+  @moduletag :tmp_dir
+
   setup :verify_on_exit!
+
+  setup %{tmp_dir: dir} do
+    Process.put({__MODULE__, :ca_file}, Path.join(dir, "k3d/ca.crt"))
+    :ok
+  end
+
+  # Where this test's deploys write the CA's certificate, unless it names another.
+  defp ca_file, do: Process.get({__MODULE__, :ca_file})
 
   @digest "sha256:" <> String.duplicate("ab", 32)
   @commit String.duplicate("c0ffee12", 5)
@@ -81,7 +93,6 @@ defmodule Ehos.Dev.ClusterTest do
   end
 
   describe "up/1 on a machine without the cluster" do
-    @tag :tmp_dir
     test "creates it, installs CloudNativePG, cert-manager and trust-manager, then builds, pushes and installs EHOS",
          %{tmp_dir: dir} do
       calls = record_calls(exists: false)
@@ -248,7 +259,6 @@ defmodule Ehos.Dev.ClusterTest do
   end
 
   describe "up/1 on a machine with the cluster" do
-    @tag :tmp_dir
     test "keeps it, without checking its ports", %{tmp_dir: dir} do
       calls = record_calls(exists: true)
 
@@ -328,7 +338,6 @@ defmodule Ehos.Dev.ClusterTest do
   end
 
   describe "deploy/1" do
-    @tag :tmp_dir
     test "gives environments the pull credential the developer made in ehos-system (D-55)", %{
       tmp_dir: dir
     } do
@@ -344,7 +353,6 @@ defmodule Ehos.Dev.ClusterTest do
     end
 
     # D-91, #366: GET /api/v1 and `ehosctl versions` tell one local build from another.
-    @tag :tmp_dir
     test "builds the image with the commit of a checkout that is that commit", %{tmp_dir: dir} do
       calls = record_calls(exists: true)
 
@@ -352,7 +360,6 @@ defmodule Ehos.Dev.ClusterTest do
       assert ["EHOS_COMMIT=" <> @commit] = build_args(calls.())
     end
 
-    @tag :tmp_dir
     test "names no commit for a checkout with changes, and says so", %{tmp_dir: dir} do
       for git_status <- [{" M lib/ehos.ex\n", 0}, {"?? lib/new_file.ex\n", 0}] do
         calls = record_calls(exists: true, git_status: git_status)
@@ -365,7 +372,6 @@ defmodule Ehos.Dev.ClusterTest do
       end
     end
 
-    @tag :tmp_dir
     test "names no commit when git cannot say which the checkout is, and says so",
          %{tmp_dir: dir} do
       for head <- [
@@ -381,6 +387,17 @@ defmodule Ehos.Dev.ClusterTest do
         assert build_args(calls.()) == []
         assert_received {:progress, "git did not say which commit the checkout is" <> _}
       end
+    end
+
+    # #382: a test's deploy never writes the developer's own CA certificate.
+    test "writes the CA's certificate into the test's own directory, not _build/k3d/ca.crt" do
+      before = File.stat(Cluster.ca_file())
+      record_calls(exists: true)
+
+      assert {:ok, _message} = deploy()
+
+      assert File.read!(ca_file()) == @ca_pem
+      assert File.stat(Cluster.ca_file()) == before
     end
 
     # D-72: the Dockerfile fetches ehos_design from ehos-tools, which is private.
@@ -577,13 +594,23 @@ defmodule Ehos.Dev.ClusterTest do
   end
 
   defp deploy(opts \\ []) do
-    Cluster.deploy(Keyword.merge([runner: CommandRunnerMock, github_token: "a-token"], opts))
+    Cluster.deploy(
+      Keyword.merge(
+        [runner: CommandRunnerMock, github_token: "a-token", ca_file: ca_file()],
+        opts
+      )
+    )
   end
 
   defp up(opts \\ []) do
     Cluster.up(
       Keyword.merge(
-        [runner: CommandRunnerMock, port_free?: fn _port -> true end, github_token: "a-token"],
+        [
+          runner: CommandRunnerMock,
+          port_free?: fn _port -> true end,
+          github_token: "a-token",
+          ca_file: ca_file()
+        ],
         opts
       )
     )
