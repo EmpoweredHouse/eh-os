@@ -314,6 +314,11 @@ the three repositories, which release the same way, and eh-os-contract releases 
   - `ehosctl changelog <component> [--since <version>] [--web]`;
   - the notice, once a day at most and never in CI. It closes
     [ehos-tools#62](https://github.com/EmpoweredHouse/ehos-tools/issues/62).
+- **Keeping `ehosctl` in step with EHOS** (the user's choice, 11 October 2026, moved here from step
+  15): `docs/ehosctl.md` names, for each route of `/api/v1`, the `ehosctl` command that calls it or
+  the ehos-tools issue that will add one, and a test fails when the router and the table disagree;
+  the rule is in `AGENTS.md`, `CONTRIBUTING.md`, `pre-pr-review`, `stage-step-issue` and the step's
+  issue template.
 - **Ends** with all of it merged. On the local cluster:
   - `ehosctl versions` prints the installation's answer beside the newest releases;
   - `ehosctl changelog ehosctl` prints the notes since the version in use;
@@ -341,12 +346,9 @@ With that release, the template's CI runs `ehosctl verify` instead of listing th
 a new `ehos_app` whose workflow installs the released `ehosctl`, which a project takes by running
 the installer again (T-02).
 
-Also a rule that keeps the parity this stage builds (the user's request, 10 October 2026): from now
-on, a change that gives the console or EHOS's API something a person or an operator does also gives
-it to `ehosctl`, or names the issue that will. It goes where every later change is checked against
-it: `AGENTS.md`'s "Rules that are easy to break", `CONTRIBUTING.md`, and the `stage-step-issue` and
-`pre-pr-review` skills (a step's "In scope", a review's checklist). It is written at the stage's
-end, not now, because until then every step of this stage is that work.
+The rule that keeps the parity this stage builds (the user's request, 10 October 2026) moved to
+step 13 (the user's choice, 11 October 2026): `docs/ehosctl.md` and its test, and the rule in
+`AGENTS.md`, `CONTRIBUTING.md`, `pre-pr-review` and `stage-step-issue`.
 
 ## Not in this stage
 

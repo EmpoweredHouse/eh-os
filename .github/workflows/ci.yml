@@ -60,7 +60,7 @@ jobs:
               - '!lychee.toml'
               - '!.markdownlint-cli2.jsonc'
             read_by_tests:
-              - 'docs/{ehos-yaml,manifest}.md'
+              - 'docs/{ehos-yaml,manifest,ehosctl}.md'
 
   check:
     name: Check
