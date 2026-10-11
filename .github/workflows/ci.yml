@@ -323,7 +323,10 @@ jobs:
           context: .
           load: true
           tags: ehos:ci
-          build-args: APT_REFRESH=${{ env.APT_REFRESH }}
+          # D-91: the commit the image is built from, which EHOS says it runs.
+          build-args: |
+            APT_REFRESH=${{ env.APT_REFRESH }}
+            EHOS_COMMIT=${{ github.sha }}
           secrets: github_token=${{ steps.ehos-tools.outputs.token }}
           # A scope per architecture, so neither leg's cache overwrites the other's.
           cache-from: type=gha,scope=image-${{ matrix.arch }}
@@ -483,7 +486,10 @@ jobs:
           context: .
           load: true
           tags: ehos:publish
-          build-args: APT_REFRESH=${{ env.APT_REFRESH }}
+          # D-91: the commit the image is built from, which EHOS says it runs.
+          build-args: |
+            APT_REFRESH=${{ env.APT_REFRESH }}
+            EHOS_COMMIT=${{ github.sha }}
           secrets: github_token=${{ steps.ehos-tools.outputs.token }}
           cache-from: type=gha,scope=image-${{ matrix.arch }}
 
@@ -520,7 +526,10 @@ jobs:
           outputs: type=image,name=ghcr.io/empoweredhouse/ehos,push-by-digest=true,name-canonical=true,push=true
           sbom: true
           provenance: mode=max
-          build-args: APT_REFRESH=${{ env.APT_REFRESH }}
+          # D-91: the commit the image is built from, which EHOS says it runs.
+          build-args: |
+            APT_REFRESH=${{ env.APT_REFRESH }}
+            EHOS_COMMIT=${{ github.sha }}
           secrets: github_token=${{ steps.ehos-tools.outputs.token }}
           cache-from: type=gha,scope=image-${{ matrix.arch }}
 

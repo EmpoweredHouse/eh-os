@@ -176,8 +176,15 @@ checks the workflows (`actionlint`, `zizmor`).
 
 ## Versions and releases
 
-- Versions follow [Semantic Versioning](https://semver.org/).
-- User-visible changes are recorded in `CHANGELOG.md` in the
-  [Keep a Changelog](https://keepachangelog.com/) format.
+- Versions follow [Semantic Versioning](https://semver.org/). Between releases the version is the
+  next one's with `-dev`; only a release's pull request, and the one after its tag, change it.
+- Every change a user of EHOS can see gets a line under `## [Unreleased]` in `CHANGELOG.md`, in
+  its own pull request, in the [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/)
+  format; a breaking one starts with `**Breaking:**`. A pull request without a line says why on a
+  line of its description, `No changelog: <why>`, and CI's Changelog check fails it otherwise.
+- A tag `vX.Y.Z` publishes a GitHub release whose notes are that section, with a `release.json` of
+  what this EHOS produces, accepts and requires. [docs/releases.md](docs/releases.md) says how to
+  make one, and holds the rules eh-os, ehos-tools and eh-os-contract share
+  ([D-91](docs/adr/0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md)).
 - Elixir and Erlang versions are pinned in `.tool-versions` and in CI, and dependencies are locked in
   `mix.lock`.

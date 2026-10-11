@@ -116,6 +116,11 @@ ENV MIX_ENV="prod"
 # it can read its code but not change it; the release writes only under /tmp (rel/env.sh.eex).
 COPY --from=builder /app/_build/${MIX_ENV}/rel/ehos ./
 
+# D-91: the commit this image is built from, which EHOS says it runs (`Ehos.Version.commit/0`).
+# After the release, so a new commit changes no layer before it.
+ARG EHOS_COMMIT=""
+ENV EHOS_COMMIT="${EHOS_COMMIT}"
+
 # A numeric user (nobody), so Kubernetes can verify runAsNonRoot.
 USER 65534:65534
 
