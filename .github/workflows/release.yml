@@ -40,7 +40,6 @@ jobs:
       tag: ${{ steps.tag.outputs.tag }}
       commit: ${{ steps.commit.outputs.commit }}
       version: ${{ steps.release.outputs.version }}
-      latest: ${{ steps.latest.outputs.latest }}
     env:
       PUBLISH: ${{ github.event_name == 'push' }}
       TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
@@ -158,23 +157,10 @@ jobs:
             exit 1
           fi
 
-      # A patch to an older minor, released after a newer one, is not what `releases/latest` names.
-      # Counted among releases published, not tags: a tag whose release stopped publishes nothing
-      # and is never moved, and the release after it must still become the latest.
-      - id: latest
-        name: Whether this is the highest version released
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Write the notes and release.json into the summary
         run: |
-          published=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 \
-            --json tagName,isDraft,isPrerelease \
-            --jq '.[] | select(.isDraft | not) | select(.isPrerelease | not) | .tagName')
-          highest=$({ printf '%s\n' "$published"; [ -n "$TAG" ] && printf '%s\n' "$TAG"; } \
-            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
-          if [ -n "$TAG" ] && [ "$highest" = "$TAG" ]; then latest=true; else latest=false; fi
-          echo "latest=$latest" >> "$GITHUB_OUTPUT"
           {
-            echo "## Notes of ${TAG:-a preview of $COMMIT}, section $SECTION (latest: $latest)"
+            echo "## Notes of ${TAG:-a preview of $COMMIT}, section $SECTION"
             echo
             cat "$RUNNER_TEMP/release/notes.md"
             echo
@@ -215,7 +201,6 @@ jobs:
           TAG: ${{ needs.prepare.outputs.tag }}
           COMMIT: ${{ needs.prepare.outputs.commit }}
           VERSION: ${{ needs.prepare.outputs.version }}
-          LATEST: ${{ needs.prepare.outputs.latest }}
         # The tag may not have moved while the release waited in its environment. Asked as
         # `refs/tags/<name>`: a bare name would resolve to a branch of the same name first, and
         # `tags/<name>` is refused (422).
@@ -225,6 +210,16 @@ jobs:
             echo "::error::$TAG names $tagged now, not $COMMIT, which the notes and release.json describe"
             exit 1
           fi
+          # Whether this is the highest version released, decided now rather than in Prepare, since
+          # another release may have been published while this one waited. A patch to an older
+          # minor is not what `releases/latest` names. Counted among releases published, not tags:
+          # a tag whose release stopped publishes nothing and is never moved.
+          published=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 \
+            --json tagName,isDraft,isPrerelease \
+            --jq '.[] | select(.isDraft | not) | select(.isPrerelease | not) | .tagName')
+          highest=$(printf '%s\n%s\n' "$published" "$TAG" \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+          if [ "$highest" = "$TAG" ]; then latest=true; else latest=false; fi
           gh release create "$TAG" "$RUNNER_TEMP/release/release.json" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "EHOS $VERSION" \
-            --notes-file "$RUNNER_TEMP/release/notes.md" --latest="$LATEST"
+            --notes-file "$RUNNER_TEMP/release/notes.md" --latest="$latest"
