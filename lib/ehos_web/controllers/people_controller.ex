@@ -269,7 +269,7 @@ defmodule EhosWeb.PeopleController do
   defp next_link(conn, params, {email, id}) do
     cursor = Base.url_encode64(Jason.encode!([email, id]), padding: false)
     query = params |> Map.take(["state", "q", "limit"]) |> Map.put("after", cursor)
-    put_resp_header(conn, "link", ~s(<#{url(~p"/api/people?#{query}")}>; rel="next"))
+    put_resp_header(conn, "link", ~s(<#{url(~p"/api/v1/people?#{query}")}>; rel="next"))
   end
 
   defp person(%Person{} = person),

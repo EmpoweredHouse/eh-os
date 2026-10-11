@@ -1,0 +1,72 @@
+defmodule EhosWeb.DiscoveryControllerTest do
+  # D-91: `GET /api/v1` says what this EHOS is and what it works with, to any credential for its
+  # API, and the routes it lists are the router's.
+  use EhosWeb.ConnCase, async: true
+
+  import Ehos.AccountsFixtures
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Credentials
+
+  @moduletag evidence: "D-91"
+
+  defp as(conn, scope) do
+    {:ok, %{token: token}} = Credentials.issue(scope, :ehos)
+    put_req_header(conn, "authorization", "Bearer #{token}")
+  end
+
+  test "describes this EHOS to a person who holds no role", %{conn: conn} do
+    body = conn |> as(Scope.for_person(person_fixture())) |> get(~p"/api/v1") |> json_response(200)
+
+    assert Map.delete(body, "routes") == Ehos.Version.describe()
+    assert body["produces"] == ["ehos.api/v1", "ehos.credential/v1"]
+    assert body["requires"] == %{"ehosctl" => ">= 0.3.0-dev"}
+  end
+
+  test "refuses a call without a credential", %{conn: conn} do
+    assert conn |> get(~p"/api/v1") |> json_response(401)
+  end
+
+  test "lists every route of /api/v1, from the router, and none of the old paths", %{conn: conn} do
+    %{"routes" => routes} =
+      conn |> as(Scope.for_person(person_fixture())) |> get(~p"/api/v1") |> json_response(200)
+
+    assert %{"method" => "GET", "path" => "/api/v1/installation"} in routes
+    assert %{"method" => "POST", "path" => "/api/v1/deployments"} in routes
+    assert %{"method" => "PATCH", "path" => "/api/v1/people/:id"} in routes
+    assert Enum.all?(routes, &String.starts_with?(&1["path"], "/api/v1/"))
+    assert routes == Enum.uniq(routes)
+
+    v1 =
+      for route <- Phoenix.Router.routes(EhosWeb.Router),
+          String.starts_with?(route.path, "/api/v1/"),
+          uniq: true,
+          do: %{"method" => route.verb |> Atom.to_string() |> String.upcase(), "path" => route.path}
+
+    assert Enum.sort(routes) == Enum.sort(v1)
+  end
+
+  test "every route of /api/v1 still answers at its old path, through 0.5" do
+    old =
+      for route <- Phoenix.Router.routes(EhosWeb.Router),
+          String.starts_with?(route.path, "/api/") and not String.starts_with?(route.path, "/api/v1"),
+          do: {route.verb, String.replace_prefix(route.path, "/api/", "/api/v1/")}
+
+    v1 =
+      for route <- Phoenix.Router.routes(EhosWeb.Router),
+          String.starts_with?(route.path, "/api/v1/"),
+          do: {route.verb, route.path}
+
+    assert Enum.sort(old) == Enum.sort(v1)
+  end
+
+  test "an old path answers as its /api/v1 route does", %{conn: conn} do
+    person = person_fixture()
+
+    assert conn |> as(Scope.for_person(person)) |> get("/api/me/roles") |> json_response(200) ==
+             build_conn()
+             |> as(Scope.for_person(person))
+             |> get(~p"/api/v1/me/roles")
+             |> json_response(200)
+  end
+end

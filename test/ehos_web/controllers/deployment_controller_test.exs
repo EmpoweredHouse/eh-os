@@ -1,5 +1,5 @@
 defmodule EhosWeb.DeploymentControllerTest do
-  # D-52, D-53: POST /api/deployments deploys an image by digest with its manifest, as the console
+  # D-52, D-53: POST /api/v1/deployments deploys an image by digest with its manifest, as the console
   # does, for a caller with an ehos credential, and answers each refusal with its own status.
   use EhosWeb.ConnCase, async: true
 
@@ -39,7 +39,7 @@ defmodule EhosWeb.DeploymentControllerTest do
     conn
     |> put_req_header("authorization", "Bearer #{credential(person)}")
     |> put_req_header("content-type", "application/json")
-    |> post("/api/deployments?" <> URI.encode_query(query), document)
+    |> post("/api/v1/deployments?" <> URI.encode_query(query), document)
   end
 
   defp cluster_takes_it do

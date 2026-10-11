@@ -59,6 +59,10 @@ GitHub (`docs/releases.md`).
   [D-91](docs/adr/0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md),
   #358).
 - EHOS's image carries the commit it was built from, as `EHOS_COMMIT` (D-91).
+- `GET /api/v1` says what this EHOS is and what it works with, to any credential for its API: its
+  version and commit, the interfaces it produces (`ehos.api/v1`, `ehos.credential/v1`) and accepts
+  (every `ehos.yaml` and manifest version), the oldest `ehosctl` it serves, and the routes of
+  `/api/v1` (`docs/releases.md`, D-91).
 
 ### Changed
 
@@ -67,8 +71,14 @@ GitHub (`docs/releases.md`).
   codes, in place of their earlier shapes (#335).
 - **Breaking:** a manifest submission's 403 and 422 answer `{"error": "<code>", "message": "<sentence>"}`, with
   the reasons in `reasons` instead of `errors.reasons` (#340).
+- EHOS's API is `ehos.api/v1`, at `/api/v1/…`, and its documents name those paths (D-91).
 - Between releases, EHOS's version is the next release's with `-dev`, `0.5.0-dev` now, in `mix.exs`
   and the chart alike (D-91).
+
+### Deprecated
+
+- The API's routes at `/api/…`. They answer as their `/api/v1/…` ones through 0.5, and 0.6
+  removes them: an application reading the people calls `GET /api/v1/people` (D-91).
 
 ### Removed
 

@@ -17,7 +17,7 @@ with the code of [refusals.md](refusals.md).
 
 | Call | Needs | Answer |
 | --- | --- | --- |
-| `GET /api/installation` | One of the platform capabilities ([D-82](adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md)), held anywhere, as for the environments | 200, the reading below |
+| `GET /api/v1/installation` | One of the platform capabilities ([D-82](adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md)), held anywhere, as for the environments | 200, the reading below |
 
 A refused read is recorded as `installation.read`; an allowed one is not.
 

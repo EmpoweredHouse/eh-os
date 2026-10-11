@@ -74,14 +74,6 @@ defmodule EhosWeb.Router do
     get "/ehos.yaml/:file", SchemaController, :show
   end
 
-  scope "/api", EhosWeb do
-    pipe_through :api
-
-    post "/applications/manifests", ManifestController, :create
-    post "/ehos-yaml/check", EhosYamlController, :check
-    post "/deployments", DeploymentController, :create
-  end
-
   # Stage 7, steps 8 to 11 (#337, #340, #343, #349): the environments and resources, role bindings,
   # an application's versions, the audit record and the installation, as their pages manage them,
   # at most 600 calls a minute per principal.
@@ -89,42 +81,10 @@ defmodule EhosWeb.Router do
     plug EhosWeb.Plugs.RateLimit, name: :platform_api, limit: 600, window_ms: 60_000
   end
 
-  scope "/api", EhosWeb do
-    pipe_through [:api, :platform_api]
-
-    get "/environments", EnvironmentController, :index
-    post "/environments", EnvironmentController, :create
-    get "/environments/:name", EnvironmentController, :show
-    delete "/environments/:name", EnvironmentController, :delete
-    post "/environments/:name/bindings", EnvironmentController, :bind
-    delete "/environments/:name/bindings/:id", EnvironmentController, :unbind
-    get "/resources", ResourceController, :index
-    post "/resources/:name/classify", ResourceController, :classify
-    get "/role-bindings", RoleBindingController, :index
-    get "/role-bindings/principals", RoleBindingController, :principals
-    post "/role-bindings", RoleBindingController, :create
-    delete "/role-bindings/:id", RoleBindingController, :delete
-    get "/applications/:name/versions", VersionController, :index
-    get "/applications/:name/versions/:digest/review", VersionController, :review
-    post "/applications/:name/versions/:digest/activate", VersionController, :activate
-    get "/audit", AuditController, :index
-    get "/installation", InstallationController, :show
-  end
-
   # Stage 7, step 5 (#328): what a person's terminal reads of itself, at most 600 calls a minute per
   # principal, as the people are read.
   pipeline :me_api do
     plug EhosWeb.Plugs.RateLimit, name: :me_api, limit: 600, window_ms: 60_000
-  end
-
-  scope "/api/me", EhosWeb do
-    pipe_through [:api, :me_api]
-
-    get "/roles", MeController, :roles
-    get "/applications", MeController, :applications
-    get "/activity", MeController, :activity
-    get "/agents", MeController, :agents
-    post "/agents", MeController, :create_agent
   end
 
   # D-80: the people, read and managed through the API, at most 600 calls a minute per principal.
@@ -139,20 +99,72 @@ defmodule EhosWeb.Router do
     plug EhosWeb.Plugs.APIAuth, workloads: true
   end
 
-  scope "/api/people", EhosWeb do
-    pipe_through [:api_reading_people, :people_api]
+  # D-91: what this EHOS is and what it works with, for any credential for its API.
+  scope "/api/v1", EhosWeb do
+    pipe_through :api
 
-    get "/", PeopleController, :index
-    get "/:id", PeopleController, :show
+    get "/", DiscoveryController, :show
   end
 
-  scope "/api/people", EhosWeb do
-    pipe_through [:api, :people_api]
+  # D-91: EHOS's API is `ehos.api/v1`, at /api/v1. Its routes answered at /api before, and still do
+  # through 0.5, for the clients built against them, workloads reading the people (D-81) among them;
+  # 0.6 removes them (CHANGELOG.md, "Deprecated"). Only /api/v1 is listed by `GET /api/v1`.
+  for prefix <- ["/api/v1", "/api"] do
+    scope prefix, EhosWeb do
+      pipe_through :api
 
-    post "/", PeopleController, :create
-    patch "/:id", PeopleController, :update
-    post "/:id/disable", PeopleController, :disable
-    post "/:id/enable", PeopleController, :enable
+      post "/applications/manifests", ManifestController, :create
+      post "/ehos-yaml/check", EhosYamlController, :check
+      post "/deployments", DeploymentController, :create
+    end
+
+    scope prefix, EhosWeb do
+      pipe_through [:api, :platform_api]
+
+      get "/environments", EnvironmentController, :index
+      post "/environments", EnvironmentController, :create
+      get "/environments/:name", EnvironmentController, :show
+      delete "/environments/:name", EnvironmentController, :delete
+      post "/environments/:name/bindings", EnvironmentController, :bind
+      delete "/environments/:name/bindings/:id", EnvironmentController, :unbind
+      get "/resources", ResourceController, :index
+      post "/resources/:name/classify", ResourceController, :classify
+      get "/role-bindings", RoleBindingController, :index
+      get "/role-bindings/principals", RoleBindingController, :principals
+      post "/role-bindings", RoleBindingController, :create
+      delete "/role-bindings/:id", RoleBindingController, :delete
+      get "/applications/:name/versions", VersionController, :index
+      get "/applications/:name/versions/:digest/review", VersionController, :review
+      post "/applications/:name/versions/:digest/activate", VersionController, :activate
+      get "/audit", AuditController, :index
+      get "/installation", InstallationController, :show
+    end
+
+    scope prefix <> "/me", EhosWeb do
+      pipe_through [:api, :me_api]
+
+      get "/roles", MeController, :roles
+      get "/applications", MeController, :applications
+      get "/activity", MeController, :activity
+      get "/agents", MeController, :agents
+      post "/agents", MeController, :create_agent
+    end
+
+    scope prefix <> "/people", EhosWeb do
+      pipe_through [:api_reading_people, :people_api]
+
+      get "/", PeopleController, :index
+      get "/:id", PeopleController, :show
+    end
+
+    scope prefix <> "/people", EhosWeb do
+      pipe_through [:api, :people_api]
+
+      post "/", PeopleController, :create
+      patch "/:id", PeopleController, :update
+      post "/:id/disable", PeopleController, :disable
+      post "/:id/enable", PeopleController, :enable
+    end
   end
 
   # Enable LiveDashboard and Swoosh mailbox preview in development

@@ -46,12 +46,12 @@ defmodule EhosWeb.PeopleControllerTest do
 
   defp ids(conn), do: Enum.map(json_response(conn, 200)["people"], & &1["id"])
 
-  describe "GET /api/people" do
+  describe "GET /api/v1/people" do
     test "lists the invited and joined to a reader, as {id, email, name, state}, unrecorded", c do
       invited = unconfirmed_person_fixture()
       {:ok, named} = Accounts.rename_person(Scope.for_person(c.nobody), c.nobody, "Ada")
 
-      conn = c.conn |> as(c.reader) |> get("/api/people")
+      conn = c.conn |> as(c.reader) |> get("/api/v1/people")
       people = json_response(conn, 200)["people"]
 
       assert %{"id" => named.id, "email" => named.email, "name" => "Ada", "state" => "joined"} in people
@@ -62,19 +62,19 @@ defmodule EhosWeb.PeopleControllerTest do
     test "lists the disabled only to a manager, and refuses a reader who asks, recorded", c do
       {:ok, _} = Accounts.disable_person(Scope.for_person(c.administrator), c.nobody)
 
-      refute c.nobody.id in ids(c.conn |> as(c.reader) |> get("/api/people"))
+      refute c.nobody.id in ids(c.conn |> as(c.reader) |> get("/api/v1/people"))
 
-      assert c.conn |> as(c.reader) |> get("/api/people?state=disabled") |> json_response(403)
+      assert c.conn |> as(c.reader) |> get("/api/v1/people?state=disabled") |> json_response(403)
 
       assert [%{reason: "forbidden", via: :api, capability: "ehos.people.manage"}] =
                rows("person.read", :refused)
 
       assert [c.nobody.id] ==
-               ids(c.conn |> as(c.administrator) |> get("/api/people?state=disabled"))
+               ids(c.conn |> as(c.administrator) |> get("/api/v1/people?state=disabled"))
     end
 
     test "refuses someone who holds neither, recorded", c do
-      conn = c.conn |> as(c.nobody) |> get("/api/people")
+      conn = c.conn |> as(c.nobody) |> get("/api/v1/people")
 
       assert %{
                "error" => "forbidden",
@@ -87,15 +87,15 @@ defmodule EhosWeb.PeopleControllerTest do
     end
 
     test "refuses a call without a credential", c do
-      assert c.conn |> get("/api/people") |> json_response(401)
+      assert c.conn |> get("/api/v1/people") |> json_response(401)
     end
 
     test "pages by email with a cursor in Link, until the last page", c do
       for _ <- 1..3, do: person_fixture()
-      everyone = ids(c.conn |> as(c.reader) |> get("/api/people?limit=500"))
+      everyone = ids(c.conn |> as(c.reader) |> get("/api/v1/people?limit=500"))
 
       {seen, _} =
-        Enum.reduce_while(1..20, {[], "/api/people?limit=2"}, fn _, {seen, path} ->
+        Enum.reduce_while(1..20, {[], "/api/v1/people?limit=2"}, fn _, {seen, path} ->
           conn = c.conn |> as(c.reader) |> get(path)
           seen = seen ++ ids(conn)
 
@@ -118,9 +118,9 @@ defmodule EhosWeb.PeopleControllerTest do
       {:ok, ada} = Accounts.rename_person(Scope.for_person(c.nobody), c.nobody, "Ada_Lovelace")
       prefix = ada.email |> String.split("@") |> hd()
 
-      assert [ada.id] == ids(c.conn |> as(c.reader) |> get("/api/people?q=Ada_"))
-      assert [ada.id] == ids(c.conn |> as(c.reader) |> get("/api/people?q=#{prefix}"))
-      assert [] == ids(c.conn |> as(c.reader) |> get("/api/people?q=%25"))
+      assert [ada.id] == ids(c.conn |> as(c.reader) |> get("/api/v1/people?q=Ada_"))
+      assert [ada.id] == ids(c.conn |> as(c.reader) |> get("/api/v1/people?q=#{prefix}"))
+      assert [] == ids(c.conn |> as(c.reader) |> get("/api/v1/people?q=%25"))
     end
 
     test "answers 422, unrecorded, to a query it cannot read", c do
@@ -137,7 +137,7 @@ defmodule EhosWeb.PeopleControllerTest do
               Base.url_encode64(Jason.encode!(["a\u0000b", Ecto.UUID.generate()]), padding: false),
             "q=" <> String.duplicate("a", 2049)
           ] do
-        assert c.conn |> as(c.reader) |> get("/api/people?" <> query) |> json_response(422),
+        assert c.conn |> as(c.reader) |> get("/api/v1/people?" <> query) |> json_response(422),
                query
       end
 
@@ -145,19 +145,19 @@ defmodule EhosWeb.PeopleControllerTest do
     end
   end
 
-  describe "GET /api/people/:id" do
+  describe "GET /api/v1/people/:id" do
     test "answers one person to a reader, a disabled one included", c do
       {:ok, _} = Accounts.disable_person(Scope.for_person(c.administrator), c.nobody)
 
-      conn = c.conn |> as(c.reader) |> get("/api/people/#{c.nobody.id}")
+      conn = c.conn |> as(c.reader) |> get("/api/v1/people/#{c.nobody.id}")
       assert %{"id" => id, "state" => "disabled"} = json_response(conn, 200)["person"]
       assert id == c.nobody.id
     end
 
     test "refuses alike whether the id exists or not, before looking it up", c do
       missing = Ecto.UUID.generate()
-      a = c.conn |> as(c.nobody) |> get("/api/people/#{c.reader.id}") |> json_response(403)
-      b = c.conn |> as(c.nobody) |> get("/api/people/#{missing}") |> json_response(403)
+      a = c.conn |> as(c.nobody) |> get("/api/v1/people/#{c.reader.id}") |> json_response(403)
+      b = c.conn |> as(c.nobody) |> get("/api/v1/people/#{missing}") |> json_response(403)
       assert a == b
       assert length(rows("person.read", :refused)) == 2
     end
@@ -165,18 +165,18 @@ defmodule EhosWeb.PeopleControllerTest do
     test "answers 404 for an id that is not a person's", c do
       assert c.conn
              |> as(c.reader)
-             |> get("/api/people/#{Ecto.UUID.generate()}")
+             |> get("/api/v1/people/#{Ecto.UUID.generate()}")
              |> json_response(404)
 
-      assert c.conn |> as(c.reader) |> get("/api/people/nope") |> json_response(404)
+      assert c.conn |> as(c.reader) |> get("/api/v1/people/nope") |> json_response(404)
     end
   end
 
-  describe "POST /api/people" do
+  describe "POST /api/v1/people" do
     test "a manager invites someone with a name; the answer carries no link", c do
       email = unique_person_email()
 
-      conn = c.conn |> as(c.administrator) |> post("/api/people", %{email: email, name: "Ada"})
+      conn = c.conn |> as(c.administrator) |> post("/api/v1/people", %{email: email, name: "Ada"})
       body = json_response(conn, 201)
 
       assert %{"email" => ^email, "name" => "Ada", "state" => "invited"} = body["person"]
@@ -188,8 +188,8 @@ defmodule EhosWeb.PeopleControllerTest do
     test "a reader is refused once, recorded, and nobody is invited, whatever the body", c do
       email = unique_person_email()
 
-      assert c.conn |> as(c.reader) |> post("/api/people", %{}) |> json_response(403)
-      assert c.conn |> as(c.reader) |> post("/api/people", %{email: email}) |> json_response(403)
+      assert c.conn |> as(c.reader) |> post("/api/v1/people", %{}) |> json_response(403)
+      assert c.conn |> as(c.reader) |> post("/api/v1/people", %{email: email}) |> json_response(403)
       refute Accounts.get_person_by_email(email)
 
       assert [_, _] = refused = rows("person.invite", :refused)
@@ -201,17 +201,17 @@ defmodule EhosWeb.PeopleControllerTest do
     end
 
     test "answers 422 for a missing or non-text email, and for a name D-75 refuses", c do
-      assert c.conn |> as(c.administrator) |> post("/api/people", %{}) |> json_response(422)
+      assert c.conn |> as(c.administrator) |> post("/api/v1/people", %{}) |> json_response(422)
 
       assert c.conn
              |> as(c.administrator)
-             |> post("/api/people", %{email: 1})
+             |> post("/api/v1/people", %{email: 1})
              |> json_response(422)
 
       conn =
         c.conn
         |> as(c.administrator)
-        |> post("/api/people", %{email: unique_person_email(), name: "a\nb"})
+        |> post("/api/v1/people", %{email: unique_person_email(), name: "a\nb"})
 
       assert %{
                "error" => "invalid",
@@ -222,7 +222,7 @@ defmodule EhosWeb.PeopleControllerTest do
     end
 
     test "answers 409 for someone who has joined", c do
-      conn = c.conn |> as(c.administrator) |> post("/api/people", %{email: c.nobody.email})
+      conn = c.conn |> as(c.administrator) |> post("/api/v1/people", %{email: c.nobody.email})
 
       assert json_response(conn, 409) == %{
                "error" => "joined",
@@ -236,7 +236,7 @@ defmodule EhosWeb.PeopleControllerTest do
     # #335: `disabled` alone is the caller's own account, which ehosctl answers by signing in.
     test "answers 409 person_disabled, not the caller's own disabled", c do
       {:ok, _} = Accounts.disable_person(Scope.for_person(c.administrator), c.nobody)
-      conn = c.conn |> as(c.administrator) |> post("/api/people", %{email: c.nobody.email})
+      conn = c.conn |> as(c.administrator) |> post("/api/v1/people", %{email: c.nobody.email})
 
       assert json_response(conn, 409) == %{
                "error" => "person_disabled",
@@ -245,17 +245,17 @@ defmodule EhosWeb.PeopleControllerTest do
     end
   end
 
-  describe "PATCH /api/people/:id" do
+  describe "PATCH /api/v1/people/:id" do
     test "a manager changes a name, and nothing else", c do
       conn =
-        c.conn |> as(c.administrator) |> patch("/api/people/#{c.nobody.id}", %{name: "Grace"})
+        c.conn |> as(c.administrator) |> patch("/api/v1/people/#{c.nobody.id}", %{name: "Grace"})
 
       assert json_response(conn, 200)["person"]["name"] == "Grace"
 
       conn =
         c.conn
         |> as(c.administrator)
-        |> patch("/api/people/#{c.nobody.id}", %{name: "Ada", email: "mallory@example.com"})
+        |> patch("/api/v1/people/#{c.nobody.id}", %{name: "Ada", email: "mallory@example.com"})
 
       assert json_response(conn, 422) == %{
                "error" => "invalid",
@@ -272,12 +272,12 @@ defmodule EhosWeb.PeopleControllerTest do
       conn =
         c.conn
         |> as(c.administrator)
-        |> patch("/api/people/#{c.nobody.id}?name=Mallory", %{name: nil})
+        |> patch("/api/v1/people/#{c.nobody.id}?name=Mallory", %{name: nil})
 
       assert json_response(conn, 200)["person"]["name"] == nil
 
       conn =
-        c.conn |> as(c.administrator) |> patch("/api/people/#{c.nobody.id}?name=Mallory", %{})
+        c.conn |> as(c.administrator) |> patch("/api/v1/people/#{c.nobody.id}?name=Mallory", %{})
 
       assert json_response(conn, 422)
       assert Repo.reload!(c.nobody).name == nil
@@ -287,7 +287,7 @@ defmodule EhosWeb.PeopleControllerTest do
       for body <- [%{}, %{email: "x@example.com"}, %{name: 1}] do
         assert c.conn
                |> as(c.reader)
-               |> patch("/api/people/#{c.nobody.id}", body)
+               |> patch("/api/v1/people/#{c.nobody.id}", body)
                |> json_response(403)
       end
 
@@ -301,7 +301,7 @@ defmodule EhosWeb.PeopleControllerTest do
       for id <- [c.nobody.id, missing] do
         assert c.conn
                |> as(c.reader)
-               |> patch("/api/people/#{id}", %{name: "x"})
+               |> patch("/api/v1/people/#{id}", %{name: "x"})
                |> json_response(403)
       end
 
@@ -312,11 +312,11 @@ defmodule EhosWeb.PeopleControllerTest do
 
   describe "disabling and enabling" do
     test "a manager disables and enables someone, recorded with via api", c do
-      conn = c.conn |> as(c.administrator) |> post("/api/people/#{c.nobody.id}/disable")
+      conn = c.conn |> as(c.administrator) |> post("/api/v1/people/#{c.nobody.id}/disable")
       assert json_response(conn, 200)["person"]["state"] == "disabled"
       assert Person.disabled?(Repo.reload!(c.nobody))
 
-      conn = c.conn |> as(c.administrator) |> post("/api/people/#{c.nobody.id}/enable")
+      conn = c.conn |> as(c.administrator) |> post("/api/v1/people/#{c.nobody.id}/enable")
       assert json_response(conn, 200)["person"]["state"] == "joined"
 
       assert [%{via: :api}] = rows("person.disable", :allowed)
@@ -324,7 +324,7 @@ defmodule EhosWeb.PeopleControllerTest do
     end
 
     test "nobody disables themselves; a reader is refused; a missing id is 404", c do
-      conn = c.conn |> as(c.administrator) |> post("/api/people/#{c.administrator.id}/disable")
+      conn = c.conn |> as(c.administrator) |> post("/api/v1/people/#{c.administrator.id}/disable")
 
       assert %{"error" => "self", "message" => "You cannot disable yourself."} =
                json_response(conn, 409)
@@ -335,12 +335,12 @@ defmodule EhosWeb.PeopleControllerTest do
              } =
                c.conn
                |> as(c.reader)
-               |> post("/api/people/#{c.nobody.id}/disable")
+               |> post("/api/v1/people/#{c.nobody.id}/disable")
                |> json_response(403)
 
       assert c.conn
              |> as(c.administrator)
-             |> post("/api/people/#{Ecto.UUID.generate()}/enable")
+             |> post("/api/v1/people/#{Ecto.UUID.generate()}/enable")
              |> json_response(404) == %{
                "error" => "not_found",
                "message" => "That person no longer exists."

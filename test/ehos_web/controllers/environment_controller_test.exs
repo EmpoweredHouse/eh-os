@@ -49,14 +49,14 @@ defmodule EhosWeb.EnvironmentControllerTest do
       binding = default_binding_fixture(env, resource)
 
       names =
-        c.conn |> as(c.operator) |> get(~p"/api/environments") |> json_response(200)
+        c.conn |> as(c.operator) |> get(~p"/api/v1/environments") |> json_response(200)
 
       assert %{"name" => env.name, "type" => "production"} in names["environments"]
 
       assert %{"environment" => shown} =
                c.conn
                |> as(c.operator)
-               |> get(~p"/api/environments/#{env.name}")
+               |> get(~p"/api/v1/environments/#{env.name}")
                |> json_response(200)
 
       assert shown["bindings"] == [
@@ -71,14 +71,14 @@ defmodule EhosWeb.EnvironmentControllerTest do
              ]
 
       assert %{"resources" => resources} =
-               c.conn |> as(c.operator) |> get(~p"/api/resources") |> json_response(200)
+               c.conn |> as(c.operator) |> get(~p"/api/v1/resources") |> json_response(200)
 
       assert %{"kind" => "postgres", "serves" => "production"} =
                Enum.find(resources, &(&1["name"] == resource.name))
     end
 
     test "refuses someone with no platform capability, recorded, as the pages do", c do
-      for path <- [~p"/api/environments", ~p"/api/environments/anything"] do
+      for path <- [~p"/api/v1/environments", ~p"/api/v1/environments/anything"] do
         assert %{
                  "error" => "forbidden",
                  "message" => "Reading the environments needs one of " <> _
@@ -87,7 +87,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
       end
 
       assert %{"error" => "forbidden"} =
-               c.conn |> as(c.nobody) |> get(~p"/api/resources") |> json_response(403)
+               c.conn |> as(c.nobody) |> get(~p"/api/v1/resources") |> json_response(403)
 
       assert [_, _] = refused("environment.read")
 
@@ -99,7 +99,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
       assert %{"error" => "not_found", "message" => "That environment no longer exists."} =
                c.conn
                |> as(c.operator)
-               |> get(~p"/api/environments/nowhere")
+               |> get(~p"/api/v1/environments/nowhere")
                |> json_response(404)
     end
   end
@@ -114,23 +114,23 @@ defmodule EhosWeb.EnvironmentControllerTest do
       assert %{"environment" => %{"name" => ^name, "type" => "ephemeral"}} =
                c.conn
                |> as(c.operator)
-               |> post(~p"/api/environments", %{name: name, type: "ephemeral"})
+               |> post(~p"/api/v1/environments", %{name: name, type: "ephemeral"})
                |> json_response(201)
 
       assert %{"environment" => %{"name" => ^name}} =
                c.conn
                |> as(c.operator)
-               |> delete(~p"/api/environments/#{name}")
+               |> delete(~p"/api/v1/environments/#{name}")
                |> json_response(200)
 
-      assert c.conn |> as(c.operator) |> get(~p"/api/environments/#{name}") |> json_response(404)
+      assert c.conn |> as(c.operator) |> get(~p"/api/v1/environments/#{name}") |> json_response(404)
     end
 
     test "refuses an invalid name with its fields, and a reader, recorded", c do
       assert %{"error" => "invalid", "fields" => %{"name" => [_ | _]}} =
                c.conn
                |> as(c.operator)
-               |> post(~p"/api/environments", %{name: "Not A Name", type: "ephemeral"})
+               |> post(~p"/api/v1/environments", %{name: "Not A Name", type: "ephemeral"})
                |> json_response(422)
 
       reader = person_fixture()
@@ -142,7 +142,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
              } =
                c.conn
                |> as(reader)
-               |> post(~p"/api/environments", %{name: "anything", type: "ephemeral"})
+               |> post(~p"/api/v1/environments", %{name: "anything", type: "ephemeral"})
                |> json_response(403)
 
       # Both are decisions, recorded as the console records them.
@@ -157,7 +157,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
       assert %{"error" => "in_use", "message" => "Something still names this environment." <> _} =
                c.conn
                |> as(c.operator)
-               |> delete(~p"/api/environments/#{env.name}")
+               |> delete(~p"/api/v1/environments/#{env.name}")
                |> json_response(409)
     end
   end
@@ -172,7 +172,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
       assert %{"binding" => %{"id" => default_id, "application" => nil, "resource" => name}} =
                c.conn
                |> as(c.operator)
-               |> post(~p"/api/environments/#{env.name}/bindings", %{resource: resource.name})
+               |> post(~p"/api/v1/environments/#{env.name}/bindings", %{resource: resource.name})
                |> json_response(201)
 
       assert name == resource.name
@@ -180,7 +180,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
       assert %{"binding" => %{"application" => app, "schema" => "ehos_" <> _}} =
                c.conn
                |> as(c.operator)
-               |> post(~p"/api/environments/#{env.name}/bindings", %{
+               |> post(~p"/api/v1/environments/#{env.name}/bindings", %{
                  resource: resource.name,
                  application: application.name
                })
@@ -191,7 +191,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
       assert %{"binding" => %{"id" => ^default_id}} =
                c.conn
                |> as(c.operator)
-               |> delete(~p"/api/environments/#{env.name}/bindings/#{default_id}")
+               |> delete(~p"/api/v1/environments/#{env.name}/bindings/#{default_id}")
                |> json_response(200)
 
       refute Repo.get(Binding, default_id)
@@ -199,7 +199,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
 
     test "refuses a resource across D-57's line, one not classified, and unknown names", c do
       env = environment_fixture(%{type: "production"})
-      path = ~p"/api/environments/#{env.name}/bindings"
+      path = ~p"/api/v1/environments/#{env.name}/bindings"
 
       assert %{
                "error" => "across_the_line",
@@ -228,7 +228,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
       assert %{"error" => "not_found", "message" => "That binding no longer exists."} =
                c.conn
                |> as(c.operator)
-               |> delete(~p"/api/environments/#{env.name}/bindings/#{Ecto.UUID.generate()}")
+               |> delete(~p"/api/v1/environments/#{env.name}/bindings/#{Ecto.UUID.generate()}")
                |> json_response(404)
     end
 
@@ -245,26 +245,26 @@ defmodule EhosWeb.EnvironmentControllerTest do
                } =
                  c.conn
                  |> as(deployer)
-                 |> post(~p"/api/environments/#{env.name}/bindings", body)
+                 |> post(~p"/api/v1/environments/#{env.name}/bindings", body)
                  |> json_response(403)
       end
 
       assert %{"error" => "forbidden"} =
                c.conn
                |> as(deployer)
-               |> post(~p"/api/resources/nothing/classify", %{serves: "production"})
+               |> post(~p"/api/v1/resources/nothing/classify", %{serves: "production"})
                |> json_response(403)
 
       assert %{"error" => "forbidden"} =
                c.conn
                |> as(deployer)
-               |> delete(~p"/api/environments/nowhere/bindings/#{Ecto.UUID.generate()}")
+               |> delete(~p"/api/v1/environments/nowhere/bindings/#{Ecto.UUID.generate()}")
                |> json_response(403)
 
       assert %{"error" => "forbidden", "message" => "Creating and removing environments" <> _} =
                c.conn
                |> as(deployer)
-               |> delete(~p"/api/environments/nowhere")
+               |> delete(~p"/api/v1/environments/nowhere")
                |> json_response(403)
 
       assert [_, _] = refused("resource.bind")
@@ -287,7 +287,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
 
       assert c.conn
              |> as(c.operator)
-             |> delete(~p"/api/environments/#{here.name}/bindings/#{binding.id}")
+             |> delete(~p"/api/v1/environments/#{here.name}/bindings/#{binding.id}")
              |> json_response(404)
 
       assert Repo.get(Binding, binding.id)
@@ -297,7 +297,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
   describe "classifying" do
     test "sets a resource's class once, then refuses, recorded", c do
       resource = resource_fixture(serves: nil)
-      path = ~p"/api/resources/#{resource.name}/classify"
+      path = ~p"/api/v1/resources/#{resource.name}/classify"
 
       assert %{"resource" => %{"serves" => "non_production"}} =
                c.conn
@@ -314,7 +314,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
       assert %{"error" => "invalid"} =
                c.conn
                |> as(c.operator)
-               |> post(~p"/api/resources/#{resource_fixture(serves: nil).name}/classify", %{
+               |> post(~p"/api/v1/resources/#{resource_fixture(serves: nil).name}/classify", %{
                  serves: 1
                })
                |> json_response(422)

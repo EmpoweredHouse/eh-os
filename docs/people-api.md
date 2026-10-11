@@ -13,7 +13,7 @@ Every call carries a credential for the audience `ehos` as `Authorization: Beare
 `{"error": "<code>", "message": "<sentence>"}`: the code of [refusals.md](refusals.md), named
 below, and the sentence the people page says. A changeset's errors come as `fields` beside them.
 
-At most 600 calls a minute reach `/api/people` from one principal, counted on each node of the
+At most 600 calls a minute reach `/api/v1/people` from one principal, counted on each node of the
 governance plane. One more is answered 429 with `Retry-After`, in seconds.
 
 ## An application reading the people
@@ -40,7 +40,7 @@ grant_type=client_credentials
 - A client whose deployment does not ask for the people is `unauthorized_client`; at most 60
   `client_credentials` requests a minute from one client, then 429 `slow_down`.
 
-The credential reads `GET /api/people` and `GET /api/people/:id`, as a holder of `ehos.people.read`
+The credential reads `GET /api/v1/people` and `GET /api/v1/people/:id`, as a holder of `ehos.people.read`
 does, and nothing else: it is never listed the disabled, though it reads one by id as a reader
 does; every other call of EHOS's API answers it 403,
 and both reads answer 403 unless the agreement holds and the deployment there still asks, which is
@@ -62,12 +62,12 @@ checked at each call. A withdrawal refuses the very next call, with a credential
 
 | Call | Needs | Answers |
 | --- | --- | --- |
-| `GET /api/people` | `ehos.people.read`, which `ehos.people.manage` implies | 200 `{"people": [...]}`, ordered by email |
-| `GET /api/people/:id` | the same | 200 `{"person": ...}`, a disabled person included; 404 for an id that is not a person's |
-| `POST /api/people` | `ehos.people.manage` | 201 `{"person": ..., "delivery": "mailed" \| "none"}` |
-| `PATCH /api/people/:id` | `ehos.people.manage` | 200 `{"person": ...}` |
-| `POST /api/people/:id/disable` | `ehos.people.manage` | 200 `{"person": ...}` |
-| `POST /api/people/:id/enable` | `ehos.people.manage` | 200 `{"person": ...}` |
+| `GET /api/v1/people` | `ehos.people.read`, which `ehos.people.manage` implies | 200 `{"people": [...]}`, ordered by email |
+| `GET /api/v1/people/:id` | the same | 200 `{"person": ...}`, a disabled person included; 404 for an id that is not a person's |
+| `POST /api/v1/people` | `ehos.people.manage` | 201 `{"person": ..., "delivery": "mailed" \| "none"}` |
+| `PATCH /api/v1/people/:id` | `ehos.people.manage` | 200 `{"person": ...}` |
+| `POST /api/v1/people/:id/disable` | `ehos.people.manage` | 200 `{"person": ...}` |
+| `POST /api/v1/people/:id/enable` | `ehos.people.manage` | 200 `{"person": ...}` |
 
 Both capabilities are held at the whole platform. Without the one a call needs, it is answered 403,
 before the id is looked up, so a caller without it learns nothing of who exists.

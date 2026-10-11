@@ -16,10 +16,10 @@ defmodule EhosWeb.MeControllerLimitsTest do
     {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person_fixture()), :ehos)
     conn = put_req_header(conn, "authorization", "Bearer #{token}")
 
-    assert conn |> get(~p"/api/me/roles") |> json_response(200)
-    assert conn |> get(~p"/api/me/applications") |> json_response(200)
+    assert conn |> get(~p"/api/v1/me/roles") |> json_response(200)
+    assert conn |> get(~p"/api/v1/me/applications") |> json_response(200)
 
-    refused = get(conn, ~p"/api/me/roles")
+    refused = get(conn, ~p"/api/v1/me/roles")
     assert [retry_after] = get_resp_header(refused, "retry-after")
 
     assert json_response(refused, 429) == %{

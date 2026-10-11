@@ -33,7 +33,7 @@ defmodule EhosWeb.PeopleControllerLimitsTest do
     on_exit(fn -> Application.put_env(:ehos, :mail, mail) end)
     email = unique_person_email()
 
-    conn = c.conn |> as(c.administrator) |> post("/api/people", %{email: email})
+    conn = c.conn |> as(c.administrator) |> post("/api/v1/people", %{email: email})
 
     assert json_response(conn, 201)["delivery"] == "none"
     refute conn.resp_body =~ "log-in"
@@ -51,9 +51,9 @@ defmodule EhosWeb.PeopleControllerLimitsTest do
     on_exit(fn -> Application.put_env(:ehos, :rate_limits, limits) end)
 
     for _ <- 1..2,
-        do: assert(c.conn |> as(c.administrator) |> get("/api/people") |> json_response(200))
+        do: assert(c.conn |> as(c.administrator) |> get("/api/v1/people") |> json_response(200))
 
-    conn = c.conn |> as(c.administrator) |> get("/api/people")
+    conn = c.conn |> as(c.administrator) |> get("/api/v1/people")
 
     assert json_response(conn, 429)
     assert [retry_after] = get_resp_header(conn, "retry-after")
@@ -62,6 +62,6 @@ defmodule EhosWeb.PeopleControllerLimitsTest do
     # Another principal has a count of their own.
     other = person_fixture()
     bind_role(other, "ehos.people_reader")
-    assert c.conn |> as(other) |> get("/api/people") |> json_response(200)
+    assert c.conn |> as(other) |> get("/api/v1/people") |> json_response(200)
   end
 end
