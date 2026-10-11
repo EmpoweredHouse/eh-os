@@ -313,8 +313,8 @@ defmodule Ehos.Ehosctl do
       if Port.info(port) do
         Port.close(port)
         pid = Integer.to_string(os_pid)
-        System.cmd("pkill", ["-TERM", "-P", pid], stderr_to_stdout: true)
-        System.cmd("kill", ["-TERM", pid], stderr_to_stdout: true)
+        _ended = System.cmd("pkill", ["-TERM", "-P", pid], stderr_to_stdout: true)
+        _ended = System.cmd("kill", ["-TERM", pid], stderr_to_stdout: true)
       end
     end
   end
