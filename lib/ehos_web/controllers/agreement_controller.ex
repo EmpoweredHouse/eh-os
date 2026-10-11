@@ -33,7 +33,7 @@ defmodule EhosWeb.AgreementController do
 
   @doc "Each application whose pages ask for the application there, or are agreed to."
   def sign_in_requests(conn, params) do
-    with {:ok, application, environment} <- named(params) do
+    with_named(conn, params, fn application, environment ->
       case SignIn.requests(conn.assigns.current_scope, application, environment) do
         {:ok, requests} ->
           json(conn, %{
@@ -51,9 +51,7 @@ defmodule EhosWeb.AgreementController do
               "ehos.application.deploy or ehos.application.register for it there."
           )
       end
-    else
-      {:error, conn_refusal} -> conn_refusal.(conn)
-    end
+    end)
   end
 
   @doc "Agrees that the client's pages may get credentials for the application there."
@@ -64,7 +62,7 @@ defmodule EhosWeb.AgreementController do
     do: sign_in_decide(conn, params, "withdraw", &SignIn.withdraw/4)
 
   defp sign_in_decide(conn, %{"client" => client} = params, action, decide) do
-    with {:ok, application, environment} <- named(params) do
+    with_named(conn, params, fn application, environment ->
       case decide.(conn.assigns.current_scope, client, application, environment) do
         {:ok, _agreement} ->
           json(conn, %{
@@ -81,9 +79,7 @@ defmodule EhosWeb.AgreementController do
             ApplicationLive.agreement_refusal(action, reason, application, environment)
           )
       end
-    else
-      {:error, conn_refusal} -> conn_refusal.(conn)
-    end
+    end)
   end
 
   @doc "Each application asking to read the people in an environment, or agreed to."
@@ -105,7 +101,7 @@ defmodule EhosWeb.AgreementController do
     do: people_decide(conn, params, "withdraw", &People.withdraw/3)
 
   defp people_decide(conn, params, action, decide) do
-    with {:ok, application, environment} <- named(params) do
+    with_named(conn, params, fn application, environment ->
       case decide.(conn.assigns.current_scope, application.id, environment.id) do
         {:ok, _agreement} ->
           json(conn, %{
@@ -117,23 +113,21 @@ defmodule EhosWeb.AgreementController do
         {:error, reason} ->
           refused(conn, reason, PeopleLive.reading_refusal(reason))
       end
-    else
-      {:error, conn_refusal} -> conn_refusal.(conn)
-    end
+    end)
   end
 
-  defp named(%{"name" => name, "environment" => environment_name}) do
-    with {:application, application} when not is_nil(application) <-
-           {:application, Applications.get_application_by_name(name)},
-         {:environment, environment} when not is_nil(environment) <-
-           {:environment, Environments.get_environment_by_name(environment_name)} do
-      {:ok, application, environment}
-    else
-      {:application, nil} ->
-        {:error, &refuse(&1, :not_found, :not_found, "No application is named #{name}.")}
+  # The application and the environment the path names, or 404 before anything is decided.
+  defp with_named(conn, %{"name" => name, "environment" => environment_name}, decided) do
+    case {Applications.get_application_by_name(name),
+          Environments.get_environment_by_name(environment_name)} do
+      {nil, _environment} ->
+        refuse(conn, :not_found, :not_found, "No application is named #{name}.")
 
-      {:environment, nil} ->
-        {:error, &refuse(&1, :not_found, :not_found, "There is no environment of that name.")}
+      {_application, nil} ->
+        refuse(conn, :not_found, :not_found, "There is no environment of that name.")
+
+      {application, environment} ->
+        decided.(application, environment)
     end
   end
 
