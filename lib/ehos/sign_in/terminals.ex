@@ -62,7 +62,7 @@ defmodule Ehos.SignIn.Terminals do
   defp revoke_one(person_id, id) do
     if live?(person_id, id) do
       :ok = RefreshStore.revoke_family(id)
-      {:ok, %{"families" => [id]}}
+      {:ok, %{"families" => [id]}, person_id}
     else
       {:error, :not_found}
     end
@@ -76,11 +76,11 @@ defmodule Ehos.SignIn.Terminals do
   since spending a code is a decision about the person. Answers how many sign-ins it ended.
 
   It is a people manager's decision whoever is named, the manager themselves included, and is
-  recorded with `ehos.people.manage`: anyone else is refused before `person_id` is read, an id that
-  is no UUID included. A person signs their own terminals out one by one with `revoke/3`.
-  `:not_found` for no such person, for a people manager.
+  recorded with `ehos.people.manage`: anyone else is refused, and recorded, before `person_id` is
+  read, an id that is no UUID included. A person signs their own terminals out one by one with
+  `revoke/3`. `:not_found`, recorded, for a people manager naming no one.
   """
-  @spec revoke_all(Scope.t() | nil, Ecto.UUID.t()) ::
+  @spec revoke_all(Scope.t() | nil, String.t()) ::
           {:ok, non_neg_integer()} | {:error, :forbidden | :not_found}
   def revoke_all(scope, person_id) do
     decide(scope, person_id, :manager, fn -> revoke_every(person_id) end)
@@ -93,15 +93,17 @@ defmodule Ehos.SignIn.Terminals do
       :ok = SignIn.lock_terminals(person_id, :exclusive)
       families = Enum.map(live(person_id), & &1.id)
       :ok = SignIn.sign_out_terminals(person_id)
-      {:ok, %{"families" => families}}
+      {:ok, %{"families" => families}, person_id}
     else
       _none -> {:error, :not_found}
     end
   end
 
   # D-47: who may is read under the lock every change to role bindings takes, so a manager whose
-  # binding is removed meanwhile is refused. `:person` lets the person themselves through; a
-  # subject that names nobody is kept aside by `Audit`.
+  # binding is removed meanwhile is refused; someone who may not is refused before it, so they
+  # cannot hold every change to the bindings up (`Ehos.Accounts.may_manage_people/3`). `:person`
+  # lets the person themselves through. A subject as given that names nobody is kept aside by
+  # `Audit`; the row of a decision names the person as the act found them.
   defp decide(scope, person_id, who, act) do
     own? = who == :person and own?(scope, person_id)
 
@@ -112,16 +114,25 @@ defmodule Ehos.SignIn.Terminals do
       ] ++
         if own?, do: [], else: [capability: @manage]
 
-    Audit.decide(scope, "sign_in.revoke", entry, fn ->
-      :ok = Authority.lock_bindings(:shared)
-
-      with true <- (own? or manager?(scope)) || {:error, :forbidden},
-           {:ok, details} <- act.() do
-        count = length(details["families"])
-        {:ok, count, details: Map.put(details, "count", count)}
-      end
-    end)
+    if own? or manager?(scope) do
+      Audit.decide(scope, "sign_in.revoke", entry, fn -> under_lock(scope, own?, act) end)
+    else
+      _ = Audit.refused(scope, "sign_in.revoke", :forbidden, entry)
+      {:error, :forbidden}
+    end
   end
+
+  defp under_lock(scope, own?, act) do
+    :ok = Authority.lock_bindings(:shared)
+    if own? or manager?(scope), do: counted(act.()), else: {:error, :forbidden}
+  end
+
+  defp counted({:ok, details, subject_id}) do
+    count = length(details["families"])
+    {:ok, count, subject_id: subject_id, details: Map.put(details, "count", count)}
+  end
+
+  defp counted({:error, reason}), do: {:error, reason}
 
   defp own?(%Scope{person: %Person{disabled_at: nil, id: id}}, id), do: true
   defp own?(_scope, _person_id), do: false

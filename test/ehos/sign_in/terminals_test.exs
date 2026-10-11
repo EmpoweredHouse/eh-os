@@ -159,6 +159,17 @@ defmodule Ehos.SignIn.TerminalsTest do
     assert [%Event{outcome: :refused, capability: "ehos.people.manage"}] = revocations()
   end
 
+  # Ecto.UUID.cast/1 takes a UUID's 16 bytes too, which a path can carry when they are UTF-8.
+  test "a person named by their id's 16 bytes is recorded by their id as text", %{grace: grace} do
+    manager = person_fixture()
+    bind_role(manager, "ehos.administrator")
+    sign_in(grace)
+
+    assert {:ok, 1} = Terminals.revoke_all(Scope.for_person(manager), Ecto.UUID.dump!(grace.id))
+    assert [%Event{outcome: :allowed, subject_id: subject}] = revocations()
+    assert subject == grace.id
+  end
+
   test "no such person is not found" do
     manager = person_fixture()
     bind_role(manager, "ehos.administrator")

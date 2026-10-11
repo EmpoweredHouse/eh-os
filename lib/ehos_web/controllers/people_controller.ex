@@ -132,7 +132,7 @@ defmodule EhosWeb.PeopleController do
   @doc """
   Signs every terminal of the person out, as the people page does, recorded as `sign_in.revoke`
   (#375), and answers how many sign-ins it ended. It needs `ehos.people.manage` whoever is named,
-  the caller included, and is refused without it before the id is read, as by the console.
+  the caller included, and is refused without it before the id is read.
   """
   def sign_out_terminals(conn, %{"id" => id}) do
     case Terminals.revoke_all(conn.assigns.current_scope, id) do

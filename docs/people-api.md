@@ -118,7 +118,9 @@ recorded, as spending a code is a decision about the person.
 
 It needs `ehos.people.manage` whoever is named, the caller included: a person signs out their own
 terminals one by one through `/api/v1/me/terminals` ([terminal-api.md](terminal-api.md)). As for
-every call here, a caller without it is refused before the id is read, even one that is no UUID.
+every call here, a caller without it is refused before the id is read, even one that is no UUID. A
+people manager naming no one is answered 404, and, unlike the other calls here, it is recorded: it
+is a decision about whoever the id was meant to name, as the rest of this call is.
 
 ## What is recorded
 
