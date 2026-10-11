@@ -17,7 +17,12 @@ it is CI's.
 | `ehosctl` | ehos-tools | `vX.Y.Z`, as mise resolves it | `packages/ehosctl/CHANGELOG.md` | yes |
 | `ehos_app` | ehos-tools | `ehos_app-vX.Y.Z` | `packages/ehos_app/CHANGELOG.md` | no |
 | `ehos_design` | ehos-tools | `ehos_design-vX.Y.Z` | `packages/ehos_design/CHANGELOG.md` | no |
-| `eh_os_contract` and its packages | eh-os-contract | `vX.Y.Z`, every package at that version | each package's `CHANGELOG.md` | yes |
+| `eh_os_contract` and its packages | eh-os-contract | `vX.Y.Z`, following the engine's version; each package keeps its own | each package's `CHANGELOG.md` | yes |
+
+eh-os-contract's packages are released together, from one commit, but each keeps its own version:
+an application requires `eh_os_contract_auth` `~> 0.1.0-dev` while the engine is at 0.3.0, and one
+shared number would break it. At a release, each package with lines under `## [Unreleased]` moves
+to its own next version, and the tag follows the engine's.
 
 In ehos-tools only `ehosctl`'s release is marked latest, because mise installs `ehosctl` as
 `github:EmpoweredHouse/ehos-tools` and takes the release GitHub marks latest.
