@@ -166,6 +166,12 @@ Look for these on purpose; each one has already happened here.
 - A token minted for a CI step is readable by every `mix.exs` that step evaluates, dependencies'
   included.
 
+**`ehosctl`** ([docs/ehosctl.md](../../../docs/ehosctl.md))
+
+- A new or changed route of `/api/v1` has its row in `docs/ehosctl.md`, naming the `ehosctl` command
+  that calls it or the ehos-tools issue that will add one, opened in this session. A new action in
+  the console has its route. The pull request names the ehos-tools pull request or issue.
+
 **Changelog and versions** (D-91, [docs/releases.md](../../../docs/releases.md))
 
 - A change a user of EHOS can see has its line under `## [Unreleased]` in `CHANGELOG.md`, in
