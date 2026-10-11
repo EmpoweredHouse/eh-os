@@ -11,6 +11,7 @@ defmodule Ehos.Dev.ClusterTest do
   setup :verify_on_exit!
 
   @digest "sha256:" <> String.duplicate("ab", 32)
+  @commit String.duplicate("c0ffee12", 5)
   # A test CA, its certificate only, whose name constraints exclude every IP address, as the
   # cluster's CA's do (Ehos.Dev.Install renews one that does not).
   @ca_pem File.read!("test/support/fixtures/certificates/ca-excluding-ip.pem")
@@ -111,6 +112,8 @@ defmodule Ehos.Dev.ClusterTest do
                {"kubectl", ["--context", "k3d-ehos", "rollout", "status" | _coredns]},
                {"k3d", ["cluster", "get", "ehos"]},
                {"k3d", ["cluster", "get", "ehos", "--output", "json"]},
+               {"git", ["rev-parse", "HEAD"]},
+               {"git", ["status", "--porcelain"]},
                {"docker",
                 [
                   "build",
@@ -118,6 +121,8 @@ defmodule Ehos.Dev.ClusterTest do
                   "localhost:5111/ehos:dev",
                   "--secret",
                   "id=github_token,src=" <> _secret,
+                  "--build-arg",
+                  "EHOS_COMMIT=" <> @commit,
                   "."
                 ]},
                {"docker", ["push", "localhost:5111/ehos:dev"]},
@@ -336,6 +341,33 @@ defmodule Ehos.Dev.ClusterTest do
                for({"helm", ["upgrade", "--install", "ehos" | args]} <- calls.(), do: args)
 
       assert "environments.imagePullSecret=ehos-pull-credential" in ehos
+    end
+
+    # D-91, #366: GET /api/v1 and `ehosctl versions` tell one local build from another.
+    @tag :tmp_dir
+    test "builds the image with the commit of a checkout that is that commit", %{tmp_dir: dir} do
+      calls = record_calls(exists: true)
+
+      assert {:ok, _message} = deploy(ca_file: Path.join(dir, "ca.crt"))
+      assert ["EHOS_COMMIT=" <> @commit] = build_args(calls.())
+    end
+
+    @tag :tmp_dir
+    test "names no commit for a checkout with changes, or none, and says so", %{tmp_dir: dir} do
+      test = self()
+      progress = &send(test, {:progress, &1})
+
+      for git <- [
+            [git_status: {" M lib/ehos.ex\n", 0}],
+            [git_status: {"?? new_file.ex\n", 0}],
+            [head: {"fatal: not a git repository\n", 128}]
+          ] do
+        calls = record_calls([exists: true] ++ git)
+
+        assert {:ok, _message} = deploy(ca_file: Path.join(dir, "ca.crt"), progress: progress)
+        assert build_args(calls.()) == []
+        assert_received {:progress, "The checkout is not a commit as it is" <> _}
+      end
     end
 
     # D-72: the Dockerfile fetches ehos_design from ehos-tools, which is private.
@@ -566,6 +598,8 @@ defmodule Ehos.Dev.ClusterTest do
     published = Keyword.get(opts, :published, [443])
     gh = Keyword.get(opts, :gh, {"gho_from_gh\n", 0})
     build = Keyword.get(opts, :build, {"", 0})
+    head = Keyword.get(opts, :head, {"#{@commit}\n", 0})
+    git_status = Keyword.get(opts, :git_status, {"", 0})
 
     stub(CommandRunnerMock, :run, fn program, args ->
       state = Agent.get_and_update(agent, &{&1, %{&1 | calls: [{program, args} | &1.calls]}})
@@ -590,6 +624,12 @@ defmodule Ehos.Dev.ClusterTest do
         {program, args} == {"gh", ["auth", "token"]} ->
           gh
 
+        {program, args} == {"git", ["rev-parse", "HEAD"]} ->
+          head
+
+        {program, args} == {"git", ["status", "--porcelain"]} ->
+          git_status
+
         match?({"docker", ["build" | _]}, {program, args}) ->
           send_secret(test, args)
           build
@@ -600,6 +640,18 @@ defmodule Ehos.Dev.ClusterTest do
     end)
 
     fn -> agent |> Agent.get(& &1.calls) |> Enum.reverse() end
+  end
+
+  # The `--build-arg`s of the one `docker build` among `calls`.
+  defp build_args(calls) do
+    [args] = for {"docker", ["build" | args]} <- calls, do: args
+
+    args
+    |> Enum.chunk_every(2, 1, :discard)
+    |> Enum.flat_map(fn
+      ["--build-arg", arg] -> [arg]
+      _other -> []
+    end)
   end
 
   defp send_secret(test, args) do
