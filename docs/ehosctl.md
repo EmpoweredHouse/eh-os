@@ -15,7 +15,7 @@ words, starting with "None:".
 
 | Method | Route | `ehosctl` |
 | --- | --- | --- |
-| GET | /api/v1 | EmpoweredHouse/ehos-tools#97: `ehosctl versions`, and any command when this installation lacks its route |
+| GET | /api/v1 | `ehosctl versions`, and any command when this installation lacks its route |
 | GET | /api/v1/applications/:name/versions | `ehosctl apps show`; `ehosctl apps review` and `apps activate` to find a version given by a short digest |
 | POST | /api/v1/applications/:name/versions/:digest/activate | `ehosctl apps activate` |
 | GET | /api/v1/applications/:name/versions/:digest/review | `ehosctl apps review`; `ehosctl apps activate`, for the version it replaces |
