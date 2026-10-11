@@ -47,7 +47,6 @@ defmodule Ehos.Operator.Binding do
 
   @data "ehos-data"
   @application_label "ehos.empowered.house/application"
-  @application_pattern ~r/\A[a-z]([-a-z0-9]{0,61}[a-z0-9])?\z/
   @environment_pattern ~r/\A[a-z0-9]([-a-z0-9]{0,52}[a-z0-9])?\z/
   @resource_pattern ~r/\A[a-z]([-a-z0-9]{0,48}[a-z0-9])?\z/
   @schema_pattern ~r/\A[a-z][a-z0-9_]{0,56}\z/
@@ -74,7 +73,7 @@ defmodule Ehos.Operator.Binding do
   def from_deployment(%{"spec" => %{"data" => data} = spec}) when is_map(data) do
     with %{"resource" => resource, "schema" => schema} <- data,
          %{"application" => application, "environment" => environment} <- spec,
-         true <- matches?(application, @application_pattern),
+         true <- Ehos.Cluster.application_name?(application),
          true <- matches?(environment, @environment_pattern),
          true <- matches?(resource, @resource_pattern),
          true <- matches?(schema, @schema_pattern),
