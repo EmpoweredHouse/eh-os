@@ -6,12 +6,12 @@ Updated at the end of every session. A new session starts here, then reads the s
 
 A step's row holds its state (☐ / ◐ / ☑), its issue and its pull requests; the reasons, decisions
 and evidence go on the issue (`CONTRIBUTING.md`, "Where the work is recorded"). Everything the
-stage opens goes under its milestone, created with step 0; a step's issue is opened when the step
+stage opens goes under the [Stage 13 milestone](https://github.com/EmpoweredHouse/eh-os/milestone/6); a step's issue is opened when the step
 starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its own).
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · This plan, D-92, the stage in ROADMAP.md and TESTING.md | ◐ the plan drafted on 11 October 2026; D-92's choice is the user's | this plan's pull request |
+| 0 · This plan, D-92, the stage in ROADMAP.md and TESTING.md | ◐ the plan, [D-92](../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md) (options A and 1, the user's choice; proposed), the row in TESTING.md and the milestone, in this row's pull request | this row's pull request |
 | 1 · EHOS releases what installs it | ☐ | |
 | 2 · The installation code in one place | ☐ | |
 | 3 · The platform plane's foundation and `doctor` (ehos-tools) | ☐ | |
@@ -22,11 +22,10 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | 8 · The closing test | ☐ | |
 | 9 · Close the stage | ☐ | |
 
-**Current:** the plan is written; nothing is built. Stage 7 is closed, and Stage 10's installation
-code is on `main`, so the stage can start beside Stage 9.
+**Current:** the plan and D-92 are written; nothing is built. Stage 7 is closed, and Stage 10's
+installation code is on `main`, so the stage can start beside Stage 9.
 
-**Next:** step 0. The user chooses D-92's option (below, "The decision first"); then the record, the
-stage's row in `docs/TESTING.md` and the milestone.
+**Next:** step 0's pull request merged, and D-92 accepted by the user; then step 1, with its issue.
 
 ## Context
 
@@ -85,53 +84,20 @@ ehosctl upgrade [--name N] [--to V] [--allow-downgrade]
 
 ## The decision first: D-92
 
-Where the installation code lives, and how `ehosctl` gets what it installs. The record is written
-in step 0, from the user's choice. Two questions, each with the options and a recommendation.
+[D-92](../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md) answers what D-87 left to this stage. The user chose on 11 October 2026; the
+record is proposed until they accept it.
 
-**Where the code lives.** It is about 2,200 lines (`Server`, `Provider`, `Install`, the command
-runner) and their 2,300 lines of tests.
-
-- **A. A package in ehos-tools** (`packages/ehos_platform`, say), with no Phoenix, which `ehosctl`
-  compiles in and eh-os depends on as it depends on `ehos_design` (D-72). `mix ehos.cluster` calls
-  it, so the Cluster job keeps testing the shared functions. A change to the installation code is
-  an ehos-tools pull request first, then a pin moved in eh-os.
-- **B. A package inside eh-os** (`eh-os/packages/ehos_platform`), which `ehosctl` takes as a sparse
-  git dependency, as a generated project takes `ehos_app`. The code stays beside the chart and the
-  migrations it installs. But ehos-tools' AGENTS.md says EHOS is no package's dependency, its CI
-  App does not read eh-os, and every `ehosctl` release pins an eh-os commit.
-- **C. The code moves into `ehosctl`; `mix ehos.cluster` runs a pinned `ehosctl install`** with the
-  chart from the checkout. One copy, and the Cluster job tests the binary itself. But eh-os's CI
-  waits for an `ehosctl` release to test a change to installing, which is D-87's named bad
-  consequence, and a local cluster needs the binary.
-
-**Recommended: A.** It keeps one copy, keeps the Cluster job testing the same functions on every
-pull request without a release in between, and follows the precedent `ehos_design` set. Its cost,
-a pin to move, is the one eh-os already pays for the design system.
-
-**How `ehosctl` gets what it installs.**
-
-- **1. EHOS's release carries it.** The release job publishes the chart to
-  `oci://ghcr.io/empoweredhouse/charts/ehos` by digest, and the OpenTofu modules with the cloud-init
-  template as a release asset with its SHA-256; `release.json` names the image, the chart and the
-  modules (an amendment of D-91's `ehos.release/v1`, additive). `ehosctl install --version V` reads
-  them; what installs EHOS is versioned with EHOS.
-- **2. `ehosctl` embeds them,** as it embeds the design system's fonts. Each `ehosctl` release then
-  installs one EHOS version, and installing another means another `ehosctl`.
-
-**Recommended: 1.** The chart and its migrations change with EHOS, not with the tool; and
-`upgrade --to` needs every version's chart, which only the releases have. A checkout's chart stays
-available for development, by an environment variable as `EHOSCTL_TEMPLATE_SOURCE` is for `init`.
-
-**Two smaller choices**, made in the same record unless the user wants them apart:
-
-- **The tools' versions.** `ehosctl` pins OpenTofu, Helm and kubectl as eh-os's `.tool-versions`
-  does, and runs them through `mise exec <tool>@<version>`, as `init` runs Erlang; `doctor` says
-  what is missing and installs nothing itself. The alternative, whatever is on the `PATH`, is what
-  D-85 found fragile.
-- **The running version, for `upgrade`.** A platform command may not reach the sign-in code
-  (`Ehosctl.CommandTest`), so it cannot call `GET /api/v1`. It reads the Helm release of the
-  installation through the kubeconfig: the chart's version and the image digest it was installed
-  with, which `install` records in the release's values.
+- **Where the code lives:** a package in ehos-tools (`ehos_platform`, unless step 2 finds a better
+  name) holds `Server`, `Provider`, `Install` and the command runner. `ehosctl` compiles it in, and
+  eh-os depends on it as it depends on `ehos_design` (D-72), so `mix ehos.cluster` and the Cluster
+  job keep testing it. A package in eh-os, and the code only in `ehosctl`, lost.
+- **How `ehosctl` gets what it installs:** EHOS's release pushes the chart to GHCR by digest and
+  attaches the OpenTofu modules with their SHA-256. `release.json` names them, with `migrates` for a
+  release that changes the governance database. Embedding them in `ehosctl` lost.
+- **The tools:** OpenTofu, Helm and kubectl, pinned, run through `mise exec`; `doctor` names what is
+  missing.
+- **The running version:** `install` writes it into the Helm release; `upgrade` reads it back
+  through the kubeconfig, never through `GET /api/v1`.
 
 ## Work in other repositories
 
@@ -146,14 +112,9 @@ Each is a few lines until it starts; its issue then holds the detail.
 
 ### 0 · This plan, D-92, the stage in ROADMAP.md and TESTING.md
 
-This file; D-92 from the user's choice; the amendments it needs to D-27 ("Mix is the only entry
-point" for installing) and D-77 ("Mix runs both"); Stage 13's row in `docs/TESTING.md`'s "What
-closes each stage"; the milestone. The row proposed:
-
-> D-92's confirmation · the server check (D-85) driven by the released `ehosctl` · `upgrade` from
-> the previous release to the build under test in the Cluster job · a downgrade refused · every
-> platform command listed with its plane and kept from the sign-in code (D-87) · `doctor` refusing a
-> missing or wrong tool
+This file; D-92, with its amendments to D-27, D-77, D-79 and D-91; the plan's link in
+`docs/ROADMAP.md`; Stage 13's row in `docs/TESTING.md`'s "What closes each stage"; the milestone.
+Ends with it merged and D-92 accepted.
 
 ### 1 · EHOS releases what installs it
 
@@ -161,6 +122,7 @@ closes each stage"; the milestone. The row proposed:
   cloud-init template as an asset, and names both in `release.json`, beside the image. A run by hand
   shows what a tag would publish.
 - `Ehos.Version` and `docs/releases.md` say so; the amendment of D-91 is in D-92.
+- `release.json`'s `migrates`, from the governance database's migrations since the previous tag.
 - **EHOS 0.5.0**, the first GitHub release of eh-os, with what Stages 7 and 9 merged so far: the
   tag is the user's. `install` and `upgrade` need a release to read, and the closing test needs two.
 - Ends with a published release whose `release.json` names an image, a chart and modules that
