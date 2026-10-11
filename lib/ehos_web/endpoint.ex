@@ -71,12 +71,10 @@ defmodule EhosWeb.Endpoint do
                       path <- [
                         ["applications", "manifests"],
                         ["ehos-yaml", "check"],
-                        ["deployments"]
+                        ["deployments"],
+                        ["deployments", "preview"]
                       ],
                       do: prefix ++ path
-
-  # A deployment's preview carries the same manifest; at /api/v1 alone, being newer (#373).
-  @raw_body_paths @raw_body_paths ++ [["api", "v1", "deployments", "preview"]]
 
   plug EhosWeb.Plugs.RawBody,
     paths: @raw_body_paths,

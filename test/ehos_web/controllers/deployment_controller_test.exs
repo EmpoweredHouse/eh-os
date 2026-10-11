@@ -254,11 +254,5 @@ defmodule EhosWeb.DeploymentControllerTest do
       conn = preview(build_conn(), c.administrator, %{environment: c.production.name}, "{")
       assert %{"error" => "invalid", "reasons" => [_ | _]} = json_response(conn, 422)
     end
-
-    test "answers at /api/v1 alone" do
-      routes = for r <- Phoenix.Router.routes(EhosWeb.Router), do: {r.verb, r.path}
-      assert {:post, "/api/v1/deployments/preview"} in routes
-      refute {:post, "/api/deployments/preview"} in routes
-    end
   end
 end
