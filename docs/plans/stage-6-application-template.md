@@ -13,7 +13,7 @@ repository has an issue of its own, and the eh-os issue is closed by hand after 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md and TESTING.md | ☑ merged on 12 October 2026 (`0e8bdd6`), with the milestone; the three questions answered by the user ("Decided with the user") | PRs [#393](https://github.com/EmpoweredHouse/eh-os/pull/393), this row's |
-| 1 · What TaxVision found, fixed where it belongs (ehos-tools) | ◐ | [#396](https://github.com/EmpoweredHouse/eh-os/issues/396); [ehos-tools#122](https://github.com/EmpoweredHouse/ehos-tools/issues/122), [#123](https://github.com/EmpoweredHouse/ehos-tools/issues/123), [#124](https://github.com/EmpoweredHouse/ehos-tools/issues/124) |
+| 1 · What TaxVision found, fixed where it belongs (ehos-tools) | ◐ four pull requests open in ehos-tools, reviewed | [#396](https://github.com/EmpoweredHouse/eh-os/issues/396); ehos-tools [#122](https://github.com/EmpoweredHouse/ehos-tools/issues/122), PR #132; [#123](https://github.com/EmpoweredHouse/ehos-tools/issues/123), PR #130; [#124](https://github.com/EmpoweredHouse/ehos-tools/issues/124), PR #126; [#125](https://github.com/EmpoweredHouse/ehos-tools/issues/125), PR #131; follow-ups ehos-tools#67, #127 |
 | 2 · Whether a deployment became active, from the terminal (both) | ☐ | |
 | 3 · TaxVision's first contract | ☐ | |
 | 4 · TaxVision deployed with its contract, and people let in | ☐ | |
@@ -26,7 +26,7 @@ was generated with `ehosctl init`, moved to `ehos_app` 0.8.0 by its documented u
 template deployed to the local cluster with `ehosctl` alone; every finding is in its
 [journal](https://github.com/EmpoweredHouse/ehos_taxvision/blob/main/docs/journal.md).
 
-**Next:** step 1's pull requests in ehos-tools, then `ehos_app` 0.9.0 and `ehosctl` 0.4.0.
+**Next:** step 1's four pull requests merged, then `ehos_app` 0.9.0 and `ehosctl` 0.4.0 pinning it, then TaxVision's move.
 
 ## Context
 
