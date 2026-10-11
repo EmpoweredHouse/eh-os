@@ -197,6 +197,26 @@ invites its own: a cluster you keep gathers them, and `mix ehos.cluster down` ta
 class is set once: on a cluster where `shared` serves non-production environments, the test stops
 and says so.
 
+Stage 7's closing test (`test/cluster/ehosctl_test.exs`) runs the released `ehosctl`, the binary a
+developer installs, as two new people in terminals of their own: each signs in with `ehosctl login`
+and their password, the test playing the browser over HTTP from the address an `xdg-open` of its
+own is handed; one deploys `ehos-ledger` and records an entry in it, the other is refused the same
+call and the installation's reading, each refusal compared with the console's; then
+`ehosctl verify` runs on ehos-ledger's checkout. It needs, besides the pull credential:
+
+- `EHOSCTL_RELEASE_TOKEN`, a token that reads `ehos-tools`' releases (`gh auth token` does), to
+  download the release's binary for this machine and check it against `SHA256SUMS`; or
+  `EHOSCTL_TEST_BINARY`, a binary of your own to run instead, such as one built in ehos-tools'
+  `packages/ehosctl` with `MIX_ENV=prod BURRITO_TARGET=macos_arm64 mix release`;
+- `EHOS_LEDGER_CHECKOUT`, a checkout of `ehos-ledger` of its own, since `verify` builds and tests it
+  there: its dependencies fetched, mise with the Erlang and Elixir its `.tool-versions` names, and
+  PostgreSQL for its tests on `localhost:5432` as `postgres:postgres`;
+- `ehos.localhost` and `ledger.production.ehos.localhost` resolving to `127.0.0.1` on this machine,
+  since the binary connects to them by name.
+
+Its sign-ins are kept in `_build/cluster-tests` while it runs, in files rather than your keychain,
+and removed when it ends.
+
 CI's `Cluster` job runs on a pull request that changes code and is not a draft, never on a push to
 `main` ([D-74](adr/0074-ci-runs-the-cluster-job-once-per-ready-pull-request-that-changes-code.md)).
 It runs the same `mix ehos.cluster up`, then `mix test --only cluster`, then
@@ -208,6 +228,14 @@ It runs the same `mix ehos.cluster up`, then `mix test --only cluster`, then
 may pull `ehos-ledger`'s image because the package grants this repository's workflows read access
 ("Manage Actions access" in the package's settings on GitHub). GitHub Packages takes that token or
 a classic personal one, not an installation token of the App.
+
+For Stage 7's closing test, the same App mints a token that may read `ehos-ledger` only, which the
+job checks out at a pinned commit and moves out of eh-os's checkout. It installs mise without any
+tool and links into it the Erlang and Elixir `setup-beam` installed, after checking that
+ehos-ledger's `.tool-versions` names the same versions as eh-os's; fetches ehos-ledger's
+dependencies with the `eh-os-contract` and `ehos-tools` tokens; and starts PostgreSQL for its tests
+as ehos-ledger's own CI does. A token for `ehos-tools` minted just before the cluster tests
+downloads `ehosctl`'s release. The App must be installed on `ehos-ledger` for the job to pass.
 
 ## A server outside the local cluster
 
