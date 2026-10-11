@@ -279,8 +279,8 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
   end
 
   describe "a decision" do
-    # Each audience of the granted set is resolved by its names at most once, and only as far as
-    # the decision needs it (#121).
+    # Each audience the request names is resolved by its names at most once, and only as far as
+    # the decision needs it (#121); one only D-88 adds to the granted set is not resolved at all.
     test "resolves the client's own application once, for the record and the decision", context do
       conn = signed_in(context)
 
@@ -292,7 +292,7 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
              end) == 2
     end
 
-    test "resolves another application of the granted set only when it is reached", context do
+    test "resolves another application the request names only when it is reached", context do
       other = person_fixture()
 
       bind_role(
@@ -374,7 +374,7 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
 
   ## A person who may not sign in
 
-  describe "a person with no role in any application of the granted set" do
+  describe "a person with no role in the client's own application or any the request names" do
     @tag evidence: "FM-16"
     test "is refused on EHOS's page, and nothing is sent back", context do
       conn = build_conn() |> log_in_person(person_fixture()) |> authorize(context)
