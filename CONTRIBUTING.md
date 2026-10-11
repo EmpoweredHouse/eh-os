@@ -184,8 +184,8 @@ A change that gives one of them something new considers the others in the same s
 - a new or changed route of `/api/v1` gets its `ehosctl` command, as a pull request in ehos-tools,
   or the issue there that will add it, and its row in [docs/ehosctl.md](docs/ehosctl.md);
   `test/ehos_web/ehosctl_routes_test.exs` fails while a route has no row;
-- the pull request in eh-os names the one in ehos-tools, and the other way round. A command is
-  merged after the route it calls.
+- the pull request in eh-os names the pull request or the issue in ehos-tools, and the other way
+  round. A command is merged after the route it calls.
 
 ## Versions and releases
 

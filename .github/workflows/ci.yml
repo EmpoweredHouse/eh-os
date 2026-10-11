@@ -28,7 +28,7 @@ concurrency:
 
 jobs:
   # D-74: whether a pull request changes anything the code jobs check. Prose alone does not: docs/
-  # except the two pages the test suite reads (test/ci_test.exs keeps that list whole), Markdown at
+  # except the pages the test suite reads (test/ci_test.exs keeps that list whole), Markdown at
   # the root, .claude/, the files directly in .github, its assets/ and ISSUE_TEMPLATE/, and the Docs
   # job's own configuration. A path listed nowhere counts as code, so a new directory is checked
   # until it is listed. Other events skip this job, and the jobs gated on it then run, as they do

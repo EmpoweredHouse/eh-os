@@ -16,9 +16,9 @@ words, starting with "None:".
 | Method | Route | `ehosctl` |
 | --- | --- | --- |
 | GET | /api/v1 | EmpoweredHouse/ehos-tools#97: `ehosctl versions`, and any command when this installation lacks its route |
-| GET | /api/v1/applications/:name/versions | `ehosctl apps show` |
+| GET | /api/v1/applications/:name/versions | `ehosctl apps show`; `ehosctl apps review` and `apps activate` to find a version given by a short digest |
 | POST | /api/v1/applications/:name/versions/:digest/activate | `ehosctl apps activate` |
-| GET | /api/v1/applications/:name/versions/:digest/review | `ehosctl apps review` |
+| GET | /api/v1/applications/:name/versions/:digest/review | `ehosctl apps review`; `ehosctl apps activate`, for the version it replaces |
 | POST | /api/v1/applications/manifests | `ehosctl apps register` |
 | GET | /api/v1/audit | `ehosctl audit` |
 | POST | /api/v1/deployments | `ehosctl deploy` |
@@ -35,7 +35,7 @@ words, starting with "None:".
 | POST | /api/v1/me/agents | `ehosctl agents create` |
 | GET | /api/v1/me/applications | `ehosctl apps`, `ehosctl call`, `ehosctl credential` |
 | GET | /api/v1/me/roles | `ehosctl roles` |
-| GET | /api/v1/people | `ehosctl people list` |
+| GET | /api/v1/people | `ehosctl people list`; `people show`, `rename`, `disable` and `enable` to find a person named by email |
 | POST | /api/v1/people | `ehosctl people invite` |
 | GET | /api/v1/people/:id | `ehosctl people show` |
 | PATCH | /api/v1/people/:id | `ehosctl people rename` |

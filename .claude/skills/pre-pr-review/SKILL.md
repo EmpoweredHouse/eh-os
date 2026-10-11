@@ -170,7 +170,7 @@ Look for these on purpose; each one has already happened here.
 
 - A new or changed route of `/api/v1` has its row in `docs/ehosctl.md`, naming the `ehosctl` command
   that calls it or the ehos-tools issue that will add one, opened in this session. A new action in
-  the console has its route. The pull request names the ehos-tools one.
+  the console has its route. The pull request names the ehos-tools pull request or issue.
 
 **Changelog and versions** (D-91, [docs/releases.md](../../../docs/releases.md))
 
