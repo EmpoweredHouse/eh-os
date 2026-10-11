@@ -29,8 +29,9 @@ recorded. A refusal is answered as `{"error": "<code>", "message": "<sentence>"}
 Every route of `/api` answers the first five so, and `/api/people`, `/api/me`, the environments
 and the resources ([environments-api.md](environments-api.md)), the audit record
 ([audit-api.md](audit-api.md)), the role bindings
-([role-bindings-api.md](role-bindings-api.md)) and an application's versions
-([versions-api.md](versions-api.md)) the last as well. Every route answers its own refusals so too,
+([role-bindings-api.md](role-bindings-api.md)), an application's versions
+([versions-api.md](versions-api.md)) and the installation ([installation-api.md](installation-api.md))
+the last as well. Every route answers its own refusals so too,
 and every route that reads a document its 413 (`too_large`) (#335): the submission at
 `/api/applications/manifests` since Stage 7's step 9 (#340). Errors Phoenix renders itself, such as
 a 400 for text EHOS cannot store, still answer `{"errors": {"detail": …}}`.

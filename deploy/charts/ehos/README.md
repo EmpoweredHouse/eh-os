@@ -223,6 +223,10 @@ Kubernetes: `>=1.33.0-0`
 | image.pullPolicy | string | `"IfNotPresent"` | Pull policy. A digest never changes, so the image is pulled once per node. |
 | image.repository | string | `"ghcr.io/empoweredhouse/ehos"` | Registry and repository of the EHOS image. It must be under one of `environments.allowedImagePrefixes`, since a binding's grants Job runs it in an environment. |
 | imagePullSecrets | list | `[]` | Secrets for pulling the image, as `[{name: …}]`. The GHCR package is private until the project is opened. |
+| installation.name | string | `""` | The installation's name, as `mix ehos.server` knows it (`trial`). |
+| installation.provider | string | `""` | Where its cluster runs: `oci`, `aws`, `gcp`, or `k3d` for a contributor's local cluster. |
+| installation.region | string | `""` | The provider's region, in its own words (`eu-frankfurt-1`). |
+| installation.size | string | `""` | The server's size, in the provider's own words (`t4g.large`, `4 OCPUs, 24 GB`). |
 | operator.replicas | int | `1` | Number of operator replicas. Only the leader acts; the others wait on the lease. |
 | operator.resources | object | `{"limits":{"cpu":"500m","memory":"256Mi"},"requests":{"cpu":"50m","memory":"128Mi"}}` | Requests and limits of the operator container. |
 | unavailablePage.enabled | bool | `true` | Serve the page. Traefik only: set `false` with another ingress controller, which would not know the middlewares. |

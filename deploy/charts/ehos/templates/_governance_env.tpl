@@ -27,6 +27,9 @@ the migrations and `runtime` for the server: only the database role differs (D-3
   value: "4001"
 - name: POOL_SIZE
   value: {{ .Values.governance.database.poolSize | quote }}
+{{- /* D-90: what the installation is, for its page. */}}
+- name: EHOS_INSTALLATION
+  value: {{ include "ehos.installationSettings" . | quote }}
 {{- /* D-54: the data resources bin/migrate registers. */}}
 - name: EHOS_DATA_RESOURCES
   value: {{ include "ehos.dataResourcesSettings" . | quote }}
