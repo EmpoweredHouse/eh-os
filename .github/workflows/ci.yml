@@ -781,8 +781,9 @@ jobs:
       # the toolchain setup-beam installed; no token for mise (`github_token: ""`), which would
       # otherwise reach every later step as MISE_GITHUB_TOKEN; no `mise env` exported, and its
       # `mise ls` run where no configuration is. It exports MISE_YES and MISE_TRUSTED_CONFIG_PATHS
-      # only when they are unset, so they are set for this step alone, to what trusts and confirms
-      # nothing.
+      # only when they are unset, so they are set for this step alone and none of its values reaches
+      # a later one (mise trusts every configuration in CI regardless). The binary's pinned sha256
+      # replaces the action's check of mise's signed checksums, and fails closed.
       - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
         env:
           MISE_YES: "0"
@@ -844,8 +845,9 @@ jobs:
         run: mise exec -- mix deps.get --only test
 
       # ehos-ledger's tests use PostgreSQL as its config/test.exs names it, postgres:postgres on
-      # localhost:5432; eh-os's own (below) is on 5434, as ehos:ehos. The image eh-os's
-      # docker-compose.yml runs, pinned by digest, on the loopback address only, checked ready over
+      # localhost:5432; eh-os's own (below) is on 5434, as ehos:ehos. postgres:18-alpine, the tag
+      # eh-os's docker-compose.yml names, pinned here by its digest of 11 October 2026 (the file
+      # follows the tag, so the two can drift), on the loopback address only, checked ready over
       # TCP as that file checks it. Nothing else of the runner changes, and it goes with the runner.
       - name: Start PostgreSQL for ehos-ledger's tests
         run: |
@@ -928,8 +930,9 @@ jobs:
       # runs. It reads ehos-tools alone. test/test_helper.exs takes it out of the environment before
       # any test runs, so no process a cluster test starts inherits it; until then the step's own
       # `mix` and the test aliases before the suite (`ecto.create`, `ecto.migrate`) hold it, and
-      # afterwards the test's BEAM, which ehos-ledger's code verify runs could read as the same
-      # user. A token of the same scope already reached ehos-ledger's `mix.exs` in its deps step.
+      # Linux keeps it in the starting environment of this step's shell and the test's BEAM
+      # (`/proc/<pid>/environ`), which ehos-ledger's code verify runs could read as the same user.
+      # A token of the same scope already reached ehos-ledger's `mix.exs` in its deps step.
       - id: ehosctl-release
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
         with:

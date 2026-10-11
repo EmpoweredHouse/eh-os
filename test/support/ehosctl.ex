@@ -333,13 +333,26 @@ defmodule Ehos.Ehosctl do
       # Still waiting for its browser when the test failed: it is not left behind. The port's
       # process is Burrito's wrapper, which runs the BEAM as its child, and the BEAM holds the
       # loopback listener, for five minutes; so the wrapper's children are ended first, then the
-      # wrapper. Closing the port alone ends neither.
+      # wrapper, while it still has them, and the port last. Closing the port alone ends neither.
+      # A machine without `pkill` ends only the wrapper, rather than hide the test's own failure.
       if Port.info(port) do
-        Port.close(port)
         pid = Integer.to_string(os_pid)
-        _ended = System.cmd("pkill", ["-TERM", "-P", pid], stderr_to_stdout: true)
-        _ended = System.cmd("kill", ["-TERM", pid], stderr_to_stdout: true)
+
+        :ok = end_children(pid)
+        {_output, _status} = System.cmd("kill", ["-TERM", pid], stderr_to_stdout: true)
+        Port.close(port)
       end
+    end
+  end
+
+  defp end_children(pid) do
+    case System.find_executable("pkill") do
+      nil ->
+        :ok
+
+      pkill ->
+        {_output, _status} = System.cmd(pkill, ["-TERM", "-P", pid], stderr_to_stdout: true)
+        :ok
     end
   end
 
