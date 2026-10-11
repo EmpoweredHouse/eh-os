@@ -308,8 +308,8 @@ defmodule Ehos.Cluster.EhosctlTest do
     # A failing gate's output is the end of what it printed.
     tail = output |> String.split("\n") |> Enum.take(-80) |> Enum.join("\n")
     assert status == 0, "ehosctl verify exited #{status}:\n#{shown(tail)}"
-    assert output =~ "Every gate passed."
-    assert output =~ "EHOS at #{url}:"
+    assert output =~ "Every gate passed.", "ehosctl verify passed no gates:\n#{shown(tail)}"
+    assert output =~ "EHOS at #{url}:", "EHOS did not check ehos-ledger:\n#{shown(tail)}"
   end
 
   # The refusals the terminal's request left, through EHOS's API, and the console's.
