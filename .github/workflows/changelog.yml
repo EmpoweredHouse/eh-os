@@ -46,7 +46,8 @@ jobs:
               - '!lychee.toml'
               - '!.markdownlint-cli2.jsonc'
               - '!docker-compose.yml'
-              - '!lib/ehos/dev/{doctor,review,ehos_yaml_doc,markdown}.ex'
+              - '!.{credo.exs,formatter.exs,sobelow-conf,editorconfig,gitattributes,gitignore,hadolint.yaml}'
+              - '!lib/ehos/dev/{doctor,review,ehos_yaml_doc,markdown,chart,tofu,server_check,ledger,tmp_dir}.ex'
               - '!lib/mix/tasks/ehos.{doctor,review,docs.check,gen.crds,gen.ehos_yaml_doc,chart.check,chart.setup,tofu.check,server.check,release.file}.ex'
             changelog:
               - 'CHANGELOG.md'

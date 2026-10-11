@@ -1,5 +1,6 @@
 defmodule Ehos.VersionTest do
-  use ExUnit.Case, async: true
+  # Sets the application's environment, which is global.
+  use ExUnit.Case, async: false
 
   alias Ehos.Applications.EhosYaml
   alias Ehos.Applications.Manifest
@@ -39,9 +40,19 @@ defmodule Ehos.VersionTest do
     assert pre in [[], ["dev"]]
   end
 
-  test "the commit is the one the image was built with, and none locally" do
-    assert Ehos.Version.commit() == nil
-    assert Ehos.Version.describe()["commit"] == nil
+  test "the commit is the one the build was given" do
+    previous = Application.fetch_env(:ehos, :commit)
+    Application.put_env(:ehos, :commit, "abc123")
+
+    on_exit(fn ->
+      case previous do
+        {:ok, commit} -> Application.put_env(:ehos, :commit, commit)
+        :error -> Application.delete_env(:ehos, :commit)
+      end
+    end)
+
+    assert Ehos.Version.commit() == "abc123"
+    assert Ehos.Version.describe()["commit"] == "abc123"
   end
 
   test "describe names the component and takes the commit it is given" do

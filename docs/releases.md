@@ -76,15 +76,16 @@ Every package keeps a `CHANGELOG.md`, written by hand for whoever uses the packa
 5. **The next pull request** moves the version to the next minor's `-dev`.
 
 The job can also be started by hand on a commit of `main` (`gh workflow run Release -f ref=main`).
-It then writes into its summary what a release of that commit would publish, with
-`## [Unreleased]` as the notes, and publishes nothing: how a job is checked before its first tag,
+It then writes into its summary what a release of that commit would publish, with the section of
+its version as the notes, or `## [Unreleased]` for a `-dev` version, and publishes nothing: how a job is checked before its first tag,
 and how a release's notes are read before the tag.
 
 A job that compiles or runs the package's code never holds a token that can write to the
 repository. Preparing the notes and `release.json` is one job, with read access only; publishing
-them is another, which runs only `gh`, in the environment `release`. Who may approve a release,
-and which tags may be released, are that environment's and the tag rules' settings, the
-maintainer's to keep.
+them is another, which runs only `gh`, in the environment `release`, and checks first that the
+tag still names the commit prepared. Which tags may be released is that environment's deployment
+rule and the repository's tag ruleset, the maintainer's settings; who must approve a release is
+the environment's too, where the GitHub plan allows reviewers on a private repository.
 
 The section is taken with [parse-changelog](https://github.com/taiki-e/parse-changelog) and the
 release published with `gh release create`. In eh-os-contract the notes are each package's
