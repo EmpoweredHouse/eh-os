@@ -56,7 +56,8 @@ defmodule EhosWeb.SignIn.TerminalTest do
       grace: grace,
       own: "#{own_name}/#{production.name}",
       own_address: Deployments.web_address(own_name, production.name),
-      other_address: Deployments.web_address(other_name, production.name)
+      other_address: Deployments.web_address(other_name, production.name),
+      other_target: {:application, other_version.application_id, production.id}
     }
   end
 
@@ -435,9 +436,50 @@ defmodule EhosWeb.SignIn.TerminalTest do
 
       conn = refresh(refresh_token, %{"resource" => address})
       assert %{"error" => "invalid_target"} = json_response(conn, 400)
-      assert [_refusal] = refusals("credential.issue", "invalid_target")
+      assert [_refusal] = refusals("credential.issue", "no_capability")
 
       assert %{"access_token" => _} = refresh(refresh_token) |> json_response(200)
+    end
+
+    # P-4 (#376): the same forbidden credential, asked through the console and through a terminal,
+    # leaves the same record.
+    @tag evidence: "P-4"
+    test "an application where no role is bound is recorded as the console records it",
+         %{grace: grace, other_address: address, other_target: target} do
+      assert {:error, :no_capability} = Credentials.issue(Scope.for_person(grace), target)
+      [console] = refusals("credential.issue", "no_capability")
+
+      %{"refresh_token" => refresh_token} = signed_in(grace)
+
+      assert %{"error" => "invalid_target"} =
+               refresh(refresh_token, %{"resource" => address}) |> json_response(400)
+
+      [terminal] = refusals("credential.issue", "no_capability") -- [console]
+
+      # `via` is the surface itself, `console` or `api`, and differs by design.
+      kept = [
+        :actor_id,
+        :action,
+        :capability,
+        :outcome,
+        :reason,
+        :application_id,
+        :environment_id,
+        :subject_id
+      ]
+
+      assert Map.take(terminal, kept) == Map.take(console, kept)
+      assert terminal.details["roles"] == console.details["roles"]
+      assert terminal.details["audience"] == console.details["audience"]
+    end
+
+    test "an address that is no application's is refused as invalid_target, recorded",
+         %{grace: grace} do
+      %{"refresh_token" => refresh_token} = signed_in(grace)
+
+      conn = refresh(refresh_token, %{"resource" => "https://nowhere.example.org"})
+      assert %{"error" => "invalid_target"} = json_response(conn, 400)
+      assert [_refusal] = refusals("credential.issue", "invalid_target")
     end
 
     test "a role binding removed stops the next credential for it",

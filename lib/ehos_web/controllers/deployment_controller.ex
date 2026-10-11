@@ -16,6 +16,14 @@ defmodule EhosWeb.DeploymentController do
   | 422 | The environment or the image is missing, the image is not pinned by digest, or the manifest is refused, with `reasons` as a submission's |
   | 502 | The deployment was decided, and the cluster did not take its objects: it is `failed`, with `failure` saying why |
 
+  `POST /api/v1/deployments/preview?environment=<name>`, with the same body and no image, answers
+  200 with what deploying that manifest there would do, as the deploy page shows it before it is
+  confirmed (`Ehos.Deployments.preview/3`), and writes nothing; `refusals` says why the deployment
+  would be refused, empty when it would not. 403, refused and recorded as `deployment.preview` as
+  the deploy page does, for a caller who holds `ehos.application.deploy` nowhere that reaches the
+  environment, or not for that application there; 422 for a manifest EHOS refuses, with `reasons`,
+  and 404 for a name no environment has, neither of them a decision recorded (P-4, #373).
+
   A refusal answers `{"error", "message"}`: `docs/refusals.md`'s code, and the sentence the deploy
   page says, with `failure` where the page says "its page" (#335). A refused manifest adds its
   `reasons`; a 502 and a 409 `superseded` add the deployment, as a 201 has it.
@@ -46,6 +54,82 @@ defmodule EhosWeb.DeploymentController do
     else
       {:error, status, code, message} -> refuse(conn, status, code, message)
     end
+  end
+
+  @doc false
+  def preview(conn, _params) do
+    conn = fetch_query_params(conn)
+
+    with {:ok, name} <- preview_parameters(conn.query_params),
+         {:ok, environment} <- environment(name) do
+      case Deployments.preview(
+             conn.assigns.current_scope,
+             environment,
+             conn.private.ehos_raw_body
+           ) do
+        {:ok, preview} -> json(conn, previewed(preview))
+        {:error, reasons} when is_list(reasons) -> refuse_manifest(conn, reasons)
+        {:error, :forbidden} -> respond({:error, :forbidden}, conn, environment)
+      end
+    else
+      {:error, status, code, message} -> refuse(conn, status, code, message)
+    end
+  end
+
+  # Nothing was decided, so not "The deployment was refused": the manifest is, before it is.
+  defp refuse_manifest(conn, reasons),
+    do:
+      refuse(
+        conn,
+        :unprocessable_entity,
+        :invalid,
+        "The manifest is refused: #{Enum.join(reasons, "; ")}.",
+        %{
+          reasons: reasons
+        }
+      )
+
+  defp preview_parameters(%{"environment" => name}) when is_binary(name), do: {:ok, name}
+
+  defp preview_parameters(_params),
+    do:
+      {:error, :unprocessable_entity, :invalid,
+       "A deployment's preview needs the parameter environment."}
+
+  # The preview as the deploy page reads it (`t:Ehos.Deployments.preview/0`), in JSON's terms: the
+  # environment by name, the diff's per-role lists as objects, as a version's review gives them,
+  # and each need's binding as `bound` or `refused`.
+  defp previewed(preview) do
+    %{
+      application: preview.application,
+      known: preview.known,
+      environment: preview.environment.name,
+      digest: preview.digest,
+      authority_digest: preview.authority_digest,
+      in_force: preview.in_force,
+      authority: preview.authority,
+      diff: %{
+        preview.diff
+        | roles_grown: Map.new(preview.diff.roles_grown),
+          roles_shrunk: Map.new(preview.diff.roles_shrunk)
+      },
+      described: preview.described,
+      register: preview.register,
+      needs: Enum.map(preview.needs, &need/1),
+      sign_in: preview.sign_in,
+      people: preview.people,
+      refusals: preview.refusals
+    }
+  end
+
+  defp need(%{need: name, asks: asks, binding: binding}) do
+    %{need: name, engine: asks.engine, version: asks.version}
+    |> Map.merge(
+      case binding do
+        {:bound, resource} -> %{bound: resource}
+        {:refused, reason} -> %{refused: reason}
+      end
+    )
   end
 
   defp parameters(%{"environment" => name, "image" => image})

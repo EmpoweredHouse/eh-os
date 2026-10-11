@@ -71,7 +71,8 @@ defmodule EhosWeb.Endpoint do
                       path <- [
                         ["applications", "manifests"],
                         ["ehos-yaml", "check"],
-                        ["deployments"]
+                        ["deployments"],
+                        ["deployments", "preview"]
                       ],
                       do: prefix ++ path
 

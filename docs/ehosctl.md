@@ -27,6 +27,7 @@ words, starting with "None:".
 | POST | /api/v1/applications/manifests | `ehosctl apps register` |
 | GET | /api/v1/audit | `ehosctl audit` |
 | POST | /api/v1/deployments | `ehosctl deploy` |
+| POST | /api/v1/deployments/preview | EmpoweredHouse/ehos-tools#109: `ehosctl deploy --preview` |
 | POST | /api/v1/ehos-yaml/check | `ehosctl verify` |
 | GET | /api/v1/environments | `ehosctl env list` |
 | POST | /api/v1/environments | `ehosctl env create` |
@@ -56,3 +57,55 @@ words, starting with "None:".
 
 The routes at `/api/…` answer as these through 0.5 and are not listed: they are the same routes
 ([releases.md](releases.md)).
+
+## The console's actions
+
+Every action a person takes in the console, as the audit record names it (`Ehos.Audit.actions/0`),
+is done through the API by the route named here, so that the same request is refused with the same
+audit record whichever way it comes (P-4, `docs/TESTING.md`). An action the API does not offer says
+why, starting with "None:", or names the issue that adds its route or makes its record the same. A
+test
+(`test/ehos_web/console_actions_test.exs`) reads this table and `Ehos.Audit.actions/0`, and fails
+when an action has no row, a row names no action, or a route named here is not the router's.
+
+| Action | Through the API |
+| --- | --- |
+| agent.create | `POST /api/v1/me/agents` |
+| api.call | None: the record of a call to the API itself |
+| audit.read | `GET /api/v1/audit` |
+| credential.issue | `POST /oauth/token`: a terminal's credential for an application is a renewal of its sign-in ([D-89](adr/0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md)); its refusal is recorded otherwise than the console's, EmpoweredHouse/eh-os#376 |
+| deployment.deploy | `POST /api/v1/deployments` |
+| deployment.preview | `POST /api/v1/deployments/preview` |
+| environment.create | `POST /api/v1/environments` |
+| environment.read | `GET /api/v1/environments`, `GET /api/v1/environments/:name` |
+| environment.remove | `DELETE /api/v1/environments/:name` |
+| installation.read | `GET /api/v1/installation` |
+| manifest.activate | `POST /api/v1/applications/:name/versions/:digest/activate` |
+| manifest.read | `GET /api/v1/applications/:name/versions` |
+| manifest.review | `GET /api/v1/applications/:name/versions/:digest/review` |
+| manifest.submit | `POST /api/v1/applications/manifests` |
+| page.open | None: opening a page of the console |
+| people.agree | `POST /api/v1/applications/:name/environments/:environment/people` |
+| people.withdraw | `DELETE /api/v1/applications/:name/environments/:environment/people` |
+| person.disable | `POST /api/v1/people/:id/disable` |
+| person.email_change | None: an address changes by the link mailed to it, opened in the browser |
+| person.email_change_request | None: an address changes in the browser, with the link mailed to it |
+| person.enable | `POST /api/v1/people/:id/enable` |
+| person.invite | `POST /api/v1/people` |
+| person.password_change | None: a password stays in the browser ([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)) |
+| person.read | `GET /api/v1/people`, `GET /api/v1/people/:id` |
+| person.rename | `PATCH /api/v1/people/:id` |
+| resource.bind | `POST /api/v1/environments/:name/bindings` |
+| resource.classify | `POST /api/v1/resources/:name/classify` |
+| resource.read | `GET /api/v1/resources` |
+| resource.register | None: the release task registers what the chart lists, not a person |
+| resource.unbind | `DELETE /api/v1/environments/:name/bindings/:id` |
+| role_binding.bind | `POST /api/v1/role-bindings` |
+| role_binding.read | `GET /api/v1/role-bindings`, `GET /api/v1/role-bindings/principals` |
+| role_binding.unbind | `DELETE /api/v1/role-bindings/:id` |
+| session.link_request | None: a sign-in link is asked for and opened in the browser |
+| session.sign_in | None: signing in to the console is the browser's; a terminal signs in through it (D-89) |
+| sign_in.agree | `POST /api/v1/applications/:name/environments/:environment/sign-in/:client` |
+| sign_in.authorize | `GET /oauth/authorize`, in the browser: for an application's pages ([D-64](adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md)) and for `ehosctl login` (D-89) |
+| sign_in.revoke | `POST /oauth/revoke`, for the terminal that asks (`ehosctl logout`); one's other terminals, and every terminal of another person, EmpoweredHouse/eh-os#375 |
+| sign_in.withdraw | `DELETE /api/v1/applications/:name/environments/:environment/sign-in/:client` |

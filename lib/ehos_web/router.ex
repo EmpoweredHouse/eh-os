@@ -128,6 +128,9 @@ defmodule EhosWeb.Router do
       post "/applications/manifests", ManifestController, :create
       post "/ehos-yaml/check", EhosYamlController, :check
       post "/deployments", DeploymentController, :create
+
+      # P-4 (#373): what a deployment would do, as the deploy page shows it before it is confirmed.
+      post "/deployments/preview", DeploymentController, :preview
     end
 
     scope prefix, EhosWeb do

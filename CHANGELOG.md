@@ -61,6 +61,9 @@ GitHub (`docs/releases.md`).
 - EHOS's image carries the commit it was built from, as `EHOS_COMMIT` (D-91). `mix ehos.cluster
   deploy` gives it too, when the checkout has no changes, so a local cluster's `GET /api/v1` says
   which commit it runs (#366).
+- `POST /api/v1/deployments/preview` answers what deploying a manifest to an environment would do,
+  as the deploy page shows it before it is confirmed, and writes nothing; it is refused and recorded
+  as the page is (`docs/manifest.md`, P-4, #373).
 - EHOS's API lists, agrees to and withdraws the console's two agreements: another application's
   pages getting credentials for an application (D-70), and an application reading the people
   (D-81), recorded and refused as the console records and refuses them
@@ -85,6 +88,11 @@ GitHub (`docs/releases.md`).
   on every pass. It also prunes used client assertions, which each token request deleted before;
   a token request no longer deletes anything, so `sign_in_client_assertions`, like the other three
   tables, grows while no node's pruner runs (#162).
+- A terminal refused a credential for an application in an environment where no role is bound to
+  the person is recorded as the console records the same refusal: `credential.issue`,
+  `no_capability`, in that application and environment, with the roles considered. It was
+  `invalid_target`, platform-wide. `POST /oauth/token` still answers `invalid_target`, which
+  stays for an address that is no application's (P-4, #376).
 
 ### Deprecated
 
