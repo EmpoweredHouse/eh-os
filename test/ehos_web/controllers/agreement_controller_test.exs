@@ -145,7 +145,8 @@ defmodule EhosWeb.AgreementControllerTest do
       assert kept(api) == kept(console)
     end
 
-    test "is 409 not_requested for a client that does not ask, and 404 for names EHOS lacks", c do
+    test "is 409 not_requested for a client that does not ask, 404 for an agreement not given, both recorded",
+         c do
       base = "/api/v1/applications/tax/environments/#{c.production.name}/sign-in"
 
       assert %{"error" => "not_requested"} =
@@ -154,19 +155,43 @@ defmodule EhosWeb.AgreementControllerTest do
       assert %{"error" => "not_found"} =
                build_conn() |> call(c.tax_side, :delete, base <> "/ledger") |> json_response(404)
 
-      assert %{"error" => "not_found", "message" => "No application is named nothing."} =
+      assert [%Event{reason: "not_requested"}] = refusals("sign_in.agree")
+      assert [%Event{reason: "not_found"}] = refusals("sign_in.withdraw")
+    end
+
+    # A name is not learnt by trying it: refused as one that exists, unrecorded, but for someone
+    # who may deploy across the platform.
+    test "a name that is none is refused as one that exists, and 404 only for a platform deployer",
+         c do
+      stranger = person_fixture()
+
+      for path <- [
+            "/api/v1/applications/nothing/environments/#{c.production.name}/sign-in/ledger",
+            "/api/v1/applications/tax/environments/nowhere/sign-in/ledger"
+          ] do
+        assert %{"error" => "forbidden", "message" => "Only someone who may deploy " <> _} =
+                 build_conn() |> call(stranger, :post, path) |> json_response(403)
+
+        assert %{"error" => "not_found"} =
+                 build_conn() |> call(c.administrator, :post, path) |> json_response(404)
+      end
+
+      real = "/api/v1/applications/tax/environments/#{c.production.name}/sign-in/ledger"
+      made_up = "/api/v1/applications/taz/environments/#{c.production.name}/sign-in/ledger"
+
+      real_message = build_conn() |> call(stranger, :post, real) |> json_response(403)
+      made_up_message = build_conn() |> call(stranger, :post, made_up) |> json_response(403)
+
+      assert String.replace(real_message["message"], "tax", "taz") == made_up_message["message"]
+
+      assert %{"error" => "forbidden", "message" => "Reading taz's sign-in" <> _} =
                build_conn()
                |> call(
-                 c.tax_side,
+                 stranger,
                  :get,
-                 "/api/v1/applications/nothing/environments/#{c.production.name}/sign-in"
+                 "/api/v1/applications/taz/environments/#{c.production.name}/sign-in"
                )
-               |> json_response(404)
-
-      assert %{"error" => "not_found"} =
-               build_conn()
-               |> call(c.tax_side, :get, "/api/v1/applications/tax/environments/nowhere/sign-in")
-               |> json_response(404)
+               |> json_response(403)
     end
   end
 
@@ -231,6 +256,33 @@ defmodule EhosWeb.AgreementControllerTest do
                build_conn()
                |> call(operator, :get, "/api/v1/people-agreements")
                |> json_response(403)
+    end
+
+    # As the people page does: checked first, then every refusal recorded, a name that is none too.
+    test "a name that is none is refused 403 to a stranger and 404 to a manager, both recorded",
+         c do
+      stranger = person_fixture()
+      path = "/api/v1/applications/nothing/environments/#{c.production.name}/people"
+
+      assert %{"error" => "forbidden"} =
+               c.conn |> call(stranger, :post, path) |> json_response(403)
+
+      assert %{"error" => "not_found"} =
+               build_conn() |> call(c.administrator, :post, path) |> json_response(404)
+
+      assert [%Event{reason: "forbidden"}, %Event{reason: "not_found"}] =
+               refusals("people.agree") |> Enum.sort_by(& &1.reason)
+
+      assert %{"error" => "not_found"} =
+               build_conn()
+               |> call(
+                 c.administrator,
+                 :delete,
+                 "/api/v1/applications/ledger/environments/#{c.production.name}/people"
+               )
+               |> json_response(404)
+
+      assert [%Event{reason: "not_found"}] = refusals("people.withdraw")
     end
   end
 end

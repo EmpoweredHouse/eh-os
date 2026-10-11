@@ -668,12 +668,7 @@ defmodule EhosWeb.ApplicationLive do
   What the tab says of a refused sign-in agreement or withdrawal (D-70), which the API says too
   (`EhosWeb.AgreementController`).
   """
-  @spec agreement_refusal(
-          String.t(),
-          atom(),
-          Ehos.Applications.Application.t(),
-          Ehos.Environments.Environment.t()
-        ) ::
+  @spec agreement_refusal(String.t(), atom(), %{name: String.t()}, %{name: String.t()}) ::
           String.t()
   def agreement_refusal(action, :forbidden, application, environment),
     do:

@@ -19,8 +19,8 @@ Every call carries a credential for the audience `ehos` ([terminal-api.md](termi
 most 600 calls a minute reach these routes from one principal, counted with the environments' and
 the versions'. A refusal is `{"error": "<code>", "message": "<sentence>"}`, with the code of
 [refusals.md](refusals.md) and the console's own sentence. An application and an environment are
-named by their names; a name that is no application's or no environment's is 404 before anything is
-decided, and is not recorded.
+named by their names. Nothing is looked up before the caller is checked, so a name is not learnt by
+trying it.
 
 ## Sign-in (D-70)
 
@@ -35,9 +35,11 @@ the tab's is not.
 | `DELETE /api/v1/applications/:name/environments/:environment/sign-in/:client` | 200 `{…, "agreed": false}`. It takes effect at the next authorization request, code exchange or renewal; a credential already issued lives out its ten minutes |
 
 Refusals: 403 `forbidden`; 409 `not_requested` when no deployment of the client in force there
-names the application; 404 `not_found` when the environment was removed, or, for a withdrawal,
-when no agreement is given. Each agreement and withdrawal is recorded as `sign_in.agree` or
-`sign_in.withdraw`, allowed or refused.
+names the application; 404 `not_found` for a withdrawal when no agreement is given. Each of these,
+and each agreement and withdrawal given, is recorded as `sign_in.agree` or `sign_in.withdraw`. A
+name that is no application's, or no environment's not removed, is refused 403 with the same
+sentence as one that exists, unrecorded, as the tab never offers one; someone who may deploy across
+the platform hears 404 `not_found` instead.
 
 ## The people (D-81)
 
@@ -49,6 +51,8 @@ Each call needs `ehos.people.manage` at the platform.
 | `POST /api/v1/applications/:name/environments/:environment/people` | 200 `{"application", "environment", "agreed": true}` |
 | `DELETE /api/v1/applications/:name/environments/:environment/people` | 200 `{…, "agreed": false}`; the workload's next reading is refused |
 
-Refusals: 403 `forbidden`; 409 `not_requested` when no deployment of the application in force there
-asks; 404 `not_found` when the environment was removed, or, for a withdrawal, when no agreement is
-given. Each is recorded as `people.agree` or `people.withdraw`, allowed or refused.
+Refusals: 403 `forbidden`, decided before any name is looked up; 404 `not_found` for a name that is
+no application's or no environment's not removed, or, for a withdrawal, when no agreement is given;
+409 `not_requested` when no deployment of the application in force there asks. Each is recorded as
+`people.agree` or `people.withdraw`, allowed or refused, as on the people page; a refused listing is
+not recorded, as the page's is not.
