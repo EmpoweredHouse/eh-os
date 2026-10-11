@@ -38,9 +38,13 @@ defmodule Ehos.Ehosctl do
   # The SHA-256 of each binary of that release the test may download, as the release's SHA256SUMS
   # lists them (`<sha256>  <asset>`, a line each), copied from it once it is tagged. SHA256SUMS
   # comes from the same release as the binary, so it says the download is whole, not that it is
-  # the build pinned here: a release replaced since is refused. Empty until v0.3.0 is tagged, and
-  # a download is refused while its asset has no line here; EHOSCTL_TEST_BINARY needs none.
+  # the build pinned here: a release replaced since is refused. A download is refused while its
+  # asset has no line here; EHOSCTL_TEST_BINARY needs none. Copied from v0.3.0 on 11 October 2026.
   @pinned_sha256sums """
+  db00d85cdfb4c885321519b5f03b53ba0cfcb5899a73e4b7ae0c774f338f8bcb  ehosctl_linux_arm64
+  18af1e583251e24b0beda7f90836f574d3a8331255a3dae94183c4df0e09636d  ehosctl_linux_x64
+  0efbf2d20737ef57b1ea4bc8f2ea294e9fe0d91762e5ab7db623e5c811d90542  ehosctl_macos_arm64
+  615997b8e6fbd0582da4498377c7de253f68f626de7904a986b90498e62ca03a  ehosctl_macos_x64
   """
   @repository "EmpoweredHouse/ehos-tools"
   @api "https://api.github.com/repos/#{@repository}"
