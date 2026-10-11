@@ -10,7 +10,8 @@ defmodule Ehos.Ehosctl do
 
   Each person runs it in a terminal of their own (`terminal!/3`): its configuration and its
   sign-in in a directory of the test's, the sign-in's refresh token in a file there rather than
-  the system's keychain (`EHOSCTL_TOKEN_STORE=file`), the cluster's CA trusted
+  the system's keychain (`EHOSCTL_TOKEN_STORE=file`), the binary unpacked there too rather than in
+  the user's application data (`EHOSCTL_INSTALL_DIR`), the cluster's CA trusted
   (`EHOSCTL_CA_FILE`), no notice of a newer release, and a browser of the test's: an `xdg-open`,
   and an `open` for macOS, first on its `PATH`, which write the address they are given to a file.
   `login!/4` plays the browser's part from that address over HTTP (`Ehos.ClusterBrowser`).
@@ -162,7 +163,14 @@ defmodule Ehos.Ehosctl do
     dir = Path.join(root, name)
     [config, state, browser] = for sub <- ~w(config state browser), do: Path.join(dir, sub)
 
-    for path <- [dir, config, state, browser] do
+    # Where the binary unpacks itself: Burrito unpacks into `<dir>/.burrito/ehosctl_erts-<erts>_
+    # <version>` and runs what is there when it exists, so in the user's own application data a
+    # binary checked against SHA256SUMS could run another build of the same version unpacked
+    # before, and its first run would remove the user's other unpacked versions. The test's own
+    # directory is new each run, and shared by its terminals, so the binary unpacks once.
+    runtime = Path.join(root, "runtime")
+
+    for path <- [runtime, dir, config, state, browser] do
       File.mkdir_p!(path)
       File.chmod!(path, 0o700)
     end
@@ -189,6 +197,7 @@ defmodule Ehos.Ehosctl do
         {"EHOSCTL_TOKEN_STORE", "file"},
         {"EHOSCTL_CA_FILE", Path.expand(ca_file())},
         {"EHOSCTL_NO_UPDATE_NOTICE", "1"},
+        {"EHOSCTL_INSTALL_DIR", runtime},
         # The terminal's own choice of installation is its configuration's, and no token of the
         # test's reaches the binary or what it runs.
         {"EHOSCTL_INSTALLATION", nil},
