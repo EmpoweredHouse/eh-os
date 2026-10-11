@@ -89,7 +89,10 @@ the environment's too, where the GitHub plan allows reviewers on a private repos
 
 The section is taken with [parse-changelog](https://github.com/taiki-e/parse-changelog) and the
 release published with `gh release create`. In eh-os-contract the notes are each package's
-section, under the package's name.
+section, under the package's name. A release's description holds at most 125,000 characters, so
+eh-os-contract also attaches the notes as `notes.md`, and when they are longer the description
+only points to it and to each changelog at the tag; a reader of a release's notes reads
+`notes.md` when it is there.
 
 ## Interfaces
 
