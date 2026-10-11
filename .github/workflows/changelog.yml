@@ -27,6 +27,8 @@ jobs:
     permissions:
       # The filter lists the pull request's files through the API, without a checkout.
       pull-requests: read
+      # CHANGELOG.md is read at the base and at the head, to see its Unreleased section changed.
+      contents: read
     steps:
       - id: filter
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -59,11 +61,21 @@ jobs:
           CODE: ${{ steps.filter.outputs.code }}
           CHANGELOG: ${{ steps.filter.outputs.changelog }}
           BODY: ${{ github.event.pull_request.body }}
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
+          # CHANGELOG.md's `## [Unreleased]` section at a commit.
+          unreleased() {
+            { gh api -H "Accept: application/vnd.github.raw" \
+                "repos/$GITHUB_REPOSITORY/contents/CHANGELOG.md?ref=$1" 2>/dev/null || true; } |
+              awk '/^## \[Unreleased\]/ { inside = 1; next } /^## \[/ { inside = 0 } inside'
+          }
           if [ "$CODE" != "true" ]; then
             echo "Nothing a user sees changes."
-          elif [ "$CHANGELOG" = "true" ]; then
-            echo "CHANGELOG.md has the change."
+          elif [ "$CHANGELOG" = "true" ] && [ "$(unreleased "$BASE")" != "$(unreleased "$HEAD")" ]; then
+            # A line edited in an older version's section is not the change's line.
+            echo "CHANGELOG.md's Unreleased section has the change."
           elif printf '%s\n' "$BODY" | tr -d '\r' | perl -0777 -pe 's/<!--.*?-->//gs' | grep -Eiq '^[[:space:]]*no changelog:[[:space:]]*[^[:space:]]'; then
             echo "The description says why CHANGELOG.md has no line."
           else
