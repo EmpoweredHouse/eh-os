@@ -22,6 +22,7 @@ words, starting with "None:".
 | POST | /api/v1/applications/manifests | `ehosctl apps register` |
 | GET | /api/v1/audit | `ehosctl audit` |
 | POST | /api/v1/deployments | `ehosctl deploy` |
+| POST | /api/v1/deployments/preview | EmpoweredHouse/ehos-tools#109: `ehosctl deploy --preview` |
 | POST | /api/v1/ehos-yaml/check | `ehosctl verify` |
 | GET | /api/v1/environments | `ehosctl env list` |
 | POST | /api/v1/environments | `ehosctl env create` |

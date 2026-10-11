@@ -61,6 +61,9 @@ GitHub (`docs/releases.md`).
 - EHOS's image carries the commit it was built from, as `EHOS_COMMIT` (D-91). `mix ehos.cluster
   deploy` gives it too, when the checkout has no changes, so a local cluster's `GET /api/v1` says
   which commit it runs (#366).
+- `POST /api/v1/deployments/preview` answers what deploying a manifest to an environment would do,
+  as the deploy page shows it before it is confirmed, and writes nothing; it is refused and recorded
+  as the page is (`docs/manifest.md`, P-4, #373).
 - `GET /api/v1` says what this EHOS is and what it works with, to any credential for its API: its
   version and commit, the interfaces it produces (`ehos.api/v1`, `ehos.credential/v1`) and accepts
   (every `ehos.yaml` and manifest version), the oldest `ehosctl` it serves, and the routes of

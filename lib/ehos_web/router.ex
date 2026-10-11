@@ -121,6 +121,14 @@ defmodule EhosWeb.Router do
   # D-91: EHOS's API is `ehos.api/v1`, at /api/v1. Its routes answered at /api before, and still do
   # through 0.5, for the clients built against them, workloads reading the people (D-81) among them;
   # 0.6 removes them (CHANGELOG.md, "Deprecated"). Only /api/v1 is listed by `GET /api/v1`.
+  # Routes added after /api/v1 answer there alone.
+  scope "/api/v1", EhosWeb do
+    pipe_through :api
+
+    # P-4 (#373): what a deployment would do, as the deploy page shows it before it is confirmed.
+    post "/deployments/preview", DeploymentController, :preview
+  end
+
   for prefix <- ["/api/v1", "/api"] do
     scope prefix, EhosWeb do
       pipe_through :api

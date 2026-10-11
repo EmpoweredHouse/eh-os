@@ -96,6 +96,15 @@ curl --fail-with-body -H "Authorization: Bearer $EHOS_CREDENTIAL" \
 Every refusal is `{"error": "<code>", "message": "<sentence>"}`, the sentence the deploy page says
 ([refusals.md](refusals.md)), with the fields the table names beside it.
 
+What the deploy page shows before it is confirmed is `POST /api/v1/deployments/preview`, with the
+same body and the environment's name alone as parameter (P-4, #373). It writes nothing, and answers
+200 with the preview: `application` and `known`, `environment`, `digest` and `authority_digest`,
+`in_force` and `authority`, `diff` and `described` as a version's review gives them, `register`
+(`needed`, `held`), `needs` (each with `need`, `engine`, `version`, and `bound` or `refused`),
+`sign_in`, `people`, and `refusals`, empty when the deployment would be taken. It is refused as the
+deploy page refuses it, and recorded as `deployment.preview`: 403 `forbidden`, 404 `not_found`, 422
+`invalid` with `reasons`.
+
 The decision is recorded, allowed or refused, but for a body too large, a missing parameter or a
 name no environment has. A deployment is `pending` once decided, and `activating` once the
 cluster has its objects; the decision holds no lock while the cluster is asked. The version stays

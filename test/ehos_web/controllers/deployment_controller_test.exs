@@ -156,4 +156,109 @@ defmodule EhosWeb.DeploymentControllerTest do
              "failure" => "the Kubernetes API did not answer in time"
            } = json_response(conn, 502)
   end
+
+  describe "POST /api/v1/deployments/preview (P-4, #373)" do
+    defp preview(conn, person, query, document \\ File.read!(@v2)) do
+      conn
+      |> put_req_header("authorization", "Bearer #{credential(person)}")
+      |> put_req_header("content-type", "application/json")
+      |> post("/api/v1/deployments/preview?" <> URI.encode_query(query), document)
+    end
+
+    defp preview_refusals do
+      Repo.all(from e in Event, where: e.action == "deployment.preview" and e.outcome == :refused)
+    end
+
+    test "answers what deploying the manifest would do, as the deploy page shows it, and writes nothing",
+         c do
+      conn = preview(c.conn, c.administrator, %{environment: c.production.name})
+
+      assert %{
+               "application" => application,
+               "known" => false,
+               "environment" => environment,
+               "digest" => "sha256:" <> _,
+               "authority_digest" => "sha256:" <> _,
+               "in_force" => nil,
+               "authority" => "changed",
+               "diff" => %{"roles_grown" => %{}, "roles_shrunk" => %{}},
+               "described" => %{"capabilities" => %{}},
+               "register" => %{"needed" => true, "held" => true},
+               "needs" => needs,
+               "refusals" => []
+             } = json_response(conn, 200)
+
+      assert environment == c.production.name
+      assert Enum.all?(needs, &match?(%{"need" => _, "engine" => _, "bound" => _}, &1))
+      assert Repo.aggregate(Ehos.Deployments.Deployment, :count) == 0
+      assert Ehos.Applications.get_application_by_name(application) == nil
+    end
+
+    test "says why the deployment would be refused, with each need it cannot bind", c do
+      staging = environment_fixture()
+
+      conn = preview(c.conn, c.administrator, %{environment: staging.name})
+
+      assert %{"refusals" => [_ | _], "needs" => needs} = json_response(conn, 200)
+      assert Enum.any?(needs, &match?(%{"refused" => _}, &1))
+    end
+
+    test "is refused and recorded as the deploy page refuses and records the same preview", c do
+      stranger = person_fixture()
+      document = File.read!(@v2)
+
+      assert {:error, :forbidden} =
+               Ehos.Deployments.preview(Scope.for_person(stranger), c.production, document)
+
+      [console] = preview_refusals()
+
+      conn = preview(c.conn, stranger, %{environment: c.production.name}, document)
+
+      assert json_response(conn, 403) == %{
+               "error" => "forbidden",
+               "message" =>
+                 "Deploying this application to #{c.production.name} needs " <>
+                   "ehos.application.deploy for it there, and ehos.application.register as well " <>
+                   "for a manifest that puts another authority in force."
+             }
+
+      [api] = preview_refusals() -- [console]
+      assert api.via == :api
+
+      # `via` is the surface itself, and differs by design.
+      kept = [
+        :actor_id,
+        :action,
+        :capability,
+        :outcome,
+        :reason,
+        :application_id,
+        :environment_id,
+        :subject_id,
+        :details
+      ]
+
+      assert Map.take(api, kept) == Map.take(console, kept)
+    end
+
+    test "is 404 for a name no environment has, and 422 without one or for a manifest refused",
+         c do
+      conn = preview(c.conn, c.administrator, %{environment: "nowhere"})
+      assert %{"error" => "not_found"} = json_response(conn, 404)
+
+      conn = preview(build_conn(), c.administrator, %{})
+
+      assert %{"error" => "invalid", "message" => "A deployment's preview needs" <> _} =
+               json_response(conn, 422)
+
+      conn = preview(build_conn(), c.administrator, %{environment: c.production.name}, "{")
+      assert %{"error" => "invalid", "reasons" => [_ | _]} = json_response(conn, 422)
+    end
+
+    test "answers at /api/v1 alone" do
+      routes = for r <- Phoenix.Router.routes(EhosWeb.Router), do: {r.verb, r.path}
+      assert {:post, "/api/v1/deployments/preview"} in routes
+      refute {:post, "/api/deployments/preview"} in routes
+    end
+  end
 end
