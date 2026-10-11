@@ -197,7 +197,7 @@ from the console's **Credentials** page, and the file as the body:
 
 ```bash
 curl --fail-with-body -H "Authorization: Bearer $EHOS_CREDENTIAL" \
-  --data-binary @ehos.yaml https://ehos.example.com/api/ehos-yaml/check
+  --data-binary @ehos.yaml https://ehos.example.com/api/v1/ehos-yaml/check
 ```
 
 | Status | Body | When |

@@ -1,7 +1,8 @@
 defmodule EhosWeb.DiscoveryController do
   @moduledoc """
-  `GET /api/v1`: what this EHOS is and what it works with (D-91), for any credential for its API;
-  people hold them today, and agents will (D-31). It needs no capability: it says nothing about what the installation
+  `GET /api/v1`: what this EHOS is and what it works with (D-91), for any credential for its API:
+  a person's, an application's workload's (D-81), which is a client of the API too, and an agent's
+  once agents hold credentials (D-31). It needs no capability: it says nothing about what the installation
   holds, only which build it runs, the interfaces it produces and accepts, the versions of other
   components it requires, and the routes of `/api/v1`.
 

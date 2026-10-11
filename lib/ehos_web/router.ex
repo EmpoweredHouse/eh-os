@@ -24,6 +24,9 @@ defmodule EhosWeb.Router do
 
     # D-33: a credential for the audience `ehos`; each call is authorized by the function it reaches.
     plug EhosWeb.Plugs.APIAuth
+
+    # D-91: the old paths, /api/…, say they are deprecated.
+    plug EhosWeb.Plugs.DeprecatedAPI
   end
 
   scope "/", EhosWeb do
@@ -97,11 +100,20 @@ defmodule EhosWeb.Router do
   pipeline :api_reading_people do
     plug :accepts, ["json"]
     plug EhosWeb.Plugs.APIAuth, workloads: true
+    plug EhosWeb.Plugs.DeprecatedAPI
   end
 
-  # D-91: what this EHOS is and what it works with, for any credential for its API.
+  # D-91: what this EHOS is and what it works with, for any credential for its API, a workload's
+  # included, since a workload reading the people is a client of `ehos.api` too; at most 600 calls
+  # a minute per principal.
+  pipeline :discovery_api do
+    plug :accepts, ["json"]
+    plug EhosWeb.Plugs.APIAuth, workloads: true
+    plug EhosWeb.Plugs.RateLimit, name: :discovery_api, limit: 600, window_ms: 60_000
+  end
+
   scope "/api/v1", EhosWeb do
-    pipe_through :api
+    pipe_through :discovery_api
 
     get "/", DiscoveryController, :show
   end

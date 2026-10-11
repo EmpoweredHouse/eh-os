@@ -248,7 +248,8 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
       for %{path: "/api" <> _ = path, verb: verb} <- Phoenix.Router.routes(EhosWeb.Router),
           {verb, String.replace_prefix(path, "/api/v1/", "/api/")} not in [
             {:get, "/api/people"},
-            {:get, "/api/people/:id"}
+            {:get, "/api/people/:id"},
+            {:get, "/api/v1"}
           ],
           do: {verb, String.replace(path, ":id", id)}
 

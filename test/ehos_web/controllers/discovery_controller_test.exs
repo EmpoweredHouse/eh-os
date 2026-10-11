@@ -65,13 +65,30 @@ defmodule EhosWeb.DiscoveryControllerTest do
     assert Enum.sort(old) == Enum.sort(v1)
   end
 
-  test "an old path answers as its /api/v1 route does", %{conn: conn} do
+  test "an old path answers as its /api/v1 route does, and says it is deprecated", %{conn: conn} do
     person = person_fixture()
+    old = conn |> as(Scope.for_person(person)) |> get("/api/me/roles")
+    new = build_conn() |> as(Scope.for_person(person)) |> get(~p"/api/v1/me/roles")
 
-    assert conn |> as(Scope.for_person(person)) |> get("/api/me/roles") |> json_response(200) ==
-             build_conn()
-             |> as(Scope.for_person(person))
-             |> get(~p"/api/v1/me/roles")
-             |> json_response(200)
+    assert json_response(old, 200) == json_response(new, 200)
+    assert get_resp_header(old, "deprecation") == ["@1791676800"]
+    assert get_resp_header(new, "deprecation") == []
+  end
+
+  test "an old path reads a document as sent, as its /api/v1 route does", %{conn: conn} do
+    # Without the raw body at the old path, the controller would fail on a missing body.
+    assert %{"valid" => false, "errors" => [%{"path" => "schema"}]} =
+             conn
+             |> as(Scope.for_person(person_fixture()))
+             |> put_req_header("content-type", "application/yaml")
+             |> post("/api/ehos-yaml/check", "schema: ehos.yaml/v9\n")
+             |> json_response(422)
+  end
+
+  test "does not list itself among the routes below it", %{conn: conn} do
+    %{"routes" => routes} =
+      conn |> as(Scope.for_person(person_fixture())) |> get(~p"/api/v1") |> json_response(200)
+
+    refute Enum.any?(routes, &(&1["path"] == "/api/v1"))
   end
 end

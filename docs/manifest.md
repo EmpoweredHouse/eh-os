@@ -30,7 +30,7 @@ the audience `ehos` from the console's **Credentials** page
 ```bash
 curl --fail-with-body -H "Authorization: Bearer $EHOS_CREDENTIAL" \
   -H "Content-Type: application/json" --data-binary @manifest.json \
-  https://ehos.example.com/api/applications/manifests
+  https://ehos.example.com/api/v1/applications/manifests
 ```
 
 | Status | Body | When |
@@ -78,7 +78,7 @@ environment's name and the image, pinned by digest, as parameters:
 ```bash
 curl --fail-with-body -H "Authorization: Bearer $EHOS_CREDENTIAL" \
   -H "Content-Type: application/json" --data-binary @manifest.json \
-  "https://ehos.example.com/api/deployments?environment=production&image=ghcr.io/example/ledger@sha256:$DIGEST"
+  "https://ehos.example.com/api/v1/deployments?environment=production&image=ghcr.io/example/ledger@sha256:$DIGEST"
 ```
 
 | Status | Body | When |

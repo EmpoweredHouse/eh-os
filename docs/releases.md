@@ -112,7 +112,8 @@ documents already are, `<name>/v<N>`:
 A document's version is in the document (`schema:`), and the API's in its URL, `/api/v1`. Before
 1.0 `ehos.api/v1` may still change in a minor release, with a **Breaking:** line; `/api/v2` opens
 only when old clients must keep working past a break. The routes answered at `/api/…` before,
-and still do through 0.5; 0.6 removes them.
+and still do through 0.5, each answer with a `deprecation` header (RFC 9745); 0.6 removes them. A
+page's `link` to the next one names its `/api/v1` path, whichever path the page was asked at.
 `ehos.credential` and `eh_os_contract.api` carry theirs only in releases.
 
 A version is raised when a consumer of the previous one would read the new one wrongly. A
@@ -121,7 +122,8 @@ produces, and each one's `requires` holds.
 
 ## What an installation says about itself: `GET /api/v1`
 
-Any credential for EHOS's API may ask, and needs no capability. The answer is
+Any credential for EHOS's API may ask, an application's workload's included, and needs no
+capability; at most 600 calls a minute per principal. The answer is
 `Ehos.Version.describe/1`, the same fields as EHOS's `release.json` without `schema` and `image`,
 and the routes of `/api/v1`, read from the router:
 
@@ -140,7 +142,8 @@ and the routes of `/api/v1`, read from the router:
 
 - `requires.ehosctl` is the oldest `ehosctl` this EHOS serves in full. It is raised in the pull
   request that changes or removes a route `ehosctl` uses, beside that change's **Breaking:** line.
-- `routes` lists every route, so a client can tell an EHOS that lacks one before calling it.
+- `routes` lists every route below `/api/v1`, so a client can tell an EHOS that lacks one before
+  calling it.
 - Without a credential the answer is 401, as for every route of the API.
 
 ## `release.json`

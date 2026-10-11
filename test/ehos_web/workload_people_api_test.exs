@@ -309,6 +309,27 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
       assert Enum.all?(events("person.read", :refused), &(&1.actor_id == workload.id))
     end
 
+    test "reads them at the old paths too, through 0.5, and is refused elsewhere there", c do
+      token = credential(c)
+      {:ok, _} = agree(c)
+
+      conn = api(c, token, :get, "/api/people")
+      assert %{"people" => [_ | _]} = json_response(conn, 200)
+      assert get_resp_header(conn, "deprecation") != []
+
+      assert c |> api(token, :get, "/api/people/#{c.admin.person.id}") |> json_response(200)
+
+      assert c
+             |> api(token, :post, "/api/people", %{email: "x@example.com"})
+             |> json_response(403)
+    end
+
+    test "may ask what this EHOS is, as any client of its API", c do
+      token = credential(c)
+
+      assert %{"component" => "ehos"} = c |> api(token, :get, ~p"/api/v1") |> json_response(200)
+    end
+
     test "never lists the disabled, which only a manager may ask for", c do
       {:ok, _} = agree(c)
       token = credential(c)
