@@ -766,18 +766,32 @@ defmodule Ehos.Dev.ServerCheck do
     do: {:error, "`kubectl` is not installed. Run `mix ehos.doctor` to see what is missing"}
 
   @doc """
-  What a console script printed, made safe for a CI log: its result line, credentials and
-  one-time sign-in links taken out.
+  What a console script printed, made safe for a CI log: its result line taken out, and what
+  `redact/1` takes out.
 
       iex> Ehos.Dev.ServerCheck.redact("DONE {}\\n/people/log-in/abc eyJa.eyJb.sig", ~r/^DONE (.+)$/m, "DONE")
       "DONE [redacted]\\n/people/log-in/[token] [credential]"
   """
   @spec redact(String.t(), Regex.t(), String.t()) :: String.t()
-  def redact(output, line, marker) do
+  def redact(output, line, marker),
+    do: output |> String.replace(line, marker <> " [redacted]") |> redact()
+
+  @doc """
+  What a command printed, made safe for a CI log: a credential, a one-time sign-in link, and an
+  address with a query, which a sign-in's request and its answer are (they carry its state and its
+  code), taken out. The cluster tests show `ehosctl`'s output through it too.
+
+      iex> Ehos.Dev.ServerCheck.redact("https://e.test/people/log-in/abc eyJa.eyJb.sig")
+      "https://e.test/people/log-in/[token] [credential]"
+      iex> Ehos.Dev.ServerCheck.redact("go to https://e.test/oauth/authorize?state=s, then")
+      "go to [address] then"
+  """
+  @spec redact(String.t()) :: String.t()
+  def redact(output) do
     output
-    |> String.replace(line, marker <> " [redacted]")
     |> String.replace(~r/eyJ[\w-]+\.[\w-]+\.[\w-]+/, "[credential]")
     |> String.replace(~r{/people/log-in/\S+}, "/people/log-in/[token]")
+    |> String.replace(~r{\bhttps?://[^\s?]*\?\S*}, "[address]")
   end
 
   ## Requests at the server's addresses

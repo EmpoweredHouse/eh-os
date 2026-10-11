@@ -652,8 +652,9 @@ jobs:
         || (github.event_name == 'pull_request' && !github.event.pull_request.draft))
       && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     runs-on: ubuntu-24.04
-    # A run takes about twenty minutes. The bound also ends the job's token, which the cluster holds
-    # (below), sooner than GitHub's six hours.
+    # A run took 31 to 33 minutes on 11 October 2026, before Stage 7's closing test, which adds an
+    # estimated five more, about ten when ehos-ledger's build is not cached. The bound also ends
+    # the job's token, which the cluster holds (below), sooner than GitHub's six hours.
     timeout-minutes: 60
     permissions:
       contents: read
@@ -662,6 +663,8 @@ jobs:
       packages: read
     env:
       MIX_ENV: test
+      # The commit of ehos-ledger Stage 7's closing test runs `ehosctl verify` on (below).
+      EHOS_LEDGER_COMMIT: e21697c57e09b48251c46c703cf0c811b78f43b9
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -743,6 +746,126 @@ jobs:
           GIT_CONFIG_VALUE_0: https://github.com/EmpoweredHouse/eh-os-contract
         run: mix deps.get --only prod
 
+      # Stage 7's closing test (test/cluster/ehosctl_test.exs) runs `ehosctl verify` on ehos-ledger,
+      # a real application: test/apps/ledger has no ehos.yaml, tests or .tool-versions to verify.
+      # The same App mints a token that may only read ehos-ledger, which it must be installed on.
+      - id: ehos-ledger
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          app-id: ${{ secrets.EHOS_CI_APP_ID }}
+          private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ehos-ledger
+          permission-contents: read
+
+      # At a commit, as every other input of this job is pinned: a change to ehos-ledger reaches
+      # eh-os's CI when this line moves, not on a pull request about something else.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: EmpoweredHouse/ehos-ledger
+          ref: ${{ env.EHOS_LEDGER_COMMIT }}
+          token: ${{ steps.ehos-ledger.outputs.token }}
+          path: ehos-ledger
+          persist-credentials: false
+
+      # Out of eh-os's checkout, where the checkout has to put it: mise reads every .tool-versions
+      # above the directory it runs in, and eh-os's names the cluster tools, which `mise exec`
+      # would then install.
+      - name: Move ehos-ledger out of eh-os's checkout
+        run: mv ehos-ledger "$RUNNER_TEMP/ehos-ledger"
+
+      # `verify` runs each gate through `mise exec`, under the application's own .tool-versions
+      # (Ehosctl.Mise). The action installs mise alone, its binary checked against the SHA-256 of
+      # 2026.9.12's linux-x64 build, and leaves later steps' environment as it was but for mise's
+      # directory on the PATH: no tools, no cache, no shims on the PATH, so every other step runs
+      # the toolchain setup-beam installed; no token for mise (`github_token: ""`), which would
+      # otherwise reach every later step as MISE_GITHUB_TOKEN; no `mise env` exported, and its
+      # `mise ls` run where no configuration is. It exports MISE_YES and MISE_TRUSTED_CONFIG_PATHS
+      # only when they are unset, so they are set for this step alone and none of its values reaches
+      # a later one (mise trusts every configuration in CI regardless). The binary's pinned sha256
+      # replaces the action's check of mise's signed checksums, and fails closed.
+      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+        env:
+          MISE_YES: "0"
+          MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}/mise-trusts-nothing
+        with:
+          version: 2026.9.12
+          sha256: e79ae57945034903aee8aa2ea66b4c7ca9cd4f4edd5a8a78a589cbae6d0f428a
+          install: false
+          cache: false
+          add_shims_to_path: false
+          github_token: ""
+          env: false
+          export_path: false
+          log_level: ""
+          working_directory: ${{ runner.temp }}
+
+      # ehos-ledger pins the Erlang and Elixir eh-os pins, so the ones setup-beam installed are
+      # linked into mise under those names, in seconds, where installing them would take minutes.
+      # When the two pins part, this fails rather than run ehos-ledger under another toolchain.
+      - name: Give mise the Erlang and Elixir ehos-ledger pins
+        run: |
+          set -euo pipefail
+          ledger="$RUNNER_TEMP/ehos-ledger/.tool-versions"
+          for tool in erlang elixir; do
+            ours=$(awk -v tool="$tool" '$1 == tool { print $2 }' .tool-versions)
+            theirs=$(awk -v tool="$tool" '$1 == tool { print $2 }' "$ledger")
+            if [ -z "$ours" ] || [ "$ours" != "$theirs" ]; then
+              echo "::error::ehos-ledger's .tool-versions names $tool ${theirs:-nothing}, eh-os's ${ours:-nothing}: move the commit this job checks out to one that pins eh-os's"
+              exit 1
+            fi
+          done
+          mise link "erlang@$(awk '$1 == "erlang" { print $2 }' .tool-versions)" \
+            "$(dirname "$(dirname "$(command -v erl)")")"
+          mise link "elixir@$(awk '$1 == "elixir" { print $2 }' .tool-versions)" \
+            "$(dirname "$(dirname "$(command -v elixir)")")"
+          mise -C "$RUNNER_TEMP/ehos-ledger" exec -- elixir --version
+
+      # ehos-ledger's dependencies and build, for its commit and this toolchain, so `verify`'s
+      # gates compile only what changed rather than all of it on every run.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/ehos-ledger/deps
+            ${{ runner.temp }}/ehos-ledger/_build
+          key: ehos-ledger-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ env.EHOS_LEDGER_COMMIT }}
+
+      # ehos-ledger depends on eh-os-contract and ehos-tools, both private, so this step reads
+      # them with the tokens above, as the step for test/apps/ledger does, and runs ehos-ledger's
+      # `mix.exs` and those it locks with them: the same people may change them. `verify`'s own
+      # `deps.get --check-locked` then finds everything at its locked commit and fetches nothing.
+      - name: Fetch ehos-ledger's dependencies
+        working-directory: ${{ runner.temp }}/ehos-ledger
+        env:
+          GIT_CONFIG_COUNT: "2"
+          GIT_CONFIG_KEY_0: url.https://x-access-token:${{ steps.eh-os-contract.outputs.token }}@github.com/EmpoweredHouse/eh-os-contract.insteadOf
+          GIT_CONFIG_VALUE_0: https://github.com/EmpoweredHouse/eh-os-contract
+          GIT_CONFIG_KEY_1: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/ehos-tools.insteadOf
+          GIT_CONFIG_VALUE_1: https://github.com/EmpoweredHouse/ehos-tools
+        run: mise exec -- mix deps.get --only test
+
+      # ehos-ledger's tests use PostgreSQL as its config/test.exs names it, postgres:postgres on
+      # localhost:5432; eh-os's own (below) is on 5434, as ehos:ehos. postgres:18-alpine, the tag
+      # eh-os's docker-compose.yml names, pinned here by its digest of 11 October 2026 (the file
+      # follows the tag, so the two can drift), on the loopback address only, checked ready over
+      # TCP as that file checks it. Nothing else of the runner changes, and it goes with the runner.
+      - name: Start PostgreSQL for ehos-ledger's tests
+        run: |
+          set -euo pipefail
+          docker run --detach --name ehos-ledger-postgres --publish 127.0.0.1:5432:5432 \
+            --env POSTGRES_PASSWORD=postgres \
+            --health-cmd "pg_isready -h 127.0.0.1 -U postgres" --health-interval 2s \
+            postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+          for _ in $(seq 60); do
+            if [ "$(docker inspect --format '{{.State.Health.Status}}' ehos-ledger-postgres)" = healthy ]; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs ehos-ledger-postgres
+          echo "::error::PostgreSQL for ehos-ledger's tests was not ready within two minutes"
+          exit 1
+
       - name: Bring up the cluster
         env:
           GITHUB_TOKEN: ${{ steps.ehos-tools.outputs.token }}
@@ -802,10 +925,30 @@ jobs:
       - name: Start PostgreSQL
         run: docker compose up --detach --wait
 
+      # Stage 7's closing test downloads ehosctl's release from ehos-tools, which is private, with a
+      # token minted here, since the one above may have lived most of its hour by the time the test
+      # runs. It reads ehos-tools alone. test/test_helper.exs takes it out of the environment before
+      # any test runs, so no process a cluster test starts inherits it; until then the step's own
+      # `mix` and the test aliases before the suite (`ecto.create`, `ecto.migrate`) hold it, and
+      # Linux keeps it in the starting environment of this step's shell and the test's BEAM
+      # (`/proc/<pid>/environ`), which ehos-ledger's code verify runs could read as the same user.
+      # A token of the same scope already reached ehos-ledger's `mix.exs` in its deps step.
+      - id: ehosctl-release
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          app-id: ${{ secrets.EHOS_CI_APP_ID }}
+          private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ehos-tools
+          permission-contents: read
+
       # D-26's role checks, the rest of Stage 3's cluster checks, Stage 4's closing test, which
-      # builds and deploys the ledger application itself, and step 6c's, which deploys ehos-ledger's
-      # image by digest (test/cluster).
+      # builds and deploys the ledger application itself, step 6c's, which deploys ehos-ledger's
+      # image by digest, and Stage 7's, which runs the released ehosctl (test/cluster).
       - name: Cluster tests
+        env:
+          EHOSCTL_RELEASE_TOKEN: ${{ steps.ehosctl-release.outputs.token }}
+          EHOS_LEDGER_CHECKOUT: ${{ runner.temp }}/ehos-ledger
         run: mix test --only cluster
 
       # Also when the job's bound cancels it, the hang the bound is for.

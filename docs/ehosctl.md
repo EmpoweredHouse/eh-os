@@ -17,17 +17,17 @@ words, starting with "None:".
 | --- | --- | --- |
 | GET | /api/v1 | `ehosctl versions`, and any command when this installation lacks its route |
 | GET | /api/v1/applications/:name/versions | `ehosctl apps show`; `ehosctl apps review` and `apps activate` to find a version given by a short digest |
-| GET | /api/v1/applications/:name/environments/:environment/sign-in | EmpoweredHouse/ehos-tools#110: `ehosctl apps sign-in list` |
-| POST | /api/v1/applications/:name/environments/:environment/sign-in/:client | EmpoweredHouse/ehos-tools#110: `ehosctl apps sign-in agree` |
-| DELETE | /api/v1/applications/:name/environments/:environment/sign-in/:client | EmpoweredHouse/ehos-tools#110: `ehosctl apps sign-in withdraw` |
-| POST | /api/v1/applications/:name/environments/:environment/people | EmpoweredHouse/ehos-tools#110: `ehosctl people agree` |
-| DELETE | /api/v1/applications/:name/environments/:environment/people | EmpoweredHouse/ehos-tools#110: `ehosctl people withdraw` |
+| GET | /api/v1/applications/:name/environments/:environment/sign-in | `ehosctl apps sign-in list` |
+| POST | /api/v1/applications/:name/environments/:environment/sign-in/:client | `ehosctl apps sign-in agree` |
+| DELETE | /api/v1/applications/:name/environments/:environment/sign-in/:client | `ehosctl apps sign-in withdraw` |
+| POST | /api/v1/applications/:name/environments/:environment/people | `ehosctl people agree` |
+| DELETE | /api/v1/applications/:name/environments/:environment/people | `ehosctl people withdraw` |
 | POST | /api/v1/applications/:name/versions/:digest/activate | `ehosctl apps activate` |
 | GET | /api/v1/applications/:name/versions/:digest/review | `ehosctl apps review`; `ehosctl apps activate`, for the version it replaces |
 | POST | /api/v1/applications/manifests | `ehosctl apps register` |
 | GET | /api/v1/audit | `ehosctl audit` |
 | POST | /api/v1/deployments | `ehosctl deploy` |
-| POST | /api/v1/deployments/preview | EmpoweredHouse/ehos-tools#109: `ehosctl deploy --preview` |
+| POST | /api/v1/deployments/preview | `ehosctl deploy --preview` |
 | POST | /api/v1/ehos-yaml/check | `ehosctl verify` |
 | GET | /api/v1/environments | `ehosctl env list` |
 | POST | /api/v1/environments | `ehosctl env create` |
@@ -41,16 +41,16 @@ words, starting with "None:".
 | POST | /api/v1/me/agents | `ehosctl agents create` |
 | GET | /api/v1/me/applications | `ehosctl apps`, `ehosctl call`, `ehosctl credential` |
 | GET | /api/v1/me/roles | `ehosctl roles` |
-| GET | /api/v1/me/terminals | EmpoweredHouse/ehos-tools#111: `ehosctl terminals` |
-| DELETE | /api/v1/me/terminals/:id | EmpoweredHouse/ehos-tools#111: `ehosctl terminals sign-out` |
-| GET | /api/v1/people-agreements | EmpoweredHouse/ehos-tools#110: `ehosctl people agreements` |
+| GET | /api/v1/me/terminals | `ehosctl terminals` |
+| DELETE | /api/v1/me/terminals/:id | `ehosctl terminals sign-out` |
+| GET | /api/v1/people-agreements | `ehosctl people agreements` |
 | GET | /api/v1/people | `ehosctl people list`; `people show`, `rename`, `disable` and `enable` to find a person named by email |
 | POST | /api/v1/people | `ehosctl people invite` |
 | GET | /api/v1/people/:id | `ehosctl people show` |
 | PATCH | /api/v1/people/:id | `ehosctl people rename` |
 | POST | /api/v1/people/:id/disable | `ehosctl people disable` |
 | POST | /api/v1/people/:id/enable | `ehosctl people enable` |
-| DELETE | /api/v1/people/:id/terminals | EmpoweredHouse/ehos-tools#111: `ehosctl people sign-out` |
+| DELETE | /api/v1/people/:id/terminals | `ehosctl people sign-out` |
 | GET | /api/v1/resources | `ehosctl resources list` |
 | POST | /api/v1/resources/:name/classify | `ehosctl resources classify` |
 | GET | /api/v1/role-bindings | `ehosctl role-bindings list` |
