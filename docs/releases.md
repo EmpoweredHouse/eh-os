@@ -129,7 +129,7 @@ Every release carries `release.json`, schema `ehos.release/v1`. A field is only 
 | `commit` | string | the commit the tag names |
 | `produces` | list of strings | the interfaces it produces, `<name>/v<N>` |
 | `accepts` | list of strings | the interfaces it accepts, `<name>/v<N>`, every version it still reads |
-| `requires` | object | component name to an Elixir version requirement, `">= 0.3.0-dev"` |
+| `requires` | object | a component's or a package's name to an Elixir version requirement, `">= 0.3.0-dev"`; for `ehos_app`, what it writes into a new application |
 | `image` | string | `ehos` only: the image index, `ghcr.io/empoweredhouse/ehos@sha256:…` |
 | `pins` | object | `ehosctl` only: component name to the version it creates from, `{"ehos_app": "0.6.1"}` |
 | `packages` | object | `eh_os_contract` only: each package's name to its version |
