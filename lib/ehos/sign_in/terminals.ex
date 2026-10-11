@@ -3,7 +3,9 @@ defmodule Ehos.SignIn.Terminals do
   A person's sign-ins from the terminal (D-89), as the console lists them: when each was made, when
   it was last used and when it ends at the latest. The person revokes any of theirs, a lost
   laptop's for one, and a people manager revokes a person's, as they can disable the person. Each
-  revocation is recorded as `sign_in.revoke`, like `ehosctl logout`'s.
+  revocation is recorded as `sign_in.revoke`, like `ehosctl logout`'s, with `how: "terminals"`
+  where `ehosctl logout`'s says `"logout"`: the console and EHOS's API (P-4, #375) revoke the same
+  way, and the record's `via` says which of them asked.
 
   A sign-in is one family of refresh tokens of the client `ehosctl`; its one live token says when
   it was last renewed.
@@ -50,14 +52,17 @@ defmodule Ehos.SignIn.Terminals do
     if own?(scope, person_id) and not live?(person_id, id) do
       {:error, :not_found}
     else
-      decide(scope, person_id, fn -> revoke_one(person_id, id) end)
+      scope |> decide(person_id, :person, fn -> revoke_one(person_id, id) end) |> one()
     end
   end
+
+  defp one({:ok, 1}), do: :ok
+  defp one({:error, reason}), do: {:error, reason}
 
   defp revoke_one(person_id, id) do
     if live?(person_id, id) do
       :ok = RefreshStore.revoke_family(id)
-      {:ok, %{"families" => [id]}}
+      {:ok, %{"families" => [id]}, person_id}
     else
       {:error, :not_found}
     end
@@ -68,61 +73,77 @@ defmodule Ehos.SignIn.Terminals do
   way to sign a person's terminals out without disabling them. As a password change does
   (`Ehos.SignIn.sign_out_terminals/1`), it spends their codes not yet exchanged too, so one issued
   a moment before cannot start a sign-in after. Recorded even when there was nothing to sign out,
-  since spending a code is a decision about the person. `:not_found` for no such person.
+  since spending a code is a decision about the person. Answers how many sign-ins it ended.
+
+  It is a people manager's decision whoever is named, the manager themselves included, and is
+  recorded with `ehos.people.manage`: anyone else is refused, and recorded, before `person_id` is
+  read, an id that is no UUID included. A person signs their own terminals out one by one with
+  `revoke/3`. `:not_found`, recorded, for a people manager naming no one.
   """
-  @spec revoke_all(Scope.t() | nil, Ecto.UUID.t()) :: :ok | {:error, :forbidden | :not_found}
+  @spec revoke_all(Scope.t() | nil, String.t()) ::
+          {:ok, non_neg_integer()} | {:error, :forbidden | :not_found}
   def revoke_all(scope, person_id) do
-    case Ecto.UUID.cast(person_id) do
-      {:ok, person_id} -> decide(scope, person_id, fn -> revoke_every(person_id) end)
-      :error -> {:error, :not_found}
-    end
+    decide(scope, person_id, :manager, fn -> revoke_every(person_id) end)
   end
 
   # Under the lock a code exchange holds shared, so the families listed are the families revoked.
-  defp revoke_every(person_id) do
-    if Repo.exists?(from p in Person, where: p.id == ^person_id) do
+  defp revoke_every(given) do
+    with {:ok, person_id} <- Ecto.UUID.cast(given),
+         true <- Repo.exists?(from p in Person, where: p.id == ^person_id) do
       :ok = SignIn.lock_terminals(person_id, :exclusive)
       families = Enum.map(live(person_id), & &1.id)
       :ok = SignIn.sign_out_terminals(person_id)
-      {:ok, %{"families" => families}}
+      {:ok, %{"families" => families}, person_id}
     else
-      {:error, :not_found}
+      _none -> {:error, :not_found}
     end
   end
 
   # D-47: who may is read under the lock every change to role bindings takes, so a manager whose
-  # binding is removed meanwhile is refused.
-  defp decide(scope, person_id, act) do
+  # binding is removed meanwhile is refused; someone who may not is refused before it, so they
+  # cannot hold every change to the bindings up (`Ehos.Accounts.may_manage_people/3`). `:person`
+  # lets the person themselves through. A subject as given that names nobody is kept aside by
+  # `Audit`; the row of a decision names the person as the act found them.
+  defp decide(scope, person_id, who, act) do
+    own? = who == :person and own?(scope, person_id)
+
     entry =
-      [subject_id: person_id, details: %{"client_id" => Client.terminal_id(), "how" => "console"}] ++
-        if own?(scope, person_id), do: [], else: [capability: @manage]
+      [
+        subject_id: person_id,
+        details: %{"client_id" => Client.terminal_id(), "how" => "terminals"}
+      ] ++
+        if own?, do: [], else: [capability: @manage]
 
-    result =
-      Audit.decide(scope, "sign_in.revoke", entry, fn ->
-        :ok = Authority.lock_bindings(:shared)
-
-        with true <- may?(scope, person_id) || {:error, :forbidden},
-             {:ok, details} <- act.() do
-          {:ok, :ok, details: Map.put(details, "count", length(details["families"]))}
-        end
-      end)
-
-    case result do
-      {:ok, :ok} -> :ok
-      {:error, reason} -> {:error, reason}
+    if own? or manager?(scope) do
+      Audit.decide(scope, "sign_in.revoke", entry, fn -> under_lock(scope, own?, act) end)
+    else
+      _ = Audit.refused(scope, "sign_in.revoke", :forbidden, entry)
+      {:error, :forbidden}
     end
   end
+
+  defp under_lock(scope, own?, act) do
+    :ok = Authority.lock_bindings(:shared)
+    if own? or manager?(scope), do: counted(act.()), else: {:error, :forbidden}
+  end
+
+  defp counted({:ok, details, subject_id}) do
+    count = length(details["families"])
+    {:ok, count, subject_id: subject_id, details: Map.put(details, "count", count)}
+  end
+
+  defp counted({:error, reason}), do: {:error, reason}
 
   defp own?(%Scope{person: %Person{disabled_at: nil, id: id}}, id), do: true
   defp own?(_scope, _person_id), do: false
 
   # The person themselves, or a people manager; never someone disabled.
-  defp may?(%Scope{person: %Person{disabled_at: nil, id: id}}, id), do: true
+  defp may?(scope, person_id), do: own?(scope, person_id) or manager?(scope)
 
-  defp may?(%Scope{person: %Person{disabled_at: nil} = person}, _person_id),
+  defp manager?(%Scope{person: %Person{disabled_at: nil} = person}),
     do: Authority.allowed?(person, @manage, :platform)
 
-  defp may?(_scope, _person_id), do: false
+  defp manager?(_scope), do: false
 
   defp live?(person_id, family) do
     Repo.exists?(from t in terminals(person_id), where: t.family_id == ^family)

@@ -163,6 +163,14 @@ defmodule EhosWeb.PersonLive.Settings do
 
   defp at(%DateTime{} = at), do: Calendar.strftime(at, "%Y-%m-%d %H:%M UTC")
 
+  @doc """
+  What the settings say of a terminal's sign-out refused, which EHOS's API says too
+  (`EhosWeb.MeController`, #375).
+  """
+  @spec terminal_refusal(:forbidden | :not_found) :: String.t()
+  def terminal_refusal(:not_found), do: "That terminal is signed out already."
+  def terminal_refusal(:forbidden), do: "Sign in to sign a terminal out."
+
   @impl true
   def handle_event("sign_out_terminal", %{"id" => id}, socket) when is_binary(id) do
     scope = socket.assigns.current_scope
@@ -174,10 +182,10 @@ defmodule EhosWeb.PersonLive.Settings do
 
       {:error, :not_found} ->
         {:noreply,
-         socket |> stream_terminals() |> put_flash(:error, "That terminal is signed out already.")}
+         socket |> stream_terminals() |> put_flash(:error, terminal_refusal(:not_found))}
 
       {:error, :forbidden} ->
-        {:noreply, put_flash(socket, :error, "Sign in to sign a terminal out.")}
+        {:noreply, put_flash(socket, :error, terminal_refusal(:forbidden))}
     end
   end
 

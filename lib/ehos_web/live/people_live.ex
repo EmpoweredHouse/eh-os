@@ -298,7 +298,7 @@ defmodule EhosWeb.PeopleLive do
 
   def handle_event("sign_out_terminals", %{"id" => id}, socket) do
     with %Person{} = person <- Accounts.get_person(id),
-         :ok <- Terminals.revoke_all(socket.assigns.current_scope, person.id) do
+         {:ok, _count} <- Terminals.revoke_all(socket.assigns.current_scope, person.id) do
       {:noreply, put_flash(socket, :info, "Every terminal of #{person.email} is signed out.")}
     else
       nil -> {:noreply, put_flash(socket, :error, "That person no longer exists.")}
@@ -392,9 +392,17 @@ defmodule EhosWeb.PeopleLive do
     do: "That application no longer asks to read the people there."
 
   # Step 5 records the refusals.
-  defp refusal(:forbidden, _email),
+  @doc """
+  What the people page says to someone without `ehos.people.manage`, which the people API says too
+  (`EhosWeb.PeopleController`).
+  """
+  @spec manage_refusal() :: String.t()
+  def manage_refusal,
     do:
-      "Inviting, renaming and disabling people, and signing out their terminals, needs ehos.people.manage."
+      "Inviting, renaming, disabling and enabling people, and signing out their terminals, " <>
+        "needs ehos.people.manage."
+
+  defp refusal(:forbidden, _email), do: manage_refusal()
 
   defp refusal(:joined, email),
     do: "#{email} has already joined. They can ask the login page for a sign-in link."

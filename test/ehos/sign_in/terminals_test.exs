@@ -63,7 +63,7 @@ defmodule Ehos.SignIn.TerminalsTest do
     assert live?(kept)
     assert [%Event{outcome: :allowed, subject_id: subject, details: details}] = revocations()
     assert subject == grace.id
-    assert details["how"] == "console"
+    assert details["how"] == "terminals"
   end
 
   test "a sign-in that is not theirs is not found", %{grace: grace, scope: scope} do
@@ -82,7 +82,7 @@ defmodule Ehos.SignIn.TerminalsTest do
     bind_role(manager, "ehos.administrator")
     hash = unexchanged_code(grace)
 
-    assert :ok = Terminals.revoke_all(Scope.for_person(manager), grace.id)
+    assert {:ok, 0} = Terminals.revoke_all(Scope.for_person(manager), grace.id)
     assert %{data: nil} = Repo.get!(Ehos.SignIn.Code, hash)
     assert [%Event{outcome: :allowed, details: %{"count" => 0}}] = revocations()
   end
@@ -144,10 +144,30 @@ defmodule Ehos.SignIn.TerminalsTest do
 
     hash = unexchanged_code(grace)
 
-    assert :ok = Terminals.revoke_all(Scope.for_person(manager), grace.id)
+    assert {:ok, _count} = Terminals.revoke_all(Scope.for_person(manager), grace.id)
     assert %{data: nil} = Repo.get!(Ehos.SignIn.Code, hash)
     # And marks when, so a code being redeemed meanwhile is refused at its exchange.
     assert %{terminals_signed_out_at: %DateTime{}} = Repo.reload!(grace)
+  end
+
+  test "signing every terminal of a person out is a people manager's, even of oneself",
+       %{grace: grace, scope: scope} do
+    issued = sign_in(grace)
+
+    assert {:error, :forbidden} = Terminals.revoke_all(scope, grace.id)
+    assert live?(issued)
+    assert [%Event{outcome: :refused, capability: "ehos.people.manage"}] = revocations()
+  end
+
+  # Ecto.UUID.cast/1 takes a UUID's 16 bytes too, which a path can carry when they are UTF-8.
+  test "a person named by their id's 16 bytes is recorded by their id as text", %{grace: grace} do
+    manager = person_fixture()
+    bind_role(manager, "ehos.administrator")
+    sign_in(grace)
+
+    assert {:ok, 1} = Terminals.revoke_all(Scope.for_person(manager), Ecto.UUID.dump!(grace.id))
+    assert [%Event{outcome: :allowed, subject_id: subject}] = revocations()
+    assert subject == grace.id
   end
 
   test "no such person is not found" do
@@ -166,7 +186,7 @@ defmodule Ehos.SignIn.TerminalsTest do
     second = sign_in(grace)
 
     assert [_, _] = Terminals.list(Scope.for_person(manager), grace.id)
-    assert :ok = Terminals.revoke_all(Scope.for_person(manager), grace.id)
+    assert {:ok, 2} = Terminals.revoke_all(Scope.for_person(manager), grace.id)
 
     refute live?(first) or live?(second)
 
