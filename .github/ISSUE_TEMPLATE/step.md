@@ -1,6 +1,6 @@
 ---
 name: Stage step
-about: One step of a roadmap stage (see the stage's plan in docs/plans/ and the stage-step-issue skill)
+about: One step of a roadmap stage (see the stage's plan in docs/plans/ and the ehos-dev:stage-issue skill)
 labels: [step]
 ---
 

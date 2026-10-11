@@ -31,7 +31,7 @@ them goes stale, so each place links to the next instead.
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Which stages, in what order, and which one is current? | When a stage starts or closes |
 | A stage's plan in [docs/plans/](docs/plans/) | Where is this stage, and which step is next? Its steps, a few lines each before they start, and a "Status / handoff" table: each step's state, issue and pull requests | When a step starts or ends |
 | A GitHub issue | Why and how was this step done, or what did a review leave? In short for anyone, then the technical detail, scope, done when, decisions with the options they beat, the review | While the work goes on; closed by the pull request that says `Closes #N`, or by hand after its closing comment when the work was merged in another repository |
-| A milestone | Everything one stage opened: its steps and the follow-ups its reviews filed | Created with the stage's plan, closed with the stage |
+| A milestone | Everything one stage opened: its steps and the follow-ups its reviews filed. Named as the roadmap names the stage (`Stage 9 · Browser sign-in through EHOS`), its description linking the plan | Created with the stage's plan, closed with the stage |
 | [docs/adr/](docs/adr/README.md) | Why is EHOS shaped this way? A decision past the threshold under [Decisions](#decisions), with the options considered | When such a decision is made; an accepted record is superseded, never rewritten |
 | [docs/evidence/](docs/evidence/) | What proves a stage is done? | Once, when the stage closes |
 | A pull request | What changed in the code, how it was tested, what the review found | Once, when it is opened and as review comments are settled |
@@ -64,8 +64,9 @@ records. Steps finished before 6 October 2026 keep their rows in their plans and
 8. **When the stage closes**, its evidence record is written from the milestone's closing comments, the
    milestone is closed, and the roadmap's status line names the next stage.
 
-The `stage-step-issue` skill (`.claude/skills/stage-step-issue/`) is the same procedure for an
-assistant, with how an issue is written.
+The `ehos-dev:stage-issue` skill is the same procedure for an assistant, with how an issue is written.
+It comes from the `ehos-dev` plugin ("Versions and releases"), which eh-os, ehos-tools and
+eh-os-contract share, and reads this section and the one before it for what is this repository's.
 
 ## Following a line back to its reason
 
@@ -201,7 +202,8 @@ A change that gives one of them something new considers the others in the same s
   ([D-91](docs/adr/0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md)).
 - The `ehos-dev:release` skill applies those rules. It comes from the `ehos-dev` plugin, which
   ehos-tools publishes as a Claude Code marketplace and `.claude/settings.json` enables, pinned to
-  its tag `ehos-dev-vX.Y.Z`; a new version of the plugin is taken by moving that `ref`. On a machine
+  its tag `ehos-dev-vX.Y.Z`; a new version of the plugin is taken by moving that `ref`, and a session
+  picks it up after `/reload-plugins` or a restart. On a machine
   without a GitHub SSH key, set `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` and store a credential with
   `gh auth setup-git`, since the repository is private.
 - Elixir and Erlang versions are pinned in `.tool-versions` and in CI, and dependencies are locked in
