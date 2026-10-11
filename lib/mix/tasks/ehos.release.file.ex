@@ -7,30 +7,31 @@ defmodule Mix.Tasks.Ehos.Release.File do
   image index, the chart, the OpenTofu modules, and whether it migrates the governance database.
 
       $ mix ehos.release.file --commit <sha> --image ghcr.io/empoweredhouse/ehos@sha256:… \\
-          --chart oci://ghcr.io/empoweredhouse/charts/ehos@sha256:… --modules _build/ehos-modules.tar.gz
+          --chart oci://ghcr.io/empoweredhouse/charts/ehos@sha256:… --modules ehos-modules.tar.gz \\
+          --released v0.5.0 --released v0.6.0
       $ mix ehos.release.file --commit <sha> --output _build/release.json
 
   CI's release job runs it on a tag, and its run started by hand shows what a tag would publish.
   The file is written from `Ehos.Version`, as the API's description of an installation is.
 
-  The modules are `deploy/tofu` at the commit, the cloud-init template with them, archived by
-  `git archive` in the checkout's layout, so each module still finds `../cloud-init/`. git gives
-  every file the commit's time, so the same commit always makes the same archive, and a run by hand
-  shows the SHA-256 its release will carry.
+  The modules are an archive of `deploy/tofu` the release job made with `git archive`: it is
+  refused unless it holds every provider's module and the cloud-init template, and nothing outside
+  `deploy/tofu/`, and named by its file name and SHA-256.
 
   `migrates` is read from git: `true` when `priv/repo/migrations` differs between the commit and the
-  previous release's tag, the highest `vX.Y.Z` in the commit's history other than the commit's own,
-  and `true` when there is no such tag, since a first release creates the database.
+  previous release, the highest of the `--released` tags in the commit's history other than the
+  commit's own, and `true` when there is none, since a first release creates the database. Only
+  releases that were published count: an upgrade passes over a tag whose release stopped as if it
+  were not there, so its migrations count towards the next release.
 
   ## Options
 
     * `--commit` — the commit the release is made from, in full (required).
     * `--image` — the image index, `ghcr.io/…@sha256:…`.
     * `--chart` — the chart, `oci://ghcr.io/…@sha256:…`.
-    * `--modules` — where to write the archive of the modules, a `.tar.gz` the release attaches;
-      `release.json` names it by its file name and SHA-256.
-    * `--repository` — the checkout the modules and `migrates` are read from; the current
-      directory by default.
+    * `--modules` — the archive of the modules, a `.tar.gz` the release attaches.
+    * `--released` — the tag of a published release, `vX.Y.Z`; given once per release.
+    * `--repository` — the checkout `migrates` is read from; the current directory by default.
     * `--output` — where to write it; `release.json` by default.
   """
 
@@ -42,6 +43,7 @@ defmodule Mix.Tasks.Ehos.Release.File do
     image: :string,
     chart: :string,
     modules: :string,
+    released: :keep,
     repository: :string,
     output: :string
   ]
@@ -67,7 +69,7 @@ defmodule Mix.Tasks.Ehos.Release.File do
     if rest != [] or not is_binary(opts[:commit]) do
       Mix.raise(
         "Usage: mix ehos.release.file --commit <sha> [--image <ref>] [--chart <ref>] " <>
-          "[--modules <archive>] [--repository <dir>] [--output <path>]"
+          "[--modules <archive>] [--released <tag>]... [--repository <dir>] [--output <path>]"
       )
     end
 
@@ -76,8 +78,8 @@ defmodule Mix.Tasks.Ehos.Release.File do
     if image = opts[:image], do: check_image!(image)
     if chart = opts[:chart], do: check_chart!(chart)
     repository = Keyword.get(opts, :repository, ".")
-    modules = if path = opts[:modules], do: modules!(repository, commit, path)
-    migrates = migrates!(repository, commit)
+    modules = if path = opts[:modules], do: modules!(path)
+    migrates = migrates!(repository, commit, Keyword.get_values(opts, :released))
 
     Mix.Task.run("compile")
 
@@ -119,30 +121,33 @@ defmodule Mix.Tasks.Ehos.Release.File do
     end
   end
 
-  defp modules!(repository, commit, path) do
-    args = [
-      "-C",
-      repository,
-      "archive",
-      "--format=tar.gz",
-      "--output",
-      path,
-      commit,
-      "deploy/tofu"
-    ]
+  defp modules!(path) do
+    entries =
+      case :erl_tar.table(String.to_charlist(path), [:compressed]) do
+        {:ok, entries} -> Enum.map(entries, &List.to_string/1)
+        {:error, reason} -> Mix.raise("--modules #{path} is not a .tar.gz: #{inspect(reason)}")
+      end
 
-    case System.cmd("git", args, stderr_to_stdout: true) do
-      {_, 0} -> :ok
-      {output, _} -> Mix.raise("git archive of deploy/tofu at #{commit} failed:\n#{output}")
+    # Unpacked where its reader chooses, each path stays under deploy/tofu/, as in the checkout.
+    # `git archive` lists the directories above it too, and the commit in a pax global header,
+    # which `:erl_tar` lists as an entry and tar reads as a header.
+    above = ["pax_global_header", "deploy", "deploy/tofu"]
+
+    case Enum.reject(entries, &(&1 in above or String.starts_with?(&1, "deploy/tofu/"))) do
+      [] ->
+        :ok
+
+      outside ->
+        Mix.raise(
+          "--modules #{path} holds paths outside deploy/tofu/: #{Enum.join(outside, ", ")}"
+        )
     end
 
-    {:ok, entries} = :erl_tar.table(String.to_charlist(path), [:compressed])
-    entries = Enum.map(entries, &List.to_string/1)
     required = [@cloud_init | Enum.map(@providers, &"deploy/tofu/#{&1}/main.tf")]
 
     case required -- entries do
       [] -> %{"asset" => Path.basename(path), "sha256" => hash(path)}
-      missing -> Mix.raise("deploy/tofu at #{commit} lacks #{Enum.join(missing, ", ")}")
+      missing -> Mix.raise("--modules #{path} lacks #{Enum.join(missing, ", ")}")
     end
   end
 
@@ -154,8 +159,8 @@ defmodule Mix.Tasks.Ehos.Release.File do
     |> Base.encode16(case: :lower)
   end
 
-  defp migrates!(repository, commit) do
-    case previous_release(repository, commit) do
+  defp migrates!(repository, commit, released) do
+    case previous_release(repository, commit, released) do
       nil ->
         true
 
@@ -172,15 +177,18 @@ defmodule Mix.Tasks.Ehos.Release.File do
     end
   end
 
-  # The highest `vX.Y.Z` tag the commit's history holds, the commit itself excepted: a release's
-  # own tag, or a later one on the same commit, is not its previous release.
-  defp previous_release(repository, commit) do
+  # The highest released `vX.Y.Z` tag the commit's history holds, the commit itself excepted: a
+  # release's own tag, or a later one on the same commit, is not its previous release.
+  defp previous_release(_repository, _commit, []), do: nil
+
+  defp previous_release(repository, commit, released) do
     args = ["-C", repository, "tag", "--list", "v*", "--merged", commit, "--no-contains", commit]
 
     case System.cmd("git", args, stderr_to_stdout: true) do
       {output, 0} ->
         output
         |> String.split("\n", trim: true)
+        |> Enum.filter(&(&1 in released))
         |> Enum.flat_map(&release_tag/1)
         |> Enum.max_by(&elem(&1, 0), Version, fn -> {nil, nil} end)
         |> elem(1)

@@ -96,7 +96,10 @@ and how a release's notes are read before the tag.
 A job that compiles or runs the package's code never holds a token that can write to the
 repository. Preparing the notes and `release.json` is one job, with read access only; publishing
 them is another, which runs only `gh`, in the environment `release`, and checks first that the
-tag still names the commit prepared. Which tags may be released is that environment's deployment
+tag still names the commit prepared. In eh-os what installs the release is made by a third job
+before them, which compiles nothing; each publishing job holds one permission to write (to push
+the chart, or to create the release) and checks that `release.json` names exactly what that job
+made, so code compiled while `release.json` was written cannot change what is published. Which tags may be released is that environment's deployment
 rule and the repository's tag ruleset, the maintainer's settings; who must approve a release is
 the environment's too, where the GitHub plan allows reviewers on a private repository.
 
@@ -205,9 +208,11 @@ of eh-os or copies a digest from CI.
 
 - **`image`**, the image index CI published for the release's commit, checked to say it was built
   from it.
-- **`chart`**, `deploy/charts/ehos` at the commit, as `helm package` makes it. A run by hand learns
-  its digest by pushing it to a registry of its own job; the release pushes the same package to
-  GHCR and stops if GHCR's digest differs. Read it by its digest:
+- **`chart`**, `deploy/charts/ehos` at the commit, as `helm package` makes it. Helm writes the
+  package's modification time into the chart's manifest, so the job gives it the commit's time,
+  pushes it to a registry of its own to learn its digest, and the release pushes the same package
+  to GHCR and stops if GHCR's digest differs. A run by hand shows that digest. A version released
+  once keeps its chart: the release stops rather than push it again. Read it by its digest:
 
   ```sh
   helm registry login ghcr.io --username <you> --password-stdin   # while the repository is private
@@ -216,8 +221,9 @@ of eh-os or copies a digest from CI.
 
 - **`modules`**, `deploy/tofu` at the commit: every provider's module, its lock file and the
   cloud-init template, archived by `git archive` with the checkout's paths, so each module still
-  finds `../cloud-init/`. The same commit always makes the same archive, so a run by hand shows the
-  SHA-256 its release will carry. Check it before unpacking:
+  finds `../cloud-init/`. git gives every file the commit's time, so on the same runner a commit
+  makes the same archive, and a run by hand shows the SHA-256 its release will carry. Check it
+  before unpacking:
 
   ```sh
   gh release download v0.5.0 --repo EmpoweredHouse/eh-os --pattern ehos-modules.tar.gz
@@ -225,6 +231,8 @@ of eh-os or copies a digest from CI.
   ```
 
 - **`migrates`**, `true` when `priv/repo/migrations` differs between the release's commit and the
-  previous release's tag: the highest `vX.Y.Z` tag in the commit's history other than the commit's
-  own, released or not. With no such tag it is `true`. An upgrade that passes over any release
-  that `migrates` changes the governance database, and migrations do not run backwards.
+  previous release: the highest published release whose tag is in the commit's history, other
+  than the commit's own. A tag whose release stopped does not count, so its migrations count
+  towards the next release. With no release before it, it is `true`. An upgrade that passes over
+  any release that `migrates` changes the governance database, and migrations do not run
+  backwards.

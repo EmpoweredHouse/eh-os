@@ -31,7 +31,7 @@ defmodule Mix.Tasks.Ehos.Release.FileTest do
   test "writes what Ehos.Version says, with the commit and what installs it", context do
     %{tmp_dir: dir, repository: repository, commit: commit} = context
     output = Path.join(dir, "release.json")
-    archive = Path.join(dir, "ehos-modules.tar.gz")
+    archive = archive!(repository, commit, Path.join(dir, "ehos-modules.tar.gz"))
 
     ReleaseFile.run(
       ["--commit", commit, "--image", @image, "--chart", @chart, "--modules", archive] ++
@@ -55,29 +55,24 @@ defmodule Mix.Tasks.Ehos.Release.FileTest do
              )
   end
 
+  # What the release job's Package does, and what a run by hand relies on to show the release's
+  # SHA-256: `git archive` of a commit, whatever the working tree or later commits hold.
   @tag evidence: "D-92"
-  test "the modules are deploy/tofu at the commit, the same archive every time", context do
+  test "git archive of deploy/tofu at a commit is the same archive every time", context do
     %{tmp_dir: dir, repository: repository, commit: commit} = context
     commit!(repository, %{"deploy/tofu/aws/main.tf" => "# a later commit\n"})
     File.write!(Path.join(repository, "deploy/tofu/oci/main.tf"), "# changed, not committed\n")
 
-    [first, second] =
-      for name <- ["first", "second"] do
-        archive = Path.join(dir, "#{name}.tar.gz")
-        release!(repository, commit, ["--modules", archive, "--output", Path.join(dir, name)])
-        {:ok, entries} = :erl_tar.extract(String.to_charlist(archive), [:compressed, :memory])
+    first = archive!(repository, commit, Path.join(dir, "first.tar.gz"))
+    second = archive!(repository, commit, Path.join(dir, "second.tar.gz"))
+    assert File.read!(first) == File.read!(second)
 
-        {File.read!(archive),
-         Map.new(entries, fn {name, body} -> {List.to_string(name), body} end)}
-      end
-
-    assert elem(first, 0) == elem(second, 0)
-
-    files = elem(first, 1)
+    {:ok, entries} = :erl_tar.extract(String.to_charlist(first), [:compressed, :memory])
+    files = Map.new(entries, fn {name, body} -> {List.to_string(name), body} end)
     assert files["deploy/tofu/oci/main.tf"] == "# oci\n"
     assert files["deploy/tofu/aws/main.tf"] == "# aws\n"
-    assert Map.has_key?(files, "deploy/tofu/cloud-init/k3s.yaml.tftpl")
-    assert Enum.all?(Map.keys(files), &String.starts_with?(&1, "deploy/tofu/"))
+
+    release!(repository, commit, ["--modules", first, "--output", Path.join(dir, "release.json")])
   end
 
   @tag evidence: "D-92"
@@ -85,36 +80,80 @@ defmodule Mix.Tasks.Ehos.Release.FileTest do
     %{tmp_dir: dir, repository: repository} = context
     git!(repository, ["rm", "--quiet", "deploy/tofu/cloud-init/k3s.yaml.tftpl"])
     commit = commit!(repository, %{})
+    archive = archive!(repository, commit, Path.join(dir, "modules.tar.gz"))
 
     assert_raise Mix.Error, ~r/lacks deploy\/tofu\/cloud-init\/k3s\.yaml\.tftpl/, fn ->
-      release!(repository, commit, ["--modules", Path.join(dir, "modules.tar.gz")])
+      release!(repository, commit, ["--modules", archive])
     end
   end
 
   @tag evidence: "D-92"
-  test "migrates when the migrations changed since the previous release's tag", context do
+  test "refuses modules with a path outside deploy/tofu/, or not a .tar.gz", context do
+    %{tmp_dir: dir, repository: repository, commit: commit} = context
+
+    {:ok, entries} =
+      :erl_tar.extract(
+        String.to_charlist(archive!(repository, commit, Path.join(dir, "good.tar.gz"))),
+        [:compressed, :memory]
+      )
+
+    outside = Path.join(dir, "outside.tar.gz")
+
+    :ok =
+      :erl_tar.create(String.to_charlist(outside), [{~c"deploy/elsewhere.tf", "#"} | entries], [
+        :compressed
+      ])
+
+    assert_raise Mix.Error, ~r/outside deploy\/tofu\/: deploy\/elsewhere\.tf/, fn ->
+      release!(repository, commit, ["--modules", outside])
+    end
+
+    plain = Path.join(dir, "plain.tar.gz")
+    File.write!(plain, "not an archive")
+
+    assert_raise Mix.Error, ~r/is not a \.tar\.gz/, fn ->
+      release!(repository, commit, ["--modules", plain])
+    end
+  end
+
+  @tag evidence: "D-92"
+  test "migrates when the migrations changed since the previous published release", context do
     %{repository: repository, commit: first} = context
     git!(repository, ["tag", "v0.1.0", first])
 
     readme = commit!(repository, %{"notes.txt" => "a change elsewhere\n"})
-    refute migrates?(context, readme)
+    refute migrates?(context, readme, ["v0.1.0"])
 
     migration = commit!(repository, %{"priv/repo/migrations/20261012_add.exs" => "# up\n"})
-    assert migrates?(context, migration)
+    assert migrates?(context, migration, ["v0.1.0"])
 
     # The release's own tag is not its previous release.
     git!(repository, ["tag", "v0.2.0", migration])
-    assert migrates?(context, migration)
+    assert migrates?(context, migration, ["v0.1.0", "v0.2.0"])
 
-    # Nor is a tag of another form, though it names a higher version than v0.2.0.
-    git!(repository, ["tag", "v0.3.0-rc.1", readme])
+    # The highest release before it is, wherever it is in the history.
     later = commit!(repository, %{"notes.txt" => "another change\n"})
-    refute migrates?(context, later)
+    refute migrates?(context, later, ["v0.1.0", "v0.2.0"])
+    refute migrates?(context, later, ["v0.2.0", "v0.1.0"])
+  end
+
+  # v0.2.0 was tagged and its release stopped: an upgrade from v0.1.0 to the next one runs the
+  # migration v0.2.0 added, so the next one says it migrates.
+  @tag evidence: "D-92"
+  test "a tag whose release was not published is not a previous release", context do
+    %{repository: repository, commit: first} = context
+    git!(repository, ["tag", "v0.1.0", first])
+    migration = commit!(repository, %{"priv/repo/migrations/20261012_add.exs" => "# up\n"})
+    git!(repository, ["tag", "v0.2.0", migration])
+    later = commit!(repository, %{"notes.txt" => "a change elsewhere\n"})
+
+    assert migrates?(context, later, ["v0.1.0"])
+    refute migrates?(context, later, ["v0.1.0", "v0.2.0"])
   end
 
   @tag evidence: "D-92"
-  test "a first release, with no tag before it, migrates", %{commit: commit} = context do
-    assert migrates?(context, commit)
+  test "a first release, with no release before it, migrates", %{commit: commit} = context do
+    assert migrates?(context, commit, [])
   end
 
   test "reads the migrations where Ecto.Migrator does for Ehos.Repo, and every provider" do
@@ -159,14 +198,21 @@ defmodule Mix.Tasks.Ehos.Release.FileTest do
     end
   end
 
-  defp migrates?(%{tmp_dir: dir, repository: repository}, commit) do
+  defp migrates?(%{tmp_dir: dir, repository: repository}, commit, released) do
     output = Path.join(dir, "release-#{commit}.json")
-    release!(repository, commit, ["--output", output])
+    released = Enum.flat_map(released, &["--released", &1])
+    release!(repository, commit, ["--output", output | released])
     output |> File.read!() |> Jason.decode!() |> Map.fetch!("migrates")
   end
 
   defp release!(repository, commit, args) do
     ReleaseFile.run(["--commit", commit, "--repository", repository | args])
+  end
+
+  # As the release job's Package makes it.
+  defp archive!(repository, commit, path) do
+    git!(repository, ["archive", "--format=tar.gz", "--output", path, commit, "deploy/tofu"])
+    path
   end
 
   defp commit!(repository, files) do
