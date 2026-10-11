@@ -19,7 +19,7 @@ defmodule EhosWeb.SignIn.TokenTest do
   alias Ehos.Credentials
   alias Ehos.Repo
   alias Ehos.SignIn
-  alias Ehos.SignIn.{Client, ClientsMock, Code, RefreshToken}
+  alias Ehos.SignIn.{Client, ClientAssertion, ClientsMock, Code, RefreshToken}
   alias EhosWeb.Plugs.TokenBody
 
   @moduletag evidence: "D-64"
@@ -134,6 +134,13 @@ defmodule EhosWeb.SignIn.TokenTest do
   end
 
   defp row(refresh_token), do: Repo.get(RefreshToken, Secret.hash(refresh_token))
+
+  defp wait_until_second(second) do
+    if System.os_time(:second) < second do
+      Process.sleep(50)
+      wait_until_second(second)
+    end
+  end
 
   ## The code exchange
 
@@ -387,6 +394,38 @@ defmodule EhosWeb.SignIn.TokenTest do
                context |> exchange(code(context), once) |> json_response(401)
     end
 
+    # #162: no request prunes the used assertions; the pruner does, only once they expired more
+    # than a minute ago. One replayed while it is valid meets its row, which the pruner keeps.
+    test "a used assertion is refused again while it lives, its row kept by the pruner",
+         context do
+      jti = Ecto.UUID.generate()
+      once = client_auth(context, %{"jti" => jti})
+
+      assert json_response(exchange(context, code(context), once), 200)
+
+      :ok = SignIn.Token.prune_client_assertions()
+      assert Repo.exists?(from a in ClientAssertion, where: a.jti == ^jti)
+
+      assert %{"error" => "invalid_client"} =
+               context |> exchange(code(context), once) |> json_response(401)
+    end
+
+    # #162: one replayed after its row is gone is refused by its expiry, compared with the clock.
+    test "a used assertion is refused once it expired, though its row is gone", context do
+      jti = Ecto.UUID.generate()
+      # Room for the first exchange on a slow runner: the assertion is accepted only before `exp`.
+      exp = System.os_time(:second) + 5
+      once = client_auth(context, %{"jti" => jti, "exp" => exp})
+
+      assert json_response(exchange(context, code(context), once), 200)
+
+      wait_until_second(exp)
+      assert {1, nil} = Repo.delete_all(from a in ClientAssertion, where: a.jti == ^jti)
+
+      assert %{"error" => "invalid_client"} =
+               context |> exchange(code(context), once) |> json_response(401)
+    end
+
     test "an assertion living longer than five minutes, or for another audience, is refused",
          context do
       now = System.os_time(:second)
@@ -475,12 +514,56 @@ defmodule EhosWeb.SignIn.TokenTest do
       assert %{"error" => "invalid_request"} = json_response(conn, 400)
     end
 
-    test "a body longer than a token request needs is answered 413, before it is decoded",
+    test "a body longer than a token request needs is answered 413 in OAuth's JSON, uncached",
          context do
+      code = code(context)
       padding = String.duplicate("p", TokenBody.max_bytes())
-      params = context |> exchange_params(code(context)) |> Map.put("padding", padding)
+      params = context |> exchange_params(code) |> Map.put("padding", padding)
 
-      assert_error_sent 413, fn -> token(params) end
+      # #168: as a client library reads an OAuth error, whatever it accepts.
+      for accept <- ["application/json", "text/html", nil] do
+        conn = if accept, do: put_req_header(build_conn(), "accept", accept), else: build_conn()
+        conn = form(conn, "/oauth/token", params)
+
+        assert %{"error" => "invalid_request", "error_description" => _} =
+                 json_response(conn, 413)
+
+        assert get_resp_header(conn, "cache-control") == ["no-store"]
+        assert get_resp_header(conn, "www-authenticate") == []
+        assert get_resp_header(conn, "connection") == ["close"]
+      end
+
+      # Nothing was read: the code is served once sent within the bound.
+      assert %{"access_token" => _} =
+               context |> exchange_params(code) |> token() |> json_response(200)
+    end
+
+    test "a body the parsers cannot decode, or that EHOS cannot store, is OAuth's 400",
+         context do
+      params = exchange_params(context, code(context))
+
+      unstorable = "the request holds a NUL character, or bytes that are not UTF-8"
+
+      for {type, body, description} <- [
+            {"application/json", "{", "the request cannot be decoded"},
+            {"application/x-www-form-urlencoded", "grant_type=%FF",
+             "the request cannot be decoded"},
+            {"application/x-www-form-urlencoded", URI.encode_query(params) <> "&state=%00",
+             unstorable}
+          ] do
+        conn =
+          build_conn()
+          |> put_req_header("accept", "text/html")
+          |> put_req_header("content-type", type)
+          |> post("/oauth/token", body)
+
+        assert json_response(conn, 400) == %{
+                 "error" => "invalid_request",
+                 "error_description" => description
+               }
+
+        assert get_resp_header(conn, "cache-control") == ["no-store"]
+      end
     end
 
     test "a request without an assertion, or naming another client, is refused", context do
@@ -933,6 +1016,11 @@ defmodule EhosWeb.SignIn.TokenTest do
       now = System.os_time(:second)
       expired_code = "expired-code-#{System.unique_integer([:positive])}"
       expired_token = "expired-token-#{System.unique_integer([:positive])}"
+      expired_jti = "expired-jti-#{System.unique_integer([:positive])}"
+
+      Repo.insert_all(ClientAssertion, [
+        %{client_id: context.own, jti: expired_jti, expires_at: now - 3600}
+      ])
 
       Repo.insert!(%Code{code_hash: Secret.hash(expired_code), expires_at: now - 3600})
 
@@ -949,6 +1037,7 @@ defmodule EhosWeb.SignIn.TokenTest do
 
       assert Repo.get(Code, Secret.hash(expired_code))
       assert Repo.get(RefreshToken, Secret.hash(expired_token))
+      assert Repo.exists?(from a in ClientAssertion, where: a.jti == ^expired_jti)
     end
   end
 
@@ -1213,6 +1302,33 @@ defmodule EhosWeb.SignIn.TokenTest do
       # Nor a multipart body's.
       conn = post(build_conn(), "/oauth/userinfo", %{"access_token" => token, "file" => upload()})
       assert json_response(conn, 401) == %{}
+    end
+
+    # #168: refused before the router, still in OAuth's JSON (RFC 6750 §3.1).
+    test "a body too large, undecodable or unstorable is invalid_request, uncached", context do
+      token = signed_in(context)["access_token"]
+      padding = String.duplicate("p", TokenBody.max_bytes())
+
+      for {method, path, type, body, status} <- [
+            {:post, "/oauth/userinfo", "application/x-www-form-urlencoded",
+             "access_token=#{token}&padding=#{padding}", 413},
+            {:post, "/oauth/%75serinfo", "application/json",
+             Jason.encode!(%{"padding" => padding}), 413},
+            {:post, "/oauth/userinfo", "application/json", "{", 400},
+            {:post, "/oauth/userinfo", "application/x-www-form-urlencoded", "access_token=%00",
+             400},
+            {:get, "/oauth/userinfo?x=%00", nil, nil, 400}
+          ] do
+        conn = put_req_header(build_conn(), "accept", "text/html")
+        conn = if type, do: put_req_header(conn, "content-type", type), else: conn
+        conn = dispatch(conn, @endpoint, method, path, body)
+
+        assert %{"error" => "invalid_request", "error_description" => _} =
+                 json_response(conn, status)
+
+        assert get_resp_header(conn, "cache-control") == ["no-store"]
+        assert get_resp_header(conn, "www-authenticate") == [~s(Bearer error="invalid_request")]
+      end
     end
   end
 

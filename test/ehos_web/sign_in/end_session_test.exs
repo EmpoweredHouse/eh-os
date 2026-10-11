@@ -457,6 +457,23 @@ defmodule EhosWeb.SignIn.EndSessionTest do
 
       assert alive?(ledger)
     end
+
+    # #168: an empty pair names nothing, as at the authorization endpoint.
+    test "not a request with an empty pair", context do
+      {browser, ledger, _pages} = both(context)
+      {client, _key} = context.ledger
+
+      query =
+        URI.encode_query(%{
+          "id_token_hint" => ledger["id_token"],
+          "post_logout_redirect_uri" => client.post_logout_redirect_uri
+        }) <> "&&state=after&&"
+
+      browser = get(browser, "/oauth/end_session?&&" <> query)
+
+      assert redirected_to(browser, 302) == client.post_logout_redirect_uri <> "?state=after"
+      refute alive?(ledger)
+    end
   end
 
   describe "a client gone since its ID token was issued" do

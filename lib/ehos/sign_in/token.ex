@@ -59,8 +59,6 @@ defmodule Ehos.SignIn.Token do
   alias Ehos.SignIn.{Client, Clients, CodeStore, RefreshStore}
   alias Ehos.Workloads
 
-  import Ecto.Query, only: [from: 2]
-
   @assertion_type "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
   # RFC 7523 §3 leaves the bound to the server; an assertion is made for one request.
   @assertion_max_lifetime_seconds 300
@@ -219,9 +217,10 @@ defmodule Ehos.SignIn.Token do
   # RFC 7523 §3: the authorization server's issuer, or its token endpoint.
   defp audiences, do: [Credentials.issuer(), Credentials.issuer() <> path()]
 
-  # D-64: an assertion is accepted once, on every replica. Its row lives a minute past the
-  # assertion's expiry, longer than replicas' clocks disagree; rows older are removed as the next
-  # is kept.
+  # D-64: an assertion is accepted once, on every replica. Its row lives at least a minute past the
+  # assertion's expiry, longer than replicas' clocks disagree, until `prune_client_assertions/0`
+  # removes it. A replay after that is refused by `ClientAssertion.verify/5`, which compares the
+  # assertion's expiry with the clock, not by the row (#162).
   defp use_once(client_id, %{"jti" => jti, "exp" => exp}) do
     # One the table cannot keep is refused, not a 500: longer than its column, or holding U+0000,
     # which JSON allows and PostgreSQL does not.
@@ -231,14 +230,6 @@ defmodule Ehos.SignIn.Token do
   end
 
   defp keep_once(client_id, jti, exp) do
-    now = System.os_time(:second)
-
-    _ =
-      Repo.delete_all(
-        from a in SignIn.ClientAssertion,
-          where: a.expires_at < ^(now - @assertion_kept_after_expiry_seconds)
-      )
-
     case Repo.insert_all(
            SignIn.ClientAssertion,
            [%{client_id: client_id, jti: jti, expires_at: exp}],
@@ -247,6 +238,20 @@ defmodule Ehos.SignIn.Token do
       {1, _rows} -> :ok
       {0, _rows} -> {:error, :replayed}
     end
+  end
+
+  @doc """
+  Removes the used client assertions that expired more than a minute ago (#162).
+  `Ehos.SignIn.Pruner` calls it on a schedule; no token request prunes.
+  """
+  @spec prune_client_assertions() :: :ok
+  def prune_client_assertions do
+    kept = System.os_time(:second) - @assertion_kept_after_expiry_seconds
+
+    _deleted =
+      SignIn.Prune.delete_before(SignIn.ClientAssertion, :expires_at, kept)
+
+    :ok
   end
 
   ## Revocation

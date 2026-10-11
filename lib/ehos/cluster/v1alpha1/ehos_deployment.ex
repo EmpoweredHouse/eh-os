@@ -40,9 +40,9 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
 
   @image_by_digest Ehos.Cluster.image_by_digest()
 
-  # An application's name (Ehos.Applications.Manifest.Strict) and an environment's
+  # An application's name (Ehos.Cluster.application_name/0) and an environment's
   # (Ehos.Environments.Environment), which reach object names and API paths.
-  @application ~S"^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$"
+  @application Ehos.Cluster.application_name()
   @environment ~S"^[a-z0-9]([-a-z0-9]{0,52}[a-z0-9])?$"
 
   # A CloudNativePG Cluster's name, and a schema's (Ehos.Resources): 57 leaves room for `_owner`.

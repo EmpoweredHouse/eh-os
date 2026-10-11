@@ -1,8 +1,8 @@
 defmodule Ehos.SignIn.PrunerTest do
-  # #129, #138: the pruner forgets ended sessions, expired codes and expired refresh tokens on its
-  # own, every interval; a store whose prune raises is logged, the others are still pruned, and it
-  # is pruned again on the next pass. The governance plane starts it when it is
-  # enabled.
+  # #129, #138, #162: the pruner forgets ended sessions, expired codes, expired refresh tokens and
+  # expired client assertions on its own, every interval; a store whose prune raises is logged,
+  # the others are still pruned, and it is pruned again on the next pass. The governance plane
+  # starts it when it is enabled.
   #
   # Not async: the pruner is its own process, which the sandbox is shared with, and one test sets
   # the application's environment.
@@ -12,7 +12,7 @@ defmodule Ehos.SignIn.PrunerTest do
 
   alias Attesto.{AuthorizationCode, RefreshToken, Secret}
   alias Ehos.SignIn
-  alias Ehos.SignIn.{Code, CodeStore, EndedSession, Pruner, RefreshStore}
+  alias Ehos.SignIn.{ClientAssertion, Code, CodeStore, EndedSession, Pruner, RefreshStore}
 
   @moduletag evidence: "D-64"
 
@@ -73,7 +73,7 @@ defmodule Ehos.SignIn.PrunerTest do
     refute_receive :pruned, 100
   end
 
-  test "a pass prunes ended sessions, expired codes and expired refresh tokens" do
+  test "a pass prunes ended sessions, expired codes, refresh tokens and client assertions" do
     now = System.os_time(:second)
 
     ended =
@@ -112,6 +112,14 @@ defmodule Ehos.SignIn.PrunerTest do
         now: now - SignIn.absolute_limit_seconds() - 3600
       )
 
+    expired_jti = "jti-#{System.unique_integer([:positive])}"
+    live_jti = "jti-#{System.unique_integer([:positive])}"
+
+    Repo.insert_all(ClientAssertion, [
+      %{client_id: "ledger/production", jti: expired_jti, expires_at: now - 120},
+      %{client_id: "ledger/production", jti: live_jti, expires_at: now - 30}
+    ])
+
     # Its own first pass is most likely an hour away; the call after the pass it is sent returns
     # once that pass is done.
     pruner =
@@ -126,6 +134,12 @@ defmodule Ehos.SignIn.PrunerTest do
     refute Repo.get(EndedSession, ended.sid)
     refute Repo.get(Code, Secret.hash(code))
     assert RefreshStore.get(Secret.hash(refresh.token)) == :error
+
+    # A used assertion is kept a minute past its expiry, longer than replicas' clocks disagree.
+    assert Repo.all(
+             from a in ClientAssertion, where: a.jti in [^expired_jti, ^live_jti], select: a.jti
+           ) ==
+             [live_jti]
   end
 
   # Any error, not the database's alone: a store whose prune raises must not keep the stores

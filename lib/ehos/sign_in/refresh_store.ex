@@ -26,7 +26,7 @@ defmodule Ehos.SignIn.RefreshStore do
   import Ecto.Query
 
   alias Ehos.Repo
-  alias Ehos.SignIn.{Client, RefreshToken, RevokedFamily}
+  alias Ehos.SignIn.{Client, Prune, RefreshToken, RevokedFamily}
 
   # What attesto keeps of a refresh token's grant (Attesto.RefreshStore, *Record contract*), by
   # the names JSON stores them under. Read back by this list alone, so no other key becomes an atom.
@@ -46,14 +46,16 @@ defmodule Ehos.SignIn.RefreshStore do
     # holds are left for the next prune, so the two never wait on each other.
     workload_kept = now() - Client.limits(:workload).absolute
     terminal_kept = now() - Client.limits(:terminal).absolute
+    terminal = Client.terminal_id()
 
-    _ =
-      Repo.query!(
-        "DELETE FROM sign_in_refresh_tokens WHERE token_hash IN " <>
-          "(SELECT token_hash FROM sign_in_refresh_tokens WHERE expires_at < $1 AND " <>
-          "(expires_at < $2 OR data->>'client_id' IS DISTINCT FROM $3) " <>
-          "FOR UPDATE SKIP LOCKED)",
-        [workload_kept, terminal_kept, Client.terminal_id()]
+    _deleted =
+      Prune.delete_before(RefreshToken, :expires_at, workload_kept,
+        where:
+          dynamic(
+            [t],
+            t.expires_at < ^terminal_kept or
+              fragment("?->>'client_id' IS DISTINCT FROM ?", t.data, ^terminal)
+          )
       )
 
     :ok
