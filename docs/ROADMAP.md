@@ -1,6 +1,6 @@
 # Roadmap
 
-**Status: Stage 9 (browser sign-in) is in progress; its plan is [stage-9-browser-sign-in.md](plans/stage-9-browser-sign-in.md), and its open steps and follow-ups are under its [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/1).** Stage 7 (`ehosctl`) closed on the merge of its record, without a release of EHOS, with `ehosctl` 0.3.0 released and a generated project's CI running `ehosctl verify` ([evidence](evidence/stage-7.md)). Stage 11 closed with EHOS 0.4.0, with appunite-equipment offering EHOS's people on Stage 10's server ([evidence](evidence/stage-11.md)). Stage 12 closed on the merge of its record, without a release and with its runs on AWS and GCP open in #273 ([evidence](evidence/stage-12.md)). Stage 10 closed on the merge of its record, without a release ([evidence](evidence/stage-10.md)). Stage 5 closed with EHOS 0.3.0 ([evidence](evidence/stage-5.md)), Stage 4 with EHOS 0.2.0 ([evidence](evidence/stage-4.md)), Stage 3 with EHOS 0.1.0 ([evidence](evidence/stage-3.md)).
+**Status: Stage 9 (browser sign-in) is in progress; its plan is [stage-9-browser-sign-in.md](plans/stage-9-browser-sign-in.md), and its open steps and follow-ups are under its [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/1). Stage 6 (application template) is in progress beside it, on TaxVision; its plan is [stage-6-application-template.md](plans/stage-6-application-template.md), and its [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/7) holds what it opens.** Stage 7 (`ehosctl`) closed on the merge of its record, without a release of EHOS, with `ehosctl` 0.3.0 released and a generated project's CI running `ehosctl verify` ([evidence](evidence/stage-7.md)). Stage 11 closed with EHOS 0.4.0, with appunite-equipment offering EHOS's people on Stage 10's server ([evidence](evidence/stage-11.md)). Stage 12 closed on the merge of its record, without a release and with its runs on AWS and GCP open in #273 ([evidence](evidence/stage-12.md)). Stage 10 closed on the merge of its record, without a release ([evidence](evidence/stage-10.md)). Stage 5 closed with EHOS 0.3.0 ([evidence](evidence/stage-5.md)), Stage 4 with EHOS 0.2.0 ([evidence](evidence/stage-4.md)), Stage 3 with EHOS 0.1.0 ([evidence](evidence/stage-3.md)).
 Stages are ordered by what each one needs from the one before, not by a calendar. A stage ends when
 its "done when" is true and there is evidence for it, per [TESTING.md](TESTING.md). A stage that
 takes longer than hoped is information, not failure.
@@ -168,6 +168,10 @@ through EHOS is a stage of its own, Stage 9.
 beyond the local cluster.
 
 ## Stage 6 · Application template
+
+*Planned in [stage-6-application-template.md](plans/stage-6-application-template.md). Most of what it
+lists was built ahead, in ehos-tools, for Stages 5, 7, 9 and 11; the stage walks its "done when" on
+real applications, TaxVision and then Rehmed.*
 
 **What it is for.** To give every future client application the same starting point, extracted from
 the one that has now been deployed rather than guessed before it.
