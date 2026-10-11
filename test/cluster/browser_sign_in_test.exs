@@ -29,7 +29,7 @@ defmodule Ehos.Cluster.BrowserSignInTest do
 
   @script "test/support/cluster/browser_sign_in.exs"
   @marker "BROWSER_SIGN_IN"
-  @image "ghcr.io/empoweredhouse/ehos-ledger@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  @image "ghcr.io/empoweredhouse/ehos-ledger@sha256:b05ff29313806d477670ef96ba1dfa50617e5f2303076546460653802be4cf5c"
   @environment "signin"
   @env_namespace "ehos-env-#{@environment}"
   @ledger "ledger.#{@environment}.ehos.localhost"
