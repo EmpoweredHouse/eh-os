@@ -772,14 +772,29 @@ jobs:
         run: mv ehos-ledger "$RUNNER_TEMP/ehos-ledger"
 
       # `verify` runs each gate through `mise exec`, under the application's own .tool-versions
-      # (Ehosctl.Mise). Only mise itself: it installs nothing, and its shims stay off the PATH, so
-      # every other step runs the toolchain setup-beam installed, as before.
+      # (Ehosctl.Mise). The action installs mise alone, its binary checked against the SHA-256 of
+      # 2026.9.12's linux-x64 build, and leaves later steps' environment as it was but for mise's
+      # directory on the PATH: no tools, no cache, no shims on the PATH, so every other step runs
+      # the toolchain setup-beam installed; no token for mise (`github_token: ""`), which would
+      # otherwise reach every later step as MISE_GITHUB_TOKEN; no `mise env` exported, and its
+      # `mise ls` run where no configuration is. It exports MISE_YES and MISE_TRUSTED_CONFIG_PATHS
+      # only when they are unset, so they are set for this step alone, to what trusts and confirms
+      # nothing.
       - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+        env:
+          MISE_YES: "0"
+          MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}/mise-trusts-nothing
         with:
           version: 2026.9.12
+          sha256: e79ae57945034903aee8aa2ea66b4c7ca9cd4f4edd5a8a78a589cbae6d0f428a
           install: false
           cache: false
           add_shims_to_path: false
+          github_token: ""
+          env: false
+          export_path: false
+          log_level: ""
+          working_directory: ${{ runner.temp }}
 
       # ehos-ledger pins the Erlang and Elixir eh-os pins, so the ones setup-beam installed are
       # linked into mise under those names, in seconds, where installing them would take minutes.

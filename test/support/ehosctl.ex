@@ -205,7 +205,8 @@ defmodule Ehos.Ehosctl do
         {"EHOSCTL_RELEASE_TOKEN", nil},
         {"EHOSCTL_TEST_BINARY", nil},
         {"GITHUB_TOKEN", nil},
-        {"GH_TOKEN", nil}
+        {"GH_TOKEN", nil},
+        {"MISE_GITHUB_TOKEN", nil}
       ]
     }
   end
