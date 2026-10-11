@@ -2,15 +2,22 @@ name: Release
 
 # D-91: a tag `vX.Y.Z` on main publishes a GitHub release of EHOS. Its notes are CHANGELOG.md's
 # section for X.Y.Z, and `release.json` beside them says what this EHOS produces, accepts and
-# requires, and names the image index CI already published for the tag's commit (D-78), by digest
-# (D-79). docs/releases.md describes both. Started by hand on a commit of main, the workflow writes
-# what a release of it would publish into its summary, with `## [Unreleased]` as the notes, and
-# publishes nothing: how it is checked before a tag, and how a release's notes are read before it.
+# requires, and names what installs it (D-92): the image index CI already published for the tag's
+# commit (D-78), by digest (D-79), the chart, pushed to GHCR by digest, and the OpenTofu modules,
+# attached as an archive with its SHA-256. docs/releases.md describes them. Started by hand on a
+# commit of main, the workflow writes what a release of it would publish into its summary, with
+# `## [Unreleased]` as the notes, and publishes nothing: how it is checked before a tag, and how a
+# release's notes are read before it.
 #
-# Two jobs, so that no token that can write to the repository is present while code is compiled:
-# Prepare compiles EHOS and its dependencies with read access only, and Publish, which may write,
-# runs nothing but `gh` on Prepare's two files. Publish runs in the environment `release`, whose
-# protection rules (who may approve, which tags may deploy) are the repository's settings.
+# Two jobs, so that no token that can write is present while code is compiled: Prepare compiles
+# EHOS and its dependencies with read access only, and Publish, which may write, runs nothing of
+# the repository's, only `gh` and `helm push` on Prepare's files. Publish runs in the environment
+# `release`, whose protection rules (who may approve, which tags may deploy) are the repository's
+# settings.
+#
+# The chart's digest is known before anything is published: Prepare pushes the package to a
+# registry of its own, and Helm writes the same manifest for the same package wherever it pushes it.
+# Publish pushes that package, not a new one, and stops before the release if GHCR's digest differs.
 on:
   push:
     tags: ["v*"]
@@ -36,6 +43,11 @@ jobs:
     permissions:
       contents: read
       packages: read # reads the image index
+    # The registry Prepare pushes the chart to, to learn its digest; it lives as long as the job.
+    services:
+      registry:
+        image: registry:3@sha256:ddf754342cfc8acc51a56d5d0ab6af06826461864460636d8bd5c546dab2a7b8
+        ports: ["5000:5000"]
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
       commit: ${{ steps.commit.outputs.commit }}
@@ -106,6 +118,34 @@ jobs:
           fi
           echo "IMAGE_REF=$IMAGE@$digest" >> "$GITHUB_ENV"
 
+      # Helm at the version in .tool-versions, as CI's jobs install it.
+      - uses: asdf-vm/actions/setup@b7bcd026f18772e44fe1026d729e1611cc435d47 # v4.0.1
+        with:
+          asdf_version: 0.19.0
+
+      # An asdf plugin is shell code that runs here, so it is pinned to a commit, like the actions.
+      - name: Install Helm
+        run: |
+          asdf plugin add helm https://github.com/Antiarchitect/asdf-helm
+          asdf plugin update helm 3a6dcbba19ca2a7c4bd7c43eb0e2a35736e6bce7
+          asdf install helm
+
+      # D-92: the chart as `helm package` makes it from the commit, pushed where nobody reads it, so
+      # the digest it gets is the one GHCR will give the same package in Publish. Its version is
+      # checked against the release's below.
+      - name: Package the chart and learn its digest
+        run: |
+          mkdir -p "$RUNNER_TEMP/release/chart"
+          helm package deploy/charts/ehos --destination "$RUNNER_TEMP/release/chart"
+          package=$(ls "$RUNNER_TEMP"/release/chart/ehos-*.tgz)
+          version=$(basename "$package" .tgz); version=${version#ehos-}
+          pushed=$(helm push "$package" oci://localhost:5000/charts --plain-http 2>&1)
+          echo "$pushed"
+          digest=$(sed -n 's/^Digest: //p' <<<"$pushed")
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::helm push gave no digest"; exit 1; }
+          echo "CHART_REF=oci://ghcr.io/empoweredhouse/charts/ehos@$digest" >> "$GITHUB_ENV"
+          echo "CHART_VERSION=$version" >> "$GITHUB_ENV"
+
       - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
         with:
           version-file: .tool-versions
@@ -128,14 +168,20 @@ jobs:
           GIT_CONFIG_VALUE_0: https://github.com/EmpoweredHouse/ehos-tools
         run: mix deps.get --only prod
 
+      # The modules' archive and `migrates` come from git, so the whole history is checked out.
       - id: release
-        name: Write release.json, and check the tag is mix.exs's version
+        name: Write release.json and the modules' archive, and check the tag is mix.exs's version
         run: |
-          mkdir -p "$RUNNER_TEMP/release"
-          mix ehos.release.file --commit "$COMMIT" --image "$IMAGE_REF" --output "$RUNNER_TEMP/release/release.json"
+          mix ehos.release.file --commit "$COMMIT" --image "$IMAGE_REF" --chart "$CHART_REF" \
+            --modules "$RUNNER_TEMP/release/ehos-modules.tar.gz" \
+            --output "$RUNNER_TEMP/release/release.json"
           version=$(jq -r .version "$RUNNER_TEMP/release/release.json")
           if [ "$PUBLISH" = "true" ] && [ "v$version" != "$TAG" ]; then
             echo "::error::mix.exs says $version, the tag $TAG"
+            exit 1
+          fi
+          if [ "$CHART_VERSION" != "$version" ]; then
+            echo "::error::The chart says $CHART_VERSION, mix.exs $version"
             exit 1
           fi
           # A preview of a release's own commit reads its section; of any other, the lines not
@@ -170,6 +216,9 @@ jobs:
             cat "$RUNNER_TEMP/release/release.json"
             echo
             echo '```'
+            echo
+            echo "The chart, ehos $CHART_VERSION, would be pushed as \`$CHART_REF\`; the modules,"
+            echo "\`ehos-modules.tar.gz\`, attached with the SHA-256 above."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -189,11 +238,30 @@ jobs:
     environment: release
     permissions:
       contents: write # creates the release
+      packages: write # pushes the chart
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release
           path: ${{ runner.temp }}/release
+
+      # .tool-versions alone, for the version of Helm Prepare used; nothing of it runs.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.commit }}
+          sparse-checkout: .tool-versions
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - uses: asdf-vm/actions/setup@b7bcd026f18772e44fe1026d729e1611cc435d47 # v4.0.1
+        with:
+          asdf_version: 0.19.0
+
+      - name: Install Helm
+        run: |
+          asdf plugin add helm https://github.com/Antiarchitect/asdf-helm
+          asdf plugin update helm 3a6dcbba19ca2a7c4bd7c43eb0e2a35736e6bce7
+          asdf install helm
 
       - name: Publish the release
         env:
@@ -220,6 +288,21 @@ jobs:
           highest=$(printf '%s\n%s\n' "$published" "$TAG" \
             | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
           if [ "$highest" = "$TAG" ]; then latest=true; else latest=false; fi
+          # D-92: Prepare's package, under the digest release.json names, or no release. The
+          # registry's credential lives in a directory of its own and is removed after the push.
+          export HELM_REGISTRY_CONFIG="$RUNNER_TEMP/helm/registry.json"
+          trap 'rm -rf "$RUNNER_TEMP/helm"' EXIT
+          printf '%s' "$GH_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          chart=$(jq -r .chart "$RUNNER_TEMP/release/release.json")
+          pushed=$(helm push "$RUNNER_TEMP"/release/chart/ehos-"$VERSION".tgz oci://ghcr.io/empoweredhouse/charts 2>&1)
+          echo "$pushed"
+          digest=$(sed -n 's/^Digest: //p' <<<"$pushed")
+          if [ "oci://ghcr.io/empoweredhouse/charts/ehos@$digest" != "$chart" ]; then
+            echo "::error::GHCR gave the chart '$digest'; release.json names $chart"
+            exit 1
+          fi
+          rm -rf "$RUNNER_TEMP/helm"
           gh release create "$TAG" "$RUNNER_TEMP/release/release.json" \
+            "$RUNNER_TEMP/release/ehos-modules.tar.gz" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "EHOS $VERSION" \
             --notes-file "$RUNNER_TEMP/release/notes.md" --latest="$latest"

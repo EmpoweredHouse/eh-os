@@ -85,4 +85,17 @@ defmodule Ehos.VersionTest do
 
     refute Map.has_key?(Ehos.Version.release(commit: "abc"), "image")
   end
+
+  @tag evidence: "D-92"
+  test "a release names its chart, its modules and whether it migrates, each when given" do
+    chart = "oci://ghcr.io/empoweredhouse/charts/ehos@sha256:" <> String.duplicate("b", 64)
+    modules = %{"asset" => "ehos-modules.tar.gz", "sha256" => String.duplicate("c", 64)}
+
+    assert %{"chart" => ^chart, "modules" => ^modules, "migrates" => false} =
+             Ehos.Version.release(commit: "abc", chart: chart, modules: modules, migrates: false)
+
+    release = Ehos.Version.release(commit: "abc")
+
+    for field <- ["chart", "modules", "migrates"], do: refute(Map.has_key?(release, field))
+  end
 end

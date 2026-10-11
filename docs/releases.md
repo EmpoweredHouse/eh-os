@@ -38,7 +38,8 @@ In ehos-tools only `ehosctl`'s release is marked latest, because mise installs `
   `>= 0.5.0-dev` is met by the builds on the way to 0.5.0 and by 0.5.0 itself.
 - Only a release's pull request sets a version without `-dev`, and only the pull request after
   its tag moves to the next `-dev`. A feature's pull request never changes the version.
-- In eh-os the chart's `version` and `appVersion` are EHOS's version (`deploy/charts/ehos/Chart.yaml`).
+- In eh-os the chart's `version` and `appVersion` are EHOS's version (`deploy/charts/ehos/Chart.yaml`),
+  and a release pushes the chart to `oci://ghcr.io/empoweredhouse/charts/ehos` under that version.
 
 ## The changelog
 
@@ -71,10 +72,13 @@ Every package keeps a `CHANGELOG.md`, written by hand for whoever uses the packa
    - the version in `mix.exs` differs from the tag's;
    - the changelog has no section for it, or an empty one;
    - in eh-os, no image index was published for the commit, or the index says it was built from
-     another. If the tag came before CI on `main` finished, the job is run again once it has.
+     another. If the tag came before CI on `main` finished, the job is run again once it has;
+   - in eh-os, the chart's version differs from `mix.exs`'s, `deploy/tofu` lacks a provider's
+     module or the cloud-init template, or GHCR gives the chart another digest than the one
+     `release.json` names.
 
    Otherwise it publishes a GitHub release whose notes are the section and which carries
-   `release.json`.
+   `release.json`; in eh-os also the chart, in GHCR, and the modules' archive.
 5. **The next pull request** moves the version to the next minor's `-dev`. It changes `mix.exs`
    and nothing a user sees, so its description says `No changelog: the next -dev after X.Y.Z`. In
    eh-os-contract, while applications follow its `main` (ehos-tools' T-05), it is the next patch's
@@ -168,6 +172,9 @@ Every release carries `release.json`, schema `ehos.release/v1`. A field is only 
 | `accepts` | list of strings | the interfaces it accepts, `<name>/v<N>`, every version it still reads |
 | `requires` | object | a component's or a package's name to an Elixir version requirement, `">= 0.3.0-dev"`; for `ehos_app`, what it writes into a new application |
 | `image` | string | `ehos` only: the image index, `ghcr.io/empoweredhouse/ehos@sha256:…` |
+| `chart` | string | `ehos` only: the chart, `oci://ghcr.io/empoweredhouse/charts/ehos@sha256:…` |
+| `modules` | object | `ehos` only: the OpenTofu modules, `{"asset": "ehos-modules.tar.gz", "sha256": "<64 hex>"}`, the release's asset of that name |
+| `migrates` | boolean | `ehos` only: whether the governance database's migrations changed since the previous release |
 | `pins` | object | `ehosctl` only: component name to the version it creates from, `{"ehos_app": "0.6.1"}` |
 | `packages` | object | `eh_os_contract` only: each package's name to its version |
 
@@ -183,6 +190,41 @@ EHOS's, written by `mix ehos.release.file` from `Ehos.Version`:
   "accepts": ["ehos.yaml/v1", "ehos.yaml/v2", "ehos.yaml/v3",
               "ehos.manifest/v1", "ehos.manifest/v2", "ehos.manifest/v3"],
   "requires": {"ehosctl": ">= 0.3.0-dev"},
-  "image": "ghcr.io/empoweredhouse/ehos@sha256:<64 hex>"
+  "image": "ghcr.io/empoweredhouse/ehos@sha256:<64 hex>",
+  "chart": "oci://ghcr.io/empoweredhouse/charts/ehos@sha256:<64 hex>",
+  "modules": {"asset": "ehos-modules.tar.gz", "sha256": "<64 hex>"},
+  "migrates": true
 }
 ```
+
+### What installs a release of EHOS
+
+[D-92](adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md):
+`release.json` names everything an installation of the version needs, so nobody needs a checkout
+of eh-os or copies a digest from CI.
+
+- **`image`**, the image index CI published for the release's commit, checked to say it was built
+  from it.
+- **`chart`**, `deploy/charts/ehos` at the commit, as `helm package` makes it. A run by hand learns
+  its digest by pushing it to a registry of its own job; the release pushes the same package to
+  GHCR and stops if GHCR's digest differs. Read it by its digest:
+
+  ```sh
+  helm registry login ghcr.io --username <you> --password-stdin   # while the repository is private
+  helm pull oci://ghcr.io/empoweredhouse/charts/ehos@sha256:<64 hex>
+  ```
+
+- **`modules`**, `deploy/tofu` at the commit: every provider's module, its lock file and the
+  cloud-init template, archived by `git archive` with the checkout's paths, so each module still
+  finds `../cloud-init/`. The same commit always makes the same archive, so a run by hand shows the
+  SHA-256 its release will carry. Check it before unpacking:
+
+  ```sh
+  gh release download v0.5.0 --repo EmpoweredHouse/eh-os --pattern ehos-modules.tar.gz
+  shasum -a 256 ehos-modules.tar.gz    # prints modules.sha256
+  ```
+
+- **`migrates`**, `true` when `priv/repo/migrations` differs between the release's commit and the
+  previous release's tag: the highest `vX.Y.Z` tag in the commit's history other than the commit's
+  own, released or not. With no such tag it is `true`. An upgrade that passes over any release
+  that `migrates` changes the governance database, and migrations do not run backwards.
