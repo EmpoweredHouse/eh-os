@@ -81,6 +81,11 @@ GitHub (`docs/releases.md`).
   on every pass. It also prunes used client assertions, which each token request deleted before;
   a token request no longer deletes anything, so `sign_in_client_assertions`, like the other three
   tables, grows while no node's pruner runs (#162).
+- A terminal refused a credential for an application in an environment where no role is bound to
+  the person is recorded as the console records the same refusal: `credential.issue`,
+  `no_capability`, in that application and environment, with the roles considered. It was
+  `invalid_target`, platform-wide. `POST /oauth/token` still answers `invalid_target`, which
+  stays for an address that is no application's (P-4, #376).
 
 ### Deprecated
 

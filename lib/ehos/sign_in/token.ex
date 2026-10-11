@@ -44,6 +44,8 @@ defmodule Ehos.SignIn.Token do
   three days unused (`Ehos.SignIn.Client.limits/1`).
   """
 
+  import Ecto.Query, only: [from: 2]
+
   alias Attesto.AuthorizationCode
   alias Attesto.ClientAssertion
   alias Attesto.IDToken
@@ -667,9 +669,35 @@ defmodule Ehos.SignIn.Token do
       audience = is_binary(resource) && bound_at(person, resource) ->
         {:ok, audience}
 
+      audience = is_binary(resource) && addressed(resource) ->
+        refuse_unbound(person, client, audience)
+
       true ->
         refuse_target(person, client, resource)
     end
+  end
+
+  # P-4 (#376): an application × environment the person holds no role in is refused as the console
+  # refuses the same credential (`Credentials.issue/2`): `no_capability`, in its scope, with the
+  # roles considered. The answer on the wire stays `invalid_target` (RFC 8707).
+  defp refuse_unbound(person, client, audience) do
+    :ok = Credentials.record_refusal_for_client(person, audience, client.client_id)
+    {:error, :invalid_target}
+  end
+
+  # The application × environment, `<application>/<environment>` by name, whose pages are at
+  # `address` (D-68), among the environments not removed, or nil. A refusal is rare and rate
+  # limited (sixty renewals a minute), so every pair is read.
+  defp addressed(address) do
+    Repo.all(
+      from a in Ehos.Applications.Application,
+        cross_join: e in subquery(Ehos.Environments.current()),
+        select: {a.name, e.name}
+    )
+    |> Enum.find_value(fn {application, environment} ->
+      if Deployments.web_address(application, environment) == address,
+        do: "#{application}/#{environment}"
+    end)
   end
 
   defp bound_at(person, address) do
