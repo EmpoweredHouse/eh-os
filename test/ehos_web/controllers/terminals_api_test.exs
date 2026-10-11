@@ -160,31 +160,45 @@ defmodule EhosWeb.TerminalsAPITest do
       assert kept(api) == kept(console)
     end
 
-    test "a person that is none is 404 for a people manager, and refused to anyone else",
-         %{conn: conn, manager: manager} do
+    test "a person that is none is 404 for a people manager, and refused to anyone else, all recorded",
+         %{manager: manager} do
+      stranger = person_fixture()
+
       for id <- [Ecto.UUID.generate(), "not-a-uuid"] do
         assert %{"error" => "not_found", "message" => "That person no longer exists."} =
                  build_conn()
                  |> call(manager, :delete, "/api/v1/people/#{id}/terminals")
                  |> json_response(404)
+
+        # Refused before the id is read, so a stranger learns nothing of it, not even its form.
+        assert %{"error" => "forbidden"} =
+                 build_conn()
+                 |> call(stranger, :delete, "/api/v1/people/#{id}/terminals")
+                 |> json_response(403)
       end
+
+      refused = revocations(:refused)
+      assert [%Event{}, %Event{}] = Enum.filter(refused, &(&1.reason == "not_found"))
+      assert [%Event{}, %Event{}] = Enum.filter(refused, &(&1.reason == "forbidden"))
+      # An id that names nobody is kept aside, not in the column that refers to a principal.
+      assert Enum.all?(refused, &is_nil(&1.subject_id))
+    end
+
+    test "needs ehos.people.manage for one's own terminals too: one's own are signed out at /me",
+         %{conn: conn, grace: grace} do
+      issued = terminal_sign_in_fixture(grace)
 
       assert %{"error" => "forbidden"} =
                conn
-               |> call(
-                 person_fixture(),
-                 :delete,
-                 "/api/v1/people/#{Ecto.UUID.generate()}/terminals"
-               )
+               |> call(grace, :delete, "/api/v1/people/#{grace.id}/terminals")
                |> json_response(403)
 
-      # A UUID is a decision about whoever it names, so it is recorded; text that is no UUID names
-      # nobody, and is not.
-      assert [%Event{reason: "not_found"}] =
-               revocations(:refused) |> Enum.filter(&(&1.reason == "not_found"))
+      assert live?(issued)
 
-      assert [%Event{reason: "forbidden"}] =
-               revocations(:refused) |> Enum.filter(&(&1.reason == "forbidden"))
+      assert [%Event{capability: "ehos.people.manage", subject_id: subject, via: :api}] =
+               revocations(:refused)
+
+      assert subject == grace.id
     end
   end
 end

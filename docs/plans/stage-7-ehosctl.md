@@ -29,13 +29,13 @@ issue is closed by hand after its closing comment).
 | 14 · The closing test, after `ehosctl` 0.3.0's release (both) | ◐ started on 11 October 2026; `ehosctl` 0.3.0 merged (ehos-tools `a4212c6`), its CI green, not tagged yet; the console's actions held to the API by a table (eh-os `8cd8ec8`), three of its four gaps closed (`2bf4349`, `114566c`, #380), the fourth in this row's pull request | [#371](https://github.com/EmpoweredHouse/eh-os/issues/371); PRs #372 (the step), #377 (the console's actions), #378 (#376), #379 (#373), #380 (#374), this row's (#375); ehos-tools PRs #106, #107 (0.3.0), #108; the commands: ehos-tools#109, #110, #111 |
 | 15 · Close the stage | ☐ | |
 
-**Current:** steps 0 to 13 are merged, and `ehosctl` 0.3.0 waits for its tag. Every action a
-person takes in the console is done through EHOS's API, refused and recorded alike (P-4), once #380
-and this row's pull request are merged. A developer checks an application as its CI does with `ehosctl verify`, and sees
-what it and its installation run, what is newer and whether it is accepted with `ehosctl versions`
-and `changelog`; every component releases from its changelog with a `release.json` (D-91), and a
-generated project pins eh-os-contract's release (ehos-tools' T-11) from the `ehos_app` that
-`ehosctl` pins with its release (step 15).
+**Current:** steps 0 to 13 are merged, and `ehosctl` 0.3.0 waits for its tag. Every action a person
+takes in the console is done through EHOS's API, refused and recorded alike (P-4), once #380 and
+this row's pull request are merged. A developer checks an application as its CI does with `ehosctl
+verify`, and sees what it and its installation run, what is newer and whether it is accepted with
+`ehosctl versions` and `changelog`; every component releases from its changelog with a
+`release.json` (D-91), and a generated project pins eh-os-contract's release (ehos-tools' T-11) from
+the `ehos_app` that `ehosctl` pins with its release (step 15).
 
 **Next:** step 14, [#371](https://github.com/EmpoweredHouse/eh-os/issues/371): the user tags
 `ehosctl` v0.3.0; the commands for the routes the four gaps added land in ehos-tools

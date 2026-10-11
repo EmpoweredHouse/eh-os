@@ -52,7 +52,7 @@ defmodule Ehos.SignIn.Terminals do
     if own?(scope, person_id) and not live?(person_id, id) do
       {:error, :not_found}
     else
-      scope |> decide(person_id, fn -> revoke_one(person_id, id) end) |> one()
+      scope |> decide(person_id, :person, fn -> revoke_one(person_id, id) end) |> one()
     end
   end
 
@@ -73,44 +73,49 @@ defmodule Ehos.SignIn.Terminals do
   way to sign a person's terminals out without disabling them. As a password change does
   (`Ehos.SignIn.sign_out_terminals/1`), it spends their codes not yet exchanged too, so one issued
   a moment before cannot start a sign-in after. Recorded even when there was nothing to sign out,
-  since spending a code is a decision about the person. Answers how many sign-ins it ended;
-  `:not_found` for no such person.
+  since spending a code is a decision about the person. Answers how many sign-ins it ended.
+
+  It is a people manager's decision whoever is named, the manager themselves included, and is
+  recorded with `ehos.people.manage`: anyone else is refused before `person_id` is read, an id that
+  is no UUID included. A person signs their own terminals out one by one with `revoke/3`.
+  `:not_found` for no such person, for a people manager.
   """
   @spec revoke_all(Scope.t() | nil, Ecto.UUID.t()) ::
           {:ok, non_neg_integer()} | {:error, :forbidden | :not_found}
   def revoke_all(scope, person_id) do
-    case Ecto.UUID.cast(person_id) do
-      {:ok, person_id} -> decide(scope, person_id, fn -> revoke_every(person_id) end)
-      :error -> {:error, :not_found}
-    end
+    decide(scope, person_id, :manager, fn -> revoke_every(person_id) end)
   end
 
   # Under the lock a code exchange holds shared, so the families listed are the families revoked.
-  defp revoke_every(person_id) do
-    if Repo.exists?(from p in Person, where: p.id == ^person_id) do
+  defp revoke_every(given) do
+    with {:ok, person_id} <- Ecto.UUID.cast(given),
+         true <- Repo.exists?(from p in Person, where: p.id == ^person_id) do
       :ok = SignIn.lock_terminals(person_id, :exclusive)
       families = Enum.map(live(person_id), & &1.id)
       :ok = SignIn.sign_out_terminals(person_id)
       {:ok, %{"families" => families}}
     else
-      {:error, :not_found}
+      _none -> {:error, :not_found}
     end
   end
 
   # D-47: who may is read under the lock every change to role bindings takes, so a manager whose
-  # binding is removed meanwhile is refused.
-  defp decide(scope, person_id, act) do
+  # binding is removed meanwhile is refused. `:person` lets the person themselves through; a
+  # subject that names nobody is kept aside by `Audit`.
+  defp decide(scope, person_id, who, act) do
+    own? = who == :person and own?(scope, person_id)
+
     entry =
       [
         subject_id: person_id,
         details: %{"client_id" => Client.terminal_id(), "how" => "terminals"}
       ] ++
-        if own?(scope, person_id), do: [], else: [capability: @manage]
+        if own?, do: [], else: [capability: @manage]
 
     Audit.decide(scope, "sign_in.revoke", entry, fn ->
       :ok = Authority.lock_bindings(:shared)
 
-      with true <- may?(scope, person_id) || {:error, :forbidden},
+      with true <- (own? or manager?(scope)) || {:error, :forbidden},
            {:ok, details} <- act.() do
         count = length(details["families"])
         {:ok, count, details: Map.put(details, "count", count)}
@@ -122,12 +127,12 @@ defmodule Ehos.SignIn.Terminals do
   defp own?(_scope, _person_id), do: false
 
   # The person themselves, or a people manager; never someone disabled.
-  defp may?(%Scope{person: %Person{disabled_at: nil, id: id}}, id), do: true
+  defp may?(scope, person_id), do: own?(scope, person_id) or manager?(scope)
 
-  defp may?(%Scope{person: %Person{disabled_at: nil} = person}, _person_id),
+  defp manager?(%Scope{person: %Person{disabled_at: nil} = person}),
     do: Authority.allowed?(person, @manage, :platform)
 
-  defp may?(_scope, _person_id), do: false
+  defp manager?(_scope), do: false
 
   defp live?(person_id, family) do
     Repo.exists?(from t in terminals(person_id), where: t.family_id == ^family)

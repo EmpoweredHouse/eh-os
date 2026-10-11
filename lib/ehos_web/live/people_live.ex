@@ -387,9 +387,17 @@ defmodule EhosWeb.PeopleLive do
     do: "That application no longer asks to read the people there."
 
   # Step 5 records the refusals.
-  defp refusal(:forbidden, _email),
+  @doc """
+  What the people page says to someone without `ehos.people.manage`, which the people API says too
+  (`EhosWeb.PeopleController`).
+  """
+  @spec manage_refusal() :: String.t()
+  def manage_refusal,
     do:
-      "Inviting, renaming and disabling people, and signing out their terminals, needs ehos.people.manage."
+      "Inviting, renaming, disabling and enabling people, and signing out their terminals, " <>
+        "needs ehos.people.manage."
+
+  defp refusal(:forbidden, _email), do: manage_refusal()
 
   defp refusal(:joined, email),
     do: "#{email} has already joined. They can ask the login page for a sign-in link."

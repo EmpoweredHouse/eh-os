@@ -150,6 +150,15 @@ defmodule Ehos.SignIn.TerminalsTest do
     assert %{terminals_signed_out_at: %DateTime{}} = Repo.reload!(grace)
   end
 
+  test "signing every terminal of a person out is a people manager's, even of oneself",
+       %{grace: grace, scope: scope} do
+    issued = sign_in(grace)
+
+    assert {:error, :forbidden} = Terminals.revoke_all(scope, grace.id)
+    assert live?(issued)
+    assert [%Event{outcome: :refused, capability: "ehos.people.manage"}] = revocations()
+  end
+
   test "no such person is not found" do
     manager = person_fixture()
     bind_role(manager, "ehos.administrator")

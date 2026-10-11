@@ -76,6 +76,8 @@ defmodule EhosWeb.MeController do
   @doc """
   Signs one of the caller's terminals out, as their settings do, recorded as `sign_in.revoke`.
   A sign-in that is not one of theirs, or has ended, is 404 and not recorded, as by the console.
+  The scope is the caller's own, of someone not disabled (`EhosWeb.Plugs.APIAuth`), so it is never
+  refused.
   """
   def sign_out_terminal(conn, %{"id" => id}) do
     scope = conn.assigns.current_scope
@@ -86,9 +88,6 @@ defmodule EhosWeb.MeController do
 
       {:error, :not_found} ->
         refuse(conn, :not_found, :not_found, Settings.terminal_refusal(:not_found))
-
-      {:error, :forbidden} ->
-        refuse(conn, :forbidden, :forbidden, Settings.terminal_refusal(:forbidden))
     end
   end
 

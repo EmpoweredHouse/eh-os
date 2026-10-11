@@ -15,6 +15,7 @@ defmodule EhosWeb.PeopleController do
   alias Ehos.Accounts
   alias Ehos.Accounts.Person
   alias Ehos.SignIn.Terminals
+  alias EhosWeb.PeopleLive
   alias EhosWeb.PersonAuth
 
   import EhosWeb.APIRefusal, only: [refuse: 4, refuse_changeset: 3, sentence: 1]
@@ -130,8 +131,8 @@ defmodule EhosWeb.PeopleController do
 
   @doc """
   Signs every terminal of the person out, as the people page does, recorded as `sign_in.revoke`
-  (#375), and answers how many sign-ins it ended. Who may is decided before the person is looked
-  up, as by the console, so a stranger is refused whoever is named.
+  (#375), and answers how many sign-ins it ended. It needs `ehos.people.manage` whoever is named,
+  the caller included, and is refused without it before the id is read, as by the console.
   """
   def sign_out_terminals(conn, %{"id" => id}) do
     case Terminals.revoke_all(conn.assigns.current_scope, id) do
@@ -148,13 +149,7 @@ defmodule EhosWeb.PeopleController do
 
   defp invited(error, conn), do: refused(conn, error)
 
-  defp refused(conn, {:error, :forbidden}),
-    do:
-      forbidden(
-        conn,
-        "Inviting, renaming, disabling and enabling people, and signing out their terminals, " <>
-          "needs ehos.people.manage."
-      )
+  defp refused(conn, {:error, :forbidden}), do: forbidden(conn, PeopleLive.manage_refusal())
 
   defp refused(conn, {:error, :not_found}), do: not_found(conn)
 

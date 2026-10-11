@@ -132,7 +132,8 @@ newest first, as their settings list them, and one of them signed out, as the se
   credentials it holds end within their ten minutes. It is recorded as `sign_in.revoke` with
   `how: "terminals"`, where `ehosctl logout`'s, the terminal signing itself out, says `"logout"`.
 - A sign-in that is not the caller's, or has ended, is 404 `not_found`, "That terminal is signed out
-  already.", and is not recorded, as by the console: it decides nothing about anyone.
+  already.", and is not recorded, as by the console: it decides nothing about anyone. One that
+  ends while it is being signed out, by another call at once, is recorded as refused.
 
 A people manager signs every terminal of another person out through the people API
 ([people-api.md](people-api.md)).
