@@ -59,7 +59,8 @@ records. Steps finished before 6 October 2026 keep their rows in their plans and
    says none of them; it does not decide which one is right.
 6. **Before it is opened**, the author reviews it and `mix precommit` passes ([Commits and pull
    requests](#commits-and-pull-requests)). The review's findings go on the issue too.
-7. **When it is merged**, the plan's row gets ☑ and the pull requests, and the issue a closing comment:
+7. **When it is merged**, the plan's row gets ☑ and the pull requests, and the "Current" and "Next" lines
+   under its table say where the stage now is; the issue gets a closing comment:
    what changed for a person or an application using EHOS, what showed it, and what was left and where.
 8. **When the stage closes**, its evidence record is written from the milestone's closing comments, the
    milestone is closed, and the roadmap's status line names the next stage.
