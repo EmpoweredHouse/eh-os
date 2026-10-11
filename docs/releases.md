@@ -22,7 +22,9 @@ it is CI's.
 eh-os-contract's packages are released together, from one commit, but each keeps its own version:
 an application requires `eh_os_contract_auth` `~> 0.1.0-dev` while the engine is at 0.3.0, and one
 shared number would break it. At a release, each package with lines under `## [Unreleased]` moves
-to its own next version, and the tag follows the engine's.
+to its own next version, and the tag follows the engine's. So every release moves the engine: one
+that releases another package alone gives the engine a patch whose section says so, and a version
+already released at an earlier tag is not released again.
 
 In ehos-tools only `ehosctl`'s release is marked latest, because mise installs `ehosctl` as
 `github:EmpoweredHouse/ehos-tools` and takes the release GitHub marks latest.
