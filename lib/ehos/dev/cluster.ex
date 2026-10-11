@@ -442,15 +442,22 @@ defmodule Ehos.Dev.Cluster do
   # D-91: the image says the commit it is built from, as CI's images do, so `GET /api/v1` and
   # `ehosctl versions` can tell one local build from another. A checkout with changes is no
   # commit, and its image names none rather than one it was not built from.
+  # Untracked files are listed whatever `status.showUntrackedFiles` says: a new file under `lib/`
+  # is built into the image as well.
   defp commit_args(runner, progress) do
-    with {head, 0} <- runner.run("git", ["rev-parse", "HEAD"]),
+    with {:head, {head, 0}} <- {:head, runner.run("git", ["rev-parse", "HEAD"])},
          head = String.trim(head),
-         true <- head =~ ~r/\A[0-9a-f]{40}\z/,
-         {"", 0} <- runner.run("git", ["status", "--porcelain"]) do
+         {:head, true} <- {:head, head =~ ~r/\A[0-9a-f]{40}\z/},
+         {:status, {"", 0}} <-
+           {:status, runner.run("git", ["status", "--porcelain", "--untracked-files=all"])} do
       ["EHOS_COMMIT=#{head}"]
     else
-      _not_a_commit ->
-        progress.("The checkout is not a commit as it is, so the image names no commit")
+      {:status, {_changes, 0}} ->
+        progress.("The checkout has changes, so the image names no commit")
+        []
+
+      _git_failed ->
+        progress.("git did not say which commit the checkout is, so the image names no commit")
         []
     end
   end

@@ -113,7 +113,7 @@ defmodule Ehos.Dev.ClusterTest do
                {"k3d", ["cluster", "get", "ehos"]},
                {"k3d", ["cluster", "get", "ehos", "--output", "json"]},
                {"git", ["rev-parse", "HEAD"]},
-               {"git", ["status", "--porcelain"]},
+               {"git", ["status", "--porcelain", "--untracked-files=all"]},
                {"docker",
                 [
                   "build",
@@ -353,20 +353,33 @@ defmodule Ehos.Dev.ClusterTest do
     end
 
     @tag :tmp_dir
-    test "names no commit for a checkout with changes, or none, and says so", %{tmp_dir: dir} do
-      test = self()
-      progress = &send(test, {:progress, &1})
+    test "names no commit for a checkout with changes, and says so", %{tmp_dir: dir} do
+      for git_status <- [{" M lib/ehos.ex\n", 0}, {"?? lib/new_file.ex\n", 0}] do
+        calls = record_calls(exists: true, git_status: git_status)
 
-      for git <- [
-            [git_status: {" M lib/ehos.ex\n", 0}],
-            [git_status: {"?? new_file.ex\n", 0}],
-            [head: {"fatal: not a git repository\n", 128}]
-          ] do
-        calls = record_calls([exists: true] ++ git)
+        assert {:ok, _message} =
+                 deploy(ca_file: Path.join(dir, "ca.crt"), progress: progress_to(self()))
 
-        assert {:ok, _message} = deploy(ca_file: Path.join(dir, "ca.crt"), progress: progress)
         assert build_args(calls.()) == []
-        assert_received {:progress, "The checkout is not a commit as it is" <> _}
+        assert_received {:progress, "The checkout has changes, so the image names no commit"}
+      end
+    end
+
+    @tag :tmp_dir
+    test "names no commit when git cannot say which the checkout is, and says so",
+         %{tmp_dir: dir} do
+      for head <- [
+            {"fatal: not a git repository\n", 128},
+            {"warning: refname 'HEAD' is ambiguous.\n#{@commit}\n", 0},
+            {:error, :not_found}
+          ] do
+        calls = record_calls(exists: true, head: head)
+
+        assert {:ok, _message} =
+                 deploy(ca_file: Path.join(dir, "ca.crt"), progress: progress_to(self()))
+
+        assert build_args(calls.()) == []
+        assert_received {:progress, "git did not say which commit the checkout is" <> _}
       end
     end
 
@@ -596,10 +609,15 @@ defmodule Ehos.Dev.ClusterTest do
     ca_output = Keyword.get(opts, :ca_output, Base.encode64(@ca_pem))
     pull? = Keyword.get(opts, :pull_credential, false)
     published = Keyword.get(opts, :published, [443])
-    gh = Keyword.get(opts, :gh, {"gho_from_gh\n", 0})
     build = Keyword.get(opts, :build, {"", 0})
-    head = Keyword.get(opts, :head, {"#{@commit}\n", 0})
-    git_status = Keyword.get(opts, :git_status, {"", 0})
+
+    # Commands answered the same whatever came before.
+    fixed = %{
+      {"gh", ["auth", "token"]} => Keyword.get(opts, :gh, {"gho_from_gh\n", 0}),
+      {"git", ["rev-parse", "HEAD"]} => Keyword.get(opts, :head, {"#{@commit}\n", 0}),
+      {"git", ["status", "--porcelain", "--untracked-files=all"]} =>
+        Keyword.get(opts, :git_status, {"", 0})
+    }
 
     stub(CommandRunnerMock, :run, fn program, args ->
       state = Agent.get_and_update(agent, &{&1, %{&1 | calls: [{program, args} | &1.calls]}})
@@ -621,14 +639,8 @@ defmodule Ehos.Dev.ClusterTest do
         match?({"k3d", ["cluster", "get", _, "--output", "json"]}, {program, args}) ->
           {k3d_description(published), 0}
 
-        {program, args} == {"gh", ["auth", "token"]} ->
-          gh
-
-        {program, args} == {"git", ["rev-parse", "HEAD"]} ->
-          head
-
-        {program, args} == {"git", ["status", "--porcelain"]} ->
-          git_status
+        Map.has_key?(fixed, {program, args}) ->
+          fixed[{program, args}]
 
         match?({"docker", ["build" | _]}, {program, args}) ->
           send_secret(test, args)
@@ -641,6 +653,8 @@ defmodule Ehos.Dev.ClusterTest do
 
     fn -> agent |> Agent.get(& &1.calls) |> Enum.reverse() end
   end
+
+  defp progress_to(test), do: &send(test, {:progress, &1})
 
   # The `--build-arg`s of the one `docker build` among `calls`.
   defp build_args(calls) do

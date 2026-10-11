@@ -58,7 +58,9 @@ GitHub (`docs/releases.md`).
   accepts and requires (`docs/releases.md`,
   [D-91](docs/adr/0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md),
   #358).
-- EHOS's image carries the commit it was built from, as `EHOS_COMMIT` (D-91).
+- EHOS's image carries the commit it was built from, as `EHOS_COMMIT` (D-91). `mix ehos.cluster
+  deploy` gives it too, when the checkout has no changes, so a local cluster's `GET /api/v1` says
+  which commit it runs (#366).
 - `GET /api/v1` says what this EHOS is and what it works with, to any credential for its API: its
   version and commit, the interfaces it produces (`ehos.api/v1`, `ehos.credential/v1`) and accepts
   (every `ehos.yaml` and manifest version), the oldest `ehosctl` it serves, and the routes of
