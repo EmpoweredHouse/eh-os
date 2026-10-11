@@ -1,0 +1,143 @@
+name: Release
+
+# D-91: a tag `vX.Y.Z` on main publishes a GitHub release of EHOS. Its notes are CHANGELOG.md's
+# section for X.Y.Z, and `release.json` beside them says what this EHOS produces, accepts and
+# requires, and names the image index CI already published for the tag's commit (D-78), by digest
+# (D-79). docs/releases.md describes both. Started by hand with a tag, the job writes the notes and
+# `release.json` into its summary and publishes nothing: how the job is checked before a tag.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The tag to prepare, vX.Y.Z; nothing is published"
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write # creates the release
+      packages: read # reads the image index's digest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      PUBLISH: ${{ github.event_name == 'push' }}
+      MIX_ENV: prod
+    steps:
+      - name: The tag is a version
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$TAG is not a release tag, vX.Y.Z"
+            exit 1
+          fi
+
+      # All of history, to check that the tag's commit is on main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: The tag names a commit on main
+        run: |
+          commit=$(git rev-parse HEAD)
+          if ! git merge-base --is-ancestor "$commit" origin/main; then
+            echo "::error::$TAG names $commit, which is not on main"
+            exit 1
+          fi
+          echo "COMMIT=$commit" >> "$GITHUB_ENV"
+
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          version-file: .tool-versions
+          version-type: strict
+
+      # D-72: ehos_design comes from ehos-tools, which is private; see ci.yml's Check job.
+      - id: ehos-tools
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          app-id: ${{ secrets.EHOS_CI_APP_ID }}
+          private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ehos-tools
+          permission-contents: read
+
+      - name: Fetch the dependencies
+        env:
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: url.https://x-access-token:${{ steps.ehos-tools.outputs.token }}@github.com/EmpoweredHouse/ehos-tools.insteadOf
+          GIT_CONFIG_VALUE_0: https://github.com/EmpoweredHouse/ehos-tools
+        run: mix deps.get --only prod
+
+      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # CI publishes an index for every commit of main, tagged `sha-<commit>`. A release names the
+      # one already built and scanned, by its digest; without it, nothing is published.
+      - name: Find the image index built from the tag's commit
+        env:
+          IMAGE: ghcr.io/empoweredhouse/ehos
+        run: |
+          if ! index=$(docker buildx imagetools inspect "$IMAGE:sha-$COMMIT" --format '{{json .Manifest}}'); then
+            echo "::error::No image index $IMAGE:sha-$COMMIT: CI on main has not published $COMMIT"
+            exit 1
+          fi
+          digest=$(jq -r .digest <<<"$index")
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::Not a digest: $digest"; exit 1; }
+          echo "IMAGE_REF=$IMAGE@$digest" >> "$GITHUB_ENV"
+
+      - name: Write release.json, and check the tag is mix.exs's version
+        run: |
+          mix ehos.release.file --commit "$COMMIT" --image "$IMAGE_REF" --output "$RUNNER_TEMP/release.json"
+          version=$(jq -r .version "$RUNNER_TEMP/release.json")
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::mix.exs says $version, the tag $TAG"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - uses: taiki-e/install-action@4cef1412cce204788f482e778a0b9187f9626a29 # v2.87.21
+        with:
+          tool: parse-changelog@0.6.17
+
+      - name: Take the version's section from CHANGELOG.md
+        run: |
+          parse-changelog CHANGELOG.md "$VERSION" > "$RUNNER_TEMP/notes.md"
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
+            echo "::error::CHANGELOG.md's section for $VERSION is empty"
+            exit 1
+          fi
+          {
+            echo "## Notes of $TAG"
+            echo
+            cat "$RUNNER_TEMP/notes.md"
+            echo
+            echo "## release.json"
+            echo
+            echo '```json'
+            cat "$RUNNER_TEMP/release.json"
+            echo
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish the release
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" "$RUNNER_TEMP/release.json" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "EHOS $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" --latest

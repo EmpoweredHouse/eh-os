@@ -166,4 +166,16 @@ Look for these on purpose; each one has already happened here.
 - A token minted for a CI step is readable by every `mix.exs` that step evaluates, dependencies'
   included.
 
+**Changelog and versions** (D-91, [docs/releases.md](../../../docs/releases.md))
+
+- A change a user of EHOS can see has its line under `## [Unreleased]` in `CHANGELOG.md`, in
+  this pull request: a route, a field or a refusal of the API, a page, a chart value, a Mix task an
+  operator runs. #336 changed the API's refusals and #352 added the Installation page, and neither
+  had one. A change that breaks what the last release offered starts its line with
+  `**Breaking:**`. A pull request with no line says why: `No changelog: <why>`.
+- The version in `mix.exs` and the chart changes only in a release's pull request and the one after
+  its tag, never in a feature's.
+- A change to what EHOS accepts (`ehos.yaml`, the manifest) or produces (the credential) shows in
+  `Ehos.Version`; one that an older consumer would read wrongly raises that interface's version.
+
 Add to this list when a review finds a new kind of problem.

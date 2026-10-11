@@ -16,6 +16,7 @@ built to be read, reviewed and eventually opened by people who were not in the r
 | What counts as proof? | `docs/TESTING.md`, and the stage's record in `docs/evidence/` |
 | How must code, tests and commits look? | `CONTRIBUTING.md` — binding for agents as well as people |
 | How is EHOS installed on a server, and an application deployed there? | `docs/INSTALLING.md` |
+| How is a version released, and what does a release say about itself? | `docs/releases.md` (D-91), the same for eh-os, ehos-tools and eh-os-contract |
 | How must the console look? | `docs/DESIGN.md`; the design system is the `ehos_design` package from ehos-tools (D-72) |
 
 ## Rules that are easy to break
@@ -32,6 +33,9 @@ built to be read, reviewed and eventually opened by people who were not in the r
   issue, as comments made when they happen. Never copy one into the other.
 - Before `gh pr create`, review the change with the `pre-pr-review` skill and record it with
   `mix ehos.review record`; a hook refuses to open the pull request otherwise.
+- A change a user of EHOS can see gets a line under `## [Unreleased]` in `CHANGELOG.md` in the
+  same pull request, or the description says `No changelog: <why>`; never change the version
+  outside a release (`docs/releases.md`). To make a release, use the `ehos-dev:release` skill.
 - Check a command's own exit code: `out=$(mix test 2>&1); rc=$?; echo "$out" | tail; echo $rc`, not
   `mix test | tail`, which reports `tail`'s.
 

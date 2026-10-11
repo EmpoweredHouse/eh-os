@@ -3,7 +3,9 @@
 All notable changes to EHOS are recorded here, in the
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format. EHOS follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before 1.0.0, any minor version may
-break what the one before it offered.
+break what the one before it offered, and a line that does starts with **Breaking:**. Between
+releases the version is the next one's with `-dev`. Each release's section is also its notes on
+GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
@@ -43,11 +45,29 @@ break what the one before it offered.
   the record is recorded as `audit.read`.
 - A person has at most 200 agents, on My roles and through the API alike: one more is refused,
   `too_many_agents`, and recorded (#344).
+- The console's Installation page and `GET /api/installation` show where the installation runs
+  and what it uses: its name, provider, region and size, each node's capacity and current CPU and
+  memory, and each environment's quota and use and its applications' (`docs/installation-api.md`,
+  [D-90](docs/adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md),
+  #349). It is read by a holder of a platform capability; anyone else is refused and recorded as
+  `installation.read`. The chart takes an `installation` value, which `mix ehos.install` and
+  `mix ehos.cluster` fill, and gives the governance plane a `ClusterRole` that lists nodes, quotas
+  and the metrics API and nothing else.
+- Each release tag `vX.Y.Z` publishes a GitHub release whose notes are this file's section for it,
+  with a `release.json` that names the image index by digest and says what that EHOS produces,
+  accepts and requires (`docs/releases.md`,
+  [D-91](docs/adr/0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md),
+  #358).
 
 ### Changed
 
-- A manifest submission's 403 and 422 answer `{"error": "<code>", "message": "<sentence>"}`, with
+- **Breaking:** the refusals of `/api/people` and `POST /api/deployments`, and the 413 of a body
+  over the limit, answer `{"error": "<code>", "message": "<sentence>"}` with `docs/refusals.md`'s
+  codes, in place of their earlier shapes (#335).
+- **Breaking:** a manifest submission's 403 and 422 answer `{"error": "<code>", "message": "<sentence>"}`, with
   the reasons in `reasons` instead of `errors.reasons` (#340).
+- Between releases, EHOS's version is the next release's with `-dev`, `0.5.0-dev` now, in `mix.exs`
+  and the chart alike (D-91).
 
 ### Removed
 
@@ -684,8 +704,3 @@ and on which build, is [docs/evidence/stage-3.md](docs/evidence/stage-3.md).
   scanned and smoke-tested in both roles, and cluster tests against a real k3s API server.
 - `mix ehos.doctor` for the local toolchain and `mix ehos.review` for the pre-pull-request review
   mark.
-
-[Unreleased]: https://github.com/EmpoweredHouse/eh-os/compare/v0.3.0...HEAD
-[0.3.0]: https://github.com/EmpoweredHouse/eh-os/compare/v0.2.0...v0.3.0
-[0.2.0]: https://github.com/EmpoweredHouse/eh-os/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/EmpoweredHouse/eh-os/releases/tag/v0.1.0
