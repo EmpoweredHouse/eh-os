@@ -44,7 +44,9 @@ defmodule Mix.Tasks.Ehos.Release.File do
   # D-79: an installation goes by the image's digest, so the release names it by digest alone.
   defp check_image!(image) do
     unless image =~ ~r/\A[a-z0-9.\/_-]+@sha256:[0-9a-f]{64}\z/ do
-      Mix.raise("--image is an image by digest, <repository>@sha256:<64 hex>, not #{inspect(image)}")
+      Mix.raise(
+        "--image is an image by digest, <repository>@sha256:<64 hex>, not #{inspect(image)}"
+      )
     end
   end
 end
