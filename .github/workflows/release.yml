@@ -159,10 +159,18 @@ jobs:
           fi
 
       # A patch to an older minor, released after a newer one, is not what `releases/latest` names.
+      # Counted among releases published, not tags: a tag whose release stopped publishes nothing
+      # and is never moved, and the release after it must still become the latest.
       - id: latest
         name: Whether this is the highest version released
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          highest=$(git tag --list 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+          published=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 \
+            --json tagName,isDraft,isPrerelease \
+            --jq '.[] | select(.isDraft | not) | select(.isPrerelease | not) | .tagName')
+          highest=$({ printf '%s\n' "$published"; [ -n "$TAG" ] && printf '%s\n' "$TAG"; } \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
           if [ -n "$TAG" ] && [ "$highest" = "$TAG" ]; then latest=true; else latest=false; fi
           echo "latest=$latest" >> "$GITHUB_OUTPUT"
           {
@@ -183,7 +191,8 @@ jobs:
           name: release
           path: ${{ runner.temp }}/release/
           if-no-files-found: error
-          retention-days: 3
+          # Longer than an approval is expected to wait in the environment `release`.
+          retention-days: 7
 
   publish:
     name: Publish
