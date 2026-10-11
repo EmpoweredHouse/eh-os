@@ -35,7 +35,7 @@ built to be read, reviewed and eventually opened by people who were not in the r
   `mix ehos.review record`; a hook refuses to open the pull request otherwise.
 - A change a user of EHOS can see gets a line under `## [Unreleased]` in `CHANGELOG.md` in the
   same pull request, or the description says `No changelog: <why>`; never change the version
-  outside a release (`docs/releases.md`). To make a release, use the `ehos-dev:release` skill.
+  outside a release (`docs/releases.md`, which also says how to make one).
 - Check a command's own exit code: `out=$(mix test 2>&1); rc=$?; echo "$out" | tail; echo $rc`, not
   `mix test | tail`, which reports `tail`'s.
 

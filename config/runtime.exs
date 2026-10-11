@@ -20,6 +20,12 @@ if System.get_env("PHX_SERVER") do
   config :ehos, EhosWeb.Endpoint, server: true
 end
 
+# D-91: the commit the image was built from, which its build gives it; unset or empty elsewhere.
+case System.get_env("EHOS_COMMIT") do
+  commit when commit in [nil, ""] -> :ok
+  commit -> config :ehos, :commit, commit
+end
+
 # D-26: one image, two roles. The operator needs neither a database nor an endpoint, so the
 # settings for those are only read, and only required, in the governance role.
 role = Ehos.Role.from_env(System.get_env("EHOS_ROLE"), config_env())

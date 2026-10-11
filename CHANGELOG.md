@@ -58,6 +58,7 @@ GitHub (`docs/releases.md`).
   accepts and requires (`docs/releases.md`,
   [D-91](docs/adr/0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md),
   #358).
+- EHOS's image carries the commit it was built from, as `EHOS_COMMIT` (D-91).
 
 ### Changed
 

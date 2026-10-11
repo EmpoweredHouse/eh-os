@@ -61,7 +61,9 @@ defmodule Ehos.Applications.EhosYaml do
 
   @doc "The versions EHOS accepts, oldest first."
   @spec versions() :: [String.t()]
-  def versions, do: @versions |> Map.keys() |> Enum.sort()
+  def versions, do: @versions |> Map.keys() |> Enum.sort_by(&version_number/1)
+
+  defp version_number("ehos.yaml/v" <> number), do: String.to_integer(number)
 
   @doc "The newest version, which a file in an older one is converted to."
   @spec latest() :: String.t()

@@ -65,17 +65,26 @@ Every package keeps a `CHANGELOG.md`, written by hand for whoever uses the packa
 3. **The maintainer tags the merge commit and pushes the tag.**
 4. **The repository's release job runs on the tag.** It stops, publishing nothing, if:
    - the tag is not of its component's form;
-   - its commit is not on `main`;
+   - its commit is not on `main`, or the tag was moved after the run started;
    - the version in `mix.exs` differs from the tag's;
    - the changelog has no section for it, or an empty one;
-   - in eh-os, no image index was published for the commit.
+   - in eh-os, no image index was published for the commit, or the index says it was built from
+     another. If the tag came before CI on `main` finished, the job is run again once it has.
 
    Otherwise it publishes a GitHub release whose notes are the section and which carries
    `release.json`.
 5. **The next pull request** moves the version to the next minor's `-dev`.
 
-The job can also be started by hand with a tag. It then writes the notes and `release.json` into
-its summary and publishes nothing, which is how a job is checked before the first tag.
+The job can also be started by hand on a commit of `main` (`gh workflow run Release -f ref=main`).
+It then writes into its summary what a release of that commit would publish, with
+`## [Unreleased]` as the notes, and publishes nothing: how a job is checked before its first tag,
+and how a release's notes are read before the tag.
+
+A job that compiles or runs the package's code never holds a token that can write to the
+repository. Preparing the notes and `release.json` is one job, with read access only; publishing
+them is another, which runs only `gh`, in the environment `release`. Who may approve a release,
+and which tags may be released, are that environment's and the tag rules' settings, the
+maintainer's to keep.
 
 The section is taken with [parse-changelog](https://github.com/taiki-e/parse-changelog) and the
 release published with `gh release create`. In eh-os-contract the notes are each package's
@@ -94,7 +103,8 @@ documents already are, `<name>/v<N>`:
 | `ehos.credential` | The credential EHOS issues (D-33) | `ehos` | `eh_os_contract_auth` |
 | `eh_os_contract.api` | An application's routes, `/api/commands\|records\|queries/<app>.<name>` | `eh_os_contract` | `ehosctl call` |
 
-A document's version is in the document (`schema:`). The API's will be in its URL, `/api/v1`.
+A document's version is in the document (`schema:`). The API's will be in its URL, `/api/v1`,
+and EHOS lists `ehos.api/v1` among what it produces once its routes move there.
 `ehos.credential` and `eh_os_contract.api` carry theirs only in releases.
 
 A version is raised when a consumer of the previous one would read the new one wrongly. A

@@ -2,8 +2,10 @@ name: Changelog
 
 # D-91: a change a user of EHOS can see gets a line under `## [Unreleased]` in CHANGELOG.md, in its
 # own pull request, or its description says why not, on a line `No changelog: <why>`. A user is
-# whoever runs, deploys to or calls EHOS: the code, the schemas, the console's assets, the
-# configuration, the chart and the image are what they see; tests, docs and CI are not. The check
+# whoever runs, deploys to or calls EHOS. As in ci.yml's Changes filter, a path listed nowhere
+# counts as something they see: the code, the schemas, the console's assets, the configuration,
+# the release's files, the chart, the image and its toolchain. Listed below are what they do not:
+# tests, docs, CI, the contributors' own tools and the Mix tasks only a contributor runs. The check
 # does not judge the line; it makes leaving one out deliberate. It reads the description too, so it
 # runs again on every edit of it, which ci.yml does not listen to.
 on:
@@ -29,15 +31,23 @@ jobs:
       - id: filter
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
+          # A file matches a filter only when it matches every pattern in it.
+          predicate-quantifier: every
           filters: |
             code:
-              - 'lib/**'
-              - 'priv/**'
-              - 'assets/**'
-              - 'config/**'
-              - 'deploy/**'
-              - 'Dockerfile'
-              - 'mix.exs'
+              - '**'
+              - '!test/**'
+              - '!docs/**'
+              - '!*.md'
+              - '!.claude/**'
+              - '!.github/**'
+              - '!tools/**'
+              - '!conformance/**'
+              - '!lychee.toml'
+              - '!.markdownlint-cli2.jsonc'
+              - '!docker-compose.yml'
+              - '!lib/ehos/dev/{doctor,review,ehos_yaml_doc,markdown}.ex'
+              - '!lib/mix/tasks/ehos.{doctor,review,docs.check,gen.crds,gen.ehos_yaml_doc,chart.check,chart.setup,tofu.check,server.check,release.file}.ex'
             changelog:
               - 'CHANGELOG.md'
 

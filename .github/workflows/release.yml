@@ -3,59 +3,106 @@ name: Release
 # D-91: a tag `vX.Y.Z` on main publishes a GitHub release of EHOS. Its notes are CHANGELOG.md's
 # section for X.Y.Z, and `release.json` beside them says what this EHOS produces, accepts and
 # requires, and names the image index CI already published for the tag's commit (D-78), by digest
-# (D-79). docs/releases.md describes both. Started by hand with a tag, the job writes the notes and
-# `release.json` into its summary and publishes nothing: how the job is checked before a tag.
+# (D-79). docs/releases.md describes both. Started by hand on a commit of main, the workflow writes
+# what a release of it would publish into its summary, with `## [Unreleased]` as the notes, and
+# publishes nothing: how it is checked before a tag, and how a release's notes are read before it.
+#
+# Two jobs, so that no token that can write to the repository is present while code is compiled:
+# Prepare compiles EHOS and its dependencies with read access only, and Publish, which may write,
+# runs nothing but `gh` on Prepare's two files. Publish runs in the environment `release`, whose
+# protection rules (who may approve, which tags may deploy) are the repository's settings.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
     inputs:
-      tag:
-        description: "The tag to prepare, vX.Y.Z; nothing is published"
+      ref:
+        description: "A commit or branch of main to preview; nothing is published"
         required: true
+        default: main
         type: string
 
 permissions: {}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.tag }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.ref }}
   cancel-in-progress: false
 
 jobs:
-  release:
-    name: Release
+  prepare:
+    name: Prepare
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
-      contents: write # creates the release
-      packages: read # reads the image index's digest
+      contents: read
+      packages: read # reads the image index
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      version: ${{ steps.release.outputs.version }}
+      latest: ${{ steps.latest.outputs.latest }}
     env:
-      TAG: ${{ inputs.tag || github.ref_name }}
       PUBLISH: ${{ github.event_name == 'push' }}
+      TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
       MIX_ENV: prod
     steps:
-      - name: The tag is a version
+      - id: tag
+        name: The tag is a version
+        if: env.PUBLISH == 'true'
         run: |
           if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::$TAG is not a release tag, vX.Y.Z"
             exit 1
           fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
-      # All of history, to check that the tag's commit is on main.
+      # On a push, the commit the run was started for, which is checked against what the tag names
+      # now; by hand, the commit asked for. All of history, to check that it is on main.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/tags/${{ env.TAG }}
+          ref: ${{ github.event_name == 'push' && github.sha || inputs.ref }}
           fetch-depth: 0
           persist-credentials: false
 
-      - name: The tag names a commit on main
+      - name: The commit is on main, and the tag names it
         run: |
           commit=$(git rev-parse HEAD)
           if ! git merge-base --is-ancestor "$commit" origin/main; then
-            echo "::error::$TAG names $commit, which is not on main"
+            echo "::error::$commit is not on main"
             exit 1
           fi
+          if [ "$PUBLISH" = "true" ]; then
+            tagged=$(git rev-parse "refs/tags/$TAG^{commit}")
+            if [ "$tagged" != "$commit" ]; then
+              echo "::error::$TAG names $tagged now, not $commit, which this run was started for"
+              exit 1
+            fi
+          fi
           echo "COMMIT=$commit" >> "$GITHUB_ENV"
+
+      # CI publishes an index for every commit of main, tagged `sha-<commit>`, and annotates it with
+      # the commit it was built from. A release names the one already built and scanned, by its
+      # digest; without it, or with another commit's, nothing is published. The registry's
+      # credential lives in a directory of its own and is removed before any dependency is compiled.
+      - name: Find the image index built from the tag's commit
+        env:
+          IMAGE: ghcr.io/empoweredhouse/ehos
+          GH_TOKEN: ${{ github.token }}
+          DOCKER_CONFIG: ${{ runner.temp }}/docker
+        run: |
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin >/dev/null
+          if ! index=$(docker buildx imagetools inspect "$IMAGE:sha-$COMMIT" --format '{{json .Manifest}}'); then
+            echo "::error::No image index $IMAGE:sha-$COMMIT. Once CI on main has published it, re-run this job."
+            exit 1
+          fi
+          digest=$(jq -r .digest <<<"$index")
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::Not a digest: $digest"; exit 1; }
+          revision=$(docker buildx imagetools inspect "$IMAGE@$digest" --raw | jq -r '.annotations["org.opencontainers.image.revision"] // ""')
+          if [ "$revision" != "$COMMIT" ]; then
+            echo "::error::$IMAGE@$digest says it was built from '$revision', not $COMMIT"
+            exit 1
+          fi
+          echo "IMAGE_REF=$IMAGE@$digest" >> "$GITHUB_ENV"
 
       - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
         with:
@@ -79,35 +126,21 @@ jobs:
           GIT_CONFIG_VALUE_0: https://github.com/EmpoweredHouse/ehos-tools
         run: mix deps.get --only prod
 
-      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      # CI publishes an index for every commit of main, tagged `sha-<commit>`. A release names the
-      # one already built and scanned, by its digest; without it, nothing is published.
-      - name: Find the image index built from the tag's commit
-        env:
-          IMAGE: ghcr.io/empoweredhouse/ehos
+      - id: release
+        name: Write release.json, and check the tag is mix.exs's version
         run: |
-          if ! index=$(docker buildx imagetools inspect "$IMAGE:sha-$COMMIT" --format '{{json .Manifest}}'); then
-            echo "::error::No image index $IMAGE:sha-$COMMIT: CI on main has not published $COMMIT"
-            exit 1
-          fi
-          digest=$(jq -r .digest <<<"$index")
-          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::Not a digest: $digest"; exit 1; }
-          echo "IMAGE_REF=$IMAGE@$digest" >> "$GITHUB_ENV"
-
-      - name: Write release.json, and check the tag is mix.exs's version
-        run: |
-          mix ehos.release.file --commit "$COMMIT" --image "$IMAGE_REF" --output "$RUNNER_TEMP/release.json"
-          version=$(jq -r .version "$RUNNER_TEMP/release.json")
-          if [ "v$version" != "$TAG" ]; then
+          mkdir -p "$RUNNER_TEMP/release"
+          mix ehos.release.file --commit "$COMMIT" --image "$IMAGE_REF" --output "$RUNNER_TEMP/release/release.json"
+          version=$(jq -r .version "$RUNNER_TEMP/release/release.json")
+          if [ "$PUBLISH" = "true" ] && [ "v$version" != "$TAG" ]; then
             echo "::error::mix.exs says $version, the tag $TAG"
             exit 1
           fi
+          # A preview reads the lines that are not released yet.
+          if [ "$PUBLISH" = "true" ]; then section=$version; else section=Unreleased; fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "SECTION=$section" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - uses: taiki-e/install-action@4cef1412cce204788f482e778a0b9187f9626a29 # v2.87.21
         with:
@@ -115,29 +148,61 @@ jobs:
 
       - name: Take the version's section from CHANGELOG.md
         run: |
-          parse-changelog CHANGELOG.md "$VERSION" > "$RUNNER_TEMP/notes.md"
-          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
-            echo "::error::CHANGELOG.md's section for $VERSION is empty"
+          parse-changelog CHANGELOG.md "$SECTION" > "$RUNNER_TEMP/release/notes.md"
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/release/notes.md"; then
+            echo "::error::CHANGELOG.md's section $SECTION is empty"
             exit 1
           fi
+
+      # A patch to an older minor, released after a newer one, is not what `releases/latest` names.
+      - id: latest
+        name: Whether this is the highest version released
+        run: |
+          highest=$(git tag --list 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+          if [ -n "$TAG" ] && [ "$highest" = "$TAG" ]; then latest=true; else latest=false; fi
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
           {
-            echo "## Notes of $TAG"
+            echo "## Notes of ${TAG:-a preview of $COMMIT}, section $SECTION (latest: $latest)"
             echo
-            cat "$RUNNER_TEMP/notes.md"
+            cat "$RUNNER_TEMP/release/notes.md"
             echo
             echo "## release.json"
             echo
             echo '```json'
-            cat "$RUNNER_TEMP/release.json"
+            cat "$RUNNER_TEMP/release/release.json"
             echo
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    name: Publish
+    needs: prepare
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: release
+    permissions:
+      contents: write # creates the release
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+
       - name: Publish the release
-        if: env.PUBLISH == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          LATEST: ${{ needs.prepare.outputs.latest }}
         run: |
-          gh release create "$TAG" "$RUNNER_TEMP/release.json" \
+          gh release create "$TAG" "$RUNNER_TEMP/release/release.json" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "EHOS $VERSION" \
-            --notes-file "$RUNNER_TEMP/notes.md" --latest
+            --notes-file "$RUNNER_TEMP/release/notes.md" --latest="$LATEST"

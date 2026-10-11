@@ -13,7 +13,7 @@ defmodule Mix.Tasks.Ehos.Release.File do
 
   ## Options
 
-    * `--commit` — the commit the release is made from (required).
+    * `--commit` — the commit the release is made from, in full (required).
     * `--image` — the image index, `ghcr.io/…@sha256:…`.
     * `--output` — where to write it; `release.json` by default.
   """
@@ -31,6 +31,7 @@ defmodule Mix.Tasks.Ehos.Release.File do
       Mix.raise("Usage: mix ehos.release.file --commit <sha> [--image <ref>] [--output <path>]")
     end
 
+    check_commit!(opts[:commit])
     if image = opts[:image], do: check_image!(image)
 
     Mix.Task.run("compile")
@@ -39,6 +40,13 @@ defmodule Mix.Tasks.Ehos.Release.File do
     release = Ehos.Version.release(Keyword.take(opts, [:commit, :image]))
     File.write!(output, Jason.encode_to_iodata!(release, pretty: true))
     Mix.shell().info("wrote #{output}")
+  end
+
+  # A release names its commit in full; an empty `$COMMIT` in a script must not pass as one.
+  defp check_commit!(commit) do
+    unless commit =~ ~r/\A[0-9a-f]{40}\z/ do
+      Mix.raise("--commit is a full commit, 40 lowercase hex characters, not #{inspect(commit)}")
+    end
   end
 
   # D-79: an installation goes by the image's digest, so the release names it by digest alone.

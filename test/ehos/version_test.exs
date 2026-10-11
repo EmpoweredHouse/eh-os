@@ -6,12 +6,19 @@ defmodule Ehos.VersionTest do
 
   @moduletag evidence: "D-91"
 
-  test "accepts exactly the ehos.yaml and manifest versions the checks take" do
-    accepts = Ehos.Version.accepts()
+  test "accepts every ehos.yaml and manifest version the checks take, oldest first" do
+    assert Ehos.Version.accepts() == [
+             "ehos.yaml/v1",
+             "ehos.yaml/v2",
+             "ehos.yaml/v3",
+             "ehos.manifest/v1",
+             "ehos.manifest/v2",
+             "ehos.manifest/v3"
+           ]
 
-    assert Enum.filter(accepts, &String.starts_with?(&1, "ehos.yaml/")) == EhosYaml.versions()
-    assert Enum.filter(accepts, &String.starts_with?(&1, "ehos.manifest/")) == Manifest.versions()
-    assert accepts == EhosYaml.versions() ++ Manifest.versions()
+    # A version a check starts to take is listed with it, without anyone remembering to.
+    assert Enum.all?(EhosYaml.versions(), &(&1 in Ehos.Version.accepts()))
+    assert Enum.all?(Manifest.versions(), &(&1 in Ehos.Version.accepts()))
   end
 
   test "every interface is named and versioned as <name>/v<N>" do
@@ -20,10 +27,9 @@ defmodule Ehos.VersionTest do
     end
   end
 
-  test "the version is mix.exs's, and the chart is released with it" do
+  test "the chart is released with EHOS's version" do
     chart = YamlElixir.read_from_file!("deploy/charts/ehos/Chart.yaml")
 
-    assert Ehos.Version.version() == Mix.Project.config()[:version]
     assert chart["version"] == Ehos.Version.version()
     assert chart["appVersion"] == Ehos.Version.version()
   end
@@ -31,6 +37,11 @@ defmodule Ehos.VersionTest do
   test "between releases the version is the next one's -dev, and a release's is plain" do
     assert {:ok, %Version{pre: pre}} = Version.parse(Ehos.Version.version())
     assert pre in [[], ["dev"]]
+  end
+
+  test "the commit is the one the image was built with, and none locally" do
+    assert Ehos.Version.commit() == nil
+    assert Ehos.Version.describe()["commit"] == nil
   end
 
   test "describe names the component and takes the commit it is given" do

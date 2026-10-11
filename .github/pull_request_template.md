@@ -14,6 +14,11 @@ Closes #
 
 <!-- The problem, or the decision this implements. -->
 
+## Changelog
+
+<!-- The line added under `## [Unreleased]` in CHANGELOG.md, or, for a change no user of EHOS can
+see, a line `No changelog: <why>` (D-91; the Changelog check reads it). -->
+
 ## How it was tested
 
 <!-- Tests added or changed, and anything checked by hand, with its result. -->
