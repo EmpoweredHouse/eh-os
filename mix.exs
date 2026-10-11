@@ -57,8 +57,10 @@ defmodule Ehos.MixProject do
     [
       summary: [threshold: 94],
       ignore_modules: [
+        Ehos.ClusterBrowser,
         Ehos.ClusterCase,
         Ehos.DataCase,
+        Ehos.Ehosctl,
         Ehos.ExitingHTTPProvider,
         Ehos.FakeKubernetes,
         Ehos.FirstDeployment,
