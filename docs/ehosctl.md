@@ -56,7 +56,8 @@ The routes at `/api/…` answer as these through 0.5 and are not listed: they ar
 Every action a person takes in the console, as the audit record names it (`Ehos.Audit.actions/0`),
 is done through the API by the route named here, so that the same request is refused with the same
 audit record whichever way it comes (P-4, `docs/TESTING.md`). An action the API does not offer says
-why, starting with "None:", or names the issue that adds its route. A test
+why, starting with "None:", or names the issue that adds its route or makes its record the same. A
+test
 (`test/ehos_web/console_actions_test.exs`) reads this table and `Ehos.Audit.actions/0`, and fails
 when an action has no row, a row names no action, or a route named here is not the router's.
 
@@ -65,7 +66,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | agent.create | `POST /api/v1/me/agents` |
 | api.call | None: the record of a call to the API itself |
 | audit.read | `GET /api/v1/audit` |
-| credential.issue | `POST /oauth/token`: a terminal's credential for an application is a renewal of its sign-in ([D-89](adr/0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md)) |
+| credential.issue | `POST /oauth/token`: a terminal's credential for an application is a renewal of its sign-in ([D-89](adr/0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md)); its refusal is recorded otherwise than the console's, EmpoweredHouse/eh-os#376 |
 | deployment.deploy | `POST /api/v1/deployments` |
 | deployment.preview | EmpoweredHouse/eh-os#373 |
 | environment.create | `POST /api/v1/environments` |
@@ -93,11 +94,11 @@ when an action has no row, a row names no action, or a route named here is not t
 | resource.register | None: the release task registers what the chart lists, not a person |
 | resource.unbind | `DELETE /api/v1/environments/:name/bindings/:id` |
 | role_binding.bind | `POST /api/v1/role-bindings` |
-| role_binding.read | `GET /api/v1/role-bindings` |
+| role_binding.read | `GET /api/v1/role-bindings`, `GET /api/v1/role-bindings/principals` |
 | role_binding.unbind | `DELETE /api/v1/role-bindings/:id` |
 | session.link_request | None: a sign-in link is asked for and opened in the browser |
 | session.sign_in | None: signing in to the console is the browser's; a terminal signs in through it (D-89) |
 | sign_in.agree | EmpoweredHouse/eh-os#374 |
-| sign_in.authorize | None: a person signs in to an application's pages in the browser ([D-64](adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md)) |
-| sign_in.revoke | `POST /oauth/revoke` (`ehosctl logout`) |
+| sign_in.authorize | `GET /oauth/authorize`, in the browser: for an application's pages ([D-64](adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md)) and for `ehosctl login` (D-89) |
+| sign_in.revoke | `POST /oauth/revoke`, for the terminal that asks (`ehosctl logout`); one's other terminals, and every terminal of another person, EmpoweredHouse/eh-os#375 |
 | sign_in.withdraw | EmpoweredHouse/eh-os#374 |

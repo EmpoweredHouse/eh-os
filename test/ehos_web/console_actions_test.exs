@@ -12,7 +12,7 @@ defmodule EhosWeb.ConsoleActionsTest do
   @section "## The console's actions"
 
   # A row: an action, then where the API does it.
-  @row ~r/\A\|\s*([a-z_]+\.[a-z_]+)\s*\|\s*(.+?)\s*\|\s*\z/
+  @row ~r/\A\|\s*([a-z0-9_]+\.[a-z0-9_]+)\s*\|\s*(.+?)\s*\|\s*\z/
   @route ~r/`(GET|POST|PUT|PATCH|DELETE) (\/[^`\s]*)`/
   @issue ~r/\AEmpoweredHouse\/eh-os#\d+\b/
 
@@ -76,8 +76,9 @@ defmodule EhosWeb.ConsoleActionsTest do
           assert unknown == [],
                  "#{action} names routes the router does not have: #{inspect(unknown)}"
 
-        String.starts_with?(cell, "None: ") ->
-          assert String.length(cell) > String.length("None: "), "#{action} says none without why"
+        String.starts_with?(cell, "None:") ->
+          assert String.trim(String.replace_prefix(cell, "None:", "")) != "",
+                 "#{action} says none without why"
 
         true ->
           assert Regex.match?(@issue, cell),
