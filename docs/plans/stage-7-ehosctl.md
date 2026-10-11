@@ -25,7 +25,7 @@ issue is closed by hand after its closing comment).
 | 10 · The audit record, a person's activity and agents through the API and `ehosctl` (both) | ☑ merged on 10 October 2026 (eh-os `1ab3146`, `fc5df71`; ehos-tools `57666b8`), not released; checked on the local cluster | [#343](https://github.com/EmpoweredHouse/eh-os/issues/343); PRs #345, #347 (the cap of 200 agents, #344); [ehos-tools#89](https://github.com/EmpoweredHouse/ehos-tools/issues/89), ehos-tools PR #90; follow-up #346 |
 | 11 · `installation`: where it runs and what it uses (both) | ☑ merged on 10 October 2026 (eh-os `c73c22e`; ehos-tools `4de46f5`), not released; D-90 accepted; checked on the local cluster | [#349](https://github.com/EmpoweredHouse/eh-os/issues/349); PR #352; [ehos-tools#91](https://github.com/EmpoweredHouse/ehos-tools/issues/91), ehos-tools PR #92; follow-ups #350, #351, #353 |
 | 12 · `verify` (ehos-tools) | ☑ merged on 11 October 2026 (ehos-tools `ed03fb5`), not released; checked on ehos-ledger and an application `init` made, against the local cluster | [#355](https://github.com/EmpoweredHouse/eh-os/issues/355); PR #356 (the plan); [ehos-tools#93](https://github.com/EmpoweredHouse/ehos-tools/issues/93), ehos-tools PR #94 |
-| 13 · Versions, and what changed (both) | ◐ started on 11 October 2026: the plan and D-91 (proposed) | [#358](https://github.com/EmpoweredHouse/eh-os/issues/358) |
+| 13 · Versions, and what changed (eh-os, ehos-tools, eh-os-contract) | ◐ started on 11 October 2026: the plan and D-91 (proposed) | [#358](https://github.com/EmpoweredHouse/eh-os/issues/358) |
 | 14 · The closing test | ☐ | |
 | 15 · Close the stage | ☐ | |
 
@@ -35,8 +35,8 @@ user's choice). A developer checks an application as its CI does, and asks EHOS 
 (step 15).
 
 **Next:** step 13, versions and what changed (both), [#358](https://github.com/EmpoweredHouse/eh-os/issues/358):
-its plan and D-91 (proposed) are written; the route waits for the user to accept D-91, and the
-commands for the route to be merged.
+its plan and D-91 (proposed) are written and the audit of the three repositories' changelogs is on
+the issue; the work waits for the user to accept D-91.
 
 ## Context
 
@@ -101,8 +101,8 @@ the function first, so the API is never wider than the console.
   - [#71](https://github.com/EmpoweredHouse/ehos-tools/issues/71), the template's CI as one reusable
     workflow, and [#63](https://github.com/EmpoweredHouse/ehos-tools/issues/63), `init` into an
     existing repository: neither is a step of this stage.
-- **`eh-os-contract`**: GitHub releases with notes from its changelog once it tags again (step 13,
-  T-05). If `call` needs a capability's fields in the manifest to validate before sending, that is a
+- **`eh-os-contract`**: its changelogs in one format, the release job, and release 0.3.0 of all its
+  packages, which supersedes T-05 (step 13, D-91). If `call` needs a capability's fields in the manifest to validate before sending, that is a
   change to `eh_os_contract.manifest`, decided on step 6's issue.
 - **eh-os's own release** (step 13): a tag publishes a GitHub release with its `CHANGELOG.md` section
   and the digest of the image index, which `versions`, `changelog` and Stage 13's `upgrade` read.
@@ -271,54 +271,53 @@ none. ehos-tools: `audit`, `activity`, `agents list | create`.
 - Ends with it merged, and `ehosctl verify` passing on ehos-ledger's checkout and on an application
   `ehosctl init` made, signed in to the local cluster.
 
-### 13 · Versions, and what changed (both)
+### 13 · Versions, and what changed (eh-os, ehos-tools, eh-os-contract)
 
 What a developer runs against, and whether something newer exists: `ehosctl` itself, the EHOS the
 installation runs, and in an application's directory its `ehos_app`, `eh_os_contract` and
 `ehos_design`. Newer is not always better: a release the installation would not accept is shown as
-such, not offered.
+such, not offered. The user widened the step on 11 October 2026: compatibility is tracked across
+the three repositories, which release the same way, and eh-os-contract releases again.
 
-- **The decision first**: [D-91](../adr/0091-an-installation-says-what-it-accepts-a-release-publishes-its-changelog-and-what-it-declares-and-ehosctl-takes-each-from-its-source.md) (proposed), the compatibility contract, answers three questions before any
-  code. What an installation declares it accepts: what its own code checks, the API's level and the
-  oldest level it still serves, and the `ehos.yaml` and manifest schemas, not library versions it
-  cannot see (EHOS checks an application's documents, never its `eh_os_contract`). What a release
-  publishes: its `CHANGELOG.md` section as its notes, and a small machine-readable file with what
-  the release itself declares (eh-os: the image index's digest and what it accepts; `ehosctl`: the
-  API level it speaks and the template it pins; `ehos_app`: the `ehos.yaml` schema it writes). And
-  how `ehosctl` decides between the two: the installation alone says what is accepted, GitHub's
-  releases say what exists and what changed.
-- **eh-os**: `GET /api/version`, for any credential for EHOS's API, built from the running code:
-  EHOS's version and the commit its image was built from, the API's level and oldest level, and the
-  schemas it accepts. `docs/` describes it.
-- **eh-os's release**: a tag `vX.Y.Z` on `main` publishes a GitHub release whose notes are its
-  `CHANGELOG.md` section and which names the digest of the image index built from that commit,
-  with the release file beside it. Today eh-os has tags and no releases, and CI does not run on a
-  tag.
+- **The decision first**: [D-91](../adr/0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md) (proposed). It makes five interfaces named and
+  versioned (`ehos.api`, `ehos.yaml`, `ehos.manifest`, `ehos.credential`, `eh_os_contract.api`).
+  Every release says in `release.json` which it produces and accepts, and EHOS's `GET /api/v1`
+  says the same from the running code. Versions are `X.Y.Z-dev` between releases. Each repository
+  has one release job, with notes from its hand-written changelog. `ehosctl` takes what is
+  accepted from the installation and what is newer from the releases.
+- **Changelogs and releases, in all three repositories** (after D-91 is accepted):
+  - one rule, one format (Keep a Changelog as written), and a CI check that a pull request changing
+    a package's code has a line or says `No changelog: <why>`;
+  - what the audit on #358 found, fixed:
+    - eh-os's two missing entries (#336, #352) and its stale link references;
+    - `ehos_design`'s version raised without a release, and the skill that said to;
+    - eh-os-contract's engine changelog, rewritten into the format;
+  - `-dev` versions between releases;
+  - the release job on each tag, its run by hand publishing nothing;
+  - one skill for releasing, shared by the three.
+- **eh-os-contract 0.3.0**: all its packages at that version, released by the new job (the user
+  pushes the tag). Then a T-xx in ehos-tools supersedes T-05, and `ehos_app` pins the release.
+- **eh-os**:
+  - EHOS's API moves to `/api/v1`, the old paths answering through 0.5;
+  - `GET /api/v1` describes the installation: its version and commit, what it produces, accepts and
+    requires, and its routes from the router;
+  - the image carries its commit;
+  - the Mix task that writes `release.json`.
 - **ehos-tools**, once the route is merged (the rule in "Risks"):
-  - `ehosctl versions`: each component's version in use, the newest release, whether the
-    installation accepts it, and the command that moves it (`mise upgrade ehosctl`; moving
-    `ehos_app` and running `mix ehos_app.install` again, T-02; `ehosctl upgrade` for the operator
-    is Stage 13's). `eh_os_contract` follows `main` (T-05), so it is reported as the commit in
-    `mix.lock` and how far behind `main` it is, until applications pin a tag again.
-  - `ehosctl changelog <component> [--since <version>] [--web]`: a component's release notes
-    between two versions, by default from the one in use to the newest.
-  - A notice after a command, once a day at most, on stderr: a newer `ehosctl`, or an installation
-    that no longer accepts this one. Never in CI, under `--json` or without a terminal, never
-    blocking, silent offline, and off with an environment variable. This closes
+  - `ehosctl` calls `/api/v1`;
+  - `ehosctl versions` prints each component's version in use, the newest release, whether the
+    installation accepts it, and the command that moves it: `mise upgrade ehosctl`, or moving
+    `ehos_app` and running `mix ehos_app.install` again (T-02). `ehosctl upgrade` for the
+    operator is Stage 13's;
+  - `ehosctl changelog <component> [--since <version>] [--web]`;
+  - the notice, once a day at most and never in CI. It closes
     [ehos-tools#62](https://github.com/EmpoweredHouse/ehos-tools/issues/62).
-  - Releases per package: `ehos_app-v…` and `ehos_design-v…` tags publish GitHub releases with
-    their package's section. `ehosctl` keeps its `v…` tags and stays the release GitHub marks
-    latest, because mise installs it as `github:EmpoweredHouse/ehos-tools` and resolves `latest`
-    to that release.
-  - While the repositories are private, GitHub's API is read with the token the developer already
-    gives mise (`MISE_GITHUB_TOKEN` or `GITHUB_TOKEN`), and `ehosctl` says so when it has none.
-- **eh-os-contract**: a tag publishes a GitHub release with its packages' changelog sections, made
-  by its CI. When it tags again is the user's choice (T-05).
-- Ends with the route and the commands merged, and on the local cluster: `ehosctl versions` prints
-  the installation's EHOS and what it accepts beside the newest releases, `ehosctl changelog
-  ehosctl` prints the notes of the releases since the one in use, and a binary older than the
-  newest release prints the notice once. Each release workflow is shown by a run that writes the
-  notes from its changelog without publishing.
+- **Ends** with all of it merged. On the local cluster:
+  - `ehosctl versions` prints the installation's answer beside the newest releases;
+  - `ehosctl changelog ehosctl` prints the notes since the version in use;
+  - a binary older than the newest release prints the notice once.
+
+  Each release job's run by hand prints its notes and `release.json`.
 
 ### 14 · The closing test
 
