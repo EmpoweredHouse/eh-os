@@ -295,8 +295,8 @@ the three repositories, which release the same way, and eh-os-contract releases 
   - `-dev` versions between releases;
   - the release job on each tag, its run by hand publishing nothing;
   - one skill for releasing, shared by the three.
-- **eh-os-contract 0.3.0**: all its packages at that version, released by the new job (the user
-  pushes the tag). Then a T-xx in ehos-tools supersedes T-05, and `ehos_app` pins the release.
+- **eh-os-contract 0.3.0**: the engine at 0.3.0 and each other package at its own next version,
+  released by the new job (the user pushes the tag). Then a T-xx in ehos-tools supersedes T-05, and `ehos_app` pins the release.
 - **eh-os**:
   - EHOS's API moves to `/api/v1`, the old paths answering through 0.5;
   - `GET /api/v1` describes the installation: its version and commit, what it produces, accepts and
