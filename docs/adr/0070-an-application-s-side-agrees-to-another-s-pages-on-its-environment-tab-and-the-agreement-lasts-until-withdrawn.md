@@ -7,6 +7,9 @@ consulted: [D-39, D-52, D-64, D-68, D-69, the review of Stage 9's step 3a (PR #1
 
 # D-70 · An application's side agrees to another's pages on its environment tab, the deployment that asks is not held, and the agreement lasts until it is withdrawn
 
+*Amended by [D-88](0088-a-sign-in-s-granted-set-is-the-client-s-own-application-and-every-application-its-side-agreed-to.md) (accepted, 9 October 2026):* the granted set is the client's own
+application and every agreed application, whether or not the authorization request names them.
+
 Fixes what [D-64](0064-people-sign-in-to-applications-through-ehos-with-oidc.md) leaves open about
 the agreement it requires before a client gets credentials for an application other than its own.
 D-64 stays in force for everything else.

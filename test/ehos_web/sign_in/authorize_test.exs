@@ -152,7 +152,8 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
 
     @tag evidence: "FM-21"
     test "is recorded as signed in, naming the client and the granted set", context do
-      context |> signed_in() |> authorize(context, %{"resource" => context.other_address})
+      # D-88: the other application is in it, though the request does not name it.
+      context |> signed_in() |> authorize(context)
 
       assert [event] = events("sign_in.authorize", :allowed)
       assert event.subject_id == context.grace.id
@@ -198,6 +199,31 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
         |> returned()
 
       assert %{"code" => _code} = query
+    end
+
+    @tag evidence: "D-88"
+    test "a request naming no resource has every application the client may get in it", context do
+      {_address, %{"code" => code}} = context |> signed_in() |> authorize(context) |> returned()
+
+      assert {:ok, grant} = take(code, context)
+      assert grant.claims["granted"] == [context.own, context.other]
+    end
+
+    @tag evidence: "FM-16"
+    test "a person with a role only in another application the client may get is refused " <>
+           "unless the request names it",
+         context do
+      other = person_fixture()
+
+      bind_role(
+        other,
+        "#{String.split(context.other, "/") |> hd()}.accountant",
+        {:application, context.other_application, context.production.id}
+      )
+
+      conn = build_conn() |> log_in_person(other) |> authorize(context)
+      assert html_response(conn, 403)
+      assert [_refused] = events("sign_in.authorize", :refused)
     end
 
     test "every resource a request repeats is in the granted set", context do
@@ -253,8 +279,8 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
   end
 
   describe "a decision" do
-    # Each audience of the granted set is resolved by its names at most once, and only as far as
-    # the decision needs it (#121).
+    # Each audience the request names is resolved by its names at most once, and only as far as
+    # the decision needs it (#121); one only D-88 adds to the granted set is not resolved at all.
     test "resolves the client's own application once, for the record and the decision", context do
       conn = signed_in(context)
 
@@ -266,7 +292,7 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
              end) == 2
     end
 
-    test "resolves another application of the granted set only when it is reached", context do
+    test "resolves another application the request names only when it is reached", context do
       other = person_fixture()
 
       bind_role(
@@ -348,7 +374,7 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
 
   ## A person who may not sign in
 
-  describe "a person with no role in any application of the granted set" do
+  describe "a person with no role in the client's own application or any the request names" do
     @tag evidence: "FM-16"
     test "is refused on EHOS's page, and nothing is sent back", context do
       conn = build_conn() |> log_in_person(person_fixture()) |> authorize(context)
