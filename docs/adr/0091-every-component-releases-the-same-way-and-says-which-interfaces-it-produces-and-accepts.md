@@ -225,7 +225,7 @@ running code:
 | Repository | Tag | Released together |
 | --- | --- | --- |
 | eh-os | `vX.Y.Z` | EHOS: the image and the chart |
-| eh-os-contract | `vX.Y.Z` | every package, at one version: applications take `eh_os_contract` and `eh_os_contract_auth` from one commit, so one tag names one consistent set |
+| eh-os-contract | `vX.Y.Z`, following the engine's version | every package at the tag's commit, each at its own version: applications take `eh_os_contract` and `eh_os_contract_auth` from one commit, so one tag names one consistent set |
 | ehos-tools | `vX.Y.Z` | `ehosctl`, whose tags stay as they are for mise (driver 7) |
 | ehos-tools | `ehos_app-vX.Y.Z`, `ehos_design-vX.Y.Z` | that package alone |
 
@@ -349,8 +349,11 @@ eh-os-contract's engine changelog is rewritten into this format once, keeping it
 
 ### What follows in the other repositories
 
-- **eh-os-contract releases 0.3.0** (the user's choice, 11 October 2026), all its packages at that
-  version, with the release job above. The tag is the user's to push.
+- **eh-os-contract releases 0.3.0** (the user's choice, 11 October 2026), with the release job
+  above. The tag is the user's to push.
+  - The engine is 0.3.0, and each other package moves to its own next version.
+  - Moving `eh_os_contract_auth` from 0.1.x to 0.3.0 would break every application that requires
+    `~> 0.1.0-dev`. That includes those `ehosctl` 0.2.0 generates today, which follow `main`.
 - **ehos-tools' T-05 is superseded by a record of its own.** `ehos_app` pins eh-os-contract's
   release, by the commit its tag names, as it pins every other dependency. `eh_os_contract` is then
   reported like every other component, not as a commit behind `main`.
@@ -504,6 +507,10 @@ eh-os-contract's engine changelog is rewritten into this format once, keeping it
 
 Decided under [#358](https://github.com/EmpoweredHouse/eh-os/issues/358), Stage 7's step 13, where
 the audit of the three repositories' changelogs and releases is recorded.
+
+Amended by the user on 11 October 2026, after acceptance and before the record was merged:
+eh-os-contract's packages keep each their own version under one tag, instead of one version for
+all, for the reason given under "What follows in the other repositories".
 
 It builds on D-78 (the image index published per commit), D-79 (installing by digest), D-87
 (`ehosctl`'s governed plane), and T-02 (moving `ehos_app` by running its installer again). It leads
