@@ -12,7 +12,7 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · This plan, D-92, the stage in ROADMAP.md and TESTING.md | ☑ merged on 11 October 2026 (`006c700f`); [D-92](../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md) accepted by the user on 11 October 2026 | PR #390; this row's pull request (D-92 accepted); [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/6) |
-| 1 · EHOS releases what installs it | ◐ started on 12 October 2026 | [#392](https://github.com/EmpoweredHouse/eh-os/issues/392) |
+| 1 · EHOS releases what installs it | ◐ started on 12 October 2026 | [#392](https://github.com/EmpoweredHouse/eh-os/issues/392); PR #398 (the release job) |
 | 2 · The installation code in one place | ☐ | |
 | 3 · The platform plane's foundation and `doctor` (ehos-tools) | ☐ | |
 | 4 · `server up`, `down`, `status`, `tunnel` (ehos-tools) | ☐ | |
@@ -22,9 +22,11 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | 8 · The closing test | ☐ | |
 | 9 · Close the stage | ☐ | |
 
-**Current:** step 1 has started: the release job learns to publish the chart and the modules.
+**Current:** step 1's first pull request, #398, makes the release job publish the chart and the
+modules; it waits for CI and the user's merge.
 
-**Next:** step 1's first pull request, then EHOS 0.5.0's release pull request and its tag (the user's).
+**Next:** after #398, a run by hand of Release on `main`, then EHOS 0.5.0's release pull request
+and its tag (the user's).
 
 ## Context
 
@@ -119,13 +121,13 @@ Ends with it merged and D-92 accepted.
 
 - The release job (D-91) publishes the chart and the OpenTofu modules beside the image, and names
   both in `release.json`:
-  - Prepare, with read access only, packages the chart and pushes it to a registry of its own to
-    learn the digest GHCR will give it; Publish pushes the same package to
+  - A job that compiles nothing packages the chart and pushes it to a registry of its own to
+    learn the digest GHCR will give it; the release pushes the same package to
     `oci://ghcr.io/empoweredhouse/charts/ehos` and stops if the digest differs.
   - The modules are `deploy/tofu`, the cloud-init template with them, as one archive from
     `git archive`, attached with its SHA-256, so a preview and the release of a commit agree.
-  - `release.json`'s `migrates`: whether `priv/repo/migrations` changed since the previous `vX.Y.Z`
-    tag of the commit's history; `true` with none.
+  - `release.json`'s `migrates`: whether `priv/repo/migrations` changed since the previous
+    published release in the commit's history; `true` with none.
 - `mix ehos.release.file` and `Ehos.Version.release/1` write the three fields; `docs/releases.md`
   says what they are and how to read them. The amendment of D-91 is in D-92.
 - A run by hand on `main` shows the chart's digest, the archive's SHA-256 and `migrates`, and
