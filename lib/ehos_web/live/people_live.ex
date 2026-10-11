@@ -377,13 +377,18 @@ defmodule EhosWeb.PeopleLive do
   defp reading_done("agree"), do: "Agreed. The application may now read the people there."
   defp reading_done("withdraw"), do: "Withdrawn. The application's next reading is refused."
 
-  defp reading_refusal(:forbidden),
+  @doc """
+  What the people page says of a refused agreement to read the people, or its withdrawal (D-81),
+  which the API says too (`EhosWeb.AgreementController`).
+  """
+  @spec reading_refusal(atom()) :: String.t()
+  def reading_refusal(:forbidden),
     do: "Agreeing that an application may read the people needs ehos.people.manage."
 
-  defp reading_refusal(:not_found),
+  def reading_refusal(:not_found),
     do: "That application, environment or agreement no longer exists."
 
-  defp reading_refusal(:not_requested),
+  def reading_refusal(:not_requested),
     do: "That application no longer asks to read the people there."
 
   # Step 5 records the refusals.
