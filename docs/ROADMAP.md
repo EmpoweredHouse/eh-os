@@ -328,8 +328,9 @@ guide covers each, marked untested until an issue's real runs on both providers 
 
 ## Stage 13 · `ehosctl` for the operator
 
-*Needs Stage 7's foundation and Stage 10's installation code; numbered after Stage 12 because stage
-numbers already cited are never shifted.*
+*Planned in [stage-13-ehosctl-for-the-operator.md](plans/stage-13-ehosctl-for-the-operator.md), with
+[D-92](adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md). Needs Stage 7's foundation and Stage 10's installation code; numbered after
+Stage 12 because stage numbers already cited are never shifted.*
 
 **What it is for.** To make, reach, install and upgrade an installation without a checkout of eh-os
 ([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)'s
