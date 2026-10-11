@@ -196,8 +196,6 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-    outputs:
-      version: ${{ steps.release.outputs.version }}
     env:
       PUBLISH: ${{ github.event_name == 'push' }}
       TAG: ${{ needs.package.outputs.tag }}
@@ -251,8 +249,7 @@ jobs:
           GIT_CONFIG_VALUE_0: https://github.com/EmpoweredHouse/ehos-tools
         run: mix deps.get --only prod
 
-      - id: release
-        name: Write release.json, and check the tag is mix.exs's version
+      - name: Write release.json, and check the tag is mix.exs's version
         env:
           IMAGE_REF: ${{ needs.package.outputs.image }}
           CHART_REF: ${{ needs.package.outputs.chart }}
@@ -276,9 +273,7 @@ jobs:
           # A preview of a release's own commit reads its section; of any other, the lines not
           # released yet.
           if [[ "$version" == *-dev ]]; then section=Unreleased; else section=$version; fi
-          echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "SECTION=$section" >> "$GITHUB_ENV"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - uses: taiki-e/install-action@4cef1412cce204788f482e778a0b9187f9626a29 # v2.87.21
         with:
@@ -309,7 +304,8 @@ jobs:
             echo '```'
             echo
             echo "The chart, ehos $CHART_VERSION, is pushed by digest to \`$CHARTS/ehos\`; the"
-            echo "modules are attached as \`ehos-modules.tar.gz\`, with the SHA-256 above."
+            echo "modules are attached as \`ehos-modules.tar.gz\`. A tag run on the same runner image"
+            echo "gives both the digest and the SHA-256 above."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -371,16 +367,22 @@ jobs:
           mv "$RUNNER_TEMP/helm-dist/linux-amd64/helm" "$RUNNER_TEMP/bin/helm"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
-      # A version already released keeps its chart: a tag moved to another commit, approved again,
-      # would otherwise replace the chart `--version` installs. The registry's credential lives in
-      # a directory of its own and is removed at the end of the step.
+      # A version keeps the chart it was first pushed with: a tag moved to another commit and
+      # approved again would otherwise replace the chart `--version` installs. A run again of this
+      # job, after Publish stopped, finds the same digest and pushes nothing. Anything but "not
+      # found" stops it, so an error of the API never reads as a version not yet published. The
+      # registries' credentials live in a directory of their own and are removed at the end.
       - name: Push the chart
         env:
           GH_TOKEN: ${{ github.token }}
-          HELM_REGISTRY_CONFIG: ${{ runner.temp }}/helm/registry.json
+          DOCKER_CONFIG: ${{ runner.temp }}/registry/docker
+          HELM_REGISTRY_CONFIG: ${{ runner.temp }}/registry/helm.json
         run: |
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if answer=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName 2>&1); then
             echo "::error::$TAG is released already; its chart is not pushed again"
+            exit 1
+          elif [ "$answer" != "release not found" ]; then
+            echo "::error::Could not tell whether $TAG is released: $answer"
             exit 1
           fi
           tagged=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$TAG" --jq .sha)
@@ -388,10 +390,25 @@ jobs:
             echo "::error::$TAG names $tagged now, not $COMMIT, which the chart was packaged from"
             exit 1
           fi
-          trap 'rm -rf "$RUNNER_TEMP/helm"' EXIT
+          mkdir -p "$RUNNER_TEMP/registry"
+          trap 'rm -rf "$RUNNER_TEMP/registry"' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin >/dev/null
+          printf '%s' "$GH_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          if docker buildx imagetools inspect "$CHARTS/ehos:$CHART_VERSION" --raw \
+               > "$RUNNER_TEMP/registry/manifest" 2> "$RUNNER_TEMP/registry/error"; then
+            existing="sha256:$(sha256sum "$RUNNER_TEMP/registry/manifest" | cut -d' ' -f1)"
+            if [ "oci://$CHARTS/ehos@$existing" != "$CHART" ]; then
+              echo "::error::$CHARTS/ehos:$CHART_VERSION is $existing already; release.json names $CHART"
+              exit 1
+            fi
+            echo "$CHARTS/ehos:$CHART_VERSION is $existing already, as release.json names it"
+            exit 0
+          elif ! grep -q ': not found$' "$RUNNER_TEMP/registry/error"; then
+            echo "::error::Could not read $CHARTS/ehos:$CHART_VERSION: $(cat "$RUNNER_TEMP/registry/error")"
+            exit 1
+          fi
           package="$RUNNER_TEMP/installs/chart/ehos-$CHART_VERSION.tgz"
           touch -d "@$CHART_TIME" "$package"
-          printf '%s' "$GH_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           pushed=$(helm push "$package" "oci://$CHARTS" 2>&1)
           echo "$pushed"
           digest=$(sed -n 's/^Digest: //p' <<<"$pushed")
@@ -412,9 +429,10 @@ jobs:
     env:
       TAG: ${{ needs.package.outputs.tag }}
       COMMIT: ${{ needs.package.outputs.commit }}
+      IMAGE: ${{ needs.package.outputs.image }}
       CHART: ${{ needs.package.outputs.chart }}
+      CHART_VERSION: ${{ needs.package.outputs.chart-version }}
       MODULES_SHA256: ${{ needs.package.outputs.modules-sha256 }}
-      VERSION: ${{ needs.package.outputs.chart-version }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -426,12 +444,18 @@ jobs:
           name: release
           path: ${{ runner.temp }}/release
 
-      # Publish chart checked release.json in full; what this job attaches is checked again here.
-      - name: The files are what was checked
+      # Prepare compiled code that could write release.json: it must name what Package made.
+      - name: release.json names what Package made
         run: |
-          [ "$(jq -r .commit "$RUNNER_TEMP/release/release.json")" = "$COMMIT" ] || { echo "::error::release.json names another commit"; exit 1; }
-          [ "$(jq -r .chart "$RUNNER_TEMP/release/release.json")" = "$CHART" ] || { echo "::error::release.json names another chart"; exit 1; }
-          [ "$(jq -r .modules.sha256 "$RUNNER_TEMP/release/release.json")" = "$MODULES_SHA256" ] || { echo "::error::release.json names other modules"; exit 1; }
+          expected=$(jq -n --arg commit "$COMMIT" --arg version "$CHART_VERSION" --arg image "$IMAGE" \
+            --arg chart "$CHART" --arg sha256 "$MODULES_SHA256" \
+            '{commit: $commit, version: $version, image: $image, chart: $chart,
+              modules: {asset: "ehos-modules.tar.gz", sha256: $sha256}}')
+          named=$(jq '{commit, version, image, chart, modules}' "$RUNNER_TEMP/release/release.json")
+          if [ "$(jq -S . <<<"$named")" != "$(jq -S . <<<"$expected")" ]; then
+            echo "::error::release.json names $named, Package made $expected"
+            exit 1
+          fi
           echo "$MODULES_SHA256  $RUNNER_TEMP/installs/ehos-modules.tar.gz" | sha256sum --check --strict
 
       - name: Publish the release
@@ -458,5 +482,5 @@ jobs:
           if [ "$highest" = "$TAG" ]; then latest=true; else latest=false; fi
           gh release create "$TAG" "$RUNNER_TEMP/release/release.json" \
             "$RUNNER_TEMP/installs/ehos-modules.tar.gz" \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --title "EHOS $VERSION" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "EHOS $CHART_VERSION" \
             --notes-file "$RUNNER_TEMP/release/notes.md" --latest="$latest"

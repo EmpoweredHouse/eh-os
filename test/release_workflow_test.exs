@@ -51,4 +51,23 @@ defmodule Ehos.ReleaseWorkflowTest do
   end
 
   defp permissions(workflow, job), do: workflow["jobs"][job]["permissions"]
+
+  # Each publishing job installs Helm, and checks what it publishes, the same way: copied, since a
+  # local action would need the checkout these jobs do without.
+  test "the jobs that install Helm, or check release.json, do it in the same words", %{
+    workflow: workflow
+  } do
+    for {name, jobs} <- [
+          {"Install Helm", ["package", "publish-chart"]},
+          {"release.json names what Package made", ["publish-chart", "publish"]}
+        ] do
+      runs = for job <- jobs, do: step(workflow, job, name)["run"]
+      assert [run, run] = runs
+    end
+  end
+
+  defp step(workflow, job, name) do
+    Enum.find(workflow["jobs"][job]["steps"], &(&1["name"] == name)) ||
+      flunk("#{job} has no step #{name}")
+  end
 end

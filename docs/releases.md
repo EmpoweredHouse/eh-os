@@ -211,8 +211,11 @@ of eh-os or copies a digest from CI.
 - **`chart`**, `deploy/charts/ehos` at the commit, as `helm package` makes it. Helm writes the
   package's modification time into the chart's manifest, so the job gives it the commit's time,
   pushes it to a registry of its own to learn its digest, and the release pushes the same package
-  to GHCR and stops if GHCR's digest differs. A run by hand shows that digest. A version released
-  once keeps its chart: the release stops rather than push it again. Read it by its digest:
+  to GHCR and stops if GHCR's digest differs. A run by hand shows that digest. A version keeps the
+  chart it was first pushed with: a release whose version GHCR holds at another digest stops, and
+  one run again after it stopped finds the same digest and pushes nothing. With reviewers on the
+  environment `release`, a release is approved twice, once to push the chart and once to publish;
+  a release left unapproved is run again. Read it by its digest:
 
   ```sh
   helm registry login ghcr.io --username <you> --password-stdin   # while the repository is private

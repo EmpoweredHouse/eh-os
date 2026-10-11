@@ -88,31 +88,51 @@ defmodule Mix.Tasks.Ehos.Release.FileTest do
   end
 
   @tag evidence: "D-92"
-  test "refuses modules with a path outside deploy/tofu/, or not a .tar.gz", context do
+  test "refuses modules that would write outside deploy/tofu/, or a link", context do
     %{tmp_dir: dir, repository: repository, commit: commit} = context
+    good = archive!(repository, commit, Path.join(dir, "good.tar.gz"))
+    {:ok, entries} = :erl_tar.extract(String.to_charlist(good), [:compressed, :memory])
 
-    {:ok, entries} =
-      :erl_tar.extract(
-        String.to_charlist(archive!(repository, commit, Path.join(dir, "good.tar.gz"))),
-        [:compressed, :memory]
-      )
+    for {name, entry} <- [
+          {"deploy/elsewhere.tf", {~c"deploy/elsewhere.tf", "#"}},
+          {"deploy/tofu/../../escape.tf", {~c"deploy/tofu/../../escape.tf", "#"}}
+        ] do
+      archive = Path.join(dir, "bad.tar.gz")
+      :ok = :erl_tar.create(String.to_charlist(archive), [entry | entries], [:compressed])
 
-    outside = Path.join(dir, "outside.tar.gz")
-
-    :ok =
-      :erl_tar.create(String.to_charlist(outside), [{~c"deploy/elsewhere.tf", "#"} | entries], [
-        :compressed
-      ])
-
-    assert_raise Mix.Error, ~r/outside deploy\/tofu\/: deploy\/elsewhere\.tf/, fn ->
-      release!(repository, commit, ["--modules", outside])
+      assert_raise Mix.Error,
+                   ~r/not a file or directory under deploy\/tofu\/: #{Regex.escape(name)}/,
+                   fn ->
+                     release!(repository, commit, ["--modules", archive])
+                   end
     end
 
+    linked = Path.join(dir, "linked")
+    File.mkdir_p!(Path.join(linked, "deploy/tofu"))
+    File.ln_s!("/etc/passwd", Path.join(linked, "deploy/tofu/link"))
+    archive = Path.join(dir, "link.tar.gz")
+
+    {_, 0} =
+      System.cmd("tar", ["-czf", archive, "-C", linked, "deploy"],
+        env: [{"COPYFILE_DISABLE", "1"}]
+      )
+
+    assert_raise Mix.Error, ~r/under deploy\/tofu\/: deploy\/tofu\/link/, fn ->
+      release!(repository, commit, ["--modules", archive])
+    end
+  end
+
+  test "refuses modules that are not a .tar.gz, or not there", context do
+    %{tmp_dir: dir, repository: repository, commit: commit} = context
     plain = Path.join(dir, "plain.tar.gz")
     File.write!(plain, "not an archive")
 
     assert_raise Mix.Error, ~r/is not a \.tar\.gz/, fn ->
       release!(repository, commit, ["--modules", plain])
+    end
+
+    assert_raise Mix.Error, ~r/missing\.tar\.gz is not a file/, fn ->
+      release!(repository, commit, ["--modules", Path.join(dir, "missing.tar.gz")])
     end
   end
 

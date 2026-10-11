@@ -122,34 +122,43 @@ defmodule Mix.Tasks.Ehos.Release.File do
   end
 
   defp modules!(path) do
+    unless File.regular?(path), do: Mix.raise("--modules #{path} is not a file")
+
     entries =
-      case :erl_tar.table(String.to_charlist(path), [:compressed]) do
-        {:ok, entries} -> Enum.map(entries, &List.to_string/1)
+      case :erl_tar.table(String.to_charlist(path), [:compressed, :verbose]) do
+        {:ok, entries} -> Enum.map(entries, &{List.to_string(elem(&1, 0)), elem(&1, 1)})
         {:error, reason} -> Mix.raise("--modules #{path} is not a .tar.gz: #{inspect(reason)}")
       end
 
-    # Unpacked where its reader chooses, each path stays under deploy/tofu/, as in the checkout.
-    # `git archive` lists the directories above it too, and the commit in a pax global header,
-    # which `:erl_tar` lists as an entry and tar reads as a header.
-    above = ["pax_global_header", "deploy", "deploy/tofu"]
-
-    case Enum.reject(entries, &(&1 in above or String.starts_with?(&1, "deploy/tofu/"))) do
+    case Enum.reject(entries, &inside?/1) do
       [] ->
         :ok
 
       outside ->
         Mix.raise(
-          "--modules #{path} holds paths outside deploy/tofu/: #{Enum.join(outside, ", ")}"
+          "--modules #{path} holds what is not a file or directory under deploy/tofu/: " <>
+            Enum.map_join(outside, ", ", &elem(&1, 0))
         )
     end
 
     required = [@cloud_init | Enum.map(@providers, &"deploy/tofu/#{&1}/main.tf")]
 
-    case required -- entries do
+    case required -- Enum.map(entries, &elem(&1, 0)) do
       [] -> %{"asset" => Path.basename(path), "sha256" => hash(path)}
       missing -> Mix.raise("--modules #{path} lacks #{Enum.join(missing, ", ")}")
     end
   end
+
+  # Unpacked where its reader chooses, the archive writes only files and directories under
+  # deploy/tofu/, as in the checkout: no `..`, no link. `git archive` lists the directories above
+  # it too, and the commit in a pax global header, which `:erl_tar` lists as an entry of its own.
+  defp inside?({"pax_global_header", :unknown}), do: true
+  defp inside?({name, :directory}) when name in ["deploy", "deploy/tofu"], do: true
+
+  defp inside?({"deploy/tofu/" <> rest, type}) when type in [:regular, :directory],
+    do: ".." not in Path.split(rest)
+
+  defp inside?(_entry), do: false
 
   defp hash(path) do
     path
