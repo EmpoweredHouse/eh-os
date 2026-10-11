@@ -298,7 +298,7 @@ defmodule EhosWeb.PeopleLive do
 
   def handle_event("sign_out_terminals", %{"id" => id}, socket) do
     with %Person{} = person <- Accounts.get_person(id),
-         :ok <- Terminals.revoke_all(socket.assigns.current_scope, person.id) do
+         {:ok, _count} <- Terminals.revoke_all(socket.assigns.current_scope, person.id) do
       {:noreply, put_flash(socket, :info, "Every terminal of #{person.email} is signed out.")}
     else
       nil -> {:noreply, put_flash(socket, :error, "That person no longer exists.")}

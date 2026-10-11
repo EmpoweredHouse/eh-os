@@ -163,6 +163,9 @@ defmodule EhosWeb.Router do
       get "/activity", MeController, :activity
       get "/agents", MeController, :agents
       post "/agents", MeController, :create_agent
+      # P-4 (#375): one's terminals, signed out as one's settings sign them out.
+      get "/terminals", MeController, :terminals
+      delete "/terminals/:id", MeController, :sign_out_terminal
     end
 
     scope prefix <> "/people", EhosWeb do
@@ -179,6 +182,8 @@ defmodule EhosWeb.Router do
       patch "/:id", PeopleController, :update
       post "/:id/disable", PeopleController, :disable
       post "/:id/enable", PeopleController, :enable
+      # P-4 (#375): every terminal of a person, signed out as the people page signs them out.
+      delete "/:id/terminals", PeopleController, :sign_out_terminals
     end
   end
 

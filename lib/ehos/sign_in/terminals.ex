@@ -3,7 +3,9 @@ defmodule Ehos.SignIn.Terminals do
   A person's sign-ins from the terminal (D-89), as the console lists them: when each was made, when
   it was last used and when it ends at the latest. The person revokes any of theirs, a lost
   laptop's for one, and a people manager revokes a person's, as they can disable the person. Each
-  revocation is recorded as `sign_in.revoke`, like `ehosctl logout`'s.
+  revocation is recorded as `sign_in.revoke`, like `ehosctl logout`'s, with `how: "terminals"`
+  where `ehosctl logout`'s says `"logout"`: the console and EHOS's API (P-4, #375) revoke the same
+  way, and the record's `via` says which of them asked.
 
   A sign-in is one family of refresh tokens of the client `ehosctl`; its one live token says when
   it was last renewed.
@@ -50,9 +52,12 @@ defmodule Ehos.SignIn.Terminals do
     if own?(scope, person_id) and not live?(person_id, id) do
       {:error, :not_found}
     else
-      decide(scope, person_id, fn -> revoke_one(person_id, id) end)
+      scope |> decide(person_id, fn -> revoke_one(person_id, id) end) |> one()
     end
   end
+
+  defp one({:ok, 1}), do: :ok
+  defp one({:error, reason}), do: {:error, reason}
 
   defp revoke_one(person_id, id) do
     if live?(person_id, id) do
@@ -68,9 +73,11 @@ defmodule Ehos.SignIn.Terminals do
   way to sign a person's terminals out without disabling them. As a password change does
   (`Ehos.SignIn.sign_out_terminals/1`), it spends their codes not yet exchanged too, so one issued
   a moment before cannot start a sign-in after. Recorded even when there was nothing to sign out,
-  since spending a code is a decision about the person. `:not_found` for no such person.
+  since spending a code is a decision about the person. Answers how many sign-ins it ended;
+  `:not_found` for no such person.
   """
-  @spec revoke_all(Scope.t() | nil, Ecto.UUID.t()) :: :ok | {:error, :forbidden | :not_found}
+  @spec revoke_all(Scope.t() | nil, Ecto.UUID.t()) ::
+          {:ok, non_neg_integer()} | {:error, :forbidden | :not_found}
   def revoke_all(scope, person_id) do
     case Ecto.UUID.cast(person_id) do
       {:ok, person_id} -> decide(scope, person_id, fn -> revoke_every(person_id) end)
@@ -94,23 +101,21 @@ defmodule Ehos.SignIn.Terminals do
   # binding is removed meanwhile is refused.
   defp decide(scope, person_id, act) do
     entry =
-      [subject_id: person_id, details: %{"client_id" => Client.terminal_id(), "how" => "console"}] ++
+      [
+        subject_id: person_id,
+        details: %{"client_id" => Client.terminal_id(), "how" => "terminals"}
+      ] ++
         if own?(scope, person_id), do: [], else: [capability: @manage]
 
-    result =
-      Audit.decide(scope, "sign_in.revoke", entry, fn ->
-        :ok = Authority.lock_bindings(:shared)
+    Audit.decide(scope, "sign_in.revoke", entry, fn ->
+      :ok = Authority.lock_bindings(:shared)
 
-        with true <- may?(scope, person_id) || {:error, :forbidden},
-             {:ok, details} <- act.() do
-          {:ok, :ok, details: Map.put(details, "count", length(details["families"]))}
-        end
-      end)
-
-    case result do
-      {:ok, :ok} -> :ok
-      {:error, reason} -> {:error, reason}
-    end
+      with true <- may?(scope, person_id) || {:error, :forbidden},
+           {:ok, details} <- act.() do
+        count = length(details["families"])
+        {:ok, count, details: Map.put(details, "count", count)}
+      end
+    end)
   end
 
   defp own?(%Scope{person: %Person{disabled_at: nil, id: id}}, id), do: true

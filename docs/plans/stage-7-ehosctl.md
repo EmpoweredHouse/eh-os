@@ -26,20 +26,21 @@ issue is closed by hand after its closing comment).
 | 11 · `installation`: where it runs and what it uses (both) | ☑ merged on 10 October 2026 (eh-os `c73c22e`; ehos-tools `4de46f5`), not released; D-90 accepted; checked on the local cluster | [#349](https://github.com/EmpoweredHouse/eh-os/issues/349); PR #352; [ehos-tools#91](https://github.com/EmpoweredHouse/ehos-tools/issues/91), ehos-tools PR #92; follow-ups #350, #351, #353 |
 | 12 · `verify` (ehos-tools) | ☑ merged on 11 October 2026 (ehos-tools `ed03fb5`), not released; checked on ehos-ledger and an application `init` made, against the local cluster | [#355](https://github.com/EmpoweredHouse/eh-os/issues/355); PR #356 (the plan); [ehos-tools#93](https://github.com/EmpoweredHouse/ehos-tools/issues/93), ehos-tools PR #94 |
 | 13 · Versions, and what changed (eh-os, ehos-tools, eh-os-contract) | ☑ merged on 11 October 2026 (eh-os `0316351`, `f334185`; ehos-tools `80ef7ec`, `72934f1`); D-91 and ehos-tools' T-11 accepted; released: eh-os-contract 0.3.0, `ehos_app` 0.7.0, the `ehos-dev` plugin 0.1.0; `ehosctl versions`, `changelog` and the notice checked on the local cluster | [#358](https://github.com/EmpoweredHouse/eh-os/issues/358); PRs #359 (the plan, D-91), #361 (releases, the changelog check), #362 (`/api/v1`), #363, #364 (the `ehos-dev` plugin), #365 (`ehosctl` kept in step with the API), #368 (a local cluster's commit, #366), #369, this row's; [ehos-tools#95](https://github.com/EmpoweredHouse/ehos-tools/issues/95), ehos-tools PR #96; [ehos-tools#97](https://github.com/EmpoweredHouse/ehos-tools/issues/97), ehos-tools PR #101; ehos-tools PRs #103 (T-11), #104 and #105 (`ehos_app` 0.7.0); [eh-os-contract#275](https://github.com/EmpoweredHouse/eh-os-contract/issues/275), eh-os-contract PRs #276, #277 (0.3.0), #278, #279, #280; follow-ups #360, #367, ehos-tools#99, #100, #102 |
-| 14 · The closing test, after `ehosctl` 0.3.0's release (both) | ◐ started on 11 October 2026 | [#371](https://github.com/EmpoweredHouse/eh-os/issues/371) |
+| 14 · The closing test, after `ehosctl` 0.3.0's release (both) | ◐ started on 11 October 2026; `ehosctl` 0.3.0 merged (ehos-tools `a4212c6`), its CI green, not tagged yet; the console's actions held to the API by a table (eh-os `8cd8ec8`), three of its four gaps closed (`2bf4349`, `114566c`, #380), the fourth in this row's pull request | [#371](https://github.com/EmpoweredHouse/eh-os/issues/371); PRs #372 (the step), #377 (the console's actions), #378 (#376), #379 (#373), #380 (#374), this row's (#375); ehos-tools PRs #106, #107 (0.3.0), #108; the commands: ehos-tools#109, #110, #111 |
 | 15 · Close the stage | ☐ | |
 
-**Current:** steps 0 to 13 are merged; `ehosctl` is not released until more commands land (the
-user's choice). A developer checks an application as its CI does with `ehosctl verify`, and sees
+**Current:** steps 0 to 13 are merged, and `ehosctl` 0.3.0 waits for its tag. Every action a
+person takes in the console is done through EHOS's API, refused and recorded alike (P-4), once #380
+and this row's pull request are merged. A developer checks an application as its CI does with `ehosctl verify`, and sees
 what it and its installation run, what is newer and whether it is accepted with `ehosctl versions`
 and `changelog`; every component releases from its changelog with a `release.json` (D-91), and a
 generated project pins eh-os-contract's release (ehos-tools' T-11) from the `ehos_app` that
 `ehosctl` pins with its release (step 15).
 
-**Next:** step 14, [#371](https://github.com/EmpoweredHouse/eh-os/issues/371): first `ehosctl`
-pins `ehos_app` 0.7.0 and moves `eh_os_contract` through it (ehos-tools#102), and 0.3.0 is
-released; then the closing test runs that release on the cluster, and the parity of the console's
-actions with the API is held by a table and its tests.
+**Next:** step 14, [#371](https://github.com/EmpoweredHouse/eh-os/issues/371): the user tags
+`ehosctl` v0.3.0; the commands for the routes the four gaps added land in ehos-tools
+(ehos-tools#109, #110, #111); then the closing test (`test/cluster/ehosctl_test.exs`) runs the released binary on the
+cluster, once the Cluster job can check out ehos-ledger and build it for `verify`.
 
 ## Context
 
