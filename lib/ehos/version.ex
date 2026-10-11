@@ -29,7 +29,10 @@ defmodule Ehos.Version do
   @spec version() :: String.t()
   def version, do: @version
 
-  @doc "The commit this build was made from, or nil when it was not given (a local build)."
+  @doc """
+  The commit this build was made from, as its image's `EHOS_COMMIT` says: CI's builds, and
+  `mix ehos.cluster deploy`'s from a checkout without changes. `nil` when it was not given.
+  """
   @spec commit() :: String.t() | nil
   def commit, do: Application.get_env(:ehos, :commit)
 

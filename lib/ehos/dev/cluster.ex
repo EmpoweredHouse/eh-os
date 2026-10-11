@@ -16,7 +16,8 @@ defmodule Ehos.Dev.Cluster do
       operator EHOS needs (D-30), installs cert-manager with the cluster's CA and the CoreDNS rule
       (D-45), and trust-manager, which copies CA certificates into environments (D-59), then
       deploys;
-    * `deploy/1` builds the image, pushes it to the cluster's registry, writes the CA's
+    * `deploy/1` builds the image, naming the checkout's commit in it as CI does (`EHOS_COMMIT`,
+      D-91) unless the checkout has changes, pushes it to the cluster's registry, writes the CA's
       certificate to `_build/k3d/ca.crt`, and installs the packaged chart with that image's digest
       and that certificate for environments, waiting until everything is ready and the console's
       certificate is issued. When `ehos-system` holds the Secret `ehos-pull-credential`, which the
@@ -427,13 +428,37 @@ defmodule Ehos.Dev.Cluster do
       case build_and_push(cluster, "ehos", ".",
              runner: runner,
              progress: progress,
-             secrets: ["id=github_token,src=#{secret}"]
+             secrets: ["id=github_token,src=#{secret}"],
+             build_args: commit_args(runner, progress)
            ) do
         {:error, message} -> {:error, String.replace(message, token, "[the GitHub token]")}
         ok -> ok
       end
     after
       _ = File.rm(secret)
+    end
+  end
+
+  # D-91: the image says the commit it is built from, as CI's images do, so `GET /api/v1` and
+  # `ehosctl versions` can tell one local build from another. A checkout with changes is no
+  # commit, and its image names none rather than one it was not built from.
+  # Untracked files are listed whatever `status.showUntrackedFiles` says: a new file under `lib/`
+  # is built into the image as well.
+  defp commit_args(runner, progress) do
+    with {:head, {head, 0}} <- {:head, runner.run("git", ["rev-parse", "HEAD"])},
+         head = String.trim(head),
+         {:head, true} <- {:head, head =~ ~r/\A[0-9a-f]{40}\z/},
+         {:status, {"", 0}} <-
+           {:status, runner.run("git", ["status", "--porcelain", "--untracked-files=all"])} do
+      ["EHOS_COMMIT=#{head}"]
+    else
+      {:status, {_changes, 0}} ->
+        progress.("The checkout has changes, so the image names no commit")
+        []
+
+      _git_failed ->
+        progress.("git did not say which commit the checkout is, so the image names no commit")
+        []
     end
   end
 
@@ -474,8 +499,8 @@ defmodule Ehos.Dev.Cluster do
   registry. Returns its digest, by which the cluster pulls it as
   `<registry>:<port>/<name>@<digest>`.
 
-  Options: `:runner` and `:progress`, as for `up/1`, and `:secrets`, each passed to `docker build`
-  as a `--secret`.
+  Options: `:runner` and `:progress`, as for `up/1`, `:secrets`, each passed to `docker build`
+  as a `--secret`, and `:build_args`, each `NAME=value` passed as a `--build-arg`.
   """
   @spec build_and_push(t(), String.t(), Path.t(), keyword()) ::
           {:ok, String.t()} | {:error, String.t()}
@@ -489,8 +514,10 @@ defmodule Ehos.Dev.Cluster do
     progress.("Building the image #{tag}")
 
     secrets = opts |> Keyword.get(:secrets, []) |> Enum.flat_map(&["--secret", &1])
+    build_args = opts |> Keyword.get(:build_args, []) |> Enum.flat_map(&["--build-arg", &1])
 
-    with :ok <- run(runner, "docker", ["build", "--tag", tag | secrets] ++ [context]) do
+    with :ok <-
+           run(runner, "docker", ["build", "--tag", tag | secrets ++ build_args] ++ [context]) do
       progress.("Pushing it to the cluster's registry")
 
       case runner.run("docker", ["push", tag]) do
