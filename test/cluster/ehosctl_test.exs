@@ -12,8 +12,8 @@ defmodule Ehos.Cluster.EhosctlTest do
   # 5. the colleague, an auditor of ledger, whose roles do not grant that command, is refused the
   #    same call by ledger, and ledger's record of the refusal is the one the same call through
   #    the API leaves (FM-21, P-4);
-  # 6. `installation` answers the developer, who holds platform capabilities, and refuses the
-  #    colleague, recorded as the console records it (D-90);
+  # 6. `installation` answers the developer, who holds platform capabilities (D-90), and refuses
+  #    the colleague, recorded as the console records it (D-82);
   # 7. `verify` passes on ehos-ledger's checkout, EHOS's check of its ehos.yaml and manifest
   #    included.
   #
@@ -188,7 +188,6 @@ defmodule Ehos.Cluster.EhosctlTest do
     assert deployed["authority_digest"] == parsed.authority_digest
   end
 
-  @tag evidence: "FM-21"
   test "call sends ledger a command as the developer, which is accepted and decided as theirs", %{
     terminals: terminals,
     developer: developer
@@ -211,7 +210,11 @@ defmodule Ehos.Cluster.EhosctlTest do
   # (`ledger.flag_entry`): nothing is refused at EHOS, and its record says the credential was
   # issued, through the terminal as through the console. Ledger refuses the command the credential
   # does not carry, and records it in its schema: that row is the refusal's record.
-  @tag evidence: "P-4"
+  #
+  # TESTING.md's Stage 7 row: "a refusal through the CLI leaves the same record as through the API
+  # (FM-21)", which is P-4's same refusal through each surface too. ExUnit compares a tag's value
+  # as text, so a test carries one evidence tag.
+  @tag evidence: "FM-21"
   test "the colleague, whose roles do not grant the command, is refused it by ledger, recorded as the same call through the API",
        %{terminals: terminals, colleague: colleague} do
     entry = "entry-#{System.unique_integer([:positive])}"
@@ -265,7 +268,9 @@ defmodule Ehos.Cluster.EhosctlTest do
     )
   end
 
-  @tag evidence: "D-90"
+  # TESTING.md's Stage 7 row: "`installation` refused and recorded without a platform capability
+  # (D-82)"; D-90 is the reading it answers with.
+  @tag evidence: "D-82"
   test "installation answers a holder of a platform capability, and refuses the colleague, recorded as the console records it",
        %{terminals: terminals, colleague: colleague, url: url} do
     reading = json!(terminals.developer, ["installation"])
