@@ -514,12 +514,56 @@ defmodule EhosWeb.SignIn.TokenTest do
       assert %{"error" => "invalid_request"} = json_response(conn, 400)
     end
 
-    test "a body longer than a token request needs is answered 413, before it is decoded",
+    test "a body longer than a token request needs is answered 413 in OAuth's JSON, uncached",
          context do
+      code = code(context)
       padding = String.duplicate("p", TokenBody.max_bytes())
-      params = context |> exchange_params(code(context)) |> Map.put("padding", padding)
+      params = context |> exchange_params(code) |> Map.put("padding", padding)
 
-      assert_error_sent 413, fn -> token(params) end
+      # #168: as a client library reads an OAuth error, whatever it accepts.
+      for accept <- ["application/json", "text/html", nil] do
+        conn = if accept, do: put_req_header(build_conn(), "accept", accept), else: build_conn()
+        conn = form(conn, "/oauth/token", params)
+
+        assert %{"error" => "invalid_request", "error_description" => _} =
+                 json_response(conn, 413)
+
+        assert get_resp_header(conn, "cache-control") == ["no-store"]
+        assert get_resp_header(conn, "www-authenticate") == []
+        assert get_resp_header(conn, "connection") == ["close"]
+      end
+
+      # Nothing was read: the code is served once sent within the bound.
+      assert %{"access_token" => _} =
+               context |> exchange_params(code) |> token() |> json_response(200)
+    end
+
+    test "a body the parsers cannot decode, or that EHOS cannot store, is OAuth's 400",
+         context do
+      params = exchange_params(context, code(context))
+
+      unstorable = "the request holds a NUL character, or bytes that are not UTF-8"
+
+      for {type, body, description} <- [
+            {"application/json", "{", "the request cannot be decoded"},
+            {"application/x-www-form-urlencoded", "grant_type=%FF",
+             "the request cannot be decoded"},
+            {"application/x-www-form-urlencoded", URI.encode_query(params) <> "&state=%00",
+             unstorable}
+          ] do
+        conn =
+          build_conn()
+          |> put_req_header("accept", "text/html")
+          |> put_req_header("content-type", type)
+          |> post("/oauth/token", body)
+
+        assert json_response(conn, 400) == %{
+                 "error" => "invalid_request",
+                 "error_description" => description
+               }
+
+        assert get_resp_header(conn, "cache-control") == ["no-store"]
+      end
     end
 
     test "a request without an assertion, or naming another client, is refused", context do
@@ -1258,6 +1302,33 @@ defmodule EhosWeb.SignIn.TokenTest do
       # Nor a multipart body's.
       conn = post(build_conn(), "/oauth/userinfo", %{"access_token" => token, "file" => upload()})
       assert json_response(conn, 401) == %{}
+    end
+
+    # #168: refused before the router, still in OAuth's JSON (RFC 6750 §3.1).
+    test "a body too large, undecodable or unstorable is invalid_request, uncached", context do
+      token = signed_in(context)["access_token"]
+      padding = String.duplicate("p", TokenBody.max_bytes())
+
+      for {method, path, type, body, status} <- [
+            {:post, "/oauth/userinfo", "application/x-www-form-urlencoded",
+             "access_token=#{token}&padding=#{padding}", 413},
+            {:post, "/oauth/%75serinfo", "application/json",
+             Jason.encode!(%{"padding" => padding}), 413},
+            {:post, "/oauth/userinfo", "application/json", "{", 400},
+            {:post, "/oauth/userinfo", "application/x-www-form-urlencoded", "access_token=%00",
+             400},
+            {:get, "/oauth/userinfo?x=%00", nil, nil, 400}
+          ] do
+        conn = put_req_header(build_conn(), "accept", "text/html")
+        conn = if type, do: put_req_header(conn, "content-type", type), else: conn
+        conn = dispatch(conn, @endpoint, method, path, body)
+
+        assert %{"error" => "invalid_request", "error_description" => _} =
+                 json_response(conn, status)
+
+        assert get_resp_header(conn, "cache-control") == ["no-store"]
+        assert get_resp_header(conn, "www-authenticate") == [~s(Bearer error="invalid_request")]
+      end
     end
   end
 
