@@ -16,7 +16,8 @@ defmodule EhosWeb.DiscoveryControllerTest do
   end
 
   test "describes this EHOS to a person who holds no role", %{conn: conn} do
-    body = conn |> as(Scope.for_person(person_fixture())) |> get(~p"/api/v1") |> json_response(200)
+    body =
+      conn |> as(Scope.for_person(person_fixture())) |> get(~p"/api/v1") |> json_response(200)
 
     assert Map.delete(body, "routes") == Ehos.Version.describe()
     assert body["produces"] == ["ehos.api/v1", "ehos.credential/v1"]
@@ -41,7 +42,10 @@ defmodule EhosWeb.DiscoveryControllerTest do
       for route <- Phoenix.Router.routes(EhosWeb.Router),
           String.starts_with?(route.path, "/api/v1/"),
           uniq: true,
-          do: %{"method" => route.verb |> Atom.to_string() |> String.upcase(), "path" => route.path}
+          do: %{
+            "method" => route.verb |> Atom.to_string() |> String.upcase(),
+            "path" => route.path
+          }
 
     assert Enum.sort(routes) == Enum.sort(v1)
   end
@@ -49,7 +53,8 @@ defmodule EhosWeb.DiscoveryControllerTest do
   test "every route of /api/v1 still answers at its old path, through 0.5" do
     old =
       for route <- Phoenix.Router.routes(EhosWeb.Router),
-          String.starts_with?(route.path, "/api/") and not String.starts_with?(route.path, "/api/v1"),
+          String.starts_with?(route.path, "/api/") and
+            not String.starts_with?(route.path, "/api/v1"),
           do: {route.verb, String.replace_prefix(route.path, "/api/", "/api/v1/")}
 
     v1 =

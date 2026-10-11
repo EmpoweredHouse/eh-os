@@ -73,9 +73,14 @@ Every package keeps a `CHANGELOG.md`, written by hand for whoever uses the packa
 
    Otherwise it publishes a GitHub release whose notes are the section and which carries
    `release.json`.
-5. **The next pull request** moves the version to the next minor's `-dev`.
+5. **The next pull request** moves the version to the next minor's `-dev`. It changes `mix.exs`
+   and nothing a user sees, so its description says `No changelog: the next -dev after X.Y.Z`.
 
-The job can also be started by hand on a commit of `main` (`gh workflow run Release -f ref=main`).
+The job can also be started by hand on a commit of `main`: in eh-os `gh workflow run Release -f
+ref=main`, in eh-os-contract `gh workflow run release.yml -f ref=main`, for `ehos_app` and
+`ehos_design` `gh workflow run release-package.yml -f package=<package> -f ref=main`, and for
+`ehosctl`, whose binaries CI builds from the branch it runs on, CI itself on `main`
+(`gh workflow run CI --ref main`).
 It then writes into its summary what a release of that commit would publish, with the section of
 its version as the notes, or `## [Unreleased]` for a `-dev` version, and publishes nothing: how a job is checked before its first tag,
 and how a release's notes are read before the tag.

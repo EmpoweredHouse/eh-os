@@ -189,7 +189,12 @@ defmodule EhosWeb.PeopleControllerTest do
       email = unique_person_email()
 
       assert c.conn |> as(c.reader) |> post("/api/v1/people", %{}) |> json_response(403)
-      assert c.conn |> as(c.reader) |> post("/api/v1/people", %{email: email}) |> json_response(403)
+
+      assert c.conn
+             |> as(c.reader)
+             |> post("/api/v1/people", %{email: email})
+             |> json_response(403)
+
       refute Accounts.get_person_by_email(email)
 
       assert [_, _] = refused = rows("person.invite", :refused)

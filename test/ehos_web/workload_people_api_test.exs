@@ -291,7 +291,9 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
       assert subject == person.id
 
       {:ok, _} = agree(c)
-      assert %{"people" => [_ | _]} = c |> api(token, :get, ~p"/api/v1/people") |> json_response(200)
+
+      assert %{"people" => [_ | _]} =
+               c |> api(token, :get, ~p"/api/v1/people") |> json_response(200)
 
       assert %{"person" => %{"id" => id}} =
                c |> api(token, :get, ~p"/api/v1/people/#{person.id}") |> json_response(200)

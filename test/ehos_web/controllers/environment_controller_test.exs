@@ -123,7 +123,10 @@ defmodule EhosWeb.EnvironmentControllerTest do
                |> delete(~p"/api/v1/environments/#{name}")
                |> json_response(200)
 
-      assert c.conn |> as(c.operator) |> get(~p"/api/v1/environments/#{name}") |> json_response(404)
+      assert c.conn
+             |> as(c.operator)
+             |> get(~p"/api/v1/environments/#{name}")
+             |> json_response(404)
     end
 
     test "refuses an invalid name with its fields, and a reader, recorded", c do

@@ -58,7 +58,10 @@ defmodule EhosWeb.RoleBindingControllerTest do
         bind_role(c.ada, "taxvision.accountant", {:application, c.application.id, c.staging.id})
 
       assert %{"role_bindings" => listed} =
-               c.conn |> as(c.administrator) |> get(~p"/api/v1/role-bindings") |> json_response(200)
+               c.conn
+               |> as(c.administrator)
+               |> get(~p"/api/v1/role-bindings")
+               |> json_response(200)
 
       assert %{
                "id" => binding.id,
