@@ -88,7 +88,7 @@ defmodule EhosWeb.MeController do
 
   defp next_link(conn, params, cursor) do
     query = params |> Map.take(["limit"]) |> Map.put("after", cursor)
-    put_resp_header(conn, "link", ~s(<#{url(~p"/api/me/activity?#{query}")}>; rel="next"))
+    put_resp_header(conn, "link", ~s(<#{url(~p"/api/v1/me/activity?#{query}")}>; rel="next"))
   end
 
   defp agent(agent), do: %{id: agent.id, name: agent.name, created_at: agent.inserted_at}

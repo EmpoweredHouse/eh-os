@@ -416,7 +416,7 @@ defmodule Ehos.Dev.ServerCheck do
            await(ctx, "EHOS's address did not answer 503", 30, 1_000, fn ->
              match?({:ok, %{status: 503}}, console(ctx, :get, "/"))
            end) do
-      case console(ctx, :post, "/api/deployments?environment=#{@environment}") do
+      case console(ctx, :post, "/api/v1/deployments?environment=#{@environment}") do
         {:ok, %{status: 503}} ->
           :ok
 

@@ -23,14 +23,14 @@ Either needs `ehos.application.register`: at the whole platform for an applicati
 know yet, which the submission creates, and for the application when it exists. A document whose
 digest the application already has creates nothing.
 
-The API takes the document as the body of `POST /api/applications/manifests`, with a credential for
+The API takes the document as the body of `POST /api/v1/applications/manifests`, with a credential for
 the audience `ehos` from the console's **Credentials** page
 ([D-33](adr/0033-credential-format-and-keys.md)):
 
 ```bash
 curl --fail-with-body -H "Authorization: Bearer $EHOS_CREDENTIAL" \
   -H "Content-Type: application/json" --data-binary @manifest.json \
-  https://ehos.example.com/api/applications/manifests
+  https://ehos.example.com/api/v1/applications/manifests
 ```
 
 | Status | Body | When |
@@ -72,13 +72,13 @@ environment where the person holds `ehos.application.deploy` or `ehos.applicatio
 deployment in force, with its state and address, and the deployments and refusals before it, with
 why each failed or was refused.
 
-The API takes the manifest as the body of `POST /api/deployments`, read as it was sent, with the
+The API takes the manifest as the body of `POST /api/v1/deployments`, read as it was sent, with the
 environment's name and the image, pinned by digest, as parameters:
 
 ```bash
 curl --fail-with-body -H "Authorization: Bearer $EHOS_CREDENTIAL" \
   -H "Content-Type: application/json" --data-binary @manifest.json \
-  "https://ehos.example.com/api/deployments?environment=production&image=ghcr.io/example/ledger@sha256:$DIGEST"
+  "https://ehos.example.com/api/v1/deployments?environment=production&image=ghcr.io/example/ledger@sha256:$DIGEST"
 ```
 
 | Status | Body | When |

@@ -69,7 +69,7 @@ defmodule EhosWeb.AuditControllerTest do
       auditor = as(c.conn, c.auditor)
       refusals!(c.nobody, 3)
 
-      conn = get(auditor, ~p"/api/audit?limit=2")
+      conn = get(auditor, ~p"/api/v1/audit?limit=2")
       assert %{"events" => [first, second]} = json_response(conn, 200)
 
       assert %{
@@ -90,7 +90,7 @@ defmodule EhosWeb.AuditControllerTest do
       assert %{"events" => [third | _]} =
                c.conn
                |> as(c.auditor)
-               |> get(~p"/api/audit?limit=2&after=#{after_cursor}")
+               |> get(~p"/api/v1/audit?limit=2&after=#{after_cursor}")
                |> json_response(200)
 
       assert third["details"] == %{"n" => 1}
@@ -125,15 +125,15 @@ defmodule EhosWeb.AuditControllerTest do
             select: e.id
         )
 
-      for path <- ["/api/audit", "/api/me/activity"], limit <- [1, 2, 4] do
-        person = if path == "/api/audit", do: c.auditor, else: c.nobody
+      for path <- ["/api/v1/audit", "/api/v1/me/activity"], limit <- [1, 2, 4] do
+        person = if path == "/api/v1/audit", do: c.auditor, else: c.nobody
         walked = walk(c.conn, person, path, limit) |> Enum.filter(&(&1 in ids))
         assert walked == expected, "#{path} by #{limit}"
       end
     end
 
     test "gives no next page after a page that is not full", c do
-      conn = c.conn |> as(c.auditor) |> get(~p"/api/audit?limit=500")
+      conn = c.conn |> as(c.auditor) |> get(~p"/api/v1/audit?limit=500")
       assert %{"events" => _} = json_response(conn, 200)
       assert get_resp_header(conn, "link") == []
     end
@@ -151,7 +151,7 @@ defmodule EhosWeb.AuditControllerTest do
       refusals!(c.nobody, 1)
 
       assert %{"events" => events} =
-               c.conn |> as(application_auditor) |> get(~p"/api/audit") |> json_response(200)
+               c.conn |> as(application_auditor) |> get(~p"/api/v1/audit") |> json_response(200)
 
       assert events != []
       assert Enum.all?(events, &(&1["application"] == "taxvision"))
@@ -159,7 +159,7 @@ defmodule EhosWeb.AuditControllerTest do
 
     test "refuses someone who reads it nowhere, recorded, as the page does", c do
       assert %{"error" => "forbidden", "message" => message} =
-               c.conn |> as(c.nobody) |> get(~p"/api/audit") |> json_response(403)
+               c.conn |> as(c.nobody) |> get(~p"/api/v1/audit") |> json_response(403)
 
       assert message =~ "ehos.audit.read"
       assert [%Event{reason: "missing_capability", via: :api}] = refused("audit.read")
@@ -174,7 +174,7 @@ defmodule EhosWeb.AuditControllerTest do
 
       for query <- ["limit=0", "limit=501", "limit=x", "after=nonsense", "after=" <> far] do
         assert %{"error" => "invalid"} =
-                 c.conn |> as(c.nobody) |> get("/api/audit?" <> query) |> json_response(422)
+                 c.conn |> as(c.nobody) |> get("/api/v1/audit?" <> query) |> json_response(422)
       end
 
       assert refused("audit.read") == []
@@ -189,7 +189,7 @@ defmodule EhosWeb.AuditControllerTest do
       _ = Audit.refused(%Scope{person: agent}, "person.invite", :forbidden, details: %{"n" => 9})
       refusals!(c.auditor, 1)
 
-      conn = get(person, ~p"/api/me/activity?limit=2")
+      conn = get(person, ~p"/api/v1/me/activity?limit=2")
       assert %{"events" => [newest, _]} = json_response(conn, 200)
       assert newest["details"] == %{"n" => 9}
       assert newest["actor"] =~ "helper"
@@ -199,7 +199,7 @@ defmodule EhosWeb.AuditControllerTest do
       assert %{"events" => rest} =
                c.conn
                |> as(c.nobody)
-               |> get(~p"/api/me/activity?after=#{next_after(conn)}")
+               |> get(~p"/api/v1/me/activity?after=#{next_after(conn)}")
                |> json_response(200)
 
       # The next page starts after the first, and holds none of it.
@@ -216,11 +216,11 @@ defmodule EhosWeb.AuditControllerTest do
       assert %{"agent" => %{"name" => "month-closer", "id" => id}} =
                c.conn
                |> as(c.nobody)
-               |> post(~p"/api/me/agents", %{name: "month-closer"})
+               |> post(~p"/api/v1/me/agents", %{name: "month-closer"})
                |> json_response(201)
 
       assert %{"agents" => [%{"id" => ^id, "name" => "month-closer"}]} =
-               c.conn |> as(c.nobody) |> get(~p"/api/me/agents") |> json_response(200)
+               c.conn |> as(c.nobody) |> get(~p"/api/v1/me/agents") |> json_response(200)
 
       assert [%Event{via: :api, subject_id: ^id}] =
                Repo.all(
@@ -235,7 +235,7 @@ defmodule EhosWeb.AuditControllerTest do
       assert %{"error" => "too_many_agents", "message" => message} =
                c.conn
                |> as(c.nobody)
-               |> post(~p"/api/me/agents", %{name: "one more"})
+               |> post(~p"/api/v1/me/agents", %{name: "one more"})
                |> json_response(409)
 
       assert message == EhosWeb.MyRolesLive.refusal(:too_many_agents)
@@ -247,12 +247,12 @@ defmodule EhosWeb.AuditControllerTest do
       assert %{"error" => "invalid", "fields" => %{"name" => [_]}} =
                c.conn
                |> as(c.nobody)
-               |> post(~p"/api/me/agents", %{name: "helper"})
+               |> post(~p"/api/v1/me/agents", %{name: "helper"})
                |> json_response(422)
 
       for body <- [%{}, %{name: 7}] do
         assert %{"error" => "invalid"} =
-                 c.conn |> as(c.nobody) |> post(~p"/api/me/agents", body) |> json_response(422)
+                 c.conn |> as(c.nobody) |> post(~p"/api/v1/me/agents", body) |> json_response(422)
       end
 
       assert [%Event{reason: "invalid", via: :api}] = refused("agent.create")

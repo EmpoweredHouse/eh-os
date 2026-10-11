@@ -217,11 +217,11 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
 
     # Before agreement, refused as reading the people is refused (P-6, FM-21).
     assert %{status: 403, detail: "Reading the people needs ehos.people.read" <> _} =
-             api(token, :get, "/api/people")
+             api(token, :get, "/api/v1/people")
 
     # Agreed: it lists them.
     assert %{"agreed" => _id} = decide("agree", context)
-    assert %{status: 200, people: people} = api(token, :get, "/api/people")
+    assert %{status: 200, people: people} = api(token, :get, "/api/v1/people")
     # `nil > 0` holds in Erlang's term order, so the count is checked to be one.
     assert is_integer(people) and people > 0
 
@@ -229,7 +229,7 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
     assert %{"withdrawn" => _id} = decide("withdraw", context)
 
     assert %{status: 403, detail: "Reading the people needs ehos.people.read" <> _} =
-             api(token, :get, "/api/people")
+             api(token, :get, "/api/v1/people")
 
     assert Map.get(refusals(token), "person.read", 0) == Map.get(before, "person.read", 0) + 2
   end
@@ -246,7 +246,11 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
 
     routes =
       for %{path: "/api" <> _ = path, verb: verb} <- Phoenix.Router.routes(EhosWeb.Router),
-          {verb, path} not in [{:get, "/api/people"}, {:get, "/api/people/:id"}],
+          {verb, String.replace_prefix(path, "/api/v1/", "/api/")} not in [
+            {:get, "/api/people"},
+            {:get, "/api/people/:id"},
+            {:get, "/api/v1"}
+          ],
           do: {verb, String.replace(path, ":id", id)}
 
     assert length(routes) >= 7
@@ -296,13 +300,16 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
 
     # Traefik may take a moment to see the governance plane's endpoints gone.
     await("EHOS's address did not answer 503", 30, fn ->
-      match?({:ok, %Req.Response{status: 503}}, request("/api/people", retry: false))
+      match?({:ok, %Req.Response{status: 503}}, request("/api/v1/people", retry: false))
     end)
 
     assert status(token_request(key)) == 503
 
     assert status(
-             request("/api/people", headers: [{"authorization", "Bearer #{token}"}], retry: false)
+             request("/api/v1/people",
+               headers: [{"authorization", "Bearer #{token}"}],
+               retry: false
+             )
            ) == 503
 
     # The application itself keeps serving and deciding at its address: a command without a

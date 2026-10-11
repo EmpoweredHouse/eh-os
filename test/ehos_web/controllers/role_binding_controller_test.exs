@@ -50,7 +50,7 @@ defmodule EhosWeb.RoleBindingControllerTest do
     )
   end
 
-  defp bind(conn, person, body), do: conn |> as(person) |> post(~p"/api/role-bindings", body)
+  defp bind(conn, person, body), do: conn |> as(person) |> post(~p"/api/v1/role-bindings", body)
 
   describe "reading" do
     test "lists the bindings, each with its id and its holder's, to a binder", c do
@@ -58,7 +58,10 @@ defmodule EhosWeb.RoleBindingControllerTest do
         bind_role(c.ada, "taxvision.accountant", {:application, c.application.id, c.staging.id})
 
       assert %{"role_bindings" => listed} =
-               c.conn |> as(c.administrator) |> get(~p"/api/role-bindings") |> json_response(200)
+               c.conn
+               |> as(c.administrator)
+               |> get(~p"/api/v1/role-bindings")
+               |> json_response(200)
 
       assert %{
                "id" => binding.id,
@@ -77,7 +80,7 @@ defmodule EhosWeb.RoleBindingControllerTest do
       assert %{"principals" => principals} =
                c.conn
                |> as(c.administrator)
-               |> get(~p"/api/role-bindings/principals")
+               |> get(~p"/api/v1/role-bindings/principals")
                |> json_response(200)
 
       # As the page's form shows them: a person by email alone (#340).
@@ -94,7 +97,7 @@ defmodule EhosWeb.RoleBindingControllerTest do
     end
 
     test "refuses someone who manages no binding, recorded, as the page does", c do
-      for path <- [~p"/api/role-bindings", ~p"/api/role-bindings/principals"] do
+      for path <- [~p"/api/v1/role-bindings", ~p"/api/v1/role-bindings/principals"] do
         assert %{"error" => "forbidden", "message" => message} =
                  c.conn |> as(c.nobody) |> get(path) |> json_response(403)
 
@@ -244,7 +247,7 @@ defmodule EhosWeb.RoleBindingControllerTest do
       assert %{"role_binding" => %{"id" => id}} =
                c.conn
                |> as(c.administrator)
-               |> delete(~p"/api/role-bindings/#{binding.id}")
+               |> delete(~p"/api/v1/role-bindings/#{binding.id}")
                |> json_response(200)
 
       assert id == binding.id
@@ -259,7 +262,7 @@ defmodule EhosWeb.RoleBindingControllerTest do
       assert %{"error" => "last_administrator"} =
                c.conn
                |> as(c.administrator)
-               |> delete(~p"/api/role-bindings/#{binding.id}")
+               |> delete(~p"/api/v1/role-bindings/#{binding.id}")
                |> json_response(409)
     end
 
@@ -268,7 +271,7 @@ defmodule EhosWeb.RoleBindingControllerTest do
         assert %{"error" => "not_found"} =
                  c.conn
                  |> as(c.administrator)
-                 |> delete(~p"/api/role-bindings/#{id}")
+                 |> delete(~p"/api/v1/role-bindings/#{id}")
                  |> json_response(404)
       end
     end
@@ -280,7 +283,7 @@ defmodule EhosWeb.RoleBindingControllerTest do
         assert %{"error" => "forbidden"} =
                  c.conn
                  |> as(c.nobody)
-                 |> delete(~p"/api/role-bindings/#{id}")
+                 |> delete(~p"/api/v1/role-bindings/#{id}")
                  |> json_response(403)
       end
 

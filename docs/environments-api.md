@@ -35,14 +35,14 @@ names exist, and the record keeps what they gave.
 
 | Call | Answer |
 | --- | --- |
-| `GET /api/environments` | 200 `{"environments": [{"name", "type"}]}`, those not removed, by name |
-| `GET /api/environments/:name` | 200 `{"environment": {"name", "type", "bindings": [...]}}`; 404 `not_found` |
-| `POST /api/environments` `{"name", "type"}` | 201 `{"environment": ...}`; `type` is `production` or `ephemeral` |
-| `DELETE /api/environments/:name` | 200 `{"environment": ...}`, removed |
-| `POST /api/environments/:name/bindings` `{"resource", "application"?}` | 201 `{"binding": ...}`: the default for the resource's kind, or with `application` that application's own |
-| `DELETE /api/environments/:name/bindings/:id` | 200 `{"binding": {"id"}}`; 404 for a binding that is not this environment's |
-| `GET /api/resources` | 200 `{"resources": [{"name", "kind", "provider", "version", "serves"}]}`; `serves` is `production`, `non_production` or null |
-| `POST /api/resources/:name/classify` `{"serves"}` | 200 `{"resource": ...}`; set once |
+| `GET /api/v1/environments` | 200 `{"environments": [{"name", "type"}]}`, those not removed, by name |
+| `GET /api/v1/environments/:name` | 200 `{"environment": {"name", "type", "bindings": [...]}}`; 404 `not_found` |
+| `POST /api/v1/environments` `{"name", "type"}` | 201 `{"environment": ...}`; `type` is `production` or `ephemeral` |
+| `DELETE /api/v1/environments/:name` | 200 `{"environment": ...}`, removed |
+| `POST /api/v1/environments/:name/bindings` `{"resource", "application"?}` | 201 `{"binding": ...}`: the default for the resource's kind, or with `application` that application's own |
+| `DELETE /api/v1/environments/:name/bindings/:id` | 200 `{"binding": {"id"}}`; 404 for a binding that is not this environment's |
+| `GET /api/v1/resources` | 200 `{"resources": [{"name", "kind", "provider", "version", "serves"}]}`; `serves` is `production`, `non_production` or null |
+| `POST /api/v1/resources/:name/classify` `{"serves"}` | 200 `{"resource": ...}`; set once |
 
 A binding is `{"id", "kind", "resource", "application", "schema", "used"}`: `application` and
 `schema` are null for an environment's default, and `used` says a deployment has used it, after

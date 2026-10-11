@@ -40,7 +40,7 @@ defmodule EhosWeb.InstallationControllerTest do
       pod_metrics: [pod_metrics(environment.name, "ledger", "8280561n", "286820Ki")]
     })
 
-    reading = c.conn |> as(c.operator) |> get(~p"/api/installation") |> json_response(200)
+    reading = c.conn |> as(c.operator) |> get(~p"/api/v1/installation") |> json_response(200)
 
     assert reading["installation"] == %{
              "name" => nil,
@@ -90,14 +90,14 @@ defmodule EhosWeb.InstallationControllerTest do
     stub!(%{nodes: [node_object()], node_metrics: {:error, :not_found}})
 
     assert %{"quotas" => "available", "usage" => "unavailable", "nodes" => [%{"used" => nil}]} =
-             c.conn |> as(c.operator) |> get(~p"/api/installation") |> json_response(200)
+             c.conn |> as(c.operator) |> get(~p"/api/v1/installation") |> json_response(200)
   end
 
   test "answers null nodes when they could not be listed", c do
     stub!(%{nodes: {:error, :timeout}})
 
     assert %{"nodes" => nil, "quotas" => "available"} =
-             c.conn |> as(c.operator) |> get(~p"/api/installation") |> json_response(200)
+             c.conn |> as(c.operator) |> get(~p"/api/v1/installation") |> json_response(200)
   end
 
   test "refuses someone with no platform capability, recorded as the API's, and asks nothing",
@@ -105,7 +105,7 @@ defmodule EhosWeb.InstallationControllerTest do
     nobody = person_fixture()
 
     assert %{"error" => "forbidden", "message" => "Reading the installation needs one of " <> _} =
-             c.conn |> as(nobody) |> get(~p"/api/installation") |> json_response(403)
+             c.conn |> as(nobody) |> get(~p"/api/v1/installation") |> json_response(403)
 
     assert [%{reason: "missing_capability", via: :api, capability: "ehos.application.register"}] =
              Repo.all(

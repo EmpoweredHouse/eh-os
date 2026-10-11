@@ -35,6 +35,13 @@ defmodule Ehos.VersionTest do
     assert chart["appVersion"] == Ehos.Version.version()
   end
 
+  test "what it requires is an Elixir version requirement per component" do
+    for {component, requirement} <- Ehos.Version.requires() do
+      assert component =~ ~r/\A[a-z_]+\z/
+      assert {:ok, _} = Version.parse_requirement(requirement)
+    end
+  end
+
   test "between releases the version is the next one's -dev, and a release's is plain" do
     assert {:ok, %Version{pre: pre}} = Version.parse(Ehos.Version.version())
     assert pre in [[], ["dev"]]
@@ -62,7 +69,7 @@ defmodule Ehos.VersionTest do
              "commit" => "abc123",
              "produces" => produces,
              "accepts" => accepts,
-             "requires" => %{}
+             "requires" => %{"ehosctl" => ">= 0.3.0-dev"}
            } = Ehos.Version.describe(commit: "abc123")
 
     assert version == Ehos.Version.version()

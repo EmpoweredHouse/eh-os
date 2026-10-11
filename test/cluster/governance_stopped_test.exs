@@ -81,7 +81,7 @@ defmodule Ehos.Cluster.GovernanceStoppedTest do
     # The console's pages, a deployment through the API, EHOS's keys, and the schemas it publishes.
     for {method, path, type} <- [
           {:get, "/environments", "text/html"},
-          {:post, "/api/deployments?environment=#{environment()}", "application/json"},
+          {:post, "/api/v1/deployments?environment=#{environment()}", "application/json"},
           {:get, "/.well-known/jwks.json", "application/json"},
           {:get, "/schemas/ehos.yaml/v1.json", "application/json"},
           # #127: sign-in's endpoints a client's server calls; the two a browser opens are pages.
@@ -96,7 +96,7 @@ defmodule Ehos.Cluster.GovernanceStoppedTest do
       assert [^type <> _] = Req.Response.get_header(response, "content-type")
     end
 
-    {:ok, api} = request("/api/deployments", method: :post, body: "{}", retry: false)
+    {:ok, api} = request("/api/v1/deployments", method: :post, body: "{}", retry: false)
     assert %{"errors" => %{"detail" => "EHOS is unavailable." <> _}} = api.body
 
     {:ok, token} = request("/oauth/token", method: :post, body: "{}", retry: false)
@@ -113,7 +113,7 @@ defmodule Ehos.Cluster.GovernanceStoppedTest do
           {"if-unmodified-since", "Thu, 01 Jan 1970 00:00:00 GMT"},
           {"range", "bytes=0-3"}
         ] do
-      {:ok, api} = request("/api/deployments", headers: [{name, value}], retry: false)
+      {:ok, api} = request("/api/v1/deployments", headers: [{name, value}], retry: false)
       assert api.status == 503, "#{name}: #{api.status}"
       assert %{"errors" => %{"detail" => "EHOS is unavailable." <> _}} = api.body
 

@@ -39,10 +39,10 @@ no binding is answered 403 whether or not they exist, and the record keeps what 
 
 | Call | Answer |
 | --- | --- |
-| `GET /api/role-bindings` | 200 `{"role_bindings": [...]}`, by role and then by when each was made |
-| `GET /api/role-bindings/principals` | 200 `{"principals": [...]}`: whom a binding may name, as the page's form offers them |
-| `POST /api/role-bindings` `{"principal", "role", "application"?, "environment"?}` | 201 `{"role_binding": {"id", "role", "principal", "sign_in_links_ended"}}` |
-| `DELETE /api/role-bindings/:id` | 200 `{"role_binding": {"id", "role"}}` |
+| `GET /api/v1/role-bindings` | 200 `{"role_bindings": [...]}`, by role and then by when each was made |
+| `GET /api/v1/role-bindings/principals` | 200 `{"principals": [...]}`: whom a binding may name, as the page's form offers them |
+| `POST /api/v1/role-bindings` `{"principal", "role", "application"?, "environment"?}` | 201 `{"role_binding": {"id", "role", "principal", "sign_in_links_ended"}}` |
+| `DELETE /api/v1/role-bindings/:id` | 200 `{"role_binding": {"id", "role"}}` |
 
 A listed binding is:
 

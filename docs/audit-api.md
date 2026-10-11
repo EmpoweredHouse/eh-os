@@ -11,14 +11,14 @@ may read it, and what was done in the caller's own name
 ## Calling it
 
 Every call carries a credential for the audience `ehos` ([terminal-api.md](terminal-api.md)). At
-most 600 calls a minute reach `/api/audit` from one principal, counted with the environments', the
-role bindings' and the versions', and as many reach `/api/me`. A refusal is
+most 600 calls a minute reach `/api/v1/audit` from one principal, counted with the environments', the
+role bindings' and the versions', and as many reach `/api/v1/me`. A refusal is
 `{"error": "<code>", "message": "<sentence>"}`, with the code of [refusals.md](refusals.md).
 
 | Call | Needs | Answer |
 | --- | --- | --- |
-| `GET /api/audit?limit=&after=` | `ehos.audit.read`, held anywhere | 200 `{"events": [...]}`: the rows inside every scope where it is held, newest first |
-| `GET /api/me/activity?limit=&after=` | nothing | 200 `{"events": [...]}`: the rows whose actor is the caller or one of their agents, newest first |
+| `GET /api/v1/audit?limit=&after=` | `ehos.audit.read`, held anywhere | 200 `{"events": [...]}`: the rows inside every scope where it is held, newest first |
+| `GET /api/v1/me/activity?limit=&after=` | nothing | 200 `{"events": [...]}`: the rows whose actor is the caller or one of their agents, newest first |
 
 `ehos.audit.read` held at the whole platform reads every row; held for one application, that
 application's. A row without an application, such as a person's or a sign-in's, belongs to the
@@ -60,5 +60,5 @@ its time is seen by the next walk, not this one.
 
 | Status | `error` | When |
 | --- | --- | --- |
-| 403 | `forbidden` | `GET /api/audit` by someone who holds `ehos.audit.read` nowhere |
+| 403 | `forbidden` | `GET /api/v1/audit` by someone who holds `ehos.audit.read` nowhere |
 | 422 | `invalid` | `limit` is not a whole number from 1 to 500, or `after` is not a cursor this API gave |

@@ -66,12 +66,17 @@ defmodule EhosWeb.Endpoint do
 
   # A manifest, a document to check, and the manifest a deployment carries are read as they were
   # sent, before the parsers decode them (D-38, D-51, D-52).
+  # D-91: at /api/v1, and at /api through 0.5.
+  @raw_body_paths for prefix <- [["api", "v1"], ["api"]],
+                      path <- [
+                        ["applications", "manifests"],
+                        ["ehos-yaml", "check"],
+                        ["deployments"]
+                      ],
+                      do: prefix ++ path
+
   plug EhosWeb.Plugs.RawBody,
-    paths: [
-      ["api", "applications", "manifests"],
-      ["api", "ehos-yaml", "check"],
-      ["api", "deployments"]
-    ],
+    paths: @raw_body_paths,
     length: Ehos.Applications.max_manifest_bytes()
 
   # #124: the token endpoint's form body, the revocation endpoint's (D-89) and userinfo's, is also

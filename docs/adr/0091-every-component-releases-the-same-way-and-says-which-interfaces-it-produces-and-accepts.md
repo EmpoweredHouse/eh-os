@@ -190,9 +190,9 @@ Each interface has a name and a version, written `<name>/v<N>` as the documents 
 ### What EHOS says about itself: `GET /api/v1`
 
 EHOS's API moves from `/api/…` to `/api/v1/…`. `GET /api/v1` answers any credential for EHOS's
-API, a person's or an agent's, as every route does (`EhosWeb.Plugs.APIAuth`). It needs no
-capability, because it says nothing about what the installation holds. It is built from the
-running code:
+API: a person's, and an application's workload's (D-81), which is a client of the API too, with or
+without an agreement to read the people; agents hold no credential yet (D-31). It needs no capability, because it says nothing about what the
+installation holds. It is built from the running code:
 
 ```json
 {
@@ -398,7 +398,7 @@ eh-os-contract's engine changelog is rewritten into this format once, keeping it
 ### Confirmation
 
 - **eh-os:**
-  - Controller tests show `GET /api/v1` answering a person and an agent, and refusing a call
+  - Controller tests show `GET /api/v1` answering a person and a workload, and refusing a call
     without a credential.
   - A test checks that `accepts` equals what the checks take, and that `routes` equals the router's
     routes under `/api/v1`.
@@ -510,7 +510,9 @@ the audit of the three repositories' changelogs and releases is recorded.
 
 Amended by the user on 11 October 2026, after acceptance and before the record was merged:
 eh-os-contract's packages keep each their own version under one tag, instead of one version for
-all, for the reason given under "What follows in the other repositories".
+all, for the reason given under "What follows in the other repositories". Corrected the same day,
+before the merge: `GET /api/v1` answers a person and a workload, not an agent, since agents hold no
+credential yet.
 
 It builds on D-78 (the image index published per commit), D-79 (installing by digest), D-87
 (`ehosctl`'s governed plane), and T-02 (moving `ehos_app` by running its installer again). It leads

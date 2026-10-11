@@ -80,7 +80,11 @@ Every package keeps a `CHANGELOG.md`, written by hand for whoever uses the packa
    eh-os-contract, while applications follow its `main` (ehos-tools' T-05), it is the next patch's
    `-dev` instead: they require `~> X.Y.0-dev`, which the next minor's would refuse.
 
-The job can also be started by hand on a commit of `main` (`gh workflow run Release -f ref=main`).
+The job can also be started by hand on a commit of `main`: in eh-os `gh workflow run Release -f
+ref=main`, in eh-os-contract `gh workflow run release.yml -f ref=main`, for `ehos_app` and
+`ehos_design` `gh workflow run release-package.yml -f package=<package> -f ref=main`, and for
+`ehosctl`, whose binaries CI builds from the branch it runs on, CI itself on `main`
+(`gh workflow run CI --ref main`).
 It then writes into its summary what a release of that commit would publish, with the section of
 its version as the notes, or `## [Unreleased]` for a `-dev` version, and publishes nothing: how a job is checked before its first tag,
 and how a release's notes are read before the tag.
@@ -112,13 +116,43 @@ documents already are, `<name>/v<N>`:
 | `ehos.credential` | The credential EHOS issues (D-33) | `ehos` | `eh_os_contract_auth` |
 | `eh_os_contract.api` | An application's routes, `/api/commands\|records\|queries/<app>.<name>` | `eh_os_contract` | `ehosctl call` |
 
-A document's version is in the document (`schema:`). The API's will be in its URL, `/api/v1`,
-and EHOS lists `ehos.api/v1` among what it produces once its routes move there.
+A document's version is in the document (`schema:`), and the API's in its URL, `/api/v1`. Before
+1.0 `ehos.api/v1` may still change in a minor release, with a **Breaking:** line; `/api/v2` opens
+only when old clients must keep working past a break. The routes answered at `/api/…` before,
+and still do through 0.5, each call they accept answered with a `deprecation` header (RFC 9745)
+and logged with who made it; 0.6 removes them. A
+page's `link` to the next one names its `/api/v1` path, whichever path the page was asked at.
 `ehos.credential` and `eh_os_contract.api` carry theirs only in releases.
 
 A version is raised when a consumer of the previous one would read the new one wrongly. A
 consumer and a producer work together when what the consumer accepts includes what the producer
 produces, and each one's `requires` holds.
+
+## What an installation says about itself: `GET /api/v1`
+
+Any credential for EHOS's API may ask, an application's workload's included, with or without an
+agreement to read the people, and needs no capability; at most 600 calls a minute per principal. The answer is
+`Ehos.Version.describe/1`, the same fields as EHOS's `release.json` without `schema` and `image`,
+and the routes of `/api/v1`, read from the router:
+
+```json
+{
+  "component": "ehos",
+  "version": "0.5.0-dev",
+  "commit": "<the commit the image was built from, or null>",
+  "produces": ["ehos.api/v1", "ehos.credential/v1"],
+  "accepts": ["ehos.yaml/v1", "ehos.yaml/v2", "ehos.yaml/v3",
+              "ehos.manifest/v1", "ehos.manifest/v2", "ehos.manifest/v3"],
+  "requires": {"ehosctl": ">= 0.3.0-dev"},
+  "routes": [{"method": "GET", "path": "/api/v1/audit"}]
+}
+```
+
+- `requires.ehosctl` is the oldest `ehosctl` this EHOS serves in full. It is raised in the pull
+  request that changes or removes a route `ehosctl` uses, beside that change's **Breaking:** line.
+- `routes` lists every route below `/api/v1`, so a client can tell an EHOS that lacks one before
+  calling it.
+- Without a credential the answer is 401, as for every route of the API.
 
 ## `release.json`
 
@@ -145,10 +179,10 @@ EHOS's, written by `mix ehos.release.file` from `Ehos.Version`:
   "component": "ehos",
   "version": "0.5.0",
   "commit": "<the tag's commit>",
-  "produces": ["ehos.credential/v1"],
+  "produces": ["ehos.api/v1", "ehos.credential/v1"],
   "accepts": ["ehos.yaml/v1", "ehos.yaml/v2", "ehos.yaml/v3",
               "ehos.manifest/v1", "ehos.manifest/v2", "ehos.manifest/v3"],
-  "requires": {},
+  "requires": {"ehosctl": ">= 0.3.0-dev"},
   "image": "ghcr.io/empoweredhouse/ehos@sha256:<64 hex>"
 }
 ```

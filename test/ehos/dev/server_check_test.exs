@@ -148,7 +148,7 @@ defmodule Ehos.Dev.ServerCheckTest do
 
       assert scales == ["--replicas=0", "--replicas=1"]
 
-      assert {:post, "/api/deployments?environment=production", :down} in Process.get(:console)
+      assert {:post, "/api/v1/deployments?environment=production", :down} in Process.get(:console)
       assert {"Bearer clerk-1", 200, :down} in Process.get(:ledger)
       assert {"Bearer auditor-1", 403, :down} in Process.get(:ledger)
     end

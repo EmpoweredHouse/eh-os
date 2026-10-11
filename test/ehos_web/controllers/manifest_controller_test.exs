@@ -13,7 +13,7 @@ defmodule EhosWeb.ManifestControllerTest do
 
   @moduletag evidence: "D-32"
 
-  @path "/api/applications/manifests"
+  @path "/api/v1/applications/manifests"
 
   defp credential(person, audience \\ :ehos) do
     {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person), audience)
@@ -251,7 +251,7 @@ defmodule EhosWeb.ManifestControllerTest do
       |> Repo.update!()
 
       # The router matches the path whatever its empty segments; the request's path keeps them.
-      padded = "/api" <> String.duplicate("/", 10_000) <> "applications/manifests"
+      padded = "/api/v1" <> String.duplicate("/", 10_000) <> "applications/manifests"
 
       conn =
         conn
@@ -264,7 +264,7 @@ defmodule EhosWeb.ManifestControllerTest do
       assert [%Event{details: %{"request" => request}}] =
                Repo.all(from e in Event, where: e.action == "api.call")
 
-      assert String.starts_with?(request, "POST /api//")
+      assert String.starts_with?(request, "POST /api/v1//")
       assert String.length(request) <= 64
     end
 

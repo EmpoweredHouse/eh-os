@@ -5,7 +5,7 @@ defmodule EhosWeb.EhosYamlLive do
   EHOS reads from it, defaults applied, and the keys the generator adds when it makes the manifest.
 
   It needs no capability and records nothing: it decides nothing, and anyone signed in may use it.
-  `POST /api/ehos-yaml/check` does the same for CI and `ehosctl`.
+  `POST /api/v1/ehos-yaml/check` does the same for CI and `ehosctl`.
 
   Pasting and uploading are two forms, so that choosing a file does not send the pasted text with
   it. A message over the websocket is at most 256 KiB (`config.exs`); a larger file is uploaded.

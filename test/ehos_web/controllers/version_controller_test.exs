@@ -63,14 +63,14 @@ defmodule EhosWeb.VersionControllerTest do
     conn
     |> as(person)
     |> get(
-      ~p"/api/applications/taxvision/versions/#{version.digest}/review?environment=#{environment}"
+      ~p"/api/v1/applications/taxvision/versions/#{version.digest}/review?environment=#{environment}"
     )
   end
 
   defp activate(conn, person, version, body) do
     conn
     |> as(person)
-    |> post(~p"/api/applications/taxvision/versions/#{version.digest}/activate", body)
+    |> post(~p"/api/v1/applications/taxvision/versions/#{version.digest}/activate", body)
   end
 
   describe "listing the versions" do
@@ -78,7 +78,7 @@ defmodule EhosWeb.VersionControllerTest do
       assert %{"application" => "taxvision", "versions" => [listed], "environments" => envs} =
                c.conn
                |> as(c.administrator)
-               |> get(~p"/api/applications/taxvision/versions")
+               |> get(~p"/api/v1/applications/taxvision/versions")
                |> json_response(200)
 
       assert listed["digest"] == c.version.digest
@@ -90,14 +90,14 @@ defmodule EhosWeb.VersionControllerTest do
       assert %{"error" => "not_found"} =
                c.conn
                |> as(c.administrator)
-               |> get(~p"/api/applications/nothing-here/versions")
+               |> get(~p"/api/v1/applications/nothing-here/versions")
                |> json_response(404)
 
       for name <- ["nothing-here", "taxvision"] do
         assert %{"error" => "forbidden"} =
                  c.conn
                  |> as(c.nobody)
-                 |> get(~p"/api/applications/#{name}/versions")
+                 |> get(~p"/api/v1/applications/#{name}/versions")
                  |> json_response(403)
       end
 
@@ -170,7 +170,7 @@ defmodule EhosWeb.VersionControllerTest do
       assert %{"error" => "invalid"} =
                c.conn
                |> as(c.administrator)
-               |> get(~p"/api/applications/taxvision/versions/#{c.version.digest}/review")
+               |> get(~p"/api/v1/applications/taxvision/versions/#{c.version.digest}/review")
                |> json_response(422)
     end
   end

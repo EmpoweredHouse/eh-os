@@ -5,7 +5,7 @@ someone activates it there ([D-32](adr/0032-application-manifest.md),
 [D-52](adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md)). These calls do what the
 console's application page does: list the versions, review what activating one would change, and
 activate it, through the same functions, with the same checks and the same audit record. Submitting
-a manifest is `POST /api/applications/manifests` ([manifest.md](manifest.md)).
+a manifest is `POST /api/v1/applications/manifests` ([manifest.md](manifest.md)).
 `ehosctl apps register | review | activate` is built on them. Set by Stage 7's step 9
 ([#340](https://github.com/EmpoweredHouse/eh-os/issues/340)).
 
@@ -43,9 +43,9 @@ is answered 403.
 
 | Call | Answer |
 | --- | --- |
-| `GET /api/applications/:name/versions` | 200 `{"application", "versions": [...], "environments": [...]}` |
-| `GET /api/applications/:name/versions/:digest/review?environment=E` | 200 `{"review": {...}}` |
-| `POST /api/applications/:name/versions/:digest/activate` `{"environment", "replacing"}` | 200 `{"in_force": {"application", "environment", "version", "activated_at"}}` |
+| `GET /api/v1/applications/:name/versions` | 200 `{"application", "versions": [...], "environments": [...]}` |
+| `GET /api/v1/applications/:name/versions/:digest/review?environment=E` | 200 `{"review": {...}}` |
+| `POST /api/v1/applications/:name/versions/:digest/activate` `{"environment", "replacing"}` | 200 `{"in_force": {"application", "environment", "version", "activated_at"}}` |
 
 A version is `{"digest", "authority_digest", "submitted_at", "roles"}`, newest first, each role with
 its `name`, `label` and `capabilities`, each capability with its `name`, `label`, `kind` (`command`,

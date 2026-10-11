@@ -192,12 +192,12 @@ instead, it shows the application's name, its two digests and its roles, and for
 `ehos.manifest/v2` what EHOS reads from its `needs`, `serves`, `health` and `sign_in`. It records
 nothing.
 
-The API does the same at `POST /api/ehos-yaml/check`, with a credential for the audience `ehos`
+The API does the same at `POST /api/v1/ehos-yaml/check`, with a credential for the audience `ehos`
 from the console's **Credentials** page, and the file as the body:
 
 ```bash
 curl --fail-with-body -H "Authorization: Bearer $EHOS_CREDENTIAL" \
-  --data-binary @ehos.yaml https://ehos.example.com/api/ehos-yaml/check
+  --data-binary @ehos.yaml https://ehos.example.com/api/v1/ehos-yaml/check
 ```
 
 | Status | Body | When |
