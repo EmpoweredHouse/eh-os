@@ -11,7 +11,7 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · This plan, D-92, the stage in ROADMAP.md and TESTING.md | ◐ the plan, [D-92](../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md) (options A and 1, the user's choice; proposed), the row in TESTING.md and the milestone, in this row's pull request | this row's pull request |
+| 0 · This plan, D-92, the stage in ROADMAP.md and TESTING.md | ☑ merged on 11 October 2026 (`006c700f`); [D-92](../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md) accepted by the user on 11 October 2026 | PR #390; this row's pull request (D-92 accepted); [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/6) |
 | 1 · EHOS releases what installs it | ☐ | |
 | 2 · The installation code in one place | ☐ | |
 | 3 · The platform plane's foundation and `doctor` (ehos-tools) | ☐ | |
@@ -22,10 +22,10 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | 8 · The closing test | ☐ | |
 | 9 · Close the stage | ☐ | |
 
-**Current:** the plan and D-92 are written; nothing is built. Stage 7 is closed, and Stage 10's
+**Current:** the plan is merged and D-92 accepted; nothing is built. Stage 7 is closed, and Stage 10's
 installation code is on `main`, so the stage can start beside Stage 9.
 
-**Next:** step 0's pull request merged, and D-92 accepted by the user; then step 1, with its issue.
+**Next:** step 1, EHOS releases what installs it: tighten it here, then its issue (`stage-step-issue`).
 
 ## Context
 
@@ -84,8 +84,8 @@ ehosctl upgrade [--name N] [--to V] [--allow-downgrade]
 
 ## The decision first: D-92
 
-[D-92](../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md) answers what D-87 left to this stage. The user chose on 11 October 2026; the
-record is proposed until they accept it.
+[D-92](../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md) answers what D-87 left to this stage. The user chose on 11 October 2026 and
+accepted the record the same day.
 
 - **Where the code lives:** a package in ehos-tools (`ehos_platform`, unless step 2 finds a better
   name) holds `Server`, `Provider`, `Install` and the command runner. `ehosctl` compiles it in, and
