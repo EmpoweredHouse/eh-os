@@ -1,0 +1,114 @@
+# EHOS's API and `ehosctl`
+
+`ehosctl` is how a person or an operator does from a terminal what the console and EHOS's API
+let them do ([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)).
+To keep the two in step, every route of EHOS's API, `/api/v1`, names here the `ehosctl` command
+that calls it, or the ehos-tools issue that will add one. A test
+(`test/ehos_web/ehosctl_routes_test.exs`) reads this table and the router, and fails when a route
+has no row or a row names no route. So a pull request that adds or changes a route says which
+command uses it, or opens the issue for one in the same session (`AGENTS.md`, "Rules that are easy
+to break").
+
+A row names a command as `` `ehosctl …` ``, or an issue as `EmpoweredHouse/ehos-tools#N` while the
+command does not exist yet. A route no person or operator uses through a terminal says why, in
+words, starting with "None:".
+
+| Method | Route | `ehosctl` |
+| --- | --- | --- |
+| GET | /api/v1 | `ehosctl versions`, and any command when this installation lacks its route |
+| GET | /api/v1/applications/:name/versions | `ehosctl apps show`; `ehosctl apps review` and `apps activate` to find a version given by a short digest |
+| GET | /api/v1/applications/:name/environments/:environment/sign-in | `ehosctl apps sign-in list` |
+| POST | /api/v1/applications/:name/environments/:environment/sign-in/:client | `ehosctl apps sign-in agree` |
+| DELETE | /api/v1/applications/:name/environments/:environment/sign-in/:client | `ehosctl apps sign-in withdraw` |
+| POST | /api/v1/applications/:name/environments/:environment/people | `ehosctl people agree` |
+| DELETE | /api/v1/applications/:name/environments/:environment/people | `ehosctl people withdraw` |
+| POST | /api/v1/applications/:name/versions/:digest/activate | `ehosctl apps activate` |
+| GET | /api/v1/applications/:name/versions/:digest/review | `ehosctl apps review`; `ehosctl apps activate`, for the version it replaces |
+| POST | /api/v1/applications/manifests | `ehosctl apps register` |
+| GET | /api/v1/audit | `ehosctl audit` |
+| POST | /api/v1/deployments | `ehosctl deploy` |
+| POST | /api/v1/deployments/preview | `ehosctl deploy --preview` |
+| POST | /api/v1/ehos-yaml/check | `ehosctl verify` |
+| GET | /api/v1/environments | `ehosctl env list` |
+| POST | /api/v1/environments | `ehosctl env create` |
+| DELETE | /api/v1/environments/:name | `ehosctl env remove` |
+| GET | /api/v1/environments/:name | `ehosctl env show` |
+| POST | /api/v1/environments/:name/bindings | `ehosctl env bind` |
+| DELETE | /api/v1/environments/:name/bindings/:id | `ehosctl env unbind` |
+| GET | /api/v1/installation | `ehosctl installation` |
+| GET | /api/v1/me/activity | `ehosctl activity` |
+| GET | /api/v1/me/agents | `ehosctl agents list` |
+| POST | /api/v1/me/agents | `ehosctl agents create` |
+| GET | /api/v1/me/applications | `ehosctl apps`, `ehosctl call`, `ehosctl credential` |
+| GET | /api/v1/me/roles | `ehosctl roles` |
+| GET | /api/v1/me/terminals | `ehosctl terminals` |
+| DELETE | /api/v1/me/terminals/:id | `ehosctl terminals sign-out` |
+| GET | /api/v1/people-agreements | `ehosctl people agreements` |
+| GET | /api/v1/people | `ehosctl people list`; `people show`, `rename`, `disable` and `enable` to find a person named by email |
+| POST | /api/v1/people | `ehosctl people invite` |
+| GET | /api/v1/people/:id | `ehosctl people show` |
+| PATCH | /api/v1/people/:id | `ehosctl people rename` |
+| POST | /api/v1/people/:id/disable | `ehosctl people disable` |
+| POST | /api/v1/people/:id/enable | `ehosctl people enable` |
+| DELETE | /api/v1/people/:id/terminals | `ehosctl people sign-out` |
+| GET | /api/v1/resources | `ehosctl resources list` |
+| POST | /api/v1/resources/:name/classify | `ehosctl resources classify` |
+| GET | /api/v1/role-bindings | `ehosctl role-bindings list` |
+| POST | /api/v1/role-bindings | `ehosctl role-bindings bind` |
+| DELETE | /api/v1/role-bindings/:id | `ehosctl role-bindings unbind` |
+| GET | /api/v1/role-bindings/principals | `ehosctl role-bindings bind`, to find whom a name means |
+
+The routes at `/api/…` answer as these through 0.5 and are not listed: they are the same routes
+([releases.md](releases.md)).
+
+## The console's actions
+
+Every action a person takes in the console, as the audit record names it (`Ehos.Audit.actions/0`),
+is done through the API by the route named here, so that the same request is refused with the same
+audit record whichever way it comes (P-4, `docs/TESTING.md`). An action the API does not offer says
+why, starting with "None:", or names the issue that adds its route or makes its record the same. A
+test
+(`test/ehos_web/console_actions_test.exs`) reads this table and `Ehos.Audit.actions/0`, and fails
+when an action has no row, a row names no action, or a route named here is not the router's.
+
+| Action | Through the API |
+| --- | --- |
+| agent.create | `POST /api/v1/me/agents` |
+| api.call | None: the record of a call to the API itself |
+| audit.read | `GET /api/v1/audit` |
+| credential.issue | `POST /oauth/token`: a terminal's credential for an application is a renewal of its sign-in ([D-89](adr/0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md)); its refusal is recorded otherwise than the console's, EmpoweredHouse/eh-os#376 |
+| deployment.deploy | `POST /api/v1/deployments` |
+| deployment.preview | `POST /api/v1/deployments/preview` |
+| environment.create | `POST /api/v1/environments` |
+| environment.read | `GET /api/v1/environments`, `GET /api/v1/environments/:name` |
+| environment.remove | `DELETE /api/v1/environments/:name` |
+| installation.read | `GET /api/v1/installation` |
+| manifest.activate | `POST /api/v1/applications/:name/versions/:digest/activate` |
+| manifest.read | `GET /api/v1/applications/:name/versions` |
+| manifest.review | `GET /api/v1/applications/:name/versions/:digest/review` |
+| manifest.submit | `POST /api/v1/applications/manifests` |
+| page.open | None: opening a page of the console |
+| people.agree | `POST /api/v1/applications/:name/environments/:environment/people` |
+| people.withdraw | `DELETE /api/v1/applications/:name/environments/:environment/people` |
+| person.disable | `POST /api/v1/people/:id/disable` |
+| person.email_change | None: an address changes by the link mailed to it, opened in the browser |
+| person.email_change_request | None: an address changes in the browser, with the link mailed to it |
+| person.enable | `POST /api/v1/people/:id/enable` |
+| person.invite | `POST /api/v1/people` |
+| person.password_change | None: a password stays in the browser ([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)) |
+| person.read | `GET /api/v1/people`, `GET /api/v1/people/:id` |
+| person.rename | `PATCH /api/v1/people/:id` |
+| resource.bind | `POST /api/v1/environments/:name/bindings` |
+| resource.classify | `POST /api/v1/resources/:name/classify` |
+| resource.read | `GET /api/v1/resources` |
+| resource.register | None: the release task registers what the chart lists, not a person |
+| resource.unbind | `DELETE /api/v1/environments/:name/bindings/:id` |
+| role_binding.bind | `POST /api/v1/role-bindings` |
+| role_binding.read | `GET /api/v1/role-bindings`, `GET /api/v1/role-bindings/principals` |
+| role_binding.unbind | `DELETE /api/v1/role-bindings/:id` |
+| session.link_request | None: a sign-in link is asked for and opened in the browser |
+| session.sign_in | None: signing in to the console is the browser's; a terminal signs in through it (D-89) |
+| sign_in.agree | `POST /api/v1/applications/:name/environments/:environment/sign-in/:client` |
+| sign_in.authorize | `GET /oauth/authorize`, in the browser: for an application's pages ([D-64](adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md)) and for `ehosctl login` (D-89) |
+| sign_in.revoke | `POST /oauth/revoke`, for the terminal that asks (`ehosctl logout`); `DELETE /api/v1/me/terminals/:id`, `DELETE /api/v1/people/:id/terminals` |
+| sign_in.withdraw | `DELETE /api/v1/applications/:name/environments/:environment/sign-in/:client` |

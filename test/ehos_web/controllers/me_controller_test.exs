@@ -46,7 +46,7 @@ defmodule EhosWeb.MeControllerTest do
     )
   end
 
-  describe "GET /api/me/roles" do
+  describe "GET /api/v1/me/roles" do
     test "lists the caller's roles and their agents', as My roles does, unrecorded", c do
       person = person_fixture()
       bind_role(person, @accountant, {:application, c.app, c.staging.id})
@@ -56,7 +56,7 @@ defmodule EhosWeb.MeControllerTest do
       conn = as(c.conn, person)
       before = Repo.aggregate(Event, :count)
 
-      roles = conn |> get(~p"/api/me/roles") |> json_response(200)
+      roles = conn |> get(~p"/api/v1/me/roles") |> json_response(200)
 
       assert %{
                "role" => @accountant,
@@ -83,22 +83,22 @@ defmodule EhosWeb.MeControllerTest do
       bind_role(person, "taxvision.ghost", {:application, c.app, c.staging.id})
 
       assert %{"roles" => [%{"role" => "taxvision.ghost", "gone" => true}]} =
-               c.conn |> as(person) |> get(~p"/api/me/roles") |> json_response(200)
+               c.conn |> as(person) |> get(~p"/api/v1/me/roles") |> json_response(200)
     end
 
     test "answers someone who holds nothing with an empty list", c do
       assert %{"roles" => []} =
-               c.conn |> as(person_fixture()) |> get(~p"/api/me/roles") |> json_response(200)
+               c.conn |> as(person_fixture()) |> get(~p"/api/v1/me/roles") |> json_response(200)
     end
   end
 
-  describe "GET /api/me/applications" do
+  describe "GET /api/v1/me/applications" do
     test "lists each application × environment with its address and what the roles grant", c do
       person = person_fixture()
       bind_role(person, @accountant, {:application, c.app, c.staging.id})
 
       assert %{"applications" => [entry]} =
-               c.conn |> as(person) |> get(~p"/api/me/applications") |> json_response(200)
+               c.conn |> as(person) |> get(~p"/api/v1/me/applications") |> json_response(200)
 
       granted = Applications.in_force_authority(c.app, c.staging.id) |> Applications.roles()
 
@@ -132,7 +132,7 @@ defmodule EhosWeb.MeControllerTest do
       bind_role(person, @accountant, {:application, c.app, fresh.id})
 
       assert %{"applications" => applications} =
-               c.conn |> as(person) |> get(~p"/api/me/applications") |> json_response(200)
+               c.conn |> as(person) |> get(~p"/api/v1/me/applications") |> json_response(200)
 
       assert [%{"capabilities" => []}, %{"capabilities" => []}] = applications
       assert Enum.map(applications, & &1["audience"]) == Credentials.bound_audiences(person)
@@ -153,7 +153,7 @@ defmodule EhosWeb.MeControllerTest do
       end
 
       assert %{"applications" => applications} =
-               c.conn |> as(person) |> get(~p"/api/me/applications") |> json_response(200)
+               c.conn |> as(person) |> get(~p"/api/v1/me/applications") |> json_response(200)
 
       assert Enum.map(applications, & &1["audience"]) == Credentials.bound_audiences(person)
     end
@@ -171,13 +171,13 @@ defmodule EhosWeb.MeControllerTest do
       )
 
       assert %{"applications" => []} =
-               c.conn |> as(person) |> get(~p"/api/me/applications") |> json_response(200)
+               c.conn |> as(person) |> get(~p"/api/v1/me/applications") |> json_response(200)
     end
   end
 
   describe "refusals, in docs/refusals.md's words" do
     test "a call without a credential is challenged and recorded nowhere", c do
-      conn = get(c.conn, ~p"/api/me/applications")
+      conn = get(c.conn, ~p"/api/v1/me/applications")
 
       assert json_response(conn, 401) == %{
                "error" => "missing",
@@ -196,7 +196,7 @@ defmodule EhosWeb.MeControllerTest do
         Credentials.issue(Scope.for_person(person), {:application, c.app, c.staging.id})
 
       conn =
-        c.conn |> put_req_header("authorization", "Bearer #{token}") |> get(~p"/api/me/roles")
+        c.conn |> put_req_header("authorization", "Bearer #{token}") |> get(~p"/api/v1/me/roles")
 
       assert %{"error" => "wrong_audience", "message" => "Your credential is for another " <> _} =
                json_response(conn, 401)
@@ -208,7 +208,7 @@ defmodule EhosWeb.MeControllerTest do
       {:ok, _} = Accounts.disable_person(c.admin, person)
 
       assert %{"error" => "disabled", "message" => "Your account is disabled." <> _} =
-               conn |> get(~p"/api/me/roles") |> json_response(401)
+               conn |> get(~p"/api/v1/me/roles") |> json_response(401)
 
       assert [%{reason: "disabled", via: :api, subject_id: person.id}] == refusals("api.call")
     end

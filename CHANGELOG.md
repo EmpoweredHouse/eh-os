@@ -3,7 +3,9 @@
 All notable changes to EHOS are recorded here, in the
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format. EHOS follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before 1.0.0, any minor version may
-break what the one before it offered.
+break what the one before it offered, and a line that does starts with **Breaking:**. Between
+releases the version is the next one's with `-dev`. Each release's section is also its notes on
+GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
@@ -41,18 +43,66 @@ break what the one before it offered.
   and a person's own activity, and lists and creates a person's agents (`docs/audit-api.md`,
   `docs/terminal-api.md`, #343), as the Audit, My activity and My roles pages do. A refused read of
   the record is recorded as `audit.read`.
+- EHOS's API lists a person's terminals and signs any of them out, and signs every terminal of
+  another person out for a people manager, as the settings and the people page do
+  (`docs/terminal-api.md`, `docs/people-api.md`, P-4, #375). Each is recorded as
+  `sign_in.revoke` with `how: "terminals"`, which the console's now say too, in place of
+  `"console"`: the record's `via` says which surface asked.
 - A person has at most 200 agents, on My roles and through the API alike: one more is refused,
   `too_many_agents`, and recorded (#344).
+- The console's Installation page and `GET /api/installation` show where the installation runs
+  and what it uses: its name, provider, region and size, each node's capacity and current CPU and
+  memory, and each environment's quota and use and its applications' (`docs/installation-api.md`,
+  [D-90](docs/adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md),
+  #349). It is read by a holder of a platform capability; anyone else is refused and recorded as
+  `installation.read`. The chart takes an `installation` value, which `mix ehos.install` and
+  `mix ehos.cluster` fill, and gives the governance plane a `ClusterRole` that lists nodes, quotas
+  and the metrics API and nothing else.
+- Each release tag `vX.Y.Z` publishes a GitHub release whose notes are this file's section for it,
+  with a `release.json` that names the image index by digest and says what that EHOS produces,
+  accepts and requires (`docs/releases.md`,
+  [D-91](docs/adr/0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md),
+  #358).
+- EHOS's image carries the commit it was built from, as `EHOS_COMMIT` (D-91). `mix ehos.cluster
+  deploy` gives it too, when the checkout has no changes, so a local cluster's `GET /api/v1` says
+  which commit it runs (#366).
+- `POST /api/v1/deployments/preview` answers what deploying a manifest to an environment would do,
+  as the deploy page shows it before it is confirmed, and writes nothing; it is refused and recorded
+  as the page is (`docs/manifest.md`, P-4, #373).
+- EHOS's API lists, agrees to and withdraws the console's two agreements: another application's
+  pages getting credentials for an application (D-70), and an application reading the people
+  (D-81), recorded and refused as the console records and refuses them
+  (`docs/agreements-api.md`, P-4, #374).
+- `GET /api/v1` says what this EHOS is and what it works with, to any credential for its API: its
+  version and commit, the interfaces it produces (`ehos.api/v1`, `ehos.credential/v1`) and accepts
+  (every `ehos.yaml` and manifest version), the oldest `ehosctl` it serves, and the routes of
+  `/api/v1` (`docs/releases.md`, D-91).
 
 ### Changed
 
-- A manifest submission's 403 and 422 answer `{"error": "<code>", "message": "<sentence>"}`, with
+- **Breaking:** the refusals of `/api/people` and `POST /api/deployments`, and the 413 of a body
+  over the limit, answer `{"error": "<code>", "message": "<sentence>"}` with `docs/refusals.md`'s
+  codes, in place of their earlier shapes (#335).
+- **Breaking:** a manifest submission's 403 and 422 answer `{"error": "<code>", "message": "<sentence>"}`, with
   the reasons in `reasons` instead of `errors.reasons` (#340).
+- EHOS's API is `ehos.api/v1`, at `/api/v1/…`, and its documents name those paths (D-91).
+- Between releases, EHOS's version is the next release's with `-dev`, `0.5.0-dev` now, in `mix.exs`
+  and the chart alike (D-91).
 - Sign-in's pruner deletes expired rows in batches of a thousand, one statement each, so a backlog
   left by a pruner disabled for long, or a database away for days, shrinks instead of timing out
   on every pass. It also prunes used client assertions, which each token request deleted before;
   a token request no longer deletes anything, so `sign_in_client_assertions`, like the other three
   tables, grows while no node's pruner runs (#162).
+- A terminal refused a credential for an application in an environment where no role is bound to
+  the person is recorded as the console records the same refusal: `credential.issue`,
+  `no_capability`, in that application and environment, with the roles considered. It was
+  `invalid_target`, platform-wide. `POST /oauth/token` still answers `invalid_target`, which
+  stays for an address that is no application's (P-4, #376).
+
+### Deprecated
+
+- The API's routes at `/api/…`. They answer as their `/api/v1/…` ones through 0.5, and 0.6
+  removes them: an application reading the people calls `GET /api/v1/people` (D-91).
 
 ### Removed
 
@@ -705,8 +755,3 @@ and on which build, is [docs/evidence/stage-3.md](docs/evidence/stage-3.md).
   scanned and smoke-tested in both roles, and cluster tests against a real k3s API server.
 - `mix ehos.doctor` for the local toolchain and `mix ehos.review` for the pre-pull-request review
   mark.
-
-[Unreleased]: https://github.com/EmpoweredHouse/eh-os/compare/v0.3.0...HEAD
-[0.3.0]: https://github.com/EmpoweredHouse/eh-os/compare/v0.2.0...v0.3.0
-[0.2.0]: https://github.com/EmpoweredHouse/eh-os/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/EmpoweredHouse/eh-os/releases/tag/v0.1.0

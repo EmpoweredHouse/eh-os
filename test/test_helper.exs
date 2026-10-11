@@ -36,5 +36,9 @@ Application.put_env(
 # run with `mix test --include known_defect`. Tests proving a property or failure mode from
 # docs/TESTING.md carry `@tag evidence: "FM-16"` so the evidence record can list them.
 ExUnit.configure(exclude: [:cluster, :known_defect])
+
+# Stage 7's closing test downloads ehosctl's release with the token in EHOSCTL_RELEASE_TOKEN: it is
+# taken out of the environment here, before any test starts a process that would inherit it.
+:ok = Ehos.Ehosctl.take_release_token()
 ExUnit.start()
 Ecto.Adapters.SQL.Sandbox.mode(Ehos.Repo, :manual)

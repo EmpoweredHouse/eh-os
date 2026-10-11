@@ -1,6 +1,6 @@
 defmodule EhosWeb.AuditController do
   @moduledoc """
-  `GET /api/audit`: the audit record through EHOS's API (Stage 7, step 10, #343), for a caller
+  `GET /api/v1/audit`: the audit record through EHOS's API (Stage 7, step 10, #343), for a caller
   `EhosWeb.Plugs.APIAuth` has authenticated, through the function the Audit page calls: the
   newest rows inside the scopes where they hold `ehos.audit.read`, a page at a time, the next one
   named in a `Link` header. `docs/audit-api.md` describes it.
@@ -36,6 +36,6 @@ defmodule EhosWeb.AuditController do
 
   defp next_link(conn, params, cursor) do
     query = params |> Map.take(["limit"]) |> Map.put("after", cursor)
-    put_resp_header(conn, "link", ~s(<#{url(~p"/api/audit?#{query}")}>; rel="next"))
+    put_resp_header(conn, "link", ~s(<#{url(~p"/api/v1/audit?#{query}")}>; rel="next"))
   end
 end

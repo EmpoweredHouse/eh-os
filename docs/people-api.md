@@ -13,7 +13,7 @@ Every call carries a credential for the audience `ehos` as `Authorization: Beare
 `{"error": "<code>", "message": "<sentence>"}`: the code of [refusals.md](refusals.md), named
 below, and the sentence the people page says. A changeset's errors come as `fields` beside them.
 
-At most 600 calls a minute reach `/api/people` from one principal, counted on each node of the
+At most 600 calls a minute reach `/api/v1/people` from one principal, counted on each node of the
 governance plane. One more is answered 429 with `Retry-After`, in seconds.
 
 ## An application reading the people
@@ -40,7 +40,7 @@ grant_type=client_credentials
 - A client whose deployment does not ask for the people is `unauthorized_client`; at most 60
   `client_credentials` requests a minute from one client, then 429 `slow_down`.
 
-The credential reads `GET /api/people` and `GET /api/people/:id`, as a holder of `ehos.people.read`
+The credential reads `GET /api/v1/people` and `GET /api/v1/people/:id`, as a holder of `ehos.people.read`
 does, and nothing else: it is never listed the disabled, though it reads one by id as a reader
 does; every other call of EHOS's API answers it 403,
 and both reads answer 403 unless the agreement holds and the deployment there still asks, which is
@@ -62,12 +62,13 @@ checked at each call. A withdrawal refuses the very next call, with a credential
 
 | Call | Needs | Answers |
 | --- | --- | --- |
-| `GET /api/people` | `ehos.people.read`, which `ehos.people.manage` implies | 200 `{"people": [...]}`, ordered by email |
-| `GET /api/people/:id` | the same | 200 `{"person": ...}`, a disabled person included; 404 for an id that is not a person's |
-| `POST /api/people` | `ehos.people.manage` | 201 `{"person": ..., "delivery": "mailed" \| "none"}` |
-| `PATCH /api/people/:id` | `ehos.people.manage` | 200 `{"person": ...}` |
-| `POST /api/people/:id/disable` | `ehos.people.manage` | 200 `{"person": ...}` |
-| `POST /api/people/:id/enable` | `ehos.people.manage` | 200 `{"person": ...}` |
+| `GET /api/v1/people` | `ehos.people.read`, which `ehos.people.manage` implies | 200 `{"people": [...]}`, ordered by email |
+| `GET /api/v1/people/:id` | the same | 200 `{"person": ...}`, a disabled person included; 404 for an id that is not a person's |
+| `POST /api/v1/people` | `ehos.people.manage` | 201 `{"person": ..., "delivery": "mailed" \| "none"}` |
+| `PATCH /api/v1/people/:id` | `ehos.people.manage` | 200 `{"person": ...}` |
+| `POST /api/v1/people/:id/disable` | `ehos.people.manage` | 200 `{"person": ...}` |
+| `POST /api/v1/people/:id/enable` | `ehos.people.manage` | 200 `{"person": ...}` |
+| `DELETE /api/v1/people/:id/terminals` | `ehos.people.manage` | 200 `{"signed_out": <count>}` |
 
 Both capabilities are held at the whole platform. Without the one a call needs, it is answered 403,
 before the id is looked up, so a caller without it learns nothing of who exists.
@@ -108,11 +109,24 @@ Disabling ends the person's sign-in at once and every credential they hold withi
 it keeps the person, whom the audit record still names. Nobody disables themselves (409, `self`),
 and the last administrator of the platform cannot be disabled (409, `last_administrator`).
 
+### Signing out their terminals
+
+Ends every sign-in of the person from a terminal (D-89), as the people page does: when a laptop is
+lost, say, without disabling them. Their codes not yet exchanged are spent too, so a sign-in begun a
+moment before cannot finish. `signed_out` counts the sign-ins it ended, which may be 0; it is still
+recorded, as spending a code is a decision about the person.
+
+It needs `ehos.people.manage` whoever is named, the caller included: a person signs out their own
+terminals one by one through `/api/v1/me/terminals` ([terminal-api.md](terminal-api.md)). As for
+every call here, a caller without it is refused before the id is read, even one that is no UUID. A
+people manager naming no one is answered 404, and, unlike the other calls here, it is recorded: it
+is a decision about whoever the id was meant to name, as the rest of this call is.
+
 ## What is recorded
 
-Every invitation, rename, disabling and enabling, allowed or refused, and every refused read, with
-`via: api`. An allowed read is not recorded. A request that is not well formed is answered 422 and
-recorded nowhere.
+Every invitation, rename, disabling and enabling, and every signing out of their terminals
+(`sign_in.revoke`), allowed or refused, and every refused read, with `via: api`. An allowed read is
+not recorded. A request that is not well formed is answered 422 and recorded nowhere.
 
 An application's workload is recorded as itself: each credential it takes (`credential.issue`), each
 read refused to it, and each call it makes outside reading the people (`api.call`, refused).

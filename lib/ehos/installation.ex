@@ -4,7 +4,7 @@ defmodule Ehos.Installation do
   installer said it is, each node's capacity and current use, and each environment's quota, what
   is requested against it, and what it and each of its applications use now.
 
-  `read/1` is the one function the console's Installation page and `GET /api/installation` call,
+  `read/1` is the one function the console's Installation page and `GET /api/v1/installation` call,
   so both show the same numbers (P-4). It needs one of D-82's platform capabilities at any scope,
   as the Environments and Resources pages do; a refusal is recorded as `installation.read`.
 

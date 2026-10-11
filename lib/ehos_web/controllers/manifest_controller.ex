@@ -1,6 +1,6 @@
 defmodule EhosWeb.ManifestController do
   @moduledoc """
-  `POST /api/applications/manifests`: submits an application manifest, as the console's upload
+  `POST /api/v1/applications/manifests`: submits an application manifest, as the console's upload
   does (D-32). The body is the document; the caller is authenticated by `EhosWeb.Plugs.APIAuth`,
   and `Ehos.Applications.submit_manifest/2` authorizes, decides and records.
 

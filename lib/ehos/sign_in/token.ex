@@ -38,11 +38,14 @@ defmodule Ehos.SignIn.Token do
   **The terminal** (D-89), `ehosctl`, is a public client: it sends its `client_id` and no
   assertion, and the PKCE verifier is what proves the code is its own. Its credentials are for
   EHOS's API, which a request naming no `resource`, or EHOS's issuer, gets, or for an application ×
-  environment where a role is bound to the person, named by its address: one where none is bound is
-  `invalid_target`, one bound that grants nothing is refused as any credential is, both recorded
-  (FM-16). Its sign-in lives seven days from the person's sign-in at EHOS, and a refresh token
+  environment where a role is bound to the person, named by its address. One where none is bound
+  answers `invalid_target` and is recorded as the console records it, `no_capability` in that
+  application × environment (P-4); an address that is no application's is recorded as
+  `invalid_target`; one bound that grants nothing is refused as any credential is (FM-16). Its sign-in lives seven days from the person's sign-in at EHOS, and a refresh token
   three days unused (`Ehos.SignIn.Client.limits/1`).
   """
+
+  import Ecto.Query, only: [from: 2]
 
   alias Attesto.AuthorizationCode
   alias Attesto.ClientAssertion
@@ -670,8 +673,37 @@ defmodule Ehos.SignIn.Token do
       audience = is_binary(resource) && bound_at(person, resource) ->
         {:ok, audience}
 
+      audience = is_binary(resource) && addressed(resource) ->
+        refuse_unbound(person, client, audience)
+
       true ->
         refuse_target(person, client, resource)
+    end
+  end
+
+  # P-4 (#376): an application × environment the person holds no role in is refused as the console
+  # refuses the same credential (`Credentials.issue/2`): `no_capability`, in its scope, with the
+  # roles considered. The answer on the wire stays `invalid_target` (RFC 8707).
+  defp refuse_unbound(person, client, audience) do
+    :ok = Credentials.record_refusal_for_client(person, audience, client.client_id)
+    {:error, :invalid_target}
+  end
+
+  # The application × environment, `<application>/<environment>` by name, whose pages are at
+  # `address` (D-68), among the environments not removed, or nil. The address's host is
+  # `<application>.<environment>.<domain>` (`Deployments.web_address/2`); its first two labels are
+  # looked up by name, and the address rebuilt from them must be the one given.
+  defp addressed(address) do
+    with %URI{host: host} when is_binary(host) <- URI.parse(address),
+         [application, environment, _domain] <- String.split(host, ".", parts: 3),
+         true <- Deployments.web_address(application, environment) == address,
+         true <-
+           Repo.exists?(from a in Ehos.Applications.Application, where: a.name == ^application),
+         true <-
+           Repo.exists?(from e in Ehos.Environments.current(), where: e.name == ^environment) do
+      "#{application}/#{environment}"
+    else
+      _no_application -> nil
     end
   end
 

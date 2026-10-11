@@ -79,6 +79,8 @@ without the code, and an engineer who will build or review it. Neither part is c
   stands alone: its meaning first, then the code, linked, "a sign-in lasts at most 12 hours
   ([D-66](https://github.com/EmpoweredHouse/eh-os/blob/main/docs/adr/0066-pkce-stays-required-and-the-conformance-gate-runs-the-basic-modules-with-private-key-jwt.md))".
 - **Scope as two short lists:** what is in, and what is deliberately out, with why for each "out".
+  A step that gives the console or EHOS's API something a person or an operator does lists its
+  `ehosctl` part in "In scope", or the ehos-tools issue that will do it (`docs/ehosctl.md`).
 - **Done when, as something checkable:** a test that passes, a page that shows something, a command and
   what it prints, a CI job.
 - **Plain writing.** The problem before the solution, a concrete example over an adjective, active voice, no

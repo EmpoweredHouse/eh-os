@@ -1,6 +1,6 @@
 # Roadmap
 
-**Status: Stage 9 (browser sign-in) is in progress; its plan is [stage-9-browser-sign-in.md](plans/stage-9-browser-sign-in.md), and its open steps and follow-ups are under its [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/1).** Stage 7 (`ehosctl`) is planned in [stage-7-ehosctl.md](plans/stage-7-ehosctl.md), beside Stage 9. Stage 11 closed with EHOS 0.4.0, with appunite-equipment offering EHOS's people on Stage 10's server ([evidence](evidence/stage-11.md)). Stage 12 closed on the merge of its record, without a release and with its runs on AWS and GCP open in #273 ([evidence](evidence/stage-12.md)). Stage 10 closed on the merge of its record, without a release ([evidence](evidence/stage-10.md)). Stage 5 closed with EHOS 0.3.0 ([evidence](evidence/stage-5.md)), Stage 4 with EHOS 0.2.0 ([evidence](evidence/stage-4.md)), Stage 3 with EHOS 0.1.0 ([evidence](evidence/stage-3.md)).
+**Status: Stage 9 (browser sign-in) is in progress; its plan is [stage-9-browser-sign-in.md](plans/stage-9-browser-sign-in.md), and its open steps and follow-ups are under its [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/1).** Stage 7 (`ehosctl`) closed on the merge of its record, without a release of EHOS, with `ehosctl` 0.3.0 released and a generated project's CI running `ehosctl verify` ([evidence](evidence/stage-7.md)). Stage 11 closed with EHOS 0.4.0, with appunite-equipment offering EHOS's people on Stage 10's server ([evidence](evidence/stage-11.md)). Stage 12 closed on the merge of its record, without a release and with its runs on AWS and GCP open in #273 ([evidence](evidence/stage-12.md)). Stage 10 closed on the merge of its record, without a release ([evidence](evidence/stage-10.md)). Stage 5 closed with EHOS 0.3.0 ([evidence](evidence/stage-5.md)), Stage 4 with EHOS 0.2.0 ([evidence](evidence/stage-4.md)), Stage 3 with EHOS 0.1.0 ([evidence](evidence/stage-3.md)).
 Stages are ordered by what each one needs from the one before, not by a calendar. A stage ends when
 its "done when" is true and there is evidence for it, per [TESTING.md](TESTING.md). A stage that
 takes longer than hoped is information, not failure.
@@ -328,8 +328,9 @@ guide covers each, marked untested until an issue's real runs on both providers 
 
 ## Stage 13 · `ehosctl` for the operator
 
-*Needs Stage 7's foundation and Stage 10's installation code; numbered after Stage 12 because stage
-numbers already cited are never shifted.*
+*Planned in [stage-13-ehosctl-for-the-operator.md](plans/stage-13-ehosctl-for-the-operator.md), with
+[D-92](adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md). Needs Stage 7's foundation and Stage 10's installation code; numbered after
+Stage 12 because stage numbers already cited are never shifted.*
 
 **What it is for.** To make, reach, install and upgrade an installation without a checkout of eh-os
 ([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)'s

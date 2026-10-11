@@ -285,33 +285,56 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
       token = credential(c)
 
       person = c.admin.person
-      assert c |> api(token, :get, ~p"/api/people") |> json_response(403)
-      assert c |> api(token, :get, ~p"/api/people/#{person.id}") |> json_response(403)
+      assert c |> api(token, :get, ~p"/api/v1/people") |> json_response(403)
+      assert c |> api(token, :get, ~p"/api/v1/people/#{person.id}") |> json_response(403)
       assert [_, %{reason: "forbidden", subject_id: subject}] = events("person.read", :refused)
       assert subject == person.id
 
       {:ok, _} = agree(c)
-      assert %{"people" => [_ | _]} = c |> api(token, :get, ~p"/api/people") |> json_response(200)
+
+      assert %{"people" => [_ | _]} =
+               c |> api(token, :get, ~p"/api/v1/people") |> json_response(200)
 
       assert %{"person" => %{"id" => id}} =
-               c |> api(token, :get, ~p"/api/people/#{person.id}") |> json_response(200)
+               c |> api(token, :get, ~p"/api/v1/people/#{person.id}") |> json_response(200)
 
       assert id == person.id
 
       # The credential already issued is refused at its next call.
       {:ok, _} = Agreements.withdraw(c.admin, c.ledger.id, c.production.id)
-      assert c |> api(token, :get, ~p"/api/people") |> json_response(403)
-      assert c |> api(token, :get, ~p"/api/people/#{person.id}") |> json_response(403)
+      assert c |> api(token, :get, ~p"/api/v1/people") |> json_response(403)
+      assert c |> api(token, :get, ~p"/api/v1/people/#{person.id}") |> json_response(403)
 
       workload = Workloads.get(c.ledger.id, c.production.id)
       assert Enum.all?(events("person.read", :refused), &(&1.actor_id == workload.id))
+    end
+
+    test "reads them at the old paths too, through 0.5, and is refused elsewhere there", c do
+      token = credential(c)
+      {:ok, _} = agree(c)
+
+      conn = api(c, token, :get, "/api/people")
+      assert %{"people" => [_ | _]} = json_response(conn, 200)
+      assert get_resp_header(conn, "deprecation") != []
+
+      assert c |> api(token, :get, "/api/people/#{c.admin.person.id}") |> json_response(200)
+
+      assert c
+             |> api(token, :post, "/api/people", %{email: "x@example.com"})
+             |> json_response(403)
+    end
+
+    test "may ask what this EHOS is, as any client of its API", c do
+      token = credential(c)
+
+      assert %{"component" => "ehos"} = c |> api(token, :get, ~p"/api/v1") |> json_response(200)
     end
 
     test "never lists the disabled, which only a manager may ask for", c do
       {:ok, _} = agree(c)
       token = credential(c)
 
-      assert c |> api(token, :get, ~p"/api/people?state=disabled") |> json_response(403)
+      assert c |> api(token, :get, ~p"/api/v1/people?state=disabled") |> json_response(403)
     end
 
     test "is refused once the environment is removed", c do
@@ -322,7 +345,7 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
         set: [removed_at: DateTime.utc_now()]
       )
 
-      assert c |> api(token, :get, ~p"/api/people") |> json_response(403)
+      assert c |> api(token, :get, ~p"/api/v1/people") |> json_response(403)
     end
 
     test "is refused to the workload of another environment", c do
@@ -335,7 +358,7 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
       other = %{c | client_id: "ledger/#{staging.name}"}
 
       token = credential(other)
-      assert c |> api(token, :get, ~p"/api/people") |> json_response(403)
+      assert c |> api(token, :get, ~p"/api/v1/people") |> json_response(403)
     end
   end
 
@@ -345,15 +368,15 @@ defmodule EhosWeb.WorkloadPeopleAPITest do
     id = c.admin.person.id
 
     for {method, path} <- [
-          {:post, ~p"/api/people"},
-          {:patch, ~p"/api/people/#{id}"},
-          {:post, ~p"/api/people/#{id}/disable"},
-          {:post, ~p"/api/people/#{id}/enable"},
-          {:post, ~p"/api/deployments"},
-          {:post, ~p"/api/applications/manifests"},
-          {:post, ~p"/api/ehos-yaml/check"},
-          {:get, ~p"/api/me/roles"},
-          {:get, ~p"/api/me/applications"}
+          {:post, ~p"/api/v1/people"},
+          {:patch, ~p"/api/v1/people/#{id}"},
+          {:post, ~p"/api/v1/people/#{id}/disable"},
+          {:post, ~p"/api/v1/people/#{id}/enable"},
+          {:post, ~p"/api/v1/deployments"},
+          {:post, ~p"/api/v1/applications/manifests"},
+          {:post, ~p"/api/v1/ehos-yaml/check"},
+          {:get, ~p"/api/v1/me/roles"},
+          {:get, ~p"/api/v1/me/applications"}
         ] do
       assert %{"error" => "workload", "message" => message} =
                c |> api(token, method, path) |> json_response(403)

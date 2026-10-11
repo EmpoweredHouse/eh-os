@@ -1,0 +1,88 @@
+defmodule Ehos.VersionTest do
+  # Sets the application's environment, which is global.
+  use ExUnit.Case, async: false
+
+  alias Ehos.Applications.EhosYaml
+  alias Ehos.Applications.Manifest
+
+  @moduletag evidence: "D-91"
+
+  test "accepts every ehos.yaml and manifest version the checks take, oldest first" do
+    assert Ehos.Version.accepts() == [
+             "ehos.yaml/v1",
+             "ehos.yaml/v2",
+             "ehos.yaml/v3",
+             "ehos.manifest/v1",
+             "ehos.manifest/v2",
+             "ehos.manifest/v3"
+           ]
+
+    # A version a check starts to take is listed with it, without anyone remembering to.
+    assert Enum.all?(EhosYaml.versions(), &(&1 in Ehos.Version.accepts()))
+    assert Enum.all?(Manifest.versions(), &(&1 in Ehos.Version.accepts()))
+  end
+
+  test "every interface is named and versioned as <name>/v<N>" do
+    for interface <- Ehos.Version.produces() ++ Ehos.Version.accepts() do
+      assert interface =~ ~r/\A[a-z_]+(\.[a-z_]+)*\/v[1-9][0-9]*\z/
+    end
+  end
+
+  test "the chart is released with EHOS's version" do
+    chart = YamlElixir.read_from_file!("deploy/charts/ehos/Chart.yaml")
+
+    assert chart["version"] == Ehos.Version.version()
+    assert chart["appVersion"] == Ehos.Version.version()
+  end
+
+  test "what it requires is an Elixir version requirement per component" do
+    for {component, requirement} <- Ehos.Version.requires() do
+      assert component =~ ~r/\A[a-z_]+\z/
+      assert {:ok, _} = Version.parse_requirement(requirement)
+    end
+  end
+
+  test "between releases the version is the next one's -dev, and a release's is plain" do
+    assert {:ok, %Version{pre: pre}} = Version.parse(Ehos.Version.version())
+    assert pre in [[], ["dev"]]
+  end
+
+  test "the commit is the one the build was given" do
+    previous = Application.fetch_env(:ehos, :commit)
+    Application.put_env(:ehos, :commit, "abc123")
+
+    on_exit(fn ->
+      case previous do
+        {:ok, commit} -> Application.put_env(:ehos, :commit, commit)
+        :error -> Application.delete_env(:ehos, :commit)
+      end
+    end)
+
+    assert Ehos.Version.commit() == "abc123"
+    assert Ehos.Version.describe()["commit"] == "abc123"
+  end
+
+  test "describe names the component and takes the commit it is given" do
+    assert %{
+             "component" => "ehos",
+             "version" => version,
+             "commit" => "abc123",
+             "produces" => produces,
+             "accepts" => accepts,
+             "requires" => %{"ehosctl" => ">= 0.3.0-dev"}
+           } = Ehos.Version.describe(commit: "abc123")
+
+    assert version == Ehos.Version.version()
+    assert produces == Ehos.Version.produces()
+    assert accepts == Ehos.Version.accepts()
+  end
+
+  test "a release carries its schema and, when given, the image" do
+    image = "ghcr.io/empoweredhouse/ehos@sha256:" <> String.duplicate("a", 64)
+
+    assert %{"schema" => "ehos.release/v1", "image" => ^image, "commit" => "abc"} =
+             Ehos.Version.release(commit: "abc", image: image)
+
+    refute Map.has_key?(Ehos.Version.release(commit: "abc"), "image")
+  end
+end

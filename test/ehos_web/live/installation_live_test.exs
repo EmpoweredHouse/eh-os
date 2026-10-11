@@ -1,6 +1,6 @@
 defmodule EhosWeb.InstallationLiveTest do
   # D-87, D-90 (#349) in the console: where the installation runs and what it uses, from the
-  # function `GET /api/installation` calls, read again while the page is open.
+  # function `GET /api/v1/installation` calls, read again while the page is open.
   use EhosWeb.ConnCase, async: true
 
   import Ecto.Query

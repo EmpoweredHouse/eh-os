@@ -8,7 +8,7 @@ defmodule EhosWeb.Plugs.RawBody do
   the parser. The request's content type is removed once its body is read, so `Plug.Parsers`
   decodes nothing: a multipart parser, given the body that is left, would answer 400.
 
-      plug EhosWeb.Plugs.RawBody, paths: [["api", "applications", "manifests"]], length: 1_048_576
+      plug EhosWeb.Plugs.RawBody, paths: [["api", "v1", "applications", "manifests"]], length: 1_048_576
 
   A body longer than `length` is answered 413 here, before the parsers would read the rest of it,
   and the request goes no further.

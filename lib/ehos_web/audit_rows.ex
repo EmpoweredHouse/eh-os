@@ -5,7 +5,7 @@ defmodule EhosWeb.AuditRows do
   read starts at.
 
   A page's start is an opaque cursor, the last row's time and id as JSON in unpadded base64url, as
-  `/api/people` gives its own, read back only when both are what they must be.
+  `/api/v1/people` gives its own, read back only when both are what they must be.
   """
 
   alias Ehos.Audit

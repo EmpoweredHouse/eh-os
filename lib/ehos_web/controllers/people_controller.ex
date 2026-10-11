@@ -14,6 +14,8 @@ defmodule EhosWeb.PeopleController do
 
   alias Ehos.Accounts
   alias Ehos.Accounts.Person
+  alias Ehos.SignIn.Terminals
+  alias EhosWeb.PeopleLive
   alias EhosWeb.PersonAuth
 
   import EhosWeb.APIRefusal, only: [refuse: 4, refuse_changeset: 3, sentence: 1]
@@ -127,6 +129,18 @@ defmodule EhosWeb.PeopleController do
     end
   end
 
+  @doc """
+  Signs every terminal of the person out, as the people page does, recorded as `sign_in.revoke`
+  (#375), and answers how many sign-ins it ended. It needs `ehos.people.manage` whoever is named,
+  the caller included, and is refused without it before the id is read.
+  """
+  def sign_out_terminals(conn, %{"id" => id}) do
+    case Terminals.revoke_all(conn.assigns.current_scope, id) do
+      {:ok, count} -> json(conn, %{signed_out: count})
+      error -> refused(conn, error)
+    end
+  end
+
   # The answer to an invitation: the person, and how the link went, never the link itself (D-80).
   defp invited({:ok, person, delivery}, conn) do
     delivery = if delivery == :mailed, do: "mailed", else: "none"
@@ -135,12 +149,7 @@ defmodule EhosWeb.PeopleController do
 
   defp invited(error, conn), do: refused(conn, error)
 
-  defp refused(conn, {:error, :forbidden}),
-    do:
-      forbidden(
-        conn,
-        "Inviting, renaming, disabling and enabling people needs ehos.people.manage."
-      )
+  defp refused(conn, {:error, :forbidden}), do: forbidden(conn, PeopleLive.manage_refusal())
 
   defp refused(conn, {:error, :not_found}), do: not_found(conn)
 
@@ -269,7 +278,7 @@ defmodule EhosWeb.PeopleController do
   defp next_link(conn, params, {email, id}) do
     cursor = Base.url_encode64(Jason.encode!([email, id]), padding: false)
     query = params |> Map.take(["state", "q", "limit"]) |> Map.put("after", cursor)
-    put_resp_header(conn, "link", ~s(<#{url(~p"/api/people?#{query}")}>; rel="next"))
+    put_resp_header(conn, "link", ~s(<#{url(~p"/api/v1/people?#{query}")}>; rel="next"))
   end
 
   defp person(%Person{} = person),

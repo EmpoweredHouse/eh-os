@@ -24,7 +24,8 @@
   ],
   labels: ["dependencies"],
   // A pull request's first line says what it belongs to (CONTRIBUTING.md); an update has no issue.
-  prHeader: "No issue: a dependency update by Renovate.",
+  // The first line for PR links issue, the second for the Changelog check (D-91).
+  prHeader: "No issue: a dependency update by Renovate.\n\nNo changelog: a dependency update; whoever merges it adds a line if a user would notice it.",
   schedule: ["before 6am on monday"],
   timezone: "Europe/Warsaw",
   // Patch updates of development-only tools are grouped to keep review cheap.

@@ -1,0 +1,188 @@
+# Releases
+
+How EHOS and the components around it are versioned, how a release is made, and what each release
+says about itself, as
+[D-91](adr/0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md)
+decided. The same rules hold in eh-os, ehos-tools and eh-os-contract; this page is where they are
+written down, and the other two repositories link here.
+
+## Components and their tags
+
+A tag names what is released together. Pushing a tag is the maintainer's decision; everything after
+it is CI's.
+
+| Component | Repository | Tag | Changelog | Marked latest on GitHub |
+| --- | --- | --- | --- | --- |
+| `ehos` | eh-os | `vX.Y.Z` | `CHANGELOG.md` | yes |
+| `ehosctl` | ehos-tools | `vX.Y.Z`, as mise resolves it | `packages/ehosctl/CHANGELOG.md` | yes |
+| `ehos_app` | ehos-tools | `ehos_app-vX.Y.Z` | `packages/ehos_app/CHANGELOG.md` | no |
+| `ehos_design` | ehos-tools | `ehos_design-vX.Y.Z` | `packages/ehos_design/CHANGELOG.md` | no |
+| `eh_os_contract` and its packages | eh-os-contract | `vX.Y.Z`, following the engine's version; each package keeps its own | each package's `CHANGELOG.md` | yes |
+
+eh-os-contract's packages are released together, from one commit, but each keeps its own version:
+an application requires `eh_os_contract_auth` `~> 0.1.0-dev` while the engine is at 0.3.0, and one
+shared number would break it. At a release, each package with lines under `## [Unreleased]` moves
+to its own next version, and the tag follows the engine's. So every release moves the engine: one
+that releases another package alone gives the engine a patch whose section says so, and a version
+already released at an earlier tag is not released again.
+
+In ehos-tools only `ehosctl`'s release is marked latest, because mise installs `ehosctl` as
+`github:EmpoweredHouse/ehos-tools` and takes the release GitHub marks latest.
+
+## Versions
+
+- Every released package follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before
+  1.0.0 a minor version may break what the one before it offered, and the changelog says so.
+- Between releases a package's version is the next minor version with `-dev`: `0.5.0-dev` after
+  `0.4.0`. SemVer orders `0.5.0-dev` after `0.4.0` and before `0.5.0`, so a requirement
+  `>= 0.5.0-dev` is met by the builds on the way to 0.5.0 and by 0.5.0 itself.
+- Only a release's pull request sets a version without `-dev`, and only the pull request after
+  its tag moves to the next `-dev`. A feature's pull request never changes the version.
+- In eh-os the chart's `version` and `appVersion` are EHOS's version (`deploy/charts/ehos/Chart.yaml`).
+
+## The changelog
+
+Every package keeps a `CHANGELOG.md`, written by hand for whoever uses the package, in
+[Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/):
+
+- **Every change a user of the package can see gets a line under `## [Unreleased]`, in its own pull
+  request.** That covers a route, a command, a chart value, a document's schema, and a library's
+  public API. A pull request with no such line says why on a line of its description,
+  `No changelog: <why>`, and CI's Changelog check fails it otherwise.
+- **The format is Keep a Changelog as written:**
+  - one `## [Unreleased]`, and `## [X.Y.Z] - YYYY-MM-DD` for each release;
+  - only the subsections `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed` and `Security`;
+  - prose only between a heading and its first subsection;
+  - no link references at the end: the GitHub release is the link.
+- **A breaking change starts its line with `**Breaking:**`**, under the subsection it belongs to.
+- **A line says what changed for its reader**, in their words. It is not a commit message: no
+  internal module names unless they are the package's public API.
+
+## Making a release
+
+1. **The release's pull request** sets the version (`X.Y.Z`, no `-dev`) and moves the lines under
+   `## [Unreleased]` to a new `## [X.Y.Z] - YYYY-MM-DD`, leaving `## [Unreleased]` empty.
+2. **It is merged**, and CI on `main` passes. In eh-os that includes Publish index, whose image the
+   release names.
+3. **The maintainer tags the merge commit and pushes the tag.**
+4. **The repository's release job runs on the tag.** It stops, publishing nothing, if:
+   - the tag is not of its component's form;
+   - its commit is not on `main`, or the tag was moved after the run started;
+   - the version in `mix.exs` differs from the tag's;
+   - the changelog has no section for it, or an empty one;
+   - in eh-os, no image index was published for the commit, or the index says it was built from
+     another. If the tag came before CI on `main` finished, the job is run again once it has.
+
+   Otherwise it publishes a GitHub release whose notes are the section and which carries
+   `release.json`.
+5. **The next pull request** moves the version to the next minor's `-dev`. It changes `mix.exs`
+   and nothing a user sees, so its description says `No changelog: the next -dev after X.Y.Z`. In
+   eh-os-contract, while applications follow its `main` (ehos-tools' T-05), it is the next patch's
+   `-dev` instead: they require `~> X.Y.0-dev`, which the next minor's would refuse.
+
+The job can also be started by hand on a commit of `main`: in eh-os `gh workflow run Release -f
+ref=main`, in eh-os-contract `gh workflow run release.yml -f ref=main`, for `ehos_app` and
+`ehos_design` `gh workflow run release-package.yml -f package=<package> -f ref=main`, and for
+`ehosctl`, whose binaries CI builds from the branch it runs on, CI itself on `main`
+(`gh workflow run CI --ref main`).
+It then writes into its summary what a release of that commit would publish, with the section of
+its version as the notes, or `## [Unreleased]` for a `-dev` version, and publishes nothing: how a job is checked before its first tag,
+and how a release's notes are read before the tag.
+
+A job that compiles or runs the package's code never holds a token that can write to the
+repository. Preparing the notes and `release.json` is one job, with read access only; publishing
+them is another, which runs only `gh`, in the environment `release`, and checks first that the
+tag still names the commit prepared. Which tags may be released is that environment's deployment
+rule and the repository's tag ruleset, the maintainer's settings; who must approve a release is
+the environment's too, where the GitHub plan allows reviewers on a private repository.
+
+The section is taken with [parse-changelog](https://github.com/taiki-e/parse-changelog) and the
+release published with `gh release create`. In eh-os-contract the notes are each package's
+section, under the package's name. A release's description holds at most 125,000 characters, so
+eh-os-contract also attaches the notes as `notes.md`, and when they are longer the description
+only points to it and to each changelog at the tag; a reader of a release's notes reads
+`notes.md` when it is there.
+
+## Interfaces
+
+What has to match between components is the interface between them, named and versioned as the
+documents already are, `<name>/v<N>`:
+
+| Interface | What it is | Produced by | Accepted by |
+| --- | --- | --- | --- |
+| `ehos.api` | EHOS's API | `ehos` | `ehosctl`, a workload reading the people |
+| `ehos.yaml` | An application's `ehos.yaml` ([ehos-yaml.md](ehos-yaml.md)) | `ehos_app`'s template | `ehos` |
+| `ehos.manifest` | An application's manifest ([manifest.md](manifest.md)) | `eh_os_contract` | `ehos` |
+| `ehos.credential` | The credential EHOS issues (D-33) | `ehos` | `eh_os_contract_auth` |
+| `eh_os_contract.api` | An application's routes, `/api/commands\|records\|queries/<app>.<name>` | `eh_os_contract` | `ehosctl call` |
+
+A document's version is in the document (`schema:`), and the API's in its URL, `/api/v1`. Before
+1.0 `ehos.api/v1` may still change in a minor release, with a **Breaking:** line; `/api/v2` opens
+only when old clients must keep working past a break. The routes answered at `/api/…` before,
+and still do through 0.5, each call they accept answered with a `deprecation` header (RFC 9745)
+and logged with who made it; 0.6 removes them. A
+page's `link` to the next one names its `/api/v1` path, whichever path the page was asked at.
+`ehos.credential` and `eh_os_contract.api` carry theirs only in releases.
+
+A version is raised when a consumer of the previous one would read the new one wrongly. A
+consumer and a producer work together when what the consumer accepts includes what the producer
+produces, and each one's `requires` holds.
+
+## What an installation says about itself: `GET /api/v1`
+
+Any credential for EHOS's API may ask, an application's workload's included, with or without an
+agreement to read the people, and needs no capability; at most 600 calls a minute per principal. The answer is
+`Ehos.Version.describe/1`, the same fields as EHOS's `release.json` without `schema` and `image`,
+and the routes of `/api/v1`, read from the router:
+
+```json
+{
+  "component": "ehos",
+  "version": "0.5.0-dev",
+  "commit": "<the commit the image was built from, or null>",
+  "produces": ["ehos.api/v1", "ehos.credential/v1"],
+  "accepts": ["ehos.yaml/v1", "ehos.yaml/v2", "ehos.yaml/v3",
+              "ehos.manifest/v1", "ehos.manifest/v2", "ehos.manifest/v3"],
+  "requires": {"ehosctl": ">= 0.3.0-dev"},
+  "routes": [{"method": "GET", "path": "/api/v1/audit"}]
+}
+```
+
+- `requires.ehosctl` is the oldest `ehosctl` this EHOS serves in full. It is raised in the pull
+  request that changes or removes a route `ehosctl` uses, beside that change's **Breaking:** line.
+- `routes` lists every route below `/api/v1`, so a client can tell an EHOS that lacks one before
+  calling it.
+- Without a credential the answer is 401, as for every route of the API.
+
+## `release.json`
+
+Every release carries `release.json`, schema `ehos.release/v1`. A field is only ever added to it.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `schema` | string | `ehos.release/v1` |
+| `component` | string | `ehos`, `ehosctl`, `ehos_app`, `ehos_design` or `eh_os_contract` |
+| `version` | string | the release's version, equal to its tag's |
+| `commit` | string | the commit the tag names |
+| `produces` | list of strings | the interfaces it produces, `<name>/v<N>` |
+| `accepts` | list of strings | the interfaces it accepts, `<name>/v<N>`, every version it still reads |
+| `requires` | object | a component's or a package's name to an Elixir version requirement, `">= 0.3.0-dev"`; for `ehos_app`, what it writes into a new application |
+| `image` | string | `ehos` only: the image index, `ghcr.io/empoweredhouse/ehos@sha256:…` |
+| `pins` | object | `ehosctl` only: component name to the version it creates from, `{"ehos_app": "0.6.1"}` |
+| `packages` | object | `eh_os_contract` only: each package's name to its version |
+
+EHOS's, written by `mix ehos.release.file` from `Ehos.Version`:
+
+```json
+{
+  "schema": "ehos.release/v1",
+  "component": "ehos",
+  "version": "0.5.0",
+  "commit": "<the tag's commit>",
+  "produces": ["ehos.api/v1", "ehos.credential/v1"],
+  "accepts": ["ehos.yaml/v1", "ehos.yaml/v2", "ehos.yaml/v3",
+              "ehos.manifest/v1", "ehos.manifest/v2", "ehos.manifest/v3"],
+  "requires": {"ehosctl": ">= 0.3.0-dev"},
+  "image": "ghcr.io/empoweredhouse/ehos@sha256:<64 hex>"
+}
+```

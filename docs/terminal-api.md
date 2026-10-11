@@ -2,13 +2,14 @@
 
 After `ehosctl login`
 ([D-89](adr/0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md)),
-a terminal holds a credential for EHOS's API and knows nothing else. The calls under `/api/me` tell
+a terminal holds a credential for EHOS's API and knows nothing else. The calls under `/api/v1/me` tell
 it which roles the person holds, and which applications they may use: where each one is, and what
-they may do there. They also give what was done in the person's name, and list and create their
-agents. Each answers or does what the console shows or does for the same person, and needs no
+they may do there. They also give what was done in the person's name, list and create their
+agents, and list the person's terminals and sign any of them out. Each answers or does what the console shows or does for the same person, and needs no
 capability, because it reaches only what is the caller's. Set by Stage 7's step 5
 ([#328](https://github.com/EmpoweredHouse/eh-os/issues/328)), and step 10
-([#343](https://github.com/EmpoweredHouse/eh-os/issues/343)) for the activity and the agents.
+([#343](https://github.com/EmpoweredHouse/eh-os/issues/343)) for the activity and the agents, and
+step 14 ([#375](https://github.com/EmpoweredHouse/eh-os/issues/375)) for the terminals.
 
 ## Calling it
 
@@ -23,23 +24,23 @@ recorded. A refusal is answered as `{"error": "<code>", "message": "<sentence>"}
 | 401 | `expired`, `wrong_audience`, `wrong_issuer`, `unknown_key`, `bad_signature`, `malformed` | A credential this installation does not accept for its API, with `error="invalid_token"` in the challenge | No |
 | 401 | `unknown_principal` | The credential names nobody this installation knows | No |
 | 401 | `disabled` | The person was disabled after the credential was issued | Yes, a refused `api.call` |
-| 403 | `workload` | An application's credential, which may only read the people ([people-api.md](people-api.md)): every route but `GET /api/people` and `GET /api/people/:id` | Yes, a refused `api.call` |
+| 403 | `workload` | An application's credential, which may only read the people ([people-api.md](people-api.md)): every route but `GET /api/v1/people`, `GET /api/v1/people/:id` and `GET /api/v1`, and, through 0.5, `GET /api/people` and `GET /api/people/:id` | Yes, a refused `api.call` |
 | 429 | `too_many_calls` | More than 600 calls in a minute from one principal, with `Retry-After` in seconds; counted on each node of the governance plane, in fixed windows | No |
 
-Every route of `/api` answers the first five so, and `/api/people`, `/api/me`, the environments
+Every route of `/api/v1` answers the first five so, and `/api/v1/people`, `/api/v1/me`, the environments
 and the resources ([environments-api.md](environments-api.md)), the audit record
 ([audit-api.md](audit-api.md)), the role bindings
 ([role-bindings-api.md](role-bindings-api.md)), an application's versions
-([versions-api.md](versions-api.md)) and the installation ([installation-api.md](installation-api.md))
-the last as well. Every route answers its own refusals so too,
+([versions-api.md](versions-api.md)), the installation ([installation-api.md](installation-api.md))
+and `GET /api/v1` ([releases.md](releases.md)) the last as well. Every route answers its own refusals so too,
 and every route that reads a document its 413 (`too_large`) (#335): the submission at
-`/api/applications/manifests` since Stage 7's step 9 (#340). Errors Phoenix renders itself, such as
+`/api/v1/applications/manifests` since Stage 7's step 9 (#340). Errors Phoenix renders itself, such as
 a 400 for text EHOS cannot store, still answer `{"errors": {"detail": …}}`.
 While the governance plane is stopped, the chart's page answers every `/api` path 503 with
 `{"error": "temporarily_unavailable", "error_description": "EHOS is unavailable. …"}` and the same
 sentence in `errors.detail`; a client reads it as Unavailable.
 
-## `GET /api/me/roles`
+## `GET /api/v1/me/roles`
 
 The roles bound to the caller and to their agents, as My roles lists them:
 
@@ -61,7 +62,7 @@ The roles bound to the caller and to their agents, as My roles lists them:
 - `beyond_owner`: an agent's role grants something its owner does not hold there, which the agent
   then does not hold either.
 
-## `GET /api/me/applications`
+## `GET /api/v1/me/applications`
 
 Each application × environment where a role of the application is bound to the caller, in
 environments not removed: what the terminal may renew a credential for, in the same order. The
@@ -90,13 +91,13 @@ Credentials page offers the same, and a removed environment as well, which it th
 There is no call that issues a credential: the terminal gets one for an application by renewal
 (D-89), which decides and records it as the Credentials page does.
 
-## `GET /api/me/activity`
+## `GET /api/v1/me/activity`
 
 What was done in the caller's name or their agents', allowed and refused, as My activity lists it,
 in pages: [audit-api.md](audit-api.md) describes its rows and its pages. Set by Stage 7's step 10
 ([#343](https://github.com/EmpoweredHouse/eh-os/issues/343)).
 
-## `GET /api/me/agents` and `POST /api/me/agents`
+## `GET /api/v1/me/agents` and `POST /api/v1/me/agents`
 
 The caller's agents, by name, as My roles lists them, and a new one, as My roles creates it:
 
@@ -113,3 +114,25 @@ or one the caller has used already, is refused so, 422 `invalid`, with the reaso
 is not recorded. A person has at most 200 agents: one more is refused, 409 `too_many_agents`, and
 recorded (#344). An agent cannot be removed yet, by the console or the API, so the cap holds once
 reached.
+
+## `GET /api/v1/me/terminals` and `DELETE /api/v1/me/terminals/:id`
+
+The caller's terminals signed in through `ehosctl login`
+([D-89](adr/0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md)),
+newest first, as their settings list them, and one of them signed out, as the settings sign it out:
+
+```json
+{"terminals": [{"id": "…", "signed_in_at": "2026-10-11T08:00:00Z",
+  "last_used_at": "2026-10-11T17:40:00Z", "ends_at": "2026-10-18T08:00:00Z"}]}
+```
+
+- `id` names the sign-in, which every renewal keeps; `last_used_at` is its last renewal, and
+  `ends_at` the latest it can last, idle or not.
+- `DELETE` answers 200 `{"signed_out": 1}`: that terminal's next renewal is refused, and the
+  credentials it holds end within their ten minutes. It is recorded as `sign_in.revoke` with
+  `how: "terminals"`, where `ehosctl logout`'s, the terminal signing itself out, says `"logout"`.
+- A sign-in that is not the caller's, or has ended, is 404 `not_found`, "That terminal is signed out
+  already.", and is not recorded, as by the console: it decides nothing about anyone.
+
+A people manager signs every terminal of another person out through the people API
+([people-api.md](people-api.md)).

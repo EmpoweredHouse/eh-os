@@ -16,11 +16,15 @@ built to be read, reviewed and eventually opened by people who were not in the r
 | What counts as proof? | `docs/TESTING.md`, and the stage's record in `docs/evidence/` |
 | How must code, tests and commits look? | `CONTRIBUTING.md` — binding for agents as well as people |
 | How is EHOS installed on a server, and an application deployed there? | `docs/INSTALLING.md` |
+| How is a version released, and what does a release say about itself? | `docs/releases.md` (D-91), the same for eh-os, ehos-tools and eh-os-contract |
 | How must the console look? | `docs/DESIGN.md`; the design system is the `ehos_design` package from ehos-tools (D-72) |
 
 ## Rules that are easy to break
 
 - Everything is in English: code, comments, docs, commit messages.
+- A change that gives the console or EHOS's API something a person or an operator does gives it to
+  `ehosctl` too: in the same session, its pull request or issue in ehos-tools, and its route's row
+  in `docs/ehosctl.md`, which a test holds to the router.
 - A decision that is costly to reverse, or that a reasonable engineer could make differently, gets a
   record first — use the `write-adr` skill. Never mark a record `accepted` without the user.
 - Prefer a standard, community-proven library or tool to writing one; say why when you don't.
@@ -32,6 +36,10 @@ built to be read, reviewed and eventually opened by people who were not in the r
   issue, as comments made when they happen. Never copy one into the other.
 - Before `gh pr create`, review the change with the `pre-pr-review` skill and record it with
   `mix ehos.review record`; a hook refuses to open the pull request otherwise.
+- A change a user of EHOS can see gets a line under `## [Unreleased]` in `CHANGELOG.md` in the
+  same pull request, or the description says `No changelog: <why>`; never change the version
+  outside a release (`docs/releases.md`, which also says how to make one; the `ehos-dev:release` skill
+  applies it).
 - Check a command's own exit code: `out=$(mix test 2>&1); rc=$?; echo "$out" | tail; echo $rc`, not
   `mix test | tail`, which reports `tail`'s.
 

@@ -174,10 +174,35 @@ checks the workflows (`actionlint`, `zizmor`).
 - Pull requests are merged with a merge commit, never rebased or squashed on merge: evidence records
   cite commits, and rewriting them breaks the citation.
 
+## The console, the API and `ehosctl`
+
+A person or an operator does the same things through the console, EHOS's API and `ehosctl`
+([D-87](docs/adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)).
+A change that gives one of them something new considers the others in the same session:
+
+- a new action in the console gets its route in the API, through the same function;
+- a new or changed route of `/api/v1` gets its `ehosctl` command, as a pull request in ehos-tools,
+  or the issue there that will add it, and its row in [docs/ehosctl.md](docs/ehosctl.md);
+  `test/ehos_web/ehosctl_routes_test.exs` fails while a route has no row;
+- the pull request in eh-os names the pull request or the issue in ehos-tools, and the other way
+  round. A command is merged after the route it calls.
+
 ## Versions and releases
 
-- Versions follow [Semantic Versioning](https://semver.org/).
-- User-visible changes are recorded in `CHANGELOG.md` in the
-  [Keep a Changelog](https://keepachangelog.com/) format.
+- Versions follow [Semantic Versioning](https://semver.org/). Between releases the version is the
+  next one's with `-dev`; only a release's pull request, and the one after its tag, change it.
+- Every change a user of EHOS can see gets a line under `## [Unreleased]` in `CHANGELOG.md`, in
+  its own pull request, in the [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/)
+  format; a breaking one starts with `**Breaking:**`. A pull request without a line says why on a
+  line of its description, `No changelog: <why>`, and CI's Changelog check fails it otherwise.
+- A tag `vX.Y.Z` publishes a GitHub release whose notes are that section, with a `release.json` of
+  what this EHOS produces, accepts and requires. [docs/releases.md](docs/releases.md) says how to
+  make one, and holds the rules eh-os, ehos-tools and eh-os-contract share
+  ([D-91](docs/adr/0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md)).
+- The `ehos-dev:release` skill applies those rules. It comes from the `ehos-dev` plugin, which
+  ehos-tools publishes as a Claude Code marketplace and `.claude/settings.json` enables, pinned to
+  its tag `ehos-dev-vX.Y.Z`; a new version of the plugin is taken by moving that `ref`. On a machine
+  without a GitHub SSH key, set `CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1` and store a credential with
+  `gh auth setup-git`, since the repository is private.
 - Elixir and Erlang versions are pinned in `.tool-versions` and in CI, and dependencies are locked in
   `mix.lock`.

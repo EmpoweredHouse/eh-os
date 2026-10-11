@@ -4,7 +4,7 @@ defmodule Ehos.MixProject do
   def project do
     [
       app: :ehos,
-      version: "0.4.0",
+      version: "0.5.0-dev",
       # The version CI tests and .tool-versions pins; `listeners` needs 1.18 at least.
       elixir: "~> 1.20",
       elixirc_paths: elixirc_paths(Mix.env()),
@@ -57,8 +57,10 @@ defmodule Ehos.MixProject do
     [
       summary: [threshold: 94],
       ignore_modules: [
+        Ehos.ClusterBrowser,
         Ehos.ClusterCase,
         Ehos.DataCase,
+        Ehos.Ehosctl,
         Ehos.ExitingHTTPProvider,
         Ehos.FakeKubernetes,
         Ehos.FirstDeployment,

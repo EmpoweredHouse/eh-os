@@ -1,0 +1,83 @@
+defmodule Ehos.Version do
+  @moduledoc """
+  What this EHOS is and what it works with (D-91): its version, the commit it was built from, the
+  interfaces it produces and accepts, and the versions of other components it requires.
+
+  An interface is named and versioned as the documents are, `<name>/v<N>`. What EHOS accepts is
+  read from the checks that accept it, never written beside them, so a schema a check starts to
+  take is listed without anyone remembering to. A release's `release.json` is written from
+  `release/1` (`mix ehos.release.file`), and `GET /api/v1` answers with `describe/1`, so the two
+  cannot disagree.
+  """
+
+  alias Ehos.Applications.EhosYaml
+  alias Ehos.Applications.Manifest
+
+  @version Mix.Project.config()[:version]
+
+  # D-91: `ehos.api/v1` is EHOS's API, at /api/v1. `ehos.credential/v1` is the credential of D-33,
+  # which eh_os_contract_auth verifies; its version is carried by releases only, never on the wire,
+  # and is raised with a change that an older verifier would read wrongly.
+  @produces ["ehos.api/v1", "ehos.credential/v1"]
+
+  # D-91: the oldest `ehosctl` this EHOS serves in full, raised by hand in the pull request that
+  # changes or removes a route it uses, beside that change's **Breaking:** line in CHANGELOG.md.
+  # `-dev`, so that the builds of ehosctl on the way to 0.3.0 meet it too.
+  @requires %{"ehosctl" => ">= 0.3.0-dev"}
+
+  @doc "EHOS's version, from `mix.exs`: `X.Y.Z` for a release, `X.Y.Z-dev` between releases."
+  @spec version() :: String.t()
+  def version, do: @version
+
+  @doc """
+  The commit this build was made from, as its image's `EHOS_COMMIT` says: CI's builds, and
+  `mix ehos.cluster deploy`'s from a checkout without changes. `nil` when it was not given.
+  """
+  @spec commit() :: String.t() | nil
+  def commit, do: Application.get_env(:ehos, :commit)
+
+  @doc "The interfaces EHOS produces, each as `<name>/v<N>`."
+  @spec produces() :: [String.t()]
+  def produces, do: @produces
+
+  @doc "The interfaces EHOS accepts: every `ehos.yaml` and manifest version its checks take."
+  @spec accepts() :: [String.t()]
+  def accepts, do: EhosYaml.versions() ++ Manifest.versions()
+
+  @doc "The versions of other components EHOS requires, as Elixir version requirements."
+  @spec requires() :: %{optional(String.t()) => String.t()}
+  def requires, do: @requires
+
+  @doc """
+  This EHOS, as the fields every component's description shares (D-91). `:commit` replaces the
+  build's own, for a release written from a checkout.
+  """
+  @spec describe(keyword()) :: map()
+  def describe(opts \\ []) do
+    %{
+      "component" => "ehos",
+      "version" => version(),
+      "commit" => Keyword.get(opts, :commit, commit()),
+      "produces" => produces(),
+      "accepts" => accepts(),
+      "requires" => requires()
+    }
+  end
+
+  @doc """
+  A release's `release.json` (`ehos.release/v1`, `docs/releases.md`): `describe/1`, and with
+  `:image`, the reference by digest of the image index the release names.
+  """
+  @spec release(keyword()) :: map()
+  def release(opts) do
+    opts
+    |> describe()
+    |> Map.put("schema", "ehos.release/v1")
+    |> then(fn release ->
+      case Keyword.fetch(opts, :image) do
+        {:ok, image} -> Map.put(release, "image", image)
+        :error -> release
+      end
+    end)
+  end
+end

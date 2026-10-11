@@ -12,7 +12,7 @@ defmodule EhosWeb.EhosYamlControllerTest do
 
   @moduletag evidence: "D-51"
 
-  @path "/api/ehos-yaml/check"
+  @path "/api/v1/ehos-yaml/check"
   @valid "schema: ehos.yaml/v1\nserves:\n  - name: web\n    port: 4000\nhealth:\n  port: 4001\n  ready: /r\n  live: /l\n"
 
   # Anyone with a credential for EHOS's API may check: this person holds no role at all. Issuing

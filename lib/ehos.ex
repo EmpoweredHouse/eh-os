@@ -46,6 +46,7 @@ defmodule Ehos do
       Role,
       RoleBindings,
       Text,
+      Version,
       Workloads,
       Workloads.Workload
     ]
