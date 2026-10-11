@@ -664,12 +664,14 @@ defmodule EhosWeb.ApplicationLive do
       "#{client}'s pages get no more credentials for #{application.name} in " <>
         "#{environment.name}; one already issued expires within ten minutes."
 
+  # An application or an environment, or only its name, as an API caller gave it.
+  @typep named :: %{required(:name) => String.t(), optional(atom()) => term()}
+
   @doc """
   What the tab says of a refused sign-in agreement or withdrawal (D-70), which the API says too
   (`EhosWeb.AgreementController`).
   """
-  @spec agreement_refusal(String.t(), atom(), %{name: String.t()}, %{name: String.t()}) ::
-          String.t()
+  @spec agreement_refusal(String.t(), atom(), named(), named()) :: String.t()
   def agreement_refusal(action, :forbidden, application, environment),
     do:
       "Only someone who may deploy #{application.name} in #{environment.name} may #{action} " <>
