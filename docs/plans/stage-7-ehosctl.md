@@ -331,6 +331,7 @@ the three repositories, which release the same way, and eh-os-contract releases 
 
 **It starts with `ehosctl`'s release**, moved here from step 15 (the user's choice, 11 October 2026),
 so that the test runs what a developer installs:
+
 - `ehosctl` pins `ehos_app` 0.7.0, which pins eh-os-contract's release (ehos-tools' T-11);
 - `versions` moves `eh_os_contract` through a release of `ehos_app` (ehos-tools#102);
 - `ehosctl` 0.3.0 is released once `e2e` passes on its four platforms.
@@ -338,6 +339,7 @@ so that the test runs what a developer installs:
 **The test**, `test/cluster/ehosctl_test.exs` in CI's Cluster job, runs that release's
 `ehosctl_linux_x64` against the local cluster. CI's GitHub App downloads it from the release and the
 test checks it against `SHA256SUMS`. In order:
+
 1. a person signs in with `ehosctl login`. The browser's part is played by the test over HTTP with a
    cookie jar, as Stage 9's closing test does; an `xdg-open` of the test's own, first on `PATH`, hands
    it the address;
@@ -352,6 +354,7 @@ test checks it against `SHA256SUMS`. In order:
 Nothing it prints holds a credential, a code or a sign-in link: a failure message reaches CI's log.
 
 **P-4 for every action of the console**, in the Check job rather than on the cluster:
+
 - each action the audit record names (`Ehos.Audit.actions/0`) has a row in `docs/ehosctl.md`. The row
   names the route of `/api/v1` that does the same, or says why there is none: signing in and a
   password stay in the browser;
