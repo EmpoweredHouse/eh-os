@@ -71,6 +71,7 @@ defmodule EhosWeb.DiscoveryControllerTest do
     new = build_conn() |> as(Scope.for_person(person)) |> get(~p"/api/v1/me/roles")
 
     assert json_response(old, 200) == json_response(new, 200)
+
     assert get_resp_header(old, "deprecation") == ["@1791676800"]
     assert get_resp_header(new, "deprecation") == []
   end

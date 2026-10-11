@@ -190,8 +190,8 @@ Each interface has a name and a version, written `<name>/v<N>` as the documents 
 ### What EHOS says about itself: `GET /api/v1`
 
 EHOS's API moves from `/api/…` to `/api/v1/…`. `GET /api/v1` answers any credential for EHOS's
-API: a person's, and an application's workload's (D-81), which is a client of the API too; agents
-hold no credential yet (D-31). It needs no capability, because it says nothing about what the
+API: a person's, and an application's workload's (D-81), which is a client of the API too, with or
+without an agreement to read the people; agents hold no credential yet (D-31). It needs no capability, because it says nothing about what the
 installation holds. It is built from the running code:
 
 ```json

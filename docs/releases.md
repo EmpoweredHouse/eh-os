@@ -112,7 +112,8 @@ documents already are, `<name>/v<N>`:
 A document's version is in the document (`schema:`), and the API's in its URL, `/api/v1`. Before
 1.0 `ehos.api/v1` may still change in a minor release, with a **Breaking:** line; `/api/v2` opens
 only when old clients must keep working past a break. The routes answered at `/api/…` before,
-and still do through 0.5, each answer with a `deprecation` header (RFC 9745); 0.6 removes them. A
+and still do through 0.5, each call they accept answered with a `deprecation` header (RFC 9745)
+and logged with who made it; 0.6 removes them. A
 page's `link` to the next one names its `/api/v1` path, whichever path the page was asked at.
 `ehos.credential` and `eh_os_contract.api` carry theirs only in releases.
 
@@ -122,8 +123,8 @@ produces, and each one's `requires` holds.
 
 ## What an installation says about itself: `GET /api/v1`
 
-Any credential for EHOS's API may ask, an application's workload's included, and needs no
-capability; at most 600 calls a minute per principal. The answer is
+Any credential for EHOS's API may ask, an application's workload's included, with or without an
+agreement to read the people, and needs no capability; at most 600 calls a minute per principal. The answer is
 `Ehos.Version.describe/1`, the same fields as EHOS's `release.json` without `schema` and `image`,
 and the routes of `/api/v1`, read from the router:
 
