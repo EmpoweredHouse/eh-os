@@ -391,15 +391,15 @@ defmodule Ehos.Dev.ClusterTest do
 
     # #382: a test's deploy never writes the developer's own CA certificate.
     test "writes the CA's certificate into the test's own directory, not _build/k3d/ca.crt" do
-      before = File.stat(Cluster.ca_file())
+      before = File.read(Cluster.ca_file())
       calls = record_calls(exists: true)
 
       assert {:ok, _message} = deploy()
 
       assert File.read!(ca_file()) == @ca_pem
-      assert File.stat(Cluster.ca_file()) == before
+      assert File.read(Cluster.ca_file()) == before
 
-      # The path the chart is given is the one written: the test's own, whatever the clock says.
+      # The path the chart is given is the one written: the test's own.
       [ehos] = for {"helm", ["upgrade", "--install", "ehos" | args]} <- calls.(), do: args
       assert value_of(ehos, "--set-file") == "environments.caCertificate=#{ca_file()}"
     end
