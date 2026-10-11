@@ -26,7 +26,7 @@ issue is closed by hand after its closing comment).
 | 11 · `installation`: where it runs and what it uses (both) | ☑ merged on 10 October 2026 (eh-os `c73c22e`; ehos-tools `4de46f5`), not released; D-90 accepted; checked on the local cluster | [#349](https://github.com/EmpoweredHouse/eh-os/issues/349); PR #352; [ehos-tools#91](https://github.com/EmpoweredHouse/ehos-tools/issues/91), ehos-tools PR #92; follow-ups #350, #351, #353 |
 | 12 · `verify` (ehos-tools) | ☑ merged on 11 October 2026 (ehos-tools `ed03fb5`), not released; checked on ehos-ledger and an application `init` made, against the local cluster | [#355](https://github.com/EmpoweredHouse/eh-os/issues/355); PR #356 (the plan); [ehos-tools#93](https://github.com/EmpoweredHouse/ehos-tools/issues/93), ehos-tools PR #94 |
 | 13 · Versions, and what changed (eh-os, ehos-tools, eh-os-contract) | ☑ merged on 11 October 2026 (eh-os `0316351`, `f334185`; ehos-tools `80ef7ec`, `72934f1`); D-91 and ehos-tools' T-11 accepted; released: eh-os-contract 0.3.0, `ehos_app` 0.7.0, the `ehos-dev` plugin 0.1.0; `ehosctl versions`, `changelog` and the notice checked on the local cluster | [#358](https://github.com/EmpoweredHouse/eh-os/issues/358); PRs #359 (the plan, D-91), #361 (releases, the changelog check), #362 (`/api/v1`), #363, #364 (the `ehos-dev` plugin), #365 (`ehosctl` kept in step with the API), #368 (a local cluster's commit, #366), #369, this row's; [ehos-tools#95](https://github.com/EmpoweredHouse/ehos-tools/issues/95), ehos-tools PR #96; [ehos-tools#97](https://github.com/EmpoweredHouse/ehos-tools/issues/97), ehos-tools PR #101; ehos-tools PRs #103 (T-11), #104 and #105 (`ehos_app` 0.7.0); [eh-os-contract#275](https://github.com/EmpoweredHouse/eh-os-contract/issues/275), eh-os-contract PRs #276, #277 (0.3.0), #278, #279, #280; follow-ups #360, #367, ehos-tools#99, #100, #102 |
-| 14 · The closing test | ☐ | |
+| 14 · The closing test, after `ehosctl` 0.3.0's release (both) | ◐ started on 11 October 2026 | [#371](https://github.com/EmpoweredHouse/eh-os/issues/371) |
 | 15 · Close the stage | ☐ | |
 
 **Current:** steps 0 to 13 are merged; `ehosctl` is not released until more commands land (the
@@ -36,8 +36,10 @@ and `changelog`; every component releases from its changelog with a `release.jso
 generated project pins eh-os-contract's release (ehos-tools' T-11) from the `ehos_app` that
 `ehosctl` pins with its release (step 15).
 
-**Next:** step 14, the closing test. Its first step is to tighten it in this plan and open its
-issue (`stage-step-issue`).
+**Next:** step 14, [#371](https://github.com/EmpoweredHouse/eh-os/issues/371): first `ehosctl`
+pins `ehos_app` 0.7.0 and moves `eh_os_contract` through it (ehos-tools#102), and 0.3.0 is
+released; then the closing test runs that release on the cluster, and the parity of the console's
+actions with the API is held by a table and its tests.
 
 ## Context
 
@@ -327,19 +329,47 @@ the three repositories, which release the same way, and eh-os-contract releases 
 
 ### 14 · The closing test
 
-In CI's Cluster job, with a released `ehosctl` binary against the local cluster: a person signs in
-(the browser's part driven by the test), sees their roles, deploys ehos-ledger by digest with `deploy`, calls a command on it
-and is accepted; a second person without the capability is refused, and the refusal's audit record is the
-same as for the same call through the API (FM-21, P-4); `installation` answers a holder of a
-platform capability and refuses the other, recorded; `verify` passes on ehos-ledger's checkout. P-4 for every action of the console: a
-test enumerates the console's actions and the routes of `/api` from the running router, and fails on
-an action without a route, a route without a command, or a refusal recorded differently through
-either.
+**It starts with `ehosctl`'s release**, moved here from step 15 (the user's choice, 11 October 2026),
+so that the test runs what a developer installs:
+
+- `ehosctl` pins `ehos_app` 0.7.0, which pins eh-os-contract's release (ehos-tools' T-11);
+- `versions` moves `eh_os_contract` through a release of `ehos_app` (ehos-tools#102);
+- `ehosctl` 0.3.0 is released once `e2e` passes on its four platforms.
+
+**The test**, `test/cluster/ehosctl_test.exs` in CI's Cluster job, runs that release's
+`ehosctl_linux_x64` against the local cluster. CI's GitHub App downloads it from the release and the
+test checks it against `SHA256SUMS`. In order:
+
+1. a person signs in with `ehosctl login`. The browser's part is played by the test over HTTP with a
+   cookie jar, as Stage 9's closing test does; an `xdg-open` of the test's own, first on `PATH`, hands
+   it the address;
+2. `roles` lists their roles;
+3. `deploy` deploys ehos-ledger's image by digest;
+4. `call` sends it a command, which is accepted;
+5. a second person without the capability is refused, and the refusal's audit record is the one the
+   same call through the API leaves (FM-21, P-4);
+6. `installation` answers a holder of a platform capability, and refuses another, recorded (D-90);
+7. `verify` passes on ehos-ledger's checkout.
+
+Nothing it prints holds a credential, a code or a sign-in link: a failure message reaches CI's log.
+
+**P-4 for every action of the console**, in the Check job rather than on the cluster:
+
+- each action the audit record names (`Ehos.Audit.actions/0`) has a row in `docs/ehosctl.md`. The row
+  names the route of `/api/v1` that does the same, or says why there is none: signing in and a
+  password stay in the browser;
+- a test fails on an action without a row, or a row without an action, as the table of routes
+  already does (#365);
+- for each action with a route, a test sends the same forbidden request through the console and
+  through the API, and compares the two audit rows.
+
+**It ends** when the Cluster job passes with the new test on `main`, and the parity tests pass in
+Check.
 
 ### 15 · Close the stage
 
-The evidence record from the milestone's closing comments, the roadmap's status line, the milestone
-closed, and `ehosctl`'s release named in it.
+The evidence record from the milestone's closing comments, the roadmap's status line, and the
+milestone closed. `ehosctl` 0.3.0, released in step 14, is named in it.
 
 With that release, the template's CI runs `ehosctl verify` instead of listing the gates (step 12):
 a new `ehos_app` whose workflow installs the released `ehosctl`, which a project takes by running
