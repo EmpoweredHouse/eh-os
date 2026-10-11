@@ -96,11 +96,13 @@ and how a release's notes are read before the tag.
 A job that compiles or runs the package's code never holds a token that can write to the
 repository. Preparing the notes and `release.json` is one job, with read access only; publishing
 them is another, which runs only `gh`, in the environment `release`, and checks first that the
-tag still names the commit prepared. In eh-os what installs the release is made by a third job
-before them, which compiles nothing; each publishing job holds one permission to write (to push
-the chart, or to create the release) and checks that `release.json` names exactly what that job
-made, so code compiled while `release.json` was written cannot change what is published. Which tags may be released is that environment's deployment
-rule and the repository's tag ruleset, the maintainer's settings; who must approve a release is
+tag still names the commit prepared. In eh-os what installs the release, and the notes, are made
+by a third job before them, which compiles nothing. Each publishing job holds one permission to
+write, to push the chart or to create the release, and checks first that `release.json` names
+exactly what that third job made, and that each file is the one it hashed: code compiled while
+`release.json` was written cannot change the chart, the modules or the notes. Which tags may be
+released is that environment's deployment rule and the repository's tag ruleset, the
+maintainer's settings; who must approve a release is
 the environment's too, where the GitHub plan allows reviewers on a private repository.
 
 The section is taken with [parse-changelog](https://github.com/taiki-e/parse-changelog) and the

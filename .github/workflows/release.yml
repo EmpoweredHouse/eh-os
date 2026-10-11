@@ -10,13 +10,15 @@ name: Release
 # release's notes are read before it.
 #
 # What is published is made where no code of EHOS or its dependencies runs, and no token that can
-# write is present while code is compiled:
-#   - Package, with read access only, compiles nothing: it finds the image, packages the chart and
-#     archives the modules, and says what each one is.
-#   - Prepare, with read access only, compiles EHOS to write `release.json` and takes the notes.
+# write is present while code is compiled. Prepare's code still writes what release.json says EHOS
+# produces, accepts and requires and whether it migrates, as `GET /api/v1` does; it cannot change
+# the chart, the modules, the notes, or the fields that name them:
+#   - Package, with read access only, compiles nothing: it finds the image, packages the chart,
+#     archives the modules and takes the notes, and says what each one is.
+#   - Prepare, with read access only, compiles EHOS to write `release.json`.
 #   - Publish chart may push packages, and Publish may write the repository; each holds only its
 #     own permission, runs nothing of the repository's, and checks first that `release.json` names
-#     exactly what Package made, so code compiled in Prepare cannot change what is published.
+#     exactly what Package made, and that each file is the one Package hashed.
 # Both publishing jobs run in the environment `release`, whose protection rules (who may approve,
 # which tags may deploy) are the repository's settings.
 #
@@ -70,6 +72,8 @@ jobs:
       chart-version: ${{ steps.chart.outputs.version }}
       chart-time: ${{ steps.chart.outputs.time }}
       modules-sha256: ${{ steps.modules.outputs.sha256 }}
+      chart-sha256: ${{ steps.chart.outputs.sha256 }}
+      notes-sha256: ${{ steps.notes.outputs.sha256 }}
     env:
       PUBLISH: ${{ github.event_name == 'push' }}
       TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
@@ -145,13 +149,16 @@ jobs:
           mv "$RUNNER_TEMP/helm-dist/linux-amd64/helm" "$RUNNER_TEMP/bin/helm"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
-      # D-92: the chart as `helm package` makes it from the commit, given the commit's time, which
-      # Helm writes into the manifest as `created`. Pushed where nobody reads it, it gets the digest
-      # GHCR will give the same package with the same time in Publish chart.
+      # D-92: the chart as `helm package` makes it from the commit. Helm writes each file's
+      # modification time into the package, and the package's into the manifest as `created`, so
+      # every one is the commit's: any checkout of the commit, a run again included, makes the same
+      # package. Pushed where nobody reads it, it gets the digest GHCR will give it in Publish chart.
       - id: chart
         name: Package the chart and learn its digest
         run: |
           mkdir -p "$RUNNER_TEMP/installs/chart"
+          time=$(git log -1 --format=%ct "$COMMIT")
+          find deploy/charts/ehos -exec touch -h -d "@$time" {} +
           helm package deploy/charts/ehos --destination "$RUNNER_TEMP/installs/chart"
           package=$(ls "$RUNNER_TEMP"/installs/chart/ehos-*.tgz)
           version=$(basename "$package" .tgz); version=${version#ehos-}
@@ -159,7 +166,6 @@ jobs:
             echo "::error::The chart says $version, the tag $TAG"
             exit 1
           fi
-          time=$(git log -1 --format=%ct "$COMMIT")
           touch -d "@$time" "$package"
           pushed=$(helm push "$package" oci://localhost:5000/charts --plain-http 2>&1)
           echo "$pushed"
@@ -169,6 +175,7 @@ jobs:
             echo "chart=oci://$CHARTS/ehos@$digest"
             echo "version=$version"
             echo "time=$time"
+            echo "sha256=$(sha256sum "$package" | cut -d' ' -f1)"
           } >> "$GITHUB_OUTPUT"
 
       # D-92: deploy/tofu at the commit, the cloud-init template with it, in the checkout's layout,
@@ -180,6 +187,26 @@ jobs:
           git archive --format=tar.gz --output "$RUNNER_TEMP/installs/ehos-modules.tar.gz" "$COMMIT" deploy/tofu
           sha256=$(sha256sum "$RUNNER_TEMP/installs/ehos-modules.tar.gz" | cut -d' ' -f1)
           echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+
+      - uses: taiki-e/install-action@4cef1412cce204788f482e778a0b9187f9626a29 # v2.87.21
+        with:
+          tool: parse-changelog@0.6.17
+
+      # The notes are taken here too, where nothing is compiled. A preview of a release's own commit
+      # reads its section; of any other, the lines not released yet. The chart's version is
+      # mix.exs's, which Prepare checks.
+      - id: notes
+        name: Take the version's section from CHANGELOG.md
+        env:
+          VERSION: ${{ steps.chart.outputs.version }}
+        run: |
+          if [[ "$VERSION" == *-dev ]]; then section=Unreleased; else section=$VERSION; fi
+          parse-changelog CHANGELOG.md "$section" > "$RUNNER_TEMP/installs/notes.md"
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/installs/notes.md"; then
+            echo "::error::CHANGELOG.md's section $section is empty"
+            exit 1
+          fi
+          echo "sha256=$(sha256sum "$RUNNER_TEMP/installs/notes.md" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -270,31 +297,15 @@ jobs:
             echo "::error::The chart says $CHART_VERSION, mix.exs $version"
             exit 1
           fi
-          # A preview of a release's own commit reads its section; of any other, the lines not
-          # released yet.
-          if [[ "$version" == *-dev ]]; then section=Unreleased; else section=$version; fi
-          echo "SECTION=$section" >> "$GITHUB_ENV"
-
-      - uses: taiki-e/install-action@4cef1412cce204788f482e778a0b9187f9626a29 # v2.87.21
-        with:
-          tool: parse-changelog@0.6.17
-
-      - name: Take the version's section from CHANGELOG.md
-        run: |
-          parse-changelog CHANGELOG.md "$SECTION" > "$RUNNER_TEMP/release/notes.md"
-          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/release/notes.md"; then
-            echo "::error::CHANGELOG.md's section $SECTION is empty"
-            exit 1
-          fi
 
       - name: Write the notes and release.json into the summary
         env:
           CHART_VERSION: ${{ needs.package.outputs.chart-version }}
         run: |
           {
-            echo "## Notes of ${TAG:-a preview of $COMMIT}, section $SECTION"
+            echo "## Notes of ${TAG:-a preview of $COMMIT}"
             echo
-            cat "$RUNNER_TEMP/release/notes.md"
+            cat "$RUNNER_TEMP/installs/notes.md"
             echo
             echo "## release.json"
             echo
@@ -333,6 +344,8 @@ jobs:
       CHART_VERSION: ${{ needs.package.outputs.chart-version }}
       CHART_TIME: ${{ needs.package.outputs.chart-time }}
       MODULES_SHA256: ${{ needs.package.outputs.modules-sha256 }}
+      CHART_SHA256: ${{ needs.package.outputs.chart-sha256 }}
+      NOTES_SHA256: ${{ needs.package.outputs.notes-sha256 }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -344,19 +357,31 @@ jobs:
           name: release
           path: ${{ runner.temp }}/release
 
-      # Prepare compiled code that could write release.json: it must name what Package made.
+      # Prepare compiled code that could write release.json, or replace an artifact through the
+      # actions it runs after: release.json must name what Package made, and every file Package
+      # made must be the one it hashed.
       - name: release.json names what Package made
         run: |
-          expected=$(jq -n --arg commit "$COMMIT" --arg version "$CHART_VERSION" --arg image "$IMAGE" \
+          release="$RUNNER_TEMP/release/release.json"
+          keys=$(jq -c 'keys' "$release")
+          if [ "$keys" != '["accepts","chart","commit","component","image","migrates","modules","produces","requires","schema","version"]' ]; then
+            echo "::error::release.json has the fields $keys"
+            exit 1
+          fi
+          expected=$(jq -cnS --arg commit "$COMMIT" --arg version "$CHART_VERSION" --arg image "$IMAGE" \
             --arg chart "$CHART" --arg sha256 "$MODULES_SHA256" \
             '{commit: $commit, version: $version, image: $image, chart: $chart,
               modules: {asset: "ehos-modules.tar.gz", sha256: $sha256}}')
-          named=$(jq '{commit, version, image, chart, modules}' "$RUNNER_TEMP/release/release.json")
-          if [ "$(jq -S . <<<"$named")" != "$(jq -S . <<<"$expected")" ]; then
+          named=$(jq -cS '{commit, version, image, chart, modules}' "$release")
+          if [ "$named" != "$expected" ]; then
             echo "::error::release.json names $named, Package made $expected"
             exit 1
           fi
-          echo "$MODULES_SHA256  $RUNNER_TEMP/installs/ehos-modules.tar.gz" | sha256sum --check --strict
+          sha256sum --check --strict <<CHECKSUMS
+          $MODULES_SHA256  $RUNNER_TEMP/installs/ehos-modules.tar.gz
+          $CHART_SHA256  $RUNNER_TEMP/installs/chart/ehos-$CHART_VERSION.tgz
+          $NOTES_SHA256  $RUNNER_TEMP/installs/notes.md
+          CHECKSUMS
 
       - name: Install Helm
         run: |
@@ -394,9 +419,9 @@ jobs:
           trap 'rm -rf "$RUNNER_TEMP/registry"' EXIT
           printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin >/dev/null
           printf '%s' "$GH_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          if docker buildx imagetools inspect "$CHARTS/ehos:$CHART_VERSION" --raw \
-               > "$RUNNER_TEMP/registry/manifest" 2> "$RUNNER_TEMP/registry/error"; then
-            existing="sha256:$(sha256sum "$RUNNER_TEMP/registry/manifest" | cut -d' ' -f1)"
+          if manifest=$(docker buildx imagetools inspect "$CHARTS/ehos:$CHART_VERSION" \
+               --format '{{json .Manifest}}' 2> "$RUNNER_TEMP/registry/error"); then
+            existing=$(jq -r .digest <<<"$manifest")
             if [ "oci://$CHARTS/ehos@$existing" != "$CHART" ]; then
               echo "::error::$CHARTS/ehos:$CHART_VERSION is $existing already; release.json names $CHART"
               exit 1
@@ -433,6 +458,8 @@ jobs:
       CHART: ${{ needs.package.outputs.chart }}
       CHART_VERSION: ${{ needs.package.outputs.chart-version }}
       MODULES_SHA256: ${{ needs.package.outputs.modules-sha256 }}
+      CHART_SHA256: ${{ needs.package.outputs.chart-sha256 }}
+      NOTES_SHA256: ${{ needs.package.outputs.notes-sha256 }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -444,19 +471,31 @@ jobs:
           name: release
           path: ${{ runner.temp }}/release
 
-      # Prepare compiled code that could write release.json: it must name what Package made.
+      # Prepare compiled code that could write release.json, or replace an artifact through the
+      # actions it runs after: release.json must name what Package made, and every file Package
+      # made must be the one it hashed.
       - name: release.json names what Package made
         run: |
-          expected=$(jq -n --arg commit "$COMMIT" --arg version "$CHART_VERSION" --arg image "$IMAGE" \
+          release="$RUNNER_TEMP/release/release.json"
+          keys=$(jq -c 'keys' "$release")
+          if [ "$keys" != '["accepts","chart","commit","component","image","migrates","modules","produces","requires","schema","version"]' ]; then
+            echo "::error::release.json has the fields $keys"
+            exit 1
+          fi
+          expected=$(jq -cnS --arg commit "$COMMIT" --arg version "$CHART_VERSION" --arg image "$IMAGE" \
             --arg chart "$CHART" --arg sha256 "$MODULES_SHA256" \
             '{commit: $commit, version: $version, image: $image, chart: $chart,
               modules: {asset: "ehos-modules.tar.gz", sha256: $sha256}}')
-          named=$(jq '{commit, version, image, chart, modules}' "$RUNNER_TEMP/release/release.json")
-          if [ "$(jq -S . <<<"$named")" != "$(jq -S . <<<"$expected")" ]; then
+          named=$(jq -cS '{commit, version, image, chart, modules}' "$release")
+          if [ "$named" != "$expected" ]; then
             echo "::error::release.json names $named, Package made $expected"
             exit 1
           fi
-          echo "$MODULES_SHA256  $RUNNER_TEMP/installs/ehos-modules.tar.gz" | sha256sum --check --strict
+          sha256sum --check --strict <<CHECKSUMS
+          $MODULES_SHA256  $RUNNER_TEMP/installs/ehos-modules.tar.gz
+          $CHART_SHA256  $RUNNER_TEMP/installs/chart/ehos-$CHART_VERSION.tgz
+          $NOTES_SHA256  $RUNNER_TEMP/installs/notes.md
+          CHECKSUMS
 
       - name: Publish the release
         env:
@@ -483,4 +522,4 @@ jobs:
           gh release create "$TAG" "$RUNNER_TEMP/release/release.json" \
             "$RUNNER_TEMP/installs/ehos-modules.tar.gz" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "EHOS $CHART_VERSION" \
-            --notes-file "$RUNNER_TEMP/release/notes.md" --latest="$latest"
+            --notes-file "$RUNNER_TEMP/installs/notes.md" --latest="$latest"
