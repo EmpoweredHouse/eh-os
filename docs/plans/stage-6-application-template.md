@@ -12,7 +12,7 @@ repository has an issue of its own, and the eh-os issue is closed by hand after 
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · This plan, the stage in ROADMAP.md and TESTING.md | ◐ the plan, the row in TESTING.md, the roadmap's status line and the milestone; the three questions below are the user's | |
+| 0 · This plan, the stage in ROADMAP.md and TESTING.md | ◐ the plan, the row in TESTING.md, the roadmap's status line and the milestone; the three questions below are the user's | PR [#393](https://github.com/EmpoweredHouse/eh-os/pull/393) |
 | 1 · What TaxVision found, fixed where it belongs (ehos-tools) | ☐ | |
 | 2 · Whether a deployment became active, from the terminal (both) | ☐ | |
 | 3 · TaxVision's first contract | ☐ | |
