@@ -96,7 +96,7 @@ defmodule Mix.Tasks.Ehos.Release.FileTest do
     %{repository: repository, commit: first} = context
     git!(repository, ["tag", "v0.1.0", first])
 
-    readme = commit!(repository, %{"README.md" => "a change elsewhere\n"})
+    readme = commit!(repository, %{"notes.txt" => "a change elsewhere\n"})
     refute migrates?(context, readme)
 
     migration = commit!(repository, %{"priv/repo/migrations/20261012_add.exs" => "# up\n"})
@@ -108,7 +108,7 @@ defmodule Mix.Tasks.Ehos.Release.FileTest do
 
     # Nor is a tag of another form, though it names a higher version than v0.2.0.
     git!(repository, ["tag", "v0.3.0-rc.1", readme])
-    later = commit!(repository, %{"README.md" => "another change\n"})
+    later = commit!(repository, %{"notes.txt" => "another change\n"})
     refute migrates?(context, later)
   end
 

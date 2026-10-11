@@ -181,15 +181,7 @@ defmodule Mix.Tasks.Ehos.Release.File do
       {output, 0} ->
         output
         |> String.split("\n", trim: true)
-        |> Enum.flat_map(fn tag ->
-          with "v" <> version <- tag,
-               true <- version =~ ~r/\A\d+\.\d+\.\d+\z/,
-               {:ok, version} <- Version.parse(version) do
-            [{version, tag}]
-          else
-            _ -> []
-          end
-        end)
+        |> Enum.flat_map(&release_tag/1)
         |> Enum.max_by(&elem(&1, 0), Version, fn -> {nil, nil} end)
         |> elem(1)
 
@@ -197,4 +189,15 @@ defmodule Mix.Tasks.Ehos.Release.File do
         Mix.raise("git tag --merged #{commit} failed in #{repository}:\n#{output}")
     end
   end
+
+  defp release_tag("v" <> version = tag) do
+    with true <- version =~ ~r/\A\d+\.\d+\.\d+\z/,
+         {:ok, version} <- Version.parse(version) do
+      [{version, tag}]
+    else
+      _ -> []
+    end
+  end
+
+  defp release_tag(_tag), do: []
 end
