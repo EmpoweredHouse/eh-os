@@ -60,8 +60,14 @@ defmodule Ehos.Environments.Cluster.Kubernetes do
     end
   end
 
-  # Built for each call: from a service account it reads the token the kubelet renews.
-  defp conn do
+  @doc """
+  The governance plane's connection to the Kubernetes API, as `config :ehos,
+  Ehos.Environments.Cluster, conn: …` names it, for every client of its own: environments,
+  deployments and the installation's reading. Built for each call: from a service account it reads
+  the token the kubelet renews.
+  """
+  @spec conn() :: {:ok, K8s.Conn.t()} | {:error, :not_configured | String.t()}
+  def conn do
     case Keyword.fetch(Application.get_env(:ehos, Cluster, []), :conn) do
       {:ok, connection} -> Ehos.Cluster.connect(connection)
       :error -> {:error, :not_configured}

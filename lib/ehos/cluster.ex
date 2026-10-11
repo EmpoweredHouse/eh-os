@@ -235,8 +235,8 @@ defmodule Ehos.Cluster do
   with `{:error, :timeout}`: the `k8s` library sets no timeout of its own, so the request runs in a
   task that is killed when the time is up.
 
-  A `get` or `list` answers `{:ok, object}`, any other verb `:ok`. The API server's reasons that a
-  caller acts on are atoms; a refusal keeps the API server's message.
+  A `get` or `list`, in one namespace or all, answers `{:ok, object}`, any other verb `:ok`. The API
+  server's reasons that a caller acts on are atoms; a refusal keeps the API server's message.
 
   The request runs in a process of its own, monitored and not linked, so nothing that happens to
   it, or to the connection processes `k8s` links to it, takes the caller down: whatever it raises,
@@ -304,7 +304,9 @@ defmodule Ehos.Cluster do
     :exit, reason -> {:error, {:exit, reason}}
   end
 
-  defp result(verb, {:ok, object}) when verb in [:get, :list], do: {:ok, object}
+  defp result(verb, {:ok, object}) when verb in [:get, :list, :list_all_namespaces],
+    do: {:ok, object}
+
   defp result(_verb, {:ok, _object}), do: :ok
   defp result(_verb, {:error, %K8s.Client.APIError{} = error}), do: {:error, reason(error)}
   defp result(_verb, {:error, reason}), do: {:error, reason}

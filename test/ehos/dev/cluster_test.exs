@@ -180,6 +180,8 @@ defmodule Ehos.Dev.ClusterTest do
 
       refute Enum.any?(ehos, &String.starts_with?(&1, "governance.url."))
       assert value_of(ehos, "--set-file") == "environments.caCertificate=#{ca_file}"
+      # D-90: the local cluster describes itself as an installation on k3d.
+      assert value_of(ehos, "--set-json") == ~s(installation={"name":"ehos","provider":"k3d"})
 
       assert ["--for=condition=Ready", "certificate/ehos-governance-tls", "-n", "ehos-system" | _] =
                wait_tls
