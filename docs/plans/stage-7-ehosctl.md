@@ -25,7 +25,7 @@ issue is closed by hand after its closing comment).
 | 10 · The audit record, a person's activity and agents through the API and `ehosctl` (both) | ☑ merged on 10 October 2026 (eh-os `1ab3146`, `fc5df71`; ehos-tools `57666b8`), not released; checked on the local cluster | [#343](https://github.com/EmpoweredHouse/eh-os/issues/343); PRs #345, #347 (the cap of 200 agents, #344); [ehos-tools#89](https://github.com/EmpoweredHouse/ehos-tools/issues/89), ehos-tools PR #90; follow-up #346 |
 | 11 · `installation`: where it runs and what it uses (both) | ☑ merged on 10 October 2026 (eh-os `c73c22e`; ehos-tools `4de46f5`), not released; D-90 accepted; checked on the local cluster | [#349](https://github.com/EmpoweredHouse/eh-os/issues/349); PR #352; [ehos-tools#91](https://github.com/EmpoweredHouse/ehos-tools/issues/91), ehos-tools PR #92; follow-ups #350, #351, #353 |
 | 12 · `verify` (ehos-tools) | ☑ merged on 11 October 2026 (ehos-tools `ed03fb5`), not released; checked on ehos-ledger and an application `init` made, against the local cluster | [#355](https://github.com/EmpoweredHouse/eh-os/issues/355); PR #356 (the plan); [ehos-tools#93](https://github.com/EmpoweredHouse/ehos-tools/issues/93), ehos-tools PR #94 |
-| 13 · Versions, and what changed (eh-os, ehos-tools, eh-os-contract) | ◐ started on 11 October 2026: the plan and D-91 (proposed) | [#358](https://github.com/EmpoweredHouse/eh-os/issues/358) |
+| 13 · Versions, and what changed (eh-os, ehos-tools, eh-os-contract) | ◐ started on 11 October 2026; D-91 accepted | [#358](https://github.com/EmpoweredHouse/eh-os/issues/358) |
 | 14 · The closing test | ☐ | |
 | 15 · Close the stage | ☐ | |
 
@@ -35,8 +35,8 @@ user's choice). A developer checks an application as its CI does, and asks EHOS 
 (step 15).
 
 **Next:** step 13, versions and what changed (both), [#358](https://github.com/EmpoweredHouse/eh-os/issues/358):
-its plan and D-91 (proposed) are written and the audit of the three repositories' changelogs is on
-the issue; the work waits for the user to accept D-91.
+D-91 is accepted; next are the changelogs and the release job in all three repositories, then
+eh-os-contract 0.3.0, `/api/v1`, and the commands.
 
 ## Context
 
@@ -279,7 +279,7 @@ installation runs, and in an application's directory its `ehos_app`, `eh_os_cont
 such, not offered. The user widened the step on 11 October 2026: compatibility is tracked across
 the three repositories, which release the same way, and eh-os-contract releases again.
 
-- **The decision first**: [D-91](../adr/0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md) (proposed). It makes five interfaces named and
+- **The decision first**: [D-91](../adr/0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md), accepted on 11 October 2026. It makes five interfaces named and
   versioned (`ehos.api`, `ehos.yaml`, `ehos.manifest`, `ehos.credential`, `eh_os_contract.api`).
   Every release says in `release.json` which it produces and accepts, and EHOS's `GET /api/v1`
   says the same from the running code. Versions are `X.Y.Z-dev` between releases. Each repository
