@@ -234,8 +234,9 @@ For Stage 7's closing test, the same App mints a token that may read `ehos-ledge
 job checks out at a pinned commit and moves out of eh-os's checkout. It installs mise without any
 tool and links into it the Erlang and Elixir `setup-beam` installed, after checking that
 ehos-ledger's `.tool-versions` names the same versions as eh-os's; fetches ehos-ledger's
-dependencies with the `eh-os-contract` and `ehos-tools` tokens; and starts PostgreSQL for its tests
-as ehos-ledger's own CI does. A token for `ehos-tools` minted just before the cluster tests
+dependencies with the `eh-os-contract` and `ehos-tools` tokens, its dependencies and build cached
+for its commit and the toolchain; and starts PostgreSQL for its tests in a container, the image
+`docker-compose.yml` runs pinned by digest, on `127.0.0.1:5432`. A token for `ehos-tools` minted just before the cluster tests
 downloads `ehosctl`'s release. The App must be installed on `ehos-ledger` for the job to pass.
 
 ## A server outside the local cluster

@@ -652,8 +652,9 @@ jobs:
         || (github.event_name == 'pull_request' && !github.event.pull_request.draft))
       && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
     runs-on: ubuntu-24.04
-    # A run takes about twenty minutes. The bound also ends the job's token, which the cluster holds
-    # (below), sooner than GitHub's six hours.
+    # A run took 31 to 33 minutes on 11 October 2026, before Stage 7's closing test, which adds an
+    # estimated five more, about ten when ehos-ledger's build is not cached. The bound also ends
+    # the job's token, which the cluster holds (below), sooner than GitHub's six hours.
     timeout-minutes: 60
     permissions:
       contents: read
@@ -662,6 +663,8 @@ jobs:
       packages: read
     env:
       MIX_ENV: test
+      # The commit of ehos-ledger Stage 7's closing test runs `ehosctl verify` on (below).
+      EHOS_LEDGER_COMMIT: e21697c57e09b48251c46c703cf0c811b78f43b9
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -760,7 +763,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: EmpoweredHouse/ehos-ledger
-          ref: e21697c57e09b48251c46c703cf0c811b78f43b9
+          ref: ${{ env.EHOS_LEDGER_COMMIT }}
           token: ${{ steps.ehos-ledger.outputs.token }}
           path: ehos-ledger
           persist-credentials: false
@@ -817,6 +820,15 @@ jobs:
             "$(dirname "$(dirname "$(command -v elixir)")")"
           mise -C "$RUNNER_TEMP/ehos-ledger" exec -- elixir --version
 
+      # ehos-ledger's dependencies and build, for its commit and this toolchain, so `verify`'s
+      # gates compile only what changed rather than all of it on every run.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/ehos-ledger/deps
+            ${{ runner.temp }}/ehos-ledger/_build
+          key: ehos-ledger-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ env.EHOS_LEDGER_COMMIT }}
+
       # ehos-ledger depends on eh-os-contract and ehos-tools, both private, so this step reads
       # them with the tokens above, as the step for test/apps/ledger does, and runs ehos-ledger's
       # `mix.exs` and those it locks with them: the same people may change them. `verify`'s own
@@ -832,8 +844,25 @@ jobs:
         run: mise exec -- mix deps.get --only test
 
       # ehos-ledger's tests use PostgreSQL as its config/test.exs names it, postgres:postgres on
-      # localhost:5432, as its own CI starts it. eh-os's (below) is on 5434, as ehos:ehos.
-      - uses: ikalnytskyi/action-setup-postgres@c4dda34aae1c821e3a771b68b73b13af3198a7ee # v8
+      # localhost:5432; eh-os's own (below) is on 5434, as ehos:ehos. The image eh-os's
+      # docker-compose.yml runs, pinned by digest, on the loopback address only, checked ready over
+      # TCP as that file checks it. Nothing else of the runner changes, and it goes with the runner.
+      - name: Start PostgreSQL for ehos-ledger's tests
+        run: |
+          set -euo pipefail
+          docker run --detach --name ehos-ledger-postgres --publish 127.0.0.1:5432:5432 \
+            --env POSTGRES_PASSWORD=postgres \
+            --health-cmd "pg_isready -h 127.0.0.1 -U postgres" --health-interval 2s \
+            postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+          for _ in $(seq 60); do
+            if [ "$(docker inspect --format '{{.State.Health.Status}}' ehos-ledger-postgres)" = healthy ]; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs ehos-ledger-postgres
+          echo "::error::PostgreSQL for ehos-ledger's tests was not ready within two minutes"
+          exit 1
 
       - name: Bring up the cluster
         env:
