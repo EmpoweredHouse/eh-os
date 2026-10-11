@@ -24,17 +24,19 @@ issue is closed by hand after its closing comment).
 | 9 · Role bindings and a version's approval through the API and `ehosctl` (both) | ☑ merged on 10 October 2026 (eh-os `2cdc62c`; ehos-tools `70aad68`), not released; checked on the local cluster | [#340](https://github.com/EmpoweredHouse/eh-os/issues/340); PR #342; [ehos-tools#87](https://github.com/EmpoweredHouse/ehos-tools/issues/87), ehos-tools PR #88; follow-up #341 |
 | 10 · The audit record, a person's activity and agents through the API and `ehosctl` (both) | ☑ merged on 10 October 2026 (eh-os `1ab3146`, `fc5df71`; ehos-tools `57666b8`), not released; checked on the local cluster | [#343](https://github.com/EmpoweredHouse/eh-os/issues/343); PRs #345, #347 (the cap of 200 agents, #344); [ehos-tools#89](https://github.com/EmpoweredHouse/ehos-tools/issues/89), ehos-tools PR #90; follow-up #346 |
 | 11 · `installation`: where it runs and what it uses (both) | ☑ merged on 10 October 2026 (eh-os `c73c22e`; ehos-tools `4de46f5`), not released; D-90 accepted; checked on the local cluster | [#349](https://github.com/EmpoweredHouse/eh-os/issues/349); PR #352; [ehos-tools#91](https://github.com/EmpoweredHouse/ehos-tools/issues/91), ehos-tools PR #92; follow-ups #350, #351, #353 |
-| 12 · `verify` (ehos-tools) | ◐ started on 11 October 2026 | [#355](https://github.com/EmpoweredHouse/eh-os/issues/355) |
+| 12 · `verify` (ehos-tools) | ☑ merged on 11 October 2026 (ehos-tools `ed03fb5`), not released; checked on ehos-ledger and an application `init` made, against the local cluster | [#355](https://github.com/EmpoweredHouse/eh-os/issues/355); PR #356 (the plan); [ehos-tools#93](https://github.com/EmpoweredHouse/ehos-tools/issues/93), ehos-tools PR #94 |
 | 13 · Versions, and what changed (both) | ☐ | |
 | 14 · The closing test | ☐ | |
 | 15 · Close the stage | ☐ | |
 
-**Current:** steps 0 to 11 are merged; `ehosctl` is not released until more commands land (the
-user's choice). A person who runs the platform sees where the installation runs and what it uses,
-on the console's Installation page and with `ehosctl installation`, from one reading of the
-cluster's nodes, quotas and metrics (D-90).
+**Current:** steps 0 to 12 are merged; `ehosctl` is not released until more commands land (the
+user's choice). A developer checks an application as its CI does, and asks EHOS about its
+`ehos.yaml` and manifest, with `ehosctl verify`; the template's CI moves to it with the release
+(step 15).
 
-**Next:** step 12, `ehosctl verify` (#355), in ehos-tools.
+**Next:** step 13, versions and what changed (both): its plan is a few lines below, and its issue is
+opened when it starts (`stage-step-issue`). It begins with a decision record for the compatibility
+contract.
 
 ## Context
 
