@@ -200,8 +200,9 @@ and says so.
 Stage 7's closing test (`test/cluster/ehosctl_test.exs`) runs the released `ehosctl`, the binary a
 developer installs, as two new people in terminals of their own: each signs in with `ehosctl login`
 and their password, the test playing the browser over HTTP from the address an `xdg-open` of its
-own is handed; one deploys `ehos-ledger` and records an entry in it, the other is refused the same
-call and the installation's reading, each refusal compared with the console's; then
+own is handed; one deploys `ehos-ledger` and records an entry in it; the other, an auditor of
+ledger, is refused the same call by ledger, its record compared with the one the same call through
+the API leaves, and refused the installation's reading, compared with the console's; then
 `ehosctl verify` runs on ehos-ledger's checkout. It needs, besides the pull credential:
 
 - `EHOSCTL_RELEASE_TOKEN`, a token that reads `ehos-tools`' releases (`gh auth token` does), to

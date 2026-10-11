@@ -9,17 +9,18 @@ defmodule Ehos.Cluster.EhosctlTest do
   # 2. `roles` lists the developer's roles;
   # 3. `deploy` deploys ehos-ledger's image by digest, with its manifest, to `production`;
   # 4. `call` sends ledger a command as the developer, which is accepted;
-  # 5. the colleague, who holds no role in ledger, is refused the same call, and the refusal is
-  #    recorded as the console records the same request (FM-21, P-4);
+  # 5. the colleague, an auditor of ledger, whose roles do not grant that command, is refused the
+  #    same call by ledger, and ledger's record of the refusal is the one the same call through
+  #    the API leaves (FM-21, P-4);
   # 6. `installation` answers the developer, who holds platform capabilities, and refuses the
   #    colleague, recorded as the console records it (D-90);
   # 7. `verify` passes on ehos-ledger's checkout, EHOS's check of its ehos.yaml and manifest
   #    included.
   #
   # Steps 1 and 3 run before the tests, since the others need them; each test then asserts what it
-  # names. The people, the environment and the clerk's binding are made through the functions the
-  # console calls (test/support/cluster/ehosctl.exs); the developer's bindings are platform roles,
-  # so nothing of theirs is bound in ledger before ledger exists. New people every run.
+  # names. The people, the environment and the bindings in ledger are made through the functions
+  # the console calls (test/support/cluster/ehosctl.exs); the roles of ledger are bound once it is
+  # deployed, since a fresh cluster has no ledger before. New people every run.
   #
   # What it needs (Ehos.Ehosctl):
   #
@@ -57,9 +58,14 @@ defmodule Ehos.Cluster.EhosctlTest do
   # What ehosctl's exit code says of a refusal (Ehosctl.Output).
   @refused 3
 
-  # A refusal's record, as the console and EHOS's API must both leave it (P-4): `via` is the
-  # surface itself, and differs by design, as the details the terminal adds (its client_id).
+  # A refusal's record in EHOS, as the console and EHOS's API must both leave it (P-4): `via` is
+  # the surface itself, and differs by design, as the details the terminal adds (its client_id).
   @kept ~w(actor_id action capability outcome reason application_id environment_id subject_id)
+
+  # A decision's row in ledger's schema (eh_os_contract_auth_decisions), the columns that say what
+  # was decided: who, what, under which contract, in which scope, and how. Not its id or time.
+  @decided ~w(subject kind capability contract contract_version scope_dimension scope_value
+              outcome reason)
 
   setup_all do
     require_pull_credential!(@image)
@@ -125,8 +131,11 @@ defmodule Ehos.Cluster.EhosctlTest do
     # credential is refused before anything is decided, so nothing is recorded.
     assert {401, %{"error" => "no_credential"}} = Ehos.FirstDeployment.record_entry(nil)
 
-    %{"bound" => _clerk} =
-      governance_eval!(@script, @marker, action: "clerk", person_id: developer["id"])
+    # The developer records entries; the colleague may flag one, not record it (P-6).
+    for {person, role} <- [{developer, "ledger.clerk"}, {colleague, "ledger.auditor"}] do
+      %{"bound" => _binding} =
+        governance_eval!(@script, @marker, action: "bind", person_id: person["id"], role: role)
+    end
 
     %{
       developer: Map.delete(developer, "password"),
@@ -152,7 +161,7 @@ defmodule Ehos.Cluster.EhosctlTest do
     end
   end
 
-  test "roles lists the roles bound to the developer, and none to the colleague",
+  test "roles lists the roles bound to each person, and only theirs",
        %{terminals: terminals} do
     roles =
       for role <- json!(terminals.developer, ["roles"])["roles"],
@@ -162,7 +171,10 @@ defmodule Ehos.Cluster.EhosctlTest do
     assert {"ehos.application_administrator", nil, nil} in roles
     assert {"ledger.clerk", "ledger", @environment} in roles
 
-    assert json!(terminals.colleague, ["roles"])["roles"] == []
+    assert for(
+             role <- json!(terminals.colleague, ["roles"])["roles"],
+             do: {role["role"], role["application"], role["environment"]}
+           ) == [{"ledger.auditor", "ledger", @environment}]
   end
 
   @tag evidence: "D-52"
@@ -195,44 +207,62 @@ defmodule Ehos.Cluster.EhosctlTest do
              )
   end
 
+  # EHOS issues the colleague a credential for ledger, since their role grants something there
+  # (`ledger.flag_entry`): nothing is refused at EHOS, and its record says the credential was
+  # issued, through the terminal as through the console. Ledger refuses the command the credential
+  # does not carry, and records it in its schema: that row is the refusal's record.
   @tag evidence: "P-4"
-  test "the colleague, with no role in ledger, is refused the same call, recorded as the console records it",
+  test "the colleague, whose roles do not grant the command, is refused it by ledger, recorded as the same call through the API",
        %{terminals: terminals, colleague: colleague} do
     entry = "entry-#{System.unique_integer([:positive])}"
     args = ["call", "ledger", "ledger.record_entry", "entry_id=#{entry}", "amount:=100"]
 
     {status, output} = run(terminals.colleague, args ++ ["--env", @environment, "--json"])
     assert status == @refused, "ehosctl call exited #{status}:\n#{shown(output)}"
+    assert %{"error" => %{"kind" => "refused"}} = json(output)
+    [through_ehosctl] = refusals(colleague)
 
-    # The console's refusal of the same request, made after the terminal's: a credential for
-    # ledger in production (the Credentials page).
-    recorded =
-      governance_eval!(@script, @marker,
-        action: "console",
-        person_id: colleague["id"],
-        refuse: "credential"
-      )
+    # The same call through the API: a credential issued by the function the Credentials page
+    # calls, and the same command sent to ledger's address. Matched without printing it.
+    {token, issued} =
+      case governance_eval!(@script, @marker, action: "credential", person_id: colleague["id"]) do
+        %{"token" => token, "capabilities" => capabilities, "decisions" => decisions} ->
+          {token, %{capabilities: capabilities, decisions: decisions}}
 
-    assert recorded["console"] == ":no_capability"
-    {terminal, console} = by_surface(recorded["refusals"])
+        other ->
+          flunk(
+            "#{@script} printed #{inspect(Map.keys(other))}, not token, capabilities, decisions"
+          )
+      end
 
-    # FM-21: any refusal leaves a record. One the terminal decided by itself, without asking EHOS,
-    # leaves none.
-    if terminal == [],
-      do:
-        flunk(
-          "ehosctl call refused the colleague without asking EHOS, so no refusal of theirs is " <>
-            "recorded (FM-21), where the console's is:\n#{inspect(console)}\nehosctl printed:\n" <>
-            shown(output)
-        )
+    assert issued.capabilities == ["ledger.flag_entry"]
 
-    assert [terminal] = terminal
-    assert [console] = console
-    assert Map.take(terminal, @kept) == Map.take(console, @kept)
-    assert terminal["application_id"] == recorded["application_id"]
-    assert terminal["environment_id"] == recorded["environment_id"]
-    assert terminal["details"]["roles"] == console["details"]["roles"]
-    assert terminal["details"]["audience"] == console["details"]["audience"]
+    assert {403, %{"refused" => "missing_capability"}} =
+             Ehos.FirstDeployment.record_entry(token)
+
+    assert [^through_ehosctl, through_api] = refusals(colleague)
+    assert Map.take(through_ehosctl, @decided) == Map.take(through_api, @decided)
+
+    assert %{"outcome" => "refused", "reason" => "missing_capability"} = through_ehosctl
+    assert through_ehosctl["capability"] == "ledger.record_entry"
+
+    # EHOS refused nothing: the terminal's renewal for ledger and the console's issue are both
+    # allowed, and recorded alike. Its credentials for EHOS's own API name no application.
+    assert [renewed, console] = Enum.filter(issued.decisions, & &1["application_id"])
+    assert {renewed["via"], console["via"]} == {"api", "console"}
+    assert %{"outcome" => "allowed", "reason" => nil} = renewed
+    assert Map.take(renewed, @kept) == Map.take(console, @kept)
+  end
+
+  # The colleague's decisions on `ledger.record_entry` in ledger's schema, oldest first.
+  defp refusals(person) do
+    columns = Enum.join(@decided, ", ")
+
+    Ehos.FirstDeployment.shared_rows(
+      "SELECT #{columns} FROM ehos_ledger_production.eh_os_contract_auth_decisions " <>
+        "WHERE subject = #{sql_literal(person["id"])} AND capability = 'ledger.record_entry' " <>
+        "ORDER BY id"
+    )
   end
 
   @tag evidence: "D-90"
@@ -249,12 +279,7 @@ defmodule Ehos.Cluster.EhosctlTest do
     {status, output} = run(terminals.colleague, ["installation", "--json"])
     assert status == @refused, "ehosctl installation exited #{status}:\n#{shown(output)}"
 
-    recorded =
-      governance_eval!(@script, @marker,
-        action: "console",
-        person_id: colleague["id"],
-        refuse: "installation"
-      )
+    recorded = governance_eval!(@script, @marker, action: "console", person_id: colleague["id"])
 
     assert recorded["console"] == ":forbidden"
     assert {[terminal], [console]} = by_surface(recorded["refusals"])

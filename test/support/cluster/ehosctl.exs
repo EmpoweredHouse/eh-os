@@ -13,14 +13,17 @@
 #   themselves, as the settings page sets it, since only a password signs a terminal in (D-89);
 #   the developer bound `ehos.platform_operator` and `ehos.application_administrator` at the
 #   whole platform, which deploy ledger there, register its first version and read the
-#   installation (D-82, D-90), the colleague bound nothing. Prints each one's id, address and
-#   password: the password is a credential, and the test never prints it.
-# - `"clerk"`, with `person_id`: `ledger.clerk` bound to that person in ledger/production, once
-#   ledger is deployed there.
-# - `"console"`, with `person_id` and `refuse`: what that person is refused through the console,
-#   `"credential"` a credential for ledger/production (the Credentials page), `"installation"` the
-#   installation's reading (the Installation page). Prints every refusal of that kind recorded for
-#   them, through any surface, oldest first, and the ids of ledger and of production.
+#   installation (D-82, D-90), the colleague nothing at the platform. Prints each one's id, address
+#   and password: the password is a credential, and the test never prints it.
+# - `"bind"`, with `person_id` and `role`: that role of ledger bound to that person in
+#   ledger/production, once ledger is deployed there.
+# - `"credential"`, with `person_id`: a credential for ledger/production issued to that person as
+#   the Credentials page issues it, then every decision on a credential recorded for them, through
+#   any surface, oldest first. Prints the credential, which the test never prints, its
+#   capabilities, and those decisions.
+# - `"console"`, with `person_id`: the installation's reading refused to that person through the
+#   console (the Installation page). Prints what the console was answered and every refusal of
+#   that reading recorded for them, through any surface, oldest first.
 
 alias Ehos.Accounts
 alias Ehos.Accounts.Scope
@@ -49,6 +52,28 @@ given = Map.new(binding())
 {:ok, printed, _apps} =
   Ecto.Migrator.with_repo(Repo, fn _repo ->
     admin = Scope.for_person(administrator.())
+
+    # The decisions on `action` recorded for `person`, with these outcomes, oldest first.
+    events = fn person, action, outcomes ->
+      Repo.all(
+        from e in Event,
+          where: e.actor_id == ^person.id and e.action == ^action and e.outcome in ^outcomes,
+          order_by: [asc: e.occurred_at],
+          select:
+            map(e, [
+              :actor_id,
+              :via,
+              :action,
+              :capability,
+              :outcome,
+              :reason,
+              :application_id,
+              :environment_id,
+              :subject_id,
+              :details
+            ])
+      )
+    end
 
     ledger_in_production = fn ->
       {Repo.get_by!(App, name: "ledger"), Repo.get_by!(Environment, name: "production")}
@@ -88,62 +113,43 @@ given = Map.new(binding())
             colleague: person.("colleague", [])
           }
 
-        "clerk" ->
+        "bind" ->
           {application, environment} = ledger_in_production.()
           where = {:application, application.id, environment.id}
 
-          case RoleBindings.bind(admin, given.person_id, "ledger.clerk", where) do
+          case RoleBindings.bind(admin, given.person_id, given.role, where) do
             {:ok, binding} -> %{bound: binding.id}
-            {:error, reason} -> raise "ledger.clerk was not bound: #{inspect(reason)}"
+            {:error, reason} -> raise "#{given.role} was not bound: #{inspect(reason)}"
           end
 
-        "console" ->
+        "credential" ->
           {application, environment} = ledger_in_production.()
           person = Accounts.get_person!(given.person_id)
-          console = Scope.for_person(person)
+          where = {:application, application.id, environment.id}
 
-          {action, refused} =
-            case given.refuse do
-              "credential" ->
-                where = {:application, application.id, environment.id}
-                {"credential.issue", Credentials.issue(console, where)}
-
-              "installation" ->
-                {"installation.read", Installation.read(console)}
+          issued =
+            case Credentials.issue(Scope.for_person(person), where) do
+              {:ok, issued} -> issued
+              {:error, reason} -> raise "the credential was refused: #{inspect(reason)}"
             end
 
-          refusals =
-            Repo.all(
-              from e in Event,
-                where: e.actor_id == ^person.id and e.outcome == :refused and e.action == ^action,
-                order_by: [asc: e.occurred_at],
-                select:
-                  map(e, [
-                    :id,
-                    :actor_id,
-                    :via,
-                    :action,
-                    :capability,
-                    :outcome,
-                    :reason,
-                    :application_id,
-                    :environment_id,
-                    :subject_id,
-                    :details
-                  ])
-            )
-
           %{
-            # What the console was answered; never what it was given when allowed, a credential.
-            console:
-              case refused do
-                {:error, reason} -> inspect(reason)
-                {:ok, _given} -> "allowed"
-              end,
-            refusals: refusals,
-            application_id: application.id,
-            environment_id: environment.id
+            token: issued.token,
+            capabilities: issued.capabilities,
+            decisions: events.(person, "credential.issue", [:allowed, :refused])
           }
+
+        "console" ->
+          person = Accounts.get_person!(given.person_id)
+
+          # What the console was answered; never what it was given, were it allowed.
+          answered =
+            case Installation.read(Scope.for_person(person)) do
+              {:error, reason} -> inspect(reason)
+              {:ok, _reading} -> "allowed"
+            end
+
+          %{console: answered, refusals: events.(person, "installation.read", [:refused])}
       end
 
     Jason.encode!(result)
