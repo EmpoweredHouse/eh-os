@@ -1,7 +1,8 @@
 {{- /*
 The governance plane: the console and the API (D-23, D-26). It is the most exposed component, so it
 may write EHOS objects in ehos-system and nothing else, and not their status (ARCHITECTURE.md §5.8,
-D-55).
+D-55). Beyond them it may only list nodes, quotas and the metrics API, to show what the installation
+uses (D-90).
 */ -}}
 {{- $name := include "ehos.name" (dict "context" . "component" "governance") -}}
 {{- $namespace := include "ehos.namespace" . -}}
@@ -46,6 +47,43 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
   name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ $namespace }}
+---
+# D-90: what the installation uses, for its page and `ehosctl installation`. `list` and nothing
+# else, on numbers about the platform: no get or watch, no subresource such as nodes/proxy, no pod,
+# secret or ConfigMap. The code lists only the quotas and pods the operator labelled.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $name }}-usage
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: governance
+rules:
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["list"]
+  - apiGroups: [""]
+    resources: ["resourcequotas"]
+    verbs: ["list"]
+  - apiGroups: ["metrics.k8s.io"]
+    resources: ["nodes", "pods"]
+    verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $name }}-usage
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: governance
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $name }}-usage
 subjects:
   - kind: ServiceAccount
     name: {{ $name }}

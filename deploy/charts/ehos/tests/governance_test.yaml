@@ -24,6 +24,88 @@ tests:
           path: rules[0].resources
           value: ["ehosenvironments", "ehosapplications", "ehosdeployments"]
 
+  # D-90: beyond EHOS objects, only `list` on nodes, quotas and the metrics API, cluster-wide.
+  - it: may only list nodes, quotas and metrics beyond EHOS objects
+    documentSelector:
+      path: kind
+      value: ClusterRole
+    asserts:
+      - equal:
+          path: metadata.name
+          value: ehos-governance-usage
+      - equal:
+          path: rules
+          value:
+            - apiGroups: [""]
+              resources: ["nodes"]
+              verbs: ["list"]
+            - apiGroups: [""]
+              resources: ["resourcequotas"]
+              verbs: ["list"]
+            - apiGroups: ["metrics.k8s.io"]
+              resources: ["nodes", "pods"]
+              verbs: ["list"]
+
+  - it: binds that role to its own service account and nobody else
+    documentSelector:
+      path: kind
+      value: ClusterRoleBinding
+    asserts:
+      - equal:
+          path: roleRef
+          value:
+            apiGroup: rbac.authorization.k8s.io
+            kind: ClusterRole
+            name: ehos-governance-usage
+      - equal:
+          path: subjects
+          value:
+            - kind: ServiceAccount
+              name: ehos-governance
+              namespace: ehos-system
+
+  - it: tells the server what the installation is, leaving out what is empty
+    set:
+      installation.name: trial
+      installation.provider: oci
+      installation.size: 4 OCPUs, 24 GB
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_INSTALLATION
+            value: '{"name":"trial","provider":"oci","size":"4 OCPUs, 24 GB"}'
+
+  - it: says nothing of the installation when the value is missing, as under --reuse-values
+    set:
+      installation: null
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_INSTALLATION
+            value: "{}"
+
+  - it: refuses a field of the installation EHOS does not know
+    set:
+      installation.owner: someone
+    asserts:
+      - failedTemplate:
+          errorPattern: "installation.owner: the installation is described by name, provider, region and size only"
+
+  - it: refuses a field of the installation longer than a line
+    set:
+      installation.region: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    asserts:
+      - failedTemplate:
+          errorPattern: "installation.region must be one line of text of at most 100 characters"
+
   - it: cannot write the status the operator owns
     documentSelector:
       path: kind
@@ -505,6 +587,8 @@ tests:
               value: "4001"
             - name: POOL_SIZE
               value: "10"
+            - name: EHOS_INSTALLATION
+              value: "{}"
             - name: EHOS_DATA_RESOURCES
               value: '[{"kind":"postgres","name":"shared","provider":"cloudnativepg","version":18}]'
             - name: DATABASE_URL
@@ -532,10 +616,10 @@ tests:
     asserts:
       - lengthEqual:
           path: spec.template.spec.initContainers[0].env
-          count: 11
+          count: 12
       - lengthEqual:
           path: spec.template.spec.containers[0].env
-          count: 13
+          count: 14
 
   - it: verifies the database with CloudNativePG's CA, mounting only its certificate
     documentSelector:

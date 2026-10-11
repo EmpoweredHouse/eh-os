@@ -141,6 +141,7 @@ defmodule Ehos.Dev.Install do
          :ok <- prerequisites(target),
          :ok <- certificate_authority(target),
          :ok <- name_in_cluster(target),
+         {:ok, installation} <- Server.description(dir, name),
          {:ok, pem} <- ca_pem(target),
          :ok <- write_file(ca_file, pem),
          :ok <-
@@ -150,7 +151,8 @@ defmodule Ehos.Dev.Install do
              ca_file: ca_file,
              allowed_image_prefixes: ["ghcr.io/empoweredhouse/"],
              pull_credential?: true,
-             own_pull_credential?: true
+             own_pull_credential?: true,
+             installation: installation
            ),
          :ok <-
            write_file(
@@ -688,6 +690,8 @@ defmodule Ehos.Dev.Install do
       to environments (D-55).
     * `:own_pull_credential?` — whether EHOS's own pods pull with it too, as on a server, whose
       EHOS image comes from the private registry; the local cluster's comes from its own.
+    * `:installation` — what the installation is, the chart's `installation` value (D-90): a map
+      of `name`, `provider`, `region` and `size`, each a line of text. None says nothing.
   """
   @spec chart(t(), keyword()) :: :ok | {:error, String.t()}
   def chart(%__MODULE__{} = target, opts) do
@@ -696,6 +700,14 @@ defmodule Ehos.Dev.Install do
     ca_file = Keyword.fetch!(opts, :ca_file)
     prefixes = Keyword.get(opts, :allowed_image_prefixes, ["ghcr.io/empoweredhouse/"])
     pull? = Keyword.get(opts, :pull_credential?, false)
+
+    # D-90: what the installation is, for its page. JSON, since a size such as `4 OCPUs, 24 GB`
+    # holds a comma, which `--set` would split on.
+    described =
+      case Keyword.get(opts, :installation, %{}) do
+        empty when map_size(empty) == 0 -> []
+        installation -> ["--set-json", "installation=#{Jason.encode!(installation)}"]
+      end
 
     own =
       if Keyword.get(opts, :own_pull_credential?, false),
@@ -720,7 +732,9 @@ defmodule Ehos.Dev.Install do
               "--wait",
               "--timeout",
               "10m"
-            ] ++ chart_values(target, repository, digest, ca_file, prefixes, pull?) ++ own
+            ] ++
+              chart_values(target, repository, digest, ca_file, prefixes, pull?) ++
+              described ++ own
           )
         end
       end)

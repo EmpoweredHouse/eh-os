@@ -57,6 +57,8 @@ defmodule Ehos.Audit do
     "person.read" => "Read the people (recorded only when refused, D-80)",
     "environment.read" => "Read the environments (recorded only when refused, D-82)",
     "resource.read" => "Read the resources (recorded only when refused, D-82)",
+    "installation.read" =>
+      "Read where the installation runs and what it uses (recorded only when refused, D-90)",
     "audit.read" => "Read the audit record (recorded only when refused)",
     "person.disable" => "Disable a person",
     "person.enable" => "Re-enable a person",

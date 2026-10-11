@@ -27,6 +27,7 @@ defmodule Ehos do
       Environments,
       Environments.Environment,
       Health,
+      Installation,
       Mailer,
       People.Agreement,
       People.Agreements,
