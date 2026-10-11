@@ -243,9 +243,9 @@ defmodule Ehos.Credentials do
   @doc """
   Whether a credential for `audience`, `<application>/<environment>` by their names, would be
   issued to `person`, with nothing recorded: they are not disabled, and a role bound to them there
-  grants a capability in the version in force. Sign-in decides with it who may sign in, before
-  anything is issued (D-64, D-66). For `"ehos"`, EHOS's API, it is whether they are not disabled
-  (D-89).
+  grants a capability in the version in force. Sign-in decides with it, or with `capable_at?/2` for
+  an audience it has already resolved, who may sign in, before anything is issued (D-64, D-66).
+  For `"ehos"`, EHOS's API, it is whether they are not disabled (D-89).
   """
   @spec capable?(Person.t(), String.t()) :: boolean()
   # EHOS's API, `"ehos"`: a credential for it carries no capability and is issued to anyone not
@@ -254,28 +254,44 @@ defmodule Ehos.Credentials do
   def capable?(%Person{disabled_at: nil}, @ehos), do: true
 
   def capable?(%Person{disabled_at: nil} = person, audience) when is_binary(audience) do
-    case target_by_name(audience) do
-      {:ok, {application, environment}} ->
-        person |> capabilities(application, environment) |> Enum.any?()
-
-      {:error, :unknown_audience} ->
-        false
+    case audience_target(audience) do
+      {:ok, target} -> capable_at?(person, target)
+      :error -> false
     end
   end
 
   def capable?(_person, _audience), do: false
 
   @doc """
-  The scope of the application × environment `audience` names, `<application>/<environment>`, as
-  the audit record keeps it, if both exist.
+  `capable?/2` for an audience already resolved with `audience_target/1`, so that a decision that
+  needs it more than once looks it up by its names once (#121).
   """
-  @spec audience_scope(String.t()) :: {:ok, {:application, Ecto.UUID.t(), Ecto.UUID.t()}} | :error
-  def audience_scope(audience) do
-    case target_by_name(audience) do
-      {:ok, {application, environment}} -> {:ok, {:application, application.id, environment.id}}
-      {:error, :unknown_audience} -> :error
-    end
+  @spec capable_at?(Person.t(), {Application.t(), Environment.t()}) :: boolean()
+  def capable_at?(
+        %Person{disabled_at: nil} = person,
+        {%Application{} = application, %Environment{} = environment}
+      ),
+      do: person |> capabilities(application, environment) |> Enum.any?()
+
+  def capable_at?(_person, _target), do: false
+
+  @doc """
+  The application and the environment `audience`, `<application>/<environment>`, names by their
+  names, if both exist.
+  """
+  @spec audience_target(String.t()) :: {:ok, {Application.t(), Environment.t()}} | :error
+  def audience_target(audience) when is_binary(audience) do
+    with {:error, :unknown_audience} <- target_by_name(audience), do: :error
   end
+
+  @doc """
+  The scope of an application × environment resolved with `audience_target/1`, as the audit record
+  keeps it.
+  """
+  @spec audience_scope({Application.t(), Environment.t()}) ::
+          {:application, Ecto.UUID.t(), Ecto.UUID.t()}
+  def audience_scope({%Application{} = application, %Environment{} = environment}),
+    do: {:application, application.id, environment.id}
 
   # A sign-in's audience by name: EHOS's API (D-89), or an application × environment.
   defp target_named(@ehos), do: {:ok, :ehos}

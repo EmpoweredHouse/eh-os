@@ -19,6 +19,7 @@ defmodule EhosWeb.SignIn.TerminalTest do
   alias Ehos.Repo
   alias Ehos.SignIn
   alias Ehos.SignIn.{Client, ClientsMock, RefreshToken}
+  alias EhosWeb.Plugs.TokenBody
 
   @moduletag evidence: "D-89"
 
@@ -625,6 +626,33 @@ defmodule EhosWeb.SignIn.TerminalTest do
 
       conn = revoke(%{"client_id" => "ehosctl"})
       assert %{"error" => "invalid_request"} = json_response(conn, 400)
+    end
+
+    # #168: refused before the router, as the token endpoint's is (RFC 7009 §2.2.1).
+    test "a body too large is invalid_request in OAuth's JSON, uncached, whatever is accepted",
+         %{grace: grace} do
+      %{"refresh_token" => refresh_token} = signed_in(grace)
+      padding = String.duplicate("p", TokenBody.max_bytes())
+
+      for accept <- ["application/json", "text/html"] do
+        conn =
+          build_conn()
+          |> put_req_header("accept", accept)
+          |> put_req_header("content-type", "application/x-www-form-urlencoded")
+          |> post(
+            "/oauth/revoke",
+            URI.encode_query(%{
+              "client_id" => "ehosctl",
+              "token" => refresh_token,
+              "padding" => padding
+            })
+          )
+
+        assert %{"error" => "invalid_request"} = json_response(conn, 413)
+        assert get_resp_header(conn, "cache-control") == ["no-store"]
+      end
+
+      assert %{"access_token" => _} = refresh(refresh_token) |> json_response(200)
     end
   end
 end

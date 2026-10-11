@@ -157,7 +157,19 @@ defmodule EhosWeb.SignInController do
   # The request as it was sent, a parameter per pair, in order. Plug's parameters are not used: it
   # keeps the last of a repeated key and merges `key[]` into `key`, where RFC 8707 repeats
   # `resource`, and something in front of EHOS may read a request otherwise.
-  defp pairs(conn), do: conn.query_string |> URI.query_decoder() |> Enum.to_list()
+  defp pairs(conn), do: decode_pairs(conn.query_string)
+
+  # A query or a form body's pairs, in order. An empty segment, `a=1&&b=2`, names nothing, and
+  # Plug skips it too (#168). Decoded, it would be `{"", ""}`, as `=` is, which Plug reads as the
+  # name "".
+  defp decode_pairs(query) do
+    query
+    |> String.split("&")
+    |> Enum.reject(&(&1 == ""))
+    |> Enum.join("&")
+    |> URI.query_decoder()
+    |> Enum.to_list()
+  end
 
   # RFC 6749 §3.1: a parameter is sent at most once, except `resource` (RFC 8707 §2). No parameter
   # of the protocol has brackets in its name.
@@ -310,18 +322,7 @@ defmodule EhosWeb.SignInController do
     with [content_type] <- get_req_header(conn, "content-type"),
          {:ok, "application", "x-www-form-urlencoded", _params} <-
            Utils.content_type(content_type) do
-      pairs =
-        conn.private
-        |> Map.fetch!(:ehos_token_body)
-        # An empty segment, `a=1&&b=2`, names nothing, and the parser skips it too. Decoded, it
-        # would be `{"", ""}`, as `=` is, which the parser reads as the name "".
-        |> String.split("&")
-        |> Enum.reject(&(&1 == ""))
-        |> Enum.join("&")
-        |> URI.query_decoder()
-        |> Enum.to_list()
-
-      {:ok, pairs}
+      {:ok, conn.private |> Map.fetch!(:ehos_token_body) |> decode_pairs()}
     else
       _other -> :error
     end

@@ -69,6 +69,11 @@ GitHub (`docs/releases.md`).
   the reasons in `reasons` instead of `errors.reasons` (#340).
 - Between releases, EHOS's version is the next release's with `-dev`, `0.5.0-dev` now, in `mix.exs`
   and the chart alike (D-91).
+- Sign-in's pruner deletes expired rows in batches of a thousand, one statement each, so a backlog
+  left by a pruner disabled for long, or a database away for days, shrinks instead of timing out
+  on every pass. It also prunes used client assertions, which each token request deleted before;
+  a token request no longer deletes anything, so `sign_in_client_assertions`, like the other three
+  tables, grows while no node's pruner runs (#162).
 
 ### Removed
 
@@ -77,6 +82,16 @@ GitHub (`docs/releases.md`).
   first administrator from source is `mix run -e 'Ehos.Release.invite("you@example.com")'`, as a
   release's is `bin/ehos eval`, and writing the objects of environments from before 0.3.0 is
   `Ehos.Release.write_environment_objects()`, either way.
+
+### Fixed
+
+- Sign-in's token endpoint and userinfo answer a body too large (413), one the parsers cannot
+  decode, and text EHOS cannot store (400) in OAuth's JSON, `"error": "invalid_request"` with
+  `error_description`, uncached, and at userinfo with `WWW-Authenticate` (RFC 6750 §3.1), whatever
+  the client accepts; they were refused before the router, as the console's HTML or Phoenix's
+  `errors.detail`. So does the new revocation endpoint. The authorization and end-session
+  endpoints skip an empty pair, `a=1&&b=2`, as Plug and the token endpoint's form do, where they
+  refused it as a parameter sent twice ([#168](https://github.com/EmpoweredHouse/eh-os/issues/168)).
 
 ## [0.4.0] - 2026-10-09
 

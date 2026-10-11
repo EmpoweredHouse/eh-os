@@ -314,6 +314,19 @@ defmodule EhosWeb.ApplicationLiveTest do
     assert flash["error"] =~ "ehos.application.register"
   end
 
+  # #152: a name no application can have is not found, and not looked up. One holding a NUL is
+  # refused before that, as any text PostgreSQL cannot hold (D-49).
+  test "a name no application can have is not found", %{conn: conn} do
+    for name <- ["TaxVision", "tax_vision", String.duplicate("a", 64)] do
+      assert {:error, {:redirect, %{to: "/applications", flash: flash}}} =
+               live(conn, ~p"/applications/#{name}")
+
+      assert flash["error"] == "No application is named #{name}."
+    end
+
+    assert_raise Plug.BadRequestError, fn -> live(conn, ~p"/applications/#{"tax\0vision"}") end
+  end
+
   describe "an application administrator bound in one environment" do
     @describetag evidence: "D-31"
 

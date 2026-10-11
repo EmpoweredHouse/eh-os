@@ -70,7 +70,6 @@ defmodule Ehos.Operator.Workload do
   @typedoc "The installation's settings (`Ehos.Operator.Environment`)."
   @type settings :: Environment.t()
 
-  @application_pattern ~r/\A[a-z]([-a-z0-9]{0,61}[a-z0-9])?\z/
   @environment_pattern ~r/\A[a-z0-9]([-a-z0-9]{0,52}[a-z0-9])?\z/
   @serve_pattern ~r/\A[a-z](-?[a-z0-9])*\z/
   @path_pattern ~r/\A\/[!-~]{0,255}\z/
@@ -125,7 +124,7 @@ defmodule Ehos.Operator.Workload do
   defp people(_other), do: invalid("The deployment's people is not read.")
 
   defp spec_names(%{"application" => application, "environment" => environment}) do
-    if matches?(application, @application_pattern) and matches?(environment, @environment_pattern),
+    if Ehos.Cluster.application_name?(application) and matches?(environment, @environment_pattern),
       do: {:ok, application, environment},
       else: invalid("The deployment's application or environment is not a name EHOS gives.")
   end
@@ -200,7 +199,7 @@ defmodule Ehos.Operator.Workload do
   defp sign_in(%{"applications" => applications} = sign_in, application, serves)
        when map_size(sign_in) == 1 and is_list(applications) and length(applications) <= 16 do
     cond do
-      not Enum.all?(applications, &matches?(&1, @application_pattern)) or
+      not Enum.all?(applications, &Ehos.Cluster.application_name?/1) or
           not unique?(applications, & &1) ->
         invalid("The deployment's signIn names something other than distinct applications.")
 
