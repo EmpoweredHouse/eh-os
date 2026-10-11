@@ -7,7 +7,8 @@ defmodule EhosWeb.MeController do
   the console uses, so the API is never wider than the page. Their refusals are `APIAuth`'s, which
   records them, a parameter that does not fit, and an agent refused as My roles refuses it: its
   name, or one past a person's 200 (#344). An allowed read is not recorded, as on the console.
-  Step 10 (#343) adds the caller's activity, in pages, and their agents.
+  Step 10 (#343) adds the caller's activity, in pages, and their agents; step 14 (#375) the
+  caller's terminals, which they sign out as their settings do.
   """
 
   use EhosWeb, :controller
@@ -18,8 +19,10 @@ defmodule EhosWeb.MeController do
   alias Ehos.Audit
   alias Ehos.Credentials
   alias Ehos.RoleBindings
+  alias Ehos.SignIn.Terminals
   alias EhosWeb.AuditRows
   alias EhosWeb.MyRolesLive
+  alias EhosWeb.PersonLive.Settings
 
   @doc "The roles bound to the caller and to their agents: what My roles lists."
   def roles(conn, _params) do
@@ -64,6 +67,30 @@ defmodule EhosWeb.MeController do
     json(conn, %{agents: agents})
   end
 
+  @doc "The caller's terminals signed in (D-89), newest first, as their settings list them."
+  def terminals(conn, _params) do
+    scope = conn.assigns.current_scope
+    json(conn, %{terminals: scope |> Terminals.list(scope.person.id) |> Enum.map(&terminal/1)})
+  end
+
+  @doc """
+  Signs one of the caller's terminals out, as their settings do, recorded as `sign_in.revoke`.
+  A sign-in that is not one of theirs, or has ended, is 404 and not recorded, as by the console.
+  The scope is the caller's own, of someone not disabled (`EhosWeb.Plugs.APIAuth`), so it is never
+  refused.
+  """
+  def sign_out_terminal(conn, %{"id" => id}) do
+    scope = conn.assigns.current_scope
+
+    case Terminals.revoke(scope, scope.person.id, id) do
+      :ok ->
+        json(conn, %{signed_out: 1})
+
+      {:error, :not_found} ->
+        refuse(conn, :not_found, :not_found, Settings.terminal_refusal(:not_found))
+    end
+  end
+
   @doc "Creates an agent of the caller's, as My roles does, recorded as `agent.create`."
   def create_agent(conn, %{"name" => name}) when is_binary(name) do
     case Agents.create_agent(conn.assigns.current_scope, name) do
@@ -92,6 +119,9 @@ defmodule EhosWeb.MeController do
   end
 
   defp agent(agent), do: %{id: agent.id, name: agent.name, created_at: agent.inserted_at}
+
+  defp terminal(terminal),
+    do: Map.take(terminal, [:id, :signed_in_at, :last_used_at, :ends_at])
 
   defp role(%{binding: binding} = listed) do
     %{

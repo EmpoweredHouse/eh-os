@@ -298,7 +298,7 @@ defmodule EhosWeb.PeopleLive do
 
   def handle_event("sign_out_terminals", %{"id" => id}, socket) do
     with %Person{} = person <- Accounts.get_person(id),
-         :ok <- Terminals.revoke_all(socket.assigns.current_scope, person.id) do
+         {:ok, _count} <- Terminals.revoke_all(socket.assigns.current_scope, person.id) do
       {:noreply, put_flash(socket, :info, "Every terminal of #{person.email} is signed out.")}
     else
       nil -> {:noreply, put_flash(socket, :error, "That person no longer exists.")}
@@ -377,19 +377,32 @@ defmodule EhosWeb.PeopleLive do
   defp reading_done("agree"), do: "Agreed. The application may now read the people there."
   defp reading_done("withdraw"), do: "Withdrawn. The application's next reading is refused."
 
-  defp reading_refusal(:forbidden),
+  @doc """
+  What the people page says of a refused agreement to read the people, or its withdrawal (D-81),
+  which the API says too (`EhosWeb.AgreementController`).
+  """
+  @spec reading_refusal(atom()) :: String.t()
+  def reading_refusal(:forbidden),
     do: "Agreeing that an application may read the people needs ehos.people.manage."
 
-  defp reading_refusal(:not_found),
+  def reading_refusal(:not_found),
     do: "That application, environment or agreement no longer exists."
 
-  defp reading_refusal(:not_requested),
+  def reading_refusal(:not_requested),
     do: "That application no longer asks to read the people there."
 
   # Step 5 records the refusals.
-  defp refusal(:forbidden, _email),
+  @doc """
+  What the people page says to someone without `ehos.people.manage`, which the people API says too
+  (`EhosWeb.PeopleController`).
+  """
+  @spec manage_refusal() :: String.t()
+  def manage_refusal,
     do:
-      "Inviting, renaming and disabling people, and signing out their terminals, needs ehos.people.manage."
+      "Inviting, renaming, disabling and enabling people, and signing out their terminals, " <>
+        "needs ehos.people.manage."
+
+  defp refusal(:forbidden, _email), do: manage_refusal()
 
   defp refusal(:joined, email),
     do: "#{email} has already joined. They can ask the login page for a sign-in link."

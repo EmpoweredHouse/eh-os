@@ -17,6 +17,11 @@ words, starting with "None:".
 | --- | --- | --- |
 | GET | /api/v1 | `ehosctl versions`, and any command when this installation lacks its route |
 | GET | /api/v1/applications/:name/versions | `ehosctl apps show`; `ehosctl apps review` and `apps activate` to find a version given by a short digest |
+| GET | /api/v1/applications/:name/environments/:environment/sign-in | EmpoweredHouse/ehos-tools#110: `ehosctl apps sign-in list` |
+| POST | /api/v1/applications/:name/environments/:environment/sign-in/:client | EmpoweredHouse/ehos-tools#110: `ehosctl apps sign-in agree` |
+| DELETE | /api/v1/applications/:name/environments/:environment/sign-in/:client | EmpoweredHouse/ehos-tools#110: `ehosctl apps sign-in withdraw` |
+| POST | /api/v1/applications/:name/environments/:environment/people | EmpoweredHouse/ehos-tools#110: `ehosctl people agree` |
+| DELETE | /api/v1/applications/:name/environments/:environment/people | EmpoweredHouse/ehos-tools#110: `ehosctl people withdraw` |
 | POST | /api/v1/applications/:name/versions/:digest/activate | `ehosctl apps activate` |
 | GET | /api/v1/applications/:name/versions/:digest/review | `ehosctl apps review`; `ehosctl apps activate`, for the version it replaces |
 | POST | /api/v1/applications/manifests | `ehosctl apps register` |
@@ -36,12 +41,16 @@ words, starting with "None:".
 | POST | /api/v1/me/agents | `ehosctl agents create` |
 | GET | /api/v1/me/applications | `ehosctl apps`, `ehosctl call`, `ehosctl credential` |
 | GET | /api/v1/me/roles | `ehosctl roles` |
+| GET | /api/v1/me/terminals | EmpoweredHouse/ehos-tools#111: `ehosctl terminals` |
+| DELETE | /api/v1/me/terminals/:id | EmpoweredHouse/ehos-tools#111: `ehosctl terminals sign-out` |
+| GET | /api/v1/people-agreements | EmpoweredHouse/ehos-tools#110: `ehosctl people agreements` |
 | GET | /api/v1/people | `ehosctl people list`; `people show`, `rename`, `disable` and `enable` to find a person named by email |
 | POST | /api/v1/people | `ehosctl people invite` |
 | GET | /api/v1/people/:id | `ehosctl people show` |
 | PATCH | /api/v1/people/:id | `ehosctl people rename` |
 | POST | /api/v1/people/:id/disable | `ehosctl people disable` |
 | POST | /api/v1/people/:id/enable | `ehosctl people enable` |
+| DELETE | /api/v1/people/:id/terminals | EmpoweredHouse/ehos-tools#111: `ehosctl people sign-out` |
 | GET | /api/v1/resources | `ehosctl resources list` |
 | POST | /api/v1/resources/:name/classify | `ehosctl resources classify` |
 | GET | /api/v1/role-bindings | `ehosctl role-bindings list` |
@@ -69,7 +78,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | audit.read | `GET /api/v1/audit` |
 | credential.issue | `POST /oauth/token`: a terminal's credential for an application is a renewal of its sign-in ([D-89](adr/0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md)); its refusal is recorded otherwise than the console's, EmpoweredHouse/eh-os#376 |
 | deployment.deploy | `POST /api/v1/deployments` |
-| deployment.preview | EmpoweredHouse/eh-os#373 |
+| deployment.preview | `POST /api/v1/deployments/preview` |
 | environment.create | `POST /api/v1/environments` |
 | environment.read | `GET /api/v1/environments`, `GET /api/v1/environments/:name` |
 | environment.remove | `DELETE /api/v1/environments/:name` |
@@ -79,8 +88,8 @@ when an action has no row, a row names no action, or a route named here is not t
 | manifest.review | `GET /api/v1/applications/:name/versions/:digest/review` |
 | manifest.submit | `POST /api/v1/applications/manifests` |
 | page.open | None: opening a page of the console |
-| people.agree | EmpoweredHouse/eh-os#374 |
-| people.withdraw | EmpoweredHouse/eh-os#374 |
+| people.agree | `POST /api/v1/applications/:name/environments/:environment/people` |
+| people.withdraw | `DELETE /api/v1/applications/:name/environments/:environment/people` |
 | person.disable | `POST /api/v1/people/:id/disable` |
 | person.email_change | None: an address changes by the link mailed to it, opened in the browser |
 | person.email_change_request | None: an address changes in the browser, with the link mailed to it |
@@ -99,7 +108,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | role_binding.unbind | `DELETE /api/v1/role-bindings/:id` |
 | session.link_request | None: a sign-in link is asked for and opened in the browser |
 | session.sign_in | None: signing in to the console is the browser's; a terminal signs in through it (D-89) |
-| sign_in.agree | EmpoweredHouse/eh-os#374 |
+| sign_in.agree | `POST /api/v1/applications/:name/environments/:environment/sign-in/:client` |
 | sign_in.authorize | `GET /oauth/authorize`, in the browser: for an application's pages ([D-64](adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md)) and for `ehosctl login` (D-89) |
-| sign_in.revoke | `POST /oauth/revoke`, for the terminal that asks (`ehosctl logout`); one's other terminals, and every terminal of another person, EmpoweredHouse/eh-os#375 |
-| sign_in.withdraw | EmpoweredHouse/eh-os#374 |
+| sign_in.revoke | `POST /oauth/revoke`, for the terminal that asks (`ehosctl logout`); `DELETE /api/v1/me/terminals/:id`, `DELETE /api/v1/people/:id/terminals` |
+| sign_in.withdraw | `DELETE /api/v1/applications/:name/environments/:environment/sign-in/:client` |

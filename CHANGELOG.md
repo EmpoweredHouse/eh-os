@@ -43,6 +43,11 @@ GitHub (`docs/releases.md`).
   and a person's own activity, and lists and creates a person's agents (`docs/audit-api.md`,
   `docs/terminal-api.md`, #343), as the Audit, My activity and My roles pages do. A refused read of
   the record is recorded as `audit.read`.
+- EHOS's API lists a person's terminals and signs any of them out, and signs every terminal of
+  another person out for a people manager, as the settings and the people page do
+  (`docs/terminal-api.md`, `docs/people-api.md`, P-4, #375). Each is recorded as
+  `sign_in.revoke` with `how: "terminals"`, which the console's now say too, in place of
+  `"console"`: the record's `via` says which surface asked.
 - A person has at most 200 agents, on My roles and through the API alike: one more is refused,
   `too_many_agents`, and recorded (#344).
 - The console's Installation page and `GET /api/installation` show where the installation runs
@@ -64,6 +69,10 @@ GitHub (`docs/releases.md`).
 - `POST /api/v1/deployments/preview` answers what deploying a manifest to an environment would do,
   as the deploy page shows it before it is confirmed, and writes nothing; it is refused and recorded
   as the page is (`docs/manifest.md`, P-4, #373).
+- EHOS's API lists, agrees to and withdraws the console's two agreements: another application's
+  pages getting credentials for an application (D-70), and an application reading the people
+  (D-81), recorded and refused as the console records and refuses them
+  (`docs/agreements-api.md`, P-4, #374).
 - `GET /api/v1` says what this EHOS is and what it works with, to any credential for its API: its
   version and commit, the interfaces it produces (`ehos.api/v1`, `ehos.credential/v1`) and accepts
   (every `ehos.yaml` and manifest version), the oldest `ehosctl` it serves, and the routes of

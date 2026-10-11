@@ -4,11 +4,12 @@ After `ehosctl login`
 ([D-89](adr/0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md)),
 a terminal holds a credential for EHOS's API and knows nothing else. The calls under `/api/v1/me` tell
 it which roles the person holds, and which applications they may use: where each one is, and what
-they may do there. They also give what was done in the person's name, and list and create their
-agents. Each answers or does what the console shows or does for the same person, and needs no
+they may do there. They also give what was done in the person's name, list and create their
+agents, and list the person's terminals and sign any of them out. Each answers or does what the console shows or does for the same person, and needs no
 capability, because it reaches only what is the caller's. Set by Stage 7's step 5
 ([#328](https://github.com/EmpoweredHouse/eh-os/issues/328)), and step 10
-([#343](https://github.com/EmpoweredHouse/eh-os/issues/343)) for the activity and the agents.
+([#343](https://github.com/EmpoweredHouse/eh-os/issues/343)) for the activity and the agents, and
+step 14 ([#375](https://github.com/EmpoweredHouse/eh-os/issues/375)) for the terminals.
 
 ## Calling it
 
@@ -113,3 +114,25 @@ or one the caller has used already, is refused so, 422 `invalid`, with the reaso
 is not recorded. A person has at most 200 agents: one more is refused, 409 `too_many_agents`, and
 recorded (#344). An agent cannot be removed yet, by the console or the API, so the cap holds once
 reached.
+
+## `GET /api/v1/me/terminals` and `DELETE /api/v1/me/terminals/:id`
+
+The caller's terminals signed in through `ehosctl login`
+([D-89](adr/0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md)),
+newest first, as their settings list them, and one of them signed out, as the settings sign it out:
+
+```json
+{"terminals": [{"id": "…", "signed_in_at": "2026-10-11T08:00:00Z",
+  "last_used_at": "2026-10-11T17:40:00Z", "ends_at": "2026-10-18T08:00:00Z"}]}
+```
+
+- `id` names the sign-in, which every renewal keeps; `last_used_at` is its last renewal, and
+  `ends_at` the latest it can last, idle or not.
+- `DELETE` answers 200 `{"signed_out": 1}`: that terminal's next renewal is refused, and the
+  credentials it holds end within their ten minutes. It is recorded as `sign_in.revoke` with
+  `how: "terminals"`, where `ehosctl logout`'s, the terminal signing itself out, says `"logout"`.
+- A sign-in that is not the caller's, or has ended, is 404 `not_found`, "That terminal is signed out
+  already.", and is not recorded, as by the console: it decides nothing about anyone.
+
+A people manager signs every terminal of another person out through the people API
+([people-api.md](people-api.md)).

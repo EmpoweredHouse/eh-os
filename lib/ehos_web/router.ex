@@ -151,6 +151,29 @@ defmodule EhosWeb.Router do
       get "/applications/:name/versions", VersionController, :index
       get "/applications/:name/versions/:digest/review", VersionController, :review
       post "/applications/:name/versions/:digest/activate", VersionController, :activate
+      # P-4 (#374): the console's two agreements, D-70's and D-81's.
+      get "/applications/:name/environments/:environment/sign-in",
+          AgreementController,
+          :sign_in_requests
+
+      post "/applications/:name/environments/:environment/sign-in/:client",
+           AgreementController,
+           :sign_in_agree
+
+      delete "/applications/:name/environments/:environment/sign-in/:client",
+             AgreementController,
+             :sign_in_withdraw
+
+      get "/people-agreements", AgreementController, :people_requests
+
+      post "/applications/:name/environments/:environment/people",
+           AgreementController,
+           :people_agree
+
+      delete "/applications/:name/environments/:environment/people",
+             AgreementController,
+             :people_withdraw
+
       get "/audit", AuditController, :index
       get "/installation", InstallationController, :show
     end
@@ -163,6 +186,9 @@ defmodule EhosWeb.Router do
       get "/activity", MeController, :activity
       get "/agents", MeController, :agents
       post "/agents", MeController, :create_agent
+      # P-4 (#375): one's terminals, signed out as one's settings sign them out.
+      get "/terminals", MeController, :terminals
+      delete "/terminals/:id", MeController, :sign_out_terminal
     end
 
     scope prefix <> "/people", EhosWeb do
@@ -179,6 +205,8 @@ defmodule EhosWeb.Router do
       patch "/:id", PeopleController, :update
       post "/:id/disable", PeopleController, :disable
       post "/:id/enable", PeopleController, :enable
+      # P-4 (#375): every terminal of a person, signed out as the people page signs them out.
+      delete "/:id/terminals", PeopleController, :sign_out_terminals
     end
   end
 
