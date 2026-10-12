@@ -16,7 +16,7 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | 2 · The installation code in one place | ☑ merged on 12 October 2026; Cluster passed on `main` | [#404](https://github.com/EmpoweredHouse/eh-os/issues/404); ehos-tools#143, PR ehos-tools#145 (the package), `ehos_platform-v0.1.0`; PR #409 (the pin) |
 | 3 · The platform plane's foundation and `doctor` (ehos-tools) | ☑ merged on 12 October 2026; T-13 accepted by the user the same day | [#406](https://github.com/EmpoweredHouse/eh-os/issues/406); ehos-tools#146, PR ehos-tools#147 |
 | 4 · `server up`, `down`, `status`, `tunnel` (ehos-tools) | ☑ merged on 12 October 2026; run on Oracle Cloud the same day | [#415](https://github.com/EmpoweredHouse/eh-os/issues/415); ehos-tools#153, PR ehos-tools#156 |
-| 5 · `install` (ehos-tools) | ◐ started on 12 October 2026 | [#421](https://github.com/EmpoweredHouse/eh-os/issues/421); ehos-tools#161 |
+| 5 · `install` (ehos-tools) | ◐ started on 12 October 2026; the run on Oracle Cloud by hand is left | [#421](https://github.com/EmpoweredHouse/eh-os/issues/421); ehos-tools#161, PR ehos-tools#163 |
 | 6 · `upgrade` (both) | ☐ | |
 | 7 · The Mix tasks go, and the server check drives `ehosctl` | ☐ | |
 | 8 · The closing test | ☐ | |
@@ -25,8 +25,10 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 **Current:** steps 2 to 4 are done. `ehosctl server` made, reached, read and removed a server on
 Oracle Cloud with the binary alone, and reads Stage 10's server, made with Mix, in place.
 
-**Next:** step 5, `ehosctl install` (#421), started: EHOS by version through `release.json`, what
-runs written into the Helm release, and the installation's CA kept for `login` (T-14).
+**Next:** step 5, `ehosctl install` (#421): its pull request is ehos-tools#163; then the run on
+Oracle Cloud, with the user's consent. `ehosctl` 0.5.0 was released from another session with
+`server`; step 7's "`ehosctl` 0.5.0 is released with the platform plane" becomes the release
+after `install` and `upgrade`.
 
 ## Context
 
