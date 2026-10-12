@@ -21,19 +21,15 @@ opened, follow-ups included, is under the
 | 5 · The conformance suite in CI | merged on 2 October 2026 (PR #158, `ace0b79`): the conformance build, `mix ehos.conformance` and the CI job `Conformance`; follow-ups #156 (where a local run listens, and its time) and #157 (the runner in a container, not on the host's Python) | `mix ehos.conformance` locally on `68472f7` against the suite at `release-v5.3.1`: 38 modules of the Basic OP plan and 2 of the Config OP plan, every failure, warning and skip the listed ones. CI on `68472f7` (run 37050540720): Check, Conformance and Cluster not finished at the time of writing |
 | 6 · The browser-session Plug in `eh_os_contract_auth` | done on 2 October 2026, in `eh-os-contract`, by its PRs #82 and #84–#88; [eh-os-contract#78](https://github.com/EmpoweredHouse/eh-os-contract/issues/78) and #83 closed. `main` there is `da9f56f`; no tag carries it yet, `v0.2.1` is the last | eh-os-contract's own CI on each of its pull requests |
 | 7 · The template and `ehos-ledger` sign people in | ☑ [#197](https://github.com/EmpoweredHouse/eh-os/issues/197). Done outside EHOS on 3 October 2026: [ehos-tools#13](https://github.com/EmpoweredHouse/ehos-tools/pull/13) for [ehos-tools#8](https://github.com/EmpoweredHouse/ehos-tools/issues/8), tagged `ehos_app-v0.3.0`; [ehos-ledger#5](https://github.com/EmpoweredHouse/ehos-ledger/pull/5). Then [ehos-ledger#6](https://github.com/EmpoweredHouse/ehos-ledger/pull/6), pages that act as the person, merged on 11 October 2026 (`ece1675`); its image `ghcr.io/empoweredhouse/ehos-ledger@sha256:b05ff29313806d477670ef96ba1dfa50617e5f2303076546460653802be4cf5c` (run 38178291779) | Before 6 October, ehos-tools#13: `mix check` in `packages/ehos_app`, 75 tests; a project generated from it passes `mix precommit` and its manifest carries `sign_in`. From then on: #197 |
-| 8 · The closing test | ◐ [#198](https://github.com/EmpoweredHouse/eh-os/issues/198). Before 6 October: 8a, D-66's race test (#123), merged on 2 October 2026 (PR #160, `786afe1`), and its follow-up #159 (PR #166, `fdb012b`); the cluster test and D-88 in PR #316 (draft), waiting for ehos-ledger#6's image | 8a: the test passes, and fails with "the second call did not wait" when `lock_bindings(:shared)` is taken out of the renewal (checked by its review). #159: the exchange's test fails the same way when it is taken out of `exchange_decided/5`. From then on: #198 |
-| 9 · Close the stage | ◐ [#199](https://github.com/EmpoweredHouse/eh-os/issues/199): no release, and the follow-ups sorted (the user, 9 October 2026); #164 closed. The fixes merged on 11 October 2026: #152 (PR #306, `2127040`), #168 (PR #309, `2d68f39`), #121 (PR #310, `098330b`), #162 (PR #312, `7088623`); open follow-ups #307, #308, #311 | — |
+| 8 · The closing test | ☑ [#198](https://github.com/EmpoweredHouse/eh-os/issues/198). Before 6 October: 8a, D-66's race test (#123), merged on 2 October 2026 (PR #160, `786afe1`), and its follow-up #159 (PR #166, `fdb012b`); the cluster test and D-88 merged on 12 October 2026 (PR #316, `6a8eaf2`) | 8a: the test passes, and fails with "the second call did not wait" when `lock_bindings(:shared)` is taken out of the renewal (checked by its review). #159: the exchange's test fails the same way when it is taken out of `exchange_decided/5`. From then on: #198 |
+| 9 · Close the stage | ☑ [#199](https://github.com/EmpoweredHouse/eh-os/issues/199): the evidence record, [stage-9.md](../evidence/stage-9.md); no release, and the follow-ups sorted (the user, 9 October 2026); #164 closed. The fixes merged on 11 October 2026: #152 (PR #306, `2127040`), #168 (PR #309, `2d68f39`), #121 (PR #310, `098330b`), #162 (PR #312, `7088623`); the open follow-ups are under Left open in the record | [stage-9.md](../evidence/stage-9.md) |
 
-**Current:** steps 0 to 6 are done (1 and 2 October 2026), and EHOS's `main` now serves real
-clients of sign-in: an application whose `ehos.yaml/v2` declares `sign_in` and whose deployment is
-active gets a client key from the operator and is a client (`Ehos.SignIn.Clients.Deployments`);
-its pages get credentials for another application it names once that application's side agrees
-on its environment tab (D-70). No release carries it yet: 0.3.0 is the last tag. Step 6 is done
-in `eh-os-contract` (`da9f56f`, untagged), and step 8a, D-66's race test, is merged, with its
-follow-up #159 (the code exchange's race). Step 4's follow-up #124, part 1 (a token request's
-repeated parameters refused), is merged (PR #167, `079ae14`), and userinfo's repeated
-`access_token` with it is on `stage-9/09d-repeated-token-params` (PR #169); part 2, how many
-refusal rows a client may write, waits for the user's decision.
+**Current: the stage is closed** on the merge of its evidence record,
+[stage-9.md](../evidence/stage-9.md), without a release of EHOS (the user, 9 October 2026, #199).
+EHOS's `main` serves sign-in to the pages of the applications it deploys: the closing test signs a
+person in to ehos-ledger through EHOS on the local cluster, keeps them working past a credential's
+lifetime, stops them when their binding is removed, and gives ledger's pages journal's credential
+once journal's side agrees (D-70, D-88). The follow-ups left open stay under the milestone.
 
 **Order of the steps (the user's choice, 2 October 2026; amended the same day for #133–#135).**
 What waited for Stage 5 was only what touches the code its closing test exercises, and Stage 5 is
@@ -57,10 +53,7 @@ closed:
 - **Then step 3**, with the other applications' addresses from D-68, and clients derived from
   deployments wired into step 4's provider; then steps 5, 7 and 8.
 
-**Next (12 October 2026):** ehos-ledger#6 is merged and PR #316's closing test runs against its
-image by digest; #316 is ready for the Cluster job. Once it is merged, step 9 (#199): the evidence
-record, ROADMAP's status line and this plan's status; no release and no next stage (the user,
-9 October 2026), and the open follow-ups stay under this milestone.
+**Next:** nothing in this stage. Its follow-ups are taken up by priority (`CONTRIBUTING.md`).
 
 ## Context
 
