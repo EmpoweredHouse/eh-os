@@ -15,7 +15,7 @@ defmodule Mix.Tasks.Ehos.Server do
   `~/.ssh/ehos_oci` unless `--ssh-key` names another, and the provider's credentials where its own
   tools keep them: an API key in `~/.oci/config`, an AWS profile in `~/.aws`, or Google's
   Application Default Credentials (`gcloud auth application-default login`). The installation's
-  files are in `~/.ehos/<name>`; see `Ehos.Dev.Server`.
+  files are in `~/.ehos/<name>`; see `EhosPlatform.Server`.
 
   ## Options
 
@@ -56,7 +56,7 @@ defmodule Mix.Tasks.Ehos.Server do
   use Mix.Task
   use Boundary, classify_to: Ehos.Dev
 
-  alias Ehos.Dev.Server
+  alias EhosPlatform.Server
 
   @switches [
     name: :string,
@@ -99,6 +99,7 @@ defmodule Mix.Tasks.Ehos.Server do
       ])
       |> Keyword.put(:ssh_from, Keyword.get_values(options, :ssh_from))
       |> Keyword.put(:progress, progress)
+      |> Keyword.put(:source, Ehos.Dev.source())
 
     # The size is the server's, which only `up` changes; another command would ignore it.
     resized? = Enum.any?([:ocpus, :memory_gb, :instance_type], &Keyword.has_key?(options, &1))

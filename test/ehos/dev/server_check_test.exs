@@ -7,8 +7,8 @@ defmodule Ehos.Dev.ServerCheckTest do
   import Mox
 
   alias Ehos.Dev.CommandRunnerMock
-  alias Ehos.Dev.Server.Provider
   alias Ehos.Dev.ServerCheck
+  alias EhosPlatform.Server.Provider
 
   doctest ServerCheck
 

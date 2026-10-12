@@ -7,7 +7,7 @@ defmodule Ehos.Dev.Doctor do
   to fix it.
   """
 
-  alias Ehos.Dev.CommandRunner
+  alias EhosPlatform.CommandRunner
 
   @typedoc "The outcome of one check, with a sentence a developer can act on."
   @type check :: {:ok | :error, name :: String.t(), message :: String.t()}
@@ -30,7 +30,7 @@ defmodule Ehos.Dev.Doctor do
 
   ## Options
 
-    * `:runner` — the `Ehos.Dev.CommandRunner` to use. Defaults to running real programs.
+    * `:runner` — the `EhosPlatform.CommandRunner` to use. Defaults to running real programs.
     * `:tool_versions` — the contents of `.tool-versions`. Defaults to reading the file from the
       current directory.
     * `:runtime` — the Erlang/OTP and Elixir versions in use, as

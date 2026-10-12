@@ -4,9 +4,9 @@ defmodule Ehos.Dev.ServerCheck do
   (#259, D-85). It does what a person did by hand on #233, in the same order, each step timed, so
   a run can be compared with Stage 10's 23.4 minutes:
 
-    1. the server made from nothing (`Ehos.Dev.Server.up/1`);
-    2. the tunnel to its API server (`Ehos.Dev.Server.tunnel/1`);
-    3. EHOS installed by digest (`Ehos.Dev.Install.server/1`);
+    1. the server made from nothing (`EhosPlatform.Server.up/1`);
+    2. the tunnel to its API server (`EhosPlatform.Server.tunnel/1`);
+    3. EHOS installed by digest (`EhosPlatform.Install.server/1`);
     4. `ehos-ledger` deployed through the functions the console calls, by the script the Cluster
        job's closing test runs in the governance pod (`Ehos.FirstDeployment`);
     5. ledger serving at its address: a command recorded with a credential EHOS issued;
@@ -26,10 +26,10 @@ defmodule Ehos.Dev.ServerCheck do
   repository, so this and the Cluster job's closing test deploy the same way.
   """
 
-  alias Ehos.Dev.CommandRunner
-  alias Ehos.Dev.Install
-  alias Ehos.Dev.Server
-  alias Ehos.Dev.TmpDir
+  alias EhosPlatform.CommandRunner
+  alias EhosPlatform.Install
+  alias EhosPlatform.Server
+  alias EhosPlatform.TmpDir
 
   # The application Stage 5's closing test deploys (Ehos.FirstDeployment reads it from here): an
   # index for linux/amd64 and arm64, so it runs on Oracle's Ampere and on GCP's x86 alike.
@@ -103,11 +103,11 @@ defmodule Ehos.Dev.ServerCheck do
       never touched.
     * `:token` and `:username` — the pull credential for `ghcr.io`, which must read both EHOS's
       and ehos-ledger's packages. Default to `GHCR_TOKEN` and `GHCR_USERNAME`.
-    * The options of `Ehos.Dev.Server.up/1`, passed on to it: `:provider`, `:region`, `:ssh_key`,
+    * The options of `EhosPlatform.Server.up/1`, passed on to it: `:provider`, `:region`, `:ssh_key`,
       `:ssh_from` and the rest, never `:replace`.
     * `:up`, `:tunnel`, `:install`, `:remote` — the functions the steps call. Default to
-      `Ehos.Dev.Server`'s and `Ehos.Dev.Install`'s; for tests.
-    * `:runner`, `:progress`, `:sleep` — as for `Ehos.Dev.Server`.
+      `EhosPlatform.Server`'s and `EhosPlatform.Install`'s; for tests.
+    * `:runner`, `:progress`, `:sleep` — as for `EhosPlatform.Server`.
     * `:http` — makes one HTTPS request from Req's options. Defaults to Req; for tests.
     * `:budget` — minutes after which no step is started, 35 unless given. A step started before
       then runs to its own bounds.
@@ -180,7 +180,7 @@ defmodule Ehos.Dev.ServerCheck do
   end
 
   @doc """
-  Removes the installation's server when a run made one: `Ehos.Dev.Server.down/1`, without a
+  Removes the installation's server when a run made one: `EhosPlatform.Server.down/1`, without a
   question. When nothing was made, no variables were written, it says so and succeeds, so a CI
   job can run it whatever happened before. Takes `run/1`'s options, and `:down`, the function it
   calls, for tests.
@@ -218,7 +218,7 @@ defmodule Ehos.Dev.ServerCheck do
     }
   end
 
-  # What Ehos.Dev.Server reads, and never `:replace`: a run does not replace a server it finds.
+  # What EhosPlatform.Server reads, and never `:replace`: a run does not replace a server it finds.
   defp server_opts(opts, name) do
     opts
     |> Keyword.take([
@@ -236,8 +236,10 @@ defmodule Ehos.Dev.ServerCheck do
       :runner,
       :progress,
       :sleep,
-      :detect_address
+      :detect_address,
+      :source
     ])
+    |> Keyword.put_new_lazy(:source, &Ehos.Dev.source/0)
     |> Keyword.put(:name, name)
   end
 
@@ -263,6 +265,7 @@ defmodule Ehos.Dev.ServerCheck do
       target = %Install{
         context: "ehos-#{ctx.name}",
         host: host,
+        source: Keyword.fetch!(ctx.server_opts, :source),
         kubeconfig: Path.join(ctx.dir, "kubeconfig"),
         runner: ctx.runner,
         progress: ctx.progress,
@@ -881,7 +884,7 @@ defmodule Ehos.Dev.ServerCheck do
   @oci_env ~w(OCI_TENANCY_OCID OCI_USER_OCID OCI_FINGERPRINT OCI_REGION OCI_PRIVATE_KEY)
 
   @doc """
-  Writes Oracle's API key where OpenTofu's provider and `Ehos.Dev.Server` read it, `~/.oci/config`
+  Writes Oracle's API key where OpenTofu's provider and `EhosPlatform.Server` read it, `~/.oci/config`
   and a key file beside it, from #{Enum.join(@oci_env, ", ")}: a CI job's secrets (D-85). With
   none of them set it does nothing, and the configuration a person keeps is read as it is. A file
   already there is never overwritten: one with the same contents, as an earlier step of the same

@@ -4,7 +4,7 @@ defmodule Ehos.Dev.Cluster do
 
   The cluster is k3d's, described by `deploy/k3d/ehos.yaml`: its name, the port the ingress is
   published on and the registry the image is pushed to are read from that file, so there is one
-  place to change them. Everything runs through `Ehos.Dev.CommandRunner`, and every `helm` and
+  place to change them. Everything runs through `EhosPlatform.CommandRunner`, and every `helm` and
   `kubectl` call names the cluster's context, so no other cluster is ever touched.
 
   EHOS answers on `https://ehos.localhost`, on this machine and inside the cluster (D-45), and each
@@ -28,8 +28,8 @@ defmodule Ehos.Dev.Cluster do
   Each returns `{:ok, message}` or `{:error, message}`, where the message says what to do next.
   """
 
-  alias Ehos.Dev.CommandRunner
-  alias Ehos.Dev.Install
+  alias EhosPlatform.CommandRunner
+  alias EhosPlatform.Install
 
   @config_file "deploy/k3d/ehos.yaml"
   @ca_file "_build/k3d/ca.crt"
@@ -38,7 +38,7 @@ defmodule Ehos.Dev.Cluster do
   @namespace "ehos-system"
 
   # D-62: the installation's CA and its Secret, kept in cert-manager's namespace
-  # (Ehos.Dev.Install).
+  # (EhosPlatform.Install).
   @cert_manager_namespace "cert-manager"
 
   @enforce_keys [:name, :https_port, :registry, :registry_port]
@@ -169,7 +169,7 @@ defmodule Ehos.Dev.Cluster do
 
   ## Options
 
-    * `:runner` — the `Ehos.Dev.CommandRunner` to use. Defaults to running real programs.
+    * `:runner` — the `EhosPlatform.CommandRunner` to use. Defaults to running real programs.
     * `:config` — the contents of the k3d configuration. Defaults to reading `#{@config_file}`.
     * `:port_free?` — a function telling whether a TCP port on this machine is free. Defaults to
       `port_free?/2` with its defaults, which for a privileged port such as 443 can only see
@@ -407,7 +407,13 @@ defmodule Ehos.Dev.Cluster do
 
   # D-79: the local cluster as an installation's target, its console at ehos.localhost.
   defp target(cluster, runner, progress),
-    do: %Install{context: context(cluster), host: @host, runner: runner, progress: progress}
+    do: %Install{
+      context: context(cluster),
+      host: @host,
+      source: Ehos.Dev.source(),
+      runner: runner,
+      progress: progress
+    }
 
   # D-72: the Dockerfile reads the token from the build secret `github_token`. It is handed to
   # `docker build` as a file only this user may read, never as an argument, and deleted after the

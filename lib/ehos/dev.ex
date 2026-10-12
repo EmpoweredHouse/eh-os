@@ -12,14 +12,18 @@ defmodule Ehos.Dev do
     exports: [
       Chart,
       Cluster,
-      CommandRunner,
-      CommandRunner.System,
       Doctor,
       EhosYamlDoc,
-      Install,
       Ledger,
       Review,
-      Server,
       Tofu
     ]
+
+  @doc """
+  What eh-os's tooling installs: this checkout's chart and OpenTofu modules (D-92), the source
+  `EhosPlatform` is given by `mix ehos.cluster`, `mix ehos.server`, `mix ehos.install` and the
+  server check. `ehosctl` gives it a release instead.
+  """
+  @spec source() :: EhosPlatform.Source.t()
+  def source, do: EhosPlatform.Source.checkout(File.cwd!())
 end

@@ -13,8 +13,8 @@ defmodule Ehos.Dev.Ledger do
   """
 
   alias Ehos.Dev.Cluster
-  alias Ehos.Dev.CommandRunner
-  alias Ehos.Dev.TmpDir
+  alias EhosPlatform.CommandRunner
+  alias EhosPlatform.TmpDir
 
   @source "test/apps/ledger"
   @manifest "test/apps/ledger/deploy/ledger.yaml"

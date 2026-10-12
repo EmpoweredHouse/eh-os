@@ -37,8 +37,8 @@ defmodule Mix.Tasks.Ehos.Server.Check do
   use Mix.Task
   use Boundary, classify_to: Ehos.Dev
 
-  alias Ehos.Dev.Install
   alias Ehos.Dev.ServerCheck
+  alias EhosPlatform.Install
 
   @switches [
     digest: :string,
