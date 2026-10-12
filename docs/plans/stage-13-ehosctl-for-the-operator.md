@@ -16,19 +16,20 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | 2 · The installation code in one place | ☑ merged on 12 October 2026; Cluster passed on `main` | [#404](https://github.com/EmpoweredHouse/eh-os/issues/404); ehos-tools#143, PR ehos-tools#145 (the package), `ehos_platform-v0.1.0`; PR #409 (the pin) |
 | 3 · The platform plane's foundation and `doctor` (ehos-tools) | ☑ merged on 12 October 2026; T-13 accepted by the user the same day | [#406](https://github.com/EmpoweredHouse/eh-os/issues/406); ehos-tools#146, PR ehos-tools#147 |
 | 4 · `server up`, `down`, `status`, `tunnel` (ehos-tools) | ☑ merged on 12 October 2026; run on Oracle Cloud the same day | [#415](https://github.com/EmpoweredHouse/eh-os/issues/415); ehos-tools#153, PR ehos-tools#156 |
-| 5 · `install` (ehos-tools) | ◐ started on 12 October 2026; the run on Oracle Cloud by hand is left | [#421](https://github.com/EmpoweredHouse/eh-os/issues/421); ehos-tools#161, PR ehos-tools#163 |
+| 5 · `install` (ehos-tools) | ☑ merged on 12 October 2026; run on Oracle Cloud the same day | [#421](https://github.com/EmpoweredHouse/eh-os/issues/421); ehos-tools#161, PR ehos-tools#163 |
 | 6 · `upgrade` (both) | ☐ | |
 | 7 · The Mix tasks go, and the server check drives `ehosctl` | ☐ | |
 | 8 · The closing test | ☐ | |
 | 9 · Close the stage | ☐ | |
 
-**Current:** steps 2 to 4 are done. `ehosctl server` made, reached, read and removed a server on
-Oracle Cloud with the binary alone, and reads Stage 10's server, made with Mix, in place.
+**Current:** steps 2 to 5 are done. On Oracle Cloud, `ehosctl` made a server, installed EHOS
+0.5.0 on it by version, recorded what runs in the Helm release, kept the installation and its CA for
+`login`, and removed the server, with the binary alone. `ehosctl` 0.5.0 was released from another
+session with `server` and without `install`; step 7's release of `ehosctl` is the one after
+`install` and `upgrade`.
 
-**Next:** step 5, `ehosctl install` (#421): its pull request is ehos-tools#163; then the run on
-Oracle Cloud, with the user's consent. `ehosctl` 0.5.0 was released from another session with
-`server`; step 7's "`ehosctl` 0.5.0 is released with the platform plane" becomes the release
-after `install` and `upgrade`.
+**Next:** step 6, `ehosctl upgrade`: it reads what runs and the release's status (a failed or
+pending last revision, #421), the versions after it and their notes, and refuses a downgrade.
 
 ## Context
 
