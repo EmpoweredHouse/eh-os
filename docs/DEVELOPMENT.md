@@ -250,8 +250,8 @@ a classic personal one, not an installation token of the App.
 To run it on your own machine, start from no cluster (`mix ehos.cluster down`). The release is read
 with `EHOS_RELEASE_TOKEN`, else the token the build takes (`GITHUB_TOKEN` or `gh auth token`), which
 must read eh-os; `GHCR_TOKEN` is a classic token with `read:packages` alone, since it becomes the
-pull credential every environment is given, and `up` writes it, so the Secret below is not created
-by hand. The upgrade test runs with `EHOS_CLUSTER_FROM_RELEASE=1`, and is skipped without it:
+pull credential every environment is given, and `up` writes it, so the Secret in "A private
+registry" is not created by hand. The upgrade test runs with `EHOS_CLUSTER_FROM_RELEASE=1`, and is skipped without it:
 
 ```bash
 GHCR_USERNAME=<your GitHub user> GHCR_TOKEN=<a token with read:packages> mix ehos.cluster up --from-release newest
