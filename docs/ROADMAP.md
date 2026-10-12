@@ -1,6 +1,6 @@
 # Roadmap
 
-**Status: Stage 6 (application template) is in progress, on TaxVision; its plan is [stage-6-application-template.md](plans/stage-6-application-template.md), and its [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/7) holds what it opens.** Stage 9 (browser sign-in) closed on the merge of its record, without a release of EHOS, with its closing test passing on the local cluster and D-88 carried by EHOS 0.5.0 ([evidence](evidence/stage-9.md)). Stage 7 (`ehosctl`) closed on the merge of its record, without a release of EHOS, with `ehosctl` 0.3.0 released and a generated project's CI running `ehosctl verify` ([evidence](evidence/stage-7.md)). Stage 11 closed with EHOS 0.4.0, with appunite-equipment offering EHOS's people on Stage 10's server ([evidence](evidence/stage-11.md)). Stage 12 closed on the merge of its record, without a release and with its runs on AWS and GCP open in #273 ([evidence](evidence/stage-12.md)). Stage 10 closed on the merge of its record, without a release ([evidence](evidence/stage-10.md)). Stage 5 closed with EHOS 0.3.0 ([evidence](evidence/stage-5.md)), Stage 4 with EHOS 0.2.0 ([evidence](evidence/stage-4.md)), Stage 3 with EHOS 0.1.0 ([evidence](evidence/stage-3.md)).
+**Status: Stage 6 (application template) is in progress, on TaxVision; its plan is [stage-6-application-template.md](plans/stage-6-application-template.md), and its [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/7) holds what it opens.** Stage 15 (logs and traces through EHOS) started on 12 October 2026 beside it; its plan is [stage-15-logs-and-traces-through-ehos.md](plans/stage-15-logs-and-traces-through-ehos.md), and its [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/8) holds what it opens. Stage 9 (browser sign-in) closed on the merge of its record, without a release of EHOS, with its closing test passing on the local cluster and D-88 carried by EHOS 0.5.0 ([evidence](evidence/stage-9.md)). Stage 7 (`ehosctl`) closed on the merge of its record, without a release of EHOS, with `ehosctl` 0.3.0 released and a generated project's CI running `ehosctl verify` ([evidence](evidence/stage-7.md)). Stage 11 closed with EHOS 0.4.0, with appunite-equipment offering EHOS's people on Stage 10's server ([evidence](evidence/stage-11.md)). Stage 12 closed on the merge of its record, without a release and with its runs on AWS and GCP open in #273 ([evidence](evidence/stage-12.md)). Stage 10 closed on the merge of its record, without a release ([evidence](evidence/stage-10.md)). Stage 5 closed with EHOS 0.3.0 ([evidence](evidence/stage-5.md)), Stage 4 with EHOS 0.2.0 ([evidence](evidence/stage-4.md)), Stage 3 with EHOS 0.1.0 ([evidence](evidence/stage-3.md)).
 Stages are ordered by what each one needs from the one before, not by a calendar. A stage ends when
 its "done when" is true and there is evidence for it, per [TESTING.md](TESTING.md). A stage that
 takes longer than hoped is information, not failure.
@@ -384,9 +384,10 @@ working when it expires.
 
 ## Stage 15 · Logs and traces through EHOS
 
-*Comes after Stage 8, whose ephemeral environments are run by people who do not hold the cluster,
-and whose secrets hold an external destination's credential; numbered after Stage 14 because stage
-numbers already cited are never shifted. Its record is
+*Planned in [stage-15-logs-and-traces-through-ehos.md](plans/stage-15-logs-and-traces-through-ehos.md).
+Needs Stages 5 and 7, not Stage 8: an external destination's credential is the installation's, named
+in the chart's values; started on 12 October 2026 and numbered after Stage 14 because stage numbers
+already cited are never shifted. Its record is
 [D-93](adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md).*
 
 **What it is for.** To let the people who deploy and run an application see its logs, and follow one
@@ -408,7 +409,7 @@ piece of work across applications, as EHOS decides from their roles and without 
 - The template sends traces with the OpenTelemetry SDK and puts the correlation identifier on its
   log lines.
 
-**Done when** a developer bound on one application deploys it to an ephemeral environment, sees why
+**Done when** a developer bound on one application deploys it to an environment, sees why
 it failed to start in the console and with `ehosctl logs`, and is refused another application's logs
 with the refusal recorded; a workload that claims another application's name still lands in its own;
 and with the collector and the store stopped, every application keeps serving and committing.
