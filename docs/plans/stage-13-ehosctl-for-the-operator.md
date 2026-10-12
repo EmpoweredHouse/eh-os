@@ -16,7 +16,7 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | 2 · The installation code in one place | ☑ merged on 12 October 2026; Cluster passed on `main` | [#404](https://github.com/EmpoweredHouse/eh-os/issues/404); ehos-tools#143, PR ehos-tools#145 (the package), `ehos_platform-v0.1.0`; PR #409 (the pin) |
 | 3 · The platform plane's foundation and `doctor` (ehos-tools) | ☑ merged on 12 October 2026; T-13 accepted by the user the same day | [#406](https://github.com/EmpoweredHouse/eh-os/issues/406); ehos-tools#146, PR ehos-tools#147 |
 | 4 · `server up`, `down`, `status`, `tunnel` (ehos-tools) | ☑ merged on 12 October 2026; run on Oracle Cloud the same day | [#415](https://github.com/EmpoweredHouse/eh-os/issues/415); ehos-tools#153, PR ehos-tools#156 |
-| 5 · `install` (ehos-tools) | ☐ | |
+| 5 · `install` (ehos-tools) | ◐ started on 12 October 2026 | [#421](https://github.com/EmpoweredHouse/eh-os/issues/421); ehos-tools#161 |
 | 6 · `upgrade` (both) | ☐ | |
 | 7 · The Mix tasks go, and the server check drives `ehosctl` | ☐ | |
 | 8 · The closing test | ☐ | |
@@ -25,8 +25,8 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 **Current:** steps 2 to 4 are done. `ehosctl server` made, reached, read and removed a server on
 Oracle Cloud with the binary alone, and reads Stage 10's server, made with Mix, in place.
 
-**Next:** step 5, `ehosctl install`: EHOS by version through `release.json`, the version written
-into the Helm release, and the installation's CA kept for `login` (T-14).
+**Next:** step 5, `ehosctl install` (#421), started: EHOS by version through `release.json`, what
+runs written into the Helm release, and the installation's CA kept for `login` (T-14).
 
 ## Context
 
@@ -194,11 +194,21 @@ Ends with it merged and D-92 accepted.
 
 ### 5 · `install` (ehos-tools)
 
-- `ehosctl install --version V` (the newest release by default) resolves `V` to the image's digest,
-  the chart and the modules through `release.json`, so nobody copies a digest. The registry
-  credential as today (`GHCR_TOKEN`).
-- What it installed goes into the Helm release's values, for `upgrade` to read.
-- Ends with EHOS installed by version on a server made in step 4, and on a local k3d cluster.
+- `ehosctl install [--installation N] [--version V] [--host H]` on the platform plane, on
+  `EhosPlatform.Install` through `Ehosctl.PlatformRunner`, into the server `ehosctl server` made
+  and its tunnel.
+- `--version V`, the newest release by default, is resolved through its `release.json`: the image
+  by digest and the chart by digest, so nobody copies a digest. The registry credential as today
+  (`GHCR_TOKEN`), needed only until the cluster holds it.
+- The version, the image's digest and the chart's digest go into the Helm release's values
+  (D-92), and `install` reads them back first: the same version again installs it again, another
+  is refused and left to `upgrade` (step 6).
+- The installation goes into `config.json` under its name, with the console's URL and the
+  installation's CA (T-13, T-14), so `ehosctl login --installation N` needs no `EHOSCTL_CA_FILE`.
+- A local k3d cluster stays `mix ehos.cluster`'s, from a checkout: the Cluster job's upgrade test
+  (step 6) runs through Mix, and nothing in this stage installs k3d with `ehosctl`.
+- Ends with EHOS installed by version on a server made with `ehosctl server up` on Oracle Cloud,
+  signed in to with `ehosctl login`, and the server removed, by hand, with the user's consent.
 
 ### 6 · `upgrade` (both)
 
