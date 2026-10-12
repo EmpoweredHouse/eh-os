@@ -779,16 +779,6 @@ defmodule Ehos.Dev.ClusterTest do
         match?({"kubectl", [_, _, "get", "secret" | _]}, {program, args}) ->
           {ca_output, 0}
 
-        match?({"kubectl", [_, _, "-n", _, "get", "deployment/ehos-governance"]}, {program, args}) ->
-          if Keyword.get(opts, :installed, false),
-            do: {"deployment.apps/ehos-governance\n", 0},
-            else: {~s|Error from server (NotFound): deployments "ehos-governance" not found\n|, 1}
-
-        match?({"helm", ["pull", _reference, "--destination", _dir | _]}, {program, args}) ->
-          [_pull, _reference, _destination, dir | _] = args
-          File.write!(Path.join(dir, "ehos-0.6.0.tgz"), "")
-          {"Pulled\n", 0}
-
         match?({"k3d", ["cluster", "get", _, "--output", "json"]}, {program, args}) ->
           {k3d_description(published), 0}
 
@@ -800,7 +790,7 @@ defmodule Ehos.Dev.ClusterTest do
           build
 
         true ->
-          answer(program, args, state.exists, push_output)
+          answer(program, args, state.exists, push_output, Keyword.get(opts, :installed, false))
       end
     end)
 
@@ -836,15 +826,28 @@ defmodule Ehos.Dev.ClusterTest do
   defp pull_credential(false),
     do: {~s|Error from server (NotFound): secrets "ehos-pull-credential" not found\n|, 1}
 
-  defp answer("k3d", ["cluster", "get" | _], exists?, _push),
+  # Whether EHOS is installed, as `up --from-release` asks before it installs a release.
+  defp answer("kubectl", [_, _, "-n", _, "get", "deployment/ehos-governance"], _, _, true),
+    do: {"deployment.apps/ehos-governance\n", 0}
+
+  defp answer("kubectl", [_, _, "-n", _, "get", "deployment/ehos-governance"], _, _, false),
+    do: {~s|Error from server (NotFound): deployments "ehos-governance" not found\n|, 1}
+
+  # A release's chart, pulled into the directory named, as `helm pull` saves it.
+  defp answer("helm", ["pull", _reference, "--destination", dir | _], _, _, _) do
+    File.write!(Path.join(dir, "ehos-0.6.0.tgz"), "")
+    {"Pulled\n", 0}
+  end
+
+  defp answer("k3d", ["cluster", "get" | _], exists?, _push, _installed?),
     do: if(exists?, do: {"", 0}, else: {"not found", 1})
 
-  defp answer("docker", ["push" | _], _exists?, push_output), do: {push_output, 0}
+  defp answer("docker", ["push" | _], _exists?, push_output, _installed?), do: {push_output, 0}
 
-  defp answer("helm", ["package" | _], _exists?, _push),
+  defp answer("helm", ["package" | _], _exists?, _push, _installed?),
     do: {"Successfully packaged chart and saved it to: /tmp/x/ehos-0.1.0.tgz\n", 0}
 
-  defp answer(_program, _args, _exists?, _push), do: {"", 0}
+  defp answer(_program, _args, _exists?, _push, _installed?), do: {"", 0}
 
   # What `k3d cluster get --output json` prints, trimmed to what is read, after a line on stderr.
   defp k3d_description(published) do

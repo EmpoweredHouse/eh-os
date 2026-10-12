@@ -32,7 +32,6 @@ defmodule Ehos.Dev.Cluster do
   alias Ehos.Dev.Release
   alias EhosPlatform.CommandRunner
   alias EhosPlatform.Install
-  alias EhosPlatform.Source
 
   @config_file "deploy/k3d/ehos.yaml"
   @ca_file "_build/k3d/ca.crt"
@@ -272,8 +271,9 @@ defmodule Ehos.Dev.Cluster do
 
     with :ok <- Install.write_pull_credential(target, "ghcr.io", username, token),
          :ok <- write_ca_certificate(cluster, target.runner, ca_file),
+         # The release's chart; the modules stay the checkout's, which nothing here reads.
          :ok <-
-           Install.chart(%{target | source: %Source{chart: {:oci, release.chart}, modules: nil}},
+           Install.chart(%{target | source: %{target.source | chart: {:oci, release.chart}}},
              repository: "ghcr.io/empoweredhouse/ehos",
              digest: release.digest,
              ca_file: ca_file,

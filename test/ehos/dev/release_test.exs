@@ -21,30 +21,32 @@ defmodule Ehos.Dev.ReleaseTest do
 
     Req.Test.stub(__MODULE__, fn conn ->
       send(test, {:asked, conn.request_path, Plug.Conn.get_req_header(conn, "authorization")})
-
-      by_tag = "/repos/EmpoweredHouse/eh-os/releases/tags/#{tag}"
-
-      case conn.request_path do
-        "/repos/EmpoweredHouse/eh-os/releases/assets/7" ->
-          body = if is_binary(release_json), do: release_json, else: Jason.encode!(release_json)
-          Plug.Conn.send_resp(conn, 200, body)
-
-        path when path in ["/repos/EmpoweredHouse/eh-os/releases/latest", by_tag] ->
-          Req.Test.json(conn, %{
-            "tag_name" => tag,
-            "assets" => [
-              %{"name" => "ehos-modules.tar.gz", "url" => "https://api.github.com/x/1"},
-              %{
-                "name" => "release.json",
-                "url" => "https://api.github.com/repos/EmpoweredHouse/eh-os/releases/assets/7"
-              }
-            ]
-          })
-
-        _other ->
-          Plug.Conn.send_resp(conn, 404, ~s({"message":"Not Found"}))
-      end
+      answer(conn, release_json, tag)
     end)
+  end
+
+  defp answer(%{request_path: "/repos/EmpoweredHouse/eh-os/releases/assets/7"} = conn, json, _tag) do
+    body = if is_binary(json), do: json, else: Jason.encode!(json)
+    Plug.Conn.send_resp(conn, 200, body)
+  end
+
+  defp answer(%{request_path: path} = conn, _json, tag) do
+    if path in [
+         "/repos/EmpoweredHouse/eh-os/releases/latest",
+         "/repos/EmpoweredHouse/eh-os/releases/tags/#{tag}"
+       ],
+       do:
+         Req.Test.json(conn, %{
+           "tag_name" => tag,
+           "assets" => [
+             %{"name" => "ehos-modules.tar.gz", "url" => "https://api.github.com/x/1"},
+             %{
+               "name" => "release.json",
+               "url" => "https://api.github.com/repos/EmpoweredHouse/eh-os/releases/assets/7"
+             }
+           ]
+         }),
+       else: Plug.Conn.send_resp(conn, 404, ~s({"message":"Not Found"}))
   end
 
   defp find(version),
