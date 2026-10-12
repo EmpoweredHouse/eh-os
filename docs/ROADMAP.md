@@ -382,6 +382,37 @@ working when it expires.
 
 ---
 
+## Stage 15 · Logs and traces through EHOS
+
+*Comes after Stage 8, whose ephemeral environments are run by people who do not hold the cluster,
+and whose secrets hold an external destination's credential; numbered after Stage 14 because stage
+numbers already cited are never shifted. Its record is
+[D-93](adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md),
+proposed, which is accepted before the stage is planned.*
+
+**What it is for.** To let the people who deploy and run an application see its logs, and follow one
+piece of work across applications, as EHOS decides from their roles and without a kubeconfig
+([REQ-01](REQUIREMENTS.md#req-01), the collector D-14 already puts in the distribution).
+
+- The OpenTelemetry Collector in the chart: every EHOS workload's standard output collected with no
+  library, traces over OTLP, each line attributed by the collector to its application, environment
+  and deployment from the pod the operator made, never from what the workload says.
+- A store in the installation that keeps each application × environment apart, chosen by a spike
+  against D-93's gates; or an external destination bound by the installation, or both.
+- `ehos.telemetry.read`, bindable per application or application × environment, and one function
+  behind the console's log page, `/api/v1` and `ehosctl logs <app> --env <env> [--follow]`.
+- The template sends traces with the OpenTelemetry SDK and puts the correlation identifier on its
+  log lines.
+
+**Done when** a developer bound on one application deploys it to an ephemeral environment, sees why
+it failed to start in the console and with `ehosctl logs`, and is refused another application's logs
+with the refusal recorded; a workload that claims another application's name still lands in its own;
+and with the collector and the store stopped, every application keeps serving and committing.
+
+**Not yet:** metrics over time, dashboards and alerting, retention long enough for audit.
+
+---
+
 ## After that, in rough order
 
 Less certain, and each will be planned properly when the stage before it is done.
