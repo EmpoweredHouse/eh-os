@@ -52,7 +52,7 @@ records. Steps finished before 6 October 2026 keep their rows in their plans and
 3. **A branch** `stage-<n>/<NN>-<short-name>`, and commit subjects that end with the issue: `… (#201)`,
    or `… (D-75, #201)` when a record is involved.
 4. **Decisions go on the issue as comments when they are made.** One past the threshold gets its record
-   first (`write-adr`).
+   first (`ehos-dev:write-adr`).
 5. **A pull request** from the template. Its first line is `Closes #N` on the pull request that finishes
    an issue, `Part of #N` on earlier ones, or `No issue: <why>` for a change that needs none — a typo, a
    dependency bump. A check (`.github/workflows/pr-links-issue.yml`) fails a pull request whose first line
@@ -91,8 +91,9 @@ options that were really considered and the bad consequences as well as the good
 implements a decision cites it (`# D-24: tokens are verified locally`) where the reason is not
 obvious from the code.
 
-The procedure and the template are in the `write-adr` skill (`.claude/skills/write-adr/`); agents
-use it, and people can follow the same file.
+The procedure and the template are in the `ehos-dev:write-adr` skill, and what is this repository's
+in [docs/adr/README.md](docs/adr/README.md#writing-a-record), "Writing a record"; agents use
+it, and people can follow the same files.
 
 ## Code
 
