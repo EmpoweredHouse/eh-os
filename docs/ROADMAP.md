@@ -399,8 +399,12 @@ piece of work across applications, as EHOS decides from their roles and without 
   and deployment from the pod the operator made, never from what the workload says.
 - A store in the installation that keeps each application × environment apart, chosen by a spike
   against D-93's gates; or an external destination bound by the installation, or both.
-- `ehos.telemetry.read`, bindable per application or application × environment, and one function
-  behind the console's log page, `/api/v1` and `ehosctl logs <app> --env <env> [--follow]`.
+- `ehos.telemetry.read`, bindable for the whole platform, per application or per application ×
+  environment, and one function behind the console's log page, `/api/v1` and `ehosctl logs <app>
+  --env <env> [--follow]`, which reads the store; EHOS's own logs (`ehosctl logs --platform`) need
+  it at platform scope. Where the installation turns the store off, these say that logs are read at
+  its external destination, which EHOS does not query.
+- Traces are collected and kept, or sent on; reading them through EHOS is a later decision.
 - The template sends traces with the OpenTelemetry SDK and puts the correlation identifier on its
   log lines.
 

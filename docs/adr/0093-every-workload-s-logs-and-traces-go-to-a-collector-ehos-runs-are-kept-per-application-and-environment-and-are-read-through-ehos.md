@@ -5,7 +5,7 @@ decision-makers: []
 consulted: []
 ---
 
-# D-93 · Every workload's logs and traces go to an OpenTelemetry Collector EHOS runs, are kept in the installation per application and environment, and are read through EHOS by a capability scoped like a role binding
+# D-93 · Every workload's logs and traces go to an OpenTelemetry Collector EHOS runs, are kept in the installation per application and environment, and its logs are read through EHOS by a capability scoped like a role binding
 
 ## Context and problem statement
 
@@ -120,18 +120,22 @@ What it consists of:
   spike measures and the chart states; retention by time; a licence that lets EHOS ship it
   unmodified in its distribution. The candidates are VictoriaLogs (Apache-2.0) and Grafana Loki
   (AGPL-3.0). Traces go to the same store if the chosen one keeps them; otherwise they go only to an
-  external destination until a store for them is decided.
+  external destination until a store for them is decided. Either way, reading traces through EHOS
+  is not part of this record: what follows governs logs, and a trace view in the console, the API
+  and `ehosctl` is decided when someone needs one, under the same capability.
 - **An external destination is a binding of the installation**: an OTLP endpoint and its
   credential, held as a secret (Stage 8). Telemetry then goes to both. Turning the store off leaves
-  the external destination alone, and the console's log pages say that logs are read where the
-  installation sends them.
+  the external destination alone; EHOS then reads no logs, and the console, the API and `ehosctl
+  logs` say that logs are read where the installation sends them. EHOS does not query an external
+  destination.
 - **Reading is a platform capability, `ehos.telemetry.read`**, bindable at the three scopes a
   platform role has (D-31): the whole platform, one application, or one application × environment.
   It joins `ehos.administrator`, `ehos.application_administrator` and `ehos.platform_operator`.
   Reading the `ehos-system` tenant needs it at platform scope.
 - **The governance plane queries the store, not the cluster.** One function in `Ehos.Telemetry`
   checks the capability for the application × environment, queries that one tenant and returns the
-  lines; the console's page, `/api/v1` and `ehosctl logs <app> --env <env> [--follow]` call it. A
+  lines; the console's page, `/api/v1` and `ehosctl logs <app> --env <env> [--follow]` call it, and
+  `ehosctl logs --platform` and the console's platform page read the `ehos-system` tenant. A
   refusal is recorded as `telemetry.read`, as D-82 records `installation.read`. An accepted read is
   recorded too, with the scope and time range and never the lines returned, because reading logs
   is reading what an application wrote about the people it served.
@@ -188,7 +192,11 @@ Tests to be written with the stage that builds this:
   it reaches the store.
 - FM-16 and FM-21 for reading: a person bound `ehos.telemetry.read` on one application ×
   environment reads its lines and is refused another environment of the same application, through
-  the console, `/api/v1` and `ehosctl`, each refusal recorded as `telemetry.read` (P-4).
+  the console, `/api/v1` and `ehosctl`, each refusal recorded as `telemetry.read` (P-4); each
+  accepted read recorded as `telemetry.read` with its scope and time range, and no line of what it
+  returned in the audit row.
+- A person bound `ehos.telemetry.read` on one application is refused the `ehos-system` tenant, and
+  one bound it at platform scope reads it.
 - FM-20 for reading: the binding removed, the next read is refused.
 - The chart's tests assert the collector's `ClusterRole` holds only `get`, `list` and `watch` on
   pods, namespaces and replica sets, and that its `hostPath` is read-only.
