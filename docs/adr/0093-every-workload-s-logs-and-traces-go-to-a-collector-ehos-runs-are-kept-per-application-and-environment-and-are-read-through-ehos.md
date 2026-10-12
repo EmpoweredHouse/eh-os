@@ -101,12 +101,16 @@ What it consists of:
   gives every workload `OTEL_EXPORTER_OTLP_ENDPOINT`, and the default-deny network rules of an
   environment's namespace ([D-55](0055-operator-realises-environments-and-deployments.md)) gain an
   egress rule to the collector and nowhere else in `ehos-system`.
-- **Attribution is the collector's, from the pod.** The operator labels each pod with its
-  application, environment and deployment. The collector sets `service.name`,
+- **Attribution is the collector's, from the pod.** The operator already labels each pod it makes
+  with its application (`ehos.empowered.house/application`) and environment
+  (`Ehos.Operator.Environment.environment_label/0`), beside `app.kubernetes.io/managed-by:
+  ehos-operator`; it adds the deployment's. The collector sets `service.name`,
   `deployment.environment.name`, `service.version` and `ehos.deployment.id` from those labels, and
   for OTLP from the pod the connection came from, **overwriting** anything the workload sent under
-  those keys (driver 1). The operator's existing label `app.kubernetes.io/managed-by=ehos-operator`
-  tells EHOS's workloads from anything else on the node, which is dropped.
+  those keys (driver 1). It collects the pods that carry the operator's label and EHOS's own pods
+  in `ehos-system`, and drops anything else on the node. The tenant now trusts those labels, so the
+  stage proves that only the operator can set them on a pod in an environment's namespace, as the
+  operator's admission policy already bounds what the operator itself writes there (D-55).
 - **The store keeps each application × environment apart** as the store's own tenant, so that a
   query names one tenant and cannot return another's lines. EHOS's own workloads are one more
   tenant, `ehos-system`. Retention is a setting of the installation, seven days unless set.
