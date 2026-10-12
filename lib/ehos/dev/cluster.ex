@@ -363,13 +363,16 @@ defmodule Ehos.Dev.Cluster do
          # D-59: the chart gives environments the CA's certificate, so it is read first.
          :ok <- write_ca_certificate(cluster, runner, ca_file),
          target = target(cluster, runner, progress),
+         # A cluster that cannot say stops the deploy, rather than leaving environments without
+         # the credential (ehos-tools#174).
+         {:ok, pull_credential?} <- Install.pull_credential(target),
          :ok <-
            Install.chart(target,
              repository: "#{cluster.registry}:#{cluster.registry_port}/ehos",
              digest: digest,
              ca_file: ca_file,
              allowed_image_prefixes: allowed_image_prefixes(cluster),
-             pull_credential?: Install.pull_credential?(target),
+             pull_credential?: pull_credential?,
              # D-90: the local cluster is an installation too, on k3d, sized by the machine.
              installation: %{"name" => cluster.name, "provider" => "k3d"}
            ) do

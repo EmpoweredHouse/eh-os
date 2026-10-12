@@ -499,6 +499,16 @@ defmodule Ehos.Dev.ClusterTest do
   end
 
   describe "deploy/1" do
+    test "stops when the cluster cannot say whether it holds the pull credential (ehos-tools#174)" do
+      calls = record_calls(exists: true, pull_credential: :unreachable)
+
+      assert {:error, message} =
+               Cluster.deploy(runner: CommandRunnerMock, github_token: "t", ca_file: ca_file())
+
+      assert message =~ "kubectl could not say whether ehos-system holds the pull credential"
+      refute Enum.any?(calls.(), &match?({"helm", ["upgrade" | _]}, &1))
+    end
+
     test "gives environments the pull credential the developer made in ehos-system (D-55)", %{
       tmp_dir: dir
     } do
@@ -874,6 +884,9 @@ defmodule Ehos.Dev.ClusterTest do
 
   defp pull_credential(false),
     do: {~s|Error from server (NotFound): secrets "ehos-pull-credential" not found\n|, 1}
+
+  defp pull_credential(:unreachable),
+    do: {"The connection to the server 0.0.0.0:6550 was refused\n", 1}
 
   # Whether EHOS is installed, as `up --from-release` asks before it installs a release.
   defp answer("kubectl", [_, _, "-n", _, "get", "deployment/ehos-governance"], _, _, true),
