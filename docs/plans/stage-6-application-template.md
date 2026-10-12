@@ -13,21 +13,23 @@ repository has an issue of its own, and the eh-os issue is closed by hand after 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md and TESTING.md | ☑ merged on 12 October 2026 (`0e8bdd6`), with the milestone; the user's answers recorded ("Decided with the user"); the stage reshaped around the user's goals on 12 October 2026 | PRs [#393](https://github.com/EmpoweredHouse/eh-os/pull/393), [#394](https://github.com/EmpoweredHouse/eh-os/pull/394), this row's |
-| 1 · `ehosctl`'s developer experience, from what TaxVision found (ehos-tools) | ◐ merged in ehos-tools: PRs #126, #130, #131, #132, #136; released: `ehos_app` 0.8.1; `ehosctl` 0.4.0 merged, its tag waiting on CI | [#396](https://github.com/EmpoweredHouse/eh-os/issues/396); ehos-tools [#122](https://github.com/EmpoweredHouse/ehos-tools/issues/122), [#123](https://github.com/EmpoweredHouse/ehos-tools/issues/123), [#124](https://github.com/EmpoweredHouse/ehos-tools/issues/124), [#125](https://github.com/EmpoweredHouse/ehos-tools/issues/125); releases PRs #133, #135, #139; follow-ups ehos-tools#67, #127 |
+| 1 · `ehosctl`'s developer experience, from what TaxVision found (ehos-tools) | ☑ done on 12 October 2026: merged in ehos-tools (PRs #126, #130, #131, #132, #136); released `ehos_app` 0.8.1 (`d6f90c1`) and `ehosctl` 0.4.0 (`2e1131d`); TaxVision moved to 0.8.1 (`1af8888`), CI passed | [#396](https://github.com/EmpoweredHouse/eh-os/issues/396); ehos-tools [#122](https://github.com/EmpoweredHouse/ehos-tools/issues/122), [#123](https://github.com/EmpoweredHouse/ehos-tools/issues/123), [#124](https://github.com/EmpoweredHouse/ehos-tools/issues/124), [#125](https://github.com/EmpoweredHouse/ehos-tools/issues/125); releases PRs #133, #135, #139; follow-ups ehos-tools#67, #127 |
 | 2 · Whether a deployment became active, from the terminal (both) | ☐ | |
 | 3 · TaxVision on the production cluster | ☐ | |
 | 4 · The golden path, written down | ☐ | |
 | 5 · The closing test: the user makes Rehmed from the golden path | ☐ | |
 | 6 · Close the stage | ☐ | |
 
-**Current:** step 1 is almost done: its fixes are merged, `ehos_app` 0.8.1 is released, and
-`ehosctl` 0.4.0 is merged and waits for CI's `e2e` before its tag. Before the plan, on 9–11 October
-2026, TaxVision was generated with `ehosctl init`, moved to `ehos_app` 0.8.0 by its documented
-upgrade, and its template deployed to the local cluster with `ehosctl` alone; every finding is in
-its [journal](https://github.com/EmpoweredHouse/ehos_taxvision/blob/main/docs/journal.md).
+**Current:** step 1 is done: `ehosctl` 0.4.0 and `ehos_app` 0.8.1 are released, and TaxVision is
+on them, its CI green. The production cluster, Stage 10's server, runs an EHOS older than
+`/api/v1` (it answers 404 there), which `ehosctl` 0.4.0 speaks to alone: step 3 needs it upgraded to
+EHOS 0.5.0 first, the operator's, on a server appunite-equipment shares. Before the plan, on 9–11
+October 2026, TaxVision was generated with `ehosctl init` and its template deployed to the local
+cluster with `ehosctl` alone; every finding is in its
+[journal](https://github.com/EmpoweredHouse/ehos_taxvision/blob/main/docs/journal.md).
 
-**Next:** the tag `v0.4.0`, TaxVision's move to what it pins, and step 1's closing comment; then
-steps 2 and 3, which do not depend on each other.
+**Next:** step 2, which needs no server; step 3 once the user decides when the server's EHOS is
+upgraded.
 
 ## The user's goals
 
