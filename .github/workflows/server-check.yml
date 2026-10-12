@@ -104,8 +104,8 @@ jobs:
 
       - run: mix compile
 
-      # ehosctl runs OpenTofu, Helm and kubectl as `mise exec <tool>@<pin>` (ehos-tools' T-13), as
-      # on an operator's machine. The action installs mise alone, its binary checked against the
+      # ehosctl runs OpenTofu, Helm and kubectl at its pins through mise (ehos-tools' T-13), as on an
+      # operator's machine; .tool-versions names the same versions (test/ehos/dev/pins_test.exs). The action installs mise alone, its binary checked against the
       # SHA-256 of 2026.9.12's linux-x64 build, as in CI's Cluster job, with no token for it; the
       # step after installs the three pins, which `ehosctl doctor` then checks.
       - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
@@ -201,7 +201,11 @@ jobs:
           OCI_REGION: ${{ secrets.OCI_REGION }}
           OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
           EHOSCTL_RELEASE_TOKEN: ${{ steps.ehosctl-release-down.outputs.token }}
-        run: mix ehos.server.check down
+          # An `up` cut off before it kept its release's modules leaves `down` to read them again
+          # from eh-os's release, with the job's token, by the version the check made it from.
+          GITHUB_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: mix ehos.server.check down --version "$VERSION"
 
       # A server `down` could not remove is still billed, or holds the free tier: its encrypted
       # state, which only EHOS_STATE_PASSPHRASE opens, is kept so a person can run `down` with it
@@ -215,6 +219,7 @@ jobs:
             /home/runner/.ehos/check/installation.json
             /home/runner/.ehos/check/server.tfvars.json
             /home/runner/.ehos/check/terraform.tfstate*
+            /home/runner/.ehos/check/release/
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7

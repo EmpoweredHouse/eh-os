@@ -89,4 +89,37 @@ defmodule Ehos.Dev.EhosctlTest do
     assert {:error, message} = binary(dir)
     assert message =~ "release v#{Ehosctl.version()} was not found: GitHub answered 404"
   end
+
+  test "runs again a binary downloaded before whose SHA-256 is pinned, asking GitHub nothing", %{
+    tmp_dir: dir
+  } do
+    File.write!(Path.join(dir, "ehosctl"), @binary)
+    pinned = sha256(@binary) <> "  ehosctl_linux_x64\n"
+
+    assert Ehosctl.binary(dir, "", asset: "ehosctl_linux_x64", pinned: pinned) ==
+             {:ok, Path.join(dir, "ehosctl")}
+
+    refute_received {:asked, _path, _token}
+  end
+
+  test "replaces a binary that is not the pinned one with the download, writing through no link",
+       %{tmp_dir: dir} do
+    github()
+    elsewhere = Path.join(dir, "elsewhere")
+    File.write!(elsewhere, "someone else's")
+    File.ln_s!(elsewhere, Path.join(dir, "ehosctl"))
+    pinned = sha256(@binary) <> "  ehosctl_linux_x64\n"
+
+    assert {:ok, path} =
+             Ehosctl.binary(dir, "a-token",
+               asset: "ehosctl_linux_x64",
+               pinned: pinned,
+               req_options: [plug: {Req.Test, __MODULE__}]
+             )
+
+    assert File.read!(path) == @binary
+    assert File.read!(elsewhere) == "someone else's"
+    assert {:ok, %File.Stat{type: :regular, mode: mode}} = File.lstat(path)
+    assert Bitwise.band(mode, 0o777) == 0o700
+  end
 end

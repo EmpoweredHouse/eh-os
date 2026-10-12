@@ -34,35 +34,61 @@ defmodule Ehos.Dev.Ehosctl do
 
   @doc """
   Downloads the pinned release's binary for this machine into `dir` as `ehosctl`, executable by
-  this user alone, once it matches the release's `SHA256SUMS` and the SHA-256 pinned here.
+  this user alone, once it matches the release's `SHA256SUMS` and the SHA-256 pinned here; one
+  already there whose SHA-256 is the pinned one is kept, with nothing asked of GitHub.
 
   `token` reads ehos-tools' releases. `opts` may give Req's options, for tests (`:req_options`),
-  and `:asset`, the binary's name, for another machine than this one.
+  `:asset`, the binary's name, for another machine than this one, and `:pinned`, other lines than
+  those pinned here, for tests.
   """
   @spec binary(Path.t(), String.t(), keyword()) :: {:ok, Path.t()} | {:error, String.t()}
-  # `dir` is the caller's, `_build/ehosctl/<version>` or a test's own; never a request's.
-  # sobelow_skip ["Traversal.FileModule"]
   def binary(dir, token, opts \\ []) do
+    path = Path.join(dir, "ehosctl")
+
     with {:ok, asset} <- Keyword.get_lazy(opts, :asset, &asset/0) |> asset_name(),
-         {:ok, pinned} <- pinned(asset),
-         {:ok, assets} <- release(token, opts),
+         {:ok, pinned} <- pinned(Keyword.get(opts, :pinned, @pinned_sha256sums), asset) do
+      if kept?(path, pinned),
+        do: {:ok, path},
+        else: fetch(path, token, asset, pinned, opts)
+    end
+  end
+
+  # One downloaded before whose SHA-256 is still the pinned one is run again, with no token and
+  # no request: `down` after a check, on the same machine, needs neither. The path is in the
+  # caller's directory, `_build/ehosctl/<version>` or a test's own; never a request's.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp kept?(path, pinned) do
+    case File.read(path) do
+      {:ok, bytes} -> sha256(bytes) == pinned
+      {:error, _reason} -> false
+    end
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp fetch(path, token, asset, pinned, opts) do
+    with {:ok, assets} <- release(token, opts),
          {:ok, sums} <- download(token, assets, "SHA256SUMS", opts),
          {:ok, binary} <- download(token, assets, asset, opts),
          {:ok, expected} <- listed(sums, asset),
          :ok <- matches(binary, expected, pinned, asset) do
-      path = Path.join(dir, "ehosctl")
-      File.mkdir_p!(dir)
-      File.write!(path, binary)
-      File.chmod!(path, 0o700)
+      # Written beside it and renamed over it, so a link at the path is replaced, not followed,
+      # and nothing runs a binary half written.
+      File.mkdir_p!(Path.dirname(path))
+      partial = path <> ".#{System.unique_integer([:positive])}"
+      File.write!(partial, binary, [:exclusive])
+      File.chmod!(partial, 0o700)
+      File.rename!(partial, path)
       {:ok, path}
     end
   end
 
+  defp sha256(bytes), do: :sha256 |> :crypto.hash(bytes) |> Base.encode16(case: :lower)
+
   defp asset_name({:error, _} = error), do: error
   defp asset_name(asset), do: {:ok, asset}
 
-  defp pinned(asset) do
-    case sum(@pinned_sha256sums, asset) do
+  defp pinned(sums, asset) do
+    case sum(sums, asset) do
       nil ->
         {:error,
          "Ehos.Dev.Ehosctl pins no SHA-256 for #{asset} of v#{@version}: copy its line from the " <>
@@ -96,7 +122,7 @@ defmodule Ehos.Dev.Ehosctl do
   end
 
   defp matches(binary, expected, pinned, asset) do
-    actual = :sha256 |> :crypto.hash(binary) |> Base.encode16(case: :lower)
+    actual = sha256(binary)
 
     cond do
       actual != expected ->

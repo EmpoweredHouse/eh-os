@@ -256,11 +256,13 @@ test, the one to upgrade to. The job's summary holds the steps and their times.
 
 The check's server is Always Free's 2 OCPUs and 12 GB, which a tenancy has one of: run it with no
 other ARM server up, your `trial` included, or the tenancy is billed for the second (on Pay As You
-Go) or `up` fails for capacity. If `down` fails, the run keeps the encrypted state as the artifact
-`server-check-state` for a week: download it into `~/.ehos/check/`, then run `mix
-ehos.server.check down` with the passphrase; a run cut off in the middle of `tofu apply` may have
-left the state locked (`tofu force-unlock`) or missing what it was making, which the console then
-shows. If even that is lost, every resource it made is tagged
+Go) or `up` fails for capacity. If `down` fails, the run keeps the encrypted state, and the
+release's modules when `up` had kept them, as the artifact `server-check-state` for a week:
+download it into `~/.ehos/check/`, then run `ehosctl server down --installation check --version
+<the version the run installed>` with the passphrase in `EHOS_STATE_PASSPHRASE` and a token that
+reads eh-os's releases, which fetches the modules again when the artifact has none. A run cut off
+in the middle of `tofu apply` may have left the state locked (`tofu force-unlock`) or missing what
+it was making, which the console then shows. If even that is lost, every resource it made is tagged
 `ehos-installation: check` in Oracle's console.
 
 ## Troubleshooting

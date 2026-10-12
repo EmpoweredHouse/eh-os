@@ -18,4 +18,20 @@ defmodule Ehos.Dev.PinsTest do
 
     assert lock_commit == exs_commit
   end
+
+  # The server check installs OpenTofu, Helm and kubectl at the versions .tool-versions names, and
+  # ehosctl runs them at the ones ehos_platform pins (EhosPlatform.Tools): a bump of one without
+  # the other leaves the check with no tool ehosctl will run.
+  test ".tool-versions names OpenTofu, Helm and kubectl at the versions ehos_platform pins" do
+    named =
+      for line <- String.split(File.read!(".tool-versions"), "\n", trim: true),
+          [tool, version | _] = String.split(line),
+          into: %{},
+          do: {tool, version}
+
+    for %{tool: tool, version: version} <- EhosPlatform.Tools.all() do
+      assert named[tool] == version,
+             "#{tool}: .tool-versions says #{named[tool]}, ehosctl #{version}"
+    end
+  end
 end

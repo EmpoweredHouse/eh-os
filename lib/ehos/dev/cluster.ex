@@ -231,9 +231,18 @@ defmodule Ehos.Dev.Cluster do
         release_token = present(env.("EHOS_RELEASE_TOKEN")) || github_token
 
         with {:ok, credential} <- ghcr_credential(env),
-             {:ok, release} <-
-               Release.find(version, release_token, Keyword.take(opts, [:req_options])),
+             {:ok, release} <- find_release(version, release_token, opts),
              do: {:ok, {release, credential}}
+    end
+  end
+
+  defp find_release(version, token, opts) do
+    case Release.find(version, token, Keyword.take(opts, [:req_options])) do
+      {:error, :not_a_version} ->
+        {:error, "--from-release takes a version, such as 0.6.0, or newest"}
+
+      result ->
+        result
     end
   end
 

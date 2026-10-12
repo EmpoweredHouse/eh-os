@@ -113,8 +113,15 @@ defmodule Ehos.Dev.ServerCheckTest do
                          "198.51.100.5"
                        ]}
 
-      assert_received {:ehosctl, ["server", "tunnel", "--installation", "check"]}
-      assert_received {:ehosctl, ["server", "status", "--installation", "check"]}
+      # The key `up` was given, to every command that reaches the server over SSH.
+      key = opts[:ssh_key]
+
+      assert_received {:ehosctl,
+                       ["server", "tunnel", "--installation", "check", "--ssh-key", ^key]}
+
+      assert_received {:ehosctl,
+                       ["server", "status", "--installation", "check", "--ssh-key", ^key]}
+
       assert_received {:ehosctl, ["install", "--installation", "check", "--version", "0.5.0"]}
       refute_received {:ehosctl, ["upgrade" | _]}
 
@@ -610,6 +617,21 @@ defmodule Ehos.Dev.ServerCheckTest do
       File.write!(Path.join(dir, "server.tfvars.json"), "{}")
 
       assert {:ok, "removed"} = ServerCheck.down(opts)
+
+      # With the release that made the server, whose modules remove it when `up` was cut off
+      # before it kept them.
+      assert_received {:ehosctl,
+                       [
+                         "server",
+                         "down",
+                         "--installation",
+                         "check",
+                         "--yes",
+                         "--version",
+                         "0.5.0"
+                       ]}
+
+      assert {:ok, "removed"} = ServerCheck.down(Keyword.put(opts, :version, "newest"))
       assert_received {:ehosctl, ["server", "down", "--installation", "check", "--yes"]}
     end
 
@@ -646,7 +668,7 @@ defmodule Ehos.Dev.ServerCheckTest do
 
       assert_received {:ehosctl, ["upgrade", "--installation", "check", "--to", "0.6.0", "--yes"]}
 
-      assert_received {:ehosctl, ["upgrade", "--installation", "check", "--to", "0.5.0"]}
+      assert_received {:ehosctl, ["upgrade", "--installation", "check", "--to", "0.5.0", "--yes"]}
       downgrade = List.last(steps)
       assert downgrade.detail =~ "Refused: ehosctl: check runs EHOS 0.6.0, and 0.5.0 is older"
 
@@ -691,15 +713,17 @@ defmodule Ehos.Dev.ServerCheckTest do
 
       expect(CommandRunnerMock, :run_env, fn "/bin/ehosctl", ["doctor"], env ->
         send(test_pid, {:env, env})
-        {"helm: missing\n", 1}
+        {"helm: missing\nsee https://e.test/oauth/authorize?state=s\n", 1}
       end)
 
       assert {:error, [doctor | _]} = ServerCheck.run(opts)
       assert doctor.detail =~ "`ehosctl doctor` failed with exit status 1:\nhelm: missing"
+      assert doctor.detail =~ "see [address]"
       assert_received {:env, env}
       assert {"EHOSCTL_CONFIG_DIR", Path.join(dir, "ehosctl")} in env
       assert {"EHOSCTL_INSTALLATION", nil} in env
-      assert {"MISE_IGNORED_CONFIG_PATHS", File.cwd!()} in env
+      assert {"EHOSCTL_INSTALL_DIR", "/bin/unpacked"} in env
+      assert {"EHOSCTL_RELEASE_TOKEN", nil} in env
     end
   end
 
@@ -816,23 +840,30 @@ defmodule Ehos.Dev.ServerCheckTest do
     {:ok, "EHOS is running"}
   end
 
+  # Up from what runs, or down, which ehosctl refuses before it asks anything.
   defp ehosctl(_dir, ["upgrade", "--installation", "check", "--to", to, "--yes"]) do
-    Process.put(:runs, Process.get(:upgrade_records, to))
-    {:ok, "check runs EHOS 0.5.0; moving it to #{to}."}
-  end
-
-  defp ehosctl(_dir, ["upgrade", "--installation", "check", "--to", to]) do
-    if Process.get(:downgrade_allowed),
-      do: {:ok, "moved"},
-      else:
-        {:error,
-         "`ehosctl upgrade --installation check --to #{to}` failed with exit status 2:\n" <>
-           "ehosctl: check runs EHOS #{Process.get(:runs)}, and #{to} is older. Nothing was " <>
-           "changed."}
+    if Version.compare(to, Process.get(:runs)) == :gt,
+      do: upgrade_to(to),
+      else: downgrade_to(to)
   end
 
   defp ehosctl(_dir, ["server", "down" | _]), do: {:ok, "removed"}
   defp ehosctl(_dir, ["doctor"]), do: {:ok, "helm 4.3.0 ok"}
+
+  defp upgrade_to(to) do
+    Process.put(:runs, Process.get(:upgrade_records, to))
+    {:ok, "check runs EHOS 0.5.0; moving it to #{to}."}
+  end
+
+  defp downgrade_to(to) do
+    if Process.get(:downgrade_allowed),
+      do: {:ok, "moved"},
+      else:
+        {:error,
+         "`ehosctl upgrade --installation check --to #{to} --yes` failed with exit status 2:\n" <>
+           "ehosctl: check runs EHOS #{Process.get(:runs)}, and #{to} is older. Nothing was " <>
+           "changed."}
+  end
 
   # What the Helm release records, as `EhosPlatform.Install.installed/1` reads it.
   defp helm(["history" | _]),

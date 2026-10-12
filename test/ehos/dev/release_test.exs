@@ -83,7 +83,7 @@ defmodule Ehos.Dev.ReleaseTest do
 
   test "refuses a version that is none, before asking GitHub" do
     assert find("latest; rm") ==
-             {:error, "--from-release takes a version, such as 0.6.0, or newest"}
+             {:error, :not_a_version}
 
     refute_received {:asked, _path, _token}
   end

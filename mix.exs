@@ -81,9 +81,10 @@ defmodule Ehos.MixProject do
   # Type `mix help deps` for examples and options.
   # D-92: the installation code, shared with `ehosctl`, from ehos-tools as `ehos_design` is, pinned
   # by the commit of its tag, `ehos_platform-v0.3.0`. `EHOS_PLATFORM_PATH=<an ehos-tools checkout>`
-  # takes it from there instead, for what runs on this machine: the tests and `mix ehos.cluster`. The image is built with the pin, so a change to the package
-  # that eh-os's code must follow is released and pinned before the image builds with it, and CI
-  # tests the package as pinned; mix.lock and the pin agree (test/ehos/dev/pins_test.exs).
+  # takes it from there instead, for what runs on this machine: the tests and `mix ehos.cluster`.
+  # The image is built with the pin, so a change to the package that eh-os's code must follow is
+  # released and pinned before the image builds with it, and CI tests the package as pinned;
+  # mix.lock and the pin agree (test/ehos/dev/pins_test.exs).
   defp ehos_platform do
     case System.get_env("EHOS_PLATFORM_PATH") do
       path when is_binary(path) and path != "" ->

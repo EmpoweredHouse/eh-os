@@ -119,7 +119,9 @@ defmodule Ehos.Dev.ServerCheck do
       message}`. Defaults to running `:binary`; for tests.
     * `:remote` — runs a command on the server over SSH. Defaults to `EhosPlatform.Server`'s; for
       tests.
-    * `:runner`, `:progress`, `:sleep`, `:home` — as for `EhosPlatform.Server`.
+    * `:runner`, `:progress`, `:sleep` — as for `EhosPlatform.Server`.
+    * `:home` — where the installation's files are read, `~/.ehos` unless given, which is where
+      `ehosctl` writes them; another, for tests.
     * `:http` — makes one HTTPS request from Req's options. Defaults to Req; for tests.
     * `:budget` — minutes after which no step is started, 35 unless given. A step started before
       then runs to its own bounds.
@@ -217,10 +219,23 @@ defmodule Ehos.Dev.ServerCheck do
         {:error, Server.name_rule()}
 
       Server.made?(ctx.server_opts) ->
-        ctx.ehosctl.(["server", "down", "--installation", ctx.name, "--yes"])
+        ctx.ehosctl.(
+          ["server", "down", "--installation", ctx.name, "--yes"] ++ down_version(ctx.opts)
+        )
 
       true ->
         {:ok, "No server ehos-#{ctx.name} was made, so nothing is removed"}
+    end
+  end
+
+  # The release whose modules made the server, for a `down` after an `up` cut off before it kept
+  # them; with them kept, ehosctl takes those, which are the same.
+  defp down_version(opts) do
+    with version when is_binary(version) <- opts[:version],
+         {:ok, _version} <- Version.parse(version) do
+      ["--version", version]
+    else
+      _none -> []
     end
   end
 
@@ -245,9 +260,8 @@ defmodule Ehos.Dev.ServerCheck do
 
   # The pinned binary, with what it reads from the environment as this process has it, and its
   # configuration in the installation's directory, so a run never writes a person's own
-  # (`EHOSCTL_CONFIG_DIR`) nor follows one they chose (`EHOSCTL_INSTALLATION`). mise, which it
-  # runs its tools through, is told to ignore this checkout's .tool-versions, which names Erlang,
-  # Elixir and the cluster's tools that `mise exec` would otherwise install first.
+  # (`EHOSCTL_CONFIG_DIR`) nor follows one they chose (`EHOSCTL_INSTALLATION`). It finds its tools
+  # through mise outside this checkout, whose .tool-versions it never reads.
   # The name is held to the installation's rule before its directory is made.
   defp run_ehosctl(opts, name, args) do
     if Server.valid_name?(name),
@@ -260,14 +274,18 @@ defmodule Ehos.Dev.ServerCheck do
     runner = Keyword.get(opts, :runner, CommandRunner.System)
     dir = opts |> Keyword.get(:home, "~/.ehos") |> Path.expand() |> Path.join(name)
 
-    env = [
-      {"EHOSCTL_CONFIG_DIR", Path.join(dir, "ehosctl")},
-      {"EHOSCTL_INSTALLATION", nil},
-      {"MISE_IGNORED_CONFIG_PATHS", File.cwd!()}
-    ]
-
     with {:ok, binary} <- binary(Keyword.fetch!(opts, :binary)) do
       File.mkdir_p!(Path.join(dir, "ehosctl"))
+
+      env = [
+        {"EHOSCTL_CONFIG_DIR", Path.join(dir, "ehosctl")},
+        {"EHOSCTL_INSTALLATION", nil},
+        # Unpacked beside the binary, never into the user's application data, where another
+        # build of the same version could run instead of the one checked.
+        {"EHOSCTL_INSTALL_DIR", Path.join(Path.dirname(binary), "unpacked")},
+        # The token that downloaded it is the task's alone, not for what ehosctl runs.
+        {"EHOSCTL_RELEASE_TOKEN", nil}
+      ]
 
       case runner.run_env(binary, args, env) do
         {output, 0} ->
@@ -275,7 +293,8 @@ defmodule Ehos.Dev.ServerCheck do
 
         {output, status} when is_integer(status) ->
           {:error,
-           "`ehosctl #{Enum.join(args, " ")}` failed with exit status #{status}:\n" <> output}
+           "`ehosctl #{Enum.join(args, " ")}` failed with exit status #{status}:\n" <>
+             redact(output)}
 
         {:error, :not_found} ->
           {:error, "#{binary} is not there to run"}
@@ -348,8 +367,18 @@ defmodule Ehos.Dev.ServerCheck do
       Enum.flat_map(List.wrap(opts[:ssh_from]), &["--ssh-from", &1])
   end
 
+  # ehosctl does not keep the key `up` was given: every command that reaches the server over SSH
+  # is given it again, or it takes `~/.ssh/ehos_oci`.
+  defp key_flag(opts) do
+    case opts[:ssh_key] do
+      key when is_binary(key) and key != "" -> ["--ssh-key", key]
+      _none -> []
+    end
+  end
+
   defp open_tunnel(ctx) do
-    with {:ok, _output} <- ctx.ehosctl.(["server", "tunnel", "--installation", ctx.name]),
+    with {:ok, _output} <-
+           ctx.ehosctl.(["server", "tunnel", "--installation", ctx.name] ++ key_flag(ctx.opts)),
          {:ok, address} <- read_json_key(Path.join(ctx.dir, "tunnel.json"), "address") do
       {:ok, "The API server answers through the tunnel; the server is at #{address}",
        Map.put(ctx, :address, address)}
@@ -357,7 +386,8 @@ defmodule Ehos.Dev.ServerCheck do
   end
 
   defp status(ctx) do
-    with {:ok, output} <- ctx.ehosctl.(["server", "status", "--installation", ctx.name]),
+    with {:ok, output} <-
+           ctx.ehosctl.(["server", "status", "--installation", ctx.name] ++ key_flag(ctx.opts)),
          do: {:ok, first_line(output), ctx}
   end
 
@@ -1048,7 +1078,9 @@ defmodule Ehos.Dev.ServerCheck do
   defp downgrade(ctx) do
     from = ctx.opts[:version]
 
-    case ctx.ehosctl.(["upgrade", "--installation", ctx.name, "--to", from]) do
+    # `--yes`, so that a refusal that regressed asks nothing it would wait for an answer to; the
+    # downgrade it would then make is to a server the run removes.
+    case ctx.ehosctl.(["upgrade", "--installation", ctx.name, "--to", from, "--yes"]) do
       {:ok, _output} ->
         {:error, "`ehosctl upgrade --to #{from}` was not refused"}
 

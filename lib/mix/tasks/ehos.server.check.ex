@@ -11,7 +11,7 @@ defmodule Mix.Tasks.Ehos.Server.Check do
   `Ehos.Dev.ServerCheck`. CI's Server check workflow runs it; it runs from a workstation too.
 
       $ mix ehos.server.check --version 0.5.0 --upgrade-to 0.6.0   # make the server and check it
-      $ mix ehos.server.check down                                  # remove it, if one was made
+      $ mix ehos.server.check down --version 0.5.0                  # remove it, if one was made
 
   The server stays after the checks, whatever they found, until `down`, which asks nothing and
   succeeds when nothing was made: run it after every check.
@@ -35,6 +35,8 @@ defmodule Mix.Tasks.Ehos.Server.Check do
     * `--version` — the EHOS release to install, `0.5.0`: it must be a release, which is checked
       before anything is made.
     * `--upgrade-to` — a later release to upgrade it to after the checks.
+    * With `down`, `--version` is the release the check made the server from, whose modules
+      remove it when an `up` cut off before it kept them; without it, the ones kept.
     * `--name` — the installation, `#{Ehos.Dev.ServerCheck.default_name()}` unless given.
     * `--ssh-key` — the key to log in with, `~/.ssh/ehos_<name>` unless given; made when missing.
     * `--summary` — a file the run's Markdown summary is appended to. Unless given,
@@ -99,6 +101,7 @@ defmodule Mix.Tasks.Ehos.Server.Check do
 
   # What can be refused without the network or a binary is refused first.
   defp check_command(["down"], _opts), do: :ok
+
   defp check_command([], opts), do: if(opts[:version], do: :ok, else: Mix.raise(@usage))
   defp check_command(_other, _opts), do: Mix.raise(@usage)
 
@@ -125,7 +128,7 @@ defmodule Mix.Tasks.Ehos.Server.Check do
     key = Keyword.get(options, :ssh_key, "~/.ssh/ehos_#{opts[:name]}")
 
     with {:ok, binary} <- ehosctl(),
-         :ok <- releases(opts),
+         {:ok, opts} <- releases(opts),
          {:ok, key} <- ServerCheck.ssh_key(key) do
       {outcome, steps} = ServerCheck.run(Keyword.merge(opts, ssh_key: key, binary: binary))
       summary = ServerCheck.summary(steps, Keyword.take(opts, [:version, :upgrade_to, :provider]))
@@ -145,24 +148,34 @@ defmodule Mix.Tasks.Ehos.Server.Check do
 
   # Each version named is a release of EHOS that names an image and a chart, read before a
   # server is made, which a version refused only at the install would waste; and the upgrade goes
-  # up.
+  # up. `newest` is resolved here, so ehosctl and the summary are given the version itself.
   defp releases(opts) do
     token = System.get_env("GITHUB_TOKEN", "")
 
     with :ok <- given(token),
-         {:ok, from} <- Release.find(opts[:version], token),
-         do: upgrade_release(from, opts[:upgrade_to], token)
+         {:ok, from} <- release(opts[:version], "--version", token),
+         {:ok, to} <- upgrade_release(from, opts[:upgrade_to], token) do
+      {:ok, Keyword.merge(opts, version: from.version, upgrade_to: to)}
+    end
   end
 
   defp given(""), do: {:error, "Set GITHUB_TOKEN to a token that reads EmpoweredHouse/eh-os"}
   defp given(_token), do: :ok
 
-  defp upgrade_release(_from, nil, _token), do: :ok
+  defp release(version, option, token) do
+    case Release.find(version, token) do
+      {:ok, release} -> {:ok, release}
+      {:error, :not_a_version} -> {:error, "#{option} takes a version, such as 0.6.0, or newest"}
+      {:error, message} -> {:error, message}
+    end
+  end
+
+  defp upgrade_release(_from, nil, _token), do: {:ok, nil}
 
   defp upgrade_release(from, to, token) do
-    with {:ok, to} <- Release.find(to, token) do
+    with {:ok, to} <- release(to, "--upgrade-to", token) do
       if Version.compare(to.version, from.version) == :gt,
-        do: :ok,
+        do: {:ok, to.version},
         else: {:error, "--upgrade-to #{to.version} is not later than --version #{from.version}"}
     end
   end
