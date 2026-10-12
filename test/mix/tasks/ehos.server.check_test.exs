@@ -33,7 +33,7 @@ defmodule Mix.Tasks.Ehos.Server.CheckTest do
   end
 
   # D-95: the check installs a release by version, never a build by digest.
-  test "refuses a digest, before anything is downloaded or made" do
+  test "refuses a digest when it reads its options, the first thing it does" do
     digest = "sha256:" <> String.duplicate("0", 64)
 
     assert_raise OptionParser.ParseError, ~r/--digest/, fn ->
