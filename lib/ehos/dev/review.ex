@@ -4,8 +4,7 @@ defmodule Ehos.Dev.Review do
 
   Every change is reviewed before its pull request is opened (the `ehos-dev:pre-pr-review` skill,
   with this repository's part in `.claude/review.md`). Once the findings are settled and
-  `mix precommit`
-  passes, `mix ehos.review record` marks `HEAD` as reviewed. A Claude Code hook
+  `mix precommit` passes, `mix ehos.review record` marks `HEAD` as reviewed. A Claude Code hook
   (`.claude/settings.json`) runs `mix ehos.review gate` before `gh pr create` and refuses to go on
   when `HEAD` carries no mark.
 
