@@ -27,9 +27,11 @@ defmodule Ehos.Dev.Release do
 
   @doc """
   The release `version` names (`"0.6.0"`), or the newest published one for `"newest"`, as it
-  installs. `opts` may give Req's options, for tests (`:req_options`).
+  installs; `{:error, :not_a_version}` for a `version` that is neither, which the caller names
+  its own option in. `opts` may give Req's options, for tests (`:req_options`).
   """
-  @spec find(String.t(), String.t(), keyword()) :: {:ok, t()} | {:error, String.t()}
+  @spec find(String.t(), String.t(), keyword()) ::
+          {:ok, t()} | {:error, :not_a_version | String.t()}
   def find(version, token, opts \\ []) do
     path = if version == "newest", do: "/releases/latest", else: "/releases/tags/v#{version}"
 
@@ -51,7 +53,7 @@ defmodule Ehos.Dev.Release do
   defp version_given(version) do
     if version == "newest" or match?({:ok, _}, Version.parse(version)),
       do: :ok,
-      else: {:error, "--from-release takes a version, such as 0.6.0, or newest"}
+      else: {:error, :not_a_version}
   end
 
   # The token goes to the API's own address for an asset, nowhere else.

@@ -66,7 +66,7 @@ A refused read is recorded as `installation.read`; an allowed one is not.
 }
 ```
 
-- **`installation`** is what `mix ehos.install` or `mix ehos.cluster` gave the chart, and the
+- **`installation`** is what `ehosctl install` or `mix ehos.cluster` gave the chart, and the
   console's address. `name`, `provider`, `region` and `size` are each null when nothing was said:
   an installation made by hand says nothing. `size` is in the provider's own terms; a size left to
   the module's default is not said, and the nodes' capacity shows it.

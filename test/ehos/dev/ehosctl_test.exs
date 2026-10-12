@@ -1,0 +1,135 @@
+defmodule Ehos.Dev.EhosctlTest do
+  # GitHub's API is Req.Test's: a release of ehos-tools, its SHA256SUMS and a binary that is not
+  # the pinned build, since no test can make one whose SHA-256 is pinned. What is refused is.
+  use ExUnit.Case, async: true
+
+  alias Ehos.Dev.Ehosctl
+
+  @moduletag :tmp_dir
+
+  @api "https://api.github.com/repos/EmpoweredHouse/ehos-tools"
+  @binary "not the pinned build"
+
+  defp github(opts \\ []) do
+    test = self()
+    sums = Keyword.get(opts, :sums, sha256(@binary) <> "  ehosctl_linux_x64\n")
+    binary_url = Keyword.get(opts, :binary_url, @api <> "/releases/assets/2")
+    size = Keyword.get(opts, :size, byte_size(@binary))
+
+    Req.Test.stub(__MODULE__, fn conn ->
+      send(test, {:asked, conn.request_path, Plug.Conn.get_req_header(conn, "authorization")})
+
+      case conn.request_path do
+        "/repos/EmpoweredHouse/ehos-tools/releases/tags/v" <> _version ->
+          Req.Test.json(conn, %{
+            "assets" => [
+              %{"name" => "SHA256SUMS", "size" => 300, "url" => @api <> "/releases/assets/1"},
+              %{"name" => "ehosctl_linux_x64", "size" => size, "url" => binary_url}
+            ]
+          })
+
+        "/repos/EmpoweredHouse/ehos-tools/releases/assets/1" ->
+          Plug.Conn.send_resp(conn, 200, sums)
+
+        "/repos/EmpoweredHouse/ehos-tools/releases/assets/2" ->
+          Plug.Conn.send_resp(conn, 200, @binary)
+
+        _other ->
+          Plug.Conn.send_resp(conn, 404, "")
+      end
+    end)
+  end
+
+  defp binary(dir, asset \\ "ehosctl_linux_x64", token \\ "a-token"),
+    do: Ehosctl.binary(dir, token, asset: asset, req_options: [plug: {Req.Test, __MODULE__}])
+
+  defp sha256(bytes), do: :sha256 |> :crypto.hash(bytes) |> Base.encode16(case: :lower)
+
+  test "refuses a build other than the one pinned, though SHA256SUMS names it, and writes nothing",
+       %{tmp_dir: dir} do
+    github()
+    assert {:error, message} = binary(dir)
+
+    assert message =~
+             "ehosctl_linux_x64 of v#{Ehosctl.version()} is not the build Ehos.Dev.Ehosctl pins"
+
+    refute File.exists?(Path.join(dir, "ehosctl"))
+
+    assert_received {:asked, "/repos/EmpoweredHouse/ehos-tools/releases/assets/2",
+                     ["Bearer a-token"]}
+  end
+
+  test "refuses a binary SHA256SUMS does not name", %{tmp_dir: dir} do
+    github(sums: String.duplicate("0", 64) <> "  ehosctl_linux_x64\n")
+    assert {:error, message} = binary(dir)
+    assert message =~ "is not the one SHA256SUMS names"
+  end
+
+  test "refuses a platform it pins nothing for, before asking GitHub", %{tmp_dir: dir} do
+    assert {:error, message} = binary(dir, "ehosctl_plan9_x64")
+    assert message =~ "pins no SHA-256 for ehosctl_plan9_x64"
+    refute_received {:asked, _path, _token}
+  end
+
+  test "sends the token to GitHub's API alone, and downloads nothing far too large", %{
+    tmp_dir: dir
+  } do
+    github(binary_url: "https://elsewhere.example/ehosctl")
+    assert {:error, message} = binary(dir)
+    assert message =~ "has no ehosctl_linux_x64 to download"
+    refute_received {:asked, "/ehosctl", _token}
+
+    github(size: 500 * 1024 * 1024)
+    assert {:error, message} = binary(dir)
+    assert message =~ "has no ehosctl_linux_x64 to download"
+  end
+
+  test "says when the release is not there", %{tmp_dir: dir} do
+    Req.Test.stub(__MODULE__, &Plug.Conn.send_resp(&1, 404, ""))
+    assert {:error, message} = binary(dir)
+    assert message =~ "release v#{Ehosctl.version()} was not found: GitHub answered 404"
+  end
+
+  test "runs again a binary downloaded before whose SHA-256 is pinned, asking GitHub nothing", %{
+    tmp_dir: dir
+  } do
+    File.write!(Path.join(dir, "ehosctl"), @binary)
+    pinned = sha256(@binary) <> "  ehosctl_linux_x64\n"
+
+    assert Ehosctl.binary(dir, "", asset: "ehosctl_linux_x64", pinned: pinned) ==
+             {:ok, Path.join(dir, "ehosctl")}
+
+    refute_received {:asked, _path, _token}
+  end
+
+  test "replaces a binary that is not the pinned one with the download, writing through no link",
+       %{tmp_dir: dir} do
+    github()
+    elsewhere = Path.join(dir, "elsewhere")
+    File.write!(elsewhere, "someone else's")
+    File.ln_s!(elsewhere, Path.join(dir, "ehosctl"))
+    pinned = sha256(@binary) <> "  ehosctl_linux_x64\n"
+
+    assert {:ok, path} =
+             Ehosctl.binary(dir, "a-token",
+               asset: "ehosctl_linux_x64",
+               pinned: pinned,
+               req_options: [plug: {Req.Test, __MODULE__}]
+             )
+
+    assert File.read!(path) == @binary
+    assert File.read!(elsewhere) == "someone else's"
+    assert {:ok, %File.Stat{type: :regular, mode: mode}} = File.lstat(path)
+    assert Bitwise.band(mode, 0o777) == 0o700
+  end
+
+  test "without a token takes only a binary already there, and says there is none", %{
+    tmp_dir: dir
+  } do
+    for token <- [nil, ""] do
+      assert binary(dir, "ehosctl_linux_x64", token) == {:error, :no_token}
+    end
+
+    refute_received {:asked, _path, _token}
+  end
+end

@@ -2,8 +2,10 @@
 
 How to take an empty cloud account to EHOS serving an application on one server, and how to look
 after it. It is the path Stage 10 walked on 8 October 2026
-([evidence](evidence/stage-10.md)): about 23 minutes from nothing, 8 of them the machine's. Every
-command runs on your workstation, from this repository; nothing is installed on the server by hand.
+([evidence](evidence/stage-10.md)), about 23 minutes from nothing, 8 of them the machine's, now
+with `ehosctl` ([D-92](adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)).
+Every command runs on your workstation, with the `ehosctl` binary and no checkout of eh-os; nothing
+is installed on the server by hand. EHOS is installed by version, from a release.
 
 The server is in Oracle Cloud's Always Free tier, which Stage 10 walked, or on AWS or GCP
 ([D-83](adr/0083-a-server-on-aws-is-an-ec2-graviton-instance-and-on-gcp-a-compute-engine-instance-each-made-by-its-own-module.md)).
@@ -21,14 +23,16 @@ its databases only on the server's disk, and sends no mail; see [What it does no
 
 | What | Why | How |
 | --- | --- | --- |
-| This repository and its tools | Every step is a `mix` task | `asdf install` in the repository (Erlang, Elixir, OpenTofu, kubectl, helm, as `.tool-versions` pins them), then `mix deps.get` |
+| `ehosctl` 0.6.0 or later | Every step is an `ehosctl` command | `mise use -g github:EmpoweredHouse/ehos-tools`, with a token that reads ehos-tools while it is private ([its README](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehosctl#installing)) |
+| mise, and the tools `ehosctl` runs | OpenTofu, Helm and kubectl, at the versions EHOS is tested with | [mise](https://mise.jdx.dev/installing-mise.html); `ehosctl doctor` says which tool is missing and the `mise install` that adds it |
+| A GitHub token that reads eh-os | EHOS's releases, which `ehosctl` reads what to install from, are private | `GITHUB_TOKEN` or `MISE_GITHUB_TOKEN`, as for installing `ehosctl` |
 | **On Oracle:** an account | The server | Sign up at cloud.oracle.com; an Always Free account is enough for a trial, a Pay As You Go one is not reclaimed when idle (#252) |
-| **On Oracle:** an API key | `mix ehos.server` acts as you | In Oracle's console: your profile, *API keys*, *Add API key*; paste the configuration it shows into `~/.oci/config` and leave the key file where it says |
+| **On Oracle:** an API key | `ehosctl server` acts as you | In Oracle's console: your profile, *API keys*, *Add API key*; paste the configuration it shows into `~/.oci/config` and leave the key file where it says |
 | **On AWS:** an account and a profile | The server, about 60 USD a month while it runs | A profile in `~/.aws`, SSO included (`aws configure sso`); its name is given as `--aws-profile` or `AWS_PROFILE` |
 | **On GCP:** a project and your sign-in | The server, about 60–70 USD a month while it runs | A project with billing and the Compute Engine API on; `gcloud auth application-default login`; its id is given as `--gcp-project` |
 | An SSH key | Logging in to the server and the tunnel to its Kubernetes API | `ssh-keygen -t ed25519 -f ~/.ssh/ehos_oci` |
 | A state passphrase | Encrypts what OpenTofu records about the server; without it the installation cannot be changed or removed with these commands | At least 16 characters, kept with your passwords, given as `EHOS_STATE_PASSPHRASE` |
-| A GitHub token with `read:packages` | EHOS's image and the application's are private packages on `ghcr.io` | A classic token, `read:packages` only, 90 days, from an account that sees EmpoweredHouse's packages (#219), given as `GHCR_TOKEN` |
+| A GitHub token with `read:packages` | EHOS's image and chart, and the application's image, are private packages on `ghcr.io` | A classic token, `read:packages` only, 90 days, from an account that sees EmpoweredHouse's packages (#219), given as `GHCR_TOKEN` |
 
 On macOS the secrets can live in the keychain and reach a command without being typed or shown:
 
@@ -39,15 +43,25 @@ security add-generic-password -s ehos-ghcr-token -a "$USER" -w    # asks for the
 
 and later `EHOS_STATE_PASSPHRASE="$(security find-generic-password -s ehos-state-trial -w)"`.
 
+## 0 · Check your machine
+
+```bash
+ehosctl doctor
+```
+
+It names each tool `ehosctl` runs, at the version it pins, and the cloud credentials it sees,
+never printing them; it exits 0 when every tool is there and one provider's credentials are.
+
 ## 1 · Make the server
 
 ```bash
-mix ehos.server up                                                # Oracle
-mix ehos.server up --provider aws --aws-profile <profile>         # AWS, eu-central-1
-mix ehos.server up --provider gcp --gcp-project <project>         # GCP, europe-west3
+ehosctl server up                                                 # Oracle
+ehosctl server up --provider aws --aws-profile <profile>          # AWS, eu-central-1
+ehosctl server up --provider gcp --gcp-project <project>          # GCP, europe-west3
 ```
 
-About four minutes. It makes a network of the installation's own, one server and k3s on its first
+About four minutes. The server is described by the OpenTofu modules of an EHOS release, checked by
+their SHA-256: the newest, or the one `--version` names, kept for the installation from then on. It makes a network of the installation's own, one server and k3s on its first
 boot, and admits SSH only from your public address:
 
 | Provider | Server | Where to compare the host key it prints |
@@ -59,8 +73,8 @@ boot, and admits SSH only from your public address:
 `--region` chooses another region on AWS and GCP; on Oracle it is the profile's. `up` records
 where it made the server, the provider, the account and the region, and refuses another on every
 later command: another would make a second server and leave the first running unseen. On AWS the
-account is pinned by its ID, whatever a profile names later. Choose another `--name` for a
-server elsewhere.
+account is pinned by its ID, whatever a profile names later. Choose another `--installation` for
+a server elsewhere.
 
 - **"Out of host capacity"** (Oracle), **`InsufficientInstanceCapacity`** (AWS) or
   **`ZONE_RESOURCE_POOL_EXHAUSTED`** (GCP). No machine of that shape is free in that zone right
@@ -70,14 +84,17 @@ server elsewhere.
   put in its metadata is ignored. Use a project outside that policy.
 - **SSH times out.** Your public address changed, or your network has two connections to the
   internet and sends requests from either. Run `curl -4 https://checkip.amazonaws.com` a few
-  times and `curl -4 https://ifconfig.me`, then `mix ehos.server up --ssh-from <address>` once
+  times and `curl -4 https://ifconfig.me`, then `ehosctl server up --ssh-from <address>` once
   for each address you saw (an address alone is that address, `/32`), on every later `up` too:
   each run replaces the admitted addresses.
 - **`status: error` after the first boot.** cloud-init failed, usually a download; the reason is in
-  `/var/log/cloud-init-output.log` on the server. `mix ehos.server down` and `up` make it again.
+  `/var/log/cloud-init-output.log` on the server. `ehosctl server down` and `up` make it again.
 
-Its files are in `~/.ehos/trial` (`--name` chooses another installation). Run one
-`mix ehos.server` command at a time.
+Its files are in `~/.ehos/trial`: `--installation` chooses another installation, as do
+`EHOSCTL_INSTALLATION` and the current one (`ehosctl installations use`). Run one `ehosctl server`
+command at a time (ehos-tools#155). A server made with `mix ehos.server` before Stage 13 is read
+from its files as it is. `ehosctl server status` reports the provider's view and the node's CPUs,
+memory and load, also with EHOS stopped.
 
 **The server's size** ([D-84](adr/0084-up-takes-the-server-s-size-in-the-provider-s-own-terms-keeps-it-and-resizes-a-server-in-place.md))
 is given to `up` in the provider's terms: `--ocpus` and `--memory-gb` on Oracle (2 and
@@ -90,7 +107,7 @@ without `--replace`. A resize the provider refuses after stopping the server, su
 zone does not offer, can leave it stopped: start it in the provider's console, or run `up` again
 with the size it had.
 
-**A second installation in the same account** takes another `--name`: its server, network, key
+**A second installation in the same account** takes another `--installation`: its server, network, key
 pair and files are its own, and its tunnel takes the first port from 16443 that no other
 installation's open tunnel holds. Oracle's Always Free tier covers 2 OCPUs and 12 GB across the
 whole tenancy, so two free installations take `--ocpus 1 --memory-gb 6` each; on a Pay As You
@@ -100,7 +117,7 @@ yet (#253).
 ## 2 · Open the tunnel
 
 ```bash
-mix ehos.server tunnel
+ehosctl server tunnel
 ```
 
 The server's Kubernetes API is never open to the internet. The tunnel brings it to
@@ -111,20 +128,22 @@ with `KUBECONFIG=~/.ehos/trial/kubeconfig kubectl --context ehos-trial get nodes
 
 ## 3 · Install EHOS
 
-Take the image's digest from the summary of the latest *Publish index* job of CI on `main`
-(`Published ghcr.io/empoweredhouse/ehos@sha256:…`), then:
-
 ```bash
-GHCR_TOKEN=… mix ehos.install --digest sha256:…
+GHCR_TOKEN=… ehosctl install                      # the newest release
+GHCR_TOKEN=… ehosctl install --version 0.6.0      # another
 ```
 
-About three minutes. It installs CloudNativePG, cert-manager and trust-manager, the installation's
-own certificate authority, and EHOS from that published image, never one built on your machine.
-The console then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with dashes.
+About three minutes. It reads the release's `release.json`, which names its image and its chart,
+each by digest, so no digest is copied by hand. It installs CloudNativePG, cert-manager and
+trust-manager, the installation's own certificate authority, and EHOS from that release. The console
+then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with dashes.
 
 - Its certificate comes from the installation's CA, in `~/.ehos/trial/ca.crt`: trust it in your
   system, or click through the browser's warning. A made-again server has a new CA.
-- Running it again with the same digest changes nothing; with another digest it upgrades EHOS.
+- What runs is recorded in the cluster. `install` of the version that runs installs it again,
+  which changes nothing; another version is `upgrade`'s ([Looking after it](#looking-after-it)).
+- The installation is kept in `ehosctl`'s configuration with the console's address and its CA, so
+  `ehosctl login --installation trial` signs you in with nothing more.
 - `--host` gives the console another name, if you have a DNS record for the server; its
   certificate still comes from the installation's CA (#248).
 
@@ -134,7 +153,9 @@ The console then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's add
 KUBECONFIG=~/.ehos/trial/kubeconfig kubectl --context ehos-trial -n ehos-system exec deployment/ehos-governance -c governance -- bin/ehos eval 'Ehos.Release.invite("you@example.com")'
 ```
 
-It prints a link that signs that person in once, for 15 minutes. The link is a password: open it
+`ehosctl install` prints this command for its installation; `kubectl` is the one mise installed,
+`mise exec kubectl@<the pin> -- kubectl` when it is not on your `PATH`. It prints a link that signs
+that person in once, for 15 minutes. The link is a password: open it
 yourself, do not paste it anywhere. The first person invited is the platform's administrator.
 Everyone after is invited the same way, since the installation sends no mail yet (#250).
 
@@ -186,23 +207,34 @@ People sign in at the application's address; it sends them to EHOS and back.
   as making it does.
 - **EHOS down**: if the console is unreachable, applications keep serving the people already signed
   in; nobody new can sign in, and nothing can be deployed until it is back.
-- **Upgrades**: EHOS with `mix ehos.install --digest <newer>`; an application from the console, as
-  in step 6.
-- **The token** expires after 90 days; run `mix ehos.install` with the new one and the same digest.
-- **Removing everything**: `mix ehos.server down` removes the server, its network and its disk, with
-  every database on it. There are no backups yet (#249): this cannot be undone.
+- **Upgrades**: EHOS with `ehosctl upgrade`, to the newest release or `--to <version>`. It prints
+  the notes of every release on the way first, refuses to go back to an older version without
+  `--allow-downgrade`, since migrations do not run backwards, and asks before a release that changes
+  the governance database, since there are no backups yet (#249). An EHOS installed with
+  `mix ehos.install` before Stage 13 recorded no version: `upgrade` finds it by its image's digest,
+  and moves one no release's image matches only with `--allow-unrecorded`. An application is
+  upgraded from the console, as in step 6. `ehosctl versions` names a newer EHOS.
+- **The token** expires after 90 days; run `ehosctl install --version <the version that runs>` with
+  the new one.
+- **Removing everything**: `ehosctl server down` removes the server, its network and its disk, with
+  every database on it, after asking. There are no backups yet (#249): this cannot be undone.
 - **Making it again**: `down`, then steps 1 to 7. The address changes, and with it every URL and
   the CA.
 
 ## The server check in CI
 
-Steps 1 to 6, a restart, EHOS down and G-23, without a person: `mix ehos.server.check --digest
-<digest>` makes the installation `check` from nothing, installs EHOS, deploys `ehos-ledger` through
-the functions the console calls, runs Stage 10's checks, and prints each step's time beside Stage
-10's 23.4 minutes; `mix ehos.server.check down` removes it, and succeeds when nothing was made. It
-asks nothing and reads no keychain. CI's **Server check** workflow runs both, started by hand only
+Steps 0 to 6, a restart, EHOS down, G-23 and an upgrade, without a person, as an operator does them:
+`mix ehos.server.check --version <V> [--upgrade-to <W>]`, from a checkout of eh-os, runs the
+`ehosctl` release eh-os pins, downloaded and checked by its SHA-256. It makes the installation
+`check` from nothing, installs release V, deploys `ehos-ledger` through the functions the console
+calls, runs Stage 10's checks, and with `--upgrade-to`, upgrades to W, finds ledger still serving
+and is refused the way back; it prints each step's time beside Stage 10's 23.4 minutes. `mix
+ehos.server.check down` removes it, and succeeds when nothing was made. It asks nothing and reads
+no keychain. CI's **Server check** workflow runs both, started by hand only
 ([D-85](adr/0085-a-ci-job-started-by-hand-makes-a-server-from-nothing-with-the-cloud-s-credentials-in-a-protected-environment-and-always-removes-it.md),
-issue #259), on Oracle for now.
+issue #259), on Oracle for now. It checks releases, not commits
+([D-95](adr/0095-the-server-check-installs-a-release-of-ehos-with-the-released-ehosctl-not-a-commit-s-build.md)):
+a commit is checked on k3d by the Cluster job, which also upgrades the newest release to it.
 
 Before the first run, in the repository's *Settings*, *Environments*, make the environment
 `server-check`, with yourself as its required reviewer: until it is limited to `main`, which it
@@ -215,18 +247,23 @@ secrets, and the reviewer is what stops that. Give it these secrets:
 | `OCI_TENANCY_OCID`, `OCI_REGION` | The tenancy and its home region, as in `~/.oci/config` |
 | `OCI_USER_OCID`, `OCI_FINGERPRINT`, `OCI_PRIVATE_KEY` | An API key of a user made for the check, in a group whose policy lets it manage the networks and instances `deploy/tofu/oci` makes in the tenancy and nothing else; the key's PEM, whole |
 
-The images are pulled with the job's own token, so no registry token is stored; the
-`ehos-ledger` package must grant this repository read access (*Manage Actions access*), as for the
-Cluster job. Then *Actions*, *Server check*, *Run workflow*, with the digest from a Publish index
-job's summary on `main`. The job's summary holds the steps and their times.
+The images are pulled, and eh-os's releases read, with the job's own token, so no registry token is
+stored; the `ehos-ledger` package must grant this repository read access (*Manage Actions access*),
+as for the Cluster job. `ehosctl` is downloaded with a token the `ehos-tools-ci` App mints for
+ehos-tools alone, from the repository secrets `EHOS_CI_APP_ID` and `EHOS_CI_APP_PRIVATE_KEY`. Then
+*Actions*, *Server check*, *Run workflow*, with the release to install and, for Stage 13's closing
+test, the one to upgrade to. The job's summary holds the steps and their times.
 
 The check's server is Always Free's 2 OCPUs and 12 GB, which a tenancy has one of: run it with no
 other ARM server up, your `trial` included, or the tenancy is billed for the second (on Pay As You
-Go) or `up` fails for capacity. If `down` fails, the run keeps the encrypted state as the artifact
-`server-check-state` for a week: download it into `~/.ehos/check/`, then run `mix
-ehos.server.check down` with the passphrase; a run cut off in the middle of `tofu apply` may have
-left the state locked (`tofu force-unlock`) or missing what it was making, which the console then
-shows. If even that is lost, every resource it made is tagged
+Go) or `up` fails for capacity. If `down` fails, the run keeps the encrypted state, and the
+release's modules when `up` had kept them, as the artifact `server-check-state` for a week:
+download it into `~/.ehos/check/`, then run `ehosctl server down --installation check --version
+<the version the run installed>` with the passphrase in `EHOS_STATE_PASSPHRASE`, the check's own
+Oracle API key in `~/.oci/config` (the `server-check` environment's), and a token that reads
+eh-os's releases, which fetches the modules again when the artifact has none. A run cut off
+in the middle of `tofu apply` may have left the state locked (`tofu force-unlock`) or missing what
+it was making, which the console then shows. If even that is lost, every resource it made is tagged
 `ehos-installation: check` in Oracle's console.
 
 ## Troubleshooting
@@ -235,7 +272,8 @@ shows. If even that is lost, every resource it made is tagged
 | --- | --- | --- |
 | `Out of host capacity` from `up` | Oracle has no free ARM machine there now | Again later, or `--availability-domain` |
 | `ssh: connect … Operation timed out` | The firewall does not admit your current address | `up` again, with every address as `--ssh-from <address>` (step 1) |
-| `The cluster does not answer through the tunnel` | The tunnel closed | `mix ehos.server tunnel` |
+| `The cluster does not answer through the tunnel` | The tunnel closed | `ehosctl server tunnel` |
+| `… is not installed, or not at the version EHOS pins` | A tool `ehosctl` runs is missing | `ehosctl doctor` names it and the `mise install` that adds it |
 | The console answers 503, a page saying EHOS is unavailable | EHOS's console is restarting, or stopped | Wait a minute; `kubectl -n ehos-system get pods` |
 | `production has no resource bound for a postgres database` | Step 5 not finished | Classify `shared` and bind it |
 | A deployment waits at `Granting` or `EnvironmentNotReady` | Its pods cannot pull yet, or the environment lacks the pull credential | `kubectl -n ehos-system get ehosdeploy -o yaml` names the reason |
@@ -249,6 +287,7 @@ Each is an issue, and none of it is needed for a trial:
 - **Backups** of the databases to object storage (#249).
 - **Mail**, so the console invites people itself (#250).
 - **Shared state**: only the workstation that ran `up` can change the server (#251).
+- **`ehosctl` on Windows**: it has no Windows build.
 - **Staying up on Oracle's free tier**: an idle instance can be reclaimed (#252).
 - **Two installations on one account, proven**: the options are there (step 1), the run against a
   real account is not (#253).

@@ -1,10 +1,10 @@
 #cloud-config
 # D-77: what a new server runs on its first boot, on every provider. It runs once; a change reaches
-# a server only when the server is made again. `mix ehos.server up` waits for it to finish.
+# a server only when the server is made again. `ehosctl server up` waits for it to finish.
 
 write_files:
   # Read by k3s at start. Secrets are encrypted in k3s's datastore, and the admin kubeconfig, which
-  # `mix ehos.server tunnel` copies over SSH, is readable by root alone.
+  # `ehosctl server tunnel` copies over SSH, is readable by root alone.
   - path: /etc/rancher/k3s/config.yaml
     permissions: "0600"
     content: |
@@ -23,7 +23,7 @@ runcmd:
   # SHA-256 is pinned. It verifies the binary it downloads against the release's checksums. One
   # item under `set -e`: cloud-init runs its items one after another whatever each returned, so
   # a failed check in an item of its own would not stop the next from running the script. A
-  # failure here ends the first boot in `status: error`, which `mix ehos.server up` reports.
+  # failure here ends the first boot in `status: error`, which `ehosctl server up` reports.
   # A network made in the same apply may not reach the internet yet at first boot: on 8 October
   # every connection was refused at once for more than 30 s (#237). The script is fetched with
   # retries until about five minutes have passed (`--retry-max-time` governs; the count only

@@ -231,9 +231,18 @@ defmodule Ehos.Dev.Cluster do
         release_token = present(env.("EHOS_RELEASE_TOKEN")) || github_token
 
         with {:ok, credential} <- ghcr_credential(env),
-             {:ok, release} <-
-               Release.find(version, release_token, Keyword.take(opts, [:req_options])),
+             {:ok, release} <- find_release(version, release_token, opts),
              do: {:ok, {release, credential}}
+    end
+  end
+
+  defp find_release(version, token, opts) do
+    case Release.find(version, token, Keyword.take(opts, [:req_options])) do
+      {:error, :not_a_version} ->
+        {:error, "--from-release takes a version, such as 0.6.0, or newest"}
+
+      result ->
+        result
     end
   end
 
@@ -363,13 +372,16 @@ defmodule Ehos.Dev.Cluster do
          # D-59: the chart gives environments the CA's certificate, so it is read first.
          :ok <- write_ca_certificate(cluster, runner, ca_file),
          target = target(cluster, runner, progress),
+         # A cluster that cannot say stops the deploy, rather than leaving environments without
+         # the credential (ehos-tools#174).
+         {:ok, pull_credential?} <- Install.pull_credential(target),
          :ok <-
            Install.chart(target,
              repository: "#{cluster.registry}:#{cluster.registry_port}/ehos",
              digest: digest,
              ca_file: ca_file,
              allowed_image_prefixes: allowed_image_prefixes(cluster),
-             pull_credential?: Install.pull_credential?(target),
+             pull_credential?: pull_credential?,
              # D-90: the local cluster is an installation too, on k3d, sized by the machine.
              installation: %{"name" => cluster.name, "provider" => "k3d"}
            ) do
