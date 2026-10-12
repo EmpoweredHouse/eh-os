@@ -1214,6 +1214,55 @@ defmodule Ehos.Deployments do
     end
   end
 
+  @doc """
+  `history/3`, with the application and the environment named by their names, for EHOS's API
+  (#413). Someone who may not read it there is refused, recorded as a refused `deployment.read`,
+  which an allowed read is not; the console never refuses it, since an application's page offers
+  only the environments `visible_environments/2` gives. A name that is no application's, or no
+  environment's not removed, is `:not_found` only for someone who holds `ehos.application.deploy`
+  or `ehos.application.register` at the whole platform, and so could read every application's
+  deployments anywhere; anyone else is refused as for names that exist, and the record keeps what
+  they gave.
+  """
+  @spec history_named(Scope.t() | nil, String.t(), String.t()) ::
+          {:ok, history()} | {:error, :forbidden | :not_found}
+  def history_named(scope, name, environment_name)
+      when is_binary(name) and is_binary(environment_name) do
+    given = %{"application" => Audit.given(name), "environment" => Audit.given(environment_name)}
+
+    case {Applications.get_application_by_name(name),
+          Environments.get_environment_by_name(environment_name)} do
+      {%Application{} = application, %Environment{} = environment} ->
+        with {:error, :forbidden} = refused <- history(scope, application, environment) do
+          _ = refuse_read(scope, given, scope: {:application, application.id, environment.id})
+          refused
+        end
+
+      {application, _none} ->
+        if :platform in held(scope),
+          do: {:error, :not_found},
+          else: refuse_unknown(scope, application, given)
+    end
+  end
+
+  # A name that is none, for someone who could not tell: refused for the application when it is
+  # one, or with the names alone.
+  defp refuse_unknown(scope, application, given) do
+    entry = if application, do: [scope: {:application, application.id}], else: []
+    _ = refuse_read(scope, given, entry)
+    {:error, :forbidden}
+  end
+
+  # As `manifest.read` is: only a refused read is recorded, with what the caller gave.
+  defp refuse_read(scope, given, entry),
+    do:
+      Audit.refused(
+        scope,
+        "deployment.read",
+        :missing_capability,
+        Keyword.merge([capability: @deploy, details: given], entry)
+      )
+
   defp read_history(application, environment) do
     ours = from d in Deployment, where: d.application_id == ^application.id
 

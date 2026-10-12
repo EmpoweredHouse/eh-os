@@ -24,6 +24,15 @@ defmodule EhosWeb.DeploymentController do
   environment, or not for that application there; 422 for a manifest EHOS refuses, with `reasons`,
   and 404 for a name no environment has, neither of them a decision recorded (P-4, #373).
 
+  `GET /api/v1/applications/:name/environments/:environment/deployments` answers 200 with what the
+  application's page shows of the environment (`Ehos.Deployments.history_named/3`, #413): the
+  deployment in force, with its state, the addresses of its public entries, and the deployments and
+  refusals before it, newest first, each with why it failed or was refused. 403, recorded as
+  `deployment.read`, for a caller who holds neither `ehos.application.deploy` nor
+  `ehos.application.register` for the application there; 404 for a name that is no application's or
+  no environment's, only to someone who holds one of them at the whole platform. An allowed read is
+  not recorded. `docs/deployments-api.md` describes it.
+
   A refusal answers `{"error", "message"}`: `docs/refusals.md`'s code, and the sentence the deploy
   page says, with `failure` where the page says "its page" (#335). A refused manifest adds its
   `reasons`; a 502 and a 409 `superseded` add the deployment, as a 201 has it.
@@ -75,6 +84,55 @@ defmodule EhosWeb.DeploymentController do
       {:error, status, code, message} -> refuse(conn, status, code, message)
     end
   end
+
+  @doc false
+  def history(conn, %{"name" => name, "environment" => environment}) do
+    case Deployments.history_named(conn.assigns.current_scope, name, environment) do
+      {:ok, history} ->
+        json(conn, %{
+          application: name,
+          environment: environment,
+          in_force: history.in_force && past(history.in_force),
+          addresses: history.addresses,
+          before: Enum.map(history.before, &past/1)
+        })
+
+      # The page never refuses it, so the sentence is the sign-in listing's, which the same tab reads.
+      {:error, :forbidden} ->
+        refuse(
+          conn,
+          :forbidden,
+          :forbidden,
+          "Reading #{name}'s deployments in #{environment} needs ehos.application.deploy or " <>
+            "ehos.application.register for it there."
+        )
+
+      {:error, :not_found} ->
+        refuse(
+          conn,
+          :not_found,
+          :not_found,
+          "No application is named #{name}, or no environment #{environment}."
+        )
+    end
+  end
+
+  # A deployment or a refusal as the application page lists it (`t:Ehos.Deployments.past/0`).
+  defp past(%{kind: :deployment, deployment: deployment, by: by, at: at}) do
+    %{
+      kind: :deployment,
+      id: deployment.id,
+      state: deployment.state,
+      image: deployment.image,
+      manifest_digest: deployment.manifest_digest,
+      failure: deployment.failure,
+      by: by,
+      at: at
+    }
+  end
+
+  defp past(%{kind: :refused} = refused),
+    do: Map.take(refused, [:kind, :id, :image, :digest, :by, :why, :at])
 
   # Nothing was decided, so not "The deployment was refused": the manifest is, before it is.
   defp refuse_manifest(conn, reasons),

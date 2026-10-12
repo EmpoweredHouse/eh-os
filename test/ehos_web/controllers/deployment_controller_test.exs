@@ -272,4 +272,151 @@ defmodule EhosWeb.DeploymentControllerTest do
       assert preview_refusals() == []
     end
   end
+
+  describe "GET /api/v1/applications/:name/environments/:environment/deployments (#413)" do
+    @other_image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("b", 64)
+
+    defp history(conn, person, name, environment) do
+      conn
+      |> put_req_header("authorization", "Bearer #{credential(person)}")
+      |> get(~p"/api/v1/applications/#{name}/environments/#{environment}/deployments")
+    end
+
+    defp read_refusals do
+      Repo.all(
+        from e in Event,
+          where: e.action == "deployment.read" and e.outcome == :refused,
+          order_by: e.occurred_at
+      )
+    end
+
+    # One in force, one the cluster did not take, and one refused before it was decided.
+    defp deployed(c) do
+      cluster_takes_it()
+      scope = Scope.for_person(c.administrator)
+      document = File.read!(@v2)
+      {:ok, first} = Ehos.Deployments.deploy(scope, c.production, @image, document)
+
+      ClusterMock |> stub(:apply_deployment, fn _ -> {:error, {:invalid, "spec.image: no"}} end)
+
+      {:error, {:cluster_refused, failed}} =
+        Ehos.Deployments.deploy(scope, c.production, @other_image, document)
+
+      # A manifest that needs no database, where ledger used one, is refused (D-54).
+      without_needs = document |> Jason.decode!() |> Map.delete("needs") |> Jason.encode!()
+
+      {:error, :database_kept} =
+        Ehos.Deployments.deploy(scope, c.production, @image, without_needs)
+
+      {first, failed}
+    end
+
+    test "answers the deployment in force with its state, and those before it with why", c do
+      {first, failed} = deployed(c)
+      email = c.administrator.email
+
+      assert %{
+               "application" => "ledger",
+               "environment" => environment,
+               "in_force" => in_force,
+               "addresses" => [address],
+               "before" => [refused, listed]
+             } =
+               c.conn
+               |> history(c.administrator, "ledger", c.production.name)
+               |> json_response(200)
+
+      assert environment == c.production.name
+      assert address =~ "https://ledger.#{c.production.name}."
+
+      assert %{
+               "kind" => "deployment",
+               "id" => id,
+               "state" => "activating",
+               "image" => @image,
+               "manifest_digest" => "sha256:" <> _,
+               "failure" => nil,
+               "by" => ^email,
+               "at" => at
+             } = in_force
+
+      assert id == first.id
+      assert {:ok, _at, 0} = DateTime.from_iso8601(at)
+
+      assert %{"kind" => "deployment", "id" => failed_id, "state" => "failed"} = listed
+      assert failed_id == failed.id
+      assert listed["failure"] =~ "spec.image"
+
+      assert %{
+               "kind" => "refused",
+               "id" => _event,
+               "image" => @image,
+               "digest" => "sha256:" <> _,
+               "by" => ^email,
+               "why" => why,
+               "at" => _
+             } = refused
+
+      assert why == "ledger used a database in #{c.production.name}, which stays bound"
+
+      # An allowed read is not recorded.
+      assert read_refusals() == []
+    end
+
+    test "is 403 for a caller who may read neither, and records it as a refused deployment.read",
+         c do
+      _deployed = deployed(c)
+      stranger = person_fixture()
+
+      assert json_response(history(c.conn, stranger, "ledger", c.production.name), 403) == %{
+               "error" => "forbidden",
+               "message" =>
+                 "Reading ledger's deployments in #{c.production.name} needs " <>
+                   "ehos.application.deploy or ehos.application.register for it there."
+             }
+
+      application = Ehos.Applications.get_application_by_name("ledger")
+
+      assert [
+               %Event{
+                 reason: "missing_capability",
+                 capability: "ehos.application.deploy",
+                 via: :api
+               } = row
+             ] = read_refusals()
+
+      assert row.actor_id == stranger.id
+      assert row.application_id == application.id
+      assert row.environment_id == c.production.id
+    end
+
+    test "is 404 for an unknown name only to someone who could read every application's", c do
+      _deployed = deployed(c)
+
+      for {name, environment} <- [{"nothing-here", c.production.name}, {"ledger", "nowhere"}] do
+        assert %{"error" => "not_found"} =
+                 build_conn()
+                 |> history(c.administrator, name, environment)
+                 |> json_response(404)
+      end
+
+      assert read_refusals() == []
+
+      # Anyone else is refused as for names that exist, and the record keeps what they gave.
+      stranger = person_fixture()
+
+      assert %{"error" => "forbidden"} =
+               c.conn
+               |> history(stranger, "nothing-here", c.production.name)
+               |> json_response(403)
+
+      assert [row] = read_refusals()
+      assert row.application_id == nil
+
+      assert row.details == %{
+               "application" => "nothing-here",
+               "environment" => c.production.name
+             }
+    end
+  end
 end

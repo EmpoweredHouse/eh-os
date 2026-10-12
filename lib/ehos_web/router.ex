@@ -164,6 +164,11 @@ defmodule EhosWeb.Router do
              AgreementController,
              :sign_in_withdraw
 
+      # #413: an application's deployments in an environment, as its page's tab shows them.
+      get "/applications/:name/environments/:environment/deployments",
+          DeploymentController,
+          :history
+
       get "/people-agreements", AgreementController, :people_requests
 
       post "/applications/:name/environments/:environment/people",
