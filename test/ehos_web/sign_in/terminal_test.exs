@@ -7,6 +7,7 @@ defmodule EhosWeb.SignIn.TerminalTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Mox
+  import Phoenix.LiveViewTest, only: [live: 2, element: 2, has_element?: 2, render: 1]
 
   alias Attesto.Secret
   alias Ehos.Accounts
@@ -281,6 +282,28 @@ defmodule EhosWeb.SignIn.TerminalTest do
 
       refute get_session(logged_in, :signed_in_for)
       assert logged_in |> recycle() |> authorize() |> redirected_to() == ~p"/people/log-in"
+    end
+
+    # #410: an interrupted `ehosctl login` left its request to return to; a sign-in link then
+    # signed the person in, and the request sent them back to log in without a word.
+    test "a sign-in link back to the terminal's request is told why it lands on the log-in page" do
+      person = person_fixture()
+      sent = authorize(build_conn(), %{"max_age" => "0"})
+      assert redirected_to(sent) == ~p"/people/log-in"
+
+      {token, _hashed} = generate_person_magic_link_token(person)
+
+      logged_in =
+        sent |> recycle() |> post(~p"/people/log-in", %{"person" => %{"token" => token}})
+
+      "/oauth/authorize/continue?" <> query = redirected_to(logged_in)
+      returned = logged_in |> recycle() |> get("/oauth/authorize?" <> query)
+      assert redirected_to(returned) == ~p"/people/log-in"
+
+      {:ok, lv, _html} = returned |> recycle() |> live(~p"/people/log-in")
+
+      assert lv |> element("#terminal-needs-password") |> render() =~ "sign-in link"
+      assert has_element?(lv, ~s(#go-to-console[href="/"]))
     end
 
     test "the log-in made for the terminal's request gives it a code, once" do

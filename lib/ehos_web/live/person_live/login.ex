@@ -60,6 +60,25 @@ defmodule EhosWeb.PersonLive.Login do
           </div>
         </.notice>
 
+        <%!-- #410: someone already signed in, by a sign-in link say, whom the terminal's request
+        sent back here is told why, and given the console they may have come for instead. --%>
+        <.notice :if={@terminal? && @current_scope} id="terminal-needs-password" class="flex gap-3">
+          <.icon name="hero-key" class="size-5 shrink-0 text-fg-tertiary" />
+          <div>
+            <p>
+              You are signed in, but the terminal (<code>ehosctl</code>) needs your password typed
+              here: a sign-in link, or a sign-in made before it asked, does not count for it.
+            </p>
+            <p>
+              Did not mean to sign a terminal in? <.link
+                id="go-to-console"
+                href={~p"/"}
+                class="underline"
+              >Go to the console</.link>.
+            </p>
+          </div>
+        </.notice>
+
         <.notice :if={local_mail_adapter?()} class="flex gap-3">
           <.icon name="hero-information-circle" class="size-5 shrink-0 text-fg-tertiary" />
           <div>
@@ -159,6 +178,7 @@ defmodule EhosWeb.PersonLive.Login do
        trigger_submit: false,
        application: pending && application(pending.client_id),
        why: pending && pending.why,
+       terminal?: !!pending and pending.client_id == Client.terminal_id(),
        terminal_port: pending && terminal_port(pending.client_id, session["person_return_to"])
      )}
   end
