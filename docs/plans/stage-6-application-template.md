@@ -16,17 +16,20 @@ repository has an issue of its own, and the eh-os issue is closed by hand after 
 | 1 · `ehosctl`'s developer experience, from what TaxVision found (ehos-tools) | ☑ done on 12 October 2026: merged in ehos-tools (PRs #126, #130, #131, #132, #136); released `ehos_app` 0.8.1 (`d6f90c1`) and `ehosctl` 0.4.0 (`2e1131d`); TaxVision moved to 0.8.1 (`1af8888`), CI passed | [#396](https://github.com/EmpoweredHouse/eh-os/issues/396); ehos-tools [#122](https://github.com/EmpoweredHouse/ehos-tools/issues/122), [#123](https://github.com/EmpoweredHouse/ehos-tools/issues/123), [#124](https://github.com/EmpoweredHouse/ehos-tools/issues/124), [#125](https://github.com/EmpoweredHouse/ehos-tools/issues/125); releases PRs #133, #135, #139; follow-ups ehos-tools#67, #127 |
 | 2 · Whether a deployment became active, from the terminal (both) | ☑ done on 12 October 2026: EHOS 0.6.0 (`bf493c6`) and `ehosctl` 0.5.0 (`ee4e43e`) released; the production cluster on 0.6.0, where `deploy` waited until active | [#413](https://github.com/EmpoweredHouse/eh-os/issues/413); PRs [#414](https://github.com/EmpoweredHouse/eh-os/pull/414) (#410), [#416](https://github.com/EmpoweredHouse/eh-os/pull/416) (the route), #417 and #420 (EHOS 0.6.0); ehos-tools [#150](https://github.com/EmpoweredHouse/ehos-tools/issues/150), PR #154; #148, PR #152; #159 and #160 (`ehosctl` 0.5.0); follow-ups #418, ehos-tools#80 |
 | 3 · TaxVision on the production cluster | ☑ done on 12 October 2026: the server upgraded to EHOS 0.5.0; TaxVision deployed with `ehosctl` 0.4.0, used and refused | [#411](https://github.com/EmpoweredHouse/eh-os/issues/411); findings #410, ehos-tools#148 |
-| 4 · The golden path, written down | ◐ the README's path and INSTALLING.md §4–§7 | [#439](https://github.com/EmpoweredHouse/eh-os/issues/439) |
+| 4 · The golden path, written down | ☑ merged on 12 October 2026: ehos-tools' `docs/golden-path.md` (`ee642da`) and INSTALLING.md §3–§7 (`6d06488`); every [doc] and [trap] finding of TaxVision's journal answered or open | [#439](https://github.com/EmpoweredHouse/eh-os/issues/439); PRs [#442](https://github.com/EmpoweredHouse/eh-os/pull/442), ehos-tools #193; follow-ups #441, ehos-tools#190 |
 | 5 · The closing test: the user makes Rehmed from the golden path | ☐ | |
 | 6 · Close the stage | ☐ | |
 
-**Current:** steps 1 to 3 are done. EHOS 0.6.0, `ehosctl` 0.5.0 and `ehos_app` 0.8.1 are
-released; the production cluster, Stage 10's server, runs EHOS 0.6.0, and TaxVision runs there at
-`https://taxvision.production.ehos.92-5-148-138.sslip.io`, deployed with `ehosctl` alone, which now
-says whether a deployment became active and keeps the installation's CA; every finding is in
-TaxVision's [journal](https://github.com/EmpoweredHouse/ehos_taxvision/blob/main/docs/journal.md).
+**Current:** steps 1 to 4 are done. The golden path is written, in ehos-tools'
+[`docs/golden-path.md`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/golden-path.md),
+for `ehosctl` 0.6.0, and INSTALLING.md names the `ehosctl` command beside each console step. The
+production cluster, Stage 10's server, runs EHOS 0.6.0, and TaxVision runs there at
+`https://taxvision.production.ehos.92-5-148-138.sslip.io`, deployed with `ehosctl` alone; every
+finding is in TaxVision's
+[journal](https://github.com/EmpoweredHouse/ehos_taxvision/blob/main/docs/journal.md).
 
-**Next:** the golden path (step 4, [#439](https://github.com/EmpoweredHouse/eh-os/issues/439)), then the user makes Rehmed from it (step 5).
+**Next:** the user makes Rehmed from the golden path alone (step 5), in `ehos_rehmed`, writing in its
+journal every question the path does not answer.
 
 ## The user's goals
 
