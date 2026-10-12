@@ -18,7 +18,7 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | 4 · `server up`, `down`, `status`, `tunnel` (ehos-tools) | ☑ merged on 12 October 2026; run on Oracle Cloud the same day | [#415](https://github.com/EmpoweredHouse/eh-os/issues/415); ehos-tools#153, PR ehos-tools#156 |
 | 5 · `install` (ehos-tools) | ☑ merged on 12 October 2026; run on Oracle Cloud the same day | [#421](https://github.com/EmpoweredHouse/eh-os/issues/421); ehos-tools#161, PR ehos-tools#163 |
 | 6 · `upgrade` (both) | ☑ merged on 12 October 2026; Cluster passed on PR #426; run on Oracle Cloud the same day | [#422](https://github.com/EmpoweredHouse/eh-os/issues/422); ehos-tools#164, PR ehos-tools#166 (`upgrade`), `ehos_platform-v0.2.0`; PR #426 (the pin and the Cluster job's upgrade) |
-| 7 · The Mix tasks go, and the server check drives `ehosctl` | ☐ | |
+| 7 · The Mix tasks go, and the server check drives `ehosctl` | ◐ started on 12 October 2026 | [#429](https://github.com/EmpoweredHouse/eh-os/issues/429) |
 | 8 · The closing test | ☐ | |
 | 9 · Close the stage | ☐ | |
 
@@ -28,9 +28,9 @@ and removed the server, with the binary alone. Every pull request's Cluster job 
 newest release before the build, so its migrations run over the last release's data. `ehosctl`
 0.5.0 was released from another session with `server` and without `install` or `upgrade`.
 
-**Next:** step 7: `mix ehos.server` and `mix ehos.install` go, the server check drives a pinned
-`ehosctl`, `docs/INSTALLING.md` is rewritten for it, and `ehosctl` is released with the platform
-plane.
+**Next:** step 7: `ehosctl` 0.6.0 and `ehos_platform` 0.3.0 are released, `mix ehos.server` and
+`mix ehos.install` go, the server check checks a release through a pinned `ehosctl`, and
+`docs/INSTALLING.md` is rewritten for it.
 
 ## Context
 
@@ -247,13 +247,25 @@ Ends with it merged and D-92 accepted.
 
 ### 7 · The Mix tasks go, and the server check drives `ehosctl`
 
-- `mix ehos.server` and `mix ehos.install` are removed; `mix ehos.cluster` and the developer's
-  `mix ehos.doctor` stay.
-- `mix ehos.server.check` drives a pinned `ehosctl`, checked by its SHA-256 as the Stage 7 closing
-  test does (`Ehos.Ehosctl`).
+- **ehos-tools first:** `ehos_platform` 0.3.0 (with `pull_credential/1`, ehos-tools#174) and
+  `ehosctl` 0.6.0, the first release with `install` and `upgrade` (0.5.0 went out with `server`
+  alone), released after a preview of `main` with e2e on its four platforms.
+- `mix ehos.server` and `mix ehos.install` are removed, with their tests; `mix ehos.cluster` and
+  the developer's `mix ehos.doctor` stay. `mix ehos.cluster deploy` takes `pull_credential/1`,
+  which closes ehos-tools#174.
+- **The server check checks a release, not a commit** (the user, 12 October 2026; D-85 amended
+  by a record): `mix ehos.server.check --version V` and the workflow's `version` input in place of
+  `--digest`. It drives a pinned `ehosctl`, checked by its SHA-256 as Stage 7's closing test does
+  (`Ehos.Ehosctl`, moved to 0.6.0): `doctor`, `server up`, `tunnel`, `status`, `install
+  --version`, the ledger, the governance plane stopped and the restart as today, and `server
+  down`. With `--upgrade-to W` it also runs `upgrade --to W --yes` with the ledger still serving
+  and its data kept, and a downgrade refused: step 8's run. A commit before a release is checked
+  by the Cluster job alone; a release that fails on a server is followed by a patch.
 - `docs/INSTALLING.md` is rewritten for `ehosctl`, with no checkout of eh-os; `docs/DEVELOPMENT.md`,
   the chart's README and the OpenTofu comments follow.
-- `ehosctl` 0.5.0 is released with the platform plane.
+- Depends on step 6. Ends with the Mix tasks gone, `mix precommit` and the Cluster job passing on
+  its pull request, and the server check's workflow taking a version; its run on Oracle Cloud is
+  step 8's.
 
 ### 8 · The closing test
 
