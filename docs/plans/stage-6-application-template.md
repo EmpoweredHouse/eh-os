@@ -22,11 +22,13 @@ repository has an issue of its own, and the eh-os issue is closed by hand after 
 
 **Current:** steps 1 to 4 are done. The golden path is written, in ehos-tools'
 [`docs/golden-path.md`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/golden-path.md),
-for `ehosctl` 0.6.0, and INSTALLING.md names the `ehosctl` command beside each console step. The
-production cluster, Stage 10's server, runs EHOS 0.6.0, and TaxVision runs there at
-`https://taxvision.production.ehos.92-5-148-138.sslip.io`, deployed with `ehosctl` alone; every
-finding is in TaxVision's
-[journal](https://github.com/EmpoweredHouse/ehos_taxvision/blob/main/docs/journal.md).
+for `ehosctl` 0.6.0, and INSTALLING.md names the `ehosctl` command beside each console step. On
+13 October 2026 the user removed Stage 10's server, with appunite-equipment and the old TaxVision on
+it, and made TaxVision an installation of its own on Oracle Cloud by the golden path, guided:
+`taxvision` at `92.5.3.194`, EHOS 0.6.0, TaxVision active at
+`https://taxvision.production.ehos.92-5-3-194.sslip.io`. Every finding is in TaxVision's
+[journal](https://github.com/EmpoweredHouse/ehos_taxvision/blob/main/docs/journal.md); those of
+that night are ehos-tools#194, #195, #197 and #198.
 
 **Next:** the user makes Rehmed from the golden path alone (step 5), in `ehos_rehmed`, writing in its
 journal every question the path does not answer.
@@ -163,8 +165,8 @@ answered by them or by an issue still open, as the step's issue lists.
 ### 5 · The closing test: the user makes Rehmed from the golden path
 
 The user makes Rehmed (`ehos_rehmed`) by following step 4's golden path alone, with the released
-`ehosctl`: generated, its example contract checked, CI passing, deployed to the production cluster
-and used. Every question the golden path did not answer is written in Rehmed's journal and counts
+`ehosctl`: generated, its example contract checked, CI passing, deployed to an installation of its
+own on Oracle Cloud (decision 6), from its server up, and used. Every question the golden path did not answer is written in Rehmed's journal and counts
 against the test; each is fixed, or filed, before the stage closes.
 
 The Stage 2 empty-project test, run from the template, is ehos-tools' `e2e` job (`ehosctl init`,
@@ -182,7 +184,8 @@ milestone closed.
    making Rehmed from the golden path alone. A person who follows only the documentation is the
    test the "done when" asks for; the user wrote none of it, the assistant did.
 2. **Where TaxVision is deployed:** Stage 10's server, the production cluster. The local cluster has
-   already shown that the template deploys.
+   already shown that the template deploys. Revised on 13 October 2026 by decision 6: an
+   installation of its own.
 3. **Step 2 is in this stage:** without it, the golden path's deploy ends in the console.
 4. **The contract** (12 October 2026): the template's example contract is the "add a contract" of the
    "done when": it is generated, checked by CI, published in the manifest and called through EHOS.
@@ -191,6 +194,12 @@ milestone closed.
    file of its own in ehos-tools, `docs/golden-path.md`, which the README's "Getting started" links,
    where a developer starts by installing `ehosctl`; `INSTALLING.md` stays the operator's and links
    it.
+6. **One installation for each client** (13 October 2026): TaxVision and Rehmed are each shown to
+   a client of their own, so each runs on an installation of its own, with only that application:
+   its own server, console, people and record. Stage 10's server is removed. On Oracle's free tier
+   the two share its 2 OCPUs and 12 GB, so each takes `--ocpus 1 --memory-gb 6`. Not yet for a
+   client's own data: a trial address and the installation's own CA (#248), no backups (#249), no
+   mail (#250).
 
 ## Not in this stage
 
@@ -215,6 +224,6 @@ milestone closed.
   used what they knew rather than what the golden path says.
 - **Private repositories.** Until they are public, a developer outside the organisation cannot
   install `ehosctl` or fetch the engine at all; the test runs inside the organisation.
-- **The production cluster is shared.** appunite-equipment runs on Stage 10's server; TaxVision and
-  Rehmed are deployed beside it, each with a database schema of its own, and nothing is deployed
-  there that the user has not asked for.
+- **Two installations on one free Oracle account** (#253) had not been run before. With both up,
+  Stage 13's server check has no free capacity left, and a resize of either changes the other's
+  share.
