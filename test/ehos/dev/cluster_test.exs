@@ -244,15 +244,24 @@ defmodule Ehos.Dev.ClusterTest do
 
     # GitHub's API, as Ehos.Dev.ReleaseTest has it: the newest release and its release.json.
     defp github_release do
+      test = self()
+
       Req.Test.stub(__MODULE__, fn conn ->
+        send(test, {:github, conn.request_path, Plug.Conn.get_req_header(conn, "authorization")})
+
         case conn.request_path do
           "/repos/EmpoweredHouse/eh-os/releases/latest" ->
             Req.Test.json(conn, %{
               "tag_name" => "v0.6.0",
-              "assets" => [%{"name" => "release.json", "url" => "https://api.github.com/a/7"}]
+              "assets" => [
+                %{
+                  "name" => "release.json",
+                  "url" => "https://api.github.com/repos/EmpoweredHouse/eh-os/releases/assets/7"
+                }
+              ]
             })
 
-          "/a/7" ->
+          "/repos/EmpoweredHouse/eh-os/releases/assets/7" ->
             Req.Test.json(conn, %{
               "schema" => "ehos.release/v1",
               "component" => "ehos",
@@ -312,7 +321,7 @@ defmodule Ehos.Dev.ClusterTest do
                  do: List.last(rest)
                )
 
-      assert script =~ ~s|Ehos.Release.print_invitation("administrator@ledger.test")|
+      assert script =~ ~s|:ok = Ehos.Release.invite("administrator@ledger.test")|
       assert script =~ "Process.group_leader(self(), discarded)"
 
       # Then the build, from the cluster's registry, over it.
@@ -323,6 +332,39 @@ defmodule Ehos.Dev.ClusterTest do
                Enum.find_index(calls, &match?({"docker", ["build" | _]}, &1))
     end
 
+    test "reads the release with EHOS_RELEASE_TOKEN, else the build's GitHub token, and pulls with GHCR_TOKEN" do
+      github_release()
+      calls = record_calls(exists: false)
+
+      env = %{
+        "GHCR_USERNAME" => "octocat",
+        "GHCR_TOKEN" => " ghs_job\n",
+        "EHOS_RELEASE_TOKEN" => "ghs_release"
+      }
+
+      assert {:ok, _message} = from_release(env: env)
+
+      assert_received {:github, "/repos/EmpoweredHouse/eh-os/releases/latest",
+                       ["Bearer ghs_release"]}
+
+      # GHCR_TOKEN, trimmed, is the pull credential, written from a file: not on a command line.
+      refute Enum.any?(calls.(), fn {_program, args} -> Enum.any?(args, &(&1 =~ "ghs_")) end)
+
+      github_release()
+      record_calls(exists: false)
+      assert {:ok, _message} = from_release()
+      assert_received {:github, "/repos/EmpoweredHouse/eh-os/releases/latest", ["Bearer a-token"]}
+    end
+
+    test "refuses where kubectl cannot say whether EHOS is installed, before installing anything" do
+      github_release()
+      calls = record_calls(exists: true, installed: :unreachable)
+
+      assert {:error, message} = from_release()
+      assert message =~ "kubectl could not say whether EHOS is installed"
+      refute Enum.any?(calls.(), &match?({"helm", _}, &1))
+    end
+
     test "refuses a cluster where EHOS is installed, before installing anything" do
       github_release()
       calls = record_calls(exists: true, installed: true)
@@ -330,7 +372,7 @@ defmodule Ehos.Dev.ClusterTest do
       assert {:error, message} = from_release()
 
       assert message =~
-               "EHOS is installed in the cluster ehos: --from-release starts from a new one"
+               "EHOS is installed in the cluster: --from-release starts from a new one"
 
       refute Enum.any?(calls.(), &match?({"helm", _}, &1))
     end
@@ -338,8 +380,15 @@ defmodule Ehos.Dev.ClusterTest do
     test "refuses without GHCR_USERNAME and GHCR_TOKEN before making the cluster" do
       calls = record_calls(exists: false)
 
-      assert {:error, message} = from_release(env: %{"GHCR_TOKEN" => "ghs_job"})
-      assert message =~ "set GHCR_USERNAME and GHCR_TOKEN"
+      for env <- [
+            %{"GHCR_TOKEN" => "ghs_job"},
+            %{"GHCR_USERNAME" => "octocat", "GHCR_TOKEN" => " \n"}
+          ] do
+        assert {:error, message} = from_release(env: env)
+        assert message =~ "set GHCR_USERNAME and GHCR_TOKEN"
+        assert message =~ "read:packages alone"
+      end
+
       assert calls.() == []
     end
   end
@@ -832,6 +881,15 @@ defmodule Ehos.Dev.ClusterTest do
 
   defp answer("kubectl", [_, _, "-n", _, "get", "deployment/ehos-governance"], _, _, false),
     do: {~s|Error from server (NotFound): deployments "ehos-governance" not found\n|, 1}
+
+  defp answer(
+         "kubectl",
+         [_, _, "-n", _, "get", "deployment/ehos-governance"],
+         _,
+         _,
+         :unreachable
+       ),
+       do: {"The connection to the server 0.0.0.0:6550 was refused\n", 1}
 
   # A release's chart, pulled into the directory named, as `helm pull` saves it.
   defp answer("helm", ["pull", _reference, "--destination", dir | _], _, _, _) do

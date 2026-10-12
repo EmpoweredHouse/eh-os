@@ -188,8 +188,10 @@ defmodule Ehos.Dev.Cluster do
       `#{@secret_dir}`.
     * `:from_release` — an EHOS release, `"newest"` or a version, installed before the build, so
       that `deploy/1` upgrades it and its migrations run over that release's data (D-92, #422).
-      Its image and chart are pulled from GHCR with `GHCR_USERNAME` and `GHCR_TOKEN`, which also
-      reads eh-os's release; the person it invites as the platform's administrator is
+      Its `release.json` is read with `EHOS_RELEASE_TOKEN`, else the GitHub token the build
+      takes, and its image and chart are pulled from GHCR with `GHCR_USERNAME` and `GHCR_TOKEN`,
+      `read:packages` alone, which goes into every environment as their pull credential; the
+      person it invites as the platform's administrator is
       `#{@administrator}`, whom the cluster tests act as. Only for a new cluster: one where EHOS
       is installed is refused, since installing a release over it could go down.
   """
@@ -203,9 +205,9 @@ defmodule Ehos.Dev.Cluster do
     target = target(cluster, runner, progress)
 
     with {:ok, token} <- github_token(opts, runner),
-         {:ok, release} <- from_release(opts),
+         {:ok, release} <- from_release(opts, token),
          :ok <- create(cluster, runner, progress, port_free?),
-         :ok <- new_for_release(release, cluster, runner),
+         :ok <- new_for_release(release, target),
          :ok <- Install.prerequisites(target),
          :ok <- Install.certificate_authority(target),
          :ok <- Install.name_in_cluster(target),
@@ -215,48 +217,68 @@ defmodule Ehos.Dev.Cluster do
   end
 
   # The release `--from-release` names, and the credential it is pulled with, read before the
-  # cluster is made, so a missing token or release is said before minutes of installing.
-  defp from_release(opts) do
+  # cluster is made, so a missing token or release is said before minutes of installing. The
+  # release is read with `EHOS_RELEASE_TOKEN`, else the GitHub token the build takes, and pulled
+  # with GHCR_TOKEN alone: the pull credential goes into every environment (D-55), so it needs
+  # `read:packages` and nothing more.
+  defp from_release(opts, github_token) do
     case Keyword.get(opts, :from_release) do
       nil ->
         {:ok, nil}
 
       version ->
         env = Keyword.get(opts, :env, &System.get_env/1)
+        release_token = present(env.("EHOS_RELEASE_TOKEN")) || github_token
 
-        with {:ok, username, token} <- ghcr_credential(env),
-             {:ok, release} <- Release.find(version, token, Keyword.take(opts, [:req_options])),
-             do: {:ok, Map.put(release, :credential, {username, token})}
+        with {:ok, credential} <- ghcr_credential(env),
+             {:ok, release} <-
+               Release.find(version, release_token, Keyword.take(opts, [:req_options])),
+             do: {:ok, {release, credential}}
     end
   end
 
   defp ghcr_credential(env) do
-    case {env.("GHCR_USERNAME"), env.("GHCR_TOKEN")} do
-      {username, token} when username not in [nil, ""] and token not in [nil, ""] ->
-        {:ok, String.trim(username), String.trim(token)}
+    case {present(env.("GHCR_USERNAME")), present(env.("GHCR_TOKEN"))} do
+      {username, token} when is_binary(username) and is_binary(token) ->
+        {:ok, {username, token}}
 
       _missing ->
         {:error,
-         "--from-release pulls EHOS's release from GHCR: set GHCR_USERNAME and GHCR_TOKEN to a " <>
-           "user and a token that may read EmpoweredHouse/eh-os and its packages"}
+         "--from-release pulls EHOS's release from GHCR: set GHCR_USERNAME and GHCR_TOKEN to " <>
+           "your GitHub user and a classic token with read:packages alone (#218)"}
     end
   end
 
-  defp new_for_release(nil, _cluster, _runner), do: :ok
+  defp present(value) when is_binary(value) do
+    case String.trim(value) do
+      "" -> nil
+      trimmed -> trimmed
+    end
+  end
 
-  defp new_for_release(_release, cluster, runner) do
-    case runner.run(
-           "kubectl",
-           ["--context", context(cluster), "-n", @namespace, "get", "deployment/ehos-governance"]
-         ) do
+  defp present(_value), do: nil
+
+  # Only an answer that it is not there counts as absent: an API that does not answer could hide
+  # a later build, which the release would replace by going down.
+  defp new_for_release(nil, _target), do: :ok
+
+  defp new_for_release(_release, target) do
+    args = Install.kubectl_args(target, ["-n", @namespace, "get", "deployment/ehos-governance"])
+
+    case target.runner.run("kubectl", args) do
       {_output, 0} ->
         {:error,
-         "EHOS is installed in the cluster #{cluster.name}: --from-release starts from a new one, " <>
-           "since installing a release over a later build would go down. Run `mix ehos.cluster " <>
-           "down` first"}
+         "EHOS is installed in the cluster: --from-release starts from a new one, since " <>
+           "installing a release over a later build would go down. Run `mix ehos.cluster down` " <>
+           "first"}
 
-      _absent ->
-        :ok
+      {output, _status} when is_binary(output) ->
+        if output =~ "NotFound",
+          do: :ok,
+          else: {:error, "kubectl could not say whether EHOS is installed:\n" <> output}
+
+      result ->
+        failure("kubectl", result)
     end
   end
 
@@ -264,8 +286,7 @@ defmodule Ehos.Dev.Cluster do
   # invited, so the build's migrations then run over a database that holds one.
   defp install_release(nil, _cluster, _target, _opts), do: :ok
 
-  defp install_release(release, cluster, target, opts) do
-    {username, token} = release.credential
+  defp install_release({release, {username, token}}, cluster, target, opts) do
     ca_file = Keyword.get(opts, :ca_file, @ca_file)
     target.progress.("Installing EHOS #{release.version}, which the build will upgrade")
 
@@ -292,20 +313,16 @@ defmodule Ehos.Dev.Cluster do
     end
   end
 
-  # As the release command invites, with the one-time link it prints kept out of the output,
-  # which a failure would show in CI's log.
+  # With the release command, `Ehos.Release.invite/1`, as an operator invites the first person,
+  # with the one-time link it prints kept out of the output, which a failure would show in CI's
+  # log.
   defp invite_administrator(target) do
     target.progress.("Inviting #{@administrator} into it")
 
     script = """
-    Application.load(:ehos)
     {:ok, discarded} = StringIO.open("")
     Process.group_leader(self(), discarded)
-
-    {:ok, :ok, _} =
-      Ecto.Migrator.with_repo(Ehos.Repo, fn _repo ->
-        Ehos.Release.print_invitation("#{@administrator}")
-      end)
+    :ok = Ehos.Release.invite("#{@administrator}")
     """
 
     Install.kubectl(target, [

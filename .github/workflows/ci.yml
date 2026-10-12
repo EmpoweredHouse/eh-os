@@ -869,14 +869,17 @@ jobs:
       # D-92, #422: the newest EHOS release first, from GHCR by digest, with a person invited, and
       # the build under test over it, so every pull request runs its migrations over the last
       # release's data (test/cluster/upgrade_test.exs). The job's own token reads eh-os's release
-      # and its packages (`packages: read` above), and pulls them as the cluster's pull
-      # credential, the one the step below writes again. The pull request's code that `mix` runs
+      # (EHOS_RELEASE_TOKEN; GITHUB_TOKEN reads ehos-tools alone) and its packages (`packages:
+      # read` above), and is the cluster's pull credential, written before the release is
+      # installed, so the build's deploy gives it to the operator; the step below checks it reads
+      # ehos-ledger's package too. The pull request's code that `mix` runs
       # here holds it, as the step below explains it may anyway: it reads no more than that.
       - name: Bring up the cluster from the newest release
         env:
           GITHUB_TOKEN: ${{ steps.ehos-tools.outputs.token }}
           GHCR_USERNAME: ${{ github.actor }}
           GHCR_TOKEN: ${{ github.token }}
+          EHOS_RELEASE_TOKEN: ${{ github.token }}
         run: mix ehos.cluster up --from-release newest
 
       # Step 6c's test deploys ehos-ledger's image, which is private on ghcr.io. The job's own token
@@ -918,19 +921,13 @@ jobs:
             exit 1
           fi
           # `up --from-release` wrote it already, from the same token: applied, not created, and
-          # server-side, so no copy of the token is kept in an annotation.
+          # server-side, so no copy of the token is kept in an annotation; the deploy of the build
+          # has given it to the operator, so no deploy follows.
           printf '{"auths":{"ghcr.io":{"auth":"%s"}}}' "$auth" |
             kubectl --context k3d-ehos -n ehos-system create secret generic ehos-pull-credential \
               --type=kubernetes.io/dockerconfigjson --from-file=.dockerconfigjson=/dev/stdin \
               --dry-run=client --output=json |
             kubectl --context k3d-ehos apply --server-side --force-conflicts -f - >/dev/null
-
-      # The second deploy, whose image the first one's build has cached, gives the operator the
-      # credential.
-      - name: Deploy EHOS with the pull credential
-        env:
-          GITHUB_TOKEN: ${{ steps.ehos-tools.outputs.token }}
-        run: mix ehos.cluster deploy
 
       # The test alias creates the test database first, so the suite needs PostgreSQL even when
       # it runs only the cluster tests.
@@ -961,7 +958,7 @@ jobs:
         env:
           EHOSCTL_RELEASE_TOKEN: ${{ steps.ehosctl-release.outputs.token }}
           EHOS_LEDGER_CHECKOUT: ${{ runner.temp }}/ehos-ledger
-          EHOS_CLUSTER_FROM_RELEASE: newest
+          EHOS_CLUSTER_FROM_RELEASE: "1"
         run: mix test --only cluster
 
       # Also when the job's bound cancels it, the hang the bound is for.

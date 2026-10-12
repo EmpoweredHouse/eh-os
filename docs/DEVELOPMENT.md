@@ -75,7 +75,7 @@ To see EHOS installed from its distribution chart, on the Kubernetes version it 
 
 ```bash
 mix ehos.cluster up        # create the cluster, install CloudNativePG and cert-manager, build and install EHOS
-mix ehos.cluster up --from-release newest   # the same, installing that release first, which the build then upgrades
+mix ehos.cluster up --from-release newest   # the same, a release first, which the build upgrades
 mix ehos.cluster deploy    # after a change: rebuild the image and upgrade the release
 mix ehos.cluster status    # EHOS's pods
 mix test --only cluster    # the cluster tests, against the running cluster
@@ -165,7 +165,7 @@ kubectl --context k3d-ehos -n ehos-system create secret docker-registry ehos-pul
 ```
 
 Then run `mix ehos.cluster deploy`. Deleting the Secret and deploying again takes the credential
-out of every environment.
+out of every environment. A cluster made with `up --from-release` has it already.
 
 Every `helm` and `kubectl` command it runs names the context `k3d-ehos`, so it never acts on
 another cluster, whatever the current context is.
@@ -230,19 +230,33 @@ and removed when it ends.
 CI's `Cluster` job runs on a pull request that changes code and is not a draft, never on a push to
 `main` ([D-74](adr/0074-ci-runs-the-cluster-job-once-per-ready-pull-request-that-changes-code.md)).
 It runs `mix ehos.cluster up --from-release newest`, then `mix test --only cluster`, then
-`mix ehos.cluster down`. `--from-release` installs the newest EHOS release first, from GHCR by
-digest, with the job's own token as `GHCR_USERNAME` and `GHCR_TOKEN`, and invites the cluster
-tests' administrator into it; the build is then deployed over it, so every pull request runs its
-migrations over the last release's data, and `test/cluster/upgrade_test.exs` checks the person is
-still there (D-92). It needs a new cluster: on your own, `mix ehos.cluster down` first, and the
-cluster tests with `EHOS_CLUSTER_FROM_RELEASE=newest`, which lets that test run. Before them it fetches `ledger`'s dependencies with a token from the
+`mix ehos.cluster down`. Before them it fetches `ledger`'s dependencies with a token from the
 `ehos-tools-ci` GitHub App that may read `eh-os-contract` only, from the repository secrets
 `EHOS_CI_APP_ID` and `EHOS_CI_APP_PRIVATE_KEY`. The same App mints a second token that may read
-`ehos-tools` only, for EHOS's own dependencies and its image, as in every job that fetches them. After `up`, it writes the job's own token, with
-`packages: read`, into the cluster as `ehos-pull-credential` before deploying EHOS again. That token
-may pull `ehos-ledger`'s image because the package grants this repository's workflows read access
+`ehos-tools` only, for EHOS's own dependencies and its image, as in every job that fetches them.
+
+`--from-release` installs the newest EHOS release first, from GHCR by digest, and invites the
+cluster tests' administrator into it; the build is then deployed over it, so every pull request runs
+its migrations over the last release's data, and `test/cluster/upgrade_test.exs` checks that the
+person is still there
+([D-92](adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)).
+The job's own token, with `contents: read` and `packages: read`, reads the release
+(`EHOS_RELEASE_TOKEN`) and pulls it (`GHCR_USERNAME` and `GHCR_TOKEN`), and is written into the
+cluster as `ehos-pull-credential` before the release is installed. That token may pull
+`ehos-ledger`'s image too, because the package grants this repository's workflows read access
 ("Manage Actions access" in the package's settings on GitHub). GitHub Packages takes that token or
 a classic personal one, not an installation token of the App.
+
+To run it on your own machine, start from no cluster (`mix ehos.cluster down`). The release is read
+with `EHOS_RELEASE_TOKEN`, else the token the build takes (`GITHUB_TOKEN` or `gh auth token`), which
+must read eh-os; `GHCR_TOKEN` is a classic token with `read:packages` alone, since it becomes the
+pull credential every environment is given, and `up` writes it, so the Secret below is not created
+by hand. The upgrade test runs with `EHOS_CLUSTER_FROM_RELEASE=1`, and is skipped without it:
+
+```bash
+GHCR_USERNAME=<your GitHub user> GHCR_TOKEN=<a token with read:packages> mix ehos.cluster up --from-release newest
+EHOS_CLUSTER_FROM_RELEASE=1 mix test --only cluster
+```
 
 For Stage 7's closing test, the same App mints a token that may read `ehos-ledger` only, which the
 job checks out at a pinned commit and moves out of eh-os's checkout. It installs mise without any

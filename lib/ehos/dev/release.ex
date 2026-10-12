@@ -5,8 +5,10 @@ defmodule Ehos.Dev.Release do
   the image and the chart it names, each by digest.
 
   eh-os is private, so the release is read with a token that may read its contents: CI's job
-  token, or a developer's own (`gh auth token`). The asset is asked of the API, which redirects to
-  where it is kept; Req sends the token on a redirect to the same host only.
+  token, as `EHOS_RELEASE_TOKEN`, or a developer's own, the GitHub token the build takes. The
+  token goes to GitHub's API alone: the asset is asked of it only at an address under this
+  repository's release assets, and the API redirects to where the asset is kept, which Req
+  reaches without the token, since it sends credentials on a redirect to the same host only.
   """
 
   @api "https://api.github.com/repos/EmpoweredHouse/eh-os"
@@ -34,6 +36,7 @@ defmodule Ehos.Dev.Release do
     with :ok <- version_given(version),
          {:ok, release} <- get(@api <> path, token, [], opts),
          {:ok, url} <- release_json_url(release),
+         :ok <- api_asset(url),
          {:ok, bytes} <-
            get(
              url,
@@ -51,10 +54,24 @@ defmodule Ehos.Dev.Release do
       else: {:error, "--from-release takes a version, such as 0.6.0, or newest"}
   end
 
+  # The token goes to the API's own address for an asset, nowhere else.
+  defp api_asset(url) do
+    if String.starts_with?(url, @api <> "/releases/assets/"),
+      do: :ok,
+      else: {:error, "EHOS's release names its release.json at an unexpected address"}
+  end
+
   defp release_json_url(%{"assets" => assets, "tag_name" => tag}) when is_list(assets) do
     case Enum.find(assets, &(is_map(&1) and &1["name"] == "release.json")) do
-      %{"url" => url} when is_binary(url) -> {:ok, url}
-      _none -> {:error, "EHOS's release #{tag} has no release.json"}
+      # Its size is said before it is asked for: one far larger is not a release.json.
+      %{"size" => size} when is_integer(size) and size > @max_bytes ->
+        {:error, "The release.json of EHOS's release #{tag} is not one: #{size} bytes"}
+
+      %{"url" => url} when is_binary(url) ->
+        {:ok, url}
+
+      _none ->
+        {:error, "EHOS's release #{tag} has no release.json"}
     end
   end
 
@@ -96,7 +113,9 @@ defmodule Ehos.Dev.Release do
         auth: {:bearer, token},
         headers: headers,
         retry: :transient,
-        receive_timeout: 60_000
+        receive_timeout: 60_000,
+        # The redirect's address is a signed link to a private asset: not for the log.
+        redirect_log_level: false
       ] ++ Keyword.drop(extra, [:headers]) ++ Keyword.get(opts, :req_options, [])
 
     case Req.get(request) do

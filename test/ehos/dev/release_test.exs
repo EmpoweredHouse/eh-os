@@ -16,21 +16,21 @@ defmodule Ehos.Dev.ReleaseTest do
   }
 
   # GitHub's API: the release, by tag or as the newest, and its release.json as an asset.
-  defp github(release_json \\ @release_json, tag \\ "v0.6.0") do
+  defp github(release_json \\ @release_json, tag \\ "v0.6.0", asset \\ %{}) do
     test = self()
 
     Req.Test.stub(__MODULE__, fn conn ->
       send(test, {:asked, conn.request_path, Plug.Conn.get_req_header(conn, "authorization")})
-      answer(conn, release_json, tag)
+      answer(conn, release_json, tag, asset)
     end)
   end
 
-  defp answer(%{request_path: "/repos/EmpoweredHouse/eh-os/releases/assets/7"} = conn, json, _tag) do
+  defp answer(%{request_path: "/repos/EmpoweredHouse/eh-os/releases/assets/7"} = conn, json, _, _) do
     body = if is_binary(json), do: json, else: Jason.encode!(json)
     Plug.Conn.send_resp(conn, 200, body)
   end
 
-  defp answer(%{request_path: path} = conn, _json, tag) do
+  defp answer(%{request_path: path} = conn, _json, tag, asset) do
     if path in [
          "/repos/EmpoweredHouse/eh-os/releases/latest",
          "/repos/EmpoweredHouse/eh-os/releases/tags/#{tag}"
@@ -40,10 +40,14 @@ defmodule Ehos.Dev.ReleaseTest do
            "tag_name" => tag,
            "assets" => [
              %{"name" => "ehos-modules.tar.gz", "url" => "https://api.github.com/x/1"},
-             %{
-               "name" => "release.json",
-               "url" => "https://api.github.com/repos/EmpoweredHouse/eh-os/releases/assets/7"
-             }
+             Map.merge(
+               %{
+                 "name" => "release.json",
+                 "size" => 800,
+                 "url" => "https://api.github.com/repos/EmpoweredHouse/eh-os/releases/assets/7"
+               },
+               asset
+             )
            ]
          }),
        else: Plug.Conn.send_resp(conn, 404, ~s({"message":"Not Found"}))
@@ -101,5 +105,19 @@ defmodule Ehos.Dev.ReleaseTest do
       assert message =~
                "The release.json of EHOS's release v0.6.0 names no version, image and chart"
     end
+  end
+
+  test "sends the token for an asset to GitHub's API alone, and asks for none far too large" do
+    github(@release_json, "v0.6.0", %{"url" => "https://elsewhere.example/assets/7"})
+
+    assert find("newest") ==
+             {:error, "EHOS's release names its release.json at an unexpected address"}
+
+    refute_received {:asked, "/assets/7", _token}
+
+    github(@release_json, "v0.6.0", %{"size" => 10_000_000})
+    assert {:error, message} = find("newest")
+    assert message =~ "is not one: 10000000 bytes"
+    refute_received {:asked, "/repos/EmpoweredHouse/eh-os/releases/assets/7", _token}
   end
 end

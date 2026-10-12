@@ -2,12 +2,17 @@ defmodule Ehos.Cluster.UpgradeTest do
   # D-92, #422: CI's Cluster job installs the newest EHOS release (`mix ehos.cluster up
   # --from-release newest`), then the build under test over it. This reads that history back from
   # the Helm release, and the person the release invited from the database the build migrated.
-  # Only on such a cluster: `EHOS_CLUSTER_FROM_RELEASE` lets the tag in (test/test_helper.exs).
+  # Only on such a cluster, which EHOS_CLUSTER_FROM_RELEASE says: on another it is skipped, since
+  # `--only cluster` runs a test whatever else excludes it.
   use Ehos.ClusterCase, async: true
 
   alias Ehos.Dev.Cluster
 
-  @moduletag :from_release
+  if System.get_env("EHOS_CLUSTER_FROM_RELEASE") in [nil, ""] do
+    @moduletag skip:
+                 "the cluster was not made with `mix ehos.cluster up --from-release`: set " <>
+                   "EHOS_CLUSTER_FROM_RELEASE=1 on one that was"
+  end
 
   # Runs in the governance container, as a release command does: when the administrator the
   # release invited was made, and whether they are the platform's administrator still.
@@ -34,17 +39,17 @@ defmodule Ehos.Cluster.UpgradeTest do
     assert %{"status" => "deployed"} = List.last(revisions)
 
     # The release's revision recorded what it installs; the build's records nothing (D-92).
+    # Helm keeps ten revisions, so on a developer's cluster deployed more often the release's
+    # may be gone.
     {release, after_release} =
-      case revisions
-           |> Enum.map(&{&1, values!(&1["revision"])})
-           |> Enum.drop_while(fn {_revision, values} -> not is_map(values["installed"]) end) do
-        [{release, _values} | after_release] ->
+      case Enum.drop_while(revisions, &(not is_map(values!(&1["revision"])["installed"]))) do
+        [release | after_release] ->
           {release, after_release}
 
         [] ->
           flunk(
             "No revision of the Helm release recorded a release of EHOS: the cluster was not " <>
-              "made with `mix ehos.cluster up --from-release`"
+              "made with `mix ehos.cluster up --from-release`, or Helm pruned that revision"
           )
       end
 
@@ -52,7 +57,8 @@ defmodule Ehos.Cluster.UpgradeTest do
              values!(release["revision"])["installed"]
 
     assert {:ok, _version} = Version.parse(version)
-    assert [{build, build_values} | _] = after_release
+    assert [build | _] = after_release
+    build_values = values!(build["revision"])
     refute Map.has_key?(build_values, "installed")
     assert build_values["image"]["repository"] =~ "k3d-ehos-registry.localhost"
 
