@@ -15,7 +15,8 @@ defmodule Ehos.Dev.Cluster do
     * `up/1` creates the cluster (after checking its ports are free), installs the CloudNativePG
       operator EHOS needs (D-30), installs cert-manager with the cluster's CA and the CoreDNS rule
       (D-45), and trust-manager, which copies CA certificates into environments (D-59), then
-      deploys;
+      deploys; with `:from_release`, it first installs that EHOS release from GHCR, so the deploy
+      upgrades it (D-92), as CI's Cluster job does;
     * `deploy/1` builds the image, naming the checkout's commit in it as CI does (`EHOS_COMMIT`,
       D-91) unless the checkout has changes, pushes it to the cluster's registry, writes the CA's
       certificate to `_build/k3d/ca.crt`, and installs the packaged chart with that image's digest
@@ -28,6 +29,7 @@ defmodule Ehos.Dev.Cluster do
   Each returns `{:ok, message}` or `{:error, message}`, where the message says what to do next.
   """
 
+  alias Ehos.Dev.Release
   alias EhosPlatform.CommandRunner
   alias EhosPlatform.Install
 
@@ -36,6 +38,9 @@ defmodule Ehos.Dev.Cluster do
   @secret_dir "_build/ehos-build"
   @host "ehos.localhost"
   @namespace "ehos-system"
+  # The address the cluster tests act as the platform's administrator with
+  # (test/support/cluster/administrator.exs).
+  @administrator "administrator@ledger.test"
 
   # D-62: the installation's CA and its Secret, kept in cert-manager's namespace
   # (EhosPlatform.Install).
@@ -181,6 +186,14 @@ defmodule Ehos.Dev.Cluster do
       token of the GitHub CLI, from `gh auth token`.
     * `:secret_dir` — where the token is written for `docker build`, while it runs. Defaults to
       `#{@secret_dir}`.
+    * `:from_release` — an EHOS release, `"newest"` or a version, installed before the build, so
+      that `deploy/1` upgrades it and its migrations run over that release's data (D-92, #422).
+      Its `release.json` is read with `EHOS_RELEASE_TOKEN`, else the GitHub token the build
+      takes, and its image and chart are pulled from GHCR with `GHCR_USERNAME` and `GHCR_TOKEN`,
+      `read:packages` alone, which goes into every environment as their pull credential; the
+      person it invites as the platform's administrator is
+      `#{@administrator}`, whom the cluster tests act as. Only for a new cluster: one where EHOS
+      is installed is refused, since installing a release over it could go down.
   """
   @spec up(keyword()) :: result()
   def up(opts \\ []) do
@@ -192,12 +205,138 @@ defmodule Ehos.Dev.Cluster do
     target = target(cluster, runner, progress)
 
     with {:ok, token} <- github_token(opts, runner),
+         {:ok, release} <- from_release(opts, token),
          :ok <- create(cluster, runner, progress, port_free?),
+         :ok <- new_for_release(release, target),
          :ok <- Install.prerequisites(target),
          :ok <- Install.certificate_authority(target),
-         :ok <- Install.name_in_cluster(target) do
+         :ok <- Install.name_in_cluster(target),
+         :ok <- install_release(release, cluster, target, opts) do
       deploy(Keyword.put(opts, :github_token, token))
     end
+  end
+
+  # The release `--from-release` names, and the credential it is pulled with, read before the
+  # cluster is made, so a missing token or release is said before minutes of installing. The
+  # release is read with `EHOS_RELEASE_TOKEN`, else the GitHub token the build takes, and pulled
+  # with GHCR_TOKEN alone: the pull credential goes into every environment (D-55), so it needs
+  # `read:packages` and nothing more.
+  defp from_release(opts, github_token) do
+    case Keyword.get(opts, :from_release) do
+      nil ->
+        {:ok, nil}
+
+      version ->
+        env = Keyword.get(opts, :env, &System.get_env/1)
+        release_token = present(env.("EHOS_RELEASE_TOKEN")) || github_token
+
+        with {:ok, credential} <- ghcr_credential(env),
+             {:ok, release} <-
+               Release.find(version, release_token, Keyword.take(opts, [:req_options])),
+             do: {:ok, {release, credential}}
+    end
+  end
+
+  defp ghcr_credential(env) do
+    case {present(env.("GHCR_USERNAME")), present(env.("GHCR_TOKEN"))} do
+      {username, token} when is_binary(username) and is_binary(token) ->
+        {:ok, {username, token}}
+
+      _missing ->
+        {:error,
+         "--from-release pulls EHOS's release from GHCR: set GHCR_USERNAME and GHCR_TOKEN to " <>
+           "your GitHub user and a classic token with read:packages alone (#218)"}
+    end
+  end
+
+  defp present(value) when is_binary(value) do
+    case String.trim(value) do
+      "" -> nil
+      trimmed -> trimmed
+    end
+  end
+
+  defp present(_value), do: nil
+
+  # Only an answer that it is not there counts as absent: an API that does not answer could hide
+  # a later build, which the release would replace by going down.
+  defp new_for_release(nil, _target), do: :ok
+
+  defp new_for_release(_release, target) do
+    args = Install.kubectl_args(target, ["-n", @namespace, "get", "deployment/ehos-governance"])
+
+    case target.runner.run("kubectl", args) do
+      {_output, 0} ->
+        {:error,
+         "EHOS is installed in the cluster: --from-release starts from a new one, since " <>
+           "installing a release over a later build would go down. Run `mix ehos.cluster down` " <>
+           "first"}
+
+      {output, _status} when is_binary(output) ->
+        if output =~ "NotFound",
+          do: :ok,
+          else: {:error, "kubectl could not say whether EHOS is installed:\n" <> output}
+
+      result ->
+        failure("kubectl", result)
+    end
+  end
+
+  # D-92, #422: the release, from GHCR by digest, as `ehosctl install` installs it, with a person
+  # invited, so the build's migrations then run over a database that holds one.
+  defp install_release(nil, _cluster, _target, _opts), do: :ok
+
+  defp install_release({release, {username, token}}, cluster, target, opts) do
+    ca_file = Keyword.get(opts, :ca_file, @ca_file)
+    target.progress.("Installing EHOS #{release.version}, which the build will upgrade")
+
+    with :ok <- Install.write_pull_credential(target, "ghcr.io", username, token),
+         :ok <- write_ca_certificate(cluster, target.runner, ca_file),
+         # The release's chart; the modules stay the checkout's, which nothing here reads.
+         :ok <-
+           Install.chart(%{target | source: %{target.source | chart: {:oci, release.chart}}},
+             repository: "ghcr.io/empoweredhouse/ehos",
+             digest: release.digest,
+             ca_file: ca_file,
+             allowed_image_prefixes: allowed_image_prefixes(cluster),
+             pull_credential?: true,
+             own_pull_credential?: true,
+             installation: %{"name" => cluster.name, "provider" => "k3d"},
+             installed: %{
+               "version" => release.version,
+               "image" => release.image,
+               "chart" => release.chart
+             },
+             registry_auth: {username, token}
+           ) do
+      invite_administrator(target)
+    end
+  end
+
+  # With the release command, `Ehos.Release.invite/1`, as an operator invites the first person,
+  # with the one-time link it prints kept out of the output, which a failure would show in CI's
+  # log.
+  defp invite_administrator(target) do
+    target.progress.("Inviting #{@administrator} into it")
+
+    script = """
+    {:ok, discarded} = StringIO.open("")
+    Process.group_leader(self(), discarded)
+    :ok = Ehos.Release.invite("#{@administrator}")
+    """
+
+    Install.kubectl(target, [
+      "-n",
+      @namespace,
+      "exec",
+      "deployment/ehos-governance",
+      "--container",
+      "governance",
+      "--",
+      "/app/bin/ehos",
+      "eval",
+      script
+    ])
   end
 
   @doc """
@@ -229,12 +368,7 @@ defmodule Ehos.Dev.Cluster do
              repository: "#{cluster.registry}:#{cluster.registry_port}/ehos",
              digest: digest,
              ca_file: ca_file,
-             # D-55: a pod in an environment runs images from the cluster's own registry, where
-             # the build is pushed, as well as from EmpoweredHouse's.
-             allowed_image_prefixes: [
-               "#{cluster.registry}:#{cluster.registry_port}/",
-               "ghcr.io/empoweredhouse/"
-             ],
+             allowed_image_prefixes: allowed_image_prefixes(cluster),
              pull_credential?: Install.pull_credential?(target),
              # D-90: the local cluster is an installation too, on k3d, sized by the machine.
              installation: %{"name" => cluster.name, "provider" => "k3d"}
@@ -404,6 +538,11 @@ defmodule Ehos.Dev.Cluster do
         result
     end
   end
+
+  # D-55: a pod in an environment runs images from the cluster's own registry, where the build is
+  # pushed, as well as from EmpoweredHouse's.
+  defp allowed_image_prefixes(cluster),
+    do: ["#{cluster.registry}:#{cluster.registry_port}/", "ghcr.io/empoweredhouse/"]
 
   # D-79: the local cluster as an installation's target, its console at ehos.localhost.
   defp target(cluster, runner, progress),

@@ -9,6 +9,14 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Added
+
+- `mix ehos.cluster up --from-release newest|VERSION` installs that EHOS release into a new local
+  cluster, from GHCR by digest, before the checkout's build, which then upgrades it; CI's Cluster
+  job runs it, so every pull request runs its migrations over the last release's data
+  ([D-92](docs/adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md),
+  #422).
+
 ## [0.6.0] - 2026-10-12
 
 ### Added
