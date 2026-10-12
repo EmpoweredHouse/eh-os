@@ -13,7 +13,7 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | --- | --- | --- |
 | 0 · This plan, D-92, the stage in ROADMAP.md and TESTING.md | ☑ merged on 11 October 2026 (`006c700f`); [D-92](../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md) accepted by the user on 11 October 2026 | PR #390; this row's pull request (D-92 accepted); [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/6) |
 | 1 · EHOS releases what installs it | ◐ started on 12 October 2026 | [#392](https://github.com/EmpoweredHouse/eh-os/issues/392); PR #398 (the release job), merged; the release pull request of 0.5.0 |
-| 2 · The installation code in one place | ☐ | |
+| 2 · The installation code in one place | ◐ started on 12 October 2026 | [#404](https://github.com/EmpoweredHouse/eh-os/issues/404) |
 | 3 · The platform plane's foundation and `doctor` (ehos-tools) | ☐ | |
 | 4 · `server up`, `down`, `status`, `tunnel` (ehos-tools) | ☐ | |
 | 5 · `install` (ehos-tools) | ☐ | |
@@ -105,7 +105,7 @@ accepted the record the same day.
 
 - **`ehos-tools`**: steps 3 to 6, each with an issue there; the package of option A in step 2; a
   `T-xx` for what is the tool's own (how platform commands run tools, where `ehosctl` keeps
-  `~/.ehos`); `ehosctl` 0.4.0 with the platform plane, which also pins `ehos_app` 0.8.0.
+  `~/.ehos`); `ehosctl` 0.5.0 with the platform plane (0.4.0 was released on 12 October 2026 without it).
 - **eh-os-contract**: nothing.
 
 ## The steps
@@ -143,12 +143,20 @@ Ends with it merged and D-92 accepted.
 
 ### 2 · The installation code in one place
 
-- The code moves where D-92 says: `Server`, `Provider`, `Install` and the command runner, with their
-  tests. `Ehos.Dev.Cluster`, `Ledger`, `ServerCheck` and the checks stay in eh-os and call it.
-- It takes the chart and the modules from a release or from a directory, so the Cluster job keeps
-  installing the checkout's chart.
-- Two known faults are fixed on the way, since the code is touched: #220 (every prerequisite
-  upgraded on every run) and #291 (SSH control commands without a timeout).
+- A package `ehos_platform` in ehos-tools takes `Ehos.Dev.Server`, `Server.Provider`, `Install`,
+  `CommandRunner` and `TmpDir`, with their tests, as `EhosPlatform.*`, and the two manifests the
+  installer applies, the installation's CA and the CoreDNS rule (`deploy/k3d/`). It depends on
+  nothing of EHOS's.
+- What it installs comes from a source: a directory (an eh-os checkout: `deploy/charts/ehos`,
+  `deploy/tofu`), or a release (the chart by digest, and the modules' archive checked by its
+  SHA-256 before it is unpacked). A test refuses an archive whose SHA-256 differs.
+- Two known faults are fixed on the way: #220 (every prerequisite upgraded on every run, and
+  CloudNativePG pinned by version only) and #291 (SSH control commands without a timeout).
+- eh-os depends on it as on `ehos_design`, pinned by the commit of the tag `ehos_platform-v0.1.0`,
+  and `EHOS_PLATFORM_PATH` points it at a checkout of ehos-tools to test a change before the pin
+  moves. `Ehos.Dev.Cluster`, `Ledger`, `ServerCheck` and the checks stay in eh-os and call it with
+  the checkout as their source.
+- Two pull requests: the package in ehos-tools (its own issue), then the pin in eh-os.
 - Ends with `mix ehos.cluster` and the Cluster job passing on the moved code, and `mix ehos.server`
   and `mix ehos.install` still working, now as thin callers, until step 7.
 
@@ -198,7 +206,7 @@ Ends with it merged and D-92 accepted.
   test does (`Ehos.Ehosctl`).
 - `docs/INSTALLING.md` is rewritten for `ehosctl`, with no checkout of eh-os; `docs/DEVELOPMENT.md`,
   the chart's README and the OpenTofu comments follow.
-- `ehosctl` 0.4.0 is released (the tag is the user's), and pins `ehos_app` 0.8.0.
+- `ehosctl` 0.5.0 is released with the platform plane.
 
 ### 8 · The closing test
 
