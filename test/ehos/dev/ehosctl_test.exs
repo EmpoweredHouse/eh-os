@@ -40,8 +40,8 @@ defmodule Ehos.Dev.EhosctlTest do
     end)
   end
 
-  defp binary(dir, asset \\ "ehosctl_linux_x64"),
-    do: Ehosctl.binary(dir, "a-token", asset: asset, req_options: [plug: {Req.Test, __MODULE__}])
+  defp binary(dir, asset \\ "ehosctl_linux_x64", token \\ "a-token"),
+    do: Ehosctl.binary(dir, token, asset: asset, req_options: [plug: {Req.Test, __MODULE__}])
 
   defp sha256(bytes), do: :sha256 |> :crypto.hash(bytes) |> Base.encode16(case: :lower)
 
@@ -121,5 +121,15 @@ defmodule Ehos.Dev.EhosctlTest do
     assert File.read!(elsewhere) == "someone else's"
     assert {:ok, %File.Stat{type: :regular, mode: mode}} = File.lstat(path)
     assert Bitwise.band(mode, 0o777) == 0o700
+  end
+
+  test "without a token takes only a binary already there, and says there is none", %{
+    tmp_dir: dir
+  } do
+    for token <- [nil, ""] do
+      assert binary(dir, "ehosctl_linux_x64", token) == {:error, :no_token}
+    end
+
+    refute_received {:asked, _path, _token}
   end
 end

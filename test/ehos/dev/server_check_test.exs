@@ -633,6 +633,13 @@ defmodule Ehos.Dev.ServerCheckTest do
 
       assert {:ok, "removed"} = ServerCheck.down(Keyword.put(opts, :version, "newest"))
       assert_received {:ehosctl, ["server", "down", "--installation", "check", "--yes"]}
+
+      # Modules kept: ehosctl removes the server with them, and would refuse another version, as
+      # for a server an earlier check made from another release.
+      File.mkdir_p!(Path.join(dir, "release"))
+      File.write!(Path.join([dir, "release", "release.json"]), ~s({"version":"0.4.0"}))
+      assert {:ok, "removed"} = ServerCheck.down(opts)
+      assert_received {:ehosctl, ["server", "down", "--installation", "check", "--yes"]}
     end
 
     test "succeeds without removing anything when no server was made", %{opts: opts} do

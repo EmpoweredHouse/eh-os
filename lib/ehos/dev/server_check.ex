@@ -219,9 +219,7 @@ defmodule Ehos.Dev.ServerCheck do
         {:error, Server.name_rule()}
 
       Server.made?(ctx.server_opts) ->
-        ctx.ehosctl.(
-          ["server", "down", "--installation", ctx.name, "--yes"] ++ down_version(ctx.opts)
-        )
+        ctx.ehosctl.(["server", "down", "--installation", ctx.name, "--yes"] ++ down_version(ctx))
 
       true ->
         {:ok, "No server ehos-#{ctx.name} was made, so nothing is removed"}
@@ -229,13 +227,15 @@ defmodule Ehos.Dev.ServerCheck do
   end
 
   # The release whose modules made the server, for a `down` after an `up` cut off before it kept
-  # them; with them kept, ehosctl takes those, which are the same.
-  defp down_version(opts) do
-    with version when is_binary(version) <- opts[:version],
+  # them. With modules kept, ehosctl takes those and refuses another version, so none is given:
+  # a server an earlier check left, from another release, is removed with its own.
+  defp down_version(ctx) do
+    with false <- File.exists?(Path.join([ctx.dir, "release", "release.json"])),
+         version when is_binary(version) <- ctx.opts[:version],
          {:ok, _version} <- Version.parse(version) do
       ["--version", version]
     else
-      _none -> []
+      _kept_or_none -> []
     end
   end
 

@@ -20,18 +20,20 @@ defmodule Ehos.Dev.PinsTest do
   end
 
   # The server check installs OpenTofu, Helm and kubectl at the versions .tool-versions names, and
-  # ehosctl runs them at the ones ehos_platform pins (EhosPlatform.Tools): a bump of one without
-  # the other leaves the check with no tool ehosctl will run.
+  # ehosctl runs them at the ones its ehos_platform pins (EhosPlatform.Tools). The ehos_platform
+  # pinned here stands for the one in the ehosctl release Ehos.Dev.Ehosctl pins, which moves with
+  # it: a bump of one without the other leaves the check with no tool ehosctl will run.
   test ".tool-versions names OpenTofu, Helm and kubectl at the versions ehos_platform pins" do
     named =
       for line <- String.split(File.read!(".tool-versions"), "\n", trim: true),
-          [tool, version | _] = String.split(line),
+          [tool, version | _] <- [String.split(line)],
+          not String.starts_with?(tool, "#"),
           into: %{},
           do: {tool, version}
 
     for %{tool: tool, version: version} <- EhosPlatform.Tools.all() do
       assert named[tool] == version,
-             "#{tool}: .tool-versions says #{named[tool]}, ehosctl #{version}"
+             "#{tool}: .tool-versions says #{named[tool]}, ehos_platform #{version}"
     end
   end
 end

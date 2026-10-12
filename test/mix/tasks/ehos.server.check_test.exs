@@ -4,7 +4,6 @@ defmodule Mix.Tasks.Ehos.Server.CheckTest do
   # before it downloads `ehosctl` or asks GitHub, and `down` after a run that made nothing.
   use ExUnit.Case, async: false
 
-  alias Ehos.Dev.Ehosctl
   alias Mix.Tasks.Ehos.Server.Check
 
   @variables ~w(EHOSCTL_RELEASE_TOKEN GITHUB_TOKEN)
@@ -27,10 +26,9 @@ defmodule Mix.Tasks.Ehos.Server.CheckTest do
     assert message =~ "No server ehos-nothing-made was made"
   end
 
-  test "asks for the token ehosctl is downloaded with before anything is made" do
+  test "asks for the token eh-os's releases are read with before anything is downloaded or made" do
     error = assert_raise Mix.Error, fn -> Check.run(~w(--version 0.6.0 --name nothing-made)) end
-    assert error.message =~ "Set EHOSCTL_RELEASE_TOKEN"
-    assert error.message =~ "ehosctl #{Ehosctl.version()}"
+    assert error.message =~ "Set GITHUB_TOKEN to a token that reads EmpoweredHouse/eh-os"
     refute_received {:mix_shell, :info, _summary}
   end
 

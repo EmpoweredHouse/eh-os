@@ -9,7 +9,9 @@ defmodule Ehos.Dev.Ehosctl do
   for it.
   """
 
-  # The release eh-os's tooling runs, in one place.
+  # The release eh-os's tooling runs, in one place. Moving it to one that pins other versions of
+  # OpenTofu, Helm or kubectl moves .tool-versions and the ehos_platform pin with it
+  # (test/ehos/dev/pins_test.exs).
   @version "0.6.0"
 
   # The SHA-256 of each binary of that release, as the release's SHA256SUMS lists them
@@ -37,19 +39,23 @@ defmodule Ehos.Dev.Ehosctl do
   this user alone, once it matches the release's `SHA256SUMS` and the SHA-256 pinned here; one
   already there whose SHA-256 is the pinned one is kept, with nothing asked of GitHub.
 
-  `token` reads ehos-tools' releases. `opts` may give Req's options, for tests (`:req_options`),
+  `token` reads ehos-tools' releases; without one, only a binary already there is taken, and
+  `{:error, :no_token}` says none is. `opts` may give Req's options, for tests (`:req_options`),
   `:asset`, the binary's name, for another machine than this one, and `:pinned`, other lines than
   those pinned here, for tests.
   """
-  @spec binary(Path.t(), String.t(), keyword()) :: {:ok, Path.t()} | {:error, String.t()}
+  @spec binary(Path.t(), String.t() | nil, keyword()) ::
+          {:ok, Path.t()} | {:error, :no_token | String.t()}
   def binary(dir, token, opts \\ []) do
     path = Path.join(dir, "ehosctl")
 
     with {:ok, asset} <- Keyword.get_lazy(opts, :asset, &asset/0) |> asset_name(),
          {:ok, pinned} <- pinned(Keyword.get(opts, :pinned, @pinned_sha256sums), asset) do
-      if kept?(path, pinned),
-        do: {:ok, path},
-        else: fetch(path, token, asset, pinned, opts)
+      cond do
+        kept?(path, pinned) -> {:ok, path}
+        token in [nil, ""] -> {:error, :no_token}
+        true -> fetch(path, token, asset, pinned, opts)
+      end
     end
   end
 
