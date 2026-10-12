@@ -138,10 +138,10 @@ private image. Whatever the console or `kubectl` had to answer is a finding for 
 
 ### 4 · The golden path, written down
 
-In ehos-tools' README, one path with a command for each step, for a developer, from an empty
-machine to an application running and used: install `ehosctl`; `init`; the database and
-`mix precommit`; the repository and CI's secrets; sign in to an installation; `verify`; the
-environment; `deploy --preview` and `deploy`; roles; open the application and `call` it; and
+In ehos-tools' `docs/golden-path.md`, linked from its README, one path with a command for each
+step, for a developer, from an empty machine to an application running and used: install
+`ehosctl`; `init`; the database and `mix precommit`; the repository and CI's secrets; sign in to
+an installation; `verify`; the environment; `deploy --preview` and `deploy`; roles; open the application and `call` it; and
 upgrading later. It starts where an installation and an account exist; for making them it names
 the operator's `ehosctl` commands (`doctor`, `server up`, `server tunnel`, `install`, the first
 invitation) and links eh-os's [INSTALLING.md](../INSTALLING.md), which walks them; what only an administrator may do (an
@@ -184,8 +184,10 @@ milestone closed.
 4. **The contract** (12 October 2026): the template's example contract is the "add a contract" of the
    "done when": it is generated, checked by CI, published in the manifest and called through EHOS.
    TaxVision's own processes come after the stage.
-5. **The golden path lives in ehos-tools' README**, where a developer starts by installing
-   `ehosctl`; `INSTALLING.md` stays the operator's and links it.
+5. **Where the golden path lives** (12 October 2026, revising the answer given with step 0): in a
+   file of its own in ehos-tools, `docs/golden-path.md`, which the README's "Getting started" links,
+   where a developer starts by installing `ehosctl`; `INSTALLING.md` stays the operator's and links
+   it.
 
 ## Not in this stage
 

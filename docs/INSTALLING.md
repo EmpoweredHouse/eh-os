@@ -37,11 +37,15 @@ its databases only on the server's disk, and sends no mail; see [What it does no
 On macOS the secrets can live in the keychain and reach a command without being typed or shown:
 
 ```bash
-security add-generic-password -s ehos-state-trial -a "$USER" -w   # asks for the passphrase
-security add-generic-password -s ehos-ghcr-token -a "$USER" -w    # asks for the token
+# asks for the passphrase, then for the token
+security add-generic-password -s ehos-state-trial -a "$USER" -w
+security add-generic-password -s ehos-ghcr-token -a "$USER" -w
 ```
 
-and later `EHOS_STATE_PASSPHRASE="$(security find-generic-password -s ehos-state-trial -w)"`.
+and later `EHOS_STATE_PASSPHRASE="$(security find-generic-password -s ehos-state-trial -w)"` and
+`GHCR_TOKEN="$(security find-generic-password -s ehos-ghcr-token -w)"`. Elsewhere, `read -rs
+GHCR_TOKEN` asks for it without showing it or keeping it in the shell's history, and
+`GHCR_TOKEN="$GHCR_TOKEN" ehosctl install` passes it to the one command.
 
 ## 0 · Check your machine
 
@@ -55,9 +59,12 @@ never printing them; it exits 0 when every tool is there and one provider's cred
 ## 1 · Make the server
 
 ```bash
-ehosctl server up                                                 # Oracle
-ehosctl server up --provider aws --aws-profile <profile>          # AWS, eu-central-1
-ehosctl server up --provider gcp --gcp-project <project>          # GCP, europe-west3
+# Oracle
+ehosctl server up
+# AWS, eu-central-1
+ehosctl server up --provider aws --aws-profile <profile>
+# GCP, europe-west3
+ehosctl server up --provider gcp --gcp-project <project>
 ```
 
 About four minutes. The server is described by the OpenTofu modules of an EHOS release, checked by
@@ -129,8 +136,10 @@ with `KUBECONFIG=~/.ehos/trial/kubeconfig kubectl --context ehos-trial get nodes
 ## 3 · Install EHOS
 
 ```bash
-GHCR_TOKEN=… ehosctl install                      # the newest release
-GHCR_TOKEN=… ehosctl install --version 0.6.0      # another
+# the newest release
+GHCR_TOKEN="$(security find-generic-password -s ehos-ghcr-token -w)" ehosctl install
+# another
+GHCR_TOKEN="$(security find-generic-password -s ehos-ghcr-token -w)" ehosctl install --version 0.6.0
 ```
 
 About three minutes. It reads the release's `release.json`, which names its image and its chart,
@@ -138,8 +147,15 @@ each by digest, so no digest is copied by hand. It installs CloudNativePG, cert-
 trust-manager, the installation's own certificate authority, and EHOS from that release. The console
 then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with dashes.
 
-- Its certificate comes from the installation's CA, in `~/.ehos/trial/ca.crt`: trust it in your
-  system, or click through the browser's warning. A made-again server has a new CA.
+- Give `~/.ehos/trial/ca.crt` to everyone who signs in from a terminal, with its fingerprint
+  (`openssl x509 -noout -fingerprint -sha256 -in ~/.ehos/trial/ca.crt`) sent over another channel,
+  so they can check they have the right one.
+- Its certificate comes from the installation's CA, in `~/.ehos/trial/ca.crt`: trust it in one
+  browser that keeps certificates of its own, such as Firefox, rather than in the whole system,
+  since whoever holds the CA's key could pass for any site to whatever trusts it; or click through
+  the browser's warning, on a network you trust. `ehosctl login` opens the default browser and
+  prints the address it opened, for the browser that trusts the CA when that is another one. A
+  made-again server has a new CA.
 - What runs is recorded in the cluster. `install` of the version that runs installs it again,
   which changes nothing; another version is `upgrade`'s ([Looking after it](#looking-after-it)).
 - The installation is kept in `ehosctl`'s configuration with the console's address and its CA, so
@@ -157,17 +173,38 @@ KUBECONFIG=~/.ehos/trial/kubeconfig kubectl --context ehos-trial -n ehos-system 
 `mise exec kubectl@<the pin> -- kubectl` when it is not on your `PATH`. It prints a link that signs
 that person in once, for 15 minutes. The link is a password: open it
 yourself, do not paste it anywhere. The first person invited is the platform's administrator.
-Everyone after is invited the same way, since the installation sends no mail yet (#250).
+
+Everyone after is invited by the administrator in the console's **People**, which shows the same
+kind of link, since the installation sends no mail yet (#250). It is a password too: send it to
+that person alone, in a direct message, never in a channel, a ticket or a thread others read; if
+anyone else may have seen it, or it expired, invite them again. `ehosctl people invite <email>`
+makes the account too, but never shows a link: EHOS's API gives none, since it would sign in
+whoever reads it ([D-80](adr/0080-ehos-s-api-lists-people-to-ehos-people-read-and-manages-them-for-ehos-people-manage.md)).
+
+A person who has joined cannot be invited again. One who forgot their password gets a new link
+from the release command above, with their email, and only from it (#441). Run it only once you
+know the request comes from them, and send the link to them alone, in a direct message to an
+account you know is theirs, as for an invitation.
+
+From here on, every step is also an `ehosctl` command, signed in with `ehosctl login
+--installation trial`. A developer who deploys an application to this installation follows
+ehos-tools' [golden path](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/golden-path.md),
+which has these steps from their side, with what each prints and what to do when it does not
+work.
 
 ## 5 · Prepare an environment
 
-In the console:
+In the console, or with `ehosctl`:
 
-1. **Environments**: create `production`, of type *production*.
-2. **Resources**: the PostgreSQL instance `shared` is there; set **Serves** to *production*. A
-   resource serves production environments or the others, never both, and one not set serves none.
+1. **Environments**: create `production`, of type *production*
+   (`ehosctl env create production --type production`).
+2. **Resources**: the PostgreSQL instance `shared` is there; set **Serves** to *production*
+   (`ehosctl resources classify shared production`). A resource serves production environments or
+   the others, never both, and one not set serves none.
 3. **Environments → production**, section *Resources*: choose `shared` as the default for
-   postgres and **Bind**.
+   postgres and **Bind** (`ehosctl env bind production shared`).
+
+`ehosctl env show production` then lists `postgres shared default`.
 
 Skip step 3 and every deployment that needs a database is refused with
 `needs.database: production has no resource bound for a postgres database`.
@@ -188,14 +225,27 @@ nothing changes until you confirm. Then EHOS makes the application's database sc
 grants them, runs its migrations and starts it, in about a minute and a half. It answers at
 `https://<application>.<environment>.ehos.<a-b-c-d>.sslip.io`.
 
-A later index of the same application is deployed the same way, over the first; its data is kept.
+Or from the terminal, where `deploy` waits until the deployment is active and says so, or says
+why it failed:
+
+```bash
+ehosctl deploy <application> --env production --manifest ~/.ehos/trial/<application>/ehos.manifest.json --preview
+ehosctl deploy <application> --env production \
+  --image "$(cat ~/.ehos/trial/<application>/image)" --manifest ~/.ehos/trial/<application>/ehos.manifest.json
+```
+
+`ehosctl apps show <application>` says, later, which version is in force in each environment and
+whether it is active. A later index of the same application is deployed the same way, over the
+first; its data is kept.
 
 ## 7 · Let people in
 
 Nobody may use an application until a role of it is bound to them, the platform's administrator
 included. In **Bindings**: the person, the application's role (`<application>.<role>`, offered as
-you type) and the scope, then **Bind**. Without it, signing in to the application says *No role
-bound to you there grants anything*.
+you type) and the scope, then **Bind**; or `ehosctl role-bindings bind <application>.<role> --to
+<email> --app <application> --env production`. An application's role is bound in one of its
+environments. Without it, signing in to the application says *No role bound to you there grants
+anything*.
 
 People sign in at the application's address; it sends them to EHOS and back.
 
@@ -213,7 +263,7 @@ People sign in at the application's address; it sends them to EHOS and back.
   the governance database, since there are no backups yet (#249). An EHOS installed with
   `mix ehos.install` before Stage 13 recorded no version: `upgrade` finds it by its image's digest,
   and moves one no release's image matches only with `--allow-unrecorded`. An application is
-  upgraded from the console, as in step 6. `ehosctl versions` names a newer EHOS.
+  upgraded by deploying its new image, as in step 6. `ehosctl versions` names a newer EHOS.
 - **The token** expires after 90 days; run `ehosctl install --version <the version that runs>` with
   the new one.
 - **Removing everything**: `ehosctl server down` removes the server, its network and its disk, with
