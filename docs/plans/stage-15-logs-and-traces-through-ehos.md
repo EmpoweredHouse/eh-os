@@ -12,8 +12,8 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md, the milestone | ☑ merged on 12 October 2026 (`b4bf8b54`) | PR #424; [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/8) |
-| 1 · The store, chosen by a spike | ◐ VictoriaLogs chosen by the user on 12 October 2026 ([D-94](../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md)); measured locally, the server half skipped by the user | [#425](https://github.com/EmpoweredHouse/eh-os/issues/425); this row's pull request |
-| 2 · The collector and the store in the chart | ☐ | |
+| 1 · The store, chosen by a spike | ☑ merged on 12 October 2026 (`3e46eaad`); VictoriaLogs chosen by the user ([D-94](../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md)), measured locally, the server half skipped by the user | [#425](https://github.com/EmpoweredHouse/eh-os/issues/425); PR #427 |
+| 2 · The collector and the store in the chart | ◐ started on 12 October 2026 | [#428](https://github.com/EmpoweredHouse/eh-os/issues/428) |
 | 3 · The operator attributes and opens the way | ☐ | |
 | 4 · Reading logs through EHOS | ☐ | |
 | 5 · `ehosctl logs` (ehos-tools) | ☐ | |
@@ -21,11 +21,12 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | 7 · The closing test | ☐ | |
 | 8 · Close the stage | ☐ | |
 
-**Current:** step 1 (#425) is done in its pull request: VictoriaLogs is the store
-([D-94](../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md), the user's choice on 12 October 2026), and the measurement on a server was
-skipped by the user's decision.
+**Current:** step 2 (#428), the collector and VictoriaLogs in the chart. Step 1 merged (PR #427):
+VictoriaLogs keeps the logs, every query narrowed by the store to one application × environment
+(D-94).
 
-**Next:** step 2, the collector and VictoriaLogs in the chart.
+**Next:** step 2's chart, its tests and the cluster test; then step 3, the operator's label, OTLP
+endpoint and egress rule.
 
 ## Context
 
