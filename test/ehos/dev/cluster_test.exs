@@ -237,6 +237,113 @@ defmodule Ehos.Dev.ClusterTest do
     end
   end
 
+  describe "up/1 with a release to upgrade from" do
+    @release_image "ghcr.io/empoweredhouse/ehos@sha256:" <> String.duplicate("6", 64)
+    @release_chart "oci://ghcr.io/empoweredhouse/charts/ehos@sha256:" <>
+                     String.duplicate("c", 64)
+
+    # GitHub's API, as Ehos.Dev.ReleaseTest has it: the newest release and its release.json.
+    defp github_release do
+      Req.Test.stub(__MODULE__, fn conn ->
+        case conn.request_path do
+          "/repos/EmpoweredHouse/eh-os/releases/latest" ->
+            Req.Test.json(conn, %{
+              "tag_name" => "v0.6.0",
+              "assets" => [%{"name" => "release.json", "url" => "https://api.github.com/a/7"}]
+            })
+
+          "/a/7" ->
+            Req.Test.json(conn, %{
+              "schema" => "ehos.release/v1",
+              "component" => "ehos",
+              "version" => "0.6.0",
+              "image" => @release_image,
+              "chart" => @release_chart
+            })
+        end
+      end)
+    end
+
+    defp from_release(opts \\ []) do
+      env = Keyword.get(opts, :env, %{"GHCR_USERNAME" => "octocat", "GHCR_TOKEN" => "ghs_job"})
+
+      up(
+        from_release: "newest",
+        env: &Map.get(env, &1),
+        req_options: [plug: {Req.Test, __MODULE__}]
+      )
+    end
+
+    test "installs the release from GHCR by digest, invites the administrator, then upgrades it to the build" do
+      github_release()
+      calls = record_calls(exists: false)
+
+      assert {:ok, _message} = from_release()
+      calls = calls.()
+
+      # Asked whether EHOS is there before anything is installed, after the cluster is made.
+      assert Enum.find_index(
+               calls,
+               &match?({"kubectl", [_, _, "-n", _, "get", "deployment/" <> _]}, &1)
+             ) <
+               Enum.find_index(calls, &match?({"helm", ["upgrade", "--install", "cnpg" | _]}, &1))
+
+      [release_install, build_install] =
+        for {"helm", ["upgrade", "--install", "ehos", _package | args]} <- calls, do: args
+
+      # The pull credential, then the chart pulled by its digest with it, then installed.
+      assert Enum.any?(calls, &match?({"kubectl", [_, _, "apply", "--server-side" | _]}, &1))
+
+      assert [{"helm", ["pull", @release_chart, "--destination", _dir, "--registry-config", _]}] =
+               for({"helm", ["pull" | _]} = call <- calls, do: call)
+
+      assert "image.repository=ghcr.io/empoweredhouse/ehos" in release_install
+      assert ("image.digest=sha256:" <> String.duplicate("6", 64)) in release_install
+      assert "imagePullSecrets[0].name=ehos-pull-credential" in release_install
+
+      assert ~s(installed={"chart":"#{@release_chart}","image":"#{@release_image}","version":"0.6.0"}) in release_install
+
+      # The invitation, its link kept out of the output.
+      assert [script] =
+               for(
+                 {"kubectl",
+                  [_, _, "-n", "ehos-system", "exec", "deployment/ehos-governance" | rest]} <-
+                   calls,
+                 do: List.last(rest)
+               )
+
+      assert script =~ ~s|Ehos.Release.print_invitation("administrator@ledger.test")|
+      assert script =~ "Process.group_leader(self(), discarded)"
+
+      # Then the build, from the cluster's registry, over it.
+      assert "image.repository=k3d-ehos-registry.localhost:5111/ehos" in build_install
+      refute Enum.any?(build_install, &String.starts_with?(&1, "installed="))
+
+      assert Enum.find_index(calls, &match?({"kubectl", [_, _, "-n", _, "exec" | _]}, &1)) <
+               Enum.find_index(calls, &match?({"docker", ["build" | _]}, &1))
+    end
+
+    test "refuses a cluster where EHOS is installed, before installing anything" do
+      github_release()
+      calls = record_calls(exists: true, installed: true)
+
+      assert {:error, message} = from_release()
+
+      assert message =~
+               "EHOS is installed in the cluster ehos: --from-release starts from a new one"
+
+      refute Enum.any?(calls.(), &match?({"helm", _}, &1))
+    end
+
+    test "refuses without GHCR_USERNAME and GHCR_TOKEN before making the cluster" do
+      calls = record_calls(exists: false)
+
+      assert {:error, message} = from_release(env: %{"GHCR_TOKEN" => "ghs_job"})
+      assert message =~ "set GHCR_USERNAME and GHCR_TOKEN"
+      assert calls.() == []
+    end
+  end
+
   describe "up/1 on a machine with a cluster from before D-45" do
     test "refuses it, since it publishes no 443, before installing anything" do
       calls = record_calls(exists: true, published: [8080])
@@ -671,6 +778,16 @@ defmodule Ehos.Dev.ClusterTest do
 
         match?({"kubectl", [_, _, "get", "secret" | _]}, {program, args}) ->
           {ca_output, 0}
+
+        match?({"kubectl", [_, _, "-n", _, "get", "deployment/ehos-governance"]}, {program, args}) ->
+          if Keyword.get(opts, :installed, false),
+            do: {"deployment.apps/ehos-governance\n", 0},
+            else: {~s|Error from server (NotFound): deployments "ehos-governance" not found\n|, 1}
+
+        match?({"helm", ["pull", _reference, "--destination", _dir | _]}, {program, args}) ->
+          [_pull, _reference, _destination, dir | _] = args
+          File.write!(Path.join(dir, "ehos-0.6.0.tgz"), "")
+          {"Pulled\n", 0}
 
         match?({"k3d", ["cluster", "get", _, "--output", "json"]}, {program, args}) ->
           {k3d_description(published), 0}

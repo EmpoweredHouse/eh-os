@@ -1,0 +1,115 @@
+defmodule Ehos.Dev.Release do
+  @moduledoc """
+  An EHOS release as `mix ehos.cluster up --from-release` installs it before the checkout's build
+  (D-92, #422): its `release.json` (`docs/releases.md`), read from eh-os's GitHub releases, with
+  the image and the chart it names, each by digest.
+
+  eh-os is private, so the release is read with a token that may read its contents: CI's job
+  token, or a developer's own (`gh auth token`). The asset is asked of the API, which redirects to
+  where it is kept; Req sends the token on a redirect to the same host only.
+  """
+
+  @api "https://api.github.com/repos/EmpoweredHouse/eh-os"
+  @image ~r/\Aghcr\.io\/empoweredhouse\/ehos@(sha256:[0-9a-f]{64})\z/
+  @chart ~r/\Aoci:\/\/ghcr\.io\/empoweredhouse\/charts\/ehos@sha256:[0-9a-f]{64}\z/
+  # A release.json is a few hundred bytes; anything far larger is not one.
+  @max_bytes 64 * 1024
+
+  @typedoc "What a release installs: its version, its image and chart by digest, the image's digest."
+  @type t :: %{
+          version: String.t(),
+          image: String.t(),
+          chart: String.t(),
+          digest: String.t()
+        }
+
+  @doc """
+  The release `version` names (`"0.6.0"`), or the newest published one for `"newest"`, as it
+  installs. `opts` may give Req's options, for tests (`:req_options`).
+  """
+  @spec find(String.t(), String.t(), keyword()) :: {:ok, t()} | {:error, String.t()}
+  def find(version, token, opts \\ []) do
+    path = if version == "newest", do: "/releases/latest", else: "/releases/tags/v#{version}"
+
+    with :ok <- version_given(version),
+         {:ok, release} <- get(@api <> path, token, [], opts),
+         {:ok, url} <- release_json_url(release),
+         {:ok, bytes} <-
+           get(
+             url,
+             token,
+             [headers: [{"accept", "application/octet-stream"}], decode_body: false],
+             opts
+           ) do
+      described(bytes, release["tag_name"])
+    end
+  end
+
+  defp version_given(version) do
+    if version == "newest" or match?({:ok, _}, Version.parse(version)),
+      do: :ok,
+      else: {:error, "--from-release takes a version, such as 0.6.0, or newest"}
+  end
+
+  defp release_json_url(%{"assets" => assets, "tag_name" => tag}) when is_list(assets) do
+    case Enum.find(assets, &(is_map(&1) and &1["name"] == "release.json")) do
+      %{"url" => url} when is_binary(url) -> {:ok, url}
+      _none -> {:error, "EHOS's release #{tag} has no release.json"}
+    end
+  end
+
+  defp release_json_url(_other), do: {:error, "GitHub's answer for EHOS's release is not one"}
+
+  defp described(bytes, tag) when is_binary(bytes) and byte_size(bytes) <= @max_bytes do
+    with {:ok,
+          %{
+            "schema" => "ehos.release/v1",
+            "component" => "ehos",
+            "version" => version,
+            "image" => image,
+            "chart" => chart
+          }}
+         when is_binary(version) and is_binary(image) and is_binary(chart) <-
+           Jason.decode(bytes),
+         true <- "v" <> version == tag,
+         [_image, digest] <- Regex.run(@image, image),
+         true <- chart =~ @chart do
+      {:ok, %{version: version, image: image, chart: chart, digest: digest}}
+    else
+      _other ->
+        {:error,
+         "The release.json of EHOS's release #{tag} names no version, image and chart of " <>
+           "EmpoweredHouse's by digest"}
+    end
+  end
+
+  defp described(_bytes, tag),
+    do: {:error, "The release.json of EHOS's release #{tag} is not one"}
+
+  defp get(url, token, extra, opts) do
+    {:ok, _apps} = Application.ensure_all_started(:req)
+    headers = [{"x-github-api-version", "2022-11-28"} | Keyword.get(extra, :headers, [])]
+
+    request =
+      [
+        url: url,
+        auth: {:bearer, token},
+        headers: headers,
+        retry: :transient,
+        receive_timeout: 60_000
+      ] ++ Keyword.drop(extra, [:headers]) ++ Keyword.get(opts, :req_options, [])
+
+    case Req.get(request) do
+      {:ok, %Req.Response{status: 200, body: body}} ->
+        {:ok, body}
+
+      {:ok, %Req.Response{status: status}} ->
+        {:error,
+         "GitHub answered #{status} for #{url}: the token must read EmpoweredHouse/eh-os, and " <>
+           "the release must exist"}
+
+      {:error, exception} ->
+        {:error, "GitHub could not be reached for #{url}: #{Exception.message(exception)}"}
+    end
+  end
+end
