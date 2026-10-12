@@ -153,7 +153,9 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
 - Its certificate comes from the installation's CA, in `~/.ehos/trial/ca.crt`: trust it in one
   browser that keeps certificates of its own, such as Firefox, rather than in the whole system,
   since whoever holds the CA's key could pass for any site to whatever trusts it; or click through
-  the browser's warning, on a network you trust. A made-again server has a new CA.
+  the browser's warning, on a network you trust. `ehosctl login` opens the default browser and
+  prints the address it opened, for the browser that trusts the CA when that is another one. A
+  made-again server has a new CA.
 - What runs is recorded in the cluster. `install` of the version that runs installs it again,
   which changes nothing; another version is `upgrade`'s ([Looking after it](#looking-after-it)).
 - The installation is kept in `ehosctl`'s configuration with the console's address and its CA, so
@@ -186,8 +188,9 @@ account you know is theirs, as for an invitation.
 
 From here on, every step is also an `ehosctl` command, signed in with `ehosctl login
 --installation trial`. A developer who deploys an application to this installation follows
-ehos-tools' [golden path](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/golden-path.md), which has these steps from their side, with
-what each prints and what to do when it does not work.
+ehos-tools' [golden path](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/golden-path.md),
+which has these steps from their side, with what each prints and what to do when it does not
+work.
 
 ## 5 · Prepare an environment
 
