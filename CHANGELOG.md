@@ -9,6 +9,8 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-10-12
+
 ### Added
 
 - `ehosctl` signs a person in as a public client of EHOS's provider
@@ -90,11 +92,12 @@ GitHub (`docs/releases.md`).
 - **Breaking:** the refusals of `/api/people` and `POST /api/deployments`, and the 413 of a body
   over the limit, answer `{"error": "<code>", "message": "<sentence>"}` with `docs/refusals.md`'s
   codes, in place of their earlier shapes (#335).
-- **Breaking:** a manifest submission's 403 and 422 answer `{"error": "<code>", "message": "<sentence>"}`, with
-  the reasons in `reasons` instead of `errors.reasons` (#340).
+- **Breaking:** a manifest submission's 403 and 422 answer
+  `{"error": "<code>", "message": "<sentence>"}`, with the reasons in `reasons` instead of
+  `errors.reasons` (#340).
 - EHOS's API is `ehos.api/v1`, at `/api/v1/…`, and its documents name those paths (D-91).
-- Between releases, EHOS's version is the next release's with `-dev`, `0.5.0-dev` now, in `mix.exs`
-  and the chart alike (D-91).
+- Between releases, EHOS's version is the next release's with `-dev`, in `mix.exs` and the chart
+  alike (D-91).
 - Sign-in's pruner deletes expired rows in batches of a thousand, one statement each, so a backlog
   left by a pruner disabled for long, or a database away for days, shrinks instead of timing out
   on every pass. It also prunes used client assertions, which each token request deleted before;
