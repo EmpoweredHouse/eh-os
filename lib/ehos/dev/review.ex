@@ -2,9 +2,9 @@ defmodule Ehos.Dev.Review do
   @moduledoc """
   Records that a commit was reviewed, and checks it before a pull request is opened.
 
-  Every change is reviewed with `/code-review` before its pull request is opened (the
-  `pre-pr-review` skill in `.claude/skills/`). Once the findings are fixed and `mix precommit`
-  passes, `mix ehos.review record` marks `HEAD` as reviewed. A Claude Code hook
+  Every change is reviewed before its pull request is opened (the `ehos-dev:pre-pr-review` skill,
+  with this repository's part in `.claude/review.md`). Once the findings are settled and
+  `mix precommit` passes, `mix ehos.review record` marks `HEAD` as reviewed. A Claude Code hook
   (`.claude/settings.json`) runs `mix ehos.review gate` before `gh pr create` and refuses to go on
   when `HEAD` carries no mark.
 
@@ -62,9 +62,10 @@ defmodule Ehos.Dev.Review do
         :ok
       else
         {:error,
-         "#{short(commit)} has not been reviewed. Follow the pre-pr-review skill " <>
-           "(.claude/skills/pre-pr-review): run /code-review on the change, fix what it finds, " <>
-           "pass `mix precommit`, then `mix ehos.review record`, and open the pull request again."}
+         "#{short(commit)} has not been reviewed. Follow the ehos-dev:pre-pr-review skill " <>
+           "(this repository's part is .claude/review.md): review the change, settle what the " <>
+           "reviews find, pass `mix precommit`, then `mix ehos.review record`, and open the " <>
+           "pull request again."}
       end
     end
   end

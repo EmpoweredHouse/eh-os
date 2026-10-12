@@ -157,7 +157,8 @@ checks the workflows (`actionlint`, `zizmor`).
 - The author reviews the change before opening the pull request: two reviews of
   `origin/main..HEAD` run in parallel, `/code-review` for correctness and
   `engineering:code-review` for security and performance, every finding fixed or answered, then
-  `mix ehos.review record` (`.claude/skills/pre-pr-review`). In Claude Code a hook refuses `gh pr create` until the
+  `mix ehos.review record` (the `ehos-dev:pre-pr-review` skill, with this repository's part in
+  `.claude/review.md`). In Claude Code a hook refuses `gh pr create` until the
   checked-out commit is recorded as reviewed; commits pushed to an open pull request are reviewed
   the same way, though no hook checks them.
 - A pull request gets **at most two rounds** of those reviews: one of the change, and one of the

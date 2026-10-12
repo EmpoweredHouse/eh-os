@@ -1,74 +1,72 @@
----
-name: pre-pr-review
-description: Review your own EHOS change with two reviews run in parallel — /code-review for correctness and engineering:code-review for security and performance — fix what they find and record the review, before opening a pull request or pushing new commits to one. Use whenever you are about to run `gh pr create`, when a hook refuses `gh pr create` because HEAD has not been reviewed, and when the user asks to review a change before it is sent. Not for reviewing someone else's pull request.
----
+# Reviewing a change to eh-os
 
-# Reviewing a change before its pull request
+This repository's half of the `ehos-dev:pre-pr-review` skill: the skill holds the procedure and
+reads this file first. `CONTRIBUTING.md`, "Commits and pull requests", has the same rules for a
+person.
 
-Every EHOS pull request is reviewed by its author before it is opened: run two reviews in
-parallel, fix what they find, prove it, record it. A Claude Code hook (`.claude/settings.json`) enforces the last
-step: `gh pr create` is refused until `mix ehos.review record` has marked `HEAD` as reviewed, and
-any new commit, amend or rebase clears the mark.
+## Recording the review
 
-Skip the review only for a change to documentation alone, and say so in the pull request. The
-hook still asks for the mark: record it once you have checked the change is documentation only.
+`mix ehos.review record` marks `HEAD` as reviewed (`Ehos.Dev.Review`). It refuses while changes are
+uncommitted. The mark is a file in the repository's common git directory, so every worktree sees
+it; it is never committed.
 
-## Steps
+A Claude Code hook (`.claude/settings.json`) runs `mix ehos.review gate` before any Bash command that
+mentions `gh pr create`, and refuses it while the working tree it runs in has an unmarked `HEAD`.
+Run the command as `cd <worktree> && gh pr create …`, so the gate knows which tree it is; it fires
+for a command in another repository's checkout too, and checks that checkout's `HEAD`. It does not
+see a push to an open pull request.
 
-1. **Commit everything.** The review reads committed history, and the mark covers one commit.
-2. **Rebase onto the current `origin/main`** (`git fetch && git rebase origin/main`), so the
-   review covers only this change.
-3. **Review the exact range with two reviews, in parallel.** They look for different things, and
-   on step 8a of Stage 4 (27 September 2026) neither found what the other did: `/code-review`
-   found that `up` reported a cluster from before D-45 as serving HTTPS and that a kubectl warning
-   broke the CA's base64; the security-and-performance pass found plain HTTP still served with a
-   session cookie not marked `Secure`, and a CA that could vouch for any name. Start both as
-   subagents in one message (the Agent tool, two calls), each told to report findings and change
-   nothing:
-   - **correctness**: invoke the `code-review` skill with `high origin/main..HEAD`: bugs, removed
-     guards, callers, reuse, simplification, altitude, `CLAUDE.md` conventions;
-   - **security and performance**: invoke the `engineering:code-review` skill on the same range,
-     naming "security and performance" as the focus: authentication and authorization, injection,
-     secrets and keys, trust in fetched data and certificates (TLS, redirects, sizes, name
-     constraints), what is served over plain HTTP and which cookies, personal data at rest,
-     unbounded work or growth, work repeated per request, missing indexes. Without that plugin,
-     the subagent reviews against this list itself.
+## Documentation alone
 
-   Pool what both return, drop duplicates, and settle the pool. A fix is a change like any other:
-   review the commits that fix findings the same way, with both reviews, before the pull request
-   is opened. On step 8a the second round found that the first fix for plain HTTP made every
-   request loop behind a proxy that ends TLS in front of the Ingress. Two rounds are the most:
-   what the second finds beyond a defect in those fixes is filed as a follow-up
-   (`CONTRIBUTING.md`, "Commits and pull requests").
-4. **Settle every finding** as one of:
-   - **fixed**: a real problem. Fix it in its own commit, with a message stating the failure
-     scenario, and add a test that fails on the old code. Check that it does, for example by
-     reverting the fix and running the test.
-   - **no change needed**: the finding is wrong. Write down why in one sentence.
-   - **skipped**: real but out of scope, or of low weight. File it as a GitHub issue from the
-     "Follow-up" template, labelled `follow-up`, under the current stage's milestone, rather than a
-     branch of its own, and say so in the pull request, with why.
+Markdown, and images beside it, that no code reads and that sets no rule a review or an agent
+follows: `docs/` except the pages the test suite reads (`docs/ehos-yaml.md`, `docs/manifest.md`,
+`docs/ehosctl.md`, kept whole by `test/ci_test.exs`), `README.md`, the Markdown templates in
+`.github/` and `.github/assets/`.
 
-   Then report the outcomes with ReportFindings (`fixed` / `no_change_needed` / `skipped`).
-5. **Pass `mix precommit`**, checking its own exit code:
-   `out=$(mix precommit 2>&1); rc=$?; echo "$out" | tail -30; echo $rc`. Raise the coverage floor
-   in `mix.exs` to the new measured value, rounded down. Never lower it.
-6. **Verify for real** anything the unit tests cannot see: build the image, run the command,
-   render the chart, bring up the cluster. Note what you ran and what you saw.
-7. **Record the review:** `mix ehos.review record`. It refuses while changes are uncommitted.
-8. **Open the pull request.** Its first line names the issue: `Closes #N` on the pull request that
-   finishes it, `Part of #N` on one before, `No issue: <why>` when there is none (a check fails it
-   otherwise). Its "How it was tested" section says what you ran. Its "Review" section lists what
-   each of the two reviews found and what happened to each finding; for a step, the same list goes
-   on its issue as a comment, with the follow-ups filed (`ehos-dev:stage-issue`).
-   CI's Cluster job, about twenty-five minutes, skips a draft (D-74): while more pushes are
-   expected, open it with `gh pr create --draft`, and run `gh pr ready` once they are done. Wait
-   for Cluster before merging: the push to `main` does not run it again, only a run started by hand
-   (`gh workflow run CI --ref main`).
+Everything else is reviewed, though CI's Changes job (D-74) runs no code job for some of it: "CI
+skips its code jobs" is a different question from "needs no review". That is anything not Markdown
+(`.claude/settings.json` and its hook, `.claude/launch.json`, which runs commands,
+`.github/renovate.json5`, `.github/CODEOWNERS`, the Docs job's configuration); `CHANGELOG.md`,
+which the release job turns into a release's notes; and what sets the rules a review checks
+against: `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `.claude/skills/` and this file.
 
-After review comments or a failed CI run, fix, commit, and go through steps 3–7 again, both
-reviews included, for the new commits before pushing them. The hook guards only `gh pr create`, not later pushes: this part is
-yours to keep.
+## Security and performance
+
+Authentication and authorization, injection, secrets and keys, trust in fetched data and
+certificates (TLS, redirects, sizes, name constraints), what is served over plain HTTP and which
+cookies, personal data at rest, unbounded work or growth, work repeated per request, missing
+indexes.
+
+## The checks
+
+`mix precommit`. Raise the coverage floor in `mix.exs` to the new measured value, rounded down;
+never lower it.
+
+## Verifying for real
+
+Build the image, run the command, render the chart, bring up the cluster (`mix ehos.cluster up`): whatever
+the change does that the unit tests cannot see.
+
+## A finding skipped
+
+A GitHub issue from the "Follow-up" template, labelled `follow-up`, under the milestone of the stage
+whose review found it, naming the pull request (`CONTRIBUTING.md`, "Commits and pull requests").
+
+## The pull request
+
+From the template. Its first line names the issue: `Closes #N` on the pull request that finishes
+it, `Part of #N` on one before, `No issue: <why>` when there is none (a check fails it otherwise).
+A change a user of EHOS can see has its line under `## [Unreleased]` in `CHANGELOG.md`; otherwise the
+description says `No changelog: <why>`.
+
+CI's Cluster job, about twenty-five minutes, skips a draft (D-74): while more pushes are expected,
+open it with `gh pr create --draft`, and run `gh pr ready` once they are done. Wait for Cluster
+before merging: the push to `main` does not run it again, only a run started by hand
+(`gh workflow run CI --ref main`).
+
+## Before a fix
+
+Nothing beyond the procedure.
 
 ## What reviews of this repository keep finding
 
@@ -166,7 +164,7 @@ Look for these on purpose; each one has already happened here.
 - A token minted for a CI step is readable by every `mix.exs` that step evaluates, dependencies'
   included.
 
-**`ehosctl`** ([docs/ehosctl.md](../../../docs/ehosctl.md))
+**`ehosctl`** ([docs/ehosctl.md](../docs/ehosctl.md))
 
 - A new or changed route of `/api/v1` has its row in `docs/ehosctl.md`, naming the `ehosctl` command
   that calls it or the ehos-tools issue that will add one, opened in this session. A new action in
@@ -174,7 +172,7 @@ Look for these on purpose; each one has already happened here.
   console's actions: its route, why it has none, or the issue that adds one. The pull request names
   the ehos-tools pull request or issue.
 
-**Changelog and versions** (D-91, [docs/releases.md](../../../docs/releases.md))
+**Changelog and versions** (D-91, [docs/releases.md](../docs/releases.md))
 
 - A change a user of EHOS can see has its line under `## [Unreleased]` in `CHANGELOG.md`, in
   this pull request: a route, a field or a refusal of the API, a page, a chart value, a Mix task an
@@ -185,5 +183,3 @@ Look for these on purpose; each one has already happened here.
   its tag, never in a feature's.
 - A change to what EHOS accepts (`ehos.yaml`, the manifest) or produces (the credential) shows in
   `Ehos.Version`; one that an older consumer would read wrongly raises that interface's version.
-
-Add to this list when a review finds a new kind of problem.
