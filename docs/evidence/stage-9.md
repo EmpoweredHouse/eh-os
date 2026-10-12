@@ -4,8 +4,8 @@ The record that closes Stage 9, per [TESTING.md](../TESTING.md#evidence). Every 
 build.
 
 **Status: closed** on the merge of this record, without a release of EHOS: 0.4.0 already carries
-sign-in, and steps 7 and 8 change nothing EHOS ships apart from D-88, which the next release
-carries (the user, 9 October 2026, #199). Each step's record of decisions and proof is its issue
+sign-in, and steps 7 and 8 change nothing EHOS ships apart from D-88, which EHOS 0.5.0 carries
+(its release, PR #400, came after this stage closed; the user, 9 October 2026, #199). Each step's record of decisions and proof is its issue
 under the [Stage 9 milestone](https://github.com/EmpoweredHouse/eh-os/milestone/1), or, for steps 0
 to 6, which predate issues, its row in the plan,
 [stage-9-browser-sign-in.md](../plans/stage-9-browser-sign-in.md).
@@ -14,7 +14,7 @@ to 6, which predate issues, its row in the plan,
 
 | Item | Value |
 | --- | --- |
-| EHOS | `main` at `6a8eaf2`, the merge of PR #316, the stage's last code: the closing test and [D-88](../adr/0088-a-sign-in-s-granted-set-is-the-client-s-own-application-and-every-application-its-side-agreed-to.md). #316's own [run 38179259540](https://github.com/EmpoweredHouse/eh-os/actions/runs/38179259540) on its last commit `8543fa0`, merged with `main`, passed every job: Cluster's 122 tests, the closing test included, and Conformance. `main`'s [run 38216777163](https://github.com/EmpoweredHouse/eh-os/actions/runs/38216777163) on `d2b1ebc`, started by hand, is under Deviations |
+| EHOS | `main` at `6a8eaf2`, the merge of PR #316, the stage's last code: the closing test and [D-88](../adr/0088-a-sign-in-s-granted-set-is-the-client-s-own-application-and-every-application-its-side-agreed-to.md). #316's own [run 38179259540](https://github.com/EmpoweredHouse/eh-os/actions/runs/38179259540) on its last commit `8543fa0`, merged with `main`, passed every job: Cluster's 122 tests, the closing test included, and Conformance. `main`'s [run 38216777163](https://github.com/EmpoweredHouse/eh-os/actions/runs/38216777163) on `d2b1ebc`, which includes #316, started by hand, passed every job too: Cluster's 122 tests and Conformance |
 | The relying party | `eh_os_contract_auth` at eh-os-contract `da9f56f` (step 6), which `ehos_app` 0.3.0 and ehos-ledger pin |
 | The template | `ehos_app` 0.3.0, tag `ehos_app-v0.3.0` on ehos-tools `bc23245` ([ehos-tools#13](https://github.com/EmpoweredHouse/ehos-tools/pull/13)) |
 | The application | [EmpoweredHouse/ehos-ledger](https://github.com/EmpoweredHouse/ehos-ledger) `main` at `ece1675` (ehos-ledger#6); its image `ghcr.io/empoweredhouse/ehos-ledger@sha256:b05ff29313806d477670ef96ba1dfa50617e5f2303076546460653802be4cf5c`, one index over `linux/amd64` and `linux/arm64`, built and published by its [run 38178291779](https://github.com/EmpoweredHouse/ehos-ledger/actions/runs/38178291779), deployed by the closing test as `ledger` and as `journal` |
@@ -109,8 +109,8 @@ page's body it forwards.
 
 ## Deviations
 
-- **No release of EHOS**, by the user's choice (9 October 2026, #199). D-88 is on `main` and goes
-  out in the next release.
+- **No release of EHOS** to close the stage, by the user's choice (9 October 2026, #199). D-88 is
+  in EHOS 0.5.0, released after the stage closed (PR #400).
 - **The browser in the closing test** is played over HTTP with a cookie jar, not by a real browser,
   and a credential's lifetime is not shortened for it: the test waits the real ten minutes once
   (#198).
@@ -129,5 +129,3 @@ page's body it forwards.
   tested in eh-os-contract at `da9f56f`, the version ehos-ledger runs.
 - **Step 1's spike** was never merged, as planned: its result is in the plan, and D-66 records
   what it decided.
-- **`main`'s run started by hand**, [38216777163](https://github.com/EmpoweredHouse/eh-os/actions/runs/38216777163)
-  on `d2b1ebc`: its result is in this record's pull request.
