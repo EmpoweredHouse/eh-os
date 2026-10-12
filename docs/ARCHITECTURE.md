@@ -1090,8 +1090,8 @@ log ([D-90](adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-m
 environment at a time, for a person bound `ehos.telemetry.read` there, and each read is recorded; a
 compromised console could read them for the store's retention ([D-93](adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md)). The operator opens no port. Admission is the last line and holds even
 against a faulty operator: only images from the allowed registry, nothing privileged, nothing
-mounted from the host. A compromised console can at worst write a wrong desired state, which is
-recorded; it cannot reach the machine.
+mounted from the host. A compromised console can at worst write a wrong desired state and read the
+application logs the store keeps (D-93), each of which is recorded; it cannot reach the machine.
 
 **Kubernetes stays a detail of the runtime provider.** A developer writes `ehos.yaml` and never a
 Kubernetes manifest. `kubectl` is break-glass access, and a manual change inside a namespace EHOS
@@ -1148,9 +1148,10 @@ one of them and not a sidecar of the governance plane: a sidecar serves the one 
 the collector serves every workload in the installation, including while the governance plane is
 down (§6.4). The operator gives each workload the collector's address and the attributes that tie
 its telemetry to an application, a deployment and an environment, and the collector overwrites
-whatever a workload claims under those keys. It keeps telemetry in a store in the installation, one
-tenant per application × environment, or sends it to a destination the installation binds, or both,
-and the governance plane reads logs from the store for whoever is bound to read them
+whatever a workload claims under those keys. It keeps logs, and traces if the chosen store holds
+them, in a store in the installation, one tenant per application × environment, or sends them to a
+destination the installation binds, or both; what has neither is dropped. The governance plane reads
+logs from the store for whoever is bound to read them
 ([D-93](adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md)). Because export is asynchronous, a collector outage loses telemetry and
 nothing else ([FM-10](TESTING.md#between-applications)).
 
@@ -1338,7 +1339,7 @@ holds business data, and neither reads the other's store directly.
 | The last key set EHOS published | The application, through `eh_os_contract_auth` | Its own schema | Until replaced by the next successful fetch | [D-34](adr/0034-verifier-in-ehos-contract.md) |
 | Conformance results and reports | **Open** ([G-18](ADR.md#g-18)) | — | Evidence for an auditor, so long | Must carry engine version *and* contract version ([G-12](ADR.md#g-12)) |
 | Secret values | The backend, never EHOS | The configured backend | Rotation policy | EHOS stores metadata, scope and a reference |
-| Telemetry | Platform operator | The store in the installation, one tenant per application × environment and one for EHOS, or a destination the installation binds | Operational: seven days unless the installation sets otherwise | Attributed by the collector from the pod; logs read through EHOS with `ehos.telemetry.read`, every read recorded ([D-93](adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md)) |
+| Telemetry | Platform operator | The store in the installation, one tenant per application × environment and one for EHOS, or a destination the installation binds | Operational: in the store, seven days unless the installation sets otherwise; a bound destination keeps what it receives by its own retention | Attributed by the collector from the pod; logs read through EHOS with `ehos.telemetry.read`, every read recorded ([D-93](adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md)) |
 
 The governance database is PostgreSQL, run in the cluster by CloudNativePG or supplied externally,
 and reached only over TLS with its certificate verified unless the installer turns that off for an

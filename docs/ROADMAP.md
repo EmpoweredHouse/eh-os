@@ -403,7 +403,8 @@ piece of work across applications, as EHOS decides from their roles and without 
   --env <env>`, which reads the store, with `--deployment`, `--since`, `--grep` and `--follow`
   within the one tenant; EHOS's own logs (`ehosctl logs --platform`) need it at platform scope. Where the installation turns the store off, these say that logs are read at
   its external destination, which EHOS does not query.
-- Traces are collected and kept, or sent on; reading them through EHOS is a later decision.
+- Traces are collected and kept if the chosen store holds them, sent on if a destination is bound,
+  and dropped otherwise; reading them through EHOS is a later decision.
 - The template sends traces with the OpenTelemetry SDK and puts the correlation identifier on its
   log lines.
 

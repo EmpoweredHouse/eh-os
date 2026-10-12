@@ -5,7 +5,7 @@ decision-makers: [Emil]
 consulted: []
 ---
 
-# D-93 · Every workload's logs and traces go to an OpenTelemetry Collector EHOS runs, are kept in the installation per application and environment, and its logs are read through EHOS by a capability scoped like a role binding
+# D-93 · Every workload's logs and traces go to an OpenTelemetry Collector EHOS runs, and logs are kept in the installation per application and environment and read through EHOS by a capability scoped like a role binding
 
 ## Context and problem statement
 
@@ -124,7 +124,9 @@ What it consists of:
   spike measures and the chart states; retention by time; a licence that lets EHOS ship it
   unmodified in its distribution. The candidates are VictoriaLogs (Apache-2.0) and Grafana Loki
   (AGPL-3.0). Traces go to the same store if the chosen one keeps them; otherwise they go only to an
-  external destination until a store for them is decided. Either way, reading traces through EHOS
+  external destination until a store for them is decided, and with no destination bound the
+  collector drops them. A destination keeps what it receives by its own retention, not the
+  store's. Either way, reading traces through EHOS
   is not part of this record: what follows governs logs, and a trace view in the console, the API
   and `ehosctl` is decided when someone needs one, under the same capability.
 - **An external destination is a binding of the installation**: an OTLP endpoint and its
