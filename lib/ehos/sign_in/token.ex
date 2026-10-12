@@ -10,12 +10,12 @@ defmodule Ehos.SignIn.Token do
   **What it returns.** Each request returns one credential, `Ehos.Credentials`', for one
   application: the one its `resource` names, which must be in the sign-in's granted set, or,
   naming none, the client's own. At the code exchange, naming none, a person with no role in the
-  client's own application gets one for the first application of the granted set, in the order
-  the request named them, where they hold one. The credential carries `client_id`. The code
-  exchange adds an ID token, with `aud` the `client_id`, no `cap` and no `at_hash` (D-66), and
-  starts the sign-in's family of refresh tokens. A renewal adds one too, as OpenID Connect Core
-  §12.2 allows and oidcc requires to renew: the same `iss`, `sub` and `aud`, the sign-in's
-  `auth_time` and `sid`, and no `nonce`.
+  client's own application gets one for the first application the authorization request named,
+  in its order, where they hold one, never one only D-88 put in the granted set. The credential
+  carries `client_id`. The code exchange adds an ID token, with `aud` the `client_id`, no `cap`
+  and no `at_hash` (D-66), and starts the sign-in's family of refresh tokens. A renewal adds one
+  too, as OpenID Connect Core §12.2 allows and oidcc requires to renew: the same `iss`, `sub` and
+  `aud`, the sign-in's `auth_time` and `sid`, and no `nonce`.
 
   **Renewal.** A refresh token is rotated on every use, strictly: one used twice revokes its
   family, and the revocation is kept even though the request fails. It lives an hour unused, and
@@ -355,7 +355,7 @@ defmodule Ehos.SignIn.Token do
          {:ok, person} <- person(grant.subject),
          :ok <- within_limit(client, grant.claims["auth_time"]),
          {:ok, audiences} <-
-           code_audiences(person, client, grant.claims["granted"], params["resource"]) do
+           code_audiences(person, client, grant.claims, params["resource"]) do
       issue_at_exchange(client, code, grant, person, audiences, params["resource"])
     else
       # RFC 9700 §4.14: the sign-in the code started is revoked, if it is this client's: another
@@ -392,23 +392,26 @@ defmodule Ehos.SignIn.Token do
   end
 
   # D-64: the one resource named, if it is in the granted set; naming none, the client's own
-  # application, then the others in the order the request named them, for the first where the
-  # person holds a role. Either way only those the client may still get credentials for: an
-  # agreement withdrawn since the code was issued takes its application out (D-70).
+  # application, then the others the request named, in its order, for the first where the person
+  # holds a role: never an application only D-88 put in the granted set, even when a role was
+  # removed since the code was issued. Either way only those the client may still get credentials
+  # for: an agreement withdrawn since the code was issued takes its application out (D-70).
   # D-89: the terminal's, decided as at a renewal.
-  defp code_audiences(person, %Client{kind: :terminal} = client, _granted, resource) do
+  defp code_audiences(person, %Client{kind: :terminal} = client, _claims, resource) do
     with {:ok, audience} <- terminal_audience(person, client, resource), do: {:ok, [audience]}
   end
 
-  defp code_audiences(person, client, granted, nil) do
-    case Enum.filter(List.wrap(granted), &(&1 in Map.values(client.resources))) do
+  defp code_audiences(person, client, claims, nil) do
+    requested = Map.get(claims, "requested", claims["granted"])
+
+    case Enum.filter(List.wrap(requested), &(&1 in Map.values(client.resources))) do
       [] -> refuse_target(person, client, nil)
       audiences -> {:ok, audiences}
     end
   end
 
-  defp code_audiences(person, client, granted, resource) do
-    case named(person, client, granted, resource) do
+  defp code_audiences(person, client, claims, resource) do
+    case named(person, client, claims["granted"], resource) do
       {:ok, audience} -> {:ok, [audience]}
       error -> error
     end

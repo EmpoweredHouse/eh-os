@@ -12,8 +12,8 @@ repository has an issue of its own, and the eh-os issue is closed by hand after 
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · This plan, the stage in ROADMAP.md and TESTING.md | ◐ the plan, the row in TESTING.md, the roadmap's status line and the milestone; the three questions below are the user's | PR [#393](https://github.com/EmpoweredHouse/eh-os/pull/393) |
-| 1 · What TaxVision found, fixed where it belongs (ehos-tools) | ☐ | |
+| 0 · This plan, the stage in ROADMAP.md and TESTING.md | ☑ merged on 12 October 2026 (`0e8bdd6`), with the milestone; the three questions answered by the user ("Decided with the user") | PRs [#393](https://github.com/EmpoweredHouse/eh-os/pull/393), this row's |
+| 1 · What TaxVision found, fixed where it belongs (ehos-tools) | ◐ four pull requests open in ehos-tools, reviewed | [#396](https://github.com/EmpoweredHouse/eh-os/issues/396); ehos-tools [#122](https://github.com/EmpoweredHouse/ehos-tools/issues/122), PR #132; [#123](https://github.com/EmpoweredHouse/ehos-tools/issues/123), PR #130; [#124](https://github.com/EmpoweredHouse/ehos-tools/issues/124), PR #126; [#125](https://github.com/EmpoweredHouse/ehos-tools/issues/125), PR #131; follow-ups ehos-tools#67, #127 |
 | 2 · Whether a deployment became active, from the terminal (both) | ☐ | |
 | 3 · TaxVision's first contract | ☐ | |
 | 4 · TaxVision deployed with its contract, and people let in | ☐ | |
@@ -21,13 +21,12 @@ repository has an issue of its own, and the eh-os issue is closed by hand after 
 | 6 · The closing test: Rehmed from the documentation alone | ☐ | |
 | 7 · Close the stage | ☐ | |
 
-**Current:** the plan is written; nothing of it is built. Before it, on 9–11 October 2026, TaxVision
+**Current:** the plan is merged and its three questions answered; nothing of it is built. Before it, on 9–11 October 2026, TaxVision
 was generated with `ehosctl init`, moved to `ehos_app` 0.8.0 by its documented upgrade, and its
 template deployed to the local cluster with `ehosctl` alone; every finding is in its
 [journal](https://github.com/EmpoweredHouse/ehos_taxvision/blob/main/docs/journal.md).
 
-**Next:** step 0's pull request merged, with the user's answers to the three questions below; then
-step 1, with its issue.
+**Next:** step 1's four pull requests merged, then `ehos_app` 0.9.0 and `ehosctl` 0.4.0 pinning it, then TaxVision's move.
 
 ## Context
 
@@ -115,8 +114,7 @@ its journal.
 A route of `/api/v1` that reads a deployment as the console's application page shows it (activating,
 active, or what stopped it), and `ehosctl` saying it: `deploy` waits for the outcome unless told not
 to, and `apps show` names each environment's state. Refused and recorded as the console is (P-4),
-with its row in `docs/ehosctl.md`. Depends on nothing in this stage; left out if the user decides it
-waits (question 3).
+with its row in `docs/ehosctl.md`. Depends on nothing in this stage.
 
 ### 3 · TaxVision's first contract
 
@@ -129,11 +127,11 @@ installation.
 
 ### 4 · TaxVision deployed with its contract, and people let in
 
-Deployed with `ehosctl` to the installation the user chooses (question 2), roles bound to the people
+Deployed with `ehosctl` to Stage 10's server, roles bound to the people
 who will use it, a command run through the application's page and through `ehosctl call`, and a
 refusal for a person without the role. The pull credential
-([#219](https://github.com/EmpoweredHouse/eh-os/issues/219)) is seen on a server, if the server is
-chosen.
+([#219](https://github.com/EmpoweredHouse/eh-os/issues/219)) is seen pulling a second application's
+private image there.
 
 ### 5 · From `init` to a deployed application, written down
 
@@ -152,7 +150,8 @@ answered by one of them or by an issue still open.
 Rehmed (`ehos_rehmed`) is made by following step 5's documentation alone, with the released
 `ehosctl`: generated, given its first contract, passing CI and deployed through EHOS. Every question
 the documentation did not answer is written in Rehmed's journal and counts against the test; each
-is fixed, or filed, before the stage closes. Who runs it is question 1.
+is fixed, or filed, before the stage closes. It is run by an assistant session given the
+documentation alone, with no access to eh-os's history or to TaxVision's journal.
 
 The Stage 2 empty-project test, run from the template, is ehos-tools' `e2e` job (`ehosctl init`,
 `mix ecto.setup`, `mix precommit`, on four platforms); P-2 for a generated project is decided on this
@@ -163,16 +162,18 @@ step's issue, from what the template generates and what it commits.
 `docs/evidence/stage-6.md` from each step's closing comment, the roadmap's status line, the
 milestone closed.
 
-## Left to the user
+## Decided with the user
 
-1. **Who runs the closing test.** The "done when" says someone outside the team. The plan proposes
-   Rehmed, made by an assistant session given the documentation alone and no access to this
-   repository's history, as the nearest the team can come; a person from outside, if one can be
-   found, is the stronger test.
-2. **Where TaxVision is deployed in step 4.** The local cluster has shown the template deploys;
-   Stage 10's server shows the pull credential and the address a person would really use.
-3. **Whether step 2 is in this stage.** Without it, "without asking us" holds only with the
-   console open beside the terminal.
+Answered on 12 October 2026, when step 0 was merged:
+
+1. **Who runs the closing test:** an assistant session given the documentation alone, with no
+   access to this repository's history, as the nearest the team can come to someone outside it. A
+   person from outside would be the stronger test; none is part of this stage.
+2. **Where TaxVision is deployed in step 4:** Stage 10's server, not the local cluster, which has
+   already shown that the template deploys. The server also shows the pull credential and the
+   address a person would really use.
+3. **Step 2 is in this stage:** without it, "without asking us" holds only with the console open
+   beside the terminal.
 
 ## Not in this stage
 

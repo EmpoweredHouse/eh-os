@@ -17,12 +17,12 @@ opened, follow-ups included, is under the
 | 1 · The spike: attesto against D-64's six gates | done on 1 October 2026, on `spike/attesto-gate` (local, never merged): gates 1, 2, 4, 5 and 6 pass with attesto's core behind EHOS's own controllers; gate 3 passes apart from what D-64 accepts; its two findings decided by the user in D-66 | the spike's result under step 1: 21 tests on the branch, and the OpenID Foundation's suite (image `sha256:0c9f3245…`) run against it, plans `J3sonmWiGSIlG`, `B0uZUXm9QtmFc` and `qzMFkIjc8JeJa` |
 | 2 · Clients: a key pair per workload × environment, from the operator | merged on 2 October 2026: 2a, the operator's key, its mount and `status.clientKey`, keyed on `spec.signIn` (PR #144, `fafc33e`); 2b, clients derived from deployments, `Clients.Deployments` in place of `Clients.None` (PR #148, `2cd95cb`). D-68 (PR #140, `e1988f9`; accepted in PR #141, `520efed`) and D-69 (PR #145, `57f6b2f`) fix what it writes and when | CI on `fafc33e` (run 37014473349): all five jobs green. On `2cd95cb`: not read at the time of writing |
 | 3 · Which applications a client may get credentials for | 3a merged on 2 October 2026: `ehos.yaml/v2` with `sign_in` (D-69), carried by the manifest into `spec.signIn` (PR #147, `3305ec6`). 3b-1, `EHOS_SIGN_IN_APPLICATIONS` (D-68, #134), merged on 2 October 2026 (PR #150, `f730f04`), with `Workload.application_address/3` named in PR #151 (`e97804b`). 3b-2, the agreement (D-70, accepted by the user on 2 October 2026), merged the same day (PR #153, `754b084`); #134 closed; follow-up #152 | CI on `3305ec6` (run 37018198837): all five jobs green. On PR #153's last commit `a08c7fe` (run 37031422382): Check, Docs, Workflows and Image green, Cluster not finished at the time of writing |
-| 4 · The provider in the governance plane | merged on 2 October 2026, in four pull requests: 4a (PR #117, `cdf1452`), 4b (PR #120, `73ba0a7`), 4c (PR #122, `106b991`), 4d (PR #125, `01209f4`); 4e moved to step 8 | CI on each pull request's last commit, all five jobs green: 4a `eac5e79`, 4b `ab76167`, 4c `69163c4`, 4d `070deff`; #133 fixed by PR #137 (`801f758`), #129 by PR #139 (`b6775eb`), #127 by PR #142 (`6834175`); #118 fixed by PR #161 (`dc5aa81`), #138 by PR #163 (`3d78e24`), #123 by step 8a; #124's part 1 (repeated parameters) on `stage-9/09b-token-parameters`, its part 2 (refusal rows) waiting for the user; #173, the login page an application's sign-in lands on (bare, naming the application and why), fixed by PR #180 (`749bce1`), with follow-ups #178 and #179; open follow-ups #121 and #162 |
+| 4 · The provider in the governance plane | merged on 2 October 2026, in four pull requests: 4a (PR #117, `cdf1452`), 4b (PR #120, `73ba0a7`), 4c (PR #122, `106b991`), 4d (PR #125, `01209f4`); 4e moved to step 8 | CI on each pull request's last commit, all five jobs green: 4a `eac5e79`, 4b `ab76167`, 4c `69163c4`, 4d `070deff`; #133 fixed by PR #137 (`801f758`), #129 by PR #139 (`b6775eb`), #127 by PR #142 (`6834175`); #118 fixed by PR #161 (`dc5aa81`), #138 by PR #163 (`3d78e24`), #123 by step 8a; #124's part 1 (repeated parameters) on `stage-9/09b-token-parameters`, its part 2 (refusal rows) waiting for the user; #173, the login page an application's sign-in lands on (bare, naming the application and why), fixed by PR #180 (`749bce1`), with follow-ups #178 and #179; #121 fixed by PR #310 (`098330b`) and #162 by PR #312 (`7088623`), on 11 October 2026 |
 | 5 · The conformance suite in CI | merged on 2 October 2026 (PR #158, `ace0b79`): the conformance build, `mix ehos.conformance` and the CI job `Conformance`; follow-ups #156 (where a local run listens, and its time) and #157 (the runner in a container, not on the host's Python) | `mix ehos.conformance` locally on `68472f7` against the suite at `release-v5.3.1`: 38 modules of the Basic OP plan and 2 of the Config OP plan, every failure, warning and skip the listed ones. CI on `68472f7` (run 37050540720): Check, Conformance and Cluster not finished at the time of writing |
 | 6 · The browser-session Plug in `eh_os_contract_auth` | done on 2 October 2026, in `eh-os-contract`, by its PRs #82 and #84–#88; [eh-os-contract#78](https://github.com/EmpoweredHouse/eh-os-contract/issues/78) and #83 closed. `main` there is `da9f56f`; no tag carries it yet, `v0.2.1` is the last | eh-os-contract's own CI on each of its pull requests |
-| 7 · The template and `ehos-ledger` sign people in | ◐ [#197](https://github.com/EmpoweredHouse/eh-os/issues/197). Done outside EHOS on 3 October 2026: [ehos-tools#13](https://github.com/EmpoweredHouse/ehos-tools/pull/13) for [ehos-tools#8](https://github.com/EmpoweredHouse/ehos-tools/issues/8), tagged `ehos_app-v0.3.0`; [ehos-ledger#5](https://github.com/EmpoweredHouse/ehos-ledger/pull/5). Left: the digest of the `ehos-ledger` image step 8 deploys | Before 6 October, ehos-tools#13: `mix check` in `packages/ehos_app`, 75 tests; a project generated from it passes `mix precommit` and its manifest carries `sign_in`. From then on: #197 |
-| 8 · The closing test | ◐ [#198](https://github.com/EmpoweredHouse/eh-os/issues/198). Before 6 October: 8a, D-66's race test (#123), merged on 2 October 2026 (PR #160, `786afe1`), and its follow-up #159 (PR #166, `fdb012b`); the cluster test waits for step 7 | 8a: the test passes, and fails with "the second call did not wait" when `lock_bindings(:shared)` is taken out of the renewal (checked by its review). #159: the exchange's test fails the same way when it is taken out of `exchange_decided/5`. From then on: #198 |
-| 9 · Close the stage | ☐ [#199](https://github.com/EmpoweredHouse/eh-os/issues/199), opened before it starts, with steps 7 and 8, when the stage moved to issues | — |
+| 7 · The template and `ehos-ledger` sign people in | ☑ [#197](https://github.com/EmpoweredHouse/eh-os/issues/197). Done outside EHOS on 3 October 2026: [ehos-tools#13](https://github.com/EmpoweredHouse/ehos-tools/pull/13) for [ehos-tools#8](https://github.com/EmpoweredHouse/ehos-tools/issues/8), tagged `ehos_app-v0.3.0`; [ehos-ledger#5](https://github.com/EmpoweredHouse/ehos-ledger/pull/5). Then [ehos-ledger#6](https://github.com/EmpoweredHouse/ehos-ledger/pull/6), pages that act as the person, merged on 11 October 2026 (`ece1675`); its image `ghcr.io/empoweredhouse/ehos-ledger@sha256:b05ff29313806d477670ef96ba1dfa50617e5f2303076546460653802be4cf5c` (run 38178291779) | Before 6 October, ehos-tools#13: `mix check` in `packages/ehos_app`, 75 tests; a project generated from it passes `mix precommit` and its manifest carries `sign_in`. From then on: #197 |
+| 8 · The closing test | ◐ [#198](https://github.com/EmpoweredHouse/eh-os/issues/198). Before 6 October: 8a, D-66's race test (#123), merged on 2 October 2026 (PR #160, `786afe1`), and its follow-up #159 (PR #166, `fdb012b`); the cluster test and D-88 in PR #316 (draft), waiting for ehos-ledger#6's image | 8a: the test passes, and fails with "the second call did not wait" when `lock_bindings(:shared)` is taken out of the renewal (checked by its review). #159: the exchange's test fails the same way when it is taken out of `exchange_decided/5`. From then on: #198 |
+| 9 · Close the stage | ◐ [#199](https://github.com/EmpoweredHouse/eh-os/issues/199): no release, and the follow-ups sorted (the user, 9 October 2026); #164 closed. The fixes merged on 11 October 2026: #152 (PR #306, `2127040`), #168 (PR #309, `2d68f39`), #121 (PR #310, `098330b`), #162 (PR #312, `7088623`); open follow-ups #307, #308, #311 | — |
 
 **Current:** steps 0 to 6 are done (1 and 2 October 2026), and EHOS's `main` now serves real
 clients of sign-in: an application whose `ehos.yaml/v2` declares `sign_in` and whose deployment is
@@ -57,10 +57,10 @@ closed:
 - **Then step 3**, with the other applications' addresses from D-68, and clients derived from
   deployments wired into step 4's provider; then steps 5, 7 and 8.
 
-**Next:** step 7's last item, the `ehos-ledger` image's digest ([#197](https://github.com/EmpoweredHouse/eh-os/issues/197));
-then step 8's cluster test, which drives `ehos-ledger` signing people in
-([#198](https://github.com/EmpoweredHouse/eh-os/issues/198)), and step 9
-([#199](https://github.com/EmpoweredHouse/eh-os/issues/199)).
+**Next (12 October 2026):** ehos-ledger#6 is merged and PR #316's closing test runs against its
+image by digest; #316 is ready for the Cluster job. Once it is merged, step 9 (#199): the evidence
+record, ROADMAP's status line and this plan's status; no release and no next stage (the user,
+9 October 2026), and the open follow-ups stay under this milestone.
 
 ## Context
 
@@ -525,6 +525,9 @@ proposes, to follow once accepted
 
 - `ehos_app` in `ehos-tools` wires the Plug, its migration and the two new variables; a new tag.
 - `ehos-ledger` follows it, with an image built by its CI.
+- `ehos-ledger`'s pages act as the person (added 9 October 2026, #197): `/session/api` sends a
+  command as them, and `/session/applications/<name>/commands/<capability>` calls another
+  application with the credential EHOS issues them there. Step 8 deploys the image built from it.
 
 ### 8 · The closing test
 
@@ -532,8 +535,8 @@ A cluster test, against `ehos-ledger` deployed by digest, driving the browser fl
 a cookie jar (no real browser in CI):
 
 - an invited person with a role is sent to EHOS, signs in, returns signed in, and calls a command;
-- the session renews past ten minutes (the credential lifetime shortened for the test, if it can be
-  without a second code path);
+- the session renews past ten minutes (the lifetime is a constant, so the test waits it out once,
+  for every check that needs a credential to expire: #198);
 - a binding removed while the session lives stops the person within one credential lifetime
   (FM-20);
 - a person with no role is refused at EHOS and the refusal is recorded (FM-16, FM-21);
@@ -541,12 +544,17 @@ a cookie jar (no real browser in CI):
   session cannot renew once it expires (FM-19, §6.4); its renewal is answered 503 with OAuth's
   `temporarily_unavailable` JSON, not the console's HTML page (#127);
 - pages that call a second application get its credential only after its side agreed, and each
-  credential is refused by the other application.
+  credential is refused by the other application. The second application is `ehos-ledger`'s
+  image deployed as `journal` (#198).
+
+`test/cluster/browser_sign_in_test.exs`, with `test/support/cluster/browser_sign_in.exs`.
 
 ### 9 · Close the stage
 
-The evidence record `docs/evidence/stage-9.md`, the release, ROADMAP's status line, and this plan's
-status closed.
+The evidence record `docs/evidence/stage-9.md`, ROADMAP's status line, and this plan's status
+closed. No release: 0.4.0 carries sign-in, and steps 7 and 8 change nothing EHOS ships (the user,
+9 October 2026, #199). The follow-ups #121, #152, #162 and #168 are fixed in the stage, #164 was
+closed as fixed by #169, and the rest move to the next stage's milestone.
 
 ## Deliberately later
 

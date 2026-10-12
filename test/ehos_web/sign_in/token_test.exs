@@ -258,8 +258,110 @@ defmodule EhosWeb.SignIn.TokenTest do
     end
 
     test "a resource outside the sign-in's granted set is invalid_target", context do
-      conn = exchange(context, code(context), %{"resource" => context.other_address})
+      # D-88: every application the client may get is in the granted set.
+      conn = exchange(context, code(context), %{"resource" => "https://elsewhere.ehos.test"})
       assert %{"error" => "invalid_target"} = json_response(conn, 400)
+    end
+
+    @tag evidence: "D-88"
+    test "an exchange naming nothing never falls back to an application the request did not name",
+         context do
+      bind_role(
+        context.grace,
+        context.other_role,
+        {:application, context.other_application, context.production.id}
+      )
+
+      code = code(context)
+
+      # The role in the client's own application goes before the code is exchanged: the other
+      # application is in the granted set (D-88), but the request named only the client's own.
+      Repo.delete_all(
+        from b in RoleBinding,
+          where:
+            b.principal_id == ^context.grace.id and b.application_id == ^context.own_application
+      )
+
+      assert exchange(context, code).status == 400
+
+      refute Repo.exists?(
+               from e in Event, where: e.action == "credential.issue" and e.outcome == :allowed
+             )
+    end
+
+    @tag evidence: "D-88"
+    test "the granted set holds the applications named first, then the others agreed, sorted",
+         context do
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      admin = Scope.for_person(administrator)
+
+      # Sorts before the other application, which the request names.
+      first_name = "a#{System.unique_integer([:positive])}"
+      version = submit_manifest!(administrator, rename_manifest(manifest_fixture(), first_name))
+      {:ok, _} = Applications.activate(admin, version, context.production)
+      first = "#{first_name}/#{context.production.name}"
+      first_address = "https://#{first_name}.#{context.production.name}.ehos.test"
+
+      client = %{
+        context.client
+        | resources: Map.put(context.client.resources, first_address, first)
+      }
+
+      stub(ClientsMock, :fetch, fn
+        id when id == context.own -> {:ok, client}
+        _other -> :error
+      end)
+
+      code = code(context, nil, %{"resource" => context.other_address})
+
+      {:ok, grant} =
+        Attesto.AuthorizationCode.redeem(Ehos.SignIn.CodeStore, code, %{
+          redirect_uri: context.client.redirect_uri,
+          client_id: context.client.client_id,
+          code_verifier: verifier()
+        })
+
+      assert grant.claims["granted"] == [context.own, context.other, first]
+      assert grant.claims["requested"] == [context.own, context.other]
+    end
+
+    @tag evidence: "D-88"
+    test "an application agreed after the sign-in is not in its granted set", context do
+      bind_role(
+        context.grace,
+        context.other_role,
+        {:application, context.other_application, context.production.id}
+      )
+
+      before = %{context.client | resources: %{context.own_address => context.own}}
+
+      stub(ClientsMock, :fetch, fn
+        id when id == context.own -> {:ok, before}
+        _other -> :error
+      end)
+
+      body = signed_in(context)
+
+      # Agreed now: the client may get it, but this sign-in was granted without it.
+      stub(ClientsMock, :fetch, fn
+        id when id == context.own -> {:ok, context.client}
+        _other -> :error
+      end)
+
+      assert %{"error" => "invalid_target"} =
+               context
+               |> refresh(body["refresh_token"], %{"resource" => context.other_address})
+               |> json_response(400)
+
+      # The next sign-in has it.
+      renewed =
+        context
+        |> refresh(signed_in(context)["refresh_token"], %{"resource" => context.other_address})
+        |> json_response(200)
+
+      assert {_header, %{"aud" => aud}} = claims(renewed["access_token"])
+      assert aud == context.other
     end
 
     @tag evidence: "D-81"
@@ -848,14 +950,17 @@ defmodule EhosWeb.SignIn.TokenTest do
     test "a resource outside the granted set is invalid_target, recorded, and the refresh token is kept",
          context do
       body = signed_in(context)
+      # D-88: every application the client may get is in the granted set, so only one it may not
+      # get is outside it.
+      elsewhere = "https://elsewhere.ehos.test"
 
       assert %{"error" => "invalid_target"} =
                context
-               |> refresh(body["refresh_token"], %{"resource" => context.other_address})
+               |> refresh(body["refresh_token"], %{"resource" => elsewhere})
                |> json_response(400)
 
       assert [refused] = Repo.all(from e in Event, where: e.reason == "invalid_target")
-      assert refused.details["resource"] == context.other_address
+      assert refused.details["resource"] == elsewhere
       assert json_response(refresh(context, body["refresh_token"]), 200)
     end
 
