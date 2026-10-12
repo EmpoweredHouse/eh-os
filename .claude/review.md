@@ -30,7 +30,6 @@ skips its code jobs" is a different question from "needs no review". That is any
 which the release job turns into a release's notes; and what sets the rules a review checks
 against: `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `.claude/skills/` and this file.
 
-
 ## Security and performance
 
 Authentication and authorization, injection, secrets and keys, trust in fetched data and
