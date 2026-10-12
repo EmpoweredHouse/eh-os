@@ -134,6 +134,11 @@ What it consists of:
   the external destination alone; EHOS then reads no logs, and the console, the API and `ehosctl
   logs` say that logs are read where the installation sends them. EHOS does not query an external
   destination.
+
+  *Clarification, 12 October 2026 (written with Stage 15's plan):* the destination's credential is a
+  Kubernetes Secret the installation names in the chart's values, as an external database's is
+  ([D-30](0030-distribution-chart-waits-and-encrypts.md)), not a secret of Stage 8's, so this record
+  needs nothing of Stage 8. The decision is unchanged.
 - **Reading is a platform capability, `ehos.telemetry.read`**, bindable at the three scopes a
   platform role has (D-31): the whole platform, one application, or one application × environment.
   It joins `ehos.administrator`, `ehos.application_administrator` and `ehos.platform_operator`.
