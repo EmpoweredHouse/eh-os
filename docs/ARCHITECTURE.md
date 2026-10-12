@@ -1067,7 +1067,7 @@ distribution runs them as two workloads with different service accounts, the ide
 has inside the cluster, and that is where the boundary is enforced: the governance plane's account
 may write EHOS objects in `ehos-system` and nothing else, not their status, and not pods, secrets,
 network policies or namespaces anywhere, and besides EHOS objects it may only list the nodes, the
-quotas and the metrics API, to show what the installation uses ([D-90](adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md)); the operator's holds the narrow permissions in the
+quotas and the metrics API, to show what the installation uses ([D-90](adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md)); an application's logs it reads from the telemetry store, never from the cluster ([D-93](adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md)); the operator's holds the narrow permissions in the
 namespaces it manages. Inside the code, the `boundary` library refuses a call from one role's modules
 into the other's at compile time; both depend only on the object definitions.
 
@@ -1086,10 +1086,12 @@ operator realises environments and deployments.
 console, the API and agents, which makes it the most exposed component in the system, so it may
 write EHOS objects and nothing else. To show what the installation uses it may list the nodes, the
 quotas and the metrics API, which are numbers about the platform; never a secret, a pod's spec or a
-log ([D-90](adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md)). The operator opens no port. Admission is the last line and holds even
+log ([D-90](adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md)). An application's logs it reads from the telemetry store, one application ×
+environment at a time, for a person bound `ehos.telemetry.read` there, and each read is recorded; a
+compromised console could read them for the store's retention ([D-93](adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md)). The operator opens no port. Admission is the last line and holds even
 against a faulty operator: only images from the allowed registry, nothing privileged, nothing
-mounted from the host. A compromised console can at worst write a wrong desired state, which is
-recorded; it cannot reach the machine.
+mounted from the host. A compromised console can at worst write a wrong desired state and read the
+application logs the store keeps (D-93), each of which is recorded; it cannot reach the machine.
 
 **Kubernetes stays a detail of the runtime provider.** A developer writes `ehos.yaml` and never a
 Kubernetes manifest. `kubectl` is break-glass access, and a manual change inside a namespace EHOS
@@ -1121,7 +1123,8 @@ before the first application exists, and grows into the full list as stages add 
 | Governance plane | Yes: a Deployment, with its Service, an Ingress for the console (Traefik on k3s) and a generated session key | |
 | Governance database | Yes: a CloudNativePG `Cluster`, PostgreSQL by digest, or secrets naming an external database. Migrations run in an init container of the governance pod as the database's owner, serialised by a database lock; the server runs as a role that owns nothing and may only insert into and read the audit record ([D-39](adr/0039-audit-record-of-platform-decisions.md)) | |
 | Operator | Yes: a Deployment with a leader lease; only the leader acts | |
-| Telemetry collector, admission rules, the stream, data services for applications, certificates, the production environment | No | Stages 5 and after |
+| Telemetry collector and the store that keeps logs ([D-93](adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md)) | No | Stage 15 |
+| Admission rules, the stream, data services for applications, certificates, the production environment | No | Stages 5 and after |
 
 CloudNativePG itself is a prerequisite release, not part of the chart, because Helm resolves every
 kind in a release against the API server before creating anything, and because a client may already
@@ -1144,8 +1147,12 @@ operator takes them over. Deploying an application never involves whoever looks 
 one of them and not a sidecar of the governance plane: a sidecar serves the one pod it lives in, and
 the collector serves every workload in the installation, including while the governance plane is
 down (§6.4). The operator gives each workload the collector's address and the attributes that tie
-its telemetry to an application, a deployment and an environment; where the collector sends it is a
-binding of the installation. Because export is asynchronous, a collector outage loses telemetry and
+its telemetry to an application, a deployment and an environment, and the collector overwrites
+whatever a workload claims under those keys. It keeps logs, and traces if the chosen store holds
+them, in a store in the installation, one tenant per application × environment, or sends them to a
+destination the installation binds, or both; what has neither is dropped. The governance plane reads
+logs from the store for whoever is bound to read them
+([D-93](adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md)). Because export is asynchronous, a collector outage loses telemetry and
 nothing else ([FM-10](TESTING.md#between-applications)).
 
 Installing the distribution is a package installation at first. Later only a minimal bootstrap need
@@ -1332,7 +1339,7 @@ holds business data, and neither reads the other's store directly.
 | The last key set EHOS published | The application, through `eh_os_contract_auth` | Its own schema | Until replaced by the next successful fetch | [D-34](adr/0034-verifier-in-ehos-contract.md) |
 | Conformance results and reports | **Open** ([G-18](ADR.md#g-18)) | — | Evidence for an auditor, so long | Must carry engine version *and* contract version ([G-12](ADR.md#g-12)) |
 | Secret values | The backend, never EHOS | The configured backend | Rotation policy | EHOS stores metadata, scope and a reference |
-| Telemetry | Platform operator | Collector | Operational, short | Correlated to a deployment |
+| Telemetry | Platform operator | The store in the installation, one tenant per application × environment and one for EHOS, or a destination the installation binds | Operational: in the store, seven days unless the installation sets otherwise; a bound destination keeps what it receives by its own retention | Attributed by the collector from the pod; logs read through EHOS with `ehos.telemetry.read`, every read recorded ([D-93](adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md)) |
 
 The governance database is PostgreSQL, run in the cluster by CloudNativePG or supplied externally,
 and reached only over TLS with its certificate verified unless the installer turns that off for an
