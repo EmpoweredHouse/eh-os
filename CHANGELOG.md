@@ -17,6 +17,24 @@ GitHub (`docs/releases.md`).
   ([D-92](docs/adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md),
   #422).
 
+### Changed
+
+- **Breaking:** `mix ehos.server.check --version V [--upgrade-to W]` checks a released EHOS with the
+  released `ehosctl` eh-os pins, as an operator installs it, and can upgrade it to a later release
+  and be refused the way back; it takes no `--digest`, and the Server check workflow takes a
+  `version` and an `upgrade_to`
+  ([D-95](docs/adr/0095-the-server-check-installs-a-release-of-ehos-with-the-released-ehosctl-not-a-commit-s-build.md),
+  #429).
+- `mix ehos.cluster deploy` stops when the cluster cannot say whether it holds the pull credential,
+  rather than leaving environments without it
+  ([ehos-tools#174](https://github.com/EmpoweredHouse/ehos-tools/issues/174)).
+
+### Removed
+
+- **Breaking:** `mix ehos.server` and `mix ehos.install`. A server is made and EHOS installed and
+  upgraded with `ehosctl server`, `ehosctl install` and `ehosctl upgrade`, by version, with no
+  checkout of eh-os (`docs/INSTALLING.md`, #429).
+
 ## [0.6.0] - 2026-10-12
 
 ### Added

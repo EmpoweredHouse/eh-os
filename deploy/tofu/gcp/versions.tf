@@ -1,4 +1,4 @@
-# D-77, D-83: one installation's server in GCP, made and removed by `mix ehos.server`, which
+# D-77, D-83: one installation's server in GCP, made and removed by `ehosctl server`, which
 # passes the variables in variables.tf and keeps the state outside the repository.
 
 terraform {

@@ -75,7 +75,7 @@ resource "google_compute_firewall" "web" {
 }
 
 # The address stays the server's across a stop and a start, as the console's host and every
-# application's are derived from it. Released with the rest by `mix ehos.server down`.
+# application's are derived from it. Released with the rest by `ehosctl server down`.
 resource "google_compute_address" "server" {
   name   = "ehos-${var.name}"
   region = var.region
@@ -131,7 +131,7 @@ resource "google_compute_instance" "server" {
   }
 
   # A newer image or a changed cloud-init document would each replace the server, and everything
-  # on it, on the next `up`. They reach a server when it is made again, which `mix ehos.server up
+  # on it, on the next `up`. They reach a server when it is made again, which `ehosctl server up
   # --replace` asks for explicitly (D-77).
   lifecycle {
     ignore_changes = [boot_disk[0].initialize_params[0].image, metadata["user-data"]]

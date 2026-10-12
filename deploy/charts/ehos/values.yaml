@@ -15,9 +15,9 @@ imagePullSecrets: []
 
 # What the installation is, shown on the console's Installation page and by `ehosctl installation`
 # (D-90). Each is a line of text of at most 100 characters, or empty to say nothing;
-# `mix ehos.install` and `mix ehos.cluster` fill them.
+# `ehosctl install` and `mix ehos.cluster` fill them.
 installation:
-  # -- The installation's name, as `mix ehos.server` knows it (`trial`).
+  # -- The installation's name, as `ehosctl server` knows it (`trial`).
   name: ""
   # -- Where its cluster runs: `oci`, `aws`, `gcp`, or `k3d` for a contributor's local cluster.
   provider: ""

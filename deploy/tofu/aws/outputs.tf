@@ -9,6 +9,6 @@ output "ssh_user" {
 }
 
 output "account_id" {
-  description = "The account the server is in, which `mix ehos.server up` records and pins the provider to."
+  description = "The account the server is in, which `ehosctl server up` records and pins the provider to."
   value       = data.aws_caller_identity.current.account_id
 }

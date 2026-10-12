@@ -272,90 +272,46 @@ downloads `ehosctl`'s release. The App must be installed on `ehos-ledger` for th
 The whole path, from an empty account to an application serving and how to look after it, is
 [INSTALLING.md](INSTALLING.md); this section is what a developer of EHOS needs on top of it.
 
-An installation on a server starts with the server itself, described in OpenTofu under
-`deploy/tofu/` and made by `mix ehos.server`
-([D-77](adr/0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md)).
-The first module makes one Always Free Ampere server in Oracle Cloud, with k3s installed on its
-first boot. It needs:
+An installation on a server is made with `ehosctl`, the operator's tool in ehos-tools, not from
+this checkout: `ehosctl server up`, `tunnel`, `status` and `down` for the server, `ehosctl install`
+and `upgrade` for EHOS, by version, from a release
+([D-92](adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)).
+The server is described in OpenTofu under `deploy/tofu/`
+([D-77](adr/0077-the-server-under-an-installation-is-described-in-opentofu-and-k3s-is-installed-by-cloud-init.md))
+and the chart under `deploy/charts/ehos`, and both reach a server only through a release, which
+publishes the chart by digest and the modules as an archive with its SHA-256. The code that runs
+them is the package `ehos_platform` in ehos-tools, which `mix ehos.cluster` runs too, so the
+Cluster job tests it on every pull request.
 
-- an Oracle Cloud account and an API key in `~/.oci/config`, made in the console (profile, then
-  *API keys*); the key file stays where the console put it;
-- an SSH key for the server: `ssh-keygen -t ed25519 -f ~/.ssh/ehos_oci`;
-- `EHOS_STATE_PASSPHRASE`, at least 16 characters, which encrypts OpenTofu's state. Keep it with
-  your passwords; without it the installation cannot be changed or removed with these commands.
+What this means for a change:
 
-```bash
-mix ehos.server up
-```
+- **A change to the chart, the modules or the image** reaches a server with the next release of
+  EHOS. Before that, the Cluster job installs it on k3d, over the newest release.
+- **A change to `ehos_platform`** is made in ehos-tools. `EHOS_PLATFORM_PATH=<an ehos-tools
+  checkout>` points this repository at it for `mix ehos.cluster` and the tests, and the pin in
+  `mix.exs` moves once the package is released. To try it on a server, build `ehosctl` from that
+  checkout ([its README](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehosctl#building-the-binary), "Building the binary").
+- **The server check** (`mix ehos.server.check`, [INSTALLING.md](INSTALLING.md#the-server-check-in-ci))
+  runs the `ehosctl` release this repository pins (`Ehos.Dev.Ehosctl`) against a released EHOS
+  ([D-95](adr/0095-the-server-check-installs-a-release-of-ehos-with-the-released-ehosctl-not-a-commit-s-build.md)).
+  Moving it to a new `ehosctl` is moving that pin, with the SHA-256s from the release's
+  `SHA256SUMS`; Stage 7's closing test then runs the same release.
 
-It makes the server, admitting SSH only from this machine's public address (`--ssh-from` gives
-others), and waits until k3s is installed. It prints the SSH host key it trusted on first contact:
-compare it with the fingerprints in the instance's console history, in Oracle's console. Run one
-`mix ehos.server` command at a time. The installation's files are in `~/.ehos/trial`
-(`--name` chooses another).
+Two things about such an installation a developer should know, which INSTALLING.md says for an
+operator:
 
-```bash
-mix ehos.server tunnel
-```
-
-It opens an SSH tunnel to the API server, which is never open to the internet, and writes
-`~/.ehos/trial/kubeconfig` with the context `ehos-trial`. `mix ehos.server status` shows the
-server's address and node; `mix ehos.server tunnel --close` closes the tunnel, and
-`mix ehos.server down` removes everything `up` made.
-
-When `up` says Oracle has no Ampere capacity, run it again later, or with
-`--availability-domain 1` or `2`; `up` keeps that availability domain from then on.
-
-Capacity matters only when a server is made. Running `up` again on a server that exists changes its
-firewall rules and nothing else: it refuses a plan that would remove or replace the server, unless
-`--replace` says that is meant. A changed cloud-init document or a newer Ubuntu image reaches the
-server only that way: `up --replace` makes it again. Restart the server if it must be (`sudo reboot`), but do not stop it
-in Oracle's console: starting an Ampere instance again needs capacity as making one does.
-
-SSH is admitted only from the addresses `up` wrote. Many home and mobile connections change their
-public address, and the cloud's firewall then drops SSH without an answer: run `mix ehos.server up`
-again, which replaces the admitted addresses with this machine's current one and changes nothing
-else, or give `--ssh-from` the range your provider assigns from. A network with two connections to
-the internet, as some offices have, sends requests from either address: when SSH still times out
-after `up`, run `curl -4 https://checkip.amazonaws.com`, which `up` asks, a few times, and
-`curl -4 https://ifconfig.me` once or twice. Then give `--ssh-from` for each address you saw, as
-`<address>/32`, on every later `up` too, since a run without `--ssh-from` admits one address only.
-Requests can keep to one link however often they are made: whoever runs the network can name both.
-
-### EHOS on that server
-
-```bash
-GHCR_TOKEN=… mix ehos.install --digest sha256:…
-```
-
-It installs EHOS on the server through the tunnel, as `mix ehos.cluster up` does locally and with
-the same code
-([D-79](adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md)):
-CloudNativePG, cert-manager and trust-manager, the installation's own CA, and the chart with the
-published image of that digest, never one built here. Take the digest from the summary of CI's
-`Publish index` job on `main`; running it again with another digest upgrades EHOS.
-
-- The console answers at `https://ehos.<a-b-c-d>.sslip.io`, the server's address with dashes:
-  sslip.io answers every name under it with that address, so no domain is needed. Its
-  certificate is signed by the installation's CA, written to `~/.ehos/trial/ca.crt`; trust it, or
-  the browser warns. The CA may sign that name and the names under it, and no other name and no
-  IP address.
-- **For a trial only.** sslip.io is a third party, and its answers are not signed: whoever answers
-  for it, or forges its answers on your network, can send these names elsewhere and get a public
-  certificate for them, which a browser trusts as it trusts the installation's. Pods are not
-  affected (CoreDNS answers them) nor is `kubectl` (it goes through the tunnel). An entry in your
-  own `/etc/hosts` for the console's name takes sslip.io out of your path; a client's installation
-  uses the client's domain.
-- EHOS's image is in a private GHCR package. `GHCR_TOKEN` is a classic GitHub token with
-  `read:packages` alone, valid 90 days (#218); `GHCR_USERNAME` is its user, the GitHub CLI's
-  unless set. It is written to the Secret `ehos-pull-credential` from a file only you can read,
-  never on a command line, and applied server-side, so no copy of it stays in an annotation;
-  later runs need it only to replace it. The operator copies it into every environment's
-  namespace (D-55), and a classic token reads every package its user can see, not only EHOS's:
-  whoever may read Secrets in an environment may pull them all. A machine user that sees only
-  EHOS's packages narrows it.
-- It records what it installed, the digest and the host, in `~/.ehos/trial/install.json`, and
-  prints how to invite the first person, as the release command does locally.
+- **sslip.io is for a trial only.** The console answers at `https://ehos.<a-b-c-d>.sslip.io`, and
+  sslip.io is a third party whose answers are not signed: whoever answers for it, or forges its
+  answers on your network, can send these names elsewhere and get a public certificate for them,
+  which a browser trusts as it trusts the installation's. Pods are not affected (CoreDNS answers
+  them) nor is `kubectl` (it goes through the tunnel). An entry in your own `/etc/hosts` for the
+  console's name takes sslip.io out of your path; a client's installation uses the client's
+  domain.
+- **The pull credential reads more than EHOS.** `GHCR_TOKEN`, a classic token with
+  `read:packages` alone (#218), is written to the Secret `ehos-pull-credential`, and the operator
+  copies it into every environment's namespace (D-55). A classic token reads every package its
+  user can see, not only EHOS's: whoever may read Secrets in an environment may pull them all. A
+  machine user that sees only EHOS's packages narrows it.
 
 ## Troubleshooting
 

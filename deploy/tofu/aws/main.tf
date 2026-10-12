@@ -191,7 +191,7 @@ resource "aws_instance" "server" {
   }))
 
   # A newer image or a changed cloud-init document would each replace the server, and everything
-  # on it, on the next `up`. They reach a server when it is made again, which `mix ehos.server up
+  # on it, on the next `up`. They reach a server when it is made again, which `ehosctl server up
   # --replace` asks for explicitly (D-77).
   lifecycle {
     ignore_changes = [ami, user_data_base64]
@@ -207,7 +207,7 @@ resource "aws_instance" "server" {
 }
 
 # The address stays the server's across a stop and a start, as the console's host and every
-# application's are derived from it. Released with the rest by `mix ehos.server down`.
+# application's are derived from it. Released with the rest by `ehosctl server down`.
 resource "aws_eip" "server" {
   domain   = "vpc"
   instance = aws_instance.server.id
