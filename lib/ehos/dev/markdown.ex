@@ -23,7 +23,7 @@ defmodule Ehos.Dev.Markdown do
   since the lock file is not maintained on its own.
   """
 
-  alias Ehos.Dev.CommandRunner
+  alias EhosPlatform.CommandRunner
 
   @typedoc "The outcome of the check, with a sentence a developer can act on."
   @type check :: {:ok | :error, String.t()}
@@ -38,7 +38,7 @@ defmodule Ehos.Dev.Markdown do
 
   ## Options
 
-    * `:runner` — the `Ehos.Dev.CommandRunner` to use. Defaults to running real programs.
+    * `:runner` — the `EhosPlatform.CommandRunner` to use. Defaults to running real programs.
     * `:root` — the repository, whose configuration and Markdown are linted. Defaults to the
       directory Mix runs in, which is the project's.
     * `:tool` — the directory holding `package.json` and its lock file. Defaults to `#{@tool}`

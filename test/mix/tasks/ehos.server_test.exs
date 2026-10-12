@@ -1,7 +1,8 @@
 defmodule Mix.Tasks.Ehos.ServerTest do
   # Replaces the Mix shell and EHOS_STATE_PASSPHRASE, so it must not run beside tests that read
   # either. Without the passphrase every command stops before it runs a program, which is what
-  # lets the task run here: what each command does is covered by Ehos.Dev.ServerTest.
+  # lets the task run here: what each command does is covered by ehos_platform's EhosPlatform.ServerTest
+  # (D-92).
   use ExUnit.Case, async: false
 
   alias Mix.Tasks.Ehos.Server

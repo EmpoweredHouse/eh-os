@@ -1,6 +1,7 @@
 defmodule Mix.Tasks.Ehos.InstallTest do
   # Replaces the Mix shell, so it must not run beside tests that read it. Every case stops before
-  # a program runs; what the installation does is covered by Ehos.Dev.InstallTest.
+  # a program runs; what the installation does is covered by ehos_platform's
+  # EhosPlatform.InstallTest (D-92).
   use ExUnit.Case, async: false
 
   alias Mix.Tasks.Ehos.Install

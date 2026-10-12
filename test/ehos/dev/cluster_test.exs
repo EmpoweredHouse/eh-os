@@ -25,10 +25,11 @@ defmodule Ehos.Dev.ClusterTest do
   @digest "sha256:" <> String.duplicate("ab", 32)
   @commit String.duplicate("c0ffee12", 5)
   # A test CA, its certificate only, whose name constraints exclude every IP address, as the
-  # cluster's CA's do (Ehos.Dev.Install renews one that does not).
+  # cluster's CA's do (EhosPlatform.Install renews one that does not).
   @ca_pem File.read!("test/support/fixtures/certificates/ca-excluding-ip.pem")
   @cert_manager "oci://quay.io/jetstack/charts/cert-manager@sha256:634dce9c13b56677a2c05e2ab76c312d0be2664022d5dd05815da67e1fd5f610"
   @trust_manager "oci://quay.io/jetstack/charts/trust-manager@sha256:ef4540d4c3b7eb8cd498e3420aa5171ccc7434b7fa5e3168f1218d22906dbecb"
+  @cnpg "oci://ghcr.io/cloudnative-pg/charts/cloudnative-pg@sha256:3245fa051bb21d0dd9246272f57a2760b4234817a164a3167d2a1e7fb9f63fd9"
 
   describe "deploy/k3d/ehos.yaml" do
     test "reads the name, the ingress port and the registry the cluster is created with" do
@@ -107,8 +108,11 @@ defmodule Ehos.Dev.ClusterTest do
       assert [
                {"k3d", ["cluster", "get", "ehos"]},
                {"k3d", ["cluster", "create", "--config", "deploy/k3d/ehos.yaml"]},
-               {"helm", ["upgrade", "--install", "cnpg", "cloudnative-pg" | cnpg]},
+               {"helm", ["list", "--namespace", "cnpg-system" | _]},
+               {"helm", ["upgrade", "--install", "cnpg", @cnpg | cnpg]},
+               {"helm", ["list", "--namespace", "cert-manager" | _]},
                {"helm", ["upgrade", "--install", "cert-manager", @cert_manager | cert_manager]},
+               {"helm", ["list", "--namespace", "cert-manager" | _]},
                {"helm",
                 ["upgrade", "--install", "trust-manager", @trust_manager | trust_manager]},
                {"kubectl", ["--context", "k3d-ehos", "get", "secret", "ehos-local-ca" | _before]},
@@ -140,13 +144,14 @@ defmodule Ehos.Dev.ClusterTest do
                {"kubectl", ["--context", "k3d-ehos", "get", "secret", "ehos-local-ca" | _ca]},
                {"kubectl",
                 ["--context", "k3d-ehos", "get", "secret", "ehos-pull-credential" | _pull]},
-               {"helm", ["package", "deploy/charts/ehos", "--destination", _dir]},
+               {"helm", ["package", chart, "--destination", _dir]},
                {"helm", ["upgrade", "--install", "ehos", "/tmp/x/ehos-0.1.0.tgz" | ehos]},
                {"kubectl", ["--context", "k3d-ehos", "wait" | wait_tls]}
              ] = calls.()
 
-      assert ["--repo", "https://cloudnative-pg.github.io/charts", "--version", "0.29.1" | _] =
-               cnpg
+      # D-92: the checkout's own chart, packaged; #220: CloudNativePG by digest.
+      assert chart == Path.join(File.cwd!(), "deploy/charts/ehos")
+      assert ["--namespace", "cnpg-system", "--create-namespace" | _] = cnpg
 
       assert "--wait" in cnpg
       assert context_of(cnpg) == "k3d-ehos"

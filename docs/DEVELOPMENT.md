@@ -25,6 +25,12 @@ The console's design system, `ehos_design`, comes from the private repository
 [ehos-tools](https://github.com/EmpoweredHouse/ehos-tools)
 ([D-72](adr/0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md)), so
 `mix deps.get` needs Git credentials for GitHub that may read it: run `gh auth setup-git` once.
+The code that installs EHOS, into the local cluster or onto a server, comes from there too, as
+`ehos_platform`
+([D-92](adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md)),
+which `ehosctl` shares. To try a change to it before it is released, point eh-os at a checkout of
+ehos-tools: `EHOS_PLATFORM_PATH=~/src/ehos-tools mix deps.get`, and the same variable for every
+`mix` command after it. Never commit `mix.lock` written so.
 
 ## The fast loop: Phoenix on this machine
 
@@ -91,18 +97,19 @@ What it does, in order:
    `rancher/k3s:v1.36.4-k3s1`, Traefik's HTTPS published on port 443, and a registry on port 5111.
    It checks both ports are free first. An existing cluster is kept.
 2. Installs the CloudNativePG operator, a prerequisite release
-   ([D-30](adr/0030-distribution-chart-waits-and-encrypts.md)).
+   ([D-30](adr/0030-distribution-chart-waits-and-encrypts.md)), pulled by the digest of its chart.
+   A prerequisite already installed at its pinned version, with the same values, is left as it is.
 3. Installs cert-manager, pulled by the digest of its chart, and the cluster's own CA from
-   `deploy/k3d/local-ca.yaml`, in cert-manager's namespace behind the `ClusterIssuer`
-   `ehos-local-ca` and the admission policy that confines it
+   `ehos_platform`'s `priv/manifests/local-ca.yaml`, in cert-manager's namespace behind the
+   `ClusterIssuer` `ehos-local-ca` and the admission policy that confines it
    ([D-62](adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md)); then
    trust-manager, pulled the same way, with cert-manager's
    namespace as its trust namespace. Both are prerequisites of every installation
    ([D-59](adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md)). A cluster made
    before 0.3.0 needs `mix ehos.cluster up` once to get trust-manager, since `deploy` does not
    install it.
-4. Writes `deploy/k3d/coredns-custom.yaml`, so that a pod asking for `ehos.localhost`, or any
-   name under it, reaches Traefik, and restarts CoreDNS to read it.
+4. Writes `ehos_platform`'s `priv/manifests/coredns-custom.yaml`, so that a pod asking for
+   `ehos.localhost`, or any name under it, reaches Traefik, and restarts CoreDNS to read it.
 5. Builds the image from the working tree, pushes it to the cluster's registry, and reads its
    digest.
 6. Writes the CA's certificate, never its key, to `_build/k3d/ca.crt`.

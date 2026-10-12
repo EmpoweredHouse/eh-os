@@ -14,8 +14,8 @@ defmodule Ehos.Dev.Chart do
   `setup/1` installs it.
   """
 
-  alias Ehos.Dev.CommandRunner
-  alias Ehos.Dev.TmpDir
+  alias EhosPlatform.CommandRunner
+  alias EhosPlatform.TmpDir
 
   @typedoc "The outcome of one check, with a sentence a developer can act on."
   @type check :: {:ok | :error, name :: String.t(), message :: String.t()}
@@ -49,7 +49,7 @@ defmodule Ehos.Dev.Chart do
 
   ## Options
 
-    * `:runner` — the `Ehos.Dev.CommandRunner` to use. Defaults to running real programs.
+    * `:runner` — the `EhosPlatform.CommandRunner` to use. Defaults to running real programs.
     * `:chart` — the chart directory. Defaults to `#{@chart}`.
     * `:schema_cache` — where kubeconform keeps the schemas it downloads. Defaults to
       `#{@schema_cache}`.

@@ -10,7 +10,7 @@ defmodule Ehos.Dev.Tofu do
   when a provider changes.
   """
 
-  alias Ehos.Dev.CommandRunner
+  alias EhosPlatform.CommandRunner
 
   @typedoc "The outcome of one check, with a sentence a developer can act on."
   @type check :: {:ok | :error, name :: String.t(), message :: String.t()}
@@ -26,7 +26,7 @@ defmodule Ehos.Dev.Tofu do
 
   ## Options
 
-    * `:runner` — the `Ehos.Dev.CommandRunner` to use. Defaults to running real programs.
+    * `:runner` — the `EhosPlatform.CommandRunner` to use. Defaults to running real programs.
     * `:root` — the directory holding the modules. Defaults to `#{@root}`.
     * `:build` — where providers and OpenTofu's working files are kept. Defaults to `_build`.
   """

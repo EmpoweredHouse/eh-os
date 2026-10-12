@@ -10,7 +10,7 @@ defmodule Mix.Tasks.Ehos.Install do
   It installs CloudNativePG, cert-manager and trust-manager, the installation's CA, and the chart
   with the published image of that digest, then waits until the console answers at
   `https://ehos.<a-b-c-d>.sslip.io`. Running it again with another digest upgrades EHOS; with
-  the same one, it changes nothing. See `Ehos.Dev.Install.server/1`.
+  the same one, it changes nothing. See `EhosPlatform.Install.server/1`.
 
   ## Options
 
@@ -25,7 +25,7 @@ defmodule Mix.Tasks.Ehos.Install do
   use Mix.Task
   use Boundary, classify_to: Ehos.Dev
 
-  alias Ehos.Dev.Install
+  alias EhosPlatform.Install
 
   @switches [digest: :string, name: :string, host: :string]
 
@@ -35,7 +35,7 @@ defmodule Mix.Tasks.Ehos.Install do
     if rest != [], do: Mix.raise("Usage: mix ehos.install --digest sha256:… [--name NAME]")
     progress = fn line -> Mix.shell().info([:cyan, "==> ", :reset, line]) end
 
-    case Install.server(Keyword.put(options, :progress, progress)) do
+    case Install.server(options ++ [progress: progress, source: Ehos.Dev.source()]) do
       {:ok, message} -> Mix.shell().info(message)
       {:error, message} -> Mix.raise(message)
     end

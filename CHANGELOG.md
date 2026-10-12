@@ -9,6 +9,23 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Changed
+
+- The code that installs EHOS, into the local cluster or onto a server, is the package
+  `ehos_platform` from ehos-tools, which `ehosctl` will share
+  ([D-92](docs/adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md),
+  #404). `mix ehos.cluster`, `mix ehos.install` and `mix ehos.server` work as before.
+- `mix ehos.cluster up` and `mix ehos.install` leave CloudNativePG, cert-manager and trust-manager
+  as they are when each is already installed at its pinned version, and only wait for them, and
+  CloudNativePG's chart is pulled by its digest, as the other two are (#220).
+
+### Fixed
+
+- `mix ehos.server tunnel` no longer hangs on a tunnel's SSH master that does not answer: each
+  control command gives up after five seconds and no longer reads `~/.ssh/config`. A master of
+  its own that does not answer is named, to be stopped, rather than left holding the port beside
+  a second one (#291).
+
 ## [0.5.0] - 2026-10-12
 
 ### Added

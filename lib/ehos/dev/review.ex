@@ -13,7 +13,7 @@ defmodule Ehos.Dev.Review do
   commit, amend or rebase leaves the new `HEAD` unmarked, so a review always covers what is sent.
   """
 
-  alias Ehos.Dev.CommandRunner
+  alias EhosPlatform.CommandRunner
 
   @marks "ehos-review"
   # Marks older than this are removed when a new one is recorded: their commits were long since
@@ -27,7 +27,7 @@ defmodule Ehos.Dev.Review do
 
   ## Options
 
-    * `:runner` — the `Ehos.Dev.CommandRunner` to use. Defaults to running real programs.
+    * `:runner` — the `EhosPlatform.CommandRunner` to use. Defaults to running real programs.
     * `:dir` — the working tree. Defaults to the current directory.
   """
   # The mark's path comes from git's own answer, never from a request; this runs only in Mix tasks.
