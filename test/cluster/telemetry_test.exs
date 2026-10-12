@@ -20,10 +20,38 @@ defmodule Ehos.Cluster.TelemetryTest do
   @platform "2"
   @default "0"
 
+  # An environment, made as the governance plane makes one, so that its namespace is the
+  # operator's: a pod's labels count only there (#428).
   setup_all do
     kubectl!(["rollout", "status", "--timeout=2m" | @collector])
     kubectl!(["-n", namespace(), "rollout", "status", "deployment/#{@store}", "--timeout=2m"])
-    :ok
+
+    environment = "cluster-test-telemetry-#{System.unique_integer([:positive])}"
+    dir = Path.join(System.tmp_dir!(), environment)
+    File.mkdir_p!(dir)
+
+    kubectl!([
+      "--as",
+      service_account("governance"),
+      "-n",
+      namespace(),
+      "apply",
+      "-f",
+      write!(environment(environment), dir)
+    ])
+
+    on_exit(fn ->
+      kubectl(["-n", namespace(), "delete", "ehosenvironment", environment, "--wait=false"])
+      File.rm_rf!(dir)
+    end)
+
+    env_namespace = "ehos-env-#{environment}"
+
+    await("#{env_namespace} was not made", 60, fn ->
+      match?({_output, 0}, kubectl(["get", "namespace", env_namespace]))
+    end)
+
+    %{environment: environment, env_namespace: env_namespace}
   end
 
   @tag :tmp_dir
@@ -44,37 +72,56 @@ defmodule Ehos.Cluster.TelemetryTest do
   end
 
   @tag :tmp_dir
-  test "a line from a pod the operator labelled is its application's, with its claims dropped", %{
-    tmp_dir: dir
-  } do
-    ns = scratch_namespace!()
+  test "a line from an application's pod is its application's, with its claims and credentials dropped",
+       %{tmp_dir: dir, environment: environment, env_namespace: env_namespace} do
     marker = marker()
 
-    labels = %{
-      "app.kubernetes.io/managed-by" => "ehos-operator",
-      "ehos.empowered.house/application" => "telemetry-test",
-      "ehos.empowered.house/environment" => ns
-    }
-
-    # A JSON line, as the template writes, carrying a credential and a claim to be someone else.
+    # A JSON line, as a library writes one: its message under `msg`, a claim to be another
+    # application at the top level and nested, and credentials in several shapes (#428).
     json =
       Jason.encode!(%{
-        "message" => marker,
-        "authorization" => "Bearer telemetry-test",
+        "msg" => marker,
         "service.name" => "someone-else",
-        "ehos.application" => "someone-else"
+        "ehos" => %{"application" => "someone-else", "environment" => "production"},
+        "req" => %{"headers" => %{"Authorization" => "Bearer telemetry-test", "Cookie" => "c=1"}},
+        "token" => "telemetry-test-token",
+        "level" => "info"
       })
 
-    writer!(ns, "echo '#{json}'", labels, dir)
+    writer!(env_namespace, "echo '#{json}'", operator_labels("telemetry-test"), dir)
 
     assert [line] = await_lines(@applications, marker)
     assert line["ehos.application"] == "telemetry-test"
-    assert line["ehos.environment"] == ns
+    assert line["ehos.environment"] == environment
     assert line["service.name"] == "telemetry-test"
-    # The body is the message, so the raw line's credential is gone with the attribute (#425).
     assert line["_msg"] == marker
-    refute Jason.encode!(line) =~ "Bearer"
+    assert line["level"] == "info"
+    encoded = Jason.encode!(line)
+    refute encoded =~ "Bearer"
+    refute encoded =~ "c=1"
+    refute encoded =~ "telemetry-test-token"
+    refute encoded =~ "someone-else"
+    refute encoded =~ "production"
     assert lines(@platform, marker) == []
+  end
+
+  # Labels anyone could put on a pod in a namespace of their own (#428).
+  @tag :tmp_dir
+  test "a pod labelled as the operator's outside an environment's namespace is dropped", %{
+    tmp_dir: dir
+  } do
+    ns = scratch_namespace!()
+    dropped = marker()
+    kept = marker()
+
+    labels = Map.put(operator_labels("telemetry-test"), "ehos.empowered.house/environment", ns)
+    writer!(ns, ~s(echo "#{dropped}"), labels, dir)
+    writer!(namespace(), ~s(sleep 2; echo "#{kept}"), %{}, dir)
+
+    assert [_line] = await_lines(@platform, kept)
+
+    for tenant <- [@applications, @platform, @default],
+        do: assert(lines(tenant, dropped) == [])
   end
 
   @tag :tmp_dir
@@ -153,6 +200,12 @@ defmodule Ehos.Cluster.TelemetryTest do
     writer!(namespace(), ~s(echo "#{marker}"), %{}, dir)
     assert [_line] = await_lines(@platform, marker)
   end
+
+  defp operator_labels(application),
+    do: %{
+      "app.kubernetes.io/managed-by" => "ehos-operator",
+      "ehos.empowered.house/application" => application
+    }
 
   defp marker, do: "telemetry-test-#{System.unique_integer([:positive])}-#{System.os_time()}"
 

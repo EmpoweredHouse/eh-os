@@ -10,7 +10,7 @@ set:
   governance.host: ehos.example.com
 tests:
   # The most privileged reader EHOS ships: it looks pods up and writes nothing to the cluster.
-  - it: lets the collector only read pods, namespaces and replica sets
+  - it: lets the collector only read pods and namespaces
     template: templates/telemetry-collector.yaml
     documentSelector:
       path: kind
@@ -22,9 +22,6 @@ tests:
             - apiGroups: [""]
               resources: ["pods", "namespaces"]
               verbs: ["get", "list", "watch"]
-            - apiGroups: ["apps"]
-              resources: ["replicasets"]
-              verbs: ["get", "list", "watch"]
 
   - it: reads the pods' logs read-only, as a non-root user in group 0, on every node
     template: templates/telemetry-collector.yaml
@@ -32,9 +29,9 @@ tests:
       path: kind
       value: DaemonSet
     asserts:
-      - equal:
-          path: spec.template.spec.volumes[1]
-          value:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
             name: pods
             hostPath:
               path: /var/log/pods
@@ -90,23 +87,35 @@ tests:
     asserts:
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "logs/applications:\\s+receivers: \\[file_log\\]\\s+processors: \\[memory_limiter, k8s_attributes, filter/ehos, transform/attribute, transform/body, attributes/redact, filter/applications, batch\\]"
+          pattern: "logs/applications:\\s+receivers: \\[file_log\\]\\s+processors: \\[memory_limiter, k8s_attributes, filter/ehos, transform/attribute, transform/body, transform/redact, filter/applications, batch\\]"
       # Over OTLP, what the workload claims, its pod's uid included, is deleted before the lookup.
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "logs/applications-otlp:\\s+receivers: \\[otlp\\]\\s+processors: \\[memory_limiter, resource/forget, k8s_attributes, filter/ehos, transform/attribute, transform/body, attributes/redact, filter/applications, batch\\]"
+          pattern: "logs/applications-otlp:\\s+receivers: \\[otlp\\]\\s+processors: \\[memory_limiter, resource/forget, k8s_attributes, filter/ehos, transform/attribute, transform/body, transform/redact, filter/applications, batch\\]"
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "logs/platform:\\s+receivers: \\[file_log\\]\\s+processors: \\[memory_limiter, k8s_attributes, filter/ehos, transform/attribute, transform/body, attributes/redact, filter/platform, batch\\]"
+          pattern: "logs/platform:\\s+receivers: \\[file_log\\]\\s+processors: \\[memory_limiter, k8s_attributes, filter/ehos, transform/attribute, transform/body, transform/redact, filter/platform, batch\\]"
       - matchRegex:
           path: data["config.yaml"]
           pattern: "logs/platform-otlp:\\s+receivers: \\[otlp\\]\\s+processors: \\[memory_limiter, resource/forget, k8s_attributes, [^\\]]+filter/platform, batch\\]"
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "- \\{key: k8s\\.pod\\.uid, action: delete\\}"
+          pattern: "resource/forget:\\s+attributes:\\s+- \\{pattern: '\\^\\(ehos\\|service\\|deployment\\|k8s\\)"
+      # #428: a pod's labels count only in a namespace the operator made as an environment, and the
+      # environment is the namespace's.
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "resource\\.attributes\\[\"ehos\\.managed_by\"\\] != \"ehos-operator\" and resource\\.attributes\\[\"k8s\\.namespace\\.name\"\\] != \"ehos-system\""
+          pattern: "\\{tag_name: ehos\\.environment, key: ehos\\.empowered\\.house/environment, from: namespace\\}"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "resource\\.attributes\\[\"ehos\\.namespace_managed_by\"\\] == \"ehos-operator\""
+      # #428: what usually carries a credential, whatever its case, after nested keys are flattened.
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "- flatten\\(attributes\\)"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "\\(\\?i\\)\\(\\^\\|\\[\\._-\\]\\)\\(authorization\\|cookie\\|password\\|passwd\\|secret\\|token\\|api\\[_-\\]\\?key\\)\\$"
       - matchRegex:
           path: data["config.yaml"]
           pattern: "exclude: \\[/var/log/pods/ehos-system_ehos-telemetry-collector-\\*/\\*/\\*\\.log\\]"
@@ -121,10 +130,10 @@ tests:
           pattern: "include_file_path: true\\s+operators:\\s+- type: container"
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "otlp_http/applications:\\s+logs_endpoint: http://ehos-telemetry-store\\.ehos-system\\.svc\\.cluster\\.local:9428/insert/opentelemetry/v1/logs\\s+auth: \\{authenticator: basicauth/store\\}\\s+headers:\\s+AccountID: \"1\"\\s+ProjectID: \"0\"\\s+VL-Stream-Fields: ehos\\.application,ehos\\.environment"
+          pattern: "otlp_http/applications:\\s+logs_endpoint: \"http://ehos-telemetry-store\\.ehos-system\\.svc\\.cluster\\.local:9428/insert/opentelemetry/v1/logs\"\\s+auth: \\{authenticator: basicauth/store\\}\\s+sending_queue: &queue\\s+queue_size: 20\\s+headers:\\s+AccountID: \"1\"\\s+ProjectID: \"0\"\\s+VL-Stream-Fields: ehos\\.application,ehos\\.environment"
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "otlp_http/platform:\\s+logs_endpoint: [^\\n]+\\s+auth: \\{authenticator: basicauth/store\\}\\s+headers:\\s+AccountID: \"2\""
+          pattern: "otlp_http/platform:\\s+logs_endpoint: [^\\n]+\\s+auth: \\{authenticator: basicauth/store\\}\\s+sending_queue: \\*queue\\s+headers:\\s+AccountID: \"2\""
       - notMatchRegex:
           path: data["config.yaml"]
           pattern: "destination"
@@ -137,7 +146,7 @@ tests:
     asserts:
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "otlp_http/destination:\\s+endpoint: https://otlp\\.example\\.com\\s+headers:\\s+Authorization: \\$\\{env:DESTINATION_AUTHORIZATION\\}"
+          pattern: "otlp_http/destination:\\s+endpoint: \"https://otlp\\.example\\.com\"\\s+sending_queue:\\s+queue_size: 20\\s+headers:\\s+Authorization: \\$\\{file:/etc/otelcol/destination/authorization\\}"
         documentSelector:
           path: kind
           value: ConfigMap
@@ -148,13 +157,14 @@ tests:
           path: kind
           value: ConfigMap
       - contains:
-          path: spec.template.spec.containers[0].env
+          path: spec.template.spec.volumes
           content:
-            name: DESTINATION_AUTHORIZATION
-            valueFrom:
-              secretKeyRef:
-                name: otlp-credential
-                key: authorization
+            name: destination
+            secret:
+              secretName: otlp-credential
+              items:
+                - key: authorization
+                  path: authorization
         documentSelector:
           path: kind
           value: DaemonSet
@@ -208,13 +218,71 @@ tests:
       - failedTemplate:
           errorPattern: "telemetry.store.maxDiskUsagePercent must be between 1 and 95"
 
-  - it: refuses a retention VictoriaLogs would not read
+  # VictoriaLogs stops at start on a retention under a day (#428).
+  - it: refuses a retention VictoriaLogs would not start with
     set:
-      telemetry.store.retention: 7 days
+      telemetry.store.retention: 12h
     template: templates/telemetry-store.yaml
     asserts:
       - failedTemplate:
-          errorPattern: "telemetry.store.retention must be a number and h, d, w or y"
+          errorPattern: "telemetry.store.retention must be a whole number of days, weeks or years, at least 1d"
+
+  # A credential is never sent in the clear (#428).
+  - it: refuses a plain-http destination that would be sent a credential
+    set:
+      telemetry.destination.endpoint: http://otlp.example.com
+      telemetry.destination.secretName: otlp-credential
+    template: templates/telemetry-collector.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "telemetry.destination.endpoint must be https when telemetry.destination.secretName sends a credential"
+
+  - it: refuses a destination that is not a URL
+    set:
+      telemetry.destination.endpoint: "otlp.example.com ${env:HOME}"
+    template: templates/telemetry-collector.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "telemetry.destination.endpoint must be an http or https URL"
+
+  # A render without the cluster cannot read a generated password back (#428).
+  - it: uses a named Secret for the store's password and generates none
+    set:
+      telemetry.store.existingSecret: my-store-password
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/telemetry-store.yaml
+        documentSelector:
+          path: kind
+          value: Secret
+          skipEmptyTemplates: true
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: password
+            secret:
+              secretName: my-store-password
+              items:
+                - key: password
+                  path: password
+        template: templates/telemetry-store.yaml
+        documentSelector:
+          path: kind
+          value: Deployment
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: store-password
+            secret:
+              secretName: my-store-password
+              items:
+                - key: password
+                  path: password
+        template: templates/telemetry-collector.yaml
+        documentSelector:
+          path: kind
+          value: DaemonSet
 
   - it: runs the store with its retention, its disk limit and its password from a file
     template: templates/telemetry-store.yaml

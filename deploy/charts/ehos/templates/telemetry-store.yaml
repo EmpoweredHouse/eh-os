@@ -2,8 +2,8 @@
 The store (D-94): VictoriaLogs, single-node. The applications' lines are tenant 1 and EHOS's own
 tenant 2; nobody writes to 0:0, where a query without headers falls. It answers only the collector,
 which writes, and the governance plane's server, which reads, both with the password generated
-here, and reaches nothing. Its volume and its password outlive an uninstall, so a reinstall keeps
-the logs and can still read them.
+here or named in telemetry.store.existingSecret, and reaches nothing. Its volume and its password
+outlive an uninstall, so a reinstall keeps the logs and can still read them.
 */ -}}
 {{- if and (include "ehos.telemetryEnabled" .) .Values.telemetry.store.enabled }}
 {{- $name := include "ehos.telemetryStore" . -}}
@@ -14,9 +14,11 @@ the logs and can still read them.
 {{- if or (lt $percent 1) (gt $percent 95) -}}
 {{- fail (printf "telemetry.store.maxDiskUsagePercent must be between 1 and 95, not %v: the store needs a margin before the disk is full (D-94)" $store.maxDiskUsagePercent) -}}
 {{- end -}}
-{{- if not (regexMatch "^[0-9]+[hdwy]$" (toString $store.retention)) -}}
-{{- fail (printf "telemetry.store.retention must be a number and h, d, w or y, such as 7d, not %q" (toString $store.retention)) -}}
+{{- /* VictoriaLogs refuses at start a retention under a day. */ -}}
+{{- if not (regexMatch "^[1-9][0-9]*[dwy]$" (toString $store.retention)) -}}
+{{- fail (printf "telemetry.store.retention must be a whole number of days, weeks or years, at least 1d, such as 7d, not %q" (toString $store.retention)) -}}
 {{- end -}}
+{{- if not $store.existingSecret }}
 {{- $existing := lookup "v1" "Secret" $namespace $name -}}
 apiVersion: v1
 kind: Secret
@@ -35,6 +37,7 @@ data:
   {{- else }}
   password: {{ randAlphaNum 48 | b64enc }}
   {{- end }}
+{{- end }}
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -76,6 +79,8 @@ spec:
       labels:
         {{- include "ehos.labels" . | nindent 8 }}
         app.kubernetes.io/component: telemetry-store
+      annotations:
+        checksum/store-password: {{ include "ehos.telemetryStorePasswordChecksum" . | quote }}
     spec:
       automountServiceAccountToken: false
       securityContext:
@@ -121,7 +126,7 @@ spec:
             claimName: {{ $name }}
         - name: password
           secret:
-            secretName: {{ $name }}
+            secretName: {{ include "ehos.telemetryStoreSecret" . }}
             items:
               - key: password
                 path: password

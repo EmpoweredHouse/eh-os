@@ -364,7 +364,7 @@ telemetry:
     enabled: true
     # -- VictoriaLogs, pinned by digest: v1.53.0.
     imageName: docker.io/victoriametrics/victoria-logs:v1.53.0@sha256:251121fa882af99b95ba0c230a4a2f412ea602d2698c64a96c58dc9842bb755d
-    # -- How long logs are kept, in VictoriaLogs' units (`7d`, `4w`).
+    # -- How long logs are kept: days, weeks or years, at least `1d` (`7d`, `4w`).
     retention: 7d
     # -- Past this percentage of the filesystem holding the store's data, the oldest days are
     # dropped. On k3s that filesystem is the node's disk. The limit is soft (D-94): it is checked
@@ -382,9 +382,14 @@ telemetry:
       limits:
         cpu: "1"
         memory: 512Mi
+    # -- A Secret in ehos-system whose key `password` the collector writes with and the governance
+    # plane reads with. Empty generates one on install and reads it back on upgrade, which a render
+    # without the cluster (`helm template`, Argo CD) cannot do.
+    existingSecret: ""
   destination:
     # -- An OTLP/HTTP endpoint that also receives every log line, and the traces workloads send,
-    # such as `https://otlp.example.com`. Empty sends nowhere else.
+    # such as `https://otlp.example.com`; https whenever `secretName` is set. Empty sends nowhere
+    # else.
     endpoint: ""
     # -- A Secret in ehos-system whose key `authorization` is sent as the destination's
     # `Authorization` header. Empty sends none.

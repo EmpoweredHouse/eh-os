@@ -10,6 +10,14 @@ and writes nothing to the cluster.
 {{- $namespace := include "ehos.namespace" . -}}
 {{- $telemetry := .Values.telemetry -}}
 {{- $image := include "ehos.pinnedImage" (dict "name" "telemetry.collector.imageName" "image" $telemetry.collector.imageName) -}}
+{{- with $telemetry.destination.endpoint }}
+{{- if not (regexMatch "^https?://[^\\s\"'$]+$" .) -}}
+{{- fail (printf "telemetry.destination.endpoint must be an http or https URL, not %q" .) -}}
+{{- end -}}
+{{- if and $telemetry.destination.secretName (not (hasPrefix "https://" .)) -}}
+{{- fail (printf "telemetry.destination.endpoint must be https when telemetry.destination.secretName sends a credential, not %q" .) -}}
+{{- end -}}
+{{- end }}
 {{- $config := tpl (.Files.Get "files/telemetry/collector.yaml") (dict
   "Template" .Template
   "namespace" $namespace
@@ -27,7 +35,7 @@ metadata:
     {{- include "ehos.labels" . | nindent 4 }}
     app.kubernetes.io/component: telemetry-collector
 ---
-# What k8s_attributes needs to find a line's pod and its labels, and nothing more.
+# What k8s_attributes needs to find a line's pod, its labels and its namespace's, and nothing more.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -38,9 +46,6 @@ metadata:
 rules:
   - apiGroups: [""]
     resources: ["pods", "namespaces"]
-    verbs: ["get", "list", "watch"]
-  - apiGroups: ["apps"]
-    resources: ["replicasets"]
     verbs: ["get", "list", "watch"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -90,6 +95,7 @@ spec:
         app.kubernetes.io/component: telemetry-collector
       annotations:
         checksum/config: {{ $config | sha256sum }}
+        checksum/store-password: {{ include "ehos.telemetryStorePasswordChecksum" . | quote }}
     spec:
       serviceAccountName: {{ $name }}
       # Every node's pods write logs, a tainted one's too.
@@ -118,20 +124,12 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: spec.nodeName
-            {{- if $telemetry.store.enabled }}
-            - name: STORE_PASSWORD
+            # Go's garbage collector works to stay under the container's limit, beside the memory
+            # limiter's own check each second.
+            - name: GOMEMLIMIT
               valueFrom:
-                secretKeyRef:
-                  name: {{ include "ehos.telemetryStore" . }}
-                  key: password
-            {{- end }}
-            {{- if and $telemetry.destination.endpoint $telemetry.destination.secretName }}
-            - name: DESTINATION_AUTHORIZATION
-              valueFrom:
-                secretKeyRef:
-                  name: {{ $telemetry.destination.secretName }}
-                  key: authorization
-            {{- end }}
+                resourceFieldRef:
+                  resource: limits.memory
           ports:
             - name: otlp-http
               containerPort: 4318
@@ -156,10 +154,36 @@ spec:
             - name: pods
               mountPath: /var/log/pods
               readOnly: true
+            {{- if $telemetry.store.enabled }}
+            - name: store-password
+              mountPath: /etc/otelcol/store
+              readOnly: true
+            {{- end }}
+            {{- if $telemetry.destination.secretName }}
+            - name: destination
+              mountPath: /etc/otelcol/destination
+              readOnly: true
+            {{- end }}
       volumes:
         - name: configuration
           configMap:
             name: {{ $name }}
+        {{- if $telemetry.store.enabled }}
+        - name: store-password
+          secret:
+            secretName: {{ include "ehos.telemetryStoreSecret" . }}
+            items:
+              - key: password
+                path: password
+        {{- end }}
+        {{- if $telemetry.destination.secretName }}
+        - name: destination
+          secret:
+            secretName: {{ $telemetry.destination.secretName }}
+            items:
+              - key: authorization
+                path: authorization
+        {{- end }}
         - name: pods
           hostPath:
             path: /var/log/pods

@@ -6,7 +6,7 @@ extensions:
   basicauth/store:
     client_auth:
       username: ehos
-      password: ${env:STORE_PASSWORD}
+      password: ${file:/etc/otelcol/store/password}
   {{- end }}
 
 receivers:
@@ -14,6 +14,8 @@ receivers:
     include: [/var/log/pods/*/*/*.log]
     # Its own lines would come back to it.
     exclude: [/var/log/pods/{{ .namespace }}_{{ .collector }}-*/*/*.log]
+    # Offsets are not kept: a restarted collector starts at each file's end, and what was written
+    # while it was down is lost (#428).
     start_at: end
     # The container parser reads the namespace, the pod and its uid from the file's path.
     include_file_path: true
@@ -35,21 +37,13 @@ processors:
     check_interval: 1s
     limit_percentage: 80
     spike_limit_percentage: 20
-  # What a workload sends over OTLP about itself under these keys is deleted before its pod is
-  # looked up by the connection, so a workload cannot pass for another, not even by naming another
-  # pod's uid (D-93). A line read from a file carries no resource attributes of the workload's: its
-  # pod comes from the file's path.
+  # What a workload sends over OTLP about itself under these names, nested or not, is deleted
+  # before its pod is looked up by the connection, so a workload cannot pass for another, not even
+  # by naming another pod's uid (D-93). A line read from a file carries no resource attributes of
+  # the workload's: its pod comes from the file's path.
   resource/forget:
     attributes:
-      - {key: service.name, action: delete}
-      - {key: service.version, action: delete}
-      - {key: deployment.environment.name, action: delete}
-      - {key: ehos.application, action: delete}
-      - {key: ehos.environment, action: delete}
-      - {key: ehos.managed_by, action: delete}
-      - {key: k8s.namespace.name, action: delete}
-      - {key: k8s.pod.name, action: delete}
-      - {key: k8s.pod.uid, action: delete}
+      - {pattern: '^(ehos|service|deployment|k8s)(\..*)?$', action: delete}
   k8s_attributes:
     auth_type: serviceAccount
     filter:
@@ -63,17 +57,21 @@ processors:
       metadata: [k8s.namespace.name, k8s.pod.name, k8s.pod.uid]
       labels:
         - {tag_name: ehos.application, key: ehos.empowered.house/application, from: pod}
-        - {tag_name: ehos.environment, key: ehos.empowered.house/environment, from: pod}
-        - {tag_name: ehos.managed_by, key: app.kubernetes.io/managed-by, from: pod}
-  # Only EHOS's own pods and the pods the operator made.
+        - {tag_name: ehos.pod_managed_by, key: app.kubernetes.io/managed-by, from: pod}
+        # An environment is a namespace the operator made and labelled, and admission keeps the
+        # operator from changing it (D-55); labelling a namespace takes rights over the cluster,
+        # which no workload has. A pod's labels count only in such a namespace (#428).
+        - {tag_name: ehos.environment, key: ehos.empowered.house/environment, from: namespace}
+        - {tag_name: ehos.namespace_managed_by, key: app.kubernetes.io/managed-by, from: namespace}
+  # Only EHOS's own pods and the operator's pods in an environment's namespace.
   filter/ehos:
     error_mode: ignore
     logs:
       log_record:
-        - 'resource.attributes["ehos.managed_by"] != "ehos-operator" and resource.attributes["k8s.namespace.name"] != "{{ .namespace }}"'
+        - &foreign 'resource.attributes["k8s.namespace.name"] != "{{ .namespace }}" and not (resource.attributes["ehos.pod_managed_by"] == "ehos-operator" and resource.attributes["ehos.namespace_managed_by"] == "ehos-operator" and resource.attributes["ehos.environment"] != nil and resource.attributes["ehos.application"] != nil)'
     traces:
       span:
-        - 'resource.attributes["ehos.managed_by"] != "ehos-operator" and resource.attributes["k8s.namespace.name"] != "{{ .namespace }}"'
+        - *foreign
   transform/attribute:
     error_mode: ignore
     log_statements:
@@ -83,25 +81,45 @@ processors:
           - set(attributes["ehos.environment"], "{{ .namespace }}") where attributes["k8s.namespace.name"] == "{{ .namespace }}"
           - set(attributes["service.name"], attributes["ehos.application"])
           - set(attributes["deployment.environment.name"], attributes["ehos.environment"])
+          - delete_key(attributes, "ehos.pod_managed_by")
+          - delete_key(attributes, "ehos.namespace_managed_by")
     trace_statements:
       - context: resource
         statements: *attribute
-  # A JSON line's raw text would still hold what the attributes below drop: its body becomes its
-  # message (#425). Its keys under the names the collector sets from the pod are dropped, so a
-  # line cannot show itself as another application's.
+  # A JSON line's raw text would still hold what is dropped below (#425): its body becomes its
+  # `message` or `msg`, and a JSON line with neither keeps its fields and loses its raw text. Keys
+  # nested under the names the collector sets are flattened first, so a line cannot show itself
+  # as another application's whatever its shape.
   transform/body:
     error_mode: ignore
     log_statements:
       - context: log
         statements:
+          - flatten(attributes)
+          - set(attributes["message"], attributes["msg"]) where attributes["message"] == nil and attributes["msg"] != nil
           - set(body, attributes["message"]) where attributes["message"] != nil
+          - set(body, "") where IsString(body) and IsMatch(body, "^\\{")
           - delete_key(attributes, "message")
-          - delete_matching_keys(attributes, "^(ehos|service|deployment|k8s)\\.")
-  attributes/redact:
-    actions:
-      - {key: authorization, action: delete}
-      - {key: cookie, action: delete}
-      - {key: set-cookie, action: delete}
+          - delete_key(attributes, "msg")
+          - delete_matching_keys(attributes, "^(ehos|service|deployment|k8s)(\\.|$)")
+  # What usually carries a credential, whatever its case or nesting (D-93's net, which catches
+  # known shapes, not every leak).
+  transform/redact:
+    error_mode: ignore
+    log_statements:
+      - context: log
+        statements: &redact
+          - delete_matching_keys(attributes, "(?i)(^|[._-])(authorization|cookie|password|passwd|secret|token|api[_-]?key)$")
+      - context: resource
+        statements: *redact
+    trace_statements:
+      - context: span
+        statements:
+          - flatten(attributes)
+          - delete_matching_keys(attributes, "^(ehos|service|deployment|k8s)(\\.|$)")
+          - delete_matching_keys(attributes, "(?i)(^|[._-])(authorization|cookie|password|passwd|secret|token|api[_-]?key)$")
+      - context: resource
+        statements: *redact
   filter/applications:
     error_mode: ignore
     logs:
@@ -112,21 +130,26 @@ processors:
     logs:
       log_record:
         - 'resource.attributes["k8s.namespace.name"] != "{{ .namespace }}"'
-  batch: {}
+  batch:
+    send_batch_size: 1024
+    send_batch_max_size: 2048
 
 exporters:
   {{- if .store }}
   # Two tenants, neither VictoriaLogs' default 0:0, which a query without headers falls into (D-94).
   otlp_http/applications:
-    logs_endpoint: {{ .storeUrl }}/insert/opentelemetry/v1/logs
+    logs_endpoint: {{ printf "%s/insert/opentelemetry/v1/logs" .storeUrl | quote }}
     auth: {authenticator: basicauth/store}
+    sending_queue: &queue
+      queue_size: 20
     headers:
       AccountID: "1"
       ProjectID: "0"
       VL-Stream-Fields: ehos.application,ehos.environment
   otlp_http/platform:
-    logs_endpoint: {{ .storeUrl }}/insert/opentelemetry/v1/logs
+    logs_endpoint: {{ printf "%s/insert/opentelemetry/v1/logs" .storeUrl | quote }}
     auth: {authenticator: basicauth/store}
+    sending_queue: *queue
     headers:
       AccountID: "2"
       ProjectID: "0"
@@ -134,10 +157,12 @@ exporters:
   {{- end }}
   {{- if .destination }}
   otlp_http/destination:
-    endpoint: {{ .destination }}
+    endpoint: {{ .destination | quote }}
+    sending_queue:
+      queue_size: 20
     {{- if .destinationSecret }}
     headers:
-      Authorization: ${env:DESTINATION_AUTHORIZATION}
+      Authorization: ${file:/etc/otelcol/destination/authorization}
     {{- end }}
   {{- end }}
 
@@ -149,8 +174,8 @@ service:
     metrics:
       level: none
   pipelines:
-    {{- $files := "memory_limiter, k8s_attributes, filter/ehos, transform/attribute, transform/body, attributes/redact" }}
-    {{- $otlp := "memory_limiter, resource/forget, k8s_attributes, filter/ehos, transform/attribute, transform/body, attributes/redact" }}
+    {{- $files := "memory_limiter, k8s_attributes, filter/ehos, transform/attribute, transform/body, transform/redact" }}
+    {{- $otlp := "memory_limiter, resource/forget, k8s_attributes, filter/ehos, transform/attribute, transform/body, transform/redact" }}
     {{- if .store }}
     logs/applications:
       receivers: [file_log]
@@ -181,6 +206,6 @@ service:
     # With no destination, nothing receives traces: the store keeps none (D-94).
     traces/destination:
       receivers: [otlp]
-      processors: [memory_limiter, resource/forget, k8s_attributes, filter/ehos, transform/attribute, batch]
+      processors: [memory_limiter, resource/forget, k8s_attributes, filter/ehos, transform/attribute, transform/redact, batch]
       exporters: [otlp_http/destination]
     {{- end }}

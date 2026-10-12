@@ -39,14 +39,16 @@ own CA, as with Amazon RDS, Cloud SQL or Supabase, needs that CA in `caSecretNam
 without TLS is refused unless `governance.database.tls=false`, which sends the password and the
 governance data unencrypted.
 
-Three secrets are generated on first install and read back from the cluster on every upgrade: the
-key that signs sessions, the password of the database role the server connects as (D-39), and the
-keys that sign credentials (D-33). Tools that render the chart without the cluster, such as
-`helm template` or Argo CD, cannot read them back and would generate new ones on each render. A new
-session key logs everyone out, a new password is applied to the role while the server still holds
-the old one, and a new signing key makes every credential issued so far fail to verify. With such a
+Four secrets are generated on first install and read back from the cluster on every upgrade: the key
+that signs sessions, the password of the database role the server connects as (D-39), the keys that
+sign credentials (D-33), and the log store's password (D-94). Tools that render the chart without
+the cluster, such as `helm template` or Argo CD, cannot read them back and would generate new ones
+on each render. A new session key logs everyone out, a new password is applied to the role while the
+server still holds the old one, a new signing key makes every credential issued so far fail to
+verify, and a new store password stops the collector's writes until its pods restart. With such a
 tool, create the secrets yourself and name them in `governance.secretKeyBase.existingSecret`,
-`governance.database.cloudnativepg.runtimeRoleSecret` and `governance.signingKeys.existingSecret`.
+`governance.database.cloudnativepg.runtimeRoleSecret`, `governance.signingKeys.existingSecret` and
+`telemetry.store.existingSecret`.
 
 ## Rotating the signing key
 
