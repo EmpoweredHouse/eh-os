@@ -3,11 +3,10 @@ defmodule Ehos.Ehosctl do
   `ehosctl`, the binary a developer installs, run by the cluster tests as a person runs it in a
   terminal (Stage 7's closing test, test/cluster/ehosctl_test.exs).
 
-  `binary!/1` is the release's binary for this machine, `ehosctl_<os>_<arch>` of the ehos-tools
-  release `version/0` names, downloaded through GitHub's API with the token in
-  `EHOSCTL_RELEASE_TOKEN` and checked against the release's `SHA256SUMS` and against the SHA-256
-  pinned here for it; `EHOSCTL_TEST_BINARY`
-  names a binary to run instead, built by hand before the release exists.
+  `binary!/1` is the release's binary for this machine, the one eh-os's tooling pins
+  (`Ehos.Dev.Ehosctl`), downloaded with the token in `EHOSCTL_RELEASE_TOKEN` and checked against
+  its release's `SHA256SUMS` and the SHA-256 pinned there; `EHOSCTL_TEST_BINARY` names a binary to
+  run instead, built by hand before the release exists.
 
   Each person runs it in a terminal of their own (`terminal!/3`): its configuration and its
   sign-in in a directory of the test's, the sign-in's refresh token in a file there rather than
@@ -30,24 +29,8 @@ defmodule Ehos.Ehosctl do
   import ExUnit.Assertions, only: [flunk: 1]
 
   alias Ehos.Dev.Cluster
+  alias Ehos.Dev.Ehosctl
   alias Ehos.Dev.ServerCheck
-
-  # The release the test runs, in one place: the one the stage closes with.
-  @version "0.3.0"
-
-  # The SHA-256 of each binary of that release the test may download, as the release's SHA256SUMS
-  # lists them (`<sha256>  <asset>`, a line each), copied from it once it is tagged. SHA256SUMS
-  # comes from the same release as the binary, so it says the download is whole, not that it is
-  # the build pinned here: a release replaced since is refused. A download is refused while its
-  # asset has no line here; EHOSCTL_TEST_BINARY needs none. Copied from v0.3.0 on 11 October 2026.
-  @pinned_sha256sums """
-  db00d85cdfb4c885321519b5f03b53ba0cfcb5899a73e4b7ae0c774f338f8bcb  ehosctl_linux_arm64
-  18af1e583251e24b0beda7f90836f574d3a8331255a3dae94183c4df0e09636d  ehosctl_linux_x64
-  0efbf2d20737ef57b1ea4bc8f2ea294e9fe0d91762e5ab7db623e5c811d90542  ehosctl_macos_arm64
-  615997b8e6fbd0582da4498377c7de253f68f626de7904a986b90498e62ca03a  ehosctl_macos_x64
-  """
-  @repository "EmpoweredHouse/ehos-tools"
-  @api "https://api.github.com/repos/#{@repository}"
 
   # How long a login waits for its browser, and for its own exit once the browser came back: the
   # binary's first run unpacks it, which takes seconds.
@@ -62,9 +45,9 @@ defmodule Ehos.Ehosctl do
           env: [{String.t(), String.t() | nil}]
         }
 
-  @doc "The version of `ehosctl` the test runs."
+  @doc "The version of `ehosctl` the test runs: the one eh-os's tooling pins (`Ehos.Dev.Ehosctl`)."
   @spec version() :: String.t()
-  def version, do: @version
+  def version, do: Ehosctl.version()
 
   @doc """
   The binary to run, executable, in `dir`: the one `EHOSCTL_TEST_BINARY` names, or the release's
@@ -101,101 +84,23 @@ defmodule Ehos.Ehosctl do
   end
 
   defp download!(dir) do
-    asset = asset()
-
-    pinned =
-      sum(@pinned_sha256sums, asset) ||
-        flunk(
-          "Ehos.Ehosctl pins no SHA-256 for #{asset} of v#{@version} (@pinned_sha256sums): " <>
-            "copy its line from the release's SHA256SUMS, or set EHOSCTL_TEST_BINARY to a " <>
-            "binary to run instead"
-        )
-
     token =
       case :persistent_term.get({__MODULE__, :release_token}, "") do
         "" ->
           flunk(
-            "EHOSCTL_RELEASE_TOKEN is not set: it is a GitHub token that reads #{@repository}'s " <>
-              "releases, or set EHOSCTL_TEST_BINARY to an ehosctl binary to run instead"
+            "EHOSCTL_RELEASE_TOKEN is not set: it is a GitHub token that reads " <>
+              "EmpoweredHouse/ehos-tools' releases, or set EHOSCTL_TEST_BINARY to an ehosctl " <>
+              "binary to run instead"
           )
 
         token ->
           token
       end
 
-    assets =
-      case github(token, "#{@api}/releases/tags/v#{@version}", []) do
-        %Req.Response{status: 200, body: %{"assets" => assets}} ->
-          assets
-
-        %Req.Response{status: status} ->
-          flunk("#{@repository}'s release v#{@version} was not found: GitHub answered #{status}")
-      end
-
-    sums = download_asset!(token, assets, "SHA256SUMS")
-    binary = download_asset!(token, assets, asset)
-
-    expected = sum(sums, asset) || flunk("SHA256SUMS of v#{@version} names no #{asset}")
-
-    actual = :sha256 |> :crypto.hash(binary) |> Base.encode16(case: :lower)
-
-    if actual != expected,
-      do: flunk("#{asset} of v#{@version} is not the one SHA256SUMS names: #{actual}")
-
-    if actual != pinned,
-      do: flunk("#{asset} of v#{@version} is not the build Ehos.Ehosctl pins: #{actual}")
-
-    path = Path.join(dir, "ehosctl")
-    File.write!(path, binary)
-    File.chmod!(path, 0o700)
-    path
-  end
-
-  # The SHA-256 a SHA256SUMS text gives `asset`, or nil.
-  defp sum(sha256sums, asset) do
-    Enum.find_value(String.split(sha256sums, "\n", trim: true), fn line ->
-      case String.split(line) do
-        [sum, ^asset] -> String.downcase(sum)
-        _other -> nil
-      end
-    end)
-  end
-
-  defp download_asset!(token, assets, name) do
-    url =
-      Enum.find_value(assets, fn asset -> asset["name"] == name && asset["url"] end) ||
-        flunk("#{@repository}'s release v#{@version} has no #{name}")
-
-    # The API answers with a redirect to the file's storage, which Req follows without the token:
-    # it sends credentials on a redirect to the same host only.
-    case github(token, url, headers: [{"accept", "application/octet-stream"}], decode_body: false) do
-      %Req.Response{status: 200, body: body} when is_binary(body) -> body
-      %Req.Response{status: status} -> flunk("#{name} of v#{@version}: GitHub answered #{status}")
+    case Ehosctl.binary(dir, token) do
+      {:ok, path} -> path
+      {:error, message} -> flunk(message)
     end
-  end
-
-  defp github(token, url, opts) do
-    headers = [{"x-github-api-version", "2022-11-28"} | Keyword.get(opts, :headers, [])]
-
-    Req.get!(
-      url,
-      [auth: {:bearer, token}, headers: headers, retry: :transient, receive_timeout: 60_000] ++
-        Keyword.drop(opts, [:headers])
-    )
-  end
-
-  # The release's name for this machine's binary.
-  defp asset do
-    os =
-      case :os.type() do
-        {:unix, :darwin} -> "macos"
-        {:unix, :linux} -> "linux"
-        other -> flunk("ehosctl is released for macOS and Linux, not #{inspect(other)}")
-      end
-
-    architecture = :erlang.system_info(:system_architecture) |> to_string()
-    arch = if String.starts_with?(architecture, ["aarch64", "arm64"]), do: "arm64", else: "x64"
-    "ehosctl_#{os}_#{arch}"
   end
 
   @doc """

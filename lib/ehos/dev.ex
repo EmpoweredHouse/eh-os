@@ -21,8 +21,8 @@ defmodule Ehos.Dev do
 
   @doc """
   What eh-os's tooling installs: this checkout's chart and OpenTofu modules (D-92), the source
-  `EhosPlatform` is given by `mix ehos.cluster`, `mix ehos.server`, `mix ehos.install` and the
-  server check. `ehosctl` gives it a release instead.
+  `EhosPlatform` is given by `mix ehos.cluster` and the local cluster's tests. `ehosctl`, which
+  the server check runs, gives it a release instead.
   """
   @spec source() :: EhosPlatform.Source.t()
   def source, do: EhosPlatform.Source.checkout(File.cwd!())

@@ -1,16 +1,22 @@
 name: Server check
 
-# D-85: a server made from nothing in a cloud, EHOS installed by digest, ehos-ledger deployed
-# through the console's functions, Stage 10's checks run against it, and everything removed
-# (#259). Started by hand only: whoever may run workflows here (write access) decides when, and
-# no pull request, from a fork or not, ever starts it or reaches its secrets.
+# D-85: a server made from nothing in a cloud with the released ehosctl, a released EHOS installed
+# by version, ehos-ledger deployed through the console's functions, Stage 10's checks run against
+# it, optionally an upgrade to a later release, and everything removed (#259, #429). Started by
+# hand only: whoever may run workflows here (write access) decides when, and no pull request, from
+# a fork or not, ever starts it or reaches its secrets.
 on:
   workflow_dispatch:
     inputs:
-      digest:
-        description: EHOS's image index to install, sha256:…, from a Publish index job's summary
+      version:
+        description: The EHOS release to install, such as 0.5.0
         required: true
         type: string
+      upgrade_to:
+        description: A later EHOS release to upgrade it to after the checks; none to skip
+        required: false
+        type: string
+        default: ""
       provider:
         # Oracle alone until AWS and GCP get credentials in CI without long-lived keys (D-85).
         description: The cloud the server is made in
@@ -55,7 +61,8 @@ jobs:
           version-file: .tool-versions
           version-type: strict
 
-      # OpenTofu, Helm and kubectl at the versions in .tool-versions, as an operator runs them.
+      # Helm and kubectl, which the check runs itself to read the cluster, at the versions in
+      # .tool-versions. ehosctl runs its own, below.
       - uses: asdf-vm/actions/setup@b7bcd026f18772e44fe1026d729e1611cc435d47 # v4.0.1
         with:
           asdf_version: 0.19.0
@@ -69,7 +76,6 @@ jobs:
             asdf plugin update "$tool" "$commit"
             asdf install "$tool"
           done <<'PLUGINS'
-          opentofu https://github.com/virtualroot/asdf-opentofu ea1425d23da4b6d189b47b635d6910c108a33a5d
           helm https://github.com/Antiarchitect/asdf-helm 3a6dcbba19ca2a7c4bd7c43eb0e2a35736e6bce7
           kubectl https://github.com/asdf-community/asdf-kubectl 95b2e20e381b10dba52b4f66bea94fa2ee083f43
           PLUGINS
@@ -98,6 +104,46 @@ jobs:
 
       - run: mix compile
 
+      # ehosctl runs OpenTofu, Helm and kubectl as `mise exec <tool>@<pin>` (ehos-tools' T-13), as
+      # on an operator's machine. The action installs mise alone, its binary checked against the
+      # SHA-256 of 2026.9.12's linux-x64 build, as in CI's Cluster job, with no token for it; the
+      # step after installs the three pins, which `ehosctl doctor` then checks.
+      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+        env:
+          MISE_YES: "0"
+          MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}/mise-trusts-nothing
+        with:
+          version: 2026.9.12
+          sha256: e79ae57945034903aee8aa2ea66b4c7ca9cd4f4edd5a8a78a589cbae6d0f428a
+          install: false
+          cache: false
+          add_shims_to_path: false
+          github_token: ""
+          env: false
+          export_path: false
+          log_level: ""
+          working_directory: ${{ runner.temp }}
+
+      - name: Install the tools ehosctl runs, at EHOS's pins
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          mise install \
+            "opentofu@$(awk '$1 == "opentofu" { print $2 }' "$GITHUB_WORKSPACE/.tool-versions")" \
+            "helm@$(awk '$1 == "helm" { print $2 }' "$GITHUB_WORKSPACE/.tool-versions")" \
+            "kubectl@$(awk '$1 == "kubectl" { print $2 }' "$GITHUB_WORKSPACE/.tool-versions")"
+
+      # ehosctl is downloaded from ehos-tools' release, private, with a token that reads it alone,
+      # minted here: the check starts within minutes, and the token lives an hour.
+      - id: ehosctl-release
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          app-id: ${{ secrets.EHOS_CI_APP_ID }}
+          private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ehos-tools
+          permission-contents: read
+
       # Every step is in the task (Ehos.Dev.ServerCheck), which writes its timed summary to the
       # job's. It starts no step after 35 minutes and bounds every wait, so it ends, with its
       # summary, inside this bound of 60; only an `up` that itself ran past the bound would be cut
@@ -113,11 +159,34 @@ jobs:
           OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
           OCI_REGION: ${{ secrets.OCI_REGION }}
           OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
-          DIGEST: ${{ inputs.digest }}
+          VERSION: ${{ inputs.version }}
+          UPGRADE_TO: ${{ inputs.upgrade_to }}
           PROVIDER: ${{ inputs.provider }}
           GHCR_TOKEN: ${{ github.token }}
           GHCR_USERNAME: ${{ github.actor }}
-        run: mix ehos.server.check --digest "$DIGEST" --provider "$PROVIDER"
+          # The job's token reads eh-os's releases, which ehosctl and the task read; the App's
+          # reads ehos-tools', where ehosctl is downloaded from.
+          GITHUB_TOKEN: ${{ github.token }}
+          EHOSCTL_RELEASE_TOKEN: ${{ steps.ehosctl-release.outputs.token }}
+        run: |
+          set -euo pipefail
+          if [ -n "$UPGRADE_TO" ]; then
+            mix ehos.server.check --version "$VERSION" --upgrade-to "$UPGRADE_TO" --provider "$PROVIDER"
+          else
+            mix ehos.server.check --version "$VERSION" --provider "$PROVIDER"
+          fi
+
+      # A fresh token for `down`, whose ehosctl is downloaded again: the first may have lived out
+      # its hour by now.
+      - id: ehosctl-release-down
+        if: always()
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          app-id: ${{ secrets.EHOS_CI_APP_ID }}
+          private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ehos-tools
+          permission-contents: read
 
       # Whatever happened above, cancellation and the bound included.
       - name: Remove the server and everything made with it
@@ -131,6 +200,7 @@ jobs:
           OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
           OCI_REGION: ${{ secrets.OCI_REGION }}
           OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          EHOSCTL_RELEASE_TOKEN: ${{ steps.ehosctl-release-down.outputs.token }}
         run: mix ehos.server.check down
 
       # A server `down` could not remove is still billed, or holds the free tier: its encrypted

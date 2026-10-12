@@ -1,47 +1,58 @@
 defmodule Mix.Tasks.Ehos.Server.Check do
-  @shortdoc "Makes a server from nothing, installs EHOS, deploys an application and checks it"
+  @shortdoc "Makes a server from nothing with ehosctl, installs a release of EHOS and checks it"
 
   @moduledoc """
-  Stage 10's checks on a server made from nothing, without a person (#259, D-85): the server,
-  the tunnel, EHOS by digest, `ehos-ledger` deployed through the console's functions, the
-  governance plane down, G-23 measured and a restart, each step timed. See
+  Stage 10's checks on a server made from nothing, without a person (#259, D-85), as an operator
+  does them: the released `ehosctl` this repository pins (`Ehos.Dev.Ehosctl`) and a released EHOS,
+  by version (#429). `ehosctl doctor`, the server, the tunnel and its state, EHOS installed,
+  `ehos-ledger` deployed through the console's functions, the governance plane down, G-23
+  measured and a restart, each step timed; with `--upgrade-to`, the upgrade to a later release
+  too, ledger still serving, and a downgrade refused (Stage 13's closing test). See
   `Ehos.Dev.ServerCheck`. CI's Server check workflow runs it; it runs from a workstation too.
 
-      $ mix ehos.server.check --digest sha256:…   # make the server and check it
-      $ mix ehos.server.check down                # remove it, if one was made
+      $ mix ehos.server.check --version 0.5.0 --upgrade-to 0.6.0   # make the server and check it
+      $ mix ehos.server.check down                                  # remove it, if one was made
 
   The server stays after the checks, whatever they found, until `down`, which asks nothing and
   succeeds when nothing was made: run it after every check.
 
   Nothing is asked and nothing read from a keychain. It needs, in its environment:
 
+    * `EHOSCTL_RELEASE_TOKEN`, a GitHub token that reads EmpoweredHouse/ehos-tools' releases,
+      where `ehosctl` is downloaded from, and `GITHUB_TOKEN`, one that reads eh-os's, which
+      `ehosctl` reads its releases with;
     * `EHOS_STATE_PASSPHRASE`, which encrypts OpenTofu's state;
     * `GHCR_TOKEN`, a token that reads both EHOS's and ehos-ledger's packages, and
       `GHCR_USERNAME`, its user;
     * the provider's credentials: on Oracle, `~/.oci/config`, or `OCI_TENANCY_OCID`,
       `OCI_USER_OCID`, `OCI_FINGERPRINT`, `OCI_REGION` and `OCI_PRIVATE_KEY`, from which it is
-      written (`Ehos.Dev.ServerCheck.oci_credentials/1`); on AWS and GCP, as `mix ehos.server`
-      reads them.
+      written (`Ehos.Dev.ServerCheck.oci_credentials/1`); on AWS and GCP, as `ehosctl server`
+      reads them;
+    * mise, which `ehosctl` runs OpenTofu, Helm and kubectl through, at the versions it pins.
 
   ## Options
 
-    * `--digest` — EHOS's image index, `sha256:…`, from the summary of CI's Publish index job.
+    * `--version` — the EHOS release to install, `0.5.0`: it must be a release, which is checked
+      before anything is made.
+    * `--upgrade-to` — a later release to upgrade it to after the checks.
     * `--name` — the installation, `#{Ehos.Dev.ServerCheck.default_name()}` unless given.
     * `--ssh-key` — the key to log in with, `~/.ssh/ehos_<name>` unless given; made when missing.
     * `--summary` — a file the run's Markdown summary is appended to. Unless given,
       `GITHUB_STEP_SUMMARY` when set, as in a GitHub Actions job.
     * `--provider`, `--region`, `--aws-profile`, `--gcp-project`, `--ssh-from`,
-      `--availability-domain` — as for `mix ehos.server up`.
+      `--availability-domain` — as for `ehosctl server up`.
   """
 
   use Mix.Task
   use Boundary, classify_to: Ehos.Dev
 
+  alias Ehos.Dev.Ehosctl
+  alias Ehos.Dev.Release
   alias Ehos.Dev.ServerCheck
-  alias EhosPlatform.Install
 
   @switches [
-    digest: :string,
+    version: :string,
+    upgrade_to: :string,
     name: :string,
     provider: :string,
     region: :string,
@@ -53,7 +64,7 @@ defmodule Mix.Tasks.Ehos.Server.Check do
     summary: :string
   ]
 
-  @usage "Usage: mix ehos.server.check --digest sha256:… | mix ehos.server.check down"
+  @usage "Usage: mix ehos.server.check --version V [--upgrade-to W] | mix ehos.server.check down"
 
   @impl Mix.Task
   def run(args) do
@@ -64,7 +75,8 @@ defmodule Mix.Tasks.Ehos.Server.Check do
     opts =
       options
       |> Keyword.take([
-        :digest,
+        :version,
+        :upgrade_to,
         :provider,
         :region,
         :aws_profile,
@@ -75,7 +87,9 @@ defmodule Mix.Tasks.Ehos.Server.Check do
       |> Keyword.put(:ssh_from, Keyword.get_values(options, :ssh_from))
 
     result =
-      with :ok <- ServerCheck.oci_credentials(), do: command(commands, options, opts)
+      with :ok <- check_command(commands, opts),
+           :ok <- ServerCheck.oci_credentials(),
+           do: command(commands, options, opts)
 
     case result do
       :ok -> :ok
@@ -83,24 +97,38 @@ defmodule Mix.Tasks.Ehos.Server.Check do
     end
   end
 
+  # What can be refused without the network or a binary is refused first.
+  defp check_command(["down"], _opts), do: :ok
+  defp check_command([], opts), do: if(opts[:version], do: :ok, else: Mix.raise(@usage))
+  defp check_command(_other, _opts), do: Mix.raise(@usage)
+
+  # The pinned release's binary, in this checkout's `_build`, checked by its SHA-256.
+  defp ehosctl do
+    token = System.get_env("EHOSCTL_RELEASE_TOKEN", "")
+
+    if token == "",
+      do:
+        {:error,
+         "Set EHOSCTL_RELEASE_TOKEN to a GitHub token that reads EmpoweredHouse/ehos-tools' " <>
+           "releases, where ehosctl #{Ehosctl.version()} is downloaded from"},
+      else: Ehosctl.binary(Path.expand("_build/ehosctl/#{Ehosctl.version()}"), token)
+  end
+
+  # The binary only when a server was made, so `down` after a run that made nothing needs no
+  # token.
   defp command(["down"], _options, opts) do
-    with {:ok, message} <- ServerCheck.down(opts), do: Mix.shell().info(message)
+    with {:ok, message} <- ServerCheck.down(Keyword.put(opts, :binary, &ehosctl/0)),
+         do: Mix.shell().info(message)
   end
 
   defp command([], options, opts) do
-    if is_nil(opts[:digest]), do: Mix.raise(@usage)
-
-    # Checked before a server is made, which a digest refused only at the install would waste.
-    case Install.digest(opts[:digest]) do
-      {:ok, _digest} -> :ok
-      {:error, message} -> Mix.raise(message)
-    end
-
     key = Keyword.get(options, :ssh_key, "~/.ssh/ehos_#{opts[:name]}")
 
-    with {:ok, key} <- ServerCheck.ssh_key(key) do
-      {outcome, steps} = ServerCheck.run(Keyword.put(opts, :ssh_key, key))
-      summary = ServerCheck.summary(steps, Keyword.take(opts, [:digest, :provider]))
+    with {:ok, binary} <- ehosctl(),
+         :ok <- releases(opts),
+         {:ok, key} <- ServerCheck.ssh_key(key) do
+      {outcome, steps} = ServerCheck.run(Keyword.merge(opts, ssh_key: key, binary: binary))
+      summary = ServerCheck.summary(steps, Keyword.take(opts, [:version, :upgrade_to, :provider]))
       Mix.shell().info(summary)
       write_summary(options[:summary] || System.get_env("GITHUB_STEP_SUMMARY"), summary)
 
@@ -115,7 +143,29 @@ defmodule Mix.Tasks.Ehos.Server.Check do
     end
   end
 
-  defp command(_other, _options, _opts), do: Mix.raise(@usage)
+  # Each version named is a release of EHOS that names an image and a chart, read before a
+  # server is made, which a version refused only at the install would waste; and the upgrade goes
+  # up.
+  defp releases(opts) do
+    token = System.get_env("GITHUB_TOKEN", "")
+
+    with :ok <- given(token),
+         {:ok, from} <- Release.find(opts[:version], token),
+         do: upgrade_release(from, opts[:upgrade_to], token)
+  end
+
+  defp given(""), do: {:error, "Set GITHUB_TOKEN to a token that reads EmpoweredHouse/eh-os"}
+  defp given(_token), do: :ok
+
+  defp upgrade_release(_from, nil, _token), do: :ok
+
+  defp upgrade_release(from, to, token) do
+    with {:ok, to} <- Release.find(to, token) do
+      if Version.compare(to.version, from.version) == :gt,
+        do: :ok,
+        else: {:error, "--upgrade-to #{to.version} is not later than --version #{from.version}"}
+    end
+  end
 
   # sobelow_skip ["Traversal.FileModule"]
   defp write_summary(nil, _summary), do: :ok

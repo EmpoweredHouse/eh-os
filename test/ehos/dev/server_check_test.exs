@@ -7,6 +7,7 @@ defmodule Ehos.Dev.ServerCheckTest do
   import Mox
 
   alias Ehos.Dev.CommandRunnerMock
+  alias Ehos.Dev.Ehosctl
   alias Ehos.Dev.ServerCheck
   alias EhosPlatform.Server.Provider
 
@@ -43,40 +44,29 @@ defmodule Ehos.Dev.ServerCheckTest do
     Process.put(:governance, :up)
 
     opts = [
-      digest: @digest,
-      token: "ghcr-token",
-      username: "octocat",
+      version: "0.5.0",
       home: home,
       provider: "oci",
       ssh_key: Path.join(tmp_dir, "id_ed25519"),
-      replace: true,
+      ssh_from: ["198.51.100.4", "198.51.100.5"],
       runner: CommandRunnerMock,
       # Time passes only when the run sleeps, and a second as each step starts: what a test reads
       # of it does not depend on how often the run looks at the clock.
       sleep: &advance/1,
       clock: fn -> Process.get(:now, 0) end,
       progress: fn _step -> advance(1_000) end,
-      up: fn opts ->
-        send(test_pid, {:up, opts})
-        File.mkdir_p!(dir)
-        File.write!(Path.join(dir, "server.tfvars.json"), "{}")
-        {:ok, "The server ehos-check is up at #{@address} with k3s."}
-      end,
-      tunnel: fn opts ->
-        send(test_pid, {:tunnel, opts})
-        File.write!(Path.join(dir, "tunnel.json"), ~s({"address":"#{@address}","port":16443}))
-        {:ok, "The tunnel is open"}
-      end,
-      install: fn opts ->
-        send(test_pid, {:install, opts})
-        File.write!(Path.join(dir, "install.json"), ~s({"host":"#{@host}"}))
-        {:ok, "EHOS is running"}
+      ehosctl: fn args ->
+        send(test_pid, {:ehosctl, args})
+        ehosctl(dir, args)
       end,
       remote: &remote/2,
       http: &http/1
     ]
 
-    stub(CommandRunnerMock, :run, fn "kubectl", args -> kubectl(args) end)
+    stub(CommandRunnerMock, :run, fn
+      "kubectl", args -> kubectl(args)
+      "helm", args -> helm(args)
+    end)
 
     %{opts: opts, dir: dir}
   end
@@ -87,8 +77,10 @@ defmodule Ehos.Dev.ServerCheckTest do
       assert {:ok, steps} = ServerCheck.run(opts)
 
       assert Enum.map(steps, &{&1.id, &1.outcome}) == [
+               {"doctor", :passed},
                {"server", :passed},
                {"tunnel", :passed},
+               {"status", :passed},
                {"install", :passed},
                {"deploy", :passed},
                {"serving", :passed},
@@ -99,13 +91,32 @@ defmodule Ehos.Dev.ServerCheckTest do
 
       assert Enum.all?(steps, &(is_integer(&1.ms) and &1.ms > 0))
 
-      # The installation `check`, never replaced, and EHOS by the digest with the pull credential.
-      assert_received {:up, up}
-      assert up[:name] == "check" and up[:provider] == "oci"
-      refute Keyword.has_key?(up, :replace)
-      assert_received {:install, install}
-      assert install[:digest] == @digest and install[:token] == "ghcr-token"
-      assert install[:username] == "octocat"
+      # ehosctl, as an operator runs it: the installation `check`, made from the release's
+      # modules and never replaced, and EHOS by version.
+      assert_received {:ehosctl, ["doctor"]}
+
+      assert_received {:ehosctl,
+                       [
+                         "server",
+                         "up",
+                         "--installation",
+                         "check",
+                         "--version",
+                         "0.5.0",
+                         "--provider",
+                         "oci",
+                         "--ssh-key",
+                         _key,
+                         "--ssh-from",
+                         "198.51.100.4",
+                         "--ssh-from",
+                         "198.51.100.5"
+                       ]}
+
+      assert_received {:ehosctl, ["server", "tunnel", "--installation", "check"]}
+      assert_received {:ehosctl, ["server", "status", "--installation", "check"]}
+      assert_received {:ehosctl, ["install", "--installation", "check", "--version", "0.5.0"]}
+      refute_received {:ehosctl, ["upgrade" | _]}
 
       g23 = Enum.find(steps, &(&1.id == "g23"))
       assert g23.detail =~ "pod 1 reached it until 2 ms, refused from 55 ms"
@@ -169,15 +180,15 @@ defmodule Ehos.Dev.ServerCheckTest do
     end
 
     test "stops at the first step that fails, and reports the rest as not run", %{opts: opts} do
-      opts = Keyword.put(opts, :install, fn _opts -> {:error, "`helm` failed"} end)
+      opts = answering(opts, ["install"], fn _args -> {:error, "`helm` failed"} end)
 
       assert {:error, steps} = ServerCheck.run(opts)
 
       assert Enum.map(steps, & &1.outcome) ==
-               [:passed, :passed, :failed, :not_run, :not_run, :not_run, :not_run, :not_run]
+               [:passed, :passed, :passed, :passed, :failed] ++ List.duplicate(:not_run, 5)
 
-      assert Enum.at(steps, 2).detail == "`helm` failed"
-      assert Enum.at(steps, 3).ms == nil
+      assert Enum.at(steps, 4).detail == "`helm` failed"
+      assert Enum.at(steps, 5).ms == nil
     end
 
     test "shows a failed console script without its credentials or sign-in links", %{opts: opts} do
@@ -327,13 +338,14 @@ defmodule Ehos.Dev.ServerCheckTest do
 
     test "says how long a wait lasted when the run's budget cut it short", %{opts: opts} do
       # The reboot ends about 45 minutes into a run of 35: the wait for the server to come back
-      # may last until 15 minutes past the budget, 50 minutes in, not 10 minutes more. Each step
-      # before it took a second.
+      # may last until 15 minutes past the budget, 50 minutes in, not 10 minutes more. Each of the
+      # ten steps up to it took a second, two more than before `doctor` and `status`, which the
+      # times below take back.
       for {after_reboot, says} <- [
-            {45 * 60_000,
+            {45 * 60_000 - 2_000,
              "The server did not come back within 5 minutes: the run's budget left no more " <>
                "of the 10 minutes it waits"},
-            {45 * 60_000 + 30_000,
+            {45 * 60_000 + 28_000,
              "The server did not come back within 4 min 30 s: the run's budget left no more " <>
                "of the 10 minutes it waits"},
             {55 * 60_000,
@@ -358,19 +370,19 @@ defmodule Ehos.Dev.ServerCheckTest do
 
     test "reports a step that raises as failed, with the summary still written", %{opts: opts} do
       # The message of a KeyError or MatchError may hold the step's options: it is not shown.
-      install = fn opts -> raise KeyError, key: :nothing, term: opts end
+      install = fn args -> raise KeyError, key: :nothing, term: args ++ ["ghcr-token"] end
 
-      assert {:error, steps} = ServerCheck.run(Keyword.put(opts, :install, install))
-      assert Enum.at(steps, 2).detail == "The step raised KeyError"
+      assert {:error, steps} = ServerCheck.run(answering(opts, ["install"], install))
+      assert Enum.at(steps, 4).detail == "The step raised KeyError"
       refute ServerCheck.summary(steps) =~ "ghcr-token"
 
-      tunnel = fn _opts -> exit(:noproc) end
-      assert {:error, steps} = ServerCheck.run(Keyword.put(opts, :tunnel, tunnel))
-      assert Enum.at(steps, 1).detail == "The step ended with exit"
+      tunnel = fn _args -> exit(:noproc) end
+      assert {:error, steps} = ServerCheck.run(answering(opts, ["server", "tunnel"], tunnel))
+      assert Enum.at(steps, 2).detail == "The step ended with exit"
 
-      install = fn _opts -> :ok end
-      assert {:error, steps} = ServerCheck.run(Keyword.put(opts, :install, install))
-      assert Enum.at(steps, 2).detail == "The step returned neither a result nor an error"
+      install = fn _args -> :ok end
+      assert {:error, steps} = ServerCheck.run(answering(opts, ["install"], install))
+      assert Enum.at(steps, 4).detail == "The step returned neither a result nor an error"
     end
 
     test "writes into the probe only the address it parsed, never a scope beside it", %{
@@ -487,16 +499,17 @@ defmodule Ehos.Dev.ServerCheckTest do
 
     test "after the restart, sends its requests to the address the tunnel reads again",
          %{opts: opts, dir: dir} do
-      tunnel = opts[:tunnel]
+      fake = opts[:ehosctl]
 
-      moved = fn opts ->
-        result = tunnel.(opts)
+      moved =
+        answering(opts, ["server", "tunnel"], fn args ->
+          result = fake.(args)
 
-        if Process.get(:boot) == "boot-2",
-          do: File.write!(Path.join(dir, "tunnel.json"), ~s({"address":"203.0.113.8"}))
+          if Process.get(:boot) == "boot-2",
+            do: File.write!(Path.join(dir, "tunnel.json"), ~s({"address":"203.0.113.8"}))
 
-        result
-      end
+          result
+        end)
 
       http = fn request ->
         host = URI.parse(request[:url]).host
@@ -504,7 +517,7 @@ defmodule Ehos.Dev.ServerCheckTest do
         http(Keyword.put(request, :url, String.replace(request[:url], host, @address)))
       end
 
-      assert {:ok, _steps} = ServerCheck.run(Keyword.merge(opts, tunnel: moved, http: http))
+      assert {:ok, _steps} = ServerCheck.run(Keyword.put(moved, :http, http))
       assert hd(Process.get(:hosts)) == "203.0.113.8"
     end
 
@@ -530,7 +543,7 @@ defmodule Ehos.Dev.ServerCheckTest do
 
     test "says when the tunnel's record names no address", %{opts: opts} do
       assert {:error, steps} =
-               ServerCheck.run(Keyword.put(opts, :tunnel, fn _opts -> {:ok, ""} end))
+               ServerCheck.run(answering(opts, ["server", "tunnel"], fn _args -> {:ok, ""} end))
 
       assert Enum.find(steps, &(&1.id == "tunnel")).detail =~
                "tunnel.json does not say the address"
@@ -562,14 +575,25 @@ defmodule Ehos.Dev.ServerCheckTest do
       progress = fn _step -> advance(60_000) end
       {:ok, steps} = ServerCheck.run(Keyword.put(opts, :progress, progress))
 
-      summary = ServerCheck.summary(steps, digest: @digest, provider: "oci")
-      assert summary =~ "EHOS `#{@digest}` on `oci`, with `#{ServerCheck.ledger_image()}`"
-      assert summary =~ "| Server made from nothing (`mix ehos.server up`) | passed | 1 min 0 s |"
+      summary = ServerCheck.summary(steps, version: "0.5.0", provider: "oci")
+
+      assert summary =~
+               "EHOS `0.5.0` on `oci`, with `ehosctl` #{Ehosctl.version()} and " <>
+                 "`#{ServerCheck.ledger_image()}`"
+
+      assert summary =~ "| Server made from nothing (`ehosctl server up`) | passed | 1 min 0 s |"
+
+      upgraded = ServerCheck.summary(steps, version: "0.5.0", upgrade_to: "0.6.0")
+      assert upgraded =~ "EHOS `0.5.0`, upgraded to `0.6.0`, on `oci`"
       assert summary =~ "**From nothing to the application serving: 5.0 min**, against 23.4 min"
     end
 
     test "says when the application never served", %{opts: opts} do
-      opts = Keyword.put(opts, :up, fn _opts -> {:error, "Out of host capacity | try again"} end)
+      opts =
+        answering(opts, ["server", "up"], fn _args ->
+          {:error, "Out of host capacity | try again"}
+        end)
+
       {:error, steps} = ServerCheck.run(opts)
 
       summary = ServerCheck.summary(steps)
@@ -581,26 +605,18 @@ defmodule Ehos.Dev.ServerCheckTest do
   end
 
   describe "down/1" do
-    test "removes the server a run made, without asking", %{opts: opts, dir: dir} do
+    test "removes the server a run made with ehosctl, without asking", %{opts: opts, dir: dir} do
       File.mkdir_p!(dir)
       File.write!(Path.join(dir, "server.tfvars.json"), "{}")
-      test_pid = self()
 
-      down = fn opts ->
-        send(test_pid, {:down, opts})
-        {:ok, "removed"}
-      end
-
-      assert {:ok, "removed"} = ServerCheck.down(Keyword.put(opts, :down, down))
-      assert_received {:down, down_opts}
-      assert down_opts[:name] == "check"
+      assert {:ok, "removed"} = ServerCheck.down(opts)
+      assert_received {:ehosctl, ["server", "down", "--installation", "check", "--yes"]}
     end
 
     test "succeeds without removing anything when no server was made", %{opts: opts} do
-      down = fn _opts -> flunk("nothing was made") end
-
-      assert {:ok, message} = ServerCheck.down(Keyword.put(opts, :down, down))
+      assert {:ok, message} = ServerCheck.down(opts)
       assert message =~ "No server ehos-check was made"
+      refute_received {:ehosctl, _args}
     end
 
     test "refuses a name that cannot be an installation's before looking for its files", %{
@@ -610,12 +626,80 @@ defmodule Ehos.Dev.ServerCheckTest do
       # A server.tfvars.json outside the installations, which `../x` would reach.
       File.mkdir_p!(Path.join(tmp_dir, "x"))
       File.write!(Path.join([tmp_dir, "x", "server.tfvars.json"]), "{}")
-      down = fn _opts -> flunk("nothing is removed by that name") end
 
-      assert {:error, message} =
-               ServerCheck.down(Keyword.merge(opts, name: "../x", down: down))
-
+      assert {:error, message} = ServerCheck.down(Keyword.put(opts, :name, "../x"))
       assert message =~ "2 to 16 lowercase letters"
+      refute_received {:ehosctl, _args}
+    end
+  end
+
+  describe "run/1 with an upgrade" do
+    test "upgrades to the later release, finds ledger serving with its credentials, and is refused the way back",
+         %{opts: opts} do
+      assert {:ok, steps} = ServerCheck.run(Keyword.put(opts, :upgrade_to, "0.6.0"))
+
+      assert Enum.map(Enum.take(steps, -3), &{&1.id, &1.outcome}) == [
+               {"upgrade", :passed},
+               {"upgraded", :passed},
+               {"downgrade", :passed}
+             ]
+
+      assert_received {:ehosctl, ["upgrade", "--installation", "check", "--to", "0.6.0", "--yes"]}
+
+      assert_received {:ehosctl, ["upgrade", "--installation", "check", "--to", "0.5.0"]}
+      downgrade = List.last(steps)
+      assert downgrade.detail =~ "Refused: ehosctl: check runs EHOS 0.6.0, and 0.5.0 is older"
+
+      # The clerk's credential from the first deploy, after the restart's, still verifies.
+      assert {"Bearer clerk-2", 200, :up} = List.last(Process.get(:ledger))
+    end
+
+    test "fails when the cluster says another version runs after the upgrade", %{opts: opts} do
+      Process.put(:upgrade_records, "0.5.0")
+      assert {:error, steps} = ServerCheck.run(Keyword.put(opts, :upgrade_to, "0.6.0"))
+      upgrade = Enum.find(steps, &(&1.id == "upgrade"))
+      assert upgrade.outcome == :failed
+      assert upgrade.detail =~ "the cluster says EHOS 0.5.0 runs, not 0.6.0"
+    end
+
+    test "fails when the downgrade is not refused", %{opts: opts} do
+      Process.put(:downgrade_allowed, true)
+      assert {:error, steps} = ServerCheck.run(Keyword.put(opts, :upgrade_to, "0.6.0"))
+      assert List.last(steps).detail =~ "`ehosctl upgrade --to 0.5.0` was not refused"
+    end
+  end
+
+  describe "run/1 running the binary" do
+    test "refuses a name that cannot be an installation's before it makes any directory", %{
+      opts: opts,
+      tmp_dir: tmp_dir
+    } do
+      opts =
+        opts
+        |> Keyword.delete(:ehosctl)
+        |> Keyword.merge(binary: "/bin/ehosctl", name: "../x")
+
+      assert {:error, [doctor | _]} = ServerCheck.run(opts)
+      assert doctor.detail =~ "2 to 16 lowercase letters"
+      refute File.exists?(Path.join(tmp_dir, "x"))
+    end
+
+    test "runs ehosctl with its configuration in the installation's directory, and says how it failed",
+         %{opts: opts, dir: dir} do
+      opts = opts |> Keyword.delete(:ehosctl) |> Keyword.put(:binary, "/bin/ehosctl")
+      test_pid = self()
+
+      expect(CommandRunnerMock, :run_env, fn "/bin/ehosctl", ["doctor"], env ->
+        send(test_pid, {:env, env})
+        {"helm: missing\n", 1}
+      end)
+
+      assert {:error, [doctor | _]} = ServerCheck.run(opts)
+      assert doctor.detail =~ "`ehosctl doctor` failed with exit status 1:\nhelm: missing"
+      assert_received {:env, env}
+      assert {"EHOSCTL_CONFIG_DIR", Path.join(dir, "ehosctl")} in env
+      assert {"EHOSCTL_INSTALLATION", nil} in env
+      assert {"MISE_IGNORED_CONFIG_PATHS", File.cwd!()} in env
     end
   end
 
@@ -699,6 +783,64 @@ defmodule Ehos.Dev.ServerCheckTest do
       assert {:error, "`ssh-keygen` is not installed"} =
                ServerCheck.ssh_key(path, CommandRunnerMock)
     end
+  end
+
+  # The fake ehosctl of `opts`, with the commands that start with `prefix` answered by `answer`.
+  defp answering(opts, prefix, answer) do
+    fake = opts[:ehosctl]
+
+    Keyword.put(opts, :ehosctl, fn args ->
+      if List.starts_with?(args, prefix), do: answer.(args), else: fake.(args)
+    end)
+  end
+
+  # ehosctl, as it answers on a server, writing what it leaves beside the installation.
+  defp ehosctl(dir, ["server", "up" | _]) do
+    File.mkdir_p!(dir)
+    File.write!(Path.join(dir, "server.tfvars.json"), "{}")
+    {:ok, "==> Making the server\nThe server ehos-check is up at #{@address} with k3s."}
+  end
+
+  defp ehosctl(dir, ["server", "tunnel" | _]) do
+    File.write!(Path.join(dir, "tunnel.json"), ~s({"address":"#{@address}","port":16443}))
+    File.write!(Path.join(dir, "kubeconfig"), "{}")
+    {:ok, "The tunnel is open"}
+  end
+
+  defp ehosctl(_dir, ["server", "status" | _]),
+    do: {:ok, "ehos-check at #{@address}: 2 CPUs, 12 GB\nk3s: Ready"}
+
+  defp ehosctl(dir, ["install" | _]) do
+    File.write!(Path.join(dir, "install.json"), ~s({"host":"#{@host}"}))
+    Process.put(:runs, "0.5.0")
+    {:ok, "EHOS is running"}
+  end
+
+  defp ehosctl(_dir, ["upgrade", "--installation", "check", "--to", to, "--yes"]) do
+    Process.put(:runs, Process.get(:upgrade_records, to))
+    {:ok, "check runs EHOS 0.5.0; moving it to #{to}."}
+  end
+
+  defp ehosctl(_dir, ["upgrade", "--installation", "check", "--to", to]) do
+    if Process.get(:downgrade_allowed),
+      do: {:ok, "moved"},
+      else:
+        {:error,
+         "`ehosctl upgrade --installation check --to #{to}` failed with exit status 2:\n" <>
+           "ehosctl: check runs EHOS #{Process.get(:runs)}, and #{to} is older. Nothing was " <>
+           "changed."}
+  end
+
+  defp ehosctl(_dir, ["server", "down" | _]), do: {:ok, "removed"}
+  defp ehosctl(_dir, ["doctor"]), do: {:ok, "helm 4.3.0 ok"}
+
+  # What the Helm release records, as `EhosPlatform.Install.installed/1` reads it.
+  defp helm(["history" | _]),
+    do: {~s([{"revision":1,"status":"superseded"},{"revision":2,"status":"deployed"}]), 0}
+
+  defp helm(["get", "values" | _]) do
+    version = Process.get(:runs, "0.5.0")
+    {Jason.encode!(%{"installed" => %{"version" => version, "image" => "i", "chart" => "c"}}), 0}
   end
 
   # A server with EHOS installed, as kubectl sees it.

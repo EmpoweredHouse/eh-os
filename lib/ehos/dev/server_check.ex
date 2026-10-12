@@ -1,22 +1,28 @@
 defmodule Ehos.Dev.ServerCheck do
   @moduledoc """
-  Stage 10's checks on a server made from nothing, by one command: `mix ehos.server.check`
-  (#259, D-85). It does what a person did by hand on #233, in the same order, each step timed, so
-  a run can be compared with Stage 10's 23.4 minutes:
+  Stage 10's checks on a server made from nothing, by one command: `mix ehos.server.check` (#259,
+  D-85). It does what an operator does, with the released `ehosctl` this repository pins
+  (`Ehos.Dev.Ehosctl`) and a released EHOS, by version, never a checkout (#429), each step timed,
+  so a run can be compared with Stage 10's 23.4 minutes:
 
-    1. the server made from nothing (`EhosPlatform.Server.up/1`);
-    2. the tunnel to its API server (`EhosPlatform.Server.tunnel/1`);
-    3. EHOS installed by digest (`EhosPlatform.Install.server/1`);
-    4. `ehos-ledger` deployed through the functions the console calls, by the script the Cluster
+    1. `ehosctl doctor`: the tools the platform plane runs, and the provider's credentials;
+    2. the server made from nothing (`ehosctl server up`);
+    3. the tunnel to its API server (`ehosctl server tunnel`), and the server's state read back
+       (`ehosctl server status`);
+    4. EHOS installed by version (`ehosctl install`);
+    5. `ehos-ledger` deployed through the functions the console calls, by the script the Cluster
        job's closing test runs in the governance pod (`Ehos.FirstDeployment`);
-    5. ledger serving at its address: a command recorded with a credential EHOS issued;
-    6. the governance plane down (P-7, FM-11): the console answers 503 and refuses a deployment,
+    6. ledger serving at its address: a command recorded with a credential EHOS issued;
+    7. the governance plane down (P-7, FM-11): the console answers 503 and refuses a deployment,
        ledger still decides with the credentials issued before, and the governance plane is put
        back;
-    7. G-23 measured, not asserted: three pods in the environment try the governance pod
+    8. G-23 measured, not asserted: three pods in the environment try the governance pod
        directly from their first instant, and how long they got through is recorded;
-    8. the server restarted: how long until the console, then ledger, answer again, and an entry
-       recorded after it with a fresh credential.
+    9. the server restarted: how long until the console, then ledger, answer again, and an entry
+       recorded after it with a fresh credential;
+   10. with `:upgrade_to`, EHOS upgraded to that release (`ehosctl upgrade`), ledger still serving
+       with the credentials issued before it, and a downgrade back refused: Stage 13's closing
+       test.
 
   A step that fails stops the run, and the steps after it are reported as not run. Removing the
   server is not a step but `down/1`, which a CI job runs whatever happened before (D-85).
@@ -26,6 +32,7 @@ defmodule Ehos.Dev.ServerCheck do
   repository, so this and the Cluster job's closing test deploy the same way.
   """
 
+  alias Ehos.Dev.Ehosctl
   alias EhosPlatform.CommandRunner
   alias EhosPlatform.Install
   alias EhosPlatform.Server
@@ -98,16 +105,21 @@ defmodule Ehos.Dev.ServerCheck do
 
   ## Options
 
-    * `:digest` — EHOS's image index, `sha256:…` (required).
+    * `:version` — the EHOS release to install, `0.6.0` (required).
+    * `:upgrade_to` — a later release to upgrade it to, after the checks; none unless given.
     * `:name` — the installation. Defaults to `#{@default_name}`, so a person's own `trial` is
       never touched.
-    * `:token` and `:username` — the pull credential for `ghcr.io`, which must read both EHOS's
-      and ehos-ledger's packages. Default to `GHCR_TOKEN` and `GHCR_USERNAME`.
-    * The options of `EhosPlatform.Server.up/1`, passed on to it: `:provider`, `:region`, `:ssh_key`,
-      `:ssh_from` and the rest, never `:replace`.
-    * `:up`, `:tunnel`, `:install`, `:remote` — the functions the steps call. Default to
-      `EhosPlatform.Server`'s and `EhosPlatform.Install`'s; for tests.
-    * `:runner`, `:progress`, `:sleep` — as for `EhosPlatform.Server`.
+    * `:binary` — the `ehosctl` binary to run, as `Ehos.Dev.Ehosctl.binary/3` downloaded it, or
+      a function that downloads it, `{:ok, path}` or `{:error, message}`, when it is needed. It
+      takes `EHOS_STATE_PASSPHRASE`, `GHCR_TOKEN`, `GHCR_USERNAME` and the GitHub token that reads
+      eh-os's releases from this process's environment.
+    * `ehosctl server up`'s options, passed on to it: `:provider`, `:region`, `:aws_profile`,
+      `:gcp_project`, `:ssh_key`, `:ssh_from` and `:availability_domain`, never `--replace`.
+    * `:ehosctl` — runs `ehosctl` with a list of arguments, `{:ok, output}` or `{:error,
+      message}`. Defaults to running `:binary`; for tests.
+    * `:remote` — runs a command on the server over SSH. Defaults to `EhosPlatform.Server`'s; for
+      tests.
+    * `:runner`, `:progress`, `:sleep`, `:home` — as for `EhosPlatform.Server`.
     * `:http` — makes one HTTPS request from Req's options. Defaults to Req; for tests.
     * `:budget` — minutes after which no step is started, 35 unless given. A step started before
       then runs to its own bounds.
@@ -115,16 +127,19 @@ defmodule Ehos.Dev.ServerCheck do
   """
   @spec run(keyword()) :: {:ok | :error, [step()]}
   def run(opts) do
-    steps = [
-      {"server", "Server made from nothing (`mix ehos.server up`)", &make_server/1},
-      {"tunnel", "Tunnel to its API server", &open_tunnel/1},
-      {"install", "EHOS installed (`mix ehos.install`)", &install/1},
-      {"deploy", "ehos-ledger deployed through the console's functions", &deploy/1},
-      {"serving", "ehos-ledger serving at its address", &serving/1},
-      {"governance_down", "Governance plane down (P-7, FM-11)", &governance_down/1},
-      {"g23", "G-23 measured", &g23/1},
-      {"restart", "Server restarted", &restart/1}
-    ]
+    steps =
+      [
+        {"doctor", "The platform plane's tools (`ehosctl doctor`)", &doctor/1},
+        {"server", "Server made from nothing (`ehosctl server up`)", &make_server/1},
+        {"tunnel", "Tunnel to its API server (`ehosctl server tunnel`)", &open_tunnel/1},
+        {"status", "The server read back (`ehosctl server status`)", &status/1},
+        {"install", "EHOS #{opts[:version]} installed (`ehosctl install`)", &install/1},
+        {"deploy", "ehos-ledger deployed through the console's functions", &deploy/1},
+        {"serving", "ehos-ledger serving at its address", &serving/1},
+        {"governance_down", "Governance plane down (P-7, FM-11)", &governance_down/1},
+        {"g23", "G-23 measured", &g23/1},
+        {"restart", "Server restarted", &restart/1}
+      ] ++ upgrade_steps(opts[:upgrade_to])
 
     ctx = context(opts)
     ctx = Map.put(ctx, :deadline, ctx.clock.() + Keyword.get(opts, :budget, 35) * 60_000)
@@ -132,6 +147,15 @@ defmodule Ehos.Dev.ServerCheck do
     outcome = if Enum.all?(results, &(&1.outcome == :passed)), do: :ok, else: :error
     {outcome, results}
   end
+
+  defp upgrade_steps(nil), do: []
+
+  defp upgrade_steps(version),
+    do: [
+      {"upgrade", "EHOS upgraded to #{version} (`ehosctl upgrade`)", &upgrade/1},
+      {"upgraded", "ehos-ledger serving after the upgrade, with its credentials", &upgraded/1},
+      {"downgrade", "A downgrade refused", &downgrade/1}
+    ]
 
   defp run_step({id, title, _fun}, :stopped) do
     {%{id: id, title: title, outcome: :not_run, ms: nil, detail: "An earlier step failed"},
@@ -180,20 +204,23 @@ defmodule Ehos.Dev.ServerCheck do
   end
 
   @doc """
-  Removes the installation's server when a run made one: `EhosPlatform.Server.down/1`, without a
+  Removes the installation's server when a run made one: `ehosctl server down --yes`, without a
   question. When nothing was made, no variables were written, it says so and succeeds, so a CI
-  job can run it whatever happened before. Takes `run/1`'s options, and `:down`, the function it
-  calls, for tests.
+  job can run it whatever happened before. Takes `run/1`'s options.
   """
   @spec down(keyword()) :: {:ok, String.t()} | {:error, String.t()}
   def down(opts) do
-    name = Keyword.get(opts, :name, @default_name)
-    server_opts = server_opts(opts, name)
+    ctx = context(opts)
 
     cond do
-      not Server.valid_name?(name) -> {:error, Server.name_rule()}
-      Server.made?(server_opts) -> Keyword.get(opts, :down, &Server.down/1).(server_opts)
-      true -> {:ok, "No server ehos-#{name} was made, so nothing is removed"}
+      not Server.valid_name?(ctx.name) ->
+        {:error, Server.name_rule()}
+
+      Server.made?(ctx.server_opts) ->
+        ctx.ehosctl.(["server", "down", "--installation", ctx.name, "--yes"])
+
+      true ->
+        {:ok, "No server ehos-#{ctx.name} was made, so nothing is removed"}
     end
   end
 
@@ -211,12 +238,55 @@ defmodule Ehos.Dev.ServerCheck do
       sleep: Keyword.get(opts, :sleep, &Process.sleep/1),
       clock: Keyword.get(opts, :clock, fn -> System.monotonic_time(:millisecond) end),
       http: Keyword.get(opts, :http, &request/1),
-      up: Keyword.get(opts, :up, &Server.up/1),
-      tunnel: Keyword.get(opts, :tunnel, &Server.tunnel/1),
-      install: Keyword.get(opts, :install, &Install.server/1),
+      ehosctl: Keyword.get_lazy(opts, :ehosctl, fn -> &run_ehosctl(opts, name, &1) end),
       remote: Keyword.get(opts, :remote, &Server.remote/2)
     }
   end
+
+  # The pinned binary, with what it reads from the environment as this process has it, and its
+  # configuration in the installation's directory, so a run never writes a person's own
+  # (`EHOSCTL_CONFIG_DIR`) nor follows one they chose (`EHOSCTL_INSTALLATION`). mise, which it
+  # runs its tools through, is told to ignore this checkout's .tool-versions, which names Erlang,
+  # Elixir and the cluster's tools that `mise exec` would otherwise install first.
+  # The name is held to the installation's rule before its directory is made.
+  defp run_ehosctl(opts, name, args) do
+    if Server.valid_name?(name),
+      do: run_valid_ehosctl(opts, name, args),
+      else: {:error, Server.name_rule()}
+  end
+
+  # sobelow_skip ["Traversal.FileModule"]
+  defp run_valid_ehosctl(opts, name, args) do
+    runner = Keyword.get(opts, :runner, CommandRunner.System)
+    dir = opts |> Keyword.get(:home, "~/.ehos") |> Path.expand() |> Path.join(name)
+
+    env = [
+      {"EHOSCTL_CONFIG_DIR", Path.join(dir, "ehosctl")},
+      {"EHOSCTL_INSTALLATION", nil},
+      {"MISE_IGNORED_CONFIG_PATHS", File.cwd!()}
+    ]
+
+    with {:ok, binary} <- binary(Keyword.fetch!(opts, :binary)) do
+      File.mkdir_p!(Path.join(dir, "ehosctl"))
+
+      case runner.run_env(binary, args, env) do
+        {output, 0} ->
+          {:ok, output}
+
+        {output, status} when is_integer(status) ->
+          {:error,
+           "`ehosctl #{Enum.join(args, " ")}` failed with exit status #{status}:\n" <> output}
+
+        {:error, :not_found} ->
+          {:error, "#{binary} is not there to run"}
+      end
+    end
+  end
+
+  # A path, or a function that downloads the binary when it is first needed, as `down/1` does
+  # only when a server was made.
+  defp binary(path) when is_binary(path), do: {:ok, path}
+  defp binary(download) when is_function(download, 0), do: download.()
 
   # What EhosPlatform.Server reads, and never `:replace`: a run does not replace a server it finds.
   defp server_opts(opts, name) do
@@ -245,22 +315,57 @@ defmodule Ehos.Dev.ServerCheck do
 
   ## The steps
 
+  defp doctor(ctx) do
+    with {:ok, output} <- ctx.ehosctl.(["doctor"]),
+         do: {:ok, "ehosctl #{Ehosctl.version()}: " <> first_line(output), ctx}
+  end
+
   defp make_server(ctx) do
-    with {:ok, message} <- ctx.up.(ctx.server_opts), do: {:ok, message, ctx}
+    args =
+      ["server", "up", "--installation", ctx.name, "--version", ctx.opts[:version]] ++
+        server_flags(ctx.opts)
+
+    with {:ok, output} <- ctx.ehosctl.(args), do: {:ok, last_line(output), ctx}
+  end
+
+  # `ehosctl server up`'s flags from the run's options; never `--replace`, so a run does not
+  # replace a server it finds.
+  defp server_flags(opts) do
+    flags =
+      for {key, flag} <- [
+            provider: "--provider",
+            region: "--region",
+            aws_profile: "--aws-profile",
+            gcp_project: "--gcp-project",
+            ssh_key: "--ssh-key",
+            availability_domain: "--availability-domain"
+          ],
+          value = opts[key],
+          value not in [nil, ""],
+          do: [flag, to_string(value)]
+
+    List.flatten(flags) ++
+      Enum.flat_map(List.wrap(opts[:ssh_from]), &["--ssh-from", &1])
   end
 
   defp open_tunnel(ctx) do
-    with {:ok, _message} <- ctx.tunnel.(ctx.server_opts),
+    with {:ok, _output} <- ctx.ehosctl.(["server", "tunnel", "--installation", ctx.name]),
          {:ok, address} <- read_json_key(Path.join(ctx.dir, "tunnel.json"), "address") do
       {:ok, "The API server answers through the tunnel; the server is at #{address}",
        Map.put(ctx, :address, address)}
     end
   end
 
-  defp install(ctx) do
-    install_opts = ctx.server_opts ++ Keyword.take(ctx.opts, [:digest, :token, :username])
+  defp status(ctx) do
+    with {:ok, output} <- ctx.ehosctl.(["server", "status", "--installation", ctx.name]),
+         do: {:ok, first_line(output), ctx}
+  end
 
-    with {:ok, _message} <- ctx.install.(install_opts),
+  defp install(ctx) do
+    version = ctx.opts[:version]
+
+    with {:ok, _output} <-
+           ctx.ehosctl.(["install", "--installation", ctx.name, "--version", version]),
          {:ok, host} <- read_json_key(Path.join(ctx.dir, "install.json"), "host") do
       target = %Install{
         context: "ehos-#{ctx.name}",
@@ -272,10 +377,13 @@ defmodule Ehos.Dev.ServerCheck do
         sleep: ctx.sleep
       }
 
-      {:ok, "EHOS #{ctx.opts[:digest]} answers at https://#{host}",
+      {:ok, "EHOS #{version} answers at https://#{host}",
        Map.merge(ctx, %{host: host, target: target, ca_file: Path.join(ctx.dir, "ca.crt")})}
     end
   end
+
+  defp first_line(output), do: output |> String.split("\n", trim: true) |> List.first("")
+  defp last_line(output), do: output |> String.split("\n", trim: true) |> List.last("")
 
   # The console's steps, as an administrator: the environment, its database, the deployment, and
   # a clerk and an auditor with a credential each (test/support/cluster/first_deployment.exs).
@@ -879,6 +987,82 @@ defmodule Ehos.Dev.ServerCheck do
     Req.request([retry: false, redirect: false, receive_timeout: 10_000] ++ options)
   end
 
+  ## Stage 13's closing test: the upgrade
+
+  # `ehosctl upgrade` asks before a release that migrates, which `--yes` answers, as a person who
+  # read the notes would; what runs afterwards is read from the cluster, as `upgrade` records it.
+  defp upgrade(ctx) do
+    to = ctx.opts[:upgrade_to]
+
+    with {:ok, _output} <-
+           ctx.ehosctl.(["upgrade", "--installation", ctx.name, "--to", to, "--yes"]),
+         {:ok, running} <- running(ctx) do
+      if running == to,
+        do: {:ok, "EHOS #{ctx.opts[:version]} upgraded to #{to}", ctx},
+        else: {:error, "After the upgrade the cluster says EHOS #{running} runs, not #{to}"}
+    end
+  end
+
+  defp running(ctx) do
+    installed =
+      Install.installed(
+        name: ctx.name,
+        home: Path.dirname(ctx.dir),
+        runner: ctx.runner,
+        server_command: "ehosctl server"
+      )
+
+    case installed do
+      {:ok, %{running: %{"version" => version}}} ->
+        {:ok, version}
+
+      {:ok, other} ->
+        {:error, "The cluster records no version of EHOS: #{inspect(other.running)}"}
+
+      {:error, message} ->
+        {:error, message}
+    end
+  end
+
+  # The credentials issued before the upgrade still verify: the signing keys, in the governance
+  # database, came through its migrations; and the console answers.
+  defp upgraded(ctx) do
+    case {console(ctx, :get, "/"), ledger_command(ctx, ctx.clerk)} do
+      {{:ok, %{status: 200}}, {:ok, 200, _body}} ->
+        {:ok, "The console answers, and the clerk's credential from before recorded an entry",
+         ctx}
+
+      {console, ledger} ->
+        {:error,
+         "After the upgrade the console answered " <>
+           describe_console(console) <>
+           " (200 expected) and ledger the clerk with " <> describe(ledger) <> " (200 expected)"}
+    end
+  end
+
+  defp describe_console({:ok, %{status: status}}), do: "#{status}"
+  defp describe_console(other), do: describe(other)
+
+  # Back to the release the run started from, refused without --allow-downgrade, and nothing
+  # changed.
+  defp downgrade(ctx) do
+    from = ctx.opts[:version]
+
+    case ctx.ehosctl.(["upgrade", "--installation", ctx.name, "--to", from]) do
+      {:ok, _output} ->
+        {:error, "`ehosctl upgrade --to #{from}` was not refused"}
+
+      {:error, message} ->
+        with true <-
+               message =~ "is older" || {:error, "The downgrade failed otherwise:\n" <> message},
+             {:ok, running} <- running(ctx),
+             true <- running == ctx.opts[:upgrade_to] || {:error, "EHOS #{running} runs after it"} do
+          {:ok, "Refused: " <> (message |> String.split("\n") |> Enum.at(1, "") |> String.trim()),
+           ctx}
+        end
+    end
+  end
+
   ## Credentials without a person
 
   @oci_env ~w(OCI_TENANCY_OCID OCI_USER_OCID OCI_FINGERPRINT OCI_REGION OCI_PRIVATE_KEY)
@@ -1006,7 +1190,7 @@ defmodule Ehos.Dev.ServerCheck do
   @doc """
   The run as Markdown, for a CI job's summary (`GITHUB_STEP_SUMMARY`): each step with its outcome
   and time, and the time from nothing to the application serving beside Stage 10's. With
-  `:digest` and `:provider`, it names what ran, as evidence must (TESTING.md).
+  `:version`, `:upgrade_to` and `:provider`, it names what ran, as evidence must (TESTING.md).
   """
   @spec summary([step()], keyword()) :: String.t()
   def summary(steps, opts \\ []) do
@@ -1019,8 +1203,8 @@ defmodule Ehos.Dev.ServerCheck do
     """
     ## A server from nothing, with Stage 10's checks
 
-    EHOS `#{Keyword.get(opts, :digest, "?")}` on `#{Keyword.get(opts, :provider) || "oci"}`, \
-    with `#{@ledger_image}`.
+    EHOS #{version_said(opts)} on `#{Keyword.get(opts, :provider) || "oci"}`, with \
+    `ehosctl` #{Ehosctl.version()} and `#{@ledger_image}`.
 
     | Step | Outcome | Time | Notes |
     | --- | --- | --- | --- |
@@ -1028,6 +1212,13 @@ defmodule Ehos.Dev.ServerCheck do
 
     #{from_nothing(steps)}
     """
+  end
+
+  defp version_said(opts) do
+    case {Keyword.get(opts, :version, "?"), Keyword.get(opts, :upgrade_to)} do
+      {version, nil} -> "`#{version}`"
+      {version, to} -> "`#{version}`, upgraded to `#{to}`,"
+    end
   end
 
   defp from_nothing(steps) do
