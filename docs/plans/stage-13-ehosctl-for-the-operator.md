@@ -13,21 +13,21 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | --- | --- | --- |
 | 0 · This plan, D-92, the stage in ROADMAP.md and TESTING.md | ☑ merged on 11 October 2026 (`006c700f`); [D-92](../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md) accepted by the user on 11 October 2026 | PR #390; this row's pull request (D-92 accepted); [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/6) |
 | 1 · EHOS releases what installs it | ☑ released on 12 October 2026: [EHOS 0.5.0](https://github.com/EmpoweredHouse/eh-os/releases/tag/v0.5.0) | [#392](https://github.com/EmpoweredHouse/eh-os/issues/392); PR #398 (the release job), PR #400 (0.5.0) |
-| 2 · The installation code in one place | ◐ started on 12 October 2026 | [#404](https://github.com/EmpoweredHouse/eh-os/issues/404); ehos-tools#143, PR ehos-tools#145 (the package, merged), `ehos_platform-v0.1.0`; PR #409 (the pin, waits for Cluster) |
-| 3 · The platform plane's foundation and `doctor` (ehos-tools) | ◐ started on 12 October 2026 | [#406](https://github.com/EmpoweredHouse/eh-os/issues/406); ehos-tools#146, PR ehos-tools#147 (waits for CI); T-13 proposed |
-| 4 · `server up`, `down`, `status`, `tunnel` (ehos-tools) | ◐ started on 12 October 2026 | [#415](https://github.com/EmpoweredHouse/eh-os/issues/415); ehos-tools#153 |
+| 2 · The installation code in one place | ☑ merged on 12 October 2026; Cluster passed on `main` | [#404](https://github.com/EmpoweredHouse/eh-os/issues/404); ehos-tools#143, PR ehos-tools#145 (the package), `ehos_platform-v0.1.0`; PR #409 (the pin) |
+| 3 · The platform plane's foundation and `doctor` (ehos-tools) | ☑ merged on 12 October 2026; T-13 accepted by the user the same day | [#406](https://github.com/EmpoweredHouse/eh-os/issues/406); ehos-tools#146, PR ehos-tools#147 |
+| 4 · `server up`, `down`, `status`, `tunnel` (ehos-tools) | ◐ merged on 12 October 2026; the run on Oracle Cloud by hand is left | [#415](https://github.com/EmpoweredHouse/eh-os/issues/415); ehos-tools#153, PR ehos-tools#156 |
 | 5 · `install` (ehos-tools) | ☐ | |
 | 6 · `upgrade` (both) | ☐ | |
 | 7 · The Mix tasks go, and the server check drives `ehosctl` | ☐ | |
 | 8 · The closing test | ☐ | |
 | 9 · Close the stage | ☐ | |
 
-**Current:** step 2's package is released (`ehos_platform-v0.1.0`) and its pin in eh-os, #409,
-waits for Cluster. Step 3's pull request, ehos-tools#147, waits for CI; its record T-13 is
-proposed and the user's to accept. Both pull requests are merged by the assistant once green.
+**Current:** steps 2 and 3 are done. Step 4's code is merged (ehos-tools#156): `ehosctl server`
+reads Stage 10's server, made with Mix, in place. Its run on Oracle Cloud, which the user agreed
+to on 12 October 2026, is under way.
 
-**Next:** close steps 2 and 3 (closing comments, ☑ here), then step 4, `ehosctl server`, on
-`Ehosctl.PlatformRunner` and `EhosPlatform.Server`.
+**Next:** close step 4 with that run, then step 5, `ehosctl install`, which writes the kept CA
+into the installation it makes (T-14).
 
 ## Context
 
