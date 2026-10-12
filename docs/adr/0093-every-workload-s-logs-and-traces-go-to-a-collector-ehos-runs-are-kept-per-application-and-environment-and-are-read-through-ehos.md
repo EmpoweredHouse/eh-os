@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-12
-decision-makers: []
+decision-makers: [Emil]
 consulted: []
 ---
 
@@ -76,10 +76,14 @@ protects nothing.
    queries it on behalf of a person whose bindings allow it, and the console, `/api/v1` and
    `ehosctl logs` show the result. An installation may bind an external destination as well as, or
    instead of, the store.
+5. **Live logs from the Kubernetes API first, the store later.** Before any collector, the
+   governance plane reads a running pod's log through the cluster's `pods/log`, for a person whose
+   bindings allow it, and `ehosctl logs` streams it. The collector and store of option 4 follow.
 
 ## Decision outcome
 
-Proposed: **"A collector and a store in the installation, read through EHOS"**. It is the only option
+Chosen option: **"A collector and a store in the installation, read through EHOS"** (the user's
+choice, 12 October 2026, who turned down option 5 as a half-measure). It is the only option
 in which the roles bound in EHOS decide who reads an application's logs (driver 2), and it keeps the
 other drivers: the collector attributes telemetry from what the operator deployed (driver 1),
 standard output needs no library (driver 3), and an installation that has its own stack binds it
@@ -134,8 +138,11 @@ What it consists of:
   Reading the `ehos-system` tenant needs it at platform scope.
 - **The governance plane queries the store, not the cluster.** One function in `Ehos.Telemetry`
   checks the capability for the application × environment, queries that one tenant and returns the
-  lines; the console's page, `/api/v1` and `ehosctl logs <app> --env <env> [--follow]` call it, and
-  `ehosctl logs --platform` and the console's platform page read the `ehos-system` tenant. A
+  lines; the console's page, `/api/v1` and `ehosctl logs <app> --env <env>` call it, and
+  `ehosctl logs --platform` and the console's platform page read the `ehos-system` tenant. Each
+  takes the same filters within its one tenant: `--deployment <id>` (by `ehos.deployment.id`),
+  `--since <duration>`, `--grep <text>` and `--follow` for a live tail; the console's page and
+  `/api/v1` take them as fields of the query. A filter narrows a tenant and never widens past it. A
   refusal is recorded as `telemetry.read`, as D-82 records `installation.read`. An accepted read is
   recorded too, with the scope and time range and never the lines returned, because reading logs
   is reading what an application wrote about the people it served.
@@ -197,6 +204,8 @@ Tests to be written with the stage that builds this:
   returned in the audit row.
 - A person bound `ehos.telemetry.read` on one application is refused the `ehos-system` tenant, and
   one bound it at platform scope reads it.
+- `--deployment`, `--since` and `--grep`, and the same fields of `/api/v1`, return only lines of the
+  tenant asked for, and a `--grep` matching another tenant's line returns nothing.
 - FM-20 for reading: the binding removed, the next read is refused.
 - The chart's tests assert the collector's `ClusterRole` holds only `get`, `list` and `watch` on
   pods, namespaces and replica sets, and that its `hostPath` is read-only.
@@ -243,14 +252,28 @@ Tests to be written with the stage that builds this:
   dedicated tool.
 - Bad, because the governance plane gains a read of application data, as above.
 
+### Live logs from the Kubernetes API first, the store later
+
+- Good, because `ehosctl logs` works within days, with no new component and no storage, scoped by
+  EHOS's bindings from the start.
+- Bad, because it shows only pods that are running, and at most the previous container of each: a
+  deployment replaced, an ephemeral environment removed or a node restarted takes its logs with it,
+  which is when they are wanted.
+- Bad, because the governance plane gains `get` on `pods/log` in every environment's namespace: a
+  read of application data straight from the cluster, which
+  [D-90](0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md) kept it from, and which
+  option 4 replaces with a read of the store anyway.
+- Bad, because every line streams through the Kubernetes API server, and the work is thrown away
+  when the store arrives.
+
 ## More information
 
 No issue yet; the stage that builds this ([Stage 15](../ROADMAP.md#stage-15--logs-and-traces-through-ehos))
 opens one for its plan, and the spike's result is a comment on it.
 
-On acceptance, the same change updates ARCHITECTURE.md: §5.8's property of what the governance
-plane reads, its chart table's row for the telemetry collector, and the state table's row for
-telemetry (the store, its retention and who reads it).
+Accepted in the pull request that proposed it, which also updated ARCHITECTURE.md: §5.8's
+account of what the governance plane reads, its chart table's row for the telemetry collector,
+§5.8's paragraph on the collector, and the state table's row for telemetry.
 
 Builds on D-14, §5.4 and FM-10. Amends D-90's second driver for the governance plane's reads.
 

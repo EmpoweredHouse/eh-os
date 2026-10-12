@@ -387,8 +387,7 @@ working when it expires.
 *Comes after Stage 8, whose ephemeral environments are run by people who do not hold the cluster,
 and whose secrets hold an external destination's credential; numbered after Stage 14 because stage
 numbers already cited are never shifted. Its record is
-[D-93](adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md),
-proposed, which is accepted before the stage is planned.*
+[D-93](adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md).*
 
 **What it is for.** To let the people who deploy and run an application see its logs, and follow one
 piece of work across applications, as EHOS decides from their roles and without a kubeconfig
@@ -401,8 +400,8 @@ piece of work across applications, as EHOS decides from their roles and without 
   against D-93's gates; or an external destination bound by the installation, or both.
 - `ehos.telemetry.read`, bindable for the whole platform, per application or per application ×
   environment, and one function behind the console's log page, `/api/v1` and `ehosctl logs <app>
-  --env <env> [--follow]`, which reads the store; EHOS's own logs (`ehosctl logs --platform`) need
-  it at platform scope. Where the installation turns the store off, these say that logs are read at
+  --env <env>`, which reads the store, with `--deployment`, `--since`, `--grep` and `--follow`
+  within the one tenant; EHOS's own logs (`ehosctl logs --platform`) need it at platform scope. Where the installation turns the store off, these say that logs are read at
   its external destination, which EHOS does not query.
 - Traces are collected and kept, or sent on; reading them through EHOS is a later decision.
 - The template sends traces with the OpenTelemetry SDK and puts the correlation identifier on its
