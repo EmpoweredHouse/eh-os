@@ -15,21 +15,17 @@ repository has an issue of its own, and the eh-os issue is closed by hand after 
 | 0 · This plan, the stage in ROADMAP.md and TESTING.md | ☑ merged on 12 October 2026 (`0e8bdd6`), with the milestone; the user's answers recorded ("Decided with the user"); the stage reshaped around the user's goals on 12 October 2026 | PRs [#393](https://github.com/EmpoweredHouse/eh-os/pull/393), [#394](https://github.com/EmpoweredHouse/eh-os/pull/394), this row's |
 | 1 · `ehosctl`'s developer experience, from what TaxVision found (ehos-tools) | ☑ done on 12 October 2026: merged in ehos-tools (PRs #126, #130, #131, #132, #136); released `ehos_app` 0.8.1 (`d6f90c1`) and `ehosctl` 0.4.0 (`2e1131d`); TaxVision moved to 0.8.1 (`1af8888`), CI passed | [#396](https://github.com/EmpoweredHouse/eh-os/issues/396); ehos-tools [#122](https://github.com/EmpoweredHouse/ehos-tools/issues/122), [#123](https://github.com/EmpoweredHouse/ehos-tools/issues/123), [#124](https://github.com/EmpoweredHouse/ehos-tools/issues/124), [#125](https://github.com/EmpoweredHouse/ehos-tools/issues/125); releases PRs #133, #135, #139; follow-ups ehos-tools#67, #127 |
 | 2 · Whether a deployment became active, from the terminal (both) | ☐ | |
-| 3 · TaxVision on the production cluster | ☐ | |
+| 3 · TaxVision on the production cluster | ☑ done on 12 October 2026: the server upgraded to EHOS 0.5.0; TaxVision deployed with `ehosctl` 0.4.0, used and refused | [#411](https://github.com/EmpoweredHouse/eh-os/issues/411); findings #410, ehos-tools#148 |
 | 4 · The golden path, written down | ☐ | |
 | 5 · The closing test: the user makes Rehmed from the golden path | ☐ | |
 | 6 · Close the stage | ☐ | |
 
-**Current:** step 1 is done: `ehosctl` 0.4.0 and `ehos_app` 0.8.1 are released, and TaxVision is
-on them, its CI green. The production cluster, Stage 10's server, runs an EHOS older than
-`/api/v1` (it answers 404 there), which `ehosctl` 0.4.0 speaks to alone: step 3 needs it upgraded to
-EHOS 0.5.0 first, the operator's, on a server appunite-equipment shares. Before the plan, on 9–11
-October 2026, TaxVision was generated with `ehosctl init` and its template deployed to the local
-cluster with `ehosctl` alone; every finding is in its
-[journal](https://github.com/EmpoweredHouse/ehos_taxvision/blob/main/docs/journal.md).
+**Current:** steps 1 and 3 are done. `ehosctl` 0.4.0 and `ehos_app` 0.8.1 are released; the
+production cluster, Stage 10's server, runs EHOS 0.5.0, and TaxVision runs there at
+`https://taxvision.production.ehos.92-5-148-138.sslip.io`, deployed and used with `ehosctl` alone;
+every finding is in its [journal](https://github.com/EmpoweredHouse/ehos_taxvision/blob/main/docs/journal.md).
 
-**Next:** step 2, which needs no server; step 3 once the user decides when the server's EHOS is
-upgraded.
+**Next:** step 2, with what step 3 found added to it; then the golden path (step 4).
 
 ## The user's goals
 
@@ -123,8 +119,12 @@ path, recorded in its journal.
 A route of `/api/v1` that reads a deployment as the console's application page shows it (activating,
 active, or what stopped it), and `ehosctl` saying it: `deploy` waits for the outcome unless told not
 to, and `apps show` names each environment's state. Refused and recorded as the console is (P-4),
-with its row in `docs/ehosctl.md`. A release of EHOS and of `ehosctl`. Depends on nothing in this
-stage.
+with its row in `docs/ehosctl.md`. With it, what step 3 found on the way in: `ehosctl login` keeps
+the installation's CA, so `EHOSCTL_CA_FILE` is not needed on every command
+([ehos-tools#148](https://github.com/EmpoweredHouse/ehos-tools/issues/148)), and the log-in page says
+why a sign-in link does not count for the terminal instead of returning to itself
+([#410](https://github.com/EmpoweredHouse/eh-os/issues/410)). A release of EHOS and of `ehosctl`.
+Depends on nothing in this stage.
 
 ### 3 · TaxVision on the production cluster
 
