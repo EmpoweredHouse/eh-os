@@ -120,6 +120,17 @@ defmodule EhosWeb.PersonSessionController do
     |> PersonAuth.log_out_person()
   end
 
+  # #410: from the log-in page, someone signed in who did not mean to sign a terminal in ends the
+  # sign-in in progress. Left in the session, it would take every later log-in back to the
+  # terminal's request, which sends them to log in again, each time for another 30 minutes.
+  def cancel_sign_in(conn, _params) do
+    conn
+    |> delete_session(:person_return_to)
+    |> delete_session(:sign_in)
+    |> delete_session(:signed_in_for)
+    |> redirect(to: ~p"/")
+  end
+
   # D-39: the row is written before the session exists, so there is no session without one.
   defp signed_in!(person, method) do
     _ =

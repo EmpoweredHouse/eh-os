@@ -25,9 +25,11 @@ GitHub (`docs/releases.md`).
   control command gives up after five seconds and no longer reads `~/.ssh/config`. A master of
   its own that does not answer is named, to be stopped, rather than left holding the port beside
   a second one (#291).
-- Someone already signed in, by a sign-in link say, whom `ehosctl login`'s request sends back to
-  the log-in page is told why: the terminal needs their password typed there, and a link to the
-  console is offered instead (#410).
+- Whenever `ehosctl login` asks someone already signed in to type their password, after a sign-in
+  link or with the console open, the log-in page says that being signed in does not count for the
+  terminal, and offers to cancel the terminal's sign-in and go to the console; before, a sign-in
+  link sent them back to the log-in page without a word, and every later log-in did the same
+  (#410).
 
 ## [0.5.0] - 2026-10-12
 

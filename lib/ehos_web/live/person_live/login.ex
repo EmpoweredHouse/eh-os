@@ -48,7 +48,10 @@ defmodule EhosWeb.PersonLive.Login do
         </div>
 
         <%!-- D-89: the log-in page is the terminal's consent; it says which terminal asks, and
-        that only the password signs it in. --%>
+        that only the password signs it in. #410: whenever the terminal asks someone already
+        signed in, after a sign-in link or with the console open, it says that being signed in
+        does not count, and lets them end the terminal's sign-in and go to the console instead:
+        left in the session, it would take every later log-in back to the terminal's request. --%>
         <.notice :if={@terminal_port} id="terminal-sign-in" class="flex gap-3">
           <.icon name="hero-command-line" class="size-5 shrink-0 text-fg-tertiary" />
           <div>
@@ -56,25 +59,22 @@ defmodule EhosWeb.PersonLive.Login do
               A terminal on this computer, listening on port {@terminal_port}, asks to sign in as you
               with <code>ehosctl</code>. If you did not just run <code>ehosctl login</code>, close this page.
             </p>
-            <p>Only your password signs the terminal in; a link by email does not.</p>
-          </div>
-        </.notice>
-
-        <%!-- #410: someone already signed in, by a sign-in link say, whom the terminal's request
-        sent back here is told why, and given the console they may have come for instead. --%>
-        <.notice :if={@terminal? && @current_scope} id="terminal-needs-password" class="flex gap-3">
-          <.icon name="hero-key" class="size-5 shrink-0 text-fg-tertiary" />
-          <div>
-            <p>
-              You are signed in, but the terminal (<code>ehosctl</code>) needs your password typed
-              here: a sign-in link, or a sign-in made before it asked, does not count for it.
+            <p :if={!@current_scope}>
+              Only your password signs the terminal in; a link by email does not.
             </p>
-            <p>
-              Did not mean to sign a terminal in? <.link
-                id="go-to-console"
-                href={~p"/"}
+            <p :if={@current_scope} id="terminal-needs-password">
+              You are signed in, but the terminal needs your password typed here: a sign-in link,
+              or a sign-in made before it asked, does not count for it.
+            </p>
+            <p :if={@current_scope}>
+              Not signing a terminal in? <.link
+                id="cancel-terminal-sign-in"
+                href={~p"/people/log-in/sign-in"}
+                method="delete"
                 class="underline"
-              >Go to the console</.link>.
+              >
+                Cancel it and go to the console
+              </.link>.
             </p>
           </div>
         </.notice>
@@ -178,7 +178,6 @@ defmodule EhosWeb.PersonLive.Login do
        trigger_submit: false,
        application: pending && application(pending.client_id),
        why: pending && pending.why,
-       terminal?: !!pending and pending.client_id == Client.terminal_id(),
        terminal_port: pending && terminal_port(pending.client_id, session["person_return_to"])
      )}
   end

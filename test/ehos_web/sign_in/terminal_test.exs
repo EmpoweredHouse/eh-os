@@ -111,6 +111,22 @@ defmodule EhosWeb.SignIn.TerminalTest do
     code
   end
 
+  # #410: a browser where `ehosctl login`'s request (`max_age=0`) sent the person to log in, a
+  # sign-in link signed them in, and the request, made again, sent them back to the log-in page.
+  defp sent_back_after_link(person) do
+    sent = authorize(build_conn(), %{"max_age" => "0"})
+    assert redirected_to(sent) == ~p"/people/log-in"
+
+    {token, _hashed} = generate_person_magic_link_token(person)
+    logged_in = sent |> recycle() |> post(~p"/people/log-in", %{"person" => %{"token" => token}})
+
+    "/oauth/authorize/continue?" <> query = redirected_to(logged_in)
+    returned = logged_in |> recycle() |> get("/oauth/authorize?" <> query)
+    assert redirected_to(returned) == ~p"/people/log-in"
+
+    recycle(returned)
+  end
+
   defp query(url), do: url |> URI.parse() |> Map.fetch!(:query) |> URI.decode_query()
 
   defp token(params) do
@@ -287,23 +303,37 @@ defmodule EhosWeb.SignIn.TerminalTest do
     # #410: an interrupted `ehosctl login` left its request to return to; a sign-in link then
     # signed the person in, and the request sent them back to log in without a word.
     test "a sign-in link back to the terminal's request is told why it lands on the log-in page" do
-      person = person_fixture()
-      sent = authorize(build_conn(), %{"max_age" => "0"})
-      assert redirected_to(sent) == ~p"/people/log-in"
-
-      {token, _hashed} = generate_person_magic_link_token(person)
-
-      logged_in =
-        sent |> recycle() |> post(~p"/people/log-in", %{"person" => %{"token" => token}})
-
-      "/oauth/authorize/continue?" <> query = redirected_to(logged_in)
-      returned = logged_in |> recycle() |> get("/oauth/authorize?" <> query)
-      assert redirected_to(returned) == ~p"/people/log-in"
-
-      {:ok, lv, _html} = returned |> recycle() |> live(~p"/people/log-in")
+      {:ok, lv, _html} = person_fixture() |> sent_back_after_link() |> live(~p"/people/log-in")
 
       assert lv |> element("#terminal-needs-password") |> render() =~ "sign-in link"
-      assert has_element?(lv, ~s(#go-to-console[href="/"]))
+
+      assert has_element?(
+               lv,
+               ~s(#cancel-terminal-sign-in[href="/people/log-in/sign-in"][data-method="delete"])
+             )
+    end
+
+    # #410: left in the session, the terminal's request took every later log-in back to itself,
+    # and from there to the log-in page, each time for another 30 minutes.
+    test "cancelling the terminal's sign-in goes to the console, and later log-ins stay there" do
+      person = set_password(person_fixture())
+      cancelled = person |> sent_back_after_link() |> delete(~p"/people/log-in/sign-in")
+
+      assert redirected_to(cancelled) == ~p"/"
+      refute get_session(cancelled, :person_return_to)
+      refute get_session(cancelled, :sign_in)
+
+      {:ok, lv, _html} = cancelled |> recycle() |> live(~p"/people/log-in")
+      refute has_element?(lv, "#terminal-sign-in")
+
+      logged_in =
+        cancelled
+        |> recycle()
+        |> post(~p"/people/log-in", %{
+          "person" => %{"email" => person.email, "password" => valid_person_password()}
+        })
+
+      refute redirected_to(logged_in) =~ "/oauth/authorize"
     end
 
     test "the log-in made for the terminal's request gives it a code, once" do
