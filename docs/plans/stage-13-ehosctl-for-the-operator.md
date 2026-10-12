@@ -15,7 +15,7 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | 1 · EHOS releases what installs it | ☑ released on 12 October 2026: [EHOS 0.5.0](https://github.com/EmpoweredHouse/eh-os/releases/tag/v0.5.0) | [#392](https://github.com/EmpoweredHouse/eh-os/issues/392); PR #398 (the release job), PR #400 (0.5.0) |
 | 2 · The installation code in one place | ◐ started on 12 October 2026 | [#404](https://github.com/EmpoweredHouse/eh-os/issues/404); ehos-tools#143, PR ehos-tools#145 (the package, merged), `ehos_platform-v0.1.0`; PR #409 (the pin, waits for Cluster) |
 | 3 · The platform plane's foundation and `doctor` (ehos-tools) | ◐ started on 12 October 2026 | [#406](https://github.com/EmpoweredHouse/eh-os/issues/406); ehos-tools#146, PR ehos-tools#147 (waits for CI); T-13 proposed |
-| 4 · `server up`, `down`, `status`, `tunnel` (ehos-tools) | ☐ | |
+| 4 · `server up`, `down`, `status`, `tunnel` (ehos-tools) | ◐ started on 12 October 2026 | [#415](https://github.com/EmpoweredHouse/eh-os/issues/415); ehos-tools#153 |
 | 5 · `install` (ehos-tools) | ☐ | |
 | 6 · `upgrade` (both) | ☐ | |
 | 7 · The Mix tasks go, and the server check drives `ehosctl` | ☐ | |
@@ -177,10 +177,21 @@ Ends with it merged and D-92 accepted.
 
 ### 4 · `server up`, `down`, `status`, `tunnel` (ehos-tools)
 
-- The four subcommands of `mix ehos.server`, with its flags and its prompts, on the code of step 2.
+- `ehosctl server up | down | status | tunnel [--close]` on the platform plane: `mix ehos.server`'s
+  four subcommands, with its flags, its prompt before `down` (`--yes`) and its passphrase
+  (`EHOS_STATE_PASSPHRASE`), on `EhosPlatform.Server` run through `Ehosctl.PlatformRunner` (T-13).
+- The installation is named as T-13 says: `--installation`, `EHOSCTL_INSTALLATION`, the current
+  one, else `trial`; a name the OpenTofu module refuses is refused before anything runs.
+- The OpenTofu modules come from an EHOS release, never a checkout: `--version V`, by default the
+  release `up` last used for the installation, else the newest. The archive `release.json` names is
+  downloaded through the GitHub API and checked by its SHA-256 (`EhosPlatform.Source.release/1`)
+  before anything is unpacked, and `up` records the version, so `down`, `status` and `tunnel`
+  plan against the modules that made the server.
 - `server status` also reports the node's CPU and memory, read over SSH, and works with EHOS
   stopped (D-87).
-- Ends with a server made, reached, read and removed on Oracle Cloud with the binary, by hand.
+- Depends on steps 2 and 3. Stage 10's server, made with Mix, is read by `server status` as it is.
+- Ends with the commands tested on a fake runner, and a server made, reached, read and removed on
+  Oracle Cloud with the binary, by hand, with the user's consent.
 
 ### 5 · `install` (ehos-tools)
 
