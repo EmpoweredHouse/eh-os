@@ -4,7 +4,7 @@ defmodule Mix.Tasks.Ehos.Review do
   @moduledoc """
   Records that the checked-out commit was reviewed, and checks it before a pull request is opened.
 
-      $ mix ehos.review record   # after /code-review, its fixes and `mix precommit`
+      $ mix ehos.review record   # after the review, its fixes and `mix precommit`
       $ mix ehos.review check    # fails when HEAD is not marked as reviewed
       $ mix ehos.review gate     # the same check, as a Claude Code PreToolUse hook
 
@@ -13,8 +13,8 @@ defmodule Mix.Tasks.Ehos.Review do
   makes Claude Code refuse the command and show why. The hook in `.claude/settings.json` runs it
   for Bash commands that mention `gh pr create`.
 
-  See `Ehos.Dev.Review` for how a review is recorded, and the `pre-pr-review` skill in
-  `.claude/skills/` for the review itself.
+  See `Ehos.Dev.Review` for how a review is recorded, and the `ehos-dev:pre-pr-review` skill, with
+  this repository's part in `.claude/review.md`, for the review itself.
   """
 
   use Mix.Task

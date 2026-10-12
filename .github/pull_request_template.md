@@ -25,7 +25,7 @@ see, a line `No changelog: <why>` (D-91; the Changelog check reads it). -->
 
 ## Review
 
-<!-- What each of the two reviews found and what happened to each finding (pre-pr-review), with the
+<!-- What each of the two reviews found and what happened to each finding (ehos-dev:pre-pr-review), with the
 follow-ups filed, or that the change is documentation only. -->
 
 ## Traceability

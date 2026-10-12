@@ -34,8 +34,9 @@ built to be read, reviewed and eventually opened by people who were not in the r
 - Status lives in the plan, reasons live in the issue. A step's row in "Status / handoff" holds its
   state, its issue and its pull requests; what was decided, what showed it and what was left go on the
   issue, as comments made when they happen. Never copy one into the other.
-- Before `gh pr create`, review the change with the `pre-pr-review` skill and record it with
-  `mix ehos.review record`; a hook refuses to open the pull request otherwise.
+- Before `gh pr create`, review the change with the `ehos-dev:pre-pr-review` skill, whose part for
+  this repository is `.claude/review.md`, and record it with `mix ehos.review record`; a hook refuses
+  to open the pull request otherwise.
 - A change a user of EHOS can see gets a line under `## [Unreleased]` in `CHANGELOG.md` in the
   same pull request, or the description says `No changelog: <why>`; never change the version
   outside a release (`docs/releases.md`, which also says how to make one; the `ehos-dev:release` skill
