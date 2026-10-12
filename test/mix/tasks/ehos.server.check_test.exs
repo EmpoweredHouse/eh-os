@@ -32,6 +32,17 @@ defmodule Mix.Tasks.Ehos.Server.CheckTest do
     refute_received {:mix_shell, :info, _summary}
   end
 
+  # D-95: the check installs a release by version, never a build by digest.
+  test "refuses a digest, before anything is downloaded or made" do
+    digest = "sha256:" <> String.duplicate("0", 64)
+
+    assert_raise OptionParser.ParseError, ~r/--digest/, fn ->
+      Check.run(~w(--digest #{digest} --name nothing-made))
+    end
+
+    refute_received {:mix_shell, _level, _message}
+  end
+
   test "says how to use it" do
     for args <- [[], ~w(restart --version 0.6.0), ~w(up down), ~w(--upgrade-to 0.6.0)] do
       error = assert_raise Mix.Error, fn -> Check.run(args) end
