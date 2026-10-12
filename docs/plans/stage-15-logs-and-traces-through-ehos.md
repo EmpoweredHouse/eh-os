@@ -118,8 +118,8 @@ clarification in D-93 that the destination's credential is the installation's, n
   only `get`, `list` and `watch` on pods, namespaces and replica sets; non-root with group `0`, since
   the log files are `root:root 0640`, and read-only.
 - VictoriaLogs (D-94): a volume kept on uninstall (`helm.sh/resource-policy: keep`), 512 MiB,
-  `-retentionPeriod` from values (seven days) and `-retention.maxDiskSpaceUsageBytes` from the
-  volume's size, Basic Auth from a Secret, and a network rule admitting only the collector and the
+  `-retentionPeriod` from values (seven days) and `-retention.maxDiskUsagePercent` from values (80,
+  below the kubelet's eviction threshold, with the margin D-94 explains), Basic Auth from a Secret, and a network rule admitting only the collector and the
   governance plane's server. The applications write to tenant `1` and EHOS to tenant `2`, each through
   a fixed exporter, with `ehos.application` and `ehos.environment` as stream fields.
 - Values: `telemetry.enabled`, `telemetry.store.enabled`, `telemetry.retention`,

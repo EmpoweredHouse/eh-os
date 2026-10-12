@@ -71,9 +71,14 @@ are far below the limits.
 
 - **The store** is VictoriaLogs, single-node, pinned by digest per EHOS version (v1.53.0 when this
   was decided). It stores data on a volume kept on uninstall and is limited to 512 MiB of memory. It
-  keeps logs for `-retentionPeriod` (seven days unless set) and drops the oldest days past
-  `-retention.maxDiskSpaceUsageBytes`, which the chart sets from the volume's size, so a busy
-  application cannot fill the server's disk.
+  keeps logs for `-retentionPeriod` (seven days unless set), and drops the oldest days once the
+  filesystem holding its data passes `-retention.maxDiskUsagePercent` (80 unless set). On k3s that
+  filesystem is the node's own disk, since a local-path volume is a directory on it with no size
+  enforced, so the limit also leaves room for everything else on the node, below the kubelet's
+  eviction threshold. The limit is soft: VictoriaLogs checks it periodically and always keeps the
+  last two days, so a busy application can pass it between checks, and on a full disk VictoriaLogs
+  turns read-only. New logs are then lost and nothing else is (FM-10); the 20% left free is that
+  margin.
 - **Two tenants, neither the default.** The applications write to `AccountID 1` and EHOS's own
   workloads to `AccountID 2`, each by a fixed exporter in the collector. Nobody writes to `0:0`,
   the tenant a request without headers falls into, so a query that forgets its headers returns
@@ -108,10 +113,14 @@ are far below the limits.
   Mitigation: one module sends every query, and two tests hold the filter and the module boundary.
   A compromised governance plane could read every application's logs under D-93 already, so this
   adds no new reader.
-- Bad, because VictoriaLogs has one Basic Auth credential for writing and querying, so the
-  collector, which holds it to write, could also query. Mitigation: the collector's container runs
-  read-only and non-root and opens only OTLP to the environments; it already reads every pod's logs
-  on its node, so the credential gives it nothing it could not read anyway.
+- Bad, because VictoriaLogs has one Basic Auth credential for writing and querying, so a
+  compromised collector could query both tenants: every application's and EHOS's logs for the
+  retention period, from every node and from pods long replaced. Reading the files on its own node
+  gives it only the current logs of the pods there. Accepted while an installation has one node,
+  where those files hold the same applications' current logs; the collector runs read-only and
+  non-root, drops every capability and opens only OTLP to the environments. Before an installation
+  runs on more than one node, the collector writes through vmauth (VictoriaMetrics' authorizing
+  proxy, Apache-2.0), with a credential that reaches `/insert` and nothing else.
 - Bad, because LogsQL, VictoriaLogs' query language, is less widely known than LogQL. The console
   and `ehosctl` take text, a time range and a deployment, not a query language. A person who wants
   LogsQL has it only through the API.
@@ -175,5 +184,6 @@ what a dropped attribute held unless its body becomes its message; and the attri
 sends about itself are deleted before the pod is looked up.
 
 Revisit if VictoriaLogs drops or changes `extra_stream_filters`, if per-tenant authorization arrives
-in the store itself, or if a client's installation must hold an application's logs physically apart
-from another's.
+in the store itself, if a client's installation must hold an application's logs physically apart
+from another's, or when an installation is to run on more than one node, which puts vmauth between
+the collector and the store first.
