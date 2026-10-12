@@ -26,7 +26,7 @@ built to be read, reviewed and eventually opened by people who were not in the r
   `ehosctl` too: in the same session, its pull request or issue in ehos-tools, and its route's row
   in `docs/ehosctl.md`, which a test holds to the router.
 - A decision that is costly to reverse, or that a reasonable engineer could make differently, gets a
-  record first — use the `write-adr` skill. Never mark a record `accepted` without the user.
+  record first — use the `ehos-dev:write-adr` skill. Never mark a record `accepted` without the user.
 - Prefer a standard, community-proven library or tool to writing one; say why when you don't.
 - Mix is the only entry point: aliases and `mix ehos.*` tasks. No Makefile, no shell scripts.
 - Commit after every finished piece of work, verify each step, and update the plan's status section

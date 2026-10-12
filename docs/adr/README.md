@@ -13,8 +13,38 @@ How to read them:
 - **An accepted record is never rewritten.** When a decision changes, a new record supersedes it and
   the old one points forward, so the reasons we changed our minds stay readable.
 
-When to write one is in [CONTRIBUTING.md](../../CONTRIBUTING.md#decisions); how is the `write-adr`
-skill in `.claude/skills/`, which holds the template.
+When to write one is in [CONTRIBUTING.md](../../CONTRIBUTING.md#decisions); how is the
+`ehos-dev:write-adr` skill, from the `ehos-dev` plugin eh-os shares with ehos-tools, which holds the
+template and reads the section below for what is this repository's.
+
+## Writing a record
+
+- **Prefix and number.** `D-xx`: `0027-…` is `D-27`. The next number is the one after the highest
+  in this directory and in [ADR.md](../ADR.md), which holds `D-01` to `D-23` and the gaps (`G-xx`)
+  they refer to. A change to `D-01`–`D-23` is made in `ADR.md` itself, not here; so are gaps, bets
+  and sizing assumptions.
+- **Whose decision.** EHOS's: what EHOS requires of an application, its API, its cluster objects,
+  how it is built and released. A decision about how ehos-tools is built or behaves toward a
+  developer is ehos-tools' own `T-xx`, in
+  [its `docs/adr/`](https://github.com/EmpoweredHouse/ehos-tools/tree/main/docs/adr).
+- **Where to search first.** [ADR.md](../ADR.md) (`D-01`–`D-23`, `G-xx`) and this directory.
+- **What constrains a decision.** The relevant sections of [ARCHITECTURE.md](../ARCHITECTURE.md),
+  the requirements in [REQUIREMENTS.md](../REQUIREMENTS.md) and the tests in
+  [TESTING.md](../TESTING.md) that would confirm it. A decision that contradicts the architecture
+  says so, explains why the architecture should change, and the same pull request updates
+  `ARCHITECTURE.md`. The context links the requirement, gap or earlier decision that makes the
+  decision necessary (`REQ-xx`, `G-xx`, `D-xx`). Prior experiments are cited by path
+  (`pns_prototype/docs/adr/...`).
+- **What a Confirmation cites.** A test by its ID in [TESTING.md](../TESTING.md) (`FM-xx`, `P-x`)
+  where it has one.
+- **How to link.** Relative paths within the repository (`../ADR.md#d-07`,
+  `../ARCHITECTURE.md#64-when-something-breaks`, `../TESTING.md#authority`); another repository by
+  its GitHub URL.
+- **What follows a new record.** A row in "The records" below; a row in the decisions table of
+  [ADR.md](../ADR.md#decisions), after the last `D-xx` row, linking the file; and the links checked
+  (CI's Docs job runs `lychee` over every Markdown file).
+
+## The records
 
 | # | Decision | Status |
 | --- | --- | --- |
