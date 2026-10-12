@@ -166,7 +166,7 @@ A person who forgot their password is invited again the same way.
 
 From here on, every step is also an `ehosctl` command, signed in with `ehosctl login
 --installation trial`. A developer who deploys an application to this installation follows
-ehos-tools' [golden path](https://github.com/EmpoweredHouse/ehos-tools#the-golden-path), which has these steps from their side, with
+ehos-tools' [golden path](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/golden-path.md), which has these steps from their side, with
 what each prints and what to do when it does not work.
 
 ## 5 · Prepare an environment
