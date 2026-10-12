@@ -11,8 +11,8 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · This plan, the stage in ROADMAP.md, the milestone | ◐ started on 12 October 2026 | this plan's pull request; [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/8) |
-| 1 · The store, chosen by a spike | ☐ | |
+| 0 · This plan, the stage in ROADMAP.md, the milestone | ☑ merged on 12 October 2026 (`b4bf8b54`) | PR #424; [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/8) |
+| 1 · The store, chosen by a spike | ◐ started on 12 October 2026, locally; the server half waits for the user | [#425](https://github.com/EmpoweredHouse/eh-os/issues/425) |
 | 2 · The collector and the store in the chart | ☐ | |
 | 3 · The operator attributes and opens the way | ☐ | |
 | 4 · Reading logs through EHOS | ☐ | |
@@ -21,11 +21,12 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | 7 · The closing test | ☐ | |
 | 8 · Close the stage | ☐ | |
 
-**Current:** step 0, this plan. [D-93](../adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md)
-was accepted by the user on 12 October 2026 (PR #419), and the user started the stage the same day.
+**Current:** step 1 (#425), on the local cluster. Step 0 merged with this plan (PR #424);
+[D-93](../adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md)
+was accepted by the user on 12 October 2026 (PR #419).
 
-**Next:** step 1, the spike that chooses the store, against D-93's gates, on the local cluster and
-on the smallest server an installation runs on.
+**Next:** step 1's local measurements of VictoriaLogs and Loki, then, if the user agrees, the same on
+a 6 GB Oracle server; then step 2.
 
 ## Context
 
