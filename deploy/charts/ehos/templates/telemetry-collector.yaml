@@ -11,11 +11,11 @@ and writes nothing to the cluster.
 {{- $telemetry := .Values.telemetry -}}
 {{- $image := include "ehos.pinnedImage" (dict "name" "telemetry.collector.imageName" "image" $telemetry.collector.imageName) -}}
 {{- with $telemetry.destination.endpoint }}
-{{- if not (regexMatch "^https?://[^\\s\"'$]+$" .) -}}
-{{- fail (printf "telemetry.destination.endpoint must be an http or https URL, not %q" .) -}}
-{{- end -}}
-{{- if and $telemetry.destination.secretName (not (hasPrefix "https://" .)) -}}
-{{- fail (printf "telemetry.destination.endpoint must be https when telemetry.destination.secretName sends a credential, not %q" .) -}}
+{{- /* Logs leave the cluster only encrypted, and a credential never sits in a ConfigMap (#428). */ -}}
+{{- $inCluster := `^http://[a-z0-9]([-a-z0-9.]*[a-z0-9])?\.svc(\.cluster\.local)?(:[0-9]+)?(/[^\s"'$@?#]*)?$` -}}
+{{- $external := `^https://[A-Za-z0-9]([-A-Za-z0-9.]*[A-Za-z0-9])?(:[0-9]+)?(/[^\s"'$@?#]*)?$` -}}
+{{- if not (or (regexMatch $external .) (regexMatch $inCluster .)) -}}
+{{- fail (printf "telemetry.destination.endpoint must be an https URL, or http to a Service in the cluster (<name>.<namespace>.svc), with no credential or query in it, not %q" .) -}}
 {{- end -}}
 {{- end }}
 {{- $config := tpl (.Files.Get "files/telemetry/collector.yaml") (dict
@@ -95,7 +95,6 @@ spec:
         app.kubernetes.io/component: telemetry-collector
       annotations:
         checksum/config: {{ $config | sha256sum }}
-        checksum/store-password: {{ include "ehos.telemetryStorePasswordChecksum" . | quote }}
     spec:
       serviceAccountName: {{ $name }}
       # Every node's pods write logs, a tainted one's too.
@@ -124,12 +123,10 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: spec.nodeName
-            # Go's garbage collector works to stay under the container's limit, beside the memory
-            # limiter's own check each second.
+            # Go's garbage collector works to stay under this, below the container's limit, beside
+            # the memory limiter's own check each second.
             - name: GOMEMLIMIT
-              valueFrom:
-                resourceFieldRef:
-                  resource: limits.memory
+              value: {{ $telemetry.collector.goMemLimit | quote }}
           ports:
             - name: otlp-http
               containerPort: 4318
@@ -159,7 +156,7 @@ spec:
               mountPath: /etc/otelcol/store
               readOnly: true
             {{- end }}
-            {{- if $telemetry.destination.secretName }}
+            {{- if and $telemetry.destination.endpoint $telemetry.destination.secretName }}
             - name: destination
               mountPath: /etc/otelcol/destination
               readOnly: true
@@ -176,7 +173,7 @@ spec:
               - key: password
                 path: password
         {{- end }}
-        {{- if $telemetry.destination.secretName }}
+        {{- if and $telemetry.destination.endpoint $telemetry.destination.secretName }}
         - name: destination
           secret:
             secretName: {{ $telemetry.destination.secretName }}

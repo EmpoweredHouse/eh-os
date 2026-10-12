@@ -500,16 +500,6 @@ true
 {{- .Values.telemetry.store.existingSecret | default (include "ehos.telemetryStore" .) -}}
 {{- end -}}
 
-{{/*
-A digest of the store's password as the cluster holds it, on the store's and the collector's pods,
-so both restart together when it changes. Empty on a first install, when there is none yet.
-*/}}
-{{- define "ehos.telemetryStorePasswordChecksum" -}}
-{{- $secret := lookup "v1" "Secret" (include "ehos.namespace" .) (include "ehos.telemetryStoreSecret" .) -}}
-{{- if $secret -}}
-{{- index $secret.data "password" | default "" | sha256sum -}}
-{{- end -}}
-{{- end -}}
 
 {{/* An image of a component EHOS does not build, which must be pinned by digest. */}}
 {{- define "ehos.pinnedImage" -}}

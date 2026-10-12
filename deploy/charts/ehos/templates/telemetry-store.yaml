@@ -15,8 +15,8 @@ outlive an uninstall, so a reinstall keeps the logs and can still read them.
 {{- fail (printf "telemetry.store.maxDiskUsagePercent must be between 1 and 95, not %v: the store needs a margin before the disk is full (D-94)" $store.maxDiskUsagePercent) -}}
 {{- end -}}
 {{- /* VictoriaLogs refuses at start a retention under a day. */ -}}
-{{- if not (regexMatch "^[1-9][0-9]*[dwy]$" (toString $store.retention)) -}}
-{{- fail (printf "telemetry.store.retention must be a whole number of days, weeks or years, at least 1d, such as 7d, not %q" (toString $store.retention)) -}}
+{{- if not (regexMatch "^([1-9][0-9]*[dwy]|(2[4-9]|[3-9][0-9]|[1-9][0-9]{2,})h)$" (toString $store.retention)) -}}
+{{- fail (printf "telemetry.store.retention must be at least a day, in whole hours, days, weeks or years, such as 7d or 48h, not %q" (toString $store.retention)) -}}
 {{- end -}}
 {{- if not $store.existingSecret }}
 {{- $existing := lookup "v1" "Secret" $namespace $name -}}
@@ -79,8 +79,6 @@ spec:
       labels:
         {{- include "ehos.labels" . | nindent 8 }}
         app.kubernetes.io/component: telemetry-store
-      annotations:
-        checksum/store-password: {{ include "ehos.telemetryStorePasswordChecksum" . | quote }}
     spec:
       automountServiceAccountToken: false
       securityContext:

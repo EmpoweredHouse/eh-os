@@ -55,6 +55,11 @@ tests:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GOMEMLIMIT
+            value: 200MiB
       - equal:
           path: spec.template.spec.tolerations
           value:
@@ -112,10 +117,10 @@ tests:
       # #428: what usually carries a credential, whatever its case, after nested keys are flattened.
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "- flatten\\(attributes\\)"
+          pattern: "- flatten\\(attributes, depth=10\\)"
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "\\(\\?i\\)\\(\\^\\|\\[\\._-\\]\\)\\(authorization\\|cookie\\|password\\|passwd\\|secret\\|token\\|api\\[_-\\]\\?key\\)\\$"
+          pattern: "\\(authorization\\|cookie\\|passw\\(or\\)\\?d\\|secret\\|token\\|api\\[_-\\]\\?key\\|bearer\\|jwt\\|credential\\|private\\[_-\\]\\?key\\|session\\[_-\\]\\?id\\)"
       - matchRegex:
           path: data["config.yaml"]
           pattern: "exclude: \\[/var/log/pods/ehos-system_ehos-telemetry-collector-\\*/\\*/\\*\\.log\\]"
@@ -127,7 +132,7 @@ tests:
           pattern: "delete_matching_keys\\(attributes, \"\\^\\(ehos\\|service\\|deployment\\|k8s\\)"
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "include_file_path: true\\s+operators:\\s+- type: container"
+          pattern: "include_file_path: true\\s+operators:\\s+(#[^\\n]*\\s+)*- type: container\\s+max_log_size: 1MiB"
       - matchRegex:
           path: data["config.yaml"]
           pattern: "otlp_http/applications:\\s+logs_endpoint: \"http://ehos-telemetry-store\\.ehos-system\\.svc\\.cluster\\.local:9428/insert/opentelemetry/v1/logs\"\\s+auth: \\{authenticator: basicauth/store\\}\\s+sending_queue: &queue\\s+queue_size: 20\\s+headers:\\s+AccountID: \"1\"\\s+ProjectID: \"0\"\\s+VL-Stream-Fields: ehos\\.application,ehos\\.environment"
@@ -225,17 +230,24 @@ tests:
     template: templates/telemetry-store.yaml
     asserts:
       - failedTemplate:
-          errorPattern: "telemetry.store.retention must be a whole number of days, weeks or years, at least 1d"
+          errorPattern: "telemetry.store.retention must be at least a day"
 
-  # A credential is never sent in the clear (#428).
-  - it: refuses a plain-http destination that would be sent a credential
+  # Logs leave the cluster only encrypted, and a credential never sits in a ConfigMap (#428).
+  - it: refuses a plain-http destination outside the cluster
     set:
       telemetry.destination.endpoint: http://otlp.example.com
-      telemetry.destination.secretName: otlp-credential
     template: templates/telemetry-collector.yaml
     asserts:
       - failedTemplate:
-          errorPattern: "telemetry.destination.endpoint must be https when telemetry.destination.secretName sends a credential"
+          errorPattern: "telemetry.destination.endpoint must be an https URL, or http to a Service in the cluster"
+
+  - it: refuses a destination with a credential or a query in its URL
+    set:
+      telemetry.destination.endpoint: https://user:pass@otlp.example.com/?api_key=x
+    template: templates/telemetry-collector.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "with no credential or query in it"
 
   - it: refuses a destination that is not a URL
     set:
@@ -243,7 +255,34 @@ tests:
     template: templates/telemetry-collector.yaml
     asserts:
       - failedTemplate:
-          errorPattern: "telemetry.destination.endpoint must be an http or https URL"
+          errorPattern: "telemetry.destination.endpoint must be an https URL"
+
+  - it: accepts plain http to a Service in the cluster
+    set:
+      telemetry.destination.endpoint: http://collector.observability.svc:4318
+    template: templates/telemetry-collector.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "endpoint: \"http://collector\\.observability\\.svc:4318\""
+
+  # A Secret left named after the destination is turned off must not stop the collector (#428).
+  - it: mounts no destination Secret without a destination
+    set:
+      telemetry.destination.secretName: otlp-credential
+    template: templates/telemetry-collector.yaml
+    documentSelector:
+      path: kind
+      value: DaemonSet
+    asserts:
+      - notContains:
+          path: spec.template.spec.volumes
+          any: true
+          content:
+            name: destination
 
   # A render without the cluster cannot read a generated password back (#428).
   - it: uses a named Secret for the store's password and generates none

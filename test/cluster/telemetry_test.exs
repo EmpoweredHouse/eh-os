@@ -84,7 +84,11 @@ defmodule Ehos.Cluster.TelemetryTest do
         "service.name" => "someone-else",
         "ehos" => %{"application" => "someone-else", "environment" => "production"},
         "req" => %{"headers" => %{"Authorization" => "Bearer telemetry-test", "Cookie" => "c=1"}},
+        # Go's http.Header, a map of lists.
+        "headers" => %{"Authorization" => ["Bearer in-a-list"]},
         "token" => "telemetry-test-token",
+        "accessToken" => "camel-token",
+        "clientSecret" => "camel-secret",
         "level" => "info"
       })
 
@@ -100,9 +104,29 @@ defmodule Ehos.Cluster.TelemetryTest do
     refute encoded =~ "Bearer"
     refute encoded =~ "c=1"
     refute encoded =~ "telemetry-test-token"
+    refute encoded =~ "camel-"
     refute encoded =~ "someone-else"
     refute encoded =~ "production"
     assert lines(@platform, marker) == []
+  end
+
+  # Only a line that parses as JSON loses its raw text (#428).
+  @tag :tmp_dir
+  test "a line that only looks like JSON keeps its text", %{
+    tmp_dir: dir,
+    env_namespace: env_namespace
+  } do
+    marker = marker()
+
+    writer!(
+      env_namespace,
+      ~s(echo "{:error, :timeout} #{marker}"),
+      operator_labels("telemetry-test"),
+      dir
+    )
+
+    assert [line] = await_lines(@applications, marker)
+    assert line["_msg"] == "{:error, :timeout} #{marker}"
   end
 
   # Labels anyone could put on a pod in a namespace of their own (#428).

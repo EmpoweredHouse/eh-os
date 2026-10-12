@@ -349,6 +349,9 @@ telemetry:
   collector:
     # -- The OpenTelemetry Collector, contrib distribution, pinned by digest: 0.162.0.
     imageName: docker.io/otel/opentelemetry-collector-contrib:0.162.0@sha256:39923a8e431bd1f57be82411999d389fcfe40857492e4365456d97a4c1f74be6
+    # -- Go's soft memory limit, below `resources.limits.memory`, so the garbage collector works
+    # before the container is killed.
+    goMemLimit: 200MiB
     # -- Requests and limits of the collector's container. Its memory limiter refuses new data at
     # 80% of the memory limit, so a burst loses logs, never the node's memory.
     resources:
@@ -364,7 +367,7 @@ telemetry:
     enabled: true
     # -- VictoriaLogs, pinned by digest: v1.53.0.
     imageName: docker.io/victoriametrics/victoria-logs:v1.53.0@sha256:251121fa882af99b95ba0c230a4a2f412ea602d2698c64a96c58dc9842bb755d
-    # -- How long logs are kept: days, weeks or years, at least `1d` (`7d`, `4w`).
+    # -- How long logs are kept, at least a day: `7d`, `4w`, `48h`.
     retention: 7d
     # -- Past this percentage of the filesystem holding the store's data, the oldest days are
     # dropped. On k3s that filesystem is the node's disk. The limit is soft (D-94): it is checked
@@ -382,14 +385,17 @@ telemetry:
       limits:
         cpu: "1"
         memory: 512Mi
-    # -- A Secret in ehos-system whose key `password` the collector writes with and the governance
-    # plane reads with. Empty generates one on install and reads it back on upgrade, which a render
-    # without the cluster (`helm template`, Argo CD) cannot do.
+    # -- A Secret in ehos-system whose key `password`, letters and digits only, the collector writes
+    # with and the governance plane reads with. Empty generates one on install and reads it back on
+    # upgrade, which a render without the cluster (`helm template`, Argo CD) cannot do. The store
+    # reads a changed password within seconds; the collector reads it when it starts, so restart
+    # it after a change (`kubectl -n ehos-system rollout restart daemonset/<release>-telemetry-collector`).
     existingSecret: ""
   destination:
-    # -- An OTLP/HTTP endpoint that also receives every log line, and the traces workloads send,
-    # such as `https://otlp.example.com`; https whenever `secretName` is set. Empty sends nowhere
-    # else.
+    # -- An OTLP/HTTP endpoint that also receives every log line, and the traces workloads send:
+    # https, such as `https://otlp.example.com`, or http to a Service in the cluster
+    # (`http://collector.observability.svc:4318`), with no credential or query in it. Empty sends
+    # nowhere else.
     endpoint: ""
     # -- A Secret in ehos-system whose key `authorization` is sent as the destination's
     # `Authorization` header. Empty sends none.
