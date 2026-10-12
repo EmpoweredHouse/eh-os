@@ -12,6 +12,9 @@ exclude = [
   "^https://github\\.com/EmpoweredHouse/ehos-ledger",
   # And AppUnite's equipment app, the application Stage 10 deploys.
   "^https://github\\.com/EmpoweredHouse/appunite-equipment",
+  # And the applications Stage 6 makes from the template.
+  "^https://github\\.com/EmpoweredHouse/ehos_taxvision",
+  "^https://github\\.com/EmpoweredHouse/ehos_rehmed",
 ]
 exclude_path = ["(^|/)(deps|_build|cover|node_modules)/"]
 include_fragments = "anchor-only"
