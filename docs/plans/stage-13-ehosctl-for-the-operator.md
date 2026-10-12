@@ -17,7 +17,7 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | 3 · The platform plane's foundation and `doctor` (ehos-tools) | ☑ merged on 12 October 2026; T-13 accepted by the user the same day | [#406](https://github.com/EmpoweredHouse/eh-os/issues/406); ehos-tools#146, PR ehos-tools#147 |
 | 4 · `server up`, `down`, `status`, `tunnel` (ehos-tools) | ☑ merged on 12 October 2026; run on Oracle Cloud the same day | [#415](https://github.com/EmpoweredHouse/eh-os/issues/415); ehos-tools#153, PR ehos-tools#156 |
 | 5 · `install` (ehos-tools) | ☑ merged on 12 October 2026; run on Oracle Cloud the same day | [#421](https://github.com/EmpoweredHouse/eh-os/issues/421); ehos-tools#161, PR ehos-tools#163 |
-| 6 · `upgrade` (both) | ◐ started on 12 October 2026 | [#422](https://github.com/EmpoweredHouse/eh-os/issues/422); ehos-tools#164 |
+| 6 · `upgrade` (both) | ◐ started on 12 October 2026; `ehosctl upgrade` merged, `ehos_platform` 0.2.0 tagged | [#422](https://github.com/EmpoweredHouse/eh-os/issues/422); ehos-tools#164, PR ehos-tools#166 (`upgrade`), `ehos_platform-v0.2.0`; PR #426 (the pin and the Cluster job's upgrade) |
 | 7 · The Mix tasks go, and the server check drives `ehosctl` | ☐ | |
 | 8 · The closing test | ☐ | |
 | 9 · Close the stage | ☐ | |
@@ -28,9 +28,9 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 session with `server` and without `install`; step 7's release of `ehosctl` is the one after
 `install` and `upgrade`.
 
-**Next:** step 6, `ehosctl upgrade` (#422): `ehos_platform` reads the release's history, `upgrade`
-moves an installation to a later release after its notes and refuses a downgrade, and eh-os's
-Cluster job installs the newest release before it upgrades to the build.
+**Next:** step 6 (#422): `ehosctl upgrade` is merged in ehos-tools; PR #426 pins `ehos_platform`
+0.2.0 and has the Cluster job install the newest release before the build. Then, with the user's
+consent, EHOS 0.5.0 upgraded to 0.6.0 on Oracle Cloud and a downgrade refused there.
 
 ## Context
 
