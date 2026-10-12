@@ -12,7 +12,7 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · This plan, D-92, the stage in ROADMAP.md and TESTING.md | ☑ merged on 11 October 2026 (`006c700f`); [D-92](../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md) accepted by the user on 11 October 2026 | PR #390; this row's pull request (D-92 accepted); [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/6) |
-| 1 · EHOS releases what installs it | ◐ started on 12 October 2026 | [#392](https://github.com/EmpoweredHouse/eh-os/issues/392); PR #398 (the release job), merged; the release pull request of 0.5.0 |
+| 1 · EHOS releases what installs it | ☑ released on 12 October 2026: [EHOS 0.5.0](https://github.com/EmpoweredHouse/eh-os/releases/tag/v0.5.0) | [#392](https://github.com/EmpoweredHouse/eh-os/issues/392); PR #398 (the release job), PR #400 (0.5.0) |
 | 2 · The installation code in one place | ◐ started on 12 October 2026 | [#404](https://github.com/EmpoweredHouse/eh-os/issues/404) |
 | 3 · The platform plane's foundation and `doctor` (ehos-tools) | ☐ | |
 | 4 · `server up`, `down`, `status`, `tunnel` (ehos-tools) | ☐ | |
@@ -22,12 +22,11 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | 8 · The closing test | ☐ | |
 | 9 · Close the stage | ☐ | |
 
-**Current:** #398 is merged, and the release job's preview on `main` shows the chart, the modules
-and `migrates` (run 38220895612). EHOS 0.5.0's release pull request sets the version and the
-changelog's section.
+**Current:** step 1 is done: EHOS 0.5.0 is released with its chart and modules. Step 2 has
+started: the package `ehos_platform` in ehos-tools.
 
-**Next:** once it is merged and CI on `main` has published its image, the user tags `v0.5.0`; then
-the published release is checked with `helm pull` and the archive's checksum, and step 1 closes.
+**Next:** step 2's pull request in ehos-tools, its release `ehos_platform-v0.1.0`, then the pin in
+eh-os.
 
 ## Context
 
