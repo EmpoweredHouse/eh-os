@@ -60,7 +60,7 @@ hook still asks for the mark: record it once you have checked the change is docu
    finishes it, `Part of #N` on one before, `No issue: <why>` when there is none (a check fails it
    otherwise). Its "How it was tested" section says what you ran. Its "Review" section lists what
    each of the two reviews found and what happened to each finding; for a step, the same list goes
-   on its issue as a comment, with the follow-ups filed (`stage-step-issue`).
+   on its issue as a comment, with the follow-ups filed (`ehos-dev:stage-issue`).
    CI's Cluster job, about twenty-five minutes, skips a draft (D-74): while more pushes are
    expected, open it with `gh pr create --draft`, and run `gh pr ready` once they are done. Wait
    for Cluster before merging: the push to `main` does not run it again, only a run started by hand
