@@ -171,7 +171,8 @@ beyond the local cluster.
 
 *Planned in [stage-6-application-template.md](plans/stage-6-application-template.md). Most of what it
 lists was built ahead, in ehos-tools, for Stages 5, 7, 9 and 11; the stage walks its "done when" on
-real applications, TaxVision and then Rehmed.*
+real applications, TaxVision and then Rehmed, which the user makes from the golden path alone. The
+template's example contract is the contract the "done when" adds.*
 
 **What it is for.** To give every future client application the same starting point, extracted from
 the one that has now been deployed rather than guessed before it.
