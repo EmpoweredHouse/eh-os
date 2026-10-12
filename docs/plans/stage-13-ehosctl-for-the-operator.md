@@ -17,7 +17,7 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | 3 · The platform plane's foundation and `doctor` (ehos-tools) | ☑ merged on 12 October 2026; T-13 accepted by the user the same day | [#406](https://github.com/EmpoweredHouse/eh-os/issues/406); ehos-tools#146, PR ehos-tools#147 |
 | 4 · `server up`, `down`, `status`, `tunnel` (ehos-tools) | ☑ merged on 12 October 2026; run on Oracle Cloud the same day | [#415](https://github.com/EmpoweredHouse/eh-os/issues/415); ehos-tools#153, PR ehos-tools#156 |
 | 5 · `install` (ehos-tools) | ☑ merged on 12 October 2026; run on Oracle Cloud the same day | [#421](https://github.com/EmpoweredHouse/eh-os/issues/421); ehos-tools#161, PR ehos-tools#163 |
-| 6 · `upgrade` (both) | ☐ | |
+| 6 · `upgrade` (both) | ◐ started on 12 October 2026 | [#422](https://github.com/EmpoweredHouse/eh-os/issues/422); ehos-tools#164 |
 | 7 · The Mix tasks go, and the server check drives `ehosctl` | ☐ | |
 | 8 · The closing test | ☐ | |
 | 9 · Close the stage | ☐ | |
@@ -28,8 +28,9 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 session with `server` and without `install`; step 7's release of `ehosctl` is the one after
 `install` and `upgrade`.
 
-**Next:** step 6, `ehosctl upgrade`: it reads what runs and the release's status (a failed or
-pending last revision, #421), the versions after it and their notes, and refuses a downgrade.
+**Next:** step 6, `ehosctl upgrade` (#422): `ehos_platform` reads the release's history, `upgrade`
+moves an installation to a later release after its notes and refuses a downgrade, and eh-os's
+Cluster job installs the newest release before it upgrades to the build.
 
 ## Context
 
@@ -215,16 +216,34 @@ Ends with it merged and D-92 accepted.
 
 ### 6 · `upgrade` (both)
 
-- `ehosctl upgrade [--to V]`: the running version and digest from the cluster; the versions after it
-  and each one's notes (`ehosctl changelog`'s reading); then the same install with the newer
-  release, waiting until the console answers.
-- A downgrade is refused unless `--allow-downgrade`, since migrations do not run backwards.
-- Before an upgrade whose migrations change the governance database, it asks for a backup, or says
-  plainly that there is none (#249). Which release changes the database is said by its
-  `release.json` (D-92), not guessed.
+- `ehosctl upgrade [--installation N] [--to V] [--allow-downgrade] [--yes]` on the platform plane,
+  on `EhosPlatform.Install` through `Ehosctl.PlatformRunner`, as `install` runs it.
+- **What runs, from the cluster:** `EhosPlatform.Install.installed/1` reads the Helm release's
+  history, takes `installed` from its last `deployed` revision, and says what the last attempt was
+  when it is not that one. A last revision `pending-*` (an operation running, or one that was
+  interrupted) is refused with how to find out which; a `failed` one is said, and the upgrade starts
+  from what last deployed. `install` reads the same, so a first install that failed no longer reads
+  as running its version (#421).
+- **The versions after it and their notes,** read as `ehosctl changelog` reads them, then the same
+  install as `install`'s with the newer release, by digest, waiting until the console's certificate
+  is issued. `--to V` names the release, the newest by default.
+- **A downgrade is refused** unless `--allow-downgrade`, since migrations do not run backwards; the
+  same version is `install`'s, and `upgrade` says so.
+- **Migrations and backups:** when a release after the running one up to the target says
+  `migrates: true` in its `release.json`, or says nothing, `upgrade` says that the governance
+  database will change and that EHOS keeps no backup of it (#249), and asks; `--yes` answers for a
+  run without a terminal.
+- **An EHOS that `mix ehos.install` installed** records no version. Its image's digest, which the
+  chart's values hold, is matched against the releases' images; what the issue decides covers one
+  that matches no release, as Stage 10's does.
 - `ehosctl versions`' row for EHOS names `ehosctl upgrade` instead of "does not exist yet".
-- In eh-os, the Cluster job installs the newest release first, then upgrades to the build under
-  test: every pull request then shows its migrations run over the last release's data.
+- **In eh-os,** the Cluster job installs the newest release on k3d first, from GHCR by digest, with
+  a person invited into it, then upgrades to the build under test, whose cluster tests then run: every
+  pull request shows its migrations run over the last release's data. This needs `ehos_platform`
+  0.2.0 (`installed/1`, a release's chart with a registry credential), pinned by its tag's commit.
+- Depends on step 5. Ends with `upgrade` tested on a fake runner in ehos-tools, the Cluster job's
+  upgrade passing on eh-os's pull request, and, with the user's consent, EHOS 0.5.0 upgraded to
+  0.6.0 on a server on Oracle Cloud and a downgrade refused there.
 
 ### 7 · The Mix tasks go, and the server check drives `ehosctl`
 
