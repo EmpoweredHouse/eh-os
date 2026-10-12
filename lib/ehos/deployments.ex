@@ -1199,58 +1199,72 @@ defmodule Ehos.Deployments do
   The application's deployments in `environment`, for someone who holds `ehos.application.deploy`
   or `ehos.application.register` for it there: the latest that the cluster has or is being given,
   which is in force, and the addresses of its public entries (D-55); then the other deployments
-  and the deployments refused, newest first, at most 50 of each. A refusal is listed when the
-  decision refused it, which is once the manifest named the application.
+  and the deployments refused, newest first, at most `limit` of each (`history_limit/0`, the
+  default). A refusal is listed when the decision refused it, which is once the manifest named the
+  application.
   """
-  @spec history(Scope.t() | nil, Application.t(), Environment.t()) ::
+  @spec history(Scope.t() | nil, Application.t(), Environment.t(), [{:limit, pos_integer()}]) ::
           {:ok, history()} | {:error, :forbidden}
-  def history(scope, %Application{} = application, %Environment{} = environment) do
+  def history(scope, %Application{} = application, %Environment{} = environment, opts \\ []) do
     at = {:application, application.id, environment.id}
+    limit = Keyword.get(opts, :limit, @history_limit)
 
     if Enum.any?(held(scope), &Authority.contains?(&1, at)) do
-      {:ok, read_history(application, environment)}
+      {:ok, read_history(application, environment, limit)}
     else
       {:error, :forbidden}
     end
   end
 
+  @doc "How many deployments, and how many refusals, `history/4` lists at most."
+  @spec history_limit() :: pos_integer()
+  def history_limit, do: @history_limit
+
   @doc """
-  `history/3`, with the application and the environment named by their names, for EHOS's API
+  `history/4`, with the application and the environment named by their names, for EHOS's API
   (#413). Someone who may not read it there is refused, recorded as a refused `deployment.read`,
   which an allowed read is not; the console never refuses it, since an application's page offers
-  only the environments `visible_environments/2` gives. A name that is no application's, or no
-  environment's not removed, is `:not_found` only for someone who holds `ehos.application.deploy`
-  or `ehos.application.register` at the whole platform, and so could read every application's
-  deployments anywhere; anyone else is refused as for names that exist, and the record keeps what
-  they gave.
+  only the environments `visible_environments/2` gives.
+
+  A name that is no environment's not removed is `:not_found` for someone who holds
+  `ehos.application.deploy` or `ehos.application.register` for the whole application, and so could
+  read it in any environment, as `Ehos.Applications.review_named/4` tells it; a name that is no
+  application's, for someone who holds one of them at the whole platform. Anyone else is refused as
+  for names that exist, and the record keeps what they gave.
   """
-  @spec history_named(Scope.t() | nil, String.t(), String.t()) ::
+  @spec history_named(Scope.t() | nil, String.t(), String.t(), [{:limit, pos_integer()}]) ::
           {:ok, history()} | {:error, :forbidden | :not_found}
-  def history_named(scope, name, environment_name)
+  def history_named(scope, name, environment_name, opts \\ [])
       when is_binary(name) and is_binary(environment_name) do
     given = %{"application" => Audit.given(name), "environment" => Audit.given(environment_name)}
 
     case {Applications.get_application_by_name(name),
           Environments.get_environment_by_name(environment_name)} do
       {%Application{} = application, %Environment{} = environment} ->
-        with {:error, :forbidden} = refused <- history(scope, application, environment) do
+        with {:error, :forbidden} = refused <- history(scope, application, environment, opts) do
           _ = refuse_read(scope, given, scope: {:application, application.id, environment.id})
           refused
         end
 
       {application, _none} ->
-        if :platform in held(scope),
-          do: {:error, :not_found},
-          else: refuse_unknown(scope, application, given)
+        unknown(scope, application, given)
     end
   end
 
-  # A name that is none, for someone who could not tell: refused for the application when it is
-  # one, or with the names alone.
-  defp refuse_unknown(scope, application, given) do
-    entry = if application, do: [scope: {:application, application.id}], else: []
-    _ = refuse_read(scope, given, entry)
-    {:error, :forbidden}
+  # A name that is none: told to someone who could read whatever it named, and otherwise refused,
+  # for the application when it is one, or with the names alone.
+  defp unknown(scope, application, given) do
+    {at, entry} =
+      if application,
+        do: {{:application, application.id}, [scope: {:application, application.id}]},
+        else: {:platform, []}
+
+    if Enum.any?(held(scope), &Authority.contains?(&1, at)) do
+      {:error, :not_found}
+    else
+      _ = refuse_read(scope, given, entry)
+      {:error, :forbidden}
+    end
   end
 
   # As `manifest.read` is: only a refused read is recorded, with what the caller gave.
@@ -1263,7 +1277,7 @@ defmodule Ehos.Deployments do
         Keyword.merge([capability: @deploy, details: given], entry)
       )
 
-  defp read_history(application, environment) do
+  defp read_history(application, environment, limit) do
     ours = from d in Deployment, where: d.application_id == ^application.id
 
     ours =
@@ -1283,10 +1297,10 @@ defmodule Ehos.Deployments do
       Repo.all(
         from d in ours,
           where: d.id != ^((in_force && in_force.id) || Ecto.UUID.generate()),
-          limit: ^@history_limit
+          limit: ^limit
       )
 
-    refused = refused(application, environment)
+    refused = refused(application, environment, limit)
 
     labels =
       [in_force | deployments]
@@ -1310,7 +1324,7 @@ defmodule Ehos.Deployments do
 
   # D-39: what the decision refused once it knew the application. An environment of the same name
   # removed before this one was created is not this one.
-  defp refused(application, environment) do
+  defp refused(application, environment, limit) do
     Repo.all(
       from e in Event,
         where:
@@ -1319,7 +1333,7 @@ defmodule Ehos.Deployments do
             fragment("(?->>'environment')", e.details) == ^environment.name and
             e.occurred_at >= ^environment.inserted_at,
         order_by: [desc: e.occurred_at, desc: e.id],
-        limit: ^@history_limit
+        limit: ^limit
     )
   end
 

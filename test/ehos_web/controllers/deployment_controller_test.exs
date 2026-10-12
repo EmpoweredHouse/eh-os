@@ -276,10 +276,10 @@ defmodule EhosWeb.DeploymentControllerTest do
   describe "GET /api/v1/applications/:name/environments/:environment/deployments (#413)" do
     @other_image "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("b", 64)
 
-    defp history(conn, person, name, environment) do
+    defp history(conn, person, name, environment, query \\ %{}) do
       conn
       |> put_req_header("authorization", "Bearer #{credential(person)}")
-      |> get(~p"/api/v1/applications/#{name}/environments/#{environment}/deployments")
+      |> get(~p"/api/v1/applications/#{name}/environments/#{environment}/deployments?#{query}")
     end
 
     defp read_refusals do
@@ -417,6 +417,85 @@ defmodule EhosWeb.DeploymentControllerTest do
                "application" => "nothing-here",
                "environment" => c.production.name
              }
+    end
+
+    test "is answered to someone who may deploy there without registering", c do
+      _deployed = deployed(c)
+      ledger = Ehos.Applications.get_application_by_name("ledger")
+      deployer = person_fixture()
+      bind_role(deployer, "ehos.platform_operator", {:application, ledger.id, c.production.id})
+
+      assert %{"in_force" => %{"state" => "activating"}} =
+               c.conn
+               |> history(deployer, "ledger", c.production.name)
+               |> json_response(200)
+
+      assert read_refusals() == []
+    end
+
+    test "tells an unknown environment to someone who may read the application in any", c do
+      _deployed = deployed(c)
+      ledger = Ehos.Applications.get_application_by_name("ledger")
+      everywhere = person_fixture()
+      bind_role(everywhere, "ehos.application_administrator", {:application, ledger.id})
+
+      assert %{"error" => "not_found"} =
+               c.conn
+               |> history(everywhere, "ledger", "nowhere")
+               |> json_response(404)
+
+      assert read_refusals() == []
+
+      # Someone who may read it in one environment only cannot tell, and is refused for ledger.
+      here = person_fixture()
+
+      bind_role(
+        here,
+        "ehos.application_administrator",
+        {:application, ledger.id, c.production.id}
+      )
+
+      assert %{"error" => "forbidden"} =
+               build_conn()
+               |> history(here, "ledger", "nowhere")
+               |> json_response(403)
+
+      assert [%Event{application_id: application_id, environment_id: nil} = row] =
+               read_refusals()
+
+      assert application_id == ledger.id and row.actor_id == here.id
+    end
+
+    test "bounds each list by limit, from 1 to 50, and refuses any other", c do
+      _deployed = deployed(c)
+      scope = Scope.for_person(c.administrator)
+      without_needs = File.read!(@v2) |> Jason.decode!() |> Map.delete("needs") |> Jason.encode!()
+
+      {:error, :database_kept} =
+        Ehos.Deployments.deploy(scope, c.production, @image, without_needs)
+
+      assert %{"before" => [_, _, _]} =
+               c.conn
+               |> history(c.administrator, "ledger", c.production.name)
+               |> json_response(200)
+
+      assert %{"before" => before, "in_force" => %{}} =
+               build_conn()
+               |> history(c.administrator, "ledger", c.production.name, %{limit: 1})
+               |> json_response(200)
+
+      assert before |> Enum.map(& &1["kind"]) |> Enum.sort() == ["deployment", "refused"]
+
+      for limit <- ["0", "51", "1.5", "x", ""] do
+        assert build_conn()
+               |> history(c.administrator, "ledger", c.production.name, %{limit: limit})
+               |> json_response(422) == %{
+                 "error" => "invalid",
+                 "message" => "limit is a whole number from 1 to 50."
+               }
+      end
+
+      assert read_refusals() == []
     end
   end
 end

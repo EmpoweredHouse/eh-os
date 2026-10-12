@@ -25,13 +25,14 @@ defmodule EhosWeb.DeploymentController do
   and 404 for a name no environment has, neither of them a decision recorded (P-4, #373).
 
   `GET /api/v1/applications/:name/environments/:environment/deployments` answers 200 with what the
-  application's page shows of the environment (`Ehos.Deployments.history_named/3`, #413): the
+  application's page shows of the environment (`Ehos.Deployments.history_named/4`, #413): the
   deployment in force, with its state, the addresses of its public entries, and the deployments and
-  refusals before it, newest first, each with why it failed or was refused. 403, recorded as
-  `deployment.read`, for a caller who holds neither `ehos.application.deploy` nor
-  `ehos.application.register` for the application there; 404 for a name that is no application's or
-  no environment's, only to someone who holds one of them at the whole platform. An allowed read is
-  not recorded. `docs/deployments-api.md` describes it.
+  refusals before it, newest first, each with why it failed or was refused, at most `limit` of each
+  (1 to 50, 50 when not given; 422 otherwise). 403, recorded as `deployment.read`, for a caller who
+  holds neither `ehos.application.deploy` nor `ehos.application.register` for the application
+  there; 404 for a name that is no environment's, to someone who holds one of them for the whole
+  application, or no application's, to someone who holds one at the whole platform. An allowed
+  read is not recorded. `docs/deployments-api.md` describes it.
 
   A refusal answers `{"error", "message"}`: `docs/refusals.md`'s code, and the sentence the deploy
   page says, with `failure` where the page says "its page" (#335). A refused manifest adds its
@@ -86,8 +87,31 @@ defmodule EhosWeb.DeploymentController do
   end
 
   @doc false
-  def history(conn, %{"name" => name, "environment" => environment}) do
-    case Deployments.history_named(conn.assigns.current_scope, name, environment) do
+  def history(conn, %{"name" => name, "environment" => environment} = params) do
+    case history_limit(params["limit"]) do
+      {:ok, limit} -> read_history(conn, name, environment, limit)
+      {:error, detail} -> refuse(conn, :unprocessable_entity, :invalid, detail)
+    end
+  end
+
+  # As the audit record's pages are bounded: a whole number, at most what the page shows.
+  defp history_limit(nil), do: {:ok, Deployments.history_limit()}
+
+  defp history_limit(given) when is_binary(given) do
+    case Integer.parse(given) do
+      {limit, ""} when limit >= 1 -> at_most(limit, Deployments.history_limit())
+      _other -> history_limit(:invalid)
+    end
+  end
+
+  defp history_limit(_other),
+    do: {:error, "limit is a whole number from 1 to #{Deployments.history_limit()}."}
+
+  defp at_most(limit, most) when limit <= most, do: {:ok, limit}
+  defp at_most(_limit, _most), do: history_limit(:invalid)
+
+  defp read_history(conn, name, environment, limit) do
+    case Deployments.history_named(conn.assigns.current_scope, name, environment, limit: limit) do
       {:ok, history} ->
         json(conn, %{
           application: name,

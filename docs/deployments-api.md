@@ -4,8 +4,8 @@ A deployment is decided at once, and becomes `active` only once the operator has
 cluster, or `failed` with why ([D-53](adr/0053-stage-5-deploys-to-production-without-a-trial.md)).
 This call reads what an application's page shows of an environment, the deployment in force and
 those before it, through the same function, with the same check, so that a terminal can tell
-whether a deployment became active. `ehosctl deploy` follows its deployment through it, and
-`ehosctl apps show` lists it. Deploying is `POST /api/v1/deployments` ([manifest.md](manifest.md#deploying-with-one)).
+whether a deployment became active. `ehosctl deploy` is to follow its deployment through it
+([EmpoweredHouse/ehos-tools#150](https://github.com/EmpoweredHouse/ehos-tools/issues/150)). Deploying is `POST /api/v1/deployments` ([manifest.md](manifest.md#deploying-with-one)).
 Added for Stage 6's step 2 ([#413](https://github.com/EmpoweredHouse/eh-os/issues/413)).
 
 ## Calling it
@@ -22,14 +22,15 @@ environment, as the page's tab does. A caller who holds neither is refused, 403 
 recorded as `deployment.read`; an allowed read is not recorded. The console never refuses it: the
 application's page offers only the environments where the person may read it.
 
-A name that is no application's, or no environment's not removed, is answered 404 `not_found` only
-to someone who holds one of the two at the whole platform, and so could read every application's
-deployments anywhere. Anyone else is refused 403 as for names that exist, and the record keeps the
-names they gave.
+A name that is no environment's not removed is answered 404 `not_found` to someone who holds one
+of the two for the whole application, and so could read it in any environment, as a version's
+review tells it; a name that is no application's, to someone who holds one of them at the whole
+platform. Anyone else is refused 403 as for names that exist, and the record keeps the names they
+gave.
 
 ## The call
 
-`GET /api/v1/applications/:name/environments/:environment/deployments` answers 200:
+`GET /api/v1/applications/:name/environments/:environment/deployments[?limit=N]` answers 200:
 
 ```json
 {"application": "ledger", "environment": "production",
@@ -47,8 +48,9 @@ names they gave.
 - `in_force` is the latest deployment the cluster has or is being given, or null when nothing of the
   application is deployed there; `addresses` are its public entries', empty when it serves nothing
   public.
-- `before` holds the other deployments and the deployments refused, newest first, at most 50 of
-  each. A refusal is listed once the decision knew the application, which is once the manifest named
+- `before` holds the other deployments and the deployments refused, newest first, at most `limit`
+  of each: a whole number from 1 to 50, and 50 when it is not given. A terminal that waits for one
+  deployment asks for few. A refusal is listed once the decision knew the application, which is once the manifest named
   it.
 - A deployment's `state` is `pending`, `activating`, `active`, `failed` or `superseded`, and
   `failure`, null otherwise, says why one failed; `ehosctl deploy` waits for one of the last three.
@@ -62,5 +64,6 @@ names they gave.
 | 200 | | The application's deployments there |
 | 401 | As for any call ([terminal-api.md](terminal-api.md#calling-it)) | No credential, or one EHOS does not accept |
 | 403 | `forbidden` | The caller holds neither capability for the application there, or a name is none and they could not tell |
-| 404 | `not_found` | No application has that name, or no environment not removed, for someone who could read any |
+| 404 | `not_found` | No environment not removed has that name, for someone who could read the application in any; or no application, for someone who could read every one |
+| 422 | `invalid` | `limit` is not a whole number from 1 to 50 |
 | 429 | `too_many_calls` | More than 600 calls in a minute |

@@ -272,4 +272,27 @@ defmodule Ehos.DeploymentHistoryTest do
                {:error, :changed}
     end
   end
+
+  describe "an application's deployments read by name, for EHOS's API (#413)" do
+    # An agent acts with its own bindings, never its owner's, however wide those are (D-47).
+    test "judge an agent by its own bindings, and record its refusal as its own", c do
+      cluster_takes_it()
+      {:ok, _} = deploy(c.admin, c.production, v2())
+      {:ok, agent} = Ehos.Agents.create_agent(c.admin, "watcher")
+      as_agent = %Scope{person: agent, via: :api}
+
+      assert Deployments.history_named(as_agent, "ledger", c.production.name) ==
+               {:error, :forbidden}
+
+      assert [%Event{actor_id: actor_id, reason: "missing_capability"}] =
+               Repo.all(from e in Event, where: e.action == "deployment.read")
+
+      assert actor_id == agent.id
+
+      bind_role(agent, "ehos.platform_operator", {:application, ledger().id, c.production.id})
+
+      assert {:ok, %{in_force: %{deployment: %Deployment{}}}} =
+               Deployments.history_named(as_agent, "ledger", c.production.name)
+    end
+  end
 end
