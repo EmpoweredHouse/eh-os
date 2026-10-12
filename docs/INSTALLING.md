@@ -138,8 +138,10 @@ each by digest, so no digest is copied by hand. It installs CloudNativePG, cert-
 trust-manager, the installation's own certificate authority, and EHOS from that release. The console
 then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with dashes.
 
-- Its certificate comes from the installation's CA, in `~/.ehos/trial/ca.crt`: trust it in your
-  system, or click through the browser's warning. A made-again server has a new CA.
+- Its certificate comes from the installation's CA, in `~/.ehos/trial/ca.crt`: trust it in one
+  browser that keeps certificates of its own, such as Firefox, rather than in the whole system,
+  since whoever holds the CA's key could pass for any site to whatever trusts it; or click through
+  the browser's warning, on a network you trust. A made-again server has a new CA.
 - What runs is recorded in the cluster. `install` of the version that runs installs it again,
   which changes nothing; another version is `upgrade`'s ([Looking after it](#looking-after-it)).
 - The installation is kept in `ehosctl`'s configuration with the console's address and its CA, so
@@ -159,10 +161,14 @@ that person in once, for 15 minutes. The link is a password: open it
 yourself, do not paste it anywhere. The first person invited is the platform's administrator.
 
 Everyone after is invited by the administrator in the console's **People**, which shows the same
-kind of link to pass on, since the installation sends no mail yet (#250). `ehosctl people invite
-<email>` makes the account too, but never shows a link: EHOS's API gives none, since it would sign
-in whoever reads it ([D-80](adr/0080-ehos-s-api-lists-people-to-ehos-people-read-and-manages-them-for-ehos-people-manage.md)).
-A person who forgot their password is invited again the same way.
+kind of link, since the installation sends no mail yet (#250). It is a password too: send it to
+that person alone, in a direct message, never in a channel, a ticket or a thread others read; if
+anyone else may have seen it, or it expired, invite them again. `ehosctl people invite <email>`
+makes the account too, but never shows a link: EHOS's API gives none, since it would sign in
+whoever reads it ([D-80](adr/0080-ehos-s-api-lists-people-to-ehos-people-read-and-manages-them-for-ehos-people-manage.md)).
+
+A person who has joined cannot be invited again. One who forgot their password gets a new link
+from the release command above, with their email, and only from it (#441).
 
 From here on, every step is also an `ehosctl` command, signed in with `ehosctl login
 --installation trial`. A developer who deploys an application to this installation follows
