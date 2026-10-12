@@ -239,7 +239,7 @@ defmodule Ehos.Dev.ServerCheck do
       :detect_address,
       :source
     ])
-    |> Keyword.put_new_lazy(:source, &Ehos.Dev.source/0)
+    |> Keyword.update(:source, Ehos.Dev.source(), &(&1 || Ehos.Dev.source()))
     |> Keyword.put(:name, name)
   end
 
