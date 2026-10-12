@@ -18,7 +18,7 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | 4 · `server up`, `down`, `status`, `tunnel` (ehos-tools) | ☑ merged on 12 October 2026; run on Oracle Cloud the same day | [#415](https://github.com/EmpoweredHouse/eh-os/issues/415); ehos-tools#153, PR ehos-tools#156 |
 | 5 · `install` (ehos-tools) | ☑ merged on 12 October 2026; run on Oracle Cloud the same day | [#421](https://github.com/EmpoweredHouse/eh-os/issues/421); ehos-tools#161, PR ehos-tools#163 |
 | 6 · `upgrade` (both) | ☑ merged on 12 October 2026; Cluster passed on PR #426; run on Oracle Cloud the same day | [#422](https://github.com/EmpoweredHouse/eh-os/issues/422); ehos-tools#164, PR ehos-tools#166 (`upgrade`), `ehos_platform-v0.2.0`; PR #426 (the pin and the Cluster job's upgrade) |
-| 7 · The Mix tasks go, and the server check drives `ehosctl` | ◐ started on 12 October 2026 | [#429](https://github.com/EmpoweredHouse/eh-os/issues/429) |
+| 7 · The Mix tasks go, and the server check drives `ehosctl` | ◐ started on 12 October 2026; `ehos_platform` 0.3.0 and `ehosctl` 0.6.0 released; D-95 accepted | [#429](https://github.com/EmpoweredHouse/eh-os/issues/429); `ehos_platform-v0.3.0`, ehosctl `v0.6.0` (ehos-tools#178, #179); PR #436 |
 | 8 · The closing test | ☐ | |
 | 9 · Close the stage | ☐ | |
 
