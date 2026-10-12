@@ -273,6 +273,10 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
   `mix ehos.install` before Stage 13 recorded no version: `upgrade` finds it by its image's digest,
   and moves one no release's image matches only with `--allow-unrecorded`. An application is
   upgraded by deploying its new image, as in step 6. `ehosctl versions` names a newer EHOS.
+- **Logs**: what EHOS and the applications write is kept for seven days on the server's disk; past
+  80% of the disk, the oldest days go first
+  ([D-94](adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md)).
+  Reading them through EHOS is not built yet: until then, `kubectl logs` through the tunnel.
 - **The token** expires after 90 days; run `ehosctl install --version <the version that runs>` with
   the new one.
 - **Removing everything**: `ehosctl server down` removes the server, its network and its disk, with

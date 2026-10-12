@@ -472,3 +472,34 @@ removal deleting it.
 {{- toYaml . -}}
 {{- end -}}
 {{- end -}}
+
+{{/*
+Logs (D-93, D-94): whether they are collected, and the names and address the collector and the
+store share. Collecting with neither the store nor a destination would read every pod's logs to
+send them nowhere, so it is refused.
+*/}}
+{{- define "ehos.telemetryEnabled" -}}
+{{- if .Values.telemetry.enabled -}}
+{{- if and (not .Values.telemetry.store.enabled) (not .Values.telemetry.destination.endpoint) -}}
+{{- fail "telemetry.enabled needs telemetry.store.enabled or telemetry.destination.endpoint: logs collected must go somewhere (D-93)" -}}
+{{- end -}}
+true
+{{- end -}}
+{{- end -}}
+
+{{- define "ehos.telemetryCollector" -}}
+{{- include "ehos.name" (dict "context" . "component" "telemetry-collector") -}}
+{{- end -}}
+
+{{- define "ehos.telemetryStore" -}}
+{{- include "ehos.name" (dict "context" . "component" "telemetry-store") -}}
+{{- end -}}
+
+{{/* An image of a component EHOS does not build, which must be pinned by digest. */}}
+{{- define "ehos.pinnedImage" -}}
+{{- $image := required (printf "%s is required, pinned by digest" .name) .image -}}
+{{- if not (regexMatch "@sha256:[a-f0-9]{64}$" $image) -}}
+{{- fail (printf "%s must be pinned by digest, <image>@sha256:<64 hex digits>, not %q" .name $image) -}}
+{{- end -}}
+{{- $image -}}
+{{- end -}}

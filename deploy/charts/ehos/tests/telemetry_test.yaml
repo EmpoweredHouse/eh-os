@@ -1,0 +1,313 @@
+suite: logs, the collector and the store (D-93, D-94)
+templates:
+  - templates/telemetry-collector.yaml
+  - templates/telemetry-store.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+tests:
+  # The most privileged reader EHOS ships: it looks pods up and writes nothing to the cluster.
+  - it: lets the collector only read pods, namespaces and replica sets
+    template: templates/telemetry-collector.yaml
+    documentSelector:
+      path: kind
+      value: ClusterRole
+    asserts:
+      - equal:
+          path: rules
+          value:
+            - apiGroups: [""]
+              resources: ["pods", "namespaces"]
+              verbs: ["get", "list", "watch"]
+            - apiGroups: ["apps"]
+              resources: ["replicasets"]
+              verbs: ["get", "list", "watch"]
+
+  - it: reads the pods' logs read-only, as a non-root user in group 0, on every node
+    template: templates/telemetry-collector.yaml
+    documentSelector:
+      path: kind
+      value: DaemonSet
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes[1]
+          value:
+            name: pods
+            hostPath:
+              path: /var/log/pods
+              type: Directory
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: pods
+            mountPath: /var/log/pods
+            readOnly: true
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.securityContext.supplementalGroups
+          value: [0]
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      - equal:
+          path: spec.template.spec.tolerations
+          value:
+            - operator: Exists
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: "^docker\\.io/otel/opentelemetry-collector-contrib:0\\.162\\.0@sha256:[a-f0-9]{64}$"
+
+  # Until the operator gives the environments' workloads its address (Stage 15, step 3).
+  - it: lets no pod reach the collector
+    template: templates/telemetry-collector.yaml
+    documentSelector:
+      path: kind
+      value: NetworkPolicy
+    asserts:
+      - equal:
+          path: spec.policyTypes
+          value: ["Ingress"]
+      - equal:
+          path: spec.ingress
+          value: []
+
+  # D-93, D-94, #425: claims deleted before the pod is looked up, only EHOS's and the operator's
+  # pods kept, the body of a JSON line made its message, and two tenants, neither 0:0.
+  - it: attributes from the pod, keeps only EHOS's and the operator's pods, and writes two tenants
+    template: templates/telemetry-collector.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "logs/applications:\\s+receivers: \\[file_log\\]\\s+processors: \\[memory_limiter, k8s_attributes, filter/ehos, transform/attribute, transform/body, attributes/redact, filter/applications, batch\\]"
+      # Over OTLP, what the workload claims, its pod's uid included, is deleted before the lookup.
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "logs/applications-otlp:\\s+receivers: \\[otlp\\]\\s+processors: \\[memory_limiter, resource/forget, k8s_attributes, filter/ehos, transform/attribute, transform/body, attributes/redact, filter/applications, batch\\]"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "logs/platform:\\s+receivers: \\[file_log\\]\\s+processors: \\[memory_limiter, k8s_attributes, filter/ehos, transform/attribute, transform/body, attributes/redact, filter/platform, batch\\]"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "logs/platform-otlp:\\s+receivers: \\[otlp\\]\\s+processors: \\[memory_limiter, resource/forget, k8s_attributes, [^\\]]+filter/platform, batch\\]"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "- \\{key: k8s\\.pod\\.uid, action: delete\\}"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "resource\\.attributes\\[\"ehos\\.managed_by\"\\] != \"ehos-operator\" and resource\\.attributes\\[\"k8s\\.namespace\\.name\"\\] != \"ehos-system\""
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "exclude: \\[/var/log/pods/ehos-system_ehos-telemetry-collector-\\*/\\*/\\*\\.log\\]"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "set\\(body, attributes\\[\"message\"\\]\\)"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "delete_matching_keys\\(attributes, \"\\^\\(ehos\\|service\\|deployment\\|k8s\\)"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "include_file_path: true\\s+operators:\\s+- type: container"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "otlp_http/applications:\\s+logs_endpoint: http://ehos-telemetry-store\\.ehos-system\\.svc\\.cluster\\.local:9428/insert/opentelemetry/v1/logs\\s+auth: \\{authenticator: basicauth/store\\}\\s+headers:\\s+AccountID: \"1\"\\s+ProjectID: \"0\"\\s+VL-Stream-Fields: ehos\\.application,ehos\\.environment"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "otlp_http/platform:\\s+logs_endpoint: [^\\n]+\\s+auth: \\{authenticator: basicauth/store\\}\\s+headers:\\s+AccountID: \"2\""
+      - notMatchRegex:
+          path: data["config.yaml"]
+          pattern: "destination"
+
+  - it: also sends logs and traces to a bound destination, with its header from a Secret
+    template: templates/telemetry-collector.yaml
+    set:
+      telemetry.destination.endpoint: https://otlp.example.com
+      telemetry.destination.secretName: otlp-credential
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "otlp_http/destination:\\s+endpoint: https://otlp\\.example\\.com\\s+headers:\\s+Authorization: \\$\\{env:DESTINATION_AUTHORIZATION\\}"
+        documentSelector:
+          path: kind
+          value: ConfigMap
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "traces/destination:\\s+receivers: \\[otlp\\]"
+        documentSelector:
+          path: kind
+          value: ConfigMap
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DESTINATION_AUTHORIZATION
+            valueFrom:
+              secretKeyRef:
+                name: otlp-credential
+                key: authorization
+        documentSelector:
+          path: kind
+          value: DaemonSet
+
+  - it: sends only to the destination when the store is off, and installs no store
+    set:
+      telemetry.store.enabled: false
+      telemetry.destination.endpoint: https://otlp.example.com
+    asserts:
+      - notMatchRegex:
+          path: data["config.yaml"]
+          pattern: "basicauth/store|otlp_http/applications"
+        documentSelector:
+          path: kind
+          value: ConfigMap
+        template: templates/telemetry-collector.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/telemetry-store.yaml
+
+  # Helm renders the store's template first, so its refusal is the one reported.
+  - it: refuses to collect logs with nowhere to send them
+    set:
+      telemetry.store.enabled: false
+    template: templates/telemetry-store.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "telemetry.enabled needs telemetry.store.enabled or telemetry.destination.endpoint: logs collected must go somewhere (D-93)"
+
+  - it: installs nothing when logs are not collected
+    set:
+      telemetry.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: refuses an image not pinned by digest
+    set:
+      telemetry.store.imageName: docker.io/victoriametrics/victoria-logs:v1.53.0
+    template: templates/telemetry-store.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "telemetry.store.imageName must be pinned by digest"
+
+  # D-94: a soft limit needs its margin.
+  - it: refuses a disk limit with no margin before a full disk
+    set:
+      telemetry.store.maxDiskUsagePercent: 99
+    template: templates/telemetry-store.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "telemetry.store.maxDiskUsagePercent must be between 1 and 95"
+
+  - it: refuses a retention VictoriaLogs would not read
+    set:
+      telemetry.store.retention: 7 days
+    template: templates/telemetry-store.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "telemetry.store.retention must be a number and h, d, w or y"
+
+  - it: runs the store with its retention, its disk limit and its password from a file
+    template: templates/telemetry-store.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value:
+            - -storageDataPath=/data
+            - -retentionPeriod=7d
+            - -retention.maxDiskUsagePercent=80
+            - -httpListenAddr=:9428
+            - -httpAuth.username=ehos
+            - -httpAuth.password=file:///etc/victorialogs/password
+      - equal:
+          path: spec.strategy.type
+          value: Recreate
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+
+  - it: keeps the store's volume and password when the release is uninstalled
+    template: templates/telemetry-store.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+        documentSelector:
+          path: kind
+          value: PersistentVolumeClaim
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+        documentSelector:
+          path: kind
+          value: Secret
+
+  # The password generated once is read back on an upgrade, so the collector and the governance
+  # plane keep reaching the store.
+  - it: keeps the store's password across upgrades
+    template: templates/telemetry-store.yaml
+    documentSelector:
+      path: kind
+      value: Secret
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: "v1"
+            resource: "secrets"
+          namespaced: true
+      objects:
+        - kind: Secret
+          apiVersion: v1
+          metadata:
+            name: ehos-telemetry-store
+            namespace: ehos-system
+          data:
+            password: a2VwdA==
+    asserts:
+      - equal:
+          path: data.password
+          value: a2VwdA==
+
+  # D-94: the collector writes, the governance plane's server reads, nothing else reaches it.
+  - it: admits only the collector and the governance plane to the store, and lets it reach nothing
+    template: templates/telemetry-store.yaml
+    documentSelector:
+      path: kind
+      value: NetworkPolicy
+    asserts:
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: ehos
+                      app.kubernetes.io/instance: ehos
+                      app.kubernetes.io/component: telemetry-collector
+                - podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: ehos
+                      app.kubernetes.io/instance: ehos
+                      app.kubernetes.io/component: governance
+              ports:
+                - port: 9428
+                  protocol: TCP
+      - equal:
+          path: spec.egress
+          value: []

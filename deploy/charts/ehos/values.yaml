@@ -338,3 +338,54 @@ environments:
         protocol: UDP
       - port: 53
         protocol: TCP
+
+# -- Logs (D-93, D-94): a collector on every node reads what EHOS's own workloads and the
+# applications it deploys write to standard output, and VictoriaLogs in the installation keeps it.
+# A line is attributed to its application and environment from the pod that wrote it, never from
+# what the workload says, and a pod that is neither EHOS's nor the operator's is dropped.
+telemetry:
+  # -- Collect logs.
+  enabled: true
+  collector:
+    # -- The OpenTelemetry Collector, contrib distribution, pinned by digest: 0.162.0.
+    imageName: docker.io/otel/opentelemetry-collector-contrib:0.162.0@sha256:39923a8e431bd1f57be82411999d389fcfe40857492e4365456d97a4c1f74be6
+    # -- Requests and limits of the collector's container. Its memory limiter refuses new data at
+    # 80% of the memory limit, so a burst loses logs, never the node's memory.
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        cpu: 500m
+        memory: 256Mi
+  store:
+    # -- Keep the logs in VictoriaLogs in the installation, where EHOS reads them. With `false`,
+    # they go only to `destination`, which must then be set.
+    enabled: true
+    # -- VictoriaLogs, pinned by digest: v1.53.0.
+    imageName: docker.io/victoriametrics/victoria-logs:v1.53.0@sha256:251121fa882af99b95ba0c230a4a2f412ea602d2698c64a96c58dc9842bb755d
+    # -- How long logs are kept, in VictoriaLogs' units (`7d`, `4w`).
+    retention: 7d
+    # -- Past this percentage of the filesystem holding the store's data, the oldest days are
+    # dropped. On k3s that filesystem is the node's disk. The limit is soft (D-94): it is checked
+    # periodically and the last two days are always kept, so the rest is the margin.
+    maxDiskUsagePercent: 80
+    # -- The size of the store's volume, and its storage class; empty uses the cluster's default.
+    # The volume is kept when the release is uninstalled.
+    storageSize: 10Gi
+    storageClass: ""
+    # -- Requests and limits of the store's container.
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        cpu: "1"
+        memory: 512Mi
+  destination:
+    # -- An OTLP/HTTP endpoint that also receives every log line, and the traces workloads send,
+    # such as `https://otlp.example.com`. Empty sends nowhere else.
+    endpoint: ""
+    # -- A Secret in ehos-system whose key `authorization` is sent as the destination's
+    # `Authorization` header. Empty sends none.
+    secretName: ""

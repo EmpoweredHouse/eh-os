@@ -16,6 +16,12 @@ GitHub (`docs/releases.md`).
   job runs it, so every pull request runs its migrations over the last release's data
   ([D-92](docs/adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md),
   #422).
+- The chart installs a log collector on every node and VictoriaLogs, which keep what EHOS's own
+  workloads and the applications it deploys write to standard output, for seven days, each line
+  attributed to its application and environment from the pod that wrote it. The `telemetry.*`
+  values set the retention, the share of the disk the store may use, and an external OTLP
+  destination ([D-93](docs/adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md),
+  [D-94](docs/adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md), #428).
 
 ### Changed
 

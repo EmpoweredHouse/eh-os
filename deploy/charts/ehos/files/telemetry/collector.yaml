@@ -1,0 +1,186 @@
+# The collector's configuration (D-93, D-94), rendered by the chart, measured in #425.
+extensions:
+  health_check:
+    endpoint: ${env:POD_IP}:13133
+  {{- if .store }}
+  basicauth/store:
+    client_auth:
+      username: ehos
+      password: ${env:STORE_PASSWORD}
+  {{- end }}
+
+receivers:
+  file_log:
+    include: [/var/log/pods/*/*/*.log]
+    # Its own lines would come back to it.
+    exclude: [/var/log/pods/{{ .namespace }}_{{ .collector }}-*/*/*.log]
+    start_at: end
+    # The container parser reads the namespace, the pod and its uid from the file's path.
+    include_file_path: true
+    operators:
+      - type: container
+      - type: json_parser
+        parse_from: body
+        parse_to: attributes
+        if: 'body matches "^\\{"'
+        on_error: send_quiet
+  # Closed to every pod by the collector's network rule until the environments are let in.
+  otlp:
+    protocols:
+      http:
+        endpoint: ${env:POD_IP}:4318
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 80
+    spike_limit_percentage: 20
+  # What a workload sends over OTLP about itself under these keys is deleted before its pod is
+  # looked up by the connection, so a workload cannot pass for another, not even by naming another
+  # pod's uid (D-93). A line read from a file carries no resource attributes of the workload's: its
+  # pod comes from the file's path.
+  resource/forget:
+    attributes:
+      - {key: service.name, action: delete}
+      - {key: service.version, action: delete}
+      - {key: deployment.environment.name, action: delete}
+      - {key: ehos.application, action: delete}
+      - {key: ehos.environment, action: delete}
+      - {key: ehos.managed_by, action: delete}
+      - {key: k8s.namespace.name, action: delete}
+      - {key: k8s.pod.name, action: delete}
+      - {key: k8s.pod.uid, action: delete}
+  k8s_attributes:
+    auth_type: serviceAccount
+    filter:
+      node_from_env_var: K8S_NODE_NAME
+    pod_association:
+      # A line read from a file: the file's path names the pod. Over OTLP the uid has been deleted.
+      - sources: [{from: resource_attribute, name: k8s.pod.uid}]
+      # Data sent over OTLP: the connection's address names the pod.
+      - sources: [{from: connection}]
+    extract:
+      metadata: [k8s.namespace.name, k8s.pod.name, k8s.pod.uid]
+      labels:
+        - {tag_name: ehos.application, key: ehos.empowered.house/application, from: pod}
+        - {tag_name: ehos.environment, key: ehos.empowered.house/environment, from: pod}
+        - {tag_name: ehos.managed_by, key: app.kubernetes.io/managed-by, from: pod}
+  # Only EHOS's own pods and the pods the operator made.
+  filter/ehos:
+    error_mode: ignore
+    logs:
+      log_record:
+        - 'resource.attributes["ehos.managed_by"] != "ehos-operator" and resource.attributes["k8s.namespace.name"] != "{{ .namespace }}"'
+    traces:
+      span:
+        - 'resource.attributes["ehos.managed_by"] != "ehos-operator" and resource.attributes["k8s.namespace.name"] != "{{ .namespace }}"'
+  transform/attribute:
+    error_mode: ignore
+    log_statements:
+      - context: resource
+        statements: &attribute
+          - set(attributes["ehos.application"], "ehos") where attributes["k8s.namespace.name"] == "{{ .namespace }}"
+          - set(attributes["ehos.environment"], "{{ .namespace }}") where attributes["k8s.namespace.name"] == "{{ .namespace }}"
+          - set(attributes["service.name"], attributes["ehos.application"])
+          - set(attributes["deployment.environment.name"], attributes["ehos.environment"])
+    trace_statements:
+      - context: resource
+        statements: *attribute
+  # A JSON line's raw text would still hold what the attributes below drop: its body becomes its
+  # message (#425). Its keys under the names the collector sets from the pod are dropped, so a
+  # line cannot show itself as another application's.
+  transform/body:
+    error_mode: ignore
+    log_statements:
+      - context: log
+        statements:
+          - set(body, attributes["message"]) where attributes["message"] != nil
+          - delete_key(attributes, "message")
+          - delete_matching_keys(attributes, "^(ehos|service|deployment|k8s)\\.")
+  attributes/redact:
+    actions:
+      - {key: authorization, action: delete}
+      - {key: cookie, action: delete}
+      - {key: set-cookie, action: delete}
+  filter/applications:
+    error_mode: ignore
+    logs:
+      log_record:
+        - 'resource.attributes["k8s.namespace.name"] == "{{ .namespace }}"'
+  filter/platform:
+    error_mode: ignore
+    logs:
+      log_record:
+        - 'resource.attributes["k8s.namespace.name"] != "{{ .namespace }}"'
+  batch: {}
+
+exporters:
+  {{- if .store }}
+  # Two tenants, neither VictoriaLogs' default 0:0, which a query without headers falls into (D-94).
+  otlp_http/applications:
+    logs_endpoint: {{ .storeUrl }}/insert/opentelemetry/v1/logs
+    auth: {authenticator: basicauth/store}
+    headers:
+      AccountID: "1"
+      ProjectID: "0"
+      VL-Stream-Fields: ehos.application,ehos.environment
+  otlp_http/platform:
+    logs_endpoint: {{ .storeUrl }}/insert/opentelemetry/v1/logs
+    auth: {authenticator: basicauth/store}
+    headers:
+      AccountID: "2"
+      ProjectID: "0"
+      VL-Stream-Fields: ehos.application,ehos.environment
+  {{- end }}
+  {{- if .destination }}
+  otlp_http/destination:
+    endpoint: {{ .destination }}
+    {{- if .destinationSecret }}
+    headers:
+      Authorization: ${env:DESTINATION_AUTHORIZATION}
+    {{- end }}
+  {{- end }}
+
+service:
+  extensions: [health_check{{ if .store }}, basicauth/store{{ end }}]
+  telemetry:
+    logs:
+      level: warn
+    metrics:
+      level: none
+  pipelines:
+    {{- $files := "memory_limiter, k8s_attributes, filter/ehos, transform/attribute, transform/body, attributes/redact" }}
+    {{- $otlp := "memory_limiter, resource/forget, k8s_attributes, filter/ehos, transform/attribute, transform/body, attributes/redact" }}
+    {{- if .store }}
+    logs/applications:
+      receivers: [file_log]
+      processors: [{{ $files }}, filter/applications, batch]
+      exporters: [otlp_http/applications]
+    logs/applications-otlp:
+      receivers: [otlp]
+      processors: [{{ $otlp }}, filter/applications, batch]
+      exporters: [otlp_http/applications]
+    logs/platform:
+      receivers: [file_log]
+      processors: [{{ $files }}, filter/platform, batch]
+      exporters: [otlp_http/platform]
+    logs/platform-otlp:
+      receivers: [otlp]
+      processors: [{{ $otlp }}, filter/platform, batch]
+      exporters: [otlp_http/platform]
+    {{- end }}
+    {{- if .destination }}
+    logs/destination:
+      receivers: [file_log]
+      processors: [{{ $files }}, batch]
+      exporters: [otlp_http/destination]
+    logs/destination-otlp:
+      receivers: [otlp]
+      processors: [{{ $otlp }}, batch]
+      exporters: [otlp_http/destination]
+    # With no destination, nothing receives traces: the store keeps none (D-94).
+    traces/destination:
+      receivers: [otlp]
+      processors: [memory_limiter, resource/forget, k8s_attributes, filter/ehos, transform/attribute, batch]
+      exporters: [otlp_http/destination]
+    {{- end }}

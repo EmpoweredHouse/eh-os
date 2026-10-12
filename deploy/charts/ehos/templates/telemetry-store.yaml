@@ -1,0 +1,172 @@
+{{- /*
+The store (D-94): VictoriaLogs, single-node. The applications' lines are tenant 1 and EHOS's own
+tenant 2; nobody writes to 0:0, where a query without headers falls. It answers only the collector,
+which writes, and the governance plane's server, which reads, both with the password generated
+here, and reaches nothing. Its volume and its password outlive an uninstall, so a reinstall keeps
+the logs and can still read them.
+*/ -}}
+{{- if and (include "ehos.telemetryEnabled" .) .Values.telemetry.store.enabled }}
+{{- $name := include "ehos.telemetryStore" . -}}
+{{- $namespace := include "ehos.namespace" . -}}
+{{- $store := .Values.telemetry.store -}}
+{{- $image := include "ehos.pinnedImage" (dict "name" "telemetry.store.imageName" "image" $store.imageName) -}}
+{{- $percent := int $store.maxDiskUsagePercent -}}
+{{- if or (lt $percent 1) (gt $percent 95) -}}
+{{- fail (printf "telemetry.store.maxDiskUsagePercent must be between 1 and 95, not %v: the store needs a margin before the disk is full (D-94)" $store.maxDiskUsagePercent) -}}
+{{- end -}}
+{{- if not (regexMatch "^[0-9]+[hdwy]$" (toString $store.retention)) -}}
+{{- fail (printf "telemetry.store.retention must be a number and h, d, w or y, such as 7d, not %q" (toString $store.retention)) -}}
+{{- end -}}
+{{- $existing := lookup "v1" "Secret" $namespace $name -}}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: telemetry-store
+  annotations:
+    helm.sh/resource-policy: keep
+type: Opaque
+data:
+  {{- if $existing }}
+  password: {{ index $existing.data "password" }}
+  {{- else }}
+  password: {{ randAlphaNum 48 | b64enc }}
+  {{- end }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: telemetry-store
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- with $store.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $store.storageSize }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: telemetry-store
+spec:
+  replicas: 1
+  # One volume, one writer: the old pod stops before the new one opens the data.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "ehos.selectorLabels" (dict "context" . "component" "telemetry-store") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ehos.labels" . | nindent 8 }}
+        app.kubernetes.io/component: telemetry-store
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        {{- include "ehos.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: store
+          image: {{ $image }}
+          imagePullPolicy: IfNotPresent
+          args:
+            - -storageDataPath=/data
+            - -retentionPeriod={{ $store.retention }}
+            - -retention.maxDiskUsagePercent={{ $percent }}
+            - -httpListenAddr=:9428
+            - -httpAuth.username=ehos
+            - -httpAuth.password=file:///etc/victorialogs/password
+          ports:
+            - name: http
+              containerPort: 9428
+          # /health answers without the password; nothing else does.
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml $store.resources | nindent 12 }}
+          securityContext:
+            {{- include "ehos.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: password
+              mountPath: /etc/victorialogs
+              readOnly: true
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ $name }}
+        - name: password
+          secret:
+            secretName: {{ $name }}
+            items:
+              - key: password
+                path: password
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: telemetry-store
+spec:
+  selector:
+    {{- include "ehos.selectorLabels" (dict "context" . "component" "telemetry-store") | nindent 4 }}
+  ports:
+    - name: http
+      port: 9428
+      targetPort: http
+---
+# D-94: the collector writes and the governance plane's server reads; no other pod reaches the
+# store, and it reaches nothing.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: telemetry-store
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "ehos.selectorLabels" (dict "context" . "component" "telemetry-store") | nindent 6 }}
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "ehos.selectorLabels" (dict "context" . "component" "telemetry-collector") | nindent 14 }}
+        - podSelector:
+            matchLabels:
+              {{- include "ehos.selectorLabels" (dict "context" . "component" "governance") | nindent 14 }}
+      ports:
+        - port: 9428
+          protocol: TCP
+  egress: []
+{{- end }}

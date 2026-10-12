@@ -13,7 +13,6 @@ defmodule Ehos.Cluster.ClosingTest do
   use Ehos.ClusterCase, async: false
 
   alias Ehos.Credentials.Keys
-  alias Ehos.Dev.Cluster
   alias Ehos.Dev.Ledger
 
   # Building ledger's image takes minutes on a cold cache.
@@ -211,7 +210,7 @@ defmodule Ehos.Cluster.ClosingTest do
   # Through a port forward to ledger's Service, opened for each call: a restart replaces the pod a
   # forward is bound to.
   defp command(token, capability, body) do
-    with_port_forward(fn port ->
+    with_port_forward(Ledger.namespace(), "service/ledger", 4000, fn port ->
       auth = if token, do: [auth: {:bearer, token}], else: []
 
       response =
@@ -222,51 +221,6 @@ defmodule Ehos.Cluster.ClosingTest do
 
       {response.status, response.body}
     end)
-  end
-
-  defp with_port_forward(fun) do
-    kubectl = System.find_executable("kubectl")
-
-    port =
-      Port.open({:spawn_executable, kubectl}, [
-        :binary,
-        :exit_status,
-        :stderr_to_stdout,
-        args: [
-          "--context",
-          Cluster.context(cluster()),
-          "-n",
-          Ledger.namespace(),
-          "port-forward",
-          "service/ledger",
-          ":4000"
-        ]
-      ])
-
-    try do
-      fun.(forwarded_port(port, ""))
-    after
-      # Gone already when kubectl has exited, which forwarded_port/2 reports itself.
-      with {:os_pid, pid} <- Port.info(port, :os_pid),
-           do: System.cmd("kill", [Integer.to_string(pid)])
-    end
-  end
-
-  defp forwarded_port(port, seen) do
-    receive do
-      {^port, {:data, data}} ->
-        seen = seen <> data
-
-        case Regex.run(~r/Forwarding from 127\.0\.0\.1:(\d+)/, seen, capture: :all_but_first) do
-          [number] -> String.to_integer(number)
-          nil -> forwarded_port(port, seen)
-        end
-
-      {^port, {:exit_status, status}} ->
-        flunk("kubectl port-forward exited #{status}:\n#{seen}")
-    after
-      30_000 -> flunk("kubectl port-forward did not start:\n#{seen}")
-    end
   end
 
   # ledger's database, read in its primary's pod as PostgreSQL's own superuser.
