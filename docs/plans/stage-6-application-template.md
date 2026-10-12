@@ -12,21 +12,36 @@ repository has an issue of its own, and the eh-os issue is closed by hand after 
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · This plan, the stage in ROADMAP.md and TESTING.md | ☑ merged on 12 October 2026 (`0e8bdd6`), with the milestone; the three questions answered by the user ("Decided with the user") | PRs [#393](https://github.com/EmpoweredHouse/eh-os/pull/393), this row's |
-| 1 · What TaxVision found, fixed where it belongs (ehos-tools) | ◐ four pull requests open in ehos-tools, reviewed | [#396](https://github.com/EmpoweredHouse/eh-os/issues/396); ehos-tools [#122](https://github.com/EmpoweredHouse/ehos-tools/issues/122), PR #132; [#123](https://github.com/EmpoweredHouse/ehos-tools/issues/123), PR #130; [#124](https://github.com/EmpoweredHouse/ehos-tools/issues/124), PR #126; [#125](https://github.com/EmpoweredHouse/ehos-tools/issues/125), PR #131; follow-ups ehos-tools#67, #127 |
+| 0 · This plan, the stage in ROADMAP.md and TESTING.md | ☑ merged on 12 October 2026 (`0e8bdd6`), with the milestone; the user's answers recorded ("Decided with the user"); the stage reshaped around the user's goals on 12 October 2026 | PRs [#393](https://github.com/EmpoweredHouse/eh-os/pull/393), [#394](https://github.com/EmpoweredHouse/eh-os/pull/394), this row's |
+| 1 · `ehosctl`'s developer experience, from what TaxVision found (ehos-tools) | ◐ merged in ehos-tools: PRs #126, #130, #131, #132, #136; released: `ehos_app` 0.8.1; `ehosctl` 0.4.0 merged, its tag waiting on CI | [#396](https://github.com/EmpoweredHouse/eh-os/issues/396); ehos-tools [#122](https://github.com/EmpoweredHouse/ehos-tools/issues/122), [#123](https://github.com/EmpoweredHouse/ehos-tools/issues/123), [#124](https://github.com/EmpoweredHouse/ehos-tools/issues/124), [#125](https://github.com/EmpoweredHouse/ehos-tools/issues/125); releases PRs #133, #135, #139; follow-ups ehos-tools#67, #127 |
 | 2 · Whether a deployment became active, from the terminal (both) | ☐ | |
-| 3 · TaxVision's first contract | ☐ | |
-| 4 · TaxVision deployed with its contract, and people let in | ☐ | |
-| 5 · From `init` to a deployed application, written down | ☐ | |
-| 6 · The closing test: Rehmed from the documentation alone | ☐ | |
-| 7 · Close the stage | ☐ | |
+| 3 · TaxVision on the production cluster | ☐ | |
+| 4 · The golden path, written down | ☐ | |
+| 5 · The closing test: the user makes Rehmed from the golden path | ☐ | |
+| 6 · Close the stage | ☐ | |
 
-**Current:** the plan is merged and its three questions answered; nothing of it is built. Before it, on 9–11 October 2026, TaxVision
-was generated with `ehosctl init`, moved to `ehos_app` 0.8.0 by its documented upgrade, and its
-template deployed to the local cluster with `ehosctl` alone; every finding is in its
-[journal](https://github.com/EmpoweredHouse/ehos_taxvision/blob/main/docs/journal.md).
+**Current:** step 1 is almost done: its fixes are merged, `ehos_app` 0.8.1 is released, and
+`ehosctl` 0.4.0 is merged and waits for CI's `e2e` before its tag. Before the plan, on 9–11 October
+2026, TaxVision was generated with `ehosctl init`, moved to `ehos_app` 0.8.0 by its documented
+upgrade, and its template deployed to the local cluster with `ehosctl` alone; every finding is in
+its [journal](https://github.com/EmpoweredHouse/ehos_taxvision/blob/main/docs/journal.md).
 
-**Next:** step 1's four pull requests merged, then `ehos_app` 0.9.0 and `ehosctl` 0.4.0 pinning it, then TaxVision's move.
+**Next:** the tag `v0.4.0`, TaxVision's move to what it pins, and step 1's closing comment; then
+steps 2 and 3, which do not depend on each other.
+
+## The user's goals
+
+The stage is shaped around these (the user, 12 October 2026):
+
+1. an empty TaxVision project made from the template;
+2. `ehosctl` shown to work, with a developer experience that needs no one to explain it;
+3. TaxVision deployed to the production cluster, Stage 10's server;
+4. the golden path written down: the commands that take a developer from nothing to an application
+   bootstrapped, deployed and running;
+5. the user makes Rehmed by following that list alone.
+
+TaxVision keeps the template's example contract: its own processes are the application's work after
+the stage.
 
 ## Context
 
@@ -57,7 +72,7 @@ upgrade path that works but reports the version in use as a bare commit.
 
 What has never been shown is the stage's "done when": that **someone outside the team** creates an
 application, adds a contract, sees CI pass and deploys it through EHOS **without asking us**. The
-gaps TaxVision has shown so far stand between a developer and that:
+gaps TaxVision showed before this plan stand between a developer and that:
 
 - `ehosctl` 0.3.0 lacks `deploy --preview`, which is on `main` and in eh-os's own route table, and
   reports a project on `ehos_app` 0.6.0 as a commit
@@ -76,13 +91,11 @@ gaps TaxVision has shown so far stand between a developer and that:
 ## Work in other repositories
 
 - **ehos-tools**: step 1 and the CLI's half of step 2, each with an issue there and a release of
-  `ehosctl`; the README part of step 5. Its own decisions are `T-xx` records there.
-- **[ehos_taxvision](https://github.com/EmpoweredHouse/ehos_taxvision)**: steps 3 and 4, recorded in
-  its journal, entry by entry, as they happen; commits go to its `main`, as they have so far.
-- **eh-os-contract**: what writing TaxVision's contract finds in the language and its docs, filed
-  there as it is found; [#91](https://github.com/EmpoweredHouse/eh-os/issues/91), EHOS's TaxVision
-  fixture, follows the manifest step 3 generates.
-- **ehos_rehmed**: step 6, a new repository with a journal of its own.
+  `ehosctl`; the golden path in its README (step 4). Its own decisions are `T-xx` records there.
+- **[ehos_taxvision](https://github.com/EmpoweredHouse/ehos_taxvision)**: step 3, recorded in its
+  journal, entry by entry, as it happens; commits go to its `main`, as they have so far.
+- **ehos_rehmed**: step 5, a new repository, made by the user, with a journal of what the golden
+  path did not answer.
 
 ## The steps
 
@@ -91,97 +104,86 @@ Each is a few lines until it starts; its issue then holds the detail.
 ### 0 · This plan, the stage in ROADMAP.md and TESTING.md
 
 This file, the stage's status in `docs/ROADMAP.md`, its row in `docs/TESTING.md`, and the
-milestone. The row adds to the Stage 2 empty-project test and P-2 what the "done when" asks for: a
-second application made from the documentation alone (step 6).
+milestone. Reshaped on 12 October 2026 around the user's goals: TaxVision stays the template's
+application, with its example contract, and the closing test is the user's.
 
-### 1 · What TaxVision found, fixed where it belongs (ehos-tools)
+### 1 · `ehosctl`'s developer experience, from what TaxVision found (ehos-tools)
 
-`ehosctl` 0.4.0 and the `ehos_app` it pins:
-
-- `deploy --preview` released; `init` creates from `ehos_app` 0.8.0 or later;
-- `versions` knows a release by its tag when GitHub has no release for it, and names the `ehos_app`
-  that already pins `eh_os_contract`'s release (#122);
-- an `EHOSCTL_CA_FILE` with no certificate in it is named, without OTP's SSL notices (#123);
-- the README says how to get a release mise still hides (#124);
-- the example contract raises no notice, and says who gives an entry's id;
-- the deprecated `app-id` in the generated CI (#67).
-
-Ends when 0.4.0 is released and TaxVision moves to what it pins by the documented path, recorded in
-its journal.
+What misled or stopped TaxVision in its first days, fixed in ehos-tools and released: the upgrade
+command that names the version (#124), `versions` knowing a release by its tag (#122), a CA file
+named when it holds no certificate (#123), the example contract with no notice (#125), and
+`deploy --preview`, which was on `main` but not released. `ehos_app` 0.8.1 and `ehosctl` 0.4.0,
+which pins it. Ends when 0.4.0 is tagged and TaxVision moves to what it pins by the documented
+path, recorded in its journal.
 
 ### 2 · Whether a deployment became active, from the terminal (both)
 
 A route of `/api/v1` that reads a deployment as the console's application page shows it (activating,
 active, or what stopped it), and `ehosctl` saying it: `deploy` waits for the outcome unless told not
 to, and `apps show` names each environment's state. Refused and recorded as the console is (P-4),
-with its row in `docs/ehosctl.md`. Depends on nothing in this stage.
+with its row in `docs/ehosctl.md`. A release of EHOS and of `ehosctl`. Depends on nothing in this
+stage.
 
-### 3 · TaxVision's first contract
+### 3 · TaxVision on the production cluster
 
-One process of TaxVision's, from the domain material (the process-native workspace's event catalog,
-solution and wiki), replacing the template's example: its aggregate, commands, events, roles and
-the queries its first page needs. What the language or its docs lack is filed in eh-os-contract as
-it is found. Decided on the issue: whether TaxVision reads EHOS's people, which is `ehos.yaml/v3`
-and `needs.people` (Stage 11). Ends when CI passes on it and `ehosctl verify` passes against an
-installation.
-
-### 4 · TaxVision deployed with its contract, and people let in
-
-Deployed with `ehosctl` to Stage 10's server, roles bound to the people
-who will use it, a command run through the application's page and through `ehosctl call`, and a
-refusal for a person without the role. The pull credential
+TaxVision, the template as `ehosctl init` makes it, deployed with `ehosctl` to Stage 10's server:
+the environment and its database binding, `deploy --preview` then `deploy`, roles bound to the
+people who will use it, a command run through its page and through `ehosctl call`, and a refusal
+for a person without the role. The pull credential
 ([#219](https://github.com/EmpoweredHouse/eh-os/issues/219)) is seen pulling a second application's
-private image there.
+private image. Whatever the console or `kubectl` had to answer is a finding for step 2 or 4.
 
-### 5 · From `init` to a deployed application, written down
+### 4 · The golden path, written down
 
-The journals of appunite-equipment and TaxVision turned into documentation:
+In ehos-tools' README, one path with a command for each step, from an empty machine to an
+application running and used: install `ehosctl`; `init`; the database and `mix precommit`; the
+repository and CI's secrets; sign in to an installation; `verify`; the environment; `deploy
+--preview` and `deploy`; roles; open the application and `call` it; and upgrading later. Each step
+says what it prints when it works and what to do when it does not, from the journals of
+appunite-equipment and TaxVision. eh-os's [INSTALLING.md](../INSTALLING.md) §5–§7 names the
+`ehosctl` command beside each console step and links the golden path. Ends when both are merged, and
+every finding tagged [doc] or [trap] in TaxVision's journal is answered by them or by an issue still
+open.
 
-- **ehos-tools' README**: one path from an empty machine to a deployed application, with what goes
-  wrong on the way (toolchains, ports, the dev database, CI's secrets, upgrading) and the command
-  for each step;
-- **eh-os's INSTALLING.md §5–§7**: each console step with its `ehosctl` command beside it.
+### 5 · The closing test: the user makes Rehmed from the golden path
 
-Ends when both are merged, and every finding tagged [doc] or [trap] in TaxVision's journal is
-answered by one of them or by an issue still open.
-
-### 6 · The closing test: Rehmed from the documentation alone
-
-Rehmed (`ehos_rehmed`) is made by following step 5's documentation alone, with the released
-`ehosctl`: generated, given its first contract, passing CI and deployed through EHOS. Every question
-the documentation did not answer is written in Rehmed's journal and counts against the test; each
-is fixed, or filed, before the stage closes. It is run by an assistant session given the
-documentation alone, with no access to eh-os's history or to TaxVision's journal.
+The user makes Rehmed (`ehos_rehmed`) by following step 4's golden path alone, with the released
+`ehosctl`: generated, its example contract checked, CI passing, deployed to the production cluster
+and used. Every question the golden path did not answer is written in Rehmed's journal and counts
+against the test; each is fixed, or filed, before the stage closes.
 
 The Stage 2 empty-project test, run from the template, is ehos-tools' `e2e` job (`ehosctl init`,
 `mix ecto.setup`, `mix precommit`, on four platforms); P-2 for a generated project is decided on this
 step's issue, from what the template generates and what it commits.
 
-### 7 · Close the stage
+### 6 · Close the stage
 
 `docs/evidence/stage-6.md` from each step's closing comment, the roadmap's status line, the
 milestone closed.
 
 ## Decided with the user
 
-Answered on 12 October 2026, when step 0 was merged:
-
-1. **Who runs the closing test:** an assistant session given the documentation alone, with no
-   access to this repository's history, as the nearest the team can come to someone outside it. A
-   person from outside would be the stronger test; none is part of this stage.
-2. **Where TaxVision is deployed in step 4:** Stage 10's server, not the local cluster, which has
-   already shown that the template deploys. The server also shows the pull credential and the
-   address a person would really use.
-3. **Step 2 is in this stage:** without it, "without asking us" holds only with the console open
-   beside the terminal.
+1. **Who runs the closing test** (12 October 2026, revising the answer given with step 0): the user,
+   making Rehmed from the golden path alone. A person who follows only the documentation is the
+   test the "done when" asks for; the user wrote none of it, the assistant did.
+2. **Where TaxVision is deployed:** Stage 10's server, the production cluster. The local cluster has
+   already shown that the template deploys.
+3. **Step 2 is in this stage:** without it, the golden path's deploy ends in the console.
+4. **The contract** (12 October 2026): the template's example contract is the "add a contract" of the
+   "done when": it is generated, checked by CI, published in the manifest and called through EHOS.
+   TaxVision's own processes come after the stage.
+5. **The golden path lives in ehos-tools' README**, where a developer starts by installing
+   `ehosctl`; `INSTALLING.md` stays the operator's and links it.
 
 ## Not in this stage
 
+- TaxVision's own contract, from its domain material; [#91](https://github.com/EmpoweredHouse/eh-os/issues/91),
+  EHOS's TaxVision fixture, waits for it.
 - The generated CI as one reusable workflow
   ([ehos-tools#71](https://github.com/EmpoweredHouse/ehos-tools/issues/71)).
 - `ehosctl init` into a repository that already exists
   ([ehos-tools#63](https://github.com/EmpoweredHouse/ehos-tools/issues/63)): generating beside it and
-  pushing works, and step 5 says how.
+  pushing works, and the golden path says how.
 - Events between applications: TaxVision's relay publishes to no bus yet.
 - Environments other than production, and promotion (Stage 8).
 - Making the repositories public, and with it the private-dependency tokens.
@@ -191,10 +193,11 @@ Answered on 12 October 2026, when step 0 was merged:
 - **Stage 9 changes the template at the same time.** Its step 7 is the template's sign-in. Each
   step here moves TaxVision only to a released `ehos_app`, so a change in progress there never
   reaches it half-done.
-- **The contract can swallow the stage.** TaxVision's domain material is large; step 3 takes one
-  process, and the rest is the application's own work after the stage.
-- **The closing test proves less than it says.** A session that wrote the documentation, or saw
-  this conversation, would not stumble where a newcomer does. Step 6 starts from a session with
-  only the documentation, and its journal records what it had to read besides.
+- **The closing test proves less than it says.** The user has watched the assistant bootstrap
+  TaxVision, and knows answers a newcomer would not. Rehmed's journal records every place the user
+  used what they knew rather than what the golden path says.
 - **Private repositories.** Until they are public, a developer outside the organisation cannot
   install `ehosctl` or fetch the engine at all; the test runs inside the organisation.
+- **The production cluster is shared.** appunite-equipment runs on Stage 10's server; TaxVision and
+  Rehmed are deployed beside it, each with a database schema of its own, and nothing is deployed
+  there that the user has not asked for.
