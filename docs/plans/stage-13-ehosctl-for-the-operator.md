@@ -13,8 +13,8 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | --- | --- | --- |
 | 0 · This plan, D-92, the stage in ROADMAP.md and TESTING.md | ☑ merged on 11 October 2026 (`006c700f`); [D-92](../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md) accepted by the user on 11 October 2026 | PR #390; this row's pull request (D-92 accepted); [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/6) |
 | 1 · EHOS releases what installs it | ☑ released on 12 October 2026: [EHOS 0.5.0](https://github.com/EmpoweredHouse/eh-os/releases/tag/v0.5.0) | [#392](https://github.com/EmpoweredHouse/eh-os/issues/392); PR #398 (the release job), PR #400 (0.5.0) |
-| 2 · The installation code in one place | ◐ started on 12 October 2026 | [#404](https://github.com/EmpoweredHouse/eh-os/issues/404) |
-| 3 · The platform plane's foundation and `doctor` (ehos-tools) | ☐ | |
+| 2 · The installation code in one place | ◐ started on 12 October 2026 | [#404](https://github.com/EmpoweredHouse/eh-os/issues/404); ehos-tools#143, PR ehos-tools#145 (the package, merged), `ehos_platform-v0.1.0` |
+| 3 · The platform plane's foundation and `doctor` (ehos-tools) | ◐ started on 12 October 2026 | [#406](https://github.com/EmpoweredHouse/eh-os/issues/406); ehos-tools#146 |
 | 4 · `server up`, `down`, `status`, `tunnel` (ehos-tools) | ☐ | |
 | 5 · `install` (ehos-tools) | ☐ | |
 | 6 · `upgrade` (both) | ☐ | |
@@ -22,11 +22,11 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | 8 · The closing test | ☐ | |
 | 9 · Close the stage | ☐ | |
 
-**Current:** step 1 is done: EHOS 0.5.0 is released with its chart and modules. Step 2 has
-started: the package `ehos_platform` in ehos-tools.
+**Current:** step 2's package is merged and released (`ehos_platform-v0.1.0`); its pin in eh-os
+waits for Cluster. Step 3 has started in ehos-tools: T-13 (proposed, the user's to accept), the
+platform runner and `ehosctl doctor`.
 
-**Next:** step 2's pull request in ehos-tools, its release `ehos_platform-v0.1.0`, then the pin in
-eh-os.
+**Next:** step 2's pull request in eh-os, then step 3's in ehos-tools.
 
 ## Context
 
@@ -161,13 +161,18 @@ Ends with it merged and D-92 accepted.
 
 ### 3 · The platform plane's foundation and `doctor` (ehos-tools)
 
-- A platform command runs `tofu`, `helm`, `kubectl` and `ssh` as `init` runs `mise`: steps as data,
-  an injected runner, the tool's own output, its exit code.
-- An installation's directory stays `~/.ehos/<name>/`, so an installation made with Mix is taken
-  over as it is. How it relates to `ehosctl`'s governed installations (T-07) is the step's T-xx.
-- `ehosctl doctor`: each tool, its version against the pin, and the command that installs it; the
-  cloud's credentials it can see, without printing them. Exit 0 only when everything is there.
-- `Ehosctl.CommandTest` lists the new commands as `:platform`.
+- [T-13](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0013-ehosctl-runs-the-platform-plane-s-tools-pinned-through-mise-and-keeps-an-installation-s-server-under-the-name-its-governed-commands-use.md)
+  (ehos-tools, proposed): the tools run as `mise exec <tool>@<pin> --` with the pins in
+  `ehos_platform` (`EhosPlatform.Tools`), and a server stays in `~/.ehos/<name>/` under T-07's
+  name (`--installation`, `EHOSCTL_INSTALLATION`, the current one, else `trial`), so one made with
+  Mix is taken over as it is.
+- `ehosctl` compiles in `ehos_platform` and runs it through `Ehosctl.PlatformRunner`.
+- `ehosctl doctor`: each tool against its pin (`mise where`, installing nothing) with the command
+  that installs it, `ssh`, and the cloud credentials it sees, never printed. Exit 0 when every tool
+  is there and one provider's credentials are seen.
+- `Ehosctl.CommandTest` lists `doctor` as `:platform`.
+- Depends on step 2's package. Ends with `ehosctl doctor` reporting this machine, and its pull
+  request merged in ehos-tools.
 
 ### 4 · `server up`, `down`, `status`, `tunnel` (ehos-tools)
 
