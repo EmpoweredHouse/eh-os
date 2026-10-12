@@ -12,7 +12,7 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · This plan, the stage in ROADMAP.md, the milestone | ☑ merged on 12 October 2026 (`b4bf8b54`) | PR #424; [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/8) |
-| 1 · The store, chosen by a spike | ◐ started on 12 October 2026, locally; the server half waits for the user | [#425](https://github.com/EmpoweredHouse/eh-os/issues/425) |
+| 1 · The store, chosen by a spike | ◐ VictoriaLogs chosen by the user on 12 October 2026 ([D-94](../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md)); measured locally, the server half skipped by the user | [#425](https://github.com/EmpoweredHouse/eh-os/issues/425); this row's pull request |
 | 2 · The collector and the store in the chart | ☐ | |
 | 3 · The operator attributes and opens the way | ☐ | |
 | 4 · Reading logs through EHOS | ☐ | |
@@ -21,16 +21,11 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | 7 · The closing test | ☐ | |
 | 8 · Close the stage | ☐ | |
 
-**Current:** step 1 (#425). The local measurements are on the issue: both stores pass ingestion,
-queries, memory and retention. VictoriaLogs uses about half Loki's memory and is Apache-2.0. Neither
-can take a tenant from a log's attribute. VictoriaLogs separates applications by
-`extra_stream_filters`, which the store enforces in every subquery. Loki would need collector
-configuration per application × environment. The proposal is VictoriaLogs, which amends D-93's
-"each application × environment as the store's own tenant", so it waits for the user's decision and
-a record.
+**Current:** step 1 (#425) is done in its pull request: VictoriaLogs is the store
+([D-94](../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md), the user's choice on 12 October 2026), and the measurement on a server was
+skipped by the user's decision.
 
-**Next:** the user's choice of store; then the record amending D-93, the server half on a 6 GB Oracle
-server if the user agrees, and step 2.
+**Next:** step 2, the collector and VictoriaLogs in the chart.
 
 ## Context
 
@@ -68,9 +63,10 @@ decided the shape; this stage builds it.
 - The upstream OpenTelemetry Collector as a DaemonSet in `ehos-system`: logs from standard output
   (`filelog`), traces over OTLP, each attributed from the pod and overwriting what the workload
   sent.
-- A store in the installation, one tenant per application × environment and one for EHOS, seven
-  days unless set; chosen by a spike between VictoriaLogs and Grafana Loki. An external OTLP
-  destination may be bound as well or instead.
+- A store in the installation, seven days unless set; an external OTLP destination may be bound as
+  well or instead. Step 1 chose VictoriaLogs ([D-94](../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md), amending D-93): the
+  applications share one tenant, every query is narrowed by the store to one application ×
+  environment (`extra_stream_filters`), and EHOS's own logs are a tenant of their own.
 - `ehos.telemetry.read` at a platform role's scopes; one function, `Ehos.Telemetry`, behind the
   console, `/api/v1` and `ehosctl logs` (`--deployment`, `--since`, `--grep`, `--follow`,
   `--platform`); refusals and reads recorded as `telemetry.read`.
@@ -114,22 +110,26 @@ clarification in D-93 that the destination's credential is the installation's, n
 
 ### 2 · The collector and the store in the chart
 
-- The collector, contrib distribution pinned by digest, as a DaemonSet in `ehos-system`: `filelog`
-  on the node's pod logs (`hostPath`, read-only), `k8sattributes` from the pod's labels, `redaction`
-  for credential-bearing attributes, bounded queues, a memory limit; a `ClusterRole` with only `get`,
-  `list` and `watch` on pods, namespaces and replica sets; non-root and read-only.
-- The store chosen in step 1, with a volume kept on uninstall (`helm.sh/resource-policy: keep`), a
-  memory limit, retention from values (seven days), reached only from the collector and the
-  governance plane's server.
+- The collector, contrib distribution pinned by digest, as a DaemonSet in `ehos-system`, configured
+  as #425 measured it, with the component names of 0.162 (`file_log`, `k8s_attributes`,
+  `otlp_http`): the node's pod logs (`hostPath`, read-only); the attributes a workload sends about
+  itself deleted, then the pod looked up; the body of a JSON line replaced by its message, and
+  credential-bearing attributes dropped; bounded queues and a 256 MiB limit; a `ClusterRole` with
+  only `get`, `list` and `watch` on pods, namespaces and replica sets; non-root with group `0`, since
+  the log files are `root:root 0640`, and read-only.
+- VictoriaLogs (D-94): a volume kept on uninstall (`helm.sh/resource-policy: keep`), 512 MiB,
+  `-retentionPeriod` from values (seven days) and `-retention.maxDiskUsagePercent` from values (80,
+  below the kubelet's eviction threshold, with the margin D-94 explains), Basic Auth from a Secret, and a network rule admitting only the collector and the
+  governance plane's server. The applications write to tenant `1` and EHOS to tenant `2`, each through
+  a fixed exporter, with `ehos.application` and `ehos.environment` as stream fields.
 - Values: `telemetry.enabled`, `telemetry.store.enabled`, `telemetry.retention`,
   `telemetry.destination.endpoint` and `telemetry.destination.secretName`; a required one checked in
   one helper. The store's credential mounted only in the governance plane's server container.
-- EHOS's own pods go to the `ehos-system` tenant; a pod neither EHOS's nor the operator's is
-  dropped.
+- EHOS's own pods go to tenant `2`; a pod neither EHOS's nor the operator's is dropped.
 - Tests: the chart's (the `ClusterRole`, the `hostPath`, the keep policy, the values); a cluster test
-  in which a line from EHOS lands in `ehos-system`, a line from a pod outside EHOS lands nowhere, and
-  an `authorization` attribute is stored without its value; FM-10 with the collector and the store
-  scaled to zero.
+  in which a line from EHOS lands in tenant `2`, a line from a pod outside EHOS lands nowhere, a JSON
+  line carrying `authorization` is stored without it, and a query without tenant headers returns
+  nothing; FM-10 with the collector and the store scaled to zero.
 - Depends on step 1. Ends with the Cluster job passing and the store holding EHOS's own logs.
 
 ### 3 · The operator attributes and opens the way
@@ -141,20 +141,22 @@ clarification in D-93 that the destination's credential is the installation's, n
   node, and an egress rule in each environment's namespace to the collector's OTLP port and nothing
   else in `ehos-system`; ingress to the collector from the environments' namespaces only.
 - Proof that only the operator can set those labels on a pod in an environment's namespace, since
-  the tenant now trusts them (D-55's admission policy bounds the operator; what bounds anyone else
+  every query's filter now trusts them (D-55's admission policy bounds the operator; what bounds anyone else
   is checked and, if needed, added).
 - Tests: a cluster test in which a workload sends OTLP naming another application and environment
-  and its spans land in its own tenant; a line from an application's pod lands in its application ×
-  environment.
-- Depends on step 2. Ends with the ledger application's logs (`Ehos.Dev.Ledger`) in its own tenant on the Cluster job.
+  and its lines and spans are attributed to its own; a line from an application's pod is attributed
+  to its application × environment.
+- Depends on step 2. Ends with the ledger application's logs (`Ehos.Dev.Ledger`) attributed to it on the Cluster job.
 
 ### 4 · Reading logs through EHOS
 
 - `ehos.telemetry.read` in `Ehos.Authority`'s catalogue, in `ehos.administrator`,
   `ehos.application_administrator` and `ehos.platform_operator`.
 - `Ehos.Telemetry`: checks the capability for one application × environment, or at platform scope
-  for `ehos-system`; queries that one tenant with the filters (deployment, since, text, a limit and
-  a cursor); records `telemetry.read` for a refusal and for an accepted read, with the scope and the
+  for EHOS's own; queries the store narrowed to that scope by `extra_stream_filters` and the tenant's
+  headers, built from the scope checked and never from the request (D-94), with the person's filters
+  (deployment, since, text, a limit and a cursor) in the query; the only module that talks to the
+  store; records `telemetry.read` for a refusal and for an accepted read, with the scope and the
   time range and no line. Every call to the store has a timeout, and a reply is bounded in lines and
   bytes.
 - The console: a Logs tab on an application's environment, and a platform page for EHOS's own; a
@@ -162,9 +164,9 @@ clarification in D-93 that the destination's credential is the installation's, n
 - `/api/v1`: the same reading, and a live tail whose transport (server-sent events or a long poll) is
   decided on the issue; each route's row in `docs/ehosctl.md`, naming step 5's issue in ehos-tools.
 - `ARCHITECTURE.md`'s rows for the governance plane's reads checked against what was built.
-- Tests: FM-16, FM-20 and FM-21 for reading, through the console and the API; the filters never
-  leave the tenant; a store that does not answer gives a refusal that says so, not a crash.
-- Depends on step 2 for the store and step 3 for application tenants. Ends with a person bound on
+- Tests: FM-16, FM-20 and FM-21 for reading, through the console and the API; D-94's confirmation,
+  #425's injection queries among them; a store that does not answer gives a refusal that says so, not a crash.
+- Depends on step 2 for the store and step 3 for the applications' attribution. Ends with a person bound on
   one application reading its logs in the console and through the API, and refused another's.
 
 ### 5 · `ehosctl logs` (ehos-tools)
@@ -195,7 +197,7 @@ On the Cluster job and on a server:
    at start, and sees why in the console and with `ehosctl logs`;
 2. they are refused another application's logs and EHOS's own, each refusal recorded, and their read
    recorded without its lines;
-3. a workload that claims another application's name lands in its own tenant;
+3. a workload that claims another application's name is attributed to its own;
 4. with the collector and the store stopped, every application keeps serving and committing (FM-10);
 5. on the server, the collector's and the store's memory stay within the chart's limits for a day.
 
@@ -221,6 +223,6 @@ milestone closed.
 - **The collector reads every pod's logs on its node.** It is the most privileged reader EHOS ships;
   step 2's tests hold its `ClusterRole` and its read-only `hostPath`.
 - **Tenancy rests on labels.** Step 3 proves who can set them before the governance plane trusts a
-  tenant to stand for an application × environment.
+  filter to stand for an application × environment.
 - **A live tail through the API** holds a connection per reader; step 4 bounds how many and for how
   long.

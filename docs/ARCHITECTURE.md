@@ -1149,7 +1149,8 @@ the collector serves every workload in the installation, including while the gov
 down (§6.4). The operator gives each workload the collector's address and the attributes that tie
 its telemetry to an application, a deployment and an environment, and the collector overwrites
 whatever a workload claims under those keys. It keeps logs, and traces if the chosen store holds
-them, in a store in the installation, one tenant per application × environment, or sends them to a
+them, in a store in the installation, VictoriaLogs, which narrows every query to one application ×
+environment ([D-94](adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md)), or sends them to a
 destination the installation binds, or both; what has neither is dropped. The governance plane reads
 logs from the store for whoever is bound to read them
 ([D-93](adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md)). Because export is asynchronous, a collector outage loses telemetry and
@@ -1339,7 +1340,7 @@ holds business data, and neither reads the other's store directly.
 | The last key set EHOS published | The application, through `eh_os_contract_auth` | Its own schema | Until replaced by the next successful fetch | [D-34](adr/0034-verifier-in-ehos-contract.md) |
 | Conformance results and reports | **Open** ([G-18](ADR.md#g-18)) | — | Evidence for an auditor, so long | Must carry engine version *and* contract version ([G-12](ADR.md#g-12)) |
 | Secret values | The backend, never EHOS | The configured backend | Rotation policy | EHOS stores metadata, scope and a reference |
-| Telemetry | Platform operator | The store in the installation, one tenant per application × environment and one for EHOS, or a destination the installation binds | Operational: in the store, seven days unless the installation sets otherwise; a bound destination keeps what it receives by its own retention | Attributed by the collector from the pod; logs read through EHOS with `ehos.telemetry.read`, every read recorded ([D-93](adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md)) |
+| Telemetry | Platform operator | VictoriaLogs in the installation, the applications in one tenant with every query narrowed to one application × environment and EHOS in a tenant of its own ([D-94](adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md)), or a destination the installation binds | Operational: in the store, seven days unless the installation sets otherwise; a bound destination keeps what it receives by its own retention | Attributed by the collector from the pod; logs read through EHOS with `ehos.telemetry.read`, every read recorded ([D-93](adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md)) |
 
 The governance database is PostgreSQL, run in the cluster by CloudNativePG or supplied externally,
 and reached only over TLS with its certificate verified unless the installer turns that off for an

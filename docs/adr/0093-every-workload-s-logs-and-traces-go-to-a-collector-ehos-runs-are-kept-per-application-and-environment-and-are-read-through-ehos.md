@@ -7,6 +7,10 @@ consulted: []
 
 # D-93 · Every workload's logs and traces go to an OpenTelemetry Collector EHOS runs, and logs are kept in the installation per application and environment and read through EHOS by a capability scoped like a role binding
 
+*Amended by [D-94](0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md) (accepted, 12 October 2026):* the store is VictoriaLogs; the
+applications share one tenant, and every query is narrowed to one application × environment by a
+filter the store enforces, since neither candidate can take a tenant from a log's attribute.
+
 ## Context and problem statement
 
 [REQ-01](../REQUIREMENTS.md#req-01) asks that platform operators "follow work across applications,
