@@ -127,6 +127,21 @@ defmodule EhosWeb.SignIn.TerminalTest do
     recycle(returned)
   end
 
+  # A browser where the client `client_id`'s sign-in is in progress, as the authorization endpoint
+  # leaves it.
+  defp pending_for(conn, client_id) do
+    conn
+    |> put_session(
+      :person_return_to,
+      "/oauth/authorize/continue?" <> URI.encode_query(%{"client_id" => client_id})
+    )
+    |> put_session(:sign_in, %{
+      "client_id" => client_id,
+      "why" => "required",
+      "at" => System.os_time(:second)
+    })
+  end
+
   defp query(url), do: url |> URI.parse() |> Map.fetch!(:query) |> URI.decode_query()
 
   defp token(params) do
@@ -334,6 +349,31 @@ defmodule EhosWeb.SignIn.TerminalTest do
         })
 
       refute redirected_to(logged_in) =~ "/oauth/authorize"
+    end
+
+    test "cancelling ends the terminal's mark, and works for someone signed out too" do
+      signed_in = build_conn() |> log_in_person(person_fixture()) |> pending_for("ehosctl")
+      signed_out = build_conn() |> init_test_session(%{}) |> pending_for("ehosctl")
+
+      for conn <- [signed_in, signed_out] do
+        cancelled = conn |> mark(request()) |> delete(~p"/people/log-in/sign-in")
+
+        assert redirected_to(cancelled) == ~p"/"
+        refute get_session(cancelled, :person_return_to)
+        refute get_session(cancelled, :sign_in)
+        refute get_session(cancelled, :signed_in_for)
+      end
+    end
+
+    # An application's sign-in begun in another tab replaces the terminal's: cancelling the
+    # terminal's from the first tab leaves it be.
+    test "cancelling leaves an application's sign-in begun since in another tab", %{own: own} do
+      conn = build_conn() |> log_in_person(person_fixture()) |> pending_for(own)
+      cancelled = delete(conn, ~p"/people/log-in/sign-in")
+
+      assert redirected_to(cancelled) == ~p"/"
+      assert get_session(cancelled, :person_return_to) =~ "/oauth/authorize/continue?"
+      assert %{"client_id" => ^own} = get_session(cancelled, :sign_in)
     end
 
     test "the log-in made for the terminal's request gives it a code, once" do
