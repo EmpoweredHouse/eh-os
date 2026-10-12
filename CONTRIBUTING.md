@@ -173,7 +173,16 @@ checks the workflows (`actionlint`, `zizmor`).
 - Before starting work a review asked for, look for an open pull request or issue about the same
   fault or the same code. Work that touches what an open pull request touches starts from that
   branch, or waits for it to be merged, never from `main` beside it.
-- `main` is always releasable. Work happens on branches.
+- `main` is always releasable. Code changes on a branch and reaches `main` through a pull request.
+  A commit that changes no code goes to `main` directly: a plan's row and its "Current" and "Next",
+  a release's version and changelog section, and the next `-dev` after its tag (the user, 12 October
+  2026, while EHOS has one developer and no one using it). `mix ehos.docs.check` passes first.
+- The author merges their own pull request once its checks pass, with no one else's approval:
+  Check, Conformance, Docs, Workflows, Image, Changelog and the issue link. It waits for Cluster
+  only when the change touches what Cluster installs or runs: `deploy/`, `lib/ehos/dev/`,
+  `lib/ehos/operator/`, `priv/repo/migrations/`, the image (`Dockerfile`) or `test/cluster/`.
+  When a step ends, Cluster runs once on `main` (`gh workflow run CI --ref main`), and a failure
+  there is fixed before the next step starts (the user, 12 October 2026).
 - Pull requests are merged with a merge commit, never rebased or squashed on merge: evidence records
   cite commits, and rewriting them breaks the citation.
 
@@ -193,7 +202,8 @@ A change that gives one of them something new considers the others in the same s
 ## Versions and releases
 
 - Versions follow [Semantic Versioning](https://semver.org/). Between releases the version is the
-  next one's with `-dev`; only a release's pull request, and the one after its tag, change it.
+  next one's with `-dev`; only a release's commit, and the one after its tag, change it, and both go
+  to `main` directly ([Commits and pull requests](#commits-and-pull-requests)).
 - Every change a user of EHOS can see gets a line under `## [Unreleased]` in `CHANGELOG.md`, in
   its own pull request, in the [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/)
   format; a breaking one starts with `**Breaking:**`. A pull request without a line says why on a

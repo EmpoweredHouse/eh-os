@@ -37,7 +37,9 @@ In ehos-tools only `ehosctl`'s release is marked latest, because mise installs `
   `0.4.0`. SemVer orders `0.5.0-dev` after `0.4.0` and before `0.5.0`, so a requirement
   `>= 0.5.0-dev` is met by the builds on the way to 0.5.0 and by 0.5.0 itself.
 - Only a release's pull request sets a version without `-dev`, and only the pull request after
-  its tag moves to the next `-dev`. A feature's pull request never changes the version.
+  its tag moves to the next `-dev`. A feature's pull request never changes the version. In eh-os
+  both are commits pushed to `main` directly, without a pull request (`CONTRIBUTING.md`, "Commits
+  and pull requests").
 - In eh-os the chart's `version` and `appVersion` are EHOS's version (`deploy/charts/ehos/Chart.yaml`),
   and a release pushes the chart to `oci://ghcr.io/empoweredhouse/charts/ehos` under that version.
 
@@ -64,7 +66,8 @@ Every package keeps a `CHANGELOG.md`, written by hand for whoever uses the packa
 1. **The release's pull request** sets the version (`X.Y.Z`, no `-dev`) and moves the lines under
    `## [Unreleased]` to a new `## [X.Y.Z] - YYYY-MM-DD`, leaving `## [Unreleased]` empty.
 2. **It is merged**, and CI on `main` passes. In eh-os that includes Publish index, whose image the
-   release names.
+   release names, and a run by hand of the release job on that commit shows the notes the tag will
+   publish.
 3. **The maintainer tags the merge commit and pushes the tag.**
 4. **The repository's release job runs on the tag.** It stops, publishing nothing, if:
    - the tag is not of its component's form;

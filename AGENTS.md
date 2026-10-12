@@ -37,6 +37,10 @@ built to be read, reviewed and eventually opened by people who were not in the r
 - Before `gh pr create`, review the change with the `ehos-dev:pre-pr-review` skill, whose part for
   this repository is `.claude/review.md`, and record it with `mix ehos.review record`; a hook refuses
   to open the pull request otherwise.
+- Merge your own pull request once its checks pass; wait for Cluster only when the change touches
+  what it installs or runs. A commit that changes no code (a plan's status, a release's version and
+  changelog, the next `-dev`) goes to `main` directly. `CONTRIBUTING.md`, "Commits and pull
+  requests", has the lists.
 - A change a user of EHOS can see gets a line under `## [Unreleased]` in `CHANGELOG.md` in the
   same pull request, or the description says `No changelog: <why>`; never change the version
   outside a release (`docs/releases.md`, which also says how to make one; the `ehos-dev:release` skill
