@@ -37,11 +37,15 @@ its databases only on the server's disk, and sends no mail; see [What it does no
 On macOS the secrets can live in the keychain and reach a command without being typed or shown:
 
 ```bash
-security add-generic-password -s ehos-state-trial -a "$USER" -w   # asks for the passphrase
-security add-generic-password -s ehos-ghcr-token -a "$USER" -w    # asks for the token
+# asks for the passphrase, then for the token
+security add-generic-password -s ehos-state-trial -a "$USER" -w
+security add-generic-password -s ehos-ghcr-token -a "$USER" -w
 ```
 
-and later `EHOS_STATE_PASSPHRASE="$(security find-generic-password -s ehos-state-trial -w)"`.
+and later `EHOS_STATE_PASSPHRASE="$(security find-generic-password -s ehos-state-trial -w)"` and
+`GHCR_TOKEN="$(security find-generic-password -s ehos-ghcr-token -w)"`. Elsewhere, `read -rs
+GHCR_TOKEN` asks for it without showing it or keeping it in the shell's history, and
+`GHCR_TOKEN="$GHCR_TOKEN" ehosctl install` passes it to the one command.
 
 ## 0 · Check your machine
 
@@ -55,9 +59,12 @@ never printing them; it exits 0 when every tool is there and one provider's cred
 ## 1 · Make the server
 
 ```bash
-ehosctl server up                                                 # Oracle
-ehosctl server up --provider aws --aws-profile <profile>          # AWS, eu-central-1
-ehosctl server up --provider gcp --gcp-project <project>          # GCP, europe-west3
+# Oracle
+ehosctl server up
+# AWS, eu-central-1
+ehosctl server up --provider aws --aws-profile <profile>
+# GCP, europe-west3
+ehosctl server up --provider gcp --gcp-project <project>
 ```
 
 About four minutes. The server is described by the OpenTofu modules of an EHOS release, checked by
@@ -129,8 +136,10 @@ with `KUBECONFIG=~/.ehos/trial/kubeconfig kubectl --context ehos-trial get nodes
 ## 3 · Install EHOS
 
 ```bash
-GHCR_TOKEN=… ehosctl install                      # the newest release
-GHCR_TOKEN=… ehosctl install --version 0.6.0      # another
+# the newest release
+GHCR_TOKEN="$(security find-generic-password -s ehos-ghcr-token -w)" ehosctl install
+# another
+GHCR_TOKEN="$(security find-generic-password -s ehos-ghcr-token -w)" ehosctl install --version 0.6.0
 ```
 
 About three minutes. It reads the release's `release.json`, which names its image and its chart,
@@ -138,6 +147,9 @@ each by digest, so no digest is copied by hand. It installs CloudNativePG, cert-
 trust-manager, the installation's own certificate authority, and EHOS from that release. The console
 then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with dashes.
 
+- Give `~/.ehos/trial/ca.crt` to everyone who signs in from a terminal, with its fingerprint
+  (`openssl x509 -noout -fingerprint -sha256 -in ~/.ehos/trial/ca.crt`) sent over another channel,
+  so they can check they have the right one.
 - Its certificate comes from the installation's CA, in `~/.ehos/trial/ca.crt`: trust it in one
   browser that keeps certificates of its own, such as Firefox, rather than in the whole system,
   since whoever holds the CA's key could pass for any site to whatever trusts it; or click through
@@ -168,7 +180,9 @@ makes the account too, but never shows a link: EHOS's API gives none, since it w
 whoever reads it ([D-80](adr/0080-ehos-s-api-lists-people-to-ehos-people-read-and-manages-them-for-ehos-people-manage.md)).
 
 A person who has joined cannot be invited again. One who forgot their password gets a new link
-from the release command above, with their email, and only from it (#441).
+from the release command above, with their email, and only from it (#441). Run it only once you
+know the request comes from them, and send the link to them alone, in a direct message to an
+account you know is theirs, as for an invitation.
 
 From here on, every step is also an `ehosctl` command, signed in with `ehosctl login
 --installation trial`. A developer who deploys an application to this installation follows
