@@ -18,12 +18,15 @@ see a push to an open pull request.
 
 ## Documentation alone
 
-What CI's Changes job counts as prose (D-74, `.github/workflows/ci.yml`): `docs/` except the pages
-the test suite reads (`docs/ehos-yaml.md`, `docs/manifest.md`, `docs/ehosctl.md`, kept whole by
-`test/ci_test.exs`), Markdown at the root, `.claude/` except `.claude/settings.json`, whose hook is
-code, the files directly in `.github/`, `.github/assets/` and `.github/ISSUE_TEMPLATE/`, and the
-Docs job's own configuration (`lychee.toml`, `.markdownlint-cli2.jsonc`). The Docs job still checks
-its links and Markdown.
+Markdown, and images beside it, that no code reads: `docs/` except the pages the test suite reads
+(`docs/ehos-yaml.md`, `docs/manifest.md`, `docs/ehosctl.md`, kept whole by `test/ci_test.exs`),
+Markdown at the root, under `.claude/` and in `.github/` (the templates), and `.github/assets/`.
+
+Not documentation alone, though CI's Changes job (D-74) runs no code job for some of them: anything
+that is not Markdown (`.claude/settings.json` and its hook, `.claude/launch.json`, which runs
+commands, `.github/renovate.json5`, `.github/CODEOWNERS`, the Docs job's configuration), and this
+file, which changes what every review here does. "CI skips its code jobs" is a different question
+from "needs no review".
 
 ## Security and performance
 
