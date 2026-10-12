@@ -21,12 +21,16 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | 7 · The closing test | ☐ | |
 | 8 · Close the stage | ☐ | |
 
-**Current:** step 1 (#425), on the local cluster. Step 0 merged with this plan (PR #424);
-[D-93](../adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md)
-was accepted by the user on 12 October 2026 (PR #419).
+**Current:** step 1 (#425). The local measurements are on the issue: both stores pass ingestion,
+queries, memory and retention. VictoriaLogs uses about half Loki's memory and is Apache-2.0. Neither
+can take a tenant from a log's attribute. VictoriaLogs separates applications by
+`extra_stream_filters`, which the store enforces in every subquery. Loki would need collector
+configuration per application × environment. The proposal is VictoriaLogs, which amends D-93's
+"each application × environment as the store's own tenant", so it waits for the user's decision and
+a record.
 
-**Next:** step 1's local measurements of VictoriaLogs and Loki, then, if the user agrees, the same on
-a 6 GB Oracle server; then step 2.
+**Next:** the user's choice of store; then the record amending D-93, the server half on a 6 GB Oracle
+server if the user agrees, and step 2.
 
 ## Context
 
