@@ -75,6 +75,7 @@ To see EHOS installed from its distribution chart, on the Kubernetes version it 
 
 ```bash
 mix ehos.cluster up        # create the cluster, install CloudNativePG and cert-manager, build and install EHOS
+mix ehos.cluster up --from-release newest   # the same, installing that release first, which the build then upgrades
 mix ehos.cluster deploy    # after a change: rebuild the image and upgrade the release
 mix ehos.cluster status    # EHOS's pods
 mix test --only cluster    # the cluster tests, against the running cluster
@@ -228,8 +229,13 @@ and removed when it ends.
 
 CI's `Cluster` job runs on a pull request that changes code and is not a draft, never on a push to
 `main` ([D-74](adr/0074-ci-runs-the-cluster-job-once-per-ready-pull-request-that-changes-code.md)).
-It runs the same `mix ehos.cluster up`, then `mix test --only cluster`, then
-`mix ehos.cluster down`. Before them it fetches `ledger`'s dependencies with a token from the
+It runs `mix ehos.cluster up --from-release newest`, then `mix test --only cluster`, then
+`mix ehos.cluster down`. `--from-release` installs the newest EHOS release first, from GHCR by
+digest, with the job's own token as `GHCR_USERNAME` and `GHCR_TOKEN`, and invites the cluster
+tests' administrator into it; the build is then deployed over it, so every pull request runs its
+migrations over the last release's data, and `test/cluster/upgrade_test.exs` checks the person is
+still there (D-92). It needs a new cluster: on your own, `mix ehos.cluster down` first, and the
+cluster tests with `EHOS_CLUSTER_FROM_RELEASE=newest`, which lets that test run. Before them it fetches `ledger`'s dependencies with a token from the
 `ehos-tools-ci` GitHub App that may read `eh-os-contract` only, from the repository secrets
 `EHOS_CI_APP_ID` and `EHOS_CI_APP_PRIVATE_KEY`. The same App mints a second token that may read
 `ehos-tools` only, for EHOS's own dependencies and its image, as in every job that fetches them. After `up`, it writes the job's own token, with
