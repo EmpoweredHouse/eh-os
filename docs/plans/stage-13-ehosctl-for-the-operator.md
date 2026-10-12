@@ -19,18 +19,18 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | 5 · `install` (ehos-tools) | ☑ merged on 12 October 2026; run on Oracle Cloud the same day | [#421](https://github.com/EmpoweredHouse/eh-os/issues/421); ehos-tools#161, PR ehos-tools#163 |
 | 6 · `upgrade` (both) | ☑ merged on 12 October 2026; Cluster passed on PR #426; run on Oracle Cloud the same day | [#422](https://github.com/EmpoweredHouse/eh-os/issues/422); ehos-tools#164, PR ehos-tools#166 (`upgrade`), `ehos_platform-v0.2.0`; PR #426 (the pin and the Cluster job's upgrade) |
 | 7 · The Mix tasks go, and the server check drives `ehosctl` | ☑ merged on 12 October 2026; Cluster passed on PR #436; D-95 accepted | [#429](https://github.com/EmpoweredHouse/eh-os/issues/429); `ehos_platform-v0.3.0`, ehosctl `v0.6.0` (ehos-tools#178, #179); PR #436 |
-| 8 · The closing test | ◐ waiting for the user's consent to the run | [#437](https://github.com/EmpoweredHouse/eh-os/issues/437) |
-| 9 · Close the stage | ☐ | |
+| 8 · The closing test | ☑ passed on Oracle Cloud on 12 October 2026, from the user's machine; Cluster passed on `main` (run 38302796081) | [#437](https://github.com/EmpoweredHouse/eh-os/issues/437); PR #443 (D-95's test); the workflow's first run is #438 |
+| 9 · Close the stage | ☑ the evidence record, [stage-13.md](../evidence/stage-13.md); no release of EHOS; the open follow-ups stay under the milestone | [#444](https://github.com/EmpoweredHouse/eh-os/issues/444) |
 
-**Current:** steps 2 to 7 are done. An operator makes a server, installs EHOS and upgrades it with
-the released `ehosctl` 0.6.0 alone, as `docs/INSTALLING.md` now says; `mix ehos.server` and
-`mix ehos.install` are gone. The server check runs that `ehosctl` against a released EHOS, by version
-([D-95](../adr/0095-the-server-check-installs-a-release-of-ehos-with-the-released-ehosctl-not-a-commit-s-build.md)),
-and every pull request's Cluster job upgrades the newest release to its build.
+**Current: the stage is closed** on the merge of its evidence record,
+[stage-13.md](../evidence/stage-13.md), without a release of EHOS (#444). An operator makes a
+server, installs EHOS by version and upgrades it with the released `ehosctl` 0.6.0 alone, as
+`docs/INSTALLING.md` says; `mix ehos.server` and `mix ehos.install` are gone. The closing test did
+all of it on Oracle Cloud in one unattended run of 12 minutes, 0.5.0 upgraded to 0.6.0 and the way
+back refused (#437), and every pull request's Cluster job upgrades the newest release to its build.
 
-**Next:** step 8, the closing test (#437): `mix ehos.server.check --version 0.5.0 --upgrade-to 0.6.0`
-on Oracle Cloud from the user's machine, with their consent; the Server check workflow's first run
-is #438.
+**Next:** nothing in this stage. Its follow-ups are taken up by priority (`CONTRIBUTING.md`), the
+Server check workflow's first run (#438) among them.
 
 ## Context
 
