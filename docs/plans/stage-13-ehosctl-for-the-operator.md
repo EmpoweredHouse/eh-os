@@ -17,20 +17,20 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 | 3 · The platform plane's foundation and `doctor` (ehos-tools) | ☑ merged on 12 October 2026; T-13 accepted by the user the same day | [#406](https://github.com/EmpoweredHouse/eh-os/issues/406); ehos-tools#146, PR ehos-tools#147 |
 | 4 · `server up`, `down`, `status`, `tunnel` (ehos-tools) | ☑ merged on 12 October 2026; run on Oracle Cloud the same day | [#415](https://github.com/EmpoweredHouse/eh-os/issues/415); ehos-tools#153, PR ehos-tools#156 |
 | 5 · `install` (ehos-tools) | ☑ merged on 12 October 2026; run on Oracle Cloud the same day | [#421](https://github.com/EmpoweredHouse/eh-os/issues/421); ehos-tools#161, PR ehos-tools#163 |
-| 6 · `upgrade` (both) | ◐ started on 12 October 2026; `ehosctl upgrade` merged, `ehos_platform` 0.2.0 tagged | [#422](https://github.com/EmpoweredHouse/eh-os/issues/422); ehos-tools#164, PR ehos-tools#166 (`upgrade`), `ehos_platform-v0.2.0`; PR #426 (the pin and the Cluster job's upgrade) |
+| 6 · `upgrade` (both) | ☑ merged on 12 October 2026; Cluster passed on PR #426; run on Oracle Cloud the same day | [#422](https://github.com/EmpoweredHouse/eh-os/issues/422); ehos-tools#164, PR ehos-tools#166 (`upgrade`), `ehos_platform-v0.2.0`; PR #426 (the pin and the Cluster job's upgrade) |
 | 7 · The Mix tasks go, and the server check drives `ehosctl` | ☐ | |
 | 8 · The closing test | ☐ | |
 | 9 · Close the stage | ☐ | |
 
-**Current:** steps 2 to 5 are done. On Oracle Cloud, `ehosctl` made a server, installed EHOS
-0.5.0 on it by version, recorded what runs in the Helm release, kept the installation and its CA for
-`login`, and removed the server, with the binary alone. `ehosctl` 0.5.0 was released from another
-session with `server` and without `install`; step 7's release of `ehosctl` is the one after
-`install` and `upgrade`.
+**Current:** steps 2 to 6 are done. On Oracle Cloud, `ehosctl` made a server, installed EHOS
+0.5.0 by version, upgraded it to 0.6.0 after its notes with the data kept, refused the way back,
+and removed the server, with the binary alone. Every pull request's Cluster job now installs the
+newest release before the build, so its migrations run over the last release's data. `ehosctl`
+0.5.0 was released from another session with `server` and without `install` or `upgrade`.
 
-**Next:** step 6 (#422): `ehosctl upgrade` is merged in ehos-tools; PR #426 pins `ehos_platform`
-0.2.0 and has the Cluster job install the newest release before the build. Then, with the user's
-consent, EHOS 0.5.0 upgraded to 0.6.0 on Oracle Cloud and a downgrade refused there.
+**Next:** step 7: `mix ehos.server` and `mix ehos.install` go, the server check drives a pinned
+`ehosctl`, `docs/INSTALLING.md` is rewritten for it, and `ehosctl` is released with the platform
+plane.
 
 ## Context
 
