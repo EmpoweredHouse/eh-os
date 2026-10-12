@@ -1,18 +1,21 @@
 defmodule Ehos.Dev.PinsTest do
-  # D-92: eh-os installs with the ehos_platform it pins. EHOS_PLATFORM_PATH points a checkout at
-  # an unreleased one for a while; the lock it writes then must not be the one committed.
+  # D-92: eh-os installs with the ehos_platform it pins, by the commit of a tag, in mix.exs and in
+  # mix.lock alike: moving the pin in one and not the other fails here.
   use ExUnit.Case, async: true
 
-  alias Mix.Dep.Lock
-
   test "mix.lock pins ehos_platform from ehos-tools by the commit mix.exs names" do
-    lock = Lock.read()
+    [_, lock_commit] =
+      Regex.run(
+        ~r/"ehos_platform": \{:git, "https:\/\/github\.com\/EmpoweredHouse\/ehos-tools\.git", "([0-9a-f]{40})"/,
+        File.read!("mix.lock")
+      )
 
-    assert {:git, "https://github.com/EmpoweredHouse/ehos-tools.git", commit, opts} =
-             Map.fetch!(lock, :ehos_platform)
+    [_, exs_commit] =
+      Regex.run(
+        ~r/\{:ehos_platform, "[^"]+",\s+github: "EmpoweredHouse\/ehos-tools",\s+sparse: "packages\/ehos_platform",\s+ref: "([0-9a-f]{40})"\}/,
+        File.read!("mix.exs")
+      )
 
-    assert commit =~ ~r/\A[0-9a-f]{40}\z/
-    assert opts[:sparse] == "packages/ehos_platform"
-    assert File.read!("mix.exs") =~ ~s(ref: "#{commit}")
+    assert lock_commit == exs_commit
   end
 end
