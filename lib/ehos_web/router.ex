@@ -288,6 +288,7 @@ defmodule EhosWeb.Router do
     end
 
     post "/people/log-in", PersonSessionController, :create
+    delete "/people/log-in/sign-in", PersonSessionController, :cancel_sign_in
     delete "/people/log-out", PersonSessionController, :delete
   end
 end

@@ -7,6 +7,7 @@ defmodule EhosWeb.SignIn.TerminalTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Mox
+  import Phoenix.LiveViewTest, only: [live: 2, element: 2, has_element?: 2, render: 1]
 
   alias Attesto.Secret
   alias Ehos.Accounts
@@ -108,6 +109,37 @@ defmodule EhosWeb.SignIn.TerminalTest do
       person |> signed_in_for_terminal() |> authorize() |> redirected_to(302) |> query()
 
     code
+  end
+
+  # #410: a browser where `ehosctl login`'s request (`max_age=0`) sent the person to log in, a
+  # sign-in link signed them in, and the request, made again, sent them back to the log-in page.
+  defp sent_back_after_link(person) do
+    sent = authorize(build_conn(), %{"max_age" => "0"})
+    assert redirected_to(sent) == ~p"/people/log-in"
+
+    {token, _hashed} = generate_person_magic_link_token(person)
+    logged_in = sent |> recycle() |> post(~p"/people/log-in", %{"person" => %{"token" => token}})
+
+    "/oauth/authorize/continue?" <> query = redirected_to(logged_in)
+    returned = logged_in |> recycle() |> get("/oauth/authorize?" <> query)
+    assert redirected_to(returned) == ~p"/people/log-in"
+
+    recycle(returned)
+  end
+
+  # A browser where the client `client_id`'s sign-in is in progress, as the authorization endpoint
+  # leaves it.
+  defp pending_for(conn, client_id) do
+    conn
+    |> put_session(
+      :person_return_to,
+      "/oauth/authorize/continue?" <> URI.encode_query(%{"client_id" => client_id})
+    )
+    |> put_session(:sign_in, %{
+      "client_id" => client_id,
+      "why" => "required",
+      "at" => System.os_time(:second)
+    })
   end
 
   defp query(url), do: url |> URI.parse() |> Map.fetch!(:query) |> URI.decode_query()
@@ -281,6 +313,67 @@ defmodule EhosWeb.SignIn.TerminalTest do
 
       refute get_session(logged_in, :signed_in_for)
       assert logged_in |> recycle() |> authorize() |> redirected_to() == ~p"/people/log-in"
+    end
+
+    # #410: an interrupted `ehosctl login` left its request to return to; a sign-in link then
+    # signed the person in, and the request sent them back to log in without a word.
+    test "a sign-in link back to the terminal's request is told why it lands on the log-in page" do
+      {:ok, lv, _html} = person_fixture() |> sent_back_after_link() |> live(~p"/people/log-in")
+
+      assert lv |> element("#terminal-needs-password") |> render() =~ "sign-in link"
+
+      assert has_element?(
+               lv,
+               ~s(#cancel-terminal-sign-in[href="/people/log-in/sign-in"][data-method="delete"])
+             )
+    end
+
+    # #410: left in the session, the terminal's request took every later log-in back to itself,
+    # and from there to the log-in page, each time for another 30 minutes.
+    test "cancelling the terminal's sign-in goes to the console, and later log-ins stay there" do
+      person = set_password(person_fixture())
+      cancelled = person |> sent_back_after_link() |> delete(~p"/people/log-in/sign-in")
+
+      assert redirected_to(cancelled) == ~p"/"
+      refute get_session(cancelled, :person_return_to)
+      refute get_session(cancelled, :sign_in)
+
+      {:ok, lv, _html} = cancelled |> recycle() |> live(~p"/people/log-in")
+      refute has_element?(lv, "#terminal-sign-in")
+
+      logged_in =
+        cancelled
+        |> recycle()
+        |> post(~p"/people/log-in", %{
+          "person" => %{"email" => person.email, "password" => valid_person_password()}
+        })
+
+      refute redirected_to(logged_in) =~ "/oauth/authorize"
+    end
+
+    test "cancelling ends the terminal's mark, and works for someone signed out too" do
+      signed_in = build_conn() |> log_in_person(person_fixture()) |> pending_for("ehosctl")
+      signed_out = build_conn() |> init_test_session(%{}) |> pending_for("ehosctl")
+
+      for conn <- [signed_in, signed_out] do
+        cancelled = conn |> mark(request()) |> delete(~p"/people/log-in/sign-in")
+
+        assert redirected_to(cancelled) == ~p"/"
+        refute get_session(cancelled, :person_return_to)
+        refute get_session(cancelled, :sign_in)
+        refute get_session(cancelled, :signed_in_for)
+      end
+    end
+
+    # An application's sign-in begun in another tab replaces the terminal's: cancelling the
+    # terminal's from the first tab leaves it be.
+    test "cancelling leaves an application's sign-in begun since in another tab", %{own: own} do
+      conn = build_conn() |> log_in_person(person_fixture()) |> pending_for(own)
+      cancelled = delete(conn, ~p"/people/log-in/sign-in")
+
+      assert redirected_to(cancelled) == ~p"/"
+      assert get_session(cancelled, :person_return_to) =~ "/oauth/authorize/continue?"
+      assert %{"client_id" => ^own} = get_session(cancelled, :sign_in)
     end
 
     test "the log-in made for the terminal's request gives it a code, once" do

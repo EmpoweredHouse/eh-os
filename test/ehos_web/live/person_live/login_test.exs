@@ -181,6 +181,47 @@ defmodule EhosWeb.PersonLive.LoginTest do
       refute has_element?(lv, "#terminal-sign-in")
     end
 
+    # #410: the terminal's notice, and its way to cancel, are for the terminal's sign-in only.
+    test "someone signed in whom an application sends to log in is not told about the terminal",
+         %{conn: conn} do
+      conn = conn |> log_in_person(person_fixture()) |> signing_in("required")
+      {:ok, lv, _html} = live(conn, ~p"/people/log-in")
+
+      assert has_element?(lv, "#sign-in-asked")
+      refute has_element?(lv, "#terminal-needs-password")
+      refute has_element?(lv, "#cancel-terminal-sign-in")
+    end
+
+    # #410: the notice is for someone already signed in whom the terminal sent back here.
+    test "a log-in with no terminal waiting, or nobody signed in yet, is not told of a link",
+         %{conn: conn} do
+      signed_in = log_in_person(conn, person_fixture())
+      {:ok, lv, _html} = live(signed_in, ~p"/people/log-in")
+      refute has_element?(lv, "#terminal-needs-password")
+
+      return_to =
+        "/oauth/authorize/continue?" <>
+          URI.encode_query(%{
+            "client_id" => "ehosctl",
+            "redirect_uri" => "http://127.0.0.1:53682/callback"
+          })
+
+      terminal =
+        conn
+        |> init_test_session(%{})
+        |> put_session(:person_return_to, return_to)
+        |> put_session(:sign_in, %{
+          "client_id" => "ehosctl",
+          "why" => "required",
+          "at" => System.os_time(:second)
+        })
+
+      {:ok, lv, _html} = live(terminal, ~p"/people/log-in")
+      assert has_element?(lv, "#terminal-sign-in")
+      refute has_element?(lv, "#terminal-needs-password")
+      refute has_element?(lv, "#cancel-terminal-sign-in")
+    end
+
     test "someone not signed in is told which application they sign in to", %{conn: conn} do
       conn = conn |> init_test_session(%{}) |> signing_in("required")
       {:ok, lv, _html} = live(conn, ~p"/people/log-in")

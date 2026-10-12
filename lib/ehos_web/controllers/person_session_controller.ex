@@ -4,7 +4,9 @@ defmodule EhosWeb.PersonSessionController do
   alias Ehos.Accounts
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Audit
+  alias Ehos.SignIn.Client
   alias EhosWeb.PersonAuth
+  alias EhosWeb.SignInController
 
   def create(conn, %{"_action" => "confirmed"} = params) do
     create(conn, params, "Person confirmed successfully.")
@@ -118,6 +120,29 @@ defmodule EhosWeb.PersonSessionController do
     conn
     |> put_flash(:info, "Logged out successfully.")
     |> PersonAuth.log_out_person()
+  end
+
+  # #410: from the log-in page, someone signed in who did not mean to sign a terminal in ends the
+  # terminal's sign-in in progress. Left in the session, it would take every later log-in back to
+  # the terminal's request, which sends them to log in again, each time for another 30 minutes.
+  # An application's sign-in begun since, in another tab, has replaced it and is left be.
+  def cancel_sign_in(conn, _params) do
+    pending =
+      SignInController.pending_sign_in(
+        get_session(conn, :person_return_to),
+        get_session(conn, :sign_in)
+      )
+
+    conn =
+      if pending && pending.client_id == Client.terminal_id(),
+        do:
+          conn
+          |> delete_session(:person_return_to)
+          |> delete_session(:sign_in)
+          |> delete_session(:signed_in_for),
+        else: conn
+
+    redirect(conn, to: ~p"/")
   end
 
   # D-39: the row is written before the session exists, so there is no session without one.
