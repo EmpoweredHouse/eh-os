@@ -25,7 +25,7 @@ starts, in eh-os, also when its code is in ehos-tools (then ehos-tools has an is
 **Current:** the plan is merged and D-92 accepted; nothing is built. Stage 7 is closed, and Stage 10's
 installation code is on `main`, so the stage can start beside Stage 9.
 
-**Next:** step 1, EHOS releases what installs it: tighten it here, then its issue (`stage-step-issue`).
+**Next:** step 1, EHOS releases what installs it: tighten it here, then its issue (`ehos-dev:stage-issue`).
 
 ## Context
 
