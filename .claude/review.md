@@ -28,7 +28,8 @@ skips its code jobs" is a different question from "needs no review". That is any
 (`.claude/settings.json` and its hook, `.claude/launch.json`, which runs commands,
 `.github/renovate.json5`, `.github/CODEOWNERS`, the Docs job's configuration); `CHANGELOG.md`,
 which the release job turns into a release's notes; and what sets the rules a review checks
-against: `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `.claude/skills/` and this file.
+against: `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `.claude/skills/`, `docs/adr/README.md`
+(its "Writing a record") and this file.
 
 ## Security and performance
 
