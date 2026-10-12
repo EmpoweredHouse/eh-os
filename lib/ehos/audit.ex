@@ -70,6 +70,8 @@ defmodule Ehos.Audit do
     "manifest.submit" => "Submit an application manifest",
     "manifest.review" => "Review what activating a manifest version would change",
     "manifest.activate" => "Activate a manifest version in an environment",
+    "deployment.read" =>
+      "Read an application's deployments in an environment (recorded only when refused)",
     "deployment.preview" => "Preview what deploying a manifest to an environment would change",
     "deployment.deploy" => "Deploy an application's image, with its manifest, to an environment",
     "environment.create" => "Create an environment",

@@ -9,6 +9,14 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Added
+
+- EHOS's API reads an application's deployments in an environment, as its page's tab shows them:
+  the one in force with its state and addresses, and those before it with why each failed or was
+  refused, at most `limit` of each
+  (`GET /api/v1/applications/:name/environments/:environment/deployments`,
+  `docs/deployments-api.md`, #413). A refused read is recorded as `deployment.read`.
+
 ### Changed
 
 - The code that installs EHOS, into the local cluster or onto a server, is the package

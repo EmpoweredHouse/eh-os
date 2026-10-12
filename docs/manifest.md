@@ -109,7 +109,9 @@ the deploy page does. A name no environment has is 404 `not_found`, and a manife
 The decision is recorded, allowed or refused, but for a body too large, a missing parameter or a
 name no environment has. A deployment is `pending` once decided, and `activating` once the
 cluster has its objects; the decision holds no lock while the cluster is asked. The version stays
-in force when the cluster does not take them, as an activation's does.
+in force when the cluster does not take them, as an activation's does. Whether it became `active`,
+or `failed` and why, the API reads as the application's page shows it
+([deployments-api.md](deployments-api.md)).
 
 Nothing EHOS serves through its Ingress answers 503 (its readiness probe does, on a port no Service
 or Ingress carries). A 503 at its address means the governance plane has no ready pod. While the
