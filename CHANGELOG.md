@@ -63,6 +63,13 @@ GitHub (`docs/releases.md`).
   accepts and requires (`docs/releases.md`,
   [D-91](docs/adr/0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md),
   #358).
+- A release also carries what installs it: the chart, at
+  `oci://ghcr.io/empoweredhouse/charts/ehos` under the release's version, and the OpenTofu modules
+  with the cloud-init template, as the asset `ehos-modules.tar.gz`. Its `release.json` names the
+  chart by digest and the archive by SHA-256, and says with `migrates` whether the release changes
+  the governance database since the previous one (`docs/releases.md`,
+  [D-92](docs/adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md),
+  #392).
 - EHOS's image carries the commit it was built from, as `EHOS_COMMIT` (D-91). `mix ehos.cluster
   deploy` gives it too, when the checkout has no changes, so a local cluster's `GET /api/v1` says
   which commit it runs (#366).

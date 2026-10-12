@@ -65,19 +65,25 @@ defmodule Ehos.Version do
   end
 
   @doc """
-  A release's `release.json` (`ehos.release/v1`, `docs/releases.md`): `describe/1`, and with
-  `:image`, the reference by digest of the image index the release names.
+  A release's `release.json` (`ehos.release/v1`, `docs/releases.md`): `describe/1`, and what the
+  release installs, each field only when given (D-92):
+
+    * `:image` — the image index, by digest;
+    * `:chart` — the chart, `oci://…@sha256:…`;
+    * `:modules` — the OpenTofu modules' asset, `%{"asset" => name, "sha256" => hex}`;
+    * `:migrates` — whether the release changes the governance database since the previous one.
   """
   @spec release(keyword()) :: map()
   def release(opts) do
+    installs =
+      for key <- [:image, :chart, :modules, :migrates],
+          Keyword.has_key?(opts, key),
+          into: %{},
+          do: {Atom.to_string(key), opts[key]}
+
     opts
     |> describe()
     |> Map.put("schema", "ehos.release/v1")
-    |> then(fn release ->
-      case Keyword.fetch(opts, :image) do
-        {:ok, image} -> Map.put(release, "image", image)
-        :error -> release
-      end
-    end)
+    |> Map.merge(installs)
   end
 end
