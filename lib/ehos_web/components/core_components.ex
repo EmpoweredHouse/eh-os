@@ -382,7 +382,12 @@ defmodule EhosWeb.CoreComponents do
             </th>
           </tr>
         </thead>
-        <tbody id={@id} phx-update={is_struct(@rows, Phoenix.LiveView.LiveStream) && "stream"}>
+        <%!-- Hidden while loading, so the placeholders stand in place of rows already there. --%>
+        <tbody
+          id={@id}
+          phx-update={is_struct(@rows, Phoenix.LiveView.LiveStream) && "stream"}
+          class={@loading && "hidden"}
+        >
           <%!-- A stream's container keeps what is not one of its items, so the row is always
                rendered, and shown only while it is the container's only child: once connected,
                LiveView puts it after the rows, so nothing here may rely on which is last. Its id
