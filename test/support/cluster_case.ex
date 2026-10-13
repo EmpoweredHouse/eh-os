@@ -241,15 +241,17 @@ defmodule Ehos.ClusterCase do
   @doc """
   Runs EHOS's own image, by digest, restricted, in `ns`: it resolves the API server's name and
   tries `target`'s `port` directly, then returns what it printed: `dns-ok`, then `reached` or
-  `blocked`. The pod carries `labels`, which network rules may select it by.
+  `blocked`. The pod carries `labels`, which network rules may select it by, and, with `owner:`, an
+  owner reference that controls it: a pod carrying a workload's selector labels with no controller
+  of its own is adopted and deleted by that workload's controller.
 
   kube-router programs a new pod's rules a moment after the pod starts, and a connection in that
   moment gets through (G-23): measured on k3s 1.36.4, the first attempt, at once, did; every one
   from two seconds on was refused. The probe waits five seconds, so it tests the rules, not the
   race.
   """
-  @spec probe(String.t(), String.t(), pos_integer(), Path.t(), map()) :: String.t()
-  def probe(ns, target, port, dir, labels \\ %{}) do
+  @spec probe(String.t(), String.t(), pos_integer(), Path.t(), map(), keyword()) :: String.t()
+  def probe(ns, target, port, dir, labels \\ %{}, opts \\ []) do
     image =
       kubectl!([
         "-n",
@@ -273,7 +275,9 @@ defmodule Ehos.ClusterCase do
     manifest = %{
       "apiVersion" => "v1",
       "kind" => "Pod",
-      "metadata" => %{"name" => pod, "labels" => labels},
+      "metadata" =>
+        %{"name" => pod, "labels" => labels}
+        |> then(&if(opts[:owner], do: Map.put(&1, "ownerReferences", [opts[:owner]]), else: &1)),
       "spec" => %{
         "restartPolicy" => "Never",
         "automountServiceAccountToken" => false,

@@ -109,6 +109,31 @@ spec:
         supplementalGroups: [0]
         seccompProfile:
           type: RuntimeDefault
+      # The kubelet makes the node's directory for the read offsets root's; this hands it to the
+      # collector's user, with no capability but CHOWN and nothing else run as root (#430).
+      initContainers:
+        - name: state-owner
+          image: {{ include "ehos.image" . }}
+          imagePullPolicy: IfNotPresent
+          command: ["chown", "10001:10001", "/var/lib/otelcol"]
+          securityContext:
+            runAsNonRoot: false
+            runAsUser: 0
+            runAsGroup: 0
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+              add: ["CHOWN"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 32Mi
+          volumeMounts:
+            - name: state
+              mountPath: /var/lib/otelcol
       containers:
         - name: collector
           image: {{ $image }}
@@ -151,6 +176,8 @@ spec:
             - name: pods
               mountPath: /var/log/pods
               readOnly: true
+            - name: state
+              mountPath: /var/lib/otelcol
             {{- if $telemetry.store.enabled }}
             - name: store-password
               mountPath: /etc/otelcol/store
@@ -185,6 +212,10 @@ spec:
           hostPath:
             path: /var/log/pods
             type: Directory
+        - name: state
+          hostPath:
+            path: /var/lib/ehos/{{ $name }}
+            type: DirectoryOrCreate
 ---
 apiVersion: v1
 kind: Service
@@ -204,8 +235,12 @@ spec:
       port: 4318
       targetPort: otlp-http
 ---
+{{- $dns := required "environments.dns is required" (.Values.environments | default dict).dns }}
+{{- $api := required "dataResources.apiServer is required" (.Values.dataResources | default dict).apiServer }}
 # No pod reaches the collector yet: the environments are let in when the operator gives their
-# workloads its address (Stage 15, step 3).
+# workloads its address (Stage 15, step 3). The collector reaches only what it needs: DNS, the
+# Kubernetes API (dataResources.apiServer, after kube-router's translation), the store and the
+# destination; never another address on another port (#431).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -218,6 +253,50 @@ spec:
   podSelector:
     matchLabels:
       {{- include "ehos.selectorLabels" (dict "context" . "component" "telemetry-collector") | nindent 6 }}
-  policyTypes: ["Ingress"]
+  policyTypes: ["Ingress", "Egress"]
   ingress: []
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $dns.namespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml $dns.podLabels | nindent 14 }}
+      ports:
+        {{- toYaml $dns.ports | nindent 8 }}
+    - to:
+        {{- range $api.cidrs }}
+        - ipBlock:
+            cidr: {{ . }}
+        {{- end }}
+      ports:
+        {{- toYaml $api.ports | nindent 8 }}
+    {{- if $telemetry.store.enabled }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "ehos.selectorLabels" (dict "context" . "component" "telemetry-store") | nindent 14 }}
+      ports:
+        - port: 9428
+          protocol: TCP
+    {{- end }}
+    {{- with $telemetry.destination.endpoint }}
+    {{- if hasPrefix "https://" . }}
+    {{- $hostPort := regexReplaceAll "/.*$" (trimPrefix "https://" .) "" }}
+    {{- $port := regexFind ":[0-9]+$" $hostPort | trimPrefix ":" | default "443" }}
+    # An external destination: any address, on its port only.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - port: {{ $port }}
+          protocol: TCP
+    {{- else }}
+    # A Service in the cluster: kube-router sees its pods' own port, which the URL does not name, so
+    # any pod in the cluster.
+    - to:
+        - namespaceSelector: {}
+    {{- end }}
+    {{- end }}
 {{- end }}

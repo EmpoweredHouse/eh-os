@@ -2,6 +2,13 @@
 extensions:
   health_check:
     endpoint: ${env:POD_IP}:13133
+  # Where file_log keeps how far it has read each file, on the node, so a restarted collector
+  # carries on where it stopped (#430).
+  file_storage:
+    directory: /var/lib/otelcol
+    compaction:
+      on_start: true
+      directory: /var/lib/otelcol
   {{- if .store }}
   basicauth/store:
     client_auth:
@@ -14,9 +21,14 @@ receivers:
     include: [/var/log/pods/*/*/*.log]
     # Its own lines would come back to it.
     exclude: [/var/log/pods/{{ .namespace }}_{{ .collector }}-*/*/*.log]
-    # Offsets are not kept: a restarted collector starts at each file's end, and what was written
-    # while it was down is lost (#428).
-    start_at: end
+    # A file it has read before is read on from where it stopped; one it has not, from its start,
+    # so what was written while it was down is collected (#430). The kubelet keeps a container's
+    # current file to 10 MiB, which bounds a first read.
+    storage: file_storage
+    start_at: beginning
+    # A batch the memory limiter refuses is read again, not dropped.
+    retry_on_failure:
+      enabled: true
     # The container parser reads the namespace, the pod and its uid from the file's path.
     include_file_path: true
     operators:
@@ -91,7 +103,8 @@ processors:
   # itself as another application's whatever its shape; flattening stops ten levels down, where a
   # key can no longer pass for one of them.
   transform/body:
-    error_mode: ignore
+    # A line that only looks like JSON fails ParseJSON, as it should; that is no news to log.
+    error_mode: silent
     log_statements:
       - context: log
         statements:
@@ -117,7 +130,14 @@ processors:
           - delete_matching_keys(attributes, "(?i)(^|\\.)[^.]*(authorization|cookie|passw(or)?d|secret|token|api[_-]?key|bearer|jwt|credential|private[_-]?key|session[_-]?id)[^.]*(\\.[0-9]+)*$")
       - context: resource
         statements: *redact
+    # A span's events are redacted as the span is. Its links are not: OTTL has no context for them
+    # (#433), and EHOS sends none of its own.
     trace_statements:
+      - context: spanevent
+        statements:
+          - flatten(attributes, depth=10)
+          - delete_matching_keys(attributes, "^(ehos|service|deployment|k8s)(\\.|$)")
+          - delete_matching_keys(attributes, "(?i)(^|\\.)[^.]*(authorization|cookie|passw(or)?d|secret|token|api[_-]?key|bearer|jwt|credential|private[_-]?key|session[_-]?id)[^.]*(\\.[0-9]+)*$")
       - context: span
         statements:
           - flatten(attributes, depth=10)
@@ -125,19 +145,18 @@ processors:
           - delete_matching_keys(attributes, "(?i)(^|\\.)[^.]*(authorization|cookie|passw(or)?d|secret|token|api[_-]?key|bearer|jwt|credential|private[_-]?key|session[_-]?id)[^.]*(\\.[0-9]+)*$")
       - context: resource
         statements: *redact
-  filter/applications:
-    error_mode: ignore
-    logs:
-      log_record:
-        - 'resource.attributes["k8s.namespace.name"] == "{{ .namespace }}"'
-  filter/platform:
-    error_mode: ignore
-    logs:
-      log_record:
-        - 'resource.attributes["k8s.namespace.name"] != "{{ .namespace }}"'
   batch:
     send_batch_size: 1024
     send_batch_max_size: 2048
+
+# Each line is enriched, filtered and redacted once, then sent to its tenant's pipeline (#432).
+connectors:
+  routing/logs:
+    error_mode: ignore
+    default_pipelines: [logs/applications]
+    table:
+      - condition: resource.attributes["k8s.namespace.name"] == "{{ .namespace }}"
+        pipelines: [logs/platform]
 
 exporters:
   {{- if .store }}
@@ -172,42 +191,31 @@ exporters:
   {{- end }}
 
 service:
-  extensions: [health_check{{ if .store }}, basicauth/store{{ end }}]
+  extensions: [health_check, file_storage{{ if .store }}, basicauth/store{{ end }}]
   telemetry:
     logs:
       level: warn
     metrics:
       level: none
   pipelines:
-    {{- $files := "memory_limiter, k8s_attributes, filter/ehos, transform/attribute, transform/body, transform/redact" }}
-    {{- $otlp := "memory_limiter, resource/forget, k8s_attributes, filter/ehos, transform/attribute, transform/body, transform/redact" }}
-    {{- if .store }}
+    {{- $shared := "k8s_attributes, filter/ehos, transform/attribute, transform/body, transform/redact" }}
+    logs/files:
+      receivers: [file_log]
+      processors: [memory_limiter, {{ $shared }}]
+      exporters: [routing/logs]
+    logs/otlp:
+      receivers: [otlp]
+      processors: [memory_limiter, resource/forget, {{ $shared }}]
+      exporters: [routing/logs]
     logs/applications:
-      receivers: [file_log]
-      processors: [{{ $files }}, filter/applications, batch]
-      exporters: [otlp_http/applications]
-    logs/applications-otlp:
-      receivers: [otlp]
-      processors: [{{ $otlp }}, filter/applications, batch]
-      exporters: [otlp_http/applications]
+      receivers: [routing/logs]
+      processors: [batch]
+      exporters: [{{ if .store }}otlp_http/applications{{ end }}{{ if and .store .destination }}, {{ end }}{{ if .destination }}otlp_http/destination{{ end }}]
     logs/platform:
-      receivers: [file_log]
-      processors: [{{ $files }}, filter/platform, batch]
-      exporters: [otlp_http/platform]
-    logs/platform-otlp:
-      receivers: [otlp]
-      processors: [{{ $otlp }}, filter/platform, batch]
-      exporters: [otlp_http/platform]
-    {{- end }}
+      receivers: [routing/logs]
+      processors: [batch]
+      exporters: [{{ if .store }}otlp_http/platform{{ end }}{{ if and .store .destination }}, {{ end }}{{ if .destination }}otlp_http/destination{{ end }}]
     {{- if .destination }}
-    logs/destination:
-      receivers: [file_log]
-      processors: [{{ $files }}, batch]
-      exporters: [otlp_http/destination]
-    logs/destination-otlp:
-      receivers: [otlp]
-      processors: [{{ $otlp }}, batch]
-      exporters: [otlp_http/destination]
     # With no destination, nothing receives traces: the store keeps none (D-94).
     traces/destination:
       receivers: [otlp]

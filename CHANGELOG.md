@@ -22,6 +22,9 @@ GitHub (`docs/releases.md`).
   values set the retention, the share of the disk the store may use, and an external OTLP
   destination ([D-93](docs/adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md),
   [D-94](docs/adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md), #428).
+  A restarted collector carries on where it stopped, with its offsets on the node under
+  `/var/lib/ehos`; it reaches only DNS, the Kubernetes API (`dataResources.apiServer`), the store
+  and its destination (#430, #431).
 
 ### Changed
 

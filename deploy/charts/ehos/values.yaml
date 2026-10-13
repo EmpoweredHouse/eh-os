@@ -252,7 +252,8 @@ dataResources:
     # -- How long the data CA's certificate lasts. cert-manager renews it with the same key, so
     # certificates it signed still verify; a new key is a rotation the chart's README describes.
     duration: 87600h
-  # -- Where the instances reach the Kubernetes API, whose Service each instance's manager uses.
+  # -- Where the instances reach the Kubernetes API, whose Service each instance's manager uses, and
+  # where the log collector does, to look pods up.
   # The API server's own addresses and port, not the Service's: kube-router evaluates a rule after
   # the Service's translation. `0.0.0.0/0` admits any address on that port; name the API server's
   # addresses to narrow it.

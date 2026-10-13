@@ -68,8 +68,9 @@ tests:
           path: spec.template.spec.containers[0].image
           pattern: "^docker\\.io/otel/opentelemetry-collector-contrib:0\\.162\\.0@sha256:[a-f0-9]{64}$"
 
-  # Until the operator gives the environments' workloads its address (Stage 15, step 3).
-  - it: lets no pod reach the collector
+  # Until the operator gives the environments' workloads its address (Stage 15, step 3). It
+  # reaches DNS, the API server, the store and nothing else (#431).
+  - it: lets no pod reach the collector, and lets it reach only what it needs
     template: templates/telemetry-collector.yaml
     documentSelector:
       path: kind
@@ -77,10 +78,89 @@ tests:
     asserts:
       - equal:
           path: spec.policyTypes
-          value: ["Ingress"]
+          value: ["Ingress", "Egress"]
       - equal:
           path: spec.ingress
           value: []
+      - equal:
+          path: spec.egress
+          value:
+            - to:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: kube-system
+                  podSelector:
+                    matchLabels:
+                      k8s-app: kube-dns
+              ports:
+                - port: 53
+                  protocol: UDP
+                - port: 53
+                  protocol: TCP
+            - to:
+                - ipBlock:
+                    cidr: 0.0.0.0/0
+              ports:
+                - port: 6443
+                  protocol: TCP
+            - to:
+                - podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: ehos
+                      app.kubernetes.io/instance: ehos
+                      app.kubernetes.io/component: telemetry-store
+              ports:
+                - port: 9428
+                  protocol: TCP
+
+  - it: lets the collector reach an external destination on its port only
+    set:
+      telemetry.destination.endpoint: https://otlp.example.com:4318/v1
+    template: templates/telemetry-collector.yaml
+    documentSelector:
+      path: kind
+      value: NetworkPolicy
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - ipBlock:
+                  cidr: 0.0.0.0/0
+            ports:
+              - port: 4318
+                protocol: TCP
+
+  # #430: the offsets' directory on the node is handed to the collector's user, with CHOWN alone.
+  - it: keeps the read offsets on the node, in a directory only CHOWN made the collector's
+    template: templates/telemetry-collector.yaml
+    documentSelector:
+      path: kind
+      value: DaemonSet
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: state
+            hostPath:
+              path: /var/lib/ehos/ehos-telemetry-collector
+              type: DirectoryOrCreate
+      - equal:
+          path: spec.template.spec.initContainers[0].command
+          value: ["chown", "10001:10001", "/var/lib/otelcol"]
+      - equal:
+          path: spec.template.spec.initContainers[0].securityContext.capabilities
+          value:
+            drop: ["ALL"]
+            add: ["CHOWN"]
+      - equal:
+          path: spec.template.spec.initContainers[0].securityContext.allowPrivilegeEscalation
+          value: false
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: state
+            mountPath: /var/lib/otelcol
 
   # D-93, D-94, #425: claims deleted before the pod is looked up, only EHOS's and the operator's
   # pods kept, the body of a JSON line made its message, and two tenants, neither 0:0.
@@ -90,19 +170,34 @@ tests:
       path: kind
       value: ConfigMap
     asserts:
+      # #432: each line is enriched, filtered and redacted once, then routed to its tenant.
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "logs/applications:\\s+receivers: \\[file_log\\]\\s+processors: \\[memory_limiter, k8s_attributes, filter/ehos, transform/attribute, transform/body, transform/redact, filter/applications, batch\\]"
+          pattern: "logs/files:\\s+receivers: \\[file_log\\]\\s+processors: \\[memory_limiter, k8s_attributes, filter/ehos, transform/attribute, transform/body, transform/redact\\]\\s+exporters: \\[routing/logs\\]"
       # Over OTLP, what the workload claims, its pod's uid included, is deleted before the lookup.
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "logs/applications-otlp:\\s+receivers: \\[otlp\\]\\s+processors: \\[memory_limiter, resource/forget, k8s_attributes, filter/ehos, transform/attribute, transform/body, transform/redact, filter/applications, batch\\]"
+          pattern: "logs/otlp:\\s+receivers: \\[otlp\\]\\s+processors: \\[memory_limiter, resource/forget, k8s_attributes, filter/ehos, transform/attribute, transform/body, transform/redact\\]\\s+exporters: \\[routing/logs\\]"
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "logs/platform:\\s+receivers: \\[file_log\\]\\s+processors: \\[memory_limiter, k8s_attributes, filter/ehos, transform/attribute, transform/body, transform/redact, filter/platform, batch\\]"
+          pattern: "routing/logs:\\s+error_mode: ignore\\s+default_pipelines: \\[logs/applications\\]\\s+table:\\s+- condition: resource\\.attributes\\[\"k8s\\.namespace\\.name\"\\] == \"ehos-system\"\\s+pipelines: \\[logs/platform\\]"
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "logs/platform-otlp:\\s+receivers: \\[otlp\\]\\s+processors: \\[memory_limiter, resource/forget, k8s_attributes, [^\\]]+filter/platform, batch\\]"
+          pattern: "logs/applications:\\s+receivers: \\[routing/logs\\]\\s+processors: \\[batch\\]\\s+exporters: \\[otlp_http/applications\\]"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "logs/platform:\\s+receivers: \\[routing/logs\\]\\s+processors: \\[batch\\]\\s+exporters: \\[otlp_http/platform\\]"
+      # #430: read offsets kept on the node, and a refused batch read again.
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "file_storage:\\s+directory: /var/lib/otelcol"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "storage: file_storage\\s+start_at: beginning\\s+(#[^\\n]*\\s+)*retry_on_failure:\\s+enabled: true"
+      # #433: a span's events are redacted as the span is.
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "trace_statements:\\s+- context: spanevent\\s+statements:\\s+- flatten\\(attributes, depth=10\\)"
       - matchRegex:
           path: data["config.yaml"]
           pattern: "resource/forget:\\s+attributes:\\s+- \\{pattern: '\\^\\(ehos\\|service\\|deployment\\|k8s\\)"
