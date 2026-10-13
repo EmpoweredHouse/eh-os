@@ -22,10 +22,11 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 8 · Close the stage | ☐ | |
 
 **Current:** step 1 (#468) has started on the branch `stage-8/01-ephemeral-environments`: its
-record is being written. Step 2 (#469) has started on the branch `stage-8/02-openbao`: its record
-is being written.
+record is being written. Step 2 (#469) has started on the branch `stage-8/02-openbao`: its record,
+D-99, is proposed there, and OpenBao's memory, measured on the local cluster, is on the issue.
 
-**Next:** the user decides on step 1's record; then its code. Stage 15 is in progress beside this
+**Next:** the user decides on step 1's record (D-98) and step 2's (D-99), and whether step 2 runs
+on a server; then their code. Stage 15 is in progress beside this
 stage (see *Beside Stage 15*).
 
 ## Context
