@@ -69,7 +69,8 @@ ehosctl server up --provider gcp --gcp-project <project>
 
 About four minutes. The server is described by the OpenTofu modules of an EHOS release, checked by
 their SHA-256: the newest, or the one `--version` names, kept for the installation from then on. It makes a network of the installation's own, one server and k3s on its first
-boot, and admits SSH only from your public address:
+boot, and admits SSH only from your public addresses, each one that three services saw when asked
+twice each:
 
 | Provider | Server | Where to compare the host key it prints |
 | --- | --- | --- |
@@ -90,10 +91,11 @@ a server elsewhere.
   (`constraints/compute.requireOsLogin`) overrides the instance's own setting, and the key `up`
   put in its metadata is ignored. Use a project outside that policy.
 - **SSH times out.** Your public address changed, or your network has two connections to the
-  internet and sends requests from either. Run `curl -4 https://checkip.amazonaws.com` a few
-  times and `curl -4 https://ifconfig.me`, then `ehosctl server up --ssh-from <address>` once
-  for each address you saw (an address alone is that address, `/32`), on every later `up` too:
-  each run replaces the admitted addresses.
+  internet and sent SSH from one the services did not see; `up` names the addresses it admitted
+  (ehosctl 0.10.0 on, ehos-tools#157). Run `curl -4 https://checkip.amazonaws.com` a few times
+  and `curl -4 https://ifconfig.me`, then `ehosctl server up --ssh-from <address>` once for each
+  address you saw (an address alone is that address, `/32`), on every later `up` too: each run
+  replaces the admitted addresses.
 - **`status: error` after the first boot.** cloud-init failed, usually a download; the reason is in
   `/var/log/cloud-init-output.log` on the server. `ehosctl server down` and `up` make it again.
 
@@ -181,8 +183,13 @@ older than 0.8.0, `install` printed the `kubectl exec` line this replaces.
 Everyone after is invited the same way, or by the administrator in the console's **People**,
 which shows the same kind of link, since the installation sends no mail yet (#250). It is a
 password too: send it to that person alone, in a direct message to an account you know is theirs,
-never in a channel, a ticket or a thread others read. A new link does not end an earlier one
-(#446): if anyone else may have seen it, disable the person, enable them, and invite them again.
+never in a channel, a ticket or a thread others read. If anyone else may have seen it, invite them
+again: a new invitation ends every earlier link (#446; with an EHOS older than 0.8.0 it did not,
+and the person had to be disabled and enabled first). `ehosctl people invite` ends it too, but
+gives no new one: the person then needs a link from **People** or `ehosctl server invite`. That
+works only while the link is unused. If it may already have been used, whoever used it holds the account and
+may have set its password: disable the person, which signs everyone out of it, and keep them
+disabled, since enabling them would let that password in again (#460).
 `ehosctl people invite <email>` makes the account too, but never shows a link: EHOS's API gives
 none, since it would sign in whoever reads it
 ([D-80](adr/0080-ehos-s-api-lists-people-to-ehos-people-read-and-manages-them-for-ehos-people-manage.md)).

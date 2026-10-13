@@ -315,7 +315,9 @@ defmodule Ehos.Accounts do
   @doc """
   Invites a person by email (D-35): registers them, unconfirmed and without a password, unless they
   exist already, and returns a magic-link token that signs them in once, within the magic-link
-  lifetime. Signing in with it confirms them, as it does after the generated registration.
+  lifetime. Signing in with it confirms them, as it does after the generated registration. Their
+  earlier sign-in links are deleted, so only the newest signs in: inviting again is how a link that
+  someone else may have seen, and nobody has used, is taken away (#446).
 
   A disabled person is not invited: they are re-enabled first, by someone who holds
   `ehos.people.manage`.
@@ -329,9 +331,8 @@ defmodule Ehos.Accounts do
   def invite_person(email) when is_binary(email) do
     with {:ok, person} <- fetch_or_register_person(email),
          false <- Person.disabled?(person) do
-      {encoded_token, person_token} = PersonToken.build_email_token(person, "login")
-      Repo.insert!(person_token)
-      {:ok, person, encoded_token}
+      :ok = end_login_links(person)
+      {:ok, person, login_token!(person)}
     else
       true -> {:error, :disabled}
       {:error, _changeset} = error -> error
@@ -355,6 +356,9 @@ defmodule Ehos.Accounts do
   `name:` gives the person a name (D-80), which an invitation again also replaces. `hand_link:
   false`, which the API passes, invites without mail and hands no link to anyone (`:none`): a
   sign-in link goes only into the console, never into another system's responses and logs (D-80).
+
+  Every invitation ends the person's earlier sign-in links (#446), `hand_link: false` included,
+  which then leaves them none until they are given another.
   """
   @spec invite_person(Scope.t() | nil, String.t(), (String.t() -> String.t()), keyword()) ::
           {:ok, Person.t(), :mailed | {:link, String.t()} | :none}
@@ -401,9 +405,11 @@ defmodule Ehos.Accounts do
   end
 
   # D-80: an invitation that hands its link to nobody makes no link, so no live token waits unsent.
+  # It still ends the earlier ones, as every invitation does (#446).
   defp invitation("none", email, _magic_link_url_fun) do
     with {:ok, person} <- fetch_or_register_person(email),
          false <- Person.disabled?(person) do
+      :ok = end_login_links(person)
       {:ok, person, nil}
     else
       true -> {:error, :disabled}
@@ -918,6 +924,13 @@ defmodule Ehos.Accounts do
   # not the delivery, as an invitation's does.
   defp mailed({:ok, _email}, value), do: {:ok, value}
   defp mailed({:error, _reason}, _value), do: {:error, :not_mailed}
+
+  # #446: an invitation ends the person's earlier sign-in links. The login page's does not: anyone
+  # may ask it for a link, and would end the one the person was sent.
+  defp end_login_links(person) do
+    Repo.delete_all(from(PersonToken, where: [person_id: ^person.id, context: "login"]))
+    :ok
+  end
 
   defp login_token!(person) do
     {encoded_token, person_token} = PersonToken.build_email_token(person, "login")

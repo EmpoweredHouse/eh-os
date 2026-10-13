@@ -55,6 +55,16 @@ defmodule Ehos.ReleaseInviteTest do
     assert Accounts.get_person_by_magic_link_token(token).id == person.id
   end
 
+  # #446: inviting again is how a link that someone else may have seen is taken away.
+  test "inviting again takes the earlier link away: only the newest signs in" do
+    email = unique_person_email()
+    "/people/log-in/" <> first = invite(email).path
+    "/people/log-in/" <> second = invite(email).path
+
+    assert {:error, :not_found} = Accounts.login_person_by_magic_link(first)
+    assert {:ok, {%{email: ^email}, _expired}} = Accounts.login_person_by_magic_link(second)
+  end
+
   test "the release command invites through the repository it starts, or the one running" do
     email = unique_person_email()
 

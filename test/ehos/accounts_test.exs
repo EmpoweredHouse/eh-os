@@ -590,6 +590,46 @@ defmodule Ehos.AccountsTest do
     end
   end
 
+  describe "invite_person/4 again" do
+    @describetag evidence: "D-35"
+
+    # #446: inviting again is how a link that someone else may have seen is taken away.
+    test "takes the earlier link away: only the newest signs in" do
+      manager = person_fixture()
+      Ehos.AuthorityFixtures.bind_role(manager, "ehos.administrator")
+      scope = Scope.for_person(manager)
+      email = unique_person_email()
+
+      {:ok, _, :mailed} = Accounts.invite_person(scope, email, &tokened/1)
+      first = Base.url_encode64(sent_token(), padding: false)
+      {:ok, _, :mailed} = Accounts.invite_person(scope, email, &tokened/1)
+      second = Base.url_encode64(sent_token(), padding: false)
+
+      assert {:error, :not_found} = Accounts.login_person_by_magic_link(first)
+
+      assert {:ok, {%Person{email: ^email}, _expired}} =
+               Accounts.login_person_by_magic_link(second)
+    end
+
+    test "without a link, as the API invites, still takes the earlier link away" do
+      manager = person_fixture()
+      Ehos.AuthorityFixtures.bind_role(manager, "ehos.administrator")
+      scope = Scope.for_person(manager)
+      email = unique_person_email()
+
+      {:ok, _, :mailed} = Accounts.invite_person(scope, email, &tokened/1)
+      first = Base.url_encode64(sent_token(), padding: false)
+
+      mail = Application.fetch_env!(:ehos, :mail)
+      Application.put_env(:ehos, :mail, Keyword.put(mail, :enabled, false))
+      on_exit(fn -> Application.put_env(:ehos, :mail, mail) end)
+
+      {:ok, _, :none} = Accounts.invite_person(scope, email, &tokened/1, hand_link: false)
+
+      assert {:error, :not_found} = Accounts.login_person_by_magic_link(first)
+    end
+  end
+
   defp tokened(token), do: "[TOKEN]#{token}[TOKEN]"
 
   # The token of the link in the one message mailed.

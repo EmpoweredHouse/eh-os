@@ -25,7 +25,7 @@ recorded. A refusal is answered as `{"error": "<code>", "message": "<sentence>"}
 | 401 | `unknown_principal` | The credential names nobody this installation knows | No |
 | 401 | `disabled` | The person was disabled after the credential was issued | Yes, a refused `api.call` |
 | 403 | `workload` | An application's credential, which may only read the people ([people-api.md](people-api.md)): every route but `GET /api/v1/people`, `GET /api/v1/people/:id` and `GET /api/v1`, and, through 0.5, `GET /api/people` and `GET /api/people/:id` | Yes, a refused `api.call` |
-| 429 | `too_many_calls` | More than 600 calls in a minute from one principal, with `Retry-After` in seconds; counted on each node of the governance plane, in fixed windows | No |
+| 429 | `too_many_calls` | More than 600 calls in a minute from one principal, with `Retry-After` in seconds; counted on each node of the governance plane, in fixed windows that start at its first call | No |
 
 Every route of `/api/v1` answers the first five so, and `/api/v1/people`, `/api/v1/me`, the environments
 and the resources ([environments-api.md](environments-api.md)), the audit record
