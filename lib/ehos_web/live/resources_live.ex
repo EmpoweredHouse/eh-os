@@ -26,7 +26,7 @@ defmodule EhosWeb.ResourcesLive do
         </:subtitle>
       </.header>
 
-      <.table id="resources" rows={@streams.resources}>
+      <.table id="resources" rows={@streams.resources} align="middle">
         <:col :let={{_id, resource}} label="Name">
           <span class="font-mono">{resource.name}</span>
         </:col>
@@ -43,22 +43,27 @@ defmodule EhosWeb.ResourcesLive do
             for={@classify_form}
             id={"#{id}-classify"}
             phx-submit="classify"
-            class="flex items-end gap-2"
+            class="flex items-center gap-2"
           >
             <input type="hidden" name="resource[id]" value={resource.id} />
-            <.input
+            <%!-- The column's head is its label, as the review's version picker has. --%>
+            <select
               name="resource[serves]"
               id={"#{id}-serves-select"}
-              type="select"
-              value="non_production"
-              label="Serves"
-              options={[
-                {"Non-production environments", "non_production"},
-                {"Production environments", "production"}
-              ]}
-            />
+              class="select select-sm min-w-0 flex-1"
+              aria-label="Serves"
+            >
+              {Phoenix.HTML.Form.options_for_select(
+                [
+                  {"Non-production environments", "non_production"},
+                  {"Production environments", "production"}
+                ],
+                "non_production"
+              )}
+            </select>
             <.button
               id={"#{id}-classify-button"}
+              class="btn btn-secondary btn-sm"
               phx-disable-with="Setting..."
               data-confirm="A resource's class is set once and never changes. Set it?"
             >
