@@ -1,0 +1,273 @@
+defmodule Ehos.Environments.TeardownTest do
+  # D-100: an ephemeral environment that belongs to an application is taken down whole, whether a
+  # person removes it or it expires: its deployments withdrawn, what names it deleted, its objects
+  # deleted, and its record, deployments and workloads kept.
+  #
+  # Not async: it makes the installation's default template, which is unique (see
+  # Ehos.Environments.TemplatesTest).
+  use Ehos.DataCase, async: false
+
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.ResourcesFixtures
+  import Mox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Applications
+  alias Ehos.Applications.VersionInForce
+  alias Ehos.Audit.Event
+  alias Ehos.Authority.RoleBinding
+  alias Ehos.Deployments.Deployment
+  alias Ehos.Environments
+  alias Ehos.Environments.{ClusterMock, Environment, Expirer, Templates}
+  alias Ehos.Resources.Binding
+
+  @moduletag evidence: "D-100"
+
+  @digest "sha256:" <> String.duplicate("a", 64)
+
+  setup :verify_on_exit!
+
+  setup do
+    stub(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
+    stub(ClusterMock, :apply_environment, fn _environment -> :ok end)
+
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    admin = Scope.for_person(administrator)
+
+    {:ok, template} = Templates.create(admin, %{"name" => "standard", "default" => true})
+    {:ok, _} = Templates.bind(admin, template, resource_fixture(serves: :non_production))
+
+    version = submit_manifest!(administrator)
+    application = Repo.get!(Ehos.Applications.Application, version.application_id)
+
+    deployer = person_fixture()
+    bind_role(deployer, "ehos.application_administrator", {:application, application.id})
+
+    %{
+      admin: admin,
+      deployer: Scope.for_person(deployer),
+      application: application,
+      version: version
+    }
+  end
+
+  defp events(action),
+    do: Repo.all(from e in Event, where: e.action == ^action, order_by: e.occurred_at)
+
+  # An ephemeral environment of the application with everything that can name it: a version in
+  # force, a deployment that may be in force and one before it, a role bound there, the
+  # application's own binding, used, and agreements.
+  defp populated!(c, name, attrs \\ %{}) do
+    {:ok, environment} =
+      Environments.create_ephemeral(
+        c.deployer,
+        Map.merge(%{"name" => name, "application" => c.application.name}, attrs)
+      )
+
+    {:ok, _} = Applications.activate(c.admin, c.version, environment)
+    object = "#{c.application.name}-#{name}"
+
+    for state <- [:superseded, :active] do
+      Repo.insert!(%Deployment{
+        application_id: c.application.id,
+        environment_id: environment.id,
+        manifest_version_id: c.version.id,
+        image: "ghcr.io/empoweredhouse/taxvision@" <> @digest,
+        image_digest: @digest,
+        manifest_digest: c.version.digest,
+        authority_digest: @digest,
+        names: [],
+        object: object,
+        state: state,
+        deployed_by_id: c.admin.person.id
+      })
+    end
+
+    bind_role(
+      person_fixture(),
+      "ehos.audit.read",
+      {:application, c.application.id, environment.id}
+    )
+
+    Repo.update_all(
+      from(b in Binding, where: b.environment_id == ^environment.id),
+      set: [
+        application_id: c.application.id,
+        schema: "ehos_#{c.application.name}_#{String.replace(name, "-", "_")}",
+        used_at: DateTime.utc_now(:second)
+      ]
+    )
+
+    Repo.insert!(%Ehos.People.Agreement{
+      application_id: c.application.id,
+      environment_id: environment.id,
+      agreed_by_id: c.admin.person.id
+    })
+
+    {environment, object}
+  end
+
+  defp named(environment) do
+    for schema <- [VersionInForce, RoleBinding, Binding, Ehos.People.Agreement],
+        Repo.exists?(from r in schema, where: r.environment_id == ^environment.id),
+        do: schema
+  end
+
+  describe "removing an ephemeral environment" do
+    test "withdraws its deployments, deletes what names it and its objects, and keeps the record",
+         c do
+      {environment, object} = populated!(c, "pr-1")
+      test = self()
+
+      expect(Ehos.Deployments.ClusterMock, :delete_deployment, fn name ->
+        send(test, {:deleted_deployment, name})
+        :ok
+      end)
+
+      expect(ClusterMock, :delete_environment, fn "pr-1" -> :ok end)
+
+      assert {:ok, %Environment{removed_at: %DateTime{}}} =
+               Environments.remove(c.deployer, environment, "pr-1")
+
+      assert_received {:deleted_deployment, ^object}
+      assert named(environment) == []
+
+      assert [:superseded, :withdrawn] =
+               Repo.all(
+                 from d in Deployment,
+                   where: d.environment_id == ^environment.id,
+                   order_by: d.inserted_at,
+                   select: d.state
+               )
+
+      assert [%Event{outcome: :allowed, details: details}] = events("environment.remove")
+
+      assert details["deleted"] == %{
+               "versions_in_force" => 1,
+               "role_bindings" => 1,
+               "resource_bindings" => 1,
+               "people_agreements" => 1
+             }
+
+      assert [_withdrawn] = details["withdrawn"]
+      assert details["schemas"] == ["ehos_#{c.application.name}_pr_1"]
+    end
+
+    test "changes nothing when the cluster refuses a deployment's deletion", c do
+      {environment, _object} = populated!(c, "pr-2")
+
+      expect(Ehos.Deployments.ClusterMock, :delete_deployment, fn _name -> {:error, :timeout} end)
+
+      assert {:error, :cluster_refused} = Environments.remove(c.deployer, environment, "pr-2")
+
+      assert Environments.get_environment_by_name("pr-2")
+      assert length(named(environment)) == 4
+      refute Repo.exists?(from d in Deployment, where: d.state == :withdrawn)
+    end
+
+    test "a production one is still refused while a deployment may be in force", c do
+      production = environment_fixture(%{type: "production", name: "eu"})
+      {:ok, _} = Applications.activate(c.admin, c.version, production)
+
+      assert {:error, :in_use} = Environments.remove(c.admin, production, "eu")
+    end
+  end
+
+  describe "an ephemeral environment's expiry" do
+    test "takes down those past it, as EHOS's own decision, and leaves the others", c do
+      {due, _object} = populated!(c, "pr-3", %{"expires_in" => 3600})
+      _later = populated!(c, "pr-4", %{"expires_in" => 7200})
+
+      expect(ClusterMock, :delete_environment, fn "pr-3" -> :ok end)
+
+      later = DateTime.add(due.expires_at, 60)
+      assert [{"pr-3", {:ok, %Environment{}}}] = Environments.expire_due(later)
+
+      assert Environments.get_environment_by_name("pr-3") == nil
+      assert Environments.get_environment_by_name("pr-4")
+
+      assert [%Event{outcome: :allowed, via: :governance, actor_id: nil} = event] =
+               events("environment.expire")
+
+      assert event.application_id == c.application.id
+      assert event.details["withdrawn"] != []
+    end
+
+    test "leaves one extended meanwhile, and refuses one removed meanwhile", c do
+      {environment, _object} = populated!(c, "pr-5", %{"expires_in" => 3600})
+
+      # Asked about a moment before its expiry, as a pass that read it before an extension is.
+      assert {:error, :extended} =
+               Environments.expire(environment, DateTime.add(environment.expires_at, -1))
+
+      assert Environments.get_environment_by_name("pr-5")
+
+      expect(ClusterMock, :delete_environment, fn "pr-5" -> :ok end)
+      {:ok, _} = Environments.remove(c.deployer, environment, "pr-5")
+
+      assert {:error, :not_found} =
+               Environments.expire(environment, DateTime.add(environment.expires_at, 60))
+    end
+
+    test "the expirer's pass is the same, and logs what it could not take down", c do
+      {environment, _object} = populated!(c, "pr-6", %{"expires_in" => 3600})
+
+      Repo.update_all(
+        from(e in Environment, where: e.id == ^environment.id),
+        set: [expires_at: DateTime.add(DateTime.utc_now(:second), -60)]
+      )
+
+      expect(Ehos.Deployments.ClusterMock, :delete_deployment, fn _name -> {:error, :timeout} end)
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          assert [{"pr-6", {:error, :cluster_refused}}] = Expirer.pass()
+        end)
+
+      assert log =~ "pr-6 was not taken down"
+      assert Environments.get_environment_by_name("pr-6")
+    end
+  end
+
+  describe "a name" do
+    test "comes back only once every deployment object that named it is gone", c do
+      expect(Ehos.Deployments.ClusterMock, :deployment_objects, fn ->
+        {:ok, %{"taxvision-pr-7" => %{"spec" => %{"environment" => "pr-7"}}}}
+      end)
+
+      assert {:error, :being_removed} =
+               Environments.create_ephemeral(c.deployer, %{
+                 "name" => "pr-7",
+                 "application" => c.application.name
+               })
+    end
+  end
+
+  describe "an ephemeral deployment's spec" do
+    test "asks its data dropped, and a production one never does" do
+      runtime = %Ehos.Applications.EhosYaml{
+        version: "ehos.yaml/v3",
+        serves: [],
+        health: %Ehos.Applications.EhosYaml.Health{port: 4001, ready: "/r", live: "/l"},
+        database: %Ehos.Applications.EhosYaml.Database{engine: "postgres"}
+      }
+
+      deployment = %{
+        application: "ledger",
+        environment: "pr-1",
+        image: "ghcr.io/empoweredhouse/ledger@" <> @digest,
+        runtime: runtime,
+        data: %{resource: "trials", schema: "ehos_ledger_pr_1", reclaim: true}
+      }
+
+      id = Ecto.UUID.generate()
+
+      assert Ehos.Deployments.Cluster.spec(deployment, id)["data"]["reclaim"] == "delete"
+
+      production = %{deployment | data: %{deployment.data | reclaim: false}}
+      refute Map.has_key?(Ehos.Deployments.Cluster.spec(production, id)["data"], "reclaim")
+    end
+  end
+end
