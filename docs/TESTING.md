@@ -157,6 +157,7 @@ From [Part 5](ARCHITECTURE.md#part-5--operation).
 | FM-26 | A rebuilt artifact with the same version and a different digest is promoted | Refused; promotion moves a digest, not a version |
 | FM-27 | A candidate that passed against Sales v2 is promoted where a reader still depends on Sales v1 | The collision check runs again at promotion and blocks it |
 | FM-28 | A workload asks for a kind of infrastructure the environment cannot bind | Deployment refused, not discovered broken at boot |
+| FM-29 | The secret backend is down ([D-99](adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)) | Running workloads serve and restart; setting, rotating and deploying a workload that declares a secret wait or are refused with a clear message; nothing reads a value from anywhere else |
 
 ### A.3 Testing the checkers
 
@@ -335,7 +336,7 @@ its evidence record.
 | 5 · The first deployment | P-7 for one application · FM-11 · FM-28 · the deployed workload runs the recorded digest |
 | 6 · Application template | The Stage 2 empty-project test, run from the template · P-2 · a second application generated with its example contract, passing CI and deployed through EHOS by a person following the golden path alone, every question it had to ask recorded and answered |
 | 7 · `ehosctl` | P-4 for CLI and API, for every action of the console · the `ehos.yaml` corpus in A.3 · a refusal through the CLI leaves the same record as through the API (FM-21) · `installation` refused and recorded without a platform capability (D-82) · the confirmations of [D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md) |
-| 8 · Environments and promotion | FM-22 to FM-28 · P-6 across environments · P-3 across workloads · FM-24 |
+| 8 · Environments and promotion | FM-22 to FM-29 · P-6 across environments · P-3 across workloads · FM-24 |
 | 9 · Browser sign-in | FM-16, FM-19, FM-20 and FM-21 through a browser session · the OpenID Foundation's suite as [D-66](adr/0066-pkce-stays-required-and-the-conformance-gate-runs-the-basic-modules-with-private-key-jwt.md) words gate 3: the Basic OP modules with `private_key_jwt` and the Config OP plan, with its named expected failures · the tests in [D-64](adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md)'s and D-66's *Confirmation* |
 | 10 · The first installation outside the local cluster | P-7 and FM-11 on the server's installation · the deployed workload runs the recorded index digest on an arm64 node · the server, EHOS and the deployed application recreated from nothing by the documented commands, and the application serving again · G-23 measured on the server's network policy controller · the confirmations of D-77, D-78 and D-79 |
 | 11 · The people directory | FM-20 for a workload's reading of the directory, refused at the next call · FM-21 for the people API's refusals · P-4 for the people API and the console · P-6 for `needs.people` across environments · P-7 with D-81's one exception |

@@ -609,7 +609,8 @@ tests:
 
   # D-39: the same settings, but the server connects as the runtime role, whose password is one
   # variable more. D-33: the directory of the signing keys is one more, the server's alone, and
-  # #464: the store's address and password file two more.
+  # #464: the store's address and password file two more, and D-99: OpenBao's address, role, CA and
+  # token four more.
   - it: gives the server the settings of its migrations, with the runtime role's database URL
     documentSelector:
       path: kind
@@ -620,7 +621,7 @@ tests:
           count: 12
       - lengthEqual:
           path: spec.template.spec.containers[0].env
-          count: 16
+          count: 20
 
   - it: verifies the database with CloudNativePG's CA, mounting only its certificate
     documentSelector:
@@ -695,10 +696,11 @@ tests:
           content:
             name: DATABASE_TLS
             value: disable
-      # /tmp, the signing keys, the API token and the store's password, and no CA.
+      # /tmp, the signing keys, the API token, the store's password and OpenBao's CA and token, and
+      # no CA.
       - lengthEqual:
           path: spec.template.spec.volumes
-          count: 4
+          count: 5
 
   - it: connects to an external database unencrypted only when TLS is turned off
     set:

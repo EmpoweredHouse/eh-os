@@ -284,12 +284,72 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
   80% of the disk, the oldest days go first
   ([D-94](adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md)).
   Reading them through EHOS is not built yet: until then, `kubectl logs` through the tunnel.
+- **Secrets' values**: OpenBao keeps them on the server's disk, encrypted with a key the
+  installation keeps in a Secret; it unseals itself after a restart. Back both up, apart, as below.
 - **The token** expires after 90 days; run `ehosctl install --version <the version that runs>` with
   the new one.
 - **Removing everything**: `ehosctl server down` removes the server, its network and its disk, with
   every database on it, after asking. There are no backups yet (#249): this cannot be undone.
 - **Making it again**: `down`, then steps 1 to 7. The address changes, and with it every URL and
   the CA.
+
+### Backing up and restoring OpenBao
+
+OpenBao holds the values of the secrets people supply
+([D-99](adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)).
+A backup is two things, kept in different places: a snapshot of its data, unreadable without the
+key, and the key, which holds nothing without the snapshot. Nobody holds a token for OpenBao; a
+backup uses the account `ehos-openbao-admin`, which no pod runs as, through a token `kubectl`
+makes for it. With the tunnel open and `KUBECONFIG=~/.ehos/trial/kubeconfig`, forward OpenBao's
+port in one terminal:
+
+```bash
+kubectl -n ehos-system port-forward service/ehos-openbao 8200:8200
+```
+
+and in another, define how to reach it and log in as the admin account:
+
+```bash
+kubectl -n ehos-system get secret ehos-openbao-ca -o jsonpath='{.data.ca\.crt}' | base64 -d > openbao-ca.crt
+bao() { curl -sS --cacert openbao-ca.crt --resolve ehos-openbao.ehos-system.svc:8200:127.0.0.1 "$@"; }
+JWT="$(kubectl -n ehos-system create token ehos-openbao-admin --audience ehos-openbao --duration 10m)"
+TOKEN="$(bao https://ehos-openbao.ehos-system.svc:8200/v1/auth/kubernetes/login -d "{\"role\":\"ehos-admin\",\"jwt\":\"$JWT\"}" | sed -E 's/.*"client_token":"([^"]+)".*/\1/')"
+```
+
+**Back up** the snapshot and, once and after every rotation of it, the key:
+
+```bash
+bao -H "X-Vault-Token: $TOKEN" https://ehos-openbao.ehos-system.svc:8200/v1/sys/storage/raft/snapshot -o "openbao-$(date +%F).snap"
+```
+
+```bash
+kubectl -n ehos-system get secret ehos-openbao-seal -o jsonpath='{.data.current}' > openbao-seal-current.b64
+```
+
+**Restore** a snapshot into the same installation, which takes OpenBao back to that moment, with
+`-w '%{http_code}\n'` printing 204 when it is done:
+
+```bash
+bao -w '%{http_code}\n' -H "X-Vault-Token: $TOKEN" --data-binary @openbao-2026-10-13.snap https://ehos-openbao.ehos-system.svc:8200/v1/sys/storage/raft/snapshot
+```
+
+**Restore into a new installation**, made with `ehosctl install`, whose OpenBao has a key of its
+own: force the snapshot in, give OpenBao the key the snapshot was sealed with, and restart it.
+
+```bash
+bao -w '%{http_code}\n' -H "X-Vault-Token: $TOKEN" --data-binary @openbao-2026-10-13.snap https://ehos-openbao.ehos-system.svc:8200/v1/sys/storage/raft/snapshot-force
+```
+
+```bash
+kubectl -n ehos-system patch secret ehos-openbao-seal -p "{\"data\":{\"current\":\"$(cat openbao-seal-current.b64)\"}}"
+```
+
+```bash
+kubectl -n ehos-system delete pod -l app.kubernetes.io/component=openbao
+```
+
+`kubectl -n ehos-system exec deployment/ehos-openbao -- bao status` then says `Sealed false`. The
+chart keeps the key it finds on every later upgrade.
 
 ## The server check in CI
 
@@ -354,7 +414,8 @@ it was making, which the console then shows. If even that is lost, every resourc
 Each is an issue, and none of it is needed for a trial:
 
 - **A client's domain and public certificates** instead of sslip.io and the installation's CA (#248).
-- **Backups** of the databases to object storage (#249).
+- **Backups** of the databases to object storage (#249), and of OpenBao's snapshots, which are taken
+  by hand above.
 - **Mail**, so the console invites people itself (#250).
 - **Shared state**: only the workstation that ran `up` can change the server (#251).
 - **`ehosctl` on Windows**: it has no Windows build.

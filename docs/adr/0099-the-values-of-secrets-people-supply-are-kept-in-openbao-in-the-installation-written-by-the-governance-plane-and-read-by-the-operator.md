@@ -7,6 +7,9 @@ consulted: [OpenBao 2.7.1's changelog and documentation; openbao-helm 0.30.3; th
 
 # D-99 · The values of the secrets people supply are kept in OpenBao in the installation, unsealed with a key the chart keeps; the governance plane only writes them, the operator only reads them and puts the versions a deployment resolved into a Secret in its namespace
 
+Amends [D-56](0056-what-a-workload-is-given-at-start.md): a workload is also given the secrets it
+declares ("How a value reaches a workload").
+
 ## Context and problem statement
 
 An application often needs a credential for a system outside the installation: an SMTP password, a
