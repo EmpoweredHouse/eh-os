@@ -326,15 +326,32 @@ tests:
           path: data["config.hcl"]
           pattern: 'initialize "auth"[\s\S]*initialize "versions" \{\s+request "versions"[\s\S]*\}\s*$'
 
+  # Not system:auth-delegator, which also asks what any user may do (#475).
   - it: lets OpenBao review tokens and nothing else
+    template: templates/openbao.yaml
+    documentSelector:
+      path: kind
+      value: ClusterRole
+    asserts:
+      - equal:
+          path: rules
+          value:
+            - apiGroups: ["authentication.k8s.io"]
+              resources: ["tokenreviews"]
+              verbs: ["create"]
+
+  - it: binds that role to OpenBao's account alone
     template: templates/openbao.yaml
     documentSelector:
       path: kind
       value: ClusterRoleBinding
     asserts:
       - equal:
-          path: roleRef.name
-          value: system:auth-delegator
+          path: roleRef
+          value:
+            apiGroup: rbac.authorization.k8s.io
+            kind: ClusterRole
+            name: ehos-system-ehos-openbao-token-review
       - equal:
           path: subjects
           value:

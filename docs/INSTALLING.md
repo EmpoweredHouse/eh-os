@@ -310,12 +310,13 @@ kubectl -n ehos-system port-forward service/ehos-openbao 8200:8200
 
 and in another, in a directory of your own, define how to reach it and log in as the admin
 account. The tokens go through a pipe and a file readable by you alone, never on a command line,
-where other users of the machine could see them:
+where other users of the machine could see them; a refusal stops with curl's error rather than
+leaving the refusal in the file:
 
 ```bash
 kubectl -n ehos-system get secret ehos-openbao-ca -o jsonpath='{.data.ca\.crt}' | base64 -d > openbao-ca.crt
-bao() { curl -sS --cacert openbao-ca.crt --resolve ehos-openbao.ehos-system.svc:8200:127.0.0.1 "$@"; }
-(umask 077; kubectl -n ehos-system create token ehos-openbao-admin --audience ehos-openbao --duration 10m | sed 's/.*/{"role":"ehos-admin","jwt":"&"}/' | bao https://ehos-openbao.ehos-system.svc:8200/v1/auth/kubernetes/login -d @- | sed -E 's/.*"client_token":"([^"]+)".*/X-Vault-Token: \1/' > openbao-token.header)
+bao() { curl -sS --fail --cacert openbao-ca.crt --resolve ehos-openbao.ehos-system.svc:8200:127.0.0.1 "$@"; }
+(set -o pipefail; umask 077; kubectl -n ehos-system create token ehos-openbao-admin --audience ehos-openbao --duration 10m | sed 's/.*/{"role":"ehos-admin","jwt":"&"}/' | bao https://ehos-openbao.ehos-system.svc:8200/v1/auth/kubernetes/login -d @- | sed -E 's/.*"client_token":"([^"]+)".*/X-Vault-Token: \1/' > openbao-token.header)
 ```
 
 **Back up** a snapshot:

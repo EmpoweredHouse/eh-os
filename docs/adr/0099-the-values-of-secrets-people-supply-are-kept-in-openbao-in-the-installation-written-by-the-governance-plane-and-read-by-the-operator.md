@@ -146,8 +146,9 @@ It creates:
 - the KV version 2 mount `ehos`, which keeps up to 1000 versions of a secret, so OpenBao drops no
   version a deployment still pins; step 3 decides when EHOS removes versions nothing uses;
 - the Kubernetes auth method, which asks the API server to review the token it is shown. OpenBao's
-  service account is bound `system:auth-delegator` for that, a new cluster-wide binding that lets
-  it ask whether a token is valid and nothing else;
+  service account is bound a ClusterRole of the chart's that may only create TokenReviews, a new
+  cluster-wide binding that lets it ask whether a token is valid and nothing else; Kubernetes'
+  `system:auth-delegator` would also let it ask what any user may do;
 - three roles, each bound to one service account in the release's namespace and to the audience
   `<release>-openbao`, with tokens that live 15 minutes:
 
@@ -227,7 +228,7 @@ and the path. It never holds a value.
   logs. The values are hashed with one key, so two equal values have equal hashes there.
 - Bad, because the static seal protects backups, not the server (see above). Mitigated where a
   cloud's KMS exists, by a later record.
-- Bad, because OpenBao's service account is bound `system:auth-delegator` cluster-wide.
+- Bad, because OpenBao's service account may create TokenReviews cluster-wide.
 - Bad, because a third component with a volume on a small server, and one more backup to take.
 - Bad, because the values sit in a Secret in the workload's namespace, as D-56's do: anything that
   may read Secrets there reads them. Only the operator may (D-55).
