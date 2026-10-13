@@ -1,0 +1,288 @@
+# Stage 8 · Environments and promotion
+
+## Status / handoff
+
+Updated at the end of every session. A new session starts here, then reads the step it is on.
+
+A step's row holds its state (☐ / ◐ / ☑), its issue and its pull requests; the reasons, decisions
+and evidence go on the issue (`CONTRIBUTING.md`, "Where the work is recorded"). Everything the
+stage opens goes under the Stage 8 milestone; a step's issue is opened when the step starts, in
+eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its own).
+
+| Step | State | Issue and pull requests |
+| --- | --- | --- |
+| 0 · This plan, the stage in ROADMAP.md, the milestone | ◐ drafted on 13 October 2026 | |
+| 1 · Ephemeral environments: who makes them, their expiry, their templates | ☐ | |
+| 2 · OpenBao in the chart | ☐ | |
+| 3 · Secrets held by name and scope | ☐ | |
+| 4 · A candidate, its approval and its promotion | ☐ | |
+| 5 · A deployment identity for CI | ☐ | |
+| 6 · The template deploys a pull request and removes it (ehos-tools) | ☐ | |
+| 7 · The closing test | ☐ | |
+| 8 · Close the stage | ☐ | |
+
+**Current:** step 0. This plan is a draft on the branch `claude/stage-8-definition-7ab2ee`, not yet
+a pull request; the milestone does not exist yet.
+
+**Next:** the user reads the plan; then step 0's pull request, the milestone and the roadmap's
+status line. Stage 15 is in progress beside this stage (see *Beside Stage 15*).
+
+## Context
+
+Every deployment goes straight to production today, a deviation from D-16 that
+[D-53](../adr/0053-stage-5-deploys-to-production-without-a-trial.md) accepted until this stage.
+What exists:
+
+- **Environments** have a `name` and a `type`, `production` or `ephemeral`
+  (`Ehos.Environments.Environment`), and nothing else: no expiry, template, creator or repository.
+  Creating one needs `ehos.environment.manage` at platform scope (`Ehos.Environments.create/2`),
+  which `ehos.application_administrator` does not hold; ARCHITECTURE's lifecycle says an ephemeral
+  one is created "by any developer or by CI, with no review". The operator realises both types the
+  same way (`ehos-env-<name>`, D-55) and never reads `spec.type`. A removed environment keeps its row
+  and frees its name ([D-58](../adr/0058-a-removed-environment-keeps-its-row-and-frees-its-name.md)).
+- **Resources** serve production or non-production, and a binding across that line is refused
+  ([D-57](../adr/0057-several-production-environments-and-resources-apart.md)); an ephemeral environment's
+  data is a schema `ehos_<app>_<env>` on a non-production resource (D-54, D-63). Nothing seeds it.
+- **Deployments** are `pending → activating → active`, or `failed` / `superseded`
+  (`Ehos.Deployments`), decided in one transaction with the collision checks and FM-28; the deployer
+  is always a person (`scope.person`). Nothing promotes, approves or is a candidate.
+- **`ehos.release.approve`** ("Approve a permission expansion or a promotion") is in
+  `Ehos.Authority`'s catalogue and used nowhere; only `ehos.administrator` holds it. No role stands
+  for the process owner.
+- **Secrets** a workload gets are the platform's own, made by the operator in the environment's
+  namespace: `SECRET_KEY_BASE`, the sign-in key, the database role's `DATABASE_URL`, the pull
+  credential ([D-56](../adr/0056-what-a-workload-is-given-at-start.md)). `ehos.yaml` (v1–v3) has no
+  `secrets` key; [D-51](../adr/0051-ehos-yaml-is-defined-by-ehos.md) says one comes in a new
+  schema version. The design agreed on 29 September 2026 is in Stage 5's plan, "Secrets, thought
+  through for Stage 8".
+- **Principals** are `person`, `agent` and `workload`. EHOS verifies only tokens it issued itself;
+  no external token is trusted, and a machine never signs in (D-89: "a pipeline uses Stage 8's
+  deployment identity").
+- **`ehosctl`** has `env create --type` and `deploy`, authenticated only as a person (D-89). The
+  template's CI builds the image, pushes it by digest and uploads `ehos-deployment`; deploying is
+  a person running `ehosctl deploy --env production` by hand.
+
+## Decided with the user on 13 October 2026
+
+- **Promotion without D-16's build stage, as an interim.** A candidate is deployed to an ephemeral
+  environment; promotion moves the same digest (FM-26), runs the collision check again (FM-27) and
+  needs a recorded approval. D-16's build stage — booting in a throwaway environment, extracting the
+  specifications and comparing their digests with the manifest (D-52), contract tests with real
+  writes — is **not** in this stage. See *What this stage leaves temporary*.
+- **A role per application for the process owner**, holding `ehos.release.approve`, bound on an
+  application or on an application × production environment.
+- **Four eyes by default.** Whoever deployed the candidate (a person, or the pipeline acting for
+  one) may not approve its promotion. An installation may turn this off; every self-approval is then
+  recorded as one.
+- **OpenBao in the chart** holds the values of the secrets people supply. EHOS keeps names, scopes,
+  versions and references, never a value (ARCHITECTURE §5.1).
+
+## What this stage leaves temporary
+
+Written here so it is not mistaken for the design:
+
+- **Promotion trusts the trial, not a verification.** Until D-16's build stage exists, what is
+  promoted has been seen running in an ephemeral environment and approved by a person, but EHOS has
+  not checked that the running image serves the specifications its manifest names (D-52's
+  mitigation stays the only one). The record that replaces D-53 says so, names D-16's build stage
+  as owed, and the roadmap's "Safe change" line gets it.
+- **Contract versions** follow the deployment and do not yet have their own
+  `drafted → verified → trialled → approved → in_force` lifecycle (ARCHITECTURE §7); an approval is
+  of a deployment's digest and the authority it carries.
+- **FM-22** (an ephemeral workload on production's stream) cannot be tested: there is no stream yet
+  (D-41 proposed, G-16 open). The closing test records it as not applicable, with the reason.
+
+## The decisions first
+
+Each is written with `ehos-dev:write-adr` at the start of the step that depends on it, and proposed
+to the user; numbers are taken when they are written, since Stage 15 takes numbers beside this one.
+
+| Record | Step | What it decides |
+| --- | --- | --- |
+| Ephemeral environments | 1 | Who may create one, its expiry and who enforces it, templates (resource bindings, seed profile, secrets' defaults), and how a seed runs |
+| Secrets held by name and scope | 2, 3 | OpenBao as the backend, how its seal and storage work on one server, how a value reaches a workload, resolution in layers, versions and pinning; revisits D-56 |
+| Promotion | 4 | The candidate, the states D-53 left out, the process owner's role, four eyes and its setting, what an approval binds to; supersedes D-53 and says what stays interim; answers D-57's question whether one approval may cover several production environments |
+| The deployment identity | 5 | Trusting GitHub Actions' OIDC tokens per application, exchanging one for a deployment credential, what that credential may do, and FM-17 |
+
+## Beside Stage 15
+
+Stage 15 (logs) is in progress and its step 3 changes the operator's workload and network rules
+(`Ehos.Operator.Workload`, `Ehos.Operator.Environment`). Steps 1 and 3 here touch the same modules;
+each starts from `main` after Stage 15's step that touches them is merged, or rebases onto it. Logs
+per environment are what make an ephemeral environment usable to the person who made it (D-93).
+
+## Work in other repositories
+
+- **`ehos-tools`**: `ehosctl` for every new route (`env create --ttl --template`, `secret`,
+  `promote`, `approve`, a non-interactive sign-in for CI), each with an issue there and its row in
+  `docs/ehosctl.md`; the template's CI and seeds (step 6); releases of `ehosctl` and `ehos_app`.
+- **eh-os-contract**: nothing expected.
+
+## The steps
+
+Each is a few lines until it starts; its issue then holds the detail.
+
+### 0 · This plan, the stage in ROADMAP.md, the milestone
+
+This file; the plan's link and the stage's start in `docs/ROADMAP.md`, its status line naming both
+stages in progress; the milestone `Stage 8 · Environments and promotion`. `docs/TESTING.md`
+already has the stage's row. Ends with it merged.
+
+### 1 · Ephemeral environments: who makes them, their expiry, their templates
+
+- The record first.
+- Fields on an environment: its expiry (required for an ephemeral one, refused on production), who
+  made it, its template, and for one made by CI the repository and pull request.
+- A capability for creating and removing an ephemeral environment that a developer's role holds
+  (the conflict with today's platform-wide `ehos.environment.manage` resolved in the record);
+  production and permanent environments stay as they are.
+- Expiry: the environment removed when it runs out, its namespace and schemas with it, recorded;
+  extending it is an action of its own. What happens while the governance plane is down is said in
+  the record (P-7).
+- Templates: an installation's named sets of default resource bindings, a seed profile and
+  secrets' defaults (filled in step 3), one of which an ephemeral environment is made from.
+- The seed: the application's own, run after migrations in a non-production environment and never
+  in production, as the record decides (a declared command, or a key in `ehos.yaml`).
+- Isolation: what a workload in an ephemeral environment can reach of production through the
+  ingress controller (ARCHITECTURE's "Isolation between environments" row) closed or bounded, since
+  the stage's "done when" says nothing in the test environment could reach production.
+- Console, `/api/v1` and `ehosctl env create <name> --template T --ttl 24h`, `env extend`.
+- Tests: an expired environment removed; production refused an expiry; a template's bindings never
+  production's (D-57); a seed run in an ephemeral environment and refused in production; a cluster
+  test of the ingress rule.
+- Depends on nothing in this stage. Ends with an ephemeral environment made by a developer from a
+  template, seeded, and gone when it expires.
+
+### 2 · OpenBao in the chart
+
+- The record (with step 3's design) first; the measurements on the issue.
+- OpenBao pinned by digest in `ehos-system`, one replica, integrated storage on a volume kept on
+  uninstall; its seal on one server (a static key from a Secret, or the cloud's KMS where there is
+  one) and its unsealing after a restart without a person; its audit device on.
+- Only the governance plane writes values and only the operator reads them, each with a policy
+  limited to EHOS's path, authenticated with its Kubernetes service account; no person reaches
+  OpenBao through EHOS.
+- Memory measured on the local cluster and on a 6 GB server, beside Stage 15's collector and store;
+  the chart's limit set from it.
+- Backup and restore of OpenBao's storage in `docs/INSTALLING.md`, with the database's.
+- Tests: the chart's (the policies, the keep policy, the values); a cluster test in which OpenBao
+  restarts and comes back unsealed; FM-10 with OpenBao stopped (running workloads keep serving).
+- Depends on nothing in this stage. Ends with OpenBao running on the Cluster job and on a server.
+
+### 3 · Secrets held by name and scope
+
+- `ehos.yaml` v4 with `needs.secrets`: a name and an optional pinned version (ARCHITECTURE §5.1).
+- A secret's metadata in EHOS (organization, environment, application, name, versions, last
+  rotation, the template default it falls back to) and its value in OpenBao; set and rotate through
+  the console, `/api/v1` and `ehosctl secret set|rotate|list`, none of which returns a value
+  (FM-24); every action recorded without the value.
+- Resolution in layers at deployment: the environment's value, then its template's default, then
+  nothing; production only ever its own (FM-23); an unresolved name refuses the deployment, recorded
+  (as FM-28).
+- The operator puts the resolved versions into a Secret in the environment's namespace and the
+  workload's environment; a rotation makes a new version and a pinned workload keeps the old (FM-25).
+- A capability for setting an application's secrets, and who holds it, in the record.
+- Tests: FM-23, FM-24, FM-25; a name the workload has no binding for not given to it; a deployment
+  refused for an unresolved name.
+- Depends on step 2, and on step 1 for templates' defaults. Ends with an application given an SMTP
+  password in production and a sandbox key in an ephemeral environment from its template.
+
+### 4 · A candidate, its approval and its promotion
+
+- The record first, superseding D-53 in the pull request that makes production reachable only by
+  promotion.
+- A deployment to an ephemeral environment is a candidate: it stops at `trialled` and comes back as
+  its link. A deployment to production is refused unless it promotes a trialled candidate (the first
+  deployment of an application, before any production exists for it, decided in the record).
+- The states D-53 left out added without renaming: `trialled`, `approved`, between `pending` and
+  `activating`.
+- Promotion: the same image digest and manifest (FM-26), the collision check and the bindings run
+  again against production (FM-27), the process owner's approval recorded with the digest it
+  approves, and four eyes unless the installation turned it off.
+- The process owner's role (`ehos.process_owner`, or the name the record gives it) with
+  `ehos.release.approve`, bindable on an application or an application × production environment.
+- Console, `/api/v1`, `ehosctl promote <app> --from <env> --to production` and `ehosctl approve`;
+  each route's row in `docs/ehosctl.md`.
+- Tests: FM-26, FM-27; P-6 across environments (a grant in an ephemeral environment refused in
+  production, an expansion waiting for approval); a self-approval refused, and recorded when allowed.
+- Depends on step 1. Ends with a version tried in an ephemeral environment and promoted to
+  production by its process owner, and a direct deployment to production refused.
+
+### 5 · A deployment identity for CI
+
+- The record first (the roadmap asks for it).
+- A trust per application: a GitHub repository, and the refs or GitHub environments it accepts,
+  set by the application's administrator; EHOS verifies GitHub Actions' OIDC token against GitHub's
+  published keys, and exchanges it (RFC 8693 token exchange, or the grant the record chooses) for a
+  short-lived deployment credential.
+- The credential is a principal of its own kind, with an audience no application accepts (FM-17),
+  and may create an ephemeral environment, deploy a candidate there and remove it, for that
+  application only; it may never approve, and never deploy to production.
+- `ehosctl` signs in with it non-interactively in CI; the route's row and the command in ehos-tools.
+- Every exchange recorded, refused or accepted, with the repository and ref.
+- Tests: FM-17 both ways; a token from another repository, a forged one and an expired one refused;
+  the credential refused production and approval.
+- Depends on steps 1 and 4. Ends with a GitHub Actions job deploying a candidate with no stored
+  secret.
+
+### 6 · The template deploys a pull request and removes it (ehos-tools)
+
+- The generated CI: `id-token: write`, an ephemeral environment `pr-<n>` from a template, the
+  candidate deployed and its link commented on the pull request, the environment removed when the
+  pull request closes; production reached only by `ehosctl promote`.
+- The template's seed profile.
+- Depends on step 5. Ends with an application generated by `ehosctl init` whose pull request gets a
+  link, and whose merge is promoted by its process owner.
+
+### 7 · The closing test
+
+On the Cluster job and on a server:
+
+1. CI opens a pull request's ephemeral environment from a template, with no stored secret, and its
+   link serves the change on seeded data, with the template's sandbox secret;
+2. nothing in that environment reaches production's data, secrets or addresses (FM-23, P-3 across
+   workloads, the ingress rule);
+3. the candidate is promoted by its process owner, the same digest (FM-26), the collision check run
+   again (FM-27), the approval recorded, and the deployer's own approval refused;
+4. a direct deployment to production is refused, and so is a deployment credential used as a
+   runtime one (FM-17);
+5. a secret rotated while a workload is pinned to the previous version, which keeps running (FM-25),
+   and no principal reads a value back (FM-24);
+6. the environment expires and is gone; FM-22 recorded as not applicable, with the reason.
+
+**It ends** when both pass and the stage's row in `docs/TESTING.md` holds.
+
+### 8 · Close the stage
+
+The evidence record from the milestone's closing comments, the roadmap's status line, and the
+milestone closed.
+
+## Not in this stage
+
+- D-16's build stage: specification digests, contract tests with real writes, composition checks
+  (see *What this stage leaves temporary*); the roadmap's "Safe change".
+- A permanent non-production environment (staging), until a stage needs it.
+- Another application in an ephemeral environment as a mock or a pointer (ARCHITECTURE §5.3): with
+  the second application.
+- Environments in another cluster (G-22), moving data between resources (D-54).
+- EHOS's own secrets from a cloud's secret manager (#255).
+- CI providers other than GitHub Actions.
+
+## Risks
+
+- **OpenBao on a small server.** A third component beside Stage 15's collector and store on a 6 GB
+  server; step 2 measures before the chart commits to a limit.
+- **Unsealing without a person.** A static seal key in a Secret is only as safe as the cluster's
+  Secrets; the record says what that protects and what it does not.
+- **A workflow in a client's repository can deploy.** The trust is per repository and ref, and the
+  credential cannot reach production or approve; a pull request from a fork gets no OIDC token with
+  write access, and the record says whether such pull requests get an environment at all.
+- **Ephemeral environments by the dozen** on one server: the quota per environment and a cap per
+  application or installation, decided in step 1's record.
+- **The interim promotion is mistaken for verification.** The record that supersedes D-53, the
+  console's approval page and this plan say what was not checked.
+
+## Open questions, the user's
+
+- Whether a pull request from a fork gets an ephemeral environment (step 5).
+- The default and maximum expiry, and the cap on ephemeral environments (step 1).
