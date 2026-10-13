@@ -5,7 +5,7 @@ decision-makers: []
 consulted: [D-93, D-94, the reviews of #430 and #431]
 ---
 
-# D-95 · The log collector keeps its read offsets in a directory on the node, handed to it by a step that may only change its owner
+# D-96 · The log collector keeps its read offsets in a directory on the node, handed to it by a step that may only change its owner
 
 Amends [D-93](0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md):
 its consequence that the collector "runs read-only as a non-root user with the `hostPath`
@@ -59,18 +59,26 @@ any cluster, and it confines root to one command that can do one thing (driver 2
   - no privilege escalation, a read-only root filesystem, the pod's seccomp profile.
 
   It does not run EHOS's image, which is private and would restart the collector with every EHOS
-  release (driver 3).
+  release (driver 3). Both images are public, so the collector's pods carry no pull credential, and
+  no node gains the right to read EHOS's.
 - **`file_log`** reads a file it knows from where it stopped, and one it does not from its start.
   Rotated files that are not yet compressed are read too, since a file the kubelet rotated during
-  an outage would otherwise be lost. A batch the memory limiter refuses is tried again with no time
+  an outage would otherwise be lost; one being compressed is not. A batch the memory limiter refuses is tried again with no time
   limit.
 - **The `/var/log/pods` mount stays read-only.**
 
 ### Consequences
 
-- Good, because a restart, an upgrade or a reboot loses no line that is still in a file. The cluster
-  test (`test/cluster/telemetry_test.exs`) writes a line while the collector is down, collects it
-  once it is back, and finds a line read before the stop exactly once.
+- Good, because a restart, an upgrade or a reboot loses no line written while the collector was
+  down, as long as its file is still on the node. The cluster test
+  (`test/cluster/telemetry_test.exs`) writes a line while the collector is down, collects it once
+  it is back, and finds a line read before the stop exactly once.
+- Bad, because an offset moves when a line enters the collector's pipeline, not when the store has
+  it. Lines still in its batch or its exporters' queues are lost:
+  - when it stops;
+  - when the store has been down longer than an exporter retries, five minutes.
+
+  Keeping those queues on the node too is [#450](https://github.com/EmpoweredHouse/eh-os/issues/450).
 - Bad, because a container running as root with `CAP_CHOWN` starts in `ehos-system` on every node
   at every collector start. Mitigation: it runs one command on one path the kubelet resolved, which
   is not recursive, and it can do nothing else. Planting a link at that path first needs root on
@@ -80,10 +88,12 @@ any cluster, and it confines root to one command that can do one thing (driver 2
   ephemeral storage, so the kubelet would evict other pods first. No mitigation in the chart: a
   `hostPath` has no quota. It needs a compromised collector, which D-94 already accepts reads both
   tenants.
-- Bad, because a first start without offsets reads every current log file on the node from its
-  start. Those files are bounded by the kubelet's file size, 10 MiB per container on k3s. That
-  happens at a fresh install, when the node's directory is lost, and at the first upgrade from a
-  collector that kept none. Lines read again are duplicated in the store and at the destination.
+- Bad, because a first start without offsets reads every log file on the node from its start: each
+  container's current file and its last rotated one, 10 MiB each on k3s. That happens at a fresh
+  install, when the node's directory is lost, and at the first upgrade from a collector that kept
+  none. Lines read again are duplicated in the store and at the destination.
+- Bad, because a database `recreate` remade leaves the unreadable one beside it as a `.backup`
+  file, which nothing removes. It takes a power cut to make one.
 - Neutral: the collector's process is unchanged: uid 10001 in group 0, every capability dropped, a
   read-only root filesystem.
 

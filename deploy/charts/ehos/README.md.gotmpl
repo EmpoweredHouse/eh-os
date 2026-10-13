@@ -48,7 +48,9 @@ server still holds the old one, a new signing key makes every credential issued 
 verify, and a new store password stops the collector's writes until its pods restart. With such a
 tool, create the secrets yourself and name them in `governance.secretKeyBase.existingSecret`,
 `governance.database.cloudnativepg.runtimeRoleSecret`, `governance.signingKeys.existingSecret` and
-`telemetry.store.existingSecret`.
+`telemetry.store.existingSecret`. The same tools cannot read the Kubernetes API server's address,
+which narrows where the log collector may connect, so they give it `dataResources.apiServer`, any
+address on 6443 unless you name the API server's own.
 
 ## Rotating the signing key
 

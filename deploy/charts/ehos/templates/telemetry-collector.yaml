@@ -14,8 +14,16 @@ and writes nothing to the cluster.
 {{- /* Logs leave the cluster only encrypted, and a credential never sits in a ConfigMap (#428). */ -}}
 {{- $inCluster := `^https?://[a-z0-9]([-a-z0-9]*[a-z0-9])?\.[a-z0-9]([-a-z0-9]*[a-z0-9])?\.svc(\.cluster\.local)?(:[1-9][0-9]{0,4})?(/[^\s"'$@?#]*)?$` -}}
 {{- $external := `^https://[A-Za-z0-9]([-A-Za-z0-9.]*[A-Za-z0-9])?(:[1-9][0-9]{0,4})?(/[^\s"'$@?#]*)?$` -}}
-{{- if not (or (regexMatch $external .) (regexMatch $inCluster .)) -}}
+{{- $toService := regexMatch $inCluster . -}}
+{{- $hostOnly := regexReplaceAll ":[0-9]+$" (regexReplaceAll "/.*$" (regexReplaceAll "^https?://" . "") "") "" -}}
+{{- if or (not (or (regexMatch $external .) $toService)) (and (not $toService) (regexMatch "\\.svc(\\.cluster\\.local)?$" $hostOnly)) -}}
 {{- fail (printf "telemetry.destination.endpoint must be an https URL, or http to a Service in the cluster (<name>.<namespace>.svc), with no credential or query in it, not %q" .) -}}
+{{- end -}}
+{{- if $toService -}}
+{{- $target := index (splitList "." $hostOnly) 1 -}}
+{{- if or (has $target (list "ehos-system" "ehos-data" "kube-system")) (hasPrefix "ehos-env-" $target) -}}
+{{- fail (printf "telemetry.destination.endpoint must not be a Service in %s: the collector would be let into every port of that namespace" $target) -}}
+{{- end -}}
 {{- end -}}
 {{- $port := regexFind ":[0-9]+$" (regexReplaceAll "/.*$" (regexReplaceAll "^https?://" . "") "") | trimPrefix ":" -}}
 {{- if and $port (gt (atoi $port) 65535) -}}
@@ -101,11 +109,6 @@ spec:
         checksum/config: {{ $config | sha256sum }}
     spec:
       serviceAccountName: {{ $name }}
-      {{- with .Values.imagePullSecrets }}
-      # A mirror that needs a credential serves these images too.
-      imagePullSecrets:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
       # Every node's pods write logs, a tainted one's too.
       tolerations:
         - operator: Exists
@@ -119,7 +122,7 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       # The kubelet makes the node's directory for the read offsets root's; this hands it to the
-      # collector's user, with no capability but CHOWN and nothing else run as root (#430, D-95).
+      # collector's user, with no capability but CHOWN and nothing else run as root (#430, D-96).
       # A small public image, so the collector neither needs EHOS's pull credential nor restarts
       # with every EHOS release.
       initContainers:
@@ -250,8 +253,9 @@ spec:
 {{- $api := required "dataResources.apiServer is required" (.Values.dataResources | default dict).apiServer }}
 {{- /*
 The API server's own addresses and port, from the cluster's `kubernetes` EndpointSlice, after
-kube-router's translation; a render without the cluster falls back to dataResources.apiServer,
-whose default admits any address on 6443 (#431).
+kube-router's translation, as they are when the chart is installed or upgraded: a control plane
+that moves needs the chart applied again. A render without the cluster falls back to
+dataResources.apiServer, whose default admits any address on 6443 (#431).
 */ -}}
 {{- $apiTo := list }}
 {{- $apiPorts := list }}
@@ -309,7 +313,7 @@ spec:
     {{- with $telemetry.destination.endpoint }}
     {{- $hostPort := regexReplaceAll "/.*$" (regexReplaceAll "^https?://" . "") "" }}
     {{- $host := regexReplaceAll ":[0-9]+$" $hostPort "" }}
-    {{- if regexMatch "\\.svc(\\.cluster\\.local)?$" $host }}
+    {{- if regexMatch `^https?://[a-z0-9]([-a-z0-9]*[a-z0-9])?\.[a-z0-9]([-a-z0-9]*[a-z0-9])?\.svc(\.cluster\.local)?(:[1-9][0-9]{0,4})?(/[^\s"'$@?#]*)?$` . }}
     # A Service in the cluster: kube-router sees its pods' own port, which the URL does not name, so
     # any pod in the namespace the URL names, and no other.
     - to:

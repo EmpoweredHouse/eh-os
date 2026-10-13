@@ -152,6 +152,55 @@ tests:
             to:
               - namespaceSelector: {}
 
+  - it: refuses a destination port with a leading zero
+    set:
+      telemetry.destination.endpoint: https://otlp.example.com:0443
+    template: templates/telemetry-collector.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "telemetry.destination.endpoint must be an https URL"
+
+  # The namespace is the URL's second label only for <name>.<namespace>.svc (#431).
+  - it: refuses an https address in the cluster that is not a Service's
+    set:
+      telemetry.destination.endpoint: https://otel-0.otel-headless.observability.svc.cluster.local:4318
+    template: templates/telemetry-collector.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "telemetry.destination.endpoint must be an https URL, or http to a Service in the cluster"
+
+  - it: lets the collector reach an https Service in the cluster by its namespace
+    set:
+      telemetry.destination.endpoint: https://collector.observability.svc
+    template: templates/telemetry-collector.yaml
+    documentSelector:
+      path: kind
+      value: NetworkPolicy
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: observability
+
+  - it: refuses a destination Service in the system's namespace
+    set:
+      telemetry.destination.endpoint: http://otel.kube-system.svc:4318
+    template: templates/telemetry-collector.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "must not be a Service in kube-system"
+
+  - it: refuses a destination Service in an environment's namespace
+    set:
+      telemetry.destination.endpoint: http://otel.ehos-env-production.svc:4318
+    template: templates/telemetry-collector.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "must not be a Service in ehos-env-production"
+
   - it: refuses a destination port past 65535
     set:
       telemetry.destination.endpoint: https://otlp.example.com:70000
@@ -240,6 +289,9 @@ tests:
             hostPath:
               path: /var/lib/ehos/ehos-telemetry-collector
               type: DirectoryOrCreate
+      # Both images are public: no node gains the right to read EHOS's pull credential.
+      - notExists:
+          path: spec.template.spec.imagePullSecrets
       - matchRegex:
           path: spec.template.spec.initContainers[0].image
           pattern: "^docker\\.io/library/busybox:1\\.38\\.0-musl@sha256:[a-f0-9]{64}$"
@@ -329,7 +381,7 @@ tests:
           pattern: "\\(authorization\\|cookie\\|passw\\(or\\)\\?d\\|secret\\|token\\|api\\[_-\\]\\?key\\|bearer\\|jwt\\|credential\\|private\\[_-\\]\\?key\\|session\\[_-\\]\\?id\\)"
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "exclude: \\[/var/log/pods/ehos-system_ehos-telemetry-collector-\\*/\\*/\\*, /var/log/pods/\\*/\\*/\\*\\.gz\\]"
+          pattern: "exclude: \\[/var/log/pods/ehos-system_ehos-telemetry-collector-\\*/\\*/\\*, /var/log/pods/\\*/\\*/\\*\\.gz, /var/log/pods/\\*/\\*/\\*\\.tmp\\]"
       - matchRegex:
           path: data["config.yaml"]
           pattern: "set\\(body, attributes\\[\"message\"\\]\\)"

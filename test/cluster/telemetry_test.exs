@@ -241,6 +241,8 @@ defmodule Ehos.Cluster.TelemetryTest do
     marker = marker()
     writer!(namespace(), ~s(echo "#{marker}"), %{}, dir)
     assert [_line] = await_lines(@platform, marker)
+    # Collected after everything a full re-read would have sent: still once.
+    assert [_line] = lines(@platform, before)
   end
 
   # #431: the collector reaches DNS, the API server, the store and its destination, nothing else.
