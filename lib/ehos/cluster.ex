@@ -82,6 +82,25 @@ defmodule Ehos.Cluster do
   end
 
   @doc """
+  What a workload's pods say they run, from `image`, pinned by digest: the first 32 hex digits of
+  its digest, the value of their `ehos.empowered.house/image` label, and of `ehos.image` on every
+  line the log collector attributes to them (D-93's clarification, #454). The operator labels the
+  pods with it and `Ehos.Telemetry` reads a deployment's lines by it, so both take it from here.
+
+      iex> Ehos.Cluster.image_label("ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("ab", 32))
+      "abababababababababababababababab"
+      iex> Ehos.Cluster.image_label("ghcr.io/empoweredhouse/ledger:1")
+      nil
+  """
+  @spec image_label(String.t()) :: String.t() | nil
+  def image_label(image) when is_binary(image) do
+    case Regex.run(~r/@sha256:([0-9a-f]{32})[0-9a-f]{32}\z/, image, capture: :all_but_first) do
+      [prefix] when is_binary(prefix) -> prefix
+      _none -> nil
+    end
+  end
+
+  @doc """
   The pattern an application's name matches, as a regular expression every engine EHOS uses reads
   alike: a DNS label of at most 63 characters that starts with a letter. The `EhosDeployment`
   definition carries it; `application_name?/1` is the same rule in Elixir.

@@ -578,9 +578,9 @@ defmodule Ehos.Operator.Workload do
   # with the image, which rolls the pods anyway, so a deployment of the same image starts no
   # rollout (D-65). On the pods only, not in the selector.
   defp image_label(%__MODULE__{image: image}) do
-    case Regex.run(~r/@sha256:([0-9a-f]{32})[0-9a-f]{32}\z/, image, capture: :all_but_first) do
-      [prefix] -> %{"ehos.empowered.house/image" => prefix}
+    case Ehos.Cluster.image_label(image) do
       nil -> %{}
+      prefix -> %{"ehos.empowered.house/image" => prefix}
     end
   end
 

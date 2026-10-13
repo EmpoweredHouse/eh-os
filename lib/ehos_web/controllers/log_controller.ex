@@ -41,7 +41,7 @@ defmodule EhosWeb.LogController do
 
   defp answer({:ok, page}, conn, params, about) do
     conn
-    |> next_link(params, page.next)
+    |> next_link(params, page)
     |> json(Map.put(about, :lines, Enum.map(page.lines, &line/1)))
   end
 
@@ -91,13 +91,15 @@ defmodule EhosWeb.LogController do
     %{time: time, message: message, fields: fields}
   end
 
-  defp next_link(conn, _params, nil), do: conn
+  defp next_link(conn, _params, %{next: nil}), do: conn
 
-  defp next_link(conn, params, cursor) do
+  # The next page reads the same range: from the time the first one read from, not again from a
+  # duration, which would move with the clock.
+  defp next_link(conn, params, page) do
     query =
       params
-      |> Map.take(["deployment", "since", "grep", "limit"])
-      |> Map.put("after", cursor)
+      |> Map.take(["deployment", "grep", "limit"])
+      |> Map.merge(%{"since" => DateTime.to_iso8601(page.since), "after" => page.next})
 
     put_resp_header(
       conn,

@@ -61,6 +61,15 @@ defmodule Ehos.TelemetryTest do
 
   defp line(time, message), do: %{"_time" => time, "_msg" => message, "_stream_id" => "x"}
 
+  # A query with its earliest time taken out, and how long before now that time is, in seconds:
+  # every reading has one, an hour back when none is asked for.
+  defp without_since(query) do
+    [since, rest] = String.split(query, " ", parts: 2)
+    "_time:>=" <> at = since
+    {:ok, at, 0} = DateTime.from_iso8601(at)
+    {DateTime.diff(DateTime.utc_now(), at), rest}
+  end
+
   defp latest(action) do
     Repo.one(from e in Event, where: e.action == ^action, order_by: [desc: e.id], limit: 1)
   end
@@ -88,7 +97,9 @@ defmodule Ehos.TelemetryTest do
       assert form["extra_stream_filters"] ==
                ~s({ehos.application="#{c.application.name}",ehos.environment="#{c.staging.name}"})
 
-      assert form["query"] == "* | sort by (_time desc) | limit 101"
+      # Without since, the last hour, never the whole retention.
+      assert {back, "| sort by (_time desc) | limit 101"} = without_since(form["query"])
+      assert back in 3_600..3_610
 
       # FM-21: an accepted reading is recorded with its scope and filters, and no line.
       event = latest("telemetry.read")
@@ -122,7 +133,9 @@ defmodule Ehos.TelemetryTest do
 
         # The text is one quoted substring: its quotes and backslashes are escaped.
         quoted = text |> String.replace("\\", "\\\\") |> String.replace("\"", "\\\"")
-        assert form["query"] == ~s[*"#{quoted}"* | sort by (_time desc) | limit 101]
+
+        {_back, query} = without_since(form["query"])
+        assert query == ~s[*"#{quoted}"* | sort by (_time desc) | limit 101]
       end
     end
 
@@ -179,8 +192,10 @@ defmodule Ehos.TelemetryTest do
 
       assert_received {:store, _headers, form}
 
-      assert form["query"] ==
-               ~s[ehos.image:="#{String.duplicate("ab", 16)}" _time:2h | sort by (_time desc) | limit 101]
+      [image, rest] = String.split(form["query"], " ", parts: 2)
+      assert image == ~s[ehos.image:="#{String.duplicate("ab", 16)}"]
+      assert {back, "| sort by (_time desc) | limit 101"} = without_since(rest)
+      assert back in 7_200..7_210
 
       assert latest("telemetry.read").details["image"] == String.duplicate("ab", 16)
     end
@@ -209,7 +224,38 @@ defmodule Ehos.TelemetryTest do
         line("2026-10-13T10:00:01Z", "a")
       ])
 
-      assert {:ok, %{lines: [%{"_msg" => "c"}, %{"_msg" => "b"}], next: "2026-10-13T10:00:02Z"}} =
+      assert {:ok, %{lines: [%{"_msg" => "c"}, %{"_msg" => "b"}], next: next, since: since}} =
+               Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{"limit" => "2"})
+
+      assert_received {:store, _headers, first}
+      assert {_back, "| sort by (_time desc) | limit 3"} = without_since(first["query"])
+
+      store_answers([])
+
+      assert {:ok, _page} =
+               Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{
+                 "limit" => "2",
+                 "since" => DateTime.to_iso8601(since),
+                 "after" => next
+               })
+
+      # The same range, from where the first page ended.
+      assert_received {:store, _headers, second}
+
+      assert second["query"] ==
+               "_time:>=#{DateTime.to_iso8601(since)} _time:<2026-10-13T10:00:02Z" <>
+                 " | sort by (_time desc) | limit 3"
+    end
+
+    # Lines of one time come in no order: those at the page's edge go to the next page whole.
+    test "leave lines of the last time to the next page, rather than skip some", c do
+      store_answers([
+        line("2026-10-13T10:00:03Z", "c"),
+        line("2026-10-13T10:00:02Z", "b1"),
+        line("2026-10-13T10:00:02Z", "b2")
+      ])
+
+      assert {:ok, %{lines: [%{"_msg" => "c"}], next: next}} =
                Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{"limit" => "2"})
 
       store_answers([])
@@ -217,29 +263,66 @@ defmodule Ehos.TelemetryTest do
       assert {:ok, _page} =
                Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{
                  "limit" => "2",
-                 "after" => "2026-10-13T10:00:02Z"
+                 "after" => next
                })
 
-      assert_received {:store, _headers, %{"query" => "* | sort by (_time desc) | limit 3"}}
-
-      assert_received {:store, _headers,
-                       %{
-                         "query" => "_time:<2026-10-13T10:00:02Z | sort by (_time desc) | limit 3"
-                       }}
+      assert_received {:store, _headers, _first}
+      assert_received {:store, _headers, %{"query" => query}}
+      assert query =~ " _time:<=2026-10-13T10:00:02Z |"
     end
 
-    test "are refused with what is wrong with the filters", c do
+    test "go on after a reply cut at its bound", c do
+      # Some 4.5 MiB of lines, each with a field of 15 KiB, which the bound cuts short.
+      store_answers(
+        for second <- 59..0//-1, minute <- 59..55//-1 do
+          time = "2026-10-13T10:#{pad(minute)}:#{pad(second)}Z"
+          time |> line("x") |> Map.put("payload", String.duplicate("y", 15_000))
+        end
+      )
+
+      assert {:ok, %{lines: lines, next: next}} =
+               Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{"limit" => "1000"})
+
+      assert length(lines) < 300
+      assert is_binary(next)
+    end
+
+    test "are refused with what is wrong with the filters, and it is recorded", c do
       store_untouched()
 
       assert {:error, {:invalid, refusals}} =
                Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{
-                 "since" => "yesterday",
+                 "since" => "-0001-01-01T00:00:00Z",
                  "limit" => "0",
                  "after" => "1 or 1",
-                 "grep" => String.duplicate("x", 257)
+                 # One letter and marks: one character, far more bytes than grep takes.
+                 "grep" => "e" <> String.duplicate("\u0301", 2_000)
                })
 
       assert length(refusals) == 4
+      assert %{outcome: :refused, reason: "invalid"} = latest("telemetry.read")
+    end
+
+    test "read an empty filter as none", c do
+      store_answers([])
+
+      assert {:ok, _page} =
+               Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{
+                 "since" => "",
+                 "limit" => "",
+                 "after" => "",
+                 "grep" => ""
+               })
+    end
+
+    @tag :capture_log
+    test "are refused as invalid when the store does not take the query", c do
+      Req.Test.stub(Store, &Plug.Conn.send_resp(&1, 400, "cannot parse"))
+
+      assert {:error, {:invalid, _reasons}} =
+               Telemetry.read(c.reader, {c.application.name, c.staging.name}, %{})
+
+      assert %{outcome: :refused, reason: "invalid"} = latest("telemetry.read")
     end
 
     @tag :capture_log
@@ -304,6 +387,8 @@ defmodule Ehos.TelemetryTest do
       end
     end
   end
+
+  defp pad(number), do: number |> Integer.to_string() |> String.pad_leading(2, "0")
 
   defp deployment!(c, environment) do
     Repo.insert!(%Deployment{

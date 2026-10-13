@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-10-13
 decision-makers: [Emil]
 consulted: [D-93, D-94, #464]
@@ -41,10 +41,10 @@ in [TESTING.md](../TESTING.md#authority)). A revoked grant stops taking effect w
 
 ## Decision outcome
 
-Chosen option: **"Server-sent events"**, the user's choice on 13 October 2026 (#464); the bounds
-below are proposed. It wins because one follow is one request and one audit record. The format names
-its own heartbeats and its resuming point, and the governance plane can check the binding again
-between events.
+Chosen option: **"Server-sent events"**, the user's choice on 13 October 2026 (#464), with the
+bounds below, which the user accepted the same day. It wins because one follow is one request and
+one audit record. The format names its own heartbeats and its resuming point, and the governance
+plane can check the binding again between events.
 
 - **The route.** `GET /api/v1/applications/:name/environments/:environment/logs/tail`, and
   `GET /api/v1/platform/logs/tail` for EHOS's own. They take the same filters as a single read except

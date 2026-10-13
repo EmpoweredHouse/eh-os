@@ -9,8 +9,9 @@ defmodule Ehos.Telemetry.Store do
   sent. Nobody writes to the store's default tenant, `0:0`, so a request without them finds
   nothing.
 
-  A reply is bounded: the store is given a few seconds, at most 8 MiB of lines is read, and a
-  line's message is cut at 16 KiB.
+  A reply is bounded: the store is given a few seconds, at most 4 MiB of lines is read, and every
+  field of a line is cut at 16 KiB. A reply cut short says so, so the reader can go on from its
+  last line.
   """
 
   require Logger
@@ -22,8 +23,8 @@ defmodule Ehos.Telemetry.Store do
 
   @connect_timeout 2_000
   @receive_timeout 10_000
-  @max_bytes 8 * 1024 * 1024
-  @max_message_bytes 16 * 1024
+  @max_bytes 4 * 1024 * 1024
+  @max_field_bytes 16 * 1024
 
   @typedoc "Whose lines: the applications' or EHOS's own."
   @type tenant :: :applications | :platform
@@ -74,10 +75,12 @@ defmodule Ehos.Telemetry.Store do
 
   @doc """
   The lines the store holds for `logsql` within `tenant` and `stream`, newest first, each a map of
-  its fields without the store's own stream fields; or `:unavailable` when there is no store, or
-  it does not answer, or answers anything but lines.
+  its fields without the store's own stream fields, and whether the reply was read whole or `:cut`
+  at the bound; `:unavailable` when there is no store, or it does not answer, or answers anything
+  but lines; `:invalid` when it refuses the query.
   """
-  @spec query(tenant(), stream(), String.t()) :: {:ok, [map()]} | {:error, :unavailable}
+  @spec query(tenant(), stream(), String.t()) ::
+          {:ok, [map()], :whole | :cut} | {:error, :unavailable | {:invalid, [String.t()]}}
   def query(tenant, stream, logsql) do
     if configured?() do
       tenant |> request(stream, logsql) |> send_request()
@@ -91,7 +94,13 @@ defmodule Ehos.Telemetry.Store do
 
     case Req.request(request, into: &collect/2) do
       {:ok, %Req.Response{status: 200} = response} ->
-        {:ok, response |> body() |> lines()}
+        {body, read} = body(response)
+        {:ok, lines(body), read}
+
+      # LogsQL the store cannot run, a time it does not take among them: no retry helps.
+      {:ok, %Req.Response{status: 400}} ->
+        Logger.warning("the log store refused a query")
+        {:error, {:invalid, ["the log store does not take this query"]}}
 
       {:ok, %Req.Response{status: status}} ->
         Logger.warning("the log store answered #{status}")
@@ -121,24 +130,26 @@ defmodule Ehos.Telemetry.Store do
   end
 
   defp body(response) do
-    {kept, _size} = Req.Response.get_private(response, :ehos_body, {[], 0})
-    kept |> Enum.reverse() |> IO.iodata_to_binary()
+    {kept, size} = Req.Response.get_private(response, :ehos_body, {[], 0})
+
+    {kept |> Enum.reverse() |> IO.iodata_to_binary(),
+     if(size > @max_bytes, do: :cut, else: :whole)}
   end
 
   # One JSON object a line. A line the bound cut short, the last, is not JSON, and is dropped.
   defp lines(body) do
     for line <- String.split(body, "\n", trim: true),
         {:ok, %{} = fields} <- [Jason.decode(line)] do
-      fields |> Map.drop(["_stream", "_stream_id"]) |> cut_message()
+      fields
+      |> Map.drop(["_stream", "_stream_id"])
+      |> Map.new(fn {key, value} -> {key, cut(value)} end)
     end
   end
 
-  defp cut_message(%{"_msg" => message} = fields)
-       when is_binary(message) and byte_size(message) > @max_message_bytes do
-    Map.put(fields, "_msg", message |> binary_part(0, @max_message_bytes) |> valid_prefix())
-  end
+  defp cut(value) when is_binary(value) and byte_size(value) > @max_field_bytes,
+    do: value |> binary_part(0, @max_field_bytes) |> valid_prefix()
 
-  defp cut_message(fields), do: fields
+  defp cut(value), do: value
 
   # A cut in the middle of a character drops the rest of it: at most three bytes, since what
   # Jason decoded is valid UTF-8.

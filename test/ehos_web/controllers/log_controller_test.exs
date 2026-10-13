@@ -89,10 +89,12 @@ defmodule EhosWeb.LogControllerTest do
            ]
 
     [link] = get_resp_header(conn, "link")
-    assert link =~ ~s(rel="next")
-    assert link =~ "after=2026-10-13T10%3A00%3A01Z"
-    assert link =~ "grep=e+d"
-    assert link =~ "limit=2"
+    assert [_all, url] = Regex.run(~r/\A<([^>]+)>; rel="next"\z/, link)
+    next = url |> URI.parse() |> Map.fetch!(:query) |> URI.decode_query()
+    assert %{"grep" => "e d", "limit" => "2", "after" => cursor, "since" => since} = next
+    assert is_binary(cursor)
+    # The range the first page read, from a time, not again an hour from whenever it is read.
+    assert {:ok, _at, 0} = DateTime.from_iso8601(since)
     assert %{outcome: :allowed, via: :api} = latest()
   end
 

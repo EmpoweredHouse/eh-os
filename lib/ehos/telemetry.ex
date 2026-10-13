@@ -37,9 +37,10 @@ defmodule Ehos.Telemetry do
 
   @typedoc """
   A page of lines, newest first, each a map of its fields as the store keeps them (`_time`,
-  `_msg`, the attributes the collector set), and the cursor of the next page, if there is one.
+  `_msg`, the attributes the collector set); the earliest time it reads, which a next page reads
+  again; and the cursor of the next page, if there is one.
   """
-  @type page :: %{lines: [map()], next: String.t() | nil}
+  @type page :: %{lines: [map()], since: DateTime.t(), next: String.t() | nil}
 
   @typedoc "Why a reading was refused."
   @type refusal :: :forbidden | :not_found | :unavailable | {:invalid, [String.t()]}
@@ -62,7 +63,8 @@ defmodule Ehos.Telemetry do
         at = {:application, application.id, environment.id}
 
         with :ok <- may_read(scope, at, given),
-             {:ok, query} <- application_query(application, environment, params) do
+             {:ok, query} <-
+               checked(scope, at, given, application_query(application, environment, params)) do
           stream = %{
             "ehos.application" => application.name,
             "ehos.environment" => environment.name
@@ -78,7 +80,7 @@ defmodule Ehos.Telemetry do
 
   def read(scope, :platform, params) when is_map(params) do
     with :ok <- may_read(scope, :platform, %{}),
-         {:ok, query} <- platform_query(params) do
+         {:ok, query} <- checked(scope, :platform, %{}, platform_query(params)) do
       run(scope, :platform, %{}, :platform, @platform_stream, query)
     end
   end
@@ -99,6 +101,14 @@ defmodule Ehos.Telemetry do
       _ = refuse(scope, :missing_capability, at, given)
       {:error, :forbidden}
     end
+  end
+
+  # Filters that are not a reading's are refused, and recorded with what was wrong (FM-21).
+  defp checked(_scope, _at, _given, {:ok, query}), do: {:ok, query}
+
+  defp checked(scope, at, given, {:error, {:invalid, reasons}} = refused) do
+    _ = refuse(scope, reasons, at, given)
+    refused
   end
 
   # A name that is none: told to someone who could read whatever it named, and otherwise refused,
@@ -132,20 +142,20 @@ defmodule Ehos.Telemetry do
   defp image(_application, _environment, none) when none in [nil, ""], do: {:ok, nil}
 
   defp image(application, environment, id) when is_binary(id) do
-    digest =
+    image =
       with {:ok, id} <- Ecto.UUID.cast(id) do
         Repo.one(
           from d in Deployment,
             where:
               d.id == ^id and d.application_id == ^application.id and
                 d.environment_id == ^environment.id,
-            select: d.image_digest
+            select: d.image
         )
       end
 
-    case digest do
-      "sha256:" <> <<prefix::binary-size(32), _rest::binary>> -> {:ok, prefix}
-      _none -> {:error, {:invalid, ["deployment is not one of this environment's deployments"]}}
+    case is_binary(image) && Ehos.Cluster.image_label(image) do
+      prefix when is_binary(prefix) -> {:ok, prefix}
+      _none -> image(application, environment, :none)
     end
   end
 
@@ -156,8 +166,8 @@ defmodule Ehos.Telemetry do
     details = Map.merge(given, filters(query))
 
     case Store.query(tenant, stream, Query.logsql(query)) do
-      {:ok, lines} ->
-        {lines, next} = page(lines, query.limit)
+      {:ok, lines, read} ->
+        {lines, next} = page(lines, query.limit, read)
 
         _ =
           Audit.allowed!(scope, "telemetry.read",
@@ -166,37 +176,52 @@ defmodule Ehos.Telemetry do
             details: Map.put(details, "lines", length(lines))
           )
 
-        {:ok, %{lines: lines, next: next}}
+        {:ok, %{lines: lines, since: query.since, next: next && Query.encode_cursor(next)}}
 
-      {:error, :unavailable} ->
-        _ = refuse(scope, :unavailable, at, details)
-        {:error, :unavailable}
+      {:error, reason} ->
+        _ = refuse(scope, refusal_reason(reason), at, details)
+        {:error, reason}
     end
   end
 
-  # The store was asked for one line more than the limit: when it came, there is a page after.
-  defp page(lines, limit) do
-    case Enum.split(lines, limit) do
-      {lines, []} -> {lines, nil}
-      {lines, _more} -> {lines, lines |> List.last() |> Map.get("_time")}
+  defp refusal_reason({:invalid, reasons}), do: reasons
+  defp refusal_reason(reason), do: reason
+
+  # The store was asked for one line more than the limit: when it came, or the reply was cut at
+  # its bound, there is a page after. Lines of one time come in no order, so when the line after
+  # the page has the page's last time, or is unknown because the reply was cut, the lines of that
+  # time are left to the next page, which reads up to and including it. When the whole page is one
+  # time, the next reads before it, and what more there was at that time is not read.
+  defp page(lines, limit, read) do
+    {shown, more} = Enum.split(lines, limit)
+    last = shown != [] && List.last(shown)["_time"]
+
+    cond do
+      # A reply cut before its first line ends, one line past the bound, has nothing to go on from.
+      shown == [] or (more == [] and read == :whole) -> {shown, nil}
+      match?([%{"_time" => ^last} | _], more) or more == [] -> leave_last_time(shown, last)
+      true -> {shown, {last, :before}}
+    end
+  end
+
+  defp leave_last_time(shown, last) do
+    case Enum.reject(shown, &(&1["_time"] == last)) do
+      [] -> {shown, {last, :before}}
+      earlier -> {earlier, {last, :at_or_before}}
     end
   end
 
   # What a row keeps of a reading: its time range and filters, each as given, never a line.
   defp filters(%Query{} = query) do
     %{
-      "since" => since(query.since),
-      "after" => query.after,
+      "since" => DateTime.to_iso8601(query.since),
+      "after" => query.after && elem(query.after, 0),
       "grep" => query.text && Audit.given(query.text),
       "image" => query.image,
       "limit" => query.limit
     }
     |> Map.reject(fn {_key, value} -> is_nil(value) end)
   end
-
-  defp since(nil), do: nil
-  defp since({:ago, count, unit}), do: "#{count}#{unit}"
-  defp since({:at, at}), do: DateTime.to_iso8601(at)
 
   defp refuse(scope, reason, at, details),
     do:

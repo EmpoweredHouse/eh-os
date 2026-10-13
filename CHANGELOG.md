@@ -22,7 +22,7 @@ GitHub (`docs/releases.md`).
 - An application's logs in an environment are read through EHOS's API,
   `GET /api/v1/applications/:name/environments/:environment/logs`, and EHOS's own through
   `GET /api/v1/platform/logs`, newest first and a page at a time, narrowed to a deployment, a time
-  or a text. Reading needs the new capability `ehos.telemetry.read` there, or at the whole platform
+  or a text; without a time, the last hour. Reading needs the new capability `ehos.telemetry.read` there, or at the whole platform
   for EHOS's own; `ehos.application_administrator` and `ehos.platform_operator` hold it. Every
   reading is in the audit record as `telemetry.read`, without its lines; a store that does not
   answer is `503 logs_unavailable` (#464).
