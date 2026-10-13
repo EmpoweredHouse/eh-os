@@ -69,7 +69,8 @@ ehosctl server up --provider gcp --gcp-project <project>
 
 About four minutes. The server is described by the OpenTofu modules of an EHOS release, checked by
 their SHA-256: the newest, or the one `--version` names, kept for the installation from then on. It makes a network of the installation's own, one server and k3s on its first
-boot, and admits SSH only from your public address:
+boot, and admits SSH only from your public addresses, each one that three services saw when asked
+twice each:
 
 | Provider | Server | Where to compare the host key it prints |
 | --- | --- | --- |
@@ -90,10 +91,11 @@ a server elsewhere.
   (`constraints/compute.requireOsLogin`) overrides the instance's own setting, and the key `up`
   put in its metadata is ignored. Use a project outside that policy.
 - **SSH times out.** Your public address changed, or your network has two connections to the
-  internet and sends requests from either. Run `curl -4 https://checkip.amazonaws.com` a few
-  times and `curl -4 https://ifconfig.me`, then `ehosctl server up --ssh-from <address>` once
-  for each address you saw (an address alone is that address, `/32`), on every later `up` too:
-  each run replaces the admitted addresses.
+  internet and sent SSH from one the services did not see; `up` names the addresses it admitted
+  (ehosctl 0.10.0 on, ehos-tools#157). Run `curl -4 https://checkip.amazonaws.com` a few times
+  and `curl -4 https://ifconfig.me`, then `ehosctl server up --ssh-from <address>` once for each
+  address you saw (an address alone is that address, `/32`), on every later `up` too: each run
+  replaces the admitted addresses.
 - **`status: error` after the first boot.** cloud-init failed, usually a download; the reason is in
   `/var/log/cloud-init-output.log` on the server. `ehosctl server down` and `up` make it again.
 
