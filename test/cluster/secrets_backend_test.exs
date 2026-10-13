@@ -186,28 +186,30 @@ defmodule Ehos.Cluster.SecretsBackendTest do
       assert login.status == 200, "#{account} could not log in as #{role}: #{login.status}"
       token = login.body["auth"]["client_token"]
 
-      for request <- requests do
-        headers = if request.token == :own, do: [{"x-vault-token", token}], else: []
-        body = request.body && Map.new(request.body, fn {k, v} -> {k, Map.get(jwts, v, v)} end)
-
-        options =
-          [method: String.to_existing_atom(request.method), url: request.path, headers: headers]
-          |> then(&if(body, do: [{:json, body} | &1], else: &1))
-
-        response = Req.request!(req, options)
-        decoded = if is_map(response.body), do: response.body, else: %{}
-
-        %{
-          "status" => response.status,
-          "value" => get_in(decoded, ["data", "data", "value"]),
-          "version" =>
-            get_in(decoded, ["data", "version"]) ||
-              get_in(decoded, ["data", "metadata", "version"]),
-          "bytes" => if(is_binary(response.body), do: byte_size(response.body), else: 0),
-          "authenticated" => is_map(decoded["auth"])
-        }
-      end
+      for request <- requests, do: send!(req, token, jwts, request)
     end)
+  end
+
+  # One request, as `token` unless it is a login; a login's `$own` or `$api` becomes that token.
+  defp send!(req, token, jwts, request) do
+    headers = if request.token == :own, do: [{"x-vault-token", token}], else: []
+    body = request.body && Map.new(request.body, fn {k, v} -> {k, Map.get(jwts, v, v)} end)
+
+    options =
+      [method: String.to_existing_atom(request.method), url: request.path, headers: headers]
+      |> then(&if(body, do: [{:json, body} | &1], else: &1))
+
+    response = Req.request!(req, options)
+    decoded = if is_map(response.body), do: response.body, else: %{}
+
+    %{
+      "status" => response.status,
+      "value" => get_in(decoded, ["data", "data", "value"]),
+      "version" =>
+        get_in(decoded, ["data", "version"]) || get_in(decoded, ["data", "metadata", "version"]),
+      "bytes" => if(is_binary(response.body), do: byte_size(response.body), else: 0),
+      "authenticated" => is_map(decoded["auth"])
+    }
   end
 
   defp token!(account, audience) do
