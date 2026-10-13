@@ -70,7 +70,7 @@ tests:
 
   # Until the operator gives the environments' workloads its address (Stage 15, step 3). It
   # reaches DNS, the API server, the store and nothing else (#431).
-  - it: lets no pod reach the collector, and lets it reach only what it needs
+  - it: lets only the environments' workloads reach the collector, and lets it reach only what it needs
     template: templates/telemetry-collector.yaml
     documentSelector:
       path: kind
@@ -79,9 +79,20 @@ tests:
       - equal:
           path: spec.policyTypes
           value: ["Ingress", "Egress"]
+      # #454: a namespace the operator made as an environment, whose labels only it sets (D-55).
       - equal:
           path: spec.ingress
-          value: []
+          value:
+            - from:
+                - namespaceSelector:
+                    matchLabels:
+                      app.kubernetes.io/managed-by: ehos-operator
+                    matchExpressions:
+                      - key: ehos.empowered.house/environment
+                        operator: Exists
+              ports:
+                - port: 4318
+                  protocol: TCP
       - equal:
           path: spec.egress
           value:
@@ -369,6 +380,10 @@ tests:
       - matchRegex:
           path: data["config.yaml"]
           pattern: "\\{tag_name: ehos\\.environment, key: ehos\\.empowered\\.house/environment, from: namespace\\}"
+      # #454: the deployment that made the pod.
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "\\{tag_name: ehos\\.deployment\\.id, key: ehos\\.empowered\\.house/deployment, from: pod\\}"
       - matchRegex:
           path: data["config.yaml"]
           pattern: "resource\\.attributes\\[\"ehos\\.namespace_managed_by\"\\] == \"ehos-operator\""

@@ -56,6 +56,53 @@ defmodule Ehos.Operator.WorkloadTest do
     end)
   end
 
+  describe "the log collector (D-93)" do
+    test "is where every container sends OpenTelemetry, when the installation collects logs" do
+      collector = %{
+        "namespace" => "ehos-system",
+        "podLabels" => %{},
+        "ports" => [],
+        "endpoint" => "http://ehos-telemetry-collector.ehos-system.svc.cluster.local:4318"
+      }
+
+      deployment = deployment(%{}, settings(%{telemetry: collector}))
+
+      for container <- [container(deployment), migration(deployment)] do
+        assert variables(container)["OTEL_EXPORTER_OTLP_ENDPOINT"] ==
+                 "http://ehos-telemetry-collector.ehos-system.svc.cluster.local:4318"
+      end
+
+      refute Map.has_key?(variables(container(deployment())), "OTEL_EXPORTER_OTLP_ENDPOINT")
+    end
+
+    test "attributes the pods to their deployment, which is not in the selector" do
+      id = "0f8b6a1e-7c55-4bb6-9d0a-3c2f1e9a8b77"
+      deployment = deployment(%{"deployment" => id})
+
+      assert deployment["spec"]["template"]["metadata"]["labels"][
+               "ehos.empowered.house/deployment"
+             ] ==
+               id
+
+      refute Map.has_key?(
+               deployment["spec"]["selector"]["matchLabels"],
+               "ehos.empowered.house/deployment"
+             )
+
+      refute Map.has_key?(
+               deployment()["spec"]["template"]["metadata"]["labels"],
+               "ehos.empowered.house/deployment"
+             )
+    end
+
+    test "refuses a deployment id that is not a label's value" do
+      for id <- ["not a label", String.duplicate("a", 64), 42] do
+        assert {:error, _reason, _message} =
+                 Workload.from_deployment(%{"spec" => spec(%{"deployment" => id})})
+      end
+    end
+  end
+
   describe "the variables (D-56)" do
     test "are exactly D-56's, the secret ones from Secrets, for a workload with a database" do
       assert variables(container(deployment())) == %{

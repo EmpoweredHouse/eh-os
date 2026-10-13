@@ -43,7 +43,7 @@ receivers:
       # collector's memory (#428).
       - type: container
         max_log_size: 1MiB
-  # Closed to every pod by the collector's network rule until the environments are let in.
+  # Open to the environments' workloads only, by the collector's network rule (#454).
   otlp:
     protocols:
       http:
@@ -74,6 +74,8 @@ processors:
       metadata: [k8s.namespace.name, k8s.pod.name, k8s.pod.uid]
       labels:
         - {tag_name: ehos.application, key: ehos.empowered.house/application, from: pod}
+        # The deployment that made the pod, by the governance plane's id (#454).
+        - {tag_name: ehos.deployment.id, key: ehos.empowered.house/deployment, from: pod}
         - {tag_name: ehos.pod_managed_by, key: app.kubernetes.io/managed-by, from: pod}
         # An environment is a namespace the operator made and labelled, and admission keeps the
         # operator from changing it (D-55); labelling a namespace takes rights over the cluster,

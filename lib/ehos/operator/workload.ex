@@ -470,7 +470,11 @@ defmodule Ehos.Operator.Workload do
   """
   @spec deployment(t(), settings()) :: map()
   def deployment(%__MODULE__{} = workload, settings) do
-    pod_labels = Map.merge(labels(workload), selector(workload))
+    pod_labels =
+      workload
+      |> labels()
+      |> Map.merge(selector(workload))
+      |> Map.merge(image_label(workload))
 
     %{
       "apiVersion" => "apps/v1",
@@ -569,6 +573,17 @@ defmodule Ehos.Operator.Workload do
     }
   end
 
+  # D-93, #454: on a workload's pods, the image they run, by the first 32 hex digits of its digest,
+  # which a label holds; the log collector attributes every line and span to it. It changes only
+  # with the image, which rolls the pods anyway, so a deployment of the same image starts no
+  # rollout (D-65). On the pods only, not in the selector.
+  defp image_label(%__MODULE__{image: image}) do
+    case Regex.run(~r/@sha256:([0-9a-f]{32})[0-9a-f]{32}\z/, image, capture: :all_but_first) do
+      [prefix] -> %{"ehos.empowered.house/image" => prefix}
+      nil -> %{}
+    end
+  end
+
   @doc """
   The variables a container of the workload is given (D-56): `role` is `:app` for the serving
   container and `:owner` for the migration, whose `DATABASE_URL` is the owner's.
@@ -586,8 +601,22 @@ defmodule Ehos.Operator.Workload do
       [
         value("PHX_SERVER", "true"),
         secret("SECRET_KEY_BASE", secret_key_base_name(workload), "secret_key_base")
-      ] ++ database(workload.binding, role) ++ client(workload, settings, role)
+      ] ++
+      database(workload.binding, role) ++ client(workload, settings, role) ++ telemetry(settings)
   end
+
+  # D-93: where a workload sends its logs, and its traces when the installation sends them on, over
+  # OTLP/HTTP, the one protocol the collector speaks; what nothing receives an SDK does not export,
+  # metrics among them, rather than fail at each attempt (#454).
+  defp telemetry(%{telemetry: %{"endpoint" => endpoint} = collector}) do
+    [
+      value("OTEL_EXPORTER_OTLP_ENDPOINT", endpoint),
+      value("OTEL_EXPORTER_OTLP_PROTOCOL", "http/protobuf"),
+      value("OTEL_METRICS_EXPORTER", "none")
+    ] ++ if(collector["traces"] == true, do: [], else: [value("OTEL_TRACES_EXPORTER", "none")])
+  end
+
+  defp telemetry(_settings), do: []
 
   # D-64, D-68: the serving container is the client; the migration is not. The other
   # applications' addresses are for pages that sign people in, so a workload that only reads the

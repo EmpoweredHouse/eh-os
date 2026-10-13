@@ -282,6 +282,106 @@ defmodule Ehos.Cluster.TelemetryTest do
     assert output =~ "blocked"
   end
 
+  @collector_host "ehos-telemetry-collector.ehos-system.svc.cluster.local"
+
+  # A workload in an environment sends over OTLP what any SDK would, claiming to be another
+  # application in another environment, on another pod; it is attributed from its pod (#454).
+  @tag :tmp_dir
+  test "what a workload sends over OTLP is attributed from its pod, whatever it claims", %{
+    tmp_dir: dir,
+    environment: environment,
+    env_namespace: env_namespace
+  } do
+    marker = marker()
+
+    body =
+      Jason.encode!(%{
+        "resourceLogs" => [
+          %{
+            "resource" => %{
+              "attributes" =>
+                Enum.map(
+                  [
+                    {"service.name", "someone-else"},
+                    {"ehos.application", "someone-else"},
+                    {"ehos.environment", "production"},
+                    {"k8s.namespace.name", "ehos-system"},
+                    {"k8s.pod.uid", "00000000-0000-0000-0000-000000000000"}
+                  ],
+                  fn {key, value} -> %{"key" => key, "value" => %{"stringValue" => value}} end
+                )
+            },
+            "scopeLogs" => [%{"logRecords" => [%{"body" => %{"stringValue" => marker}}]}]
+          }
+        ]
+      })
+
+    writer!(env_namespace, otlp_post(body), operator_labels("telemetry-test"), dir)
+
+    assert [line] = await_lines(@applications, marker)
+    assert line["ehos.application"] == "telemetry-test"
+    assert line["ehos.environment"] == environment
+    refute Jason.encode!(line) =~ "someone-else"
+    assert lines(@platform, marker) == []
+  end
+
+  # #454: the environments' workloads reach the collector's OTLP port; nothing else does.
+  @tag :tmp_dir
+  test "only an environment's pods reach the collector", %{
+    tmp_dir: dir,
+    env_namespace: env_namespace
+  } do
+    assert probe(env_namespace, @collector_host, 4318, dir) =~ "reached"
+    assert probe(namespace(), @collector_host, 4318, dir) =~ "blocked"
+
+    elsewhere = scratch_namespace!()
+    output = probe(elsewhere, @collector_host, 4318, dir)
+    assert output =~ "dns-ok"
+    assert output =~ "blocked"
+  end
+
+  # #454: the collector trusts a pod's application and deployment labels in an environment's
+  # namespace, so nobody but the operator may make a pod there: not an application's workload,
+  # which runs as the namespace's default account, and not the governance plane.
+  test "nobody but the operator may make a pod in an environment's namespace", %{
+    env_namespace: env_namespace
+  } do
+    for user <- [
+          "system:serviceaccount:#{env_namespace}:default",
+          service_account("governance")
+        ],
+        resource <- ["pods", "deployments", "replicasets"] do
+      refute can_i?(user, "create", resource, env_namespace),
+             "#{user} may create #{resource} in #{env_namespace}"
+    end
+
+    assert can_i?(service_account("operator"), "create", "deployments", env_namespace)
+  end
+
+  # #454: every line of an application EHOS deployed carries its deployment, as the console names
+  # it.
+  test "an application's lines carry the deployment that made its pods" do
+    %{deployment: %{"id" => id}} = Ehos.FirstDeployment.deploy!()
+
+    await("ledger's lines did not carry deployment #{id}", 120, fn ->
+      query(
+        @applications,
+        ~s({ehos.application="ledger",ehos.environment="production"} ehos.deployment.id:"#{id}")
+      ) != []
+    end)
+  end
+
+  # An HTTP request to the collector's OTLP endpoint, over bash's /dev/tcp: EHOS's image has no
+  # HTTP client of its own.
+  defp otlp_post(body) do
+    """
+    body='#{body}'
+    exec 3<>/dev/tcp/#{@collector_host}/4318
+    printf 'POST /v1/logs HTTP/1.1\\r\\nHost: #{@collector_host}\\r\\nContent-Type: application/json\\r\\nContent-Length: %d\\r\\nConnection: close\\r\\n\\r\\n%s' "${#body}" "$body" >&3
+    cat <&3
+    """
+  end
+
   defp operator_labels(application),
     do: %{
       "app.kubernetes.io/managed-by" => "ehos-operator",
@@ -362,13 +462,15 @@ defmodule Ehos.Cluster.TelemetryTest do
 
   # The lines holding `marker` as a whole word in `tenant`, each a map of its fields. `@default`
   # sends no tenant headers, as a query that forgets them would.
-  defp lines(tenant, marker) do
+  defp lines(tenant, marker), do: query(tenant, ~s("#{marker}"))
+
+  defp query(tenant, logsql) do
     headers = if tenant == @default, do: [], else: [{"accountid", tenant}, {"projectid", "0"}]
 
     with_store(fn port ->
       %Req.Response{status: 200, body: body} =
         Req.get!("http://127.0.0.1:#{port}/select/logsql/query",
-          params: [query: ~s("#{marker}"), limit: 10],
+          params: [query: logsql, limit: 10],
           headers: headers,
           auth: {:basic, "ehos:" <> password()},
           decode_body: false,
