@@ -97,7 +97,10 @@ a server elsewhere.
 - **`status: error` after the first boot.** cloud-init failed, usually a download; the reason is in
   `/var/log/cloud-init-output.log` on the server. `ehosctl server down` and `up` make it again.
 
-Its files are in `~/.ehos/trial`: `--installation` chooses another installation, as do
+An installation is one company's EHOS: for a client of its own, name it after them, as
+`--installation <name>` on `up` and every later command, or once as `EHOSCTL_INSTALLATION`. An
+installation's files are in `~/.ehos/<name>`, `~/.ehos/trial` unless named: `--installation`
+chooses another installation, as do
 `EHOSCTL_INSTALLATION` and the current one (`ehosctl installations use`). Run one `ehosctl server`
 command at a time (ehos-tools#155). A server made with `mix ehos.server` before Stage 13 is read
 from its files as it is. `ehosctl server status` reports the provider's view and the node's CPUs,
@@ -170,7 +173,9 @@ KUBECONFIG=~/.ehos/trial/kubeconfig kubectl --context ehos-trial -n ehos-system 
 ```
 
 `ehosctl install` prints this command for its installation; `kubectl` is the one mise installed,
-`mise exec kubectl@<the pin> -- kubectl` when it is not on your `PATH`. It prints a link that signs
+`mise exec kubectl@<the pin> -- kubectl` when it is not on your `PATH`, or when the directory you
+are in has a `.tool-versions` and asdf's shims come first, which answer "No version is set for
+command kubectl" (ehos-tools#197 is to make it an `ehosctl` command). It prints a link that signs
 that person in once, for 15 minutes. The link is a password: open it
 yourself, do not paste it anywhere. The first person invited is the platform's administrator.
 
@@ -244,10 +249,14 @@ Nobody may use an application until a role of it is bound to them, the platform'
 included. In **Bindings**: the person, the application's role (`<application>.<role>`, offered as
 you type) and the scope, then **Bind**; or `ehosctl role-bindings bind <application>.<role> --to
 <email> --app <application> --env production`. An application's role is bound in one of its
-environments. Without it, signing in to the application says *No role bound to you there grants
-anything*.
+environments. Without it, EHOS refuses to sign them in to the application (*No role bound to you
+there grants anything*), and `ehosctl call` exits 3: *None of your roles is bound in
+<application>*.
 
-People sign in at the application's address; it sends them to EHOS and back.
+People sign in with the **Sign in** button at the top of the application's pages, which sends them
+to EHOS and back; a page that needs a person sends them there itself. The template's home page is
+still Phoenix's welcome page, open to anyone, and none of its pages needs a person yet
+(ehos-tools#198).
 
 ## Looking after it
 
