@@ -30,7 +30,8 @@ defmodule Ehos.Deployments.Deployment do
 
   @type t :: %__MODULE__{}
 
-  @states [:pending, :activating, :active, :failed, :superseded]
+  # D-100: withdrawn with its environment's teardown, which nothing replaced.
+  @states [:pending, :activating, :active, :failed, :superseded, :withdrawn]
 
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id

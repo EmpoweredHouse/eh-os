@@ -993,13 +993,16 @@ defmodule Ehos.Operator.DeploymentController do
     end
   end
 
-  # What it made in the environment's namespace goes; what holds data in ehos-data stays (D-54).
-  # A deployment whose names are not ones the operator writes had nothing made for it.
+  # What it made in the environment's namespace goes; what holds data in ehos-data stays (D-54),
+  # unless the spec asks it dropped, which it is first (D-100). A deployment whose names are not
+  # ones the operator writes had nothing made for it.
   defp remove(%Axn{resource: resource, conn: conn} = axn) do
     result =
-      case removal(resource) do
-        {:ok, workload, named} -> removed(conn, workload, named)
-        :none -> :ok
+      with :ok <- reclaimed(conn, resource) do
+        case removal(resource) do
+          {:ok, workload, named} -> removed(conn, workload, named)
+          :none -> :ok
+        end
       end
 
     case result do
@@ -1009,6 +1012,149 @@ defmodule Ehos.Operator.DeploymentController do
       {:error, _reason, message} ->
         Logger.warning("Deployment #{resource["metadata"]["name"]}: #{message}")
         axn
+    end
+  end
+
+  # D-100: an ephemeral environment's data, dropped before what reaches it goes: the schema, by the
+  # reclaim Job as its owner, in the environment's namespace, which waits for this deployment to go
+  # (`Ehos.Operator.EnvironmentController`); then its entry in the apps Database; then both roles,
+  # which CloudNativePG drops once their objects go with `delete`; then their passwords in
+  # ehos-data. Each step is skipped once done, so a pass that stopped is finished by the next, and
+  # the finalizer is held until all are. In a production environment it drops nothing, whatever the
+  # spec says.
+  defp reclaimed(conn, resource) do
+    with %Binding{} = binding <- valid_binding(resource),
+         "delete" <- get_in(resource, ["spec", "data", "reclaim"]),
+         :reclaim <- production_kept(conn, binding),
+         {:ok, settings} <- settings(),
+         :ok <- schema_dropped(conn, binding, settings),
+         :ok <- schema_entry_removed(conn, binding),
+         :ok <- each([:owner, :app], &role_dropped(conn, binding, &1)) do
+      each([:owner, :app], fn role ->
+        deleted(conn, "v1", "Secret", @data, Binding.secret_name(binding, role), "NotReclaimed")
+      end)
+    else
+      {:error, _reason, _message} = error -> error
+      _nothing_to_drop -> :ok
+    end
+  end
+
+  defp production_kept(conn, binding) do
+    case Kube.impl().get(
+           conn,
+           "#{Ehos.Cluster.group()}/v1alpha1",
+           "EhosEnvironment",
+           Ehos.Cluster.namespace(),
+           binding.environment
+         ) do
+      {:ok, %{"spec" => %{"type" => "production"}}} ->
+        Logger.warning(
+          "Deployment #{binding.application}-#{binding.environment} asks its data dropped in a " <>
+            "production environment: it is kept."
+        )
+
+        :kept
+
+      {:ok, _ephemeral} ->
+        :reclaim
+
+      {:error, :not_found} ->
+        :reclaim
+
+      {:error, reason} ->
+        {:error, "NotReclaimed", "EhosEnvironment #{binding.environment}: #{describe(reason)}"}
+    end
+  end
+
+  defp schema_dropped(conn, binding, settings) do
+    namespace = Binding.namespace(binding)
+    name = Binding.reclaim_job_name(binding)
+
+    case Kube.impl().get(conn, "batch/v1", "Job", namespace, name) do
+      {:error, :not_found} ->
+        case Kube.impl().create(conn, Binding.reclaim_job(binding, settings)) do
+          result when result in [:ok, {:error, :already_exists}] ->
+            {:error, "Reclaiming", "The reclaim Job #{name} is starting."}
+
+          {:error, reason} ->
+            {:error, "NotReclaimed", "Job #{name}: #{describe(reason)}"}
+        end
+
+      {:ok, job} ->
+        status = job["status"] || %{}
+
+        cond do
+          (status["succeeded"] || 0) > 0 ->
+            :ok
+
+          failed?(status) ->
+            # Deleted, with its pod, so the next pass runs it again.
+            with :ok <- deleted(conn, "batch/v1", "Job", namespace, name, "NotReclaimed") do
+              {:error, "ReclaimFailed", "The reclaim Job #{name} failed; it runs again."}
+            end
+
+          true ->
+            {:error, "Reclaiming", "The reclaim Job #{name} is running."}
+        end
+
+      {:error, reason} ->
+        {:error, "NotReclaimed", "Job #{name}: #{describe(reason)}"}
+    end
+  end
+
+  defp schema_entry_removed(conn, binding) do
+    name = Binding.database_name(binding.resource)
+
+    case Kube.impl().get(conn, "postgresql.cnpg.io/v1", "Database", @data, name) do
+      {:ok, database} ->
+        schemas = get_in(database, ["spec", "schemas"]) || []
+        kept = Enum.reject(schemas, &(&1["name"] == binding.schema))
+
+        if kept == schemas do
+          :ok
+        else
+          case Kube.impl().merge(conn, database, %{"spec" => %{"schemas" => kept}}) do
+            :ok -> :ok
+            {:error, reason} -> {:error, "NotReclaimed", "Database #{name}: #{describe(reason)}"}
+          end
+        end
+
+      {:error, :not_found} ->
+        :ok
+
+      {:error, reason} ->
+        {:error, "NotReclaimed", "Database #{name}: #{describe(reason)}"}
+    end
+  end
+
+  defp role_dropped(conn, binding, role) do
+    name = Binding.role_object_name(binding, role)
+
+    case Kube.impl().get(conn, "postgresql.cnpg.io/v1", "DatabaseRole", @data, name) do
+      {:ok, object} ->
+        with :ok <- reclaim_policy_delete(conn, object, name),
+             do:
+               deleted(conn, "postgresql.cnpg.io/v1", "DatabaseRole", @data, name, "NotReclaimed")
+
+      {:error, :not_found} ->
+        :ok
+
+      {:error, reason} ->
+        {:error, "NotReclaimed", "DatabaseRole #{name}: #{describe(reason)}"}
+    end
+  end
+
+  defp reclaim_policy_delete(
+         _conn,
+         %{"spec" => %{"databaseRoleReclaimPolicy" => "delete"}},
+         _name
+       ),
+       do: :ok
+
+  defp reclaim_policy_delete(conn, object, name) do
+    case Kube.impl().merge(conn, object, %{"spec" => %{"databaseRoleReclaimPolicy" => "delete"}}) do
+      :ok -> :ok
+      {:error, reason} -> {:error, "NotReclaimed", "DatabaseRole #{name}: #{describe(reason)}"}
     end
   end
 

@@ -332,13 +332,58 @@ defmodule Ehos.Operator.Binding do
         "ttlSecondsAfterFinished" => @job_ttl_seconds,
         "template" => %{
           "metadata" => %{"labels" => labels},
-          "spec" => grants_pod(binding, settings, owner)
+          "spec" => owner_pod(binding, settings, owner, "grants", "Ehos.Operator.Grants.run()")
         }
       }
     }
   end
 
-  defp grants_pod(binding, settings, owner) do
+  @doc """
+  The reclaim Job's name (D-100): one per binding, which goes with the deployment that made it.
+  """
+  @spec reclaim_job_name(t()) :: String.t()
+  def reclaim_job_name(binding) do
+    digest =
+      :crypto.hash(
+        :sha256,
+        Enum.join([binding.application, binding.resource, binding.schema], "\n")
+      )
+      |> Base.encode16(case: :lower)
+      |> binary_part(0, 10)
+
+    "ehos-reclaim-#{String.slice(binding.application, 0, 39)}-#{digest}"
+  end
+
+  @doc """
+  The reclaim Job (D-100): EHOS's own image, run as the owner role, which drops its own schema with
+  everything in it (`Ehos.Operator.Reclaim`), as the grants Job runs and reaches the instance.
+  """
+  @spec reclaim_job(t(), settings()) :: map()
+  def reclaim_job(binding, settings) do
+    labels = Map.put(labels(binding), @application_label, binding.application)
+    owner = role_name(binding, :owner)
+
+    %{
+      "apiVersion" => "batch/v1",
+      "kind" => "Job",
+      "metadata" => %{
+        "name" => reclaim_job_name(binding),
+        "namespace" => namespace(binding),
+        "labels" => labels
+      },
+      "spec" => %{
+        "backoffLimit" => 6,
+        "activeDeadlineSeconds" => 600,
+        "template" => %{
+          "metadata" => %{"labels" => labels},
+          "spec" => owner_pod(binding, settings, owner, "reclaim", "Ehos.Operator.Reclaim.run()")
+        }
+      }
+    }
+  end
+
+  # A pod of EHOS's own image that runs `call` as the schema's owner role.
+  defp owner_pod(binding, settings, owner, container, call) do
     pod = %{
       "restartPolicy" => "Never",
       "automountServiceAccountToken" => false,
@@ -350,9 +395,9 @@ defmodule Ehos.Operator.Binding do
       },
       "containers" => [
         %{
-          "name" => "grants",
+          "name" => container,
           "image" => settings.image,
-          "command" => ["/app/bin/ehos", "eval", "Ehos.Operator.Grants.run()"],
+          "command" => ["/app/bin/ehos", "eval", call],
           "env" => [
             # Any role but governance: the release reads no database settings then.
             %{"name" => "EHOS_ROLE", "value" => "operator"},

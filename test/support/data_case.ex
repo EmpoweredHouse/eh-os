@@ -42,6 +42,15 @@ defmodule Ehos.DataCase do
   def setup_sandbox(tags) do
     pid = Sandbox.start_owner!(Ehos.Repo, shared: not tags[:async])
     on_exit(fn -> Sandbox.stop_owner(pid) end)
+    deployments_cluster_stub()
+  end
+
+  # D-100: creating an environment asks whether a deployment object still names its name, and a
+  # teardown deletes deployments' objects. A test that cares expects them itself; this answers the
+  # rest as an empty cluster would.
+  defp deployments_cluster_stub do
+    Mox.stub(Ehos.Deployments.ClusterMock, :deployment_objects, fn -> {:ok, %{}} end)
+    Mox.stub(Ehos.Deployments.ClusterMock, :delete_deployment, fn _name -> :ok end)
   end
 
   @doc """

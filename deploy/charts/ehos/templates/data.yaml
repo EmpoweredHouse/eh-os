@@ -94,10 +94,15 @@ metadata:
     {{- include "ehos.labels" . | nindent 4 }}
     app.kubernetes.io/component: operator
 rules:
-  # Never delete: a role and a schema are kept with their data (D-54).
+  # A role and a schema are kept with their data (D-54), and a database never deleted; an ephemeral
+  # environment's roles are deleted once their schema is dropped, which its admission policy bounds
+  # (D-100).
   - apiGroups: ["postgresql.cnpg.io"]
     resources: ["databaseroles", "databases"]
     verbs: ["get", "list", "watch", "create", "patch"]
+  - apiGroups: ["postgresql.cnpg.io"]
+    resources: ["databaseroles"]
+    verbs: ["delete"]
   - apiGroups: ["postgresql.cnpg.io"]
     resources: ["clusters"]
     verbs: ["get", "list", "watch"]

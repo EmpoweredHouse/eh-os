@@ -285,12 +285,44 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       |> expect(:get, fn _conn, "v1", "Namespace", nil, "ehos-env-production" ->
         {:ok, our_namespace()}
       end)
+      |> expect(:list, fn _conn, _api, "EhosDeployment", "ehos-system", %{} ->
+        # Another environment's deployment does not hold this one's namespace.
+        {:ok, [%{"spec" => %{"environment" => "staging"}}]}
+      end)
       |> expect(:delete, fn _conn, "v1", "Namespace", nil, "ehos-env-production" -> :ok end)
 
       result = run(:modify, environment(2, finalizers: [@finalizer], deleting: true))
 
       assert result.halted
       assert events(result) == []
+    end
+
+    @tag evidence: "D-100"
+    test "keeps its namespace while a deployment there is still being removed" do
+      KubeMock
+      |> expect(:get, fn _conn, "v1", "Namespace", nil, "ehos-env-production" ->
+        {:ok, our_namespace()}
+      end)
+      |> expect(:list, fn _conn, _api, "EhosDeployment", "ehos-system", %{} ->
+        {:ok, [%{"spec" => %{"environment" => "production"}}]}
+      end)
+
+      result = run(:reconcile, environment(2, finalizers: [@finalizer], deleting: true))
+
+      assert result.halted
+      assert events(result) == []
+    end
+
+    test "keeps its namespace when its deployments cannot be listed" do
+      KubeMock
+      |> expect(:get, fn _conn, "v1", "Namespace", nil, "ehos-env-production" ->
+        {:ok, our_namespace()}
+      end)
+      |> expect(:list, fn _conn, _api, "EhosDeployment", "ehos-system", %{} ->
+        {:error, :timeout}
+      end)
+
+      assert run(:reconcile, environment(2, finalizers: [@finalizer], deleting: true)).halted
     end
 
     test "waits while its namespace is being deleted" do
@@ -335,6 +367,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       KubeMock
       |> expect(:get, fn _conn, _api, _kind, _ns, _name -> {:error, :timeout} end)
       |> expect(:get, fn _conn, _api, _kind, _ns, _name -> {:ok, our_namespace()} end)
+      |> expect(:list, fn _conn, _api, "EhosDeployment", _ns, _labels -> {:ok, []} end)
       |> expect(:delete, fn _conn, _api, _kind, _ns, _name -> {:error, {:forbidden, "no"}} end)
       |> expect(:get, fn _conn, _api, _kind, _ns, _name -> {:error, :not_found} end)
       |> expect(:put_finalizers, fn _conn, _object, [] -> {:error, :conflict} end)

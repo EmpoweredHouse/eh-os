@@ -283,6 +283,15 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
             type: :string,
             pattern: @schema,
             description: "The schema, ehos_<application>_<environment>, and its roles' prefix."
+          },
+          reclaim: %{
+            type: :string,
+            enum: ["delete"],
+            description:
+              "delete: the operator drops the schema, its roles and their passwords when the " <>
+                "deployment is deleted, which the governance plane asks only in an ephemeral " <>
+                "environment, and which the operator refuses in a production one (D-100). " <>
+                "Without it, they are kept (D-54)."
           }
         }
       }

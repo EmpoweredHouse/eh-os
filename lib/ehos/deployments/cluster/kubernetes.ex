@@ -63,6 +63,21 @@ defmodule Ehos.Deployments.Cluster.Kubernetes do
     end
   end
 
+  @impl true
+  def delete_deployment(name) do
+    operation =
+      K8s.Client.delete(@api_version, "EhosDeployment",
+        namespace: Ehos.Cluster.namespace(),
+        name: name
+      )
+
+    case run(operation) do
+      {:ok, _object} -> :ok
+      {:error, :not_found} -> :ok
+      error -> error
+    end
+  end
+
   defp run(operation) do
     with {:ok, conn} <- Connection.conn() do
       Ehos.Cluster.run(conn, operation, Cluster.timeout())

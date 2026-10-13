@@ -669,10 +669,18 @@ defmodule Ehos.Deployments do
 
   defp claimed(environment, application, [{kind, resource, schema}]) do
     case Resources.claim(environment, application, kind, resource, schema) do
-      {:ok, _binding} -> {:ok, %{resource: resource.name, schema: schema}}
-      {:error, {:schema_taken, schema}} -> {:error, :schema_taken, details: %{"schema" => schema}}
-      {:error, :moved} -> {:error, :binding_moved}
-      {:error, %Ecto.Changeset{} = changeset} -> {:error, changeset}
+      {:ok, _binding} ->
+        # D-100: an ephemeral environment's data is dropped when its deployment goes.
+        {:ok, %{resource: resource.name, schema: schema, reclaim: environment.type == :ephemeral}}
+
+      {:error, {:schema_taken, schema}} ->
+        {:error, :schema_taken, details: %{"schema" => schema}}
+
+      {:error, :moved} ->
+        {:error, :binding_moved}
+
+      {:error, %Ecto.Changeset{} = changeset} ->
+        {:error, changeset}
     end
   end
 

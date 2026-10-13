@@ -140,6 +140,7 @@ defmodule EhosWeb.AuditComponents do
 
   defp who(%{actor: actor}) when is_binary(actor), do: actor
   defp who(%{event: %{via: :release}}), do: "a release command"
+  defp who(%{event: %{via: :governance}}), do: "EHOS itself"
   defp who(_listed), do: "nobody signed in"
 
   defp where(%{application: nil}), do: "the whole platform"

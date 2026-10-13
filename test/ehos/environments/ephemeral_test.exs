@@ -314,9 +314,11 @@ defmodule Ehos.Environments.EphemeralTest do
       # Recorded in its application's scope, as its creation was.
       assert allowed.application_id == c.ledger.id
 
-      # The default its template gave it went with it, and the decision names it.
+      # Taken down whole (D-100): the default its template gave it went with it, and the decision
+      # names what went.
       assert Resources.bindings(environment) == []
-      assert allowed.details["defaults"] == [%{"kind" => "postgres", "resource" => "trials"}]
+      assert allowed.details["deleted"] == %{"resource_bindings" => 1}
+      assert allowed.details["withdrawn"] == []
     end
 
     @tag evidence: "D-100"

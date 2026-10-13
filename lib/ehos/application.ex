@@ -10,6 +10,7 @@ defmodule Ehos.Application do
   require Logger
 
   alias Ehos.Deployments.Poller
+  alias Ehos.Environments.Expirer
   alias Ehos.SignIn.Pruner
 
   @impl true
@@ -64,7 +65,7 @@ defmodule Ehos.Application do
       {DynamicSupervisor,
        name: Ehos.Telemetry.FollowerSupervisor, strategy: :one_for_one, max_children: 200},
       EhosWeb.Endpoint
-    ] ++ health_server() ++ poller() ++ pruner()
+    ] ++ health_server() ++ poller() ++ expirer() ++ pruner()
   end
 
   def children(:operator), do: [Ehos.Operator]
@@ -84,6 +85,11 @@ defmodule Ehos.Application do
   # D-65: one on each governance node, unless configured off, as tests and development are.
   defp poller do
     if Poller.enabled?(), do: [Poller], else: []
+  end
+
+  # D-98, D-100: one on each governance node, unless configured off, as tests and development are.
+  defp expirer do
+    if Expirer.enabled?(), do: [Expirer], else: []
   end
 
   # #129: one on each governance node, unless configured off, as tests are.
