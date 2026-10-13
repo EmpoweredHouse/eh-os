@@ -274,6 +274,7 @@ defmodule EhosWeb.Router do
       live "/people", PeopleLive, :index
       live "/applications", ApplicationsLive, :index
       live "/applications/:name", ApplicationLive, :show
+      live "/applications/:name/logs", LogsLive, :index
       live "/deploy", DeployLive, :new
       live "/environments", EnvironmentsLive, :index
       live "/environments/:name", EnvironmentLive, :show
@@ -286,6 +287,7 @@ defmodule EhosWeb.Router do
       live "/credentials", CredentialsLive, :index
       live "/ehos-yaml", EhosYamlLive, :index
       live "/audit", AuditLive, :index
+      live "/logs", PlatformLogsLive, :index
     end
 
     post "/people/update-password", PersonSessionController, :update_password

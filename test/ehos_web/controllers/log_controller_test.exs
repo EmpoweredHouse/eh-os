@@ -62,7 +62,10 @@ defmodule EhosWeb.LogControllerTest do
 
   defp latest do
     Repo.one(
-      from e in Event, where: e.action == "telemetry.read", order_by: [desc: e.id], limit: 1
+      from e in Event,
+        where: e.action == "telemetry.read",
+        order_by: [desc: e.occurred_at, desc: e.id],
+        limit: 1
     )
   end
 

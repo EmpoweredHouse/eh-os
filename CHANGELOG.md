@@ -32,6 +32,12 @@ GitHub (`docs/releases.md`).
   `ehos.application_administrator` and `ehos.platform_operator` hold it. Every reading is in the
   audit record as `telemetry.read`, without its lines; a store that does not answer is
   `503 logs_unavailable` (#464).
+- The console reads the same logs: an application's in each environment where one may read them,
+  from its environment's tab, and EHOS's own under "EHOS logs" for whoever reads them at the whole
+  platform. Lines come newest first, narrowed to a time, a text or a deployment, with "Older" for
+  the page before; "Follow" adds new lines at the top as they come, for at most an hour, and stops
+  within fifteen seconds of the reader losing the binding. One person follows at most three logs
+  at once (D-97, #464).
 
 ### Changed
 

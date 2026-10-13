@@ -25,7 +25,7 @@ defmodule Ehos.Telemetry do
   alias Ehos.Environments
   alias Ehos.Environments.Environment
   alias Ehos.Repo
-  alias Ehos.Telemetry.{Query, Store}
+  alias Ehos.Telemetry.{Follower, Query, Store}
 
   @capability "ehos.telemetry.read"
 
@@ -54,8 +54,33 @@ defmodule Ehos.Telemetry do
   (`Ehos.Telemetry.Query`). A store that does not answer, or none, is `:unavailable`.
   """
   @spec read(Scope.t() | nil, target(), map()) :: {:ok, page()} | {:error, refusal()}
-  def read(scope, {name, environment_name}, params)
-      when is_binary(name) and is_binary(environment_name) and is_map(params) do
+  def read(scope, target, params) do
+    with {:ok, reading} <- prepare(scope, target, params), do: run(scope, reading)
+  end
+
+  @doc """
+  Follows the lines of `target` as they come, for `scope` (D-97): `params` as `read/3` takes them,
+  of which only `"deployment"` and `"grep"` narrow a tail. The lines go to `:subscriber`, the
+  caller unless it says otherwise, as `Ehos.Telemetry.Follower` says, from `:start_offset`
+  seconds back, at most five minutes.
+
+  A principal follows at most three tails at once; a fourth is `:too_many_tails`. A tail is one
+  `telemetry.read` record, with `"follow"` in its details.
+  """
+  @spec follow(Scope.t() | nil, target(), map(), keyword()) ::
+          {:ok, pid()} | {:error, refusal() | :too_many_tails}
+  def follow(scope, target, params, opts \\ []) do
+    with {:ok, reading} <- prepare(scope, target, params), do: start(scope, reading, opts)
+  end
+
+  @doc "Ends a tail `follow/4` started; its subscriber hears nothing more of it."
+  @spec unfollow(pid()) :: :ok
+  def unfollow(follower), do: Follower.stop(follower)
+
+  # Whose lines, checked: the scope, what the caller gave, the tenant and the stream fields the
+  # store is narrowed to, and the filters.
+  defp prepare(scope, {name, environment_name}, params)
+       when is_binary(name) and is_binary(environment_name) and is_map(params) do
     given = %{"application" => Audit.given(name), "environment" => Audit.given(environment_name)}
 
     case {Applications.get_application_by_name(name),
@@ -71,7 +96,7 @@ defmodule Ehos.Telemetry do
             "ehos.environment" => environment.name
           }
 
-          run(scope, at, given, :applications, stream, query)
+          {:ok, %{at: at, given: given, tenant: :applications, stream: stream, query: query}}
         end
 
       {application, _none} ->
@@ -79,17 +104,102 @@ defmodule Ehos.Telemetry do
     end
   end
 
-  def read(scope, :platform, params) when is_map(params) do
+  defp prepare(scope, :platform, params) when is_map(params) do
     with :ok <- may_read(scope, :platform, %{}),
          {:ok, query} <- checked(scope, :platform, %{}, platform_query(params)) do
-      run(scope, :platform, %{}, :platform, @platform_stream, query)
+      {:ok,
+       %{at: :platform, given: %{}, tenant: :platform, stream: @platform_stream, query: query}}
     end
+  end
+
+  @max_tails 3
+  @max_start_offset 300
+
+  defp start(scope, reading, opts) do
+    details = follow_details(reading)
+    principal = principal(scope)
+
+    spec = %{
+      callers: [self() | Process.get(:"$callers", [])],
+      subscriber: Keyword.get(opts, :subscriber, self()),
+      principal_id: principal.id,
+      max_tails: @max_tails,
+      tenant: reading.tenant,
+      stream: reading.stream,
+      logsql: Query.tail_logsql(reading.query),
+      start_offset: opts |> Keyword.get(:start_offset, 0) |> min(@max_start_offset) |> max(0),
+      # FM-20 for a tail: asked again while it runs, and a refusal is recorded as one.
+      still_allowed?: fn -> Authority.allowed?(principal, @capability, reading.at) end,
+      # Once, when the store has answered or has not, or the binding has gone.
+      record: fn
+        :allowed ->
+          Audit.allowed!(scope, "telemetry.read",
+            capability: @capability,
+            scope: reading.at,
+            details: details
+          )
+
+        {:refused, reason} ->
+          refuse(scope, reason, reading.at, details)
+      end
+    }
+
+    case DynamicSupervisor.start_child(Ehos.Telemetry.FollowerSupervisor, {Follower, spec}) do
+      {:ok, follower} ->
+        {:ok, follower}
+
+      {:error, :too_many_tails} ->
+        _ = refuse(scope, :too_many_tails, reading.at, details)
+        {:error, :too_many_tails}
+
+      # The node's tails are all taken.
+      _not_started ->
+        _ = refuse(scope, :unavailable, reading.at, details)
+        {:error, :unavailable}
+    end
+  end
+
+  defp follow_details(reading) do
+    reading.given
+    |> Map.merge(Map.take(filters(reading.query), ["grep", "image"]))
+    |> Map.put("follow", true)
   end
 
   @doc "Whether `scope` may read the logs of `application` in `environment`."
   @spec readable?(Scope.t() | nil, Application.t(), Environment.t()) :: boolean()
   def readable?(scope, %Application{id: id}, %Environment{id: environment_id}),
     do: Authority.allowed?(principal(scope), @capability, {:application, id, environment_id})
+
+  @doc "The environments where `scope` may read `application`'s logs, as the console offers them."
+  @spec readable_environments(Scope.t() | nil, Application.t()) :: [Environment.t()]
+  def readable_environments(scope, %Application{id: id}) do
+    held = Authority.scopes(principal(scope), @capability)
+
+    for environment <- Environments.list_environments(),
+        Enum.any?(held, &Authority.contains?(&1, {:application, id, environment.id})),
+        do: environment
+  end
+
+  @doc """
+  The newest deployments of `application` in `environment`, to narrow a reading to one: each its
+  id, its image and when it was made. None for someone who may not read its logs there.
+  """
+  @spec deployments(Scope.t() | nil, Application.t(), Environment.t()) :: [
+          %{id: Ecto.UUID.t(), image: String.t(), at: DateTime.t()}
+        ]
+  def deployments(scope, %Application{} = application, %Environment{} = environment) do
+    if readable?(scope, application, environment) do
+      Repo.all(
+        from d in Deployment,
+          where: d.application_id == ^application.id and d.environment_id == ^environment.id,
+          order_by: [desc: d.inserted_at, desc: d.id],
+          limit: 20,
+          select: %{id: d.id, image: d.image, at: d.inserted_at}
+      )
+    else
+      []
+    end
+  end
 
   @doc "Whether `scope` may read EHOS's own logs."
   @spec platform_readable?(Scope.t() | nil) :: boolean()
@@ -163,7 +273,7 @@ defmodule Ehos.Telemetry do
   defp image(_application, _environment, _id),
     do: {:error, {:invalid, ["deployment is not one of this environment's deployments"]}}
 
-  defp run(scope, at, given, tenant, stream, query) do
+  defp run(scope, %{at: at, given: given, tenant: tenant, stream: stream, query: query}) do
     details = Map.merge(given, filters(query))
 
     case Store.query(tenant, stream, Query.logsql(query)) do

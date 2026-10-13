@@ -1,0 +1,67 @@
+defmodule EhosWeb.PlatformLogsLive do
+  @moduledoc """
+  EHOS's own logs (D-93, #464), at `/logs`: its governance plane's, its operator's and the rest of
+  `ehos-system`'s, for whoever holds `ehos.telemetry.read` at the whole platform. The page is
+  `EhosWeb.LogsPage`'s, which reads as the API does.
+  """
+
+  use EhosWeb, :live_view
+  use EhosWeb.Authorize, capability: "ehos.telemetry.read", scope: :platform
+
+  import EhosWeb.LogsPage, only: [logs: 1]
+
+  alias Ehos.Telemetry
+  alias EhosWeb.LogsPage
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
+      <.header>
+        EHOS's logs
+        <:subtitle>
+          What the governance plane, the operator and the rest of EHOS wrote, newest first.
+        </:subtitle>
+      </.header>
+
+      <.logs
+        form={@form}
+        lines={@streams.lines}
+        next={@next}
+        following={@follower != nil}
+        refusal={@refusal}
+      />
+    </Layouts.app>
+    """
+  end
+
+  @impl true
+  def mount(_params, _session, socket), do: {:ok, LogsPage.mount(socket, :platform)}
+
+  @impl true
+  # Read once the page is connected, so a reading is read and recorded once.
+  def handle_params(params, _uri, socket) do
+    if connected?(socket),
+      do: {:noreply, LogsPage.read(socket, :platform, LogsPage.filters(params))},
+      else: {:noreply, socket}
+  end
+
+  @impl true
+  def handle_event("filter", %{"filters" => filters}, socket) do
+    query =
+      filters |> LogsPage.filters() |> Map.reject(fn {_key, value} -> value in [nil, ""] end)
+
+    {:noreply, push_patch(socket, to: ~p"/logs?#{query}")}
+  end
+
+  def handle_event("older", _params, socket), do: {:noreply, LogsPage.older(socket)}
+  def handle_event("follow", _params, socket), do: {:noreply, LogsPage.follow(socket)}
+  def handle_event("stop", _params, socket), do: {:noreply, LogsPage.stop_following(socket)}
+
+  @impl true
+  def handle_info({Telemetry, follower, message}, socket),
+    do: {:noreply, LogsPage.handle_tail(socket, follower, message)}
+
+  def handle_info({:DOWN, _ref, :process, pid, _reason}, socket),
+    do: {:noreply, LogsPage.handle_down(socket, pid)}
+end

@@ -123,6 +123,8 @@ defmodule EhosWeb.NavigationTest do
     Mox.stub(Ehos.Environments.ClusterMock, :environment_statuses, fn -> {:ok, %{}} end)
     # /installation reads the cluster's nodes, quotas and metrics.
     Mox.stub(Ehos.Installation.ClusterMock, :list, fn _kind -> {:ok, []} end)
+    # /logs reads the log store.
+    Req.Test.stub(Ehos.Telemetry.Store, &Plug.Conn.send_resp(&1, 200, ""))
 
     for link <- EhosWeb.Navigation.links(administrator) do
       assert {:ok, _view, _html} = live(conn, link.to)

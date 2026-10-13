@@ -38,26 +38,87 @@ defmodule Ehos.Telemetry.Store do
 
   @doc """
   The request that asks the store for `logsql` within `tenant` and `stream`, before it is sent: its
-  headers and its form, for a test to read.
+  headers and its form, for a test to read. `:tail` asks for the lines as they come, from
+  `start_offset` seconds back, with no end and no wait bound (D-97).
   """
-  @spec request(tenant(), stream(), String.t()) :: Req.Request.t()
-  def request(tenant, stream, logsql)
+  @spec request(tenant(), stream(), String.t(), :query | {:tail, non_neg_integer()}) ::
+          Req.Request.t()
+  def request(tenant, stream, logsql, kind \\ :query)
       when is_map_key(@tenants, tenant) and is_map(stream) and map_size(stream) > 0 and
              is_binary(logsql) do
     config = config()
+    form = [query: logsql, extra_stream_filters: stream_filter(stream)]
+
+    {path, form, receive_timeout} =
+      case kind do
+        :query -> {"query", form, @receive_timeout}
+        {:tail, offset} -> {"tail", form ++ [start_offset: "#{offset}s"], :infinity}
+      end
 
     Req.new(
       [
         method: :post,
-        url: "#{config[:url]}/select/logsql/query",
+        url: "#{config[:url]}/select/logsql/#{path}",
         headers: [{"accountid", @tenants[tenant]}, {"projectid", "0"}],
-        form: [query: logsql, extra_stream_filters: stream_filter(stream)],
+        form: form,
         connect_options: [timeout: @connect_timeout],
-        receive_timeout: @receive_timeout,
+        receive_timeout: receive_timeout,
         retry: false,
         decode_body: false
       ] ++ Keyword.get(config, :req_options, [])
     )
+  end
+
+  @doc """
+  Starts following `logsql` within `tenant` and `stream`: the store's reply comes to the calling
+  process as messages, which `Req.parse_message/2` reads with the response returned.
+  """
+  @spec tail(tenant(), stream(), String.t(), non_neg_integer()) ::
+          {:ok, Req.Response.t()} | {:error, :unavailable}
+  def tail(tenant, stream, logsql, start_offset) do
+    if configured?() do
+      request = authorized(request(tenant, stream, logsql, {:tail, start_offset}))
+
+      case Req.request(request, into: :self) do
+        {:ok, %Req.Response{status: 200} = response} ->
+          {:ok, response}
+
+        {:ok, %Req.Response{status: status} = response} ->
+          _ = Req.cancel_async_response(response)
+          Logger.warning("the log store answered #{status} to a tail")
+          {:error, :unavailable}
+
+        {:error, exception} ->
+          Logger.warning("the log store did not answer: #{Exception.message(exception)}")
+          {:error, :unavailable}
+      end
+    else
+      {:error, :unavailable}
+    end
+  rescue
+    exception in File.Error ->
+      Logger.warning(
+        "the log store's password could not be read: #{Exception.message(exception)}"
+      )
+
+      {:error, :unavailable}
+  end
+
+  @doc """
+  A line of the store's reply, one JSON object, as a reading returns it: without the store's own
+  stream fields, each field cut at 16 KiB. `nil` when it is not one.
+  """
+  @spec line(binary()) :: map() | nil
+  def line(json) do
+    case Jason.decode(json) do
+      {:ok, %{} = fields} ->
+        fields
+        |> Map.drop(["_stream", "_stream_id"])
+        |> Map.new(fn {key, value} -> {key, cut(value)} end)
+
+      _other ->
+        nil
+    end
   end
 
   @doc """
@@ -89,8 +150,11 @@ defmodule Ehos.Telemetry.Store do
     end
   end
 
+  defp authorized(request),
+    do: Req.Request.put_header(request, "authorization", "Basic " <> credentials())
+
   defp send_request(request) do
-    request = Req.Request.put_header(request, "authorization", "Basic " <> credentials())
+    request = authorized(request)
 
     case Req.request(request, into: &collect/2) do
       {:ok, %Req.Response{status: 200} = response} ->
@@ -139,12 +203,7 @@ defmodule Ehos.Telemetry.Store do
 
   # One JSON object a line. A line the bound cut short, the last, is not JSON, and is dropped.
   defp lines(body) do
-    for line <- String.split(body, "\n", trim: true),
-        {:ok, %{} = fields} <- [Jason.decode(line)] do
-      fields
-      |> Map.drop(["_stream", "_stream_id"])
-      |> Map.new(fn {key, value} -> {key, cut(value)} end)
-    end
+    for json <- String.split(body, "\n", trim: true), line = line(json), do: line
   end
 
   defp cut(value) when is_binary(value) and byte_size(value) > @max_field_bytes,
