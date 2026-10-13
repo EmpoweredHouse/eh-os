@@ -76,6 +76,12 @@ defmodule Ehos.Audit do
     "deployment.deploy" => "Deploy an application's image, with its manifest, to an environment",
     "environment.create" => "Create an environment",
     "environment.remove" => "Remove an environment",
+    "environment_template.create" => "Create a template ephemeral environments are made from",
+    "environment_template.update" =>
+      "Change a template's seed profile, or whether it is the default",
+    "environment_template.remove" => "Remove a template ephemeral environments are made from",
+    "environment_template.bind" => "Name a template's default resource for a kind of need",
+    "environment_template.unbind" => "Remove a template's default resource for a kind of need",
     "resource.register" => "Register a data resource the chart installs",
     "resource.classify" => "Set whether a data resource serves production or non-production",
     "resource.bind" => "Bind a data resource in an environment",

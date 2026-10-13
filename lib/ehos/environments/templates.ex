@@ -1,0 +1,331 @@
+defmodule Ehos.Environments.Templates do
+  @moduledoc """
+  The templates ephemeral environments are made from (D-98): the installation's, kept by whoever
+  holds `ehos.environment.manage` on the whole platform, through the console, the API and
+  `ehosctl`. Each change is a decision, recorded allowed or refused.
+
+  A template names, for each kind of need, the resource an environment made from it binds by
+  default, and only a resource serving non-production may be named (D-57): one serving production
+  is refused when it is named, so no environment made from a template can reach production's
+  data. It names the seed profile its environments' applications are seeded with, and at most one
+  template is the installation's default. Removing a template keeps its row, which environments
+  made from it name, and frees its name.
+
+  Whoever may read the environments may read the templates (D-82).
+  """
+
+  import Ecto.Query, warn: false
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Audit
+  alias Ehos.Authority
+  alias Ehos.Environments
+  alias Ehos.Environments.{Template, TemplateBinding}
+  alias Ehos.Repo
+  alias Ehos.Resources.Resource
+
+  @manage Authority.capability!("ehos.environment.manage")
+
+  @typedoc "Why a change to a template was refused."
+  @type refusal ::
+          :forbidden
+          | :not_found
+          | :not_classified
+          | :across_the_line
+          | :default_taken
+          | :no_binding
+          | Ecto.Changeset.t()
+
+  @doc "The templates that are not removed, as a query to build on."
+  @spec current() :: Ecto.Query.t()
+  def current, do: from(t in Template, where: is_nil(t.removed_at))
+
+  @doc """
+  Every template that is not removed, in the order of its name, with its bindings and their
+  resources, for `scope`, as `Ehos.Environments.list/1` lets them read the environments.
+  """
+  @spec list(Scope.t() | nil) :: {:ok, [Template.t()]} | {:error, :forbidden}
+  def list(scope) do
+    with :ok <- Environments.may_read(scope, "environment.read"), do: {:ok, list_templates()}
+  end
+
+  @doc "The template named `name`, not removed, with its bindings, for `scope`, as `list/1`."
+  @spec fetch(Scope.t() | nil, String.t()) ::
+          {:ok, Template.t()} | {:error, :forbidden | :not_found}
+  def fetch(scope, name) when is_binary(name) do
+    with :ok <- Environments.may_read(scope, "environment.read") do
+      case get_template_by_name(name) do
+        nil -> {:error, :not_found}
+        template -> {:ok, template}
+      end
+    end
+  end
+
+  @doc "Every template that is not removed, in the order of its name, with its bindings."
+  @spec list_templates() :: [Template.t()]
+  def list_templates do
+    Repo.all(from t in current(), order_by: t.name, preload: ^bindings_preload())
+  end
+
+  @doc "The template named `name` with its bindings, or nil when there is none or it is removed."
+  @spec get_template_by_name(String.t()) :: Template.t() | nil
+  def get_template_by_name(name) when is_binary(name) do
+    Repo.one(from t in current(), where: t.name == ^name, preload: ^bindings_preload())
+  end
+
+  @doc "The installation's default template, with its bindings, or nil when none is."
+  @spec default_template() :: Template.t() | nil
+  def default_template do
+    Repo.one(from t in current(), where: t.default, preload: ^bindings_preload())
+  end
+
+  defp bindings_preload do
+    [bindings: from(b in TemplateBinding, order_by: b.kind, preload: :resource)]
+  end
+
+  @doc "A changeset for the form that creates a template."
+  @spec change_template(map()) :: Ecto.Changeset.t()
+  def change_template(attrs \\ %{}), do: Template.create_changeset(%Template{}, attrs)
+
+  @doc """
+  Creates a template from its `name`, `seed_profile` and `default`, as a decision of `scope`, who
+  needs `ehos.environment.manage` on the whole platform. A template made the default takes that
+  place from the one that had it.
+  """
+  @spec create(Scope.t() | nil, map()) :: {:ok, Template.t()} | {:error, refusal()}
+  def create(scope, attrs) do
+    changeset = Template.create_changeset(%Template{}, attrs)
+
+    entry = [
+      capability: @manage,
+      # What was typed, as the record keeps it (D-46); a name accepted is shorter.
+      details: given(attrs, ["name", "seed_profile", "default"])
+    ]
+
+    Audit.decide(scope, "environment_template.create", entry, fn ->
+      with :ok <- permitted(scope),
+           {:ok, taken_from} <- default_taken_from_others(changeset, nil),
+           {:ok, template} <- changeset |> Repo.insert() |> default_race() do
+        {:ok, %{template | bindings: []}, details: details(template, taken_from)}
+      end
+    end)
+  end
+
+  @doc """
+  Changes `template`'s seed profile, and whether it is the installation's default, as a decision
+  of `scope`, who needs `ehos.environment.manage`. An environment made from it before keeps what it
+  was made with (D-98).
+  """
+  @spec update(Scope.t() | nil, Template.t(), map()) :: {:ok, Template.t()} | {:error, refusal()}
+  def update(scope, %Template{} = template, attrs) do
+    entry = [
+      capability: @manage,
+      details:
+        Map.merge(
+          details(template),
+          given(attrs, ["seed_profile", "default"])
+        )
+    ]
+
+    Audit.decide(scope, "environment_template.update", entry, fn ->
+      with :ok <- permitted(scope),
+           %Template{} = locked <- lock_current(template.id),
+           changeset = Template.update_changeset(locked, attrs),
+           {:ok, taken_from} <- default_taken_from_others(changeset, locked.id),
+           {:ok, updated} <- changeset |> Repo.update() |> default_race() do
+        {:ok, with_bindings(updated), details: details(updated, taken_from)}
+      else
+        nil -> {:error, :not_found}
+        refused -> refused
+      end
+    end)
+  end
+
+  @doc """
+  Removes `template`, as a decision of `scope`, who needs `ehos.environment.manage`: its row is kept
+  with `removed_at`, no longer the default, and its name is free again. Environments made from it
+  keep what they were made with.
+  """
+  @spec remove(Scope.t() | nil, Template.t()) :: {:ok, Template.t()} | {:error, refusal()}
+  def remove(scope, %Template{} = template) do
+    entry = [capability: @manage, details: details(template)]
+
+    Audit.decide(scope, "environment_template.remove", entry, fn ->
+      with :ok <- permitted(scope),
+           %Template{} = locked <- lock_current(template.id) do
+        removed =
+          locked
+          |> Ecto.Changeset.change(removed_at: DateTime.utc_now(:second), default: false)
+          |> Repo.update!()
+
+        # A default removed leaves the installation with none, which the record says.
+        {:ok, removed, details: %{"was_default" => locked.default}}
+      else
+        nil -> {:error, :not_found}
+        refused -> refused
+      end
+    end)
+  end
+
+  @doc """
+  Names `resource` as `template`'s default for its kind of need, in place of the one it named, as
+  a decision of `scope`, who needs `ehos.environment.manage`. Refused for a resource whose class is
+  not set, and for one serving production (D-57).
+  """
+  @spec bind(Scope.t() | nil, Template.t(), Resource.t()) ::
+          {:ok, TemplateBinding.t()} | {:error, refusal()}
+  def bind(scope, %Template{} = template, %Resource{} = resource) do
+    entry = [
+      capability: @manage,
+      details:
+        Map.merge(details(template), %{"resource" => resource.name, "kind" => resource.kind})
+    ]
+
+    Audit.decide(scope, "environment_template.bind", entry, fn ->
+      with :ok <- permitted(scope),
+           %Template{} = locked <- lock_current(template.id),
+           {:ok, resource} <- non_production(resource) do
+        put_binding(locked, resource)
+      else
+        nil -> {:error, :not_found}
+        refused -> refused
+      end
+    end)
+  end
+
+  defp put_binding(template, resource) do
+    existing =
+      Repo.one(
+        from b in TemplateBinding,
+          where: b.template_id == ^template.id and b.kind == ^resource.kind
+      )
+
+    result =
+      (existing || %TemplateBinding{template_id: template.id, kind: resource.kind})
+      |> TemplateBinding.changeset(%{resource_id: resource.id})
+      |> Repo.insert_or_update()
+
+    with {:ok, binding} <- result do
+      {:ok, %{binding | resource: resource},
+       details: if(existing, do: %{"replaced" => existing.resource_id}, else: %{})}
+    end
+  end
+
+  @doc """
+  Removes `template`'s default for the kind of need `kind`, as a decision of `scope`, who needs
+  `ehos.environment.manage`. An environment made from it later has no default of that kind until
+  one is bound there. Refused as `:no_binding` when it names none of that kind, and as `:not_found`
+  when the template is removed.
+  """
+  @spec unbind(Scope.t() | nil, Template.t(), String.t()) ::
+          {:ok, TemplateBinding.t()} | {:error, refusal()}
+  def unbind(scope, %Template{} = template, kind) when is_binary(kind) do
+    entry = [
+      capability: @manage,
+      details: Map.put(details(template), "kind", Audit.given(kind))
+    ]
+
+    Audit.decide(scope, "environment_template.unbind", entry, fn ->
+      with :ok <- permitted(scope),
+           %Template{} = locked <- lock_current(template.id),
+           %TemplateBinding{} = binding <-
+             Repo.one(
+               from b in TemplateBinding,
+                 where: b.template_id == ^locked.id and b.kind == ^kind
+             ) || {:error, :no_binding} do
+        {:ok, Repo.delete!(binding), []}
+      else
+        nil -> {:error, :not_found}
+        refused -> refused
+      end
+    end)
+  end
+
+  @doc """
+  `:ok` when `scope` may change templates, asked before a template is looked up by a name the
+  caller gave, as `Ehos.Environments.may_manage/3` asks it for environments; otherwise the refusal
+  is recorded as `action`, and `{:error, :forbidden}`.
+  """
+  @spec may_manage(Scope.t() | nil, Audit.action(), map()) :: :ok | {:error, :forbidden}
+  def may_manage(scope, action, details), do: Environments.may_manage(scope, action, details)
+
+  defp permitted(%Scope{via: :release}), do: :ok
+
+  defp permitted(scope) do
+    if Environments.manage?(scope), do: :ok, else: {:error, :forbidden}
+  end
+
+  # Held until the decision commits: a removal, a binding and a change to one template wait for
+  # each other, and one removed meanwhile is seen as gone.
+  defp lock_current(id),
+    do: Repo.one(from t in current(), where: t.id == ^id, lock: "FOR UPDATE")
+
+  # The default's place is taken from whichever template had it, in the same transaction, and the
+  # record names it; two decisions that both take it meet at the unique index (`default_race/1`).
+  defp default_taken_from_others(changeset, id) do
+    if Ecto.Changeset.get_change(changeset, :default) == true do
+      others = from t in current(), where: t.default, select: t.name
+      others = if id, do: where(others, [t], t.id != ^id), else: others
+
+      {_count, names} =
+        Repo.update_all(others, set: [default: false, updated_at: DateTime.utc_now(:second)])
+
+      {:ok, names}
+    else
+      {:ok, []}
+    end
+  end
+
+  # The unique index on the default is met only by another decision that took it meanwhile: a
+  # conflict to try again, not a field the caller got wrong.
+  defp default_race({:error, %Ecto.Changeset{errors: errors} = changeset}) do
+    case errors[:default] do
+      {_message, opts} -> if opts[:constraint] == :unique, do: {:error, :default_taken}
+      nil -> nil
+    end || {:error, changeset}
+  end
+
+  defp default_race(result), do: result
+
+  # D-57: only what serves non-production, read again so a class set meanwhile is seen.
+  defp non_production(%Resource{id: id}) do
+    case Repo.get(Resource, id) do
+      %Resource{serves: :non_production} = resource -> {:ok, resource}
+      %Resource{serves: nil} -> {:error, :not_classified}
+      %Resource{serves: :production} -> {:error, :across_the_line}
+      nil -> {:error, :not_found}
+    end
+  end
+
+  defp with_bindings(template),
+    do: Repo.preload(template, [bindings: bindings_preload()[:bindings]], force: true)
+
+  defp details(%Template{} = template),
+    do: %{"template_id" => template.id, "name" => template.name}
+
+  # What a creation or a change left: the profile, whether it is the default, and which template the
+  # default was taken from.
+  defp details(%Template{} = template, taken_from) do
+    template
+    |> details()
+    |> Map.merge(%{"seed_profile" => template.seed_profile, "default" => template.default})
+    |> then(&if(taken_from == [], do: &1, else: Map.put(&1, "default_taken_from", taken_from)))
+  end
+
+  # What was given, as the record keeps it (D-46): text cut, and a default that means true or false
+  # kept as one, as an allowed decision records it.
+  defp given(attrs, keys) do
+    attrs
+    |> stringified()
+    |> Map.take(keys)
+    |> Map.new(fn
+      {"default", value} when is_boolean(value) -> {"default", value}
+      # A form's checkbox sends text.
+      {"default", "true"} -> {"default", true}
+      {"default", "false"} -> {"default", false}
+      {key, value} -> {key, Audit.given(value)}
+    end)
+  end
+
+  defp stringified(attrs), do: Map.new(attrs, fn {key, value} -> {to_string(key), value} end)
+end
