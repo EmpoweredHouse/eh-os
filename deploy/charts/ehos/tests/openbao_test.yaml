@@ -144,7 +144,7 @@ tests:
             namespace: ehos-system
     asserts:
       - failedTemplate:
-          errorPattern: "its seal key, the Secret ehos-openbao-seal, cannot be read"
+          errorPattern: "its seal key, the Secret ehos-openbao-seal, is not there"
 
   - it: refuses a previous key id the Secret holds no key for
     template: templates/openbao.yaml
@@ -201,11 +201,36 @@ tests:
           value: Secret
           skipEmptyTemplates: true
 
+  # A key the chart generates has no previous one: naming its id would keep OpenBao from starting.
+  - it: refuses a previous key id on a key the chart generates
+    template: templates/openbao.yaml
+    set:
+      secrets.seal.previousKeyId: ehos-0
+    asserts:
+      - failedTemplate:
+          errorPattern: "holds no key `previous`"
+
   - it: unseals with the current key, and during a rotation with the previous one too
     template: templates/openbao.yaml
     set:
       secrets.seal.currentKeyId: ehos-2
       secrets.seal.previousKeyId: ehos-1
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: "v1"
+            resource: "secrets"
+          namespaced: true
+      objects:
+        - kind: Secret
+          apiVersion: v1
+          metadata:
+            name: ehos-openbao-seal
+            namespace: ehos-system
+          data:
+            current: a2VwdA==
+            previous: b2xk
     documentSelector:
       path: kind
       value: ConfigMap
@@ -296,6 +321,10 @@ tests:
       - notMatchRegex:
           path: data["config.hcl"]
           pattern: 'config = \{ max_versions'
+      # Last, well after the mount has readied itself (#469).
+      - matchRegex:
+          path: data["config.hcl"]
+          pattern: 'initialize "auth"[\s\S]*initialize "versions" \{\s+request "versions"[\s\S]*\}\s*$'
 
   - it: lets OpenBao review tokens and nothing else
     template: templates/openbao.yaml

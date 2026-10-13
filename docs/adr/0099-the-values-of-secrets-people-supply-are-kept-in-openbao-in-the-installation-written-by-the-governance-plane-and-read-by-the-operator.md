@@ -163,9 +163,10 @@ migrations' container gets none.
 
 `ehos-admin` is the way in for backups and repairs. It may change OpenBao's policies, so it can give
 itself any right, a value's reading included: it is as strong as a root token. A person who may
-create a token for a service account in `ehos-system` (`kubectl create token`) can use it, and
-that person may read the seal key and the volume too, so it gives nobody more than they hold. Each
-use is in OpenBao's audit. No person reaches OpenBao through EHOS: the
+create a token for that account (`serviceaccounts/token` in `ehos-system`) can use it. A cluster's
+administrator may also read the seal key and the volume, so it gives them nothing new; an account
+granted that one right and nothing else would gain all of OpenBao, so no other account is given it.
+Each use is in OpenBao's audit. No person reaches OpenBao through EHOS: the
 console, the API and `ehosctl` have no operation that touches it.
 
 Self-initialisation runs once. A later version of EHOS that changes a policy, a role or the mount

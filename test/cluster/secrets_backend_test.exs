@@ -172,9 +172,9 @@ defmodule Ehos.Cluster.SecretsBackendTest do
     ])
   end
 
-  # OpenBao's pods, each with its Ready condition's status.
+  # OpenBao's pods, each with its Ready condition's status; none while the API does not answer.
   defp pods do
-    kubectl!([
+    kubectl([
       "-n",
       namespace(),
       "get",
@@ -184,6 +184,10 @@ defmodule Ehos.Cluster.SecretsBackendTest do
       "-o",
       ~s|jsonpath={range .items[*]}{.metadata.name}{" "}{.status.conditions[?(@.type=="Ready")].status}{"\\n"}{end}|
     ])
+    |> case do
+      {output, 0} -> output
+      {_failed, _status} -> ""
+    end
     |> String.split("\n", trim: true)
     |> Enum.filter(&String.starts_with?(&1, @openbao))
     |> Enum.map(fn line -> line |> String.split(" ") |> List.to_tuple() end)

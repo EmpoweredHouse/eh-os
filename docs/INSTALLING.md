@@ -300,8 +300,8 @@ OpenBao holds the values of the secrets people supply
 A backup is two things, kept in different places: snapshots of its data, unreadable without the
 key, and the key, which holds nothing without a snapshot. Nobody holds a token for OpenBao; a
 backup uses the account `ehos-openbao-admin`, which no pod runs as, through a token `kubectl`
-makes for it. That account may change OpenBao's policies, so it can give itself any right:
-whoever may make a token for it holds as much as whoever may read the key. With the tunnel open and
+makes for it. That account may change OpenBao's policies, so it can give itself any right: never
+let anyone but the cluster's administrators make a token for it. With the tunnel open and
 `KUBECONFIG=~/.ehos/trial/kubeconfig`, forward OpenBao's port in one terminal:
 
 ```bash
@@ -321,14 +321,14 @@ bao() { curl -sS --cacert openbao-ca.crt --resolve ehos-openbao.ehos-system.svc:
 **Back up** a snapshot:
 
 ```bash
-bao -H @openbao-token.header https://ehos-openbao.ehos-system.svc:8200/v1/sys/storage/raft/snapshot -o "openbao-$(date +%F).snap"
+(umask 077; bao -H @openbao-token.header https://ehos-openbao.ehos-system.svc:8200/v1/sys/storage/raft/snapshot -o "openbao-$(date +%F).snap")
 ```
 
 and, once and after every rotation of it, the key, with every key the Secret holds, straight to
 somewhere other than the snapshots, such as a password manager or another disk:
 
 ```bash
-kubectl -n ehos-system get secret ehos-openbao-seal -o jsonpath='{.data}' > /somewhere/else/openbao-seal.json
+(umask 077; kubectl -n ehos-system get secret ehos-openbao-seal -o jsonpath='{.data}' > /somewhere/else/openbao-seal.json)
 ```
 
 **Restore** a snapshot into the same installation, which takes OpenBao back to that moment;
@@ -340,7 +340,8 @@ bao -w '%{http_code}\n' -H @openbao-token.header --data-binary @openbao-2026-10-
 
 **Restore into a new installation**, made with `ehosctl install`, whose OpenBao has a key of its
 own: force the snapshot in, give OpenBao the keys the snapshot was sealed with, and restart it.
-An installation whose key was rotated through `secrets.seal` gives the new one the same ids.
+An installation whose key was rotated through `secrets.seal` sets the same ids once the Secret
+holds those keys, never before: an id with no key keeps OpenBao from starting.
 
 ```bash
 bao -w '%{http_code}\n' -H @openbao-token.header --data-binary @openbao-2026-10-13.snap https://ehos-openbao.ehos-system.svc:8200/v1/sys/storage/raft/snapshot-force
@@ -352,6 +353,14 @@ kubectl -n ehos-system patch secret ehos-openbao-seal --type merge --patch-file 
 
 ```bash
 kubectl -n ehos-system delete pod -l app.kubernetes.io/component=openbao
+```
+
+If the Secret itself was removed, the chart refuses to install or upgrade until it is back, since a
+new key would leave the data unreadable. Make it again from the saved keys, marked as the
+release's, instead of patching it:
+
+```bash
+printf '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"ehos-openbao-seal","namespace":"ehos-system","labels":{"app.kubernetes.io/managed-by":"Helm"},"annotations":{"meta.helm.sh/release-name":"ehos","meta.helm.sh/release-namespace":"ehos-system","helm.sh/resource-policy":"keep"}},"data":%s}' "$(cat /somewhere/else/openbao-seal.json)" | kubectl create -f -
 ```
 
 `kubectl -n ehos-system exec deployment/ehos-openbao -- bao status` then says `Sealed false`. The
