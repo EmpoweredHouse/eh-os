@@ -1038,7 +1038,7 @@ flowchart LR
 
 | EHOS concept | What the operator makes of it | State |
 | --- | --- | --- |
-| Environment | A namespace, with a resource quota. An ephemeral one carries its expiry and is removed when it runs out | Realised: `ehos-env-<name>`, Pod Security `restricted`, a quota, limits and default-deny network rules ([D-55](adr/0055-operator-realises-environments-and-deployments.md)); removed with its object ([D-58](adr/0058-a-removed-environment-keeps-its-row-and-frees-its-name.md)). An ephemeral one's expiry is Stage 8 |
+| Environment | A namespace, with a resource quota. An ephemeral one carries its expiry and is removed when it runs out | Realised: `ehos-env-<name>`, Pod Security `restricted`, a quota, limits and default-deny network rules ([D-55](adr/0055-operator-realises-environments-and-deployments.md)); removed with its object ([D-58](adr/0058-a-removed-environment-keeps-its-row-and-frees-its-name.md)). An ephemeral one belongs to an application, expires, and is taken down whole, its data dropped by the operator ([D-98](adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md), [D-100](adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md)) |
 | Workload | A workload with a fixed number of copies, pinned to the verified digest, with readiness checks from `ehos.yaml` ([D-16](ADR.md#d-16)) | Realised: a `Deployment` of the image by digest, probed on its health port, migrating as the schema's owner before it starts, with D-56's variables; the last available spec put back when a rollout stalls, and a change made by hand undone ([D-55](adr/0055-operator-realises-environments-and-deployments.md), [D-56](adr/0056-what-a-workload-is-given-at-start.md), [D-65](adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md)) |
 | Its address | A stable in-cluster name, handed to dependants as a binding. No workload knows it runs on Kubernetes | Realised: a `Service` per entry, and for a public one an `Ingress` at `<application>.<environment>.<domain>` with its own certificate ([D-55](adr/0055-operator-realises-environments-and-deployments.md), [D-62](adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md)) |
 | Isolation between environments | Network rules that deny everything by default and allow traffic only inside the environment | Realised, but for the ingress controller: a pod may reach any address it serves, another environment's included, through it ([D-55](adr/0055-operator-realises-environments-and-deployments.md)) |
@@ -1390,7 +1390,9 @@ meaning. §5.5 says when the approval is created. Where it is stored is **open**
 
 `pending → verifying → verified → trialled → approved → activating → active → superseded`, with
 `failed` reachable from any pre-active state and `rolled_back` from `active`. An ephemeral deployment
-stops at `trialled` and expires there.
+stops at `trialled` and expires there. Built so far: `pending → activating → active → superseded`, with
+`failed`, and `withdrawn` for a deployment taken down with its ephemeral environment
+([D-100](adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md)).
 
 Each state is a distinct answer to "what is running, and what was checked", and a failed verification
 has to be tellable from a failed activation. `verified` is what puts a candidate on the list of
