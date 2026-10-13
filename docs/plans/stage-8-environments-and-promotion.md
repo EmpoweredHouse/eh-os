@@ -6,12 +6,12 @@ Updated at the end of every session. A new session starts here, then reads the s
 
 A step's row holds its state (☐ / ◐ / ☑), its issue and its pull requests; the reasons, decisions
 and evidence go on the issue (`CONTRIBUTING.md`, "Where the work is recorded"). Everything the
-stage opens goes under the Stage 8 milestone; a step's issue is opened when the step starts, in
+stage opens goes under the [Stage 8 milestone](https://github.com/EmpoweredHouse/eh-os/milestone/9); a step's issue is opened when the step starts, in
 eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its own).
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · This plan, the stage in ROADMAP.md, the milestone | ◐ drafted on 13 October 2026 | |
+| 0 · This plan, the stage in ROADMAP.md, the milestone | ◐ in review | [milestone](https://github.com/EmpoweredHouse/eh-os/milestone/9) |
 | 1 · Ephemeral environments: who makes them, their expiry, their templates | ☐ | |
 | 2 · OpenBao in the chart | ☐ | |
 | 3 · Secrets held by name and scope | ☐ | |
@@ -21,11 +21,11 @@ eh-os, also when its code is in ehos-tools (then ehos-tools has an issue of its 
 | 7 · The closing test | ☐ | |
 | 8 · Close the stage | ☐ | |
 
-**Current:** step 0. This plan is a draft on the branch `claude/stage-8-definition-7ab2ee`, not yet
-a pull request; the milestone does not exist yet.
+**Current:** step 0. The user agreed the plan on 13 October 2026; the milestone exists, and the
+plan with the roadmap's status line is in review.
 
-**Next:** the user reads the plan; then step 0's pull request, the milestone and the roadmap's
-status line. Stage 15 is in progress beside this stage (see *Beside Stage 15*).
+**Next:** step 0 merged; then step 1 (its record first) and step 2, which depend on nothing in this
+stage. Stage 15 is in progress beside this stage (see *Beside Stage 15*).
 
 ## Context
 
