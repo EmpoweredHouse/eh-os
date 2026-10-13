@@ -9,6 +9,17 @@ GitHub (`docs/releases.md`).
 
 ## [Unreleased]
 
+### Changed
+
+- Inviting a person again, from the console or with `ehosctl server invite`, ends every sign-in
+  link they were given before: only the newest signs in, so a link someone else may have seen is
+  taken away by inviting again (#446).
+
+### Fixed
+
+- A rate limit's minute starts at a caller's first call rather than on the clock's minute, so calls
+  made close together are always counted together (#418).
+
 ## [0.7.1] - 2026-10-13
 
 The first release of 0.7: the tag `v0.7.0` was pushed on a commit that was not its release, and

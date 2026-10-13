@@ -315,7 +315,9 @@ defmodule Ehos.Accounts do
   @doc """
   Invites a person by email (D-35): registers them, unconfirmed and without a password, unless they
   exist already, and returns a magic-link token that signs them in once, within the magic-link
-  lifetime. Signing in with it confirms them, as it does after the generated registration.
+  lifetime. Signing in with it confirms them, as it does after the generated registration. Their
+  earlier sign-in links are deleted, so only the newest signs in: inviting again is how a link that
+  someone else may have seen is taken away (#446).
 
   A disabled person is not invited: they are re-enabled first, by someone who holds
   `ehos.people.manage`.
@@ -329,6 +331,7 @@ defmodule Ehos.Accounts do
   def invite_person(email) when is_binary(email) do
     with {:ok, person} <- fetch_or_register_person(email),
          false <- Person.disabled?(person) do
+      Repo.delete_all(from(PersonToken, where: [person_id: ^person.id, context: "login"]))
       {encoded_token, person_token} = PersonToken.build_email_token(person, "login")
       Repo.insert!(person_token)
       {:ok, person, encoded_token}

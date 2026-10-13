@@ -181,8 +181,9 @@ older than 0.8.0, `install` printed the `kubectl exec` line this replaces.
 Everyone after is invited the same way, or by the administrator in the console's **People**,
 which shows the same kind of link, since the installation sends no mail yet (#250). It is a
 password too: send it to that person alone, in a direct message to an account you know is theirs,
-never in a channel, a ticket or a thread others read. A new link does not end an earlier one
-(#446): if anyone else may have seen it, disable the person, enable them, and invite them again.
+never in a channel, a ticket or a thread others read. A new link ends every earlier one (#446):
+if anyone else may have seen it, invite them again. With an EHOS older than 0.8.0 it did not, and
+the person had to be disabled and enabled first.
 `ehosctl people invite <email>` makes the account too, but never shows a link: EHOS's API gives
 none, since it would sign in whoever reads it
 ([D-80](adr/0080-ehos-s-api-lists-people-to-ehos-people-read-and-manages-them-for-ehos-people-manage.md)).
