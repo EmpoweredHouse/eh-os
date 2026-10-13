@@ -207,7 +207,9 @@ defmodule Ehos.Cluster.BindingTest do
       kubectl!(["-n", @data, "get", "pod", "#{@instance}-1", "-o", "jsonpath={.status.podIP}"])
       |> last_line()
 
-    assert probe(ns, target, 5432, dir, %{"ehos.empowered.house/application" => a.name}) =~
+    assert probe(ns, target, 5432, dir, %{"ehos.empowered.house/application" => a.name},
+             as: replicaset_controller()
+           ) =~
              "reached"
 
     assert probe(ns, target, 5432, dir) =~ "blocked"

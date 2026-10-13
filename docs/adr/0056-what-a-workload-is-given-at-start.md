@@ -10,7 +10,9 @@ consulted: [test/apps/ledger/deploy/ledger.yaml; ehos-tools docs/spike.md]
 *Amended by [D-93](0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md) (accepted, 12 October
 2026):* when the installation collects logs, every container of a workload is also given
 `OTEL_EXPORTER_OTLP_ENDPOINT`, the log collector's address, which its environment's rules let it
-reach (Stage 15's step 3, #454).
+reach, `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`, the one protocol it speaks, and
+`OTEL_METRICS_EXPORTER=none`, with `OTEL_TRACES_EXPORTER=none` unless the installation sends traces
+on (Stage 15's step 3, #454).
 
 *Amended by [D-64](0064-people-sign-in-to-applications-through-ehos-with-oidc.md) (accepted, 1 October
 2026):* a workload that serves pages is also given `EHOS_CLIENT_ID`, its OpenID Connect client

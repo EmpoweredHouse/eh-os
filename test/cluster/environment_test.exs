@@ -62,7 +62,7 @@ defmodule Ehos.Cluster.EnvironmentTest do
       for policy <- get!(["-n", ns, "networkpolicies"])["items"], do: policy["metadata"]["name"]
 
     assert Enum.sort(policies) ==
-             ~w(ehos-allow-dns ehos-allow-ingress-controller ehos-allow-same-namespace ehos-default-deny)
+             ~w(ehos-allow-dns ehos-allow-ingress-controller ehos-allow-same-namespace ehos-allow-telemetry ehos-default-deny)
 
     assert get!(["-n", namespace(), "ehosenvironment", name])["metadata"]["finalizers"] ==
              ["ehos.empowered.house/environment"]

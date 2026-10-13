@@ -224,7 +224,8 @@ defmodule Ehos.Operator.EnvironmentTest do
         "namespace" => "ehos-system",
         "podLabels" => %{"app.kubernetes.io/component" => "telemetry-collector"},
         "ports" => [%{"port" => 4318, "protocol" => "TCP"}],
-        "endpoint" => "http://ehos-telemetry-collector.ehos-system.svc.cluster.local:4318"
+        "endpoint" => "http://ehos-telemetry-collector.ehos-system.svc.cluster.local:4318",
+        "traces" => false
       }
 
       read = fn telemetry ->
@@ -244,6 +245,10 @@ defmodule Ehos.Operator.EnvironmentTest do
 
       assert {:error, "the environment settings' telemetry.ports is missing or not a list"} =
                read.(Map.delete(collector, "ports"))
+
+      assert {:error,
+              "the environment settings' telemetry.traces is missing or not true or false"} =
+               read.(Map.delete(collector, "traces"))
     end
 
     test "are read from the chart's JSON" do

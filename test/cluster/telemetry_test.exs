@@ -294,35 +294,74 @@ defmodule Ehos.Cluster.TelemetryTest do
   } do
     marker = marker()
 
+    # A real pod's uid, EHOS's own governance plane's, which a lookup by uid would trust.
+    victim =
+      kubectl!([
+        "-n",
+        namespace(),
+        "get",
+        "pods",
+        "-l",
+        "app.kubernetes.io/component=governance",
+        "-o",
+        "jsonpath={.items[0].metadata.uid}"
+      ])
+      |> last_line()
+
+    claim = fn key, value -> %{"key" => key, "value" => %{"stringValue" => value}} end
+
+    # A map under empty keys, deeper than flattening goes, which flatten joins with no dot.
+    chain =
+      Enum.reduce(
+        1..12,
+        %{"kvlistValue" => %{"values" => [claim.("ehos.application", "victim")]}},
+        fn _level, inner ->
+          %{"kvlistValue" => %{"values" => [%{"key" => "", "value" => inner}]}}
+        end
+      )
+
     body =
       Jason.encode!(%{
         "resourceLogs" => [
           %{
             "resource" => %{
-              "attributes" =>
-                Enum.map(
-                  [
-                    {"service.name", "someone-else"},
-                    {"ehos.application", "someone-else"},
-                    {"ehos.environment", "production"},
-                    {"k8s.namespace.name", "ehos-system"},
-                    {"k8s.pod.uid", "00000000-0000-0000-0000-000000000000"}
-                  ],
-                  fn {key, value} -> %{"key" => key, "value" => %{"stringValue" => value}} end
-                )
+              "attributes" => [
+                claim.("service.name", "someone-else"),
+                claim.("ehos.application", "someone-else"),
+                claim.("ehos.environment", "production"),
+                claim.("ehos.image", "someone-else"),
+                claim.("k8s.namespace.name", "ehos-system"),
+                claim.("k8s.pod.uid", victim)
+              ]
             },
-            "scopeLogs" => [%{"logRecords" => [%{"body" => %{"stringValue" => marker}}]}]
+            "scopeLogs" => [
+              %{
+                "logRecords" => [
+                  %{
+                    "body" => %{"stringValue" => marker},
+                    "attributes" => [
+                      claim.("ehos.application", "someone-else"),
+                      claim.("ehos.image", "someone-else"),
+                      %{"key" => "", "value" => chain}
+                    ]
+                  }
+                ]
+              }
+            ]
           }
         ]
       })
 
-    writer!(env_namespace, otlp_post(body), operator_labels("telemetry-test"), dir)
+    pod = writer!(env_namespace, otlp_post(body), operator_labels("telemetry-test"), dir)
 
     assert [line] = await_lines(@applications, marker)
     assert line["ehos.application"] == "telemetry-test"
     assert line["ehos.environment"] == environment
     refute Jason.encode!(line) =~ "someone-else"
+    refute Jason.encode!(line) =~ "victim"
     assert lines(@platform, marker) == []
+    # The collector took the request: its answer is the writer's output.
+    assert kubectl!(["-n", env_namespace, "logs", pod]) =~ "HTTP/1.1 200"
   end
 
   # #454: the environments' workloads reach the collector's OTLP port; nothing else does.
@@ -340,33 +379,90 @@ defmodule Ehos.Cluster.TelemetryTest do
     assert output =~ "blocked"
   end
 
-  # #454: the collector trusts a pod's application and deployment labels in an environment's
-  # namespace, so nobody but the operator may make a pod there: not an application's workload,
-  # which runs as the namespace's default account, and not the governance plane.
-  test "nobody but the operator may make a pod in an environment's namespace", %{
+  # #454: the collector trusts a pod's application and image labels in an environment's namespace.
+  # Nobody may make or change a pod or a workload there but the operator, by its roles: not an
+  # application, which runs as the namespace's default account, nor the governance plane.
+  test "nobody but the operator may make or change a workload in an environment's namespace", %{
     env_namespace: env_namespace
   } do
-    for user <- [
-          "system:serviceaccount:#{env_namespace}:default",
-          service_account("governance")
-        ],
-        resource <- ["pods", "deployments", "replicasets"] do
-      refute can_i?(user, "create", resource, env_namespace),
-             "#{user} may create #{resource} in #{env_namespace}"
+    for user <- ["system:serviceaccount:#{env_namespace}:default", service_account("governance")],
+        verb <- ["create", "update", "patch"],
+        resource <-
+          ~w(pods deployments replicasets statefulsets daemonsets jobs cronjobs replicationcontrollers) do
+      refute can_i?(user, verb, resource, env_namespace),
+             "#{user} may #{verb} #{resource} in #{env_namespace}"
     end
 
+    # can_i? reads any failure as no: it must say yes where the answer is yes.
     assert can_i?(service_account("operator"), "create", "deployments", env_namespace)
   end
 
-  # #454: every line of an application EHOS deployed carries its deployment, as the console names
-  # it.
-  test "an application's lines carry the deployment that made its pods" do
-    %{deployment: %{"id" => id}} = Ehos.FirstDeployment.deploy!()
+  # #454: and whoever else may, an administrator, a GitOps controller or a CI deployer, is refused
+  # the labels themselves: only the operator and its workloads' controllers set them, and nobody
+  # changes them.
+  @tag :tmp_dir
+  test "only the operator's workloads' controllers may set or change a pod's application labels in an environment",
+       %{tmp_dir: dir, env_namespace: env_namespace} do
+    labelled =
+      writer(
+        "telemetry-label-#{System.unique_integer([:positive])}",
+        "true",
+        operator_labels("billing")
+      )
 
-    await("ledger's lines did not carry deployment #{id}", 120, fn ->
+    path = write!(labelled, dir)
+    {refused, status} = kubectl(["-n", env_namespace, "create", "--dry-run=server", "-f", path])
+    assert status != 0
+    assert refused =~ "ValidatingAdmissionPolicy 'ehos-environment-labels'"
+
+    template = %{
+      "apiVersion" => "apps/v1",
+      "kind" => "Deployment",
+      "metadata" => %{"name" => "telemetry-label-#{System.unique_integer([:positive])}"},
+      "spec" => %{
+        "selector" => %{"matchLabels" => %{"x" => "y"}},
+        "template" => %{
+          "metadata" => %{"labels" => Map.put(operator_labels("billing"), "x", "y")},
+          "spec" => Map.put(labelled["spec"], "restartPolicy", "Always")
+        }
+      }
+    }
+
+    {refused, status} =
+      kubectl(["-n", env_namespace, "create", "--dry-run=server", "-f", write!(template, dir)])
+
+    assert status != 0
+    assert refused =~ "ValidatingAdmissionPolicy 'ehos-environment-labels'"
+
+    # A pod the controller made, relabelled by somebody else: refused, its labels kept.
+    pod = writer!(env_namespace, "true", operator_labels("telemetry-test"), dir)
+
+    {refused, status} =
+      kubectl([
+        "-n",
+        env_namespace,
+        "label",
+        "pod",
+        pod,
+        "--overwrite",
+        "ehos.empowered.house/application=billing",
+        "--dry-run=server"
+      ])
+
+    assert status != 0
+    assert refused =~ "ValidatingAdmissionPolicy 'ehos-environment-labels'"
+  end
+
+  # #454: every line of an application EHOS deployed carries the image it runs, as the console's
+  # deployment names it, by the first 32 hex digits of its digest.
+  test "an application's lines carry the image its deployment runs" do
+    %{deployment: %{"image_digest" => "sha256:" <> digest}} = Ehos.FirstDeployment.deploy!()
+    image = binary_part(digest, 0, 32)
+
+    await("ledger's lines did not carry image #{image}", 120, fn ->
       query(
         @applications,
-        ~s({ehos.application="ledger",ehos.environment="production"} ehos.deployment.id:"#{id}")
+        ~s({ehos.application="ledger",ehos.environment="production"} ehos.image:"#{image}")
       ) != []
     end)
   end
@@ -399,7 +495,8 @@ defmodule Ehos.Cluster.TelemetryTest do
 
   # A pod running EHOS's own image, restricted, that runs `script` and then waits, so its log file
   # stays on the node until the collector has read it. It is deleted when the test ends.
-  defp writer!(ns, script, labels, dir) do
+  # A pod running EHOS's own image, restricted, so that only the rule a test is about refuses it.
+  defp writer(pod, script, labels) do
     image =
       kubectl!([
         "-n",
@@ -412,9 +509,7 @@ defmodule Ehos.Cluster.TelemetryTest do
       ])
       |> last_line()
 
-    pod = "telemetry-writer-#{System.unique_integer([:positive])}"
-
-    manifest = %{
+    %{
       "apiVersion" => "v1",
       "kind" => "Pod",
       "metadata" => %{"name" => pod, "labels" => labels},
@@ -439,12 +534,21 @@ defmodule Ehos.Cluster.TelemetryTest do
         ]
       }
     }
+  end
+
+  defp writer!(ns, script, labels, dir) do
+    pod = "telemetry-writer-#{System.unique_integer([:positive])}"
+    manifest = writer(pod, script, labels)
 
     path = write!(manifest, dir)
 
     # A new namespace's default service account appears a moment after it.
+    # In an environment, a pod with an application's labels is made as the ReplicaSet controller
+    # makes one; nobody else may (#454).
+    as = if String.starts_with?(ns, "ehos-env-"), do: ["--as", replicaset_controller()], else: []
+
     await("the writer could not be created in #{ns}", 20, fn ->
-      match?({_output, 0}, kubectl(["-n", ns, "create", "-f", path]))
+      match?({_output, 0}, kubectl(as ++ ["-n", ns, "create", "-f", path]))
     end)
 
     on_exit(fn -> kubectl(["-n", ns, "delete", "pod", pod, "--wait=false"]) end)

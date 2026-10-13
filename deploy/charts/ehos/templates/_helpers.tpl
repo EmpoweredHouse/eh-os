@@ -254,6 +254,7 @@ collected.
       "namespace" $namespace
       "podLabels" (include "ehos.selectorLabels" (dict "context" . "component" "telemetry-collector") | fromYaml)
       "ports" (list (dict "port" 4318 "protocol" "TCP"))
+      "traces" (not (empty .Values.telemetry.destination.endpoint))
       "endpoint" (printf "http://%s.%s.svc.cluster.local:4318" (include "ehos.telemetryCollector" .) $namespace)) -}}
 {{- end -}}
 {{- end -}}

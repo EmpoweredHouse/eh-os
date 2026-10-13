@@ -134,9 +134,11 @@ clarification in D-93 that the destination's credential is the installation's, n
 
 ### 3 · The operator attributes and opens the way
 
-- A label naming the deployment on each pod the operator makes, beside the application's and the
-  environment's; the collector maps them to `service.name`, `deployment.environment.name`,
-  `service.version` and `ehos.deployment.id`, overwriting what a workload sent.
+- A label naming the image on each pod the operator makes, beside the application's and the
+  environment's, `ehos.empowered.house/image`, not the deployment's id, which would roll every
+  workload at each deployment of the same image (D-65; the user's choice, #454); the collector maps
+  them to `service.name`, `deployment.environment.name`, `service.version` and `ehos.image`,
+  overwriting what a workload sent.
 - `OTEL_EXPORTER_OTLP_ENDPOINT` in every workload's environment, pointing at the collector on its
   node, and an egress rule in each environment's namespace to the collector's OTLP port and nothing
   else in `ehos-system`; ingress to the collector from the environments' namespaces only.
@@ -155,7 +157,7 @@ clarification in D-93 that the destination's credential is the installation's, n
 - `Ehos.Telemetry`: checks the capability for one application × environment, or at platform scope
   for EHOS's own; queries the store narrowed to that scope by `extra_stream_filters` and the tenant's
   headers, built from the scope checked and never from the request (D-94), with the person's filters
-  (deployment, since, text, a limit and a cursor) in the query; the only module that talks to the
+  (the deployment's image, since, text, a limit and a cursor) in the query; the only module that talks to the
   store; records `telemetry.read` for a refusal and for an accepted read, with the scope and the
   time range and no line. Every call to the store has a timeout, and a reply is bounded in lines and
   bytes.

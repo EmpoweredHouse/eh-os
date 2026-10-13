@@ -350,8 +350,8 @@ defmodule Ehos.Operator.Environment do
   end
 
   # D-93: a workload sends its traces and logs to the collector, which its Service keeps on the
-  # workload's own node, and to nothing else in ehos-system. An installation that stops collecting keeps the rule until the namespace goes,
-  # admitting pods that no longer run.
+  # workload's own node, and to nothing else in ehos-system. An installation that stops collecting
+  # keeps the rule until the namespace goes, admitting pods that no longer run.
   defp telemetry_policy(_name, %__MODULE__{telemetry: nil}), do: []
 
   defp telemetry_policy(name, %__MODULE__{telemetry: collector}) do

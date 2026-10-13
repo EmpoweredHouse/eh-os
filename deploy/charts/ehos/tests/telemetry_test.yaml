@@ -371,7 +371,7 @@ tests:
       # #433: a span's events are redacted as the span is.
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "trace_statements:\\s+- context: spanevent\\s+statements:\\s+- flatten\\(attributes, depth=10\\)"
+          pattern: "trace_statements:\\s+- context: spanevent\\s+statements: \\*record\\s+- context: span\\s+statements: \\*record"
       - matchRegex:
           path: data["config.yaml"]
           pattern: "resource/forget:\\s+attributes:\\s+- \\{pattern: '\\^\\(ehos\\|service\\|deployment\\|k8s\\)"
@@ -380,10 +380,21 @@ tests:
       - matchRegex:
           path: data["config.yaml"]
           pattern: "\\{tag_name: ehos\\.environment, key: ehos\\.empowered\\.house/environment, from: namespace\\}"
-      # #454: the deployment that made the pod.
+      # #454: the image the pod runs, its version.
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "\\{tag_name: ehos\\.deployment\\.id, key: ehos\\.empowered\\.house/deployment, from: pod\\}"
+          pattern: "\\{tag_name: ehos\\.image, key: ehos\\.empowered\\.house/image, from: pod\\}"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "set\\(attributes\\[\"service\\.version\"\\], attributes\\[\"ehos\\.image\"\\]\\)"
+      # #454: a chain of empty keys, which flatten joins with no dot, is dropped before and after.
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "- delete_key\\(attributes, \"\"\\)\\s+- flatten\\(attributes, depth=10\\)\\s+- delete_key\\(attributes, \"\"\\)"
+      # #454: a request is bounded before it is read whole.
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "endpoint: \\$\\{env:POD_IP\\}:4318\\s+max_request_body_size: 4194304"
       - matchRegex:
           path: data["config.yaml"]
           pattern: "resource\\.attributes\\[\"ehos\\.namespace_managed_by\"\\] == \"ehos-operator\""

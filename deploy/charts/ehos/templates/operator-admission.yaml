@@ -354,3 +354,87 @@ metadata:
 spec:
   policyName: {{ include "ehos.name" (dict "context" . "component" "environment-namespaces") }}
   validationActions: ["Deny"]
+---
+# #454: in an environment's namespace the log collector attributes a pod's lines to the
+# application, environment and image its labels name. Only the operator sets those labels, on the
+# workloads it makes, and the controllers that make their pods copy them: the ReplicaSet and Job
+# controllers, and the Deployment controller for a Deployment's ReplicaSets. Nobody else may put
+# them on a pod or a pod's template there, and nobody changes them afterwards. Whoever may
+# impersonate those accounts is the cluster's administrator, whom nothing here bounds.
+{{- $labelsPolicy := include "ehos.name" (dict "context" . "component" "environment-labels") }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $labelsPolicy }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: operator
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        resources: ["pods", "replicationcontrollers"]
+        operations: ["CREATE", "UPDATE"]
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        resources: ["deployments", "replicasets", "statefulsets", "daemonsets"]
+        operations: ["CREATE", "UPDATE"]
+      - apiGroups: ["batch"]
+        apiVersions: ["v1"]
+        resources: ["jobs", "cronjobs"]
+        operations: ["CREATE", "UPDATE"]
+  variables:
+    - name: managed
+      expression: >-
+        namespaceObject != null &&
+        namespaceObject.metadata.?labels.orValue({})[?'app.kubernetes.io/managed-by'].orValue('') == 'ehos-operator'
+    - name: keys
+      expression: >-
+        ['app.kubernetes.io/managed-by', 'ehos.empowered.house/application',
+         'ehos.empowered.house/environment', 'ehos.empowered.house/image']
+    # The labels a pod made from the object carries: the pod's own, or its template's.
+    - name: labels
+      expression: >-
+        request.resource.resource == 'pods' ? object.metadata.?labels.orValue({}) :
+        request.resource.resource == 'cronjobs' ?
+          object.spec.?jobTemplate.?spec.?template.?metadata.?labels.orValue({}) :
+          object.spec.?template.?metadata.?labels.orValue({})
+    - name: oldLabels
+      expression: >-
+        request.operation != 'UPDATE' ? {} :
+        request.resource.resource == 'pods' ? oldObject.metadata.?labels.orValue({}) :
+        request.resource.resource == 'cronjobs' ?
+          oldObject.spec.?jobTemplate.?spec.?template.?metadata.?labels.orValue({}) :
+          oldObject.spec.?template.?metadata.?labels.orValue({})
+    - name: touched
+      expression: >-
+        request.operation == 'CREATE' ?
+          variables.keys.exists(k, k in variables.labels) :
+          variables.keys.exists(k, variables.labels[?k] != variables.oldLabels[?k])
+    - name: allowed
+      expression: >-
+        request.userInfo.username == {{ $user | squote }} ||
+        (request.resource.resource == 'pods' &&
+         request.userInfo.username in ['system:serviceaccount:kube-system:replicaset-controller',
+                                       'system:serviceaccount:kube-system:job-controller']) ||
+        (request.resource.resource == 'replicasets' &&
+         request.userInfo.username == 'system:serviceaccount:kube-system:deployment-controller')
+  validations:
+    - expression: "!variables.managed || !variables.touched || variables.allowed"
+      message: >-
+        In an environment, only EHOS's operator, and the controllers that make its workloads' pods,
+        set or change the labels that name a pod's application, environment and image.
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $labelsPolicy }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: operator
+spec:
+  policyName: {{ $labelsPolicy }}
+  validationActions: ["Deny"]
