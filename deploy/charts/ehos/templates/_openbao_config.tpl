@@ -56,13 +56,6 @@ initialize "secrets" {
       options = { version = "2" }
     }
   }
-  # So many that OpenBao drops no version a deployment still pins. KV version 2 reads it here, not
-  # from the mount's own settings, which drop it without a word (#469).
-  request "versions" {
-    operation = "update"
-    path      = "ehos/config"
-    data      = { max_versions = 1000 }
-  }
 }
 
 initialize "policies" {
@@ -151,5 +144,17 @@ initialize "auth" {
     }
   }
   {{- end }}
+}
+
+# So many that OpenBao drops no version a deployment still pins. KV version 2 reads it here, not
+# from the mount's own settings, which drop it without a word. Last: a new mount readies itself in
+# the background, and this request made right after it was refused once in four starts, which
+# failed self-initialisation and kept OpenBao sealed for good (#469).
+initialize "versions" {
+  request "versions" {
+    operation = "update"
+    path      = "ehos/config"
+    data      = { max_versions = 1000 }
+  }
 }
 {{- end -}}
