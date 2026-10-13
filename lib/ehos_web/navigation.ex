@@ -102,6 +102,14 @@ defmodule EhosWeb.Navigation do
          icon: "hero-server-stack",
          nested?: true
        }},
+      # D-98: and the templates ephemeral environments are made from; changing them needs more.
+      {EhosWeb.TemplatesLive,
+       %{
+         id: "nav-templates",
+         label: "Templates",
+         to: ~p"/templates",
+         icon: "hero-document-duplicate"
+       }},
       # D-82: and its resources; classifying and binding need ehos.resource.manage.
       {EhosWeb.ResourcesLive,
        %{

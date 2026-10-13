@@ -35,6 +35,13 @@ words, starting with "None:".
 | POST | /api/v1/environments | `ehosctl env create` |
 | DELETE | /api/v1/environments/:name | `ehosctl env remove` |
 | GET | /api/v1/environments/:name | `ehosctl env show` |
+| GET | /api/v1/environment-templates | EmpoweredHouse/ehos-tools#224 |
+| POST | /api/v1/environment-templates | EmpoweredHouse/ehos-tools#224 |
+| GET | /api/v1/environment-templates/:name | EmpoweredHouse/ehos-tools#224 |
+| PATCH | /api/v1/environment-templates/:name | EmpoweredHouse/ehos-tools#224 |
+| DELETE | /api/v1/environment-templates/:name | EmpoweredHouse/ehos-tools#224 |
+| POST | /api/v1/environment-templates/:name/bindings | EmpoweredHouse/ehos-tools#224 |
+| DELETE | /api/v1/environment-templates/:name/bindings/:kind | EmpoweredHouse/ehos-tools#224 |
 | POST | /api/v1/environments/:name/bindings | `ehosctl env bind` |
 | DELETE | /api/v1/environments/:name/bindings/:id | `ehosctl env unbind` |
 | GET | /api/v1/installation | `ehosctl installation` |
@@ -86,6 +93,11 @@ when an action has no row, a row names no action, or a route named here is not t
 | environment.create | `POST /api/v1/environments` |
 | environment.read | `GET /api/v1/environments`, `GET /api/v1/environments/:name` |
 | environment.remove | `DELETE /api/v1/environments/:name` |
+| environment_template.bind | `POST /api/v1/environment-templates/:name/bindings` |
+| environment_template.create | `POST /api/v1/environment-templates` |
+| environment_template.remove | `DELETE /api/v1/environment-templates/:name` |
+| environment_template.unbind | `DELETE /api/v1/environment-templates/:name/bindings/:kind` |
+| environment_template.update | `PATCH /api/v1/environment-templates/:name` |
 | installation.read | `GET /api/v1/installation` |
 | manifest.activate | `POST /api/v1/applications/:name/versions/:digest/activate` |
 | manifest.read | `GET /api/v1/applications/:name/versions` |

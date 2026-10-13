@@ -23,6 +23,7 @@ An environment and a resource are named by their name; a binding by its `id`.
 | --- | --- |
 | Reading environments, an environment's bindings, and resources | One of the platform capabilities ([D-82](adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md)): `ehos.application.register`, `ehos.application.deploy`, `ehos.release.approve`, `ehos.environment.manage`, `ehos.resource.manage`, held anywhere |
 | Creating and removing an environment | `ehos.environment.manage`, at the whole platform |
+| Creating, changing and removing a template, and naming its resources | `ehos.environment.manage`, at the whole platform |
 | Binding, unbinding, classifying | `ehos.resource.manage`, at the whole platform |
 
 A refused read is recorded as `environment.read` or `resource.read`, an allowed one is not. Every
@@ -50,6 +51,27 @@ which it does not move (D-54).
 
 Registering a resource is not a call: it stays a platform operation, `mix ehos.resources.register`
 or the release command.
+
+### Templates
+
+An ephemeral environment is made from a template ([D-98](adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md)):
+for each kind of need, the resource its default binding is on, which serves non-production; the
+seed profile its applications' seeds are given; and whether it is the installation's default. A
+template is named by its name, and the resource it names for a kind of need by that kind.
+
+| Call | Answer |
+| --- | --- |
+| `GET /api/v1/environment-templates` | 200 `{"templates": [...]}`, those not removed, by name |
+| `GET /api/v1/environment-templates/:name` | 200 `{"template": ...}`; 404 `not_found` |
+| `POST /api/v1/environment-templates` `{"name", "seed_profile"?, "default"?}` | 201 `{"template": ...}`; one made the default takes that place from the one that had it |
+| `PATCH /api/v1/environment-templates/:name` `{"seed_profile"?, "default"?}` | 200 `{"template": ...}` |
+| `DELETE /api/v1/environment-templates/:name` | 200 `{"template": {"name"}}`; its name is free again, and environments made from it keep what they were made with |
+| `POST /api/v1/environment-templates/:name/bindings` `{"resource"}` | 201 `{"binding": {"kind", "resource"}}`, in place of the one it named for that kind |
+| `DELETE /api/v1/environment-templates/:name/bindings/:kind` | 200 `{"binding": {"kind"}}`; 404 when it names no resource of that kind |
+
+A template is `{"name", "seed_profile", "default", "bindings": [{"kind", "resource"}]}`. Naming a
+resource serving production is refused as `across_the_line`, and one whose class is not set as
+`not_classified`.
 
 ## Refusals
 

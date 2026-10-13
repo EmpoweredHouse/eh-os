@@ -1,0 +1,228 @@
+defmodule Ehos.Environments.TemplatesTest do
+  # D-98: the templates ephemeral environments are made from are the installation's, changed only
+  # by decisions of whoever holds ehos.environment.manage, and never name a production resource.
+  use Ehos.DataCase, async: true
+
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.ResourcesFixtures
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Audit.Event
+  alias Ehos.Environments.{Template, TemplateBinding, Templates}
+
+  @moduletag evidence: "D-98"
+
+  setup do
+    operator = person_fixture()
+    bind_role(operator, "ehos.platform_operator")
+    %{operator: Scope.for_person(operator)}
+  end
+
+  defp events(action),
+    do: Repo.all(from e in Event, where: e.action == ^action, order_by: e.occurred_at)
+
+  defp template!(operator, attrs) do
+    {:ok, template} = Templates.create(operator, attrs)
+    template
+  end
+
+  describe "creating a template" do
+    test "inserts it and records the decision", %{operator: operator} do
+      assert {:ok, %Template{name: "standard", seed_profile: "demo", default: true} = template} =
+               Templates.create(operator, %{
+                 "name" => "standard",
+                 "seed_profile" => "demo",
+                 "default" => true
+               })
+
+      assert template.bindings == []
+      assert Templates.get_template_by_name("standard").id == template.id
+      assert Templates.default_template().id == template.id
+
+      assert [event] = events("environment_template.create")
+      assert event.outcome == :allowed
+      assert event.actor_id == operator.person.id
+      assert event.capability == "ehos.environment.manage"
+      assert event.details["name"] == "standard"
+      assert event.details["template_id"] == template.id
+    end
+
+    test "is refused, and recorded, to someone without ehos.environment.manage" do
+      deployer = person_fixture()
+      bind_role(deployer, "ehos.application_administrator")
+
+      assert {:error, :forbidden} =
+               Templates.create(Scope.for_person(deployer), %{"name" => "standard"})
+
+      assert Templates.list_templates() == []
+
+      assert [%Event{outcome: :refused, reason: "forbidden"}] =
+               events("environment_template.create")
+    end
+
+    test "is refused for a name that is not a label, or taken", %{operator: operator} do
+      for name <- ["Standard", "-a", "a-", "a_b", "", String.duplicate("a", 64)] do
+        assert {:error, %Ecto.Changeset{} = changeset} =
+                 Templates.create(operator, %{"name" => name}),
+               "#{inspect(name)} was accepted"
+
+        assert errors_on(changeset)[:name] != nil
+      end
+
+      template!(operator, %{"name" => "standard"})
+      assert {:error, changeset} = Templates.create(operator, %{"name" => "standard"})
+      assert "is already a template's name" in errors_on(changeset).name
+    end
+
+    test "a seed profile is a plain word, since an application's seed is given it as a variable",
+         %{operator: operator} do
+      for profile <- ["Demo", "de mo", "demo;rm", "de-mo", String.duplicate("a", 64)] do
+        assert {:error, changeset} =
+                 Templates.create(operator, %{"name" => "standard", "seed_profile" => profile}),
+               "#{inspect(profile)} was accepted"
+
+        assert errors_on(changeset)[:seed_profile] != nil
+      end
+    end
+
+    test "made the default, it takes that place from the template that had it",
+         %{operator: operator} do
+      first = template!(operator, %{"name" => "first", "default" => true})
+      second = template!(operator, %{"name" => "second", "default" => true})
+
+      assert Templates.default_template().id == second.id
+      refute Repo.get!(Template, first.id).default
+    end
+  end
+
+  describe "changing a template" do
+    test "sets its seed profile and makes it the default", %{operator: operator} do
+      other = template!(operator, %{"name" => "other", "default" => true})
+      template = template!(operator, %{"name" => "standard"})
+
+      assert {:ok, %Template{seed_profile: "minimal", default: true}} =
+               Templates.update(operator, template, %{
+                 "seed_profile" => "minimal",
+                 "default" => true
+               })
+
+      assert Templates.default_template().id == template.id
+      refute Repo.get!(Template, other.id).default
+      assert [%Event{outcome: :allowed}] = events("environment_template.update")
+    end
+
+    test "is refused for a template removed meanwhile", %{operator: operator} do
+      template = template!(operator, %{"name" => "standard"})
+      {:ok, _} = Templates.remove(operator, template)
+
+      assert {:error, :not_found} = Templates.update(operator, template, %{"seed_profile" => "x"})
+    end
+  end
+
+  describe "removing a template" do
+    test "keeps its row, takes away its default and frees its name", %{operator: operator} do
+      template = template!(operator, %{"name" => "standard", "default" => true})
+
+      assert {:ok, %Template{removed_at: %DateTime{}, default: false}} =
+               Templates.remove(operator, template)
+
+      assert Templates.get_template_by_name("standard") == nil
+      assert Templates.default_template() == nil
+      assert Repo.get(Template, template.id)
+      assert {:ok, _again} = Templates.create(operator, %{"name" => "standard"})
+      assert [%Event{outcome: :allowed}] = events("environment_template.remove")
+    end
+
+    test "is refused to someone without ehos.environment.manage", %{operator: operator} do
+      template = template!(operator, %{"name" => "standard"})
+
+      assert {:error, :forbidden} = Templates.remove(Scope.for_person(person_fixture()), template)
+      assert Templates.get_template_by_name("standard")
+    end
+  end
+
+  describe "naming a template's resource" do
+    test "names one serving non-production, in place of the one it named", %{operator: operator} do
+      template = template!(operator, %{"name" => "standard"})
+      first = resource_fixture(serves: :non_production)
+      second = resource_fixture(serves: :non_production)
+
+      assert {:ok, _} = Templates.bind(operator, template, first)
+      assert {:ok, binding} = Templates.bind(operator, template, second)
+      assert binding.resource_id == second.id
+
+      assert [%{kind: "postgres", resource_id: resource_id}] =
+               Templates.get_template_by_name("standard").bindings
+
+      assert resource_id == second.id
+
+      assert [_, replaced] = events("environment_template.bind")
+      assert replaced.details["replaced"] == first.id
+      assert replaced.details["resource"] == second.name
+    end
+
+    test "refuses one serving production, so no environment made from it reaches production's data",
+         %{operator: operator} do
+      template = template!(operator, %{"name" => "standard"})
+
+      assert {:error, :across_the_line} =
+               Templates.bind(operator, template, resource_fixture(serves: :production))
+
+      assert {:error, :not_classified} =
+               Templates.bind(operator, template, resource_fixture(serves: nil))
+
+      assert Templates.get_template_by_name("standard").bindings == []
+
+      assert [%{reason: "across_the_line"}, %{reason: "not_classified"}] =
+               events("environment_template.bind")
+    end
+
+    test "the database keeps one resource per kind of need", %{operator: operator} do
+      template = template!(operator, %{"name" => "standard"})
+      {:ok, _} = Templates.bind(operator, template, resource_fixture(serves: :non_production))
+
+      assert {:error, changeset} =
+               %TemplateBinding{
+                 template_id: template.id,
+                 kind: "postgres",
+                 resource_id: resource_fixture(serves: :non_production).id
+               }
+               |> TemplateBinding.changeset(%{})
+               |> Repo.insert()
+
+      assert errors_on(changeset)[:template_id]
+    end
+  end
+
+  describe "removing a template's resource" do
+    test "removes the one of that kind, and refuses a kind it does not name",
+         %{operator: operator} do
+      template = template!(operator, %{"name" => "standard"})
+      {:ok, _} = Templates.bind(operator, template, resource_fixture(serves: :non_production))
+
+      assert {:ok, _} = Templates.unbind(operator, template, "postgres")
+      assert Templates.get_template_by_name("standard").bindings == []
+      assert {:error, :not_found} = Templates.unbind(operator, template, "postgres")
+
+      assert [%{outcome: :allowed}, %{outcome: :refused, reason: "not_found"}] =
+               events("environment_template.unbind")
+    end
+  end
+
+  describe "reading the templates" do
+    test "needs one of the platform capabilities, as the environments do", %{operator: operator} do
+      template!(operator, %{"name" => "standard"})
+
+      assert {:ok, [%Template{name: "standard"}]} = Templates.list(platform_scope())
+      assert {:ok, %Template{name: "standard"}} = Templates.fetch(platform_scope(), "standard")
+      assert {:error, :not_found} = Templates.fetch(platform_scope(), "nothing")
+
+      nobody = Scope.for_person(person_fixture())
+      assert {:error, :forbidden} = Templates.list(nobody)
+      assert {:error, :forbidden} = Templates.fetch(nobody, "standard")
+    end
+  end
+
+  defp platform_scope, do: Scope.for_person(platform_viewer_fixture())
+end

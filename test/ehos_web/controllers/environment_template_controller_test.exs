@@ -1,0 +1,164 @@
+defmodule EhosWeb.EnvironmentTemplateControllerTest do
+  # Stage 8, step 1 (#468, D-98): the templates ephemeral environments are made from, through EHOS's
+  # API, with the Templates page's checks, records and sentences.
+  use EhosWeb.ConnCase, async: true
+
+  import Ecto.Query
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.ResourcesFixtures
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Audit.Event
+  alias Ehos.Credentials
+  alias Ehos.Environments.Templates
+  alias Ehos.Repo
+
+  @moduletag evidence: "D-98"
+
+  setup do
+    operator = person_fixture()
+    bind_role(operator, "ehos.platform_operator")
+    %{operator: operator, nobody: person_fixture()}
+  end
+
+  defp as(conn, person) do
+    {:ok, %{token: token}} = Credentials.issue(Scope.for_person(person), :ehos)
+
+    conn
+    |> put_req_header("authorization", "Bearer #{token}")
+    |> put_req_header("content-type", "application/json")
+  end
+
+  defp refused(action) do
+    Repo.all(
+      from e in Event,
+        where: e.action == ^action and e.outcome == :refused,
+        select: %{reason: e.reason, via: e.via, details: e.details}
+    )
+  end
+
+  test "creates, shows, changes, names a resource for and removes a template", c do
+    resource = resource_fixture(name: "trials", serves: :non_production)
+
+    assert %{"template" => created} =
+             c.conn
+             |> as(c.operator)
+             |> post(~p"/api/v1/environment-templates", %{
+               "name" => "standard",
+               "seed_profile" => "demo",
+               "default" => true
+             })
+             |> json_response(201)
+
+    assert created == %{
+             "name" => "standard",
+             "seed_profile" => "demo",
+             "default" => true,
+             "bindings" => []
+           }
+
+    assert %{"binding" => %{"kind" => "postgres", "resource" => "trials"}} =
+             c.conn
+             |> as(c.operator)
+             |> post(~p"/api/v1/environment-templates/standard/bindings", %{
+               "resource" => resource.name
+             })
+             |> json_response(201)
+
+    assert %{"template" => %{"seed_profile" => "minimal", "bindings" => [_]}} =
+             c.conn
+             |> as(c.operator)
+             |> patch(~p"/api/v1/environment-templates/standard", %{"seed_profile" => "minimal"})
+             |> json_response(200)
+
+    assert %{"templates" => [%{"name" => "standard", "default" => true}]} =
+             c.conn
+             |> as(c.operator)
+             |> get(~p"/api/v1/environment-templates")
+             |> json_response(200)
+
+    assert %{"binding" => %{"kind" => "postgres"}} =
+             c.conn
+             |> as(c.operator)
+             |> delete(~p"/api/v1/environment-templates/standard/bindings/postgres")
+             |> json_response(200)
+
+    assert %{"template" => %{"name" => "standard"}} =
+             c.conn
+             |> as(c.operator)
+             |> delete(~p"/api/v1/environment-templates/standard")
+             |> json_response(200)
+
+    assert Templates.list_templates() == []
+  end
+
+  test "refuses a resource serving production, as the page does", c do
+    {:ok, _} = Templates.create(Scope.for_person(c.operator), %{"name" => "standard"})
+    production = resource_fixture(serves: :production)
+
+    assert %{"error" => "across_the_line", "message" => message} =
+             c.conn
+             |> as(c.operator)
+             |> post(~p"/api/v1/environment-templates/standard/bindings", %{
+               "resource" => production.name
+             })
+             |> json_response(422)
+
+    assert message == EhosWeb.TemplatesLive.refusal(:across_the_line)
+  end
+
+  test "a change is refused, and recorded with what was given, before any name is looked up", c do
+    for {method, path, action} <- [
+          {:patch, "/api/v1/environment-templates/nothing", "environment_template.update"},
+          {:delete, "/api/v1/environment-templates/nothing", "environment_template.remove"},
+          {:post, "/api/v1/environment-templates/nothing/bindings", "environment_template.bind"},
+          {:delete, "/api/v1/environment-templates/nothing/bindings/postgres",
+           "environment_template.unbind"}
+        ] do
+      assert %{"error" => "forbidden"} =
+               c.conn
+               |> as(c.nobody)
+               |> dispatch(@endpoint, method, path, %{})
+               |> json_response(403)
+
+      assert [%{reason: "forbidden", via: :api, details: details}] = refused(action)
+      assert details["name"] == "nothing" or details["template"] == "nothing"
+    end
+
+    assert %{"error" => "forbidden"} =
+             c.conn
+             |> as(c.nobody)
+             |> post(~p"/api/v1/environment-templates", %{"name" => "standard"})
+             |> json_response(403)
+  end
+
+  test "names nothing it cannot find, and refuses reading to someone with no platform capability",
+       c do
+    assert %{"error" => "not_found"} =
+             c.conn
+             |> as(c.operator)
+             |> get(~p"/api/v1/environment-templates/nothing")
+             |> json_response(404)
+
+    assert %{"error" => "not_found"} =
+             c.conn
+             |> as(c.operator)
+             |> patch(~p"/api/v1/environment-templates/nothing", %{"default" => true})
+             |> json_response(404)
+
+    assert %{"error" => "forbidden"} =
+             c.conn
+             |> as(c.nobody)
+             |> get(~p"/api/v1/environment-templates")
+             |> json_response(403)
+  end
+
+  test "an invalid name answers with its fields", c do
+    assert %{"error" => "invalid", "fields" => %{"name" => [_ | _]}} =
+             c.conn
+             |> as(c.operator)
+             |> post(~p"/api/v1/environment-templates", %{"name" => "Not A Label"})
+             |> json_response(422)
+  end
+end

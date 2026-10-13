@@ -1,0 +1,167 @@
+defmodule EhosWeb.EnvironmentTemplateController do
+  @moduledoc """
+  The templates ephemeral environments are made from (D-98), through EHOS's API, for a caller
+  `EhosWeb.Plugs.APIAuth` has authenticated. Each call goes through the function the Templates page
+  calls, which authorizes, decides and records, so the API is never wider than the console;
+  `docs/environments-api.md` describes each one.
+
+  A template is named by its name, and its default resource by the kind of need it is for. A
+  change asks for its capability before it looks up any name the caller gave, as
+  `EhosWeb.EnvironmentController` does, and a refusal answers with the page's own sentence
+  (`EhosWeb.TemplatesLive.refusal/1`).
+  """
+
+  use EhosWeb, :controller
+
+  import EhosWeb.APIRefusal, only: [refuse: 4, refuse_changeset: 3]
+
+  alias Ehos.Environments.{Template, TemplateBinding, Templates}
+  alias Ehos.Resources
+  alias EhosWeb.TemplatesLive
+
+  @doc false
+  def index(conn, _params) do
+    case Templates.list(conn.assigns.current_scope) do
+      {:ok, templates} -> json(conn, %{templates: Enum.map(templates, &template/1)})
+      {:error, :forbidden} -> unreadable(conn)
+    end
+  end
+
+  @doc false
+  def show(conn, %{"name" => name}) do
+    case Templates.fetch(conn.assigns.current_scope, name) do
+      {:ok, found} -> json(conn, %{template: template(found)})
+      {:error, :forbidden} -> unreadable(conn)
+      {:error, :not_found} -> no_template(conn)
+    end
+  end
+
+  @doc false
+  def create(conn, params) do
+    attrs = Map.take(params, ["name", "seed_profile", "default"])
+
+    case Templates.create(conn.assigns.current_scope, attrs) do
+      {:ok, created} -> conn |> put_status(:created) |> json(%{template: template(created)})
+      {:error, reason} -> refused(conn, reason)
+    end
+  end
+
+  @doc false
+  def update(conn, %{"name" => name} = params) do
+    scope = conn.assigns.current_scope
+    attrs = Map.take(params, ["seed_profile", "default"])
+
+    with :ok <- Templates.may_manage(scope, "environment_template.update", %{"name" => name}),
+         {:ok, found} <- template_named(name),
+         {:ok, updated} <- Templates.update(scope, found, attrs) do
+      json(conn, %{template: template(updated)})
+    else
+      {:error, reason} -> refused(conn, reason)
+    end
+  end
+
+  @doc false
+  def delete(conn, %{"name" => name}) do
+    scope = conn.assigns.current_scope
+
+    with :ok <- Templates.may_manage(scope, "environment_template.remove", %{"name" => name}),
+         {:ok, found} <- template_named(name),
+         {:ok, removed} <- Templates.remove(scope, found) do
+      json(conn, %{template: %{name: removed.name}})
+    else
+      {:error, reason} -> refused(conn, reason)
+    end
+  end
+
+  @doc "Names a resource as the template's default for the resource's kind of need."
+  def bind(conn, %{"name" => name} = params) do
+    scope = conn.assigns.current_scope
+    given = Map.merge(Map.take(params, ["resource"]), %{"template" => name})
+
+    with :ok <- Templates.may_manage(scope, "environment_template.bind", given),
+         {:ok, found} <- template_named(name),
+         {:ok, resource} <- resource(params),
+         {:ok, binding} <- Templates.bind(scope, found, resource) do
+      conn |> put_status(:created) |> json(%{binding: listed_binding(binding)})
+    else
+      {:error, reason} -> refused(conn, reason)
+    end
+  end
+
+  @doc false
+  def unbind(conn, %{"name" => name, "kind" => kind}) do
+    scope = conn.assigns.current_scope
+    given = %{"template" => name, "kind" => kind}
+
+    with :ok <- Templates.may_manage(scope, "environment_template.unbind", given),
+         {:ok, found} <- template_named(name),
+         {:ok, removed} <- Templates.unbind(scope, found, kind) do
+      json(conn, %{binding: %{kind: removed.kind}})
+    else
+      {:error, :not_found} ->
+        refuse(conn, :not_found, :not_found, TemplatesLive.refusal(:no_binding))
+
+      {:error, reason} ->
+        refused(conn, reason)
+    end
+  end
+
+  defp template_named(name) do
+    case Templates.get_template_by_name(name) do
+      nil -> {:error, :not_found}
+      found -> {:ok, found}
+    end
+  end
+
+  defp resource(%{"resource" => name}) when is_binary(name) do
+    case Resources.get_resource_by_name(name) do
+      nil -> {:error, :no_resource}
+      resource -> {:ok, resource}
+    end
+  end
+
+  defp resource(_params), do: {:error, :resource_required}
+
+  defp template(%Template{} = found) do
+    %{
+      name: found.name,
+      seed_profile: found.seed_profile,
+      default: found.default,
+      bindings: Enum.map(found.bindings, &listed_binding/1)
+    }
+  end
+
+  defp listed_binding(%TemplateBinding{} = binding),
+    do: %{kind: binding.kind, resource: binding.resource.name}
+
+  defp unreadable(conn) do
+    refuse(
+      conn,
+      :forbidden,
+      :forbidden,
+      "Reading the templates needs one of " <>
+        Enum.join(Ehos.Authority.platform_capabilities(), ", ") <> "."
+    )
+  end
+
+  defp no_template(conn),
+    do: refuse(conn, :not_found, :not_found, TemplatesLive.refusal(:not_found))
+
+  defp refused(conn, %Ecto.Changeset{} = changeset),
+    do: refuse_changeset(conn, :unprocessable_entity, changeset)
+
+  defp refused(conn, :resource_required),
+    do: refuse(conn, :unprocessable_entity, :invalid, "resource is required.")
+
+  defp refused(conn, :no_resource),
+    do: refuse(conn, :not_found, :not_found, "There is no resource of that name.")
+
+  defp refused(conn, reason),
+    do: refuse(conn, status(reason), reason, TemplatesLive.refusal(reason))
+
+  # docs/refusals.md's kinds, as statuses.
+  defp status(:forbidden), do: :forbidden
+  defp status(:not_found), do: :not_found
+  defp status(:across_the_line), do: :unprocessable_entity
+  defp status(_reason), do: :conflict
+end

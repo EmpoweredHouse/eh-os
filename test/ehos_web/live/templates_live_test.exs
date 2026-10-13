@@ -1,0 +1,80 @@
+defmodule EhosWeb.TemplatesLiveTest do
+  # Stage 8, step 1 (#468, D-98) in the console: the templates ephemeral environments are made from.
+  use EhosWeb.ConnCase, async: true
+
+  import Phoenix.LiveViewTest
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.ResourcesFixtures
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Environments.Templates
+
+  @moduletag evidence: "D-98"
+
+  setup %{conn: conn} do
+    operator = person_fixture()
+    bind_role(operator, "ehos.platform_operator")
+    %{conn: log_in_person(conn, operator), operator: Scope.for_person(operator)}
+  end
+
+  test "creates a template, names its resource, makes it the default and removes it",
+       %{conn: conn} do
+    resource = resource_fixture(name: "trials", serves: :non_production)
+    _production = resource_fixture(name: "live", serves: :production)
+
+    {:ok, view, _html} = live(conn, ~p"/templates")
+    assert has_element?(view, "#no-templates")
+
+    view
+    |> form("#template-form", template: %{name: "standard", seed_profile: "demo"})
+    |> render_submit()
+
+    template = Templates.get_template_by_name("standard")
+    row = "#templates-#{template.id}"
+    assert has_element?(view, "#{row}-seed-profile", "demo")
+    refute has_element?(view, "#{row}-default")
+
+    # Only a resource serving non-production is offered (D-57).
+    assert has_element?(view, "#{row}-bind-resource option[value=trials]")
+    refute has_element?(view, "#{row}-bind-resource option[value=live]")
+
+    view |> form("#{row}-bind", binding: %{resource: resource.name}) |> render_submit()
+    assert has_element?(view, "#{row}-binding-postgres", "trials")
+
+    view |> element("#{row}-make-default") |> render_click()
+    assert has_element?(view, "#{row}-default")
+
+    view |> element("#{row}-unbind-postgres") |> render_click()
+    refute has_element?(view, "#{row}-binding-postgres")
+
+    view |> element("#{row}-remove") |> render_click()
+    refute has_element?(view, row)
+    assert Templates.list_templates() == []
+  end
+
+  test "someone who may only see the templates gets no form", %{conn: conn, operator: operator} do
+    {:ok, template} = Templates.create(operator, %{"name" => "standard"})
+
+    {:ok, view, _html} = live(log_in_person(conn, platform_viewer_fixture()), ~p"/templates")
+
+    assert has_element?(view, "#templates-#{template.id}", "standard")
+    refute has_element?(view, "#template-form")
+    refute has_element?(view, "#templates-#{template.id}-remove")
+  end
+
+  test "a crafted removal by someone who may not is refused", %{conn: conn, operator: operator} do
+    {:ok, _template} = Templates.create(operator, %{"name" => "standard"})
+
+    {:ok, view, _html} = live(log_in_person(conn, platform_viewer_fixture()), ~p"/templates")
+
+    assert render_hook(view, "remove", %{"template" => "standard"}) =~
+             EhosWeb.TemplatesLive.refusal(:forbidden)
+
+    assert Templates.get_template_by_name("standard")
+  end
+
+  test "someone with no platform capability cannot open it", %{conn: conn} do
+    assert {:error, {:redirect, _}} = live(log_in_person(conn, person_fixture()), ~p"/templates")
+  end
+end

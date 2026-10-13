@@ -142,6 +142,14 @@ defmodule EhosWeb.Router do
       delete "/environments/:name", EnvironmentController, :delete
       post "/environments/:name/bindings", EnvironmentController, :bind
       delete "/environments/:name/bindings/:id", EnvironmentController, :unbind
+      # Stage 8, step 1 (#468, D-98): the templates ephemeral environments are made from.
+      get "/environment-templates", EnvironmentTemplateController, :index
+      post "/environment-templates", EnvironmentTemplateController, :create
+      get "/environment-templates/:name", EnvironmentTemplateController, :show
+      patch "/environment-templates/:name", EnvironmentTemplateController, :update
+      delete "/environment-templates/:name", EnvironmentTemplateController, :delete
+      post "/environment-templates/:name/bindings", EnvironmentTemplateController, :bind
+      delete "/environment-templates/:name/bindings/:kind", EnvironmentTemplateController, :unbind
       get "/resources", ResourceController, :index
       post "/resources/:name/classify", ResourceController, :classify
       get "/role-bindings", RoleBindingController, :index
@@ -269,6 +277,7 @@ defmodule EhosWeb.Router do
       live "/deploy", DeployLive, :new
       live "/environments", EnvironmentsLive, :index
       live "/environments/:name", EnvironmentLive, :show
+      live "/templates", TemplatesLive, :index
       live "/resources", ResourcesLive, :index
       live "/installation", InstallationLive, :index
       live "/bindings", BindingsLive, :index

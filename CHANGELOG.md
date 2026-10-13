@@ -11,6 +11,11 @@ GitHub (`docs/releases.md`).
 
 ### Added
 
+- Templates for ephemeral environments: the Templates page, `/api/v1/environment-templates` and
+  their audit actions (`environment_template.*`). Whoever holds `ehos.environment.manage` names, for
+  each kind of need, the resource an environment made from a template binds by default, which must
+  serve non-production, and the seed profile its applications are seeded with; one template may be
+  the installation's default. Environments are not made from them yet (D-98, #468).
 - Every workload EHOS deploys is given the log collector's address
   (`OTEL_EXPORTER_OTLP_ENDPOINT`, OTLP/HTTP), and its environment's network rules let it reach the
   collector and nothing else in `ehos-system`; metrics, and traces unless a destination is bound,
