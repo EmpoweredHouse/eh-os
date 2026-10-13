@@ -7,8 +7,12 @@ defmodule EhosWeb.TemplatesLiveTest do
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
 
+  import Ecto.Query
+
   alias Ehos.Accounts.Scope
+  alias Ehos.Audit.Event
   alias Ehos.Environments.Templates
+  alias Ehos.Repo
 
   @moduletag evidence: "D-98"
 
@@ -63,15 +67,38 @@ defmodule EhosWeb.TemplatesLiveTest do
     refute has_element?(view, "#templates-#{template.id}-remove")
   end
 
-  test "a crafted removal by someone who may not is refused", %{conn: conn, operator: operator} do
+  test "a crafted removal by someone who may not is refused and recorded, named or not",
+       %{conn: conn, operator: operator} do
     {:ok, _template} = Templates.create(operator, %{"name" => "standard"})
 
     {:ok, view, _html} = live(log_in_person(conn, platform_viewer_fixture()), ~p"/templates")
 
-    assert render_hook(view, "remove", %{"template" => "standard"}) =~
-             EhosWeb.TemplatesLive.refusal(:forbidden)
-
+    render_hook(view, "remove", %{"template" => "standard"})
+    assert has_element?(view, "#flash-error", EhosWeb.TemplatesLive.refusal(:forbidden))
     assert Templates.get_template_by_name("standard")
+
+    render_hook(view, "remove", %{"template" => "nothing"})
+
+    assert [%{details: %{"template" => "standard"}}, %{details: %{"template" => "nothing"}}] =
+             Repo.all(
+               from e in Event,
+                 where: e.action == "environment_template.remove" and e.outcome == :refused,
+                 order_by: e.occurred_at
+             )
+  end
+
+  test "a crafted event without its fields is answered, not a crash", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/templates")
+
+    for {event, params} <- [
+          {"create", %{}},
+          {"bind", %{"binding" => "text"}},
+          {"validate", %{"template" => "text"}},
+          {"unbind", %{"template" => 1}}
+        ] do
+      render_hook(view, event, params)
+      assert has_element?(view, "#flash-error")
+    end
   end
 
   test "someone with no platform capability cannot open it", %{conn: conn} do

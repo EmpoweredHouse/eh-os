@@ -154,6 +154,34 @@ defmodule EhosWeb.EnvironmentTemplateControllerTest do
              |> json_response(403)
   end
 
+  test "a missing template and a missing resource of a kind are told apart", c do
+    {:ok, _} = Templates.create(Scope.for_person(c.operator), %{"name" => "standard"})
+
+    assert %{"message" => missing_template} =
+             c.conn
+             |> as(c.operator)
+             |> delete(~p"/api/v1/environment-templates/nothing/bindings/postgres")
+             |> json_response(404)
+
+    assert missing_template == EhosWeb.TemplatesLive.refusal(:not_found)
+
+    assert %{"message" => missing_binding} =
+             c.conn
+             |> as(c.operator)
+             |> delete(~p"/api/v1/environment-templates/standard/bindings/postgres")
+             |> json_response(404)
+
+    assert missing_binding == EhosWeb.TemplatesLive.refusal(:no_binding)
+  end
+
+  test "a null default is refused as a field", c do
+    assert %{"error" => "invalid", "fields" => %{"default" => [_ | _]}} =
+             c.conn
+             |> as(c.operator)
+             |> post(~p"/api/v1/environment-templates", %{"name" => "a", "default" => nil})
+             |> json_response(422)
+  end
+
   test "an invalid name answers with its fields", c do
     assert %{"error" => "invalid", "fields" => %{"name" => [_ | _]}} =
              c.conn

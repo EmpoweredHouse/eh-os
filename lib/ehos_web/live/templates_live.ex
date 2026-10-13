@@ -13,9 +13,9 @@ defmodule EhosWeb.TemplatesLive do
   use EhosWeb.Authorize, capability: :platform_capabilities, scope: :anywhere
 
   alias Ehos.Environments
+  alias Ehos.Environments.Environment
   alias Ehos.Environments.{Template, Templates}
   alias Ehos.Resources
-  alias Ehos.Resources.Resource
   alias EhosWeb.ResourcesLive
 
   @impl true
@@ -131,24 +131,21 @@ defmodule EhosWeb.TemplatesLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    manage? = Environments.manage?(socket.assigns.current_scope)
-
     {:ok,
      socket
-     |> assign(:manage?, manage?)
-     |> assign(:bindable, if(manage?, do: non_production(), else: []))
+     |> assign(:manage?, Environments.manage?(socket.assigns.current_scope))
      |> assign(:bind_form, to_form(%{}, as: :binding))
      |> assign(:form, to_form(Templates.change_template()))
      |> load()}
   end
 
   @impl true
-  def handle_event("validate", %{"template" => params}, socket) do
+  def handle_event("validate", %{"template" => %{} = params}, socket) do
     changeset = params |> Templates.change_template() |> Map.put(:action, :validate)
     {:noreply, assign(socket, :form, to_form(changeset))}
   end
 
-  def handle_event("create", %{"template" => params}, socket) do
+  def handle_event("create", %{"template" => %{} = params}, socket) do
     case Templates.create(socket.assigns.current_scope, params) do
       {:ok, template} ->
         {:noreply,
@@ -161,55 +158,62 @@ defmodule EhosWeb.TemplatesLive do
         {:noreply, assign(socket, :form, to_form(Map.put(changeset, :action, :insert)))}
 
       {:error, reason} ->
-        {:noreply, put_flash(socket, :error, refusal(reason))}
+        {:noreply, socket |> put_flash(:error, refusal(reason)) |> load()}
     end
   end
 
-  # A crafted request may name anything: a template or resource that is not there is said so, and
-  # one that is goes to the decision, which checks the capability and records a refusal (D-39).
+  # A crafted request may name anything. The capability is asked first, and a refusal recorded with
+  # what was given, as the API does; then a template or resource that is not there is said so, and
+  # one that is goes to the decision, which asks again (D-39).
   def handle_event("make_default", params, socket) do
-    with_template(socket, params, fn template ->
+    with_template(socket, "environment_template.update", params, fn template ->
       Templates.update(socket.assigns.current_scope, template, %{"default" => true})
       |> said(socket, &"#{&1.name} is the default.")
     end)
   end
 
   def handle_event("remove", params, socket) do
-    with_template(socket, params, fn template ->
+    with_template(socket, "environment_template.remove", params, fn template ->
       Templates.remove(socket.assigns.current_scope, template)
       |> said(socket, &"Removed #{&1.name}.")
     end)
   end
 
-  def handle_event("bind", %{"binding" => params}, socket) do
-    with_template(socket, params, fn template ->
+  def handle_event("bind", %{"binding" => %{} = params}, socket) do
+    with_template(socket, "environment_template.bind", params, fn template ->
       case Resources.get_resource_by_name(text(params, "resource")) do
         nil ->
           {:noreply, put_flash(socket, :error, "That resource is not registered.")}
 
         resource ->
           Templates.bind(socket.assigns.current_scope, template, resource)
-          |> said(socket, &"#{template.name} makes #{&1.kind} databases on #{resource.name}.")
+          |> said(socket, &"#{template.name} binds #{&1.kind} needs to #{resource.name}.")
       end
     end)
   end
 
   def handle_event("unbind", params, socket) do
-    with_template(socket, params, fn template ->
-      case Templates.unbind(socket.assigns.current_scope, template, text(params, "kind")) do
-        {:error, :not_found} ->
-          {:noreply, socket |> put_flash(:error, refusal(:no_binding)) |> load()}
-
-        result ->
-          said(result, socket, &"#{template.name} no longer names a #{&1.kind} resource.")
-      end
+    with_template(socket, "environment_template.unbind", params, fn template ->
+      Templates.unbind(socket.assigns.current_scope, template, text(params, "kind"))
+      |> said(socket, &"#{template.name} no longer names a #{&1.kind} resource.")
     end)
   end
 
-  defp with_template(socket, params, fun) do
-    case Templates.get_template_by_name(text(params, "template")) do
+  # Anything else a crafted request sends: answered, never a crash.
+  def handle_event(_event, _params, socket),
+    do: {:noreply, put_flash(socket, :error, "That request was not understood.")}
+
+  defp with_template(socket, action, params, fun) do
+    name = text(params, "template")
+    scope = socket.assigns.current_scope
+
+    with :ok <-
+           Templates.may_manage(scope, action, Map.take(params, ["template", "resource", "kind"])),
+         %Template{} = template <- Templates.get_template_by_name(name) do
+      fun.(template)
+    else
       nil -> {:noreply, socket |> put_flash(:error, refusal(:not_found)) |> load()}
-      template -> fun.(template)
+      {:error, reason} -> {:noreply, socket |> put_flash(:error, refusal(reason)) |> load()}
     end
   end
 
@@ -219,18 +223,26 @@ defmodule EhosWeb.TemplatesLive do
   defp said({:error, reason}, socket, _message),
     do: {:noreply, socket |> put_flash(:error, refusal(reason)) |> load()}
 
-  defp text(params, field) do
+  defp text(params, field) when is_map(params) do
     case params[field] do
       value when is_binary(value) -> value
       _missing_or_not_text -> ""
     end
   end
 
-  defp non_production do
-    for %Resource{serves: :non_production} = resource <- Resources.list_resources(), do: resource
-  end
+  defp text(_params, _field), do: ""
 
-  defp load(socket), do: stream(socket, :templates, Templates.list_templates(), reset: true)
+  # The resources a template may name, read with the templates so a class set meanwhile is seen.
+  defp load(socket) do
+    bindable =
+      if socket.assigns.manage?,
+        do: Resources.bindable(%Environment{type: :ephemeral}),
+        else: []
+
+    socket
+    |> assign(:bindable, bindable)
+    |> stream(:templates, Templates.list_templates(), reset: true)
+  end
 
   @doc false
   @spec refusal(atom() | Ecto.Changeset.t()) :: String.t()
@@ -244,5 +256,9 @@ defmodule EhosWeb.TemplatesLive do
         "reaches production's data (D-57)."
 
   def refusal(:not_classified), do: ResourcesLive.refusal(:not_classified)
+
+  def refusal(:default_taken),
+    do: "Another template became the default meanwhile. Try again."
+
   def refusal(%Ecto.Changeset{}), do: "The template changed meanwhile. Try again."
 end

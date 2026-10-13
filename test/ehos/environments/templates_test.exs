@@ -86,13 +86,30 @@ defmodule Ehos.Environments.TemplatesTest do
       end
     end
 
-    test "made the default, it takes that place from the template that had it",
+    test "made the default, it takes that place from the template that had it, and says so",
          %{operator: operator} do
       first = template!(operator, %{"name" => "first", "default" => true})
       second = template!(operator, %{"name" => "second", "default" => true})
 
       assert Templates.default_template().id == second.id
       refute Repo.get!(Template, first.id).default
+
+      assert [made_first, made_second] = events("environment_template.create")
+      assert made_first.details["default"] == true
+      refute Map.has_key?(made_first.details, "default_taken_from")
+      assert made_second.details["default_taken_from"] == ["first"]
+    end
+
+    test "a default that is not true or false is refused as a field, not a crash",
+         %{operator: operator} do
+      assert {:error, changeset} =
+               Templates.create(operator, %{"name" => "standard", "default" => nil})
+
+      assert errors_on(changeset)[:default]
+
+      template = template!(operator, %{"name" => "other"})
+      assert {:error, changeset} = Templates.update(operator, template, %{"default" => nil})
+      assert errors_on(changeset)[:default]
     end
   end
 
@@ -131,7 +148,8 @@ defmodule Ehos.Environments.TemplatesTest do
       assert Templates.default_template() == nil
       assert Repo.get(Template, template.id)
       assert {:ok, _again} = Templates.create(operator, %{"name" => "standard"})
-      assert [%Event{outcome: :allowed}] = events("environment_template.remove")
+      assert [%Event{outcome: :allowed} = event] = events("environment_template.remove")
+      assert event.details["was_default"] == true
     end
 
     test "is refused to someone without ehos.environment.manage", %{operator: operator} do
@@ -203,10 +221,13 @@ defmodule Ehos.Environments.TemplatesTest do
 
       assert {:ok, _} = Templates.unbind(operator, template, "postgres")
       assert Templates.get_template_by_name("standard").bindings == []
-      assert {:error, :not_found} = Templates.unbind(operator, template, "postgres")
+      assert {:error, :no_binding} = Templates.unbind(operator, template, "postgres")
 
-      assert [%{outcome: :allowed}, %{outcome: :refused, reason: "not_found"}] =
+      assert [%{outcome: :allowed}, %{outcome: :refused, reason: "no_binding"}] =
                events("environment_template.unbind")
+
+      {:ok, _} = Templates.remove(operator, template)
+      assert {:error, :not_found} = Templates.unbind(operator, template, "postgres")
     end
   end
 

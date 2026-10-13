@@ -32,6 +32,8 @@ defmodule Ehos.Environments.Templates do
           | :not_found
           | :not_classified
           | :across_the_line
+          | :default_taken
+          | :no_binding
           | Ecto.Changeset.t()
 
   @doc "The templates that are not removed, as a query to build on."
@@ -97,14 +99,15 @@ defmodule Ehos.Environments.Templates do
     entry = [
       capability: @manage,
       # What was typed, as the record keeps it (D-46); a name accepted is shorter.
-      details: Environments.given(Map.take(stringified(attrs), ["name", "seed_profile"]))
+      details:
+        Environments.given(Map.take(stringified(attrs), ["name", "seed_profile", "default"]))
     ]
 
     Audit.decide(scope, "environment_template.create", entry, fn ->
       with :ok <- permitted(scope),
-           :ok <- default_taken_from_others(changeset, nil),
-           {:ok, template} <- Repo.insert(changeset) do
-        {:ok, with_bindings(template), details: details(template)}
+           {:ok, taken_from} <- default_taken_from_others(changeset, nil),
+           {:ok, template} <- changeset |> Repo.insert() |> default_race() do
+        {:ok, %{template | bindings: []}, details: details(template, taken_from)}
       end
     end)
   end
@@ -129,9 +132,9 @@ defmodule Ehos.Environments.Templates do
       with :ok <- permitted(scope),
            %Template{} = locked <- lock_current(template.id),
            changeset = Template.update_changeset(locked, attrs),
-           :ok <- default_taken_from_others(changeset, locked.id),
-           {:ok, updated} <- Repo.update(changeset) do
-        {:ok, with_bindings(updated), details: details(updated)}
+           {:ok, taken_from} <- default_taken_from_others(changeset, locked.id),
+           {:ok, updated} <- changeset |> Repo.update() |> default_race() do
+        {:ok, with_bindings(updated), details: details(updated, taken_from)}
       else
         nil -> {:error, :not_found}
         refused -> refused
@@ -156,7 +159,8 @@ defmodule Ehos.Environments.Templates do
           |> Ecto.Changeset.change(removed_at: DateTime.utc_now(:second), default: false)
           |> Repo.update!()
 
-        {:ok, removed, []}
+        # A default removed leaves the installation with none, which the record says.
+        {:ok, removed, details: %{"was_default" => locked.default}}
       else
         nil -> {:error, :not_found}
         refused -> refused
@@ -211,7 +215,8 @@ defmodule Ehos.Environments.Templates do
   @doc """
   Removes `template`'s default for the kind of need `kind`, as a decision of `scope`, who needs
   `ehos.environment.manage`. An environment made from it later has no default of that kind until
-  one is bound there.
+  one is bound there. Refused as `:no_binding` when it names none of that kind, and as `:not_found`
+  when the template is removed.
   """
   @spec unbind(Scope.t() | nil, Template.t(), String.t()) ::
           {:ok, TemplateBinding.t()} | {:error, refusal()}
@@ -228,7 +233,7 @@ defmodule Ehos.Environments.Templates do
              Repo.one(
                from b in TemplateBinding,
                  where: b.template_id == ^locked.id and b.kind == ^kind
-             ) do
+             ) || {:error, :no_binding} do
         {:ok, Repo.delete!(binding), []}
       else
         nil -> {:error, :not_found}
@@ -256,17 +261,32 @@ defmodule Ehos.Environments.Templates do
   defp lock_current(id),
     do: Repo.one(from t in current(), where: t.id == ^id, lock: "FOR UPDATE")
 
-  # The default's place is taken from whichever template had it, in the same transaction; two
-  # decisions that both take it meet at the unique index, and the second is refused as a changeset.
+  # The default's place is taken from whichever template had it, in the same transaction, and the
+  # record names it; two decisions that both take it meet at the unique index (`default_race/1`).
   defp default_taken_from_others(changeset, id) do
     if Ecto.Changeset.get_change(changeset, :default) == true do
-      others = from t in current(), where: t.default
+      others = from t in current(), where: t.default, select: t.name
       others = if id, do: where(others, [t], t.id != ^id), else: others
-      _ = Repo.update_all(others, set: [default: false, updated_at: DateTime.utc_now(:second)])
-    end
 
-    :ok
+      {_count, names} =
+        Repo.update_all(others, set: [default: false, updated_at: DateTime.utc_now(:second)])
+
+      {:ok, names}
+    else
+      {:ok, []}
+    end
   end
+
+  # The unique index on the default is met only by another decision that took it meanwhile: a
+  # conflict to try again, not a field the caller got wrong.
+  defp default_race({:error, %Ecto.Changeset{errors: errors} = changeset}) do
+    case errors[:default] do
+      {_message, opts} -> if opts[:constraint] == :unique, do: {:error, :default_taken}
+      nil -> nil
+    end || {:error, changeset}
+  end
+
+  defp default_race(result), do: result
 
   # D-57: only what serves non-production, read again so a class set meanwhile is seen.
   defp non_production(%Resource{id: id}) do
@@ -283,6 +303,15 @@ defmodule Ehos.Environments.Templates do
 
   defp details(%Template{} = template),
     do: %{"template_id" => template.id, "name" => template.name}
+
+  # What a creation or a change left: the profile, whether it is the default, and which template the
+  # default was taken from.
+  defp details(%Template{} = template, taken_from) do
+    template
+    |> details()
+    |> Map.merge(%{"seed_profile" => template.seed_profile, "default" => template.default})
+    |> then(&if(taken_from == [], do: &1, else: Map.put(&1, "default_taken_from", taken_from)))
+  end
 
   defp stringified(attrs), do: Map.new(attrs, fn {key, value} -> {to_string(key), value} end)
 end

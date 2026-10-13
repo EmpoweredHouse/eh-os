@@ -98,9 +98,6 @@ defmodule EhosWeb.EnvironmentTemplateController do
          {:ok, removed} <- Templates.unbind(scope, found, kind) do
       json(conn, %{binding: %{kind: removed.kind}})
     else
-      {:error, :not_found} ->
-        refuse(conn, :not_found, :not_found, TemplatesLive.refusal(:no_binding))
-
       {:error, reason} ->
         refused(conn, reason)
     end
@@ -152,6 +149,9 @@ defmodule EhosWeb.EnvironmentTemplateController do
 
   defp refused(conn, :resource_required),
     do: refuse(conn, :unprocessable_entity, :invalid, "resource is required.")
+
+  defp refused(conn, :no_binding),
+    do: refuse(conn, :not_found, :not_found, TemplatesLive.refusal(:no_binding))
 
   defp refused(conn, :no_resource),
     do: refuse(conn, :not_found, :not_found, "There is no resource of that name.")

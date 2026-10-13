@@ -39,7 +39,7 @@ defmodule Ehos.Environments.Template do
   def create_changeset(template, attrs) do
     template
     |> cast(attrs, [:name, :seed_profile, :default])
-    |> validate_required([:name])
+    |> validate_required([:name, :default])
     |> validate_length(:name, max: @max_name_length)
     |> validate_format(:name, ~r/\A[a-z0-9]([-a-z0-9]*[a-z0-9])?\z/,
       message:
@@ -58,6 +58,7 @@ defmodule Ehos.Environments.Template do
   def update_changeset(template, attrs) do
     template
     |> cast(attrs, [:seed_profile, :default])
+    |> validate_required([:default])
     |> profile()
   end
 

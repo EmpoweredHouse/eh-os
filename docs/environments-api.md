@@ -71,7 +71,8 @@ template is named by its name, and the resource it names for a kind of need by t
 
 A template is `{"name", "seed_profile", "default", "bindings": [{"kind", "resource"}]}`. Naming a
 resource serving production is refused as `across_the_line`, and one whose class is not set as
-`not_classified`.
+`not_classified`. A template made the default while another decision made a different one the
+default is refused as 409 `default_taken`; trying again takes the place from it.
 
 ## Refusals
 
