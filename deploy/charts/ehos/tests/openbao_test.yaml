@@ -242,6 +242,13 @@ tests:
       - matchRegex:
           path: data["config.hcl"]
           pattern: 'path\s+= "sys/mounts/ehos"\s+data = \{\s+type\s+= "kv"\s+options = \{ version = "2" \}'
+      # In the engine's own settings: the mount's drop it, and OpenBao keeps 10 (#469).
+      - matchRegex:
+          path: data["config.hcl"]
+          pattern: 'path\s+= "ehos/config"\s+data\s+= \{ max_versions = 1000 \}'
+      - notMatchRegex:
+          path: data["config.hcl"]
+          pattern: 'config = \{ max_versions'
 
   - it: lets OpenBao review tokens and nothing else
     template: templates/openbao.yaml

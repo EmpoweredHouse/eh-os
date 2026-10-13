@@ -54,9 +54,14 @@ initialize "secrets" {
     data = {
       type    = "kv"
       options = { version = "2" }
-      # So many that OpenBao drops no version a deployment still pins.
-      config = { max_versions = 1000 }
     }
+  }
+  # So many that OpenBao drops no version a deployment still pins. KV version 2 reads it here, not
+  # from the mount's own settings, which drop it without a word (#469).
+  request "versions" {
+    operation = "update"
+    path      = "ehos/config"
+    data      = { max_versions = 1000 }
   }
 }
 

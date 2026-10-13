@@ -73,6 +73,16 @@ defmodule Ehos.Cluster.SecretsBackendTest do
     assert refused?(as_governance)
   end
 
+  # #469: OpenBao keeps 10 versions unless told otherwise where KV version 2 reads it, so a
+  # deployment pinned to the first would lose it at the eleventh rotation (FM-25).
+  test "a version stays readable after many rotations", %{path: path} do
+    rotations = for n <- 1..11, do: write(path, "rotation #{n}")
+    assert Enum.all?(as!("governance", rotations), &(&1["status"] == 200))
+
+    assert [%{"status" => 200, "value" => "first"}] =
+             as!("operator", [bao("get", "/ehos/data/#{path}?version=1")])
+  end
+
   test "a token for the API server's audience is refused" do
     for component <- ["governance", "operator"] do
       assert [result] = as!(component, [login("ehos-#{component}", "$api")])
