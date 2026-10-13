@@ -138,7 +138,6 @@ defmodule EhosWeb.EnvironmentsLive do
 
     {:ok,
      socket
-     |> assign(:manage?, manage?)
      |> assign(:types, types)
      |> assign(:first_type, first)
      |> assign(:ephemeral_applications, ephemeral_applications)
@@ -198,7 +197,7 @@ defmodule EhosWeb.EnvironmentsLive do
      |> assign(:form, to_form(changeset))
      |> assign(:resource, chosen(params))
      |> assign(:type, type)
-     |> assign(:chosen, Map.take(params, ["application", "template", "hours"]))
+     |> assign(:chosen, chosen_ephemeral(socket, params))
      |> choosing(type)}
   end
 
@@ -245,20 +244,23 @@ defmodule EhosWeb.EnvironmentsLive do
       "name" => params["name"],
       "application" => params["application"],
       "template" => params["template"],
-      "expires_in" => seconds(params["hours"])
+      "expires_in" => Ephemeral.seconds_from_hours(params["hours"])
     })
   end
 
   defp create(scope, params), do: Environments.create(scope, params)
 
-  defp seconds(hours) when is_binary(hours) do
-    case Integer.parse(hours) do
-      {whole, ""} -> whole * 3600
-      _not_whole -> :invalid
-    end
-  end
+  # What the form chose for an ephemeral environment, over what it offers first (the default
+  # template), keeping only text: a crafted request may send anything.
+  defp chosen_ephemeral(socket, params) do
+    given =
+      for {key, value} <- Map.take(params, ["application", "template", "hours"]),
+          is_binary(value),
+          into: %{},
+          do: {key, value}
 
-  defp seconds(_none), do: nil
+    Map.merge(socket.assigns.initial, given)
+  end
 
   # The resources an environment of `type` may take as its default (D-57), read again only when
   # the type changes, and only for someone who is offered them.
@@ -344,7 +346,10 @@ defmodule EhosWeb.EnvironmentsLive do
       "An ephemeral environment lives at most #{Ephemeral.settings().max_hours} " <>
         "hours at a time. Extend it again later."
 
-  def refusal(:invalid_expiry), do: "How long it lives is a whole number of seconds, at least 60."
+  def refusal(:invalid_expiry),
+    do:
+      "How long it lives is a whole number: hours from 1 in the console, or seconds from 60 " <>
+        "as expires_in."
 
   def refusal(:too_many_for_application),
     do:

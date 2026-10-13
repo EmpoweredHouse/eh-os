@@ -52,7 +52,11 @@ names exist, and the record keeps what they gave.
 An environment is `{"name", "type", "application", "template", "expires_at"}`: the last three are
 null for a production environment, and `expires_at` is when an ephemeral one is removed unless it
 is extended. The installation sets how long one lives by default (24 hours), the longest it may be
-given at once (7 days), and how many there may be for one application (3) and in all (6).
+given at once (7 days), and how many ephemeral environments there may be for one application (3)
+and in all (6). An application that is not there is `no_application` only to whoever holds
+`ehos.application.deploy` at the whole platform, and `forbidden` to anyone else, so asking tells
+nobody which names exist. Removing an ephemeral environment removes the default bindings its
+template gave it, until a deployment has used one.
 
 A binding is `{"id", "kind", "resource", "application", "schema", "used"}`: `application` and
 `schema` are null for an environment's default, and `used` says a deployment has used it, after

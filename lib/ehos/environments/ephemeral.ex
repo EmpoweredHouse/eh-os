@@ -78,6 +78,23 @@ defmodule Ehos.Environments.Ephemeral do
   end
 
   @doc """
+  The seconds a console's field of hours asks for: nil, the installation's default, for an empty
+  field; the hours as seconds for a whole number from 1; `:invalid` for anything else, which
+  `expires_at/2` refuses as `:invalid_expiry`.
+  """
+  @spec seconds_from_hours(term()) :: pos_integer() | nil | :invalid
+  def seconds_from_hours(hours) when hours in [nil, ""], do: nil
+
+  def seconds_from_hours(hours) when is_binary(hours) do
+    case Integer.parse(String.trim(hours)) do
+      {whole, ""} when whole >= 1 -> whole * 3600
+      _not_whole -> :invalid
+    end
+  end
+
+  def seconds_from_hours(_other), do: :invalid
+
+  @doc """
   When an ephemeral environment asked to live `seconds` from `now` expires: the installation's
   default when `seconds` is nil, and refused as `:expiry_too_long` past the maximum or
   `:invalid_expiry` for anything but a whole number of seconds from 60.

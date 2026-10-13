@@ -38,7 +38,7 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
     deployer = person_fixture()
     bind_role(deployer, "ehos.application_administrator", {:application, ledger.id})
 
-    %{deployer: deployer, ledger: ledger}
+    %{admin: administrator, deployer: deployer, ledger: ledger}
   end
 
   defp as(conn, person) do
@@ -95,11 +95,24 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
     end
 
     test "refuses an ephemeral environment without its application, or of another", c do
-      assert %{"error" => "no_application"} =
+      assert %{"error" => "application_required"} =
                c.conn
                |> as(c.deployer)
                |> post(~p"/api/v1/environments", %{name: "x-1", type: "ephemeral"})
-               |> json_response(404)
+               |> json_response(422)
+
+      # Asking does not tell which names are applications.
+      for name <- ["ledger", "nothing"] do
+        assert %{"error" => "forbidden"} =
+                 c.conn
+                 |> as(person_fixture())
+                 |> post(~p"/api/v1/environments", %{
+                   name: "x-1",
+                   type: "ephemeral",
+                   application: name
+                 })
+                 |> json_response(403)
+      end
 
       Repo.insert!(%Application{name: "other"})
 
@@ -156,6 +169,59 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
 
       page |> form("#extend-environment", extend: %{hours: "1000"}) |> render_submit()
       assert has_element?(page, "#flash-error", "lives at most 168 hours")
+    end
+
+    test "the default template stays chosen when the type changes, and an empty life is the default",
+         c do
+      Repo.insert!(%Application{name: "aaa"})
+      {:ok, _} = Templates.create(Scope.for_person(c.admin), %{"name" => "aaa-first"})
+
+      bind_role(
+        c.deployer,
+        "ehos.application_administrator",
+        {:application, Repo.get_by!(Application, name: "aaa").id}
+      )
+
+      {:ok, view, _html} = live(log_in_person(c.conn, c.deployer), ~p"/environments")
+
+      view
+      |> form("#environment-form", environment: %{name: "ledger-pr-3", type: "ephemeral"})
+      |> render_change()
+
+      assert has_element?(view, "#environment-template option[value=standard][selected]")
+
+      view
+      |> form("#environment-form",
+        environment: %{name: "ledger-pr-3", type: "ephemeral", application: "ledger", hours: ""}
+      )
+      |> render_submit()
+
+      environment = Environments.get_environment_by_name("ledger-pr-3")
+      assert environment.template_id == Templates.get_template_by_name("standard").id
+      assert DateTime.diff(environment.expires_at, environment.inserted_at) == 24 * 3600
+    end
+
+    test "a crafted removal or extension is refused, not a crash", c do
+      {:ok, _} =
+        Environments.create_ephemeral(Scope.for_person(c.deployer), %{
+          "name" => "ledger-pr-4",
+          "application" => "ledger"
+        })
+
+      {:ok, page, _html} = live(log_in_person(c.conn, c.deployer), ~p"/environments/ledger-pr-4")
+
+      for {event, params} <- [
+            {"remove", %{"remove" => "ledger-pr-4"}},
+            {"remove", %{"remove" => %{"confirm" => %{"x" => 1}}}},
+            {"extend", %{"extend" => "1"}},
+            {"extend", %{"extend" => %{"hours" => %{"x" => 1}}}},
+            {"extend", %{"extend" => %{"hours" => "0"}}}
+          ] do
+        render_submit(page, event, params)
+        assert has_element?(page, "#flash-error")
+      end
+
+      assert Environments.get_environment_by_name("ledger-pr-4")
     end
 
     @tag evidence: "D-100"

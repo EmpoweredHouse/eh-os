@@ -151,7 +151,7 @@ defmodule Ehos.Environments do
     Audit.decide(scope, "environment.create", entry, fn ->
       now = DateTime.utc_now(:second)
 
-      with {:ok, application} <- found(application, :no_application),
+      with {:ok, application} <- application_given(scope, attrs["application"], application),
            :ok <- deploys(scope, application),
            {:ok, template} <- template_named(attrs["template"]),
            {:ok, expires_at} <- Ephemeral.expires_at(now, attrs["expires_in"]),
@@ -180,13 +180,27 @@ defmodule Ehos.Environments do
     end)
   end
 
+  # A missing application is the request's fault; an unknown one is said so only to whoever may
+  # deploy at the whole platform, and is `:forbidden` to anyone else, so a name's existence is not
+  # learnt by asking (as `Ehos.Applications` keeps it for submissions).
+  defp application_given(_scope, name, _application) when name in [nil, ""],
+    do: {:error, :application_required}
+
+  defp application_given(scope, _name, nil) do
+    if deploys_everywhere?(scope), do: {:error, :no_application}, else: {:error, :forbidden}
+  end
+
+  defp application_given(_scope, _name, application), do: {:ok, application}
+
+  defp deploys_everywhere?(%Scope{person: %{} = person}),
+    do: Authority.allowed?(person, @deploy, :platform)
+
+  defp deploys_everywhere?(_scope), do: false
+
   defp application_named(name) when is_binary(name),
     do: Ehos.Applications.get_application_by_name(name)
 
   defp application_named(_name), do: nil
-
-  defp found(nil, reason), do: {:error, reason}
-  defp found(row, _reason), do: {:ok, row}
 
   defp deploys(%Scope{person: %{} = person}, application) do
     if Authority.allowed?(person, @deploy, {:application, application.id}),
@@ -196,10 +210,19 @@ defmodule Ehos.Environments do
 
   defp deploys(_scope, _application), do: {:error, :forbidden}
 
-  defp template_named(name) when is_binary(name) and name != "",
-    do: found(Templates.get_template_by_name(name), :no_template)
+  # Held to share until the environment is made, so a template removed or changed meanwhile is
+  # waited for or seen, and what is copied is what the template holds when it commits.
+  defp template_named(name) do
+    query =
+      if is_binary(name) and name != "",
+        do: where(Templates.current(), [t], t.name == ^name),
+        else: where(Templates.current(), [t], t.default)
 
-  defp template_named(_none), do: found(Templates.default_template(), :no_template)
+    case Repo.one(from t in query, lock: "FOR SHARE") do
+      nil -> {:error, :no_template}
+      template -> {:ok, Repo.preload(template, bindings: :resource)}
+    end
+  end
 
   defp lock_ephemeral do
     _ = Repo.query!("SELECT pg_advisory_xact_lock($1)", [@ephemeral_lock])
@@ -209,14 +232,14 @@ defmodule Ehos.Environments do
   # D-98: counted under the lock, so two creations at once never both pass a cap.
   defp under_caps(application) do
     caps = Ephemeral.settings()
-    owned = from e in current(), where: e.type == :ephemeral and not is_nil(e.application_id)
+    ephemeral = from e in current(), where: e.type == :ephemeral
 
     cond do
-      Repo.aggregate(where(owned, [e], e.application_id == ^application.id), :count) >=
+      Repo.aggregate(where(ephemeral, [e], e.application_id == ^application.id), :count) >=
           caps.per_application ->
         {:error, :too_many_for_application, details: %{"cap" => caps.per_application}}
 
-      Repo.aggregate(owned, :count) >= caps.per_installation ->
+      Repo.aggregate(ephemeral, :count) >= caps.per_installation ->
         {:error, :too_many_ephemeral, details: %{"cap" => caps.per_installation}}
 
       true ->
@@ -278,8 +301,25 @@ defmodule Ehos.Environments do
 
   defp owner(%Environment{application_id: nil}), do: {:error, :not_ephemeral}
 
+  defp owner(%Environment{application: %Ehos.Applications.Application{} = application}),
+    do: {:ok, application}
+
   defp owner(%Environment{application_id: id}),
     do: {:ok, Repo.get!(Ehos.Applications.Application, id)}
+
+  # D-98: an ephemeral environment's default bindings came with it from its template, and go with
+  # it while no deployment has used them; a used one still names it until D-100's teardown.
+  defp template_bindings_removed(%Environment{application_id: nil}), do: :ok
+
+  defp template_bindings_removed(%Environment{id: id}) do
+    _ =
+      Repo.delete_all(
+        from b in Ehos.Resources.Binding,
+          where: b.environment_id == ^id and is_nil(b.application_id) and is_nil(b.used_at)
+      )
+
+    :ok
+  end
 
   @doc """
   Removes `environment`, as a decision of `scope` (D-58), once `confirm` is its name (D-100): marks
@@ -298,7 +338,15 @@ defmodule Ehos.Environments do
   @spec remove(Scope.t() | nil, Environment.t(), term()) ::
           {:ok, Environment.t()} | {:error, refusal()}
   def remove(scope, %Environment{} = environment, confirm) do
-    entry = [capability: removal_capability(environment), details: details(environment)]
+    entry = [
+      capability: removal_capability(environment),
+      scope:
+        if(environment.application_id,
+          do: {:application, environment.application_id},
+          else: :platform
+        ),
+      details: details(environment)
+    ]
 
     Audit.decide(scope, "environment.remove", entry, fn ->
       # Serialised with every binding and activation there, which lock the row to share it in the
@@ -309,6 +357,7 @@ defmodule Ehos.Environments do
       with :ok <- may_remove(scope, environment),
            :ok <- name_confirmed(scope, environment, confirm),
            %Environment{} = locked <- lock_current(environment.id, :update),
+           :ok <- template_bindings_removed(locked),
            :ok <- unused(locked),
            :ok <- deleted(locked.name) do
         removed =

@@ -27,8 +27,12 @@ defmodule EhosWeb.EnvironmentController do
   @doc false
   def index(conn, _params) do
     case Environments.list(conn.assigns.current_scope) do
-      {:ok, environments} -> json(conn, %{environments: Enum.map(environments, &environment/1)})
-      {:error, :forbidden} -> unreadable(conn)
+      {:ok, environments} ->
+        environments = Repo.preload(environments, [:application, :template])
+        json(conn, %{environments: Enum.map(environments, &environment/1)})
+
+      {:error, :forbidden} ->
+        unreadable(conn)
     end
   end
 

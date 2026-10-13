@@ -213,6 +213,14 @@ defmodule Ehos.DeploymentDecisionsTest do
 
       assert [%{reason: "not_its_environment"}] = events(:refused)
       assert Deployments.summary(:not_its_environment) =~ "belongs to another application"
+
+      # Its preview says so, as the deployment would.
+      assert {:error, [said]} = Deployments.preview(c.admin, theirs, Jason.encode!(v2()))
+      assert said =~ "other-pr-1 is an ephemeral environment of another application"
+
+      # And no version of another application is put in force there.
+      assert {:error, :not_its_environment} = Applications.activate(c.admin, c.v1, theirs)
+      assert Applications.version_in_force(c.v1.application, theirs) == nil
     end
 
     test "for someone who deploys nowhere near the environment, before the document is read", c do

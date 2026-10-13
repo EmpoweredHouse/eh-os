@@ -331,6 +331,14 @@ defmodule EhosWeb.EnvironmentLive do
     end
   end
 
+  # A form's field, or nil for a crafted request that sends something else where the form's is.
+  defp field(params, form, name) do
+    case params do
+      %{^form => %{^name => value}} when is_binary(value) -> value
+      _other -> nil
+    end
+  end
+
   defp preloaded(environment), do: Ehos.Repo.preload(environment, [:application, :template])
 
   @impl true
@@ -358,7 +366,7 @@ defmodule EhosWeb.EnvironmentLive do
   # without it is refused the same way.
   def handle_event("remove", params, socket) do
     environment = socket.assigns.environment
-    confirm = get_in(params, ["remove", "confirm"])
+    confirm = field(params, "remove", "confirm")
 
     case Environments.remove(socket.assigns.current_scope, environment, confirm) do
       {:ok, _removed} ->
@@ -377,11 +385,7 @@ defmodule EhosWeb.EnvironmentLive do
 
   # D-98: hours as the form gives them, as seconds; anything else is handed on to be refused.
   def handle_event("extend", params, socket) do
-    seconds =
-      case Integer.parse(to_string(get_in(params, ["extend", "hours"]) || "")) do
-        {hours, ""} -> hours * 3600
-        _not_whole -> :invalid
-      end
+    seconds = params |> field("extend", "hours") |> Ephemeral.seconds_from_hours()
 
     case Environments.extend(socket.assigns.current_scope, socket.assigns.environment, seconds) do
       {:ok, extended} ->

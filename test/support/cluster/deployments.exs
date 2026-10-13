@@ -73,8 +73,9 @@ end
         there =
           case Environments.get_environment_by_name(given.environment) do
             nil ->
+              # D-98: one that belongs to no application, as only the release command makes.
               {:ok, created} =
-                Environments.create(admin, %{name: given.environment, type: "ephemeral"})
+                Environments.create(Scope.release(), %{name: given.environment, type: "ephemeral"})
 
               created
 

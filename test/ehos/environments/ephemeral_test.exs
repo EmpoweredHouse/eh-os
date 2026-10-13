@@ -73,11 +73,6 @@ defmodule Ehos.Environments.EphemeralTest do
     environment
   end
 
-  # The template's default binding names an environment until teardown, step 1's next part, removes
-  # it with the environment (D-100).
-  defp unbound!(environment),
-    do: Repo.delete_all(from b in Resources.Binding, where: b.environment_id == ^environment.id)
-
   describe "the settings" do
     test "are read from the chart's JSON, over the defaults" do
       assert {:ok, %{default_hours: 12, per_application: 2}} =
@@ -151,14 +146,26 @@ defmodule Ehos.Environments.EphemeralTest do
                  "application" => "other"
                })
 
-      assert {:error, :no_application} =
+      # Whether a name is an application's is not learnt by asking: the same refusal.
+      assert {:error, :forbidden} =
                Environments.create_ephemeral(c.deployer, %{
                  "name" => "x-pr-1",
                  "application" => "nothing"
                })
 
+      assert {:error, :no_application} =
+               Environments.create_ephemeral(c.admin, %{
+                 "name" => "x-pr-1",
+                 "application" => "nothing"
+               })
+
+      assert {:error, :application_required} =
+               Environments.create_ephemeral(c.deployer, %{"name" => "x-pr-1"})
+
       assert Environments.get_environment_by_name("other-pr-1") == nil
-      assert ["forbidden", "no_application"] = Enum.map(events("environment.create"), & &1.reason)
+
+      assert ["forbidden", "forbidden", "no_application", "application_required"] =
+               Enum.map(events("environment.create"), & &1.reason)
     end
 
     test "is refused without a template, and past the longest life", c do
@@ -209,9 +216,20 @@ defmodule Ehos.Environments.EphemeralTest do
       assert [%{details: %{"cap" => 2}}, %{details: %{"cap" => 3}}] =
                Enum.filter(events("environment.create"), &(&1.outcome == :refused))
 
-      # A removed one no longer counts.
+      # An ephemeral environment that belongs to no application counts in all as well.
+      caps(per_application: 2, per_installation: 3)
+      {:ok, _} = Environments.create(Scope.release(), %{name: "older", type: "ephemeral"})
+
+      assert {:error, :too_many_ephemeral} =
+               Environments.create_ephemeral(c.admin, %{
+                 "name" => "other-2",
+                 "application" => "other"
+               })
+
+      caps(per_application: 2, per_installation: 5)
+
+      # A removed one no longer counts, and takes its template's default with it.
       ledger_1 = Environments.get_environment_by_name("ledger-1")
-      unbound!(ledger_1)
       {:ok, _} = Environments.remove(c.deployer, ledger_1, "ledger-1")
       assert %Environment{} = ephemeral!(c.deployer, "ledger-3")
     end
@@ -278,8 +296,6 @@ defmodule Ehos.Environments.EphemeralTest do
     test "an ephemeral one, by a deployer of its application, once its name is typed", c do
       environment = ephemeral!(c.deployer, "ledger-pr-1")
 
-      unbound!(environment)
-
       assert {:error, :confirmation_required} =
                Environments.remove(c.deployer, environment, nil)
 
@@ -292,8 +308,14 @@ defmodule Ehos.Environments.EphemeralTest do
       assert [
                %{outcome: :refused, reason: "confirmation_required"},
                %{outcome: :refused, reason: "confirmation_required"},
-               %{outcome: :allowed, capability: "ehos.application.deploy"}
+               %{outcome: :allowed, capability: "ehos.application.deploy"} = allowed
              ] = events("environment.remove")
+
+      # Recorded in its application's scope, as its creation was.
+      assert allowed.application_id == c.ledger.id
+
+      # The default its template gave it went with it.
+      assert Resources.bindings(environment) == []
     end
 
     @tag evidence: "D-100"

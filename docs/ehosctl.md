@@ -33,7 +33,7 @@ words, starting with "None:".
 | POST | /api/v1/ehos-yaml/check | `ehosctl verify` |
 | GET | /api/v1/environments | `ehosctl env list` |
 | POST | /api/v1/environments | `ehosctl env create` |
-| DELETE | /api/v1/environments/:name | `ehosctl env remove` |
+| DELETE | /api/v1/environments/:name | `ehosctl env remove`, which sends the name typed as `confirm` from EmpoweredHouse/ehos-tools#224 (D-100) |
 | POST | /api/v1/environments/:name/extend | EmpoweredHouse/ehos-tools#224 |
 | GET | /api/v1/environments/:name | `ehosctl env show` |
 | GET | /api/v1/environment-templates | EmpoweredHouse/ehos-tools#224 |
